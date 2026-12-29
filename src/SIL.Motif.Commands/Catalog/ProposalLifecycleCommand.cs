@@ -238,7 +238,7 @@ public static class ProposalLifecycleCommand
                 : ProposalLifecycle.AllowedFromWire(ProposalTransition.Withdraw);
             var comment = to == ManifestStatus.Rejected && !string.IsNullOrWhiteSpace(reason) ? reason.Trim() : null;
             var finalized = ProposalCommands.Finalize(new FinalizeRequest(projectPath, version, draftName, null,
-                new FinalizeMove(allowedFrom, to, comment)));
+                new FinalizeMove(allowedFrom, to, comment)), actor);
             if (!finalized.Succeeded) return CommandOutcome<ProposalStatusChangedResponse>.Refused(finalized.Refusal!);
             return CommandOutcome<ProposalStatusChangedResponse>.Success(
                 new ProposalStatusChangedResponse(id, to, null));

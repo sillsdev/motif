@@ -371,7 +371,7 @@ private static (Dictionary<string, string> Flags, List<string> Positionals, IRea
                 positionals.Add(token);
                 continue;
             }
-            if (name is "latest" or "invocations" or "wait-terminal" or "refresh-report" or "trace" or "apply" or "bulk" or "effects" or "no-background" or "verbose" or "replace" or "json" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "affected" or "thorough" or "no-wait" or "with-counts" or "no-run" or "with-store" or "build" or "validate" or "claims" or "check" || (tokens.Length > 0 && tokens[0] == "backlog" && name is "done" or "open" or "closed" or "question" or "blocked" or "cascade" or "no-parent"))
+            if (name is "latest" or "invocations" or "wait-terminal" or "refresh-report" or "trace" or "apply" or "bulk" or "effects" or "no-background" or "verbose" or "replace" or "json" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "affected" or "thorough" or "no-wait" or "with-counts" or "no-run" or "with-store" or "build" or "validate" or "claims" or "check" || (tokens.Length > 0 && tokens[0] == "issue" && name is "done" or "open" or "closed" or "question" or "blocked" or "cascade" or "no-parent"))
             {
                 Set(name, "true");
                 continue;
@@ -1094,7 +1094,7 @@ try
                 return Usage("Usage: motif finalize --project <fwdata> --draft <name>", asJson);
             result = RenderProposal(
                 ProposalCommands.Finalize(new FinalizeRequest(finalizeParsed.GetValue("project")!,
-                    CliProductVersion(), finalizeParsed.GetValue("draft")!)));
+                    CliProductVersion(), finalizeParsed.GetValue("draft")!), actor));
             break;
 
         case "discard-draft":
@@ -2301,9 +2301,9 @@ try
                 if (!labelMetaParsed.Ok) return Usage(metaUsage, asJson);
                 var metaLabels = labelMetaParsed.Positionals[1].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
                 result = RenderCommand(labelSub == "add"
-                    ? BacklogCommands.AddProposalLabels(new AddProposalLabelRequest(
+                    ? ProposalMetaCommands.AddProposalLabels(new AddProposalLabelRequest(
                         labelMetaParsed.GetValue("project")!, CliProductVersion(), labelMetaParsed.Positionals[0], metaLabels), actor)
-                    : BacklogCommands.RemoveProposalLabels(new RemoveProposalLabelRequest(
+                    : ProposalMetaCommands.RemoveProposalLabels(new RemoveProposalLabelRequest(
                         labelMetaParsed.GetValue("project")!, CliProductVersion(), labelMetaParsed.Positionals[0], metaLabels), actor));
                 break;
             }
@@ -2318,7 +2318,7 @@ try
                 switch (metaName)
                 {
                     case "proposal link":
-                        result = RenderCommand(BacklogCommands.LinkProposal(new LinkProposalRequest(metaProject, CliProductVersion(), metaTarget,
+                        result = RenderCommand(ProposalMetaCommands.LinkProposal(new LinkProposalRequest(metaProject, CliProductVersion(), metaTarget,
                             metaParsed.GetValue("resolves"), metaParsed.GetValue("blocked-by"), metaParsed.GetValue("found-during"),
                             metaParsed.GetValue("follow-up-of"), metaParsed.GetValue("guide"), metaParsed.GetValue("needs-decision"),
                             metaParsed.GetValue("ask")), actor));
@@ -2340,7 +2340,7 @@ try
                             metaParsed.GetValue("not-applicable"), metaParsed.GetValue("reason"), metaParsed.GetValue("corrects")), actor));
                         break;
                     case "proposal unlink":
-                        result = RenderCommand(BacklogCommands.UnlinkProposal(new UnlinkProposalRequest(metaProject, CliProductVersion(), metaTarget,
+                        result = RenderCommand(ProposalMetaCommands.UnlinkProposal(new UnlinkProposalRequest(metaProject, CliProductVersion(), metaTarget,
                             metaParsed.GetValue("resolves"), metaParsed.GetValue("blocked-by"), metaParsed.GetValue("found-during"),
                             metaParsed.GetValue("follow-up-of"), metaParsed.GetValue("guide"), metaParsed.GetValue("needs-decision"),
                             metaParsed.GetValue("answer")), actor));
@@ -3209,170 +3209,89 @@ try
             }
             return Usage("Usage: motif request (create | withdraw | ask-again) ... --project <fwdata>", asJson);
 
-        case "backlog":
+        case "issue":
         {
-            var backlogSub = positionals.Count > 0 ? positionals[0] : "";
-            var labelSub = backlogSub == "label" ? (positionals.Count > 1 ? positionals[1] : "") : null;
-            var backlogName = labelSub is not null ? "backlog label " + labelSub : "backlog " + backlogSub;
+            var issueSub = positionals.Count > 0 ? positionals[0] : "";
+            var issueName = issueSub == "label" && positionals.Count > 1 ? "issue label " + positionals[1] : "issue " + issueSub;
+            const string issueUsage = "Usage: motif issue (add | list | show | edit | close | comment | label | link | unlink) ... --project <fwdata>";
             string[]? Names(string? list) => list?.Split(new[] { ',', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            int? ParseBacklogNumber(string? text) => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
-            bool TryParseRungTried(string? raw, out int[]? triedValues)
+            int? Number(string? text) => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
+            if (issueName is not ("issue add" or "issue list" or "issue show" or "issue edit" or "issue close" or "issue comment"
+                or "issue label add" or "issue label remove" or "issue link" or "issue unlink"))
+                return Usage(issueUsage, asJson);
+            var issueParsed = CliOptionParser.Parse(SyntaxFor(issueName), rest,
+                commandWordCount: issueName.StartsWith("issue label ", StringComparison.Ordinal) ? 2 : 1, enforceGroups: false);
+            if (!issueParsed.Ok) return Usage(UsageLineFor(issueName), asJson);
+            var issueProject = issueParsed.GetValue("project")!;
+            string? Given(string name) => issueParsed.GetValue(name);
+            if (Given("person") == "true") return Usage("--person takes a name. " + UsageLineFor(issueName), asJson);
+            foreach (var numeric in new[] { "at", "rung" })
+                if (issueParsed.HasOption(numeric) && Number(Given(numeric)) is null)
+                    return Usage($"--{numeric} takes a whole number from 1. " + UsageLineFor(issueName), asJson);
+            int[]? RungsTried() => Names(Given("rung-tried"))?.Select(text => Number(text) ?? 0).ToArray();
+            var issueId = issueName is "issue add" or "issue list" ? "" : issueParsed.Positionals[0];
+            switch (issueName)
             {
-                var texts = Names(raw);
-                if (texts?.Any(text => !int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out _)) == true)
-                {
-                    triedValues = null;
-                    return false;
-                }
-                triedValues = texts?.Select(text => int.Parse(text, CultureInfo.InvariantCulture)).ToArray();
-                return true;
-            }
-            switch (backlogName)
-            {
-                case "backlog add":
-                {
-                    var addParsed = CliOptionParser.Parse(SyntaxFor(backlogName), rest, commandWordCount: 1, enforceGroups: false);
-                    if (!addParsed.Ok || addParsed.GetValue("title") is not { } addTitle || addTitle == "true")
-                        return Usage(UsageLineFor(backlogName), asJson);
-                    if (!TryParseRungTried(addParsed.GetValue("rung-tried"), out var addTried))
-                        return Usage("--rung-tried takes whole numbers from 1, separated by commas. " + UsageLineFor(backlogName), asJson);
-                    if (addParsed.HasOption("at") && ParseBacklogNumber(addParsed.GetValue("at")) is null)
-                        return Usage("--at takes a whole number from 1. " + UsageLineFor(backlogName), asJson);
-                    if (addParsed.HasOption("rung") && ParseBacklogNumber(addParsed.GetValue("rung")) is null)
-                        return Usage("--rung takes a whole number from 1. " + UsageLineFor(backlogName), asJson);
-                    result = RenderCommand(BacklogCommands.Add(new AddBacklogItemRequest(addParsed.GetValue("project")!, CliProductVersion(), addTitle,
-                        addParsed.GetValue("intent"), addParsed.GetValue("parent"), ParseBacklogNumber(addParsed.GetValue("at")),
-                        addParsed.GetValue("scope"), addParsed.GetValue("word-set"), Names(addParsed.GetValue("words")),
-                        addParsed.GetValue("effect"), ParseBacklogNumber(addParsed.GetValue("rung")), addParsed.GetValue("guide"),
-                        Names(addParsed.GetValue("label")), Names(addParsed.GetValue("blocked-by")), Names(addParsed.GetValue("cite")),
-                        addParsed.GetFlag("question"), addTried), actor));
+                case "issue add":
+                    if (Given("number") is { } wanted && Number(wanted) is null) return Usage(UsageLineFor(issueName), asJson);
+                    result = RenderCommand(IssueCommands.Add(new AddIssueRequest(issueProject, CliProductVersion(), Given("title")!,
+                        Given("intent"), Given("parent"), Number(Given("at")), Given("scope"), Given("word-set"),
+                        Names(Given("words")), Given("effect"), Number(Given("rung")), Given("guide"), Names(Given("label")),
+                        Names(Given("blocked-by")), Names(Given("cite")), issueParsed.GetFlag("question"), RungsTried(),
+                        Given("interpretation"), Given("person"), Number(Given("number"))), actor));
                     break;
-                }
-                case "backlog list":
-                {
-                    var listParsed = CliOptionParser.Parse(SyntaxFor(backlogName), rest, commandWordCount: 1, enforceGroups: false);
-                    if (!listParsed.Ok) return Usage(UsageLineFor(backlogName), asJson);
-                    int? backlogLimit = null;
-                    if (listParsed.HasOption("limit"))
+                case "issue list":
+                    int? issueLimit = null;
+                    if (issueParsed.HasOption("limit"))
                     {
-                        if (!PagingFlags.TryLimit(listParsed.GetValue("limit"), 0, out var backlogLimitNumber))
-                            return PagingUsage(PagingFlags.LimitMessage);
-                        backlogLimit = backlogLimitNumber;
+                        if (!PagingFlags.TryLimit(Given("limit"), 0, out var issueLimitNumber)) return PagingUsage(PagingFlags.LimitMessage);
+                        issueLimit = issueLimitNumber;
                     }
-                    if (listParsed.GetValue("group-by") == "true")
-                        return Usage("--group-by takes a label prefix, such as layer:. " + UsageLineFor(backlogName), asJson);
-                    result = RenderCommand(BacklogCommands.List(new ListBacklogRequest(listParsed.GetValue("project")!, CliProductVersion(),
-                        listParsed.GetFlag("open"), listParsed.GetFlag("closed"), listParsed.GetValue("outcome"),
-                        listParsed.GetFlag("question"), listParsed.GetValue("needs-decision"), listParsed.GetValue("stage"),
-                        listParsed.GetValue("label"), listParsed.GetValue("parent"), listParsed.GetFlag("blocked"),
-                        listParsed.GetValue("blocked-by"), listParsed.GetValue("found-during"), listParsed.GetValue("cursor"),
-                        backlogLimit, listParsed.GetValue("group-by"))));
+                    if (Given("group-by") == "true")
+                        return Usage("--group-by takes a label prefix, such as layer:. " + UsageLineFor(issueName), asJson);
+                    result = RenderCommand(IssueCommands.List(new ListIssuesRequest(issueProject, CliProductVersion(),
+                        issueParsed.GetFlag("open"), issueParsed.GetFlag("closed"), Given("outcome"), issueParsed.GetFlag("question"),
+                        Given("needs-decision"), Given("stage"), Given("label"), Given("parent"), issueParsed.GetFlag("blocked"),
+                        Given("blocked-by"), Given("found-during"), Given("cursor"), issueLimit, Given("group-by"),
+                        issueParsed.GetFlag("without-finalize-filed"))));
                     break;
-                }
-                case "backlog show":
-                {
-                    var showParsed = CliOptionParser.Parse(SyntaxFor(backlogName), rest, commandWordCount: 1);
-                    if (!showParsed.Ok) return Usage(UsageLineFor(backlogName), asJson);
-                    result = RenderCommand(BacklogCommands.Show(new ShowBacklogItemRequest(
-                        showParsed.GetValue("project")!, CliProductVersion(), showParsed.Positionals[0])));
+                case "issue show":
+                    result = RenderCommand(IssueCommands.Show(new ShowIssueRequest(issueProject, CliProductVersion(), issueId)));
                     break;
-                }
-                case "backlog edit":
-                {
-                    var editParsed = CliOptionParser.Parse(SyntaxFor(backlogName), rest, commandWordCount: 1, enforceGroups: false);
-                    if (!editParsed.Ok) return Usage(UsageLineFor(backlogName), asJson);
-                    if (!TryParseRungTried(editParsed.GetValue("rung-tried"), out var editTried))
-                        return Usage("--rung-tried takes whole numbers from 1, separated by commas. " + UsageLineFor(backlogName), asJson);
-                    if (editParsed.HasOption("at") && ParseBacklogNumber(editParsed.GetValue("at")) is null)
-                        return Usage("--at takes a whole number from 1. " + UsageLineFor(backlogName), asJson);
-                    if (editParsed.HasOption("rung") && ParseBacklogNumber(editParsed.GetValue("rung")) is null)
-                        return Usage("--rung takes a whole number from 1. " + UsageLineFor(backlogName), asJson);
-                    result = RenderCommand(BacklogCommands.Edit(new EditBacklogItemRequest(editParsed.GetValue("project")!, CliProductVersion(),
-                        editParsed.Positionals[0], editParsed.GetValue("title"), editParsed.GetValue("intent"), editParsed.GetValue("scope"),
-                        editParsed.GetValue("parent"), editParsed.GetFlag("no-parent"), ParseBacklogNumber(editParsed.GetValue("at")),
-                        ParseBacklogNumber(editParsed.GetValue("rung")), editParsed.GetValue("guide"), editTried), actor));
+                case "issue edit":
+                    result = RenderCommand(IssueCommands.Edit(new EditIssueRequest(issueProject, CliProductVersion(), issueId,
+                        Given("title"), Given("intent"), Given("scope"), Given("parent"), issueParsed.GetFlag("no-parent"),
+                        Number(Given("at")), Number(Given("rung")), Given("guide"), RungsTried(),
+                        issueParsed.GetFlag("clear-filed-by"), Given("interpretation"), Given("person")), actor));
                     break;
-                }
-                case "backlog label add":
-                case "backlog label remove":
-                {
-                    var blLabelParsed = CliOptionParser.Parse(SyntaxFor(backlogName), rest, commandWordCount: 2);
-                    if (!blLabelParsed.Ok || Names(blLabelParsed.Positionals[1]) is not { Length: > 0 } labelNames)
-                        return Usage(UsageLineFor(backlogName), asJson);
-                    result = RenderCommand(labelSub == "add"
-                        ? BacklogCommands.AddLabels(new AddBacklogLabelRequest(
-                            blLabelParsed.GetValue("project")!, CliProductVersion(), blLabelParsed.Positionals[0], labelNames), actor)
-                        : BacklogCommands.RemoveLabels(new RemoveBacklogLabelRequest(
-                            blLabelParsed.GetValue("project")!, CliProductVersion(), blLabelParsed.Positionals[0], labelNames), actor));
+                case "issue close":
+                    result = RenderCommand(IssueCommands.Close(new CloseIssueRequest(issueProject, CliProductVersion(), issueId,
+                        issueParsed.GetFlag("done"), Given("answer"), Given("guide"), Given("drop"), Given("superseded-by"),
+                        Given("merged-into"), issueParsed.GetFlag("cascade"), Given("interpretation"), Given("person")), actor));
                     break;
-                }
-                case "backlog label define":
-                {
-                    var defineParsed = CliOptionParser.Parse(SyntaxFor(backlogName), rest, commandWordCount: 2);
-                    if (!defineParsed.Ok) return Usage(UsageLineFor(backlogName), asJson);
-                    result = RenderCommand(BacklogCommands.DefineLabel(new DefineBacklogLabelRequest(
-                        defineParsed.GetValue("project")!, CliProductVersion(), defineParsed.Positionals[0],
-                        defineParsed.GetValue("description")!)));
+                case "issue comment":
+                    result = RenderCommand(IssueCommands.Comment(new CommentIssueRequest(issueProject, CliProductVersion(), issueId,
+                        Given("text")!, Given("person")), actor));
                     break;
-                }
-                case "backlog label list":
-                {
-                    var labelListParsed = CliOptionParser.Parse(SyntaxFor(backlogName), rest, commandWordCount: 2);
-                    if (!labelListParsed.Ok) return Usage(UsageLineFor(backlogName), asJson);
-                    result = RenderCommand(BacklogCommands.ListLabels(new ListBacklogLabelsRequest(
-                        labelListParsed.GetValue("project")!, CliProductVersion())));
+                case "issue label add":
+                case "issue label remove":
+                    if (Names(issueParsed.Positionals[1]) is not { Length: > 0 } labelNames)
+                        return Usage(UsageLineFor(issueName), asJson);
+                    result = RenderCommand(issueName == "issue label add"
+                        ? IssueCommands.AddLabels(new AddIssueLabelRequest(issueProject, CliProductVersion(), issueId, labelNames,
+                            Given("interpretation"), Given("person")), actor)
+                        : IssueCommands.RemoveLabels(new RemoveIssueLabelRequest(issueProject, CliProductVersion(), issueId, labelNames,
+                            Given("interpretation"), Given("person")), actor));
                     break;
-                }
-                case "backlog export":
-                {
-                    var exportParsed = CliOptionParser.Parse(SyntaxFor(backlogName), rest, commandWordCount: 1, enforceGroups: false);
-                    if (!exportParsed.Ok) return Usage(UsageLineFor(backlogName), asJson);
-                    result = RenderCommand(BacklogCommands.Export(new ExportBacklogRequest(
-                        exportParsed.GetValue("project")!, CliProductVersion(),
-                        exportParsed.GetValue("out"), exportParsed.GetFlag("force")), actor));
+                case "issue link":
+                    result = RenderCommand(IssueCommands.Link(new LinkIssueRequest(issueProject, CliProductVersion(), issueId,
+                        Given("blocked-by"), Given("found-during"), Given("follow-up-of"), Given("resolved-by"), Given("guide"),
+                        Given("needs-decision"), Given("ask"), Given("interpretation"), Given("person")), actor));
                     break;
-                }
-                case "backlog import":
-                {
-                    var importParsed = CliOptionParser.Parse(SyntaxFor(backlogName), rest, commandWordCount: 1);
-                    if (!importParsed.Ok) return Usage(UsageLineFor(backlogName), asJson);
-                    result = RenderCommand(BacklogCommands.Import(new ImportBacklogRequest(
-                        importParsed.GetValue("project")!, CliProductVersion(), importParsed.GetValue("file")!), actor));
-                    break;
-                }
-                default:
-                    if (backlogName is not ("backlog close" or "backlog link" or "backlog unlink"))
-                        return Usage("Usage: motif backlog (add | list | show | edit | close | label | link | unlink | export | import) ... --project <fwdata>", asJson);
-                    var blMetaParsed = CliOptionParser.Parse(SyntaxFor(backlogName), rest, commandWordCount: 1, enforceGroups: false);
-                    if (!blMetaParsed.Ok)
-                        return Usage(UsageLineFor(backlogName), asJson);
-                    var backlogProject = blMetaParsed.GetValue("project")!;
-                    var backlogItemId = blMetaParsed.Positionals[0];
-                    switch (backlogName)
-                    {
-                        case "backlog close":
-                            result = RenderCommand(BacklogCommands.Close(new CloseBacklogItemRequest(backlogProject, CliProductVersion(), backlogItemId,
-                                blMetaParsed.GetFlag("done"), blMetaParsed.GetValue("answer"), blMetaParsed.GetValue("guide"),
-                                blMetaParsed.GetValue("drop"), blMetaParsed.GetValue("superseded-by"),
-                                blMetaParsed.GetValue("merged-into"), blMetaParsed.GetFlag("cascade")), actor));
-                            break;
-                        case "backlog link":
-                            result = RenderCommand(BacklogCommands.Link(new LinkBacklogItemRequest(backlogProject, CliProductVersion(), backlogItemId,
-                                blMetaParsed.GetValue("blocked-by"), blMetaParsed.GetValue("found-during"),
-                                blMetaParsed.GetValue("follow-up-of"), blMetaParsed.GetValue("resolved-by"),
-                                blMetaParsed.GetValue("guide"), blMetaParsed.GetValue("needs-decision"),
-                                blMetaParsed.GetValue("ask")), actor));
-                            break;
-                        case "backlog unlink":
-                            result = RenderCommand(BacklogCommands.Unlink(new UnlinkBacklogItemRequest(backlogProject, CliProductVersion(), backlogItemId,
-                                blMetaParsed.GetValue("blocked-by"), blMetaParsed.GetValue("found-during"),
-                                blMetaParsed.GetValue("follow-up-of"), blMetaParsed.GetValue("resolved-by"),
-                                blMetaParsed.GetValue("guide"), blMetaParsed.GetValue("needs-decision"),
-                                blMetaParsed.GetValue("answer")), actor));
-                            break;
-                        default:
-                            return Usage("Usage: motif backlog (add | list | show | edit | close | label | link | unlink | export | import) ... --project <fwdata>", asJson);
-                    }
+                default: // issue unlink, the last name the check above admits
+                    result = RenderCommand(IssueCommands.Unlink(new UnlinkIssueRequest(issueProject, CliProductVersion(), issueId,
+                        Given("blocked-by"), Given("found-during"), Given("follow-up-of"), Given("resolved-by"), Given("guide"),
+                        Given("needs-decision"), Given("answer"), Given("interpretation"), Given("person")), actor));
                     break;
             }
             break;

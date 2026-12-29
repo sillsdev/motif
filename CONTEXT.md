@@ -89,15 +89,17 @@ not combine unrelated changes, and belongs to exactly one project: the same chan
 two Proposals, each Applied on its own. The desktop supports several Proposals and comparisons of alternatives; motif-Bible handles one Proposal at a time.
 _Avoid_: PR, change set, change group, patch, branch
 
-**Backlog item** (BI-n):
-A planned change or an open question about one project's grammar, kept in the project's Motif store beside its Proposals
-([ADR 0047](docs/adr/0047-issues-and-epics-are-notebook-records-recognised-by-their-own-fields.md)). It is separate from a
-Proposal as an issue is from a pull request: it carries no operations and is never applied. An item is Open or Closed. A Closed
-item is Done, Answered (a question, with its answer) or Dropped (with a reason). Done is never set by hand: an item is Done when a
-Proposal that resolves it is applied. A Proposal may resolve several items, and an item may have several Proposals. While Open it shows Draft or Proposed when a linked Proposal is. An item may be part of one parent, may carry
-project labels, and may link to other items, Proposals, words and Guide sections; only a blocked-by link blocks. Its id is permanent and
-never reused, so an expect-file reason may cite it. A Backlog item is resolved by a Proposal, and a Proposal is measured by a Trial. A Draft or Proposal carries the same project labels and its own links (resolves, blocked-by, found-during, follow-up-of, guide, needs-decision), and `proposals --label` lists by label. A Request is a question put to Claude; a Backlog item is not.
-_Avoid_: ticket, task, issue, epic, Request, hypothesis, Disposition
+**Issue** (BI-n):
+A planned change or an open question about one project's grammar, kept as a Notebook record in the FieldWorks project and
+written by the `issue` verbs ([ADR 0047](docs/adr/0047-issues-and-epics-are-notebook-records-recognised-by-their-own-fields.md)).
+An epic is an issue with children. It is separate from a Proposal: it carries no operations and is never applied. An issue is
+Open or Closed. A Closed issue is Done, Answered (a question, with its answer) or Dropped (with a reason). A Proposal may
+resolve several issues, and an issue may have several Proposals; while Open it shows Draft or Proposed when a linked Proposal
+is. An issue has at most one parent, may carry labels, and may link to other issues, Proposals and Guide sections; only a
+blocked-by link blocks. Its number is permanent and never reused, so an expect-file reason may cite it. A Draft or Proposal
+carries its own labels and links, kept in the Motif store, and `proposals --label` lists by label. A Request is a question
+put to Claude; an issue is not.
+_Avoid_: Backlog, Backlog item, ticket, task, Request, hypothesis, Disposition
 
 **Request**:
 Something a person asks Claude about by naming it to Claude in Claude Desktop, with an optional note in
@@ -936,7 +938,7 @@ immutable intent and evidence, but neither storage location is content-addressed
 engine or replication; the full-fidelity hand-analysis Home is a separate canonical store with namespaced
 annotation anchors and audit. The Machine store holds what belongs to the installation rather than to a
 project. When Motif opens a store of another schema it builds a fresh one and carries everything a person or agent wrote
-(Proposals with Drafts, Receipts, the Backlog, Hypotheses, word opinions, review marks, selections and more); only what
+(Proposals with Drafts, Receipts, their labels and links, Hypotheses, word opinions, review marks, selections and more); only what
 Motif recomputes (Trials, Assessments, Baselines, jobs, caches, indexes) is dropped. The old store is moved aside, the last three kept, for `motif store restore`. There are no per-version upgrade steps.
 
 **Corpus analysis**:

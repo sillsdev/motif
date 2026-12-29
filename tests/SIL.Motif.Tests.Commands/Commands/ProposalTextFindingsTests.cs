@@ -504,7 +504,7 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
         Assert.True(ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, id, Clean)).Succeeded);
 
         DraftRationale.EnsureBlack(path, Version, name);
-        var refused = ProposalCommands.Finalize(new FinalizeRequest(path, Version, name), (database, project, text) =>
+        var refused = ProposalCommands.Finalize(new FinalizeRequest(path, Version, name), TestActors.Person, (database, project, text) =>
         {
             var checkedText = ProposalTexts.Check(database, project, text);
             Assert.True(ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, id, MissingLink)).Succeeded);

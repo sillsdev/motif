@@ -1,6 +1,6 @@
 # ADR 0047 — Issues and epics are Notebook records, recognised by their own fields
 
-**Status:** Accepted, 2026-12-15 (owner decision, #1699). Supersedes the deleted earlier decision that kept the Backlog in the Motif store; the Backlog rules that still hold in code until the rename in #1699 are D7 to D12 below.
+**Status:** Accepted, 2026-12-15 (owner decision, #1699). Supersedes the deleted earlier decision that kept the Backlog in the Motif store. The `issue` verbs write the records; D7 to D13 say how.
 
 Issues and epics are kept inside the FieldWorks project as ordinary Notebook records, so they travel with the project and are never mistaken for linguistic data.
 
@@ -26,7 +26,7 @@ The merge works per field, so a status change and a move are separate fields: `M
 
 ### D3a. The data block and the position have one format
 
-`MotifIssueData` is one String field holding `key: value` lines. A line break is `\n`, `\r\n`, `\r`, U+2028 or U+2029 (FieldWorks stores a typed break as U+2028). A key is lower-case ASCII `[a-z][a-z0-9-]*` from a fixed list in `MotifIssueData.Keys`. A value is one line, may contain `: `, and has its leading and trailing spaces trimmed. Multi-line text (the description, the closure paragraph) lives in the record's own fields, never in the data. An empty block, a line without a key, an unknown key or a repeated key refuses that record's data by name and keeps its raw text; nothing is repaired. `MotifIssuePos` is an integer, compared as a number; text that is not an integer counts as a missing position and keeps its raw text.
+`MotifIssueData` is one String field holding `key: value` lines. A line break is `\n`, `\r\n`, `\r`, U+2028 or U+2029 (FieldWorks stores a typed break as U+2028). A key is lower-case ASCII `[a-z][a-z0-9-]*` from a fixed list in `MotifIssueData.Keys`. A value is one line, may contain `: `, and has its leading and trailing spaces trimmed. Multi-line text (the description, the closure paragraph) lives in the record's own fields, never in the data. An empty block, a line without a key, an unknown key or a repeated key refuses that record's data by name and keeps its raw text; nothing is repaired. `filed-by: finalize` marks an issue that `proposal finalize` filed to track a Proposal (D13); it is a data key, not a label, so editing labels never removes it, and a published site may hide such issues. `issue show` and `issue list` return it as `filedBy`, `issue list --without-finalize-filed` leaves those issues out, and only `issue edit --clear-filed-by` removes it, once the issue has become a planned one. `numbered: given` marks an issue added under a number the caller gave; only such an issue lets a repeat of the add finish taking over old links (D12). `MotifIssuePos` is an integer, compared as a number; text that is not an integer counts as a missing position and keeps its raw text.
 
 ### D4. `project initialize` creates them
 
@@ -46,32 +46,40 @@ The merge can produce, without a conflict report, a parent loop, a deleted paren
 - A conflict between two people's edits of one field shows in FieldWorks under View Project Messages; Motif does not read those notes.
 - Each save in FieldWorks rewrites the project file, so issue changes are written together.
 
-## The Backlog until the rename (carried from the deleted earlier decision)
+## Writing and reading issues
 
-Until #1699 moves them into FieldWorks, the Backlog's items live in the Motif store (four tables: items, defined labels, the labels on items and Proposals, and links), and nothing in it writes the FieldWorks project. The store keeps and carries them through upgrades (ADR 0046 D6). Its reasons for the store, that a lane's list would otherwise appear in the project and move its digests, are what D1 to D6 reverse.
+### D7. An issue is separate from a Proposal
 
-### D7. An item is separate from a Proposal
+An issue carries no operations and is never applied. It is closed by hand as Done, Answered (a question and its answer, optionally citing a Guide section) or Dropped (with a reason, optionally superseded by or merged into another issue). Marking an issue Done when a resolving Proposal is applied is a later step of #1699; until then Apply writes nothing to an issue. A Draft or Proposed Proposal that resolves an open issue is shown on it.
 
-An item carries no operations and is never applied. It is Done when a Proposal that resolves it is applied, read when the item is shown, so Apply writes nothing to the Backlog. It may also be closed by hand as Done, Answered (a question and its answer, optionally citing a Guide section) or Dropped (with a reason, optionally superseded by or merged into another item). A Draft or Proposed Proposal that resolves an open item is shown on it. A discarded Draft leaves no trace, and the item reads Open again.
+### D8. Each write is one unit of work under the project lease
 
-### D8. Ids are permanent
+A write holds the project's apply lease from before the project loads until after it saves, so two Motif writers never take one number or lose each other's edit. The write saves the project, so it is not on FieldWorks' undo stack. It is refused as `project.in-use` while FieldWorks or another writer holds the project, and as `apply.reconciliation-needed` while an Apply could not be confirmed as saved, because restoring the copy kept from it would lose the write. The lease is an exclusive lock on a file beside the project: it holds between processes that see one file system and lock the same way, not between hosts sharing a folder, or between Windows and WSL.
 
-Items are never deleted. The next id is one more than the highest ever issued, and an import keeps the ids it reads, so a closed item's id is never reused and an expect-file reason may cite `BI-n`.
+Issues are never deleted. The next number is one more than the highest in the project.
 
-### D9. Links and the blocked flag
+### D9. Text and links are the record's own
 
-Link kinds are resolves (Proposal to item), blocked-by (an item or an engine issue reference, kept as text), found-during, follow-up-of, a Guide section, and needs-decision (a role and a question). Only blocked-by blocks, and an item blocker stops blocking when closed. A needs-decision link never blocks the item, its parent or its roll-up; clearing it keeps the link with the recorded answer. Blocked-by links and parents may not form a loop.
+The description is FieldWorks Markdown written into the record's Description, so styled runs, other writing systems and `silfw://` links are kept. Closing notes, comments, interpretations, questions and answers are FieldWorks Markdown in the record's own fields. A paragraph the Markdown writer cannot express is read as plain text with a finding. Links between issues are also named in the record's See Also field, which FieldWorks shows as links.
 
-### D10. Parents are items only
+Link kinds are resolves (Proposal to issue), blocked-by (an issue or an engine issue reference), found-during, follow-up-of, a Guide section, and needs-decision (a role and a question). Only blocked-by blocks, and an issue blocker stops blocking when closed. Blocked-by links and parents may not form a loop. An issue has at most one parent; children are ordered and a parent shows `n of m done`; a parent cannot be closed while a child is open, and a drop may cascade.
 
-An item has at most one parent. Children are ordered, and a parent shows `n of m done`. A parent cannot be closed by hand while a child is open; a drop may cascade, in one transaction. Apply writes nothing here, so an item resolved by an applied Proposal reads Done with its open children still counted in its roll-up.
+### D10. The record says who wrote, never whose account
 
-### D11. The store upgrade carries the Backlog
+The project file may be published, so what the issue verbs write holds no account or git identity: `cli` for a person at the command line, `cli:<name>` with the name from `--person`, `MOTIF_AGENT` or the lane, `cli-agent` or `cli-agent:<name>` for an autonomous agent, and the MCP caller's identity. It is a claim, not proof. An agent changes only issues recorded under its own identity; unnamed agents share `cli-agent`. A named MCP agent (same lane and agent name) is the same identity in a later session; an unnamed one is only the session that wrote. A person may change any.
 
-The tables are authored workflow data, so the schema step that adds them lists them as carried ([ADR 0023](0023-one-store-beside-each-project-inside-a-byte-budget.md) D7). An older store simply holds no items. Export and import as JSON lines move a Backlog between stores.
+### D11. An agent says how it read the request
 
-### D12. A Draft or Proposal carries labels and links in the same tables
+An agent's write other than a comment carries `--interpretation`, kept as a dated note on the issue; without it the write is refused as `issue.interpretation-required`.
 
-The tables are keyed by an owner id, `BI-n` for an item and a Proposal's id for a Draft or Proposal. A Proposal takes the link kinds that fit it (not part-of: its place in a plan is the item it resolves). Its blocked-by is a flag and refuses nothing. An MCP caller changes only a Proposal it created (`proposal.not-yours`), a person at the CLI any; a resolves link also needs the item to be the caller's own, because it decides when the item reads Done. Labels and links go with the Proposal when it is discarded or deleted, and are not in the Backlog export.
+### D12. A Draft or Proposal keeps labels and links in the store
 
-The rig can ask `backlog list --found-during <ref> --open --json` to check that an expect-file reason cites an item that exists, is Open and is linked found-during; the gate itself comes later.
+They are keyed by the Proposal's id in the label and link tables beside the project, which the store upgrade carries ([ADR 0023](0023-one-store-beside-each-project-inside-a-byte-budget.md) D7). An MCP caller changes only a Proposal it created, and an autonomous agent's resolves link needs the issue to be its own. A resolves link held here shows on its issue beside the issue's own resolved-by link.
+
+A link to an issue (resolves, blocked-by, found-during, follow-up-of) stores the record's GUID and is shown as `BI-n`; one whose record is not in the project is shown as not in it. Text such as `BI-3` stored by an earlier build is never matched to an issue by number. Only `issue add --number 3` takes it over: it saves the project first and then points those links at the new record, so a stored link never names a record the project does not hold. When the second step fails, the answer says so, and repeating the add with the same number and title creates nothing and finishes it.
+
+The older Backlog item tables are no longer read or written as issues, and nothing moves their rows into a project.
+
+### D13. Finalize records the Proposal in the project
+
+After a Proposal is finalized in the store, `proposal finalize` writes to the project: on the open issues the Proposal resolves it records the mechanism rung and the rungs tried, and when it resolves none it files one, linked to it and marked `filed-by: finalize`. When the Proposal has a resolves link to an issue that is not in the project, it files nothing, so the number stays free, and says so. An agent's finalize changes only its own issues and names the others. It does not save a project that already says so. A project that is open in FieldWorks, busy, not initialized or cannot be saved never fails the finalize: the answer names the reason and the commands that repair it. Issue records are outside the Baseline digest (D5), so this write makes no Trial or Baseline stale.

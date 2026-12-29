@@ -283,8 +283,6 @@
   "SIL.Motif.Tests.Commands.AuthorTextScaleTests": 0.0,
   "SIL.Motif.Tests.Commands.AuthorWordformTests": 23.0,
   "SIL.Motif.Tests.Commands.AutonomousAudienceTests": 0.3,
-  "SIL.Motif.Tests.Commands.BacklogCommandsTests": 37.7,
-  "SIL.Motif.Tests.Commands.BacklogItemProposalsTests": 5.0,
   "SIL.Motif.Tests.Commands.BaselineCaptureCommandTests": 38.3,
   "SIL.Motif.Tests.Commands.BaselineCompareQueryTests": 0.7,
   "SIL.Motif.Tests.Commands.BaselinePairingTests": 0.0,

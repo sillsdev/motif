@@ -607,9 +607,8 @@ public sealed class CliOptionParserTests : IDisposable
             "phonology-examples save", "phonology-examples show", "phonology-examples check",
             "hypothesis add", "hypothesis decide", "hypothesis grade",
             "hypothesis answer", "hypothesis neighbours", "hypothesis report",
-            "backlog add", "backlog list", "backlog show", "backlog edit",
-            "backlog label add", "backlog label remove", "backlog label define", "backlog label list",
-            "backlog export", "backlog import",
+            "issue add", "issue list", "issue show", "issue edit",
+            "issue label add", "issue label remove",
         ];
         foreach (var name in migrated)
         {
@@ -619,27 +618,27 @@ public sealed class CliOptionParserTests : IDisposable
         }
 
         // Two-word subverbs skip both leading command words.
-        var labelAdd = CommandCatalog.Find("backlog label add")!.Cli!.Syntax!;
+        var labelAdd = CommandCatalog.Find("issue label add")!.Cli!.Syntax!;
         var labelOk = CliOptionParser.Parse(labelAdd, ["label", "add", "BI-1", "a,b", "--project", "p.fwdata"], commandWordCount: 2);
         Assert.True(labelOk.Ok, labelOk.Error);
         Assert.Equal(["BI-1", "a,b"], labelOk.Positionals);
         Assert.False(CliOptionParser.Parse(labelAdd, ["label", "add", "BI-1", "--project", "p.fwdata"], commandWordCount: 2).Ok);
 
         // Optional-value option handling and group checks.
-        var backlogList = CommandCatalog.Find("backlog list")!.Cli!.Syntax!;
-        var bareDecision = CliOptionParser.Parse(backlogList,
+        var issueList = CommandCatalog.Find("issue list")!.Cli!.Syntax!;
+        var bareDecision = CliOptionParser.Parse(issueList,
             ["list", "--project", "p.fwdata", "--needs-decision"], commandWordCount: 1);
         Assert.True(bareDecision.Ok, bareDecision.Error);
         Assert.Equal("true", bareDecision.GetValue("needs-decision"));
-        Assert.False(CliOptionParser.Parse(backlogList,
+        Assert.False(CliOptionParser.Parse(issueList,
             ["list", "--project", "p.fwdata", "--open", "--closed"], commandWordCount: 1).Ok);
-        Assert.True(CliOptionParser.Parse(backlogList,
+        Assert.True(CliOptionParser.Parse(issueList,
             ["list", "--project", "p.fwdata", "--open", "--closed"], commandWordCount: 1, enforceGroups: false).Ok);
 
-        var backlogAdd = CommandCatalog.Find("backlog add")!.Cli!.Syntax!;
-        Assert.False(CliOptionParser.Parse(backlogAdd,
+        var issueAdd = CommandCatalog.Find("issue add")!.Cli!.Syntax!;
+        Assert.False(CliOptionParser.Parse(issueAdd,
             ["add", "--project", "p.fwdata", "--title", "T", "--at", "1"], commandWordCount: 1).Ok);
-        Assert.True(CliOptionParser.Parse(backlogAdd,
+        Assert.True(CliOptionParser.Parse(issueAdd,
             ["add", "--project", "p.fwdata", "--title", "T", "--at", "1"], commandWordCount: 1, enforceGroups: false).Ok);
 
         var selDefault = CommandCatalog.Find("selection set-default")!.Cli!.Syntax!;
@@ -648,26 +647,14 @@ public sealed class CliOptionParserTests : IDisposable
         Assert.True(CliOptionParser.Parse(selDefault,
             ["set-default", "--project", "p.fwdata", "--name", "n", "--add-words", "a", "--words-file", "w.txt"], commandWordCount: 1, enforceGroups: false).Ok);
 
-        // Explicit boolean on --force matches legacy Switch("force") behavior.
-        var backlogExport = CommandCatalog.Find("backlog export")!.Cli!.Syntax!;
-        var exportForceFalse = CliOptionParser.Parse(backlogExport,
-            ["export", "--project", "p.fwdata", "--out", "items.jsonl", "--force", "false"], commandWordCount: 1);
-        Assert.True(exportForceFalse.Ok, exportForceFalse.Error);
-        Assert.False(exportForceFalse.GetFlag("force"));
-        var exportForceBare = CliOptionParser.Parse(backlogExport,
-            ["export", "--project", "p.fwdata", "--out", "items.jsonl", "--force"], commandWordCount: 1);
-        Assert.True(exportForceBare.Ok, exportForceBare.Error);
-        Assert.True(exportForceBare.GetFlag("force"));
-
         // Preserved domain refusal on conflicting options.
         var openAndClosed = CliInProcess.Run(_root, null, true,
-            "backlog", "list", "--project", "p.fwdata", "--open", "--closed", "--json");
+            "issue", "list", "--project", "p.fwdata", "--open", "--closed", "--json");
         Assert.NotEqual(0, openAndClosed.ExitCode);
         Assert.Contains("Give open or closed, not both.", openAndClosed.Error, StringComparison.Ordinal);
 
         Assert.Equal(1, CliInProcess.Run(_root, null, true, "parsimony", "status").ExitCode);
         Assert.Equal(1, CliInProcess.Run(_root, null, true, "selection", "show").ExitCode);
-        Assert.Equal(1, CliInProcess.Run(_root, null, true, "backlog", "label", "list").ExitCode);
     }
 
     [Fact]
@@ -683,7 +670,7 @@ public sealed class CliOptionParserTests : IDisposable
             "dry-run", "trial",
             "proposals", "proposal picture show", "proposal link", "proposal unlink", "proposal black",
             "hypothesis test", "hypothesis link",
-            "backlog close", "backlog link", "backlog unlink",
+            "issue close", "issue link", "issue unlink",
         ];
         string[] exactRendered =
         [
@@ -716,17 +703,17 @@ public sealed class CliOptionParserTests : IDisposable
         Assert.True(blackParsed.Ok, blackParsed.Error);
         Assert.Equal(["1:a", "2:b"], blackParsed.GetValues("tried"));
 
-        var unlinkParsed = CliOptionParser.Parse(CommandCatalog.Find("backlog unlink")!.Cli!.Syntax!,
+        var unlinkParsed = CliOptionParser.Parse(CommandCatalog.Find("issue unlink")!.Cli!.Syntax!,
             ["unlink", "BI-1", "--project", "p.fwdata", "--needs-decision"], commandWordCount: 1, enforceGroups: false);
         Assert.True(unlinkParsed.Ok, unlinkParsed.Error);
         Assert.Equal("true", unlinkParsed.GetValue("needs-decision"));
 
-        // Explicit booleans on backlog close (--done / --cascade), report (--force), and apply --proposal (--force).
+        // Explicit booleans on issue close (--done / --cascade), report (--force), and apply --proposal (--force).
         var applyForceFalse = CliOptionParser.Parse(CommandCatalog.Find("apply --proposal")!.Cli!.Syntax!,
             ["--proposal", "p", "--project", "p.fwdata", "--force", "false"], enforceGroups: false);
         Assert.True(applyForceFalse.Ok, applyForceFalse.Error);
         Assert.False(applyForceFalse.GetFlag("force"));
-        var closeParsed = CliOptionParser.Parse(CommandCatalog.Find("backlog close")!.Cli!.Syntax!,
+        var closeParsed = CliOptionParser.Parse(CommandCatalog.Find("issue close")!.Cli!.Syntax!,
             ["close", "BI-1", "--project", "p.fwdata", "--done", "false", "--cascade", "false"],
             commandWordCount: 1, enforceGroups: false);
         Assert.True(closeParsed.Ok, closeParsed.Error);

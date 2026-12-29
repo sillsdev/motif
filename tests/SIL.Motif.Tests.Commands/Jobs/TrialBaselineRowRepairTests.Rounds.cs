@@ -59,7 +59,7 @@ public sealed partial class TrialBaselineRowRepairTests
                 Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, version, name,
                     CanonicalId.FromGuid(_seed.FirstSenseId).Value, "en", "gloss " + round), TestActors.Person).Succeeded);
             DraftRationale.Author(_fwDataPath, name, name, "Why " + name + " is right.");
-            var finalized = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, version, name));
+            var finalized = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, version, name), TestActors.Person);
             Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
             StoreRateFor(limits[round - 1]);
 

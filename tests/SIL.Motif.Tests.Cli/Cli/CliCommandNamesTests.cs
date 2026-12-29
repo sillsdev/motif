@@ -21,7 +21,7 @@ public sealed class CliCommandNamesTests
     [Theory]
     [InlineData("guide", new[] { "source", "add" }, new string[0], "guide source add")]
     [InlineData("parsimony", new[] { "negative", "confirm" }, new string[0], "parsimony negative confirm")]
-    [InlineData("backlog", new[] { "label", "define", "lbl" }, new string[0], "backlog label define")]
+    [InlineData("issue", new[] { "label", "add", "BI-1" }, new string[0], "issue label add")]
     [InlineData("import", new[] { "lexicon-document" }, new string[0], "import lexicon-document")]
     [InlineData("apply", new string[0], new[] { "all-pending=true" }, "apply --all-pending")]
     [InlineData("apply", new string[0], new[] { "proposal=p/1" }, "apply --proposal")]

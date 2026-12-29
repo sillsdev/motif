@@ -8,6 +8,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Store;
 using Xunit;
 using static SIL.Motif.Tests.Commands.OlderStoreFixture;
 
@@ -497,7 +498,9 @@ public sealed class StoppedUpgradeTests : IDisposable
 
     private void Open() => MotifDatabase.OpenOwned(Store, Project, MotifSchema.CurrentSchema, new Version(1, 0)).Dispose();
 
-    private CommandOutcome<BacklogListResponse> Backlog() => BacklogCommands.List(new ListBacklogRequest(FwData, MotifProductVersion.CurrentText));
+    private CommandOutcome<IReadOnlyList<BacklogItemRow>> Backlog() => ProjectStoreCommand.ReadExisting(FwData,
+        CommandOutcome<IReadOnlyList<BacklogItemRow>>.Success([]),
+        (database, _) => CommandOutcome<IReadOnlyList<BacklogItemRow>>.Success(new BacklogRepository(database).AllItems()));
 
     private CommandOutcome<StoreOpenState> ProposalCommandsOpen() =>
         ProjectStoreCommand.OpenAndUpgradeStore(FwData, MotifProductVersion.CurrentText);
@@ -506,7 +509,7 @@ public sealed class StoppedUpgradeTests : IDisposable
     private void AssertNeverAbsent(IReadOnlyDictionary<string, long> expected)
     {
         var read = Backlog();
-        if (read.Succeeded) Assert.Equal(expected["BacklogItems"], read.Value!.Items.Count);
+        if (read.Succeeded) Assert.Equal(expected["BacklogItems"], read.Value!.Count);
         else
         {
             Assert.Equal(RefusalCodes.StoreOtherVersion, read.Refusal!.Code);
@@ -520,7 +523,7 @@ public sealed class StoppedUpgradeTests : IDisposable
         Assert.False(File.Exists(Pending));
         var read = Backlog();
         Assert.True(read.Succeeded, read.Refusal?.Message);
-        Assert.Equal(expected["BacklogItems"], read.Value!.Items.Count);
+        Assert.Equal(expected["BacklogItems"], read.Value!.Count);
     }
 
     // What an upgrade nothing interrupted carries, taken on a second copy of the same old store.

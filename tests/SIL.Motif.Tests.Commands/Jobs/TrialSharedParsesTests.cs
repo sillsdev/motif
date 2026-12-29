@@ -58,7 +58,7 @@ public sealed class TrialSharedParsesTests(PristineProjectFixture pristine) : ID
         Assert.True(ProposalCommands.AddDeleteLexemeForm(new AddDeleteLexemeFormRequest(
             fwdata, version, "shared", CanonicalId.FromGuid(seed.FirstEntryId).Value), TestActors.Person).Succeeded);
         DraftRationale.Author(fwdata, "shared", "shared", "Why shared is right.");
-        Assert.True(ProposalCommands.Finalize(new FinalizeRequest(fwdata, version, "shared")).Succeeded);
+        Assert.True(ProposalCommands.Finalize(new FinalizeRequest(fwdata, version, "shared"), TestActors.Person).Succeeded);
 
         await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(_managedRoot, parser));
         var trial = TrialWorkflow.Enqueue(new EnqueueTrialRequest(fwdata, version, created.Value!.ProposalId,

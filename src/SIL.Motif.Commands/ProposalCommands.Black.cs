@@ -230,26 +230,21 @@ public static partial class ProposalCommands
         return BlackExemptionRefusal(database, project, record, draft, draft.ProposalId, draftRecord.DraftName ?? "");
     }
 
-    // Resolves or files a Backlog item after a successful finalize.
-    private static (string ItemId, bool Filed)? TrackInBacklog(MotifDatabase database, ProposalRepository repository,
-        ProposalRecord draftRecord, DraftDocument draft, BlackRecordView black)
+    // Records the finalized Proposal on the issue it resolves, or files one for it, in the FieldWorks project.
+    private static (string? ItemId, bool Filed, string? Problem) TrackInIssues(MotifDatabase database, ProposalRecord draftRecord,
+        DraftDocument draft, BlackRecordView black, string fwDataPath, string productVersion, Actor actor)
     {
-        var backlog = new BacklogRepository(database);
-        var by = repository.CreatorOf(draftRecord.ProposalId) ?? "motif";
-        var tried = BlackRecords.TriedRungs(black);
-        var resolved = backlog.LinksOf(draftRecord.ProposalId.Value)
-            .Where(link => link.Kind == BacklogLinkKinds.Resolves && link.ClearedUtc is null)
-            .Select(link => backlog.Get(link.Ref)).OfType<BacklogItemRow>().ToList();
-        if (resolved.Count > 0)
+        IReadOnlyList<string> Linked()
         {
-            if (black.Kind == BlackRecords.Mechanism)
-                foreach (var item in resolved.Where(item => item.ClosedKind is null)) backlog.SetLadder(item.ItemId, black.Rung, tried, by);
-            return (resolved[0].ItemId, false);
+            IssueCommands.BeforeLinkRead.Value?.Invoke();
+            return new BacklogRepository(database).LinksOf(draftRecord.ProposalId.Value)
+                .Where(link => link.Kind == BacklogLinkKinds.Resolves && link.ClearedUtc is null)
+                .Select(link => link.Ref).ToList();
         }
-        var effect = ChangeVocabulary.Summary(draft.Operations);
-        var created = backlog.AddResolvedBy(new BacklogRepository.NewItem(draft.Label!.Trim(), $"{effect}. {BlackRecords.Describe(black)}.", null, null,
-            [], null, black.Rung, false, null, null, by, null, black.Section is null ? null : [$"Black {black.Section}"]), tried,
-            draftRecord.ProposalId.Value);
-        return (created.ItemId, true);
+        var mechanism = black.Kind == BlackRecords.Mechanism;
+        return IssueCommands.TrackFinalized(fwDataPath, productVersion, new IssueCommands.FinalizedProposal(
+            draftRecord.ProposalId.Value, draft.Label!.Trim(),
+            $"{ChangeVocabulary.Summary(draft.Operations)}. {BlackRecords.Describe(black)}.", black.Rung,
+            BlackRecords.TriedRungs(black), black.Section is null ? null : $"Black {black.Section}", mechanism, Linked), actor);
     }
 }

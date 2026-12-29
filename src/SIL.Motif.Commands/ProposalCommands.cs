@@ -533,11 +533,15 @@ public static partial class ProposalCommands
         });
     }
 
-    public static CommandOutcome<ProposalFinalizedResponse> Finalize(FinalizeRequest request) => Finalize(request, ProposalTexts.Check);
+    /// <summary>Finalizes the Draft, then tracks the Proposal in the project's issues as <paramref name="actor"/>.</summary>
+    public static CommandOutcome<ProposalFinalizedResponse> Finalize(FinalizeRequest request, Actor actor) =>
+        Finalize(request, actor, ProposalTexts.Check);
 
     /// <summary>Finalizes with <paramref name="check"/> as the Rationale check, which a test may interleave a write with.</summary>
-    internal static CommandOutcome<ProposalFinalizedResponse> Finalize(FinalizeRequest request, ProposalTexts.TextCheck check)
+    internal static CommandOutcome<ProposalFinalizedResponse> Finalize(FinalizeRequest request, Actor actor,
+        ProposalTexts.TextCheck check)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
             try
@@ -655,20 +659,12 @@ public static partial class ProposalCommands
                         Fact(("proposalId", draft.ProposalId), ("draftName", request.DraftName))));
 
                 // The Proposal is committed by now, so a failure to track it must not read as a refused finalize.
-                (string ItemId, bool Filed)? tracked = null;
-                string? trackingProblem = null;
-                if (black is not null)
-                {
-                    try { tracked = TrackInBacklog(database, repository, draftRecord, draft, black); }
-                    catch (SqliteException ex)
-                    {
-                        trackingProblem = $"The Proposal is finalized but no Backlog item tracks it ({ex.Message}). Add one with " +
-                            $"'backlog add' and link it with 'proposal link {draft.ProposalId} --resolves <BI-n>'.";
-                    }
-                }
+                (string? ItemId, bool Filed, string? Problem) tracked = black is null
+                    ? default : TrackInIssues(database, draftRecord, draft, black, request.FwDataPath,
+                        request.ProductVersion, actor);
                 return CommandOutcome<ProposalFinalizedResponse>.Success(new ProposalFinalizedResponse(
                     request.DraftName, draft.ProposalId, intentDigest, envelope.Operations.Count,
-                    finalization == DraftFinalizationResult.Amended, tracked?.ItemId, tracked?.Filed ?? false, trackingProblem));
+                    finalization == DraftFinalizationResult.Amended, tracked.ItemId, tracked.Filed, tracked.Problem));
             }
             catch (Exception ex) when (SqliteConnections.IsBusy(ex))
             {
@@ -1331,7 +1327,7 @@ public static partial class ProposalCommands
             if (!result.Succeeded) return result;
             var detail = result.Value!;
             if (request.Select is not null && content is not null) return ShowIntents(request, detail, content, actor);
-            var meta = BacklogCommands.ProposalMetaReader(database)(detail.ProposalId);
+            var meta = ProposalMetaCommands.ProposalMetaReader(database)(detail.ProposalId);
             detail = detail with
             {
                 Labels = meta.Labels.Count == 0 ? null : meta.Labels,

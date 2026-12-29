@@ -5,9 +5,9 @@ using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Cli.Rendering;
 
-internal static class BacklogRenderer
+internal static class IssueRenderer
 {
-    public static string RenderItem(BacklogItemResponse response)
+    public static string RenderItem(IssueResponse response)
     {
         var item = response.Item;
         var text = new StringBuilder();
@@ -28,8 +28,11 @@ internal static class BacklogRenderer
         foreach (var link in item.Links.Where(link => item.Proposals is null || link.Kind != "resolves"))
             text.AppendLine("  " + LinkText(link));
         foreach (var proposal in item.Proposals ?? []) AppendProposal(text, "  ", proposal);
+        foreach (var comment in item.Comments) text.AppendLine($"  Note: {comment}");
+        if (item.FiledBy is not null) text.AppendLine($"  Filed by: {item.FiledBy}");
         if (item.Rollup is { } rollup) text.AppendLine($"  Children: {rollup.Text}");
         foreach (var child in item.Children) text.AppendLine($"    {child}");
+        foreach (var finding in item.Findings) text.AppendLine($"  Warning: {finding.Message}");
         return text.ToString();
     }
 
@@ -45,15 +48,15 @@ internal static class BacklogRenderer
     }
 
     /// <summary>A link on a Proposal in words; the Proposal is the subject, so a resolves link reads outward.</summary>
-    public static string ProposalLinkText(BacklogLinkItem link) =>
-        link.Kind == "resolves" ? $"Resolves {link.Ref}" : LinkText(link);
+    public static string ProposalLinkText(IssueLinkItem link) =>
+        (link.Kind == "resolves" ? $"Resolves {link.Ref}" : LinkText(link)) + (link.NotInProject ? " (not in this project)" : "");
 
-    public static string RenderList(BacklogListResponse response)
+    public static string RenderList(IssueListResponse response)
     {
-        if (response.Items.Count == 0 && response.Groups is null) return $"No Backlog items.{Environment.NewLine}";
+        if (response.Items.Count == 0 && response.Groups is null) return $"No issues.{Environment.NewLine}";
         var text = new StringBuilder();
         var summary = response.Total > 0 ? $" ({response.OpenTotal} open, {response.BlockedTotal} blocked)" : "";
-        text.AppendLine($"Backlog items {response.Items.Count} of {response.Total}{summary}:");
+        text.AppendLine($"Issues {response.Items.Count} of {response.Total}{summary}:");
         if (response.Groups is { Count: > 0 } groups || response.GroupsOmitted > 0)
         {
             text.AppendLine($"Groups ({response.GroupBy}):");
@@ -76,26 +79,14 @@ internal static class BacklogRenderer
                 (item.Rollup is { } rollup ? $"  [{rollup.Text}]" : "") + labels + blockedBy);
             foreach (var proposal in item.Proposals ?? []) AppendProposal(text, "    ", proposal);
         }
+        foreach (var message in response.Items.SelectMany(item => item.Findings).Select(finding => finding.Message).Distinct(StringComparer.Ordinal))
+            text.AppendLine($"Warning: {message}");
         if (response.NextCursor is not null) text.AppendLine($"More: --cursor {response.NextCursor}");
         return text.ToString();
     }
 
-    public static string RenderLabels(BacklogLabelsResponse response)
-    {
-        if (response.Labels.Count == 0) return $"No labels defined.{Environment.NewLine}";
-        var text = new StringBuilder();
-        foreach (var label in response.Labels) text.AppendLine($"  {label.Name}  {label.Items}  {label.Description}");
-        return text.ToString();
-    }
-
-    public static string RenderExport(BacklogExportResponse response) =>
-        response.Text ?? $"Wrote {response.Items} items and {response.Labels} labels to {response.Path}.{Environment.NewLine}";
-
-    public static string RenderImport(BacklogImportResponse response) =>
-        $"Imported {response.Imported} items ({response.Unchanged} already held) and {response.Labels} labels.{Environment.NewLine}";
-
     // One line a Proposal: its name, state, Trial and, once applied, who applied it and when.
-    private static void AppendProposal(StringBuilder text, string indent, BacklogProposalItem proposal)
+    private static void AppendProposal(StringBuilder text, string indent, IssueProposalItem proposal)
     {
         var name = proposal.Name ?? proposal.Label ?? proposal.Id;
         var state = proposal.State == "discarded" ? $"discarded ({proposal.Status})" : proposal.State;
@@ -114,7 +105,7 @@ internal static class BacklogRenderer
         text.AppendLine($"{indent}Proposal {name} ({proposal.Id}): {state}, {trial}{applied}");
     }
 
-    private static string AppliedBy(BacklogProposalItem proposal)
+    private static string AppliedBy(IssueProposalItem proposal)
     {
         var mode = ApplyModes.IsKnown(proposal.AppliedMode) ? proposal.AppliedMode : null;
         if (!string.IsNullOrWhiteSpace(proposal.AppliedBy))
@@ -131,11 +122,11 @@ internal static class BacklogRenderer
         DateTimeOffset.TryParseExact(stored, ["yyyyMMdd'T'HHmmss'Z'", "yyyy-MM-dd'T'HH:mm:ssK"], CultureInfo.InvariantCulture,
             DateTimeStyles.AssumeUniversal, out var time) ? Minute(time) : stored;
 
-    private static string StateWord(BacklogItemView item) => item.Status == "closed"
+    private static string StateWord(IssueView item) => item.Status == "closed"
         ? item.Outcome switch { "done" => "Done", "answered" => "Answered", _ => "Dropped" }
         : item.Stage is null ? "Open" : item.Stage == "draft" ? "Open (Draft)" : "Open (Proposed)";
 
-    private static string LinkText(BacklogLinkItem link) => link.Kind switch
+    private static string LinkText(IssueLinkItem link) => link.Kind switch
     {
         "needs-decision" => link.Cleared
             ? $"Decided by {link.Ref}: {link.Text}{(link.Answer is null ? "" : " -> " + link.Answer)}"

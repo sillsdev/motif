@@ -9,7 +9,7 @@ motif store restore-point --project "D:\Projects\Koro\Koro.fwdata"
 Close FieldWorks on the project first. The command refuses, changing nothing, when:
 
 - FieldWorks holds the project (`project.in-use`), or an Apply is running on it (`apply.in-progress`);
-- the project changed since the Apply the point belongs to, such as a later edit, Send/Receive or Apply (`store.restore-point-stale`): restoring would lose that work;
+- the project changed since the Apply the point belongs to, such as a later edit, Send/Receive, Apply, issue write or `proposal finalize` that records its issue (`store.restore-point-stale`): restoring would lose that work;
 
 - there is no restore point (`store.restore-point-missing`); a point that could not be written removes the older one, so a restore never goes back past the last Apply;
 - the point is damaged, was taken at another store schema, or the project has no store (`store.restore-point-invalid`); nothing is changed;

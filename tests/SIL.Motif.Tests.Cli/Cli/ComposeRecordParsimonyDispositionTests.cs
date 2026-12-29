@@ -621,11 +621,20 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
     [Fact]
     public void FailureAfterEachDispositionWriteRollsBackTheWholeNotebookRevision()
     {
+        static Guid[] RecordGuids(LcmCache cache) =>
+            cache.LangProject.ResearchNotebookOA!.RecordsOC.Select(record => record.Guid).OrderBy(guid => guid).ToArray();
+
         _fixture.RestoreBase();
         var proposal = CreateFinalizedDispositionProposal("rollback-all");
         SIL.Motif.Model.DryRun.BoundDryRunAnchor anchor;
+        Guid[] recordsBefore;
         using (var dryRunCache = new FwDataProjectLoader().LoadPrivateCache(_projectPath))
+        {
             anchor = ScratchDryRun.Of(dryRunCache, proposal).Anchor;
+            // The one record is the issue that finalize filed on this branch.
+            recordsBefore = RecordGuids(dryRunCache);
+            Assert.Single(recordsBefore);
+        }
 
         for (var failAfter = 1; failAfter <= 7; failAfter++)
         {
@@ -633,7 +642,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
             {
                 using var cache = new FwDataProjectLoader().LoadPrivateCache(_projectPath);
                 // Opening a fresh cache also confirms the previous iteration wrote nothing to disk.
-                Assert.Empty(cache.LangProject.ResearchNotebookOA!.RecordsOC);
+                Assert.Equal(recordsBefore, RecordGuids(cache));
                 Assert.Empty(HumanJudgmentReader.Read(cache).Judgments);
                 Assert.Empty(ProjectAppliedLog.ReadAll(cache));
 
@@ -648,7 +657,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
 
                 Assert.Equal("injected operation failure", failure.Message);
                 Assert.Equal(failAfter, appliedOperations);
-                Assert.Empty(cache.LangProject.ResearchNotebookOA!.RecordsOC);
+                Assert.Equal(recordsBefore, RecordGuids(cache));
                 Assert.Empty(HumanJudgmentReader.Read(cache).Judgments);
                 Assert.Empty(ProjectAppliedLog.ReadAll(cache));
             });
@@ -657,7 +666,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         ForMeasure("failAfter=7 reopen", () =>
         {
             using var reopened = new FwDataProjectLoader().LoadPrivateCache(_projectPath);
-            Assert.Empty(reopened.LangProject.ResearchNotebookOA!.RecordsOC);
+            Assert.Equal(recordsBefore, RecordGuids(reopened));
             Assert.Empty(HumanJudgmentReader.Read(reopened).Judgments);
             Assert.Empty(ProjectAppliedLog.ReadAll(reopened));
         });

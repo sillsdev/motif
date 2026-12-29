@@ -52,10 +52,7 @@ public static class PendingChangesWorkflow
             return CommandOutcome<ApplyPendingResult>.Refused(attributionRefusal);
         if (ProjectReconciliationMarker.Exists(request.ProjectPath))
         {
-            return CommandOutcome<ApplyPendingResult>.Refused(new Refusal("apply.reconciliation-needed",
-                FailureReason.StoreInconsistent,
-                "Motif could not confirm that an earlier Apply was saved to this project. Open Motif to check " +
-                "the project. Do not retry automatically."));
+            return CommandOutcome<ApplyPendingResult>.Refused(ProjectReconciliationMarker.Unconfirmed());
         }
         var identity = ReadPendingIdentity(request.ProjectPath);
         if (!identity.Succeeded) return CommandOutcome<ApplyPendingResult>.Refused(identity.Refusal!);
@@ -225,7 +222,7 @@ public static class PendingChangesWorkflow
         if (identity.DraftName is { } draftName)
         {
             var finalized = ProposalCommands.Finalize(new FinalizeRequest(target.ProjectPath, version, draftName,
-                identity.Revision));
+                identity.Revision), target.Actor);
             if (!finalized.Succeeded)
             {
                 if (finalized.Refusal?.Code == "draft.revision-conflict")

@@ -728,21 +728,26 @@ public sealed class ApplyPromotionGatingAndSweepTests
     }
 
     [Fact]
-    public void BacklogShowStillSaysHowAnAppliedProposalWasTriedAndWhoAppliedIt()
+    public void IssueShowStillSaysHowAnAppliedProposalWasTriedAndWhoAppliedIt()
     {
         using var parser = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?>
             { [PanGlossExecutable.PathVariable] = FakeParser.ExecutablePath });
         var proposalId = UseGatedMeasured();
         RecordGate(proposalId, "green");
-        Assert.True(BacklogCommands.Add(new AddBacklogItemRequest(_fwDataPath, ProductVersion, "Gloss"), TestActors.Person).Succeeded);
-        Assert.True(BacklogCommands.Link(new LinkBacklogItemRequest(_fwDataPath, ProductVersion, "BI-1", ResolvedBy: proposalId),
+        using (var cache = FwDataProjectLoader.AdoptPrivateProject(new FwDataProjectLoader().LoadCache(_fwDataPath)))
+        {
+            SIL.Motif.LiveHost.Issues.MotifIssueSchema.Create(cache);
+            new FwDataProjectLoader().Save(cache, _fwDataPath);
+        }
+        Assert.True(IssueCommands.Add(new AddIssueRequest(_fwDataPath, ProductVersion, "Gloss"), TestActors.Person).Succeeded);
+        Assert.True(IssueCommands.Link(new LinkIssueRequest(_fwDataPath, ProductVersion, "BI-1", ResolvedBy: proposalId),
             TestActors.Person).Succeeded);
-        var before = Assert.Single(BacklogCommands.Show(new ShowBacklogItemRequest(_fwDataPath, ProductVersion, "BI-1"))
+        var before = Assert.Single(IssueCommands.Show(new ShowIssueRequest(_fwDataPath, ProductVersion, "BI-1"))
             .Value!.Item.Proposals!).Trial;
         var applied = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person));
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
 
-        var shown = BacklogCommands.Show(new ShowBacklogItemRequest(_fwDataPath, ProductVersion, "BI-1"));
+        var shown = IssueCommands.Show(new ShowIssueRequest(_fwDataPath, ProductVersion, "BI-1"));
 
         var proposal = Assert.Single(shown.Value!.Item.Proposals!);
         Assert.Equal(TrialStandingKind.Current, before?.Kind);
@@ -761,7 +766,7 @@ public sealed class ApplyPromotionGatingAndSweepTests
             Assert.Equal(["JobId", "Standing", "Reason", "Gate", "CompletedUtc"],
                 stored.RootElement.EnumerateObject().Select(property => property.Name).ToArray());
         }
-        var text = global::SIL.Motif.Cli.Rendering.BacklogRenderer.RenderItem(shown.Value);
+        var text = global::SIL.Motif.Cli.Rendering.IssueRenderer.RenderItem(shown.Value);
         Assert.Contains($"Trial when applied: Current, gate green, finished ", text, StringComparison.Ordinal);
         Assert.Matches(@" applied by (a person|\S.* \(person\)) at \d{4}-\d\d-\d\d \d\d:\d\d UTC", text);
         Assert.DoesNotContain(proposal.AppliedUtc!, text, StringComparison.Ordinal);

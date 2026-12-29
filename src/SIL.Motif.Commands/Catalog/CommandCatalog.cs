@@ -2122,7 +2122,7 @@ public static class CommandCatalog
                     CliCommandSyntax.Flag("clear"),
                 ])),
         },
-        // Labels and links on Proposals themselves: the Backlog's shared tables (ADR 0047).
+        // Labels and links on Proposals themselves: the store's link and label tables.
         new CommandDescriptor("proposal label add", typeof(AddProposalLabelRequest), typeof(ProposalMetaResponse),
             CommandSurface.Released, AgentClass.Draft)
         {
@@ -2387,15 +2387,16 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("limit", "<n>"),
                 ])),
         },
-        // BacklogCommands: planned changes and questions in the project's store, never the FieldWorks project.
-        new CommandDescriptor("backlog add", typeof(AddBacklogItemRequest), typeof(BacklogItemResponse),
+        // IssueCommands: issues and epics, Notebook records in the FieldWorks project (ADR 0047).
+        new CommandDescriptor("issue add", typeof(AddIssueRequest), typeof(IssueResponse),
             CommandSurface.Released, AgentClass.Draft)
         {
-            Cli = CliCommandMetadata.FromSyntax("Commands", "backlog", new CliCommandSyntax(
-                "backlog add",
+            Cli = CliCommandMetadata.FromSyntax("Commands", "issue", new CliCommandSyntax(
+                "issue add",
                 [
                     CliCommandSyntax.Opt("project", "<fwdata>", required: true),
                     CliCommandSyntax.Opt("title", "<text>", required: true),
+                    CliCommandSyntax.Opt("number", "<n>"),
                     CliCommandSyntax.Opt("intent", "<text>"),
                     CliCommandSyntax.Nested(false,
                         new CliOptionSpec("parent", CliOptionKind.Value, Placeholder: "<BI-n>"),
@@ -2411,13 +2412,15 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("blocked-by", "<BI-n|ref,...>"),
                     CliCommandSyntax.Opt("cite", "<text>"),
                     CliCommandSyntax.Flag("question"),
+                    CliCommandSyntax.Opt("interpretation", "<text>"),
+                    CliCommandSyntax.Opt("person", "<name>"),
                 ])),
         },
-        new CommandDescriptor("backlog list", typeof(ListBacklogRequest), typeof(BacklogListResponse),
+        new CommandDescriptor("issue list", typeof(ListIssuesRequest), typeof(IssueListResponse),
             CommandSurface.Released, AgentClass.Read)
         {
-            Cli = CliCommandMetadata.FromSyntax("Commands", "backlog", new CliCommandSyntax(
-                "backlog list",
+            Cli = CliCommandMetadata.FromSyntax("Commands", "issue", new CliCommandSyntax(
+                "issue list",
                 [
                     CliCommandSyntax.Opt("project", "<fwdata>", required: true),
                     CliCommandSyntax.OneOf(required: false,
@@ -2429,6 +2432,7 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("stage", "draft|proposed"),
                     CliCommandSyntax.Opt("label", "<l>"),
                     CliCommandSyntax.Opt("group-by", "<prefix>"),
+                    CliCommandSyntax.Flag("without-finalize-filed"),
                     CliCommandSyntax.Opt("parent", "<BI-n>"),
                     CliCommandSyntax.Flag("blocked"),
                     CliCommandSyntax.Opt("blocked-by", "<BI-n|ref>"),
@@ -2437,21 +2441,21 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("limit", "<n>"),
                 ])),
         },
-        new CommandDescriptor("backlog show", typeof(ShowBacklogItemRequest), typeof(BacklogItemResponse),
+        new CommandDescriptor("issue show", typeof(ShowIssueRequest), typeof(IssueResponse),
             CommandSurface.Released, AgentClass.Read)
         {
-            Cli = CliCommandMetadata.FromSyntax("Commands", "backlog", new CliCommandSyntax(
-                "backlog show",
+            Cli = CliCommandMetadata.FromSyntax("Commands", "issue", new CliCommandSyntax(
+                "issue show",
                 [
                     CliCommandSyntax.Pos("<BI-n>", required: true),
                     CliCommandSyntax.Opt("project", "<fwdata>", required: true),
                 ])),
         },
-        new CommandDescriptor("backlog edit", typeof(EditBacklogItemRequest), typeof(BacklogItemResponse),
+        new CommandDescriptor("issue edit", typeof(EditIssueRequest), typeof(IssueResponse),
             CommandSurface.Released, AgentClass.Draft)
         {
-            Cli = CliCommandMetadata.FromSyntax("Commands", "backlog", new CliCommandSyntax(
-                "backlog edit",
+            Cli = CliCommandMetadata.FromSyntax("Commands", "issue", new CliCommandSyntax(
+                "issue edit",
                 [
                     CliCommandSyntax.Pos("<BI-n>", required: true),
                     CliCommandSyntax.Opt("project", "<fwdata>", required: true),
@@ -2465,17 +2469,16 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("rung", "<n>"),
                     CliCommandSyntax.Opt("rung-tried", "<n>[,<n>...]"),
                     CliCommandSyntax.Opt("guide", "<section-id>"),
+                    CliCommandSyntax.Flag("clear-filed-by"),
+                    CliCommandSyntax.Opt("interpretation", "<text>"),
+                    CliCommandSyntax.Opt("person", "<name>"),
                 ])),
         },
-        new CommandDescriptor("backlog close", typeof(CloseBacklogItemRequest), typeof(BacklogItemResponse),
+        new CommandDescriptor("issue close", typeof(CloseIssueRequest), typeof(IssueResponse),
             CommandSurface.Released, AgentClass.Draft)
         {
-            Cli = new CliCommandMetadata("Commands", "backlog", new[]
-            {
-                "backlog close <BI-n> --project <fwdata> (--done | --answer <text> [--guide <section-id>] | --drop <reason> [--superseded-by <BI-n> | --merged-into <BI-n>] [--cascade]) [--json]",
-            })
-            {
-                Syntax = new CliCommandSyntax("backlog close",
+            Cli = CliCommandMetadata.FromSyntax("Commands", "issue", new CliCommandSyntax(
+                "issue close",
                 [
                     CliCommandSyntax.Pos("<BI-n>", required: true),
                     CliCommandSyntax.Opt("project", "<fwdata>", required: true),
@@ -2486,58 +2489,53 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("superseded-by", "<BI-n>"),
                     CliCommandSyntax.Opt("merged-into", "<BI-n>"),
                     CliCommandSyntax.Flag("cascade", acceptsExplicitBool: true),
-                ]),
-            },
+                    CliCommandSyntax.Opt("interpretation", "<text>"),
+                    CliCommandSyntax.Opt("person", "<name>"),
+                ])),
         },
-        new CommandDescriptor("backlog label add", typeof(AddBacklogLabelRequest), typeof(BacklogItemResponse),
+        new CommandDescriptor("issue comment", typeof(CommentIssueRequest), typeof(IssueResponse),
             CommandSurface.Released, AgentClass.Draft)
         {
-            Cli = CliCommandMetadata.FromSyntax("Commands", "backlog", new CliCommandSyntax(
-                "backlog label add",
+            Cli = CliCommandMetadata.FromSyntax("Commands", "issue", new CliCommandSyntax(
+                "issue comment",
+                [
+                    CliCommandSyntax.Pos("<BI-n>", required: true),
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Opt("text", "<text>", required: true),
+                    CliCommandSyntax.Opt("person", "<name>"),
+                ])),
+        },
+        new CommandDescriptor("issue label add", typeof(AddIssueLabelRequest), typeof(IssueResponse),
+            CommandSurface.Released, AgentClass.Draft)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Commands", "issue", new CliCommandSyntax(
+                "issue label add",
                 [
                     CliCommandSyntax.Pos("<BI-n>", required: true),
                     CliCommandSyntax.Pos("<label>[,<label>...]", required: true),
                     CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Opt("interpretation", "<text>"),
+                    CliCommandSyntax.Opt("person", "<name>"),
                 ])),
         },
-        new CommandDescriptor("backlog label remove", typeof(RemoveBacklogLabelRequest), typeof(BacklogItemResponse),
+        new CommandDescriptor("issue label remove", typeof(RemoveIssueLabelRequest), typeof(IssueResponse),
             CommandSurface.Released, AgentClass.Draft)
         {
-            Cli = CliCommandMetadata.FromSyntax("Commands", "backlog", new CliCommandSyntax(
-                "backlog label remove",
+            Cli = CliCommandMetadata.FromSyntax("Commands", "issue", new CliCommandSyntax(
+                "issue label remove",
                 [
                     CliCommandSyntax.Pos("<BI-n>", required: true),
                     CliCommandSyntax.Pos("<label>[,<label>...]", required: true),
                     CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Opt("interpretation", "<text>"),
+                    CliCommandSyntax.Opt("person", "<name>"),
                 ])),
         },
-        new CommandDescriptor("backlog label define", typeof(DefineBacklogLabelRequest), typeof(BacklogLabelsResponse),
+        new CommandDescriptor("issue link", typeof(LinkIssueRequest), typeof(IssueResponse),
             CommandSurface.Released, AgentClass.Draft)
         {
-            Cli = CliCommandMetadata.FromSyntax("Commands", "backlog", new CliCommandSyntax(
-                "backlog label define",
-                [
-                    CliCommandSyntax.Pos("<label>", required: true),
-                    CliCommandSyntax.Opt("description", "<text>", required: true),
-                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
-                ])),
-        },
-        new CommandDescriptor("backlog label list", typeof(ListBacklogLabelsRequest), typeof(BacklogLabelsResponse),
-            CommandSurface.Released, AgentClass.Read)
-        {
-            Cli = CliCommandMetadata.FromSyntax("Commands", "backlog", new CliCommandSyntax(
-                "backlog label list",
-                [CliCommandSyntax.Opt("project", "<fwdata>", required: true)])),
-        },
-        new CommandDescriptor("backlog link", typeof(LinkBacklogItemRequest), typeof(BacklogItemResponse),
-            CommandSurface.Released, AgentClass.Draft)
-        {
-            Cli = new CliCommandMetadata("Commands", "backlog", new[]
-            {
-                "backlog link <BI-n> --project <fwdata> (--blocked-by <BI-n|ref> | --found-during <BI-n|proposal|ref> | --follow-up-of <BI-n> | --resolved-by <proposal> | --guide <section-id> | --needs-decision <role> --ask <question>) [--json]",
-            })
-            {
-                Syntax = new CliCommandSyntax("backlog link",
+            Cli = CliCommandMetadata.FromSyntax("Commands", "issue", new CliCommandSyntax(
+                "issue link",
                 [
                     CliCommandSyntax.Pos("<BI-n>", required: true),
                     CliCommandSyntax.Opt("project", "<fwdata>", required: true),
@@ -2548,18 +2546,15 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("guide", "<section-id>"),
                     CliCommandSyntax.Opt("needs-decision", "<role>"),
                     CliCommandSyntax.Opt("ask", "<question>"),
-                ]),
-            },
+                    CliCommandSyntax.Opt("interpretation", "<text>"),
+                    CliCommandSyntax.Opt("person", "<name>"),
+                ])),
         },
-        new CommandDescriptor("backlog unlink", typeof(UnlinkBacklogItemRequest), typeof(BacklogItemResponse),
+        new CommandDescriptor("issue unlink", typeof(UnlinkIssueRequest), typeof(IssueResponse),
             CommandSurface.Released, AgentClass.Draft)
         {
-            Cli = new CliCommandMetadata("Commands", "backlog", new[]
-            {
-                "backlog unlink <BI-n> --project <fwdata> (--blocked-by <ref> | --found-during <ref> | --follow-up-of <BI-n> | --resolved-by <proposal> | --guide <section-id> | --needs-decision [<role>] [--answer <text>]) [--json]",
-            })
-            {
-                Syntax = new CliCommandSyntax("backlog unlink",
+            Cli = CliCommandMetadata.FromSyntax("Commands", "issue", new CliCommandSyntax(
+                "issue unlink",
                 [
                     CliCommandSyntax.Pos("<BI-n>", required: true),
                     CliCommandSyntax.Opt("project", "<fwdata>", required: true),
@@ -2570,29 +2565,8 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("guide", "<section-id>"),
                     CliCommandSyntax.OptValue("needs-decision", "<role>"),
                     CliCommandSyntax.Opt("answer", "<text>"),
-                ]),
-            },
-        },
-        new CommandDescriptor("backlog export", typeof(ExportBacklogRequest), typeof(BacklogExportResponse),
-            CommandSurface.Released, AgentClass.Read)
-        {
-            Cli = CliCommandMetadata.FromSyntax("Commands", "backlog", new CliCommandSyntax(
-                "backlog export",
-                [
-                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
-                    CliCommandSyntax.Nested(false,
-                        new CliOptionSpec("out", CliOptionKind.Value, Placeholder: "<items.jsonl>"),
-                        new CliOptionSpec("force", CliOptionKind.Flag, AcceptsExplicitBool: true)),
-                ])),
-        },
-        new CommandDescriptor("backlog import", typeof(ImportBacklogRequest), typeof(BacklogImportResponse),
-            CommandSurface.Released, AgentClass.Draft)
-        {
-            Cli = CliCommandMetadata.FromSyntax("Commands", "backlog", new CliCommandSyntax(
-                "backlog import",
-                [
-                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
-                    CliCommandSyntax.Opt("file", "<items.jsonl>", required: true),
+                    CliCommandSyntax.Opt("interpretation", "<text>"),
+                    CliCommandSyntax.Opt("person", "<name>"),
                 ])),
         },
         // WordTypeDispositionCommands: the three writes are agent-callable.

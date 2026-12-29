@@ -1,3 +1,5 @@
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 
 namespace SIL.Motif.Commands;
@@ -6,6 +8,11 @@ namespace SIL.Motif.Commands;
 public static class ProjectReconciliationMarker
 {
     private const string FileSuffix = ".motif-reconciliation-needed";
+
+    /// <summary>What a writer answers while an earlier Apply's save is unconfirmed.</summary>
+    internal static Refusal Unconfirmed() => new("apply.reconciliation-needed", FailureReason.StoreInconsistent,
+        "Motif could not confirm that an earlier Apply was saved to this project. Open Motif to check the project. " +
+        "Do not retry automatically.");
 
     /// <summary>Returns the project-adjacent marker path for a FieldWorks project.</summary>
     public static string PathFor(string fwDataPath)

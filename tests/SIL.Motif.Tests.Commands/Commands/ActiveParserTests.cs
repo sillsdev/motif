@@ -220,7 +220,7 @@ public sealed class ActiveParserTests(PristineProjectFixture pristine) : IDispos
             NotApplicable: "guide", Reason: "Only selects the parser"), TestActors.Person);
         Assert.True(black.Succeeded, black.Refusal?.Message);
         Assert.True(ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, id, "Why.")).Succeeded);
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, Version, "use-hc"));
+        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, Version, "use-hc"), TestActors.Person);
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
 
         var dryRun = JobCommands.EnqueueDryRun(new EnqueueDryRunRequest(path, Version, id, NoBackground: true));

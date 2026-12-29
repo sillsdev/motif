@@ -1,18 +1,23 @@
 namespace SIL.Motif.Contract.Responses;
 
-/// <summary>A target word a Backlog item names.</summary>
+/// <summary>A target word an issue names.</summary>
 /// <param name="Form">The word form.</param>
 /// <param name="Effect"><c>gain</c>, <c>change</c> or <c>lose</c>, or null.</param>
-public sealed record BacklogWordItem(string Form, string? Effect);
+public sealed record IssueWordItem(string Form, string? Effect);
 
-/// <summary>A link on a Backlog item.</summary>
+/// <summary>A link on an issue.</summary>
 /// <param name="Kind"><c>blocked-by</c>, <c>found-during</c>, <c>follow-up-of</c>, <c>resolves</c>, <c>guide</c> or <c>needs-decision</c>.</param>
 /// <param name="Ref">A <c>BI-n</c>, an external reference such as <c>pangloss#891</c>, a Proposal id, a section number, or for a needs-decision link the role.</param>
 /// <param name="External">Whether the reference is text Motif does not resolve.</param>
 /// <param name="Text">For a needs-decision link, the question.</param>
 /// <param name="Cleared">Whether the link no longer holds: a decision answered, or a blocker closed.</param>
 /// <param name="Answer">For a cleared needs-decision link, the recorded answer.</param>
-public sealed record BacklogLinkItem(string Kind, string Ref, bool External, string? Text, bool Cleared, string? Answer);
+public sealed record IssueLinkItem(string Kind, string Ref, bool External, string? Text, bool Cleared, string? Answer)
+{
+    /// <summary>Whether the reference names an issue the project does not hold.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NotInProject { get; init; }
+}
 
 /// <summary>How many of an item's children are in each state.</summary>
 /// <param name="Total">All children, at any depth below the item that are leaves, or the item's direct children when it has no deeper ones.</param>
@@ -22,7 +27,7 @@ public sealed record BacklogLinkItem(string Kind, string Ref, bool External, str
 /// <param name="Open">Children still open.</param>
 /// <param name="Blocked">Open children with an open blocker.</param>
 /// <param name="Text">The roll-up in words, such as <c>3 of 20 done, 1 blocked</c>.</param>
-public sealed record BacklogRollup(int Total, int Done, int Answered, int Dropped, int Open, int Blocked, string Text);
+public sealed record IssueRollup(int Total, int Done, int Answered, int Dropped, int Open, int Blocked, string Text);
 
 /// <summary>A Draft or Proposal that resolves an item, as the item shows it.</summary>
 /// <param name="Id">The Proposal's canonical id.</param>
@@ -40,7 +45,7 @@ public sealed record BacklogRollup(int Total, int Done, int Answered, int Droppe
 /// <param name="AppliedUtc">For an applied Proposal, when it was applied.</param>
 /// <param name="AppliedMode">For an applied Proposal, its mode: <c>person</c>, <c>autonomous</c> or <c>unknown</c>.</param>
 /// <param name="TrialGate">For an applied Proposal, its Trial report's gate at Apply, or null.</param>
-public sealed record BacklogProposalItem(
+public sealed record IssueProposalItem(
     string Id, string? Name, string? Label, string State, string Status, TrialStanding? Trial, string? TrialJobId,
     DateTimeOffset? TrialCompletedUtc, string? AppliedBy, string? AppliedUtc, string? AppliedMode, string? TrialGate)
 {
@@ -49,10 +54,10 @@ public sealed record BacklogProposalItem(
     public bool TrialFromReceipt { get; init; }
 }
 
-/// <summary>One Backlog item as a front end shows it, with its state read from its linked Proposals.</summary>
+/// <summary>One issue as a front end shows it, with its state read from its linked Proposals.</summary>
 /// <param name="Id">The permanent id, <c>BI-n</c>; never reused.</param>
 /// <param name="Title">The title.</param>
-/// <param name="Intent">The intent in words, or null.</param>
+/// <param name="Intent">The description of the issue as FieldWorks Markdown, or null.</param>
 /// <param name="Scope">The scope, such as a slot or class, or null.</param>
 /// <param name="WordSet">A saved word set id, or null.</param>
 /// <param name="Words">Target words with their effects.</param>
@@ -81,45 +86,61 @@ public sealed record BacklogProposalItem(
 /// <param name="CreatedUtc">When it was created.</param>
 /// <param name="UpdatedBy">Who last changed it.</param>
 /// <param name="UpdatedUtc">When it was last changed.</param>
-public sealed record BacklogItemView(
-    string Id, string Title, string? Intent, string? Scope, string? WordSet, IReadOnlyList<BacklogWordItem> Words, string? Effect,
+/// <param name="Number">The number in <paramref name="Id"/>, or null when the stored number is not digits.</param>
+/// <param name="RecordId">The Notebook record's guid, which is the issue's permanent identity.</param>
+/// <param name="ClosingNote">For a closed issue, the note written when it closed, as FieldWorks Markdown; null when it has none.</param>
+/// <param name="FiledBy"><c>finalize</c> when <c>proposal finalize</c> filed it to track a Proposal, else null; a site may leave these out.</param>
+/// <param name="Comments">The dated comments and interpretations written on it, oldest first.</param>
+/// <param name="Findings">What the read found wrong in this record, such as a duplicate number or a parent loop; empty when nothing.</param>
+public sealed record IssueView(
+    string Id, string Title, string? Intent, string? Scope, string? WordSet, IReadOnlyList<IssueWordItem> Words, string? Effect,
     int? Rung, IReadOnlyList<int> RungTried, IReadOnlyList<string> Cites, bool Question, string? Parent, int Position,
     IReadOnlyList<string> Labels, string Status, string? Stage, string? Outcome, bool Blocked, string? Answer, string? DropReason,
-    string? ClosedGuide, string? SupersededBy, string? MergedInto, IReadOnlyList<BacklogLinkItem> Links,
-    IReadOnlyList<string> Children, BacklogRollup? Rollup, string CreatedBy, string? CreatedSession, string CreatedUtc,
-    string UpdatedBy, string UpdatedUtc)
+    string? ClosedGuide, string? SupersededBy, string? MergedInto, IReadOnlyList<IssueLinkItem> Links,
+    IReadOnlyList<string> Children, IssueRollup? Rollup, string CreatedBy, string? CreatedSession, string CreatedUtc,
+    string UpdatedBy, string UpdatedUtc, int? Number, string RecordId, string? ClosingNote, string? FiledBy,
+    IReadOnlyList<string> Comments, IReadOnlyList<IssueFindingItem> Findings)
 {
     /// <summary>
     /// The Drafts and Proposals that resolve the item, each with its state, latest Trial and, once applied, who applied it and when.
-    /// <c>backlog show</c> and <c>backlog list</c> set it (empty when none links); the verbs that change an item leave it null.
+    /// <c>issue show</c> and <c>issue list</c> set it (empty when none links); the verbs that change an item leave it null.
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public IReadOnlyList<BacklogProposalItem>? Proposals { get; init; }
+    public IReadOnlyList<IssueProposalItem>? Proposals { get; init; }
 }
 
-/// <summary>The answer of every Backlog verb that returns one item.</summary>
+/// <summary>Something wrong in the stored issue records; reading never repairs it.</summary>
+/// <param name="Kind">Such as <c>duplicate-number</c>, <c>parent-loop</c> or <c>text-unwritable</c>.</param>
+/// <param name="Records">The record guids involved.</param>
+/// <param name="Message">A sentence naming the records and how they are shown.</param>
+public sealed record IssueFindingItem(string Kind, IReadOnlyList<string> Records, string Message);
+
+/// <summary>The answer of every issue verb that returns one item.</summary>
 /// <param name="Item">The item as it stands now.</param>
 /// <param name="Note">What changed, in a sentence, or null.</param>
-public sealed record BacklogItemResponse(BacklogItemView Item, string? Note = null);
+public sealed record IssueResponse(IssueView Item, string? Note = null);
 
-/// <summary>Counts of matching Backlog items in one group.</summary>
+/// <summary>Counts of matching issues in one group.</summary>
 /// <param name="Group">The matching label, <c>multiple</c> when an item carries more than one matching label, or <c>none</c> when it carries none.</param>
 /// <param name="Total">How many matching items are in this group.</param>
 /// <param name="Open">How many of them are open.</param>
 /// <param name="Blocked">How many open items in this group are blocked.</param>
 /// <param name="Closed">How many of them are closed.</param>
-public sealed record BacklogGroupCount(string Group, int Total, int Open, int Blocked, int Closed);
+public sealed record IssueGroupCount(string Group, int Total, int Open, int Blocked, int Closed);
 
-/// <summary>A page of Backlog items.</summary>
+/// <summary>A page of issues.</summary>
 /// <param name="Items">The items on this page, in id order.</param>
-/// <param name="Total">How many items match.</param>
+/// <param name="Total">How many issues match.</param>
 /// <param name="NextCursor">The cursor of the next page, or null.</param>
-public sealed record BacklogListResponse(IReadOnlyList<BacklogItemView> Items, int Total, string? NextCursor)
+public sealed record IssueListResponse(IReadOnlyList<IssueView> Items, int Total, string? NextCursor)
 {
-    /// <summary>How many matching items are open across all pages.</summary>
+    /// <summary>Up to five findings on the stored records; null when there are none.</summary>
+    public IReadOnlyList<string>? Warnings { get; init; }
+
+    /// <summary>How many matching issues are open across all pages.</summary>
     public int OpenTotal { get; init; }
 
-    /// <summary>How many matching open items are blocked across all pages.</summary>
+    /// <summary>How many matching open issues are blocked across all pages.</summary>
     public int BlockedTotal { get; init; }
 
     /// <summary>The label prefix requested with <c>--group-by</c>, or null.</summary>
@@ -128,33 +149,9 @@ public sealed record BacklogListResponse(IReadOnlyList<BacklogItemView> Items, i
 
     /// <summary>Counts per group in order when <c>--group-by</c> was requested, including <c>multiple</c> and <c>none</c>.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public IReadOnlyList<BacklogGroupCount>? Groups { get; init; }
+    public IReadOnlyList<IssueGroupCount>? Groups { get; init; }
 
     /// <summary>How many groups were omitted so the response stays within the read budget.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public int GroupsOmitted { get; init; }
 }
-
-/// <summary>A defined label.</summary>
-/// <param name="Name">The label.</param>
-/// <param name="Description">What it means.</param>
-/// <param name="Items">How many items carry it.</param>
-/// <param name="Proposals">How many Drafts and Proposals carry it.</param>
-public sealed record BacklogLabelItem(string Name, string Description, int Items, int Proposals = 0);
-
-/// <summary>The labels of a project's Backlog.</summary>
-/// <param name="Labels">Every defined label.</param>
-public sealed record BacklogLabelsResponse(IReadOnlyList<BacklogLabelItem> Labels);
-
-/// <summary>What an export wrote.</summary>
-/// <param name="Path">The file written, or null when the lines are returned.</param>
-/// <param name="Labels">Label lines.</param>
-/// <param name="Items">Item lines.</param>
-/// <param name="Text">The JSONL text, when no file was named.</param>
-public sealed record BacklogExportResponse(string? Path, int Labels, int Items, string? Text);
-
-/// <summary>What an import did.</summary>
-/// <param name="Labels">Labels added or updated.</param>
-/// <param name="Imported">Items added with their ids kept.</param>
-/// <param name="Unchanged">Items already held with the same content.</param>
-public sealed record BacklogImportResponse(int Labels, int Imported, int Unchanged);

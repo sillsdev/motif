@@ -127,7 +127,7 @@ public sealed partial class TrialBaselineRowRepairTests : IDisposable
         var proposalId = NewProposal("broken");
         using var failing = SIL.Motif.Commands.Review.TrialAffectedFreeze.RepairOverride.Set(_ => FailedRepair);
         var version = MotifProductVersion.CurrentText;
-        Assert.True(ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, version, "broken")).Succeeded);
+        Assert.True(ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, version, "broken"), TestActors.Person).Succeeded);
         await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(_managedRoot));
 
         var trial = TrialWorkflow.Enqueue(new EnqueueTrialRequest(_fwDataPath, version, proposalId, NoBackground: true),
@@ -315,7 +315,7 @@ public sealed partial class TrialBaselineRowRepairTests : IDisposable
         using var screen = AffectedSubject.Source.Set(() => new AllNoSource(keys[1]));
         var version = MotifProductVersion.CurrentText;
         var proposalId = NewProposal("composed");
-        Assert.True(ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, version, "composed")).Succeeded);
+        Assert.True(ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, version, "composed"), TestActors.Person).Succeeded);
         await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(_managedRoot));
 
         var (first, gate) = RunTrialToGate(runner, proposalId);

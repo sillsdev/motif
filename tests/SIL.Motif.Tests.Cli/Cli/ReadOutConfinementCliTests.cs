@@ -66,7 +66,6 @@ public sealed class ReadOutConfinementCliTests : IDisposable
     [InlineData("parsimony", "expectations")]
     [InlineData("query", "affected")]
     [InlineData("query", "guide")]
-    [InlineData("backlog", "export")]
     public void AForbiddenOutIsRefusedBeforeAnythingIsRead(params string[] command)
     {
         var file = Path.Combine(_outside, "o.jsonl");

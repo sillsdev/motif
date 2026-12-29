@@ -1724,6 +1724,12 @@ public sealed class McpRoundTripTests(
     public async Task FinalizeOverMcpRefusesWithoutABlackRecordAndTheToolSetsOne()
     {
         using var project = seeded.RestoreBaselineProject(pristine);
+        using (var cache = SIL.Motif.Host.LcmUtils.FwDataProjectLoader.AdoptPrivateProject(
+                   new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadCache(project.FwDataPath)))
+        {
+            SIL.Motif.LiveHost.Issues.MotifIssueSchema.Create(cache);
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(cache, project.FwDataPath);
+        }
         await using var session = await seeded.BindSharedAsync(project.FwDataPath, "full");
         var started = await session.CallAsync("motif_start_proposal", ("draft", "black-draft"),
             ("label", "A gloss"), ("rationale", "Why this draft exists."));

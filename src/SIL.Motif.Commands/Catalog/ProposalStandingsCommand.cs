@@ -104,7 +104,7 @@ public static class ProposalStandingsCommand
         var (entries, unreadable) = LoadEntries(repository, repository.ListIds());
 
         var appliedComposers = attributed ? ProposalAppliedRecord.ReadComposers(database) : null;
-        var meta = BacklogCommands.ProposalMetaReader(database);
+        var meta = ProposalMetaCommands.ProposalMetaReader(database);
         var matching = new List<(Entry Entry, IReadOnlyList<AppliedComposerView>? Made)>();
         foreach (var entry in entries)
         {

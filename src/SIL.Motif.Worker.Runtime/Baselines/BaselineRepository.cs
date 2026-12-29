@@ -10,6 +10,7 @@ using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Texts;
+using SIL.Motif.Worker.Sources;
 using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Worker.Baselines;
@@ -745,6 +746,71 @@ public sealed class BaselineRepository
         }
         transaction.Commit();
         return true;
+    }
+
+    /// <summary>
+    /// Moves what recorded the project file's save in <paramref name="before"/> to the save <paramref name="after"/>,
+    /// for a write that changed nothing a Baseline measures. A record of any other save is left as it is, so it stays stale.
+    /// </summary>
+    internal void MoveSave(string projectKey, ProgressFileStamp[] before, ProgressSourceIdentity after)
+    {
+        // A writing system saved with the write is grammar, so then nothing moves.
+        if (!before.Where(file => file.Name != "project")
+                .SequenceEqual(after.Files.Where(file => file.Name != "project"))) return;
+        var was = before.Single(file => file.Name == "project").LastWriteTicks;
+        var now = after.Files.Single(file => file.Name == "project").LastWriteTicks;
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.Parameters.AddWithValue("$project", projectKey);
+        command.Parameters.AddWithValue("$saved",
+            new DateTimeOffset(now, TimeSpan.Zero).ToString("O", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$was", was);
+        command.Parameters.AddWithValue("$now", now);
+        if (ReadCurrent(connection, transaction, projectKey)?.SourceLastWriteUtc.UtcTicks == was)
+        {
+            command.CommandText = "UPDATE Baselines SET SourceLastWriteUtc = $saved WHERE ProjectKey = $project;";
+            command.ExecuteNonQuery();
+        }
+        command.CommandText = "SELECT SourceIdentityJson FROM ProgressState WHERE Id = 1;";
+        if (ProgressSourceIdentity.Parse(command.ExecuteScalar() as string)?.Files.SequenceEqual(before) == true)
+        {
+            command.CommandText = "UPDATE ProgressState SET SourceLastWriteUtc = $saved, SourceIdentityJson = $identity " +
+                "WHERE Id = 1;";
+            command.Parameters.AddWithValue("$identity", after.Serialize());
+            command.ExecuteNonQuery();
+        }
+        command.CommandText = "UPDATE query_snapshot SET SourceWriteTicks = $now WHERE SourceWriteTicks = $was;";
+        command.ExecuteNonQuery();
+        MoveIndexedSources(connection, transaction, before, after);
+        transaction.Commit();
+    }
+
+    private static void MoveIndexedSources(SqliteConnection connection, SqliteTransaction transaction,
+        ProgressFileStamp[] before, ProgressSourceIdentity after)
+    {
+        var moved = new List<(string Source, string Identity)>();
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT SourceId, IdentityJson FROM SourceIndexState;";
+        using (var reader = command.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                if (SourceIndexIdentity.Parse(reader.GetString(1)) is { } identity &&
+                    ProgressSourceIdentity.Parse(identity.ProjectIdentityJson)?.Files.SequenceEqual(before) == true)
+                    moved.Add((reader.GetString(0), (identity with { ProjectIdentityJson = after.Serialize() }).Serialize()));
+            }
+        }
+        command.CommandText = "UPDATE SourceIndexState SET IdentityJson = $identity WHERE SourceId = $source;";
+        var source = command.Parameters.Add("$source", SqliteType.Text);
+        var json = command.Parameters.Add("$identity", SqliteType.Text);
+        foreach (var row in moved)
+        {
+            (source.Value, json.Value) = row;
+            command.ExecuteNonQuery();
+        }
     }
 
     private static void AddParameters(SqliteCommand command, string projectKey,

@@ -232,7 +232,7 @@ public static class ApplyRestorePoint
         if (!swapped && (manifest.PostApplySha256 is null ||
             !string.Equals(current, manifest.PostApplySha256, StringComparison.OrdinalIgnoreCase)))
             return Refuse(RefusalCodes.StoreRestorePointStale, FailureReason.Refused,
-                "The project changed since the Apply this restore point belongs to (a later edit, Send/Receive or Apply), so " +
+                "The project changed since the Apply this restore point belongs to (a later edit, Send/Receive, Apply, issue write or finalize), so " +
                 "restoring it would lose that work. Nothing was changed. Next: use a FieldWorks backup, or `motif store restore` " +
                 "with a `motif store backup`, if you still want to go back.", project, storePath, ("restorePoint", point));
         var staged = fwData + ".restore-" + Guid.NewGuid().ToString("N");

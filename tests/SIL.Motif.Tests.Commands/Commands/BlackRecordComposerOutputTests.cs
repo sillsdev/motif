@@ -70,7 +70,7 @@ public sealed class BlackRecordComposerOutputTests(PristineProjectFixture pristi
     {
         Assert.True(ProposalTexts.SetRationale(new SetRationaleRequest(project.Path, Version,
             ProposalCommands.Show(new ShowProposalRequest(project.Path, Version, draft), TestActors.Person).Value!.ProposalId, "Why.")).Succeeded);
-        return ProposalCommands.Finalize(new FinalizeRequest(project.Path, Version, draft));
+        return ProposalCommands.Finalize(new FinalizeRequest(project.Path, Version, draft), TestActors.Person);
     }
 
     private static void AssertPasses(Project project, string draft, string category)
