@@ -155,13 +155,15 @@ public static class TrialReviewReads
         CancellationToken cancellationToken = default, string? parserPath = null, TimeSpan? reportWait = null,
         Action<string>? onProgress = null)
     {
-        var fullPath = Path.GetFullPath(projectPath);
+        var fullPath = SIL.Motif.Host.MachineScope.FullPath(projectPath);
         var store = ProjectDatabaseCatalog.DatabasePathFor(
             new SIL.Motif.Contract.Projects.ProjectLocator(fullPath, Path.GetFileNameWithoutExtension(fullPath)));
         IDisposable? turn;
         try
         {
-            turn = TrialReportTurn.TryTake(store, job, reportWait, cancellationToken,
+            turn = TrialReportTurn.TryTakeOrGoOn(store, job, reportWait,
+                exception => onProgress?.Invoke("Could not take turns over the Trial report: " + exception.Message),
+                cancellationToken,
                 () => onProgress?.Invoke("Waiting for the Trial report to be written."));
         }
         catch (OperationCanceledException)

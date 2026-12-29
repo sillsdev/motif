@@ -69,7 +69,7 @@ The report's `summary.parseCost` shows each word's parser work before and after,
 
 Add `--verbose` with `--wait` to print the Trial's phase timings (where the time went, and whether the before-side parse was reused) to standard error after the report (under `--json`, in the envelope's `notices` instead).
 
-The default wait is 120 seconds (`--wait-timeout-ms 120000`). When it expires the job keeps running, and the command exits with code 3 and the `job.wait-timeout` refusal, which is not a failed Trial: its `jobId` fact names the job, and `motif jobs wait <jobId> --project <fwdata> --wait-timeout-ms <ms>` resumes the wait.
+The default wait is 120 seconds (`--wait-timeout-ms 120000`). When it expires the job keeps running, and the command exits with code 3 and the `job.wait-timeout` refusal, which is not a failed Trial: its `jobId` fact names the job, and `motif jobs wait <jobId> --project <fwdata> --wait-timeout-ms <ms>` resumes the wait. The wait for the report of a finished job starts the `--wait-timeout-ms` time afresh.
 
 ## Waiting for the parser slots
 

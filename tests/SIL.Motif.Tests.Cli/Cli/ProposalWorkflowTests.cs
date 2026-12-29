@@ -30,6 +30,7 @@ using SIL.Motif.Runner.AppliedLog;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker;
 using SIL.Motif.Worker.Jobs;
+using SIL.Motif.Worker.Runtime.Review;
 using SIL.Motif.Worker.Store;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
@@ -176,7 +177,37 @@ public sealed class ProposalWorkflowTests : IDisposable
     }
 
     [Fact]
-    public async Task ATrialsReportIsBuiltOnceWhileTheCommandWaitsForItsAnswer()
+    public async Task ATrialWithDeclarationsBuildsItsReportOnceWhileTheCommandWaits()
+    {
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var builds = 0;
+        // The first build stays unfinished until the command is seen waiting for it.
+        var run = await TrialWith(() =>
+        {
+            if (Interlocked.Increment(ref builds) == 1)
+                Wait.Bound(waiting.Task, "the command to wait for the report", TimeSpan.FromMinutes(1)).GetAwaiter().GetResult();
+        }, () => waiting.TrySetResult(), declare: true);
+
+        Assert.Contains("\"reportId\"", run.Output, StringComparison.Ordinal);
+        Assert.Equal(1, builds);
+        Assert.True(waiting.Task.IsCompleted, "The command never waited for the report.");
+    }
+
+    [Fact]
+    public async Task TheCommandBuildsTheReportTheWorkerCouldNot()
+    {
+        var builds = 0;
+        // The worker builds first. After running out of memory it does not build again, so the second is the command's.
+        var run = await TrialWith(() =>
+        {
+            if (Interlocked.Increment(ref builds) == 1) throw new OutOfMemoryException("The worker's build fails.");
+        }, () => { }, declare: false);
+
+        Assert.True(run.Output.Contains("\"reportId\"", StringComparison.Ordinal), run.Error + run.Output);
+        Assert.Equal(2, builds);
+    }
+
+    private async Task<(int ExitCode, string Output, string Error)> TrialWith(Action onBuild, Action onWait, bool declare)
     {
         using var parser = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?>
             { [SIL.Motif.Host.Parser.PanGlossExecutable.PathVariable] = FakeParser.ExecutablePath });
@@ -185,22 +216,32 @@ public sealed class ProposalWorkflowTests : IDisposable
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, draft,
             CanonicalId.FromGuid(_seed.FirstSenseId).Value, "en", "first"), TestActors.Person).Succeeded);
-        var builds = 0;
-        // Keeps the first build unfinished long after the job reads as completed.
-        TrialReviewPublisher.BeforeStoringForTests.Value = () =>
+        List<string> arguments = ["trial", "--project", _fwDataPath, created.Value!.ProposalId, "--wait", "--json"];
+        if (declare)
         {
-            if (Interlocked.Increment(ref builds) == 1) Thread.Sleep(TimeSpan.FromSeconds(10));
-        };
-        (int ExitCode, string Output, string Error) run;
+            string Listed(string option, string lines)
+            {
+                var file = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, option + ".txt");
+                File.WriteAllText(file, lines);
+                return file;
+            }
+            arguments.AddRange(["--wait-timeout-ms", "5400000", "--no-background",
+                "--expect-loss", Listed("expect-loss", "alpha\n"),
+                "--expect-gold-doubled", Listed("expect-gold-doubled", "beta\tintended\n"),
+                "--expect-open", Listed("expect-open", "gamma\tstays open\n")]);
+        }
+        TrialReviewPublisher.BeforeStoringForTests.Value = onBuild;
+        TrialReportTurn.WaitingForTests.Value = onWait;
         try
         {
-            run = await CliInProcess.RunDrainingAsync(CliProcess.CreateStartInfo(_workerRoot, FakeParser.ExecutablePath,
-                false, ["trial", "--project", _fwDataPath, created.Value!.ProposalId, "--wait", "--json"]));
+            return await CliInProcess.RunDrainingAsync(CliProcess.CreateStartInfo(_workerRoot, FakeParser.ExecutablePath,
+                false, [.. arguments]));
         }
-        finally { TrialReviewPublisher.BeforeStoringForTests.Value = null; }
-
-        Assert.True(run.ExitCode == 0, run.Error + run.Output);
-        Assert.Equal(1, builds);
+        finally
+        {
+            TrialReviewPublisher.BeforeStoringForTests.Value = null;
+            TrialReportTurn.WaitingForTests.Value = null;
+        }
     }
 
     [Fact]
