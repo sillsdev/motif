@@ -7,7 +7,7 @@ namespace SIL.Motif.Contract.Responses;
 /// <param name="VernacularName">The vernacular language's display name.</param>
 /// <param name="WordFormingCharacters">The characters declared word-forming beyond letters and marks, in order.</param>
 /// <param name="Analysis">The analysis writing system's tag as LibLCM stored it.</param>
-/// <param name="SemanticDomainsNote">One line saying the project's semantic domain list is empty.</param>
+/// <param name="SemanticDomainsNote">One line saying the project holds the semantic domain list, and its licence.</param>
 public sealed record ProjectCreatedResponse(
     string FwDataPath,
     string ProjectName,

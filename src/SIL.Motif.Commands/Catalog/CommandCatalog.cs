@@ -1058,6 +1058,7 @@ public static class CommandCatalog
                 [
                     CliCommandSyntax.Opt("project", "<fwdata>", required: true),
                     CliCommandSyntax.Opt("confirm", "\"" + ProjectInitializationCommand.ConfirmationPhrase + "\"", required: true),
+                    CliCommandSyntax.Flag("add-semantic-domains"),
                 ])),
         },
         new CommandDescriptor("selection show", typeof(ReadDefaultSelectionRequest), typeof(DefaultSelectionResponse), CommandSurface.Released, AgentClass.Read)

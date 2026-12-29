@@ -165,8 +165,7 @@ public static class ProjectCreateCommand
             : [];
         return CommandOutcome<ProjectCreatedResponse>.Success(new ProjectCreatedResponse(
             fwDataPath, name, vernacular.LanguageTag, vernacular.Language?.Name ?? vernacular.LanguageTag,
-            wordForming, analysis.LanguageTag,
-            "The semantic domain list is empty: Motif does not ship FieldWorks' semantic domains."));
+            wordForming, analysis.LanguageTag, SemanticDomainsNotes.Licence));
     }
 
     internal static bool IsPortableProjectName(string? name)

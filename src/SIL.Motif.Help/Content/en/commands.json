@@ -3516,7 +3516,7 @@
   },
   "project initialize": {
     "title": "Prepare a project for Motif",
-    "description": "Creates Motif's reserved judgment and issue fields and the \"Motif issue\" record type (and a Notebook if the project has none) in a FieldWorks project after explicit confirmation. It sets the active parser to HC when the project names none. It does not add a judgment, an issue or a writing system.",
+    "description": "Creates Motif's reserved judgment and issue fields and the \"Motif issue\" record type (and a Notebook if the project has none) in a FieldWorks project after explicit confirmation. It sets the active parser to HC when the project names none. It does not add a judgment, an issue or a writing system, and fills a missing or empty semantic domain list only with --add-semantic-domains.",
     "source": "Hand-written from the project initialization contract and command behavior."
   },
   "project publish": {

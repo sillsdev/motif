@@ -21,6 +21,15 @@ The installed payload contains this file and the `licenses/` directory. `release
 
 A licence declaration in package metadata is evidence, not a replacement for its licence text or other distribution obligations. Some packages do not contain a licence file. The release review must reconcile metadata with the retained source texts, retain any additional attribution required for native binaries and font files, and establish corresponding-source availability where a licence requires it. The dependency inventory alone does not complete that review.
 
+## Semantic domains
+
+`Templates/SemDom.xml` is the semantic domain list developed by Ron Moe, published by SIL Global at
+https://semdom.org/ and shipped with FieldWorks in the LibLCM package. It is licensed under the Creative Commons
+Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0),
+https://creativecommons.org/licenses/by-sa/4.0/, and is **not covered by Motif's MIT licence**. Motif ships the
+file unchanged, as it is in SIL.LCModel 11.0.0-beta0182 (the list carries no version number of its own). A project
+Motif creates, or one it initializes with `--add-semantic-domains`, holds a copy of the list, under the same licence.
+
 ## Black's FieldWorks conceptual introduction
 
 `docs/parser-help/workflow/sources/black-flex-conceptual-intro-fulltext.txt` is the verbatim extraction

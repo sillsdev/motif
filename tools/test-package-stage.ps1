@@ -49,13 +49,14 @@ foreach ($notice in @('LICENSE', 'THIRD-PARTY-NOTICES.md', 'licenses/nuget-packa
         throw "Package manifest must record its licence and notice files: $notice"
     }
 }
-foreach ($template in @('Templates/NewLangProj.fwdata', 'Templates/POS.xml')) {
+$noticeText = Get-Content -LiteralPath (Join-Path $stage 'THIRD-PARTY-NOTICES.md') -Raw
+if ($noticeText -notmatch 'SemDom\.xml' -or $noticeText -notmatch 'creativecommons\.org/licenses/by-sa/4\.0') {
+    throw 'THIRD-PARTY-NOTICES.md must name the semantic domain list and its CC BY-SA 4.0 licence.'
+}
+foreach ($template in @('Templates/NewLangProj.fwdata', 'Templates/POS.xml', 'Templates/SemDom.xml')) {
     if (-not (Test-Path -LiteralPath (Join-Path $stage $template) -PathType Leaf)) {
         throw "Package new-project template file is missing: $template"
     }
-}
-if (Test-Path -LiteralPath (Join-Path $stage 'Templates/SemDom.xml')) {
-    throw 'The package must not carry Templates/SemDom.xml.'
 }
 $nuspecs = @(Get-ChildItem -LiteralPath $stage -Filter '*.nuspec' -File -Recurse)
 if ($nuspecs.Count -ne 0) {

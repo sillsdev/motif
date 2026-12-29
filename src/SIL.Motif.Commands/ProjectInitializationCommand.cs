@@ -126,14 +126,17 @@ public static class ProjectInitializationCommand
 
         if (initialInspection.State == HumanJudgmentFieldState.Compatible &&
             initialIssueState == MotifIssueSchemaState.Compatible && !namesNoParser &&
-            FieldWorksTemplate.MissingLists(cache).Count == 0)
+            FieldWorksTemplate.MissingLists(cache).Count == 0 &&
+            !(request.AddSemanticDomains && !FieldWorksTemplate.HasSemanticDomains(cache)))
         {
             var parserWarning = ParserWarning(cache, projectPath);
+            var domainsNote = !FieldWorksTemplate.HasSemanticDomains(cache) ? SemanticDomainsNotes.Missing(projectPath)
+                : request.AddSemanticDomains ? SemanticDomainsNotes.LeftAsItIs : null;
             cache.Dispose();
             var retainedCopy = DeleteVerifiedRecoveryCopy(recoveryCopyPath) ? null : ExistingRecoveryPath(recoveryCopyPath);
             return CommandOutcome<ProjectInitializationResponse>.Success(
                 new ProjectInitializationResponse("already-initialized", InstalledDefinitionNames,
-                    retainedCopy) { ParserWarning = parserWarning });
+                    retainedCopy) { ParserWarning = parserWarning, SemanticDomainsNote = domainsNote });
         }
         if (initialInspection.State is HumanJudgmentFieldState.Incompatible or HumanJudgmentFieldState.Ambiguous
             or HumanJudgmentFieldState.OldFormat ||
@@ -213,6 +216,7 @@ public static class ProjectInitializationCommand
 
         Exception? writeFailure = null;
         IReadOnlyList<string> listsAdded = [];
+        var addingDomains = false;
         try
         {
             FwDataProjectLoader.RequireProjectPath(cache, projectPath);
@@ -220,9 +224,14 @@ public static class ProjectInitializationCommand
             MotifIssueSchema.Create(cache);
             if (namesNoParser) SetHermitCrab(cache);
             listsAdded = FieldWorksTemplate.MissingLists(cache);
-            if (listsAdded.Count > 0)
-                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
-                    () => loader.AddMissingLists(cache));
+            addingDomains = request.AddSemanticDomains && !FieldWorksTemplate.HasSemanticDomains(cache);
+            if (listsAdded.Count > 0 || addingDomains)
+                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                {
+                    if (listsAdded.Count > 0) loader.AddMissingLists(cache);
+                    if (addingDomains) FieldWorksTemplate.AddSemanticDomains(cache);
+                });
+            if (addingDomains) listsAdded = [.. listsAdded, FieldWorksTemplate.SemanticDomainListName];
             loader.Save(cache, projectPath);
         }
         catch (Exception exception)
@@ -239,10 +248,15 @@ public static class ProjectInitializationCommand
             writeFailure ??= exception;
         }
 
-        var verified = VerifyAfterAttempt(projectPath, recoveryCopyPath, loader, writeFailure, namesNoParser);
-        return verified.Succeeded && listsAdded.Count > 0
-            ? CommandOutcome<ProjectInitializationResponse>.Success(verified.Value! with { ListsAdded = listsAdded })
-            : verified;
+        var verified = VerifyAfterAttempt(
+            projectPath, recoveryCopyPath, loader, writeFailure, namesNoParser, addingDomains);
+        if (!verified.Succeeded) return verified;
+        var response = verified.Value!;
+        if (listsAdded.Count > 0) response = response with { ListsAdded = listsAdded };
+        if (addingDomains) response = response with { SemanticDomainsNote = SemanticDomainsNotes.Licence };
+        else if (request.AddSemanticDomains && response.SemanticDomainsNote is null)
+            response = response with { SemanticDomainsNote = SemanticDomainsNotes.LeftAsItIs };
+        return CommandOutcome<ProjectInitializationResponse>.Success(response);
     }
 
     private static bool NamesNoParser(LcmCache cache) =>
@@ -282,7 +296,8 @@ public static class ProjectInitializationCommand
         string recoveryCopyPath,
         FwDataProjectLoader loader,
         Exception? writeFailure,
-        bool settingParser)
+        bool settingParser,
+        bool addingDomains)
     {
         LcmCache verifiedCache;
         try
@@ -302,11 +317,13 @@ public static class ProjectInitializationCommand
         MotifIssueSchemaState issueState;
         bool parserMissing;
         bool listsMissing;
+        bool hasDomains;
         string? parserWarning;
         try
         {
             parserMissing = NamesNoParser(verifiedCache);
-            listsMissing = FieldWorksTemplate.MissingLists(verifiedCache).Count > 0;
+            hasDomains = FieldWorksTemplate.HasSemanticDomains(verifiedCache);
+            listsMissing = FieldWorksTemplate.MissingLists(verifiedCache).Count > 0 || (addingDomains && !hasDomains);
             parserWarning = ParserWarning(verifiedCache, projectPath);
             inspection = HumanJudgmentFieldDefinition.Inspect(verifiedCache);
             issueState = MotifIssueSchema.Inspect(verifiedCache);
@@ -337,6 +354,7 @@ public static class ProjectInitializationCommand
                 {
                     ActiveParserSet = settingParser ? ActiveParserParameters.HermitCrab : null,
                     ParserWarning = parserWarning,
+                    SemanticDomainsNote = hasDomains ? null : SemanticDomainsNotes.Missing(projectPath),
                 });
         }
 
