@@ -164,6 +164,36 @@ public sealed class UnlistedRemovalTests(PristineProjectFixture pristine) : IDis
     }
 
     [Fact]
+    public void AListedObjectRecreatedUnderItsOwnIdIsNotNotedAsKept()
+    {
+        var entry = Entry("pa");
+        var sense = Sense(Entry("ku"));
+        var example = Example(sense, Guid.NewGuid());
+        var id = example.Guid;
+        var proposal = Draft(Op(LexEntryRemoveOperationKinds.Remove, entry,
+            new { lexicon = CanonicalId.FromGuid(_cache.LangProject.LexDbOA.Guid).Value }));
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        var listsMore = dryRun.ExpectedEffects.Append(new ExpectedEffect(proposal.ProposalId, RemovedObjectViews.Field,
+            new Dictionary<string, string> { [CanonicalId.FromGuid(id).Value] = "LexExampleSentence" },
+            new Dictionary<string, string>())).ToArray();
+        var anchor = dryRun.Anchor with { EffectDigest = ExpectedEffectSetDigest.Compute(listsMore) };
+
+        ProposalApplier.BeforeRemovalCheckForTest.Value = cache =>
+        {
+            example.Delete();
+            sense.ExamplesOS.Add(cache.ServiceLocator.GetInstance<ILexExampleSentenceFactory>().Create(id));
+        };
+        try
+        {
+            var receipt = ProposalApplier.Apply(_cache, proposal, anchor, "tester", "", ApplyModes.Person,
+                dryRunEffects: listsMore);
+
+            Assert.DoesNotContain("were kept", receipt.ResultNote);
+        }
+        finally { ProposalApplier.BeforeRemovalCheckForTest.Value = null; }
+    }
+
+    [Fact]
     public void ARemovalByAnAnswerIsRefusedAsTheAnswers()
     {
         var entry = Entry("pa");

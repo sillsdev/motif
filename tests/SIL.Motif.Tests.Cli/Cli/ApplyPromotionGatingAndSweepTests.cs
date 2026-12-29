@@ -340,6 +340,69 @@ public sealed class ApplyPromotionGatingAndSweepTests
             remaining.Select(record => record.AssessmentId).OrderBy(id => id, StringComparer.Ordinal));
     }
 
+    private ApplyProposalRequest APersonsApply(string proposalId) => new(_fwDataPath, proposalId, null, TestActors.Person,
+        new ApplyAttribution("Review confirmed"), NoTrial: true);
+
+    private string? ReceiptValue(string proposalId, string path)
+    {
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT json_extract(ReceiptJson, $path) FROM Receipts WHERE ProposalId = $id;";
+        command.Parameters.AddWithValue("$id", proposalId);
+        command.Parameters.AddWithValue("$path", path);
+        return command.ExecuteScalar() as string;
+    }
+
+    [Fact]
+    public void APersonsApplyIsHeldByTheDeclaredGateAndSaysWhatIsHeldAndHowToGoOn()
+    {
+        var proposalId = UseGatedMeasured();
+        RecordGate(proposalId, "loss");
+
+        var held = PendingChangesWorkflow.Apply(APersonsApply(proposalId));
+
+        Assert.Equal("apply.trial-gate", held.Refusal?.Code);
+        var message = held.Refusal!.Message;
+        Assert.Contains("2 word(s) would lose their analysis or a confirmed reading: alpha, beta", message, StringComparison.Ordinal);
+        Assert.Contains("--refresh-report", message, StringComparison.Ordinal);
+        Assert.Contains("motif apply --proposal " + proposalId, message, StringComparison.Ordinal);
+        Assert.Contains("--force does not cover", message, StringComparison.Ordinal);
+        Assert.Equal("proposed", GetRecord(proposalId).Status);
+    }
+
+    [Theory]
+    [InlineData("loss", "apply.trial-gate")]
+    [InlineData(null, "apply.trial-missing")]
+    public void AForcedApplyOverAHoldRecordsWhatItOverrodeAndShowsItAfterwards(string? gate, string overridden)
+    {
+        using var parser = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?>
+            { [PanGlossExecutable.PathVariable] = FakeParser.ExecutablePath });
+        var proposalId = UseGatedTrial();
+        if (gate is not null) RecordGate(proposalId, gate);
+
+        var forced = PendingChangesWorkflow.Apply(APersonsApply(proposalId) with { NoTrial = false, Force = true });
+
+        Assert.True(forced.Succeeded, forced.Refusal?.Message);
+        Assert.Contains(overridden, ReceiptValue(proposalId, "$.forced.reasons"), StringComparison.Ordinal);
+        var shown = SIL.Motif.Commands.Review.ProposalTrialReads.Run(
+            new ProposalTrialRequest(_fwDataPath, proposalId), TestActors.Person);
+        Assert.True(shown.Succeeded, shown.Refusal?.Message);
+        Assert.Contains(overridden, shown.Value!.Json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WithoutADeclaredGateAPersonAppliesAsBeforeAndNothingIsRecordedAsForced()
+    {
+        var proposalId = UsePlainMeasured();
+
+        var applied = PendingChangesWorkflow.Apply(APersonsApply(proposalId));
+
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        Assert.Null(ReceiptValue(proposalId, "$.forced"));
+        Assert.Null(ReceiptValue(proposalId, "$.TrialGateWaiver"));
+    }
+
     // Full 16-case gate matrix runs on SQLite in AutonomousApplyGateMatrixTests.
     [Theory]
     [InlineData("missing-report")]

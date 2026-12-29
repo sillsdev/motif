@@ -5,6 +5,7 @@ using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Requests;
+using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Ids;
@@ -701,6 +702,31 @@ public sealed class ApplyProposalTests(
 
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         Assert.Equal(newest, AnchorOf(path, pending.DraftId!));
+    }
+
+    [Fact]
+    public async Task AnUnreadableDryRunJobIsSkippedForTheNextNewest()
+    {
+        var (path, pending) = await TriedPendingChange("unreadable-dry-run");
+        Assert.True(DraftRationale.Finalize(new FinalizeRequest(path, ProductVersion,
+            PendingChanges.DraftName, pending.Revision)).Succeeded);
+        for (var run = 0; run < 2; run++)
+            Assert.True(DryRunJobRunner.Run(path, ProductVersion, pending.DraftId!).Succeeded);
+        using var database = ProjectMotifDatabase.Open(path);
+        using (var connection = database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "UPDATE JobPayloads SET DryRunJson = '{' WHERE JobId = " +
+                "(SELECT JobId FROM Jobs WHERE Kind = 'dry-run' ORDER BY CreatedUtc DESC, JobId DESC LIMIT 1);";
+            Assert.Equal(1, command.ExecuteNonQuery());
+        }
+        var record = new ProposalRepository(database).Get(CanonicalId.Parse(pending.DraftId!));
+
+        var found = ProposalCommands.FindNewestDryRun(database,
+            new ProjectLocator(path, Path.GetFileNameWithoutExtension(path)), record.ProposalId.Value,
+            record.IntentDigest!, proposalJson: null, boundAnchor: null, out _);
+
+        Assert.NotNull(found);
     }
 
     private static string? AnchorOf(string path, string proposalId)
