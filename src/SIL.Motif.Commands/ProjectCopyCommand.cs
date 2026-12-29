@@ -213,6 +213,10 @@ public static class ProjectCopyCommand
                     TrialScratchPath.Claim(TrialScratchPath.ForJob(jobId), sourceKey);
                     PanGlossInvocationStore.Claim(jobId, sourceKey);
                 }
+                var contentFolder = MotifDataPaths.JobInputs(storePath);
+                rollback.NoteNewFolders(contentFolder);
+                ProposalContentStore.CopyForCompletedTrials(sourceStore, stagedStore, storePath, rollback.Files.Add);
+                if (Directory.Exists(contentFolder)) written.Add(Path.GetFileName(contentFolder));
                 rollback.NoteCorpora(corpora);
                 if (CopyCorpora(source, destination, corpora, written, () => SavedSources(located.Value!)) is { } refused)
                 {

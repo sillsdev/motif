@@ -1,5 +1,7 @@
 using System.IO.Compression;
 using System.Text;
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
@@ -75,6 +77,52 @@ public static class ProposalContentStore
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Copies the content that a copied store's completed Trials name from beside its source. A file the source no
+    /// longer holds is left out, and the copy then reads that Trial as the source does.
+    /// </summary>
+    /// <param name="sourceStore">The store the copy was made from.</param>
+    /// <param name="copiedStore">The copy, whose rows say what is needed.</param>
+    /// <param name="destinationStore">Where the copy will stand, which decides the folder.</param>
+    /// <param name="copying">Called with each target path before it is written.</param>
+    public static void CopyForCompletedTrials(string sourceStore, string copiedStore, string destinationStore,
+        Action<string> copying)
+    {
+        var inputs = new List<string>();
+        using (var connection = new SqliteConnection(
+                   new SqliteConnectionStringBuilder { DataSource = copiedStore, Pooling = false }.ToString()))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT InputJson FROM Jobs JOIN JobPayloads USING (JobId) " +
+                "WHERE Kind = $kind AND Status = 'completed';";
+            command.Parameters.AddWithValue("$kind", TrialJobHandler.TrialKind);
+            using var reader = command.ExecuteReader();
+            while (reader.Read()) inputs.Add(reader.GetString(0));
+        }
+        foreach (var reference in inputs.SelectMany(NamedBy).Distinct())
+        {
+            var from = PathOf(sourceStore, reference);
+            var to = PathOf(destinationStore, reference);
+            if (!File.Exists(from) || File.Exists(to)) continue;
+            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+            copying(to);
+            using var source = OpenShared(from);
+            using var target = new FileStream(to, FileMode.CreateNew, FileAccess.Write);
+            source.CopyTo(target);
+        }
+    }
+
+    // An input another build wrote, or one naming no usable digest, names no content this store holds.
+    private static IEnumerable<ProposalRevisionReference> NamedBy(string inputJson)
+    {
+        TrialJobInput input;
+        try { input = TrialJobInput.Parse(inputJson); }
+        catch (Exception exception) when (exception is JsonException or InvalidDataException) { return []; }
+        return (input.Prerequisites ?? []).Append(input.Proposal).OfType<ProposalRevisionReference>()
+            .Where(reference => IsDigest(reference.ContentSha256));
     }
 
     // The digest becomes a file name, so a stored input cannot name a file outside the folder.
