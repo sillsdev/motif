@@ -805,9 +805,14 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
     public void AReadingCarriedIntoAMergedEntryIsNotLost(bool merged)
     {
         using var fixture = new SqliteProjectFixture();
-        var (from, into) = (ProposalCompareExports.Signature(1).Morphemes[0].EntryId!,
-            ProposalCompareExports.Signature(2).Morphemes[0].EntryId!);
-        var step = JsonSerializer.SerializeToElement(new { entry = from, into, msas = new { }, allomorphs = new { }, senses = new { } });
+        var (from, into) = (TrialReadingDeltaTests.Sig(1).Morphemes[0], TrialReadingDeltaTests.Sig(2).Morphemes[0]);
+        var step = JsonSerializer.SerializeToElement(new
+        {
+            entry = from.EntryId, into = into.EntryId,
+            msas = new Dictionary<string, string> { [from.MsaId!] = into.MsaId! },
+            allomorphs = new Dictionary<string, string> { [from.AllomorphId!] = into.AllomorphId! },
+            senses = new { },
+        });
         var proposal = "";
         var result = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, located) =>
         {
