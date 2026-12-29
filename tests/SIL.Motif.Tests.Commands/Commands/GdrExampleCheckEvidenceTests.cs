@@ -105,11 +105,16 @@ public sealed class GdrExampleCheckEvidenceTests(PristineProjectFixture pristine
 
     private static void Record(string path, string id, CanonicalId? proposal, Func<BaselineToken, BaselineToken> measured,
         params AssessedWord[] rows) => InDatabase(path, (database, current) =>
+    {
+        if (proposal is { } trialled)
+            new ProposalRepository(database).SaveRevision(new ProposalRevisionRecord(trialled, "intent", "{}", "proposed",
+                null, null, null), TestActors.Person.Identity);
         new AssessmentRepository(database).Record(new NewAssessmentRecord(
             id, proposal, proposal is null ? null : "intent", "pangloss", AssessmentKind.Correctness.ToStoredKind(), "{}", "scope",
             new AssessmentSubject.Words(Selection.Create("examples", [.. rows.Select(row => row.Word)]), "t", "1"),
             JsonSerializer.Serialize(measured(current), MotifJson.CreateOptions()), "o", "s", "g", "f", "p", 0,
-            new AssessmentRecordMaterial.Words(rows))));
+            new AssessmentRecordMaterial.Words(rows)));
+    });
 
     private static IReadOnlyList<GdrSyncFinding> Check(string path)
     {
