@@ -378,6 +378,7 @@ public class FwDataProjectLoader
                 var cache = ExclusiveXmlCache.Open(MachineScope.FullPath(fwDataFilePath), lcmDirectories, progress, allowMigration);
                 CostTally.CountProjectLoad();
                 OpenedProjects.Add(cache, new OpenedProject(MachineScope.FullPath(fwDataFilePath), mode, lease));
+                OpenProjects.Loaded(cache);
                 return cache;
             }, LinkedFiles.Pause, attempts);
         }
@@ -494,6 +495,7 @@ public class FwDataProjectLoader
                 cache.LangProject.HomographWs = vernacular.Id;
             });
             OpenedProjects.Add(cache, new OpenedProject(fullPath, OpenMode.Write, lease));
+            OpenProjects.Loaded(cache);
             return cache;
         }
         catch

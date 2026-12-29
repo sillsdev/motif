@@ -2,6 +2,7 @@
 using SIL.Motif.Host.Output;
 using SIL.Motif.Host.Timing;
 using SIL.Motif.Contract.Settings;
+using SIL.Motif.Host.LcmUtils;
 
 namespace SIL.Motif.Host.PanGloss;
 
@@ -165,6 +166,7 @@ public sealed class MachinePanGlossQueue : IDisposable
             OnSmallLane = onSmallLane,
             Log = PanGlossSlotWait.CurrentLog,
             Status = ParseRunStatus.Current,
+            Watched = OpenProjects.WatchedForTests.Value,
             Rejoining = PanGlossSlotWait.IsRejoining,
             Output = InvocationOutput.Capture(),
             // Read here: the lane's own flow began before the caller set anything.
@@ -312,7 +314,7 @@ public sealed class MachinePanGlossQueue : IDisposable
             try
             {
                 lease = await AcquireMachineCapacityAsync(lane, job.JobId, linked.Token, job.OnAdmissionWait,
-                    job.WaitObserver, job.Scope, job.Waiter, job.OneSlot, job.Output, job.Status)
+                    job.WaitObserver, job.Scope, job.Waiter, job.OneSlot, job.Output, job.Status, job.Watched)
                     .ConfigureAwait(false);
             }
             catch (PanGlossSlotsBusyException exception)
@@ -408,8 +410,9 @@ public sealed class MachinePanGlossQueue : IDisposable
 
     private async Task<MachineSlotLease> AcquireMachineCapacityAsync(Lane lane, string jobId, CancellationToken cancellationToken,
         Action<bool>? onAdmissionWait, Action<bool>? waitObserver, PanGlossSlotWait.Scope? scope, PanGlossWaiter waiter,
-        bool oneSlot, object? output, ParseRunStatus? status = null)
+        bool oneSlot, object? output, ParseRunStatus? status = null, OpenProjects? watched = null)
     {
+        watched?.AtParserWait(scope?.Purpose ?? jobId);
         // One owner per slot per wait: ownership is per-thread, and per-poll owners would churn threads.
         var slotNames = lane.SlotNames;
         var owners = new List<WorkerMutexOwner>(slotNames.Count);
@@ -729,6 +732,7 @@ public sealed class MachinePanGlossQueue : IDisposable
         public PanGlossAdmissionLog? Log { get; init; }
         public ParseRunStatus? Status { get; init; }
         public object? Output { get; init; }
+        public OpenProjects? Watched { get; init; }
         public bool OneSlot { get; init; }
         public CancellationTokenRegistration Registration { get; set; }
 
