@@ -272,7 +272,7 @@ public static class GdrQuery
                 clock.Restart();
                 var ledger = new HypothesisRepository(database).PassedGdrLinks()
                     .Select(link => new GdrLedgerLink(link.HypothesisId, link.GdrId, link.GdrSection)).ToArray();
-                var checkedResponse = GdrSyncChecker.Check(reader.Cache, new GdrExampleEvidenceRepository(database), ledger);
+                var checkedResponse = GdrSyncChecker.Check(reader.Cache, new GdrExampleEvidenceRepository(database, baseline.Token), ledger);
                 var frame = GuideFrameCheck.Check(reader.Cache);
                 var stale = proposalId is null ? GdrStaleSectionAdvice.Findings(reader.Cache, database) : [];
                 checkedResponse = checkedResponse with

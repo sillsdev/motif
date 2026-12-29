@@ -18,6 +18,10 @@ internal sealed class AppliedParagraphs(IReadOnlyDictionary<CanonicalId, Applied
     public IReadOnlyList<MotifWritten> Written { get; } =
         paragraphs.Select(item => new MotifWritten(item.Value.Text, item.Key)).ToArray();
 
+    /// <summary>The Notes of every applied paragraph.</summary>
+    public IReadOnlyList<string> Notes { get; } =
+        paragraphs.Values.SelectMany(paragraph => paragraph.Content.Notes).ToArray();
+
     // Lets a test bound the work of a lookup, which time cannot do reliably.
     internal long Looked { get; private set; }
 
