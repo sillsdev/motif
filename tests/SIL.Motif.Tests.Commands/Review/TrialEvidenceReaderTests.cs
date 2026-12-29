@@ -55,7 +55,7 @@ public sealed class TrialEvidenceReaderTests
         { ComparisonComplete = true, ProposalRevision = "rev-1" });
 
     private static TrialReadingDelta.MeasureInputs EmptyInputs(TrialJobInput? input = null) =>
-        new([], null, new TrialReadingDelta.JobFacts([], [], null, [], []), input, null, EntryMergeMap.Empty);
+        new([], new TrialReadingDelta.JobFacts([], [], []), input, null, EntryMergeMap.Empty);
 
     private static string DeltaJson(TrialReadingDelta.Measured measured) =>
         JsonSerializer.Serialize(new
@@ -115,8 +115,8 @@ public sealed class TrialEvidenceReaderTests
         var fullReader = Build(supportsRaw: false);
         var handle = Handle("job-1", "rep-1", ["b1"], ["a1"], cases.Length);
 
-        var fast = TrialReadingDelta.Measure(fastReader, handle, EmptyInputs(), new ManifestOptions(AliasCreated: false));
-        var full = TrialReadingDelta.Measure(fullReader, handle, EmptyInputs(), new ManifestOptions(AliasCreated: false));
+        var fast = TrialReadingDelta.Measure(fastReader, handle, EmptyInputs());
+        var full = TrialReadingDelta.Measure(fullReader, handle, EmptyInputs());
 
         Assert.Equal(DeltaJson(full), DeltaJson(fast));
         Assert.True(fastReader.RawRowLoadCount > 0);
@@ -152,7 +152,7 @@ public sealed class TrialEvidenceReaderTests
             .AddReportCases([new("c1", "shared", "ws1", false), new("c2", "shared", "ws2", false), new("c3", "partial", "ws1", false)]);
 
         var measured = TrialReadingDelta.Measure(reader, Handle("job-2", "rep-2", ["b1", "b2"], ["a1", "a2"], 3),
-            EmptyInputs(input), new ManifestOptions(AliasCreated: false));
+            EmptyInputs(input));
 
         Assert.Equal(2, measured.Forms.Count);
         Assert.Contains(measured.Forms, f => f.Word == "partial" && f.Classes.Contains(ReadingDeltaClasses.Lost));
@@ -246,8 +246,8 @@ public sealed class TrialEvidenceReaderTests
             var handle = Handle(job.JobId, reportId,
                 [.. manifest.Provenance!.BeforeAssessmentIds], [.. manifest.Provenance.AfterAssessmentIds],
                 manifest.Provenance.TotalSubmitted);
-            var storeDelta = TrialReadingDelta.Measure(storeReader, handle, EmptyInputs(input), new ManifestOptions(AliasCreated: false));
-            var memDelta = TrialReadingDelta.Measure(memory, handle, EmptyInputs(input), new ManifestOptions(AliasCreated: false));
+            var storeDelta = TrialReadingDelta.Measure(storeReader, handle, EmptyInputs(input));
+            var memDelta = TrialReadingDelta.Measure(memory, handle, EmptyInputs(input));
             Assert.Equal(DeltaJson(storeDelta), DeltaJson(memDelta));
 
             var storeWitness = TrialWitnessReader.TryOpen(database, job.JobId, reportId, manifestDigest)!;

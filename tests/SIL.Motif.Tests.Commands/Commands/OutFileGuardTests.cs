@@ -123,14 +123,14 @@ public sealed class OutFileGuardTests : IDisposable
 
     [Theory]
     [MemberData(nameof(Agents))]
-    public void ATrialWriteReceiptOutsideTheRootsOrOverAForeignFileIsRefused(string kind)
+    public void ATrialRowsFileOutsideTheRootsOrOverAForeignFileIsRefused(string kind)
     {
-        var foreign = Path.Combine(_root, "receipt.json");
+        var foreign = Path.Combine(_root, "rows.jsonl");
         File.WriteAllText(foreign, "mine");
         var actor = AgentActor(kind);
-        ProposalTrialRequest Ask(string receipt) => new("project.fwdata", "pid", MaxDoubled: 0, WriteReceipt: receipt);
+        ProposalTrialRequest Ask(string rows) => new("project.fwdata", "pid", Out: rows, Force: true);
         Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots,
-            SIL.Motif.Commands.Review.ProposalTrialReads.Run(Ask(Path.Combine(_outside, "r.json")), actor).Refusal!.Code);
+            SIL.Motif.Commands.Review.ProposalTrialReads.Run(Ask(Path.Combine(_outside, "r.jsonl")), actor).Refusal!.Code);
         Assert.Equal(RefusalCodes.ReadOutNotMotifFile, SIL.Motif.Commands.Review.ProposalTrialReads.Run(Ask(foreign), actor).Refusal!.Code);
         Assert.Equal("mine", File.ReadAllText(foreign));
         Assert.False(Directory.Exists(_outside));

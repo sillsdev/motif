@@ -112,6 +112,10 @@ public sealed record CheckResponse(string Draft, string Revision, string Compare
     /// <summary>Such complex forms that could not be judged, each with why.</summary>
     public CheckRows<CheckUnknown> AlreadyBuiltNotTold { get; init; } = new(0, []);
 
+    /// <summary>Says that ambiguity patterns could not be read, so a double one covers is listed; null when nothing was missed.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? PatternsNotRead { get; init; }
+
     /// <summary>Why a Trial of the Draft on these words would not be green although nothing is lost, or null.</summary>
     public string? Hold { get; init; }
 

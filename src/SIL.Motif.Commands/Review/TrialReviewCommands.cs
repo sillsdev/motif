@@ -502,7 +502,14 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
             unknown = true;
         if (parserUnavailable) reasons.Add("parser-unavailable");
         if (reasons.Count != 0 && !(parserUnavailable && reasons.All(reason => reason == "parser-unavailable")))
+        {
+            // A refreshed gate can read green here, and Apply would still refuse it.
+            if (reasons.Contains("baseline-changed"))
+                detail = string.Join(" ", new[] { detail,
+                    "Apply refuses this report with baseline-changed whatever its gate says; run a fresh Trial." }
+                    .Where(line => line is not null));
             return new Freshness(FreshnessRelation.Historical, reasons.Distinct().ToArray()) { Detail = detail };
+        }
         if (!unknown) return new Freshness(FreshnessRelation.Current, []);
         return new Freshness(FreshnessRelation.Unknown, parserUnavailable ? ["parser-unavailable"] : ["freshness-unavailable"])
             { Detail = detail };

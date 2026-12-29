@@ -612,6 +612,9 @@ public static class CheckCommand
             SameReading = Rows(same),
             OpenWords = Rows(open),
             Hold = HoldsOf(gate, sum),
+            PatternsNotRead = excuses?.Unavailable == true
+                ? "The Baseline's ambiguity patterns or the project's opinions could not be read, so every double is listed."
+                : null,
         };
     }
 

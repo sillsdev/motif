@@ -118,15 +118,14 @@ public sealed class TrialFastCheckParityTests(ITestOutputHelper output)
     ]);
 
     private static (CommandOutcome<ReadingDelta> Check, RepositoryReadCount Reads)
-        RunCheckOnly(string project, string jobId, TrialExpectations expectations, bool forceFullDecode)
+        RunCheckOnly(string project, string jobId, bool forceFullDecode)
     {
         var previous = TrialReadingDelta.ForceFullDecodeForTests.Value;
         TrialReadingDelta.ForceFullDecodeForTests.Value = forceFullDecode;
         try
         {
             using var scope = RepositoryReadCounters.BeginScope();
-            var check = TrialReadingDelta.Check(new ReadTrialDeltaRequest(project, JobId: jobId, Classes: [.. ReadingDeltaClasses.All]),
-                expectations, TestActors.Person);
+            var check = TrialReadingDelta.Read(new ReadTrialDeltaRequest(project, JobId: jobId, Classes: [.. ReadingDeltaClasses.All]));
             return (check, scope.Snapshot());
         }
         finally
@@ -136,7 +135,7 @@ public sealed class TrialFastCheckParityTests(ITestOutputHelper output)
     }
 
     private static (CommandOutcome<ReadingDelta> Check, CommandOutcome<AlertRead> Alerts, RepositoryReadCount Reads)
-        RunCheck(string project, string proposalId, TrialExpectations expectations, bool forceFullDecode)
+        RunCheck(string project, string proposalId, bool forceFullDecode)
     {
         var previous = TrialReadingDelta.ForceFullDecodeForTests.Value;
         TrialReadingDelta.ForceFullDecodeForTests.Value = forceFullDecode;
@@ -148,8 +147,7 @@ public sealed class TrialFastCheckParityTests(ITestOutputHelper output)
             jobId = find.Value!;
 
             using var scope = RepositoryReadCounters.BeginScope();
-            var check = TrialReadingDelta.Check(new ReadTrialDeltaRequest(project, JobId: jobId, Classes: [.. ReadingDeltaClasses.All]),
-                expectations, TestActors.Person);
+            var check = TrialReadingDelta.Read(new ReadTrialDeltaRequest(project, JobId: jobId, Classes: [.. ReadingDeltaClasses.All]));
             var alerts = TrialReadingDelta.ReadAlerts(project, jobId);
             return (check, alerts, scope.Snapshot());
         }
@@ -176,13 +174,12 @@ public sealed class TrialFastCheckParityTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void FastPathMatchesFullDecodeAcrossAllWordClassesAndExpectations()
+    public void FastPathMatchesFullDecodeAcrossAllWordClasses()
     {
         using var fixture = new SqliteProjectFixture();
         DeclareGate(fixture.Project,
             ("gold", "gold", ["gold-same", "gold-doubled", "gold-declared"]),
-            ("neg", "negative", ["neg-same", "neg-rejected", "neg-lower"]),
-            ("ctrl", "control", ["ctrl-same"]));
+            ("neg", "negative", ["neg-same", "neg-rejected", "neg-lower"]));
 
         var forms = new List<ProposalCompareExports.FormSpec>
         {
@@ -245,10 +242,9 @@ public sealed class TrialFastCheckParityTests(ITestOutputHelper output)
 
         var proposal = Publish(fixture.Project, forms,
             expectedGoldDoubled: ["gold-declared\tdeclared competing parse"]);
-        var expectations = new TrialExpectations(MaxDoubledFrac: 0.01);
 
-        var fast = RunCheck(fixture.Project, proposal, expectations, forceFullDecode: false);
-        var full = RunCheck(fixture.Project, proposal, expectations, forceFullDecode: true);
+        var fast = RunCheck(fixture.Project, proposal, forceFullDecode: false);
+        var full = RunCheck(fixture.Project, proposal, forceFullDecode: true);
 
         AssertParity(fast, full);
         Assert.True(fast.Reads.RecordsDeserialized < full.Reads.RecordsDeserialized,
@@ -290,10 +286,9 @@ public sealed class TrialFastCheckParityTests(ITestOutputHelper output)
         };
 
         var proposal = Publish(fixture.Project, forms);
-        var expectations = new TrialExpectations(MaxDoubledFrac: 0);
 
-        var fast = RunCheck(fixture.Project, proposal, expectations, forceFullDecode: false);
-        var full = RunCheck(fixture.Project, proposal, expectations, forceFullDecode: true);
+        var fast = RunCheck(fixture.Project, proposal, forceFullDecode: false);
+        var full = RunCheck(fixture.Project, proposal, forceFullDecode: true);
 
         AssertParity(fast, full);
         Assert.True(fast.Reads.RecordsDeserialized < full.Reads.RecordsDeserialized,
@@ -405,14 +400,12 @@ public sealed class TrialFastCheckParityTests(ITestOutputHelper output)
         });
         Assert.True(setup.Succeeded, setup.Refusal?.Message);
 
-        var expectations = new TrialExpectations(MaxDoubledFrac: 0);
-        var fast = RunCheck(fixture.Project, proposalId, expectations, forceFullDecode: false);
-        var full = RunCheck(fixture.Project, proposalId, expectations, forceFullDecode: true);
+        var fast = RunCheck(fixture.Project, proposalId, forceFullDecode: false);
+        var full = RunCheck(fixture.Project, proposalId, forceFullDecode: true);
 
         AssertParity(fast, full);
         Assert.Equal(0, fast.Check.Value!.Counts.Unmeasured);
         Assert.Equal(1, fast.Check.Value.Counts.Doubled);
-        Assert.Equal(["doubled-delta"], fast.Check.Value.Expectations!.DoubledWords);
         Assert.True(fast.Reads.RecordsDeserialized < full.Reads.RecordsDeserialized,
             $"Expected fast path ({fast.Reads.RecordsDeserialized}) < full decode ({full.Reads.RecordsDeserialized}).");
         output.WriteLine($"LayeredPrecedence deserialized: full={full.Reads.RecordsDeserialized}, fast={fast.Reads.RecordsDeserialized}");
@@ -457,16 +450,15 @@ public sealed class TrialFastCheckParityTests(ITestOutputHelper output)
         var proposal = Publish(fixture.Project, forms);
         var jobId = ProjectStoreCommand.ReadExisting(fixture.Project, CommandOutcome<string>.Success(""), (database, located) =>
             CommandOutcome<string>.Success(Trials.JobsFor(database, located, CanonicalId.Parse(proposal)).First().JobId)).Value!;
-        var expectations = new TrialExpectations(MaxDoubledFrac: 0);
 
         // Warm once to page SQLite cache consistently.
-        _ = RunCheckOnly(fixture.Project, jobId, expectations, forceFullDecode: false);
+        _ = RunCheckOnly(fixture.Project, jobId, forceFullDecode: false);
 
         var proc = Process.GetCurrentProcess();
         var fullMemStart = GC.GetTotalAllocatedBytes(precise: true);
         var fullCpuStart = proc.TotalProcessorTime;
         var fullWall = Stopwatch.StartNew();
-        var fullCheck = RunCheckOnly(fixture.Project, jobId, expectations, forceFullDecode: true);
+        var fullCheck = RunCheckOnly(fixture.Project, jobId, forceFullDecode: true);
         fullWall.Stop();
         var fullCpuMs = (proc.TotalProcessorTime - fullCpuStart).TotalMilliseconds;
         var fullAllocMb = (GC.GetTotalAllocatedBytes(precise: true) - fullMemStart) / (1024.0 * 1024.0);
@@ -474,7 +466,7 @@ public sealed class TrialFastCheckParityTests(ITestOutputHelper output)
         var fastMemStart = GC.GetTotalAllocatedBytes(precise: true);
         var fastCpuStart = proc.TotalProcessorTime;
         var fastWall = Stopwatch.StartNew();
-        var fastCheck = RunCheckOnly(fixture.Project, jobId, expectations, forceFullDecode: false);
+        var fastCheck = RunCheckOnly(fixture.Project, jobId, forceFullDecode: false);
         fastWall.Stop();
         var fastCpuMs = (proc.TotalProcessorTime - fastCpuStart).TotalMilliseconds;
         var fastAllocMb = (GC.GetTotalAllocatedBytes(precise: true) - fastMemStart) / (1024.0 * 1024.0);
@@ -488,7 +480,7 @@ public sealed class TrialFastCheckParityTests(ITestOutputHelper output)
             $"fast: wall={fastWall.ElapsedMilliseconds}ms cpu={fastCpuMs:F1}ms alloc={fastAllocMb:F1}MB decoded={fast.Reads.RecordsDeserialized}");
 
         AssertParity(fast, full);
-        Assert.Equal(doubledCount, fast.Check.Value!.Expectations!.Doubled);
+        Assert.Equal(doubledCount, fast.Check.Value!.Counts.Doubled);
         Assert.Equal(changedCount, fast.Check.Value.Counts.Changed);
         Assert.Equal(lostCount, fast.Check.Value.Counts.Lost);
         Assert.Equal(gainedCount, fast.Check.Value.Counts.Gained);
@@ -578,14 +570,12 @@ public sealed class TrialFastCheckParityTests(ITestOutputHelper output)
         });
         Assert.True(setup.Succeeded, setup.Refusal?.Message);
 
-        var expectations = new TrialExpectations(MaxDoubledFrac: 0);
-        var fast = RunCheck(fixture.Project, proposalId, expectations, forceFullDecode: false);
-        var full = RunCheck(fixture.Project, proposalId, expectations, forceFullDecode: true);
+        var fast = RunCheck(fixture.Project, proposalId, forceFullDecode: false);
+        var full = RunCheck(fixture.Project, proposalId, forceFullDecode: true);
 
         AssertParity(fast, full);
         Assert.Equal(2, fast.Check.Value!.Counts.Unmeasured);
         Assert.Contains("form-unfinished", fast.Check.Value.Limitations);
-        Assert.Equal(ReadingExpectationStates.Unmeasured, fast.Check.Value.Expectations!.State);
     }
 
     [Fact]
@@ -608,73 +598,15 @@ public sealed class TrialFastCheckParityTests(ITestOutputHelper output)
         };
 
         var proposal = Publish(fixture.Project, forms);
-        var expectations = new TrialExpectations(MaxDoubledFrac: 0);
 
-        var fast = RunCheck(fixture.Project, proposal, expectations, forceFullDecode: false);
-        var full = RunCheck(fixture.Project, proposal, expectations, forceFullDecode: true);
+        var fast = RunCheck(fixture.Project, proposal, forceFullDecode: false);
+        var full = RunCheck(fixture.Project, proposal, forceFullDecode: true);
 
         AssertParity(fast, full);
-        Assert.NotEqual(ReadingExpectationStates.Unmeasured, fast.Check.Value!.Expectations!.State);
+        Assert.Equal(0, fast.Check.Value!.Counts.Unmeasured);
         Assert.Equal(1, fast.Check.Value.Counts.Gained);
         Assert.True(fast.Reads.RecordsDeserialized < full.Reads.RecordsDeserialized,
             $"Expected fast path ({fast.Reads.RecordsDeserialized}) < full decode ({full.Reads.RecordsDeserialized}).");
-    }
-
-    [Fact]
-    public void FastPathMatchesFullDecodeOnPatternBeforeHydration()
-    {
-        static Guid G(int value) => new(value, 0, 0, [1, 2, 3, 4, 5, 6, 7, 8]);
-        static ReadingMorpheme PatternMorph(int msa, bool stem) =>
-            new(Id(msa + 1000), Id(900001), [], ReadingSenseStatus.Resolved, Id(msa), Id(msa + 2000), null, stem, null, []);
-        static ReadingSignature PatternReading(params int[] affixes) =>
-            new([PatternMorph(1, true), .. affixes.Select(msa => PatternMorph(msa, false))]);
-
-        var r1 = PatternReading(10);
-        var r2 = PatternReading(20);
-        var pattern = new GdrPattern(G(77), G(5000), "Ambiguity: pair",
-            new GuidePatternBlock("person", "person", DateTimeOffset.UnixEpoch, null, null, null, "c1:0", "c1:0", []),
-            [
-                new GdrPatternForm(G(771), "f0", [G(10)], null, []),
-                new GdrPatternForm(G(772), "f1", [G(20)], null, []),
-            ], GdrPattern.Ok, []);
-        var matcher = GuidePatternMatcher.Of([pattern]);
-
-        using var fixture = new ReviewAcceptanceFixture();
-        var forms = new List<ProposalCompareExports.FormSpec>
-        {
-            // Doubled candidate triggers AmbiguityPatternCover; unchanged-two must hydrate for PatternBefore.
-            RowSpec("doubled-pair", Word("doubled-pair", "analysed", [AnalysisOf(r1)]),
-                Word("doubled-pair", "analysed", [AnalysisOf(r1), AnalysisOf(r2)])),
-            RowSpec("unchanged-two", Word("unchanged-two", "analysed", [AnalysisOf(r1), AnalysisOf(r2)]),
-                Word("unchanged-two", "analysed", [AnalysisOf(r1), AnalysisOf(r2)])),
-            // Single-reading unchanged words must NOT be hydrated for PatternBefore.
-            RowSpec("unchanged-one-a", Word("unchanged-one-a", "analysed", [AnalysisOf(r1)]),
-                Word("unchanged-one-a", "analysed", [AnalysisOf(r1)])),
-            RowSpec("unchanged-one-b", Word("unchanged-one-b", "analysed", [AnalysisOf(r2)]),
-                Word("unchanged-one-b", "analysed", [AnalysisOf(r2)])),
-            RowSpec("unchanged-zero", Word("unchanged-zero", "no-analysis", []),
-                Word("unchanged-zero", "no-analysis", [])),
-        };
-        var proposal = Publish(fixture.Project, forms);
-        var expectations = new TrialExpectations(MaxDoubled: 0);
-
-        var prevPatterns = SIL.Motif.Worker.Runtime.Review.AmbiguityPatternRule.PatternsForTests.Value;
-        SIL.Motif.Worker.Runtime.Review.AmbiguityPatternRule.PatternsForTests.Value = matcher;
-        try
-        {
-            var fast = RunCheck(fixture.Project, proposal, expectations, forceFullDecode: false);
-            var full = RunCheck(fixture.Project, proposal, expectations, forceFullDecode: true);
-
-            AssertParity(fast, full);
-            var row = Assert.Single(fast.Check.Value!.Expectations!.Patterns!);
-            Assert.Equal(1, row.Before);
-            Assert.True(fast.Reads.RecordsDeserialized < full.Reads.RecordsDeserialized,
-                $"Expected fast path ({fast.Reads.RecordsDeserialized}) < full decode ({full.Reads.RecordsDeserialized}).");
-        }
-        finally
-        {
-            SIL.Motif.Worker.Runtime.Review.AmbiguityPatternRule.PatternsForTests.Value = prevPatterns;
-        }
     }
 
     [Fact]
@@ -743,8 +675,7 @@ public sealed class TrialFastCheckParityTests(ITestOutputHelper output)
             TrialReadingDelta.ForceFullDecodeForTests.Value = forceFull;
             try
             {
-                var result = TrialReadingDelta.ReadMeasured(fixture.Project, jobId, new ManifestOptions(AliasCreated: false),
-                    needCauses: false, beforeIsBaseline: false, patterns: false,
+                var result = TrialReadingDelta.ReadMeasured(fixture.Project, jobId, needCauses: false, beforeIsBaseline: false, patterns: false,
                     measure => CommandOutcome<string>.Success(JsonSerializer.Serialize(new
                     {
                         measure.Measured.Counts,

@@ -191,51 +191,6 @@ internal static class ScriptSpellingLookup
     }
 
     /// <summary>
-    /// Resolves the <c>word</c> property of JSONL manifest rows (<c>--expect-retired</c>, <c>--expect-added</c>) to NFC
-    /// (matching <see cref="ReadingManifestFormat.TryParseRow"/>), leaving signature, count, mechanism, and malformed lines untouched.
-    /// </summary>
-    internal static CommandOutcome<IReadOnlyList<string>?> ResolveManifestLines(ScriptWordIndex index, IReadOnlyList<string>? lines)
-    {
-        if (lines is null || lines.Count == 0 || index.IsEmpty) return CommandOutcome<IReadOnlyList<string>?>.Success(lines);
-        var parsed = new (bool HasWord, string Raw, string Normalized)[lines.Count];
-        var words = new List<string>(lines.Count);
-        for (var i = 0; i < lines.Count; i++)
-        {
-            var raw = lines[i];
-            if (string.IsNullOrWhiteSpace(raw) || !ReadingManifestFormat.TryParseRow(raw, out var word, out _, out _))
-            {
-                parsed[i] = (false, raw, "");
-                continue;
-            }
-            var normalized = word.Normalize(NormalizationForm.FormD);
-            parsed[i] = (true, raw, normalized);
-            words.Add(normalized);
-        }
-        if (words.Count == 0) return CommandOutcome<IReadOnlyList<string>?>.Success(lines);
-        var resolution = index.Apply(words);
-        if (ScriptWordRefusal.For(resolution) is { } refusal)
-            return CommandOutcome<IReadOnlyList<string>?>.Refused(refusal);
-        var changed = false;
-        var result = new string[lines.Count];
-        var resolvedAt = 0;
-        for (var i = 0; i < parsed.Length; i++)
-        {
-            var item = parsed[i];
-            if (!item.HasWord) { result[i] = item.Raw; continue; }
-            var target = resolution.Words[resolvedAt++];
-            if (target == item.Normalized) result[i] = item.Raw;
-            else
-            {
-                changed = true;
-                var obj = JsonNode.Parse(item.Raw)!.AsObject();
-                obj["word"] = target.Normalize(NormalizationForm.FormC);
-                result[i] = obj.ToJsonString();
-            }
-        }
-        return CommandOutcome<IReadOnlyList<string>?>.Success(changed ? result : lines);
-    }
-
-    /// <summary>
     /// Resolves exact literal word predicates (<c>eq</c>, <c>ne</c>, <c>in</c>, <c>nin</c>, <c>has</c>) on <paramref name="wordColumn"/>
     /// inside a query <c>--where</c> expression. Unparseable expressions pass through unchanged so the caller emits its own error.
     /// With <paramref name="keepNamed"/> a predicate matches the named spelling as well as the default one, for rows read from

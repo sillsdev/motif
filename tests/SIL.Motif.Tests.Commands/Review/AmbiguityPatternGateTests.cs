@@ -10,7 +10,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands.Review;
 
-/// <summary>#1456: the gate and the Trial report accept a doubled word that fits an approved ambiguity pattern, and say which.</summary>
+/// <summary>A doubled word that fits an approved ambiguity pattern is marked with it, for the gate and the Trial report.</summary>
 public sealed class AmbiguityPatternGateTests
 {
     private static Guid G(int value) => new(value, 0, 0, [1, 2, 3, 4, 5, 6, 7, 8]);
@@ -41,18 +41,8 @@ public sealed class AmbiguityPatternGateTests
         IReadOnlySet<string>? disapproved = null, IReadOnlyDictionary<Guid, HashSet<Guid>>? carried = null) =>
         AmbiguityPatternCover.Mark(forms, GuidePatternMatcher.Of(patterns, carried), disapproved ?? new HashSet<string>());
 
-    private static ReadingExpectationResult Gate(IReadOnlyList<ReadingDeltaForm> forms, TrialExpectations expectations, params string[] gold)
-    {
-        var counts = new ReadingDeltaCounts(forms.Count, forms.Count, 0, 0, 0, forms.Count(form => form.Classes.Contains(ReadingDeltaClasses.Doubled)),
-            0, 0, 0, 0, 0);
-        var marked = ReadingDeltaBuilder.MarkCompetingParses(forms, gold, StringComparer.Ordinal);
-        ResolvedGateSet[] sets = gold.Length == 0 ? [] : [new ResolvedGateSet("gold", "reference", gold)];
-        return TrialExpectationCheck.Evaluate(marked, counts, expectations, null, null, null, false, [],
-            new TrialExpectationCheck.GateContext(sets, [])).Result;
-    }
-
     [Fact]
-    public void AFittingDoubleIsAcceptedCitingItsPatternAndANonFittingOneStaysFlagged()
+    public void AFittingDoubleIsMarkedWithItsPatternAndANonFittingOneIsNot()
     {
         // The pattern: -10 | -20 -30.
         var pattern = Pattern(7, forms: [[10], [20, 30]]);
@@ -65,20 +55,6 @@ public sealed class AmbiguityPatternGateTests
         Assert.Equal(Id(5000), forms[0].Pattern!.Section);
         Assert.Null(forms[1].Pattern);
         Assert.Null(forms[2].Pattern);
-
-        var held = Gate(forms, new TrialExpectations(MaxDoubled: 2, MaxDoubledFrac: 0.5), "fits", "third", "other");
-
-        var finding = Assert.Single(held.Sets.Single().Findings, item => item.Kind == "new-competing-parse-pattern");
-        Assert.False(finding.Blocks);
-        Assert.Equal(["fits"], finding.Words);
-        var flagged = Assert.Single(held.Sets.Single().Findings, item => item.Kind == "new-competing-parse");
-        Assert.True(flagged.Blocks);
-        Assert.Equal(["other", "third"], flagged.Words);
-        Assert.Equal(3, held.Doubled);
-        Assert.Equal(1, held.DoubledPatterned);
-        var row = Assert.Single(held.Patterns!);
-        Assert.Equal(("Ambiguity: 7", 1L), (row.Name, row.Words));
-        Assert.Equal(ReadingExpectationStates.GateFailed, held.State);
     }
 
     [Theory]
@@ -94,35 +70,8 @@ public sealed class AmbiguityPatternGateTests
         var word = ReadingDeltaBuilder.Compute([new ReadingDeltaInput("w", "w", false, before, [Copy(one), Copy(one), Copy(two)])]).Single();
 
         var forms = Mark([word], [pattern]);
-        var held = Gate(forms, new TrialExpectations(MaxDoubled: 0, MaxDoubledFrac: 0), "w");
 
         Assert.Null(forms[0].Pattern);
-        Assert.Equal(ReadingExpectationStates.GateFailed, held.State);
-        Assert.Equal(0, held.DoubledPatterned);
-    }
-
-    [Fact]
-    public void AWordAPatternAcceptsIsNeitherFlaggedNorCountedAgainstTheCapsAndStillShowsOnTheReport()
-    {
-        var forms = Mark([Doubled("fits", Reading(10), Reading(10), Reading(20, 30))], [Pattern(7, forms: [[10], [20, 30]])]);
-
-        var held = Gate(forms, new TrialExpectations(MaxDoubled: 0, MaxDoubledFrac: 0), "fits");
-
-        Assert.Equal(ReadingExpectationStates.Green, held.State);
-        Assert.False(held.DoubledOverCap);
-        Assert.Equal(1, held.Doubled);
-        Assert.Equal(1, held.DoubledPatterned);
-        Assert.Equal(["fits"], held.Patterns!.Single().Sample);
-    }
-
-    [Fact]
-    public void WithoutAPatternTheSameDoubleStillFailsTheCap()
-    {
-        var held = Gate(Mark([Doubled("fits", Reading(10), Reading(10), Reading(20, 30))], []), new TrialExpectations(MaxDoubled: 0), "fits");
-
-        Assert.Equal(ReadingExpectationStates.GateFailed, held.State);
-        Assert.Equal(0, held.DoubledPatterned);
-        Assert.Null(held.Patterns);
     }
 
     [Fact]
@@ -159,7 +108,7 @@ public sealed class AmbiguityPatternGateTests
     }
 
     [Fact]
-    public void ADisapprovedAnalysisTakesTheWordOutOfThePatternWhichStaysAndTheWordStaysFlagged()
+    public void ADisapprovedAnalysisTakesTheWordOutOfThePatternWhichStays()
     {
         var pattern = Pattern(7, forms: [[10], [20, 30]]);
         var forms = Mark([Doubled("fits", Reading(10), Reading(10), Reading(20, 30)), Doubled("also", Reading(10), Reading(10), Reading(20, 30))],
@@ -167,14 +116,6 @@ public sealed class AmbiguityPatternGateTests
 
         Assert.True(forms[0].Pattern!.Disapproved);
         Assert.False(forms[1].Pattern!.Disapproved);
-        var held = Gate(forms, new TrialExpectations(), "fits", "also");
-
-        Assert.Equal(ReadingExpectationStates.GateFailed, held.State);
-        Assert.Equal(["fits"], Assert.Single(held.Sets.Single().Findings, item => item.Blocks).Words);
-        var row = Assert.Single(held.Patterns!);
-        Assert.Equal(1, row.Words);
-        Assert.Equal(["fits"], row.Disapproved);
-        Assert.Equal(1, held.DoubledPatterned);
     }
 
     [Theory]
@@ -235,12 +176,6 @@ public sealed class AmbiguityPatternGateTests
         Assert.Null(added.Pattern);
         Assert.Null(fromOne.Pattern);
         Assert.NotNull(fitted.Pattern);
-        foreach (var form in new[] { added, fromOne })
-        {
-            var held = Gate([form], new TrialExpectations(MaxDoubled: 0, MaxDoubledFrac: 0), "probe");
-            Assert.Equal(ReadingExpectationStates.GateFailed, held.State);
-            Assert.Equal(0, held.DoubledPatterned);
-        }
     }
 
     [Fact]
@@ -280,22 +215,6 @@ public sealed class AmbiguityPatternGateTests
         var result = ReadingAlertTable.Evaluate(covered, 1, _ => SIL.Motif.Host.HandAnalysis.WordOpinions.None, _ => false, slop: 0);
 
         Assert.Equal(1, result.Alerts.Summary.Kinds[ReadingAlertKinds.NewlyDoubled]);
-    }
-
-    [Fact]
-    public void TheReportRowCountsWhatThePatternCoveredInTheBaselineAndWhatIsNewToIt()
-    {
-        var pattern = Pattern(7, forms: [[10], [20]]);
-        // "old" was parsed both ways before, so the pattern covered it; "fresh" had one reading.
-        ReadingCopy Copy(ReadingSignature reading) => new(reading.Id, reading);
-        var old = ReadingDeltaBuilder.Compute([new ReadingDeltaInput("old", "old", false, [Copy(Reading(10)), Copy(Reading(20))],
-            [Copy(Reading(10)), Copy(Reading(20))])]).Single() with { Classes = new HashSet<string> { ReadingDeltaClasses.Doubled } };
-        var fresh = Doubled("fresh", Reading(10), Reading(10), Reading(20));
-
-        var held = Gate(Mark([old, fresh], [pattern]), new TrialExpectations(MaxDoubled: 5));
-
-        var row = Assert.Single(held.Patterns!);
-        Assert.Equal((2L, 1L, 1L), (row.Words, row.Before, row.New));
     }
 
     private static SIL.Motif.Host.HandAnalysis.WordOpinions Opinions(ReadingSignature[]? humanApproved = null, ReadingSignature[]? humanDisapproved = null,

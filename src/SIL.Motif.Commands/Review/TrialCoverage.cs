@@ -15,31 +15,19 @@ namespace SIL.Motif.Commands.Review;
 /// <param name="Words">The set's words.</param>
 internal sealed record ResolvedGateSet(string Id, string Role, IReadOnlyList<string> Words);
 
-/// <summary>
-/// States which words the expectations speak for that the Trial never measured: the project's declared gate word sets,
-/// the words of the manifests and the siblings the Trial was asked to add.
-/// </summary>
+/// <summary>Reads the project's declared gate word sets and says what kind each role judges as.</summary>
 internal static class TrialCoverage
 {
-    private const int SampleSize = 20;
-
-    /// <summary>The set id a gap reports for the words of an expect-retired manifest.</summary>
-    internal const string RetiredManifestSet = "expect-retired";
-
-    /// <summary>The set id a gap reports for the words of an expect-added manifest.</summary>
-    internal const string AddedManifestSet = "expect-added";
-
     /// <summary>The comparer that decides whether two spellings are one word: strict when the project keeps case.</summary>
     internal static StringComparer Comparer(bool keepCase) => keepCase ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
 
-    /// <summary>A gap naming <paramref name="required"/> words that <paramref name="measured"/> lacks, or null when none lack.</summary>
-    /// <remarks><paramref name="measured"/> must use <see cref="Comparer"/> for the same <paramref name="keepCase"/>.</remarks>
-    internal static ReadingCoverageGap? Gap(string set, IEnumerable<string> required, IReadOnlySet<string> measured, bool keepCase)
+    /// <summary>The kind a declared role judges as, or null for a role that is no part of the gate (tokens, paradigm cells).</summary>
+    internal static string? KindOf(string role) => role switch
     {
-        var missing = required.Select(word => word.Normalize(NormalizationForm.FormC)).Distinct(Comparer(keepCase))
-            .Where(word => !measured.Contains(word)).Order(StringComparer.Ordinal).ToArray();
-        return missing.Length == 0 ? null : new ReadingCoverageGap(set, missing.Length, [.. missing.Take(SampleSize)]);
-    }
+        _ when CompetingParse.IsGoldRole(role) => "gold",
+        "negative" => "negative",
+        _ => null,
+    };
 
     /// <summary>
     /// The project's declared gate word sets as they stand now: a manifest set from its file, a Selection set as the
@@ -91,25 +79,9 @@ internal static class TrialCoverage
         }
     }
 
-    /// <summary>The gaps of the resolved gate sets: the words each names that <paramref name="measured"/> lacks.</summary>
-    internal static IReadOnlyList<ReadingCoverageGap> Gaps(IEnumerable<ResolvedGateSet> sets, IReadOnlySet<string> measured,
-        bool keepCase) => [.. sets.Select(set => Gap(set.Id, set.Words, measured, keepCase)).OfType<ReadingCoverageGap>()];
-
-    /// <summary>
-    /// A digest of the gate a receipt vouches for: each resolved set's id, role and words.
-    /// Apply recomputes it, so a manifest, Selection or configuration edited after the receipt is refused.
-    /// </summary>
-    internal static string GateDigest(IEnumerable<ResolvedGateSet> sets)
-    {
-        var text = new StringBuilder();
-        foreach (var set in sets.OrderBy(item => item.Id, StringComparer.Ordinal))
-            text.Append(set.Id).Append('\u001e').Append(set.Role).Append('\u001e').Append(string.Join('\u001f', set.Words)).Append('\n');
-        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString()))).ToLowerInvariant();
-    }
-
     /// <summary>The declared gate sets as a lane can recompute them: kind, count and sha256 of each, and one digest.</summary>
     internal static DeclaredWordSets DeclaredSetsOf(IEnumerable<ResolvedGateSet> sets) => DeclaredWordSets.Of(
-        sets.Select(set => DeclaredWordSet.Of(set.Id, TrialGateVerdict.KindOf(set.Role) ?? set.Role, set.Words)));
+        sets.Select(set => DeclaredWordSet.Of(set.Id, KindOf(set.Role) ?? set.Role, set.Words)));
 
     /// <summary>
     /// The declared gate sets frozen with the Trial, as its report states them. The sets are null when the Trial froze no
@@ -130,10 +102,4 @@ internal static class TrialCoverage
             return (null, exception.Message);
         }
     }
-
-    /// <summary>The reason a Trial that left declared words unmeasured cannot be held to the expectations.</summary>
-    internal static string Reason(IReadOnlyList<ReadingCoverageGap> gaps) =>
-        $"The Trial's word list omits {gaps.Sum(gap => gap.Missing)} words the expectations speak for (" +
-        string.Join(", ", gaps.Select(gap => $"{gap.Set} {gap.Missing}")) +
-        "), so a green state would vouch for words it never measured. Name them in `uncovered` and queue a Trial that includes them.";
 }

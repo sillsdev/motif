@@ -739,12 +739,6 @@ public sealed class CliOptionParserTests : IDisposable
         Assert.NotEqual(0, noTrialAndForce.ExitCode);
         Assert.Contains("--no-trial applies the bound Dry Run with Readiness checked", noTrialAndForce.Error, StringComparison.Ordinal);
 
-        var receiptOnAll = CliInProcess.Run(_root, null, true,
-            "apply", "--all-pending", "--project", "p.fwdata", "--receipt", "r.json", "--message", "m", "--json");
-        Assert.NotEqual(0, receiptOnAll.ExitCode);
-        using var receiptJson = System.Text.Json.JsonDocument.Parse(receiptOnAll.Error);
-        Assert.Contains("applies to 'apply --proposal' only.", receiptJson.RootElement.GetProperty("message").GetString(), StringComparison.Ordinal);
-
         var dryRunNoBg = CliInProcess.Run(_root, null, true,
             "dry-run", "p", "--project", "p.fwdata", "--no-background", "--json");
         Assert.NotEqual(0, dryRunNoBg.ExitCode);

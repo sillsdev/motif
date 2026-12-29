@@ -11,7 +11,10 @@ public sealed record ReviewWordSetConfiguration
         if (id is null || !Regex.IsMatch(id, "\\A[a-z][a-z0-9-]{0,63}\\z"))
             throw new ArgumentException("id must be a lowercase ASCII identifier", nameof(id));
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("name must not be blank", nameof(name));
-        if (role is not ("sampled-tokens" or "paradigm-cells" or "reference" or "regression" or "negative" or "control"))
+        if (role == "control")
+            throw new ArgumentException("the role 'control' no longer exists; use 'regression' for words that must keep " +
+                "parsing, 'negative' for words that must never parse", nameof(role));
+        if (role is not ("sampled-tokens" or "paradigm-cells" or "reference" or "regression" or "negative"))
             throw new ArgumentException("unknown review word set role", nameof(role));
         if ((selection is null) == (manifest is null) ||
             (selection is not null && string.IsNullOrWhiteSpace(selection)) ||

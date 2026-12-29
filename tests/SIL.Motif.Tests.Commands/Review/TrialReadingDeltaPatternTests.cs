@@ -12,7 +12,7 @@ namespace SIL.Motif.Tests.Commands.Review;
 public sealed partial class TrialReadingDeltaTests
 {
     [Fact]
-    public void WhenTheBaselinesPatternsCannotBeReadEveryDoubleStaysFlaggedAndTheReportSaysSo()
+    public void WhenTheBaselinesPatternsCannotBeReadTheDeltaSaysSo()
     {
         var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = Publish(fixture.Project, Form("doubled", [5], [5, 6]));
@@ -30,19 +30,14 @@ public sealed partial class TrialReadingDeltaTests
             Assert.Equal(broken, repository.GetCurrent(key)!.FwDataPath);
         });
 
-        var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal),
-            new TrialExpectations([], [], MaxDoubled: 0), TestActors.Person).Value!;
+        var delta = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal)).Value!;
 
         try { Directory.Delete(scratch, true); } catch (IOException) { }
         Assert.Contains(AmbiguityPatternCover.PatternsUnavailable, delta.Limitations);
-        Assert.NotEqual(ReadingExpectationStates.Green, delta.Expectations!.State);
-        Assert.True(delta.Expectations.DoubledOverCap);
-        Assert.Equal(0, delta.Expectations.DoubledPatterned);
-        Assert.Null(delta.Expectations.Patterns);
     }
 
     [Fact]
-    public void ABaselineRecordWhoseCopyIsGoneReportsThePatternsUnavailableAndKeepsEveryDoubleFlagged()
+    public void ABaselineRecordWhoseCopyIsGoneReportsThePatternsUnavailable()
     {
         var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = Publish(fixture.Project, Form("doubled", [5], [5, 6]));
@@ -56,12 +51,10 @@ public sealed partial class TrialReadingDeltaTests
                 DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, TestTextWords.Empty);
         });
 
-        var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal),
-            new TrialExpectations([], [], MaxDoubled: 0), TestActors.Person).Value!;
+        var delta = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal)).Value!;
 
         try { Directory.Delete(scratch, true); } catch (IOException) { }
         Assert.Contains(AmbiguityPatternCover.PatternsUnavailable, delta.Limitations);
-        Assert.True(delta.Expectations!.DoubledOverCap);
     }
 
     [Fact]
@@ -91,35 +84,5 @@ public sealed partial class TrialReadingDeltaTests
         var delta = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal)).Value!;
 
         Assert.DoesNotContain(AmbiguityPatternCover.PatternsUnavailable, delta.Limitations);
-    }
-
-    [Fact]
-    public void AProposalThatChangesAfterItsTrialCannotExcuseItsOwnDoublesBecauseTheTrialIsNoLongerCurrent()
-    {
-        // Staging a pattern is a new Proposal revision, and the Trial of the earlier one never reads green.
-        var fixture = sharedAcceptance.RestoreSqlite();
-        var proposal = Publish(fixture.Project, Form("doubled", [5], [5, 6]));
-        Change(fixture.Project, (database, _) => ProposalCompareExports.SaveProposal(database, proposal,
-            ProposalCompareExports.OtherProposalJson(proposal)));
-
-        var gate = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal),
-            new TrialExpectations([], [], MaxDoubled: 100, MaxDoubledFrac: 1), TestActors.Person).Value!.Expectations!;
-
-        Assert.Equal(ReadingExpectationStates.Unmeasured, gate.State);
-        Assert.Contains("run a new Trial", gate.Reason);
-    }
-
-    [Fact]
-    public void ATrialMeasuredOnAnOlderBaselineCannotBeExcusedByTheCurrentBaselinesPatterns()
-    {
-        var fixture = sharedAcceptance.RestoreSqlite();
-        var proposal = Publish(fixture.Project, Form("doubled", [5], [5, 6]));
-        Change(fixture.Project, (database, located) => ProposalCompareExports.RecordCurrentBaseline(database, located, 'b'));
-
-        var gate = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal),
-            new TrialExpectations([], [], MaxDoubled: 100, MaxDoubledFrac: 1), TestActors.Person).Value!.Expectations!;
-
-        Assert.Equal(ReadingExpectationStates.Unmeasured, gate.State);
-        Assert.Contains("measured Baseline", gate.Reason);
     }
 }

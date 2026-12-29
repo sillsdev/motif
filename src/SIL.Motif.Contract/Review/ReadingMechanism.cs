@@ -3,7 +3,7 @@ using SIL.Motif.Contract.HandAnalysis;
 namespace SIL.Motif.Contract.Review;
 
 /// <summary>
-/// The mechanism classes a manifest row carries: why a Reading was retired or added, read from the retired and added
+/// The mechanism classes a Reading row carries: why a Reading was retired or added, read from the retired and added
 /// Readings of one form. FieldWorks names the parts, not the changes: its parser files a Reading as a WfiAnalysis whose
 /// ordered morph bundles must match in count and, bundle by bundle, in form, MSA and inflection type
 /// (FieldWorks Src/LexText/ParserCore/ParseResult.cs:109-134, ParseFiler.cs:263-300), so the classes here name which of

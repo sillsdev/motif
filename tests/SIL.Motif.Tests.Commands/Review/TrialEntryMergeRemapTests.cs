@@ -79,29 +79,21 @@ public sealed partial class TrialReadingDeltaTests
     }
 
     [Fact]
-    public void ReadingsThatOnlyRenameRecordedMergeIdsAreRemappedListedAndLeaveNoSwapNoManifestRow()
+    public void ReadingsThatOnlyRenameRecordedMergeIdsAreNoChangeAndLeaveNoSwap()
     {
         var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = PublishMerge(fixture.Project, [Merge(11, 12)], AbsorbAll(),
             Swap("a", StemAffix(21, 11, 900002, 111, 211, Plural), StemAffix(21, 12, 900002, 112, 212, Plural)),
             Swap("b", StemAffix(22, 11, 900002, 111, 211, Plural), StemAffix(22, 12, 900002, 112, 212, Plural)),
             Swap("c", StemAffix(23, 11, 900002, 111, 211, Plural), StemAffix(23, 12, 900002, 112, 212, Plural)));
-        var directory = Path.Combine(fixture.Root, "remap");
 
-        var result = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), directory);
+        var result = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal));
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         var delta = result.Value!;
         Assert.Equal(3, delta.Counts.EntryMerged);
         Assert.Equal((0, 0, 0, 0, 0), (delta.Counts.Lost, delta.Counts.Gained, delta.Counts.Changed, delta.Counts.RetiredReadings, delta.Counts.AddedReadings));
         Assert.All(delta.Classes, item => Assert.Equal(0, item.Total));
-        Assert.Empty(Rows(directory, "expect-retired.jsonl"));
-        Assert.Empty(Rows(directory, "expect-added.jsonl"));
-        var remapped = Rows(directory, "remapped.jsonl");
-        Assert.Equal(3, remapped.Length);
-        Assert.All(remapped, line => JsonAssert.HasKey(line, "retired"));
-        Assert.Equal((3L, 3L), (delta.Remapped!.Rows, delta.Remapped.Readings));
-        Assert.StartsWith("sha256:", delta.Remapped.Digest, StringComparison.Ordinal);
         Assert.Equal(3, System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(delta, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)))
             .RootElement.GetProperty("counts").GetProperty("entryMerged").GetInt64());
     }
@@ -128,27 +120,18 @@ public sealed partial class TrialReadingDeltaTests
         ]);
 
     [Fact]
-    public void TrueDuplicatesThatLeaveTheSurvivorMsaWithTwoSensesAreKeptAsEntryMergeRowsGroupedBySense()
+    public void TrueDuplicatesThatLeaveTheSurvivorMsaWithTwoSensesAreKeptAsChanges()
     {
         var fixture = sharedAcceptance.RestoreSqlite();
         // X (111) is absorbed into Y (112); sense 900002 moves, so Y lists it beside 900012.
         var proposal = PublishMerge(fixture.Project, [Merge(11, 12)], AbsorbAll(),
             Swap("a", StemAffix(21, 11, 900002, 111, 211), AmbiguousAffix(21, 12, [900002, 900012], 112, 212)),
             Swap("b", StemAffix(22, 11, 900002, 111, 211), AmbiguousAffix(22, 12, [900002, 900012], 112, 212)));
-        var directory = Path.Combine(fixture.Root, "dup");
 
-        var delta = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), directory).Value!;
+        var delta = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal)).Value!;
 
         Assert.Equal(0, delta.Counts.EntryMerged);
         Assert.Equal((2, 2), (delta.Counts.RetiredReadings, delta.Counts.AddedReadings));
-        foreach (var manifest in delta.Manifests)
-        {
-            Assert.Equal(2, manifest.ByMechanism.Single(item => item.Mechanism == "entry-merge").Rows);
-            var group = Assert.Single(manifest.EntryMergeGroups);
-            Assert.Equal($"sense now ambiguous between {Id(900002)} and {Id(900012)}", group.Change);
-            Assert.Equal((2, 2, 2), (group.Rows, group.Readings, group.Words));
-        }
-        Assert.All(Rows(directory, "expect-added.jsonl"), line => JsonAssert.HasMember(line, "mechanism", "entry-merge"));
     }
 
     private static object SenseMerge(int retired, int survivor, int owner) => new
@@ -165,7 +148,7 @@ public sealed partial class TrialReadingDeltaTests
         });
 
     [Fact]
-    public void MergingTheDuplicateSensesInTheSameProposalLeavesNoEntryMergeGroupAndDropsTheRenames()
+    public void MergingTheDuplicateSensesInTheSameProposalDropsTheRenames()
     {
         var fixture = sharedAcceptance.RestoreSqlite();
         // X (11) is absorbed into Y (12) and its sense 900002 into Y's sense 900012, so the Reading is only renamed.
@@ -173,14 +156,11 @@ public sealed partial class TrialReadingDeltaTests
             [.. AbsorbAll(), RecordedSense(12, 900002, 900012)],
             Swap("a", StemAffix(21, 11, 900002, 111, 211), StemAffix(21, 12, 900012, 112, 212)),
             Swap("b", StemAffix(22, 11, 900002, 111, 211), StemAffix(22, 12, 900012, 112, 212)));
-        var directory = Path.Combine(fixture.Root, "senses");
 
-        var delta = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), directory).Value!;
+        var delta = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal)).Value!;
 
         Assert.Equal(2, delta.Counts.EntryMerged);
         Assert.Equal((0, 0), (delta.Counts.RetiredReadings, delta.Counts.AddedReadings));
-        Assert.All(delta.Manifests, manifest => Assert.Empty(manifest.EntryMergeGroups));
-        Assert.Equal(2, Rows(directory, "remapped.jsonl").Length);
     }
 
     [Fact]
@@ -198,20 +178,17 @@ public sealed partial class TrialReadingDeltaTests
     }
 
     [Fact]
-    public void ASenseOnlyProposalNeverLabelsAKeptRowEntryMerge()
+    public void ASenseOnlyProposalKeepsTheChange()
     {
         var fixture = sharedAcceptance.RestoreSqlite();
         // S 900002 merges into 900012 while the Proposal also adds 900013 under the same analysis.
         var proposal = PublishMerge(fixture.Project, [SenseMerge(900002, 900012, 12)],
             [RecordedSense(12, 900002, 900012)],
             Swap("a", StemAffix(21, 12, 900002, 112, 212), AmbiguousAffix(21, 12, [900012, 900013], 112, 212)));
-        var directory = Path.Combine(fixture.Root, "senseonly");
 
-        var delta = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), directory).Value!;
+        var delta = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal)).Value!;
 
         Assert.Equal((1, 1), (delta.Counts.RetiredReadings, delta.Counts.AddedReadings));
-        Assert.All(delta.Manifests, manifest => Assert.Empty(manifest.EntryMergeGroups));
-        Assert.All(Rows(directory, "expect-added.jsonl"), line => Assert.DoesNotContain("entry-merge", line, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -244,19 +221,16 @@ public sealed partial class TrialReadingDeltaTests
     }
 
     [Fact]
-    public void AFeatureDifferenceOnAMergedMorphemeIsNeverAnEntryMergeRow()
+    public void AFeatureDifferenceOnAMergedMorphemeIsNeverDropped()
     {
         var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = PublishMerge(fixture.Project, [Merge(11, 12)], AbsorbAll(),
             Swap("a", StemAffix(21, 11, 900002, 111, 211, Plural), StemAffix(21, 12, 900002, 112, 212, Plural, Class5)));
-        var directory = Path.Combine(fixture.Root, "feature");
 
-        var delta = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), directory).Value!;
+        var delta = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal)).Value!;
 
         Assert.Equal(0, delta.Counts.EntryMerged);
         Assert.Equal((1, 1), (delta.Counts.RetiredReadings, delta.Counts.AddedReadings));
-        Assert.All(delta.Manifests, manifest => Assert.Empty(manifest.EntryMergeGroups));
-        Assert.All(Rows(directory, "expect-added.jsonl"), line => Assert.DoesNotContain("entry-merge", line, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -276,21 +250,17 @@ public sealed partial class TrialReadingDeltaTests
     }
 
     [Fact]
-    public void ASlotRetargetOnTheMergedEntryInTheSameProposalIsNeverDroppedNorCalledAnEntryMerge()
+    public void ASlotRetargetOnTheMergedEntryInTheSameProposalIsNeverDropped()
     {
         var fixture = sharedAcceptance.RestoreSqlite();
         // The merge absorbs MSA 111 into 112; the Proposal also retargets the sense to MSA 150.
         var proposal = PublishMerge(fixture.Project, [Merge(11, 12)], AbsorbAll(),
             Swap("a", StemAffix(21, 11, 900002, 111, 211, Plural), StemAffix(21, 12, 900002, 150, 212, Plural)));
-        var directory = Path.Combine(fixture.Root, "retarget");
 
-        var delta = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), directory).Value!;
+        var delta = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal)).Value!;
 
         Assert.Equal(0, delta.Counts.EntryMerged);
         Assert.Equal((1, 1), (delta.Counts.RetiredReadings, delta.Counts.AddedReadings));
-        Assert.Empty(Rows(directory, "remapped.jsonl"));
-        Assert.All(Rows(directory, "expect-retired.jsonl").Concat(Rows(directory, "expect-added.jsonl")),
-            line => JsonAssert.HasMember(line, "mechanism", "msa-retarget"));
     }
 
     [Fact]
@@ -299,14 +269,11 @@ public sealed partial class TrialReadingDeltaTests
         var fixture = sharedAcceptance.RestoreSqlite();
         var proposal = PublishMerge(fixture.Project, [Merge(11, 12)], AbsorbAll(),
             Swap("a", StemAffix(21, 11, 900002, 111, 211), StemAffix(21, 12, 900002, 112, 250)));
-        var directory = Path.Combine(fixture.Root, "allomorph");
 
-        var delta = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), directory).Value!;
+        var delta = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal)).Value!;
 
         Assert.Equal(0, delta.Counts.EntryMerged);
         Assert.Equal((1, 1), (delta.Counts.RetiredReadings, delta.Counts.AddedReadings));
-        Assert.All(Rows(directory, "expect-retired.jsonl").Concat(Rows(directory, "expect-added.jsonl")),
-            line => JsonAssert.HasMember(line, "mechanism", "allomorph-change"));
     }
 
     [Fact]
@@ -331,14 +298,11 @@ public sealed partial class TrialReadingDeltaTests
         var reslot = new { operationId = CanonicalId.Mint("operation/").Value, kind = "grammar/moInflAffMsa/addRefSlots", target = Id(112) };
         var proposal = PublishMerge(fixture.Project, [remove, reslot], [],
             Swap("a", StemAffix(21, 11, 900002, 111, 211), StemAffix(21, 12, 900002, 112, 212)));
-        var directory = Path.Combine(fixture.Root, "delete");
 
-        var delta = TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), directory).Value!;
+        var delta = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal)).Value!;
 
         Assert.Equal(0, delta.Counts.EntryMerged);
         Assert.Equal((1, 1), (delta.Counts.RetiredReadings, delta.Counts.AddedReadings));
-        Assert.Empty(Rows(directory, "remapped.jsonl"));
-        Assert.All(Rows(directory, "expect-retired.jsonl"), line => JsonAssert.HasMember(line, "mechanism", "reanalysis"));
     }
 
     [Fact]

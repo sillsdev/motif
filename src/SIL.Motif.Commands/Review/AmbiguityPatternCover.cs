@@ -1,5 +1,4 @@
 using SIL.Motif.Contract.HandAnalysis;
-using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.Gdr;
 using SIL.Motif.Host.Store;
@@ -78,18 +77,10 @@ internal static class AmbiguityPatternCover
     /// <param name="patterns">The matcher of the Guide's patterns.</param>
     /// <param name="disapproved">The words a person has disapproved, or the assistant has objected to, an analysis of.</param>
     internal static IReadOnlyList<ReadingDeltaForm> Mark(IReadOnlyList<ReadingDeltaForm> forms, GuidePatternMatcher patterns, IReadOnlySet<string> disapproved) =>
-        [.. forms.Select(form =>
-        {
-            // The pattern that covered the Baseline's readings: a report says which words are new to a pattern.
-            var before = form.BeforeReadings.Count < 2 || form.BeforeCount != form.BeforeReadings.Count ? null : Cover(patterns, form.BeforeReadings);
-            var marked = before is null ? form : form with { PatternBefore = CanonicalId.FromGuid(before.Id).Value };
-            if (!IsCandidate(form)) return marked;
-            return AmbiguityPatternRule.Excuse(form, patterns, disapproved.Contains(form.Word)) is not { } found ? marked
-                : marked with { Pattern = found };
-        })];
-
-    private static GdrPattern? Cover(GuidePatternMatcher patterns, IReadOnlyList<ReadingSignature> readings) =>
-        AmbiguityPatternRule.Covering(patterns, readings).FirstOrDefault();
+        [.. forms.Select(form => IsCandidate(form) &&
+            AmbiguityPatternRule.Excuse(form, patterns, disapproved.Contains(form.Word)) is { } found
+                ? form with { Pattern = found }
+                : form)];
 
     private static bool IsCandidate(ReadingDeltaForm form) =>
         form.Classes.Contains(ReadingDeltaClasses.Doubled) || form.Classes.Contains(ReadingDeltaClasses.NewCompetingParse);

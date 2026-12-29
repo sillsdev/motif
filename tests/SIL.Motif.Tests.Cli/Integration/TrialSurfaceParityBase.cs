@@ -118,10 +118,6 @@ public abstract partial class TrialSurfaceParityBase
 
     protected static async Task NewSurfacePrintsTheShapes(string name, Run run, Func<string[], Task<CliProcessResult>> cli, string? only = null)
     {
-        var empty = Path.Combine(run.Scratch, "empty.jsonl");
-        File.WriteAllText(empty, "");
-        var gold = Path.Combine(run.Scratch, "gold.tsv");
-        File.WriteAllText(gold, "twice0\tdeclared\ntwice1\tdeclared\n");
         string Out(string file) => Path.Combine(run.Scratch, file);
         string[] Base = ["proposal", "trial", "--project", run.Project, run.Proposal];
         var calls = new (string Call, string[] Argv, string[] Files)[]
@@ -130,11 +126,6 @@ public abstract partial class TrialSurfaceParityBase
             ("out-report-only", [.. Base, "--report", run.Report, "--out", Out("report-only.jsonl"), "--select", "report", "--json"], ["report-only.jsonl"]),
             ("read", [.. Base, "--report", run.Report, "--json"], []),
             ("latest", [.. Base, "--latest", "--json"], []),
-            ("check-job", [.. Base, "--job", run.Job, "--out", Out("check-rows.jsonl"), "--json", "--expect-retired", empty, "--max-doubled", "5",
-                "--max-doubled-frac", "0.5", "--expect-gold-doubled", gold, "--write-receipt", Out("receipt-job.json")], ["check-rows.jsonl", "receipt-job.json"]),
-            ("check-proposal", [.. Base, "--job", run.Job, "--out", Out("check-rows2.jsonl"), "--json", "--expect-retired", empty, "--expect-added", empty,
-                "--keep-case", "--write-receipt", Out("receipt-proposal.json")], ["check-rows2.jsonl", "receipt-proposal.json"]),
-            ("check-inline", [.. Base, "--job", run.Job, "--json", "--expect-retired", empty], []),
         };
         if (only is not null) Assert.Contains(calls, item => item.Call == only);
         var update = Environment.GetEnvironmentVariable("MOTIF_UPDATE_GOLDEN") == "1";
@@ -143,9 +134,6 @@ public abstract partial class TrialSurfaceParityBase
         foreach (var (call, argv, files) in calls.Where(item => only is null || item.Call == only))
         {
             var result = await cli(argv);
-            // The many fixture's whole inline answer is over budget, so it is refused and never cut.
-            if (name == "many" && call == "check-inline")
-                Assert.Contains("trial.summary-over-budget", result.Output + result.Error);
             var produced = new List<(string File, string Text)> { (call + ".out", result.Output), (call + ".exit", result.ExitCode + "\n") };
             foreach (var file in files.Where(file => File.Exists(Out(file)))) produced.Add((call + "." + file, File.ReadAllText(Out(file))));
             foreach (var (file, text) in produced)
@@ -155,16 +143,6 @@ public abstract partial class TrialSurfaceParityBase
                 if (update) File.WriteAllText(path, actual);
                 else Assert.Equal(File.ReadAllText(path), actual);
             }
-            if (call != "check-job") continue;
-            // A check with no --select writes the one whole check and no word rows; stdout holds the verdict without lists.
-            var line = JsonNode.Parse(Assert.Single(File.ReadAllLines(Out("check-rows.jsonl"))))!;
-            Assert.Equal("check", line["kind"]!.GetValue<string>());
-            Assert.NotNull(line["row"]!["expectations"]!["mismatches"]);
-            Assert.Equal("check", JsonNode.Parse(result.Output)!["written"]!.GetValue<string>());
-            var check = JsonNode.Parse(result.Output)!["check"]!.AsObject();
-            Assert.NotNull(check["counts"]);
-            Assert.Null(check["mismatches"]);
-            Assert.Null(check["doubledWords"]);
         }
     }
 

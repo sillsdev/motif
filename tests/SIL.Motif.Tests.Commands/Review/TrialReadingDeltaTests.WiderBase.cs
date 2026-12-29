@@ -97,11 +97,10 @@ public sealed partial class TrialReadingDeltaTests
         });
         Assert.True(setup.Succeeded, setup.Refusal?.Message);
 
-        var gate = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, JobId: jobId), new TrialExpectations([], []), TestActors.Person);
+        var delta = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, JobId: jobId));
 
-        Assert.True(gate.Succeeded, gate.Refusal?.Message);
-        Assert.Equal((3, 0), (gate.Value!.Counts.Measured, gate.Value.Counts.Unmeasured));
-        Assert.DoesNotContain("form-unfinished", gate.Value.Limitations);
-        Assert.True(gate.Value.Expectations!.State == ReadingExpectationStates.Green, gate.Value.Expectations.Reason);
+        Assert.True(delta.Succeeded, delta.Refusal?.Message);
+        Assert.Equal((3, 0), (delta.Value!.Counts.Measured, delta.Value.Counts.Unmeasured));
+        Assert.DoesNotContain("form-unfinished", delta.Value.Limitations);
     }
 }

@@ -35,6 +35,7 @@ internal static class SharedSpelling
             SenseChanges = Most(forms.SelectMany(form => form.SenseChanges ?? []), item => item.Before.Id + item.After.Id,
                 item => item.Count),
             Classes = forms.SelectMany(form => form.Classes).ToHashSet(StringComparer.Ordinal),
+            Negative = all.Any(form => form.Negative),
             EntryMergedPairs = pairs,
             EntryMerged = pairs.Sum(pair => pair.Count),
             BeforeReadings = [.. forms.SelectMany(form => form.BeforeReadings).Distinct()],

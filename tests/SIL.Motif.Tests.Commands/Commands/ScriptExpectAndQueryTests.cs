@@ -130,42 +130,6 @@ public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) :
     }
 
     [Fact]
-    public void ResolveManifestLinesRewritesOnlyWordAndKeepsSignatureCountAndMalformedRows()
-    {
-        var index = SyntheticIndex();
-        var sig = "\"signature\": [{\"allomorphId\": \"a1\", \"entryId\": \"e1\", \"features\": {}, \"isStem\": true, \"msaId\": \"m1\", \"senseId\": \"s1\"}]";
-        var scriptRow = $"{{\"word\": \"{ScriptWord}\", {sig}, \"count\": 2, \"mechanism\": \"reanalysis\"}}";
-        var defaultRow = $"{{\"word\": \"{DefaultWord}\", {sig}, \"count\": 1}}";
-        var badRow = "{not json";
-
-        var outcome = ScriptSpellingLookup.ResolveManifestLines(index, [scriptRow, defaultRow, badRow]);
-
-        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
-        Assert.Equal(3, outcome.Value!.Count);
-        var rewritten = JsonNode.Parse(outcome.Value[0])!.AsObject();
-        Assert.Equal(DefaultWord, rewritten["word"]!.GetValue<string>());
-        Assert.Equal(2, rewritten["count"]!.GetValue<long>());
-        Assert.Equal("reanalysis", rewritten["mechanism"]!.GetValue<string>());
-        Assert.Equal("e1", rewritten["signature"]![0]!["entryId"]!.GetValue<string>());
-        Assert.Equal(defaultRow, outcome.Value[1]);
-        Assert.Equal(badRow, outcome.Value[2]);
-    }
-
-    [Theory]
-    [InlineData(ScriptOnly, "unresolvedWords")]
-    [InlineData(AmbiguousScript, "ambiguousWords")]
-    public void ResolveManifestLinesRefusesUnresolvedAndAmbiguousWords(string word, string expectedFact)
-    {
-        var row = $"{{\"word\": \"{word}\", \"signature\": [{{\"entryId\": \"e1\"}}], \"count\": 1}}";
-
-        var outcome = ScriptSpellingLookup.ResolveManifestLines(SyntheticIndex(), [row]);
-
-        Assert.False(outcome.Succeeded);
-        Assert.Equal(RefusalCodes.SelectionWordsUnresolved, outcome.Refusal!.Code);
-        Assert.True(outcome.Refusal.Facts.ContainsKey(expectedFact));
-    }
-
-    [Fact]
     public void ResolveWhereWordsResolvesExactPredicatesAndLeavesOthersUntouched()
     {
         var index = SyntheticIndex();
@@ -411,40 +375,6 @@ public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) :
                 command.Parameters.AddWithValue("$key", wsKey);
                 command.ExecuteNonQuery();
             }
-
-            var proposal = CanonicalId.Mint("proposal/");
-            const string jobId = "job/cap-only";
-            using (var connection = db.OpenConnection())
-            using (var command = connection.CreateCommand())
-            {
-                command.CommandText = "INSERT INTO Proposals (ProposalId, CurrentIntentDigest, Status) VALUES ($id, 'sha256:intent', 'proposed');";
-                command.Parameters.AddWithValue("$id", proposal.Value);
-                command.ExecuteNonQuery();
-            }
-            var inputs = new FrozenReviewInputs(wsKey, proposal.Value, "scope", "manifest", null, [], [],
-                [new ReviewPlannedCase("case-koba", "word-key", DefaultWord, "ws", null, [], [])]);
-            var digest = "sha256:" + new string('a', 64);
-            var baseline = new BaselineToken(wsKey, digest, "v1", "2026-01-01T00:00:00Z", digest);
-            var reference = ReviewInputArtifacts.Store(db, new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>()) { Baseline = baseline });
-            var proposalJson = JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(), proposalId = proposal.Value, operations = Array.Empty<object>() });
-            var input = new TrialJobInput(StoredProposalRevision.Content(db, proposalJson), null, ReviewInputs: reference);
-            var resultJson = JsonSerializer.Serialize(new { build = TrialBuildCheck.Running(null) }, MotifJson.CreateOptions());
-            var jobs = new JobRepository(db);
-            jobs.Create(jobId, wsKey, "trial", JsonSerializer.Serialize(input, MotifJson.CreateOptions()), "2026-01-01T00:00:00Z");
-            jobs.Transition(jobId, JobStatus.Running);
-            jobs.Transition(jobId, JobStatus.Completed, resultJson);
-            var row = new ParseWordEvidence("pangloss.parse-analysis", 0, DefaultWord, 0, false, true, false, [], []);
-            var ledger = TrialReviewEvidence.Interrupt(new TrialReviewLedger(jobId, reference, [new("case-koba", DefaultWord, "analysed", row)], [], []),
-                inputs, "after", "cancelled");
-            await new TrialReviewPublisher(db).PublishAsync(new ReviewPublishRequest(jobId), ledger, CancellationToken.None);
-
-            ScriptSpellingLookup.CopiesOpened = 0;
-            var capOnly = TrialReadingDelta.Check(
-                new ReadTrialDeltaRequest(legacy, JobId: jobId),
-                new TrialExpectations(MaxDoubled: 0),
-                Actor.Person("cli:test"));
-            Assert.NotEqual(RefusalCodes.SelectionWordsUnresolved, capOnly.Refusal?.Code);
-            Assert.Equal(0, ScriptSpellingLookup.CopiesOpened);
 
             ScriptSpellingLookup.CopiesOpened = 0;
             var fallback = ScriptSpellingLookup.ReadIndex(db, db.Project);

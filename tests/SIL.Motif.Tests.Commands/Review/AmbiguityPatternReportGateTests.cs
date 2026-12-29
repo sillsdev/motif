@@ -1,4 +1,10 @@
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Queries;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.Parser;
+using SIL.Motif.Worker.Projects;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Commands;
@@ -139,6 +145,166 @@ public sealed class AmbiguityPatternReportGateTests(PristineProjectFixture prist
         AmbiguityPatternRule.PatternsForTests.Value = GuidePatternMatcher.Of([]);
         Refresh(project, proposal);
         Assert.Equal("fits", Assert.Single(Read(project, proposal).Report.DoubledWords!));
+    }
+
+    [Fact]
+    public void AnAddedReadingNoPatternMatchesKeepsTheWordHeld()
+    {
+        AmbiguityPatternRule.PatternsForTests.Value = Matcher;
+
+        var report = ReportOf([Word("three", [Cases.Reading(10)],
+            [Cases.Reading(10), Cases.Reading(20, 30), Cases.Reading(50)])]);
+
+        Assert.Equal("three", Assert.Single(report.Report.DoubledWords!));
+        Assert.Null(report.Report.PatternExcused);
+    }
+
+    [Fact]
+    public void ADisapprovalOfTheLowerCaseSpellingKeepsTheCapitalisedWordHeld()
+    {
+        AmbiguityPatternRule.PatternsForTests.Value = Matcher;
+        var project = pristine.CopyProjectFile();
+        var proposal = Publish(project, [Fits("Kitu")]);
+        var signature = System.Text.Json.JsonSerializer.Serialize(Cases.Reading(20, 30));
+        Change(project, (database, _) => new CorpusWordOpinionRepository(database).Record(
+            [new CorpusWordOpinion("kitu", "kitu", signature, CorpusWordOpinionAgents.Person, "disapprove", null, "p1", null)],
+            DateTime.UtcNow));
+        Refresh(project, proposal);
+
+        Assert.Equal("Kitu", Assert.Single(Read(project, proposal).Report.DoubledWords!));
+    }
+
+    [Fact]
+    public void PatternsThatCannotBeReadKeepTheDoubleHeldAndTheReportSaysSo()
+    {
+        var project = pristine.CopyProjectFile();
+        var proposal = Publish(project, [Fits("fits")]);
+        // A newer current Baseline whose copy cannot be read.
+        Change(project, (database, located) => ProposalCompareExports.RecordCurrentBaseline(database, located, 'b'));
+        Refresh(project, proposal);
+
+        var report = Read(project, proposal);
+
+        Assert.Equal("fits", Assert.Single(report.Report.DoubledWords!));
+        Assert.Contains(report.Report.Limitations, item => item.Code == "patterns-unavailable");
+    }
+
+    [Fact]
+    public void TheReportNamesTwentyPatternsAndCountsTheRest()
+    {
+        AmbiguityPatternRule.PatternsForTests.Value = GuidePatternMatcher.Of(
+            [.. Enumerable.Range(0, 21).Select(index => Cases.Pattern(100 + index, forms: [[10], [200 + index]]))]);
+
+        var report = ReportOf([.. Enumerable.Range(0, 21).Select(index =>
+            Word("w" + index, [Cases.Reading(10)], [Cases.Reading(10), Cases.Reading(200 + index)]))]);
+
+        Assert.Equal(20, report.Report.PatternExcused!.Count);
+        Assert.Equal(21, report.Report.PatternExcusedTotal);
+        Assert.Null(report.Report.DoubledWords);
+    }
+
+    [Fact]
+    public void ARefreshedReportOnAMovedBaselineSaysApplyWillRefuseIt()
+    {
+        AmbiguityPatternRule.PatternsForTests.Value = Matcher;
+        var project = pristine.CopyProjectFile();
+        var proposal = Publish(project, [Fits("fits")]);
+        Change(project, (database, located) => ProposalCompareExports.RecordCurrentBaseline(database, located, 'b'));
+        Refresh(project, proposal);
+
+        var freshness = Read(project, proposal).Report.Freshness;
+
+        Assert.Contains("baseline-changed", freshness.Reasons);
+        Assert.Contains("run a fresh Trial", freshness.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CheckExcusesAPatternedDoubleAndListsOneNoPatternMatches()
+    {
+        AmbiguityPatternRule.PatternsForTests.Value = Matcher;
+
+        var response = Checked(LowercasePass.None, ["fits", "other"], [], new()
+        {
+            ["fits"] = Answer("fits", Cases.Reading(10)), ["other"] = Answer("other", Cases.Reading(10)),
+        }, new()
+        {
+            ["fits"] = Answer("fits", Cases.Reading(10), Cases.Reading(20, 30)),
+            ["other"] = Answer("other", Cases.Reading(10), Cases.Reading(50)),
+        });
+
+        Assert.Equal("other", Assert.Single(response.Doubled.Rows).Word);
+        Assert.Null(response.PatternsNotRead);
+    }
+
+    [Fact]
+    public void APatternNeverExcusesANeverFormThatParses()
+    {
+        AmbiguityPatternRule.PatternsForTests.Value = Matcher;
+
+        var response = Checked(LowercasePass.None, [], ["never"], new() { ["never"] = new([], null, null) },
+            new() { ["never"] = Answer("never", Cases.Reading(10), Cases.Reading(20, 30)) });
+
+        Assert.Equal("never", Assert.Single(response.Never.Parsing).Word);
+        Assert.Equal(TrialGateState.Loss, response.Verdict);
+    }
+
+    [Fact]
+    public void CheckExcusesAPatternedDoubleReadFromTheLowercaseForm()
+    {
+        AmbiguityPatternRule.PatternsForTests.Value = Matcher;
+        CheckCommand.Answer unread = new([], "not-segmentable", null);
+
+        var response = Checked(LowercasePass.ForTag("qaa"), ["Fits"], [], new()
+        {
+            ["Fits"] = unread, ["fits"] = Answer("fits", Cases.Reading(10)),
+        }, new()
+        {
+            ["Fits"] = unread, ["fits"] = Answer("fits", Cases.Reading(10), Cases.Reading(20, 30)),
+        });
+
+        Assert.Equal(0, response.Doubled.Total);
+    }
+
+    [Fact]
+    public void CheckSaysWhenThePatternsCannotBeRead()
+    {
+        var response = Checked(LowercasePass.None, ["fits"], [],
+            new() { ["fits"] = Answer("fits", Cases.Reading(10)) },
+            new() { ["fits"] = Answer("fits", Cases.Reading(10), Cases.Reading(20, 30)) });
+
+        Assert.Equal("fits", Assert.Single(response.Doubled.Rows).Word);
+        Assert.Contains("could not be read", response.PatternsNotRead, StringComparison.Ordinal);
+    }
+
+    private static CheckCommand.Answer Answer(string word, params ReadingSignature[] signatures)
+    {
+        static string Plain(string id) => CanonicalId.Parse(id).ToGuid().ToString("D");
+        var analyses = signatures.Select(signature => new ParseAnalysis(
+            [.. signature.Morphemes.Select(item => new ParseMorph(Plain(item.AllomorphId!), Plain(item.MsaId!), null, null))])
+        { Signature = signature, MorphemeAcceptance = [.. signature.Morphemes.Select(_ => ReadingAcceptance.LexiconBacked)] })
+            .ToArray();
+        return new CheckCommand.Answer([.. signatures.Select(signature =>
+            new CheckCommand.Reading(signature.Id, signature.Id, signature.Id, analyses[0]))], null, null)
+        {
+            Evidence = new ParseWordEvidence(ParseMorphEvidence.Schema, 0, word, 1, false, false, false, [.. analyses], [])
+            { SchemaVersion = ParseMorphEvidence.SchemaVersion },
+        };
+    }
+
+    private CheckResponse Checked(LowercasePass casing, string[] words, string[] never,
+        Dictionary<string, CheckCommand.Answer> before, Dictionary<string, CheckCommand.Answer> after)
+    {
+        var project = pristine.CopyProjectFile();
+        CheckResponse? response = null;
+        var cases = words.Select(word => new ReviewPlannedCase("case/" + word, "key/" + word, word, "qaa", null, [], []))
+            .ToArray();
+        Change(project, (database, located) =>
+        {
+            ProposalCompareExports.RecordCurrentBaseline(database, located);
+            response = CheckCommand.Compare(words, never, casing, before, after, cases, new HashSet<string>(),
+                excuses: new PatternExcuses(database, ProjectWorkspaceKey.Compute(located)));
+        });
+        return response!;
     }
 
     private static void Refresh(string project, string proposal)

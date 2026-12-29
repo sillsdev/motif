@@ -218,7 +218,7 @@ public sealed class GrammarProgressCommandTests : IDisposable
         using var fixture = Fixture(BaselineSave);
         var parse = new StoredParse("S", "sha", fixture.SelectionWords, null,
             new Dictionary<string, AssessedWord> { ["a"] = Parsed("a", 1), ["d"] = NoAnalysis("d"), ["b"] = Parsed("b", 1) }, null, null);
-        GateWords[] sets = [new("gold", "reference", ["a", "d", "zz"]), new("bad", "negative", ["d", "b"]), new("ctl", "control", ["a"])];
+        GateWords[] sets = [new("gold", "reference", ["a", "d", "zz"]), new("bad", "negative", ["d", "b"])];
         var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
         var gold = JsonSerializer.SerializeToElement(GrammarProgressMeasures.GoldAcceptance(parse, sets, null).Value!, options);

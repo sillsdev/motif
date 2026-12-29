@@ -73,12 +73,8 @@ public sealed class TrialGateParityRecorder
             string P(string key) => info.RootElement.GetProperty(key).GetString()!;
             var output = Directory.CreateDirectory(Path.Combine(root, label, name)).FullName;
             var scratch = Directory.CreateDirectory(Path.Combine(output, "files")).FullName;
-            var empty = Path.Combine(scratch, "empty.jsonl");
-            File.WriteAllText(empty, "");
-            var gold = Path.Combine(scratch, "gold.tsv");
-            File.WriteAllText(gold, "twice0\tdeclared\ntwice1\tdeclared\n");
             var worker = Directory.CreateDirectory(Path.Combine(output, "worker")).FullName;
-            foreach (var (call, argv) in Calls(label, P("project"), P("proposal"), P("report"), P("job"), scratch, empty, gold))
+            foreach (var (call, argv) in Calls(label, P("project"), P("proposal"), P("report"), P("job"), scratch))
             {
                 var run = await CliInProcess.RunAsync(worker, null, true, argv);
                 File.WriteAllText(Path.Combine(output, call + ".out"), run.Output);
@@ -89,7 +85,7 @@ public sealed class TrialGateParityRecorder
     }
 
     private static IEnumerable<(string Call, string[] Argv)> Calls(string label, string project, string proposal, string report, string job,
-        string scratch, string empty, string gold)
+        string scratch)
     {
         string[] Head(params string[] more) => [.. more];
         if (label == "old")
@@ -108,13 +104,8 @@ public sealed class TrialGateParityRecorder
             yield return ("latest", Head("proposal", "trial", "--project", project, proposal, "--latest", "--json"));
             yield return ("out-unwritable", Head("proposal", "trial", "--project", project, proposal, "--report", report, "--out", Path.Combine(scratch, "no-dir", "x", "rows.jsonl"), "--json"));
             yield return ("read", Head("proposal", "trial", "--project", project, proposal, "--report", report, "--json"));
-            yield return ("check-job", Head("proposal", "trial", "--project", project, proposal, "--job", job, "--out", Path.Combine(scratch, "check-rows.jsonl"), "--json", "--expect-retired", empty,
-                "--max-doubled", "5", "--max-doubled-frac", "0.5", "--expect-gold-doubled", gold, "--write-receipt", Path.Combine(scratch, "receipt-job.json")));
-            yield return ("check-proposal", Head("proposal", "trial", "--project", project, proposal, "--out", Path.Combine(scratch, "check-rows2.jsonl"), "--json", "--expect-retired", empty,
-                "--expect-added", empty, "--keep-case", "--write-receipt", Path.Combine(scratch, "receipt-proposal.json")));
             yield return ("out-report-only", Head("proposal", "trial", "--project", project, proposal, "--report", report, "--out", Path.Combine(scratch, "report-only.jsonl"), "--select", "report", "--json"));
             yield return ("refresh", Head("proposal", "trial", "--project", project, proposal, "--report", report, "--refresh-report", "--json"));
-            yield return ("check-inline", Head("proposal", "trial", "--project", project, proposal, "--job", job, "--json", "--expect-retired", empty));
         }
     }
 }

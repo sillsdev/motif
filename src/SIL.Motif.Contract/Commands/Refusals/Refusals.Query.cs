@@ -61,8 +61,6 @@ public static partial class RefusalCodes
     public const string QueryNoTrialRows = "query.no-trial-rows";
     /// <summary>A Trial's before side is a Baseline that is no longer the current one, so <c>--vs baseline</c> would name another grammar.</summary>
     public const string QueryTrialBaselineMoved = "query.trial-baseline-moved";
-    /// <summary>A <c>--format</c> that only one subject writes was asked of another subject or source.</summary>
-    public const string QueryFormatSubject = "query.format-subject";
     /// <summary>The Baseline or the Proposal's grammar a query was asked to read at is not available.</summary>
     public const string QueryStateUnavailable = "query.state-unavailable";
     /// <summary>An <c>--at</c> or <c>--vs</c> value is not a grammar state this read takes, such as a morph position.</summary>
@@ -136,7 +134,6 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.QueryMixedUnits, FailureReason.InvalidArgument),
         Spec(RefusalCodes.QueryNoTrialRows, FailureReason.NotFound),
         Spec(RefusalCodes.QueryTrialBaselineMoved, FailureReason.Refused),
-        Spec(RefusalCodes.QueryFormatSubject, FailureReason.InvalidArgument),
         Spec(RefusalCodes.QueryStateUnavailable, FailureReason.Refused),
         Spec(RefusalCodes.QueryStateInvalid, FailureReason.InvalidArgument),
         Spec(RefusalCodes.QueryCorpusUnreadable, FailureReason.InvalidArgument),

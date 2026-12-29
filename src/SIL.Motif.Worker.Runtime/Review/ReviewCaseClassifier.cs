@@ -19,7 +19,7 @@ public static class ReviewCaseClassifier
     internal static bool HasPositiveExpectation(IReadOnlyList<ReviewMembership> memberships,
         IReadOnlyList<ReviewAssertion> assertions) =>
         assertions.Any(assertion => !assertion.WholeWordNegative && (assertion.Approved || assertion.Eligible)) ||
-        memberships.Any(member => CompetingParse.IsGoldRole(member.Role) || member.Role == "control");
+        memberships.Any(member => CompetingParse.IsGoldRole(member.Role));
 
     /// <summary>Whether a case belongs to a negative set with no contradicting positive or approved expectation.</summary>
     internal static bool IsNegativeOnly(ReviewCaseDelta item) =>

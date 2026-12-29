@@ -14,12 +14,6 @@ namespace SIL.Motif.Commands.Queries.Subjects;
 /// <summary>The <c>readings</c> subject: one row per Reading a Trial retired, added or changed in sense resolution, read from the evidence the Trial retained.</summary>
 internal static class ReadingsSubject
 {
-    /// <summary>The <c>--format</c> value that writes the four manifest files; <c>manifests:keep-case</c> keeps each word as measured.</summary>
-    internal const string ManifestsFormat = "manifests";
-
-    internal static bool IsManifests(string? format) =>
-        format is not null && (format == ManifestsFormat || format == ManifestsFormat + ":keep-case");
-
     internal static CommandOutcome<JsonObject> Run(SubjectQueryRequest request, SubjectQuery query, SubjectOut? output, Actor actor, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
@@ -34,7 +28,6 @@ internal static class ReadingsSubject
                 : SubjectEngine.Refuse<JsonObject>(subject, $"--at names {request.At} but --in names {source}; a readings read has one Trial.", "at", [source.ToString()], next);
         if (request.Vs is not null && !QueryState.TryParse("vs", request.Vs, [QueryStateKind.Baseline], next, out _, out refusal))
             return CommandOutcome<JsonObject>.Refused(refusal);
-        if (output is not null && IsManifests(output.Format)) return Manifests(request, query, output, source, actor);
 
         if (query.Group?.Any(name => name == GuideSubject.Column) == true)
             return SubjectEngine.Refuse<JsonObject>(subject, "guide lists several sections for a Reading, so a group cannot count by it; group by another column, or read the rows with --where 'guide is <section>'.",
@@ -64,7 +57,7 @@ internal static class ReadingsSubject
         var subject = ReadSubjects.Readings;
         var next = subject.Example;
         var needed = plan.Needed;
-        return TrialReadingDelta.ReadMeasured(request.ProjectPath!, source.Value, new ManifestOptions(AliasCreated: false), needed.Contains("slot") || needed.Contains(FormClassColumn),
+        return TrialReadingDelta.ReadMeasured(request.ProjectPath!, source.Value, needed.Contains("slot") || needed.Contains(FormClassColumn),
             request.Vs is not null, patterns: true, measure =>
             {
                 if ((needed.Contains("slot") || needed.Contains(FormClassColumn)) && measure.Causes is { CanNameSlots: false })
@@ -115,38 +108,6 @@ internal static class ReadingsSubject
             new SIL.Motif.Contract.Query.Readings.ReadingMorph(morph.AllomorphId ?? "", morph.MsaId ?? "", "", SIL.Motif.Contract.Query.Readings.MorphPlace.NotRecorded, morph.InflectionTypeId, morph.EntryId,
                 (morph.IsStem ? SIL.Motif.Contract.Query.Readings.MorphKinds.Stem : "affix")))]))])
             .Select(pattern => SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pattern.Id).Value)];
-
-    private static CommandOutcome<JsonObject> Manifests(SubjectQueryRequest request, SubjectQuery query, SubjectOut output, QueryState source, Actor actor)
-    {
-        var subject = ReadSubjects.Readings;
-        var next = subject.Example + " --out <dir> --format manifests";
-        var cut = new[] { ("where", query.Where), ("select", query.Select), ("having", query.Having), ("sort", query.Sort), ("cursor", query.Cursor) }
-            .Concat(query.Group is { Count: > 0 } ? [("group", "x")] : []).FirstOrDefault(pair => !string.IsNullOrWhiteSpace(pair.Item2));
-        if (cut.Item1 is not null)
-            return SubjectEngine.Refuse<JsonObject>(subject, $"--format manifests writes the whole delta of the Trial; drop --{cut.Item1}.", cut.Item1, [], next);
-        if (OutFileGuard.CheckDirectory(output.Path, actor) is { } confined) return CommandOutcome<JsonObject>.Refused(confined);
-        var keepCase = output.Format.EndsWith(":keep-case", StringComparison.Ordinal);
-        var outcome = TrialReadingDelta.WriteManifests(request.ProjectPath!, source.Value, output.Path,
-            new ManifestOptions(AliasCreated: true, KeepCase: keepCase), request.Vs is not null);
-        return outcome.Succeeded
-            ? CommandOutcome<JsonObject>.Success(Receipt(outcome.Value!.Set, outcome.Value.Receipt, outcome.Value.Counts))
-            : CommandOutcome<JsonObject>.Refused(outcome.Refusal!);
-    }
-
-    private static JsonObject Receipt(ReadingManifestSet set, TrialReadingDelta.TrialHandle receipt, ReadingDeltaCounts counts) => new()
-    {
-        ["dir"] = set.Directory,
-        ["jobId"] = receipt.JobId,
-        ["reportId"] = receipt.ReportId,
-        ["reportDigest"] = receipt.ReportDigest,
-        ["counts"] = JsonSerializer.SerializeToNode(counts, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
-        ["manifests"] = new JsonArray([.. set.Manifests.Select(item => (JsonNode)new JsonObject
-            { ["kind"] = item.Kind, ["path"] = item.Path, ["rows"] = item.Rows, ["readings"] = item.Readings, ["sha256"] = item.Sha256 })]),
-        ["remapped"] = new JsonObject
-            { ["path"] = set.Remapped.Path, ["rows"] = set.Remapped.Rows, ["readings"] = set.Remapped.Readings, ["digest"] = set.Remapped.Digest },
-        ["senseChanges"] = new JsonObject
-            { ["path"] = set.SenseChanges.Path, ["rows"] = set.SenseChanges.Rows, ["pairs"] = set.SenseChanges.Pairs, ["digest"] = set.SenseChanges.Digest },
-    };
 
     /// <summary>Every row of the Trial's delta: a row per retired Reading, per added Reading and per sense change.</summary>
     internal static IEnumerable<SubjectRow> Rows(TrialReadingDelta.TrialMeasure measure, IReadOnlyDictionary<string, string>? alerts = null,

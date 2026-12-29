@@ -2,6 +2,7 @@ using System.Text.Json;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.HandAnalysis;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
@@ -19,26 +20,28 @@ using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Runtime.Review;
 using SIL.Motif.Worker.Store;
 using Xunit;
+using WordRow = SIL.Motif.Contract.Review.WordRow;
 
 namespace SIL.Motif.Tests.Commands.Review;
 
 /// <summary>
-/// One list of word cases run through the three places that decide a Trial's word results: the report gate, the delta
-/// check and Readiness. Each row states what each decides today, so a change of rule shows as a changed row.
+/// One list of word cases run through the two places that decide a Trial's word results: the report gate and Readiness. Each row states what each decides today, so a change of rule shows as a changed row.
 /// </summary>
 /// <remarks>
-/// A verdict reads <c>report gate | delta check / delta check with this Trial's own manifests | Readiness</c>.
+/// A verdict reads <c>report gate | Readiness</c>.
 /// A side is the Reading numbers it parsed (<c>1</c>, <c>12</c>) or one letter: n no parse, c work limit, t time limit,
 /// m memory limit, k stopped with no flag, x no morphology, r rejected by the inventory, g guessed, u unresolved,
-/// - no row. Every Trial also holds one approved word that parses the same on both sides.
+/// - no row, f Reading 1 under other feature values. Every Trial also holds one approved word that parses the same on
+/// both sides. A negative word is in a set of words that should never parse.
 /// </remarks>
 public sealed class TrialRuleCasesTests
 {
-    private sealed record Word(string Before, string After, bool Gold = false, string Form = "subject", string WritingSystem = "ws");
+    private sealed record Word(string Before, string After, bool Gold = false, string Form = "subject", string WritingSystem = "ws",
+        bool Negative = false);
 
     private sealed record Declared(string[]? Losses = null, string[]? GoldDoubled = null, string[]? Capped = null, string[]? Gain = null);
 
-    /// <param name="Differs">Why the three disagree; null when they agree.</param>
+    /// <param name="Differs">Why the two disagree; null when they agree.</param>
     private sealed record Case(string Name, Word[] Words, string Verdict, string? Differs = null, Declared? AtStart = null,
         Declared? Later = null);
 
@@ -48,62 +51,70 @@ public sealed class TrialRuleCasesTests
     private static readonly Declared Capped = new(Capped: ["subject"]);
 
     private static Word[] One(string before, string after, bool gold = false) => [new(before, after, gold)];
+    private static Word[] Never(string before, string after) => [new(before, after, Negative: true)];
     private static Word[] Two(string before, string after, string secondBefore, string secondAfter, bool gold = false) =>
         [new(before, after, gold), new(secondBefore, secondAfter, gold, WritingSystem: SecondWritingSystem)];
 
     private static readonly Case[] Cases =
     [
-        new("same", One("1", "1", true), "green | green/green | ready"),
-        new("changed-unapproved", One("1", "2"), "green | mismatch/green | ready"),
-        new("partial-loss-unapproved", One("12", "1"), "green | mismatch/green | ready"),
-        new("lost-unapproved", One("1", "n"), "loss | mismatch/green | ready", "report blocks, listed manifests pass"),
-        new("lost-approved", One("1", "n", true), "loss | mismatch/gate-failed | regression"),
-        new("lost-declared-at-start", One("1", "n", true), "green | mismatch/green | regression", "D6", Loss),
-        new("lost-declared-later", One("1", "n", true), "green | mismatch/gate-failed | regression", "D3 D6", Later: Loss),
-        new("gained", One("n", "1"), "green | mismatch/green | ready"),
-        new("second-reading-approved", One("1", "12", true), "unmeasured | mismatch/gate-failed | ready", "Readiness passes"),
-        new("second-reading-waived-at-start", One("1", "12", true), "green | mismatch/green | ready", AtStart: Doubled),
-        new("second-reading-waived-later", One("1", "12", true), "green | mismatch/gate-failed | ready", "D3", Later: Doubled),
-        new("capped-after-parsed-before", One("1", "c", true), "unmeasured | unmeasured/unmeasured | stopped"),
-        new("capped-after-no-parse-before", One("n", "c"), "unmeasured | unmeasured/unmeasured | stopped"),
-        new("capped-before-only", One("c", "1"), "green | unmeasured/unmeasured | ready", "D4"),
-        new("capped-both", One("c", "c"), "green | unmeasured/unmeasured | stopped", "D4"),
-        new("timed-out-after", One("1", "t"), "unmeasured | unmeasured/unmeasured | stopped"),
-        new("timed-out-before", One("t", "1"), "green | unmeasured/unmeasured | ready", "D4"),
-        new("timed-out-both", One("t", "t"), "green | unmeasured/unmeasured | stopped", "D4"),
-        new("memory-after", One("1", "m"), "unmeasured | unmeasured/unmeasured | memory"),
-        new("memory-declared-at-start", One("1", "m", true), "green | unmeasured/unmeasured | memory", "D2 D6", Capped),
-        new("capped-declared-at-start", One("1", "c", true), "green | unmeasured/unmeasured | stopped", "D2 D6", Capped),
-        new("capped-declared-later", One("1", "c", true), "green | unmeasured/unmeasured | stopped", "D2 D6", Later: Capped),
-        new("timed-out-declared-capped", One("1", "t", true), "unmeasured | unmeasured/unmeasured | stopped", AtStart: Capped),
-        new("interrupted-neither-side", One("-", "-"), "green | green/green | ready"),
-        new("interrupted-neither-side-approved", One("-", "-", true), "unmeasured | unmeasured/unmeasured | ready", "Readiness passes"),
-        new("stopped-no-reason", One("1", "k"), "loss | unmeasured/unmeasured | ready", "report blocks as a loss, Readiness passes"),
-        new("missing-after", One("1", "-"), "unmeasured | unmeasured/unmeasured | ready", "Readiness passes"),
-        new("missing-before", One("-", "1"), "green | unmeasured/unmeasured | ready", "Readiness passes"),
-        new("no-morphology-after", One("1", "x"), "unmeasured | unmeasured/unmeasured | no-evidence"),
-        new("rejected-both", One("r", "r"), "green | green/green | ready"),
-        new("rejected-after", One("1", "r"), "loss | mismatch/green | invalid-shape", "report blocks, listed manifests pass"),
-        new("rejected-after-declared", One("1", "r", true), "unmeasured | mismatch/unmeasured | invalid-shape", null, Loss),
-        new("gain-declared-not-gained", One("n", "n"), "green | green/green | ready", AtStart: new(Gain: ["subject"])),
-        new("guessed-both", One("g", "g"), "green | unmeasured/unmeasured | ready", "delta alone blocks"),
-        new("unresolved-after", One("1", "u"), "green | unmeasured/unmeasured | ready", "delta alone blocks"),
+        new("same", One("1", "1", true), "green | ready"),
+        new("changed-unapproved", One("1", "2"), "green | ready"),
+        new("partial-loss-unapproved", One("12", "1"), "green | ready"),
+        new("lost-unapproved", One("1", "n"), "loss | ready", "report blocks, Readiness passes"),
+        new("lost-approved", One("1", "n", true), "loss | regression"),
+        new("lost-declared-at-start", One("1", "n", true), "green | regression", "D6", Loss),
+        new("lost-declared-later", One("1", "n", true), "green | regression", "D3 D6", Later: Loss),
+        new("gained", One("n", "1"), "green | ready"),
+        new("second-reading-approved", One("1", "12", true), "unmeasured | ready", "Readiness passes"),
+        new("second-reading-waived-at-start", One("1", "12", true), "green | ready", AtStart: Doubled),
+        new("second-reading-waived-later", One("1", "12", true), "green | ready", Later: Doubled),
+        new("capped-after-parsed-before", One("1", "c", true), "unmeasured | stopped"),
+        new("capped-after-no-parse-before", One("n", "c"), "unmeasured | stopped"),
+        new("capped-before-only", One("c", "1"), "green | ready"),
+        new("capped-both", One("c", "c"), "green | stopped", "D4"),
+        new("timed-out-after", One("1", "t"), "unmeasured | stopped"),
+        new("timed-out-before", One("t", "1"), "green | ready"),
+        new("timed-out-both", One("t", "t"), "green | stopped", "D4"),
+        new("memory-after", One("1", "m"), "unmeasured | memory"),
+        new("memory-declared-at-start", One("1", "m", true), "green | memory", "D2 D6", Capped),
+        new("capped-declared-at-start", One("1", "c", true), "green | stopped", "D2 D6", Capped),
+        new("capped-declared-later", One("1", "c", true), "green | stopped", "D2 D6", Later: Capped),
+        new("timed-out-declared-capped", One("1", "t", true), "unmeasured | stopped", AtStart: Capped),
+        new("interrupted-neither-side", One("-", "-"), "green | ready"),
+        new("interrupted-neither-side-approved", One("-", "-", true), "unmeasured | ready", "Readiness passes"),
+        new("stopped-no-reason", One("1", "k"), "loss | ready", "report blocks as a loss, Readiness passes"),
+        new("missing-after", One("1", "-"), "unmeasured | ready", "Readiness passes"),
+        new("missing-before", One("-", "1"), "green | ready"),
+        new("no-morphology-after", One("1", "x"), "unmeasured | no-evidence"),
+        new("rejected-both", One("r", "r"), "green | ready"),
+        new("rejected-after", One("1", "r"), "loss | invalid-shape"),
+        new("rejected-after-declared", One("1", "r", true), "unmeasured | invalid-shape", null, Loss),
+        new("gain-declared-not-gained", One("n", "n"), "green | ready", AtStart: new(Gain: ["subject"])),
+        new("guessed-both", One("g", "g"), "green | ready"),
+        new("unresolved-after", One("1", "u"), "green | ready"),
         new("normalisation-twins-one-lost",
             [new("1", "1", Form: "s\u00fcbject"), new("1", "n", Form: "su\u0308bject")],
-            "loss | mismatch/green | could-not-run", "listed manifests pass, the others block"),
-        new("shared-spelling-same", Two("1", "1", "1", "1"), "green | green/green | ready"),
-        new("shared-spelling-first-lost", Two("1", "n", "1", "1"), "loss | mismatch/green | ready", "report blocks, listed manifests pass"),
-        new("shared-spelling-second-lost", Two("1", "1", "1", "n"), "loss | mismatch/green | ready", "report blocks, listed manifests pass"),
-        new("shared-spelling-second-lost-approved", Two("1", "1", "1", "n", true), "loss | mismatch/gate-failed | regression"),
-        new("shared-spelling-both-lost", Two("1", "n", "1", "n"), "loss | mismatch/green | ready", "report blocks, listed manifests pass"),
-        new("shared-spelling-second-changed", Two("1", "1", "1", "2"), "green | mismatch/green | ready"),
-        new("shared-spelling-second-capped", Two("1", "1", "1", "c"), "unmeasured | unmeasured/unmeasured | stopped"),
+            "loss | could-not-run"),
+        new("shared-spelling-same", Two("1", "1", "1", "1"), "green | ready"),
+        new("shared-spelling-first-lost", Two("1", "n", "1", "1"), "loss | ready", "report blocks, Readiness passes"),
+        new("shared-spelling-second-lost", Two("1", "1", "1", "n"), "loss | ready", "report blocks, Readiness passes"),
+        new("shared-spelling-second-lost-approved", Two("1", "1", "1", "n", true), "loss | regression"),
+        new("shared-spelling-both-lost", Two("1", "n", "1", "n"), "loss | ready", "report blocks, Readiness passes"),
+        new("shared-spelling-second-changed", Two("1", "1", "1", "2"), "green | ready"),
+        new("shared-spelling-second-capped", Two("1", "1", "1", "c"), "unmeasured | stopped"),
         new("shared-spelling-second-absent-approved", Two("1", "1", "-", "-", true),
-            "unmeasured | unmeasured/unmeasured | ready", "Readiness passes"),
+            "unmeasured | ready", "Readiness passes"),
         new("second-writing-system-capitalised-absent-approved",
             [new("1", "1", true, "cat"), new("-", "-", true, "Cat", SecondWritingSystem)],
-            "unmeasured | unmeasured/unmeasured | ready", "Readiness passes"),
-        new("shared-spelling-second-unresolved", Two("1", "1", "1", "u"), "green | unmeasured/unmeasured | ready", "delta alone blocks"),
+            "unmeasured | ready", "Readiness passes"),
+        new("shared-spelling-second-unresolved", Two("1", "1", "1", "u"), "green | ready"),
+        new("guessed-both-approved", One("g", "g", true), "unmeasured | ready", "report blocks, Readiness passes"),
+        new("unresolved-after-approved", One("1", "u", true), "green | ready"),
+        new("negative-replaced", Never("3", "4"), "green | ready"),
+        new("negative-second-reading", Never("3", "34"), "unmeasured | ready", "Readiness passes"),
+        new("negative-one-of-two-replaced", Never("34", "35"), "green | ready"),
+        new("gold-features-changed", One("1", "f", true), "green | ready"),
+        new("gold-features-changed-beside-kept", One("12", "f2", true), "green | ready"),
     ];
 
     public static TheoryData<string> Names => [.. Cases.Select(item => item.Name)];
@@ -116,25 +127,57 @@ public sealed class TrialRuleCasesTests
         using var trial = await RecordedTrial.Run(item);
 
         var report = trial.ReportGate();
-        var bare = trial.DeltaState([], []);
-        var listed = trial.DeltaStateWithOwnManifests() ?? bare;
         var ready = trial.Ready();
 
-        Assert.Equal(item.Verdict, $"{report} | {bare}/{listed} | {ready}");
-        var agree = (report == "green") == (listed == "green") && (listed == "green") == (ready == "ready");
+        Assert.Equal(item.Verdict, $"{report} | {ready}");
+        var agree = (report == "green") == (ready == "ready");
         Assert.Equal(agree, item.Differs is null);
     }
 
     [Theory]
-    [InlineData("1", false)]
-    [InlineData("14", false)]
-    [InlineData("1", true)]
-    [InlineData("14", true)]
-    public async Task ACapAloneDoesNotPassALossThatAnotherWritingSystemsGainHides(string after, bool gold)
+    [InlineData("negative-replaced")]
+    [InlineData("negative-second-reading")]
+    [InlineData("negative-one-of-two-replaced")]
+    [InlineData("gold-features-changed")]
+    [InlineData("gold-features-changed-beside-kept")]
+    public async Task TheReportListsTheWordAmongItsChangedReadings(string name)
     {
-        using var trial = await RecordedTrial.Run(new Case("hidden-loss", Two("12", after, "n", "3", gold), ""));
+        using var trial = await RecordedTrial.Run(Cases.Single(candidate => candidate.Name == name));
 
-        Assert.Equal(ReadingExpectationStates.GateFailed, trial.DeltaState(new TrialExpectations(MaxDoubled: 5)));
+        Assert.Equal(["subject"], trial.ChangedWords());
+    }
+
+    [Theory]
+    [InlineData("negative-replaced")]
+    [InlineData("negative-one-of-two-replaced")]
+    [InlineData("gold-features-changed")]
+    [InlineData("gold-features-changed-beside-kept")]
+    public async Task TheAnswerNamesTheWordAsChanged(string name)
+    {
+        using var trial = await RecordedTrial.Run(Cases.Single(candidate => candidate.Name == name));
+
+        Assert.Equal(["subject"], trial.ChangedInAnswer());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AShortAnswerNamesANeverFormOrAGoldWordBeforeAnyOther(bool negative)
+    {
+        Word[] words = [new("3", "4", Form: "alpha"), new("1", "2", Gold: !negative, Negative: negative)];
+        using var trial = await RecordedTrial.Run(new Case("order", words, ""));
+
+        Assert.Equal(["subject"], trial.ChangedInAnswer(limit: 1));
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("14")]
+    public async Task AGoldLossThatAnotherWritingSystemsGainHidesStillHolds(string after)
+    {
+        using var trial = await RecordedTrial.Run(new Case("hidden-loss", Two("12", after, "n", "3", gold: true), ""));
+
+        Assert.NotEqual("green", trial.ReportGate());
     }
 
     private sealed class RecordedTrial : IDisposable
@@ -183,24 +226,35 @@ public sealed class TrialRuleCasesTests
             return state;
         }
 
-        internal string DeltaState(IReadOnlyList<string> retired, IReadOnlyList<string> added) =>
-            DeltaState(new TrialExpectations(retired, added));
-
-        internal string DeltaState(TrialExpectations expectations)
+        internal string[] ChangedWords()
         {
-            var read = TrialReadingDelta.Check(Request, expectations, TestActors.Person);
-            Assert.True(read.Succeeded, read.Refusal?.Message);
-            return read.Value!.Expectations!.State;
+            string[] words = [];
+            Change((database, project) =>
+            {
+                var reports = new ReviewReportRepository(database);
+                var latest = reports.ReadLatestForTrial(Job(database, project, _proposal))!;
+                var page = reports.ReadPage(new ReviewPageRequest(ProjectWorkspaceKey.Compute(project),
+                    new ReviewReportId(latest.Value.ReportId), "wordforms", Filter: "changed"));
+                words = [.. page.Items.Cast<WordRow>().Select(row => row.Word)];
+                return Task.CompletedTask;
+            }).GetAwaiter().GetResult();
+            return words;
         }
 
-        // Null when no manifests are written.
-        internal string? DeltaStateWithOwnManifests()
+        internal string[] ChangedInAnswer(int? limit = null)
         {
-            var directory = Path.Combine(Path.GetDirectoryName(_fixture.Project)!, "manifests");
-            var read = TrialReadingDelta.ReadAndWrite(Request, directory);
-            if (!read.Succeeded) return null;
-            string[] Rows(string kind) => File.ReadAllLines(read.Value!.Manifests.Single(manifest => manifest.Kind == kind).Path!);
-            return DeltaState(Rows(ReadingExpectationKinds.Retired), Rows(ReadingExpectationKinds.Added));
+            var job = "";
+            Change((database, project) =>
+            {
+                job = Job(database, project, _proposal);
+                return Task.CompletedTask;
+            }).GetAwaiter().GetResult();
+            var answer = ProposalTrialReads.Run(new ProposalTrialRequest(_fixture.Project, _proposal, JobId: job, Limit: limit),
+                TestActors.Person, FakeParser.ExecutablePath);
+            Assert.True(answer.Succeeded, answer.Refusal?.Message);
+            using var json = JsonDocument.Parse(answer.Value!.Json);
+            return [.. json.RootElement.GetProperty("top").GetProperty("changed").GetProperty("words").EnumerateArray()
+                .Select(word => word.GetString()!)];
         }
 
         // Apply's own choice over this Trial's Assessments, one for each writing system.
@@ -230,8 +284,6 @@ public sealed class TrialRuleCasesTests
 
         public void Dispose() => _fixture.Dispose();
 
-        private ReadTrialDeltaRequest Request => new(_fixture.Project, ProposalId: _proposal);
-
         private async Task Change(Func<MotifDatabase, ProjectLocator, Task> act)
         {
             var project = new ProjectLocator(_fixture.Project, Path.GetFileNameWithoutExtension(_fixture.Project));
@@ -245,9 +297,17 @@ public sealed class TrialRuleCasesTests
         private void WriteGate(Word[] words)
         {
             File.WriteAllText(Path.ChangeExtension(_fixture.Project, ".motif.toml"), "[gate]\nword-sets = [\"gold\"]\n" +
-                "[[review-word-set]]\nid = \"gold\"\nname = \"Gold\"\nrole = \"regression\"\nmanifest = \"gold.jsonl\"\n");
-            File.WriteAllLines(GoldPath(_fixture.Project),
-                words.Where(word => word.Gold).Select(word => word.Form).Distinct().Select(word => JsonSerializer.Serialize(new
+                "[[review-word-set]]\nid = \"gold\"\nname = \"Gold\"\nrole = \"regression\"\nmanifest = \"gold.jsonl\"\n" +
+                (words.Any(word => word.Negative)
+                    ? "[[review-word-set]]\nid = \"never\"\nname = \"Never\"\nrole = \"negative\"\nmanifest = \"never.jsonl\"\n" : ""));
+            WriteSet(GoldPath(_fixture.Project), words.Where(word => word.Gold));
+            if (words.Any(word => word.Negative)) WriteSet(NeverPath(_fixture.Project), words.Where(word => word.Negative));
+        }
+
+        private static void WriteSet(string path, IEnumerable<Word> words)
+        {
+            File.WriteAllLines(path,
+                words.Select(word => word.Form).Distinct().Select(word => JsonSerializer.Serialize(new
                 {
                     caseId = "case-" + word, word, writingSystemId = "ws", source = new { citation = "Word list" },
                     expectationRefs = Array.Empty<string>(),
@@ -257,14 +317,27 @@ public sealed class TrialRuleCasesTests
         private static string GoldPath(string project) =>
             Path.Combine(Path.GetDirectoryName(project)!, "gold.jsonl");
 
+        private static string NeverPath(string project) =>
+            Path.Combine(Path.GetDirectoryName(project)!, "never.jsonl");
+
         private static FrozenReviewInputs Declare(ProjectLocator project, FrozenReviewInputs inputs, Word[] words)
         {
-            var digest = ReviewWordSetManifestReader.Read(GoldPath(project.FullFwDataPath), "regression").SourceDigest;
+            ReviewSetBinding Binding(string id, string name, string role, string path) => new(id, name, role, "members",
+                "expectations", ReviewWordSetManifestReader.Read(path, role).SourceDigest, []);
+            ReviewSetBinding[] sets = [Binding("gold", "Gold", "regression", GoldPath(project.FullFwDataPath))];
+            if (words.Any(word => word.Negative))
+                sets = [.. sets, Binding("never", "Never", "negative", NeverPath(project.FullFwDataPath))];
             inputs = inputs with
             {
-                Sets = [new ReviewSetBinding("gold", "Gold", "regression", "members", "expectations", digest, [])],
-                Cases = inputs.Cases.Select((planned, index) => !words[index].Gold ? planned : planned with
-                    { Memberships = [new ReviewMembership("gold", "case-" + planned.Word, "regression", 1, null, null, [])] }).ToArray(),
+                Sets = [.. sets],
+                Cases = inputs.Cases.Select((planned, index) => words[index] switch
+                {
+                    { Gold: true } => planned with
+                        { Memberships = [new ReviewMembership("gold", "case-" + planned.Word, "regression", 1, null, null, [])] },
+                    { Negative: true } => planned with
+                        { Memberships = [new ReviewMembership("never", "case-" + planned.Word, "negative", 1, null, null, [])] },
+                    _ => planned,
+                }).ToArray(),
             };
             return inputs with { DeclaredGate = DeclaredTrialGatePolicy.Capture(new ProjectConfigurationReader().Read(project), inputs) };
         }
@@ -294,6 +367,12 @@ public sealed class TrialRuleCasesTests
             MorphemeAcceptance = [ReadingAcceptance.LexiconBacked],
         };
 
+        private static ParseAnalysis UnderOtherFeatures(int number)
+        {
+            var reading = Reading(number);
+            return reading with { Signature = new ReadingSignature([reading.Signature!.Morphemes[0] with { FeatureValues = [] }]) };
+        }
+
         private static AssessedWord? Row(Word word, string side)
         {
             if (side == "-") return null;
@@ -303,7 +382,8 @@ public sealed class TrialRuleCasesTests
                 "g" => [new([new ParseMorph(null, null, null, null) { GuessedString = "guess" }])
                     { MorphemeAcceptance = [ReadingAcceptance.Guessed] }],
                 "u" => [Reading(1) with { Signature = null, MorphemeAcceptance = [ReadingAcceptance.Unresolved] }],
-                _ => [.. side.Where(char.IsAsciiDigit).Select(digit => Reading(digit - '0'))],
+                _ => [.. side.Where(mark => mark == 'f' || char.IsAsciiDigit(mark))
+                    .Select(mark => mark == 'f' ? UnderOtherFeatures(1) : Reading(mark - '0'))],
             };
             var outcome = side switch
             {

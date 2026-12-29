@@ -27,17 +27,17 @@ public sealed partial class TrialReadingDeltaTests
 {
     // The text before side reuses a whole Assessment, which also holds another writing system's declared word.
     [Theory]
-    [InlineData("complete", 0, ReadingExpectationStates.Green)]
-    [InlineData("lost", 0, ReadingExpectationStates.GateFailed)]
-    [InlineData("doubled", 0, ReadingExpectationStates.GateFailed)]
-    [InlineData("after-timed-out", 1, ReadingExpectationStates.Unmeasured)]
-    [InlineData("after-skipped", 1, ReadingExpectationStates.Unmeasured)]
-    [InlineData("after-capped", 1, ReadingExpectationStates.Unmeasured)]
-    [InlineData("after-missing", 1, ReadingExpectationStates.Unmeasured)]
-    [InlineData("before-capped", 1, ReadingExpectationStates.Unmeasured)]
-    [InlineData("before-missing", 1, ReadingExpectationStates.Unmeasured)]
-    [InlineData("never-parsed", 0, ReadingExpectationStates.GateFailed)]
-    public void ADeclaredWordIsMeasuredByItsOwnWritingSystemsRowsAlone(string variant, int unmeasured, string state)
+    [InlineData("complete", 0)]
+    [InlineData("lost", 0)]
+    [InlineData("doubled", 0)]
+    [InlineData("after-timed-out", 1)]
+    [InlineData("after-skipped", 1)]
+    [InlineData("after-capped", 1)]
+    [InlineData("after-missing", 1)]
+    [InlineData("before-capped", 1)]
+    [InlineData("before-missing", 1)]
+    [InlineData("never-parsed", 0)]
+    public void ADeclaredWordIsMeasuredByItsOwnWritingSystemsRowsAlone(string variant, int unmeasured)
     {
         var fixture = sharedAcceptance.Restore();
         DeclareGate(fixture.Project, ("gate", variant == "never-parsed" ? "negative" : "regression", ["decl"]));
@@ -48,19 +48,15 @@ public sealed partial class TrialReadingDeltaTests
                 : side == "after" && variant is "lost" or "doubled" ? variant
                 : side == "before" && variant == "never-parsed" ? "lost" : "complete")];
 
-        var (read, check) = CheckReusedBefore(fixture,
+        var read = ReadReusedBefore(fixture,
             [Case("t1", "one", null), Case("t2", "two", null), Case("d1", "decl", "en"), Case("d2", "two", "en")],
             [Row("one", "complete")], [Row("two", "complete"), .. Declared("before")],
             [Row("one", "complete"), Row("two", "complete")], [Row("two", "complete"), .. Declared("after")]);
 
-        Assert.Equal(unmeasured, check.Counts.Unmeasured);
         Assert.Equal(unmeasured, read.Counts.Unmeasured);
-        Assert.Equal(variant == "doubled" ? 1 : 0, check.Counts.Doubled);
-        Assert.Equal(variant == "lost" ? 1 : 0, check.Counts.Lost);
-        Assert.Equal(unmeasured > 0, check.Limitations.Contains("form-unfinished"));
-        Assert.True(check.Expectations!.State == state, check.Expectations.State + ": " + check.Expectations.Reason);
-        if (variant == "never-parsed")
-            Assert.Equal("newly-parsing", Assert.Single(check.Expectations.Sets.Single(set => set.Id == "gate").Findings).Kind);
+        Assert.Equal(variant == "doubled" ? 1 : 0, read.Counts.Doubled);
+        Assert.Equal(variant == "lost" ? 1 : 0, read.Counts.Lost);
+        Assert.Equal(unmeasured > 0, read.Limitations.Contains("form-unfinished"));
     }
 
     // The text asks the lowercase spelling too, so only the capital can make its own system ask it.
@@ -73,13 +69,13 @@ public sealed partial class TrialReadingDeltaTests
         DeclareGate(fixture.Project, ("gate", "regression", ["Decl"]));
         AssessedWord[] Twin(string how) => [Row("Decl", "complete"), Row("decl", how) with { LowercaseOf = "Decl" }];
 
-        var (_, check) = CheckReusedBefore(fixture,
+        var read = ReadReusedBefore(fixture,
             [Case("t1", "one", null), Case("t2", "decl", null), Case("d1", "Decl", "en")],
             [Row("one", "complete"), Row("decl", "complete")], Twin("complete"),
             [Row("one", "complete"), Row("decl", "complete")], Twin(after));
 
-        Assert.Equal(lost, check.Counts.Lost);
-        Assert.Equal(unmeasured, check.Counts.Unmeasured);
+        Assert.Equal(lost, read.Counts.Lost);
+        Assert.Equal(unmeasured, read.Counts.Unmeasured);
     }
 
     // A run that parsed the lowercase spelling as written stores no origin; the captured form does.
@@ -89,13 +85,13 @@ public sealed partial class TrialReadingDeltaTests
         var fixture = sharedAcceptance.Restore();
         DeclareGate(fixture.Project, ("gate", "regression", ["Decl"]));
 
-        var (_, check) = CheckReusedBefore(fixture,
+        var read = ReadReusedBefore(fixture,
             [Case("t1", "one", null), Case("t2", "decl", null), Case("d1", "Decl", "en")],
             [Row("one", "complete"), Row("decl", "complete")], [Row("Decl", "complete"), Row("decl", "complete")],
             [Row("one", "complete"), Row("decl", "complete")], [Row("Decl", "complete"), Row("decl", "capped")],
             new Dictionary<string, string> { ["d1"] = "decl" });
 
-        Assert.Equal(1, check.Counts.Unmeasured);
+        Assert.Equal(1, read.Counts.Unmeasured);
     }
 
     private static ReviewPlannedCase Case(string key, string word, string? writingSystem) =>
@@ -112,7 +108,7 @@ public sealed partial class TrialReadingDeltaTests
     }
 
     // The declared system's only before run is a whole earlier one the text's side reuses too.
-    private static (ReadingDelta Read, ReadingDelta Check) CheckReusedBefore(
+    private static ReadingDelta ReadReusedBefore(
         ReviewAcceptanceFixture fixture, ReviewPlannedCase[] planned, AssessedWord[] textBefore,
         AssessedWord[] earlierAfter, AssessedWord[] textAfter, AssessedWord[] declaredAfter,
         IReadOnlyDictionary<string, string>? expansions = null)
@@ -191,9 +187,6 @@ public sealed partial class TrialReadingDeltaTests
         var request = new ReadTrialDeltaRequest(fixture.Project, JobId: jobId);
 
         var read = TrialReadingDelta.Read(request);
-        var check = TrialReadingDelta.Check(request, new TrialExpectations(MaxDoubledFrac: 0), TestActors.Person);
-
-        Assert.True(check.Succeeded, check.Refusal?.Message + string.Join(" ; ", check.Refusal?.Facts?.Values ?? []));
-        return (read.Value!, check.Value!);
+        return read.Value!;
     }
 }

@@ -237,23 +237,6 @@ public abstract class ApplyPromotionGatingFixtureBase
         }
     }
 
-    // The receipt a green Trial of this Proposal would write, bound to the Baseline as it stands now.
-    protected string WriteReceipt(string proposalId, string name, IReadOnlyList<string>? waivedLosses = null)
-    {
-        using var database = ProjectMotifDatabase.Open(_fwDataPath);
-        var project = new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
-        var record = new ProposalRepository(database).Get(CanonicalId.Parse(proposalId));
-        var job = Trials.NewestFirst(Trials.JobsFor(database, project, CanonicalId.Parse(proposalId))).First();
-        var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project))!.Token;
-        var receipt = TrialReceiptFile.Build(proposalId, Trials.ReadCurrentIntentDigest(record)!, baseline.SemanticSnapshotDigest,
-            job.JobId, new TrialExpectations([], []), new ReadingDeltaCounts(1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-            TrialCoverage.GateDigest(TrialCoverage.Resolve(database, project).Sets), [], waivedLosses ?? [], [], [],
-            TrialCoverage.FrozenDeclaredSets(database, job).Sets, 0, "");
-        var path = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, name);
-        Assert.Null(TrialReceiptFile.Write(path, receipt, TestActors.Person));
-        return path;
-    }
-
     protected string ReadyProposal(string draft, string gloss)
     {
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath)).Succeeded);

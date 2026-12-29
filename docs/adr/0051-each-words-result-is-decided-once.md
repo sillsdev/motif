@@ -23,6 +23,7 @@ none judges the word again.
 
 - A guessed root is never a parse. A reading without an identity is not measured.
 - A reading carried into a merged entry or a widened sense is the same reading.
+- A reading that changes only its feature values is the same reading, and the report lists its word as changed.
 - A real word that the changed grammar cannot spell is lost. A never-form (a word that should not parse) that it cannot
   spell is rejected, which is fine.
 - The gold words are those of the Trial's frozen gold sets, together with the approved words.
@@ -37,7 +38,8 @@ A Gate hold is one reason a gate is not green. A word's result holds the Trial f
 - a **new double reading**, on a gold word or any other, unless an Ambiguity Pattern covers it. Patterns count on every
   surface.
 
-Only reported: a lost reading on a word that is not gold, and a new reading on a never-form that already parsed.
+Only reported: a lost reading on a word that is not gold, and a replaced reading on a never-form that already parsed,
+which holds only when it parses in more ways than before, as a new double reading; the report lists its word as changed.
 
 The gate's other holds, such as for a word that was not measured or a never-form that newly parses, stay as they are.
 
@@ -48,7 +50,8 @@ after the Trial.
 
 ### D5. The Delta Check has no verdict
 
-It keeps its list of changed readings. Its verdict goes once the gate holds for a reading lost from a gold word.
+It keeps its list of changed readings. Its verdict goes once the gate holds for a reading lost from a gold word. The check, its
+receipt and the `control` word-set role went with it.
 
 ### D6. A person's Apply uses the same holds
 

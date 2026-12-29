@@ -104,7 +104,7 @@ internal static class CliFlagCheck
     // Flags a verb never takes, with the advice to give instead.
     private static readonly (string Family, Func<string, bool> Matches, Func<string, string> Remedy)[] RejectedFlags =
     [
-        ("apply", flag => flag.StartsWith("expect-", StringComparison.Ordinal) || flag.StartsWith("max-doubled", StringComparison.Ordinal),
+        ("apply", flag => flag.StartsWith("expect-", StringComparison.Ordinal),
             flag => $"Apply uses the sets declared on its gate Trial. Declare --{flag} on the Trial: 'motif trial ... --expect-loss <file> " +
                 "--expect-gold-doubled <file> --expect-capped <file> --expect-gain <file> --expect-open <file> --expect-work <reason>', or afterwards 'motif proposal trial --project <fwdata> " +
                 "<proposalId> --refresh-report [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-open <file>] [--expect-work <reason>]', then run apply again."),
