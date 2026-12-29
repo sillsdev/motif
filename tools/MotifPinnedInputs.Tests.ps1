@@ -155,42 +155,43 @@ Install-MotifPinnedInput -Set 'set' -Key 'scope' -Target (Join-Path $Root 'seven
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::CreateFromDirectory($content, $archive)
 
-    # A server that answers each request with the next status in its list, then repeats the last one.
-    $busyServer = Join-Path $root 'busy.ps1'
-    Set-Content -LiteralPath $busyServer -Value @'
-param($PortFile, $Log, $Statuses, $RetryAfter)
-$listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
-$listener.Start()
-Set-Content -LiteralPath "$PortFile.new" -Value $listener.LocalEndpoint.Port
-Move-Item -LiteralPath "$PortFile.new" -Destination $PortFile
-$list = $Statuses -split ','
-$count = 0
-while ($true) {
-    $client = $listener.AcceptTcpClient()
-    $stream = $client.GetStream()
-    $null = $stream.Read([byte[]]::new(4096), 0, 4096)
-    $status = $list[[Math]::Min($count++, $list.Count - 1)]
-    Add-Content -LiteralPath $Log -Value $status
-    $body = if ($status -eq '200') { 'pinned' } else { '' }
-    $after = if ($status -ne '200' -and $RetryAfter) { "Retry-After: $RetryAfter`r`n" } else { '' }
-    $reply = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $status x`r`nConnection: close`r`n${after}Content-Length: $($body.Length)`r`n`r`n$body")
-    $stream.Write($reply, 0, $reply.Length)
-    $client.Close()
+    # The server answers each request with the next status in its list, then repeats the last one.
+    $serverScript = @'
+param($Listener, $Log, $Statuses, $RetryAfter, $State)
+try {
+    $list = $Statuses -split ','
+    $count = 0
+    while ($true) {
+        $client = $Listener.AcceptTcpClient()
+        try {
+            $stream = $client.GetStream()
+            $null = $stream.Read([byte[]]::new(4096), 0, 4096)
+            $status = $list[[Math]::Min($count++, $list.Count - 1)]
+            Add-Content -LiteralPath $Log -Value $status
+            $body = if ($status -eq '200') { 'pinned' } else { '' }
+            $after = if ($status -ne '200' -and $RetryAfter) { "Retry-After: $RetryAfter`r`n" } else { '' }
+            $reply = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $status x`r`nConnection: close`r`n${after}Content-Length: $($body.Length)`r`n`r`n$body")
+            $stream.Write($reply, 0, $reply.Length)
+        }
+        finally { $client.Close() }
+    }
+}
+catch {
+    if (-not $State.Stopped) { $null = $State.Errors.Add("$_") }
 }
 '@
     $pinnedHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::ASCII.GetBytes('pinned')))
     function Test-Download([string] $Statuses, [string] $RetryAfter = '0', [int] $Attempts = 3, [string] $Pattern) {
         $id = [guid]::NewGuid().ToString('N')
-        $port = Join-Path $root "$id.port"
         $log = Join-Path $root "$id.log"
-        $process = Start-Process pwsh -PassThru -NoNewWindow -ArgumentList '-NoProfile', '-File', "`"$busyServer`"", "`"$port`"", "`"$log`"", "`"$Statuses`"", $RetryAfter
+        $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+        $listener.Start()
+        $state = [hashtable]::Synchronized(@{ Stopped = $false; Errors = [Collections.ArrayList]::Synchronized([Collections.ArrayList]::new()) })
+        $serverShell = [PowerShell]::Create()
         try {
-            $wait = [Diagnostics.Stopwatch]::StartNew()
-            while (-not (Test-Path -LiteralPath $port)) {
-                Assert-True ($wait.Elapsed.TotalSeconds -lt 30) 'the busy server starts'
-                Start-Sleep -Milliseconds 100
-            }
-            $url = "http://127.0.0.1:$((Get-Content -LiteralPath $port -Raw).Trim())/file"
+            $null = $serverShell.AddScript($serverScript).AddParameters(@{ Listener = $listener; Log = $log; Statuses = $Statuses; RetryAfter = $RetryAfter; State = $state })
+            $null = $serverShell.BeginInvoke()
+            $url = "http://127.0.0.1:$($listener.LocalEndpoint.Port)/file"
             $get = { Receive-MotifPinnedDownload -Url $url -Path (Join-Path $root "$id.bin") -ExpectedBytes 6 `
                     -ExpectedHash $pinnedHash -Attempts $Attempts -RetrySeconds 0 3> $null }
             $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -199,9 +200,15 @@ while ($true) {
                 & $get
                 Assert-True ((Get-Content -LiteralPath (Join-Path $root "$id.bin") -Raw) -eq 'pinned') "statuses $Statuses end with the file"
             }
+            Assert-True ($state.Errors.Count -eq 0) "the test server failed: $($state.Errors -join '; ')"
             [pscustomobject]@{ Requests = @(Get-Content -LiteralPath $log).Count; Seconds = $clock.Elapsed.TotalSeconds }
         }
-        finally { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
+        finally {
+            $state.Stopped = $true
+            $listener.Stop()
+            $serverShell.Stop()
+            $serverShell.Dispose()
+        }
     }
     $env:NO_PROXY = '127.0.0.1'
     $result = Test-Download '429,200' -RetryAfter '1'
