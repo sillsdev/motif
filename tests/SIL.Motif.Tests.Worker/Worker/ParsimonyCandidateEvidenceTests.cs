@@ -144,24 +144,17 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
         var anchor = new BoundDryRunAnchor(intentDigest, "sha256:" + new string('8', 64), effectDigest,
             "1.0.0.0", "1.0.0.0", "projection-v1", "20261007T000000Z");
         var dryRun = new DryRun(intentDigest, "note", [], effectDigest, anchor);
-        var expected = JsonSerializer.Serialize(new
-        {
-            intentDigest,
-            baselineNote = "note",
-            expectedEffects = Array.Empty<object>(),
-            effectDigest,
-            anchor,
-        }, SIL.Motif.Contract.MotifJson.CreateOptions());
+        var expected = PublishedDryRunCodec.WritePublished(dryRun);
 
-        CandidateEvidenceBuilder.VerifyReconstructedDryRun(expected, dryRun);
+        PublishedDryRunCodec.VerifyReconstructed(expected, dryRun);
         var rerun = dryRun with { Anchor = anchor with { DryRunAtUtc = "20261007T000001Z" } };
-        Assert.Equal(anchor, CandidateEvidenceBuilder.VerifyReconstructedDryRun(expected, rerun));
+        Assert.Equal(anchor, PublishedDryRunCodec.VerifyReconstructed(expected, rerun));
 
         var changedAnchor = anchor with { FootprintDigest = "sha256:" + new string('9', 64) };
         var changed = dryRun with { Anchor = changedAnchor };
-        Assert.Throws<InvalidDataException>(() => CandidateEvidenceBuilder.VerifyReconstructedDryRun(expected, changed));
+        Assert.Throws<InvalidDataException>(() => PublishedDryRunCodec.VerifyReconstructed(expected, changed));
         var changedEffect = dryRun with { EffectDigest = "sha256:" + new string('a', 64) };
-        Assert.Throws<InvalidDataException>(() => CandidateEvidenceBuilder.VerifyReconstructedDryRun(expected, changedEffect));
+        Assert.Throws<InvalidDataException>(() => PublishedDryRunCodec.VerifyReconstructed(expected, changedEffect));
     }
 
     [Fact]

@@ -1512,7 +1512,7 @@ public sealed partial class TrialJobHandlerTests : IDisposable
 
         var firstClaim = claims.Claim(projectKey, "worker-1", JobTimestamp.FormatUtc(DateTimeOffset.UtcNow),
             TimeSpan.FromSeconds(1))!;
-        var staleDryRun = DryRunJobHandler.BuildPublishedDryRunJson(
+        var staleDryRun = SIL.Motif.Model.DryRun.PublishedDryRunCodec.WritePublished(
             new SIL.Motif.Model.DryRun.DryRun(
                 "sha256:" + new string('1', 64), "stale", [], "sha256:" + new string('2', 64),
                 new SIL.Motif.Model.DryRun.BoundDryRunAnchor(

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using SIL.Motif.Model.DryRun;
 using SIL.Motif.Projection.Store;
 using SIL.Motif.Worker.Store;
@@ -12,8 +11,6 @@ namespace SIL.Motif.Commands.Store;
 /// </summary>
 public static class ProposalRecordMapping
 {
-    private static readonly JsonSerializerOptions AnchorJsonOptions = new() { PropertyNameCaseInsensitive = true };
-
     /// <summary>
     /// Projects one repository row — committed or Draft — into its manifest rendering shape; the Comments are only
     /// those the caller passes, since most callers have no use for them.
@@ -33,6 +30,6 @@ public static class ProposalRecordMapping
         SupersededBy = record.SupersededBy,
         Anchor = record.AnchorJson is null
             ? null
-            : JsonSerializer.Deserialize<BoundDryRunAnchor>(record.AnchorJson, AnchorJsonOptions),
+            : PublishedDryRunCodec.ReadAnchor(record.AnchorJson),
     };
 }

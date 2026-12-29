@@ -137,7 +137,7 @@ public sealed class SelectiveEditingTests : IDisposable
     {
         using var database = ProjectMotifDatabase.Open(_fwDataPath);
         var anchorJson = new ProposalRepository(database).Get(CanonicalId.Parse(proposalId)).AnchorJson;
-        return anchorJson is null ? null : JsonSerializer.Deserialize<BoundDryRunAnchor>(anchorJson);
+        return anchorJson is null ? null : PublishedDryRunCodec.ReadAnchor(anchorJson);
     }
 
     private DraftDocument ReadDraft(string draftName)

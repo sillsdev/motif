@@ -30,31 +30,36 @@ public static class ExpectedEffectSetJsonWriter
     public static string WritePublishedJson(IEnumerable<ExpectedEffect> effects)
         => WriteJson(effects, includePreview: true);
 
+    internal static void WritePublishedTo(Utf8JsonWriter writer, IEnumerable<ExpectedEffect> effects)
+        => WriteTo(writer, effects, includePreview: true);
+
     private static string WriteJson(IEnumerable<ExpectedEffect> effects, bool includePreview)
     {
-        var ordered = EffectTupleOrdering.Sort(effects, includeAfter: true, includePreview: includePreview);
-
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream))
-        {
-            writer.WriteStartArray();
-            foreach (var effect in ordered)
-            {
-                writer.WriteStartObject();
-                writer.WriteString("canonicalId", effect.CanonicalId.Value);
-                writer.WriteString("field", effect.Field);
-                WriteAlternatives(writer, "before", effect.Before);
-                WriteAlternatives(writer, "after", effect.After);
-                if (includePreview && effect.Preview is { } preview)
-                {
-                    writer.WritePropertyName("preview");
-                    preview.WriteTo(writer);
-                }
-                writer.WriteEndObject();
-            }
-            writer.WriteEndArray();
-        }
+            WriteTo(writer, effects, includePreview);
         return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    private static void WriteTo(Utf8JsonWriter writer, IEnumerable<ExpectedEffect> effects, bool includePreview)
+    {
+        var ordered = EffectTupleOrdering.Sort(effects, includeAfter: true, includePreview: includePreview);
+        writer.WriteStartArray();
+        foreach (var effect in ordered)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("canonicalId", effect.CanonicalId.Value);
+            writer.WriteString("field", effect.Field);
+            WriteAlternatives(writer, "before", effect.Before);
+            WriteAlternatives(writer, "after", effect.After);
+            if (includePreview && effect.Preview is { } preview)
+            {
+                writer.WritePropertyName("preview");
+                preview.WriteTo(writer);
+            }
+            writer.WriteEndObject();
+        }
+        writer.WriteEndArray();
     }
 
     private static void WriteAlternatives(

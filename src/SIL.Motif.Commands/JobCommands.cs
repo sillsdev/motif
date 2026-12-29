@@ -29,14 +29,12 @@ using SIL.Motif.Host.Config;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Model.DryRun;
-using SIL.Motif.Model.Effects;
 using SIL.Motif.Projection;
 using SIL.Motif.Worker;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
-using DryRunModel = SIL.Motif.Model.DryRun.DryRun;
 
 namespace SIL.Motif.Commands;
 
@@ -676,7 +674,7 @@ public static class JobCommands
                 SIL.Motif.Contract.Model.Proposal? proposal = null;
                 try { proposal = dryRunInput.Load(database).Proposal.Validate(); }
                 catch (ProposalContentUnavailableException) { }
-                var dryRun = ParsePublishedDryRun(job.DryRunJson);
+                var dryRun = PublishedDryRunCodec.ReadPublished(job.DryRunJson);
 
                 var completion = DryRunJobCompletion.Parse(job.ResultJson
                     ?? throw new InvalidDataException("The Dry Run has no source binding."));
@@ -686,7 +684,7 @@ public static class JobCommands
                 var currentDigest = IntentDigest.Compute(ProposalJsonParser.Parse(CanonicalProposalJson(record)));
                 var current = IsDryRunEvidenceCurrent(database, job.ProjectKey, currentDigest,
                     dryRun.IntentDigest, completion.BaselineToken);
-                if (current) repository.SetAnchor(canonicalId, JsonSerializer.Serialize(dryRun.Anchor));
+                if (current) repository.SetAnchor(canonicalId, PublishedDryRunCodec.WriteAnchor(dryRun.Anchor));
 
                 return CommandOutcome<DryRunProjection>.Success(DryRunProjectionBuilder.Build(id, dryRun, proposal, ComposerVerbNames.Of) with
                 {
@@ -1440,18 +1438,6 @@ public static class JobCommands
     /// <summary>One active job read while assembling the cross-project queue view.</summary>
     private readonly record struct GlobalQueueEntry(KnownProjectRecord Project, JobRecord Job, double QueueOrder);
 
-    // Reads a published Dry Run's JSON back into the model the renderer takes.
-    internal static DryRunModel ParsePublishedDryRun(string dryRunJson)
-    {
-        var published = DryRunJobHandler.ParsePublishedDryRunEnvelope(dryRunJson);
-        return new DryRunModel(
-            published.IntentDigest,
-            published.BaselineNote,
-            ParseExpectedEffects(published.ExpectedEffects),
-            published.EffectDigest,
-            published.Anchor);
-    }
-
     /// <summary>Checks whether saved Dry Run content and Baseline evidence are current.</summary>
     /// <param name="database">The project's Motif store.</param>
     /// <param name="projectKey">The project identity recorded by the job.</param>
@@ -1463,29 +1449,6 @@ public static class JobCommands
         string? currentIntentDigest, string evidenceIntentDigest, BaselineToken evidenceBaseline) =>
         string.Equals(currentIntentDigest, evidenceIntentDigest, StringComparison.Ordinal) &&
         new BaselineRepository(database).IsCurrentEvidence(projectKey, evidenceBaseline);
-
-    private static IReadOnlyList<ExpectedEffect> ParseExpectedEffects(JsonElement array)
-    {
-        var effects = new List<ExpectedEffect>();
-        foreach (var element in array.EnumerateArray())
-        {
-            effects.Add(new ExpectedEffect(
-                CanonicalId.Parse(element.GetProperty("canonicalId").GetString()!),
-                element.GetProperty("field").GetString()!,
-                ReadAlternatives(element.GetProperty("before")),
-                ReadAlternatives(element.GetProperty("after")),
-                element.TryGetProperty("preview", out var preview) ? preview.Clone() : null));
-        }
-        return effects;
-    }
-
-    private static IReadOnlyDictionary<string, string> ReadAlternatives(JsonElement alternatives)
-    {
-        var map = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var property in alternatives.EnumerateObject())
-            map[property.Name] = property.Value.GetString() ?? "";
-        return map;
-    }
 }
 
 /// <summary>Which end of the global queue <c>jobs move</c> targets.</summary>

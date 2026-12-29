@@ -14,6 +14,7 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Runner.DryRun;
+using SIL.Motif.Model.DryRun;
 using SIL.Motif.Model.Receipts;
 
 namespace SIL.Motif.Worker.Store;
@@ -746,12 +747,12 @@ public sealed class ProposalRepository : IProposalRepository
         using (var commit = connection.CreateCommand())
         {
             commit.Transaction = transaction;
-            commit.CommandText = """
+            commit.CommandText = $"""
                 UPDATE Proposals SET CurrentIntentDigest = $digest, Status = $status, Label = $label,
                     RationaleIntentDigest = COALESCE(RationaleIntentDigest, $digest),
                     DraftName = NULL, DraftJson = NULL, ArchivedUtc = NULL,
-                    AnchorJson = CASE WHEN json_extract(AnchorJson, '$.IntentDigest') = $digest
-                        OR json_extract(AnchorJson, '$.intentDigest') = $digest THEN AnchorJson ELSE NULL END
+                    AnchorJson = CASE WHEN json_extract(AnchorJson, '{PublishedDryRunCodec.AnchorIntentDigestJsonPath}') = $digest
+                        THEN AnchorJson ELSE NULL END
                 WHERE DraftName = $name AND ($expectedRationale IS NULL OR COALESCE(Rationale, '') = $expectedRationale);
                 """;
             commit.Parameters.AddWithValue("$expectedRationale", (object?)expectedRationale ?? DBNull.Value);

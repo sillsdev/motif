@@ -14,6 +14,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Analysis;
+using SIL.Motif.Model.DryRun;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Store;
 using ReviewWordRow = SIL.Motif.Contract.Review.WordRow;
@@ -508,7 +509,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             summary = summary with
             {
                 Effects = new EffectsSummary(found.Count, true),
-                WordsInNoText = InNoTextLine(found.ExpectedEffects),
+                WordsInNoText = InNoTextLine(found.WordsInNoText),
             };
         var (parsedWaivers, waiverError) = CompetingParse.ParseWaivers(
             [.. input.ExpectedGoldDoubled ?? [], .. LaterDeclarations.Lines(later, TrialDeclarationKinds.GoldDoubled)]);
@@ -769,18 +770,17 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         return id;
     }
 
-    private static ((DryRunPin Pin, int Count, JsonElement ExpectedEffects)? Found, string? Error) ReadDryRun(
+    private static ((DryRunPin Pin, int Count, IReadOnlyList<string> WordsInNoText)? Found, string? Error) ReadDryRun(
         string job, string? json, string intent)
     {
         if (json is null) return (null, null);
         try
         {
-            var published = DryRunJobHandler.ParsePublishedDryRunEnvelope(json);
-            if (published.IntentDigest != intent || published.Anchor.IntentDigest != intent ||
-                published.EffectDigest != published.Anchor.EffectDigest)
+            var published = PublishedDryRunCodec.ReadEnvelope(json);
+            if (!PublishedDryRunCodec.MatchesProposal(published, intent))
                 return (null, "The stored Dry Run does not match this Proposal's intent or effect digest.");
             return ((new DryRunPin(job, published.EffectDigest, published.Anchor.FootprintDigest),
-                published.ExpectedEffects.GetArrayLength(), published.ExpectedEffects), null);
+                published.ExpectedEffects.GetArrayLength(), PublishedDryRunCodec.ExtractWordsInNoText(published)), null);
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or KeyNotFoundException)
         {
@@ -788,23 +788,10 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         }
     }
 
-    private static string? InNoTextLine(JsonElement expectedEffects)
-    {
-        if (expectedEffects.ValueKind != JsonValueKind.Array) return null;
-        var words = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var effect in expectedEffects.EnumerateArray())
-        {
-            if (effect.ValueKind != JsonValueKind.Object ||
-                !effect.TryGetProperty("preview", out var preview) || preview.ValueKind != JsonValueKind.Object ||
-                !preview.TryGetProperty("wordsInNoText", out var named) || named.ValueKind != JsonValueKind.Array)
-                continue;
-            foreach (var word in named.EnumerateArray())
-                if (word.ValueKind == JsonValueKind.String && word.GetString() is { } text) words.Add(text);
-        }
-        return words.Count == 0 ? null
+    private static string? InNoTextLine(IReadOnlyList<string> words) =>
+        words.Count == 0 ? null
             : $"{words.Count} {(words.Count == 1 ? "word stands" : "words stand")} in no Text any more after this change: {string.Join(", ", words.Take(10))}" +
                 (words.Count > 10 ? ", and more" : "") + ". The Dry Run lists them all.";
-    }
 
     internal static CheckpointPin Checkpoint(AssessmentRepository repository, Side side, IReadOnlyList<string> ids,
         TrialJobInput input, string? scopeDigest = null, Func<string, AssessmentRecord>? read = null)

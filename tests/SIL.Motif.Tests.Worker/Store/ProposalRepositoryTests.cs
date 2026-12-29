@@ -21,9 +21,10 @@ public sealed class ProposalRepositoryTests : IDisposable
     public ProposalRepositoryTests() => Directory.CreateDirectory(_root);
 
     [Theory]
-    [InlineData("sha256:same", true)]
-    [InlineData("sha256:changed", false)]
-    public void FinalizeKeepsOnlyEvidenceForTheSameContent(string finalDigest, bool retained)
+    [InlineData("{\"IntentDigest\":\"sha256:same\"}", "sha256:same", true)]
+    [InlineData("{\"IntentDigest\":\"sha256:same\"}", "sha256:changed", false)]
+    [InlineData("{\"intentDigest\":\"sha256:same\"}", "sha256:same", false)]
+    public void FinalizeKeepsOnlyEvidenceForTheSameContent(string anchorJson, string finalDigest, bool retained)
     {
         using var database = MotifDatabase.OpenOwned(Path.Combine(_root, "evidence.motif.db"),
             new ProjectLocator(Path.Combine(_root, "evidence.fwdata"), "evidence"),
@@ -31,7 +32,7 @@ public sealed class ProposalRepositoryTests : IDisposable
         var repository = new ProposalRepository(database);
         var id = CanonicalId.Mint("proposal/");
         repository.CreateDraft("working", id, "{}", TestActors.Person.Identity);
-        repository.SetAnchor(id, "{\"IntentDigest\":\"sha256:same\"}");
+        repository.SetAnchor(id, anchorJson);
 
         repository.Finalize("working", finalDigest, "{}", "label");
 

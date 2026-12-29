@@ -252,7 +252,7 @@ public sealed class TrialReviewCommandsTests : IDisposable
             new Dictionary<string, string> { ["en"] = "after" });
         var anchor = new SIL.Motif.Model.DryRun.BoundDryRunAnchor(
             intent, "sha256:footprint", "sha256:effect", "1.0", "1.0", "v1", "20261229T000000Z");
-        var json = DryRunJobHandler.BuildPublishedDryRunJson(
+        var json = SIL.Motif.Model.DryRun.PublishedDryRunCodec.WritePublished(
             new SIL.Motif.Model.DryRun.DryRun(intent, "baseline", [effect], "sha256:effect", anchor));
         using (var connection = _database.OpenConnection())
         using (var command = connection.CreateCommand())
@@ -342,7 +342,7 @@ public sealed class TrialReviewCommandsTests : IDisposable
             CanonicalId.Mint("sense/"), "label",
             new Dictionary<string, string>(), new Dictionary<string, string>(),
             JsonSerializer.SerializeToElement(new { wordsInNoText = new object[] { 123, "ok" } }));
-        var json = DryRunJobHandler.BuildPublishedDryRunJson(
+        var json = SIL.Motif.Model.DryRun.PublishedDryRunCodec.WritePublished(
             new SIL.Motif.Model.DryRun.DryRun(intent, "baseline", [first, second], "sha256:effect", anchor));
         using (var connection = _database.OpenConnection())
         using (var command = connection.CreateCommand())

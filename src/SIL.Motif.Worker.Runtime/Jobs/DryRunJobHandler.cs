@@ -2,7 +2,6 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract;
 using System.Security.Cryptography;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Host.Output;
@@ -12,7 +11,6 @@ using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Projects;
 
 using SIL.Motif.Model.DryRun;
-using SIL.Motif.Model.Effects;
 using SIL.Motif.Runner.DryRun;
 using SIL.Motif.Runner.Execution;
 using SIL.Motif.Worker.Baselines;
@@ -162,7 +160,7 @@ internal sealed class DryRunJobHandler
             return new JobOutcome(JobStatus.Cancelled, JobFailureCategory.Cancellation);
 
         var freshness = _freshnessTrackers(workspaceKey)?.Check(token) ?? BaselineFreshness.CurrentnessNotChecked;
-        var publishedJson = BuildPublishedDryRunJson(dryRun!);
+        var publishedJson = PublishedDryRunCodec.WritePublished(dryRun!);
         claim.PublishDryRun(publishedJson);
         BindAnchorIfCurrent(claim.JobId, workspaceKey, proposal.ProposalId, dryRun!, token);
         var completionJson = JsonSerializer.Serialize(
@@ -184,7 +182,7 @@ internal sealed class DryRunJobHandler
     {
         try
         {
-            _proposals.SetAnchorIfCurrent(proposalId, dryRun.IntentDigest, JsonSerializer.Serialize(dryRun.Anchor),
+            _proposals.SetAnchorIfCurrent(proposalId, dryRun.IntentDigest, PublishedDryRunCodec.WriteAnchor(dryRun.Anchor),
                 (connection, transaction) => _baselines.IsCurrentEvidence(connection, transaction, workspaceKey, token));
         }
         catch (Exception exception) when (exception is SqliteException or IOException)
@@ -198,32 +196,6 @@ internal sealed class DryRunJobHandler
         }
     }
 
-    /// <summary>The canonical published-Dry-Run wire shape, shared with <see cref="TrialJobHandler"/>.</summary>
-    internal static string BuildPublishedDryRunJson(DryRunModel dryRun) =>
-        JsonSerializer.Serialize(BuildPublishedDryRun(dryRun), MotifJson.CreateOptions());
-
-    /// <summary>Reads a published Dry Run JSON envelope and anchor using the writer's declared names.</summary>
-    internal static PublishedDryRun ParsePublishedDryRunEnvelope(string dryRunJson)
-    {
-        var published = JsonSerializer.Deserialize<PublishedDryRun>(dryRunJson, MotifJson.CreateOptions())
-            ?? throw new JsonException("Published Dry Run is null.");
-        if (published.IntentDigest is null || published.BaselineNote is null ||
-            published.EffectDigest is null || published.Anchor is null ||
-            published.ExpectedEffects.ValueKind != JsonValueKind.Array ||
-            published.Anchor.IntentDigest is null || published.Anchor.FootprintDigest is null ||
-            published.Anchor.EffectDigest is null)
-            throw new JsonException("Published Dry Run is missing a required field.");
-        // JsonSerializer ties JsonElement to its pooled document until cloned.
-        return published with { ExpectedEffects = published.ExpectedEffects.Clone() };
-    }
-
-    private static PublishedDryRun BuildPublishedDryRun(DryRunModel dryRun)
-    {
-        using var document = JsonDocument.Parse(ExpectedEffectSetJsonWriter.WritePublishedJson(dryRun.ExpectedEffects));
-        return new PublishedDryRun(dryRun.IntentDigest, dryRun.BaselineNote, document.RootElement.Clone(),
-            dryRun.EffectDigest, dryRun.Anchor);
-    }
-
     private static string ToWire(BaselineFreshness freshness) => freshness switch
     {
         BaselineFreshness.Current => "current",
@@ -231,11 +203,4 @@ internal sealed class DryRunJobHandler
         BaselineFreshness.CurrentnessNotChecked => "currentness-not-checked",
         _ => throw new ArgumentOutOfRangeException(nameof(freshness))
     };
-
-    internal sealed record PublishedDryRun(
-        [property: JsonPropertyName("intentDigest"), JsonRequired] string IntentDigest,
-        [property: JsonPropertyName("baselineNote"), JsonRequired] string BaselineNote,
-        [property: JsonPropertyName("expectedEffects"), JsonRequired] JsonElement ExpectedEffects,
-        [property: JsonPropertyName("effectDigest"), JsonRequired] string EffectDigest,
-        [property: JsonPropertyName("anchor"), JsonRequired] BoundDryRunAnchor Anchor);
 }
