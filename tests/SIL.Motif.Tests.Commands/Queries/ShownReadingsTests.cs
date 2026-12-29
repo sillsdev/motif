@@ -1,6 +1,11 @@
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Review;
+using SIL.Motif.Contract.HandAnalysis;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Host.Parser;
+using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Query.Readings;
 using Xunit;
@@ -110,6 +115,34 @@ public sealed class ShownReadingsTests : IDisposable
     [InlineData("root,a,a", "root,b", BaselineSet.ReadingsChanged)]
     public void ComparingByShapeCountsARepeatButNotWhichAllomorphSpelledIt(string before, string after, string kind) =>
         Assert.Equal(kind, BaselineSet.Compare(ByMorphs(before.Split(',')), ByMorphs(after.Split(','))).ChangeKind);
+
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    public void ATrialsReadingDeltaKeepsARepeatedEndingBesideItsSignature(int times, bool repeats)
+    {
+        var root = new ParseMorph("11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222", null, null);
+        var ending = new ParseMorph("33333333-3333-3333-3333-333333333333", "44444444-4444-4444-4444-444444444444", null, null);
+        static string Id(int value) => CanonicalId.FromGuid(new Guid(value, 0, 0, [1, 2, 3, 4, 5, 6, 7, 8])).Value;
+        static ReadingMorpheme Named(int number) => new(Id(number), null, [Id(8), Id(9)], ReadingSenseStatus.Ambiguous,
+            Id(number + 10), Id(number + 20), null, false, null, []);
+        var analysis = new ParseAnalysis([root, ending])
+        {
+            Occurrences = [[root, .. Enumerable.Repeat(ending, times)]],
+            MorphemeAcceptance = [ReadingAcceptance.LexiconBacked, ReadingAcceptance.LexiconBacked],
+            Signature = new ReadingSignature([Named(1), Named(2)]),
+        };
+        var evidence = new ParseWordEvidence(ParseMorphEvidence.Schema, 0, "tat", 0, false, false, false, [analysis], [])
+            { SchemaVersion = ParseMorphEvidence.SchemaVersion };
+
+        Assert.True(TrialReviewEvidence.TryReadLexiconReadings(evidence, out var copies));
+        var form = Assert.Single(ReadingDeltaBuilder.Compute(
+            [new ReadingDeltaInput("tat", "case", false, [], copies)]));
+
+        Assert.Equal(repeats, form.AfterRepeats.Count > 0);
+        if (repeats)
+            Assert.Equal(times + 1, Assert.Single(Assert.Single(form.AfterRepeats).Value).Split(" + ").Length);
+    }
 
     [Fact]
     public void AnExportKeepsThatARepeatWasRecordedWithoutWritingAPlainReadingsList()

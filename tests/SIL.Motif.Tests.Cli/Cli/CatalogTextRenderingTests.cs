@@ -518,6 +518,40 @@ public sealed class CatalogTextRenderingTests
         Assert.Contains("  zzz: NoParse", output, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ATrialReadShowsARepeatedEndingEveryTime()
+    {
+        var root = new ParserReadingMorph("a", "go", "V", null, false, null);
+        var ending = new ParserReadingMorph("dir", "CAUS", "V", null, false, null);
+        var trial = new TrialRecord("job/1", "p/1", "sha256:x",
+            new BaselineToken("project", "sha256:" + new string('a', 64), "1", "2026-10-05T00:00:00Z",
+                "sha256:" + new string('b', 64)),
+            null, new Dictionary<string, string>(), [], false, null, JobStatus.Completed, null, TrialFreshness.Current)
+        {
+            WordResults = [new AssessmentWordResult("adirdir", "Parsed", false, "complete", 3)
+                { Readings = [new ParserReading([root, ending]) { Occurrences = [[root, ending, ending]] }] }],
+        };
+
+        var output = CommandTextRenderer.Render(CommandOutcome<TrialRecord>.Success(trial), asJson: false).Output;
+
+        Assert.Contains("    a (go) + dir (CAUS) + dir (CAUS)", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ATriedWordShowsARepeatedEndingEveryTime()
+    {
+        var root = new TraceMorph(null, "a", null, "go", null, null, null, null, null, null);
+        var ending = new TraceMorph(null, "dir", null, "CAUS", null, null, null, null, null, null);
+        var reading = new WordTraceReading("adirdir", new TraceStep("success", "rule", null, null, null, []), [],
+            [new TraceAnalysis("a", 0, "adirdir", "available", [root, ending]) { Occurrences = [[root, ending, ending]] }],
+            [], [], []);
+        var response = new WordTraceResponse("adirdir", true, false, null, 1, null, 1, reading);
+
+        var output = CommandTextRenderer.Render(CommandOutcome<WordTraceResponse>.Success(response), asJson: false).Output;
+
+        Assert.Contains("Analysis: a (go) + dir (CAUS) + dir (CAUS)", output, StringComparison.Ordinal);
+    }
+
     private static string RenderTrial(DroppedGrammar? dropped) => CommandTextRenderer.Render(
         CommandOutcome<TrialRecord>.Success(new TrialRecord("job/1", "p/1", "sha256:x",
             new BaselineToken("project", "sha256:" + new string('a', 64), "1", "2026-10-05T00:00:00Z",

@@ -383,6 +383,7 @@ internal static class WordsSubject
                 LaterPage = !string.IsNullOrEmpty(request.Cursor),
                 PageMark = ResultPaging.StampOf(request.Cursor),
                 ExplicitWords = declaredChanges?.AllDeclaredKeys(),
+                NamedList = label.StartsWith("file:", StringComparison.Ordinal),
             };
             if (request.At is not null || request.Vs is not null) BaselineReadScope.ReleaseActiveCache();
             var outcome = engine is null

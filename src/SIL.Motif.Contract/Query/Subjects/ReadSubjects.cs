@@ -238,6 +238,7 @@ public static class ReadSubjects
         Text("word", "The measured spelling, in NFC."),
         Text("case", "The Trial case the spelling belongs to."),
         Text("signature", "The Reading as an ordered list of morph objects, each with entryId, msaId, allomorphId, senseId and features; a group counts its entries in order."),
+        Many("repeats", "For a Reading with a repeated ending, each of its morph lists with every repeat kept, as entry ids joined by \" + \"; signature names the ending once and is what rows are grouped and counted by. Left out of every other row.") with { OmittedWhenEmpty = true },
         Count("count", "The copies of this Reading on its side; equal Readings count once."),
         Text("side", "retired for a Reading only the Baseline parses, added for one only the Trial copy parses; a sense change has no side.", ["retired", "added"]),
         Text("bucket", "retired, added or sense: the side of the Reading, or sense for a Reading that changed only in sense resolution.", ["retired", "added", "sense"]),
@@ -254,7 +255,7 @@ public static class ReadSubjects
         Text("group", "The signature group: the sha256 of the bucket and the signature, shared by every word's change of that bucket and signature."),
         Text("alert", "The Alert the change raises, from the project's approvals and spelling marks as they stand now, or empty when it raises none."),
         Many("guide", "The Guide sections that link an entry, MSA or allomorph of the Reading (or an owner of it), or a wordform spelled like the word, or whose evidence names the word, each {id, number, title}, read from the Trial's frozen copy: the Guide as the Proposal would leave it; test with is a section id or section number, and exists; needs --project."),
-    ], ["word", "case", "side", "signature", "count", "change", "mechanism"], "word", "motif query readings --project <fwdata> --in trial:<jobId> --at trial:<jobId> --vs baseline");
+    ], ["word", "case", "side", "signature", "repeats", "count", "change", "mechanism"], "word", "motif query readings --project <fwdata> --in trial:<jobId> --at trial:<jobId> --vs baseline");
 
     /// <summary>Affected: one row per word of the corpus a Proposal could change the parse of, by the marked screen of the Baseline and of the grammar after it.</summary>
     public static readonly SubjectDescriptor Affected = new("affected", "WfiWordform", "One row per word of every Text and every Active corpus, word-list and non-word Source that a Proposal's change could alter the parse of; every other word is certain not to change. A superset, never a sample.",

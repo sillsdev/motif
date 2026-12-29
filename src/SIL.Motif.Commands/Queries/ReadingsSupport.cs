@@ -416,7 +416,7 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
 
     /// <summary>The shape of a reading under <c>--signature morphs</c>: each morph as entry (form when none), MSA, inflection type and surface text.</summary>
     internal static string ShapeOf(IEnumerable<ReadingMorph> morphs) =>
-        string.Join("+", morphs.Select(morph => (morph.EntryId ?? morph.Form) + "/" + morph.Msa + "/" + morph.InflType + "/" + morph.Text));
+        string.Join("+", morphs.Select(morph => morph.ShapeKey()));
 
     // An untrusted reading places no morph, and each carries why.
     private ReadingMorph ToMorph(IndexedMorph morph, string? problem)
@@ -435,8 +435,20 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
     }
 
     // A missing occurrence list otherwise reads like a reading with no repeat.
-    internal static string? UnrecordedRepeats(int unrecorded) => unrecorded == 0 ? null
-        : $"{unrecorded} words come from parses that did not record repeated endings, so their readings have no occurrences and may name once an ending the word holds more often.";
+    internal static string? UnrecordedRepeats(int words) => words switch
+    {
+        0 => null,
+        1 => "1 word comes from a parse that did not record repeated endings, so its readings may name once an ending the word holds more often.",
+        _ => $"{words} words come from parses that did not record repeated endings, so their readings may name once an ending the word holds more often.",
+    };
+
+    // The same gap seen by --vs, where it can make a changed repeat read as no change.
+    internal static string? UntoldRepeats(int words) => words switch
+    {
+        0 => null,
+        1 => "1 word shows no changed reading, but one side's parse did not record repeated endings, so a changed repeat would not show.",
+        _ => $"{words} words show no changed reading, but one side's parse did not record repeated endings, so a changed repeat would not show.",
+    };
 
     /// <summary>What the parse covers, and whether its counts can be trusted.</summary>
     public ReadingsReport Report(IReadOnlyList<string> words, bool classesMatter)
@@ -444,7 +456,6 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
         _words = words;
         int types = 0, capped = 0, memoryCapped = 0, timedOut = 0, cappedAndTimedOut = 0, failed = 0, unsegmentable = 0, notParsed = 0;
         var unknown = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var withoutRepeats = 0;
         foreach (var word in words)
         {
             types++;
@@ -452,10 +463,6 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
             var atWord = IndexKey?.Invoke(word) ?? word;
             var indexed = Index.Get(atWord) ?? Extra?.Index.Get(atWord);
             if (indexed is null) { failed++; continue; }
-            if (indexed.Analyses.Count > 0)
-            {
-                if (indexed.Analyses.Any(analysis => analysis.Occurrences is null)) withoutRepeats++;
-            }
             if (catalog is not null)
                 foreach (var analysis in indexed.Analyses)
                     foreach (var morph in analysis.Morphs)

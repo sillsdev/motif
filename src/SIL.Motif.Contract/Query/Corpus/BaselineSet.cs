@@ -11,7 +11,12 @@ namespace SIL.Motif.Contract.Query.Corpus;
 /// <param name="ChangeKind">One of <see cref="BaselineSet.Kinds"/>, computed from the <c>--vs</c> parse to the <c>--at</c> parse.</param>
 /// <param name="Form">The word's spelling on the <c>--vs</c> side when the sides are paired by wordform; null when paired by form, where it is the row's form.</param>
 public sealed record BaselineCell(string ParseState, int Readings, string Signature, string ChangeKind,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Form = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Form = null)
+{
+    /// <summary>Whether the word reads unchanged only because a side did not record its repeated endings.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool RepeatsUnknown { get; init; }
+}
 
 /// <summary>
 /// The comparison of <c>--vs</c> with <c>--at</c>, word by word. The columns <c>vs.parse.state</c>, <c>vs.readings</c> and <c>vs.signature</c> are the
@@ -78,14 +83,19 @@ public static class BaselineSet
     {
         var before = baseline ?? new WordReadings(ReadingStates.Failed, []);
         var now = target ?? new WordReadings(ReadingStates.Failed, []);
-        return new BaselineCell(before.State, before.Readings.Count, SignatureText(before), Classify(before, now));
+        var kind = Classify(before, now);
+        return new BaselineCell(before.State, before.Readings.Count, SignatureText(before), kind)
+        {
+            RepeatsUnknown = kind is Same or FeaturesChanged &&
+                before.Readings.Concat(now.Readings).Any(reading => reading.Occurrences is null),
+        };
     }
 
     /// <summary>The cell of a word with no wordform on both sides: its own parse values and the kind <see cref="Unpaired"/>.</summary>
     public static BaselineCell ComparePaired(WordReadings? baseline, WordReadings? target, string? vsForm, bool paired)
     {
         var cell = Compare(baseline, target) with { Form = vsForm };
-        return paired ? cell : cell with { ChangeKind = Unpaired };
+        return paired ? cell : cell with { ChangeKind = Unpaired, RepeatsUnknown = false };
     }
 
     private static string Classify(WordReadings before, WordReadings now)
@@ -123,12 +133,21 @@ public static class BaselineSet
     private static IEnumerable<string?> Guesses(WordReading reading) => reading.Morphs.Select(morph => morph.GuessedString);
 
     private static bool SameRepeats(WordReading before, WordReading now) =>
-        before.Occurrences is not { } old || now.Occurrences is not { } next ||
-        Lists(old).SequenceEqual(Lists(next), StringComparer.Ordinal);
+        before.Occurrences is null || now.Occurrences is null ||
+        Lists(before).SequenceEqual(Lists(now), StringComparer.Ordinal);
 
-    private static IEnumerable<string> Lists(IReadOnlyList<IReadOnlyList<ShownMorph>> occurrences) => occurrences
-        .Select(list => string.Join("+", list.Select(morph => morph.Allomorph + "/" + morph.Msa + "/" + morph.InflType)))
-        .Order(StringComparer.Ordinal);
+    private static IEnumerable<string> Lists(WordReading reading) => reading.Occurrences!
+        .Select(list => string.Join("+", list.Select(morph => RepeatKey(reading, morph))))
+        .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
+
+    // --signature morphs does not count the allomorph id, so a repeat is told apart only by what the shape counts.
+    private static string RepeatKey(WordReading reading, ShownMorph shown)
+    {
+        if (reading.Shape is null) return shown.Allomorph + "/" + shown.Msa + "/" + shown.InflType;
+        var held = reading.Morphs.FirstOrDefault(morph =>
+            morph.Form == shown.Allomorph && morph.Msa == shown.Msa && morph.InflType == shown.InflType);
+        return held?.ShapeKey() ?? shown.Msa + "/" + shown.InflType;
+    }
 
     // Like the Trial's keepsAll: no old reading retired, by identity (morphology if none).
     private static bool KeepsAll(WordReadings before, WordReadings now)

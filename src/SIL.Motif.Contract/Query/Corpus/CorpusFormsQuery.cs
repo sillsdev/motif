@@ -47,6 +47,10 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
     [JsonIgnore]
     public IReadOnlySet<string>? ExplicitWords { get; init; }
 
+    /// <summary>The corpus is a list of words the caller named, so the answer says what it could not show of them.</summary>
+    [JsonIgnore]
+    public bool NamedList { get; init; }
+
     /// <summary>Seed for the deterministic random half of tier (e) when <see cref="MaxWords"/> limits the parse.</summary>
     [JsonIgnore]
     public long? MaxWordsSeed { get; init; }
@@ -523,7 +527,7 @@ public static class CorpusFormsQuery
                 Parse: withParse && includeParse ? RowParse.Of(word.Form, wordReadings) : null,
                 Cause: withCause ? ReadingColumns.Values(wordReadings, ReadingColumns.Cause) is [var cause] ? cause : null : null,
                 CauseDetail: withCause ? ReadingColumns.Values(wordReadings, ReadingColumns.CauseDetail) is [var detail] ? detail : null : null,
-                MorphSeq: withMorphSeq && readings is not null ? ReadingColumns.Values(wordReadings, ReadingColumns.MorphSeq) : null,
+                MorphSeq: withMorphSeq && readings is not null ? ReadingColumns.ShownSequences(wordReadings) : null,
                 Ambiguity: withAmbiguity ? ReadingColumns.Values(wordReadings, ReadingColumns.Ambiguity) is [var signature] ? signature : null : null,
                 AmbiguityIds: withAmbiguity && ReadingColumns.Values(wordReadings, ReadingColumns.AmbiguityIds) is { Count: > 0 } ids ? ids : null);
         });

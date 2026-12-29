@@ -141,6 +141,9 @@ public sealed record ReadingMorph(string Form, string Msa, string Text, MorphPla
     [JsonIgnore]
     public IReadOnlyList<MorphSpan>? Spans => (Place as MorphPlace.Placed)?.Spans;
 
+    /// <summary>What <c>--signature morphs</c> counts of this morph: entry (form when none), MSA, inflection type and text.</summary>
+    public string ShapeKey() => (EntryId ?? Form) + "/" + Msa + "/" + InflType + "/" + Text;
+
     /// <summary>The reason the place is unknown; null when it is known or was never recorded.</summary>
     [JsonIgnore]
     public string? SpanReason => (Place as MorphPlace.Unplaced)?.Reason;

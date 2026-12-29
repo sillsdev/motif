@@ -285,8 +285,11 @@ public sealed record TraceAnalysis(
     int? Index,
     string? Surface,
     string Availability,
-    IReadOnlyList<TraceMorph> Morphs)
+    IReadOnlyList<TraceMorph> Morphs) : IShownReading
 {
+    bool IShownReading.WritesOccurrences => ShownMorphs.Adds(Morphs.Count, Occurrences,
+        Morphs.Any(morph => morph.GuessedString is not null));
+
     /// <summary>This record’s display rendering; equal renderings do not establish morphology equality.</summary>
     public string? Signature { get; init; }
 

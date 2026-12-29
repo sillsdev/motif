@@ -180,6 +180,7 @@ internal static class ReadingsSubject
         static JsonNode? Node(SIL.Motif.Contract.HandAnalysis.ReadingSignature? item) =>
             item is null ? null : JsonNode.Parse(ReadingManifestFormat.ToElement(item).GetRawText());
         var entries = signature.Morphemes.Select(morph => morph.EntryId ?? "").ToArray();
+        var repeats = (side == "retired" ? form.BeforeRepeats : form.AfterRepeats).GetValueOrDefault(signature.Id);
         var values = new Dictionary<string, JsonNode?>(StringComparer.Ordinal)
         {
             ["word"] = form.Word, ["case"] = form.CaseKey, ["signature"] = Node(signature), ["count"] = count, ["side"] = side, ["bucket"] = side ?? "sense",
@@ -198,6 +199,11 @@ internal static class ReadingsSubject
             ["slot"] = measure.Causes is null ? [] : Slots(signature, measure.Causes),
             [FormClassColumn] = measure.Causes is null ? [] : FormClasses(signature, measure.Causes),
         };
+        if (repeats is not null)
+        {
+            values["repeats"] = new JsonArray([.. repeats.Select(item => (JsonNode)item)]);
+            flats["repeats"] = repeats;
+        }
         if (guideOf is not null)
         {
             var sections = guideOf(signature, form.Word);

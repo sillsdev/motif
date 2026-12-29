@@ -581,6 +581,11 @@ public static class CorpusQueryCommand
                 {
                     readingsReport = ReadInPart(readings.Report(reported, needsClasses), built.Note ?? readings.Extra?.Note);
                 }
+                var repeatsNote = baseline is not null
+                    ? ParsedReadings.UntoldRepeats(allCorpusWords.Count(word => baseline.Cell(word)?.RepeatsUnknown == true))
+                    : ParsedReadings.UnrecordedRepeats(Unrecorded(readings, request.NamedList ? allCorpusWords
+                        : allCorpusWords.Where(CollectExplicitWords(where, request.ExplicitWords, null, allCorpusWords).Contains)));
+                readingsReport = Noted(readingsReport, repeatsNote);
                 if (approvedOnly)
                 {
                     const string scope = "This covers only the approved words that occur in the source, and no others.";
@@ -891,6 +896,9 @@ public static class CorpusQueryCommand
     // Answers over a grammar read only in part are not complete, whatever the words did.
     private static ReadingsReport ReadInPart(ReadingsReport report, string? note) =>
         note is null ? report : Noted(report, note) with { Complete = false };
+
+    private static int Unrecorded(ParsedReadings readings, IEnumerable<string> words) =>
+        words.Count(word => readings.Get(word)?.Readings.Any(reading => reading.Occurrences is null) == true);
 
     private static ReadingsReport Noted(ReadingsReport report, string? note) => note is null || report.Note?.Contains(note, StringComparison.Ordinal) == true
         ? report

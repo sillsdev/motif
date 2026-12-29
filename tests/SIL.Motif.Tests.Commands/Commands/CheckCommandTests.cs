@@ -299,6 +299,18 @@ public sealed class CheckCommandTests(PristineProjectFixture pristine) : IDispos
         Assert.Equal((0, 0), (response.Doubled.Total, response.Gained.Total));
     }
 
+    [Fact]
+    public void AReadingIsPrintedWithItsRepeatedEndingEveryTime()
+    {
+        var root = new ParseMorph("root", "m1", null, null);
+        var ending = new ParseMorph("ending", "m2", null, null);
+        var analysis = new ParseAnalysis([root, ending]) { Occurrences = [[root, ending, ending]] };
+
+        var text = CheckCommand.ReadingText(analysis, list => list.Select(morph => morph.Form!));
+
+        Assert.Equal("root + ending + ending", text);
+    }
+
     // Every file of the project folder and its length and time; SQLite's own index files come and go with any read.
     internal static IReadOnlyList<string> Snapshot(string folder) => Directory
         .EnumerateFiles(folder, "*", SearchOption.AllDirectories)

@@ -75,7 +75,7 @@ public static class ParseJson
             ["approved"] = reading.Approved,
             ["morphs"] = new JsonArray([.. reading.Morphs.Select(morph => (JsonNode?)Morph(morph, glossWritingSystems))]),
         };
-        if (reading.Occurrences is { } occurrences)
+        if (ShownMorphs.Adds(reading) && reading.Occurrences is { } occurrences)
             node["occurrences"] = new JsonArray([.. occurrences.Select(list => (JsonNode?)new JsonArray([.. list.Select(morph => (JsonNode?)Shown(morph))]))]);
         if (reading.Unattributed is { Count: > 0 } unowned)
             node["unattributed"] = new JsonArray([.. unowned.Select(run => (JsonNode?)new JsonObject { ["start"] = run.Start, ["end"] = run.End, ["reason"] = run.Reason })]);
@@ -150,7 +150,7 @@ public static class ParseJson
         writer.WriteStartArray("morphs");
         foreach (var morph in reading.Morphs) WriteMorph(writer, morph, glossWritingSystems);
         writer.WriteEndArray();
-        if (reading.Occurrences is { } occurrences)
+        if (ShownMorphs.Adds(reading) && reading.Occurrences is { } occurrences)
         {
             writer.WriteStartArray("occurrences");
             foreach (var list in occurrences)

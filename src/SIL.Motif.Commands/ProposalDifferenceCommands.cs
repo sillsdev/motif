@@ -526,7 +526,8 @@ public static class ProposalDifferenceCommands
         var byForm = new Dictionary<string, AssessedWord>(StringComparer.Ordinal);
         foreach (var group in words.GroupBy(word => word.Word.Normalize(NormalizationForm.FormD)))
         {
-            var distinct = group.Select(word => JsonSerializer.Serialize(word.Morphology, Json))
+            var distinct = group.Select(word => JsonSerializer.Serialize(word.Morphology is not { } found ? null
+                    : found with { Analyses = [.. found.Analyses.Select(analysis => analysis with { Occurrences = null })] }, Json))
                 .Distinct(StringComparer.Ordinal).Count();
             if (distinct > 1)
                 throw new DifferenceRefusalException(new Refusal("difference.duplicate-parse-rows", FailureReason.StoreInconsistent,

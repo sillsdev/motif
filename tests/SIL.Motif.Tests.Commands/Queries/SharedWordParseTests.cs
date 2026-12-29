@@ -151,6 +151,17 @@ public sealed class SharedWordParseTests : IDisposable
     }
 
     [Fact]
+    public void AComparisonThatCannotTellARepeatSaysSoForTheWordsItReadsAsSame()
+    {
+        Parse(new Builder { Reads = true }, ["word0001"], "before");
+
+        var answer = Query(new Builder { Reads = true, Times = 1 }, 1, 10, against: Grammar("before"));
+
+        Assert.Contains("1 word shows no changed reading, but one side's parse did not record repeated endings",
+            answer.ReadingsInfo!.Note);
+    }
+
+    [Fact]
     public void ASelectedMorphSequenceShowsARepeatedEnding()
     {
         var request = Paged(1, "form = word0001") with { WithMorphSeq = true, ReadParse = true };

@@ -1,5 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Responses;
 
@@ -11,6 +13,7 @@ public static class ReviewJson
     /// <summary>The report's camel-case JSON settings.</summary>
     public static JsonSerializerOptions Options { get; } = new(JsonSerializerDefaults.Web)
     {
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { ShownMorphs.OmitPlain } },
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         PropertyNameCaseInsensitive = false,
         NumberHandling = JsonNumberHandling.Strict,

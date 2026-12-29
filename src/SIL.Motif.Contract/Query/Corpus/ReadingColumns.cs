@@ -65,6 +65,21 @@ public static class ReadingColumns
         return column == Cause ? [cause] : detail is null ? [] : [detail];
     }
 
+    /// <summary>
+    /// The morph sequences a row shows, with every repeat the parse recorded. Filters, groups and counts read
+    /// <see cref="Values"/>, which names a repeated ending once.
+    /// </summary>
+    public static IReadOnlyList<string> ShownSequences(WordReadings? word) => word is null ? [] :
+        [.. word.Readings.SelectMany(reading => reading.Occurrences is { Count: > 0 } lists
+                ? lists.Select(list => string.Join(MorphSeparator, list.Select(shown => Label(Held(reading, shown)))))
+                : [string.Join(MorphSeparator, reading.Morphs.Select(Label))])
+            .Distinct(StringComparer.Ordinal)];
+
+    private static ReadingMorph Held(WordReading reading, ShownMorph shown) =>
+        reading.Morphs.FirstOrDefault(morph =>
+            morph.Form == shown.Allomorph && morph.Msa == shown.Msa && morph.InflType == shown.InflType)
+        ?? new ReadingMorph(shown.Allomorph, shown.Msa, "", MorphPlace.NotRecorded);
+
     // One value per stem morph; an unlisted allomorph form shows as ~ and the surface text.
     private static IEnumerable<string> StemValues(WordReading reading, string column)
     {

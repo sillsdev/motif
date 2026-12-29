@@ -26,7 +26,7 @@ public static class WordsExportFormat
 /// <param name="Sample">The <c>--sample</c> text; null when none.</param>
 /// <param name="Words">How many word lines follow.</param>
 /// <param name="ProjectGuid">The GUID of the FieldWorks project the words were parsed for; null when the query named no project. A comparison with another project's export is refused.</param>
-public sealed record ExportHeader(string Export, int Version, string Build, string GrammarDigest, string At, string In, string? Where, string? Sample, int Words, string? ProjectGuid = null);
+public sealed record ExportHeader(string Export, int Version, string Build, string GrammarDigest, string At, string In, string? Where, string? Sample, int Words, string? ProjectGuid = null, bool? RecordsRepeats = null);
 
 /// <summary>One exported reading: the <see cref="WordReading"/> under <c>--signature allomorphs</c>, plus the <c>--signature morphs</c> digest and per-morph entry ids.</summary>
 /// <param name="Reading">The reading under <c>--signature allomorphs</c>.</param>
@@ -39,7 +39,14 @@ public sealed record WordsExportReading(WordReading Reading, string IdentityByMo
 /// <param name="Tokens">How often it occurs in the source.</param>
 /// <param name="State">One of <see cref="Readings.ReadingStates"/>.</param>
 /// <param name="Readings">The readings the parse produced.</param>
-public sealed record WordsExportWord(string Form, long Tokens, string State, IReadOnlyList<WordsExportReading> Readings);
+public sealed record WordsExportWord(string Form, long Tokens, string State, IReadOnlyList<WordsExportReading> Readings)
+{
+    /// <summary>
+    /// True when the word's parse did not record repeated endings. Otherwise, in an export whose header records them,
+    /// a reading with no <c>occurrences</c> has neither a repeat nor a guess.
+    /// </summary>
+    public bool? RepeatsUnrecorded { get; init; }
+}
 
 /// <summary>The words of an export with the digest of the grammar that parsed them, as a query returns them for the writer.</summary>
 /// <param name="GrammarDigest">The digest of the grammar the parser read.</param>

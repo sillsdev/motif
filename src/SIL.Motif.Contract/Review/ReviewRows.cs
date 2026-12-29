@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.HandAnalysis;
+using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Contract.Review;
 
@@ -360,8 +361,10 @@ public sealed record ReadingRow(
     [property: JsonRequired] IReadOnlyList<Morph> Morphs,
     [property: JsonRequired] bool Observed,
     [property: JsonRequired] IReadOnlyList<string> ExpectationIds,
-    [property: JsonRequired] IReadOnlyList<string> SourceRefs) : ReviewRow, IJsonOnDeserialized, IJsonOnSerializing
+    [property: JsonRequired] IReadOnlyList<string> SourceRefs) : ReviewRow, IShownReading, IJsonOnDeserialized, IJsonOnSerializing
 {
+    bool IShownReading.WritesOccurrences => ShownMorphs.Adds(Morphs.Count, Occurrences, false);
+
     [JsonRequired]
     public string RowKind { get; init; } = "reading";
 

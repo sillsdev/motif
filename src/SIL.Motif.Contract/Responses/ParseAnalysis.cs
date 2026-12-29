@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json.Serialization;
 using SIL.Motif.Contract.HandAnalysis;
 
@@ -9,8 +10,11 @@ namespace SIL.Motif.Contract.Responses;
 public sealed record ParseMorph(string? Form, string? Msa, string? InflType, string? GuessedString);
 
 /// <summary>The ordered morph bundles of one parser reading.</summary>
-public sealed record ParseAnalysis(IReadOnlyList<ParseMorph> Morphs)
+public sealed record ParseAnalysis(IReadOnlyList<ParseMorph> Morphs) : IShownReading
 {
+    bool IShownReading.WritesOccurrences => ShownMorphs.Adds(Morphs.Count, Occurrences,
+        Morphs.Any(morph => morph.GuessedString is not null));
+
     private readonly ReadingSignature? _signature;
     private readonly Lazy<ReadingSignature>? _onDemand;
 
@@ -122,8 +126,11 @@ public sealed record WordCorrectness(
 /// One parser reading as a person reads an interlinear gloss: its morphs in order, each resolved from the
 /// identifiers in the matching <see cref="ParseAnalysis"/> to the form, gloss and category the project gives it.
 /// </summary>
-public sealed record ParserReading(IReadOnlyList<ParserReadingMorph> Morphs)
+public sealed record ParserReading(IReadOnlyList<ParserReadingMorph> Morphs) : IShownReading
 {
+    bool IShownReading.WritesOccurrences => ShownMorphs.Adds(Morphs.Count, Occurrences,
+        Morphs.Any(morph => morph.Guessed));
+
     /// <summary>
     /// Every morph list of this reading with each repeated ending kept (<see cref="ShownMorphs"/>); omitted when the parse did not
     /// record them, so <see cref="Morphs"/> may name a repeated ending once.
