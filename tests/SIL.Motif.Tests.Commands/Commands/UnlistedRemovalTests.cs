@@ -12,6 +12,7 @@ using SIL.Motif.Model.Effects;
 using SIL.Motif.Runner.Apply;
 using SIL.Motif.Runner.Execution;
 using SIL.Motif.Runner.Operations;
+using SIL.Motif.Runner.Snapshotting;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 using DryRunModel = SIL.Motif.Model.DryRun.DryRun;
@@ -76,7 +77,7 @@ public sealed class UnlistedRemovalTests(PristineProjectFixture pristine) : IDis
     }
 
     [Fact]
-    public void TheComplexFormLinkThatLosesItsOnlyComponentIsListedAndOtherwiseRefused()
+    public void TheComplexFormLinkThatLosesItsOnlyComponentIsNotCoveredByTheComponent()
     {
         var component = Entry("pa");
         var complex = Entry("papa");
@@ -89,17 +90,15 @@ public sealed class UnlistedRemovalTests(PristineProjectFixture pristine) : IDis
             link.ComponentLexemesRS.Add(component);
         });
         var id = link.Guid;
-        var proposal = Draft(Op(LexEntryRemoveOperationKinds.Remove, component,
-            new { lexicon = CanonicalId.FromGuid(_cache.LangProject.LexDbOA.Guid).Value }));
-        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        var named = component.Guid;
 
-        var listed = Assert.Single(dryRun.ExpectedEffects, effect => effect.Field == RemovedObjectViews.Field);
-        Assert.Equal("LexEntryRef", listed.Before[CanonicalId.FromGuid(id).Value]);
-        Assert.Throws<PreconditionRefusal>(() => Apply(proposal, dryRun, effects: null));
-        Assert.True(link.IsValidObject);
-
-        Apply(proposal, dryRun, dryRun.ExpectedEffects);
-        Assert.False(_cache.ServiceLocator.ObjectRepository.IsValidObjectId(id));
+        // Motif's delete operations refuse a component that is still linked, so LibLCM deletes it here directly.
+        NonUndo(() =>
+        {
+            component.Delete();
+            var unlisted = RemovedObjects.Unlisted(_cache, RemovedObjects.Read(_cache), new HashSet<Guid> { named });
+            Assert.Contains(unlisted, item => item.Id == id && item.ClassName == "LexEntryRef");
+        });
     }
 
     [Fact]

@@ -80,7 +80,11 @@ public sealed class EditTextNotesTests : IDisposable
         Assert.All(operations, o => Assert.Equal(EditTextNotesOperationKinds.Set, o.Kind));
         var proposal = Proposal(operations);
         var dry = ScratchDryRun.Of(_cache, proposal);
-        Assert.Equal(3, dry.ExpectedEffects.Count);
+        // The three note fields, and the note the first edit drops.
+        Assert.Equal(4, dry.ExpectedEffects.Count);
+        var removed = Assert.Single(dry.ExpectedEffects,
+            effect => effect.Field == SIL.Motif.Contract.Responses.RemovedObjectViews.Field);
+        Assert.Equal(["Note"], removed.Before.Values);
         Assert.Equal(["deferred: source review pending", "second"], NoteTexts(Segments[0]));
         ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person,
             dryRunEffects: dry.ExpectedEffects);

@@ -224,6 +224,8 @@ public sealed class RemovedSegmentListingTests(PristineProjectFixture pristine) 
     {
         var paragraph = TextParagraph(Three);
         Parse(paragraph);
+        // Every word also occurs elsewhere, so LibLCM has no unused wordform to tidy up on this warm cache.
+        Parse(TextParagraph(Three));
         var chosen = ChooseParsed(paragraph, 1);
 
         var warning = Assert.Single(Edit(paragraph, "Aa bb. Zz yy! Ff.", [1]).Warnings);

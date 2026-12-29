@@ -58,6 +58,9 @@ internal static class RemovedObjects
                 ParagraphAnnotationViews.RemovedTextTags or ParagraphAnnotationViews.RemovedChartCells)
             .SelectMany(effect => effect.Before.Keys)
             .Select(id => CanonicalId.Parse(id).ToGuid())
+            // A prohibition's cleanup lists each analysis it deletes as an effect on that analysis.
+            .Concat(effects.Where(effect => effect.Field == ProhibitionMsaCleanup.AnalysisField && effect.After.Count == 0)
+                .Select(effect => effect.CanonicalId.ToGuid()))
             .ToHashSet();
 
     /// <summary>The removed objects that neither are in <paramref name="allowed"/> nor belong to something that is.</summary>

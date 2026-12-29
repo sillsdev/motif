@@ -278,8 +278,7 @@ public static class ProposalApplier
             var kept = listed.Count(cache.ServiceLocator.ObjectRepository.IsValidObjectId);
             if (kept > 0) removalNote = $" {kept} object(s) the Dry Run listed as removed were kept.";
 
-            // The Dry Run leaves Answers out, so their effects are left out of the comparison with it.
-            // Removals are judged above, by inclusion, so the Dry Run's list stands in this comparison.
+            // Compared without Answers, which a Dry Run leaves out; removals were judged above, by inclusion.
             var reviewedEffects = effects.Where((_, at) => !answerEffectIndexes.Contains(at))
                 .Concat((reviewed ?? []).Where(effect => effect.Field == RemovedObjectViews.Field)).ToList();
             if (proposal.Operations.Any(operation => operation.Kind is AdhocReferenceOperationKinds.Edit or AdhocReferenceOperationKinds.Delete) &&
