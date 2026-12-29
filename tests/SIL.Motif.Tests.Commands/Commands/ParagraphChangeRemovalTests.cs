@@ -269,7 +269,7 @@ public sealed class ParagraphChangeRemovalTests(PristineProjectFixture pristine)
             .Select(effect => effect.Field + " " + string.Join(";", effect.Before.Select(item => item.Key + "=" + item.Value)) +
                 " " + string.Join(";", effect.After.Select(item => item.Key + "=" + item.Value)))
             .Order(StringComparer.Ordinal).ToArray();
-        Assert.Equal(Listed(dryRun.ExpectedEffects), Listed(_receipt.Effects));
+        Assert.Equal(Listed(dryRun.ExpectedEffects), Listed(_receipt.ActualEffects));
     }
 
     [Fact]
