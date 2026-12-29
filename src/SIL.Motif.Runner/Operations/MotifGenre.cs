@@ -25,8 +25,8 @@ public static class MotifGenre
     /// <summary>The project's Genre "Motif", made when the project has none.</summary>
     internal static ICmPossibility Ensure(LcmCache cache, string kind)
     {
-        var genres = cache.LangProject.GenreListOA ??=
-            cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create();
+        var genres = cache.LangProject.GenreListOA ??
+            throw new InvalidOperationException($"'{kind}': the project has no Genres list. Open it once in FieldWorks.");
         if (cache.ServiceLocator.GetInstance<ICmObjectRepository>().TryGetObject(Id, out var found))
             return found as ICmPossibility ??
                 throw new InvalidOperationException($"'{kind}': the id of the Genre \"{Name}\" names a {found.ClassName}.");
@@ -34,7 +34,7 @@ public static class MotifGenre
             if (other.Name.AvailableWritingSystemIds.Any(ws => string.Equals(other.Name.get_String(ws).Text?.Trim(), Name,
                     StringComparison.OrdinalIgnoreCase)))
                 throw new MotifGenreNameTakenException(other.Guid);
-        var genre = cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create(Id, genres);
+        var genre = cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create(MotifGenre.Id, genres);
         genre.Name.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString(Name, cache.DefaultAnalWs));
         return genre;
     }
