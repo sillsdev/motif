@@ -205,7 +205,8 @@ has no word bindings. Free Translation, Literal Translation and ordered Notes ar
 analysis writing system named by `analysisWs`. Annotation-bearing payloads require that tag.
 
 `"genre": "motif"` puts the new Text in the Genre "Motif", which keeps it out of every count, and makes that Genre with
-its fixed id when the project lacks it. A Genre of that name under another id is refused with
+its fixed id when the project lacks it. A project with no Genres list gets the list a new FieldWorks project has, with its
+entries, and the Dry Run effect then shows `genreListCreated`. A Genre of that name under another id is refused with
 `text.motif-genre-name-taken`.
 
 Paragraphs are added at the end of an existing Text by `texts/text/appendParagraphs`, which targets the Text with

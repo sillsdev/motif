@@ -192,6 +192,33 @@ public sealed class MotifTextAppendTests : IDisposable
     }
 
     [Fact]
+    public void AProjectWithoutAGenresListGetsFieldWorksListAndOpensAgain()
+    {
+        foreach (var cache in new[] { _cache, _parsing })
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => cache.LangProject.GenreListOA = null);
+        var create = Compose(Paragraph("q1", "sita.", "one"));
+        Assert.Contains(ScratchDryRun.Of(_cache, Proposal(create)).ExpectedEffects,
+            effect => effect.After.ContainsKey("genreListCreated"));
+        Apply(create);
+
+        var path = _cache.ProjectId.Path;
+        new FwDataProjectLoader().SavePrivate(_cache);
+        _cache.Dispose();
+        using var opened = new FwDataProjectLoader().LoadPrivateCache(path);
+
+        var genres = opened.LangProject.GenreListOA;
+        Assert.Equal("Genres", genres.Name.get_String(opened.WritingSystemFactory.GetWsFromStr("en")).Text);
+        Assert.Equal(127, genres.Depth);
+        Assert.True(genres.IsSorted);
+        Assert.Equal(CmPossibilityTags.kClassId, genres.ItemClsid);
+        Assert.Equal(5, genres.PossibilitiesOS.Count);
+        Assert.Contains(genres.ReallyReallyAllPossibilities, genre => genre.Guid == MotifGenre.Id);
+        Assert.Contains(genres.ReallyReallyAllPossibilities,
+            genre => genre.Name.AnalysisDefaultWritingSystem.Text == "Narrative");
+        new FwDataProjectLoader().SavePrivate(opened);
+    }
+
+    [Fact]
     public void TheDryRunSaysWhenTheGenreIsCreated()
     {
         var create = Compose(Paragraph("q1", "sita.", "one"));

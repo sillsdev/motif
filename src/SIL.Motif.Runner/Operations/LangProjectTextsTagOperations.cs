@@ -94,6 +94,7 @@ internal sealed class AddTextTagsHandler : IOperationHandler
             throw new InvalidOperationException($"'{Kind}': the Text '{id.Value}' has no contents.");
         var before = State(cache, payload);
         var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
+        var listMissing = FieldWorksLists.LacksTags(cache);
         var groupMissing = !repository.TryGetObject(MotifTags.GroupId, out _);
         foreach (var entry in payload.Tags)
         {
@@ -121,6 +122,7 @@ internal sealed class AddTextTagsHandler : IOperationHandler
         }
         touchedTargets.Add(id);
         var after = State(cache, payload);
+        if (listMissing) after["tagListCreated"] = "Text Markup Tags";
         if (groupMissing) after["tagGroupCreated"] = $"{MotifGenre.Name} ({CanonicalId.FromGuid(MotifTags.GroupId).Value})";
         return new ExpectedEffect(id, LangProjectTextsTagOperationKinds.Field, before, after);
     }

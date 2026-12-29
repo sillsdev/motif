@@ -53,9 +53,7 @@ public static class MotifTags
     /// <summary>The project's tag for <paramref name="kind"/>, made with its group when the project has neither.</summary>
     internal static ICmPossibility Ensure(LcmCache cache, MotifTagKind kind, string operationKind)
     {
-        var list = cache.LangProject.TextMarkupTagsOA ?? throw new InvalidOperationException(
-            $"'{operationKind}': the project has no Text Markup Tags list (LangProject.TextMarkupTags) to hold Motif's tags; " +
-            "nothing was applied.");
+        var list = FieldWorksLists.EnsureTags(cache);
         var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
         var ws = cache.DefaultAnalWs;
         ICmPossibility Named(ICmPossibility possibility, string name, string abbreviation)
