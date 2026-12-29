@@ -3654,7 +3654,7 @@
                         ],
                         "additionalProperties": false
                       },
-                      "description": "Ordered pattern parts, each with a name and one of phoneme, naturalClass, boundaryMarker or remaining true; a remaining-stem part may stand in any position, and the output must copy or modify each one."
+                      "description": "Ordered pattern parts, each with a name and one of phoneme, naturalClass, boundaryMarker or remaining true; a remaining-stem part may stand in any position; the output must copy each one and cannot modify it."
                     },
                     "output": {
                       "type": "array",
@@ -3792,7 +3792,7 @@
                         ],
                         "additionalProperties": false
                       },
-                      "description": "Ordered pattern parts, each with a name and one of phoneme, naturalClass, boundaryMarker or remaining true; a remaining-stem part may stand in any position, and the output must copy or modify each one."
+                      "description": "Ordered pattern parts, each with a name and one of phoneme, naturalClass, boundaryMarker or remaining true; a remaining-stem part may stand in any position; the output must copy each one and cannot modify it."
                     },
                     "output": {
                       "type": "array",

@@ -45,38 +45,6 @@ public sealed class RealParserAffixProcessOutputKindTests(PristineProjectFixture
     }
 
     /// <summary>
-    /// A modify of the remaining stem, written as FieldWorks' UI writes it (MoModifyFromInput whose content is the stem
-    /// variable) beside an inserted affix segment, voices every segment of the stem and the real parser derives it.
-    /// </summary>
-    [RealParserFact]
-    public async Task ModifyFromInputOnTheRemainingStemVoicesEverySegmentAndParsesTheDerivedForms()
-    {
-        using var cache = pristine.NewScratch();
-        var world = Build(cache, "pt", "ptp");
-        var operations = AuthorAffixProcessComposer.Build(cache, new AuthorAffixProcessIntent(
-            CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphPrefix), "process", Anal(cache),
-            new LexicalEntryMsa(LexicalEntryMsaKind.Unclassified, world.Category), [new("rest", Remaining: true)],
-            [new(InsertClass: world.AOnly), new(Modify: "rest", ModifyFeatures: world.Voiced)]));
-        var dryRun = ScratchDryRun.Of(cache, Proposal(operations));
-        Assert.DoesNotContain(dryRun.ExpectedEffects, effect => effect.Field == "dryRunWarning");
-        var process = Created(ApplyOps(cache, operations), LexEntryLexemeFormOperationKinds.CreateLexemeForm);
-        var names = new Dictionary<CanonicalId, string>(world.Names, CanonicalId.ByGuid) { [process] = "VOICE" };
-        var modify = Assert.Single(cache.ServiceLocator.GetInstance<IMoAffixProcessRepository>().AllInstances()
-            .Single(candidate => candidate.Guid == process.ToGuid()).OutputOS.OfType<IMoModifyFromInput>());
-        Assert.IsAssignableFrom<IPhVariable>(modify.ContentRA);
-        var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().SavePrivate(cache);
-        using var invoker = new PanGlossInvoker();
-        var tracer = new PanGlossTracer(invoker);
-
-        Assert.Equal(["pt+VOICE"], await Readings(tracer, path, "abd", names));
-        Assert.Equal(["ptp+VOICE"], await Readings(tracer, path, "abdb", names));
-        Assert.Equal(["pt"], await Readings(tracer, path, "pt", names));
-        foreach (var control in new[] { "apt", "abt", "adb" })
-            Assert.Empty(await Readings(tracer, path, control, names));
-    }
-
-    /// <summary>
     /// FieldWorks' loader (HCLoader.IsValidRuleForm) and PanGloss skip an affix process with exactly one input and one
     /// output, so the Dry Run warns and the real parser never uses it, whatever the part.
     /// </summary>
@@ -84,11 +52,11 @@ public sealed class RealParserAffixProcessOutputKindTests(PristineProjectFixture
     public async Task AProcessWithOneInputAndOneOutputWarnsInDryRunAndIsDroppedByTheParser()
     {
         using var cache = pristine.NewScratch();
-        var world = Build(cache, "pt");
+        var world = Build(cache, "p");
         var operations = AuthorAffixProcessComposer.Build(cache, new AuthorAffixProcessIntent(
             CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphPrefix), "process", Anal(cache),
-            new LexicalEntryMsa(LexicalEntryMsaKind.Unclassified, world.Category), [new("rest", Remaining: true)],
-            [new(Modify: "rest", ModifyFeatures: world.Voiced)]));
+            new LexicalEntryMsa(LexicalEntryMsaKind.Unclassified, world.Category), [new("c", NaturalClass: world.Voiceless)],
+            [new(Modify: "c", ModifyFeatures: world.Voiced)]));
         var dryRun = ScratchDryRun.Of(cache, Proposal(operations));
         var warning = Assert.Single(dryRun.ExpectedEffects, effect => effect.Field == "dryRunWarning");
         Assert.Contains("skip such a process", warning.After["warning"], StringComparison.Ordinal);
@@ -99,8 +67,8 @@ public sealed class RealParserAffixProcessOutputKindTests(PristineProjectFixture
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
 
-        Assert.Equal(["pt"], await Readings(tracer, path, "pt", names));
-        Assert.Empty(await Readings(tracer, path, "bd", names));
+        Assert.Equal(["p"], await Readings(tracer, path, "p", names));
+        Assert.Empty(await Readings(tracer, path, "b", names));
     }
 
     [RealParserFact]
@@ -129,6 +97,28 @@ public sealed class RealParserAffixProcessOutputKindTests(PristineProjectFixture
         Assert.Equal(["pata+SBD"], await Readings(tracer, path, "patad", names));
         Assert.Equal(["pata"], await Readings(tracer, path, "pata", names));
         foreach (var control in new[] { "dpata", "ppata" })
+            Assert.Empty(await Readings(tracer, path, control, names));
+    }
+
+    [RealParserFact]
+    public async Task TwoRemainingStemPartsSideBySidePlaceTheAffixBeforeTheLastSound()
+    {
+        using var cache = pristine.NewScratch();
+        var world = Build(cache, "p", "tb", "ptp");
+        var names = new Dictionary<CanonicalId, string>(world.Names, CanonicalId.ByGuid)
+        {
+            [Process(cache, world.Category, [new("x", Remaining: true), new("y", Remaining: true)],
+                [new(Copy: "x"), new(InsertClass: world.AOnly), new(Copy: "y")])] = "A",
+        };
+        var path = cache.ProjectId.Path;
+        new FwDataProjectLoader().SavePrivate(cache);
+        using var invoker = new PanGlossInvoker();
+        var tracer = new PanGlossTracer(invoker);
+
+        Assert.Equal(["A+p"], await Readings(tracer, path, "ap", names));
+        Assert.Equal(["tb+A"], await Readings(tracer, path, "tab", names));
+        Assert.Equal(["ptp+A"], await Readings(tracer, path, "ptap", names));
+        foreach (var control in new[] { "pa", "atb", "tba", "aptp", "patp", "ptpa" })
             Assert.Empty(await Readings(tracer, path, control, names));
     }
 

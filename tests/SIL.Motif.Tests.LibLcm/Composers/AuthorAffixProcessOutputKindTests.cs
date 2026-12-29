@@ -107,12 +107,22 @@ public sealed class AuthorAffixProcessOutputKindTests : IDisposable
             [new(InsertClass: Id(_segments)), new(Copy: "rest")]));
     }
 
-    [Fact]
-    public void AModifyOfTheRemainingStemIsAllowed()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AModifyOfTheRemainingStemIsRefusedWhereverThePartStands(bool stemFirst)
     {
-        AuthorAffixProcessComposer.Build(_cache, Intent(
-            [new("c", Phoneme: Id(_voiceless)), new("rest", Remaining: true)],
-            [new(Copy: "c"), new(Modify: "rest", ModifyFeatures: Id(_voicedClass))]));
+        AffixProcessInputPart stem = new("rest", Remaining: true), consonant = new("c", Phoneme: Id(_voiceless));
+        AffixProcessInputPart[] input = stemFirst ? [stem, consonant] : [consonant, stem];
+        AffixProcessOutputStep[] output = [new(Modify: "rest", ModifyFeatures: Id(_voicedClass)), new(Copy: "c")];
+
+        var entry = Assert.Throws<InvalidOperationException>(() =>
+            AuthorAffixProcessComposer.Build(_cache, Intent(input, output)));
+        var allomorph = Assert.Throws<InvalidOperationException>(() =>
+            AuthorAffixProcessAllomorphComposer.Build(_cache, new AuthorAffixProcessAllomorphIntent(Id(_category), input, output)));
+
+        Assert.Contains("copied but not modified", entry.Message, StringComparison.Ordinal);
+        Assert.Contains("copied but not modified", allomorph.Message, StringComparison.Ordinal);
     }
 
     [Theory]

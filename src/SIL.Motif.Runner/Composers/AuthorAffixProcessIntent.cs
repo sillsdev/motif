@@ -130,6 +130,10 @@ internal static class AffixProcessIntentShape
             else if (step.Modify is { } modified)
             {
                 if (!copies.ContainsKey(modified)) throw new InvalidOperationException($"Unknown input part '{modified}'.");
+                // Editor shape: AffixRuleFormulaControl.IsIndexCurrent.
+                if (input.Any(part => part.Name == modified && part.Remaining))
+                    throw new InvalidOperationException(
+                        "A remaining-stem part can be copied but not modified; FieldWorks's affix editor does not offer it.");
                 copies[modified]++;
                 expanded++;
                 inserts = true;

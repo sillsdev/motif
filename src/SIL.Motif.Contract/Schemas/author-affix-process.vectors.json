@@ -887,7 +887,8 @@
     },
     {
       "name": "modify-remaining-stem",
-      "accept": true,
+      "accept": false,
+      "schemaAccept": true,
       "intent": {
         "morphType": "AAAAAAAAAAAAAAAAAAAAAA",
         "gloss": "MUT",

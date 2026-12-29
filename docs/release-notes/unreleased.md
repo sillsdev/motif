@@ -1,6 +1,7 @@
 # Unreleased
 
 - `jobs wait --wait-terminal` now needs `--wait-timeout-ms`, since it cancels the job at the limit; it used to cancel after a default of 120 s (#2514).
+- `compose-author-affix-process` and `compose-author-affix-process-allomorph` refuse a `modify` of the remaining stem, which FieldWorks' affix editor cannot make and import already refuses (#2058).
 - A Trial of a Draft that edits Notebook text, a definition, a note or other text no parser reads no longer parses the whole corpus for it, and such an edit marks no words (#2649).
 - In a `query words` row, a morph the parser gave no text (each half of a circumfix applied twice) is now named by the form of its allomorph, else its headword, not by the head of an analysis id. Groups and `--where` are unchanged. A review report row too large for its page no longer keeps its morph lists.
 - A Dry Run's checks against the Baseline parse, such as the one for merging allomorphs, now see the forms that parse used; they read each form's GUID as another id and matched none (#1068).
