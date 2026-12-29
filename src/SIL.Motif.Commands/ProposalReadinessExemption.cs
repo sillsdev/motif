@@ -22,7 +22,10 @@ internal static class ProposalReadinessExemption
     }
 
     private static bool IsReportOnly(ExpectedEffect effect) =>
-        effect.Field == RemovedSegmentViews.Field ||
+        effect.Field is RemovedSegmentViews.Field or ParagraphAnnotationViews.LostWordChoices or
+            ParagraphAnnotationViews.RemovedTextTags or ParagraphAnnotationViews.RemovedChartCells or
+            ParagraphAnnotationViews.ChangedTextTags or ParagraphAnnotationViews.ChangedChartCells ||
         effect.Field == ExpectedEffect.WarningField && effect.After.TryGetValue("warning", out var warning) &&
-        warning.StartsWith(DryRunWarningMarkers.RemovedSegmentWork, System.StringComparison.Ordinal);
+        (warning.StartsWith(DryRunWarningMarkers.RemovedSegmentWork, System.StringComparison.Ordinal) ||
+            warning.StartsWith(DryRunWarningMarkers.RemovedWordWork, System.StringComparison.Ordinal));
 }

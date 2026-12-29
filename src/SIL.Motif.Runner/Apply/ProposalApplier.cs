@@ -247,6 +247,7 @@ public static class ProposalApplier
             AffixProcessSnapshots.AppendGraphEffects(processBefore, cache, effects);
             PhonologicalRuleTextEffects.Append(ruleTextBefore, cache, effects);
             RemovedSegmentEffects.Append(segmentsBefore, cache, effects);
+            ParagraphAnnotations.Warn(effects);
             ProhibitionMsaCleanup.ValidateSlots(proposal, effects);
 
             // The host's last look at the after-state; a refusal thrown here rolls the unit of work back.

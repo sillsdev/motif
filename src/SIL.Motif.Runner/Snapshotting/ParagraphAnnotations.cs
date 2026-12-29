@@ -57,18 +57,6 @@ public static class ParagraphAnnotations
         Changed(ParagraphAnnotationViews.ChangedChartCells, "Change the words of {0} chart cells and rows.",
             changed.Where(item => !item.Was.IsTag).ToArray());
 
-        var named = lost.Concat(removedTags).Concat(removedCells).ToArray();
-        if (named.Length == 0) return;
-        var list = string.Join("; ", named.Take(NamedInWarning).Select(item => $"{item.Name} on \"{item.Words}\""));
-        var more = named.Length > NamedInWarning ? $"; and {named.Length - NamedInWarning} more" : "";
-        var warning = $"{DryRunWarningMarkers.RemovedWordWork}: paragraph {id.Value} loses word choices in " +
-            $"{lost.Length} kept sentences, {removedTags.Length} text tags and {removedCells.Length} chart cells and rows: " +
-            $"{list}{more}.";
-        effects.Add(new ExpectedEffect(id, ExpectedEffect.WarningField, new Dictionary<string, string>(),
-            new Dictionary<string, string> { ["warning"] = warning },
-            JsonSerializer.SerializeToElement(new { warning, code = DryRunWarningMarkers.RemovedWordWork })));
-        return;
-
         void Removed(string field, string summary, IReadOnlyList<(Guid Id, string Name, string Place, string Words)> items)
         {
             if (items.Count == 0) return;
@@ -84,6 +72,30 @@ public static class ParagraphAnnotations
                 items.ToDictionary(item => Key(item.Was.Id), item => item.Now),
                 Preview(summary, items.Count, items.Select(item => (object)new
                     { id = Key(item.Was.Id), name = item.Was.Name, place = item.Was.Place, words = item.Was.Words, wordsAfter = item.Now }))));
+        }
+    }
+
+    /// <summary>Appends one warning for each paragraph whose listed word choices, tags or chart cells are lost.</summary>
+    internal static void Warn(List<ExpectedEffect> effects)
+    {
+        var paragraphs = effects.Where(effect => effect.Field is ParagraphAnnotationViews.LostWordChoices or
+                ParagraphAnnotationViews.RemovedTextTags or ParagraphAnnotationViews.RemovedChartCells)
+            .GroupBy(effect => effect.CanonicalId).ToArray();
+        foreach (var paragraph in paragraphs)
+        {
+            int Count(string field) => paragraph.Where(effect => effect.Field == field).Sum(effect => effect.Before.Count);
+            var named = paragraph.SelectMany(effect =>
+                effect.Preview!.Value.GetProperty(ParagraphAnnotationViews.Items).EnumerateArray()).ToArray();
+            var list = string.Join("; ", named.Take(NamedInWarning).Select(item =>
+                $"{item.GetProperty("name").GetString()} on \"{item.GetProperty("words").GetString()}\""));
+            var more = named.Length > NamedInWarning ? $"; and {named.Length - NamedInWarning} more" : "";
+            var warning = $"{DryRunWarningMarkers.RemovedWordWork}: paragraph {paragraph.Key.Value} loses word choices in " +
+                $"{Count(ParagraphAnnotationViews.LostWordChoices)} kept sentences, " +
+                $"{Count(ParagraphAnnotationViews.RemovedTextTags)} text tags and " +
+                $"{Count(ParagraphAnnotationViews.RemovedChartCells)} chart cells and rows: {list}{more}.";
+            effects.Add(new ExpectedEffect(paragraph.Key, ExpectedEffect.WarningField, new Dictionary<string, string>(),
+                new Dictionary<string, string> { ["warning"] = warning },
+                JsonSerializer.SerializeToElement(new { warning, code = DryRunWarningMarkers.RemovedWordWork })));
         }
     }
 
