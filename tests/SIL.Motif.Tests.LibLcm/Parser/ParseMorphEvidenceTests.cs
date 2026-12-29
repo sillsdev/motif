@@ -131,6 +131,27 @@ public sealed class ParseMorphEvidenceTests
         Assert.Contains("1 word", exception.Message);
     }
 
+    [Fact]
+    public void AWireRowsOccurrencesAreKeptWithoutChangingWhatIsCounted()
+    {
+        var morph = $$"""{"form":"{{Form}}","msa":"{{Msa}}","inflType":null,"guessedString":null}""";
+        var occurrence = $$"""{"form":"{{Form}}","msa":"{{Msa}}","inflType":null,"guessedString":null,"entry":"{{Other}}","application":0}""";
+        string Reading(int times) =>
+            $$"""{"morphs":[{{morph}}],"morphOccurrences":[{{string.Join(",", Enumerable.Repeat(occurrence, times))}}]}""";
+        var wire = $$"""{"schema":"{{ParseMorphEvidence.Schema}}","schemaVersion":1,"index":0,"word":"word","elapsedMs":1,"capped":false,"timedOut":false,"invalidShape":false,"analyses":[{{Reading(2)}},{{Reading(3)}}],"unavailable":[]}""";
+
+        var row = Assert.Single(ParseMorphEvidence.Read(wire, ["word"]));
+
+        var analysis = Assert.Single(row.Analyses);
+        Assert.Single(analysis.Morphs);
+        Assert.Equal("covered", MorphologyCorrectness.Compare(row, [Expected(Analysis(Form, Msa))]).Status);
+        var stored = JsonSerializer.Serialize(analysis, ParseMorphEvidence.StoredJsonOptions);
+        using var kept = JsonDocument.Parse(stored);
+        Assert.Equal(2, kept.RootElement.GetProperty("occurrences").GetArrayLength());
+        using var compared = JsonDocument.Parse(JsonSerializer.Serialize(analysis, ParseMorphEvidence.JsonOptions));
+        Assert.Equal(["morphs"], compared.RootElement.EnumerateObject().Select(member => member.Name));
+    }
+
     private static ParseAnalysis Analysis(string form, string msa) => new([new(form, msa, null, null)]);
     private static ApprovedMorphology Expected(ParseAnalysis analysis) => new(analysis.Morphs
         .Select(morph => new ApprovedMorph(morph.Form, morph.Msa, morph.InflType, [])).ToArray());

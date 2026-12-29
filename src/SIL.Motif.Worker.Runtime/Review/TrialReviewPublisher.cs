@@ -835,12 +835,13 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             var signature = analysis.Signature;
             var matches = assertions.Where(assertion => assertion.Eligible && assertion.Morphology is not null &&
                 ReviewCaseClassifier.Exact(assertion.Morphology) && AnalysisMorphologyMatcher.Matches(analysis, assertion.Morphology)).ToArray();
+            static Morph[] Rows(IReadOnlyList<ParseMorph> morphs) => morphs.Select(morph => new Morph(morph.Form, morph.Msa,
+                morph.InflType is null ? [] : [morph.InflType], morph.GuessedString ?? "", "")).ToArray();
             yield return new ReadingRow(signature?.Id, side, signature is null ? IdentityState.Unavailable : IdentityState.Exact,
-                analysis.Morphs.Select(morph => new Morph(morph.Form, morph.Msa,
-                    morph.InflType is null ? [] : [morph.InflType], morph.GuessedString ?? "", "")).ToArray(),
+                Rows(analysis.Morphs),
                 true, matches.Select(assertion => assertion.Id).ToArray(),
                 matches.SelectMany(assertion => assertion.SourceRefs).Distinct(StringComparer.Ordinal).ToArray())
-                { Signature = signature };
+                { Signature = signature, Occurrences = analysis.Occurrences?.Select(list => (IReadOnlyList<Morph>)Rows(list)).ToArray() };
         }
     }
 

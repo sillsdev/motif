@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json.Serialization;
 using SIL.Motif.Contract.HandAnalysis;
 
@@ -9,8 +10,11 @@ namespace SIL.Motif.Contract.Responses;
 public sealed record ParseMorph(string? Form, string? Msa, string? InflType, string? GuessedString);
 
 /// <summary>The ordered morph bundles of one parser reading.</summary>
-public sealed record ParseAnalysis(IReadOnlyList<ParseMorph> Morphs)
+public sealed record ParseAnalysis(IReadOnlyList<ParseMorph> Morphs) : IShownReading
 {
+    bool IShownReading.WritesOccurrences => ShownMorphs.Adds(Morphs, Occurrences,
+        morph => morph.Msa, Morphs.Any(morph => morph.GuessedString is not null));
+
     private readonly ReadingSignature? _signature;
     private readonly Lazy<ReadingSignature>? _onDemand;
 
@@ -33,6 +37,13 @@ public sealed record ParseAnalysis(IReadOnlyList<ParseMorph> Morphs)
     /// <summary>Lexicon evidence for each ordered morpheme, when inspected against the measured project.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<ReadingAcceptance>? MorphemeAcceptance { get; init; }
+
+    /// <summary>
+    /// Every morph list of this reading with each repeated ending kept (<see cref="ShownMorphs"/>); null when the parse did not
+    /// record them. Equality leaves it out, so it changes no count and no comparison with an approved reading.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<IReadOnlyList<ParseMorph>>? Occurrences { get; init; }
 
     /// <summary>Compares the morphs, the Signature's value and the evidence list.</summary>
     public bool Equals(ParseAnalysis? other) => ReferenceEquals(this, other) || other is not null &&
@@ -58,13 +69,13 @@ public sealed record ParseWordEvidence(
     IReadOnlyList<ParseAnalysis> Analyses, IReadOnlyList<string> Unavailable)
 {
     private readonly (IReadOnlyList<ParseAnalysis> Readings, IReadOnlyList<int>? Positions) _analyses =
-        EqualReadings.Once(Analyses, EqualReadings.Analyses);
+        EqualReadings.Once(Analyses, EqualReadings.Analyses, EqualReadings.Merge);
 
     /// <summary>The word's readings, equal ones held once (<see cref="EqualReadings"/>).</summary>
     public IReadOnlyList<ParseAnalysis> Analyses
     {
         get => _analyses.Readings;
-        init => _analyses = EqualReadings.Once(value, EqualReadings.Analyses);
+        init => _analyses = EqualReadings.Once(value, EqualReadings.Analyses, EqualReadings.Merge);
     }
 
     public IReadOnlyList<string> Unavailable { get; init; } = Unavailable;
@@ -115,8 +126,18 @@ public sealed record WordCorrectness(
 /// One parser reading as a person reads an interlinear gloss: its morphs in order, each resolved from the
 /// identifiers in the matching <see cref="ParseAnalysis"/> to the form, gloss and category the project gives it.
 /// </summary>
-public sealed record ParserReading(IReadOnlyList<ParserReadingMorph> Morphs)
+public sealed record ParserReading(IReadOnlyList<ParserReadingMorph> Morphs) : IShownReading
 {
+    bool IShownReading.WritesOccurrences => ShownMorphs.Adds(Morphs, Occurrences,
+        morph => morph.GrammaticalInfoId, Morphs.Any(morph => morph.Guessed));
+
+    /// <summary>
+    /// Every morph list of this reading with each repeated ending kept (<see cref="ShownMorphs"/>); omitted when the parse did not
+    /// record them, so <see cref="Morphs"/> may name a repeated ending once.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<IReadOnlyList<ParserReadingMorph>>? Occurrences { get; init; }
+
     /// <summary>The canonical ID of this stored project analysis, or <see langword="null"/> for parser output.</summary>
     public string? StoredAnalysisId { get; init; }
 

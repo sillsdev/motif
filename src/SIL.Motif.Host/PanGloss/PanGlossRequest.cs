@@ -229,6 +229,8 @@ public abstract record PanGlossRequest
             startInfo.ArgumentList.Add(ThreadCount.ToString(CultureInfo.InvariantCulture));
             if (CollectAnalyses)
             {
+                // Without this a repeated ending is named once, so what a person reads is short of what was parsed.
+                startInfo.ArgumentList.Add("--morph-occurrences");
                 startInfo.ArgumentList.Add("--analyses");
                 startInfo.ArgumentList.Add(Path.Combine(scratch, "analyses.jsonl"));
             }
@@ -325,6 +327,7 @@ public abstract record PanGlossRequest
             startInfo.ArgumentList.Add("--trace");
             startInfo.ArgumentList.Add("--json");
             startInfo.ArgumentList.Add("--trace-details");
+            startInfo.ArgumentList.Add("--morph-occurrences");
             if (ParserWorkLimit is null) return;
             startInfo.ArgumentList.Add("--work-cap");
             startInfo.ArgumentList.Add(ParserWorkLimit.ToWorkCapArgument());

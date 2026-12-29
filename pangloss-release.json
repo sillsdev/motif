@@ -30,6 +30,7 @@
         "--work-cap": true,
         "--threads": true,
         "--analyses": true,
+        "--morph-occurrences": false,
         "--capture-cap-mib": true,
         "--max-words": true,
         "--screen-first": true
@@ -45,6 +46,7 @@
       "parse": {
         "--trace": true,
         "--trace-details": false,
+        "--morph-occurrences": false,
         "--work-cap": true,
         "--json": false
       },

@@ -63,6 +63,7 @@ internal sealed class CorpusParityFixture : IDisposable
             analyses.Add(new JsonObject
             {
                 ["morphs"] = morphs,
+                ["morphOccurrences"] = morphs.DeepClone(),
                 ["rulesFired"] = fired,
                 ["morphSpans"] = new JsonObject { ["morphemes"] = spans, ["segmentCount"] = at + 1, ["surface"] = word, ["unattributed"] = new JsonArray() },
             });

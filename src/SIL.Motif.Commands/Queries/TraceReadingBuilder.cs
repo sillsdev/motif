@@ -34,7 +34,7 @@ public static class TraceReadingBuilder
         root = ScopeStep(root);
         attempts = attempts.Select(attempt => attempt with { Steps = attempt.Steps.Select(ScopeStep).ToArray(),
             RichMorphs = attempt.RichMorphs.Select(ScopeMorph).ToArray() }).ToArray();
-        analyses = analyses.Select(analysis => analysis with { Morphs = analysis.Morphs.Select(ScopeMorph).ToArray() }).ToArray();
+        analyses = analyses.Select(analysis => WithMorphs(analysis, ScopeMorph)).ToArray();
         var reading = Summarize(document.Word, root, attempts, analyses);
         return document.Details.InvalidShape ? reading with
         {
@@ -215,7 +215,8 @@ public static class TraceReadingBuilder
     }
 
     private static string AnalysisSignature(TraceAnalysis analysis) =>
-        $"{string.Join(" ", analysis.Morphs.Select(morph => morph.Form ?? "?"))}|{analysis.Surface}";
+        Display(ShownMorphs.Of(analysis.Morphs, analysis.Occurrences)
+            .Select(list => list.Select(morph => morph.Form)), analysis.Surface);
 
     private static bool IsFailure(TraceCandidate candidate) => !candidate.Succeeded &&
         candidate.OutcomeStatus != "blocked" && candidate.Steps.LastOrDefault()?.Type != "Blocked" &&
@@ -269,11 +270,25 @@ public static class TraceReadingBuilder
         return steps.Select(step => step.Output ?? step.Input).FirstOrDefault(form => !string.IsNullOrEmpty(form)) ?? "—";
     }
 
+    /// <summary>The analysis with <paramref name="change"/> applied to every morph it holds.</summary>
+    internal static TraceAnalysis WithMorphs(TraceAnalysis analysis, Func<TraceMorph, TraceMorph> change) => analysis with
+    {
+        Morphs = analysis.Morphs.Select(change).ToArray(),
+        Occurrences = analysis.Occurrences?.Select(list => (IReadOnlyList<TraceMorph>)list.Select(change).ToArray()).ToArray(),
+    };
+
+    private static string Display(IEnumerable<IEnumerable<string?>> lists, string? surface) =>
+        $"{string.Join(" & ", lists.Select(list => string.Join(" ", list.Select(form => form ?? "?"))))}|{surface}";
+
     internal static TraceAnalysis ToAnalysis(PanGlossTraceAnalysis analysis, int index = 0) =>
         new(analysis.AnalysisId, analysis.Index, analysis.Surface, analysis.Availability,
             analysis.Morphs.Select((morph, morphIndex) => ToMorph(morph, $"analysis:{index}:morph:{morphIndex}")).ToArray())
         {
-            Signature = $"{string.Join(" ", analysis.Morphs.Select(morph => morph.Form ?? "?"))}|{analysis.Surface}",
+            Signature = Display(ShownMorphs.Of(analysis.Morphs, analysis.Occurrences)
+                .Select(list => list.Select(morph => morph.Form)), analysis.Surface),
+            Occurrences = analysis.Occurrences?.Select((list, listIndex) => (IReadOnlyList<TraceMorph>)list
+                .Select((morph, morphIndex) => ToMorph(morph, $"analysis:{index}:occurrence:{listIndex}:morph:{morphIndex}"))
+                .ToArray()).ToArray(),
             ProjectionStatus = analysis.ProjectionStatus,
             ProjectionError = analysis.ProjectionError,
             ProjectionErrorCode = analysis.ProjectionErrorCode,

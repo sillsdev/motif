@@ -135,5 +135,6 @@ internal static class TrialRegressionReader
         id is null ? null : RegressionContext.ToGuid(id) is { } guid ? CanonicalId.FromGuid(guid).ToString() : id;
 
     private static string Analysis(ReadingRow reading) =>
-        string.Join(" + ", reading.Morphs.Select(morph => morph.Gloss.Length == 0 ? morph.Form : morph.Form + " (" + morph.Gloss + ")"));
+        string.Join(" | ", SIL.Motif.Contract.Responses.ShownMorphs.Of(reading.Morphs, reading.Occurrences).Select(list =>
+            string.Join(" + ", list.Select(morph => morph.Gloss.Length == 0 ? morph.Form : morph.Form + " (" + morph.Gloss + ")"))));
 }

@@ -28,17 +28,23 @@ public static class EqualReadings
     /// each stood in <paramref name="readings"/>, for a list that runs in step with them.
     /// </returns>
     internal static (IReadOnlyList<T> Readings, IReadOnlyList<int>? Positions) Once<T>(IReadOnlyList<T> readings,
-        IEqualityComparer<T> equality)
+        IEqualityComparer<T> equality, Func<T, IReadOnlyList<T>, T> merge) where T : notnull
     {
         if (readings is null || readings.Count < 2) return (readings!, null);
         var seen = new HashSet<T>(equality);
         var positions = new List<int>(readings.Count);
         for (var index = 0; index < readings.Count; index++)
             if (seen.Add(readings[index])) positions.Add(index);
-        return positions.Count == readings.Count
-            ? (readings, null)
-            : (positions.Select(index => readings[index]).ToArray(), positions);
+        if (positions.Count == readings.Count) return (readings, null);
+        var copies = readings.ToLookup(reading => reading, equality);
+        return (positions.Select(index => merge(readings[index], [.. copies[readings[index]]])).ToArray(), positions);
     }
+
+    internal static ParseAnalysis Merge(ParseAnalysis kept, IReadOnlyList<ParseAnalysis> copies) =>
+        ShownMorphs.Union(copies.Select(copy => copy.Occurrences)) is { } all ? kept with { Occurrences = all } : kept;
+
+    internal static WordReading Merge(WordReading kept, IReadOnlyList<WordReading> copies) =>
+        ShownMorphs.Union(copies.Select(copy => copy.Occurrences)) is { } all ? kept with { Occurrences = all } : kept;
 
     private sealed class AnalysisComparer : IEqualityComparer<ParseAnalysis>
     {

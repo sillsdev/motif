@@ -141,6 +141,9 @@ public sealed record ReadingMorph(string Form, string Msa, string Text, MorphPla
     [JsonIgnore]
     public IReadOnlyList<MorphSpan>? Spans => (Place as MorphPlace.Placed)?.Spans;
 
+    /// <summary>What <c>--signature morphs</c> counts of this morph: entry (form when none), MSA, inflection type and text.</summary>
+    public string ShapeKey() => (EntryId ?? Form) + "/" + Msa + "/" + InflType + "/" + Text;
+
     /// <summary>The reason the place is unknown; null when it is known or was never recorded.</summary>
     [JsonIgnore]
     public string? SpanReason => (Place as MorphPlace.Unplaced)?.Reason;
@@ -162,6 +165,15 @@ public sealed record ReadingMorph(string Form, string Msa, string Text, MorphPla
     public (string Form, string Msa) Key => (Form, Msa);
 }
 
+/// <summary>One application of a morph in a reading, as its occurrences list it.</summary>
+/// <param name="Allomorph">The form (allomorph) id.</param>
+/// <param name="Msa">The morphosyntactic analysis id.</param>
+/// <param name="InflType">The inflection type, when the parser gives one.</param>
+/// <param name="Guessed">The text the parser guessed for a root the lexicon does not list.</param>
+public sealed record ShownMorph(string Allomorph, string Msa,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? InflType = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Guessed = null);
+
 /// <summary>One reading of a word: its morphs in surface order.</summary>
 /// <param name="Morphs">The ordered morphs.</param>
 /// <param name="Signature">PanGloss's own signature of the reading when its batch gives one; null today.</param>
@@ -169,9 +181,16 @@ public sealed record ReadingMorph(string Form, string Msa, string Text, MorphPla
 /// <param name="Unattributed">The runs of the surface no morph owns, each with its reason; null when none, or when the spans of the reading cannot be trusted.</param>
 /// <param name="Shape">With <c>--signature morphs</c>, the reading's morphs as entry, MSA, inflection type and surface text, so two allomorphs of one entry that spell alike read the same; null with <c>--signature allomorphs</c>.</param>
 /// <param name="Approved">Whether a person approved this reading in the FieldWorks project.</param>
+/// <param name="Occurrences">
+/// Every morph list of the reading with each repeated ending kept; null when the parse did not record them, so
+/// <paramref name="Morphs"/> may name a repeated ending once.
+/// </param>
+/// <param name="OccurrenceForms">By allomorph id, the listed form of an allomorph that <paramref name="Occurrences"/> names and <paramref name="Morphs"/> does not.</param>
 public sealed record WordReading(IReadOnlyList<ReadingMorph> Morphs, string? Signature = null, string? Identity = null,
     [property: JsonIgnore] string? Shape = null, [property: JsonIgnore] IReadOnlyList<UnattributedSpan>? Unattributed = null,
-    [property: JsonIgnore] bool Approved = false);
+    [property: JsonIgnore] bool Approved = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<ShownMorph>>? Occurrences = null,
+    [property: JsonIgnore] IReadOnlyDictionary<string, string>? OccurrenceForms = null);
 
 /// <summary>What a reading's signature identifies each morph by when <c>--vs</c> compares two grammars (<c>--signature</c>).</summary>
 public enum SignatureForm
@@ -204,13 +223,13 @@ public static class SignatureForms
 /// <param name="Readings">The readings the parse produced.</param>
 public sealed record WordReadings(string State, IReadOnlyList<WordReading> Readings)
 {
-    private readonly IReadOnlyList<WordReading> _readings = EqualReadings.Once(Readings, EqualReadings.Words).Readings;
+    private readonly IReadOnlyList<WordReading> _readings = EqualReadings.Once(Readings, EqualReadings.Words, EqualReadings.Merge).Readings;
 
     /// <summary>The readings, equal ones held once (<see cref="EqualReadings"/>).</summary>
     public IReadOnlyList<WordReading> Readings
     {
         get => _readings;
-        init => _readings = EqualReadings.Once(value, EqualReadings.Words).Readings;
+        init => _readings = EqualReadings.Once(value, EqualReadings.Words, EqualReadings.Merge).Readings;
     }
 
     /// <summary>Whether the readings may be fewer than the grammar's.</summary>

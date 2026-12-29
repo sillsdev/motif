@@ -54,6 +54,7 @@ public sealed class ReadingsQueryTests(PristineProjectFixture pristine) : IDispo
             analyses.Add(new JsonObject
             {
                 ["morphs"] = morphs,
+                ["morphOccurrences"] = morphs.DeepClone(),
                 ["morphSpans"] = new JsonObject { ["morphemes"] = spans, ["segmentCount"] = at + 1, ["surface"] = word, ["unattributed"] = new JsonArray() },
             });
         }

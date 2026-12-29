@@ -111,17 +111,28 @@ internal readonly record struct IndexedUnattributed(int Start, string Text, stri
 /// <summary>
 /// One reading of a word. <paramref name="Surface"/> is the NFD lower-case surface its spans index; <paramref name="Problem"/> is null when
 /// the morph and unattributed runs tile that surface and the surface is the word, else the typed reason the spans cannot be trusted.
-/// <paramref name="Unattributed"/> are the runs no morph owns, null when there are none.
+/// <paramref name="Unattributed"/> are the runs no morph owns, null when there are none. <paramref name="Occurrences"/> are every morph
+/// list of the reading with each repeated ending kept and no runs, null when the parse did not record them.
 /// </summary>
 internal sealed record IndexedAnalysis(IReadOnlyList<IndexedMorph> Morphs, string Surface = "", string? Problem = null, string? Signature = null,
-    IReadOnlyList<IndexedUnattributed>? Unattributed = null);
+    IReadOnlyList<IndexedUnattributed>? Unattributed = null, IReadOnlyList<IReadOnlyList<IndexedMorph>>? Occurrences = null);
 
 /// <summary>One word's answer in the index.</summary>
 internal sealed record IndexedWord(IndexedStatus Status, IReadOnlyList<IndexedAnalysis> Analyses)
 {
     /// <summary>The readings, equal ones held once.</summary>
     public IReadOnlyList<IndexedAnalysis> Analyses { get; } =
-        Analyses.Count < 2 ? Analyses : Analyses.Distinct(SameReading.Instance).ToArray();
+        Analyses.Count < 2 ? Analyses : [.. Analyses.GroupBy(analysis => analysis, SameReading.Instance).Select(Merged)];
+
+    private static IndexedAnalysis Merged(IEnumerable<IndexedAnalysis> copies)
+    {
+        var all = copies.ToList();
+        if (all.Count == 1 || all.All(copy => copy.Occurrences is null)) return all[0];
+        var lists = new List<IReadOnlyList<IndexedMorph>>();
+        foreach (var list in all.SelectMany(copy => copy.Occurrences ?? []))
+            if (!lists.Any(held => held.SequenceEqual(list))) lists.Add(list);
+        return all[0] with { Occurrences = lists };
+    }
 
     // Equal in all a query reads; no morph is placed where spans are untrusted, so runs are not compared.
     private sealed class SameReading : IEqualityComparer<IndexedAnalysis>
@@ -415,7 +426,7 @@ internal sealed class RealizesParseIndex
             var slotsOfMsa = SlotsOf(analysis);
             return new IndexedAnalysis([.. morphs.Select(morph => pool.Morph(new IndexedMorph(pool.Text(Text(morph, "form")), pool.Text(Text(morph, "msa")),
                 null, why, pool.Text(Infl(morph)), Slot: pool.Text(slotsOfMsa.GetValueOrDefault(Text(morph, "msa"))),
-                GuessedString: pool.Text(Guessed(morph)))))]);
+                GuessedString: pool.Text(Guessed(morph)))))], Occurrences: Occurrences(analysis, pool));
         }
         var slots = SlotsOf(analysis);
         var surface = spans.GetProperty("surface").GetString() ?? "";
@@ -467,8 +478,18 @@ internal sealed class RealizesParseIndex
             var (runs, reason) = runsOf.GetValueOrDefault(at, (null, RealizesReasons.MorphNotInSpans));
             return pool.Morph(new IndexedMorph(pool.Text(Text(morph, "form")), pool.Text(Text(morph, "msa")), runs, runs is null ? reason : null,
                 pool.Text(Infl(morph)), Slot: pool.Text(slots.GetValueOrDefault(Text(morph, "msa"))), GuessedString: pool.Text(Guessed(morph))));
-        })], pool.Text(surface), problem, Unattributed: unowned.Count > 0 ? unowned : null);
+        })], pool.Text(surface), problem, Unattributed: unowned.Count > 0 ? unowned : null, Occurrences: Occurrences(analysis, pool));
     }
+
+    private static IReadOnlyList<IReadOnlyList<IndexedMorph>>? Occurrences(JsonElement analysis, IndexPool pool) =>
+        analysis.TryGetProperty("morphOccurrences", out var listed) && listed.ValueKind == JsonValueKind.Array
+            ? [[.. listed.EnumerateArray().Select(morph => pool.Morph(new IndexedMorph(pool.Text(Text(morph, "form")),
+                pool.Text(Text(morph, "msa")), InflType: pool.Text(Infl(morph)), GuessedString: pool.Text(Guessed(morph)))))]]
+            : null;
+
+    // A morph as an occurrence list names it: what it is, with no place.
+    private static IndexedMorph Bare(IndexedMorph morph) =>
+        new(morph.Form, morph.Msa, InflType: morph.InflType, GuessedString: morph.GuessedString);
 
     // The slot each affix MSA filled, from rulesFired; two different slots for one MSA leave it out.
     private static Dictionary<string, string> SlotsOf(JsonElement analysis)
@@ -577,6 +598,27 @@ internal sealed class RealizesParseIndex
                     json.WriteEndObject();
                 }
                 json.WriteEndArray();
+                if (analysis.Occurrences is { } lists)
+                {
+                    // Empty stands for the one list that is the morphs themselves.
+                    json.WriteStartArray("o");
+                    if (!(lists is [var only] && only.SequenceEqual(analysis.Morphs.Select(Bare))))
+                        foreach (var list in lists)
+                        {
+                            json.WriteStartArray();
+                            foreach (var morph in list)
+                            {
+                                json.WriteStartObject();
+                                json.WriteString("f", morph.Form);
+                                json.WriteString("i", morph.Msa);
+                                if (morph.InflType is not null) json.WriteString("t", morph.InflType);
+                                if (morph.GuessedString is not null) json.WriteString("g", morph.GuessedString);
+                                json.WriteEndObject();
+                            }
+                            json.WriteEndArray();
+                        }
+                    json.WriteEndArray();
+                }
                 json.WriteEndObject();
                 if (json.BytesPending > 1 << 16) Drain();
             }
@@ -604,11 +646,18 @@ internal sealed class RealizesParseIndex
                     Slot: morph.TryGetProperty("l", out var slot) ? pool.Text(slot.GetString()) : null,
                     GuessedString: morph.TryGetProperty("g", out var guessed) ? pool.Text(guessed.GetString()) : null)));
             }
+            IReadOnlyList<IReadOnlyList<IndexedMorph>>? occurrences = null;
+            if (analysis.TryGetProperty("o", out var lists))
+                occurrences = lists.GetArrayLength() == 0 ? [[.. morphs.Select(morph => pool.Morph(Bare(morph)))]]
+                    : [.. lists.EnumerateArray().Select(list => list.EnumerateArray().Select(morph => pool.Morph(new IndexedMorph(
+                        pool.Text(morph.GetProperty("f").GetString() ?? ""), pool.Text(morph.GetProperty("i").GetString() ?? ""),
+                        InflType: morph.TryGetProperty("t", out var type) ? pool.Text(type.GetString()) : null,
+                        GuessedString: morph.TryGetProperty("g", out var text) ? pool.Text(text.GetString()) : null))).ToArray())];
             return new IndexedAnalysis(morphs.ToArray(), pool.Text(analysis.GetProperty("u").GetString() ?? ""),
                 analysis.TryGetProperty("p", out var problem) ? problem.GetString() : null,
                 Unattributed: analysis.TryGetProperty("n", out var owned)
                     ? [.. owned.EnumerateArray().Select(run => new IndexedUnattributed(run[0].GetInt32(), run[1].GetString() ?? "", run[2].GetString() ?? RealizesReasons.NoOwner))]
-                    : null);
+                    : null, Occurrences: occurrences);
     }
 
     /// <summary>

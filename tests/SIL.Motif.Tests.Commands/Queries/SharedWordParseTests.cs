@@ -27,6 +27,11 @@ public sealed class SharedWordParseTests : IDisposable
         /// <summary>Gives every word one reading of one morph.</summary>
         public bool Reads { get; init; }
 
+        /// <summary>How often the reading's morph occurs; null for a parse that does not say.</summary>
+        public int? Times { get; init; }
+
+        public string? Guess { get; init; }
+
         public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
         {
             Batches.Add([.. words.Order(StringComparer.Ordinal)]);
@@ -40,14 +45,19 @@ public sealed class SharedWordParseTests : IDisposable
             return path;
         }
 
-        private JsonArray Analyses() => !Reads ? [] : new JsonArray(new JsonObject
+        private JsonArray Analyses()
         {
-            ["morphs"] = new JsonArray(new JsonObject
-            {
-                ["form"] = "11111111-1111-1111-1111-111111111111", ["msa"] = "22222222-2222-2222-2222-222222222222",
-                ["inflType"] = null, ["guessedString"] = null,
-            }),
-        });
+            if (!Reads) return [];
+            var reading = new JsonObject { ["morphs"] = new JsonArray(Morph()) };
+            if (Times is { } times) reading["morphOccurrences"] = new JsonArray([.. Enumerable.Range(0, times).Select(_ => Morph())]);
+            return new JsonArray(reading);
+        }
+
+        private JsonNode Morph() => new JsonObject
+        {
+            ["form"] = "11111111-1111-1111-1111-111111111111", ["msa"] = "22222222-2222-2222-2222-222222222222",
+            ["inflType"] = null, ["guessedString"] = Guess,
+        };
     }
 
     private string Root => Path.Combine(_temp.FullName, "cache");
@@ -90,6 +100,76 @@ public sealed class SharedWordParseTests : IDisposable
         Assert.NotEmpty(first.Analyses);
         Assert.Equal(first.Analyses.Count, lent.Analyses.Count);
         Assert.Equal(first.Analyses[0].Morphs[0].Form, lent.Analyses[0].Morphs[0].Form);
+    }
+
+    private static JsonObject Shown(ParseIndexAt answer, string word) =>
+        ParseJson.Of(RowParse.Of(word, new ParsedReadings(answer.Index, null).Get(word)!), ["en"])["readings"]![0]!.AsObject();
+
+    [Fact]
+    public void ALentWordShowsItsRepeatsAndGuessAsAFreshlyParsedOne()
+    {
+        var builder = new Builder { Reads = true, Times = 3, Guess = "tad" };
+        Parse(builder, ["a", "b"]);
+
+        var answer = Parse(builder, ["a", "c"]);
+
+        Assert.Equal(1, answer.Borrowed);
+        Assert.Equal(Shown(answer, "c").ToJsonString(), Shown(answer, "a").ToJsonString());
+        Assert.Equal(3, Shown(answer, "a")["occurrences"]![0]!.AsArray().Count);
+        Assert.Equal("tad", (string?)Shown(answer, "a")["morphs"]![0]!["guessed"]);
+    }
+
+    [Fact]
+    public void AWordLentWithoutRecordedRepeatsIsNotShownAsHavingNone()
+    {
+        Parse(new Builder { Reads = true }, ["a"]);
+
+        var answer = Parse(new Builder { Reads = true, Times = 1 }, ["a", "c"]);
+
+        Assert.Null(new ParsedReadings(answer.Index, null).Get("a")!.Readings[0].Occurrences);
+        Assert.NotNull(new ParsedReadings(answer.Index, null).Get("c")!.Readings[0].Occurrences);
+    }
+
+    [Fact]
+    public void AQueryThatNamesNoWordSaysNothingOfUnrecordedRepeats()
+    {
+        Query(new Builder { Reads = true }, 1, 10);
+
+        var answer = Query(new Builder { Reads = true, Times = 1 }, 2, 10);
+
+        Assert.DoesNotContain("repeated ending", answer.ReadingsInfo?.Note ?? "");
+    }
+
+    [Fact]
+    public void AQueryOfANamedWordSaysItsStoredParseDidNotRecordRepeats()
+    {
+        Query(new Builder { Reads = true }, 1, 10);
+
+        var answer = Answer(new Builder { Reads = true, Times = 1 }, Paged(2, "form = word0001") with { ReadParse = true });
+
+        Assert.Contains("1 word comes from a parse that did not record repeated endings", answer.ReadingsInfo!.Note);
+    }
+
+    [Fact]
+    public void AComparisonThatCannotTellARepeatSaysSoForTheWordsItReadsAsSame()
+    {
+        Parse(new Builder { Reads = true }, ["word0001"], "before");
+
+        var answer = Query(new Builder { Reads = true, Times = 1 }, 1, 10, against: Grammar("before"));
+
+        Assert.Contains("1 word shows no changed reading, but one side's parse did not record repeated endings",
+            answer.ReadingsInfo!.Note);
+    }
+
+    [Fact]
+    public void ASelectedMorphSequenceShowsARepeatedEnding()
+    {
+        var answer = Parse(new Builder { Reads = true, Times = 2 }, ["word0001"]);
+        var corpus = CorpusWordList.ParseTsv("word0001\t1\n");
+
+        var rows = CorpusFormsQuery.Run(corpus, null, null, new ParsedReadings(answer.Index, null), withMorphSeq: true);
+
+        Assert.Equal(["22222222 + 22222222"], Assert.Single(rows).MorphSeq!);
     }
 
     [Fact]
@@ -261,6 +341,13 @@ public sealed class SharedWordParseTests : IDisposable
 
     private CommandOutcome<CorpusFormsResponse> Ask(Builder builder, CorpusFormsRequest request) =>
         CorpusQueryCommand.Forms(request, TestActors.Person, null, default, builder, Root, wordforms: _ => WordformInventory.From("en", []));
+
+    private CorpusFormsResponse Answer(Builder builder, CorpusFormsRequest request)
+    {
+        var outcome = Ask(builder, request);
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
+        return outcome.Value!;
+    }
 
     private static Builder EveryThirdTimesOut(bool reads = false)
     {

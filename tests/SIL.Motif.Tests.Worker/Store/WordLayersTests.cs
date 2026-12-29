@@ -548,6 +548,30 @@ public sealed class WordLayersTests : IDisposable
         Assert.Empty(removed);
     }
 
+    private static AssessedWord Repeated(string word, int? times)
+    {
+        var morph = $$"""{"form":"{{Native(1)}}","msa":"{{Native(2)}}","inflType":null,"guessedString":null}""";
+        var all = times is null ? "" : $",\"morphOccurrences\":[{string.Join(",", Enumerable.Repeat(morph, times.Value))}]";
+        var wire = $$"""{"schema":"{{ParseMorphEvidence.Schema}}","schemaVersion":1,"index":0,"word":"{{word}}","elapsedMs":0,"capped":false,"timedOut":false,"invalidShape":false,"analyses":[{"morphs":[{{morph}}]{{all}}}],"unavailable":[]}""";
+        return new AssessedWord(word, "analysed", []) { Morphology = ParseMorphEvidence.Read(wire, [word])[0] };
+    }
+
+    [Fact]
+    public void RecordedOccurrencesAreReadBack() => AssertReadBack([Repeated("once", 1), Repeated("twice", 2), Repeated("old", null)]);
+
+    [Fact]
+    public void OccurrencesMakeAWordDifferOnlyWhenBothLayersRecordedThem()
+    {
+        var old = Write(null, Repeated("kat", null), Repeated("sat", 2));
+        var fresh = Write(null, Repeated("kat", 2), Repeated("sat", 3));
+        using var connection = Open();
+
+        var (changed, removed) = WordLayers.Differences(connection, null, old, fresh);
+
+        Assert.Equal(["sat"], changed);
+        Assert.Empty(removed);
+    }
+
     private static ParseWordEvidence Evidence(string word) =>
         new(ParseMorphEvidence.Schema, 0, word, 0, false, false, false, [], []);
 

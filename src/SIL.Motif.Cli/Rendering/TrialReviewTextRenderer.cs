@@ -406,7 +406,8 @@ public static class TrialReviewTextRenderer
                 string.Join(", ", positions.Select(position => position.OccurrenceId + " " + position.SourceLocator)) : ""),
         ReadingRow reading => $"{reading.Side} reading" + (reading.IdentityDigest is { } id ? " " + id : "") +
             $" ({reading.IdentityState}): " +
-            string.Join("; ", reading.Morphs.Select(morph => $"{morph.Form} [{morph.FormId}, {morph.MsaId}] {morph.Gloss}")) +
+            string.Join(" | ", SIL.Motif.Contract.Responses.ShownMorphs.Of(reading.Morphs, reading.Occurrences).Select(list =>
+                string.Join("; ", list.Select(morph => $"{morph.Form} [{morph.FormId}, {morph.MsaId}] {morph.Gloss}")))) +
             " expectations: " + string.Join(", ", reading.ExpectationIds) + " sources: " + string.Join(", ", reading.SourceRefs),
         ExpectationRow expectation => $"{expectation.Id} ({expectation.Assertion}, {expectation.Reference}; " +
             $"{expectation.ActorId}, {expectation.RevisionId}): {expectation.Before} before; {expectation.After} after; " +

@@ -284,9 +284,23 @@ public static class TrialReviewEvidence
         {
             var identity = Classify(analysis, out var signature);
             if (identity == ReadingIdentity.Unidentified) return false;
-            if (signature is not null) readings.Add(new ReadingCopy(signature.Id, signature));
+            if (signature is not null) readings.Add(new ReadingCopy(signature.Id, signature, Repeats(analysis, signature)));
         }
         return true;
+    }
+
+    // A signature names each morph of the analysis once, in order, so a repeat takes its first mention's entry.
+    private static IReadOnlyList<string>? Repeats(ParseAnalysis analysis,
+        SIL.Motif.Contract.HandAnalysis.ReadingSignature signature)
+    {
+        if (analysis.Occurrences is not { } lists || SIL.Motif.Contract.Responses.ShownMorphs.Repeated(
+                analysis.Morphs.Select(morph => morph.Msa), lists.Select(list => list.Select(morph => morph.Msa))).Count == 0)
+            return null;
+        var entries = analysis.Morphs.Zip(signature.Morphemes).DistinctBy(pair => Held(pair.First))
+            .ToDictionary(pair => Held(pair.First), pair => pair.Second.EntryId ?? "");
+        return [.. lists.Select(list => string.Join(" + ", list.Select(morph => entries.GetValueOrDefault(Held(morph), "?"))))];
+
+        static (string?, string?, string?) Held(ParseMorph morph) => (morph.Form, morph.Msa, morph.InflType);
     }
 
     internal static (HashSet<string> PartitionsWithDispatch, HashSet<(string? WritingSystem, string Form)> Dispatched)

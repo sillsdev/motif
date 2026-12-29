@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.HandAnalysis;
+using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Contract.Review;
 
@@ -360,14 +361,23 @@ public sealed record ReadingRow(
     [property: JsonRequired] IReadOnlyList<Morph> Morphs,
     [property: JsonRequired] bool Observed,
     [property: JsonRequired] IReadOnlyList<string> ExpectationIds,
-    [property: JsonRequired] IReadOnlyList<string> SourceRefs) : ReviewRow, IJsonOnDeserialized, IJsonOnSerializing
+    [property: JsonRequired] IReadOnlyList<string> SourceRefs) : ReviewRow, IShownReading, IJsonOnDeserialized, IJsonOnSerializing
 {
+    bool IShownReading.WritesOccurrences => ShownMorphs.Adds(Morphs, Occurrences, morph => morph.MsaId, false);
+
     [JsonRequired]
     public string RowKind { get; init; } = "reading";
 
     /// <summary>The canonical Reading identity frozen against this side of the Trial; null when it is unavailable.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public ReadingSignature? Signature { get; init; }
+
+    /// <summary>
+    /// Every morph list of the Reading with each repeated ending kept; omitted when the parse did not record them, so
+    /// <see cref="Morphs"/> may name a repeated ending once.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<IReadOnlyList<Morph>>? Occurrences { get; init; }
 
     void IJsonOnDeserialized.OnDeserialized() => Validate();
     void IJsonOnSerializing.OnSerializing() => Validate();

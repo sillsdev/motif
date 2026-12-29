@@ -228,7 +228,8 @@ public sealed record ReadingRemappedManifest(string Path, long Rows, long Readin
 /// <summary>A Reading copy on one side of a measured form, ready for comparison.</summary>
 /// <param name="Id">The signature's canonical identity.</param>
 /// <param name="Signature">The signature itself.</param>
-public sealed record ReadingCopy(string Id, ReadingSignature Signature);
+/// <param name="Repeats">Its morph lists as entry ids, when one holds a repeated ending; else null.</param>
+public sealed record ReadingCopy(string Id, ReadingSignature Signature, IReadOnlyList<string>? Repeats = null);
 
 /// <summary>One measured form with the lexicon-backed Readings of both sides.</summary>
 /// <param name="Word">The measured spelling.</param>
@@ -253,6 +254,14 @@ public sealed record ReadingDeltaForm(string Word, string CaseKey, long BeforeCo
     IReadOnlySet<string> Classes,
     IReadOnlyList<(ReadingSignature Before, ReadingSignature After, long Count)>? SenseChanges = null)
 {
+    /// <summary>By signature id, the morph lists of each Baseline Reading with a repeated ending, as entry ids.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> BeforeRepeats { get; init; } =
+        new Dictionary<string, IReadOnlyList<string>>();
+
+    /// <summary><see cref="BeforeRepeats"/> for the Trial copy's Readings.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> AfterRepeats { get; init; } =
+        new Dictionary<string, IReadOnlyList<string>>();
+
     /// <summary>The entries the Proposal merges away, so a manifest classifies a row against them; null when it merges none.</summary>
     public EntryMergeMap? EntryMerges { get; init; }
 
@@ -336,6 +345,7 @@ public static class ReadingDeltaBuilder
             {
                 EntryMerges = merges, EntryMerged = remapped, EntryMergedPairs = pairs, BeforeReadings = beforeReadings,
                 AfterReadings = [.. after.Values.Select(item => item.Signature)],
+                BeforeRepeats = RepeatsOf(form.Before), AfterRepeats = RepeatsOf(form.After),
             });
         }
         return result;
@@ -422,6 +432,11 @@ public static class ReadingDeltaBuilder
         if (remaining > 0) readings[id] = (readings[id].Signature, remaining);
         else readings.Remove(id);
     }
+
+    private static Dictionary<string, IReadOnlyList<string>> RepeatsOf(IEnumerable<ReadingCopy> readings) => readings
+        .Where(reading => reading.Repeats is not null).GroupBy(reading => reading.Id, StringComparer.Ordinal)
+        .ToDictionary(group => group.Key, group => (IReadOnlyList<string>)[.. group.SelectMany(reading => reading.Repeats!)
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)], StringComparer.Ordinal);
 
     private static Dictionary<string, (ReadingSignature Signature, long Count)> Tally(IEnumerable<ReadingCopy> readings)
     {

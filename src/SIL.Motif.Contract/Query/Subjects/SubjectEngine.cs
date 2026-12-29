@@ -311,7 +311,11 @@ public static class SubjectEngine
         var json = new JsonObject();
         var values = row.Values;
         foreach (var column in plan.Select)
-            json[column.Key] = values.TryGetValue(column.Name, out var value) ? (row.ValuesAreFresh ? value : value?.DeepClone()) : null;
+        {
+            var held = values.TryGetValue(column.Name, out var value);
+            if (!held && column.OmittedWhenEmpty) continue;
+            json[column.Key] = held ? (row.ValuesAreFresh ? value : value?.DeepClone()) : null;
+        }
         return json;
     }
 

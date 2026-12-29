@@ -27,14 +27,23 @@ internal static class WordsExportFile
         writer.Write('\n');
         foreach (var word in words)
         {
-            writer.Write(JsonSerializer.Serialize(word, Json));
+            writer.Write(JsonSerializer.Serialize(Written(word), Json));
             writer.Write('\n');
         }
     }
 
+    // A plain reading's list repeats its morphs, so the word says only when no list was recorded at all.
+    private static WordsExportWord Written(WordsExportWord word) => word with
+    {
+        RepeatsUnrecorded = word.Readings.Any(reading => reading.Reading.Occurrences is null) ? true : null,
+        Readings = [.. word.Readings.Select(exported => ShownMorphs.Adds(exported.Reading)
+            ? exported : exported with { Reading = exported.Reading with { Occurrences = null } })],
+    };
+
     /// <summary>The header of an export written by this build.</summary>
     public static ExportHeader HeaderOf(string grammarDigest, string at, string source, string? where, string? sample, int words, string? projectGuid) =>
-        new(WordsExportFormat.Marker, WordsExportFormat.Version, MotifProductVersion.DisplayText, grammarDigest, at, source, where, sample, words, projectGuid);
+        new(WordsExportFormat.Marker, WordsExportFormat.Version, MotifProductVersion.DisplayText, grammarDigest, at, source, where, sample, words, projectGuid,
+            RecordsRepeats: true);
 
     /// <summary>What a read export holds.</summary>
     public sealed record Content(ExportHeader Header, IReadOnlyDictionary<string, WordsExportWord> Words);
@@ -137,8 +146,11 @@ internal sealed class ExportReadings(WordsExportFile.Content export, SignatureFo
         {
             Entry = byMorphs ? exported.EntryByMorphs[at] ?? morph.Entry : morph.Entry,
         }).ToList();
+        var occurrences = exported.Reading.Occurrences;
+        if (occurrences is null && export.Header.RecordsRepeats == true && word.RepeatsUnrecorded != true)
+            occurrences = [[.. morphs.Select(morph => new ShownMorph(morph.Form, morph.Msa, morph.InflType, morph.GuessedString))]];
         return new WordReading(morphs, exported.Reading.Signature, byMorphs ? exported.IdentityByMorphs : exported.Reading.Identity,
-            byMorphs ? ParsedReadings.ShapeOf(morphs) : null);
+            byMorphs ? ParsedReadings.ShapeOf(morphs) : null, Occurrences: occurrences);
     })]);
 
     /// <summary>What the export covers of these words; a word it lacks counts as having no answer.</summary>
@@ -146,7 +158,9 @@ internal sealed class ExportReadings(WordsExportFile.Content export, SignatureFo
     {
         int capped = 0, memoryCapped = 0, timedOut = 0, cappedAndTimedOut = 0, failed = 0, unsegmentable = 0, absent = 0, notParsed = 0;
         foreach (var word in words)
-            switch (Get(word)?.State)
+        {
+            var found = Get(word);
+            switch (found?.State)
             {
                 case null: absent++; failed++; break;
                 case ReadingStates.Capped: capped++; break;
@@ -157,6 +171,7 @@ internal sealed class ExportReadings(WordsExportFile.Content export, SignatureFo
                 case ReadingStates.Unsegmentable: unsegmentable++; break;
                 case ReadingStates.NotParsed: notParsed++; break;
             }
+        }
         var complete = capped + memoryCapped + timedOut + cappedAndTimedOut + failed + notParsed == 0;
         var parts = new List<string>();
         if (absent + capped + memoryCapped + timedOut + cappedAndTimedOut + failed > 0)

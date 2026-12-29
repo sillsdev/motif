@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 
@@ -38,7 +39,7 @@ public sealed record StandaloneTraceProjection(
             response.InvalidShape, response.Guessed, response.DeepestRule, response.LowercaseFailure,
             response.Lowercase is null ? null : From(response.Lowercase),
             reading.Analyses.Select(a => new StandaloneAnalysis(a.AnalysisId, a.Surface, a.Availability,
-                a.Signature, a.Morphs.Select(Morph).ToArray())).ToArray(),
+                a.Signature, a.Morphs.Select(Morph).ToArray()) { Occurrences = Lists(a) }).ToArray(),
             reading.NoParseReasons,
             reading.StopGroups.Select(g => new StandaloneStop(g.Rule, g.RuleRefId, g.ReasonCode, g.Explanation)).ToArray(),
             reading.ClosestAttempts.Select(a => new StandaloneAttempt(a.Surface, a.FailureReason, a.Explanation,
@@ -54,13 +55,24 @@ public sealed record StandaloneTraceProjection(
         payload is { ValueKind: JsonValueKind.Object } value && value.TryGetProperty(name, out var operand) &&
         operand.ValueKind == JsonValueKind.String ? operand.GetString() : null;
 
+    private static IReadOnlyList<IReadOnlyList<StandaloneMorph>>? Lists(TraceAnalysis analysis) =>
+        ShownMorphs.Adds(analysis.Morphs, analysis.Occurrences, morph => morph.MsaId,
+            analysis.Morphs.Any(morph => morph.GuessedString is not null))
+            ? analysis.Occurrences!.Select(list => (IReadOnlyList<StandaloneMorph>)list.Select(Morph).ToArray()).ToArray()
+            : null;
+
     private static StandaloneMorph Morph(TraceMorph m) => new(m.Identity, m.RefId, m.Form, m.Headword,
         m.Gloss, m.Category, m.Slot, m.InflectionClass, m.Features, m.GuessedString, m.FieldWorksLink);
 }
 
 /// <summary>A recorded analysis and its linguistic morphology.</summary>
 public sealed record StandaloneAnalysis(string? AnalysisId, string? Surface, string Availability,
-    string? Signature, IReadOnlyList<StandaloneMorph> Morphs);
+    string? Signature, IReadOnlyList<StandaloneMorph> Morphs)
+{
+    /// <summary>Every morph list with each repeat kept; omitted unless it adds a repeat or a guess to <see cref="Morphs"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<IReadOnlyList<StandaloneMorph>>? Occurrences { get; init; }
+}
 /// <summary>A morph's display and identity facts.</summary>
 public sealed record StandaloneMorph(string? Identity, string? RefId, string? Form, string? Headword,
     string? Gloss, string? Category, string? Slot, string? InflectionClass, string? Features,

@@ -14,6 +14,9 @@ public sealed record PanGlossTraceAnalysis(
     string Availability,
     JsonElement Raw)
 {
+    /// <summary>The morph list with each repeated ending kept; null when the parser was not asked for it.</summary>
+    public IReadOnlyList<IReadOnlyList<PanGlossTraceMorph>>? Occurrences { get; init; }
+
     public string? ProjectionStatus { get; init; }
     public string? ProjectionError { get; init; }
     public string? ProjectionErrorCode { get; init; }
@@ -203,6 +206,7 @@ public static class PanGlossTraceDiagnosticReader
             projectionStatus is not null ? (projectionStatus is "available" or "recorded" ? "recorded" : "unavailable") : (morphs.Count > 0 ? "recorded" : "unavailable"),
             value.Clone())
         {
+            Occurrences = value.TryGetProperty("morphOccurrences", out _) ? [ReadMorphs(value, "morphOccurrences")] : null,
             ProjectionStatus = projectionStatus,
             ProjectionError = projectionError,
             ProjectionErrorCode = projection ? OptionalString(projectionElement, "errorCode") : null,

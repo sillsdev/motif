@@ -38,6 +38,9 @@ public sealed record SubjectColumn(string Name, SubjectColumnKind Kind, string D
     /// <summary>The JSON key of the column: its name in camelCase, as Motif JSON spells <c>morph-type</c> (<c>morphType</c>).</summary>
     public string Key => SubjectNaming.CamelCase(Name);
 
+    /// <summary>Whether a row with no value leaves the column's key out, where other columns show it as null.</summary>
+    public bool OmittedWhenEmpty { get; init; }
+
     /// <summary>The name the underlying query engine spells this column as; defaults to <see cref="Name"/>.</summary>
     public string EngineColumn => EngineName ?? Name;
 

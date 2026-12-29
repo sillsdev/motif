@@ -408,13 +408,16 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
         var reading = new WordReading(morphs, analysis.Signature,
             identity?.Identity(analysis.Morphs.Select(morph => (morph.Form, morph.Msa, morph.InflType)).ToList(), form),
             byMorphs ? ShapeOf(morphs) : null, analysis.Problem is null && analysis.Unattributed is { } unowned
-                ? unowned.Select(run => new UnattributedSpan(run.Start, run.Start + run.Text.Length, run.Reason)).ToList() : null);
+                ? unowned.Select(run => new UnattributedSpan(run.Start, run.Start + run.Text.Length, run.Reason)).ToList() : null,
+            Occurrences: analysis.Occurrences?.Select(list => (IReadOnlyList<ShownMorph>)list
+                .Select(morph => new ShownMorph(morph.Form, morph.Msa, morph.InflType, morph.GuessedString)).ToList()).ToList(),
+            OccurrenceForms: OtherForms(analysis));
         return catalog?.IsApproved(word, reading, foldCase) == true ? reading with { Approved = true } : reading;
     }
 
     /// <summary>The shape of a reading under <c>--signature morphs</c>: each morph as entry (form when none), MSA, inflection type and surface text.</summary>
     internal static string ShapeOf(IEnumerable<ReadingMorph> morphs) =>
-        string.Join("+", morphs.Select(morph => (morph.EntryId ?? morph.Form) + "/" + morph.Msa + "/" + morph.InflType + "/" + morph.Text));
+        string.Join("+", morphs.Select(morph => morph.ShapeKey()));
 
     // An untrusted reading places no morph, and each carries why.
     private ReadingMorph ToMorph(IndexedMorph morph, string? problem)
@@ -431,6 +434,32 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
             morph.Entry, null, catalog?.Lexicon(morph.Msa), morph.Signature, morph.Slot, catalog?.ListedForm(morph.Form),
             morph.GuessedString);
     }
+
+    private IReadOnlyDictionary<string, string>? OtherForms(IndexedAnalysis analysis)
+    {
+        if (catalog is null || analysis.Occurrences is null) return null;
+        Dictionary<string, string>? forms = null;
+        foreach (var morph in analysis.Occurrences.SelectMany(list => list))
+            if (analysis.Morphs.All(named => named.Form != morph.Form) && catalog.ListedForm(morph.Form) is { } listed)
+                (forms ??= new(StringComparer.Ordinal))[morph.Form] = listed;
+        return forms;
+    }
+
+    // A missing occurrence list otherwise reads like a reading with no repeat.
+    internal static string? UnrecordedRepeats(int words) => words switch
+    {
+        0 => null,
+        1 => "1 word comes from a parse that did not record repeated endings, so its readings may name once an ending the word holds more often.",
+        _ => $"{words} words come from parses that did not record repeated endings, so their readings may name once an ending the word holds more often.",
+    };
+
+    // The same gap seen by --vs, where it can make a changed repeat read as no change.
+    internal static string? UntoldRepeats(int words) => words switch
+    {
+        0 => null,
+        1 => "1 word shows no changed reading, but one side's parse did not record repeated endings, so a changed repeat would not show.",
+        _ => $"{words} words show no changed reading, but one side's parse did not record repeated endings, so a changed repeat would not show.",
+    };
 
     /// <summary>What the parse covers, and whether its counts can be trusted.</summary>
     public ReadingsReport Report(IReadOnlyList<string> words, bool classesMatter)

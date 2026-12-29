@@ -233,6 +233,11 @@ public static class CheckCommand
         public Refusal Refusal { get; } = refusal;
     }
 
+    /// <summary>A reading as the check prints it: every morph list it is shown as, each morph named by <paramref name="name"/>.</summary>
+    internal static string ReadingText(ParseAnalysis analysis,
+        Func<IReadOnlyList<ParseMorph>, IEnumerable<string>> name) => string.Join(" | ",
+        ShownMorphs.Of(analysis.Morphs, analysis.Occurrences).Select(list => string.Join(" + ", name(list))));
+
     // Names are read from the copy as it stands, so each side is named before the copy changes.
     private sealed class ReadingNames(LcmCache cache, ProjectLocator project)
     {
@@ -246,7 +251,7 @@ public static class CheckCommand
                 .Select(analysis => new Reading(
                     string.Join('|', analysis.Morphs.Select(morph =>
                         $"{morph.Form},{morph.Msa},{morph.InflType},{morph.GuessedString}")),
-                    string.Join(" + ", ParserReadingReader.ReadMorphs(cache, _project, analysis.Morphs)
+                    ReadingText(analysis, list => ParserReadingReader.ReadMorphs(cache, _project, list)
                         .Select(morph => morph.Form + ":" + morph.Gloss)),
                     string.Join('|', analysis.Morphs.Select(Shape)), analysis))
                 .DistinctBy(reading => reading.Key).ToArray();
