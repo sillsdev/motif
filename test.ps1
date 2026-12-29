@@ -744,6 +744,10 @@ if ($preparePortable) {
         throw "Required test artifact preparation script is missing: $prepareTestArtifacts"
     }
 }
+Import-Module (Join-Path $repoRoot 'tools/MotifFwdataGuard.psm1') -Force
+$fwdataAllowedRoots = @($resultsRoot, $testTemporaryDirectory, $env:MOTIF_TEST_PREPARED_ROOT | Where-Object { $_ })
+$fwdataBefore = @(Get-MotifUntrackedFwdata -RepoRoot $repoRoot -AllowedRoot $fwdataAllowedRoots)
+
 # Only the Cli process consumes the 50 s of publishes, so they run beside the other tests and it waits.
 $portablePrepare = $null
 if ($preparePortable) {
@@ -773,9 +777,6 @@ $regressionRuns = foreach ($regression in $regressions) {
     [void] $regressionProcess.Handle
     [pscustomobject]@{ Regression = $regression; Process = $regressionProcess; Log = $regressionLog }
 }
-
-Import-Module (Join-Path $repoRoot 'tools/MotifFwdataGuard.psm1') -Force
-$fwdataBefore = @(Get-MotifUntrackedFwdata -RepoRoot $repoRoot -AllowedRoot @($resultsRoot))
 
 Write-Step ("dotnet test ($levelSelection levels, $($testProjects.Count) projects in $($testRuns.Count) processes, " +
     "up to $projectConcurrency at a time, $(if ($testThreads -gt 0) { "$testThreads xUnit threads each" } else { 'default xUnit threads' }); " +
@@ -1040,7 +1041,7 @@ if ($capped) {
     }
     Write-Host "  left-out classes: $leftOut" -ForegroundColor Yellow
 }
-$fwdataAfter = @(Get-MotifUntrackedFwdata -RepoRoot $repoRoot -AllowedRoot @($resultsRoot))
+$fwdataAfter = @(Get-MotifUntrackedFwdata -RepoRoot $repoRoot -AllowedRoot $fwdataAllowedRoots)
 $leakedFwdata = @(Find-MotifLeakedFwdata -Before $fwdataBefore -After $fwdataAfter)
 if ($leakedFwdata.Count -gt 0) {
     Write-Host ''

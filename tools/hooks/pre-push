@@ -6,6 +6,22 @@ if [ "${MOTIF_SKIP_PREPUSH:-0}" = "1" ]; then
     exit 0
 fi
 
+# Skip when git is only deleting remote refs (every local OID is all zeros).
+zero=0000000000000000000000000000000000000000
+saw_ref=0
+all_deletes=1
+while read -r local_ref local_oid _remote_ref _remote_oid; do
+    [ -n "$local_ref" ] || continue
+    saw_ref=1
+    if [ "$local_oid" != "$zero" ]; then
+        all_deletes=0
+    fi
+done
+if [ "$saw_ref" -eq 1 ] && [ "$all_deletes" -eq 1 ]; then
+    echo 'pre-push: deletion-only push; skipped' >&2
+    exit 0
+fi
+
 repo=$(git rev-parse --show-toplevel) || {
     echo 'pre-push hook: cannot find the current worktree' >&2
     exit 2

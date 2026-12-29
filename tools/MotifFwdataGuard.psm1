@@ -64,16 +64,33 @@ function Get-MotifUntrackedFwdata {
         }
         if ($skipAllowed) { continue }
 
-        foreach ($file in [IO.Directory]::EnumerateFiles($dir)) {
+        try {
+            $files = @([IO.Directory]::EnumerateFiles($dir))
+        }
+        catch [IO.DirectoryNotFoundException], [IO.FileNotFoundException] {
+            continue
+        }
+        foreach ($file in $files) {
             $name = [IO.Path]::GetFileName($file)
             if ($name -notmatch $script:FwdataFilePattern) { continue }
             $relative = if ($relDir) { "$relDir/$name" } else { $name }
             if (-not $tracked.Contains($relative)) { [void] $found.Add($relative) }
         }
-        foreach ($sub in [IO.Directory]::EnumerateDirectories($dir)) {
-            $info = [IO.DirectoryInfo]::new($sub)
-            if (($info.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
-            $stack.Push($sub)
+        try {
+            $subdirs = @([IO.Directory]::EnumerateDirectories($dir))
+        }
+        catch [IO.DirectoryNotFoundException], [IO.FileNotFoundException] {
+            continue
+        }
+        foreach ($sub in $subdirs) {
+            try {
+                $info = [IO.DirectoryInfo]::new($sub)
+                if (-not $info.Exists -or ($info.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
+                $stack.Push($sub)
+            }
+            catch [IO.DirectoryNotFoundException], [IO.FileNotFoundException] {
+                continue
+            }
         }
     }
 

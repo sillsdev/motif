@@ -38,7 +38,8 @@ try {
     New-Item -ItemType Directory -Path $fragDir -Force | Out-Null
     Set-Content -LiteralPath (Join-Path $fragDir 'README.md') '# Fragments' -Encoding utf8
     Check $true 'unreleased.d README allowed'
-    Set-Content -LiteralPath (Join-Path $fragDir '2691-valid-bullet.md') '- Fixed thing (#2691).' -Encoding utf8
+    Set-Content -LiteralPath (Join-Path $fragDir '2691-valid-bullet.md') '- Fixed thing (#2691); see [notes](../0.2.0.md) and [ADR](../../adr/0001-first.md).' -Encoding utf8
+    Set-Content -LiteralPath (Join-Path $root 'docs/release-notes/0.2.0.md') '# 0.2.0' -Encoding utf8
     Check $true 'valid bullet fragment'
     Set-Content -LiteralPath (Join-Path $fragDir '2692-valid-heading.md') "## Section`n`nDetails." -Encoding utf8
     Check $true 'valid heading fragment'
@@ -61,6 +62,9 @@ try {
     $assembled = Get-Content -Raw -LiteralPath (Join-Path $root 'docs/release-notes/0.3.0-test.md')
     if ($assembled -notmatch 'Fixed thing' -or $assembled -notmatch '## Section' -or $assembled -notmatch 'Legacy item') {
         throw "Unexpected assembled release notes: $assembled"
+    }
+    if ($assembled -notmatch '\[notes\]\(0\.2\.0\.md\)' -or $assembled -notmatch '\[ADR\]\(\.\./adr/0001-first\.md\)') {
+        throw "Relative links were not rewritten up one directory: $assembled"
     }
     if (Test-Path -LiteralPath (Join-Path $fragDir '2691-valid-bullet.md')) {
         throw 'Consumed fragment was not removed.'

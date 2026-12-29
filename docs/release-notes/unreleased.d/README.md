@@ -17,7 +17,7 @@ Start each fragment with either a single Markdown bullet (`- ...`) or a section 
 - `build.ps1 -PrePush` runs hygiene gates and builds touched projects with `MOTIF_ANALYZERS=1`.
 ```
 
-`tools/DocsHygiene/Check-Docs.ps1` validates fragment filenames, non-empty content, leading bullet or heading, and links.
+`tools/DocsHygiene/Check-Docs.ps1` validates fragment filenames, non-empty content, leading bullet or heading, and links. Write relative Markdown links from this directory (e.g. `../0.2.0-beta003.md` or `../../adr/0001-...md`); `Assemble-ReleaseNotes.ps1` strips one leading `../` when moving fragments into `docs/release-notes/<version>.md`.
 
 ## Cutting a release
 

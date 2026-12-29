@@ -12,10 +12,26 @@ if command -v pwsh >/dev/null 2>&1 && [ -f evals/Get-PinnedInputs.ps1 ]; then
         printf '%s\n' "$inputs" | tail -n 3
     fi
 fi
-# Wire versioned git hooks when no custom hooksPath is already configured.
+# Wire versioned git hooks per-worktree (without altering shared .git/config across sibling worktrees)
+# when no hooksPath is already configured.
 if git rev-parse --git-dir >/dev/null 2>&1; then
     if [ -z "$(git config --get core.hooksPath 2>/dev/null || true)" ]; then
-        git config --local core.hooksPath tools/hooks || true
+        ext=$(git config --local --bool --get extensions.worktreeConfig 2>/dev/null || true)
+        can_set=0
+        if [ "$ext" = "true" ]; then
+            can_set=1
+        else
+            common_worktree=$(git config --local --get core.worktree 2>/dev/null || true)
+            common_bare=$(git config --local --bool --get core.bare 2>/dev/null || true)
+            if [ -z "$common_worktree" ] && { [ -z "$common_bare" ] || [ "$common_bare" = "false" ]; }; then
+                if git config --local extensions.worktreeConfig true 2>/dev/null; then
+                    can_set=1
+                fi
+            fi
+        fi
+        if [ "$can_set" -eq 1 ]; then
+            git config --worktree core.hooksPath tools/hooks || true
+        fi
     fi
 fi
 exit 0

@@ -137,18 +137,25 @@ Initialize-MotifToolEnvironment -RepoRoot $repoRoot
 if (-not $IsWindows -and -not $HygieneOnly -and -not $PrePush) { Assert-MotifStagedIcu -RepoRoot $repoRoot }
 Import-Module (Join-Path $repoRoot 'tools/MotifProcessHygiene.psm1') -Force
 Import-Module (Join-Path $repoRoot 'tools/MotifBuildReceipts.psm1') -Force
-if ($PrePush) {
-    Import-Module (Join-Path $repoRoot 'tools/MotifPrePush.psm1') -Force
-    $prePushExit = Invoke-MotifPrePush -RepoRoot $repoRoot -Configuration $Configuration `
-        -FullGrammarScan:$FullGrammarScan -NoProcessSweep:$NoProcessSweep -Force:$Force
-    Add-MotifReceipt -RepoRoot $repoRoot -Log runs -Value ([ordered]@{
-        mode = 'pre-push'; target = 'touched-projects'; worktree = $repoRoot; head = (Get-MotifHeadSha -RepoRoot $repoRoot)
-        buildSeconds = 0.0; totalSeconds = [Math]::Round($runClock.Elapsed.TotalSeconds, 1); exitCode = $prePushExit })
-    Exit-Run $prePushExit
-}
 $callerSharedCompilation = $env:UseSharedCompilation
 $callerCompilationId = $env:SharedCompilationId
 Set-MotifBuildProcessPolicy
+if ($PrePush) {
+    Import-Module (Join-Path $repoRoot 'tools/MotifPrePush.psm1') -Force
+    $prePushExit = 1
+    try {
+        $prePushExit = Invoke-MotifPrePush -RepoRoot $repoRoot -Configuration $Configuration `
+            -FullGrammarScan:$FullGrammarScan -NoProcessSweep:$NoProcessSweep -Force:$Force
+    }
+    finally {
+        $env:UseSharedCompilation = $callerSharedCompilation
+        $env:SharedCompilationId = $callerCompilationId
+        Add-MotifReceipt -RepoRoot $repoRoot -Log runs -Value ([ordered]@{
+            mode = 'pre-push'; target = 'touched-projects'; worktree = $repoRoot; head = (Get-MotifHeadSha -RepoRoot $repoRoot)
+            buildSeconds = 0.0; totalSeconds = [Math]::Round($runClock.Elapsed.TotalSeconds, 1); exitCode = $prePushExit })
+    }
+    Exit-Run $prePushExit
+}
 $compilerPipe = $null
 # Only a run that compiles starts a server, which keeps that run's memory cap. A caller's own choice stands.
 $startCompilerServer = {

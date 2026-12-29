@@ -1,4 +1,4 @@
-﻿param([string]$Root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path)
+param([string]$Root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path)
 $ErrorActionPreference = 'Stop'
 $errors = [System.Collections.Generic.List[string]]::new()
 # Anything read here must match this gate's inputs in tools/MotifGateStamp.psm1.

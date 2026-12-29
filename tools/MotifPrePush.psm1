@@ -1,4 +1,4 @@
-Set-StrictMode -Version Latest
+﻿Set-StrictMode -Version Latest
 
 <#
   .SYNOPSIS
@@ -117,11 +117,22 @@ function Invoke-MotifPrePush {
     if ($LASTEXITCODE -ne 0) { return [int] $LASTEXITCODE }
 
     $changedPaths = @(Get-MotifChangedPaths -RepoRoot $RepoRoot -Base $Base)
+    $rootConfigChanged = @($changedPaths | Where-Object {
+        $_ -match '(?i)(^|/)Directory\.(Build|Packages)\.[^/]*$|(^|/)\.editorconfig$|(^|/)[^/]*\.globalconfig$'
+    })
     $touchedProjects = @(Get-MotifTouchedProjects -RepoRoot $RepoRoot -ChangedPaths $changedPaths)
     if ($touchedProjects.Count -eq 0) {
         Write-Host ''
-        Write-Host 'PrePush OK: hygiene passed; no touched .csproj projects to analyze.' -ForegroundColor Green
+        if ($rootConfigChanged.Count -gt 0) {
+            Write-Host "PrePush OK: hygiene passed; root build/analyzer config changed ($($rootConfigChanged -join ', ')) with no single owning .csproj — run ./build.ps1 or let CI analyze affected projects." -ForegroundColor Yellow
+        }
+        else {
+            Write-Host 'PrePush OK: hygiene passed; no touched .csproj projects to analyze.' -ForegroundColor Green
+        }
         return 0
+    }
+    if ($rootConfigChanged.Count -gt 0) {
+        Write-Host "Note: root build/analyzer config changed ($($rootConfigChanged -join ', ')); analyzing touched project(s) only locally (CI analyzes the full solution)." -ForegroundColor Yellow
     }
 
     if (-not $IsWindows) { $null = Assert-MotifStagedIcu -RepoRoot $RepoRoot }

@@ -22,6 +22,12 @@ $fragmentDir = Join-Path $notesDir 'unreleased.d'
 $legacyPath = Join-Path $notesDir 'unreleased.md'
 $targetPath = Join-Path $notesDir "$Version.md"
 
+function Convert-FragmentLinks {
+    param([Parameter(Mandatory)][string] $Text)
+    # Fragments move one directory up from docs/release-notes/unreleased.d/ to docs/release-notes/.
+    return [regex]::Replace($Text, '(\[[^\]]*\]\(<?)\.\./', '$1')
+}
+
 $sections = [System.Collections.Generic.List[string]]::new()
 $fragments = @()
 if (Test-Path -LiteralPath $fragmentDir -PathType Container) {
@@ -30,7 +36,7 @@ if (Test-Path -LiteralPath $fragmentDir -PathType Container) {
         Sort-Object -Property Name)
     foreach ($fragment in $fragments) {
         $text = ([IO.File]::ReadAllText($fragment.FullName)).Trim()
-        if ($text) { $sections.Add($text) }
+        if ($text) { $sections.Add((Convert-FragmentLinks $text)) }
     }
 }
 

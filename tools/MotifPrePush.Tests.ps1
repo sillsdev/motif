@@ -79,12 +79,42 @@ try {
     if ($hookText -notmatch 'MOTIF_SKIP_PREPUSH' -or $hookText -notmatch '-PrePush') {
         throw 'tools/hooks/pre-push must honor MOTIF_SKIP_PREPUSH and invoke build.ps1 -PrePush.'
     }
-    $env:MOTIF_SKIP_PREPUSH = '1'
-    try {
-        & sh $hookPath
-        if ($LASTEXITCODE -ne 0) { throw "pre-push hook did not exit 0 with MOTIF_SKIP_PREPUSH=1 (got $LASTEXITCODE)." }
+    if (-not $IsWindows) {
+        $env:MOTIF_SKIP_PREPUSH = '1'
+        try {
+            & sh $hookPath
+            if ($LASTEXITCODE -ne 0) { throw "pre-push hook did not exit 0 with MOTIF_SKIP_PREPUSH=1 (got $LASTEXITCODE)." }
+        }
+        finally { Remove-Item Env:MOTIF_SKIP_PREPUSH -ErrorAction SilentlyContinue }
+
+        # Deletion-only pushes (all local OIDs zero) skip -PrePush cleanly.
+        $deleteLine = 'refs/heads/old 0000000000000000000000000000000000000000 refs/heads/old aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+        $deleteLine | & sh $hookPath
+        if ($LASTEXITCODE -ne 0) { throw "pre-push hook did not skip deletion-only push (got $LASTEXITCODE)." }
     }
-    finally { Remove-Item Env:MOTIF_SKIP_PREPUSH -ErrorAction SilentlyContinue }
+
+    # Verify Invoke-MotifPrePush restores MOTIF_ANALYZERS and exits cleanly on root build config changes.
+    $origAnalyzers = $env:MOTIF_ANALYZERS
+    $origNuget = $env:NUGET_PACKAGES
+    $env:MOTIF_ANALYZERS = 'caller-value'
+    $env:NUGET_PACKAGES = Join-Path $root '.nuget-packages'
+    $rootCfgRepo = Join-Path $root 'root-cfg'
+    New-Item -ItemType Directory -Force -Path $rootCfgRepo, (Join-Path $rootCfgRepo 'tools') | Out-Null
+    Set-Content -LiteralPath (Join-Path $rootCfgRepo 'build.ps1') -Value 'param([switch]$HygieneOnly,[switch]$FullGrammarScan,[switch]$NoProcessSweep,[switch]$Force) Write-Host "stub hygiene"; exit 0'
+    Set-Content -LiteralPath (Join-Path $rootCfgRepo 'Directory.Build.props') -Value '<Project />'
+    & git -C $rootCfgRepo init -q
+    & git -C $rootCfgRepo add -A
+    & git -C $rootCfgRepo -c user.name=t -c user.email=t@t commit -q -m init
+    Set-Content -LiteralPath (Join-Path $rootCfgRepo 'Directory.Build.props') -Value '<Project><PropertyGroup /></Project>'
+    try {
+        $exitCode = Invoke-MotifPrePush -RepoRoot $rootCfgRepo
+        Assert-Equal 0 $exitCode 'Invoke-MotifPrePush should succeed with exit 0 when only root build config changed.'
+        Assert-Equal 'caller-value' $env:MOTIF_ANALYZERS 'Invoke-MotifPrePush must preserve caller MOTIF_ANALYZERS.'
+    }
+    finally {
+        $env:MOTIF_ANALYZERS = $origAnalyzers
+        $env:NUGET_PACKAGES = $origNuget
+    }
 }
 finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
