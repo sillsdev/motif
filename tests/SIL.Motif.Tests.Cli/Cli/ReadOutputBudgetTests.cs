@@ -159,6 +159,7 @@ public sealed class ReadOutputBudgetTests(
         ("selection show", "selection show --project {p}"),
         ("config show", "config show --project {p}"),
         ("project tag", "project tag --project {p}"),
+        ("project publish-check", "project publish-check --project {p}"),
         ("source list", "source list --project {p}"),
         ("current get", "current get --project {p}"),
         ("evidence list", "evidence list --project {p}"),

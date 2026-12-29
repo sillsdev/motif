@@ -18,6 +18,8 @@ public static partial class RefusalCodes
     public const string ProjectCopySourcesUnreadable = "project.copy-sources-unreadable";
     /// <summary>A Source path outside corpora, or a symbolic link in it, is not carried by a copy, so no copy was kept.</summary>
     public const string ProjectCopyCorporaUnsupported = "project.copy-corpora-unsupported";
+    /// <summary>The project's records cannot be cut down safely for publication, so no copy was written.</summary>
+    public const string ProjectPublishUnsafe = "project.publish-unsafe";
     public const string ProjectBackupUnreadable = "project.backup-unreadable";
     /// <summary>FieldWorks' backup writer could not finish the <c>.fwbackup</c>, so none was kept.</summary>
     public const string ProjectBackupFailed = "project.backup-failed";
@@ -60,6 +62,8 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.ProjectCopyNotRegistered, FailureReason.Refused,
             NextStep.PersonStep()),
         Spec(RefusalCodes.ProjectCopySameProject, FailureReason.InvalidArgument),
+        Spec(RefusalCodes.ProjectPublishUnsafe, FailureReason.Refused,
+            NextStep.PersonStep()),
         Spec(RefusalCodes.ProjectBusy, FailureReason.Busy,
             NextStep.Repeat()),
         Spec(RefusalCodes.ProjectStartupBusy, FailureReason.Busy,

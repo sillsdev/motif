@@ -257,10 +257,15 @@ public sealed class MotifIssueEditor
     private void UpdateData(IRnGenericRec record, Action<Dictionary<string, string>> edit)
     {
         var raw = Get(record, _fields.Data);
-        if (!MotifIssueData.TryParse(raw, out var parsed, out var problem))
-            throw new MotifIssueWriteException(RefusalCodes.IssueDataMalformed,
+        IReadOnlyDictionary<string, string> held = new Dictionary<string, string>();
+        if (raw.Length > 0)
+        {
+            if (!MotifIssueData.TryParse(raw, out var parsed, out var problem))
+                throw new MotifIssueWriteException(RefusalCodes.IssueDataMalformed,
                 $"The data of {Get(record, _fields.Number)} is malformed ({problem}); it is kept as written and nothing was changed.");
-        var values = new Dictionary<string, string>(parsed.Values, StringComparer.Ordinal);
+            held = parsed.Values;
+        }
+        var values = new Dictionary<string, string>(held, StringComparer.Ordinal);
         edit(values);
         Set(record, _fields.Data, MotifIssueData.Serialize(values));
     }

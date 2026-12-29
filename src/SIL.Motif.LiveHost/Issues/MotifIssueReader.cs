@@ -316,7 +316,10 @@ public static class MotifIssueReader
                 Questions = ReadParagraphs(text, record.FurtherQuestionsOA, QuestionHead, true, record.Guid, number, findings, writeMarkdown),
                 RawData = data,
             };
-            if (!MotifIssueData.TryParse(data, out var parsed, out var problem))
+            // A published copy keeps an issue without its data, which is no damage.
+            if (data.Length == 0)
+                raw.Data = new MotifIssueData(new Dictionary<string, string>());
+            else if (!MotifIssueData.TryParse(data, out var parsed, out var problem))
             {
                 raw.DataProblem = problem;
                 findings.Add(new MotifIssueFinding(MotifIssueFindingKinds.DataMalformed, [raw.Guid],
@@ -465,7 +468,8 @@ public static class MotifIssueReader
     private static List<Raw> SortSiblings(List<Raw> siblings, List<MotifIssueFinding> findings, Guid parent)
     {
         var where = parent == Guid.Empty ? "at the top level" : $"under {parent}";
-        var missing = siblings.Where(s => s.Pos is null).ToArray();
+        // A published copy keeps neither position nor data.
+        var missing = siblings.Where(s => s.Pos is null && (s.Position.Length > 0 || s.RawData.Length > 0)).ToArray();
         if (missing.Length > 0)
             findings.Add(new MotifIssueFinding(MotifIssueFindingKinds.PositionMissing,
                 missing.OrderBy(Order, Comparer).Select(s => s.Guid).ToArray(),

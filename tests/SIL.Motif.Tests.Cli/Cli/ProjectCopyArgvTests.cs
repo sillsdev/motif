@@ -43,6 +43,20 @@ public sealed class ProjectCopyArgvTests : IDisposable
     }
 
     [Fact]
+    public async Task PublishOfAProjectWithoutIssuesSaysSoAndItsCopyChecksClean()
+    {
+        var to = Path.Combine(_root, "public", "copy.fwdata");
+
+        var published = await Run("project", "publish", "--project", Project, "--to", to);
+
+        Assert.True(published.ExitCode == 0, published.Error);
+        Assert.Contains("0 issues left out, 0 kept.", published.Output, StringComparison.Ordinal);
+        var checkedCopy = await Run("project", "publish-check", "--project", to);
+        Assert.True(checkedCopy.ExitCode == 0, checkedCopy.Error);
+        Assert.Contains("holds 0 issues", checkedCopy.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task CopyWithoutADestinationShowsItsUsage()
     {
         var result = await Run("project", "copy", "--project", Project);
