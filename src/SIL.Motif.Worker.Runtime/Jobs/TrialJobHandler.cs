@@ -815,7 +815,7 @@ internal sealed class TrialJobHandler
                         candidate.GrammarPath, "trial-after-grammar-digest", cancellationToken).ConfigureAwait(false)
                     : null;
                 var records = new List<NewAssessmentRecord>();
-                var measured = new List<TrialExampleRows>();
+                var exampleRows = new List<TrialExampleRows>();
                 var beforeAssessments = new List<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)>();
                 var reviewAfter = new List<ReviewAfterPartition>();
                 var frozenAfter = review?.FrozenAfterByWord;
@@ -870,7 +870,7 @@ internal sealed class TrialJobHandler
                             : updated;
                     }).ToArray();
                     records.AddRange(part);
-                    measured.AddRange(part.Select(record =>
+                    exampleRows.AddRange(part.Select(record =>
                         new TrialExampleRows(group.Partition.WritingSystemId, record.AssessmentId, record.Words)));
                     reviewAfter.Add(new(group.Partition.WritingSystemId, [],
                         part.Select(record => record.AssessmentId).ToArray()));
@@ -880,7 +880,7 @@ internal sealed class TrialJobHandler
                 {
                     var before = new TrialBaselineExampleEvidence(claim.Database, beforeAssessments, guide.DefaultWritingSystem);
                     // Under an Affected Set a word the candidate did not parse again keeps its Baseline answer.
-                    var after = new TrialExampleEvidence(measured, guide.DefaultWritingSystem,
+                    var after = new TrialExampleEvidence(exampleRows, guide.DefaultWritingSystem,
                         input.Affected is null ? null : before);
                     review.SetGdrSync(GdrSyncAdvisory(claim.JobId, () => guide.Judge(after, before)),
                         candidate.GdrClaimScopes);
