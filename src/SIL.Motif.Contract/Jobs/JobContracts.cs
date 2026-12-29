@@ -136,14 +136,28 @@ public sealed class JobStatusJsonConverter : JsonConverter<JobStatus>
 /// <summary>Checks that structured job documents are JSON objects or arrays; their size is not limited.</summary>
 public static class JobJson
 {
+    // A waiting command reads the same job row again and again; its large documents are checked once.
+    private const int RememberedLength = 65_536;
+    private static readonly string?[] Valid = new string?[4];
+    private static int _next;
+
+    /// <summary>Documents this thread has parsed to check them, for work tests.</summary>
+    [ThreadStatic] internal static int ParsedForTest;
+
     public static void ValidateStructured(string json, string fieldName)
     {
         if (json is null) throw new ArgumentNullException(nameof(json));
+        if (json.Length >= RememberedLength)
+            foreach (var valid in Valid)
+                if (string.Equals(valid, json, StringComparison.Ordinal)) return;
+        ParsedForTest++;
         try
         {
             using var document = JsonDocument.Parse(json);
             if (document.RootElement.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array))
                 throw new ArgumentException($"{fieldName} must be a JSON object or array.", fieldName);
+            if (json.Length >= RememberedLength)
+                Valid[(uint)Interlocked.Increment(ref _next) % (uint)Valid.Length] = json;
         }
         catch (JsonException exception)
         {

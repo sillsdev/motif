@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using SIL.Motif.Contract.Model;
@@ -22,9 +23,21 @@ public static class IntentDigest
         return stream.ToArray();
     }
 
+    // Only the parser's Proposals are remembered: their lists are never changed afterwards.
+    private static readonly ConditionalWeakTable<Proposal, StrongBox<string?>> Parsed = new();
+
+    /// <summary>Documents this thread has hashed, for work tests.</summary>
+    [ThreadStatic] internal static int HashedForTest;
+
+    internal static void Remember(Proposal proposal) => Parsed.GetValue(proposal, _ => new StrongBox<string?>());
+
     /// <summary>The intent digest, as <c>sha256:</c> followed by 64 lowercase hex characters.</summary>
-    public static string Compute(Proposal proposal)
+    public static string Compute(Proposal proposal) =>
+        Parsed.TryGetValue(proposal, out var digest) ? digest.Value ??= Hash(proposal) : Hash(proposal);
+
+    private static string Hash(Proposal proposal)
     {
+        HashedForTest++;
         using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         using var stream = new IncrementalHashStream(hasher);
         IntentProjectionWriter.WriteCanonicalTo(proposal, stream);
