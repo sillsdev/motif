@@ -267,6 +267,7 @@ public sealed record ReportView(
     public IReadOnlyList<string>? DoubledWords { get; init; }
 
     /// <summary>The doubled words no hold names because an approved ambiguity pattern accepts them.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<TrialPatternExcused>? PatternExcused { get; init; }
 
     /// <summary>Words that gained a competing reading and were declared with <c>--expect-gold-doubled</c>, as word, TAB, reason; they do not hold the report.</summary>

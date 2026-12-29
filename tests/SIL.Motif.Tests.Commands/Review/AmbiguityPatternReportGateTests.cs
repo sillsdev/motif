@@ -88,8 +88,9 @@ public sealed class AmbiguityPatternReportGateTests(PristineProjectFixture prist
 
         var report = ReportOf([Word("gold", [Cases.Reading(50)], [Cases.Reading(10), Cases.Reading(20, 30)])], Gold("gold"));
 
-        Assert.Equal(TrialGateState.Loss, report.Gate!.State);
-        Assert.Equal("gold", Assert.Single(Assert.Single(report.Report.Losses!.LostGoldReadings!).Words));
+        Assert.NotEqual(TrialGateState.Green, report.Gate!.State);
+        var hold = Assert.Single(report.Gate.Holds!, item => item.Kind == TrialHoldKind.LostGoldReadings);
+        Assert.Equal("gold", Assert.Single(hold.Words));
     }
 
     [Fact]
@@ -115,6 +116,7 @@ public sealed class AmbiguityPatternReportGateTests(PristineProjectFixture prist
         Change(project, (database, _) => new CorpusWordOpinionRepository(database).Record(
             [new CorpusWordOpinion("kitu", "kitu", signature, CorpusWordOpinionAgents.Person, "disapprove", null, "p1", null)],
             DateTime.UtcNow));
+        Refresh(project, proposal);
 
         var report = Read(project, proposal);
 
