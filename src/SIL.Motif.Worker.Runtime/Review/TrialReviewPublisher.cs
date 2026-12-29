@@ -588,7 +588,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var expectedLosses = startLosses.Concat(excusedAfter).ToArray();
         var losses = named.Losses with
         {
-            RetirementAttestation = attestation, PartialLosses = partialLosses.Summary(expectedLosses), LostGoldReadings = lostReadings.Causes,
+            RetirementAttestation = attestation,
+            PartialLosses = partialLosses.Summary(expectedLosses.Concat(lostReadings.Covered)),
+            LostGoldReadings = lostReadings.Causes,
             DeclaredLostReadings = lostReadings.Declared.Count == 0 ? null : lostReadings.Declared,
             UnmatchedLostReadingLines = lostReadings.Unmatched.Count == 0 ? null : lostReadings.Unmatched,
         };

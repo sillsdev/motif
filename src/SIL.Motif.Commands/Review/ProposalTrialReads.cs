@@ -222,8 +222,11 @@ public static class ProposalTrialReads
         var alerts = AlertsOfJob(projectPath, report.Pins.TrialJobId, found => measured = found);
         if (measured is null) return (alerts, null);
         string[] Words(string name) => TrialReadingDelta.Members(measured, name).Take(limit).Select(form => form.Word).ToArray();
+        var declaredPartial = report.Losses?.LostGoldReadings?.Any(group => group.Reason is null) != true
+            ? (report.Gate?.ExpectedLosses ?? []).Concat(report.Losses?.DeclaredLostReadings?.Select(item => item.Word) ?? [])
+            : (report.Gate?.ExpectedLosses ?? []);
         var partial = report.Losses?.PartialLosses is null
-            ? TrialReadingDelta.PartialLossesOf(measured, report.Gate?.ExpectedLosses ?? []) : null;
+            ? TrialReadingDelta.PartialLossesOf(measured, declaredPartial) : null;
         bool? complete = null;
         try { complete = TrialReadingDelta.ReadComparisonComplete(projectPath, report.ReportId); }
         catch (Exception exception) when (exception is InvalidDataException or JsonException) { }
