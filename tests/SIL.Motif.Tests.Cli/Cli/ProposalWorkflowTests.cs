@@ -367,7 +367,7 @@ public sealed class ProposalWorkflowTests : IDisposable
 
         var shown = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, cited), TestActors.Person).Value!;
         Assert.Equal(new CitationView("Steere 1870", "p. 142"), Assert.Single(shown.Operations).Citation);
-        Assert.Contains("cites:     Steere 1870, p. 142", SIL.Motif.Projection.Rendering.CommandTextRenderer.Render(shown));
+        Assert.Contains("cites:     Steere 1870, p. 142", SIL.Motif.Projection.Rendering.ProjectionTextRenderer.Render(shown));
         var json = JsonNode.Parse(ProjectionJson.Serialize(shown))!["operations"]![0]!["citation"]!;
         Assert.Equal(("Steere 1870", "p. 142"), (json["source"]!.GetValue<string>(), json["locator"]!.GetValue<string>()));
         var unshown = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, uncited), TestActors.Person).Value!;
@@ -899,7 +899,7 @@ public sealed class ProposalWorkflowTests : IDisposable
             (applied.Value!.AppliedLogEntry.Mode, applied.Value.AppliedLogEntry.Message));
         var log = ProposalCommands.Log(new LogRequest(_fwDataPath), TestActors.Person).Value!;
         Assert.Equal("person", Assert.Single(log.Entries).Mode);
-        Assert.Contains("mode=person", SIL.Motif.Projection.Rendering.CommandTextRenderer.Render(log), StringComparison.Ordinal);
+        Assert.Contains("mode=person", SIL.Motif.Projection.Rendering.ProjectionTextRenderer.Render(log), StringComparison.Ordinal);
     }
 
     [Fact]

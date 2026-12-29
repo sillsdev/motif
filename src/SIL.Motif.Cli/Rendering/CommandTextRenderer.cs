@@ -21,7 +21,7 @@ using SIL.Motif.Commands.Review;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Corpus;
-using ProjectionText = SIL.Motif.Projection.Rendering.CommandTextRenderer;
+using ProjectionText = SIL.Motif.Projection.Rendering.ProjectionTextRenderer;
 
 namespace SIL.Motif.Cli.Rendering;
 

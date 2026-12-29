@@ -37,7 +37,7 @@ public sealed class ProjectSummaryReaderTests
         using var cache = _pristine.NewScratch();
         var projection = ProjectSummaryReader.Read(cache);
 
-        var text = CommandTextRenderer.Render(projection);
+        var text = ProjectionTextRenderer.Render(projection);
         var json = ProjectionJson.Serialize(projection);
 
         Assert.Contains(projection.ProjectName, text);

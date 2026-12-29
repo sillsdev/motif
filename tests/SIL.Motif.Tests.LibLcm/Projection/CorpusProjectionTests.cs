@@ -20,7 +20,7 @@ public sealed class CorpusProjectionTests
         var list = CorpusProjectionQuery.List(store);
         var detail = CorpusProjectionQuery.Detail(store, corpus.CorpusId)!;
 
-        var listText = CommandTextRenderer.Render(list);
+        var listText = ProjectionTextRenderer.Render(list);
         var listJson = ProjectionJson.Serialize(list);
         Assert.Contains(corpus.CorpusId, listText);
         Assert.Contains(corpus.CorpusId, listJson);
@@ -36,7 +36,7 @@ public sealed class CorpusProjectionTests
         Assert.Equal(2, list.Corpora[0].DocumentCount);
         Assert.Equal(1, list.Corpora[0].DerivableDocumentCount);
         FigureAudit.AssertEveryTextFigureAppearsInJson(
-            CommandTextRenderer.Render(detail), ProjectionJson.Serialize(detail));
+            ProjectionTextRenderer.Render(detail), ProjectionJson.Serialize(detail));
     }
 
     [Fact]
@@ -81,7 +81,7 @@ public sealed class CorpusProjectionTests
             "derivatives (basis: document metadata). Reach and grammar coverage figures over it remain " +
             "permitted, because reading is not deriving." + line;
 
-        Assert.Equal(expected, CommandTextRenderer.Render(detail));
+        Assert.Equal(expected, ProjectionTextRenderer.Render(detail));
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public sealed class CorpusProjectionTests
         var detail = CorpusProjectionQuery.Detail(new StubCorpusStore(corpus), corpus.CorpusId)!;
 
         Assert.Null(detail.Uri);
-        Assert.DoesNotContain("Location:", CommandTextRenderer.Render(detail));
+        Assert.DoesNotContain("Location:", ProjectionTextRenderer.Render(detail));
     }
 
     [Fact]
@@ -107,7 +107,7 @@ public sealed class CorpusProjectionTests
     {
         var projection = CorpusProjectionQuery.List(new StubCorpusStore());
 
-        Assert.Equal("No corpora in store." + Environment.NewLine, CommandTextRenderer.Render(projection));
+        Assert.Equal("No corpora in store." + Environment.NewLine, ProjectionTextRenderer.Render(projection));
         Assert.Equal(
             "{\n  \"corpora\": []\n}",
             ProjectionJson.Serialize(projection));

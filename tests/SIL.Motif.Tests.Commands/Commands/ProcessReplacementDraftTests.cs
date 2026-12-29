@@ -148,7 +148,7 @@ internal sealed class ProcessReplacementProof(PristineProjectFixture pristine, I
         Assert.Equal(2, dryRun.ExpectedEffects.Count(effect => effect.Preview?.GetRawText().Contains("retargetedProhibition") == true));
         Assert.DoesNotContain(dryRun.ExpectedEffects, effect => senses.Concat(analyses).Append(entryId).Contains(effect.CanonicalId) &&
             effect.Field == "class" && effect.After.Count == 0);
-        var text = SIL.Motif.Projection.Rendering.CommandTextRenderer.Render(
+        var text = SIL.Motif.Projection.Rendering.ProjectionTextRenderer.Render(
             SIL.Motif.Projection.DryRunProjectionBuilder.Build(proposal.ProposalId.Value, dryRun, shuffled), includeEffects: true);
         Assert.Contains("Delete affix process", text);
         Assert.Contains("Retarget ad hoc prohibition", text);

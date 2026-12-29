@@ -89,7 +89,7 @@ public sealed class ApplyPromotionGatingRealParserTests : ApplyPromotionGatingFi
         var echo = appliedReceipt.DeclaredSets!;
         Assert.Equal(new[] { "alpha", "beta" }, echo.ExpectedLosses);
         Assert.StartsWith("sha256:", echo.Digest, StringComparison.Ordinal);
-        var rendered = SIL.Motif.Projection.Rendering.CommandTextRenderer.Render(appliedReceipt);
+        var rendered = SIL.Motif.Projection.Rendering.ProjectionTextRenderer.Render(appliedReceipt);
         Assert.Contains("waived losses", rendered, StringComparison.Ordinal);
         Assert.Contains("declared sets used", rendered, StringComparison.Ordinal);
         Assert.Contains(echo.Digest, rendered, StringComparison.Ordinal);

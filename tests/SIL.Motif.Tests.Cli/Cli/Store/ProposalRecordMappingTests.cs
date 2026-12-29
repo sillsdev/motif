@@ -89,7 +89,7 @@ public sealed class ProposalRecordMappingTests : IDisposable
             .ToList();
         var projection = ProposalListProjectionBuilder.Build(manifests);
 
-        var text = CommandTextRenderer.Render(projection);
+        var text = ProjectionTextRenderer.Render(projection);
         var json = ProjectionJson.Serialize(projection);
 
         var expectedText = string.Join(Environment.NewLine, new[]

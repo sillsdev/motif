@@ -41,7 +41,7 @@ public sealed class EffectSummaryWarningTests
         var exposed = new ExposedTool(tool, tool.Name, tool.Description, "concise");
         var response = await MotifMcpServer.CallAsync(context, [exposed], exposed.Name, null, CancellationToken.None);
         Assert.NotEqual(true, response.IsError);
-        var output = mcp ? response.StructuredContent!.Value.GetRawText() : CommandTextRenderer.Render(projection);
+        var output = mcp ? response.StructuredContent!.Value.GetRawText() : ProjectionTextRenderer.Render(projection);
 
         Assert.InRange(output.Length, 1, 6000);
         Assert.DoesNotContain(new string('w', 241), output);

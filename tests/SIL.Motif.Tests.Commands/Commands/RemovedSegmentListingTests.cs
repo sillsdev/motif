@@ -12,7 +12,7 @@ using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
 using System.Text.Json;
 using Xunit;
-using ProjectionText = SIL.Motif.Projection.Rendering.CommandTextRenderer;
+using ProjectionText = SIL.Motif.Projection.Rendering.ProjectionTextRenderer;
 
 namespace SIL.Motif.Tests.Commands;
 

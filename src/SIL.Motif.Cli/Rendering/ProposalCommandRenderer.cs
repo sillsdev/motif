@@ -8,7 +8,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.Operations;
-using ProjectionText = SIL.Motif.Projection.Rendering.CommandTextRenderer;
+using ProjectionText = SIL.Motif.Projection.Rendering.ProjectionTextRenderer;
 
 namespace SIL.Motif.Cli.Rendering;
 
