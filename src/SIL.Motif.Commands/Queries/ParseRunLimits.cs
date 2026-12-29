@@ -58,7 +58,14 @@ public static class ParseRunLimits
     }
 
     /// <summary>
-    /// The limits a Trial's second pass measures its unfinished words under: the project's
+    /// <paramref name="first"/> with the second pass a Trial and an Assess give the words it leaves unfinished, sized by
+    /// <see cref="SecondPass"/>.
+    /// </summary>
+    internal static TrialLimits WithSecondPass(TrialLimits first, ParserAttemptRate rate, ParserWorkLimit? declared) =>
+        first with { SecondPass = SecondPass(rate, declared, first.PerWordParserWorkLimit, first.PerWordLimit) };
+
+    /// <summary>
+    /// The limits the second pass of a Trial or an Assess measures its unfinished words under: the project's
     /// <c>[parser] second-pass-work-limit</c>, or <see cref="SecondPassFactor"/> times the first pass's work limit, with
     /// the estimated time safety net. An unbounded setting has no time net.
     /// </summary>

@@ -1,5 +1,8 @@
+using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Assess;
 using SIL.Motif.Commands.Queries;
+using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Commands;
@@ -947,25 +950,83 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     }
 
     [Fact]
-    public void APlainAssessDoesNotReuseABeforeTheSecondPassSettled()
+    public void APlainAssessUnderTheSameLimitsReusesABeforeTheSecondPassSettled()
     {
         var entry = _template.RestoreSettled50M(BuildSettled50M);
         UseWorkspace(entry.WorkDir, entry.FwDataPath);
         CapFirstFormUntil(50_000_000);
-        var settled = entry.Before;
-        Assert.False(Assert.Single(settled.Words!).IsIncomplete);
         var batches = BatchCount();
 
         var assess = TrialBaselines.Assess(FwDataPath, [SeededProject.FirstForm],
             ManagedRoot, _parser, CancellationToken.None);
 
         Assert.True(assess.Succeeded, assess.Refusal?.Message);
-        Assert.True(BatchCount() > batches);
+        Assert.Equal(batches, BatchCount());
+        Assert.Contains(entry.Before.AssessmentId, assess.Value!.AssessmentIds);
+    }
+
+    [Theory]
+    [InlineData(50_000_000L, false)]
+    [InlineData(null, true)]
+    public void AssessAWordQueryAndATrialGiveAWordPastTheFirstLimitTheSameOutcome(long? needs, bool stopped)
+    {
+        CapFirstFormUntil(needs);
+        var (before, _) = RunPair(NewRequest());
+
+        var assess = AssessFirstForm();
+        var word = Assert.Single(assess.Words!);
+        var row = QueryFirstForm();
+
+        Assert.Equal(stopped, Assert.Single(before.Words!).IsIncomplete);
+        Assert.Equal(stopped, word.IsIncomplete);
+        Assert.Equal(stopped ? "work-limit" : null, word.StoppedBy);
+        Assert.Equal(stopped, (string?)row["parseState"] == "capped");
+    }
+
+    [Fact]
+    public void ATrialTakesOverAnAssessRecordWhoseWordTheSecondPassSettled()
+    {
+        CapFirstFormUntil(50_000_000);
+        var assess = AssessFirstForm();
+        var batches = BatchCount();
+
+        var (before, _) = RunPair(NewRequest());
+
+        Assert.Contains(before.AssessmentId, assess.AssessmentIds);
+        Assert.Equal(batches, BatchCount());
+    }
+
+    // What an assess of an older build left: no second pass, so the word past the first limit is stored as stopped.
+    [Fact]
+    public void TheFirstTrialAfterARecordWithNoSecondPassParsesOnlyTheStoppedWords()
+    {
+        var parsedLog = Path.Combine(MachineScope.UniqueScratch("motif-limits-parsed-"), "words.log");
+        Directory.CreateDirectory(Path.GetDirectoryName(parsedLog)!);
+        FakeParser.BehaveBesideExecutable(_parser, new
+        {
+            batchWordsLogPath = parsedLog,
+            words = new object[]
+            {
+                new { word = SeededProject.FirstForm, outcome = "capped", recoversAtWorkCap = 50_000_000L },
+                new { word = SeededProject.SecondForm, outcome = "complete" },
+            },
+        });
+        string[] both = [SeededProject.FirstForm, SeededProject.SecondForm];
+        var old = AssessCommand.AssessWithLimits(
+            new AssessRequest(FwDataPath, new SelectionRequest(false, [], both, false, null)), ManagedRoot, _parser, null,
+            CancellationToken.None, new TrialLimits(TimeSpan.FromMilliseconds(80_000), ParserWorkLimit.Default));
+        Assert.True(old.Succeeded, old.Refusal?.Message);
+        Assert.Equal([true, false], old.Value!.Words!.Select(word => word.IsIncomplete));
+        File.Delete(parsedLog);
+
+        var queued = TrialWorkflow.Enqueue(NewRequest() with { Words = both }, ManagedRoot, _parser,
+            BaselineMode.Required, CancellationToken.None);
+
+        Assert.True(queued.Succeeded, queued.Refusal?.Message);
+        Assert.Equal([SeededProject.FirstForm, SeededProject.FirstForm], File.ReadAllLines(parsedLog));
         using var database = ProjectMotifDatabase.Open(FwDataPath);
-        var measured = new AssessmentRepository(database).Get(assess.Value!.Measurements
-            .First(item => item.Kind == "Coverage").AssessmentId);
-        Assert.NotEqual(settled.AssessmentId, measured.AssessmentId);
-        Assert.True(Assert.Single(measured.Words!).IsIncomplete);
+        var trial = TrialJobInput.Parse(new JobRepository(database).Get(queued.Value!.Job.JobId)!.InputJson);
+        Assert.Contains(old.Value.AssessmentIds[0], trial.BaselineAssessmentIds!);
     }
 
     [Fact]
@@ -1180,6 +1241,30 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
         Assert.Contains(SeededProject.FirstForm, before.Selection.Words);
         Assert.NotNull(before.Invocation);
         return (queued.Value.Job.JobId, before, trial);
+    }
+
+    private AssessCommandResponse AssessFirstForm()
+    {
+        var assess = AssessCommand.Assess(
+            new AssessRequest(FwDataPath, new SelectionRequest(false, [], [SeededProject.FirstForm], false, null)),
+            ManagedRoot, _parser, null, CancellationToken.None);
+        Assert.True(assess.Succeeded, assess.Refusal?.Message);
+        return assess.Value!;
+    }
+
+    private JsonNode QueryFirstForm()
+    {
+        var folder = MachineScope.UniqueScratch("motif-limits-query-");
+        Directory.CreateDirectory(folder);
+        var list = Path.Combine(folder, "words.tsv");
+        File.WriteAllText(list, SeededProject.FirstForm + "\t1\n");
+        var builder = RealizesQuery.BatchBuilder(_parser, ParseReadLimits.For(FwDataPath, "baseline", _parser));
+        var outcome = WordsSubject.Run(
+            new SubjectQueryRequest(FwDataPath, "words", At: "baseline", Select: "form,parse.state", In: "file:" + list),
+            null, TestActors.Person, default,
+            forms => CorpusQueryCommand.Forms(forms, TestActors.Person, null, default, builder, Path.Combine(folder, "cache")));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        return Assert.Single(outcome.Value!["rows"]!.AsArray())!;
     }
 
     private static void AssertLimits(AssessmentRecord before, TrialJobInput trial, ParserWorkLimit cap, int? milliseconds)

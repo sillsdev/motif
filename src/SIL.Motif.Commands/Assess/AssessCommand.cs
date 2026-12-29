@@ -272,6 +272,7 @@ public static class AssessCommand
             cancellationToken = linked.Token;
             var done = 0;
             var total = request.Selection?.Words.Count ?? 0;
+            var hasSecondPass = frozenLimits?.SecondPass is not null;
             var originalProgress = onProgress;
             onProgress = progress =>
             {
@@ -300,7 +301,7 @@ public static class AssessCommand
                     ? $"Parsing stopped at the time limit: {completed} words done, {unfinished} not done. No Assessment was saved."
                     : TimeLimitStop.Message(limit, completed, Volatile.Read(ref total),
                         activeParsing,
-                        pastFirstPass: false, frozenLimits?.SecondPass is not null);
+                        pastFirstPass: false, hasSecondPass);
                 var jobId = CanonicalId.Mint("job/").Value;
                 var resultJson = JsonSerializer.Serialize(new
                 {
@@ -432,7 +433,15 @@ public static class AssessCommand
                     limitPlan = new AssessLimitPlan(adopted.Limits, adopted.Detail,
                         adopted.Detail is null ? "policy" : "adopted-safety-net");
                 }
+                // Frozen limits are a Trial's own, and are measured exactly as it froze them.
+                if (frozenLimits is null)
+                    limitPlan = limitPlan with
+                    {
+                        Limits = ParseRunLimits.WithSecondPass(limitPlan.Limits, ParseRunLimits.ReadRate(assessments),
+                            projectConfiguration.SecondPassWorkLimit),
+                    };
                 var limits = limitPlan.Limits;
+                hasSecondPass = limits.SecondPass is not null;
                 var casing = LowercasePass.ForCache(baselineReader.Cache, writingSystemId, baseline.FwDataPath);
                 scope = new AssessmentScope.Words(composition.Selection.Words, collected,
                     limits.PerWordLimit, limits.PerWordParserWorkLimit)

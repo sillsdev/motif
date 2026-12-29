@@ -474,9 +474,10 @@ public static class JobCommands
             ? ParseRunLimits.ForRun(database, rate, baseline?.Token, policy, parserPath)
             : ParseRunLimits.ForRun(database, rate, baseline?.Token, policy, parserPath,
                 Assess.BeforeAssessmentReuse.PrimaryKind(collect), collect);
-        var secondPass = ParseRunLimits.SecondPass(rate, configuration.SecondPassWorkLimit,
-            adopted.Limits.PerWordParserWorkLimit, adopted.Limits.PerWordLimit);
-        return adopted with { Limits = adopted.Limits with { SecondPass = secondPass } };
+        return adopted with
+        {
+            Limits = ParseRunLimits.WithSecondPass(adopted.Limits, rate, configuration.SecondPassWorkLimit),
+        };
     }
 
     /// <summary>
