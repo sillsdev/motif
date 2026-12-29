@@ -392,8 +392,7 @@ public static class MotifDecisionComposer
                     continue;
                 }
                 var approves = decision.Decision == MotifTagKind.RightReading;
-                // A person's decision leaves no contrary evaluation of the assistant's beside it where Motif wrote that
-                // one; an agent's decision in the batch is either barred or agrees.
+                // The gate must not see a person and the assistant disagree; an agent's decision in the batch cannot.
                 if (!byAgent && !newest.ContainsKey(true) && assistant is not null)
                     foreach (var analysis in analyses)
                     {
