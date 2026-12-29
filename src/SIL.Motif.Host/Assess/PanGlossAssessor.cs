@@ -309,9 +309,10 @@ public sealed class PanGlossAssessor : IAssessor
         if (ParseRunStatus.Current is { } runStatus)
         {
             var told = onProgress;
+            var side = ParseRunStatus.SideOf(PanGlossSlotWait.Current?.Purpose);
             onProgress = progress =>
             {
-                runStatus.Words(progress.Completed, progress.Total);
+                runStatus.Words(progress.Completed, progress.Total, side);
                 told?.Invoke(progress);
             };
         }

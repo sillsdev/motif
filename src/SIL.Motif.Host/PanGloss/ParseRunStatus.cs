@@ -5,10 +5,10 @@ using SIL.Motif.Host.Timing;
 namespace SIL.Motif.Host.PanGloss;
 
 /// <summary>
-/// One line on where a run's parse stands. <paramref name="Repeated"/> marks the last line said again, so that a long
-/// silence is not taken for a run that died.
+/// One line on where a run's parse stands. <paramref name="State"/> stays the same while only the word count moves.
+/// <paramref name="Repeated"/> marks the last line said again, so that a long silence is not taken for a run that died.
 /// </summary>
-internal sealed record ParseStatusLine(string Text, int Done, int Total, bool Repeated);
+internal sealed record ParseStatusLine(string Text, string State, int Done, int Total, bool Repeated);
 
 /// <summary>
 /// Where the parse of the runs in this async flow stands, said at most once an interval: words done, the wait for the
@@ -22,6 +22,9 @@ internal sealed class ParseRunStatus : IDisposable
     /// <summary>An unchanged line is said again after this many intervals.</summary>
     internal const int IntervalsBeforeRepeat = 6;
 
+    /// <summary>How often standard error that is not a terminal gets a line while the state stays the same.</summary>
+    internal static readonly TimeSpan RedirectedInterval = TimeSpan.FromMinutes(2);
+
     private static readonly AsyncLocal<ParseRunStatus?> Ambient = new();
 
     private readonly object _gate = new();
@@ -32,6 +35,10 @@ internal sealed class ParseRunStatus : IDisposable
     private readonly ParseRunStatus? _previous;
     private IDisposable? _givingWay;
     private IDisposable? _timer;
+    private Task _saying = Task.CompletedTask;
+    private volatile bool _sinkFailed;
+    private volatile bool _disposed;
+    private string? _side;
     private int _done;
     private int _total;
     private bool _waiting;
@@ -39,7 +46,6 @@ internal sealed class ParseRunStatus : IDisposable
     private bool _aside;
     private string? _said;
     private int _silent;
-    private bool _disposed;
 
     private ParseRunStatus(Action<ParseStatusLine> say, ITimingLane lane)
     {
@@ -63,9 +69,45 @@ internal sealed class ParseRunStatus : IDisposable
         return status;
     }
 
-    internal void Words(int done, int total)
+    /// <summary>The last line handed to the sink, which is complete once the sink has returned or thrown.</summary>
+    internal Task Saying
     {
-        lock (_gate) (_done, _total, _waiting) = (done, total, false);
+        get { lock (_gate) return _saying; }
+    }
+
+    /// <summary>
+    /// The command line's sink. Every new line reaches a terminal; standard error that is not one is read whole, often
+    /// by an agent that pays for each line, so it gets a change of state at once and else one line in
+    /// <see cref="RedirectedInterval"/>.
+    /// </summary>
+    internal static Action<ParseStatusLine> CommandLineSink(Action<string> write, bool terminal, TimeProvider clock)
+    {
+        string? state = null;
+        long written = 0;
+        return line =>
+        {
+            if (terminal)
+            {
+                if (!line.Repeated) write(line.Text);
+                return;
+            }
+            if (line.State == state && clock.GetElapsedTime(written) < RedirectedInterval) return;
+            (state, written) = (line.State, clock.GetTimestamp());
+            write(line.Text);
+        };
+    }
+
+    /// <summary>The side of a Trial that a run queued under <paramref name="purpose"/> parses, or null.</summary>
+    internal static string? SideOf(string? purpose) => purpose switch
+    {
+        "trial before-assess" => "Before",
+        "trial after-assess" => "After",
+        _ => null,
+    };
+
+    internal void Words(int done, int total, string? side = null)
+    {
+        lock (_gate) (_done, _total, _side, _waiting) = (done, total, side, false);
     }
 
     /// <summary>The run waits for the parser with <paramref name="ahead"/> runs before it, or an unknown number.</summary>
@@ -84,16 +126,22 @@ internal sealed class ParseRunStatus : IDisposable
         lock (_gate) (_aside, _waiting) = (away, false);
     }
 
-    private string? Line()
+    private (string Text, string State)? Line()
     {
-        if (_aside) return "motif: standing aside for a short run.";
+        if (_aside) return ("motif: standing aside for a short run.", "aside");
         if (_waiting)
             return _ahead is { } ahead
-                ? string.Create(CultureInfo.InvariantCulture, $"motif: waiting for the parser, {ahead} ahead.")
-                : "motif: waiting for the parser.";
+                ? (string.Create(CultureInfo.InvariantCulture, $"motif: waiting for the parser, {ahead} ahead."),
+                    string.Create(CultureInfo.InvariantCulture, $"waiting {ahead}"))
+                : ("motif: waiting for the parser.", "waiting");
+        var parsing = "parsing " + _side;
         if (_total > 0)
-            return string.Create(CultureInfo.InvariantCulture, $"motif: {_done} of {_total} words parsed.");
-        return _said is null ? null : "motif: parsing.";
+        {
+            var side = _side is null ? "" : _side + ": ";
+            return (string.Create(CultureInfo.InvariantCulture, $"motif: {side}{_done:N0} of {_total:N0} words parsed."),
+                parsing);
+        }
+        return _said is null ? null : ("motif: parsing.", parsing);
     }
 
     private void Arm()
@@ -104,22 +152,42 @@ internal sealed class ParseRunStatus : IDisposable
         }
     }
 
-    // Said under the lock, so that no line follows disposal; a sink must not block.
+    // The timer thread also fires every deadline of the process, so it never calls the sink, which can block.
     private void Tick()
     {
         try
         {
             lock (_gate)
             {
-                if (_disposed || Line() is not { } line) return;
-                var repeated = line == _said;
+                // A line still being written means this one is dropped.
+                if (_disposed || _sinkFailed || !_saying.IsCompleted || Line() is not { } next) return;
+                var (text, state) = next;
+                var repeated = text == _said;
                 if (repeated && ++_silent < IntervalsBeforeRepeat) return;
-                (_said, _silent) = (line, 0);
-                using var output = InvocationOutput.Reinstate(_output);
-                _say(new ParseStatusLine(line, _done, _total, repeated));
+                (_said, _silent) = (text, 0);
+                var line = new ParseStatusLine(text, state, _done, _total, repeated);
+                // Its own thread, since a blocked write may never give it back.
+                _saying = Task.Factory.StartNew(() => Say(line), CancellationToken.None,
+                    TaskCreationOptions.LongRunning, TaskScheduler.Default);
             }
         }
         finally { Arm(); }
+    }
+
+    private void Say(ParseStatusLine line)
+    {
+        if (_disposed) return;
+        try
+        {
+            using var output = InvocationOutput.Reinstate(_output);
+            _say(line);
+        }
+        // Status is advisory: a closed terminal or pipe silences it and leaves the run alone.
+        catch (Exception exception)
+        {
+            _sinkFailed = true;
+            System.Diagnostics.Trace.WriteLine($"parse status stopped: {exception.Message}");
+        }
     }
 
     public void Dispose()
