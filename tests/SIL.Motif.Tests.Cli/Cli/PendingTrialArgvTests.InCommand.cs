@@ -290,6 +290,13 @@ public sealed partial class PendingTrialArgvTests
         }
     }
 
+    // Sibling tests hold the shared update gate while they run, so a test that takes it has one of its own.
+    private static IDisposable OwnUpdateGate(out string scope)
+    {
+        scope = Guid.NewGuid().ToString("N");
+        return AmbientEnvironment.Push(new Dictionary<string, string?> { [MotifSettings.MachineScope] = scope });
+    }
+
     [RequiresUnixFact]
     public async Task ATrialStartedWithHangUpIgnoredGoesOnWhenTheTerminalCloses()
     {
@@ -330,8 +337,11 @@ public sealed partial class PendingTrialArgvTests
             analysesWithRowsAsInPanGloss1823 = true,
         }, plain);
         var keptWords = InCommandJobs.CountWordsKeptFrom(path);
-        using var child = InterruptibleCli.Start(CliProcess.CreateStartInfo(root, parser, true,
-            "trial", "--project", path, draftId, "--scope", "all", "--json"));
+        using var scope = OwnUpdateGate(out var gate);
+        var start = CliProcess.CreateStartInfo(root, parser, true,
+            "trial", "--project", path, draftId, "--scope", "all", "--json");
+        start.Environment[MotifSettings.MachineScope] = gate;
+        using var child = InterruptibleCli.Start(start);
         await Wait.UntilAsync(() => child.HasExited || BatchLines(wordsLog).Length > 1,
             "the Trial to start its After side", TimeSpan.FromMinutes(5));
         File.WriteAllText(release + ".0", string.Empty);
@@ -357,6 +367,7 @@ public sealed partial class PendingTrialArgvTests
     public void AnUpdateCannotStartUntilATrialHasEnded()
     {
         var (path, root, draftId) = shared.RestorePending(pristine);
+        using var scope = OwnUpdateGate(out _);
         IDisposable? duringRun = null;
 
         var outcome = InCommandJobs.Trial(
@@ -373,6 +384,7 @@ public sealed partial class PendingTrialArgvTests
     public void AnUpdateCannotStartUntilADryRunHasEnded()
     {
         var (path, root, draftId) = shared.RestorePending(pristine);
+        using var scope = OwnUpdateGate(out _);
         IDisposable? duringRun = null;
 
         var outcome = InCommandJobs.DryRun(

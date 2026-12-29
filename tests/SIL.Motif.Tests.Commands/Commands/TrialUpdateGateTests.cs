@@ -1,5 +1,6 @@
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
+using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host.Installation;
 using Xunit;
 
@@ -37,6 +38,8 @@ public sealed class TrialUpdateGateTests
     [Fact]
     public void ADryRunIsRefusedWhileAnUpdateHoldsTheGate()
     {
+        using var scope = AmbientEnvironment.Push(new Dictionary<string, string?>
+            { [MotifSettings.MachineScope] = Guid.NewGuid().ToString("N") });
         using var update = MotifUpdateGate.TryAcquireForUpdate();
         Assert.NotNull(update);
 
