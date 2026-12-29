@@ -41,7 +41,7 @@ public sealed class MachinePanGlossQueue : IDisposable
     private static readonly TimeSpan SlotPollInterval = TimeSpan.FromMilliseconds(10);
 
     // A waiter looks less often while it leaves a free slot to an older one, or holds one slot of two.
-    private static readonly TimeSpan DeferredPollInterval = TimeSpan.FromMilliseconds(250);
+    private const int DeferredPollSteps = 25;
 
     // One or two missed looks are another waiter's probe; this many in a row are a holder.
     private const int MissesThatMeanHeld = 5;
