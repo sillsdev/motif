@@ -83,6 +83,27 @@ public sealed class DecisionTrialCostMeasureTests(PristineProjectFixture pristin
             report.Append($"== {label}: {(total.TryGetProperty("totalSeconds", out var t) ? t.ToString() : "?")} s\n" +
                 string.Join('\n', phases) + "\n");
         }
+        static string Short(string? value) => value is null ? "none" : value.Replace("sha256:", "")[..12];
+        var parser = PanGlossExecutable.TryLocate();
+        report.Append($"== saved project digest {Short(await PanGlossGrammarDigest.ReadAsync(parser!, path))}\n");
+        using (var database = ProjectMotifDatabase.Open(path))
+        {
+            var ids = new List<string>();
+            using (var connection = database.OpenConnection())
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "SELECT AssessmentId FROM Assessments ORDER BY rowid";
+                using var reader = command.ExecuteReader();
+                while (reader.Read()) ids.Add(reader.GetString(0));
+            }
+            var assessments = new AssessmentRepository(database);
+            foreach (var record in ids.Select(id => assessments.Get(id)!))
+                report.Append($"{record.Kind} proposal={record.ProposalId?[..8] ?? "none"} " +
+                    $"grammarSource={Short(record.GrammarSourceSha256)} source={Short(record.Invocation?.SourceBytesSha256)} " +
+                    $"digest={Short(record.Invocation?.GrammarDigest)} words={record.Selection.Words.Count} " +
+                    $"format={record.Invocation?.SourcePath?.Split('.')[^1] ?? "?"} " +
+                    $"version={record.Invocation?.ExecutableVersion} limit={record.Invocation?.PerWordTimeoutMs}\n");
+        }
         Assert.Fail(report.ToString());
     }
 
