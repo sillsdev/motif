@@ -218,18 +218,25 @@ public static class ProposalApplier
             var ruleTextBefore = PhonologicalRuleTextEffects.Read(cache);
             var operationIndex = 0;
             var answerEffectIndexes = new HashSet<int>();
-            using (var batch = DeferredWrites.Begin(cache))
+            try
             {
-                foreach (var operation in operationOrder)
+                using (var batch = DeferredWrites.Begin(cache))
                 {
-                    var handler = OperationHandlerRegistry.Resolve(operation.Kind, "Stage D apply");
-                    var before = effects.Count;
-                    effects.AddRange(OperationEffectCapture.Apply(handler, cache, operation, touchedTargets));
-                    if (AnswerOperations.IsAnswer(operation))
-                        for (var at = before; at < effects.Count; at++) answerEffectIndexes.Add(at);
-                    afterOperation?.Invoke(++operationIndex, operation);
+                    foreach (var operation in operationOrder)
+                    {
+                        var handler = OperationHandlerRegistry.Resolve(operation.Kind, "Stage D apply");
+                        var before = effects.Count;
+                        effects.AddRange(OperationEffectCapture.Apply(handler, cache, operation, touchedTargets));
+                        if (AnswerOperations.IsAnswer(operation))
+                            for (var at = before; at < effects.Count; at++) answerEffectIndexes.Add(at);
+                        afterOperation?.Invoke(++operationIndex, operation);
+                    }
+                    batch.Complete();
                 }
-                batch.Complete();
+            }
+            catch (ArgumentOutOfRangeException failure) when (TagBlocksChangeException.Find(failure, cache, segmentsBefore) is { } blocked)
+            {
+                throw blocked;
             }
 
             AffixProcessSemanticValidator.ValidateProposal(cache, proposal.Operations);
@@ -240,6 +247,7 @@ public static class ProposalApplier
             AffixProcessSnapshots.AppendGraphEffects(processBefore, cache, effects);
             PhonologicalRuleTextEffects.Append(ruleTextBefore, cache, effects);
             RemovedSegmentEffects.Append(segmentsBefore, cache, effects);
+            ParagraphAnnotations.Warn(effects);
             ProhibitionMsaCleanup.ValidateSlots(proposal, effects);
 
             // The host's last look at the after-state; a refusal thrown here rolls the unit of work back.

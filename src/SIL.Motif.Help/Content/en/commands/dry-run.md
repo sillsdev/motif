@@ -1,6 +1,6 @@
 # Dry Run a Proposal
 
-Queues a Dry Run of a Draft or finalized Proposal on a throwaway copy of its Baseline. Its effects are bound to that content and project state. Read the summary, revise the Draft when needed, then Trial it before Finalize.
+Queues a Dry Run of a Draft or finalized Proposal on a throwaway copy of its Baseline. Its effects are bound to that content and project state. Read the summary, revise the Draft when needed, then Trial it before Finalize. When a paragraph is edited, a word choice lost in a segment that stays is listed under `analysis/stText/lostWordChoices`, and every removed text tag, chart cell, marker and row under `removedTextTags` and `removedChartCells`, with a `dry-run.removed-word-work` warning. Tags and cells that stay but read differently are under `changedTextTags` and `changedChartCells`, without a warning. The terminal shows at most 10 of each per text; `--json` has all of them. A change that removes every sentence of a paragraph while a tag or chart cell runs across two of them is refused as `text.tag-blocks-change`.
 
 The command does the work itself and always waits for the result, so no option is needed for that and nothing is left running. Ctrl+C, SIGTERM or a closed terminal stops it and records the Dry Run as cancelled.
 

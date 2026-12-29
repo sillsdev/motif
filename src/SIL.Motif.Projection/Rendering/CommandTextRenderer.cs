@@ -547,6 +547,19 @@ public static class CommandTextRenderer
             sb.AppendLine($"      and {others.Length - limit} more with no work to lose");
     }
 
+    private static void AppendAnnotations(StringBuilder sb, JsonElement items)
+    {
+        const int limit = 10;
+        foreach (var item in items.EnumerateArray().Take(limit))
+        {
+            var after = item.TryGetProperty("wordsAfter", out var now) ? $" -> \"{now.GetString()}\"" : "";
+            sb.AppendLine($"      {item.GetProperty("name").GetString()} at \"{item.GetProperty("place").GetString()}\": " +
+                $"\"{item.GetProperty("words").GetString()}\"{after}");
+        }
+        if (items.GetArrayLength() > limit)
+            sb.AppendLine($"      and {items.GetArrayLength() - limit} more");
+    }
+
     private static void AppendEffects(StringBuilder sb, IReadOnlyList<EffectView> effects)
     {
         foreach (var effect in effects)
@@ -563,6 +576,14 @@ public static class CommandTextRenderer
             if (effect.Field == RemovedSegmentViews.Field)
             {
                 AppendRemovedSegments(sb, effect);
+                continue;
+            }
+
+            if (effect.Preview is { ValueKind: JsonValueKind.Object } annotated &&
+                annotated.TryGetProperty(ParagraphAnnotationViews.Items, out var items) &&
+                effect.Field.StartsWith("analysis/stText/", StringComparison.Ordinal))
+            {
+                AppendAnnotations(sb, items);
                 continue;
             }
 

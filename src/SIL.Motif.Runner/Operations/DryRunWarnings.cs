@@ -19,6 +19,7 @@ internal static class DryRunWarnings
     internal static readonly IReadOnlyList<Type> Producers =
     [
         typeof(RemovedSegmentEffects),
+        typeof(ParagraphAnnotations),
         typeof(AffixProcessSemanticValidator),
         typeof(DerivationalFeedWarnings),
         typeof(InflectionClassStrandWarnings),
@@ -59,10 +60,11 @@ internal static class DryRunWarnings
         Dictionary<Guid, (Guid Entry, string Name)> formOwnersBefore, Dictionary<Guid, (List<Guid> Chain, List<Guid> Subtree)> reachBefore,
         Dictionary<(Guid Msa, string Side), MsaCategoryChangeWarnings.Before> categoryBefore,
         Dictionary<Guid, CompoundRuleDeleteWarnings.Before> compoundRulesBefore,
-        IReadOnlyList<(Guid Paragraph, IReadOnlyList<RemovedSegmentEffects.Segment> Segments)> segmentsBefore,
+        RemovedSegmentEffects.Snapshot segmentsBefore,
         List<ExpectedEffect> effects)
     {
         RemovedSegmentEffects.Append(segmentsBefore, cache, effects);
+        ParagraphAnnotations.Warn(effects);
         AffixProcessSemanticValidator.AppendUnparsedShapeWarnings(cache, operations, effects);
         DerivationalFeedWarnings.Append(cache, operations, effects);
         InflectionClassStrandWarnings.Append(cache, operations, effects);

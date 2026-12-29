@@ -113,15 +113,22 @@ public static class ProposalDryRunner
             var reachBefore = DryRunWarnings.ReachBefore(cache, proposal.Operations);
             var categoryBefore = DryRunWarnings.CategoryBefore(cache, proposal.Operations);
             var compoundRulesBefore = DryRunWarnings.CompoundRulesBefore(cache, proposal.Operations);
-            using (var batch = DeferredWrites.Begin(cache))
+            try
             {
-                foreach (var operation in operationOrder)
+                using (var batch = DeferredWrites.Begin(cache))
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var handler = OperationHandlerRegistry.Resolve(operation.Kind, "Stage C dryRun");
-                    effects.AddRange(OperationEffectCapture.Apply(handler, cache, operation, touchedTargets));
+                    foreach (var operation in operationOrder)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        var handler = OperationHandlerRegistry.Resolve(operation.Kind, "Stage C dryRun");
+                        effects.AddRange(OperationEffectCapture.Apply(handler, cache, operation, touchedTargets));
+                    }
+                    batch.Complete();
                 }
-                batch.Complete();
+            }
+            catch (ArgumentOutOfRangeException failure) when (TagBlocksChangeException.Find(failure, cache, segmentsBefore) is { } blocked)
+            {
+                throw blocked;
             }
 
             AffixProcessSemanticValidator.ValidateProposal(cache, proposal.Operations);
