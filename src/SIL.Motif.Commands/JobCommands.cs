@@ -229,19 +229,15 @@ public static class JobCommands
     private static CommandOutcome<JobEnqueuedResponse> EnqueueTrialCore(EnqueueTrialRequest request,
         string? parserPath, Refusal? stop, ProjectParseLease? admission = null)
     {
-        if (InvalidTrialWords(request) is { } invalid) return CommandOutcome<JobEnqueuedResponse>.Refused(invalid);
-        if (request.BudgetSeconds is < 60 or > 4294967)
-            return CommandOutcome<JobEnqueuedResponse>.Refused(new Refusal(RefusalCodes.AssessInvalidLimit,
-                FailureReason.InvalidArgument, "The Assessment time limit must be between 60 and 4294967 seconds."));
+        if ((InvalidTrialWords(request) ?? InvalidTrialBudget(request)) is { } invalid)
+            return CommandOutcome<JobEnqueuedResponse>.Refused(invalid);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
             var repository = new ProposalRepository(database);
             ProposalRecord record;
             try
             {
-                var id = ProposalCommands.NormalizeId(request.ProposalId);
-                record = repository.Get(CanonicalId.Parse(id));
-                if (record.DraftName is null) (record, _) = repository.GetFinalized(CanonicalId.Parse(id));
+                record = LoadTrialProposal(repository, request.ProposalId);
             }
             catch (Exception exception) when (exception is not ProjectWritingSystemsUnavailableException)
             {
@@ -400,6 +396,42 @@ public static class JobCommands
         });
     }
 
+    /// <summary>What is wrong with <paramref name="request"/> as far as can be told without a parser, else null.</summary>
+    internal static Refusal? TrialRequestProblem(EnqueueTrialRequest request)
+    {
+        if ((InvalidTrialWords(request) ?? InvalidTrialBudget(request)) is { } invalid) return invalid;
+        var stored = ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
+        {
+            try
+            {
+                var record = LoadTrialProposal(new ProposalRepository(database), request.ProposalId);
+                // A stored Draft loads as a record even when its content is no Proposal.
+                ProposalJsonParser.Parse(CanonicalProposalJson(record));
+            }
+            catch (Exception exception) when (exception is not ProjectWritingSystemsUnavailableException)
+            {
+                return CommandOutcome<string>.Refused(ProposalCommands.ProposalLoadRefusal(exception));
+            }
+            ReadTrialLimitPolicy(database, project, null);
+            return CommandOutcome<string>.Success(request.ProposalId);
+        });
+        return stored.Refusal ?? TrialWorkflow.ResolveExpectations(request).Refusal;
+    }
+
+    private static ProposalRecord LoadTrialProposal(ProposalRepository repository, string proposalId)
+    {
+        var id = CanonicalId.Parse(ProposalCommands.NormalizeId(proposalId));
+        var record = repository.Get(id);
+        if (record.DraftName is null) (record, _) = repository.GetFinalized(id);
+        return record;
+    }
+
+    private static Refusal? InvalidTrialBudget(EnqueueTrialRequest request) =>
+        request.BudgetSeconds is < 60 or > 4294967
+            ? new Refusal(RefusalCodes.AssessInvalidLimit, FailureReason.InvalidArgument,
+                "The Assessment time limit must be between 60 and 4294967 seconds.")
+            : null;
+
     internal static Refusal? InvalidTrialWords(EnqueueTrialRequest request)
     {
         if (request.Words?.Any(word => string.IsNullOrWhiteSpace(word) ||
@@ -493,11 +525,16 @@ public static class JobCommands
     internal static CommandOutcome<EnqueueTrialRequest> FreezeTrialLimitsForReuse(EnqueueTrialRequest request, string? parserPath)
     {
         if (request.Limits is not null) return CommandOutcome<EnqueueTrialRequest>.Success(request);
-        // Without a parser the estimate is not frozen, so the call that has one can still resolve it.
         parserPath ??= SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate();
-        if (parserPath is null) return CommandOutcome<EnqueueTrialRequest>.Success(request);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
+            // Without a parser the estimate is not frozen, so the call that has one can still resolve it.
+            if (parserPath is null)
+            {
+                // A configuration the caller got wrong is refused all the same.
+                ReadTrialLimitPolicy(database, project, null);
+                return CommandOutcome<EnqueueTrialRequest>.Success(request);
+            }
             var resolved = ResolveTrialLimits(database, project, null, parserPath);
             return CommandOutcome<EnqueueTrialRequest>.Success(resolved is null ? request
                 : request with { Limits = resolved.Limits, AdoptedNetDetail = resolved.Detail });

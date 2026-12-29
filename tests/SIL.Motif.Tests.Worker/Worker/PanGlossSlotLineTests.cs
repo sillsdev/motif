@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Timing;
 using SIL.Motif.Tests.TestFixtures;
@@ -27,6 +28,20 @@ public sealed class PanGlossSlotLineTests : IDisposable
         first.Dispose();
 
         Assert.Equal(0, line.Ahead(second, out _));
+        Assert.Equal(1, line.Ahead(null, out _));
+    }
+
+    [Fact]
+    public void TheFirstWaiterTakesAPlaceWhereNothingHasBeenWrittenYet()
+    {
+        using var scope = AmbientEnvironment.Push(new Dictionary<string, string?>
+            { [MotifSettings.MachineScope] = Guid.NewGuid().ToString("N") });
+        var line = new PanGlossSlotLine([_slot]);
+
+        using var place = line.Join(out var failed);
+
+        Assert.False(failed);
+        Assert.NotNull(place);
         Assert.Equal(1, line.Ahead(null, out _));
     }
 

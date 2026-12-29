@@ -150,9 +150,12 @@ public sealed class AllomorphAttestedTests(PristineProjectFixture pristine)
     }
 
     // The seeded grammar cannot be parsed, so a read that dropped the cursor would fail in the parser.
-    [Fact]
-    public void ALaterPageFromTheCommandParsesNothing()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALaterPageFromTheCommandParsesNothing(bool noParser)
     {
+        using var missing = noParser ? FakeParser.Nowhere() : null;
         var list = Path.Combine(Path.GetDirectoryName(_file)!, "later-page.tsv");
         File.WriteAllLines(list, ["laterpage\t1"]);
 

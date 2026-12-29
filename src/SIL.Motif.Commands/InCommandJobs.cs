@@ -38,22 +38,18 @@ public static class InCommandJobs
     /// <param name="onProgress">Told what queuing is doing.</param>
     public static CommandOutcome<TrialEnqueued> Trial(EnqueueTrialRequest request, InCommandRun run,
         BaselineMode mode, CancellationToken cancellationToken, Action<TrialEnqueued>? onQueued = null,
-        Action<string>? onProgress = null) =>
-        // A request that could never run says so before the missing parser does.
-        TrialAffectedFreeze.ScopeOf(request) is { Succeeded: false } unknownScope
-            ? CommandOutcome<TrialEnqueued>.Refused(unknownScope.Refusal!)
-            : run.ParserPath is null
-            ? CommandOutcome<TrialEnqueued>.Refused(new Refusal(RefusalCodes.JobParserUnavailable,
-                FailureReason.Refused, PanGlossExecutable.NotFoundMessage))
-            : RunTrial(request, run, mode, cancellationToken, onQueued, onProgress);
-
-    private static CommandOutcome<TrialEnqueued> RunTrial(EnqueueTrialRequest request, InCommandRun run,
-        BaselineMode mode, CancellationToken cancellationToken, Action<TrialEnqueued>? onQueued,
-        Action<string>? onProgress)
+        Action<string>? onProgress = null)
     {
+        // Everything the caller can put right is refused before a missing parser is.
+        if (TrialAffectedFreeze.ScopeOf(request) is { Succeeded: false } unknownScope)
+            return CommandOutcome<TrialEnqueued>.Refused(unknownScope.Refusal!);
         // Held until the job ends: both sides run the installed parser an update replaces.
         using var update = MotifUpdateGate.TryAcquire();
         if (update is null) return UpdateInProgress<TrialEnqueued>("Trial");
+        if (run.ParserPath is null)
+            return CommandOutcome<TrialEnqueued>.Refused(JobCommands.TrialRequestProblem(request) ??
+                new Refusal(RefusalCodes.JobParserUnavailable, FailureReason.Refused,
+                    PanGlossExecutable.NotFoundMessage));
         // Both sides wait for the parser as long as a job does, over MCP too: a client that gives up cancels the call.
         using var patience = PanGlossSlotWait.WaitAsJob();
         return Run<TrialEnqueued>(request.FwDataPath, request.ProductVersion, run,

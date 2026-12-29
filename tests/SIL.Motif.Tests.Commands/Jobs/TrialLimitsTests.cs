@@ -138,9 +138,12 @@ public sealed class TrialLimitsTests
         Assert.Equal(new ParserWorkLimit(5000), ProjectWorkLimit.ForProject(_fwDataPath).Limit);
     }
 
-    [Fact]
-    public void AnInvalidProjectConfigurationRefusesTheTrialAndTheAssessmentReuseFreeze()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnInvalidProjectConfigurationRefusesTheTrialAndTheAssessmentReuseFreeze(bool noParser)
     {
+        using var missing = noParser ? FakeParser.Nowhere() : null;
         SaveDefault(new SelectionParsingLimits(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null));
         WriteProjectConfig("[parser]\nwork-limit = \"lots\"\n");
         var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "bad-config", null), TestActors.Person);
