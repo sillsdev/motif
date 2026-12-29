@@ -476,7 +476,8 @@ public static class JobCommands
                 Assess.BeforeAssessmentReuse.PrimaryKind(collect), collect);
         return adopted with
         {
-            Limits = ParseRunLimits.WithSecondPass(adopted.Limits, rate, configuration.SecondPassWorkLimit),
+            Limits = ParseRunLimits.WithSecondPass(adopted.Limits, rate, configuration.SecondPassWorkLimit,
+                policy.TimeMode == SelectionTimeLimitMode.Explicit),
         };
     }
 
@@ -860,7 +861,7 @@ public static class JobCommands
             var stageFields = new HashSet<string>(StringComparer.Ordinal)
                 { "Stage", "Step", "Steps", "Detail" };
             var wordFields = new HashSet<string>(StringComparer.Ordinal)
-                { "Completed", "Total", "CurrentWord", "StoppedWords", "SlowestWord", "PerWordLimitMs" };
+                { "Completed", "Total", "CurrentWord", "StoppedWords", "SlowestWord", "PerWordLimitMs", "SecondPass" };
             var hasStageFields = properties.Keys.Any(stageFields.Contains);
             var hasWordFields = properties.Keys.Any(wordFields.Contains);
             if (hasStageFields == hasWordFields)

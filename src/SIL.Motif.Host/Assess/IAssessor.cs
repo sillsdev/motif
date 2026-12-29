@@ -172,6 +172,12 @@ public sealed record ProducedAssessment(
     [System.Text.Json.Serialization.JsonIgnore]
     public string? ParseResumeKey { get; init; }
 
+    /// <summary>The key the second pass kept its words under, when it ran.</summary>
+    public string? SecondPassResumeKey { get; init; }
+
+    internal IEnumerable<string> ResumeKeys =>
+        new[] { ParseResumeKey, SecondPassResumeKey }.OfType<string>();
+
     /// <summary>The words measured under <see cref="ParseResumeKey"/>, so only consumed rows are removed on save.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyList<string>? ParseResumeWords { get; init; }

@@ -160,7 +160,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         using var invoker = RealFakeInvoker(parser);
         var assessor = new PanGlossAssessor(_paths, invoker);
         var scope = new AssessmentScope.Words(words, [AssessmentKind.Coverage],
-            TimeSpan.FromMilliseconds(700), 123);
+            TimeSpan.FromMilliseconds(700), 123) { SecondPass = LongerTime };
         var firstFinished = new TaskCompletionSource<TrialWordProgress>(TaskCreationOptions.RunContinuationsAsynchronously);
         var stoppedRows = new TaskCompletionSource<TrialWordProgress>(TaskCreationOptions.RunContinuationsAsynchronously);
         var run = assessor.ProduceAsync(scope, _candidate, progress =>
@@ -185,7 +185,7 @@ public sealed class PanGlossAssessorTests : IDisposable
             Assert.Equal(new ParseWordTiming("timed-out", 55000), afterStopped.SlowestWord);
             File.WriteAllText(release + ".3", string.Empty);
             await Wait.Bound(run, "the assessor run to finish");
-            // The stopped word is run again alone, so the batch ran twice; it stops again, so it stays stopped.
+            // The second pass runs the stopped words alone, so the batch ran twice.
             Assert.Equal(2, FakeParser.Invocations(parser).Count(command => command == "batch"));
         }
         finally

@@ -683,8 +683,17 @@ internal sealed class TrialJobHandler
                         var freshWords = partition.Scope.ParsedWords.Count(word => !parsedEarlier.Contains(word));
                         void WordProgress(TrialWordProgress wordProgress)
                         {
-                            var completed = completedEarlier + wordProgress.Completed;
                             progress.ParserStarted();
+                            if (wordProgress.SecondPass)
+                            {
+                                // The first pass is done, so only the second pass's words are left in this partition.
+                                Interlocked.Exchange(ref progress.Done,
+                                    completedEarlier + freshWords - (wordProgress.Total - wordProgress.Completed));
+                                Volatile.Write(ref progress.PastFirstPass, true);
+                                claim.PublishTrialProgress(wordProgress with { PerWordLimitMs = limitMs });
+                                return;
+                            }
+                            var completed = completedEarlier + wordProgress.Completed;
                             Interlocked.Exchange(ref progress.Done, completed);
                             progress.PaceWarning?.ObserveAndNotice(completed, totalWords);
                             // The second pass reports no words, so a finished partition is the last sign of where the run is.
@@ -739,12 +748,13 @@ internal sealed class TrialJobHandler
                             .Where(lease => !artifactLeases.Contains(lease)));
                         foreach (var item in produced)
                             if (item is { ParseResumeDirectory: not null, ParseResumeKey: not null, ParseResumeWords: not null })
-                            {
-                                var resumeId = (item.ParseResumeDirectory, item.ParseResumeKey);
-                                if (!resumeKeysToRemove.TryGetValue(resumeId, out var words))
-                                    resumeKeysToRemove[resumeId] = words = new HashSet<string>(StringComparer.Ordinal);
-                                words.UnionWith(item.ParseResumeWords);
-                            }
+                                foreach (var key in item.ResumeKeys)
+                                {
+                                    var resumeId = (item.ParseResumeDirectory, key);
+                                    if (!resumeKeysToRemove.TryGetValue(resumeId, out var words))
+                                        resumeKeysToRemove[resumeId] = words = new HashSet<string>(StringComparer.Ordinal);
+                                    words.UnionWith(item.ParseResumeWords);
+                                }
                         var measured = PrepareAll(produced, proposal, candidate.DryRun, partition.Selection, partition.Scope,
                             scopeConfiguration, assessor.Name, baseline.Token, candidate.ProjectStandings);
                         groups.Add((partition, measured));

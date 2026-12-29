@@ -44,7 +44,11 @@ internal sealed record AssessLimitInput(
     IReadOnlyList<SafetyNetCandidate> SafetyNetCandidates);
 
 /// <summary>Effective limits for an Assess run and where its wall-clock safety net came from.</summary>
-internal sealed record AssessLimitPlan(TrialLimits Limits, string? SafetyNetDetail, string Source);
+internal sealed record AssessLimitPlan(TrialLimits Limits, string? SafetyNetDetail, string Source)
+{
+    /// <summary>Whether the caller or the saved Selection set the per-word time limit.</summary>
+    public bool ExplicitTime { get; init; }
+}
 
 /// <summary>Plain outcome of adopting a wall-clock safety net from earlier measurements.</summary>
 internal sealed record SafetyNetAdoption(TrialLimits Limits, string? Detail);
@@ -194,14 +198,16 @@ internal static class AssessPlanner
         if (input.FrozenLimits is { } frozen)
             return new AssessLimitPlan(frozen, null, "frozen");
         if (input.ExplicitPerWordLimitMs is { } ms)
-            return new AssessLimitPlan(new TrialLimits(TimeSpan.FromMilliseconds(ms), parserWorkLimit), null, "explicit-ms");
+            return new AssessLimitPlan(new TrialLimits(TimeSpan.FromMilliseconds(ms), parserWorkLimit), null, "explicit-ms")
+            { ExplicitTime = true };
 
         var policy = input.DefaultLimits is null
             ? SelectionLimitPolicy.Estimated(parserWorkLimit)
             : SelectionLimitPolicy.WithWorkLimit(input.DefaultLimits, parserWorkLimit);
         var resolved = ParseRunLimits.Resolve(policy, input.ParseRate);
         if (policy.TimeMode == SelectionTimeLimitMode.Explicit || !input.HasBaseline)
-            return new AssessLimitPlan(resolved, null, "policy");
+            return new AssessLimitPlan(resolved, null, "policy")
+                { ExplicitTime = policy.TimeMode == SelectionTimeLimitMode.Explicit };
 
         var adopted = AdoptSafetyNet(resolved, input.SafetyNetCandidates, input.ExpectedParserHash,
             input.Collect, input.ExpectedAssessor);

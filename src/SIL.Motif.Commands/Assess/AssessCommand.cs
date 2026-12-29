@@ -273,10 +273,12 @@ public static class AssessCommand
             var done = 0;
             var total = request.Selection?.Words.Count ?? 0;
             var hasSecondPass = frozenLimits?.SecondPass is not null;
+            // Words the second pass has yet to finish, once it runs; the first pass's counts are complete by then.
+            var secondPassLeft = -1;
             var originalProgress = onProgress;
             onProgress = progress =>
             {
-                if (progress.Stage == AssessmentStage.Parsing)
+                if (progress.Stage == AssessmentStage.Parsing && Volatile.Read(ref secondPassLeft) < 0)
                 {
                     Interlocked.Exchange(ref done, progress.Completed);
                     if (progress.Total is { } count) Interlocked.Exchange(ref total, count);
@@ -287,7 +289,8 @@ public static class AssessCommand
             {
                 if (callerToken.IsCancellationRequested || !budget.IsCancellationRequested)
                     return Cancelled(request.ProjectPath);
-                var completed = Volatile.Read(ref done);
+                var left = Volatile.Read(ref secondPassLeft);
+                var completed = left < 0 ? Volatile.Read(ref done) : Math.Max(0, Volatile.Read(ref total) - left);
                 var unfinished = Math.Max(0, Volatile.Read(ref total) - completed);
                 TimeSpan? activeParsing = null;
                 if (parsingStarted is { } parserStart)
@@ -301,7 +304,7 @@ public static class AssessCommand
                     ? $"Parsing stopped at the time limit: {completed} words done, {unfinished} not done. No Assessment was saved."
                     : TimeLimitStop.Message(limit, completed, Volatile.Read(ref total),
                         activeParsing,
-                        pastFirstPass: false, hasSecondPass);
+                        pastFirstPass: left >= 0, hasSecondPass);
                 var jobId = CanonicalId.Mint("job/").Value;
                 var resultJson = JsonSerializer.Serialize(new
                 {
@@ -431,14 +434,15 @@ public static class AssessCommand
                     var adopted = ParseRunLimits.ForRun(database, ParseRunLimits.ReadRate(assessments), baseline.Token, policy,
                         limitParserPath, AssessPlanner.PrimaryKind(collected), collected);
                     limitPlan = new AssessLimitPlan(adopted.Limits, adopted.Detail,
-                        adopted.Detail is null ? "policy" : "adopted-safety-net");
+                        adopted.Detail is null ? "policy" : "adopted-safety-net")
+                        { ExplicitTime = policy.TimeMode == SelectionTimeLimitMode.Explicit };
                 }
                 // Frozen limits are a Trial's own, and are measured exactly as it froze them.
                 if (frozenLimits is null)
                     limitPlan = limitPlan with
                     {
                         Limits = ParseRunLimits.WithSecondPass(limitPlan.Limits, ParseRunLimits.ReadRate(assessments),
-                            projectConfiguration.SecondPassWorkLimit),
+                            projectConfiguration.SecondPassWorkLimit, limitPlan.ExplicitTime),
                     };
                 var limits = limitPlan.Limits;
                 hasSecondPass = limits.SecondPass is not null;
@@ -554,6 +558,7 @@ public static class AssessCommand
                             ParseReuse = new ParseReuseReport(plan.ServedRowCount, 0, null),
                             PerWordTimeLimitMs = limits.PerWordLimit is { } reusedLimit ? (long)reusedLimit.TotalMilliseconds : null,
                             PerWordParserWorkLimit = limits.PerWordParserWorkLimit,
+                            SecondPass = ReportSecondPass(limits.SecondPass, null),
                         });
                 }
                 if (plan.Mode == AssessExecutionMode.ServedOnlyLimited)
@@ -588,6 +593,7 @@ public static class AssessCommand
                             Words = combined,
                             PerWordTimeLimitMs = limits.PerWordLimit is { } servedLimitedLimit ? (long)servedLimitedLimit.TotalMilliseconds : null,
                             PerWordParserWorkLimit = limits.PerWordParserWorkLimit,
+                            SecondPass = ReportSecondPass(limits.SecondPass, null),
                             CompletionSummary = summary,
                             CorrectnessStatus = correctness,
                             SelectionDescriptor = fullDescriptor,
@@ -633,6 +639,7 @@ public static class AssessCommand
                             ParseReuse = new ParseReuseReport(servedRows, 0, null),
                             PerWordTimeLimitMs = limits.PerWordLimit is { } servedLimit ? (long)servedLimit.TotalMilliseconds : null,
                             PerWordParserWorkLimit = limits.PerWordParserWorkLimit,
+                            SecondPass = ReportSecondPass(limits.SecondPass, null),
                         });
                 }
                 if (plan.Mode == AssessExecutionMode.PartialReuseAndParse)
@@ -683,10 +690,16 @@ public static class AssessCommand
                 produced = assessor.ProduceAsync(scope, exportedCandidate, wordProgress =>
                 {
                     latestWordProgress = wordProgress;
-                    paceWarning.ObserveAndNotice(wordProgress.Completed, wordProgress.Total);
+                    // The second pass's words are slower, so they say nothing about the first pass's pace.
+                    if (wordProgress.SecondPass)
+                        Volatile.Write(ref secondPassLeft, wordProgress.Total - wordProgress.Completed);
+                    else
+                        paceWarning.ObserveAndNotice(wordProgress.Completed, wordProgress.Total);
                     onProgress?.Invoke(new AssessmentProgress(AssessmentStage.Parsing,
                         wordProgress.Completed, wordProgress.Total,
-                        wordProgress.CurrentWord is { } word ? $"Parsing {word}" : "Reading word results...")
+                        wordProgress.SecondPass
+                            ? $"Second pass {wordProgress.Completed} of {wordProgress.Total} words"
+                            : wordProgress.CurrentWord is { } word ? $"Parsing {word}" : "Reading word results...")
                     {
                         CurrentWord = wordProgress.CurrentWord,
                         PerWordLimitMs = scope.PerWordLimit is { } limit ? (int)limit.TotalMilliseconds : null,
@@ -732,7 +745,8 @@ public static class AssessCommand
             var artifactLeases = produced.Select(item => item.ArtifactLease).OfType<AssessmentArtifactLease>().Distinct().ToArray();
             var resumeTargets = produced
                 .Where(item => item is { ParseResumeDirectory: not null, ParseResumeKey: not null, ParseResumeWords: not null })
-                .GroupBy(item => (item.ParseResumeDirectory!, item.ParseResumeKey!))
+                .SelectMany(item => item.ResumeKeys.Select(key => (item.ParseResumeDirectory, Key: key, item.ParseResumeWords)))
+                .GroupBy(item => (item.ParseResumeDirectory!, item.Key))
                 .Select(group => (group.Key.Item1, group.Key.Item2,
                     Words: (IReadOnlyCollection<string>)group.SelectMany(item => item.ParseResumeWords!).ToHashSet(StringComparer.Ordinal)))
                 .ToArray();
@@ -990,6 +1004,8 @@ public static class AssessCommand
                     Words = allWords,
                     PerWordTimeLimitMs = scope.PerWordLimit is { } timeLimit ? (long)timeLimit.TotalMilliseconds : null,
                     PerWordParserWorkLimit = scope.PerWordParserWorkLimit,
+                    SecondPass = ReportSecondPass(scope.SecondPass, pendingRecords.Select(record =>
+                        record.RequireWordMaterial().Invocation).FirstOrDefault()),
                     CompletionSummary = completionSummary,
                     GrammarWarnings = grammarWarnings,
                     CorpusWritingSystemWarning = corpusWarning,
@@ -1063,6 +1079,21 @@ public static class AssessCommand
             WaitedMs = waited,
             CompletionSummary = $"Waited {waited / 1000.0:0.#}s for another parse of this project. {response.CompletionSummary}".TrimEnd(),
         }) : outcome;
+    }
+
+    private static SecondPassReport? ReportSecondPass(TrialLimits? limits, BatchInvocationEvidence? invocation)
+    {
+        if (limits is null) return null;
+        int? words = null, completed = null;
+        if (invocation is not null)
+        {
+            var retry = invocation.StoppedWordRetry;
+            var screen = invocation.SecondPassScreen;
+            words = retry?.Stopped ?? screen?.Words ?? 0;
+            completed = (screen?.Settled ?? 0) + (retry?.Recovered ?? 0);
+        }
+        return new SecondPassReport(limits.PerWordLimit is { } time ? (long)time.TotalMilliseconds : null,
+            limits.PerWordParserWorkLimit, words, completed, words - completed);
     }
 
     private sealed class FinalizingProgress(Action<AssessmentProgress>? onProgress, int total)

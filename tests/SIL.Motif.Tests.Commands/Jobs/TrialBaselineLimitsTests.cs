@@ -479,7 +479,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     }
 
     [Fact]
-    public void SecondPassFallsBackToATimeNetForFiniteWorkAndDropsItForUnbounded()
+    public void SecondPassHasATimeNetForFiniteAndForUnboundedWork()
     {
         var finite = ParseRunLimits.SecondPass(ParserWorkLimitEstimator.TypicalMachineRate, new ParserWorkLimit(long.MaxValue),
             ParserWorkLimit.Default, TimeSpan.FromMinutes(2));
@@ -489,7 +489,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
 
         Assert.NotNull(finite.PerWordLimit);
         Assert.True(unbounded.PerWordParserWorkLimit.IsUnbounded);
-        Assert.Null(unbounded.PerWordLimit);
+        Assert.Equal(TimeSpan.FromMinutes(20), unbounded.PerWordLimit);
         Assert.Equal(new ParserWorkLimit(50_000), derived.PerWordParserWorkLimit);
     }
 

@@ -55,7 +55,7 @@ public static class AssessSummary
             response.Measurements,
             response.TimingOverrideAssessmentIds, response.CompletionSummary, response.CorrectnessStatus,
             response.GrammarWarnings, response.CorpusWritingSystemWarning,
-            response.PerWordTimeLimitMs, response.PerWordParserWorkLimit,
+            response.PerWordTimeLimitMs, response.PerWordParserWorkLimit, response.SecondPass,
             response.Population,
         })!.AsObject();
         result["words"] = DetailedWords(response.Words, degree);
@@ -95,6 +95,7 @@ public static class AssessSummary
             if (Scope(response) is { } scope) page["scope"] = scope;
             if (response.PerWordTimeLimitMs is { } timeLimitMs) page["perWordTimeLimitMs"] = timeLimitMs;
             page["perWordParserWorkLimit"] = ProjectionJson.ToNode(response.PerWordParserWorkLimit);
+            if (response.SecondPass is { } secondPass) page["secondPass"] = ProjectionJson.ToNode(secondPass);
             if (response.Population is { } population) page["population"] = ProjectionJson.ToNode(population);
             if (response.ParseLimit is { } parseLimit) page["parseLimit"] = ProjectionJson.ToNode(parseLimit);
             if (response.CorpusWritingSystemWarning is { } warning) page["corpusWritingSystemWarning"] = warning;

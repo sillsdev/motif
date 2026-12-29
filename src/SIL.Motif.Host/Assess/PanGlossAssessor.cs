@@ -267,6 +267,7 @@ public sealed class PanGlossAssessor : IAssessor
                 ArtifactLease = artifactLease,
                 ParseResumeDirectory = parsed?.ResumeDirectory,
                 ParseResumeKey = parsed?.ResumeKey,
+                SecondPassResumeKey = parsed?.SecondPassResumeKey,
                 ParseResumeWords = parsed?.ResumeWords,
             }).ToArray();
         }
@@ -298,7 +299,8 @@ public sealed class PanGlossAssessor : IAssessor
 
     private sealed record ParsedBatch(BatchInvocationEvidence Evidence, WordAnalysis[] Rows,
         AssessmentArtifactLease? ArtifactLease, string? PublishedSource, string Directory,
-        string? ResumeDirectory = null, string? ResumeKey = null, IReadOnlyList<string>? ResumeWords = null);
+        string? ResumeDirectory = null, string? ResumeKey = null, IReadOnlyList<string>? ResumeWords = null,
+        string? SecondPassResumeKey = null);
 
     // One batch over these words: its evidence, and one row for each with the parser's morphology.
     private async Task<ParsedBatch> ParseAsync(AssessmentScope.Words wordsScope, string[] requestedWords, string source,
@@ -358,7 +360,7 @@ public sealed class PanGlossAssessor : IAssessor
                 return await AssembleFullyResumedAsync(
                     invocationId, directory, wordsScope, requestedWords, source, importedSnapshot,
                     resumeDir!, resumeKey!, executableDigest!, expectedFwDataDigest!,
-                    resolvedVersion!, resolvedPath, loaded, onAdmissionWait, cancellationToken)
+                    resolvedVersion!, resolvedPath, loaded, onProgress, onAdmissionWait, cancellationToken)
                     .ConfigureAwait(false);
             }
 
@@ -476,7 +478,7 @@ public sealed class PanGlossAssessor : IAssessor
                 try
                 {
                     retried = await StoppedWordRetryRunner.RunAsync(_invoker, _paths, retryFirstBatch, evidence,
-                        onAdmissionWait, cancellationToken, wordsScope.SecondPass).ConfigureAwait(false);
+                        onAdmissionWait, cancellationToken, wordsScope.SecondPass, onProgress).ConfigureAwait(false);
                 }
                 catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException)
                 {
@@ -491,7 +493,8 @@ public sealed class PanGlossAssessor : IAssessor
                     importedSnapshot?.SnapshotSha256 ?? evidence.SourceBytesSha256,
                     evidence.ExecutableBytesSha256, batch);
             var rows = ReadAndValidateRows(requestedWords, evidence, retried);
-            return new ParsedBatch(evidence, rows, artifactLease, publishedSource, directory, resumeDir, resumeKey, requestedWords);
+            return new ParsedBatch(evidence, rows, artifactLease, publishedSource, directory, resumeDir, resumeKey, requestedWords,
+                retried?.ResumeKey);
         }
         catch
         {
@@ -531,7 +534,8 @@ public sealed class PanGlossAssessor : IAssessor
         string invocationId, string directory, AssessmentScope.Words wordsScope, string[] requestedWords,
         string source, PanGlossImportedSnapshot? importedSnapshot, string resumeDir, string resumeKey,
         string executableDigest, string expectedFwDataDigest, string executableVersion, string? executablePath,
-        LoadedResume loaded, Action<bool>? onAdmissionWait, CancellationToken cancellationToken)
+        LoadedResume loaded, Action<TrialWordProgress>? onProgress, Action<bool>? onAdmissionWait,
+        CancellationToken cancellationToken)
     {
         var resumed = loaded.Rows;
         string? publishedSource = null;
@@ -614,7 +618,7 @@ public sealed class PanGlossAssessor : IAssessor
             {
                 await using var slotLease = (_invoker as PanGlossInvoker)?.BeginBatchLeaseScope();
                 retried = await StoppedWordRetryRunner.RunAsync(_invoker, _paths, retryBatch, evidence,
-                    onAdmissionWait, cancellationToken, wordsScope.SecondPass).ConfigureAwait(false);
+                    onAdmissionWait, cancellationToken, wordsScope.SecondPass, onProgress).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException)
             {
@@ -630,7 +634,8 @@ public sealed class PanGlossAssessor : IAssessor
                 var capturedPublished = publishedSource;
                 batchLease.OnDiscarded = () => DiscardBestEffort(capturedPublished, directory);
             }
-            return new ParsedBatch(evidence, rows, batchLease, publishedSource, directory, resumeDir, resumeKey, requestedWords);
+            return new ParsedBatch(evidence, rows, batchLease, publishedSource, directory, resumeDir, resumeKey, requestedWords,
+                retried?.ResumeKey);
         }
         catch
         {
@@ -707,7 +712,7 @@ public sealed class PanGlossAssessor : IAssessor
         return stagedSource;
     }
 
-    private static void MergeResumedIntoFiles(
+    internal static void MergeResumedIntoFiles(
         string tsvPath, string analysesPath, string? wordsPath,
         string[] requestedWords, string[] remaining, IReadOnlyDictionary<string, ResumedParse> resumed)
     {

@@ -1519,6 +1519,13 @@ public static class CommandTextRenderer
         $"  Per-word limits: parser work {workLimit}, time " +
         (timeLimitMs is { } ms ? ms.ToString("N0", CultureInfo.CurrentCulture) + " ms" : "none");
 
+    private static string SecondPassLine(SecondPassReport pass)
+    {
+        var limits = "  Second pass: parser work " + pass.PerWordParserWorkLimit.ToArgument() + ", time " +
+            (pass.PerWordTimeLimitMs is { } ms ? ms.ToString("N0", CultureInfo.CurrentCulture) + " ms" : "none");
+        return pass.Words is { } words ? $"{limits}; {words:N0} words, {pass.Completed:N0} completed, {pass.Stopped:N0} stopped" : limits;
+    }
+
     private static string WordsGivenLine(int given, int lowercase) =>
         $"  {given:N0} words given, {lowercase:N0} lowercase forms added";
 
@@ -1548,6 +1555,7 @@ public static class CommandTextRenderer
             text.AppendLine("    " + entry.Source + ": " + entry.Count);
         text.AppendLine("  Assessments: " + (response.AssessmentIds.Count == 0 ? "(none — limited run not saved)" : string.Join(", ", response.AssessmentIds)));
         text.AppendLine(LimitsLine(response.PerWordTimeLimitMs, response.PerWordParserWorkLimit.ToArgument()));
+        if (response.SecondPass is { } secondPass) text.AppendLine(SecondPassLine(secondPass));
         if (response.ParseLimit is { Limited: true } parseLimit)
             text.AppendLine(MaxWordsLine(parseLimit.Limit, parseLimit.Seed, parseLimit.Parsed, parseLimit.NotParsed));
         text.AppendLine(CountsLine(response.Counts));

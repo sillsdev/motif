@@ -9,6 +9,10 @@ public sealed record TrialWordProgress(int Completed, int Total, string? Current
     public IReadOnlyList<StoppedParseWord> StoppedWords { get; init; } = Array.Empty<StoppedParseWord>();
     public ParseWordTiming? SlowestWord { get; init; }
     public int? PerWordLimitMs { get; init; }
+
+    /// <summary>Whether the counts are those of the second pass over the words a limit stopped.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SecondPass { get; init; }
 }
 
 /// <summary>A completed word's measured search time, in milliseconds, and the parser work it took.</summary>

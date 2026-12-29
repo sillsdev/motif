@@ -54,9 +54,9 @@ public sealed class AppliedGrammarCoverageTests(PristineProjectFixture pristine)
                 retryStandardError = warning + "\n",
                 words = new object[]
                 {
-                    new { word = "empty", outcome = "timed-out", recoversAtTimeoutMs = 5000, recoveredOutcome = "no-analysis" },
-                    new { word = "single", outcome = "timed-out", recoversAtTimeoutMs = 5000, analyses = new[] { PathWithMorph() } },
-                    new { word = "multiple", outcome = "timed-out", recoversAtTimeoutMs = 5000, analyses = new[] { PathWithMorph(), PathWithMorph() } },
+                    new { word = "empty", outcome = "capped", recoversAtWorkCap = 100_000_000L, recoveredOutcome = "no-analysis" },
+                    new { word = "single", outcome = "capped", recoversAtWorkCap = 100_000_000L, analyses = new[] { PathWithMorph() } },
+                    new { word = "multiple", outcome = "capped", recoversAtWorkCap = 100_000_000L, analyses = new[] { PathWithMorph(), PathWithMorph() } },
                     new { word = "untouched", outcome = "no-analysis" },
                 },
             });
@@ -157,7 +157,7 @@ public sealed class AppliedGrammarCoverageTests(PristineProjectFixture pristine)
                 retryStandardError = warning + "\n",
                 words = new[] { new
                 {
-                    word, outcome = "timed-out", recoversAtTimeoutMs = 5000,
+                    word, outcome = "capped", recoversAtWorkCap = 100_000_000L,
                     analyses = new[] { new
                     {
                         morphs = new[] { new { form = formId, msa = msaId, inflType = (string?)null, guessedString = (string?)null } },
