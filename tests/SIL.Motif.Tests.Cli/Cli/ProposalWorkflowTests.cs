@@ -200,9 +200,13 @@ public sealed class ProposalWorkflowTests : IDisposable
         Assert.Equal(2, builds);
     }
 
-    [Fact]
-    public async Task AReaderArrivingWhileTheRunBuildsTheReportWaitsAndBuildsNone()
+    public static TheoryData<int> Rounds => [.. Enumerable.Range(1, 20)];
+
+    [Theory]
+    [MemberData(nameof(Rounds))]
+    public async Task AReaderArrivingWhileTheRunBuildsTheReportWaitsAndBuildsNone(int round)
     {
+        Assert.InRange(round, 1, 20);
         var builds = 0;
         using var readerWaits = new ManualResetEventSlim();
         Task<CommandOutcome<TrialReviewResult>>? reader = null;

@@ -895,7 +895,7 @@ internal sealed class TrialJobHandler
                         },
                     MotifJson.CreateOptions());
                 // Held from before the job reads as completed, so a waiting command reads this report and builds none.
-                using var reportTurn = review is null || review is not null ? null
+                using var reportTurn = review is null ? null
                     : Runtime.Review.TrialReportTurn.TryTakeOrGoOn(claim.Database.FullPath, claim.JobId, null,
                         exception => ReportTrialMaintenanceFailure(claim.JobId, "hold the report turn", exception),
                         cancellationToken);
