@@ -180,6 +180,22 @@ public sealed class MotifDecisionComposerTests : IDisposable
     }
 
     [Fact]
+    public void TemporaryTwentyThousandTiming()
+    {
+        var decisions = Enumerable.Range(0, 20000).Select(index => Right("d" + index, byAgent: true)).ToArray();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var plan = Compose(decisions);
+        _output.WriteLine($"TIMING composed {clock.Elapsed.TotalSeconds:F1} s");
+        clock.Restart();
+        Apply(plan);
+        _output.WriteLine($"TIMING dry-run+apply {clock.Elapsed.TotalSeconds:F1} s");
+        clock.Restart();
+        var again = Compose(plan.Written, decisions);
+        _output.WriteLine($"TIMING recomposed {clock.Elapsed.TotalSeconds:F1} s");
+        Assert.Empty(again.Operations);
+    }
+
+    [Fact]
     public void AProjectWithoutTheListsGetsThemAndOpensAgain()
     {
         foreach (var cache in new[] { _cache, _parsing })
