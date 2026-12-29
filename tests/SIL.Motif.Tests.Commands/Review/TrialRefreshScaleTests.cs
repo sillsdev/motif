@@ -12,6 +12,7 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.Parser;
@@ -169,6 +170,8 @@ public sealed class TrialRefreshScaleTests(PristineProjectFixture pristine, ITes
         GC.Collect();
         var startHeap = GC.GetTotalMemory(true);
         Refreshed outcome;
+        var loads = 0;
+        BaselineReadCache.LoadedForTests.Value = () => Interlocked.Increment(ref loads);
         using (var peak = new HeapPeak())
         {
             var mark = Stopwatch.GetTimestamp();
@@ -179,6 +182,10 @@ public sealed class TrialRefreshScaleTests(PristineProjectFixture pristine, ITes
             outcome = new(answered.Value!.Json, seconds, peak.Peak - startHeap);
         }
 
+        BaselineReadCache.LoadedForTests.Value = null;
+        output.WriteLine($"REFRESH words={wordCount} project-loads={loads}");
+        Assert.True(loads <= 1, $"The refresh loaded the project {loads} times.");
+        Assert.DoesNotContain(File.ReadLines(Path.Combine(_root, "refresh.jsonl")).Skip(1), line => line.Length > 0);
         using var answer = JsonDocument.Parse(outcome.Json);
         var phases = answer.RootElement.GetProperty("phases").EnumerateArray()
             .ToDictionary(phase => phase.GetProperty("name").GetString()!, phase => phase.GetProperty("seconds").GetDouble());

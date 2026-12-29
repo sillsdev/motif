@@ -163,8 +163,15 @@ public static class ProposalTrialReads
         }
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var phases = new TrialPhaseLog();
+        // The publication and the Alerts need the same patterns and opinions.
+        using var reads = TrialProjectRead.Begin();
         var produced = ProjectStoreCommand.Run<TrialReviewResult>(request.ProjectPath, ProductVersionOf(), (database, project) =>
-            TrialReviewReads.WithDroppedGrammar(new TrialReviewCommands(database, parserPath) { Phases = phases }.ProduceAsync(new ReviewProduceRequest(
+            TrialReviewReads.WithDroppedGrammar(new TrialReviewCommands(database, parserPath)
+            {
+                Phases = phases,
+                Reads = new(() => reads.Patterns(database, ProjectWorkspaceKey.Compute(project)),
+                    () => reads.Opinions(database, database.Project)),
+            }.ProduceAsync(new ReviewProduceRequest(
                 ProjectWorkspaceKey.Compute(project), request.ProposalId, review.JobId, review.ReportId, declared,
                 request.ExpectDeclaredSets, goldDoubled, capped, actor.Identity, open, request.ExpectWork,
                 lostReadings)).GetAwaiter().GetResult(), database));
@@ -192,7 +199,9 @@ public static class ProposalTrialReads
         var refreshedId = ReportIdOf(produced.Value!);
         var writing = System.Diagnostics.Stopwatch.GetTimestamp();
         // The declarations are in the refreshed report; left on the request they would read as a check.
-        var written = Out(request with { RefreshReport = false, ExpectGoldDoubled = null, JobId = null, ReportId = refreshedId },
+        // Rows run to hundreds of megabytes, so a refresh writes them only when asked.
+        var written = Out(request with { RefreshReport = false, ExpectGoldDoubled = null, JobId = null, ReportId = refreshedId,
+                Select = request.Select ?? "report" },
             review with { JobId = null, ReportId = refreshedId }, actor, parserPath);
         if (!written.Succeeded) return written;
         phases.Add(TrialPhaseNames.WriteOut, TrialPhaseLog.Since(writing));

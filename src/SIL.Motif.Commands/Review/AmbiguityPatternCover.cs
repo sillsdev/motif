@@ -23,8 +23,12 @@ internal static class AmbiguityPatternCover
 
     /// <summary>Opens the current Baseline's approved ambiguity patterns once, reporting whether loading failed.</summary>
     internal static (GuidePatternMatcher? Patterns, bool Failed) TryOpenPatterns(MotifDatabase database, string projectKey) =>
-        AmbiguityPatternRule.Load(database, projectKey, TrialProjectRead.Current?.Baseline(database),
-            SIL.Motif.Commands.Queries.Subjects.GuideSubject.IndexOf);
+        TrialProjectRead.Current is { } shared ? shared.Patterns(database, projectKey) : Load(database, projectKey, null);
+
+    /// <summary>Loads the patterns from <paramref name="baseline"/>, or from the current Baseline when it is null.</summary>
+    internal static (GuidePatternMatcher? Patterns, bool Failed) Load(MotifDatabase database, string projectKey,
+        SIL.Motif.Contract.Baselines.BaselineRecord? baseline) =>
+        AmbiguityPatternRule.Load(database, projectKey, baseline, SIL.Motif.Commands.Queries.Subjects.GuideSubject.IndexOf);
 
     /// <summary>Marks doubled words using a matcher already opened by <see cref="TryOpenPatterns"/>.</summary>
     internal static Marked Mark(MotifDatabase database, string projectKey, IReadOnlyList<ReadingDeltaForm> forms,

@@ -50,6 +50,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
     /// <summary>Where the publication's time is recorded, when a caller states it.</summary>
     internal TrialPhaseLog? Phases { get; init; }
 
+    /// <summary>The caller's own loads of the project, used in place of new ones.</summary>
+    internal SharedProjectReads? Reads { get; init; }
+
     public Task<ReviewReportId> PublishAsync(ReviewPublishRequest request, CancellationToken ct = default) =>
         PublishAsync(request, ledger: null, ct);
 
@@ -144,7 +147,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var named = new TrialGateEvidence(cappedWords,
             (input.ExpectedGain ?? []).Select(line => line.Split('\t', 2)[0].Trim()))
         { Merges = merges };
-        var excuses = new PatternExcuses(_database, job.ProjectKey);
+        var excuses = new PatternExcuses(_database, job.ProjectKey, Reads);
         // Later lines excuse a word only when the evidence shows a planned removal.
         var startLosses = (input.ExpectedLosses ?? []).Distinct(StringComparer.Ordinal).ToArray();
         // Only what the Trial was queued with names a lost lowercase form by the other spelling.

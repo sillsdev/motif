@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Gdr;
 using SIL.LCModel;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
@@ -23,6 +24,7 @@ internal sealed class TrialProjectRead : IDisposable
     private BaselineRecord? _baseline;
     private bool? _savedIsBaseline;
     private AnalysisOpinionSet? _opinions;
+    private (GuidePatternMatcher? Patterns, bool Failed)? _patterns;
 
     private TrialProjectRead()
     {
@@ -46,6 +48,25 @@ internal sealed class TrialProjectRead : IDisposable
     internal static BaselineReadLease OpenBaseline(string fwDataPath) => Current is null
         ? new BaselineReadLease(BaselineReadCache.Open(fwDataPath), owned: true)
         : BaselineReadScope.Open(fwDataPath);
+
+    /// <summary>
+    /// The approved ambiguity patterns, loaded once. A saved project that is the Baseline gives its opinions from the same load,
+    /// which is then released so that a long read does not hold the project.
+    /// </summary>
+    internal (GuidePatternMatcher? Patterns, bool Failed) Patterns(MotifDatabase database, string projectKey)
+    {
+        if (_patterns is { } held) return held;
+        var loaded = AmbiguityPatternCover.Load(database, projectKey, Baseline(database));
+        if (!loaded.Failed && SavedIsBaseline(database, database.Project))
+        {
+            try { Opinions(database, database.Project); }
+            // The read that needs the opinions meets the same failure and reports it.
+            catch (Exception exception) when (exception is not OperationCanceledException) { }
+        }
+        BaselineReadScope.ReleaseActiveCache();
+        _patterns = loaded;
+        return loaded;
+    }
 
     /// <summary>What the project held about each word when this read first asked.</summary>
     internal AnalysisOpinionSet Opinions(MotifDatabase database, ProjectLocator project)
