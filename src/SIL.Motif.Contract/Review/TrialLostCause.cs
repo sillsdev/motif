@@ -107,10 +107,19 @@ public static class LostReadingCauses
     {
         var result = new List<(string, string)>();
         var seen = new Dictionary<string, (string Reason, int Line)>(StringComparer.Ordinal);
+        var sawContentLine = false;
         foreach (var (line, index) in (lines ?? []).Select((line, index) => (line, index)))
         {
             if (string.IsNullOrWhiteSpace(line)) continue;
             var parts = line.Split('\t', 2);
+            if (!sawContentLine && parts.Length == 2 &&
+                parts[0].Trim().ToLowerInvariant() is "cause" or "word" &&
+                parts[1].Trim().Equals("reason", StringComparison.OrdinalIgnoreCase))
+            {
+                sawContentLine = true;
+                continue;
+            }
+            sawContentLine = true;
             var what = parts[0].Trim().Normalize(System.Text.NormalizationForm.FormC);
             if (parts.Length != 2 || what.Length == 0 || string.IsNullOrWhiteSpace(parts[1]) || parts[1].Trim() == ReasonPlaceholder)
                 return (result, $"{input} line {index + 1}: each line is a word or a cause, a TAB and a reason, and the reason is required. {Example}");

@@ -45,10 +45,19 @@ public static class CompetingParse
         IReadOnlyList<string>? lines, string flag = "--expect-gold-doubled")
     {
         var waivers = new List<(string, string)>();
+        var sawContentLine = false;
         for (var index = 0; index < (lines?.Count ?? 0); index++)
         {
             if (string.IsNullOrWhiteSpace(lines![index])) continue;
             var parts = lines[index].Split('\t', 2);
+            if (!sawContentLine && parts.Length == 2 &&
+                parts[0].Trim().Equals("word", StringComparison.OrdinalIgnoreCase) &&
+                parts[1].Trim().Equals("reason", StringComparison.OrdinalIgnoreCase))
+            {
+                sawContentLine = true;
+                continue;
+            }
+            sawContentLine = true;
             if (parts.Length < 2 || string.IsNullOrWhiteSpace(parts[0]) || string.IsNullOrWhiteSpace(parts[1]))
                 return ([], $"{flag} line {index + 1}: each line is word<TAB>reason and the reason is required.");
             var word = parts[0].Trim().Normalize(System.Text.NormalizationForm.FormC);

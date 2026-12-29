@@ -48,13 +48,14 @@ public static class WordListFile
     /// </summary>
     public static CommandOutcome<IReadOnlyList<string>> ResolveExpectation(string? file)
     {
-        var contents = ResolveWithCounts(null, file, allowEmpty: true);
+        var contents = ResolveWithCounts(null, file, allowEmpty: true, isExpectation: true);
         return contents.Succeeded
             ? CommandOutcome<IReadOnlyList<string>>.Success(contents.Value!.Words)
             : CommandOutcome<IReadOnlyList<string>>.Refused(contents.Refusal!);
     }
 
-    private static CommandOutcome<WordListContents> ResolveWithCounts(IReadOnlyList<string>? words, string? wordsFile, bool allowEmpty)
+    private static CommandOutcome<WordListContents> ResolveWithCounts(
+        IReadOnlyList<string>? words, string? wordsFile, bool allowEmpty, bool isExpectation = false)
     {
         var inline = words ?? [];
         if (string.IsNullOrWhiteSpace(wordsFile))
@@ -71,7 +72,7 @@ public static class WordListFile
         try
         {
             using var stream = File.OpenRead(wordsFile);
-            return Read(stream, wordsFile, allowEmpty);
+            return Read(stream, wordsFile, allowEmpty, isExpectation);
         }
         catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
         {
@@ -90,7 +91,7 @@ public static class WordListFile
     /// Reads at most <see cref="MaxBytes"/> plus one sentinel byte from a caller-owned stream without closing it.
     /// The bound uses bytes actually read, independent of seek support or reported file size.
     /// </summary>
-    internal static CommandOutcome<WordListContents> Read(Stream stream, string wordsFile, bool allowEmpty = false)
+    internal static CommandOutcome<WordListContents> Read(Stream stream, string wordsFile, bool allowEmpty = false, bool isExpectation = false)
     {
         using var buffer = new MemoryStream();
         var chunk = new byte[8192];
@@ -123,14 +124,31 @@ public static class WordListFile
         var words = new List<string>();
         var multiWord = new List<(int Number, string Text)>();
         var counts = new Dictionary<string, long>(StringComparer.Ordinal);
+        var sawContentLine = false;
         for (var number = 1; reader.ReadLine() is { } line; number++)
         {
             if (line.Trim().Length == 0) continue;
             var columns = line.Split('\t');
+            if (isExpectation && !sawContentLine && IsExpectationHeader(columns))
+            {
+                sawContentLine = true;
+                continue;
+            }
+            sawContentLine = true;
             var word = columns[0].Trim();
-            if (word.Length == 0 || columns.Length > 2 || !TryCount(columns.Length == 2 ? columns[1] : null, out var count))
+            long? count = null;
+            if (isExpectation)
+            {
+                if (word.Length == 0)
+                    return Refused(RefusalCodes.AssessWordsFileBadRow,
+                        $"Line {number} of the words file '{Path.GetFileName(wordsFile)}' has an empty word column.", wordsFile);
+                if (columns.Length == 2 && !TryCount(columns[1], out count)) count = null;
+            }
+            else if (word.Length == 0 || columns.Length > 2 || !TryCount(columns.Length == 2 ? columns[1] : null, out count))
+            {
                 return Refused(RefusalCodes.AssessWordsFileBadRow,
                     $"Line {number} of the words file '{Path.GetFileName(wordsFile)}' is not a word, or a word, a tab and a whole-number count; there is no header line.", wordsFile);
+            }
             words.Add(word);
             if (HasInnerSpace(word)) multiWord.Add((number, word));
             if (count is null) continue;
@@ -150,6 +168,14 @@ public static class WordListFile
         var list = new SelectionWordList(Path.GetFileName(wordsFile), hash,
             counts.ToDictionary(entry => entry.Key, entry => (int)entry.Value, StringComparer.Ordinal));
         return CommandOutcome<WordListContents>.Success(new WordListContents(words, list));
+    }
+
+    private static bool IsExpectationHeader(string[] columns)
+    {
+        if (columns.Length < 2 || !columns[0].Trim().Equals("word", StringComparison.OrdinalIgnoreCase))
+            return false;
+        return columns.All(column => column.Trim().ToLowerInvariant() is
+            "word" or "analysisid" or "readingidentity" or "reason" or "count");
     }
 
     // An absent or blank count is not known; anything else must be whole digits that fit a count.

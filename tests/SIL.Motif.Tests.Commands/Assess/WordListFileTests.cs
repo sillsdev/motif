@@ -144,6 +144,21 @@ public sealed class WordListFileTests : IDisposable
         finally { File.Delete(path); }
     }
 
+    [Fact]
+    public void ExpectationFilesAcceptOptionalHeaderAndTrailingReasonColumnsWhileWordListsStayStrict()
+    {
+        var path = MachineScope.UniqueScratch("motif-expect-tsv-", ".tsv");
+        File.WriteAllText(path, "word\tanalysisId\treason\nalpha\tid-1\tremoved affix\nbeta\treason-only\ngamma\n");
+        try
+        {
+            var expectation = WordListFile.ResolveExpectation(path);
+            Assert.True(expectation.Succeeded, expectation.Refusal?.Message);
+            Assert.Equal(["alpha", "beta", "gamma"], expectation.Value!);
+            Assert.Equal("assess.words-file-bad-row", WordListFile.Resolve(null, path).Refusal!.Code);
+        }
+        finally { File.Delete(path); }
+    }
+
     [Theory]
     [InlineData("ambiguous", "assess.words-ambiguous", "either")]
     [InlineData("empty", "assess.words-file-empty", "one word")]

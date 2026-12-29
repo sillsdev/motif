@@ -46,11 +46,20 @@ The gate holds a doubled word unless an approved Ambiguity Pattern accepts it: i
 
 `--refresh-report` rebuilds the report from the retained evidence with no new parse, so what you intended can be declared after the Trial has finished:
 
-- `--expect-loss <file>` declares intended losses: one word per line, or a word, a TAB and an analysis id.
-- `--expect-open <file>` declares approved or gold words meant to stay without a reading: word, TAB, reason lines. `--out <file> --select open` writes every word the report holds or already excuses, so the file replaces an earlier list whole, except for a listed word this Trial did not judge: compare before you replace yours. A report that does not record which words have no reading is refused as `trial.open-words-not-recorded`: run the Trial again. There `counts.open` is `null`, so `0` always means none.
-- `--expect-gold-doubled <file>` declares intended second readings or new double readings outside the approved words: word, TAB, reason lines, as `motif trial` reads them.
-- `--expect-capped <file>` declares words expected to stop on a parser budget: one word per line.
+- `--expect-loss <file>` declares intended losses: `word`, `word\tanalysisId`, `word\tanalysisId\treason` (empty `analysisId` allowed), or headered TSV (`word\treason`, `word\tanalysisId\treason`).
+- `--expect-open <file>` declares approved or gold words meant to stay without a reading: word, TAB, reason lines (optional `word\treason` header). `--out <file> --select open` writes every word the report holds or already excuses, so the file replaces an earlier list whole, except for a listed word this Trial did not judge: compare before you replace yours. A report that does not record which words have no reading is refused as `trial.open-words-not-recorded`: run the Trial again. There `counts.open` is `null`, so `0` always means none.
+- `--expect-gold-doubled <file>` declares intended second readings or new double readings outside the approved words: word, TAB, reason lines (optional `word\treason` header), as `motif trial` reads them.
+- `--expect-capped <file>` declares words expected to stop on a parser budget: `word`, `word\treason`, or headered TSV (`word\treason`).
+- `--expect-lost-reading <file>` declares lost readings: `cause\treason` or `word\treason` lines (optional `cause\treason` or `word\treason` header).
 - `--expect-work "<reason>"` declares that a rise in parser work above the limit is meant ([Trial a Proposal](cmd:trial)). It takes a reason, not a file; a later reason replaces the earlier one.
+
+| Flag | Accepted TSV columns (optional header row) |
+| --- | --- |
+| `--expect-loss` | `word`, `word\tanalysisId`, `word\tanalysisId\treason`, or headered `word\treason` / `word\tanalysisId\treason` |
+| `--expect-capped` | `word`, `word\treason`, or headered `word\treason` |
+| `--expect-open` | `word\treason` (reason required) |
+| `--expect-gold-doubled` | `word\treason` (reason required) |
+| `--expect-lost-reading` | `cause\treason` or `word\treason` (reason required) |
 
 Each excuses only the words it names, as the same flag of `motif trial` does, and the report still counts and lists every such word. A declared word that neither doubled nor stopped excuses nothing; a declared capped word that parsed is listed in `declaredCappedButParsed`. No declaration here excuses a lowercase form that stopped parsing or was not measured, or a negative-set word that newly parses; those need a new Trial ([declared gate](cmd:config%20show)). An empty file declares nothing. Anyone who may read the Trial this way, a person or an agent, on the CLI or through MCP, may declare.
 
