@@ -9,6 +9,7 @@ using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Worker.Runtime.Review;
 using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands.Assess;
@@ -118,7 +119,7 @@ internal static class BeforeAssessmentReuse
 
     // A record that measured words again serves only a run with the same second-pass limit.
     private static bool SecondPassAgrees(BatchInvocationEvidence? invocation, TrialLimits? requested) =>
-        AssessPlanner.SecondPassAgrees(invocation?.SecondPassWorkLimit, requested);
+        StoredParseRules.SecondPassAgrees(invocation?.SecondPassWorkLimit, requested);
 
     /// <summary>The earlier evidence that serves a Trial's before-parse, or why the closest candidate did not.</summary>
     /// <param name="AssessmentId">The reusable assessment, or null when the words must be parsed.</param>
@@ -284,14 +285,14 @@ internal static class BeforeAssessmentReuse
                 var token = JsonSerializer.Deserialize<BaselineToken>(record.BaselineToken, MotifJson.CreateOptions());
                 var otherSave = !bound.Contains(record.AssessmentId) && !baseline.HasSameSemanticIdentity(token);
                 if (otherSave && earlierSave?.SameGrammar(record, token, baseline, cancellationToken) != true) continue;
-                if (record.Invocation?.StoppedWordRetry is { SecondPassWorkLimit: null } ||
-                    !SecondPassAgrees(record.Invocation, scope.SecondPass)) continue;
                 if (HeaderRefusal(record, parserHash, version, cache, scope, null, null) is not null) continue;
                 var stored = ScopeCodec.ReadTrial(record.ScopeJson, "reuse");
                 if (!AssessPlanner.CollectMatchesExact(stored.Collect, scope.Collect)) continue;
                 var invocation = record.Invocation!;
                 if (!EvidenceIntact(record, invocation)) continue;
-                var detail = assessments.ReadWordReuseFacts(record.AssessmentId, wanted);
+                var limits = new TrialLimits(scope.PerWordLimit, scope.PerWordParserWorkLimit) { SecondPass = scope.SecondPass };
+                var detail = assessments.ReadWordReuseFacts(record.AssessmentId, wanted,
+                    (elapsed, work) => StoredParseRules.WordServes(invocation, limits, elapsed, work));
                 if (detail is null) continue;
                 // The stored digest covers the run's own rows, so the current approvals are read over those same words.
                 if (scope.Collect.Contains(AssessmentKind.Correctness) && !ApprovedExpectationsDigest.Matches(
@@ -384,7 +385,7 @@ internal static class BeforeAssessmentReuse
     /// <summary>Why the header alone rules a candidate out; null when it qualifies.</summary>
     private static string? HeaderRefusal(AssessmentRecord record, string parserHash, string version, LcmCache cache,
         AssessmentScope.Words scope, string? expected, Selection? selection) =>
-        AssessPlanner.HeaderRefusal(
+        StoredParseRules.HeaderRefusal(
             record.Invocation is null ? null : ToInvocationFacts(record.Invocation),
             parserHash,
             version,
