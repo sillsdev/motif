@@ -19,7 +19,6 @@ using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
 using Xunit;
 
-
 namespace SIL.Motif.Tests.Mcp;
 
 [Trait("MotifTestLevel", "Unit")]
