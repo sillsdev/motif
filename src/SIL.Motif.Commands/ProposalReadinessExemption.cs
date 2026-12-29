@@ -12,7 +12,7 @@ internal static class ProposalReadinessExemption
     public static string? For(Proposal content, IReadOnlyList<ExpectedEffect> expected,
         System.Func<OperationEnvelope, bool>? isGdrTitle = null)
     {
-        // What the Dry Run lists only so that a person sees it never decides whether the parser must measure the change.
+        // What a Dry Run lists only for a person to see never decides whether the parser must measure the change.
         var effects = expected.Where(effect => !IsReportOnly(effect)).ToArray();
         return JudgmentOnlyProposalReadiness.ExemptionFor(content, effects) ??
             ProseOnlyProposalReadiness.ExemptionFor(content, effects, isGdrTitle) ??
