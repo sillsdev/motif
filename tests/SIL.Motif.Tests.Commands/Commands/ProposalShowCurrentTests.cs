@@ -1,3 +1,4 @@
+using SIL.Motif.Worker.Store;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Ids;
@@ -57,7 +58,7 @@ public sealed class ProposalShowCurrentTests(PristineProjectFixture pristine) : 
             var repository = new SIL.Motif.Worker.Store.ProposalRepository(database);
             var loaded = repository.GetDraft(draft).ProposalJson!;
             var doc = ProposalCommands.DeserializeDraft(loaded);
-            doc.Operations.Add(new SIL.Motif.Commands.Store.DraftOperation
+            doc.Operations.Add(new SIL.Motif.Worker.Store.DraftOperation
             {
                 OperationId = CanonicalId.Mint().Value,
                 Kind = SIL.Motif.Runner.Operations.LexicalSenseOperationKinds.SetGloss,

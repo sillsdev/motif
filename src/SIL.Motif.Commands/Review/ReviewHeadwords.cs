@@ -1,3 +1,4 @@
+using SIL.Motif.Worker.Store;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.Motif.Commands.Store;

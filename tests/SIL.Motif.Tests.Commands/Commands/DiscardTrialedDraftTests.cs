@@ -126,7 +126,7 @@ public sealed class DiscardTrialedDraftTests : IDisposable
         var loaded = repository.GetDraft(name).ProposalJson!;
         var draft = ProposalCommands.DeserializeDraft(loaded);
         draft.ContractVersions["lexical"] = "1.0";
-        draft.Operations.Add(new SIL.Motif.Commands.Store.DraftOperation
+        draft.Operations.Add(new SIL.Motif.Worker.Store.DraftOperation
         {
             OperationId = CanonicalId.Mint().Value,
             Kind = SIL.Motif.Runner.Operations.LexicalSenseOperationKinds.SetGloss,

@@ -243,7 +243,7 @@ public static class ParsimonyCommands
 
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
-            DryRunJobInput dryRunInput;
+            DryRunContent dryRunInput;
             DryRunSourceBinding sourceBinding;
             ParsimonyCandidateSource? candidateSource;
             try
@@ -256,7 +256,8 @@ public static class ParsimonyCommands
                 dryRunInput = candidateSource.DryRunInput;
                 sourceBinding = candidateSource.Source;
             }
-            catch (Exception exception) when (exception is InvalidDataException or ArgumentException or IOException)
+            catch (Exception exception) when (exception is InvalidDataException or ArgumentException or IOException or
+                ProposalRevisionUnavailableException)
             {
                 return CommandOutcome<JobEnqueuedResponse>.Refused(new Refusal(
                     ParsimonyRefusalCodes.DryRunEvidenceMissing, FailureReason.Refused,
@@ -327,7 +328,7 @@ public static class ParsimonyCommands
     }
 
     private static RetirementExpectationTranslation? CaptureRetirementTranslation(MotifDatabase database,
-        DryRunJobInput dryRunInput, DryRunSourceBinding sourceBinding, ParsimonyScopeBinding scopeBinding,
+        DryRunContent dryRunInput, DryRunSourceBinding sourceBinding, ParsimonyScopeBinding scopeBinding,
         string? publishedDryRunJson)
     {
         var proposalId = CanonicalId.Parse(dryRunInput.Proposal.ProposalId);

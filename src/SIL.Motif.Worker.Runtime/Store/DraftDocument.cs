@@ -3,8 +3,9 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Parsing;
 
-namespace SIL.Motif.Commands.Store;
+namespace SIL.Motif.Worker.Store;
 
 /// <summary>
 /// The rendering and serialisation shape of a Draft's in-progress content (the paired project
@@ -48,6 +49,69 @@ public sealed class DraftDocument : IJsonOnDeserialized
     /// differently depending on which corpus a reviewer cited it against.
     /// </summary>
     public List<JsonElement> PromotionProvenance { get; set; } = new();
+
+    private static readonly JsonSerializerOptions ProposalJsonOptions = new()
+    {
+        WriteIndented = true,
+        NewLine = "\n",
+        // Omit null entityId entirely: ParseOptionalId treats present-but-null as a type error, not absent.
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    /// <summary>The immutable revision, or the canonical semantic content of a Draft.</summary>
+    public static string CanonicalProposalJson(ProposalRecord record)
+    {
+        if (record.DraftName is null) return record.ProposalJson!;
+        try
+        {
+            return (JsonSerializer.Deserialize<DraftDocument>(record.ProposalJson!,
+                new JsonSerializerOptions(JsonSerializerDefaults.Web))
+                ?? throw new ContractParseException("The Draft has no content.")).ToProposalJson();
+        }
+        catch (JsonException exception)
+        {
+            throw new ContractParseException("The Draft is not valid JSON: " + exception.Message, exception);
+        }
+    }
+
+    /// <summary>The canonical Proposal document this Draft holds now.</summary>
+    public string ToProposalJson()
+    {
+        var document = new
+        {
+            contractVersions = ContractVersions,
+            proposalId = ProposalId,
+            requires = Requires,
+            operations = Operations.Select(op => new
+            {
+                operationId = op.OperationId,
+                kind = op.Kind,
+                entityId = op.EntityId,
+                target = op.Target,
+                placement = op.Placement is { } p ? new { after = p.After, before = p.Before } : null,
+                storageIdOverride = op.StorageIdOverride,
+                dependsOn = op.DependsOn,
+                after = op.After,
+                provenance = op.Provenance.Count > 0 ? op.Provenance : null,
+                extensions = op.Extensions,
+            }).ToList(),
+            extensions = BuildExtensions(),
+        };
+
+        return JsonSerializer.Serialize(document, ProposalJsonOptions);
+    }
+
+    private object? BuildExtensions()
+    {
+        if (ComposerProvenance.Count == 0 && PromotionProvenance.Count == 0)
+            return null;
+
+        return new
+        {
+            composers = ComposerProvenance.Count > 0 ? ComposerProvenance : null,
+            promotions = PromotionProvenance.Count > 0 ? PromotionProvenance : null,
+        };
+    }
 }
 
 /// <summary>One authored operation inside a draft.</summary>
@@ -62,7 +126,7 @@ public sealed class DraftOperation
     /// <c>createLexemeForm</c>). <c>null</c> for operations that do not mint a new entity.
     /// Round-tripped through <c>reopen</c>/<c>finalize</c> so a later operation that <c>target</c>s
     /// this id keeps resolving to "created earlier in this Proposal" — and so the removal
-    /// analysis (<see cref="SIL.Motif.Commands.OperationDependencyGraph"/>) can find it.
+    /// analysis can find it.
     /// </summary>
     public string? EntityId { get; set; }
 

@@ -96,21 +96,19 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
     {
         var prerequisiteId = CanonicalId.Mint("proposal/");
         var prerequisiteJson = Proposal(prerequisiteId, Guid.NewGuid(), "original prerequisite");
-        var prerequisite = FrozenProposalRevision.Create(prerequisiteJson);
+        var prerequisite = StoredProposalRevision.Save(_database, prerequisiteJson);
         var requested = Proposal(CanonicalId.Mint("proposal/"), Guid.NewGuid(), "requested change",
             [prerequisiteId.Value]);
-        var frozenRequested = FrozenProposalRevision.Create(requested);
-        var frozenJob = new DryRunJobInput(DryRunJobInput.CurrentSchemaVersion, frozenRequested,
-            [prerequisite], null);
+        var frozenJob = new DryRunJobInput(DryRunJobInput.CurrentSchemaVersion,
+            StoredProposalRevision.Save(_database, requested), [prerequisite], null);
         var serialized = JsonSerializer.Serialize(frozenJob);
 
-        var laterDraft = Proposal(prerequisiteId, Guid.NewGuid(), "edited draft");
-        Assert.NotEqual(prerequisiteJson, laterDraft);
+        StoredProposalRevision.Save(_database, Proposal(prerequisiteId, Guid.NewGuid(), "later revision"));
 
-        var reloaded = DryRunJobInput.Parse(serialized);
-        var plan = reloaded.BuildExecutionPlan([]);
+        var content = DryRunJobInput.Parse(serialized).Load(new ProposalRepository(_database));
+        var plan = content.BuildExecutionPlan([]);
 
-        Assert.Equal(prerequisite.ProposalJson, reloaded.Prerequisites.Single().ProposalJson);
+        Assert.Equal(prerequisiteJson, content.Prerequisites.Single().ProposalJson);
         Assert.Equal("original prerequisite", plan.Prerequisites.Single().Operations.Single().After!
             .Value.GetProperty("text").GetString());
     }
@@ -201,7 +199,7 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
         var proposalJson = DisableProhibitionProposal(_prohibitionGuid);
         var source = DryRunSourceBinding.Capture(_token, _publishedRoot, _publishedFwDataPath);
         var dryRunInput = new DryRunJobInput(DryRunJobInput.CurrentSchemaVersion,
-            FrozenProposalRevision.Create(proposalJson), [], source);
+            StoredProposalRevision.Save(_database, proposalJson), [], source);
         var dryRunJob = _jobs.Create(CanonicalId.Mint("job/").Value, _projectKey,
             ProjectJobHandlers.DryRunKind, JsonSerializer.Serialize(dryRunInput,
                 SIL.Motif.Contract.MotifJson.CreateOptions()), "2026-10-07T00:00:00Z");
@@ -477,7 +475,7 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
         var proposalJson = proposalText ?? DisableProhibitionProposal(_prohibitionGuid);
         var source = DryRunSourceBinding.Capture(_token, _publishedRoot, _publishedFwDataPath);
         var dryRunInput = new DryRunJobInput(DryRunJobInput.CurrentSchemaVersion,
-            FrozenProposalRevision.Create(proposalJson), [], source);
+            StoredProposalRevision.Save(_database, proposalJson), [], source);
         var dryRunJob = _jobs.Create(CanonicalId.Mint("job/").Value, _projectKey,
             ProjectJobHandlers.DryRunKind, JsonSerializer.Serialize(dryRunInput,
                 SIL.Motif.Contract.MotifJson.CreateOptions()), "2026-10-07T00:00:00Z");

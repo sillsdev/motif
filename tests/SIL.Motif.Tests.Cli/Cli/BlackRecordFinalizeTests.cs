@@ -68,7 +68,7 @@ public sealed class BlackRecordFinalizeTests : IDisposable
         using var database = ProjectMotifDatabase.Open(Project);
         var repository = new ProposalRepository(database);
         var draft = ProposalCommands.DeserializeDraft(repository.GetDraft(draftName).ProposalJson!);
-        draft.Operations.Add(new SIL.Motif.Commands.Store.DraftOperation
+        draft.Operations.Add(new SIL.Motif.Worker.Store.DraftOperation
         {
             OperationId = CanonicalId.Mint().Value, Kind = kind, Target = CanonicalId.Mint().Value,
         });

@@ -97,6 +97,8 @@ public interface IProposalRepository
     bool NormalizeRationaleText(CanonicalId proposalId, string from, string to, RationaleWriteExpectation expected);
     /// <summary>The content of one stored revision of a Proposal, or null when that revision is not stored.</summary>
     Proposal? GetRevisionContent(CanonicalId proposalId, string intentDigest);
+    /// <summary>The stored document of one committed revision, or null when the store holds no such revision.</summary>
+    string? GetRevisionJson(CanonicalId proposalId, string intentDigest);
     /// <summary>Lists every Draft, ordered by name.</summary>
     IReadOnlyList<ProposalRecord> ListDrafts();
     /// <summary>
@@ -1008,15 +1010,19 @@ public sealed class ProposalRepository : IProposalRepository
     }
 
     /// <inheritdoc />
-    public Proposal? GetRevisionContent(CanonicalId proposalId, string intentDigest)
+    public Proposal? GetRevisionContent(CanonicalId proposalId, string intentDigest) =>
+        GetRevisionJson(proposalId, intentDigest) is { } json ? ProposalJsonParser.Parse(json) : null;
+
+    /// <inheritdoc />
+    public string? GetRevisionJson(CanonicalId proposalId, string intentDigest)
     {
         using var connection = _database.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT ProposalJson FROM ProposalRevisions WHERE ProposalId = $id AND IntentDigest = $digest;";
         command.Parameters.AddWithValue("$id", proposalId.Value);
         command.Parameters.AddWithValue("$digest", intentDigest);
-        if (command.ExecuteScalar() is not byte[] bytes) return null;
-        return ProposalJsonParser.Parse(new UTF8Encoding(false, true).GetString(bytes).TrimStart('\uFEFF'));
+        return command.ExecuteScalar() is byte[] bytes
+            ? new UTF8Encoding(false, true).GetString(bytes).TrimStart('\uFEFF') : null;
     }
 
     private string Now() => _clock.GetUtcNow().ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
