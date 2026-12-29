@@ -242,7 +242,7 @@ public sealed class WordDecisionCommandTests
     [Fact]
     public void TheSameDecisionInTwoSourcesIsOneEvaluationAndAParagraphInEach()
     {
-        var file = FileOf(Right("sita"), Right("sita", extra: InSecond));
+        var file = FileOf(Right("sita", extra: "\"source\":\"LST\""), Right("sita", extra: InSecond));
         Assert.Equal(2, Import(file).Counts.Written);
 
         Apply(file, "two");
