@@ -13,6 +13,8 @@ using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.Gdr;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Parser;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Projects;
