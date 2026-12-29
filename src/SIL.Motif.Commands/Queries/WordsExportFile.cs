@@ -145,14 +145,13 @@ internal sealed class ExportReadings(WordsExportFile.Content export, SignatureFo
     public ReadingsReport Report(IReadOnlyList<string> words)
     {
         int capped = 0, memoryCapped = 0, timedOut = 0, cappedAndTimedOut = 0, failed = 0, unsegmentable = 0, absent = 0, notParsed = 0;
-        int withRepeats = 0, withoutRepeats = 0;
+        var withoutRepeats = 0;
         foreach (var word in words)
         {
             var found = Get(word);
             if (found is { Readings.Count: > 0 })
             {
-                if (found.Readings.All(reading => reading.Occurrences is not null)) withRepeats++;
-                else withoutRepeats++;
+                if (found.Readings.Any(reading => reading.Occurrences is null)) withoutRepeats++;
             }
             switch (found?.State)
             {
@@ -174,7 +173,7 @@ internal sealed class ExportReadings(WordsExportFile.Content export, SignatureFo
                 : $"The export, written by {export.Header.Build}: {absent} of these words are not in it, {capped} stopped at the work limit, {memoryCapped} at the memory limit, {timedOut} at the word timeout and {cappedAndTimedOut} at both the work limit and the word timeout.");
         if (notParsed > 0)
             parts.Add($"{notParsed} words in the export were not parsed due to a max-words limit.");
-        if (ParsedReadings.UnrecordedRepeats(withRepeats, withoutRepeats) is { } unrecorded)
+        if (ParsedReadings.UnrecordedRepeats(withoutRepeats) is { } unrecorded)
             parts.Add(unrecorded);
         return new ReadingsReport(complete, words.Count, capped, timedOut, failed, unsegmentable, 0, "export",
             parts.Count == 0 ? null : string.Join(" ", parts), notParsed, memoryCapped, cappedAndTimedOut);
