@@ -200,7 +200,8 @@ public sealed class KnownProjectRegistry
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(managedRoot);
         var path = MotifDataPaths.MachineDatabase(managedRoot);
-        if (!MachineDatabase.Exists(managedRoot)) return [];
+        // Still empty once any creation has finished means nobody completed one, so nothing was ever recorded.
+        if (!MachineDatabase.Exists(managedRoot) || new FileInfo(path).Length == 0) return [];
         using var connection = new MotifSqliteConnection(new SqliteConnectionStringBuilder
         { DataSource = path, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
         connection.Open();
