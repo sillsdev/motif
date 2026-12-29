@@ -1512,23 +1512,12 @@ public sealed partial class TrialJobHandlerTests : IDisposable
 
         var firstClaim = claims.Claim(projectKey, "worker-1", JobTimestamp.FormatUtc(DateTimeOffset.UtcNow),
             TimeSpan.FromSeconds(1))!;
-        var staleDryRun = JsonSerializer.Serialize(new
-        {
-            intentDigest = "sha256:" + new string('1', 64),
-            baselineNote = "stale",
-            expectedEffects = Array.Empty<object>(),
-            effectDigest = "sha256:" + new string('2', 64),
-            anchor = new
-            {
-                intentDigest = "sha256:" + new string('1', 64),
-                footprintDigest = "sha256:" + new string('3', 64),
-                effectDigest = "sha256:" + new string('2', 64),
-                runnerVersion = "0",
-                libLcmVersion = "0",
-                projectionVersion = "0",
-                dryRunAtUtc = "2026-08-29T00:00:00Z",
-            },
-        });
+        var staleDryRun = DryRunJobHandler.BuildPublishedDryRunJson(
+            new SIL.Motif.Model.DryRun.DryRun(
+                "sha256:" + new string('1', 64), "stale", [], "sha256:" + new string('2', 64),
+                new SIL.Motif.Model.DryRun.BoundDryRunAnchor(
+                    "sha256:" + new string('1', 64), "sha256:" + new string('3', 64),
+                    "sha256:" + new string('2', 64), "0", "0", "0", "2026-08-29T00:00:00Z")));
         _jobs.PublishDryRun(firstClaim.JobId, staleDryRun, firstClaim.Version);
 
         var secondClaim = claims.Claim(projectKey, "worker-2",
