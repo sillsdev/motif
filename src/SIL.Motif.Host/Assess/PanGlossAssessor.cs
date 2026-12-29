@@ -184,7 +184,9 @@ public sealed class PanGlossAssessor : IAssessor
         var takenFirst = stored?.Take(taken) ?? [];
         var newlyTaken = takenFirst.Count;
         Action<TrialWordProgress>? parseProgress = newlyTaken > 0 && onProgress is not null
-            ? wp => onProgress(wp with { Completed = newlyTaken + wp.Completed, Total = newlyTaken + wp.Total })
+            // A second pass counts only the words it parses again, none of which were taken.
+            ? wp => onProgress(wp.SecondPass ? wp
+                : wp with { Completed = newlyTaken + wp.Completed, Total = newlyTaken + wp.Total })
             : onProgress;
         // An empty list still runs its own batch; only a list wholly answered earlier runs none.
         if (toParse.Length > 0 || held.Count == 0)
@@ -194,7 +196,7 @@ public sealed class PanGlossAssessor : IAssessor
         {
             onProgress?.Invoke(new TrialWordProgress(newlyTaken, newlyTaken, null));
             parsed = await WithoutParsingAsync(wordsScope, sources[0], importedSnapshot,
-                held[taken[0]].Evidence, onAdmissionWait, cancellationToken).ConfigureAwait(false);
+                held[taken[0]].Evidence, onProgress, onAdmissionWait, cancellationToken).ConfigureAwait(false);
         }
         if (sample.Count > 0)
         {
@@ -560,8 +562,8 @@ public sealed class PanGlossAssessor : IAssessor
 
     // Evidence for this source over no words, so a list answered wholly from stored rows loads no grammar.
     private async Task<ParsedBatch> WithoutParsingAsync(AssessmentScope.Words wordsScope, string source,
-        PanGlossImportedSnapshot? importedSnapshot, BatchInvocationEvidence earlier, Action<bool>? onAdmissionWait,
-        CancellationToken cancellationToken)
+        PanGlossImportedSnapshot? importedSnapshot, BatchInvocationEvidence earlier,
+        Action<TrialWordProgress>? onProgress, Action<bool>? onAdmissionWait, CancellationToken cancellationToken)
     {
         var invocationId = Guid.NewGuid().ToString("N");
         var directory = _paths.DirectoryFor(invocationId);
@@ -572,7 +574,7 @@ public sealed class PanGlossAssessor : IAssessor
             GrammarWarnings: earlier.GrammarWarnings, WarningsKnown: true);
         return await AssembleFullyResumedAsync(invocationId, directory, wordsScope, [], source, importedSnapshot,
             _paths.ParseResumeDirectory, null, earlier.ExecutableBytesSha256, _sourceDigest(source),
-            earlier.ExecutableVersion!, _invoker.ExecutablePath ?? earlier.ExecutablePath, loaded, onAdmissionWait,
+            earlier.ExecutableVersion!, _invoker.ExecutablePath ?? earlier.ExecutablePath, loaded, onProgress, onAdmissionWait,
             cancellationToken).ConfigureAwait(false);
     }
 

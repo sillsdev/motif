@@ -73,10 +73,13 @@ internal static class StoredParseRules
     /// <summary>Whether one settled word of a stored run answers under these limits, whatever the run's other words did.</summary>
     internal static bool WordServes(BatchInvocationEvidence run, TrialLimits limits, int? elapsedMs, long? parserWork)
     {
-        // A word the first pass settled owes nothing to the second-pass limit.
-        if (!SecondPassAgrees(run.SecondPassWorkLimit, limits.SecondPass) &&
-            !(parserWork is { } work && run.PerWordParserWorkLimit?.Work is { } first && work <= first))
-            return false;
+        // A word the first pass settled owes nothing to the second pass's limits.
+        if (run.SettledByFirstPass(elapsedMs, parserWork)) return true;
+        // Any other may owe its answer to the second pass's work limit, its longer time limit, or both.
+        if (run.SecondPassWorkLimit is not null)
+            return SecondPassAgrees(run.SecondPassWorkLimit, limits.SecondPass) &&
+                (run.SecondPassTimeLimitMs is not { } time || ParserTimeLimitRule.StoredServes(time == 0 ? null : time,
+                    limits.SecondPass?.PerWordLimit is { } second ? (int)second.TotalMilliseconds : null, []));
         // A time retry allowed some words longer than the limit, so only words inside it are known to settle again.
         return run.StoppedWordRetry is not { SecondPassWorkLimit: null } ||
             elapsedMs is { } elapsed && elapsed <= run.PerWordTimeoutMs;

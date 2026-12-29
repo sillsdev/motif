@@ -54,14 +54,15 @@ public sealed class PanGlossAssessorStoredParsesTests : IDisposable
     private int Batches => FakeParser.Invocations(_parser).Count(command => command == "batch");
 
     private async Task<(WordAnalysis[] Rows, BatchInvocationEvidence Evidence)> RunAsync(
-        IReadOnlyList<string> words, StoredParses? stored = null, List<TrialWordProgress>? progress = null)
+        IReadOnlyList<string> words, StoredParses? stored = null, List<TrialWordProgress>? progress = null,
+        TrialLimits? secondPass = null)
     {
         // Words an earlier run of the test parsed would otherwise be resumed instead of reaching the parser.
         if (Directory.Exists(_paths.ParseResumeDirectory))
             Directory.Delete(_paths.ParseResumeDirectory, recursive: true);
         var assessor = new PanGlossAssessor(_paths, _invoker, BatchInvocationEvidence.DigestFile, (_, _) => _casing);
         var produced = await assessor.ProduceAsync(new AssessmentScope.Words(words, [AssessmentKind.Coverage],
-            TimeSpan.FromMilliseconds(700), 123), _candidate,
+            TimeSpan.FromMilliseconds(700), 123) { SecondPass = secondPass }, _candidate,
             progress is null ? null : report => { lock (progress) progress.Add(report); },
             null, CancellationToken.None, null, stored: stored);
         var coverage = produced.Single(item => item.Kind == AssessmentKind.Coverage);
@@ -98,6 +99,22 @@ public sealed class PanGlossAssessorStoredParsesTests : IDisposable
         Assert.All(progress, report => Assert.Equal(All.Length, report.Total));
         Assert.All(progress, report => Assert.InRange(report.Completed, 0, All.Length));
         Assert.Equal(All.Length, progress[^1].Completed);
+    }
+
+    [Fact]
+    public async Task ASecondPassCountsItsOwnWordsAndTheFirstCountsTheTakenOnesAsDone()
+    {
+        var stored = await StoredFromARunAsync();
+        FakeParser.BehaveBesideExecutable(_parser, new { words = new[] { new { word = "extra", outcome = "capped" } } });
+        var progress = new List<TrialWordProgress>();
+
+        await RunAsync(All, stored, progress, new TrialLimits(TimeSpan.FromSeconds(5), 456));
+
+        Assert.Equal(Stored.Length - StoredParses.SampleSize, stored.Taken);
+        var second = progress.Where(report => report.SecondPass).ToArray();
+        Assert.NotEmpty(second);
+        Assert.All(second, report => Assert.Equal(1, report.Total));
+        Assert.All(progress.Where(report => !report.SecondPass), report => Assert.Equal(All.Length, report.Total));
     }
 
     [Fact]

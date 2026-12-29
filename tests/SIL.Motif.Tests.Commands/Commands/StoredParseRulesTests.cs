@@ -33,4 +33,29 @@ public sealed class StoredParseRulesTests
         Assert.Equal(serves, StoredParseRules.WordServes(
             Run with { StoppedWordRetry = TimeRetry with { SecondPassWorkLimit = new ParserWorkLimit(3_000_000) } },
             Limits, 10, parserWork));
+
+    [Theory]
+    // Over the first time limit and within the first work limit, so only the longer time settled it.
+    [InlineData(10, 2_000_000L, true)]
+    [InlineData(20, 2_000_000L, true)]
+    [InlineData(5, 2_000_000L, false)]
+    [InlineData(10, 3_000_000L, false)]
+    [InlineData(null, null, false)]
+    public void AWordTheSecondPassTimeSettledNeedsItsWholeLimits(int? seconds, long? work, bool serves)
+    {
+        var limits = Limits with
+        {
+            SecondPass = work is { } units
+                ? new TrialLimits(TimeSpan.FromSeconds(seconds!.Value), new ParserWorkLimit(units)) : null,
+        };
+        var second = new ParserWorkLimit(2_000_000);
+        var ran = Run with { StoppedWordRetry = TimeRetry with { SecondPassWorkLimit = second } };
+        var took = Run with
+        {
+            TakenOver = new TakenOverParses("job", 1) { SecondPassWorkLimit = second, SecondPassTimeLimitMs = 10_000 },
+        };
+
+        Assert.Equal(serves, StoredParseRules.WordServes(ran, limits, 5000, 100));
+        Assert.Equal(serves, StoredParseRules.WordServes(took, limits, 5000, 100));
+    }
 }

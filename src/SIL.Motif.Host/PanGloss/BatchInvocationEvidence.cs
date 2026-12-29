@@ -94,6 +94,19 @@ public sealed record BatchInvocationEvidence(
     public ParserWorkLimit? SecondPassWorkLimit =>
         StoppedWordRetry?.SecondPassWorkLimit ?? SecondPassScreen?.WorkLimit ?? TakenOver?.SecondPassWorkLimit;
 
+    /// <summary>
+    /// The per-word time limit of the second pass's parse, here or in the Trial a word was taken from; 0 when it had none,
+    /// null when no second pass parsed a word, so that time cannot have settled one.
+    /// </summary>
+    [JsonIgnore]
+    public int? SecondPassTimeLimitMs => StoppedWordRetry is { SecondPassWorkLimit: not null } retry
+        ? retry.LimitMs : TakenOver?.SecondPassTimeLimitMs;
+
+    /// <summary>Whether this invocation's first pass alone settled a word that took this long and this much work.</summary>
+    public bool SettledByFirstPass(int? elapsedMs, long? parserWork) =>
+        parserWork is { } work && PerWordParserWorkLimit.Work is { } first && work <= first &&
+        (PerWordTimeoutMs is not { } limit || elapsedMs <= limit);
+
     /// <summary>First-pass PanGloss warnings, newline-joined or null when none were retained.</summary>
     /// <remarks>
     /// Joined rather than listed because a record's value equality is what lets one invocation be recorded once per
@@ -429,7 +442,11 @@ public sealed record BatchInputProfile(string WritingSystemId, string LdmlDigest
 /// <param name="Words">How many distinct words were taken.</param>
 public sealed record TakenOverParses(string SourceTrialJobId, int Words)
 {
-    /// <summary>The limit of the second pass that settled any of the words; null when none needed one.</summary>
+    /// <summary>The work limit of the second pass that settled any of the words; null when none needed one.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ParserWorkLimit? SecondPassWorkLimit { get; init; }
+
+    /// <summary>That pass's per-word time limit, as <see cref="BatchInvocationEvidence.SecondPassTimeLimitMs"/> says it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? SecondPassTimeLimitMs { get; init; }
 }
