@@ -24,8 +24,10 @@ public sealed class QuotedCommandOptionTests
         var offenders = new List<string>();
         foreach (var file in Directory.EnumerateFiles(Path.Combine(RepoPaths.FindRepoRoot(), "src"), "*",
                      SearchOption.AllDirectories)
-                     .Where(file => Path.GetExtension(file) is ".cs" or ".md")
-                     .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")))
+                     .Where(file => Path.GetExtension(file) is ".cs" or ".md"
+                         || string.Equals(Path.GetFileName(file), "refusals.json", StringComparison.OrdinalIgnoreCase))
+                     .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
+                         && !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")))
         {
             // Join a message split over several literals, standing in for each value spliced into it.
             var text = Regex.Replace(File.ReadAllText(file), "\"\\s*\\+\\s*(?:[\\w.!]+\\s*\\+\\s*)?\\$?\"", "");
