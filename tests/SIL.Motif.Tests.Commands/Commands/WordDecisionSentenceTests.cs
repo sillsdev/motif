@@ -123,7 +123,11 @@ public sealed class WordDecisionSentenceTests
 
         var (rows, response) = Export();
 
-        Assert.Equal("tatu kitu mutu sita.", Of(rows["sita"], "sentence"));
+        var evidence = CurrentEvidenceQuery.ReadCurrentEvidence(_project);
+        Assert.True("tatu kitu mutu sita." == Of(rows["sita"], "sentence"),
+            $"row {rows["sita"]}; refusal {evidence.Refusal?.Code} {evidence.Refusal?.Message}; matching " +
+            $"{evidence.Value?.MatchingAssessment?.AssessmentId ?? "none"}; words " +
+            JsonSerializer.Serialize(evidence.Value?.EffectiveWords.Select(word => new { word.Word, word.Morphology })));
         Assert.Null(Of(rows["mutu"], "sentence"));
         Assert.Null(Of(rows["kitu"], "sentence"));
         Assert.Contains("no sentence: 2", response.Notices);
