@@ -53,6 +53,10 @@ public sealed record ReviewCaseDelta(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool Attested { get; init; }
 
+    /// <summary>Whether only this Trial's declaration files named the word, in no corpus, word set or project wordform.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool DeclaredOnly { get; init; }
+
     /// <summary>Whether a negative-only word parsed before the change and stopped parsing after it.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool NewlyRejectedNegative { get; init; }
@@ -139,6 +143,10 @@ public sealed record ReviewPlannedCase(
     /// <summary>Whether the word occurs in the project's Texts, whichever set or request put it in the Trial.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool Attested { get; init; }
+
+    /// <summary>Whether only this Trial's declaration files named the word, in no corpus, word set or project wordform.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool DeclaredOnly { get; init; }
 }
 
 /// <summary>The content-bound inputs used on both sides of one Trial.</summary>

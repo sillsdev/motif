@@ -60,12 +60,14 @@ internal static class ReviewTrialCapture
                     manifestChecks, selectionChecks);
                 var limits = request.Limits ?? JobCommands.ResolveTrialLimits(database, project, null, null)?.Limits;
                 var scope = configuration.Scopes.FirstOrDefault(item => item.Name == AssessmentScopeConfiguration.DefaultName) ?? configuration.Scopes[0];
-                var ordinary = ordinaryWords ?? (request.AllWords
+                var baseOrdinary = ordinaryWords ?? (request.AllWords
                     ? WordQueryResolver.Resolve(WordQueryResolver.AllWordformsQueryText, cache).ToArray()
                     : evidence.Selection?.Selection.Words ?? WordQueryResolver.Resolve(scope.Query, cache).ToArray());
-                if (TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled, request.ExpectedCapped, request.ExpectedGain, request.ExpectedOpen,
-            request.ExpectedLostReadings) is { Count: > 0 } declared)
-                    ordinary = [.. TrialDeclaredWords.Merge(ordinary, declared.Select(word => word.Normalize(NormalizationForm.FormD)))];
+                var baseWords = baseOrdinary.Select(word => word.Normalize(NormalizationForm.FormD)).ToHashSet(StringComparer.Ordinal);
+                var declared = TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled, request.ExpectedCapped, request.ExpectedGain, request.ExpectedOpen,
+                    request.ExpectedLostReadings).Select(word => word.Normalize(NormalizationForm.FormD)).ToArray();
+                var ordinary = declared.Length > 0 ? [.. TrialDeclaredWords.Merge(baseOrdinary, declared)] : baseOrdinary;
+                var declaredOnly = declared.Where(word => !baseWords.Contains(word)).ToHashSet(StringComparer.Ordinal);
                 var policyBytes = JsonSerializer.SerializeToUtf8Bytes(new
                 {
                     limits,
@@ -95,7 +97,8 @@ internal static class ReviewTrialCapture
                     ParserIdentity.Read(parserPath)?.Sha256, sets, selectedIds, ordinary, identities,
                     assertions, negatives, policyDigest: policyDigest, explicitWords: request.Words,
                     corpusWords: evidence.ProjectSummary.Texts.SelectMany(text => text.OccurrencesByWord.Keys)
-                        .Select(word => word.Normalize(NormalizationForm.FormD)).ToHashSet(StringComparer.OrdinalIgnoreCase)).GetAwaiter().GetResult() with
+                        .Select(word => word.Normalize(NormalizationForm.FormD)).ToHashSet(StringComparer.OrdinalIgnoreCase),
+                    declaredOnlyWords: declaredOnly.Count == 0 ? null : declaredOnly).GetAwaiter().GetResult() with
                     {
                         GainGate = configuration.GainGate,
                         ParsimonyBlockOn = configuration.ParsimonyBlockOn.Count == 0 ? null : configuration.ParsimonyBlockOn,

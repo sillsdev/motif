@@ -404,6 +404,34 @@ public sealed class ReviewReportExpandedTests
         Assert.Equal("guide.no-records", Assert.Single(round.Summary.GdrSync!.Findings).Code);
     }
 
+    [Fact]
+    public void WordformSummaryWithDeclaredOnlyValidatesAgainstSchemaAndRejectsInvalidCounts()
+    {
+        var report = CreateReport();
+        var with = report with
+        {
+            Summary = report.Summary with
+            {
+                Wordforms = report.Summary.Wordforms with
+                {
+                    DeclaredOnly = new DeclaredOnlySummary(10, 9, 10),
+                },
+            },
+        };
+        var json = JsonSerializer.Serialize(with, ReviewJson.Options);
+        AssertSchema(json, "ReportView");
+        var round = JsonSerializer.Deserialize<ReportView>(json, ReviewJson.Options)!;
+        Assert.Equal(new DeclaredOnlySummary(10, 9, 10), round.Summary.Wordforms.DeclaredOnly);
+
+        var without = JsonSerializer.Serialize(report, ReviewJson.Options);
+        Assert.DoesNotContain("declaredOnly", without);
+
+        Assert.Throws<JsonException>(() => JsonSerializer.Serialize(
+            new DeclaredOnlySummary(2, 3, 2), ReviewJson.Options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<DeclaredOnlySummary>(
+            """{"count":2,"beforeParsed":2,"afterParsed":3}""", ReviewJson.Options));
+    }
+
     internal static ReportView CreateReport()
     {
         var report = (ReportView)Create(typeof(ReportView));

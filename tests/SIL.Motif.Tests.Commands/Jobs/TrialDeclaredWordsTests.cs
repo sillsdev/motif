@@ -1,7 +1,20 @@
+using System.Text.Json;
+using SIL.Motif.Cli.Rendering;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
+using SIL.Motif.Commands.Review;
+using SIL.Motif.Contract;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Jobs;
+using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Review;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Jobs;
+using SIL.Motif.Worker.Runtime.Review;
+using SIL.Motif.Worker.Store;
 using Xunit;
 
 namespace SIL.Motif.Tests.Jobs;
@@ -95,5 +108,80 @@ public sealed class TrialDeclaredWordsTests : IDisposable
         Assert.Contains("declared (3)", population.Source);
         Assert.DoesNotContain("declared", WordPopulation.ForTrial(TrialWordScope.ChosenWords, true, 12).Source);
         Assert.Equal("default Selection + declared (3)", WordPopulation.ForTrial(TrialWordScope.DefaultSelection, false, 40, 3).Name);
+    }
+
+    [Fact]
+    public async Task TwoTrialsWithDifferentDeclarationOnlyWordsReportEqualNumeratorsAndRequested()
+    {
+        var proposal = ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, "1.0", "compare-declared", null), TestActors.Person);
+        Assert.True(proposal.Succeeded, proposal.Refusal?.Message);
+        var proposalId = proposal.Value!.ProposalId;
+        var baseWords = new[] { SeededProject.FirstForm, SeededProject.SecondForm };
+        var baseRequest = new EnqueueTrialRequest(_project.FwDataPath, "1.0", proposalId, Words: baseWords);
+        Assert.True(TrialBaselines.EnsureCurrentBaseline(baseRequest, _project.ManagedRoot).Succeeded);
+
+        var project = new ProjectLocator(_project.FwDataPath, Path.GetFileNameWithoutExtension(_project.FwDataPath));
+        using var database = MotifDatabase.OpenOwned(ProjectDatabaseCatalog.DatabasePathFor(project), project,
+            MotifSchema.CurrentSchema, new Version(1, 0));
+        var proposalJson = JsonSerializer.Serialize(new
+        {
+            contractVersions = new Dictionary<string, string>(),
+            proposalId,
+            operations = Array.Empty<object>(),
+        });
+        var storedProposal = StoredProposalRevision.Content(database, proposalJson);
+
+        async Task<ReportView> CaptureAndPublishAsync(string jobId, EnqueueTrialRequest request, HashSet<string> dropAfter,
+            int expectedDeclaredOnly)
+        {
+            var captured = ReviewTrialCapture.Capture(request, baseWords, null);
+            Assert.True(captured.Succeeded, captured.Refusal?.Message);
+            var inputs = captured.Value!.ReviewSnapshot!;
+            foreach (var word in TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled,
+                         request.ExpectedCapped, request.ExpectedGain, request.ExpectedOpen, request.ExpectedLostReadings))
+                Assert.Contains(word, captured.Value.Words!);
+            Assert.Equal(expectedDeclaredOnly, inputs.Cases.Count(item => item.DeclaredOnly));
+            Assert.All(inputs.Cases.Where(item => baseWords.Contains(item.Word)), item => Assert.False(item.DeclaredOnly));
+
+            const string form = "11111111-1111-1111-1111-111111111111";
+            const string msa = "33333333-3333-3333-3333-333333333333";
+            var input = new TrialJobInput(storedProposal, null, ReviewInputs: captured.Value.ReviewInputs)
+            {
+                ExpectedGoldDoubled = captured.Value.ExpectedGoldDoubled?.ToArray(),
+            };
+            new JobRepository(database).RecordInterrupted(jobId, inputs.ProjectKey, "trial",
+                JsonSerializer.Serialize(input, MotifJson.CreateOptions()), "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
+            TrialReviewObservation Observe(ReviewPlannedCase item, bool parses) => new(item.CaseKey, item.Word,
+                parses ? "complete" : "no-analysis",
+                new ParseWordEvidence("pangloss.parse-analysis", 0, item.Word, 0, false, false, false,
+                    parses ? [new ParseAnalysis([new ParseMorph(form, msa, null, null)])] : [], []));
+            var ledger = new TrialReviewLedger(jobId, captured.Value.ReviewInputs!,
+                inputs.Cases.Select(item => Observe(item, true)).ToArray(),
+                inputs.Cases.Select(item => Observe(item, !dropAfter.Contains(item.Word))).ToArray(), []);
+            var reportId = await new TrialReviewPublisher(database).PublishAsync(new ReviewPublishRequest(jobId), ledger);
+            return new ReviewReportRepository(database).ReadManifest(reportId)!.Summary;
+        }
+
+        var first = await CaptureAndPublishAsync("job/declared-first",
+            baseRequest with { ExpectedGoldDoubled = ["onlyonea\tallowed", "onlyshared\tallowed"] }, [], 2);
+        var second = await CaptureAndPublishAsync("job/declared-second",
+            baseRequest with { ExpectedGoldDoubled = ["onlytwob\tallowed", "onlytwoc\tallowed", "onlyshared\tallowed"] }, ["onlytwoc"], 3);
+
+        Assert.Equal(2, first.Summary.Wordforms.Requested);
+        Assert.Equal(first.Summary.Wordforms.Requested, second.Summary.Wordforms.Requested);
+        Assert.Equal(first.Summary.Wordforms.Before.Numerator, second.Summary.Wordforms.Before.Numerator);
+        Assert.Equal(first.Summary.Wordforms.Before.Denominator, second.Summary.Wordforms.Before.Denominator);
+        Assert.Equal(first.Summary.Wordforms.After.Numerator, second.Summary.Wordforms.After.Numerator);
+        Assert.Equal(first.Summary.Wordforms.After.Denominator, second.Summary.Wordforms.After.Denominator);
+
+        Assert.Equal(new DeclaredOnlySummary(2, 2, 2), first.Summary.Wordforms.DeclaredOnly);
+        Assert.Equal(new DeclaredOnlySummary(3, 3, 2), second.Summary.Wordforms.DeclaredOnly);
+        Assert.Contains("onlytwoc", second.Losses!.NewNoParseWords);
+        Assert.Equal(TrialGateState.Loss, second.Gate!.State);
+
+        Assert.Contains("2 more words only this Trial's declarations name, 2 parsed.",
+            TrialReviewTextRenderer.Render(new AvailableTrialResult(first)));
+        Assert.Contains("3 more words only this Trial's declarations name, 3 before, 2 after parsed.",
+            TrialReviewTextRenderer.Render(new AvailableTrialResult(second)));
     }
 }
