@@ -17,7 +17,7 @@ public sealed class ComplexFormQueryTests(PristineProjectFixture pristine)
 {
     private const string Columns = "id,component,complex-form-type,abstract";
 
-    private sealed record Seeded(string File, string Stem, string StemSense, string Affix, string Derived, string Twice, string Plain, string Variant);
+    private sealed record Seeded(string File, string Stem, string StemSense, string StemSubsense, string Affix, string Derived, string Twice, string Plain, string Variant);
 
     private static string Id(ICmObject target) => CanonicalId.FromGuid(target.Guid).Value;
 
@@ -66,6 +66,8 @@ public sealed class ComplexFormQueryTests(PristineProjectFixture pristine)
             var stem = Stem("blick");
             var sense = services.GetInstance<ILexSenseFactory>().Create();
             stem.SensesOS.Add(sense);
+            var subsense = services.GetInstance<ILexSenseFactory>().Create();
+            sense.SensesOS.Add(subsense);
             var affix = Entry("um", services.GetInstance<IMoAffixAllomorphFactory>().Create(), MoMorphTypeTags.kguidMorphSuffix);
             var slot = services.GetInstance<IMoInflAffMsaFactory>().Create();
             affix.MorphoSyntaxAnalysesOC.Add(slot);
@@ -73,12 +75,14 @@ public sealed class ComplexFormQueryTests(PristineProjectFixture pristine)
             Link(derived, LexEntryRefTags.krtComplexForm, derivative, stem, affix);
             var twice = Stem("blickblick");
             twice.LexemeFormOA.IsAbstract = true;
-            Link(twice, LexEntryRefTags.krtComplexForm, compound, sense);
+            Link(twice, LexEntryRefTags.krtComplexForm, compound, sense, subsense);
             Link(twice, LexEntryRefTags.krtComplexForm, derivative, affix);
             var plain = Stem("dax");
+            // Both kinds of reference on one entry: only the complex-form one names components.
+            Link(derived, LexEntryRefTags.krtVariant, null, plain);
             var variant = Stem("blik");
             Link(variant, LexEntryRefTags.krtVariant, null, stem);
-            result = new Seeded(file, Id(stem), Id(sense), Id(affix), Id(derived), Id(twice), Id(plain), Id(variant));
+            result = new Seeded(file, Id(stem), Id(sense), Id(subsense), Id(affix), Id(derived), Id(twice), Id(plain), Id(variant));
         });
         loader.Save(cache);
         return result;
@@ -115,7 +119,7 @@ public sealed class ComplexFormQueryTests(PristineProjectFixture pristine)
         Assert.Equal(["Seeded Derivative"], List(derived, "complexFormType"));
         Assert.False(derived["abstract"]!.GetValue<bool>());
         var twice = Row(answer, seeded.Twice);
-        Assert.Equal([seeded.StemSense, seeded.Affix], List(twice, "component"));
+        Assert.Equal([seeded.StemSense, seeded.StemSubsense, seeded.Affix], List(twice, "component"));
         Assert.Equal(["Seeded Compound", "Seeded Derivative"], List(twice, "complexFormType"));
         Assert.True(twice["abstract"]!.GetValue<bool>());
         foreach (var id in new[] { seeded.Plain, seeded.Variant })
@@ -133,6 +137,9 @@ public sealed class ComplexFormQueryTests(PristineProjectFixture pristine)
         // A sense component is also found by its entry.
         Assert.Equal(Sorted(seeded.Derived, seeded.Twice), Found(seeded, $"component has {seeded.Stem}"));
         Assert.Equal([seeded.Twice], Found(seeded, $"component has {seeded.StemSense}"));
+        Assert.Equal([seeded.Twice], Found(seeded, $"component has {seeded.StemSubsense}"));
+        // The derived entry is a variant of the plain one, which is not a component.
+        Assert.Empty(Found(seeded, $"component has {seeded.Plain}"));
         Assert.Equal(Sorted(seeded.Derived, seeded.Twice), Found(seeded, $"component has {seeded.Stem} and component has {seeded.Affix}"));
         Assert.Equal([seeded.Twice], Found(seeded, $"component has {seeded.StemSense} and component has {seeded.Affix}"));
         Assert.Equal(Sorted(seeded.Derived, seeded.Twice), Found(seeded, $"component has {CanonicalId.Parse(seeded.Stem).ToGuid()}"));
