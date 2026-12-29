@@ -6,6 +6,7 @@ using SIL.Motif.Contract.HandAnalysis;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Query.Readings;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.Analysis;
 using SIL.Motif.Host.Baselines;
