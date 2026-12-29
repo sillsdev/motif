@@ -125,24 +125,29 @@ public static class WordListFile
         var multiWord = new List<(int Number, string Text)>();
         var counts = new Dictionary<string, long>(StringComparer.Ordinal);
         var sawContentLine = false;
+        var wordCol = 0;
         for (var number = 1; reader.ReadLine() is { } line; number++)
         {
             if (line.Trim().Length == 0) continue;
             var columns = line.Split('\t');
-            if (isExpectation && !sawContentLine && IsExpectationHeader(columns))
+            if (isExpectation && !sawContentLine && TryExpectationHeader(columns, out var headerWordCol))
             {
                 sawContentLine = true;
+                wordCol = headerWordCol;
                 continue;
             }
             sawContentLine = true;
-            var word = columns[0].Trim();
+            if (wordCol >= columns.Length)
+                return Refused(RefusalCodes.AssessWordsFileBadRow,
+                    $"Line {number} of the words file '{Path.GetFileName(wordsFile)}' is missing its word column.", wordsFile);
+            var word = columns[wordCol].Trim();
             long? count = null;
             if (isExpectation)
             {
                 if (word.Length == 0)
                     return Refused(RefusalCodes.AssessWordsFileBadRow,
                         $"Line {number} of the words file '{Path.GetFileName(wordsFile)}' has an empty word column.", wordsFile);
-                if (columns.Length == 2 && !TryCount(columns[1], out count)) count = null;
+                if (columns.Length == 2 && wordCol == 0 && !TryCount(columns[1], out count)) count = null;
             }
             else if (word.Length == 0 || columns.Length > 2 || !TryCount(columns.Length == 2 ? columns[1] : null, out count))
             {
@@ -170,12 +175,17 @@ public static class WordListFile
         return CommandOutcome<WordListContents>.Success(new WordListContents(words, list));
     }
 
-    private static bool IsExpectationHeader(string[] columns)
+    private static bool TryExpectationHeader(string[] columns, out int wordCol)
     {
-        if (columns.Length < 2 || !columns[0].Trim().Equals("word", StringComparison.OrdinalIgnoreCase))
+        wordCol = 0;
+        if (columns.Length < 2) return false;
+        var names = columns.Select(column => column.Trim().ToLowerInvariant()).ToArray();
+        if (names.Any(name => name is not ("word" or "analysisid" or "readingidentity" or "reason" or "count")))
             return false;
-        return columns.All(column => column.Trim().ToLowerInvariant() is
-            "word" or "analysisid" or "readingidentity" or "reason" or "count");
+        var foundWord = Array.IndexOf(names, "word");
+        if (foundWord < 0) return false;
+        wordCol = foundWord;
+        return true;
     }
 
     // An absent or blank count is not known; anything else must be whole digits that fit a count.

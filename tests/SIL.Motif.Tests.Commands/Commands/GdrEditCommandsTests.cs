@@ -1039,6 +1039,30 @@ public sealed class GdrEditCommandsTests(
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             entry.CitationForm.set_String(cache.DefaultVernWs, "bagok"));
         Assert.NotEqual(initial, BaselineSemanticDigest.Compute(cache));
+
+        // Ambiguity Patterns live under Guide sections and must still invalidate the Baseline digest.
+        var withEntry = BaselineSemanticDigest.Compute(cache);
+        ICmPossibility pattern = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var section = record.PossibilitiesOS[0];
+            pattern = cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create();
+            section.SubPossibilitiesOS.Add(pattern);
+            pattern.Name.set_String(cache.DefaultAnalWs, SIL.Motif.Contract.Gdr.GuidePatternBlock.NamePrefix + "test");
+            pattern.DiscussionOA = cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+            var open = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+            pattern.DiscussionOA.ParagraphsOS.Add(open);
+            open.Contents = TsStringUtils.MakeString(SIL.Motif.Contract.Gdr.GuidePatternBlock.OpeningFence, cache.DefaultAnalWs);
+            var body = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+            pattern.DiscussionOA.ParagraphsOS.Add(body);
+            body.Contents = TsStringUtils.MakeString("state: approved", cache.DefaultAnalWs);
+        });
+        var withPattern = BaselineSemanticDigest.Compute(cache);
+        Assert.NotEqual(withEntry, withPattern);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            ((IStTxtPara)pattern.DiscussionOA.ParagraphsOS[1]).Contents =
+                TsStringUtils.MakeString("state: revised", cache.DefaultAnalWs));
+        Assert.NotEqual(withPattern, BaselineSemanticDigest.Compute(cache));
     }
 
     [Fact]
@@ -1070,6 +1094,36 @@ public sealed class GdrEditCommandsTests(
             TestActors.Person);
 
         Assert.True(edited.Succeeded, edited.Refusal?.Message);
+    }
+
+    [Fact]
+    public void ExternalReorderStillRefusesGuideEditEvenWhenDraftAddsASection()
+    {
+        var path = ProjectWithGdrs();
+        Assert.True(ProposalCommands.New(new NewDraftRequest(path, "0.1.0", "ext-reorder", "add then external reorder"),
+            TestActors.Person).Succeeded);
+        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Inserted", After: "GDR-1",
+            Markdown: "New body.", Draft: "ext-reorder"), TestActors.Person);
+        Assert.True(added.Succeeded, added.Refusal?.Message);
+        var markdown = Markdown(path, "GDR-2").Replace("title-2", "title-2 revised", StringComparison.Ordinal);
+
+        // Externally move GDR-2 ahead of GDR-1 in the saved project without recapturing the Baseline.
+        using (var lease = ProjectApplyLease.TryAcquire(path)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(path, lease))
+        {
+            var list = SeededGdrs.Records(cache);
+            var second = list.PossibilitiesOS.Single(item =>
+                item.Abbreviation.get_String(cache.DefaultAnalWs).Text == "GDR-2");
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                list.PossibilitiesOS.Insert(0, second));
+            new FwDataProjectLoader().Save(cache);
+        }
+
+        var edited = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", markdown, Draft: "ext-reorder"),
+            TestActors.Person);
+
+        Assert.False(edited.Succeeded);
+        Assert.Equal(RefusalCodes.GdrRecordMoved, edited.Refusal!.Code);
     }
 
     private static void HeadingStyles(LcmCache cache) => NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>

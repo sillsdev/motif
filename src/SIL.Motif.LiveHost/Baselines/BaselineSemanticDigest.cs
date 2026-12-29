@@ -58,7 +58,7 @@ public static class BaselineSemanticDigest
             var guideLists = GdrSectionSupport.AllGuideLists(cache).Select(list => list.Guid).ToHashSet();
             var objects = cache.ServiceLocator.GetInstance<ICmObjectRepository>().AllInstances()
                 .Where(value => !IsIssueData(cache, value, issueNumberField) &&
-                    !IsGuideData(value, guideLists) &&
+                    !IsGuideProse(value, guideLists) &&
                     IsProjected(value, cancellationToken))
                 .OrderBy(value => CanonicalId.FromGuid(value.Guid).Value, StringComparer.Ordinal);
             var index = 0;
@@ -101,13 +101,17 @@ public static class BaselineSemanticDigest
         return false;
     }
 
-    // Guide prose and structure do not affect parsing, so edits must not invalidate stored Assessments or Trials.
-    private static bool IsGuideData(ICmObject value, HashSet<Guid> guideLists)
+    // Guide prose does not affect parsing; Ambiguity Patterns stay hashed so waivers invalidate on edits.
+    private static bool IsGuideProse(ICmObject value, HashSet<Guid> guideLists)
     {
         if (guideLists.Count == 0) return false;
         for (var current = value; current is not null; current = current.Owner)
+        {
+            if (current is ICmPossibility possibility && GdrSectionSupport.IsGuideData(possibility))
+                return false;
             if (current is ICmPossibilityList list && guideLists.Contains(list.Guid))
                 return true;
+        }
         return false;
     }
 

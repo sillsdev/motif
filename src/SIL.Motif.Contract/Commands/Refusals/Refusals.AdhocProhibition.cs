@@ -10,8 +10,6 @@ public static partial class RefusalCodes
     public const string AdhocProhibitionInvalidAllomorph = "adhoc-prohibition.invalid-allomorph";
     /// <summary>The same prohibition already exists in the project or earlier in the Draft.</summary>
     public const string AdhocProhibitionDuplicate = "adhoc-prohibition.duplicate";
-    /// <summary>The first morpheme or allomorph also appears in the rest.</summary>
-    public const string AdhocProhibitionSelf = "adhoc-prohibition.self";
     /// <summary>The project has no morphology data to own the prohibition.</summary>
     public const string AdhocProhibitionNoMorphologyData = "adhoc-prohibition.no-morphology-data";
     /// <summary>The prohibition's adjacency, Disabled flag or members differ from the expected state the intent gave.</summary>
@@ -25,7 +23,6 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.AdhocProhibitionInvalidMorpheme, FailureReason.Refused),
         Spec(RefusalCodes.AdhocProhibitionInvalidAllomorph, FailureReason.Refused),
         Spec(RefusalCodes.AdhocProhibitionDuplicate, FailureReason.Refused),
-        Spec(RefusalCodes.AdhocProhibitionSelf, FailureReason.Refused),
         Spec(RefusalCodes.AdhocProhibitionNoMorphologyData, FailureReason.Refused),
         Spec(RefusalCodes.AdhocProhibitionStale, FailureReason.Refused, Command("query objects", Caller("project"))),
     ];

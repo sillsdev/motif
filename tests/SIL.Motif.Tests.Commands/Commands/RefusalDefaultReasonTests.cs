@@ -176,7 +176,6 @@ public sealed class RefusalDefaultReasonTests
         ["clitic-attachment.stale-source"] = "reason not determinable statically: CliticAttachmentRefusal carries Refused for each code",
         ["adhoc-prohibition.invalid-morpheme"] = "reason not determinable statically: the ad hoc prohibition checks carry Refused for each code",
         ["adhoc-prohibition.invalid-allomorph"] = "reason not determinable statically: the ad hoc prohibition checks carry Refused for each code",
-        ["adhoc-prohibition.self"] = "reason not determinable statically: the ad hoc prohibition checks carry Refused for each code",
         ["adhoc-prohibition.duplicate"] = "reason not determinable statically: the ad hoc prohibition checks carry Refused for each code",
         ["adhoc-prohibition.no-morphology-data"] = "reason not determinable statically: the ad hoc prohibition checks carry Refused for each code",
         ["adhoc-prohibition.stale"] = "reason not determinable statically: the ad hoc prohibition checks carry Refused for each code",

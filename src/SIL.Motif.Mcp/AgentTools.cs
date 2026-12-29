@@ -634,8 +634,10 @@ internal static class AgentTools
             Schema.Object(
                 ("draft", Schema.String("The draft name from motif_start_proposal."), true),
                 ("target", Schema.String("Canonical id of one flat allomorph or morpheme prohibition."), true),
-                ("expected_disabled", Schema.Boolean("The value the target must currently have."), true),
-                ("disabled", Schema.Boolean("The explicit Disabled value to write."), true)),
+                ("expected_disabled", Schema.Boolean("The Disabled value the target must currently have when changing Disabled."), false),
+                ("disabled", Schema.Boolean("The explicit Disabled value to write (given together with expected_disabled)."), false),
+                ("expected_adjacency", Schema.String("The adjacency name the target must currently have when changing Adjacency (optional)."), false),
+                ("adjacency", Schema.String("The new adjacency name to write: anywhere, somewhere-to-right, somewhere-to-left, adjacent-to-right or adjacent-to-left."), false)),
             false,
             false,
             false,
@@ -1551,12 +1553,15 @@ internal static class AgentTools
         return intent.ToJsonString();
     }
 
-    private static string EditAdhocProhibitionIntent(ToolArgs args) => new JsonObject
+    private static string EditAdhocProhibitionIntent(ToolArgs args)
     {
-        ["target"] = args.Required("target"),
-        ["expectedDisabled"] = args.RequiredBoolean("expected_disabled"),
-        ["disabled"] = args.RequiredBoolean("disabled"),
-    }.ToJsonString();
+        var intent = new JsonObject { ["target"] = args.Required("target") };
+        if (args.OptionalBoolean("expected_disabled") is { } expectedDisabled) intent["expectedDisabled"] = expectedDisabled;
+        if (args.OptionalBoolean("disabled") is { } disabled) intent["disabled"] = disabled;
+        if (args.Optional("expected_adjacency") is { } expectedAdjacency) intent["expectedAdjacency"] = expectedAdjacency;
+        if (args.Optional("adjacency") is { } adjacency) intent["adjacency"] = adjacency;
+        return intent.ToJsonString();
+    }
 
     private static string EditAffixSlotIntent(ToolArgs args)
     {

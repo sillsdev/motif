@@ -59,6 +59,38 @@ public sealed class RealParserAllomorphAfterAllomorphProhibitionTests(PristinePr
         Assert.Equal([[kam.Form, applicative.Form]], await Readings(tracer, path, "kame"));
     }
 
+    [RealParserFact]
+    public async Task ASelfPairAdhocProhibitionIsAcceptedByTheRealParser()
+    {
+        using var cache = pristine.NewScratch();
+        RealParserProject.PrepareForParsing(cache, "k", "a", "m", "n");
+        var ws = Anal(cache);
+        var verb = Created(ApplyOps(cache, AuthorPartOfSpeechComposer.Build(cache,
+            new AuthorPartOfSpeechIntent("Verb", ws, "V"))), CmPossibilityListPossibilitiesOperationKinds.Create);
+        var slots = ApplyOps(cache, [
+            .. AuthorAffixSlotComposer.Build(cache, new AuthorAffixSlotIntent(verb, "FIRST", ws, true)),
+            .. AuthorAffixSlotComposer.Build(cache, new AuthorAffixSlotIntent(verb, "SECOND", ws, true))])
+            .Operations.Where(op => op.Kind == PartOfSpeechAffixSlotsOperationKinds.Create)
+            .Select(op => op.EntityId!.Value).ToArray();
+        ApplyOps(cache, AuthorAffixTemplateComposer.Build(cache,
+            new AuthorAffixTemplateIntent(verb, "Verb template", ws, [], slots, true)));
+
+        var kam = AddStem(cache, "kam", verb);
+        var an = Suffix(cache, "an", slots[0], verb);
+        var path = cache.ProjectId.Path;
+        new FwDataProjectLoader().SavePrivate(cache);
+
+        using var invoker = new PanGlossInvoker();
+        var tracer = new PanGlossTracer(invoker);
+        Assert.Equal([[kam.Form, an.Form]], await Readings(tracer, path, "kaman"));
+
+        ApplyOps(cache, AuthorAdhocProhibitionComposer.Build(cache, new AuthorAdhocProhibitionIntent(
+            AdhocProhibitionPayload.Allomorph, an.Form, [an.Form], "adjacent-to-left")));
+        new FwDataProjectLoader().SavePrivate(cache);
+
+        Assert.Equal([[kam.Form, an.Form]], await Readings(tracer, path, "kaman"));
+    }
+
     private static async Task<List<CanonicalId[]>> Readings(PanGlossTracer tracer, string path, string word)
     {
         var outcome = Assert.IsType<PanGlossTraceOutcome.Completed>(
