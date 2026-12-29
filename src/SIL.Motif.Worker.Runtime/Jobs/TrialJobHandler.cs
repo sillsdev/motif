@@ -718,7 +718,7 @@ internal sealed class TrialJobHandler
                             baseline.FwDataPath,
                             () => PanGlossGrammarDigest.ReadAsync(_parserPath, baseline.FwDataPath,
                                 "trial-before-grammar-digest", cancellationToken),
-                            cancellationToken).ConfigureAwait(false);
+                            baseline.Token.SemanticIdentity, cancellationToken).ConfigureAwait(false);
                     var stored = earlier?.Parses;
                     // A partition that parses goes first, so the sample is compared before any takes every word.
                     var ordered = stored is null ? candidate.Partitions : candidate.Partitions

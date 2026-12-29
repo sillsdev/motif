@@ -199,7 +199,14 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         // A contradicted stored row is no measurement, so a gate word has no Before side.
         var takenOver = TakenOverOf(job.ResultJson);
         var wrongWords = (takenOver?.WrongBaselineWords ?? []).ToHashSet(StringComparer.Ordinal);
-        var unmeasuredBefore = inputs.Cases.Where(item => wrongWords.Contains(item.Word) &&
+        // A word is judged by every form parsed for it, so a wrong row under any of them leaves it unmeasured.
+        bool JudgedByAWrongRow(string caseKey, string? writingSystem, string word) =>
+            wrongWords.Contains(word) ||
+            artifact.BeforeExpansionForms?.TryGetValue(caseKey, out var expansion) == true && wrongWords.Contains(expansion) ||
+            beforeLower.TryGetValue((writingSystem, word), out var lowerBefore) && lowerBefore.Any(wrongWords.Contains) ||
+            afterLower.TryGetValue((writingSystem, word), out var lowerAfter) && lowerAfter.Any(wrongWords.Contains);
+        var unmeasuredBefore = inputs.Cases.Where(item =>
+            JudgedByAWrongRow(item.CaseKey, item.WritingSystemId, item.Word) &&
             (explicitWords.Contains(item.Word) || item.Assertions.Count > 0 || item.Memberships.Any(member =>
                 member.Role is "regression" or "negative" || required?.Contains(member.SetId) == true))).ToArray();
         foreach (var item in unmeasuredBefore) before.Remove(item.CaseKey);

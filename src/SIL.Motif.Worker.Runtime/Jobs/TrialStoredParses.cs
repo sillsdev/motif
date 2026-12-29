@@ -1,5 +1,6 @@
 using System.Text.Json;
 using SIL.Motif.Contract.Assess;
+using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.PanGloss;
@@ -44,7 +45,8 @@ internal static class TrialStoredParses
             var more = words.Count - NamedWrongWords;
             return $"{words.Count:N0} stored Baseline result(s) disagree with a fresh parse: " +
                 string.Join(", ", words.Take(NamedWrongWords)) + (more > 0 ? $" and {more:N0} more" : "") +
-                $". Parse the Baseline again with `motif assess \"{fwDataPath}\" --all-wordforms`, then run the Trial again.";
+                ". The next Trial or assess parses the Baseline words those runs gave again by itself; to do it now, " +
+                $"run `motif assess \"{fwDataPath}\" --all-wordforms`.";
         }
     }
 
@@ -57,7 +59,7 @@ internal static class TrialStoredParses
     internal static async Task<Found?> FindAsync(MotifDatabase database, string jobId, string proposalId,
         AssessmentScope.Words scope, IReadOnlySet<string> wanted, string grammarPath, string parserPath,
         Func<Task<string?>> grammarDigest, IReadOnlyList<AssessmentRecord> before, string baselinePath,
-        Func<Task<string?>> baselineDigest, CancellationToken cancellationToken)
+        Func<Task<string?>> baselineDigest, BaselineSemanticIdentity baseline, CancellationToken cancellationToken)
     {
         var earlier = LatestCompleted(database, jobId, proposalId);
         if (earlier is null && before.Count == 0) return null;
@@ -68,7 +70,9 @@ internal static class TrialStoredParses
         var limits = new TrialLimits(scope.PerWordLimit, scope.PerWordParserWorkLimit) { SecondPass = scope.SecondPass };
         bool Serves(BatchInvocationEvidence run) => StoredParseRules.HeaderRefusal(ReuseInvocationFacts.Of(run),
             parser, version, GrammarExportFormats.ForPath(grammarPath), scope.Collect, limits, null) is null;
-        var usable = before.Where(header => header.Invocation is { } run && Serves(run)).ToArray();
+        var rejected = RejectedBeforeRuns.Read(database, baseline);
+        var usable = before.Where(header => header.Invocation is { } run && !rejected.Contains(run.InvocationId) &&
+            Serves(run)).ToArray();
         var sameBytes = SameSource(usable, baselinePath).Select(header => header.AssessmentId).ToArray();
         var otherBytes = usable.Select(header => header.AssessmentId).Except(sameBytes, StringComparer.Ordinal).ToArray();
         if (earlier is null && usable.Length == 0) return null;
@@ -96,7 +100,8 @@ internal static class TrialStoredParses
             }
         }
 
-        var stored = new StoredParses(digest, earlier?.JobId, []) { Seed = jobId };
+        void Reject(IReadOnlyCollection<string> runs) => RejectedBeforeRuns.Reject(database, runs, baseline);
+        var stored = new StoredParses(digest, earlier?.JobId, []) { Seed = jobId, OnWrongRuns = Reject };
         var unreadable = false;
         if (earlier is { } trial)
         {
@@ -106,7 +111,7 @@ internal static class TrialStoredParses
                     Settled(JsonSerializer.Deserialize<string[]>(trial.AssessmentIds) ?? [], run =>
                         run.GrammarDigest == digest &&
                         run.GrammarDigestSemantics == PanGlossInterfaceVersions.GrammarDigestSemantics))
-                { Seed = jobId };
+                { Seed = jobId, OnWrongRuns = Reject };
             }
             // A source that cannot be read gives nothing; the words are parsed, and every rerun does the same.
             catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
@@ -122,7 +127,10 @@ internal static class TrialStoredParses
             try
             {
                 stored.AddFromBefore(Settled(sameBytes, _ => true));
-                stored.AddFromOtherFile(Settled(otherBytes, _ => true));
+                // A run over another file that names its grammar must name this one.
+                stored.AddFromOtherFile(Settled(otherBytes, run => run.GrammarDigest is null ||
+                    run.GrammarDigestSemantics != PanGlossInterfaceVersions.GrammarDigestSemantics ||
+                    run.GrammarDigest == digest));
             }
             catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
             {

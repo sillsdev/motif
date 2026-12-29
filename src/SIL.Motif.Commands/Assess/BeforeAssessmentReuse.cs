@@ -142,6 +142,7 @@ internal static class BeforeAssessmentReuse
             var primaryKind = PrimaryKind(scope.Collect);
             var (bound, candidates) = BoundFirst(database, assessments, baseline, primaryKind);
             candidates = MeasuredHereFirst(candidates, baseline);
+            var rejected = RejectedBeforeRuns.Read(database, baseline.SemanticIdentity);
             var newerHere = false;
             var any = false;
             string? retried = null;
@@ -154,6 +155,11 @@ internal static class BeforeAssessmentReuse
                 var otherSave = !isBound && !baseline.HasSameSemanticIdentity(token);
                 if (otherSave && earlierSave?.SameGrammar(record, token, baseline, cancellationToken) != true) continue;
                 any = true;
+                if (record.Invocation is { } marked && rejected.Contains(marked.InvocationId))
+                {
+                    retried = "a stored row of it disagreed with a fresh parse";
+                    continue;
+                }
                 var measuredHere = MeasuredHere(record, baseline);
                 // A bound record never stands alone for words this Baseline was measured on since; FindPartial mixes them.
                 if (newerHere && !measuredHere)
@@ -278,6 +284,7 @@ internal static class BeforeAssessmentReuse
             candidates = MeasuredHereFirst(candidates, baseline);
             var wanted = scope.ParsedWords.ToHashSet(StringComparer.Ordinal);
             if (wanted.Count == 0) return null;
+            var rejected = RejectedBeforeRuns.Read(database, baseline.SemanticIdentity);
             var qualified = new List<PartialReuseCandidate>();
             foreach (var record in candidates)
             {
@@ -290,7 +297,7 @@ internal static class BeforeAssessmentReuse
                 var stored = ScopeCodec.ReadTrial(record.ScopeJson, "reuse");
                 if (!AssessPlanner.CollectMatchesExact(stored.Collect, scope.Collect)) continue;
                 var invocation = record.Invocation!;
-                if (!EvidenceIntact(record, invocation)) continue;
+                if (rejected.Contains(invocation.InvocationId) || !EvidenceIntact(record, invocation)) continue;
                 var limits = new TrialLimits(scope.PerWordLimit, scope.PerWordParserWorkLimit) { SecondPass = scope.SecondPass };
                 var detail = assessments.ReadWordReuseFacts(record.AssessmentId, wanted,
                     (elapsed, work) => StoredParseRules.WordServes(invocation, limits, elapsed, work));

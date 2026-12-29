@@ -203,12 +203,19 @@ public sealed class PanGlossAssessor : IAssessor
         {
             var sampled = sample.ToHashSet(StringComparer.Ordinal);
             var comparedEarlier = stored!.Compared;
-            stored.Compare(parsed!.Rows.Where(row => sampled.Contains(row.Word)));
+            var fromSample = parsed!.Rows.Where(row => sampled.Contains(row.Word)).ToArray();
+            stored.Compare(fromSample);
             // A sample stopped to its last word confirms nothing, so this list takes nothing either.
-            if (stored.Rejected || stored.Compared == comparedEarlier)
+            var dropped = stored.Compared == comparedEarlier
+                ? taken : taken.Where(word => !stored.Offers(word)).ToArray();
+            if (dropped.Length > 0)
             {
-                stored.Return(takenFirst);
-                foreach (var word in taken) held.Remove(word);
+                stored.Return(takenFirst.Intersect(dropped, StringComparer.Ordinal));
+                foreach (var word in dropped) held.Remove(word);
+                // The sample's fresh answers stand, so only the dropped words and those never parsed are left.
+                var earlierRows = parsed.Rows.ToArray();
+                for (var index = 0; index < toParse.Length; index++)
+                    held[toParse[index]] = new(earlierRows[index], parsed.Evidence);
                 if (parsed.ArtifactLease is { } rejected) rejected.Dispose();
                 else DiscardBestEffort(parsed.PublishedSource, parsed.Directory);
                 toParse = Unheld();
