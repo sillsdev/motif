@@ -32,6 +32,10 @@ internal static class ApplyAuthorizationWords
     /// <summary>Said when a stored Dry Run was skipped because its effect digest no longer matches its effects.</summary>
     internal const string StaleDryRun =
         "its stored Dry Run's effect digest no longer matches its effects (the digest rule changed); run a fresh Dry Run";
+
+    /// <summary>Said when a declared gate does not hold the pending changes, which are applied without a Trial.</summary>
+    internal const string NoGateJudged =
+        "No gate was judged: apply --all-pending runs no Trial, so this project's gate does not hold the pending changes.";
 }
 
 /// <summary>What <c>apply</c> decided about one Proposal, with the evidence the decision used.</summary>
@@ -55,6 +59,9 @@ internal sealed record ApplyAuthorizationDecision(
     /// <summary>Why the gate holds the Apply; a person may force past it.</summary>
     public Refusal? GateRefusal { get; init; }
 
+    /// <summary>What the gate stopped the Apply for.</summary>
+    public AutonomousTrialGate.GateStop? GateStop { get; init; }
+
     /// <summary>How many Assessments of the candidate's Trial were judged together.</summary>
     public int JudgedTogether { get; init; } = 1;
 
@@ -64,7 +71,8 @@ internal sealed record ApplyAuthorizationDecision(
     /// <summary>Whether Apply may proceed: a bound Dry Run is required even with force, Readiness only without.</summary>
     public bool Authorized(bool force) =>
         PendingRefusal is null && HasAnchor &&
-        (force || (BuildRefusal is null && GateRefusal is null && Readiness.Reasons.Count == 0));
+        (force ? GateStop is not { Unmeasured: true }
+            : BuildRefusal is null && GateRefusal is null && Readiness.Reasons.Count == 0);
 
     /// <summary>The Readiness shown to a person, naming a missing bound Dry Run as a reason.</summary>
     public ReadinessProjection ToProjection(bool forced)
@@ -209,8 +217,14 @@ internal static class ApplyAuthorization
         var gateJudges = judgeGate && record.Status != ManifestStatus.Applied && configuration.GateWordSets is not null &&
             !AutonomousTrialGate.ExemptProposal(project, record);
         var gatesApply = gateJudges && (actor.IsAgent || exemptionReason is null);
+        AutonomousTrialGate.GateStop? gateStop = null;
         var gateRefusal = gatesApply && !gateAlreadyAdmitted
-            ? AutonomousTrialGate.Check(database, project, record, out _, forPerson: !actor.IsAgent) : null;
+            ? AutonomousTrialGate.Check(database, project, record, out _, forPerson: !actor.IsAgent,
+                onStop: stop => gateStop = stop)
+            : null;
+        // Only the words the gate itself holds are left to it; Readiness still judges every other stopped word.
+        var gateHeldWords = gateStop?.Holds.SelectMany(hold => hold.Words)
+            .Select(word => word.Normalize(System.Text.NormalizationForm.FormD)).ToHashSet(StringComparer.Ordinal);
 
         // The current Assessment and whether it sits on the current Baseline do not depend on the candidate.
         var currentAssessment = assessments.GetCurrent();
@@ -272,7 +286,7 @@ internal static class ApplyAuthorization
                 candidate?.ToCorrectness(), currentCorrectness, currentBaselineToken,
                 candidateBaselineToken, configuration.GateOnRegression, demanded, exemptionReason, dropped,
                 word => SIL.Motif.Host.Parser.LowercasePass.ForProjectIfNeeded(project.FullFwDataPath, [word]).LowercaseOf(word),
-                retargets.Value, expectedCappedWords, gateJudges);
+                retargets.Value, expectedCappedWords, gateJudges, gateHeldWords);
             if (!decision.CorrectnessAssessmentRequired || gateJudges)
                 return decision;
             if (beforeIncomplete is not null)
@@ -318,7 +332,7 @@ internal static class ApplyAuthorization
         {
             BuildRefusal = buildRefusal,
             GatesApply = gatesApply,
-            GateRefusal = gateRefusal,
+            GateRefusal = gateRefusal, GateStop = gateStop,
             JudgedTogether = choice.JudgedTogether,
             CountsTrials = choice.CountsTrials,
         };

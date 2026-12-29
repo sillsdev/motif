@@ -481,7 +481,7 @@ public sealed class AgentApplyPersonApprovalsTests : ApplyPromotionGatingFixture
                 new ProposalRepository(database).GetDraft(pending).ProposalId.Value, TestActors.Person,
                 FakeParser.ExecutablePath);
             Assert.True(review.Succeeded, review.Refusal?.Message);
-            Assert.Contains("No gate was judged", System.Text.Json.JsonSerializer.Serialize(review.Value!.Readiness),
+            Assert.Contains("No gate was judged", System.Text.Json.JsonSerializer.Serialize(review.Value),
                 StringComparison.Ordinal);
         }
         await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(

@@ -581,6 +581,7 @@
         "build": { "$ref": "#/$defs/TrialBuild" },
         "stoppedWords": { "type": "array", "items": { "$ref": "#/$defs/TrialStoppedWord" } },
         "stoppedWordsTotal": { "type": "integer", "minimum": 0 },
+        "stoppedUnheldWords": { "type": "integer", "minimum": 0 },
         "heldWords": { "type": "array", "items": { "type": "string" } },
         "heldWaivedWords": { "type": "array", "items": { "type": "string" } },
         "doubledWords": { "type": "array", "items": { "type": "string" } },
@@ -4117,6 +4118,9 @@
                 ],
                 "additionalProperties": false
               }
+            },
+            "notRecorded": {
+              "type": "boolean"
             }
           },
           "required": [

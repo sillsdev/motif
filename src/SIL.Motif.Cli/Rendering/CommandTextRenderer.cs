@@ -500,6 +500,7 @@ public static class CommandTextRenderer
         AppendTextListOverflow(text, response.Entries.Count, TextListLimit);
         if (response.Trial is not null)
             text.AppendLine($"Latest Trial: {response.Trial.Status}, made by {response.Trial.Build?.Describe() ?? "an unrecorded build"}.");
+        if (response.GateNote is { } gateNote) text.AppendLine(gateNote);
         if (response.Readiness is { } readiness)
         {
             text.AppendLine($"Apply readiness: {(readiness.IsReady ? "ready" : "not ready")}." +

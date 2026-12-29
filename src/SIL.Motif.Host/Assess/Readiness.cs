@@ -72,7 +72,8 @@ public static class Readiness
         Func<string, string?>? lowercaseOf = null,
         DeclaredRetargets? retargets = null,
         IReadOnlySet<string>? expectedCappedWords = null,
-        bool gateJudgesWords = false)
+        bool gateJudgesWords = false,
+        IReadOnlySet<string>? gateHeldWords = null)
     {
         if (!string.IsNullOrWhiteSpace(correctnessAssessmentExemptionReason))
             return new Decision([], false, false, correctnessAssessmentExemptionReason);
@@ -124,8 +125,9 @@ public static class Readiness
                 (beforeByWord is not null && beforeByWord[Nfd(word.Word)].Any(before => !BeforeAllowsExpectedCapped(before))))
                 .ToArray();
         }
-        // A declared gate judges a word the parser did not finish, and lost readings, from the same Trial.
-        if (gateJudgesWords) lacking = lacking.Where(word => !StoppedAtALimit(word)).ToArray();
+        // A stopped word the gate holds is named by its refusal, not a second time here.
+        if (gateHeldWords is { Count: > 0 })
+            lacking = lacking.Where(word => !(StoppedAtALimit(word) && gateHeldWords.Contains(Nfd(word.Word)))).ToArray();
         var unavailable = lacking.Length > 0;
         foreach (var cause in lacking.GroupBy(LackCause))
         {
@@ -156,12 +158,13 @@ public static class Readiness
         }
 
         var isRegression = false;
-        if (!unavailable && !gateJudgesWords && gateOnRegression && current is not null)
+        if (!unavailable && gateOnRegression && current is not null)
         {
             try
             {
                 var finding = RegressionChecker.Check(current, candidate, retargets, excusedCapped);
-                if (finding is { IsRegression: true })
+                // A declared gate judges lost readings itself; a check that cannot run is still a reason.
+                if (!gateJudgesWords && finding is { IsRegression: true })
                 {
                     reasons.Add($"it would be a regression: {finding.Describe()}");
                     isRegression = true;

@@ -318,6 +318,10 @@ public sealed record ReportView(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? StoppedWordsTotal { get; init; }
 
+    /// <summary>Words stopped at a limit before and after the change that no gate hold names; Apply refuses them until <c>--expect-capped</c> declares them.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? StoppedUnheldWords { get; init; }
+
     /// <summary>The most stopped cases a report summary names; a bound on an unbounded list.</summary>
     public const int StoppedWordsShown = 25;
 

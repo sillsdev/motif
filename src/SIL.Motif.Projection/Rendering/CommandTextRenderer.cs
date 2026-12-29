@@ -180,8 +180,9 @@ public static class CommandTextRenderer
     }
 
     /// <summary>The lines that say an Apply was forced, and why.</summary>
-    public static string ForcedText(AppliedForce force, string indent) =>
-        indent + (force.Reasons.Count == 0 ? "forced: nothing stood in the way\n" : "forced past:\n") +
+    public static string ForcedText(AppliedForce force, string indent) => force.NotRecorded
+        ? indent + "forced: not recorded; this Receipt was rebuilt from the project's applied log\n"
+        : indent + (force.Reasons.Count == 0 ? "forced: nothing stood in the way\n" : "forced past:\n") +
         string.Concat(force.Reasons.Select(item => $"{indent}  {item.Code}: {item.Reason}\n"));
 
     public static string Render(CorpusListProjection projection)

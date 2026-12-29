@@ -311,8 +311,16 @@ public static class ProposalReview
             IsDraft = isDraft,
             DraftName = record.DraftName,
             IsPendingChanges = isPending,
+            GateNote = isPending && !actor.IsAgent && DeclaresAGate(project) ? ApplyAuthorizationWords.NoGateJudged : null,
             SavedProjectNotice = savedProjectNotice,
         };
+    }
+
+    // A configuration that cannot be read declares nothing here; Apply is where it is refused.
+    private static bool DeclaresAGate(ProjectLocator project)
+    {
+        try { return new ProjectConfigurationReader().Read(project).GateWordSets is not null; }
+        catch (ProjectConfigurationException) { return false; }
     }
 
     // "cat: add a gloss" when the change edits an entry, so a person can find the word without the operation id.

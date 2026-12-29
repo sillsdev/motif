@@ -16,6 +16,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Host.Analysis;
 using SIL.Motif.Host.Assess;
+using SIL.Motif.Host.Config;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host;
@@ -200,7 +201,7 @@ public static class PendingChangesWorkflow
                 identity.ProposalId, target.Actor, target.Force, target.Attribution, target.NoBackground), lease,
                 cancellationToken, target.DryRun != DryRunSource.Fresh);
             return retry.Succeeded
-                ? CommandOutcome<ApplyPendingResult>.Success(ApplyPendingResult.AppliedWith(retry.Value!, identity.Summary!))
+                ? CommandOutcome<ApplyPendingResult>.Success(ApplyPendingResult.AppliedWith(retry.Value!, Summarize(target, identity.Summary!)))
                 : CommandOutcome<ApplyPendingResult>.Refused(retry.Refusal!);
         }
 
@@ -246,10 +247,21 @@ public static class PendingChangesWorkflow
             target.Attribution, target.NoBackground), lease, cancellationToken, target.DryRun != DryRunSource.Fresh);
         if (applied.Succeeded)
             return CommandOutcome<ApplyPendingResult>.Success(ApplyPendingResult.AppliedWith(applied.Value!,
-                identity.Summary!));
+                Summarize(target, identity.Summary!)));
         if (applied.Refusal?.Code == "apply.reconciliation-needed")
             return CommandOutcome<ApplyPendingResult>.Refused(applied.Refusal!);
         return ReopenAfterRefusal(target.ProjectPath, identity, applied.Refusal!);
+    }
+
+    // A person's apply --all-pending has no Trial, so where a gate is declared the answer says none was judged.
+    private static string Summarize(ApplyTarget target, string summary)
+    {
+        if (target.DryRun != DryRunSource.Fresh || target.Actor.IsAgent) return summary;
+        var path = SIL.Motif.Host.MachineScope.FullPath(target.ProjectPath);
+        var project = new ProjectLocator(path, Path.GetFileNameWithoutExtension(path));
+        return new ProjectConfigurationReader().Read(project).GateWordSets is null
+            ? summary
+            : summary + " " + ApplyAuthorizationWords.NoGateJudged;
     }
 
     // A store handle used after it closed is a Motif defect; the caller gets the CLI's unexpected-error refusal.

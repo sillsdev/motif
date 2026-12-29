@@ -39,6 +39,9 @@ public sealed record ProposalReviewResponse(
     /// <summary>Whether the Proposal holds the pending changes, which the window never calls a Proposal.</summary>
     public bool IsPendingChanges { get; init; }
 
+    /// <summary>Why the project's declared gate is not judged for these changes; null when it is or none is declared.</summary>
+    public string? GateNote { get; init; }
+
     /// <summary>Why part of this review could not read the saved project (titles without headwords, readiness unchecked), or null when all of it could.</summary>
     public string? SavedProjectNotice { get; init; }
 }

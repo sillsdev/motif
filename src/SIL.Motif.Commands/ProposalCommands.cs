@@ -1638,7 +1638,8 @@ public static partial class ProposalCommands
 
     // What --force went past, for the Receipt; read before the project changes, or the Trial would read as stale.
     private static AppliedForce ForcedPast(MotifDatabase database, ProjectLocator project, CanonicalId proposal,
-        SIL.Motif.Contract.Model.Proposal envelope, ApplyAuthorizationDecision authorization, Refusal? liveGateRefusal)
+        SIL.Motif.Contract.Model.Proposal envelope, ApplyAuthorizationDecision authorization,
+        AutonomousTrialGate.GateStop? gateStop)
     {
         var refusals = new List<Refusal?>();
         try
@@ -1650,16 +1651,29 @@ public static partial class ProposalCommands
         {
             System.Diagnostics.Trace.TraceWarning("The Trial of '{0}' could not be read: {1}", proposal.Value, exception.Message);
         }
-        refusals.Add(liveGateRefusal ?? authorization.GateRefusal);
         refusals.Add(authorization.BuildRefusal);
         var readiness = authorization.Readiness;
+        // One entry per hold, without the refusal's wording about an Apply that did not happen.
+        var held = gateStop is null ? []
+            : gateStop.Holds.Count == 0 ? [(Code: RefusalCodes.ApplyTrialGate, Reason: gateStop.Reason)]
+            : gateStop.Holds.Select(hold => (Code: RefusalCodes.ApplyTrialGate,
+                Reason: AutonomousTrialGate.Describe(hold, ForcedReasonLimit))).ToArray();
         var reasons = refusals.OfType<Refusal>().DistinctBy(refusal => refusal.Code)
             .Select(refusal => (refusal.Code, Reason: refusal.Message))
+            .Concat(held)
             .Concat(readiness.Reasons.Select(reason => (
                 Code: reason == readiness.DroppedGrammarReason ? RefusalCodes.ApplyDroppedGrammar
                     : readiness.IsRegression ? RefusalCodes.ApplyRegression : RefusalCodes.ApplyNotReady,
-                Reason: reason)));
-        return new AppliedForce(reasons.Take(ForcedReasonsKept)
+                Reason: reason)))
+            .ToList();
+        if (reasons.Count > ForcedReasonsKept)
+        {
+            var left = reasons.Count - (ForcedReasonsKept - 1);
+            var code = reasons[ForcedReasonsKept - 1].Code;
+            reasons.RemoveRange(ForcedReasonsKept - 1, left);
+            reasons.Add((code, left + " more reason(s) this Receipt does not keep"));
+        }
+        return new AppliedForce(reasons
             .Select(item => new OverriddenReason(item.Code, RefusalText.Bound(item.Reason, ForcedReasonLimit))).ToArray());
     }
 
@@ -1736,7 +1750,9 @@ public static partial class ProposalCommands
         ProposalRepository repository,
         ProjectLocator project, string id, SIL.Motif.Contract.Model.Proposal envelope, LcmCache cache)
     {
-        if (ProposalApplier.FindAlreadyApplied(cache, envelope) is not { } receipt) return null;
+        if (ProposalApplier.FindAlreadyApplied(cache, envelope) is not { } found) return null;
+        // The Apply that saved the project recorded nothing, so whether it was forced is not known.
+        var receipt = found with { Forced = new AppliedForce([]) { NotRecorded = true } };
         try { repository.RecordAppliedReceipt(WithFirstTrial(database, project, CanonicalId.Parse(id), receipt)); }
         catch (Exception ex)
         {
@@ -2499,7 +2515,8 @@ public static partial class ProposalCommands
                 return CommandOutcome<ApplyProjection>.Refused(authorizationRefusal);
             if (!force && authorization.BuildRefusal is { } buildRefusal)
                 return CommandOutcome<ApplyProjection>.Refused(buildRefusal);
-            if (!force && authorization.GateRefusal is { } heldByGate)
+            if (authorization.GateRefusal is { } heldByGate &&
+                (!force || authorization.GateStop is { Unmeasured: true }))
                 return CommandOutcome<ApplyProjection>.Refused(heldByGate);
             var candidate = authorization.Candidate;
             var readiness = authorization.Readiness;
@@ -2560,10 +2577,11 @@ public static partial class ProposalCommands
                 }
                 // Apply releases a Proposal's Trial evidence, so a repeat of its Apply has no gate Trial to read.
                 Refusal? liveGateRefusal = null;
+                AutonomousTrialGate.GateStop? liveStop = null;
                 if ((actor.IsAgent || authorization.GatesApply) && record.Status != ManifestStatus.Applied)
                     liveGateRefusal = AutonomousTrialGate.Check(database, project, record, out gateWaiver, out checkedTrial,
-                        cache, forPerson: !actor.IsAgent);
-                if (liveGateRefusal is not null && !force)
+                        cache, forPerson: !actor.IsAgent, onStop: stop => liveStop = stop);
+                if (liveGateRefusal is not null && (!force || liveStop is { Unmeasured: true }))
                     return CommandOutcome<ApplyProjection>.Refused(liveGateRefusal);
                 if (loadedSidecars?.Current(project.FullFwDataPath) != true) loadedSidecars = null;
                 var loadedSource = originalIdentity is null ? null : ProgressSourceIdentity.Capture(project.FullFwDataPath);
@@ -2622,7 +2640,8 @@ public static partial class ProposalCommands
                 // Read before the project changes, or the Trial that admitted this Apply would read as stale.
                 var trialAtApply = record.Status == ManifestStatus.Applied ? null : TrialAtApply(database, project, canonicalId, checkedTrial);
                 var forced = force && record.Status != ManifestStatus.Applied
-                    ? ForcedPast(database, project, canonicalId, envelope, authorization, liveGateRefusal) : null;
+                    ? ForcedPast(database, project, canonicalId, envelope, authorization,
+                        liveStop ?? authorization.GateStop) : null;
                 // The anchored Dry Run's list stays what was reviewed after the Baseline moves.
                 var reviewed = authorization.BoundDryRun ?? FindAnchoredDryRun(database, project, manifest);
                 var receipt = ProposalApplier.Apply(cache, envelope, manifest.Anchor, string.Empty, description,
