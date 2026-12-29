@@ -401,7 +401,9 @@ public static class JobCommands
         {
             try
             {
-                LoadTrialProposal(new ProposalRepository(database), request.ProposalId);
+                var record = LoadTrialProposal(new ProposalRepository(database), request.ProposalId);
+                // A stored Draft loads as a record even when its content is no Proposal.
+                ProposalJsonParser.Parse(CanonicalProposalJson(record));
             }
             catch (Exception exception) when (exception is not ProjectWritingSystemsUnavailableException)
             {
