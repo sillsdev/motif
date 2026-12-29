@@ -141,6 +141,8 @@ internal static class BeforeAssessmentReuse
             var digest = ApprovedExpectationsDigest.Compute(approved);
             var primaryKind = PrimaryKind(scope.Collect);
             var (bound, candidates) = BoundFirst(database, assessments, baseline, primaryKind);
+            candidates = MeasuredHereFirst(candidates, baseline);
+            var newerHere = false;
             var any = false;
             string? retried = null;
             foreach (var record in candidates)
@@ -152,6 +154,15 @@ internal static class BeforeAssessmentReuse
                 var otherSave = !isBound && !baseline.HasSameSemanticIdentity(token);
                 if (otherSave && earlierSave?.SameGrammar(record, token, baseline, cancellationToken) != true) continue;
                 any = true;
+                var measuredHere = MeasuredHere(record, baseline);
+                // A bound record never stands alone for words this Baseline was measured on since; FindPartial mixes them.
+                if (newerHere && !measuredHere)
+                    return new(null, "a newer measurement of this Baseline serves some of the words");
+                // Judged before the whole-list checks below, which a run over another word list never passes.
+                newerHere |= measuredHere &&
+                    HeaderRefusal(record, parserHash, version, cache, scope, null, null) is null &&
+                    AssessPlanner.CollectMatchesExact(ScopeCodec.ReadTrial(record.ScopeJson, "reuse").Collect, scope.Collect) &&
+                    assessments.ReadWordReuseFacts(record.AssessmentId)?.Words.Overlaps(scope.ParsedWords) == true;
                 // A stopped-word retry is a by-product of the record it retries; its refusal is not the story.
                 if (record.Invocation?.StoppedWordRetry is { SecondPassWorkLimit: null })
                 {
@@ -264,6 +275,7 @@ internal static class BeforeAssessmentReuse
             if (version == "unavailable") return null;
             var primaryKind = PrimaryKind(scope.Collect);
             var (bound, candidates) = BoundFirst(database, assessments, baseline, primaryKind);
+            candidates = MeasuredHereFirst(candidates, baseline);
             var wanted = scope.ParsedWords.ToHashSet(StringComparer.Ordinal);
             if (wanted.Count == 0) return null;
             var qualified = new List<PartialReuseCandidate>();
@@ -319,7 +331,8 @@ internal static class BeforeAssessmentReuse
                 if (served.Count == 0 ||
                     otherSave && (!earlierSave!.SameOpinions(assessments, record.AssessmentId, baseline, cache) ||
                         separateCorrectness is not null && !earlierSave.SameOpinions(assessments, separateCorrectness, baseline, cache))) continue;
-                var isBound = bound.Contains(record.AssessmentId);
+                // A run measured on this very Baseline leads like a bound one, and ahead of it.
+                var isBound = bound.Contains(record.AssessmentId) || MeasuredHere(record, baseline);
                 // A run that covers everything stands alone only when no newer bound run serves any word.
                 if (served.Count == wanted.Count && !qualified.Any(item => item.IsBound))
                     return new PartialReuse(ids, served);
@@ -336,6 +349,15 @@ internal static class BeforeAssessmentReuse
             return null;
         }
     }
+
+    // Measured on this very Baseline file, so it outranks carried and bound runs.
+    private static bool MeasuredHere(AssessmentRecord record, BaselineToken baseline) =>
+        record.ProposalId is null &&
+        JsonSerializer.Deserialize<BaselineToken>(record.BaselineToken, MotifJson.CreateOptions()) is { } token &&
+        baseline.HasSameSemanticIdentity(token) && token.BundleDigest == baseline.BundleDigest;
+
+    private static List<AssessmentRecord> MeasuredHereFirst(List<AssessmentRecord> candidates, BaselineToken baseline) =>
+        [.. candidates.OrderByDescending(record => MeasuredHere(record, baseline))];
 
     /// <summary>The candidate headers, every Apply-bound one before the recent standalone ones.</summary>
     private static (HashSet<string> Bound, List<AssessmentRecord> Candidates) BoundFirst(MotifDatabase database,
