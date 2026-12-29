@@ -98,7 +98,7 @@ public static class LangProjectTextsCreatePayload
         return (paragraphs, analysisWs);
     }
 
-    /// <summary>Refuses anything but an object with only these fields, each once.</summary>
+    /// <summary>Requires an object holding only these fields, each once.</summary>
     internal static void Object(string kind, JsonElement item, params string[] fields)
     {
         ClosedPayloadParsing.RequireObject(item, kind);
