@@ -39,6 +39,24 @@ public sealed record TrialScreenCost(string Decision, string Line, double? Parse
 
     /// <summary>The screen ran past half the parse cost and was stopped.</summary>
     public const string Stopped = "stopped";
+
+    /// <summary>The <see cref="Class"/> of a change that marks only roots and affixes.</summary>
+    public const string Lexical = "lexical";
+
+    /// <summary>The <see cref="Class"/> of a change that marks anything else.</summary>
+    public const string Grammar = "grammar";
+
+    /// <summary>Which earlier screens the decision goes by: <c>lexical</c> or <c>grammar</c>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Class { get; init; }
+
+    /// <summary>On a skip, the share of words the last measured screen left in the set; null when it did not finish.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? Share { get; init; }
+
+    /// <summary>On a skip, the Trials in a row that parsed everything on that screen's figures.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Skips { get; init; }
 }
 
 /// <summary>A marked query a screen refused on one side, which made the whole corpus the set.</summary>

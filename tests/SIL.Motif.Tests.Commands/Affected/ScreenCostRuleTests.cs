@@ -31,135 +31,114 @@ public sealed class ScreenCostRuleTests
         }
     }
 
-    private static MarkedScreenRun Run(FakeSource source, double? parseSeconds, RecordedScreen? last) =>
-        ScreenCostRule.Run(source, new MarkedScreenInput("before", "after", AffectedMarks.None, Words, "project"),
+    private static AffectedMarks Marking(string kind) => new([new OperationMarks("op", "kind", OperationDisposition.Marked, null,
+        new MarkQuery("q", "op", [new MarkedObject(kind, "id", false)], []), [])]);
+
+    private static MarkedScreenRun Run(FakeSource source, double? parseSeconds, RecordedScreen? last, string kind = "root") =>
+        ScreenCostRule.Run(source, new MarkedScreenInput("before", "after", Marking(kind), Words, "project"),
             parseSeconds is { } seconds ? TimeSpan.FromSeconds(seconds) : null, last, CancellationToken.None);
 
-    private static RecordedScreen Finished(double seconds, double? parse = null) => new(true, seconds, parse);
-
-    private static RecordedScreen Unfinished(double seconds, double? parse) => new(false, seconds, parse);
+    [Theory]
+    [InlineData("root", "lexical")]
+    [InlineData("affix", "lexical")]
+    [InlineData("environment", "grammar")]
+    [InlineData("phon-rule", "grammar")]
+    [InlineData("slot", "grammar")]
+    public void AChangeThatMarksOnlyRootsAndAffixesIsLexical(string kind, string expected) =>
+        Assert.Equal(expected, ScreenCostRule.ClassOf(Marking(kind)));
 
     [Fact]
-    public void ALastScreenUnderHalfTheParseScreensAgainStoppedAtThatHalf()
+    public void AScreenThatCostLessThanItSavedOnOneSideRunsAgainStoppedAtHalfTheParse()
     {
         var source = new FakeSource();
 
-        var run = Run(source, 100, Finished(49, 100));
+        var run = Run(source, 100, new RecordedScreen(39, 0.6));
 
         Assert.Equal([TimeSpan.FromSeconds(50)], source.Screens);
-        Assert.Equal((TrialScreenCost.Screened, 100.0, 49.0),
-            (run.Cost!.Decision, run.Cost.ParseSeconds!.Value, run.Cost.ScreenSeconds!.Value));
-        Assert.Equal("Screened: the last one took 49 s, and parsing everything takes about 100 s.", run.Cost.Line);
+        Assert.Equal((TrialScreenCost.Screened, "lexical", 39.0), (run.Cost!.Decision, run.Cost.Class!, run.Cost.ScreenSeconds!.Value));
+        Assert.Equal("Screened: the last look-up for word and affix changes took 39 s and saved 40 s.", run.Cost.Line);
     }
 
-    [Fact]
-    public void ALastScreenAtHalfTheParseSkips()
+    [Theory]
+    [InlineData(40, 0.6)]
+    [InlineData(20, 0.85)]
+    [InlineData(51, 0.1)]
+    public void AScreenThatDidNotPayParsesEverythingAndCarriesItsFiguresForward(double seconds, double share)
     {
         var source = new FakeSource();
 
-        var run = Run(source, 1000, Finished(500, 1000));
+        var run = Run(source, 100, new RecordedScreen(seconds, share, Skips: 2), "environment");
 
         Assert.Empty(source.Screens);
         Assert.Equal("screen-skipped:cost", run.WholeCorpusReason);
-        Assert.Equal("No screen: the last one took 500 s, not under half of parsing everything (1,000 s).", run.Cost!.Line);
+        Assert.Equal((seconds, share, 3, "grammar"),
+            (run.Cost!.ScreenSeconds!.Value, run.Cost.Share!.Value, run.Cost.Skips!.Value, run.Cost.Class!));
+        Assert.Contains("for grammar changes took", run.Cost.Line);
+        Assert.EndsWith("tried again after 2 more Trials.", run.Cost.Line);
     }
 
     [Theory]
-    [InlineData(1000, 0)]
-    [InlineData(501, 0)]
-    [InlineData(1999, 0)]
-    [InlineData(2000, 1)]
-    [InlineData(500, 0)]
-    public void AnUnfinishedScreenIsRememberedUntilTheParseDoublesOrHalves(double parseNow, int screens)
+    [InlineData(4, 0)]
+    [InlineData(5, 1)]
+    public void AfterFiveTrialsParsedEverythingTheScreenRunsOnceMore(int skips, int screens)
     {
         var source = new FakeSource();
 
-        var run = Run(source, parseNow, Unfinished(400, 1000));
+        var run = Run(source, 100, new RecordedScreen(60, null, skips));
 
         Assert.Equal(screens, source.Screens.Count);
-        if (screens == 0) Assert.Equal("screen-skipped:cost", run.WholeCorpusReason);
+        if (screens == 0) Assert.EndsWith("did not finish in 60 s; the next one tries again.", run.Cost!.Line);
+        else Assert.Equal([TimeSpan.FromSeconds(50)], source.Screens);
     }
 
     [Fact]
-    public void AForgottenScreenIsTriedAgainOnlyOnALongParse()
+    public void WithNoFiguresTheFirstScreenRunsStoppedAtHalfTheParse()
     {
         var source = new FakeSource();
 
-        Run(source, 300, Unfinished(900, 1000));
+        var run = Run(source, 100, null);
 
-        Assert.Empty(source.Screens);
-    }
-
-    [Theory]
-    [InlineData(599, 0)]
-    [InlineData(600, 1)]
-    public void WithNoRecordOnlyALongParseEarnsOneTry(double parse, int screens)
-    {
-        var source = new FakeSource();
-
-        var run = Run(source, parse, null);
-
-        Assert.Equal(screens, source.Screens.Count);
-        if (screens == 1) Assert.Equal([TimeSpan.FromSeconds(parse / 2)], source.Screens);
-        else Assert.Equal("No screen: none has paid yet, and parsing everything takes about 599 s, under the 600 s a first try needs.",
+        Assert.Equal([TimeSpan.FromSeconds(50)], source.Screens);
+        Assert.Equal("Screened as a first try for word and affix changes, stopped at 50 s: parsing everything takes about 100 s.",
             run.Cost!.Line);
     }
 
     [Fact]
-    public void AFailedScreenThatRecordedNoParseTimeCountsAsNoRecord()
+    public void WithNoRecordedParseTimeTheScreenRunsWithNoTimeLimit()
     {
         var source = new FakeSource();
 
-        Run(source, 700, Unfinished(900, null));
+        var run = Run(source, null, new RecordedScreen(1000, 0.9));
 
-        Assert.Single(source.Screens);
-    }
-
-    [Fact]
-    public void AScreenStoppedAtTheHalfSaysSo()
-    {
-        var run = Run(new FakeSource { ScreenWholeReason = AffectedFallbacks.ScreenStoppedCost }, 1400, null);
-
-        Assert.Equal(TrialScreenCost.Stopped, run.Cost!.Decision);
-        Assert.Equal("Screen stopped after 700 s, half the parse cost: parsing everything takes about 1,400 s.", run.Cost.Line);
-    }
-
-    [Fact]
-    public void WithNoRecordedParseTimeNothingScreens()
-    {
-        var source = new FakeSource();
-
-        var run = Run(source, null, Finished(1));
-
-        Assert.Empty(source.Screens);
-        Assert.Equal("No screen: this project has no recorded parse times to judge its cost by.", run.Cost!.Line);
+        Assert.Equal([null], source.Screens);
+        Assert.Equal(TrialScreenCost.Screened, run.Cost!.Decision);
         Assert.False(run.Cost.ParseSeconds.HasValue);
     }
 
     [Fact]
-    public void ASkippedScreenLeavesEveryWordInTheSet()
+    public void AStoppedScreenSaysSoAndLeavesEveryWordInTheSet()
     {
         var universe = AffectedSet.UniverseOf(Words, Array.Empty<SourceWords>());
 
-        var set = AffectedSet.Compute(universe, AffectedMarks.None, Run(new FakeSource(), 100, null));
+        var run = Run(new FakeSource { ScreenWholeReason = AffectedFallbacks.ScreenStoppedCost }, 1400, null);
+        var set = AffectedSet.Compute(universe, Marking("root"), run);
 
-        Assert.Equal("screen-skipped:cost", set.WholeCorpusReason);
+        Assert.Equal(TrialScreenCost.Stopped, run.Cost!.Decision);
+        Assert.Equal("Screen stopped after 700 s, half the parse cost: parsing everything takes about 1,400 s.", run.Cost.Line);
+        Assert.Equal("screen-stopped:cost", set.WholeCorpusReason);
         Assert.Equal(Words, set.Rows.Select(row => row.Form).Order(StringComparer.Ordinal));
     }
 
     [Fact]
-    public void TheNewestRecordedScreenIsReadPastTrialsThatSayNothingAboutItsCost() => InStore(database =>
+    public void TheNewestFiguresOfTheClassAreReadPastTrialsThatSayNothingAboutItsCost() => InStore(database =>
     {
         var jobs = new JobRepository(database);
         var minute = 0;
-        void Trial(string backend, string? reason, double seconds, double? parse, string version = "2",
+        void Trial(string backend, string? reason, double seconds, TrialScreenCost? cost, int count = 25, string version = "2",
             params TrialAffectedFallback[] refused)
         {
-            var affected = new TrialAffected("auto", TrialUniverse.WholeCorpus, 1, 1, "sha256:d", reason, refused,
-                new TrialAffectedMarks(0, 0, 0), new TrialAffectedScreen(backend, seconds))
-            {
-                ScreenCost = parse is null ? null : new TrialScreenCost(TrialScreenCost.Screened, "line", parse, null),
-            };
+            var affected = new TrialAffected("auto", TrialUniverse.WholeCorpus, count, 100, "sha256:d", reason, refused,
+                new TrialAffectedMarks(0, 0, 0), new TrialAffectedScreen(backend, seconds)) { ScreenCost = cost };
             var input = JsonSerializer.Serialize(new TrialJobInput(null, null)
             {
                 Affected = affected,
@@ -168,25 +147,40 @@ public sealed class ScreenCostRuleTests
             var at = $"2026-01-01T00:{minute++:D2}:00.0000000Z";
             jobs.Create($"job{minute}", "key", TrialJobHandler.TrialKind, input, at);
         }
-        RecordedScreen? Last(string version = "2") => ScreenCostRule.LastScreen(database, version);
+        static TrialScreenCost Ran(string markClass) => new(TrialScreenCost.Screened, "line", 100, null) { Class = markClass };
+        RecordedScreen? Last(string markClass = "grammar", string version = "2") =>
+            ScreenCostRule.LastScreen(database, version, markClass);
 
         Assert.Null(Last());
-        Trial(MarkedScreenSource.Name, null, 10, 100);
-        Assert.Equal(new RecordedScreen(true, 10, 100), Last());
-        Assert.Null(Last("3"));
-        Trial(MarkedScreenSource.Name, AffectedRunner.BaselineRowsMissing, 11, null);
-        Assert.Equal(new RecordedScreen(true, 11, null), Last());
-        Trial(MarkedScreenSource.Name, AffectedFallbacks.ScreenStoppedCost, 50, 100);
-        Trial("none (cost)", AffectedFallbacks.ScreenSkippedCost, 0, 100);
-        Trial("none needed", TrialUniverse.ScopeAll, 0, null);
-        Trial(MarkedScreenSource.Name, AffectedBudget.SlotsReason, 600, 100);
-        Trial(MarkedScreenSource.Name, AffectedFallbacks.QueryRefused, 1, 100, "2",
+        Trial(MarkedScreenSource.Name, null, 10, Ran("grammar"));
+        Assert.Equal(new RecordedScreen(10, 0.25), Last());
+        Assert.Null(Last("lexical"));
+        Assert.Null(Last(version: "3"));
+        Trial(MarkedScreenSource.Name, null, 1, Ran("lexical"));
+        Trial(MarkedScreenSource.Name, null, 2, cost: null);
+        Assert.Equal(new RecordedScreen(10, 0.25), Last());
+        Trial("none (cost)", AffectedFallbacks.ScreenSkippedCost, 0,
+            new TrialScreenCost(TrialScreenCost.Skipped, "line", 100, 10) { Class = "grammar", Share = 0.25, Skips = 3 }, count: 100);
+        Trial(MarkedScreenSource.Name, AffectedRunner.BaselineRowsMissing, 11, Ran("lexical"), count: 100);
+        Trial(MarkedScreenSource.Name, AffectedBudget.SlotsReason, 600, Ran("grammar"));
+        Trial(MarkedScreenSource.Name, AffectedFallbacks.QueryRefused, 1, Ran("grammar"), refused:
             new TrialAffectedFallback("q", "before", AffectedFallbacks.NonHeadRestriction));
         foreach (var transient in new[] { "unavailable", "parser-killed", "memory-killed" })
-            Trial(MarkedScreenSource.Name, $"{AffectedFallbacks.ScreenUnavailable}:after-{transient}", 2, 100);
-        Trial(MarkedScreenSource.Name, null, 3, 100, "1");
-        Assert.Equal(new RecordedScreen(false, 50, 100), Last());
+            Trial(MarkedScreenSource.Name, $"{AffectedFallbacks.ScreenUnavailable}:after-{transient}", 2, Ran("grammar"));
+        Assert.Equal(new RecordedScreen(10, 0.25, 3), Last());
+        Assert.Equal(new RecordedScreen(1, 0.25), Last("lexical"));
+        Trial(MarkedScreenSource.Name, AffectedFallbacks.ScreenStoppedCost, 50, Ran("grammar"), count: 100);
+        Assert.Equal(new RecordedScreen(50, null), Last());
     });
+
+    [Fact]
+    public void ARecordWithAFieldThisBuildDoesNotKnowStillReads()
+    {
+        var cost = new TrialScreenCost(TrialScreenCost.Skipped, "line", 100, 10) { Class = "grammar", Skips = 1 };
+        var json = JsonSerializer.Serialize(cost, MotifJson.CreateOptions()).Replace("{", "{\"addedLater\":7,", StringComparison.Ordinal);
+
+        Assert.Equal(cost, JsonSerializer.Deserialize<TrialScreenCost>(json, MotifJson.CreateOptions()));
+    }
 
     [Fact]
     public void StoredTimesCountOnePassOnTheScreensThreadsAndOnlyOfThisParserAndLimits() => InStore(database =>

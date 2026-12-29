@@ -14,8 +14,12 @@ internal static class ScreenRecords
 
     internal const string Slots = Unavailable + ":budget-slots";
 
-    /// <summary>Not for a refused query, a Trial that got no parser slot, or a parser that was missing or killed.</summary>
+    /// <summary>
+    /// A skip that carries a screen's figures forward counts. A screen does not when it refused a query, got no parser slot,
+    /// or found the parser missing or killed.
+    /// </summary>
     internal static bool TellsCost(TrialAffected affected) =>
+        affected.ScreenCost is { Skips: not null } ||
         affected.Screen.Backend == Backend && affected.Fallbacks.Count == 0 && affected.WholeCorpusReason is var reason &&
         reason != Slots &&
         !(reason is not null && reason.StartsWith(Unavailable, StringComparison.Ordinal) &&
