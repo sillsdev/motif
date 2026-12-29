@@ -86,8 +86,8 @@ public sealed class MotifTextAppendTests : IDisposable
     public void AParagraphIdWithOtherContentIsRefusedByName()
     {
         var first = Compose(Paragraph("q1", "sita.", "one"));
-        var changed = Compose(Paragraph("q2", "mutu.", "two"));
         Apply(first);
+        var changed = Compose(Paragraph("q2", "mutu.", "two"));
 
         var composed = Assert.Throws<InvalidOperationException>(() => Compose(Paragraph("q1", "mutu.", "one")));
         Assert.Contains("'q1'", composed.Message, StringComparison.Ordinal);
