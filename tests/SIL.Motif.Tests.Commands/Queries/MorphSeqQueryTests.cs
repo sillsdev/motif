@@ -138,8 +138,8 @@ public sealed class MorphSeqQueryTests : IDisposable
 
     [Theory]
     [InlineData("datatat", "da/CIRC + tat/do + at/CIRC")]
-    [InlineData("dadatatatat", "00000000/CIRC + 00000000/CIRC + tat/do + 00000000/CIRC + 00000000/CIRC")]
-    public void ACircumfixRepeatsNothingSoItsRowReadsAsItDoesWithoutOccurrences(string word, string expected)
+    [InlineData("dadatatatat", "da/CIRC + da/CIRC + tat/do + at/CIRC + at/CIRC")]
+    public void ACircumfixRepeatsNothingAndEachHalfShowsItsOwnForm(string word, string expected)
     {
         var recorded = JsonNode.Parse(RepeatedSuffixRecording.Of(word))!;
         recorded["analyses"]![0]!.AsObject().Remove("morphOccurrences");
@@ -149,12 +149,26 @@ public sealed class MorphSeqQueryTests : IDisposable
         {
             var with = RepeatedSuffixRow(word, groupBy);
             var without = RepeatedSuffixRow(word, groupBy, unrecorded);
-            if (groupBy is null) Assert.Equal(without.Value!.Rows.Single().MorphSeq!, with.Value!.Rows.Single().MorphSeq!);
-            else Assert.Equal(GroupsOf(without), GroupsOf(with));
+            if (groupBy is not null) Assert.Equal(GroupsOf(without), GroupsOf(with));
         }
         Assert.Equal([expected], RepeatedSuffixRow(word, groupBy: null).Value!.Rows.Single().MorphSeq!);
         var parse = RepeatedSuffixRow(word, groupBy: null, parses: true).Value!.Rows.Single().Parse!;
         Assert.False(ShownMorphs.Adds(Assert.Single(parse.Readings)));
+    }
+
+    [Theory]
+    [InlineData("listed", "mother", "listed/CIRC")]
+    [InlineData(null, "mother", "mother/CIRC")]
+    [InlineData(null, null, "CIRC")]
+    public void ARowNamesAMorphWithNoTextByWhatTheLexiconHoldsAndGroupsItAsBefore(string? listed, string? headword, string expected)
+    {
+        var lexicon = new MorphLexicon(true, Headword: headword, Senses: [new LexiconSense("sense", new Dictionary<string, string?> { ["en"] = "CIRC" })],
+            GlossWritingSystem: "en");
+        var morph = new ReadingMorph("form", "abcdefgh-msa", "", MorphPlace.NotRecorded, Lexicon: lexicon, ListedForm: listed);
+        var word = new WordReadings(ReadingStates.Parsed, [new WordReading([morph])]);
+
+        Assert.Equal([expected], ReadingColumns.ShownSequences(word));
+        Assert.Equal(["abcdefgh/CIRC"], ReadingColumns.Values(word, ReadingColumns.MorphSeq));
     }
 
     [Fact]
