@@ -51,6 +51,7 @@ internal sealed class RealizesRun(QueryExpr? lowered, IReadOnlyList<RealizesResu
 /// <param name="NoWait">Refuse at once, naming the holder, when another query is building the index.</param>
 /// <param name="IsAllomorph">Whether the project holds an allomorph with this id, asked only for an id no parse carries; null when there is no project to ask.</param>
 /// <param name="EntryMsas">The analyses of an entry id, when the caller already holds the project catalog; null reads them from the project.</param>
+/// <param name="StoredOnly">For a later page: read only what is stored, and refuse when a word is not there.</param>
 internal sealed record RealizesContext(CorpusWordList Corpus, string? GrammarPath, string? ProjectPath, bool FoldCase,
     Func<IRealizesIndexBuilder> IndexBuilder, string CacheRoot, Action<string> Notice,
     Func<IRealizesGrammar>? Grammar = null, bool Thorough = false, Func<string, IReadOnlyList<string>?>? EntryMsas = null, bool NoWait = false, Func<string, bool>? IsAllomorph = null, bool StoredOnly = false);
