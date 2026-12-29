@@ -54,7 +54,7 @@ public sealed class MotifIssueFileReaderTests : IDisposable
         Assert.Equal(fromCache.Roots.Select(node => node.Guid), fromFile.Roots.Select(node => node.Guid));
         Assert.Equal(fromCache.Findings.Select(Json), fromFile.Findings.Select(Json));
         var written = string.Join("\n", fromFile.All.SelectMany(node => node.Discussion).Select(paragraph => paragraph.Markdown));
-        foreach (var path in new[] { "/lexicon/", "/lists/", "/grammar/phonological-rules/", "/objects/" })
+        foreach (var path in new[] { "/lexicon/", "/lists/Places/Coast/Harbour", "/grammar/phonological-rules/", "/objects/" })
             Assert.True(written.Contains(path, StringComparison.Ordinal), path + " in " + written);
         Assert.Contains(fromFile.All, node => node.Status == "done");
         Assert.Contains(fromFile.All, node => node.Children.Count > 0);
@@ -116,6 +116,7 @@ public sealed class MotifIssueFileReaderTests : IDisposable
                 cited.CitationForm.set_String(vernacular, TsStringUtils.MakeString("mot", vernacular));
                 targets.Add(cited.Guid);
                 var locations = cache.LangProject.LocationsOA;
+                locations.Name.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("Places", cache.DefaultAnalWs));
                 var parent = services.GetInstance<ICmLocationFactory>().Create();
                 locations.PossibilitiesOS.Add(parent);
                 parent.Name.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("Coast", cache.DefaultAnalWs));
