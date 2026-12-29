@@ -235,7 +235,7 @@ public sealed class SourceApprovalTests(PristineProjectFixture pristine, SourceA
             var parser = FakeParser.Copy(Path.Combine(Path.GetDirectoryName(world.Path)!, "fake-parser"));
             FakeParser.WriteGrammarDigest(parser, new string('b', 64));
             var trial = TrialWorkflow.Enqueue(new EnqueueTrialRequest(world.Path, version, draftId, Words: ["lamp"]),
-                Root(world.Path), parser, BaselineMode.BestEffort, CancellationToken.None);
+                Root(world.Path), parser, CancellationToken.None);
             Assert.True(trial.Succeeded, trial.Refusal?.Message);
             var dryRun = JobCommands.EnqueueDryRun(new EnqueueDryRunRequest(world.Path, version, draftId));
             Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
