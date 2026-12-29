@@ -257,26 +257,39 @@ jobs:
           path: ${{ runner.temp }}/sil-icu/linux-x64/debs
           key: sil-icu-debs-linux-x64-${{ hashFiles('tools/icu-payload.json', 'tools/stage-sil-icu.sh') }}
 
-      # A pull request runs the test classes its diff changes or is named after, plus a smoke set (test.ps1 -PullRequestBase);
-      # the merge queue and every other event run the whole suite. The label `full-tests` asks a pull request for the whole
-      # suite; it is read from the API, so a re-run of the jobs sees a label added after the push.
+      # A pull request runs the changed-files guard set (test.ps1 -PullRequestBase); the merge queue and every other event run
+      # the whole suite. High-blast-radius changes (Get-MotifFullSuiteReason in tools/MotifChangedTests.psm1) and the label
+      # `full-tests` escalate a pull request to the whole suite; the label is read from the API, so a re-run sees a label added
+      # after the push.
       - name: Choose the pull-request or full test run
         id: selection
         if: github.event_name == 'pull_request'
-        shell: bash
+        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          set -euo pipefail
-          labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" --jq '.[].name')
-          if grep -qx full-tests <<< "$labels"; then
-            echo "The full-tests label asks for the full suite."
-          else
-            echo "base=$BASE" >> "$GITHUB_OUTPUT"
-            echo "all=false" >> "$GITHUB_OUTPUT"
-          fi
+          $ErrorActionPreference = 'Stop'
+          Import-Module ./tools/MotifChangedTests.psm1 -Force
+          $labels = @(gh api "repos/$env:GITHUB_REPOSITORY/issues/$env:PR/labels" --jq '.[].name')
+          if ($LASTEXITCODE -ne 0) { throw "Failed to list PR labels (exit $LASTEXITCODE)." }
+          if ($labels -contains 'full-tests') {
+            Write-Host 'The full-tests label asks for the full suite.'
+            return
+          }
+          $changed = @(git diff --name-only --no-renames "$env:BASE...HEAD")
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host '::warning::could not diff PR against base; running the full suite.'
+            return
+          }
+          $reason = Get-MotifFullSuiteReason -Paths $changed
+          if ($reason) {
+            Write-Host "Running the full suite: $reason."
+            return
+          }
+          "base=$env:BASE" >> $env:GITHUB_OUTPUT
+          'all=false' >> $env:GITHUB_OUTPUT
 
       # The Release build is the hermetic check: it compiles once, with a read-only HOME, so no second Debug compile is needed.
       # The hygiene gates run in linux-checks and the nightly adds a read-only-home test run (linux-hermetic-test).

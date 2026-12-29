@@ -20,7 +20,9 @@ Under a worker wrapper: `mrun <worktree> test -- pwsh ./test.ps1`, then `pwsh ./
 
 - every test class declared in a changed or added test file, untracked files included;
 - `FooTests` for a changed source file `Foo.cs` (or `Foo.Part.cs`), by name alone;
-- the smoke set, `tests/test-smoke-classes.txt`;
+- core-stem sibling `*<Core>*Tests` when stripping one trailing role suffix from `Foo` leaves 8+ characters;
+- all of `SIL.Motif.Tests.Contract` when any file under `src/SIL.Motif.Contract/` changes;
+- the smoke and cross-cutting guard set, `tests/test-smoke-classes.txt`;
 - the tooling tests, when a file under `tools/`, `.stile/` or `.github/workflows/`, or any PowerShell or shell script, changed.
 
 Each selected class is printed with its recorded seconds and why it was selected. The selected classes reach each test host
@@ -51,9 +53,11 @@ When `CI` lifts this it says so. These still run:
 ## What a pull request runs
 
 CI plans a pull request with `test.ps1 -PullRequestBase <base sha>`: the selection above, uncapped. It takes one shard, or
-two for a large selection, one process per test project. The label `full-tests` asks for the full suite instead: use it for
-a risky change such as the store schema, a shared test helper or the test framework. Nothing selects the full suite by
-itself. A label added after the push takes effect on the next push or "Re-run all jobs".
+two for a large selection, one process per test project. High-blast-radius changes (`Get-MotifFullSuiteReason` in
+`tools/MotifChangedTests.psm1`: `Directory.Build.*`, `pangloss-release.json`, `tests/SIL.Motif.Tests.Support/`, store
+schema/carry files, and paths containing `SchemaVersion` or `StoreMigrations`) escalate to the full suite automatically.
+The label `full-tests` also asks for the full suite; a label added after the push takes effect on the next push or
+"Re-run all jobs".
 
 When a merge-queue shard fails a class the pull-request set leaves out, the shard's step summary has one line,
 `Pull-request selection miss: <classes> ...`, so the miss rate can be counted.

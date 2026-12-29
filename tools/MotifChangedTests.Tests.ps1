@@ -60,6 +60,32 @@ try {
     Assert-True ((Select-Now HEAD).Classes.Contains('T.UntouchedTests')) 'a changed partial part selects its class'
     Remove-Item (Join-Path $root 'tests/SIL.Motif.Tests.A/UntouchedTests.Data.cs')
 
+    # Core-stem sibling matching strips one role suffix (8+ chars left) to select *<Core>*Tests.
+    Write-TestClass 'CorrectnessOnlyBeforeEvidenceTests'
+    Write-RepoFile 'src/SIL.Motif.Host/Store/BeforeEvidenceStore.cs' 'class BeforeEvidenceStore {}'
+    Assert-True ((Select-Now HEAD).Classes.Contains('T.CorrectnessOnlyBeforeEvidenceTests')) 'core-stem sibling test is selected'
+    Remove-Item (Join-Path $root 'tests/SIL.Motif.Tests.A/CorrectnessOnlyBeforeEvidenceTests.cs'), (Join-Path $root 'src/SIL.Motif.Host/Store/BeforeEvidenceStore.cs')
+
+    # Edits under src/SIL.Motif.Contract/ select SIL.Motif.Tests.Contract.
+    Write-RepoFile 'tests/SIL.Motif.Tests.Contract/WireCheckTests.cs' "namespace TC;`npublic sealed class WireCheckTests { [Fact] public void A() {} }"
+    Write-RepoFile 'src/SIL.Motif.Contract/SampleDto.cs' 'record SampleDto();'
+    Assert-True ((Select-Now HEAD).Classes.Contains('TC.WireCheckTests')) 'contract edit selects SIL.Motif.Tests.Contract'
+    Remove-Item (Join-Path $root 'tests/SIL.Motif.Tests.Contract/WireCheckTests.cs'), (Join-Path $root 'src/SIL.Motif.Contract/SampleDto.cs')
+
+    # High-blast-radius paths escalate PR CI to the full suite; ordinary code edits stay on the guard set.
+    foreach ($hot in @(
+        'Directory.Build.props',
+        'Directory.Build.Analyzers.props',
+        'pangloss-release.json',
+        'tests/SIL.Motif.Tests.Support/TestFixtures/Seed.cs',
+        'src/SIL.Motif.Host/Store/MotifSchema.cs',
+        'src/SIL.Motif.Host/Store/StoreCarry.cs',
+        'src/SIL.Motif.Commands/StoreMigrations.cs',
+        'src/SIL.Motif.Commands/SchemaVersion.cs')) {
+        Assert-True ([bool](Get-MotifFullSuiteReason -Paths @($hot))) "escalates to full suite: $hot"
+    }
+    Assert-True (-not (Get-MotifFullSuiteReason -Paths @('src/SIL.Motif.Cli/Program.cs', 'src/SIL.Motif.Contract/Foo.cs', 'docs/notes.md'))) 'ordinary edits stay on guard set'
+
     # The local cap: the changed class always runs, then what fits, and the rest is named.
     Assert-True ((Limit-MotifSelection -Selection $selection -CI $true -CapSeconds 1) -eq $selection) 'CI is never capped'
     Assert-True (-not (Limit-MotifSelection -Selection $selection -CI $false -CapSeconds 1000).Capped) 'under the cap nothing is cut'
@@ -91,7 +117,7 @@ try {
         Get-MotifFullRunRefusal @arguments
     }
     $refusal = Get-Refusal @{ All = $true }
-    Assert-True ($refusal -match 'draft PR' -and $refusal -match 'CI' -and $refusal -match '-AllHere "<reason>"') "-All is refused and says what to do: $refusal"
+    Assert-True ($refusal -match 'draft PR' -and $refusal -match 'CI' -and $refusal -match 'merge queue' -and $refusal -notmatch 'every PR push' -and $refusal -match '-AllHere "<reason>"') "-All is refused and says what to do: $refusal"
     Assert-True ((Get-Refusal @{ All = $true; Project = 'P.Big' }) -match '2000 recorded') 'a whole project over the cap is refused'
     Assert-True ((Get-Refusal @{ All = $true; Project = 'P.Small', 'P.Other' }) -match '1100 recorded') 'listed projects add up'
     Assert-True ([bool] (Get-Refusal @{ All = $true; AllHere = '  ' })) 'a blank reason is no reason'
