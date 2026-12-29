@@ -1,7 +1,9 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using SIL.LCModel;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Model.Effects;
@@ -76,6 +78,22 @@ public sealed record TextTagPayload(IReadOnlyList<TextTagEntry> Tags)
     private static ContractParseException Refuse(string message) => new($"'{Kind}' operation 'after': {message}");
 }
 
+/// <summary>A tag cannot be put where the operation says.</summary>
+internal sealed class TextTagRefusalException : ProposalRefusalException
+{
+    private TextTagRefusalException(string code, CanonicalId id, string why)
+        : base(code, FailureReason.Refused, why + " Nothing was applied.",
+            new Dictionary<string, string> { ["id"] = id.Value })
+    {
+    }
+
+    public static TextTagRefusalException Missing(CanonicalId text, string why) =>
+        new(RefusalCodes.TextTagTargetMissing, text, why);
+
+    public static TextTagRefusalException Conflict(CanonicalId id, string why) =>
+        new(RefusalCodes.TextTagConflict, id, why);
+}
+
 internal sealed class AddTextTagsHandler : IOperationHandler
 {
     internal static readonly AddTextTagsHandler Instance = new();
@@ -87,11 +105,8 @@ internal sealed class AddTextTagsHandler : IOperationHandler
             throw new InvalidOperationException($"'{Kind}' takes no placement, entityId or storage GUID.");
         var payload = TextTagPayload.Parse(OperationSlotRegistry.After(operation));
         var (id, text) = TargetResolution.Resolve<IText>(cache, operation, Kind);
-        if (!MotifGenre.Holds(text))
-            throw new InvalidOperationException(
-                $"'{Kind}': the Text '{id.Value}' is not in the Genre \"{MotifGenre.Name}\", and Motif tags only its own Texts.");
-        var contents = text.ContentsOA ??
-            throw new InvalidOperationException($"'{Kind}': the Text '{id.Value}' has no contents.");
+        if (!MotifGenre.Holds(text)) throw new MotifGenreMissingException(id);
+        var contents = text.ContentsOA ?? throw TextTagRefusalException.Missing(id, $"Text {id.Value} has no contents.");
         var before = State(cache, payload);
         var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
         var listMissing = FieldWorksLists.LacksTags(cache);
@@ -100,17 +115,16 @@ internal sealed class AddTextTagsHandler : IOperationHandler
         {
             var segment = repository.TryGetObject(entry.Segment.ToGuid(), out var found) && found is ISegment held &&
                 held.Paragraph.Owner.Guid == contents.Guid
-                    ? held : throw new InvalidOperationException(
-                        $"'{Kind}': '{entry.Segment.Value}' is not a segment of the Text '{id.Value}'.");
-            var index = IndexOf(segment, entry) ?? throw new InvalidOperationException(
-                $"'{Kind}': segment '{entry.Segment.Value}' has no occurrence {entry.Occurrence} of the wordform " +
-                $"'{entry.Wordform.Value}'.");
-            var possibility = MotifTags.Ensure(cache, entry.Tag, Kind);
+                    ? held : throw TextTagRefusalException.Missing(id,
+                        $"{entry.Segment.Value} is not a segment of Text {id.Value}.");
+            var index = IndexOf(segment, entry) ?? throw TextTagRefusalException.Missing(id,
+                $"Segment {entry.Segment.Value} has no occurrence {entry.Occurrence} of the wordform {entry.Wordform.Value}.");
+            var possibility = MotifTags.Ensure(cache, entry.Tag);
             if (repository.TryGetObject(entry.Id.ToGuid(), out var existing))
             {
                 if (existing is ITextTag same && same.TagRA == possibility && same.BeginSegmentRA == segment &&
                     same.BeginAnalysisIndex == index) continue;
-                throw new InvalidOperationException($"'{Kind}': '{entry.Id.Value}' is already there with other content.");
+                throw TextTagRefusalException.Conflict(entry.Id, $"{entry.Id.Value} is already there with other content.");
             }
             var tag = cache.ServiceLocator.GetInstance<ITextTagFactory>().Create(entry.Id.ToGuid());
             contents.TagsOC.Add(tag);

@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using System.Text;
 using System.Text.Json.Nodes;
 using SIL.LCModel.Core.Text;
+using SIL.LCModel.DomainServices;
 using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
@@ -111,7 +112,7 @@ public static class MotifTextComposer
             var node = JsonSerializer.SerializeToNode(paragraphs[at], options)!;
             if (intent.Paragraphs[added[at]].OnWord is { } mark)
             {
-                var word = Mark(cache, intent.WritingSystem, node, mark);
+                var word = Mark(cache, intent.WritingSystem, node, mark, creates);
                 answers[added[at]] = word is null
                     ? answers[added[at]] with { State = MotifParagraphState.NoSuchWord }
                     : answers[added[at]] with { Word = word };
@@ -142,32 +143,35 @@ public static class MotifTextComposer
     }
 
     // Adds the Note to the segment holding the word and says where that is; null when the paragraph lacks the word.
-    private static MotifMarkedWord? Mark(LcmCache cache, string writingSystem, JsonNode paragraph, MotifWordNote mark)
+    private static MotifMarkedWord? Mark(LcmCache cache, string writingSystem, JsonNode paragraph, MotifWordNote mark,
+        IReadOnlyList<OperationEnvelope> creates)
     {
         var ws = cache.WritingSystemFactory.GetWsFromStr(writingSystem);
+        var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
+        var made = creates.ToDictionary(create => create.EntityId!.Value.Value,
+            create => create.After!.Value.GetProperty("text").GetString()!, StringComparer.Ordinal);
+        string Form(string id) => made.TryGetValue(id, out var text) ? text
+            : ((IWfiWordform)repository.GetObject(CanonicalId.Parse(id).ToGuid())).Form.get_String(ws).Text ?? "";
+        var words = paragraph["segments"]!.AsArray()
+            .SelectMany(segment => segment!["words"]!.AsArray()
+                .Select(word => (Segment: segment!, Id: word!.GetValue<string>())))
+            .ToArray();
+        var casing = new CaseFunctions(cache.ServiceLocator.WritingSystemManager.Get(ws));
+        string Lower(string text) => casing.ToLower(text).Normalize(NormalizationForm.FormD);
         var form = mark.Word.Normalize(NormalizationForm.FormD);
-        var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>()
-            .TryGetObject(TsStringUtils.MakeString(form, ws), out var existing)
-                ? CanonicalId.FromGuid(existing.Guid)
-                : AuthorWordformComposer.IdentityOf(cache.ServiceLocator.WritingSystemManager.Get(ws).Id, form);
-        var left = mark.Occurrence;
-        foreach (var segment in paragraph["segments"]!.AsArray())
+        // The word as written first; only a sentence without it is read by the writing system's casing.
+        var matches = words.Where(word => Form(word.Id).Normalize(NormalizationForm.FormD) == form).ToArray();
+        if (matches.Length == 0) matches = words.Where(word => Lower(Form(word.Id)) == Lower(form)).ToArray();
+        if (mark.Occurrence >= matches.Length) return null;
+        var (segment, id) = matches[mark.Occurrence];
+        var earlier = matches.Take(mark.Occurrence).Count(word => word.Segment == segment && word.Id == id);
+        var segmentId = CanonicalId.Parse(segment["id"]!.GetValue<string>());
+        segment["notes"] = new JsonArray(new JsonObject
         {
-            var inSegment = segment!["words"]!.AsArray().Count(word => word!.GetValue<string>() == wordform.Value);
-            if (left >= inSegment)
-            {
-                left -= inSegment;
-                continue;
-            }
-            var segmentId = CanonicalId.Parse(segment["id"]!.GetValue<string>());
-            segment["notes"] = new JsonArray(new JsonObject
-            {
-                ["id"] = DerivedIdentity.Derive("text-note", segmentId.Value, "0").Value,
-                ["text"] = Note(mark),
-            });
-            return new(segmentId, wordform, left);
-        }
-        return null;
+            ["id"] = DerivedIdentity.Derive("text-note", segmentId.Value, "0").Value,
+            ["text"] = Note(mark),
+        });
+        return new(segmentId, CanonicalId.Parse(id), earlier);
     }
 
     private static string Note(MotifWordNote mark) => mark.Note.Trim().Normalize(NormalizationForm.FormD);

@@ -214,9 +214,9 @@ internal static class AnswerComposer
         return operations;
     }
 
-    /// <summary>The operation that records the Motif assistant agent's evaluation of one analysis.</summary>
+    /// <summary>The operation that records, or takes back, the Motif assistant agent's evaluation of one analysis.</summary>
     internal static OperationEnvelope AgentEvaluation(LcmCache cache, CanonicalId operationId, CanonicalId analysis, bool approves,
-        IReadOnlyList<OperationDependency> dependsOn)
+        IReadOnlyList<OperationDependency> dependsOn, string kind = WfiAnalysisAgentEvaluationOperationKinds.Add)
     {
         var agent = new
         {
@@ -224,13 +224,13 @@ internal static class AnswerComposer
             name = MotifAssistantAgent.Name,
             version = MotifAssistantAgent.Version,
         };
-        return new OperationEnvelope(operationId, WfiAnalysisAgentEvaluationOperationKinds.Add, target: analysis,
+        return new OperationEnvelope(operationId, kind, target: analysis,
             after: JsonSerializer.SerializeToElement(new { agent, member = approves ? "approves" : "disapproves" }),
             dependsOn: dependsOn);
     }
 
     // The decision a person already made about this Reading in the project, or null when none stands.
-    internal static string? HumanDecision(LcmCache cache, IWfiWordform? wordform, ParseAnalysis reading)
+    private static string? HumanDecision(LcmCache cache, IWfiWordform? wordform, ParseAnalysis reading)
     {
         if (wordform is null) return null;
         foreach (var analysis in wordform.AnalysesOC.Where(item => AnalysisChangeComposer.Matches(item, reading)))

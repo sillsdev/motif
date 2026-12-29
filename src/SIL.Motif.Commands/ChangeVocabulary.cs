@@ -96,6 +96,7 @@ public static class ChangeVocabulary
             [WfiAnalysisOperationKinds.RemoveRefEvaluations] = SetToUnknown,
             [WfiAnalysisAgentEvaluationOperationKinds.Add] = Word("source-validated", "source-validated decision",
                 "source-validated decisions", "Record a source-validated decision"),
+            [WfiAnalysisAgentEvaluationOperationKinds.Remove] = SetToUnknown,
             [DecisionEvidenceOperationKinds.Record] = Word("decision-evidence", "decision evidence record",
                 "decision evidence records", "Record decision evidence"),
             [WfiAnalysisOperationKinds.DeleteAnalysis] = Removed,

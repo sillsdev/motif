@@ -1,5 +1,6 @@
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
+using SIL.Motif.Contract.Ids;
 
 namespace SIL.Motif.Runner.Operations;
 
@@ -51,7 +52,7 @@ public static class MotifTags
         All.Where(tag => tag.Slug == slug).Select(tag => (MotifTagKind?)tag.Kind).SingleOrDefault();
 
     /// <summary>The project's tag for <paramref name="kind"/>, made with its group when the project has neither.</summary>
-    internal static ICmPossibility Ensure(LcmCache cache, MotifTagKind kind, string operationKind)
+    internal static ICmPossibility Ensure(LcmCache cache, MotifTagKind kind)
     {
         var list = FieldWorksLists.EnsureTags(cache);
         var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
@@ -65,10 +66,12 @@ public static class MotifTags
         var tag = All.Single(item => item.Kind == kind);
         if (repository.TryGetObject(tag.Id, out var found))
             return found as ICmPossibility ??
-                throw new InvalidOperationException($"'{operationKind}': the id of the tag \"{tag.Name}\" names a {found.ClassName}.");
+                throw TextTagRefusalException.Conflict(CanonicalId.FromGuid(tag.Id),
+                    $"The id of the tag \"{tag.Name}\" names a {found.ClassName}.");
         var group = repository.TryGetObject(GroupId, out var held)
             ? held as ICmPossibility ??
-                throw new InvalidOperationException($"'{operationKind}': the id of the Motif tag group names a {held.ClassName}.")
+                throw TextTagRefusalException.Conflict(CanonicalId.FromGuid(GroupId),
+                    $"The id of the Motif tag group names a {held.ClassName}.")
             : Named(cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create(MotifTags.GroupId, list),
                 MotifGenre.Name, MotifGenre.Name);
         // FieldWorks makes a tag's row from its group, so the whole set is made with the group.

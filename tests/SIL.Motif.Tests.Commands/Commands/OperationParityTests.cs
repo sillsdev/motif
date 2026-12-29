@@ -679,6 +679,28 @@ public sealed class OperationParityTests(
                 agent = new { id = CanonicalId.Mint().Value, name = "motif-test-agent", version = "1.0" },
                 member = AgentEvaluationPayload.Approves,
             })]));
+        var removedAgent = CanonicalId.Mint();
+        Add(WfiAnalysisAgentEvaluationOperationKinds.Remove, new(WfiAnalysisAgentEvaluationOperationKinds.Remove,
+            cache => InUnitOfWork(cache, () =>
+            {
+                var word = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
+                    .Create(TsStringUtils.MakeString("kala", cache.DefaultVernWs));
+                var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+                word.AnalysesOC.Add(analysis);
+                var agent = cache.ServiceLocator.GetInstance<ICmAgentFactory>().Create(removedAgent.ToGuid());
+                cache.LangProject.AnalyzingAgentsOC.Add(agent);
+                agent.Human = false;
+                agent.Name.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("motif-test-agent", cache.DefaultAnalWs));
+                agent.Version = "1.0";
+                agent.SetEvaluation(analysis, Opinions.approves);
+                return analysis.Guid;
+            }),
+            (_, analysisGuid) => [Op(WfiAnalysisAgentEvaluationOperationKinds.Remove, CanonicalId.FromGuid(analysisGuid),
+                after: new
+                {
+                    agent = new { id = removedAgent.Value, name = "motif-test-agent", version = "1.0" },
+                    member = AgentEvaluationPayload.Approves,
+                })]));
         Add(WfiAnalysisOperationKinds.CreateAnalysis, new(WfiAnalysisOperationKinds.CreateAnalysis,
             cache => InUnitOfWork(cache, () => cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
                 .Create(TsStringUtils.MakeString("kala", cache.DefaultVernWs)).Guid),

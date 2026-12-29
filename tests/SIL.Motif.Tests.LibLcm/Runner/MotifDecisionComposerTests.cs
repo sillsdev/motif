@@ -101,7 +101,8 @@ public sealed class MotifDecisionComposerTests : IDisposable
         Assert.False(_cache.ServiceLocator.GetInstance<IWfiWordformRepository>()
             .TryGetObject(TsStringUtils.MakeString("nyumba", _cache.DefaultVernWs), out _));
         var disagreeing = Compose(Decision("d5", "sita", MotifTagKind.WrongReading, byAgent: true) with { Reading = Reading() });
-        Assert.True(Assert.Single(disagreeing.Answers).DiffersFromPerson);
+        Assert.Equal(MotifDecisionState.PersonDecided, Assert.Single(disagreeing.Answers).State);
+        Assert.Empty(disagreeing.Operations);
     }
 
     [Fact]
