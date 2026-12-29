@@ -12,4 +12,10 @@ if command -v pwsh >/dev/null 2>&1 && [ -f evals/Get-PinnedInputs.ps1 ]; then
         printf '%s\n' "$inputs" | tail -n 3
     fi
 fi
+# Wire versioned git hooks when no custom hooksPath is already configured.
+if git rev-parse --git-dir >/dev/null 2>&1; then
+    if [ -z "$(git config --get core.hooksPath 2>/dev/null || true)" ]; then
+        git config --local core.hooksPath tools/hooks || true
+    fi
+fi
 exit 0

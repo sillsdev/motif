@@ -483,6 +483,7 @@ if ($runTooling) {
         @{ Name = 'build gate regression'; Title = 'unchanged-build skip regression'; Script = 'MotifBuildGate.Tests.ps1' }
         @{ Name = 'filtered build regression'; Title = 'one-run filtered build regression'; Script = 'MotifFilteredBuild.Tests.ps1' }
         @{ Name = 'build incrementality regression'; Title = 'analyzer switch and field-doc staging regression'; Script = 'MotifBuildIncrementality.Tests.ps1' }
+        @{ Name = 'pre-push gate regression'; Title = 'pre-push touched-project analyzer gate regression'; Script = 'MotifPrePush.Tests.ps1' }
         @{ Name = 'pinned input regression'; Title = 'pinned test input cache regression'; Script = 'MotifPinnedInputs.Tests.ps1' }
     )
 }
