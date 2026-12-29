@@ -76,6 +76,10 @@ public sealed class WordDecisionCommandTests
         Assert.True(rationale.Succeeded, rationale.Refusal?.Message);
         var finalized = DraftRationale.Finalize(new FinalizeRequest(_project, Version, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        var dried = InCommandJobs.DryRun(
+            new EnqueueDryRunRequest(_project, Version, finalized.Value!.ProposalId),
+            new InCommandRun(Path.Combine(_root, "managed"), null), CancellationToken.None);
+        Assert.True(dried.Succeeded, dried.Refusal?.Message);
         var applied = ProposalCommands.Apply(new ApplyRequest(_project, Version, finalized.Value!.ProposalId,
             TestActors.Person, Force: true));
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
