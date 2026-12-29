@@ -47,6 +47,30 @@ public sealed class ProposalContentStoreTests : IDisposable
         Assert.Equal(content.ProposalJson, ProposalContentStore.Read(database, reference).ProposalJson);
     }
 
+    // Windows enforces these sharing modes; elsewhere the two cases pass without exercising a violation.
+    [Fact]
+    public void AReaderThatDeniesWritingDoesNotFailASecondWriteOfTheSameContent()
+    {
+        using var database = OpenDatabase();
+        var content = Content();
+        var reference = ProposalContentStore.Write(database, content);
+        using var reader = new FileStream(ContentFile(database), FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        Assert.Equal(reference, ProposalContentStore.Write(database, content));
+    }
+
+    [Fact]
+    public void ContentIsReadWhileAnotherProcessHoldsItsFileForWriting()
+    {
+        using var database = OpenDatabase();
+        var content = Content();
+        var reference = ProposalContentStore.Write(database, content);
+        using var writer = new FileStream(ContentFile(database), FileMode.Open, FileAccess.Write,
+            FileShare.ReadWrite | FileShare.Delete);
+
+        Assert.Equal(content.ProposalJson, ProposalContentStore.Read(database, reference).ProposalJson);
+    }
+
     [Fact]
     public void ContentSweptBeforeItsJobIsStoredIsWrittenAgainWithTheJob()
     {
