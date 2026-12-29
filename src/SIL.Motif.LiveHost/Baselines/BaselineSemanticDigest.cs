@@ -12,6 +12,7 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.LiveHost.Issues;
 using SIL.Motif.Model.Snapshot;
 using SIL.Motif.Projection.HumanJudgments;
+using SIL.Motif.Runner.Operations;
 using SIL.Motif.Runner.Snapshotting;
 
 namespace SIL.Motif.LiveHost.Baselines;
@@ -54,8 +55,11 @@ public static class BaselineSemanticDigest
         {
             crypto.WriteByte((byte)'{');
             var issueNumberField = MotifIssueSchema.TryResolveNumberField(cache);
+            var guideLists = GdrSectionSupport.AllGuideLists(cache).Select(list => list.Guid).ToHashSet();
             var objects = cache.ServiceLocator.GetInstance<ICmObjectRepository>().AllInstances()
-                .Where(value => !IsIssueData(cache, value, issueNumberField) && IsProjected(value, cancellationToken))
+                .Where(value => !IsIssueData(cache, value, issueNumberField) &&
+                    !IsGuideData(value, guideLists) &&
+                    IsProjected(value, cancellationToken))
                 .OrderBy(value => CanonicalId.FromGuid(value.Guid).Value, StringComparer.Ordinal);
             var index = 0;
             foreach (var value in objects)
@@ -97,6 +101,16 @@ public static class BaselineSemanticDigest
         return false;
     }
 
+    // Guide prose and structure do not affect parsing, so edits must not invalidate stored Assessments or Trials.
+    private static bool IsGuideData(ICmObject value, HashSet<Guid> guideLists)
+    {
+        if (guideLists.Count == 0) return false;
+        for (var current = value; current is not null; current = current.Owner)
+            if (current is ICmPossibilityList list && guideLists.Contains(list.Guid))
+                return true;
+        return false;
+    }
+
     private static bool IsProjected(ICmObject value, CancellationToken cancellationToken)
     {
         foreach (var method in SnapshotMethods)
@@ -124,6 +138,7 @@ public static class BaselineSemanticDigest
 
             foreach (var field in part.AlternativesFields)
             {
+                if (field.Key == SnapshotFields.LexEntryBibliography) continue;
                 if (fields.ContainsKey(field.Key))
                     throw new InvalidOperationException($"Semantic field '{field.Key}' was projected more than once.");
                 fields.Add(field.Key, field.Value);
