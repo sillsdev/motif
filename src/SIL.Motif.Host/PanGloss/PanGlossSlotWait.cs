@@ -111,7 +111,7 @@ public static class PanGlossSlotWait
     private static readonly AsyncLocal<Action<bool>?> AmbientGiveWayObserver = new();
 
     /// <summary>Told true when a run in this async flow gives its slot up, and false when it parses again.</summary>
-    internal static Action<bool>? CurrentGiveWayObserver => AmbientGiveWayObserver.Value;
+    internal static Action<bool>? GiveWayObserver() => AmbientGiveWayObserver.Value;
 
     /// <summary>Observes every run in this async flow that gives way, until disposed.</summary>
     internal static IDisposable ObserveGiveWay(Action<bool> observer)

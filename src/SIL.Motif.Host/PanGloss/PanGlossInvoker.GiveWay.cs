@@ -36,7 +36,7 @@ public sealed partial class PanGlossInvoker
         // The slot stays held between parser runs, until the finished words are known to be on disk.
         await using var lease = _queue.BeginBatchLeaseScope();
         var clock = TimingLanes.Current.Clock;
-        var told = PanGlossSlotWait.CurrentGiveWayObserver;
+        var told = PanGlossSlotWait.GiveWayObserver();
         var output = InvocationOutput.Capture();
         var whole = batch;
         FinishedRows? finished = null;
