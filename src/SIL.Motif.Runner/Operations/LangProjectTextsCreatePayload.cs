@@ -17,7 +17,7 @@ public sealed record TextCreateParagraph(CanonicalId Id, string WritingSystem, I
 
 /// <summary>The closed text creation payload, including optional segment annotations in AnalysisWritingSystem.</summary>
 public sealed record TextCreatePayload(string NameWritingSystem, string NameText, CanonicalId Contents,
-    IReadOnlyList<TextCreateParagraph> Paragraphs, string? AnalysisWritingSystem);
+    IReadOnlyList<TextCreateParagraph> Paragraphs, string? AnalysisWritingSystem, bool MotifGenre);
 
 /// <summary>Parses text creation without imposing limits beyond LibLCM's model.</summary>
 public static class LangProjectTextsCreatePayload
@@ -26,91 +26,111 @@ public static class LangProjectTextsCreatePayload
 
     public static TextCreatePayload Parse(JsonElement after)
     {
-        Object(after, "name", "contents", "paragraphs", "analysisWs");
-        var name = Required(after, "name", JsonValueKind.Object);
-        Object(name, "ws", "text");
-        var nameWs = Tag(name, "ws");
-        var nameText = Text(name, "text");
-        var contents = Id(after, "contents");
-        var seen = new HashSet<CanonicalId>(CanonicalId.ByGuid) { contents };
+        Object(Kind, after, "name", "contents", "paragraphs", "analysisWs", "genre");
+        var name = Required(Kind, after, "name", JsonValueKind.Object);
+        Object(Kind, name, "ws", "text");
+        var nameWs = Tag(Kind, name, "ws");
+        var nameText = Text(Kind, name, "text");
+        var contents = Id(Kind, after, "contents");
+        var (paragraphs, analysisWs) = Paragraphs(Kind, after, new HashSet<CanonicalId>(CanonicalId.ByGuid) { contents });
+        return new TextCreatePayload(nameWs, nameText, contents, paragraphs, analysisWs, Genre(Kind, after));
+    }
+
+    /// <summary>Whether <c>genre</c> is given; its one value is <c>"motif"</c>.</summary>
+    internal static bool Genre(string kind, JsonElement after) =>
+        after.TryGetProperty("genre", out _) &&
+        (ClosedPayloadParsing.GetRequiredString(after, "genre", kind) == "motif" ? true
+            : throw Refuse(kind, "'genre' is \"motif\" or absent."));
+
+    /// <summary>The <c>paragraphs</c> and <c>analysisWs</c> a create and an append share.</summary>
+    internal static (IReadOnlyList<TextCreateParagraph> Paragraphs, string? AnalysisWritingSystem) Paragraphs(string kind,
+        JsonElement after, HashSet<CanonicalId> seen)
+    {
         CanonicalId Unique(JsonElement item)
         {
-            var id = Id(item, "id");
-            return seen.Add(id) ? id : throw Refuse("a created identity is used twice.");
+            var id = Id(kind, item, "id");
+            return seen.Add(id) ? id : throw Refuse(kind, "a created identity is used twice.");
         }
         var paragraphs = new List<TextCreateParagraph>();
-        foreach (var item in Required(after, "paragraphs", JsonValueKind.Array).EnumerateArray())
+        foreach (var item in Required(kind, after, "paragraphs", JsonValueKind.Array).EnumerateArray())
         {
-            Object(item, "id", "ws", "segments", "text");
+            Object(kind, item, "id", "ws", "segments", "text");
             var paragraphId = Unique(item);
-            var ws = Tag(item, "ws");
-            var baseline = OptionalText(item, "text");
+            var ws = Tag(kind, item, "ws");
+            var baseline = OptionalText(kind, item, "text");
             var segments = new List<TextCreateSegment>();
-            foreach (var segment in Required(item, "segments", JsonValueKind.Array).EnumerateArray())
+            foreach (var segment in Required(kind, item, "segments", JsonValueKind.Array).EnumerateArray())
             {
-                Object(segment, "id", "words", "beginOffset", "freeTranslation", "literalTranslation", "notes");
+                Object(kind, segment, "id", "words", "beginOffset", "freeTranslation", "literalTranslation", "notes");
                 var segmentId = Unique(segment);
-                var words = Required(segment, "words", JsonValueKind.Array).EnumerateArray().Select(word =>
+                var words = Required(kind, segment, "words", JsonValueKind.Array).EnumerateArray().Select(word =>
                     word.ValueKind == JsonValueKind.String && CanonicalId.TryParse(word.GetString()!, out var id)
-                        ? id : throw Refuse("every word is a wordform identity.")).ToArray();
-                if (baseline is null && words.Length == 0) throw Refuse("each legacy segment holds at least one word.");
+                        ? id : throw Refuse(kind, "every word is a wordform identity.")).ToArray();
+                if (baseline is null && words.Length == 0) throw Refuse(kind, "each legacy segment holds at least one word.");
                 int? offset = null;
                 if (segment.TryGetProperty("beginOffset", out var value))
                 {
                     if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var number) || number < 0 || baseline is null || number >= baseline.Length)
-                        throw Refuse("beginOffset needs a valid offset into paragraph text.");
+                        throw Refuse(kind, "beginOffset needs a valid offset into paragraph text.");
                     offset = number;
                 }
                 if (baseline is not null && (offset is null || segments.Count == 0 && offset != 0 ||
                     segments.Count > 0 && offset <= segments[^1].BeginOffset))
-                    throw Refuse("parsed segments need increasing beginOffset values starting at zero.");
+                    throw Refuse(kind, "parsed segments need increasing beginOffset values starting at zero.");
                 var notes = new List<TextCreateNote>();
                 if (segment.TryGetProperty("notes", out _))
-                    foreach (var note in Required(segment, "notes", JsonValueKind.Array).EnumerateArray())
+                    foreach (var note in Required(kind, segment, "notes", JsonValueKind.Array).EnumerateArray())
                     {
-                        Object(note, "id", "text");
-                        notes.Add(new TextCreateNote(Unique(note), Text(note, "text")));
+                        Object(kind, note, "id", "text");
+                        notes.Add(new TextCreateNote(Unique(note), Text(kind, note, "text")));
                     }
-                segments.Add(new TextCreateSegment(segmentId, words, offset, OptionalText(segment, "freeTranslation"),
-                    OptionalText(segment, "literalTranslation"), notes));
+                segments.Add(new TextCreateSegment(segmentId, words, offset, OptionalText(kind, segment, "freeTranslation"),
+                    OptionalText(kind, segment, "literalTranslation"), notes));
             }
-            if (segments.Count == 0) throw Refuse("each paragraph holds at least one segment.");
+            if (segments.Count == 0) throw Refuse(kind, "each paragraph holds at least one segment.");
             paragraphs.Add(new TextCreateParagraph(paragraphId, ws, segments, baseline));
         }
-        if (paragraphs.Count == 0) throw Refuse("a text holds at least one paragraph.");
-        var analysisWs = after.TryGetProperty("analysisWs", out _) ? Tag(after, "analysisWs") : null;
+        if (paragraphs.Count == 0) throw Refuse(kind, "a text holds at least one paragraph.");
+        var analysisWs = after.TryGetProperty("analysisWs", out _) ? Tag(kind, after, "analysisWs") : null;
         if (analysisWs is null && paragraphs.SelectMany(p => p.Segments).Any(s =>
             s.FreeTranslation is not null || s.LiteralTranslation is not null || s.Notes.Count > 0))
-            throw Refuse("annotations require analysisWs.");
-        return new TextCreatePayload(nameWs, nameText, contents, paragraphs, analysisWs);
+            throw Refuse(kind, "annotations require analysisWs.");
+        return (paragraphs, analysisWs);
     }
 
-    private static void Object(JsonElement item, params string[] fields)
+    /// <summary>Refuses anything but an object with only these fields, each once.</summary>
+    internal static void Object(string kind, JsonElement item, params string[] fields)
     {
-        ClosedPayloadParsing.RequireObject(item, Kind);
-        ClosedPayloadParsing.RejectUnknownProperties(item, fields, Kind);
+        ClosedPayloadParsing.RequireObject(item, kind);
+        ClosedPayloadParsing.RejectUnknownProperties(item, fields, kind);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var property in item.EnumerateObject())
-            if (!seen.Add(property.Name)) throw Refuse($"duplicate property '{property.Name}'.");
+            if (!seen.Add(property.Name)) throw Refuse(kind, $"duplicate property '{property.Name}'.");
     }
 
-    private static CanonicalId Id(JsonElement item, string field) => ClosedPayloadParsing.GetRequiredCanonicalId(item, field, Kind);
-    private static string? OptionalText(JsonElement item, string field) => item.TryGetProperty(field, out _) ? Text(item, field) : null;
-    private static string Text(JsonElement item, string field)
+    private static CanonicalId Id(string kind, JsonElement item, string field) =>
+        ClosedPayloadParsing.GetRequiredCanonicalId(item, field, kind);
+
+    private static string? OptionalText(string kind, JsonElement item, string field) =>
+        item.TryGetProperty(field, out _) ? Text(kind, item, field) : null;
+
+    private static string Text(string kind, JsonElement item, string field)
     {
-        var text = ClosedPayloadParsing.GetRequiredString(item, field, Kind);
+        var text = ClosedPayloadParsing.GetRequiredString(item, field, kind);
         if (string.IsNullOrWhiteSpace(text) || text != text.Trim() || !text.IsNormalized(NormalizationForm.FormD))
-            throw Refuse($"'{field}' needs nonblank NFD text without edge spaces.");
+            throw Refuse(kind, $"'{field}' needs nonblank NFD text without edge spaces.");
         return text;
     }
 
-    private static string Tag(JsonElement item, string field)
+    private static string Tag(string kind, JsonElement item, string field)
     {
-        var tag = ClosedPayloadParsing.GetRequiredString(item, field, Kind);
-        return !string.IsNullOrWhiteSpace(tag) ? tag : throw Refuse($"'{field}' needs a writing system tag.");
+        var tag = ClosedPayloadParsing.GetRequiredString(item, field, kind);
+        return !string.IsNullOrWhiteSpace(tag) ? tag : throw Refuse(kind, $"'{field}' needs a writing system tag.");
     }
 
-    private static JsonElement Required(JsonElement parent, string name, JsonValueKind kind) =>
-        parent.TryGetProperty(name, out var value) && value.ValueKind == kind ? value : throw Refuse($"'{name}' must be {kind}.");
-    private static ContractParseException Refuse(string message) => new($"'{Kind}' operation 'after': {message}");
+    private static JsonElement Required(string kind, JsonElement parent, string name, JsonValueKind valueKind) =>
+        parent.TryGetProperty(name, out var value) && value.ValueKind == valueKind ? value
+            : throw Refuse(kind, $"'{name}' must be {valueKind}.");
+
+    private static ContractParseException Refuse(string kind, string message) => new($"'{kind}' operation 'after': {message}");
 }

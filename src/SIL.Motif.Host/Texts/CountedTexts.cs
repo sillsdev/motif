@@ -1,4 +1,5 @@
 using SIL.LCModel;
+using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.Host.Texts;
 
@@ -10,10 +11,10 @@ namespace SIL.Motif.Host.Texts;
 public static class CountedTexts
 {
     /// <summary>The id of the Genre "Motif". The id decides, never the name, which a person may translate or change.</summary>
-    public static readonly Guid MotifGenreId = new("6b9a3f0e-52c1-4d7a-9a84-3c1e0b7d2f55");
+    public static readonly Guid MotifGenreId = MotifGenre.Id;
 
     /// <summary>Whether <paramref name="text"/> is evidence: any Text outside the Genre "Motif".</summary>
-    public static bool Counts(IText text) => !text.GenresRC.Any(genre => genre.Guid == MotifGenreId);
+    public static bool Counts(IText text) => !MotifGenre.Holds(text);
 
     /// <summary>Whether a place in <paramref name="segment"/> is evidence.</summary>
     public static bool Counts(ISegment segment) => segment.Owner?.Owner?.Owner is not IText text || Counts(text);

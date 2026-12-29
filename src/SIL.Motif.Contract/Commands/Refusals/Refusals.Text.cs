@@ -8,6 +8,12 @@ public static partial class RefusalCodes
     public const string TextFieldStale = "text.field-stale";
     /// <summary>A rich-text edit names a paragraph or character style the project does not have.</summary>
     public const string TextStyleUnknown = "text.style-unknown";
+    /// <summary>A Genre that Motif did not make already has the name of the Genre "Motif".</summary>
+    public const string TextMotifGenreNameTaken = "text.motif-genre-name-taken";
+    /// <summary>A Text Motif wrote is no longer in the Genre "Motif".</summary>
+    public const string TextMotifGenreMissing = "text.motif-genre-missing";
+    /// <summary>A paragraph to append is already there with other content.</summary>
+    public const string TextParagraphConflict = "text.paragraph-conflict";
 }
 
 public static partial class RefusalCatalog
@@ -16,5 +22,8 @@ public static partial class RefusalCatalog
     [
         Spec(RefusalCodes.TextFieldStale, FailureReason.Refused),
         Spec(RefusalCodes.TextStyleUnknown, FailureReason.InvalidArgument),
+        Spec(RefusalCodes.TextMotifGenreNameTaken, FailureReason.Refused),
+        Spec(RefusalCodes.TextMotifGenreMissing, FailureReason.Refused),
+        Spec(RefusalCodes.TextParagraphConflict, FailureReason.Refused),
     ];
 }

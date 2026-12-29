@@ -22,8 +22,9 @@ namespace SIL.Motif.Runner.Operations;
 /// [ { "id", "words": [wordformId, ...] } ] } ] }</c>. Legacy paragraphs join wordform forms by spaces.
 /// A paragraph with text supplies segment beginOffset values and is parsed by LibLCM; annotations use analysisWs.
 /// Wordform bindings remain explicit, and a wordform that is missing
-/// or has no form in the paragraph's writing system is a conflict that fails the create. The effect records the Text's identity,
-/// name, counts and a digest of its structure, never the other Texts.
+/// or has no form in the paragraph's writing system is a conflict that fails the create. <c>"genre": "motif"</c> puts the
+/// Text in the Genre "Motif" (<see cref="MotifGenre"/>), making that Genre when the project lacks it. The effect records the
+/// Text's identity, name, counts and a digest of its structure, never the other Texts.
 /// </remarks>
 public static class LangProjectTextsOperationKinds
 {
@@ -62,43 +63,16 @@ internal sealed class CreateTextHandler : IOperationHandler
         if (!cache.ServiceLocator.WritingSystems.AnalysisWritingSystems.Any(system => system.Handle == analysisWs))
             throw new InvalidOperationException($"'{Kind}': annotations need a project analysis writing system.");
         var resolved = payload.Paragraphs.Select(paragraph => (paragraph, ws: Handle(cache, paragraph.WritingSystem))).ToArray();
-        var wordforms = new Dictionary<CanonicalId, IWfiWordform>(CanonicalId.ByGuid);
-        foreach (var (paragraph, ws) in resolved)
-            foreach (var word in paragraph.Segments.SelectMany(segment => segment.Words))
-                if (!wordforms.ContainsKey(word))
-                    wordforms[word] = repository.TryGetObject(word.ToGuid(), out var found) && found is IWfiWordform wordform
-                        ? wordform : throw new InvalidOperationException(
-                            $"'{Kind}': '{word.Value}' is not an existing wordform. Create it first.");
+        var wordforms = Wordforms(cache, resolved.Select(item => item.paragraph), Kind);
 
         var before = Read(cache, entityId);
         var services = cache.ServiceLocator;
         var text = services.GetInstance<ITextFactory>().Create(entityId.ToGuid());
         text.Name.set_String(nameWs, TsStringUtils.MakeString(payload.NameText, nameWs));
         text.ContentsOA = services.GetInstance<IStTextFactory>().Create(payload.Contents.ToGuid());
+        if (payload.MotifGenre) text.GenresRC.Add(MotifGenre.Ensure(cache, Kind));
         foreach (var (paragraph, ws) in resolved)
-        {
-            if (paragraph.Text is not null)
-            {
-                CreateParsedParagraph(cache, text.ContentsOA, paragraph, ws, analysisWs, wordforms);
-                continue;
-            }
-            var forms = paragraph.Segments.Select(segment => segment.Words.Select(word =>
-                    Form(wordforms[word], ws, paragraph.WritingSystem, word)).ToArray()).ToArray();
-            var created = services.GetInstance<IStTxtParaFactory>().Create(paragraph.Id.ToGuid());
-            text.ContentsOA.ParagraphsOS.Add(created);
-            created.Contents = TsStringUtils.MakeString(string.Join(" ", forms.SelectMany(line => line)), ws);
-            while (created.SegmentsOS.Count > 0) created.SegmentsOS.RemoveAt(created.SegmentsOS.Count - 1);
-            var offset = 0;
-            for (var index = 0; index < paragraph.Segments.Count; index++)
-            {
-                var segmentGuid = paragraph.Segments[index].Id.ToGuid();
-                var segment = services.GetInstance<ISegmentFactory>().Create(created, offset, cache, segmentGuid);
-                offset += string.Join(" ", forms[index]).Length + 1;
-                foreach (var word in paragraph.Segments[index].Words) segment.AnalysesRS.Add(wordforms[word]);
-                Annotate(cache, segment, paragraph.Segments[index], analysisWs);
-            }
-            created.ParseIsCurrent = true;
-        }
+            CreateParagraph(cache, text.ContentsOA, paragraph, ws, analysisWs, wordforms);
         touchedTargets.Add(id);
         return new ExpectedEffect(id, SnapshotFields.LangProjectTexts, before, Read(cache, entityId));
     }
@@ -116,6 +90,48 @@ internal sealed class CreateTextHandler : IOperationHandler
         new[] { (entityId, "Text"), (payload.Contents, "StText") }.Concat(payload.Paragraphs.SelectMany(paragraph =>
             new[] { (paragraph.Id, "StTxtPara") }.Concat(paragraph.Segments.SelectMany(segment =>
                 new[] { (segment.Id, "Segment") }.Concat(segment.Notes.Select(note => (note.Id, "Note")))))));
+
+    /// <summary>The existing wordform each word of <paramref name="paragraphs"/> names.</summary>
+    internal static Dictionary<CanonicalId, IWfiWordform> Wordforms(LcmCache cache, IEnumerable<TextCreateParagraph> paragraphs,
+        string kind)
+    {
+        var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
+        var wordforms = new Dictionary<CanonicalId, IWfiWordform>(CanonicalId.ByGuid);
+        foreach (var word in paragraphs.SelectMany(paragraph => paragraph.Segments).SelectMany(segment => segment.Words))
+            if (!wordforms.ContainsKey(word))
+                wordforms[word] = repository.TryGetObject(word.ToGuid(), out var found) && found is IWfiWordform wordform
+                    ? wordform : throw new InvalidOperationException(
+                        $"'{kind}': '{word.Value}' is not an existing wordform. Create it first.");
+        return wordforms;
+    }
+
+    /// <summary>Appends one paragraph, with its segments, word bindings and annotations, to <paramref name="contents"/>.</summary>
+    internal static void CreateParagraph(LcmCache cache, IStText contents, TextCreateParagraph paragraph, int ws,
+        int analysisWs, IReadOnlyDictionary<CanonicalId, IWfiWordform> wordforms)
+    {
+        if (paragraph.Text is not null)
+        {
+            CreateParsedParagraph(cache, contents, paragraph, ws, analysisWs, wordforms);
+            return;
+        }
+        var services = cache.ServiceLocator;
+        var forms = paragraph.Segments.Select(segment => segment.Words.Select(word =>
+                Form(wordforms[word], ws, paragraph.WritingSystem, word)).ToArray()).ToArray();
+        var created = services.GetInstance<IStTxtParaFactory>().Create(paragraph.Id.ToGuid());
+        contents.ParagraphsOS.Add(created);
+        created.Contents = TsStringUtils.MakeString(string.Join(" ", forms.SelectMany(line => line)), ws);
+        while (created.SegmentsOS.Count > 0) created.SegmentsOS.RemoveAt(created.SegmentsOS.Count - 1);
+        var offset = 0;
+        for (var index = 0; index < paragraph.Segments.Count; index++)
+        {
+            var segmentGuid = paragraph.Segments[index].Id.ToGuid();
+            var segment = services.GetInstance<ISegmentFactory>().Create(created, offset, cache, segmentGuid);
+            offset += string.Join(" ", forms[index]).Length + 1;
+            foreach (var word in paragraph.Segments[index].Words) segment.AnalysesRS.Add(wordforms[word]);
+            Annotate(cache, segment, paragraph.Segments[index], analysisWs);
+        }
+        created.ParseIsCurrent = true;
+    }
 
     private static void CreateParsedParagraph(LcmCache cache, IStText contents, TextCreateParagraph payload, int ws,
         int analysisWs, IReadOnlyDictionary<CanonicalId, IWfiWordform> wordforms)
@@ -173,7 +189,7 @@ internal sealed class CreateTextHandler : IOperationHandler
         }
     }
 
-    private static string Form(IWfiWordform wordform, int ws, string tag, CanonicalId id)
+    internal static string Form(IWfiWordform wordform, int ws, string tag, CanonicalId id)
     {
         var text = wordform.Form.get_String(ws).Text;
         return string.IsNullOrEmpty(text)
@@ -189,18 +205,21 @@ internal sealed class CreateTextHandler : IOperationHandler
         return id;
     }
 
-    private static int Handle(LcmCache cache, string ws)
+    internal static int Handle(LcmCache cache, string ws, string kind = Kind)
     {
         var handle = cache.WritingSystemFactory.GetWsFromStr(ws);
         return handle != 0 ? handle
-            : throw new InvalidOperationException($"'{Kind}' operation: writing system tag '{ws}' is not known to this project.");
+            : throw new InvalidOperationException($"'{kind}' operation: writing system tag '{ws}' is not known to this project.");
     }
 
     private static Dictionary<string, string> Read(LcmCache cache, CanonicalId entityId)
     {
         var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
         if (!repository.TryGetObject(entityId.ToGuid(), out var found)) return new Dictionary<string, string>(StringComparer.Ordinal);
-        return found is IText text ? TextOwningSnapshots.Summary(cache, text)
-            : new Dictionary<string, string>(StringComparer.Ordinal) { ["collision"] = entityId.Value };
+        if (found is not IText text)
+            return new Dictionary<string, string>(StringComparer.Ordinal) { ["collision"] = entityId.Value };
+        var summary = TextOwningSnapshots.Summary(cache, text);
+        if (MotifGenre.Holds(text)) summary["genre"] = MotifGenre.Name;
+        return summary;
     }
 }

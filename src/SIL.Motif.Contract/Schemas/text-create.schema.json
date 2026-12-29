@@ -49,6 +49,9 @@
         "analysisWs": {
           "type": "string",
           "minLength": 1
+        },
+        "genre": {
+          "const": "motif"
         }
       }
     },
