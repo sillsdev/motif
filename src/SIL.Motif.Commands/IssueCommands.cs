@@ -611,7 +611,9 @@ public static partial class IssueCommands
             if (changed(response))
             {
                 loader.Save(cache, path);
-                MoveBaselineSave(path, productVersion, before);
+                // Stamped at once: a program that takes no lock may write the file while it is hashed or recorded.
+                var saved = ProgressSourceIdentity.Metadata(path);
+                MoveBaselineSave(path, productVersion, before, saved);
             }
             return CommandOutcome<T>.Success(response);
         });
@@ -621,15 +623,16 @@ public static partial class IssueCommands
     internal static readonly TestHook<Action> BeforeBaselineMove = new();
 
     // Issue records are outside the Baseline digest, so what matched the file before the write still does.
-    private static void MoveBaselineSave(string path, string productVersion, ProgressFileStamp[] before)
+    private static void MoveBaselineSave(string path, string productVersion, ProgressFileStamp[] before,
+        ProgressFileStamp[] saved)
     {
         try
         {
             BeforeBaselineMove.Value?.Invoke();
             if (ProjectStoreCommand.LocateProject(path) is not { Succeeded: true, Value: { } project } ||
                 !MotifDatabase.Exists(ProjectDatabaseCatalog.DatabasePathFor(project), project)) return;
-            // Null when the files changed while they were hashed: someone else saved, so nothing moves.
-            if (ProgressSourceIdentity.Capture(path) is not { } after) return;
+            // Files that are no longer what was just saved hold someone else's write, so nothing moves.
+            if (ProgressSourceIdentity.Capture(path) is not { } after || !after.Files.SequenceEqual(saved)) return;
             var moved = ProjectStoreCommand.Run(path, productVersion, (database, _) =>
             {
                 new BaselineRepository(database).MoveSave(ProjectWorkspaceKey.Compute(project), before, after);
