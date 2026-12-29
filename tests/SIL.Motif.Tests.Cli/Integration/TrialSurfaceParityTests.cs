@@ -259,6 +259,9 @@ public sealed class TrialSurfaceParityPart3Tests : TrialSurfaceParityBase
         var reportLine = lines[0]["row"]!.DeepClone();
         Assert.Empty(reportLine["report"]!["openWords"]!.AsArray());
         reportLine["report"]!.AsObject().Remove("openWords");
+        // The report now also judges lost readings of gold words; this Trial has none.
+        Assert.Empty(reportLine["report"]!["losses"]!["lostGoldReadings"]!.AsArray());
+        reportLine["report"]!["losses"]!.AsObject().Remove("lostGoldReadings");
         // The report now also reports newlyRejectedWords under summary.negatives.
         Assert.Equal(0L, reportLine["report"]!["summary"]!["negatives"]!["newlyRejectedWords"]!.GetValue<long>());
         reportLine["report"]!["summary"]!["negatives"]!.AsObject().Remove("newlyRejectedWords");
