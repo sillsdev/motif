@@ -105,7 +105,7 @@ public sealed class StoredWordsMemoryMeasureTests : IDisposable
             {
                 var word = Word(file * perFile + i);
                 var held = template.Words[first[i]];
-                rows[word] = held with { Analyses = [.. held.Analyses.Select(analysis => analysis with { Surface = word })] };
+                rows[word] = new IndexedWord(held.Status, [.. held.Analyses.Select(analysis => analysis with { Surface = word })]);
             }
             using var stream = File.Create(Path.Combine(root, RealizesParseIndexCache.KeyFor(digest, rows.Keys, builder.Identity)));
             new RealizesParseIndex(rows).Write(stream);
