@@ -199,21 +199,25 @@ public sealed class SourceApprovalTests(PristineProjectFixture pristine, SourceA
         FakeParser.WriteGrammarDigest(parser, new string('b', 64));
         await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(Root(world.Path), parser));
 
+        // Linux restarts the peak working set here, so the figure is the Trial's and not the staging's.
+        if (OperatingSystem.IsLinux()) File.WriteAllText("/proc/self/clear_refs", "5");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         var before = GC.GetTotalAllocatedBytes();
         var jobId = await DraftTrials.RunAsync(world.Path, draftId, ["lamp"], runner);
         var allocated = GC.GetTotalAllocatedBytes() - before;
         await runner.WhenIdleAsync();
+        var seconds = clock.Elapsed.TotalSeconds;
+        var peak = System.Diagnostics.Process.GetCurrentProcess().PeakWorkingSet64;
 
         using var database = ProjectMotifDatabase.Open(world.Path);
         var input = new JobRepository(database).Get(jobId)!.InputJson;
         var content = TrialJobInput.Parse(input).Load(database).Proposal.ProposalJson;
         var stored = Directory.GetFiles(database.FullPath + ".job-inputs", "*.proposal.json.gz")
             .Sum(file => new FileInfo(file).Length);
-        // Loading a project holds this process to the heap limit a Motif command has, so the figures write no second copy.
+        // This process has a Motif command's heap limit once it loads a project, so write no second copy.
         output.WriteLine($"10,000 approvals: Proposal {Encoding.UTF8.GetByteCount(content)} bytes; job input {input.Length}; " +
             $"stored content {stored}; Trial allocated {allocated} bytes, " +
-            $"peak working set {System.Diagnostics.Process.GetCurrentProcess().PeakWorkingSet64} bytes; " +
-            $"heap limit {MemoryBudget.LimitBytes} bytes.");
+            $"took {seconds:F1} s; peak working set {peak} bytes; heap limit {MemoryBudget.LimitBytes} bytes.");
         Assert.InRange(input.Length, 1, 4_000);
     }
 
