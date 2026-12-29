@@ -60,7 +60,7 @@ public sealed class ComplexFormRefCreateBatchTests(PristineProjectFixture pristi
         Assert.NotEmpty(afterApplyRefs);
         Assert.Equal(3, afterApply["stem:ComplexFormEntries"].Length);
         Assert.Equal(3, afterApply["stem:AllSubentries"].Length);
-        Assert.Equal(1, afterApply["sense:ComplexFormEntries"].Length);
+        Assert.Single(afterApply["sense:ComplexFormEntries"]);
 
         cache.ActionHandlerAccessor.Undo();
         Assert.Empty(ReadRefs(cache, ids));
