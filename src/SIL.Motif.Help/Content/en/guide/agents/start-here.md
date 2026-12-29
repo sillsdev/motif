@@ -8,6 +8,10 @@ A lane that passes `--autonomous` or sets `MOTIF_AUTONOMOUS=1` opts in to agent 
 
 The rest of this page shows the CLI, for a person and for an agent that has been given leave to use it.
 
+## Writing issues
+
+Every issue write loads and saves the whole project, which takes a while on a large one. When you have several changes, such as a plan of new issues with their links, make them with one [`issue batch`](cmd:issue%20batch) (`motif_issue_batch` over MCP) and not one command each.
+
 ## Calling Motif
 
 Call Motif as `motif <verb> ...`. Each process handles one command; durable project state is stored between calls, so commands do not depend on a setup command in the same process. Use an explicit project path with commands that accept `--project` or take the `.fwdata` path as a positional argument.

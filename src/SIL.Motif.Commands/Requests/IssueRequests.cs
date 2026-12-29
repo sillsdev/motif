@@ -150,3 +150,13 @@ public sealed record UnlinkIssueRequest(
 /// <param name="Text">The comment, kept as a dated paragraph in the issue's Discussion.</param>
 /// <param name="Person">A person's name to record on the write; an agent cannot give it.</param>
 public sealed record CommentIssueRequest(string FwDataPath, string ProductVersion, string ItemId, string Text, string? Person = null);
+
+/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
+/// <param name="ProductVersion">The Motif product version, recorded with the call.</param>
+/// <param name="Changes">The changes, in order, each an object holding a verb (add, edit, comment, close, label-add, label-remove, link or unlink) and that verb's options under their command-line names, with the issue as issue; an add may name itself with ref so that later changes can use it as @name.</param>
+/// <param name="Interpretation">The interpretation for every change that takes one and gives none of its own.</param>
+/// <param name="Person">A name the person writing gives, for every change that gives none of its own.</param>
+/// <param name="DryRun">Check every change and save nothing.</param>
+public sealed record BatchIssueRequest(
+    string FwDataPath, string ProductVersion, IReadOnlyList<System.Text.Json.Nodes.JsonNode?> Changes,
+    string? Interpretation = null, string? Person = null, bool DryRun = false);

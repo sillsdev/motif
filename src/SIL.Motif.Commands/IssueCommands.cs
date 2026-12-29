@@ -35,6 +35,11 @@ public static partial class IssueCommands
     public static CommandOutcome<IssueResponse> Add(AddIssueRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        return Single(request.FwDataPath, request.ProductVersion, PlanAdd(request, actor));
+    }
+
+    private static IssuePlan PlanAdd(AddIssueRequest request, Actor actor)
+    {
         if (IssueAuthor.Refuse(actor, request.Person) is { } badPerson) return badPerson.As<IssueResponse>();
         var author = IssueAuthor.From(actor, request.Person);
         if (string.IsNullOrWhiteSpace(request.Title)) return Invalid<IssueResponse>("An issue needs a title.");
@@ -51,7 +56,7 @@ public static partial class IssueCommands
             return Invalid<IssueResponse>($"A citation may not contain '{CiteSeparator}': {badCite}");
         if (NeedsInterpretation(request.Interpretation, author) is { } needs) return needs.As<IssueResponse>();
         var added = false;
-        var outcome = WriteProject(request.FwDataPath, request.ProductVersion, "Add Motif issue", editor =>
+        return new IssuePlan("Add Motif issue", editor =>
         {
             if (request.Number is { } asked && editor.Tree.All.Where(node => node.Number == asked).ToList() is { Count: > 0 } holders)
             {
@@ -86,8 +91,11 @@ public static partial class IssueCommands
                 editor.SeeAlso(created.Guid, Guid.Parse(SplitToken(token).Target), add: true);
             Record(editor, created.Guid, request.Interpretation, by);
             return Shown(editor, created.Guid, $"Added {created.DisplayId}.");
-        }, _ => added);
-        return outcome.Succeeded && request.Number is { } number ? TakeOverOldLinks(request, author, number, outcome.Value!) : outcome;
+        })
+        {
+            Changed = () => added,
+            AfterSave = request.Number is { } number ? response => TakeOverOldLinks(request, author, number, response) : null,
+        };
     }
 
     private const string NumberGiven = "given";
@@ -142,6 +150,11 @@ public static partial class IssueCommands
     public static CommandOutcome<IssueResponse> Edit(EditIssueRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        return Single(request.FwDataPath, request.ProductVersion, PlanEdit(request, actor));
+    }
+
+    private static IssuePlan PlanEdit(EditIssueRequest request, Actor actor)
+    {
         if (IssueAuthor.Refuse(actor, request.Person) is { } badPerson) return badPerson.As<IssueResponse>();
         var author = IssueAuthor.From(actor, request.Person);
         if (request.Title is not null && string.IsNullOrWhiteSpace(request.Title)) return Invalid<IssueResponse>("The title cannot be empty.");
@@ -151,7 +164,7 @@ public static partial class IssueCommands
         if (request.Guide is not null && !GuidePattern.IsMatch(request.Guide.Trim()))
             return Invalid<IssueResponse>("A Guide section id looks like GDR-48.");
         if (NeedsInterpretation(request.Interpretation, author) is { } needs) return needs.As<IssueResponse>();
-        return Write(request.FwDataPath, request.ProductVersion, "Edit Motif issue", editor =>
+        return new IssuePlan("Edit Motif issue", editor =>
         {
             var node = editor.Find(request.ItemId);
             Mine(node, author);
@@ -190,6 +203,11 @@ public static partial class IssueCommands
     public static CommandOutcome<IssueResponse> Close(CloseIssueRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        return Single(request.FwDataPath, request.ProductVersion, PlanClose(request, actor));
+    }
+
+    private static IssuePlan PlanClose(CloseIssueRequest request, Actor actor)
+    {
         if (IssueAuthor.Refuse(actor, request.Person) is { } badPerson) return badPerson.As<IssueResponse>();
         var author = IssueAuthor.From(actor, request.Person);
         var chosen = new[] { request.Done, !string.IsNullOrWhiteSpace(request.Answer), !string.IsNullOrWhiteSpace(request.Drop) }.Count(on => on);
@@ -207,7 +225,7 @@ public static partial class IssueCommands
         if (request.SupersededBy is not null && request.MergedInto is not null)
             return Invalid<IssueResponse>("Give superseded-by or merged-into, not both.");
         if (NeedsInterpretation(request.Interpretation, author) is { } needs) return needs.As<IssueResponse>();
-        return Write(request.FwDataPath, request.ProductVersion, "Close Motif issue", editor =>
+        return new IssuePlan("Close Motif issue", editor =>
         {
             var node = editor.Find(request.ItemId);
             Mine(node, author);
@@ -245,13 +263,18 @@ public static partial class IssueCommands
     public static CommandOutcome<IssueResponse> AddLabels(AddIssueLabelRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        return Single(request.FwDataPath, request.ProductVersion, PlanAddLabels(request, actor));
+    }
+
+    private static IssuePlan PlanAddLabels(AddIssueLabelRequest request, Actor actor)
+    {
         if (IssueAuthor.Refuse(actor, request.Person) is { } badPerson) return badPerson.As<IssueResponse>();
         var author = IssueAuthor.From(actor, request.Person);
         var labels = Names(request.Labels);
         if (labels.Count == 0) return Invalid<IssueResponse>("Name at least one label.");
         if (BadLabel(labels) is { } bad) return bad.As<IssueResponse>();
         if (NeedsInterpretation(request.Interpretation, author) is { } needs) return needs.As<IssueResponse>();
-        return Write(request.FwDataPath, request.ProductVersion, "Label Motif issue", editor =>
+        return new IssuePlan("Label Motif issue", editor =>
         {
             var node = editor.Find(request.ItemId);
             Mine(node, author);
@@ -267,12 +290,17 @@ public static partial class IssueCommands
     public static CommandOutcome<IssueResponse> RemoveLabels(RemoveIssueLabelRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        return Single(request.FwDataPath, request.ProductVersion, PlanRemoveLabels(request, actor));
+    }
+
+    private static IssuePlan PlanRemoveLabels(RemoveIssueLabelRequest request, Actor actor)
+    {
         if (IssueAuthor.Refuse(actor, request.Person) is { } badPerson) return badPerson.As<IssueResponse>();
         var author = IssueAuthor.From(actor, request.Person);
         var labels = Names(request.Labels);
         if (labels.Count == 0) return Invalid<IssueResponse>("Name at least one label.");
         if (NeedsInterpretation(request.Interpretation, author) is { } needs) return needs.As<IssueResponse>();
-        return Write(request.FwDataPath, request.ProductVersion, "Unlabel Motif issue", editor =>
+        return new IssuePlan("Unlabel Motif issue", editor =>
         {
             var node = editor.Find(request.ItemId);
             Mine(node, author);
@@ -292,6 +320,11 @@ public static partial class IssueCommands
     public static CommandOutcome<IssueResponse> Link(LinkIssueRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        return Single(request.FwDataPath, request.ProductVersion, PlanLink(request, actor));
+    }
+
+    private static IssuePlan PlanLink(LinkIssueRequest request, Actor actor)
+    {
         if (IssueAuthor.Refuse(actor, request.Person) is { } badPerson) return badPerson.As<IssueResponse>();
         var author = IssueAuthor.From(actor, request.Person);
         var given = Given(request.BlockedBy, request.FoundDuring, request.FollowUpOf, request.ResolvedBy, request.Guide, request.NeedsDecision);
@@ -310,7 +343,7 @@ public static partial class IssueCommands
             proposalId = FindProposal(request.FwDataPath, value);
             if (proposalId is null && (kind == IssueLinkKinds.ResolvedBy || !LooksExternal(value))) return NotFound<IssueResponse>(value);
         }
-        return Write(request.FwDataPath, request.ProductVersion, "Link Motif issue", editor =>
+        return new IssuePlan("Link Motif issue", editor =>
         {
             var node = editor.Find(request.ItemId);
             Mine(node, author);
@@ -366,6 +399,11 @@ public static partial class IssueCommands
     public static CommandOutcome<IssueResponse> Unlink(UnlinkIssueRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        return Single(request.FwDataPath, request.ProductVersion, PlanUnlink(request, actor));
+    }
+
+    private static IssuePlan PlanUnlink(UnlinkIssueRequest request, Actor actor)
+    {
         if (IssueAuthor.Refuse(actor, request.Person) is { } badPerson) return badPerson.As<IssueResponse>();
         var author = IssueAuthor.From(actor, request.Person);
         var given = Given(request.BlockedBy, request.FoundDuring, request.FollowUpOf, request.ResolvedBy, request.Guide, request.NeedsDecision);
@@ -373,7 +411,7 @@ public static partial class IssueCommands
             return Invalid<IssueResponse>("Give one link to remove: blocked-by, found-during, follow-up-of, resolved-by, guide or needs-decision.");
         var (kind, value) = (given[0].Kind, given[0].Value.Trim());
         if (NeedsInterpretation(request.Interpretation, author) is { } needs) return needs.As<IssueResponse>();
-        return Write(request.FwDataPath, request.ProductVersion, "Unlink Motif issue", editor =>
+        return new IssuePlan("Unlink Motif issue", editor =>
         {
             var node = editor.Find(request.ItemId);
             Mine(node, author);
@@ -417,10 +455,15 @@ public static partial class IssueCommands
     public static CommandOutcome<IssueResponse> Comment(CommentIssueRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
+        return Single(request.FwDataPath, request.ProductVersion, PlanComment(request, actor));
+    }
+
+    private static IssuePlan PlanComment(CommentIssueRequest request, Actor actor)
+    {
         if (IssueAuthor.Refuse(actor, request.Person) is { } badPerson) return badPerson.As<IssueResponse>();
         var author = IssueAuthor.From(actor, request.Person);
         if (string.IsNullOrWhiteSpace(request.Text)) return Invalid<IssueResponse>("A comment needs text.");
-        return Write(request.FwDataPath, request.ProductVersion, "Comment on Motif issue", editor =>
+        return new IssuePlan("Comment on Motif issue", editor =>
         {
             var node = editor.Find(request.ItemId);
             editor.Comment(node.Guid, author.IsAgent ? "Interpretation" : "Comment", author.By, request.Text);
@@ -572,8 +615,25 @@ public static partial class IssueCommands
         return outcome.Succeeded && outcome.Value is { Length: > 0 } id ? id : null;
     }
 
-    private static CommandOutcome<IssueResponse> Write(string fwDataPath, string productVersion, string undoText, Func<MotifIssueEditor, IssueResponse> work) =>
-        WriteProject(fwDataPath, productVersion, undoText, work, _ => true);
+    private static CommandOutcome<IssueResponse> Single(string fwDataPath, string productVersion, IssuePlan plan)
+    {
+        if (plan.Refusal is { } refused) return refused.As<IssueResponse>();
+        var outcome = WriteProject(fwDataPath, productVersion, plan.UndoText, plan.Apply, _ => plan.Changed());
+        return outcome.Succeeded && plan.AfterSave is { } after ? after(outcome.Value!) : outcome;
+    }
+
+    /// <summary>A verb's write before the project is loaded: its refusal, or the edit to run.</summary>
+    private sealed record IssuePlan(string UndoText, Func<MotifIssueEditor, IssueResponse> Apply)
+    {
+        public Refusal? Refusal { get; private init; }
+
+        public Func<bool> Changed { get; init; } = static () => true;
+
+        public Func<IssueResponse, CommandOutcome<IssueResponse>>? AfterSave { get; init; }
+
+        public static implicit operator IssuePlan(CommandOutcome<IssueResponse> refused) =>
+            new("", static _ => throw new InvalidOperationException("A refused write has no edit.")) { Refusal = refused.Refusal };
+    }
 
     // One unit of work on the open project, saved only when the result changed something.
     private static CommandOutcome<T> WriteProject<T>(string fwDataPath, string productVersion, string undoText,
@@ -607,7 +667,7 @@ public static partial class IssueCommands
             }
             catch (MotifIssueWriteException refusal)
             {
-                return CommandOutcome<T>.Refused(new Refusal(refusal.Code, ReasonOf(refusal.Code), refusal.Message, refusal.Facts?.ToDictionary(p => p.Key, p => p.Value)));
+                return CommandOutcome<T>.Refused(RefusalOf(refusal));
             }
             if (changed(response))
             {
@@ -649,6 +709,9 @@ public static partial class IssueCommands
             ProjectDiagnosticLog.Append(path, "An issue write left the Baseline stale.", exception);
         }
     }
+
+    private static Refusal RefusalOf(MotifIssueWriteException refusal) =>
+        new(refusal.Code, ReasonOf(refusal.Code), refusal.Message, refusal.Facts?.ToDictionary(p => p.Key, p => p.Value));
 
     private static FailureReason ReasonOf(string code) => code switch
     {
