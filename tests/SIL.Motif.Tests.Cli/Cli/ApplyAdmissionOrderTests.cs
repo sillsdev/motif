@@ -206,6 +206,24 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
         Assert.Equal(RefusalCodes.ApplyTextDeleteNeedsPerson, result.Refusal?.Code);
     }
 
+    [Fact]
+    public async Task APlainDryRunSaysOnlyAPersonMayApplyTheDeletionAndWhatGoes()
+    {
+        var proposalId = ProposalDeletingTheSeededText();
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath)).Succeeded);
+        var runner = IsolatedRunner.Options(Path.GetDirectoryName(_fwDataPath)!);
+
+        foreach (var format in new string[][] { [], ["--json"] })
+        {
+            var run = await CliProcess.RunAsync(CliProcess.Start(runner,
+                ["dry-run", "--project", _fwDataPath, proposalId, .. format]));
+
+            Assert.True(run.ExitCode == 0, run.Error + Environment.NewLine + run.Output);
+            Assert.Contains("dry-run.text-delete: only a person may Apply", run.Output, StringComparison.Ordinal);
+            Assert.Contains("With it go 1 approved word choice.", run.Output, StringComparison.Ordinal);
+        }
+    }
+
     private void SaveDefault(string name, params Guid[] texts)
     {
         var saved = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(_fwDataPath, name, texts, ["alpha"],

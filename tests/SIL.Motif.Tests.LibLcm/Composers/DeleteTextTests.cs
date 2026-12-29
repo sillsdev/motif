@@ -317,6 +317,10 @@ public sealed class DeleteTextTests(PristineProjectFixture pristine)
             "1 unjudged gloss", "Only a person may Apply", "Links in notes and definitions were not searched",
         })
             Assert.Contains(seen, summary, StringComparison.Ordinal);
+        var warning = Assert.Single(dry.ExpectedEffects, item => item.Field == ExpectedEffect.WarningField &&
+            item.After["warning"].StartsWith("dry-run.text-delete", StringComparison.Ordinal));
+        Assert.Equal($"dry-run.text-delete: only a person may Apply the deletion of Text \"{Title}\". " +
+            "With it go 1 translation, 1 note, 1 media file, 1 time-aligned segment.", warning.After["warning"]);
     }
 
     [Fact]

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Runner.Snapshotting;
@@ -230,6 +231,37 @@ public sealed class TextDeletion
             .Select(gloss => (gloss.Guid, "unjudged gloss"))
             .Prepend((analysis.Guid, "unjudged analysis"))));
 
+    private IEnumerable<string> MediaFiles =>
+        Text.MediaFilesOA?.MediaURIsOC.Select(media => media.MediaURI) ?? [];
+
+    private IEnumerable<string> Translations => Segments
+        .SelectMany(segment => new[] { Said(segment.FreeTranslation), Said(segment.LiteralTranslation) })
+        .Concat((Text.ContentsOA?.ParagraphsOS.OfType<IStTxtPara>() ?? [])
+            .SelectMany(paragraph => paragraph.TranslationsOC).Select(item => Said(item.Translation)))
+        .OfType<string>();
+
+    private IEnumerable<ICmObject> Notes => Segments.SelectMany(segment => segment.NotesOS);
+
+    private IEnumerable<ITextTag> Tags => (Text.ContentsOA?.TagsOC ?? Enumerable.Empty<ITextTag>())
+        .Where(tag => tag.TagRA?.Owner?.Guid != MotifTags.GroupId);
+
+    /// <summary>The Dry Run's warning: who may Apply, and how many of each kind of work goes, zeros left out.</summary>
+    internal string Warning()
+    {
+        var goes = new (int Count, string One, string Many)[]
+        {
+            (Translations.Count(), "translation", "translations"),
+            (Notes.Count(), "note", "notes"),
+            (MediaFiles.Count(), "media file", "media files"),
+            (Segments.Count(Aligned), "time-aligned segment", "time-aligned segments"),
+            (Work.Count(item => item.Kind == ChosenAnalysis), "approved word choice", "approved word choices"),
+            (Tags.Count(), "tag", "tags"),
+            (Charts.Count, "chart", "charts"),
+        }.Where(kind => kind.Count > 0).Select(kind => $"{kind.Count} {(kind.Count == 1 ? kind.One : kind.Many)}").ToArray();
+        return $"{DryRunWarningMarkers.TextDeletion}: only a person may Apply the deletion of Text \"{Said(Text.Name)}\"." +
+            (goes.Length == 0 ? "" : $" With it go {string.Join(", ", goes)}.");
+    }
+
     /// <summary>What a person should read before applying: the Text's own record, then each kind that goes with it.</summary>
     internal string Describe()
     {
@@ -248,20 +280,14 @@ public sealed class TextDeletion
             said.Add($"{all.Length} {(all.Length == 1 ? one : many)}: {string.Join("; ", all.Take(Shown))}" +
                 (all.Length > Shown ? "; and more." : "."));
         }
-        Kind("media file", "media files", Text.MediaFilesOA?.MediaURIsOC.Select(media => media.MediaURI) ?? []);
+        Kind("media file", "media files", MediaFiles);
         Kind("time-aligned segment", "time-aligned segments",
             segments.Where(Aligned).Select(segment => $"{segment.BeginTimeOffset}-{segment.EndTimeOffset}"));
         Kind("speaker", "speakers", segments.Select(segment => segment.SpeakerRA).OfType<ICmPerson>()
             .DistinctBy(speaker => speaker.Guid).Select(speaker => Said(speaker.Name)));
-        Kind("translation", "translations", segments
-            .SelectMany(segment => new[] { Said(segment.FreeTranslation), Said(segment.LiteralTranslation) })
-            .Concat((Text.ContentsOA?.ParagraphsOS.OfType<IStTxtPara>() ?? [])
-                .SelectMany(paragraph => paragraph.TranslationsOC).Select(item => Said(item.Translation)))
-            .Where(item => item is not null));
-        Kind("note", "notes", segments.SelectMany(segment => segment.NotesOS).Select(note => Said(note.Content)));
-        Kind("tag", "tags", (Text.ContentsOA?.TagsOC ?? Enumerable.Empty<ITextTag>())
-            .Where(tag => tag.TagRA?.Owner?.Guid != MotifTags.GroupId)
-            .Select(tag => tag.TagRA is { } named ? Said(named.Name) : null));
+        Kind("translation", "translations", Translations);
+        Kind("note", "notes", Segments.SelectMany(segment => segment.NotesOS).Select(note => Said(note.Content)));
+        Kind("tag", "tags", Tags.Select(tag => tag.TagRA is { } named ? Said(named.Name) : null));
         Kind("chart", "charts", Charts.Select(chart => Said(chart.Name)));
         Kind("record linking to it", "records linking to it", Links.Select(link => link.Name));
         var analyses = Removed.SelectMany(word => word.AnalysesOC.Select(analysis => (Word: word, Analysis: analysis))).ToArray();

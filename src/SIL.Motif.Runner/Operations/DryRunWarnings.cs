@@ -82,5 +82,6 @@ internal static class DryRunWarnings
         CompoundRuleDeleteWarnings.Append(operations, compoundRulesBefore, effects);
         StemInflectionClassFeatureWarnings.Append(cache, operations, effects);
         MaxRootsCostWarnings.Append(operations, effects);
+        TextDeleteWarnings.Append(effects);
     }
 }

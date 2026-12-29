@@ -41,6 +41,22 @@ internal sealed class TextDeleteMotifWrittenException(CanonicalId text)
         "a `withdrawn` row) instead of deleting it. Nothing was applied.",
         new Dictionary<string, string> { ["text"] = text.Value });
 
+/// <summary>Repeats each deletion's warning as a Dry Run warning, so an answer without effects carries it.</summary>
+internal static class TextDeleteWarnings
+{
+    internal static void Append(List<ExpectedEffect> effects)
+    {
+        foreach (var effect in effects.ToArray())
+        {
+            if (effect.Field != LangProjectTextsDeleteOperationKinds.Field) continue;
+            var warning = effect.Preview!.Value.GetProperty("warning").GetString()!;
+            effects.Add(new(effect.CanonicalId, ExpectedEffect.WarningField, new Dictionary<string, string>(),
+                new Dictionary<string, string> { ["warning"] = warning },
+                JsonSerializer.SerializeToElement(new { warning })));
+        }
+    }
+}
+
 internal sealed class DeleteTextHandler : IOperationHandler
 {
     internal static readonly DeleteTextHandler Instance = new();
@@ -120,6 +136,6 @@ internal sealed class DeleteTextHandler : IOperationHandler
                 : $"{gone.Length} words in no Text any more: {string.Join(", ", gone.Take(TextDeletion.Shown))}" +
                     (gone.Length > TextDeletion.Shown ? ", and more." : "."));
         return new ExpectedEffect(id, LangProjectTextsDeleteOperationKinds.Field, goes, stays,
-            JsonSerializer.SerializeToElement(new { summary, wordsInNoText = gone }));
+            JsonSerializer.SerializeToElement(new { summary, wordsInNoText = gone, warning = deletion.Warning() }));
     }
 }
