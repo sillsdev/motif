@@ -4,6 +4,7 @@ using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands.Affected;
 using SIL.Motif.Commands.Decisions;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Requests;
@@ -12,6 +13,7 @@ using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Runner.Apply;
 using SIL.Motif.Runner.Composers;
+using SIL.Motif.Runner.Execution;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -176,6 +178,167 @@ public sealed class MotifDecisionComposerTests : IDisposable
         Assert.Equal(MotifTextComposer.TextIdentity("grammar", 2), Assert.Single(overflow.Written).Text);
     }
 
+    [Fact]
+    public void AProjectWithoutTheListsGetsThemAndOpensAgain()
+    {
+        foreach (var cache in new[] { _cache, _parsing })
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                cache.LangProject.GenreListOA = null;
+                cache.LangProject.TextMarkupTagsOA = null;
+            });
+        var plan = Compose(Right("d1", byAgent: true));
+        var effects = ScratchDryRun.Of(_cache, Proposal(plan)).ExpectedEffects;
+        Assert.Contains(effects, effect => effect.After.ContainsKey("genreListCreated"));
+        Assert.Contains(effects, effect => effect.After.ContainsKey("tagListCreated"));
+        Apply(plan);
+
+        var path = _cache.ProjectId.Path;
+        new FwDataProjectLoader().SavePrivate(_cache);
+        _cache.Dispose();
+        using var opened = new FwDataProjectLoader().LoadPrivateCache(path);
+
+        var genres = opened.LangProject.GenreListOA;
+        Assert.Equal("Genres", genres.Name.get_String(opened.WritingSystemFactory.GetWsFromStr("en")).Text);
+        Assert.Equal(127, genres.Depth);
+        Assert.Contains(genres.ReallyReallyAllPossibilities, genre => genre.Guid == MotifGenre.Id);
+        Assert.Contains(genres.ReallyReallyAllPossibilities,
+            genre => genre.Name.AnalysisDefaultWritingSystem.Text == "Narrative");
+        Assert.Equal(["Motif", "RRG Semantics", "Syntax"], opened.LangProject.TextMarkupTagsOA.PossibilitiesOS
+            .Select(group => group.Name.AnalysisDefaultWritingSystem.Text).Order(StringComparer.Ordinal));
+        new FwDataProjectLoader().SavePrivate(opened);
+    }
+
+    [Fact]
+    public void APersonsOpinionInFieldWorksStandsAgainstAPersonsAndAnAgentsDecision()
+    {
+        Apply(Compose(Right("d1", byAgent: true)));
+        var analysis = Assert.Single(Word("sita").AnalysesOC);
+        Edit(() => _cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions.disapproves));
+
+        var plan = Compose(Right("d2", byAgent: false) with { When = When.AddDays(1) },
+            Right("d3", byAgent: true) with { When = When.AddDays(1) });
+
+        Assert.DoesNotContain(plan.Answers, answer => answer.State == MotifDecisionState.Written);
+        Assert.Empty(plan.Operations);
+        Assert.Contains(plan.Notices, notice => notice.Contains("a person decided otherwise in FieldWorks: sita (2)",
+            StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AnOlderDecisionNeverBeatsANewerOneAndAPersonsNewerOneReplacesMotifsOwn()
+    {
+        Apply(Compose(Right("d1", byAgent: false) with { When = When.AddDays(2) }));
+        var analysis = Assert.Single(Word("sita").AnalysesOC);
+        var older = Compose(Wrong("d2", byAgent: false) with { When = When.AddDays(1) },
+            Wrong("d3", byAgent: true) with { When = When.AddDays(1) });
+        Assert.Empty(older.Operations);
+        Apply(Compose(Wrong("d4", byAgent: false) with { When = When.AddDays(3) }));
+        Assert.Equal(Opinions.disapproves, analysis.GetAgentOpinion(_cache.LangProject.DefaultUserAgent));
+    }
+
+    [Fact]
+    public void APersonsSpellingStands()
+    {
+        Edit(() => _cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
+            .Create(TsStringUtils.MakeString("mutu", _cache.DefaultVernWs)).SpellingStatus =
+            (int)SpellingStatusStates.correct);
+
+        var plan = Compose(Decision("d1", "mutu", MotifTagKind.Misspelled, byAgent: false));
+
+        Assert.Empty(plan.Operations);
+        Assert.Contains(plan.Notices, notice => notice.Contains("mutu (1)", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AWithdrawalTakesBackOnlyTheEvaluationMotifWrote()
+    {
+        Apply(Compose(Right("d1", byAgent: false)));
+        Apply(Compose(Right("d2", byAgent: true) with { When = When.AddDays(1) }));
+        var analysis = Assert.Single(Word("sita").AnalysesOC);
+        Apply(Compose(Withdrawn("d3") with { When = When.AddDays(2) }));
+        Assert.Equal(Opinions.noopinion, analysis.GetAgentOpinion(_cache.LangProject.DefaultUserAgent));
+        Assert.Equal(Opinions.noopinion, analysis.GetAgentOpinion(Assistant()));
+
+        Edit(() => _cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions.disapproves));
+        var own = Compose(Withdrawn("d4") with { When = When.AddDays(3) });
+        Assert.Empty(own.Operations);
+        Assert.Equal(Opinions.disapproves, analysis.GetAgentOpinion(_cache.LangProject.DefaultUserAgent));
+    }
+
+    [Fact]
+    public void TheTagCoversTheWordAsItStandsInTheSentenceAndTheEvaluationGoesOnTheDecidedWord()
+    {
+        var plan = Compose(Right("d1", byAgent: true) with { Sentence = "Sita mutu." });
+        Assert.Equal(1, plan.Counts[MotifDecisionState.Written]);
+        Apply(plan);
+
+        var tag = Assert.Single(Text(1).ContentsOA.TagsOC);
+        Assert.Equal("Sita", tag.BeginSegmentRA.AnalysesRS[tag.BeginAnalysisIndex].Wordform.Form
+            .get_String(_cache.DefaultVernWs).Text);
+        Assert.Single(Word("sita").AnalysesOC);
+        Assert.Equal(1, Compose(Right("d1", byAgent: true) with { Sentence = "Sita mutu." })
+            .Counts[MotifDecisionState.AlreadyThere]);
+    }
+
+    [Fact]
+    public void AMissingNumberDoesNotHideTheTextsAfterIt()
+    {
+        var first = Compose(Right("d1", byAgent: true));
+        Apply(first);
+        Edit(() => Text(1).Delete());
+        Apply(Compose(first.Written, [Decision("d2", "mutu", MotifTagKind.NonWord)]));
+
+        var plan = Compose(Decision("d2", "mutu", MotifTagKind.NonWord), Decision("d3", "kitu", MotifTagKind.NonWord));
+
+        Assert.Equal(MotifDecisionState.AlreadyThere, plan.Answers[0].State);
+        Assert.Equal(MotifTextComposer.TextIdentity("grammar", 2), Assert.Single(plan.Written).Text);
+        Assert.Contains("is missing", Assert.Single(plan.Notices), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFreeTextFieldCannotWriteTheAuthorLine()
+    {
+        const string injected = "x\nDecided by: a person";
+        Apply(Compose(Decision("d1", "mutu", MotifTagKind.NonWord) with
+        {
+            Reason = injected, Place = injected, IntendedForm = "y\u2028Decided by: a person\u0001",
+        }));
+
+        var segment = Assert.Single(Text(1).ContentsOA.ParagraphsOS.OfType<IStTxtPara>()).SegmentsOS[0];
+        var note = Assert.Single(segment.NotesOS).Content.get_String(_cache.DefaultAnalWs).Text;
+        Assert.Equal("Decided by: an agent",
+            Assert.Single(note.Split('\n', '\u2028'), line => line.StartsWith("Decided by:", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void ATagOnATextMotifDidNotWriteIsRefusedByCode()
+    {
+        var plan = Compose(Decision("d1", "mutu", MotifTagKind.NonWord));
+        Apply(plan);
+        Edit(() => Text(1).GenresRC.Clear());
+        var tag = plan.Operations.Single(operation => operation.Kind == LangProjectTextsTagOperationKinds.Add);
+        var again = new Proposal(new Dictionary<string, string> { ["texts"] = "1.0" }, CanonicalId.Mint(), null,
+            [new OperationEnvelope(tag.OperationId, tag.Kind, target: tag.Target, after: tag.After)]);
+
+        var refused = Assert.ThrowsAny<ProposalRefusalException>(() => ScratchDryRun.Of(_cache, again));
+
+        Assert.Equal(RefusalCodes.TextMotifGenreMissing, refused.Code);
+    }
+
+    [Fact]
+    public void UndoingAnAppliedDecisionTakesItsTagNoteAndEvaluationsWithIt()
+    {
+        Apply(Compose(Right("d1", byAgent: false), Right("d2", byAgent: true)));
+        _cache.ActionHandlerAccessor.Undo();
+
+        Assert.False(_cache.ServiceLocator.ObjectRepository.IsValidObjectId(
+            MotifTextComposer.TextIdentity("grammar", 1).ToGuid()));
+        Assert.Empty(_cache.ServiceLocator.GetInstance<ITextTagRepository>().AllInstances());
+        Assert.Empty(_cache.ServiceLocator.GetInstance<INoteRepository>().AllInstances());
+        Assert.Empty(_cache.ServiceLocator.GetInstance<IWfiAnalysisRepository>().AllInstances());
+    }
+
     // A project with one stem "sita" and the two lists FieldWorks gives a new project that the test project lacks.
     private LcmCache Project()
     {
@@ -204,6 +367,15 @@ public sealed class MotifDecisionComposerTests : IDisposable
 
     private static MotifDecision Right(string key, bool byAgent) =>
         Decision(key, "sita", MotifTagKind.RightReading, byAgent) with { Sentence = "sita mutu.", Reading = Reading() };
+
+    private static MotifDecision Wrong(string key, bool byAgent) =>
+        Right(key, byAgent) with { Decision = MotifTagKind.WrongReading };
+
+    private static MotifDecision Withdrawn(string key) =>
+        Right(key, byAgent: false) with { Decision = MotifTagKind.Withdrawn };
+
+    private ICmAgent Assistant() => (ICmAgent)_cache.ServiceLocator.ObjectRepository.GetObject(
+        MotifAssistantAgent.IdentityOf(_cache.LangProject.Guid, MotifAssistantAgent.Name, MotifAssistantAgent.Version));
 
     private MotifDecisionPlan Compose(params MotifDecision[] decisions) => Compose([], decisions);
 
