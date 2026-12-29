@@ -1,4 +1,5 @@
 using SIL.Motif.Host;
+using SIL.Motif.Host.PanGloss;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
@@ -1753,6 +1754,7 @@ internal static class AgentTools
                     ExpectedGoldDoubled = goldDoubled.Count == 0 ? null : goldDoubled, ExpectedCapped = args.Has("expect_capped") ? args.List("expect_capped") : null,
                     ExpectedGain = args.Has("expect_gain") ? args.List("expect_gain") : null,
                     ExpectedOpen = stayOpen.Count == 0 ? null : stayOpen, ExpectedWork = meantWork };
+            using var parseStatus = context.OnParseStatus is { } say ? ParseRunStatus.Begin(say) : null;
             var queued = await Task.Run(() => InCommandJobs.Trial(request,
                 new InCommandRun(context.WorkerRoot, context.JobParserPath), BaselineMode.Required, cancellation));
             if (!queued.Succeeded) return ToolOutcome.Refused(queued.Refusal!);

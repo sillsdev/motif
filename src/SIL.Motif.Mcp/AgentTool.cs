@@ -19,15 +19,23 @@ internal sealed class ServerContext(string projectPath, string productVersion, I
     public System.Collections.Concurrent.ConcurrentQueue<SIL.Motif.Host.Store.StoreUpgradeNotice> PendingUpgrades { get; } =
         pendingUpgrades ?? new();
 
+    /// <summary>Sends a parse's status to the client of this call, or null when it asked for no progress.</summary>
+    public Action<SIL.Motif.Host.PanGloss.ParseStatusLine>? OnParseStatus { get; init; }
+
     public ServerContext ForProject(string path) => new(path, ProductVersion, runner, Activity, Profile, Log,
-        ParserPath, QueryCache, PendingUpgrades, actor);
+        ParserPath, QueryCache, PendingUpgrades, actor) { OnParseStatus = OnParseStatus };
 
     public ServerContext ForActor(Actor bound)
     {
         ArgumentNullException.ThrowIfNull(bound);
         return new(ProjectPath, ProductVersion, runner, Activity, Profile, Log,
-            ParserPath, QueryCache, PendingUpgrades, bound);
+            ParserPath, QueryCache, PendingUpgrades, bound) { OnParseStatus = OnParseStatus };
     }
+
+    /// <summary>This context for one call of <paramref name="caller"/>.</summary>
+    public ServerContext ForCall(Actor caller, Action<SIL.Motif.Host.PanGloss.ParseStatusLine>? onParseStatus) =>
+        new(ProjectPath, ProductVersion, runner, Activity, Profile, Log, ParserPath, QueryCache, PendingUpgrades,
+            caller) { OnParseStatus = onParseStatus };
 
     /// <summary>The agent actor minted at the MCP entry point for this call.</summary>
     public Actor Actor => actor ?? throw new InvalidOperationException("No actor was bound to the MCP server context.");

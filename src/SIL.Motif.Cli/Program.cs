@@ -1474,6 +1474,11 @@ try
                 using var slotWait = SIL.Motif.Host.PanGloss.PanGlossSlotWait.Begin("trial before-assess", trialProject,
                     trialParsed.HasOption("wait-timeout-ms") ? trialWaitTimeout : null);
                 var keptWords = InCommandJobs.CountWordsKeptFrom(trialProject);
+                using var parseStatus = SIL.Motif.Host.PanGloss.ParseRunStatus.Begin(said =>
+                {
+                    // A terminal still shows the last line, so only a client that times out needs it again.
+                    if (!said.Repeated) InvocationOutput.Passing(said.Text);
+                });
                 using var sharedLoad = InCommandJobs.ShareBaselineLoad();
                 var queued = InCommandJobs.Trial(
                     new EnqueueTrialRequest(

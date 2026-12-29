@@ -3803,7 +3803,7 @@
   },
   "trial": {
     "title": "Trial a Proposal",
-    "description": "Measures a Proposal on a throwaway copy and records review evidence, always including declared gate word sets. Read named losses, incomplete cases and new second readings held for review before deciding what to do.",
+    "description": "Measures a Proposal on a throwaway copy and records review evidence, always including declared gate word sets. Read named losses, incomplete cases and new second readings held for review before deciding what to do. A Trial can take hours; the words it has finished are kept, so one that is cancelled and run again parses only the rest.",
     "source": "Authored from ADR 0009 and the typed command contract."
   },
   "undefer": {
