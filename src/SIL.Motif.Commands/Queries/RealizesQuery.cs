@@ -19,6 +19,9 @@ internal sealed class RealizesRun(QueryExpr? lowered, IReadOnlyList<RealizesResu
 {
     public QueryExpr? Lowered { get; } = lowered;
 
+    /// <summary>How the corpus parse these sets were read from holds each word, for the mark of a later page.</summary>
+    public IReadOnlyList<string> States { get; init; } = [];
+
     public IReadOnlyList<RealizesResult> Sets { get; } = sets;
 
     /// <summary>The sets a word is labelled with the forms it carries; null when no set counts toward a hit (every predicate is under <c>not</c>).</summary>
@@ -48,9 +51,10 @@ internal sealed class RealizesRun(QueryExpr? lowered, IReadOnlyList<RealizesResu
 /// <param name="NoWait">Refuse at once, naming the holder, when another query is building the index.</param>
 /// <param name="IsAllomorph">Whether the project holds an allomorph with this id, asked only for an id no parse carries; null when there is no project to ask.</param>
 /// <param name="EntryMsas">The analyses of an entry id, when the caller already holds the project catalog; null reads them from the project.</param>
+/// <param name="StoredOnly">For a later page: read only what is stored, and refuse when a word is not there.</param>
 internal sealed record RealizesContext(CorpusWordList Corpus, string? GrammarPath, string? ProjectPath, bool FoldCase,
     Func<IRealizesIndexBuilder> IndexBuilder, string CacheRoot, Action<string> Notice,
-    Func<IRealizesGrammar>? Grammar = null, bool Thorough = false, Func<string, IReadOnlyList<string>?>? EntryMsas = null, bool NoWait = false, Func<string, bool>? IsAllomorph = null);
+    Func<IRealizesGrammar>? Grammar = null, bool Thorough = false, Func<string, IReadOnlyList<string>?>? EntryMsas = null, bool NoWait = false, Func<string, bool>? IsAllomorph = null, bool StoredOnly = false);
 
 /// <summary>
 /// Resolves each <c>realizes</c> predicate of a query and compiles its variant set to a corpus search. The tier sources are the
@@ -85,6 +89,7 @@ internal static class RealizesQuery
             var needsProject = found.Any(item => item.Node.Tier == RealizesTiers.Attested || !StripHintAndIds(item.Node.Morpheme));
             if (context.ProjectPath is { } project && needsProject) read = OpenProject(project);
             ParseIndexAt? index = null;
+            var states = new List<string>();
             var sets = new List<RealizesResult>();
             var seen = new Dictionary<QueryRealizes, (RealizesResult, IReadOnlyList<string>)>();
             Func<QueryRealizes, (RealizesResult, IReadOnlyList<string>)> resolveNode = node =>
@@ -131,11 +136,21 @@ internal static class RealizesQuery
                     var corpus = context.Corpus.Words.Select(word => (word.Form, word.Tokens)).ToList();
                     try
                     {
-                        index ??= RealizesParseIndexCache.GetOrBuild(context.CacheRoot, context.GrammarPath, [.. corpus.Select(word => word.Form)],
-                            context.IndexBuilder(), context.Notice, cancellationToken, context.ProjectPath,
-                            waiting: context.NoWait ? BuildWaiting.Default with { NoWait = true } : null,
-                            vernacularWritingSystem: RealizesParseIndexCache.TryReadDefaultVernacular(context.GrammarPath)
-                                ?? RealizesParseIndexCache.TryReadDefaultVernacular(context.ProjectPath));
+                        if (index is null)
+                        {
+                            IReadOnlyList<string> parsedForms = [.. corpus.Select(word => word.Form)];
+                            var fetched = RealizesParseIndexCache.GetOrBuild(context.CacheRoot, context.GrammarPath, parsedForms,
+                                context.IndexBuilder(), context.Notice, cancellationToken, context.ProjectPath,
+                                waiting: context.NoWait ? BuildWaiting.Default with { NoWait = true } : null,
+                                vernacularWritingSystem: RealizesParseIndexCache.TryReadDefaultVernacular(context.GrammarPath)
+                                    ?? RealizesParseIndexCache.TryReadDefaultVernacular(context.ProjectPath),
+                                storedOnly: context.StoredOnly);
+                            // A later page parses nothing, so it is refused rather than answered over fewer words.
+                            if (context.StoredOnly && parsedForms.Any(word => fetched.Index.Get(word) is null))
+                                throw new QueryRefusalException(PageMark.Changed(fetched.Note));
+                            states.AddRange(PageMark.States("realizes", fetched.GrammarDigest, parsedForms, fetched.Index));
+                            index = fetched;
+                        }
                     }
                     catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
                     var (variants, parse) = RealizesCorpusSource.Collect(index.Index, (index.Built, index.Seconds),
@@ -180,7 +195,7 @@ internal static class RealizesQuery
                 }
             });
             var positive = RealizesLowering.Find(where).Where(item => !item.Negated).Select(item => seen[item.Node]).Distinct().ToList();
-            return new RealizesRun(lowered, sets, positive);
+            return new RealizesRun(lowered, sets, positive) { States = states };
         }
         finally
         {

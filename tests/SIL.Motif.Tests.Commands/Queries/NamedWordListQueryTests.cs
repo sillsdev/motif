@@ -148,6 +148,53 @@ public sealed class NamedWordListQueryTests : IDisposable
         Assert.Equal(4, parsed);
     }
 
+    private void ForgetStoredWords() => Directory.Delete(Path.Combine(_temp.FullName, "cache"), true);
+
+    private SubjectQueryRequest Page(string source, string cursor) =>
+        new(null, "words", "file:" + Project(), Select: "form,parse.state", Limit: 5, Cursor: cursor, In: source, MaxWords: "4");
+
+    [Fact]
+    public void ALaterPageIsRefusedOnceTheStoredWordsChangedAndSoIsACursorWithoutAMark()
+    {
+        var source = "file:" + Words(12);
+        var cursor = Read(source, maxWords: "4", limit: 5)["nextCursor"]!.GetValue<string>();
+
+        var unmarked = WordsSubject.Run(Page(source, ResultPaging.Cursor(5)), null, TestActors.Person, default, Engine(Project()));
+        ForgetStoredWords();
+        var stale = WordsSubject.Run(Page(source, cursor), null, TestActors.Person, default, Engine(Project()));
+
+        foreach (var refused in new[] { unmarked, stale })
+        {
+            Assert.False(refused.Succeeded);
+            Assert.Equal(RefusalCodes.PagingInvalid, refused.Refusal!.Code);
+            Assert.Contains("start again without --cursor", refused.Refusal.Message, StringComparison.Ordinal);
+        }
+        Assert.False(Directory.Exists(Path.Combine(_temp.FullName, "cache")));
+    }
+
+    private CommandOutcome<AllomorphAttestation> Entries(string source, string? cursor) =>
+        AllomorphAttestation.Collect(Project(), "file:" + Project(), source, ReadSubjects.Entries, TestActors.Person, default,
+            forms => CorpusQueryCommand.Forms(forms with { At = null, GrammarPath = Project() }, TestActors.Person, null, default,
+                new Builder(), Path.Combine(_temp.FullName, "cache"), catalog: MorphCatalog.From(Array.Empty<(string, string, string, string?)>())),
+            "4", cursor);
+
+    [Fact]
+    public void ALaterPageOfEntriesCountsTheSameParseOrIsRefused()
+    {
+        var source = "file:" + Words(12);
+        var first = Entries(source, null).Value!;
+        var cursor = ResultPaging.StampedCursor(5, first.PageMark!);
+
+        var later = Entries(source, cursor).Value!;
+        Assert.Equal(first.Header.ToJsonString(), later.Header.ToJsonString());
+        Assert.Equal(first.PageMark, later.PageMark);
+
+        ForgetStoredWords();
+        var stale = Entries(source, cursor);
+        Assert.False(stale.Succeeded);
+        Assert.Equal(RefusalCodes.PagingInvalid, stale.Refusal!.Code);
+    }
+
     private AllomorphAttestation Attest(string source, int? projectMaxWords = null, string? maxWords = null, string? failed = null)
     {
         var project = Project(projectMaxWords);

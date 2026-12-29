@@ -1,10 +1,12 @@
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands.Queries.Subjects;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Query.Readings;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -145,5 +147,19 @@ public sealed class AllomorphAttestedTests(PristineProjectFixture pristine)
 
         Assert.False(senses.Succeeded);
         Assert.False(vs.Succeeded);
+    }
+
+    // The seeded grammar cannot be parsed, so a read that dropped the cursor would fail in the parser.
+    [Fact]
+    public void ALaterPageFromTheCommandParsesNothing()
+    {
+        var list = Path.Combine(Path.GetDirectoryName(_file)!, "later-page.tsv");
+        File.WriteAllLines(list, ["laterpage\t1"]);
+
+        var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + _file, Select: "id,+forms",
+            Cursor: ResultPaging.Cursor(1), In: "file:" + list), TestActors.Person);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(RefusalCodes.PagingInvalid, outcome.Refusal!.Code);
     }
 }

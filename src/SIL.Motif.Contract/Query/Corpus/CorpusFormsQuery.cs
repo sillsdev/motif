@@ -135,6 +135,18 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
     [JsonIgnore]
     public bool LazyRows { get; init; }
 
+    /// <summary>Whether the caller pages the rows itself and wants a page after the first; a cut answer then parses no further words.</summary>
+    [JsonIgnore]
+    public bool LaterPage { get; init; }
+
+    /// <summary>The mark of the first page's parse, from the cursor a caller that pages the rows itself was given.</summary>
+    [JsonIgnore]
+    public string? PageMark { get; init; }
+
+    /// <summary>Whether this read is one part of a larger one, which checks the mark of the whole.</summary>
+    [JsonIgnore]
+    public bool InnerRead { get; init; }
+
     /// <summary>The analysis writing systems <c>+parse</c> gives each sense's glosses in, in the order asked; null asks for the project's default. Only the words subject sets it.</summary>
     [JsonIgnore]
     public IReadOnlyList<string>? GlossWritingSystems { get; init; }
@@ -335,6 +347,10 @@ public sealed record CorpusFormsResponse(string Schema, CorpusSummary Corpus, st
     /// <summary>The file <c>--out</c> wrote: every matched row, one JSON object per line, whatever <c>--limit</c> shows; null when not asked.</summary>
     [JsonPropertyName("rowsWritten"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public WordsWritten? RowsWritten { get; init; }
+
+    /// <summary>What a cursor must remember of the parse this answer read; null when it read none.</summary>
+    [JsonIgnore]
+    public string? PageMark { get; init; }
 
     /// <summary>The per-word limits the corpus parse ran under; null when the read parsed nothing.</summary>
     [JsonPropertyName("parseLimits"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

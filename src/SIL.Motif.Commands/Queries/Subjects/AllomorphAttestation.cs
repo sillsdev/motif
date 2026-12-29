@@ -27,6 +27,9 @@ public sealed record AllomorphCount(long Types, long Tokens, long OnlyViaTypes, 
 /// <param name="Header">What the answer says about the source: its label, state and any limitation of the parse.</param>
 public sealed record AllomorphAttestation(IReadOnlyDictionary<string, AllomorphCount> ByForm, JsonObject Header)
 {
+    /// <summary>What a cursor over these counts must remember of the parse they were read from; null when none was read.</summary>
+    public string? PageMark { get; init; }
+
     /// <summary>Why no allomorph has a count, when <c>maxWords</c> left some words unparsed; null when the counts cover the source.</summary>
     public string? Partial => Header["partial"]?.GetValue<string>();
 
@@ -58,10 +61,12 @@ public sealed record AllomorphAttestation(IReadOnlyDictionary<string, AllomorphC
 
     /// <summary>
     /// Reads the parse of <paramref name="source"/> (<c>corpus:&lt;paths&gt;</c>, <c>file:&lt;words&gt;</c> or <c>texts</c>) at <paramref name="at"/>
-    /// through the corpus forms engine, which <paramref name="engine"/> replaces in a test.
+    /// through the corpus forms engine, which <paramref name="engine"/> replaces in a test. <paramref name="cursor"/> is the page asked for: a later
+    /// one parses nothing and is refused when the parse changed since the first.
     /// </summary>
     internal static CommandOutcome<AllomorphAttestation> Collect(string? projectPath, string? at, string source, SubjectDescriptor subject, Actor actor,
-        CancellationToken cancellationToken, Func<CorpusFormsRequest, CommandOutcome<CorpusFormsResponse>>? engine = null, string? maxWords = null)
+        CancellationToken cancellationToken, Func<CorpusFormsRequest, CommandOutcome<CorpusFormsResponse>>? engine = null, string? maxWords = null,
+        string? cursor = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         var next = subject.Example + " --in corpus:<paths> --select +forms";
@@ -85,7 +90,10 @@ public sealed record AllomorphAttestation(IReadOnlyDictionary<string, AllomorphC
                 examplesHeader = read.Value.ExamplesHeader;
             }
             var request = new CorpusFormsRequest(corpusPath, Limit: int.MaxValue, ProjectPath: projectPath, Sum: "tokens", At: state)
-            { ReadParse = true, WithParse = true, MaxWords = given.Value!.MaxWords(maxWords) };
+            {
+                ReadParse = true, WithParse = true, MaxWords = given.Value!.MaxWords(maxWords),
+                LaterPage = !string.IsNullOrEmpty(cursor), PageMark = SIL.Motif.Contract.Responses.ResultPaging.StampOf(cursor),
+            };
             var outcome = engine is null ? CorpusQueryCommand.Forms(request, actor, JobRunnerLaunchOptions.ResolveParserPath(), cancellationToken, (Action<string>?)null) : engine(request);
             if (!outcome.Succeeded) return CommandOutcome<AllomorphAttestation>.Refused(outcome.Refusal!);
             var response = outcome.Value!;
@@ -105,7 +113,7 @@ public sealed record AllomorphAttestation(IReadOnlyDictionary<string, AllomorphC
             if (response.Rows.Any(row => row.Parse is { State: RowParse.Absent }))
                 limitations.Add("Some words are not in the parse index, so they count nowhere.");
             if (limitations.Count > 0) header["limitations"] = limitations;
-            return CommandOutcome<AllomorphAttestation>.Success(new AllomorphAttestation(counts, header));
+            return CommandOutcome<AllomorphAttestation>.Success(new AllomorphAttestation(counts, header) { PageMark = response.PageMark });
         }
         finally
         {

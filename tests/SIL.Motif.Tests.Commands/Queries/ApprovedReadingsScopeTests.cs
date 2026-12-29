@@ -173,11 +173,11 @@ public sealed class ApprovedReadingsScopeTests : IDisposable
     }
 
     [Fact]
-    public void AFullQueryAfterANarrowedOneParsesEveryWord()
+    public void AFullQueryAfterANarrowedOneParsesTheRest()
     {
         var request = Request("alpha");
         Run(request);
         Run(request with { Approved = null, Where = "readings >= 0" });
-        Assert.Equal(AllWords, _builder.Asked[^1]);
+        Assert.Equal(AllWords.Where(word => word != "alpha"), _builder.Asked[^1]);
     }
 }

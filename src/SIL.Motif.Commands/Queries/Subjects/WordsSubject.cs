@@ -380,6 +380,8 @@ internal static class WordsSubject
                 WithAmbiguity = WordsAnswer.Names(plainSelect, ReadingColumns.Ambiguity) || WordsAnswer.Names(plainSelect, ReadingColumns.AmbiguityIds),
                 MaxWords = source.Value!.MaxWords(request.MaxWords),
                 MaxWordsSeed = seed,
+                LaterPage = !string.IsNullOrEmpty(request.Cursor),
+                PageMark = ResultPaging.StampOf(request.Cursor),
                 ExplicitWords = declaredChanges?.AllDeclaredKeys(),
             };
             if (request.At is not null || request.Vs is not null) BaselineReadScope.ReleaseActiveCache();
@@ -388,8 +390,8 @@ internal static class WordsSubject
                 : engine(forms);
             if (!outcome.Succeeded) return CommandOutcome<JsonObject>.Refused(outcome.Refusal!);
             if (output is not null)
-                return WordsOutStream.Write(outcome.Value!, request, output, offset, label, needsTexts, examples, textSet, examplesHeader,
-                    group, withParse, presets, chosenPresets, plainSelect, declaredChanges, store, actor, cancellationToken);
+                return Marked(WordsOutStream.Write(outcome.Value!, request, output, offset, label, needsTexts, examples, textSet, examplesHeader,
+                    group, withParse, presets, chosenPresets, plainSelect, declaredChanges, store, actor, cancellationToken), outcome.Value!.PageMark);
             var response = ProjectionJson.ToNode(outcome.Value!)!.AsObject();
             if (withParse && response["rows"] is JsonArray engineRows && engineRows.Count == outcome.Value!.Rows.Count && outcome.Value.ParseInfo is { } parseInfo)
                 for (var index = 0; index < engineRows.Count; index++)
@@ -439,12 +441,18 @@ internal static class WordsSubject
                 var joined = JoinAnalyses(answer, request.ProjectPath!, store, chosenPresets, offset, rowsWanted, paged: true);
                 if (!joined.Succeeded) return joined;
             }
-            return CommandOutcome<JsonObject>.Success(WordsAnswer.Page(answer, group.Count > 0, offset, limit));
+            return Marked(CommandOutcome<JsonObject>.Success(WordsAnswer.Page(answer, group.Count > 0, offset, limit)), outcome.Value!.PageMark);
         }
         finally
         {
             if (textsFolder is not null && Directory.Exists(textsFolder)) Directory.Delete(textsFolder, true);
         }
+    }
+
+    private static CommandOutcome<JsonObject> Marked(CommandOutcome<JsonObject> answered, string? mark)
+    {
+        if (answered.Succeeded) PageMark.Stamp(answered.Value!, mark);
+        return answered;
     }
 
     // Every word of the whole read with its change kind, before --select, --sort and the page cut any of it.

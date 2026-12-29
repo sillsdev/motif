@@ -156,6 +156,10 @@ public static class CorpusQueryCommand
             return Invalid("Give the query as --where <expression>.");
         if (limit < 1) return Invalid("limit is a positive whole number.");
         if (!ResultPaging.TryOffset(request.Cursor, out var offset)) return Invalid("cursor must be the nextCursor a previous page returned.");
+        // A later page shows what the first one read, so it parses nothing.
+        var laterPage = request.LaterPage || !string.IsNullOrEmpty(request.Cursor);
+        var markStates = new List<string>();
+        string? listKey = null, pageMark = null;
         IReadOnlyList<DraftStep>? draftSteps = structural?.Steps;
         ApprovedReadingsFile.Content? approvedWords = null;
         try
@@ -196,12 +200,13 @@ public static class CorpusQueryCommand
                     {
                         Where = QueryExprText.Print(term.Item), GrammarPath = request.BaselineGrammarPath, BaselineGrammarPath = null, At = null, Vs = null,
                         WhatIfDraft = null, WhatIfRetire = null, Limit = int.MaxValue, Cursor = null, GroupBy = null, Sample = null, Seed = null, Out = null, WriteWords = null,
-                        WithCounts = false, Twin = null, Approved = null, Sum = null, ApprovedAnalyses = null,
+                        WithCounts = false, Twin = null, Approved = null, Sum = null, ApprovedAnalyses = null, LaterPage = laterPage, PageMark = null, InnerRead = true,
                     };
                     var inner = FormsAt(sub, actor, parserPath, cancellationToken, indexBuilder, cacheRoot, notice, catalog, null, entryOfForm, allowIndexBuild, null, read, structural, validateOnly);
                     if (!inner.Succeeded) return inner;
                     if (validateOnly) { sets.Add([]); continue; }
                     sets.Add([.. inner.Value!.Rows.Select(row => row.Form)]);
+                    if (inner.Value!.PageMark is { } innerMark) markStates.Add(innerMark);
                 }
                 where = VsTerms.Substitute(where, sets);
             }
@@ -308,10 +313,12 @@ public static class CorpusQueryCommand
                 notice ?? (_ => { }),
                 string.IsNullOrWhiteSpace(request.GrammarPath) && realizesGrammar is null ? null
                     : () => realizesGrammar ?? new ResidentRealizesGrammar(request.GrammarPath!, parserPath), false, catalog is null ? null : catalog.MsasOf, request.NoWait,
-                IsAllomorph: id => allomorphCatalog.Value?.HasAllomorph(id) == true);
+                IsAllomorph: id => allomorphCatalog.Value?.HasAllomorph(id) == true, StoredOnly: laterPage);
             try { realizes = RealizesQuery.Prepare(where!, context, cancellationToken, listed); }
             catch (QueryRefusalException refused) { return CommandOutcome<CorpusFormsResponse>.Refused(refused.Refusal); }
+            markStates.AddRange(realizes.States);
         }
+        string? readInPart = null;
         ParsedReadings? readings = null;
         var unparsedRetire = new List<string>();
         ReadingsReport? readingsReport = null;
@@ -437,6 +444,16 @@ public static class CorpusQueryCommand
                     changedMatch = hints.ChangedMatch;
                     if (changeBias == WordBudgetChangeBias.None) changeBias = hints.Bias;
                 }
+                // What --vs compares, and what a vs. term reads, is chosen as if nothing were stored.
+                var fresh = comparing || request.InnerRead;
+                var limited = !effectiveMaxWords.IsAll && allCorpusWords.Count > effectiveMaxWords.Count!.Value;
+                var lendable = !fresh && limited
+                    ? RealizesParseIndexCache.StoredWords(activeCacheRoot, request.GrammarPath!, allCorpusWords, activeBuilder, cancellationToken,
+                        catalogUsed?.VernacularWritingSystem, request.ProjectPath,
+                        laterPage ? PageMark.ListKey(request.PageMark ?? ResultPaging.StampOf(request.Cursor)) : null)
+                    : null;
+                var stored = lendable is null ? null
+                    : allCorpusWords.Where(word => lendable.Words.ContainsKey(SIL.Motif.Contract.Dispositions.WordTypeKey.Of(word))).ToHashSet(StringComparer.Ordinal);
                 var budgetSelection = WordBudgetSelector.Select(
                     [.. allCorpusWords.Select(word => (word, corpus.TryGet(word, out var held) ? held!.Tokens : 0L))],
                     effectiveMaxWords,
@@ -446,6 +463,8 @@ public static class CorpusQueryCommand
                     currentlyParsed: request.CurrentlyParsed ?? parsedFromCache,
                     screenDiffers: request.ScreenDiffers,
                     ambiguous: ambiguousFromCache,
+                    freeWords: stored,
+                    freeOnly: laterPage && !fresh && limited,
                     seed: budgetSeed);
                 var words = budgetSelection.Selected;
                 WordformPairing? pairing = null;
@@ -460,10 +479,12 @@ public static class CorpusQueryCommand
                     built = RealizesParseIndexCache.GetOrBuild(activeCacheRoot, request.GrammarPath!, atWords,
                         activeBuilder, notice ?? (_ => { }), cancellationToken, request.ProjectPath,
                         waiting: Waiting(request), covering: coveringWords,
-                        vernacularWritingSystem: catalogUsed?.VernacularWritingSystem);
+                        vernacularWritingSystem: catalogUsed?.VernacularWritingSystem, known: laterPage ? null : lendable, storedOnly: laterPage);
                 }
                 catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
                 Phase(built.Built ? "index-build" : "index-load", indexStart);
+                listKey = RealizesParseIndexCache.ListKey(request.GrammarPath!, atWords, catalogUsed?.VernacularWritingSystem, request.ProjectPath);
+                markStates.AddRange(PageMark.States("at", built.GrammarDigest, atWords, built.Index));
                 var budgetNotParsed = budgetSelection.IsLimited ? budgetSelection.NotParsed : null;
                 var atNotParsed = budgetNotParsed?
                     .Where(word => built.Index.Get(pairing is null ? word : pairing.AtForm(word)) is null)
@@ -502,7 +523,7 @@ public static class CorpusQueryCommand
                 }
                 var reported = allCorpusWords;
                 if (twins is not null)
-                    reported = [.. allCorpusWords, .. BindTwins(twins, corpus, readings, catalogUsed, request.GrammarPath!, cacheRoot, indexBuilder, parserPath, readLimits.Value, notice, cancellationToken, request.NoWait, request.FoldCase)];
+                    reported = [.. allCorpusWords, .. BindTwins(twins, corpus, readings, catalogUsed, request.GrammarPath!, cacheRoot, indexBuilder, parserPath, readLimits.Value, notice, cancellationToken, request.NoWait, request.FoldCase, laterPage, markStates)];
                 if (request.BaselineExportPath is { } exportPath)
                 {
                     var exported = WordsExportFile.Read(exportPath, string.IsNullOrWhiteSpace(request.ProjectPath) ? null : FwDataProjectGuid.TryRead(request.ProjectPath));
@@ -517,16 +538,18 @@ public static class CorpusQueryCommand
                 {
                     // Never widen --vs beyond budgetSelection.Selected just because --at hit a cached full index.
                     var vsSelected = budgetSelection.IsLimited ? budgetSelection.Selected : allCorpusWords;
+                    IReadOnlyList<string> vsWords = pairing is null ? vsSelected : [.. vsSelected.Select(pairing.VsForm).Distinct(StringComparer.Ordinal)];
                     ParseIndexAt before;
                     try
                     {
-                        before = RealizesParseIndexCache.GetOrBuild(activeCacheRoot, request.BaselineGrammarPath!,
-                            pairing is null ? vsSelected : [.. vsSelected.Select(pairing.VsForm).Distinct(StringComparer.Ordinal)],
+                        before = RealizesParseIndexCache.GetOrBuild(activeCacheRoot, request.BaselineGrammarPath!, vsWords,
                             activeBuilder, notice ?? (_ => { }), cancellationToken, request.ProjectPath,
                             waiting: Waiting(request), covering: budgetSelection.IsLimited ? allCorpusWords : null,
-                            vernacularWritingSystem: RealizesParseIndexCache.TryReadDefaultVernacular(request.BaselineGrammarPath!) ?? catalogUsed?.VernacularWritingSystem);
+                            vernacularWritingSystem: RealizesParseIndexCache.TryReadDefaultVernacular(request.BaselineGrammarPath!) ?? catalogUsed?.VernacularWritingSystem,
+                            storedOnly: laterPage);
                     }
                     catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed("The baseline grammar: " + failed.Message); }
+                    markStates.AddRange(PageMark.States("vs", before.GrammarDigest, vsWords, before.Index));
                     var vsNotParsed = budgetNotParsed?
                         .Where(word => before.Index.Get(pairing is null ? word : pairing.VsForm(word)) is null)
                         .ToHashSet(StringComparer.Ordinal);
@@ -570,7 +593,7 @@ public static class CorpusQueryCommand
                     allCorpusWords.Count,
                     budgetSelection.ExplicitCount,
                     notParsedSet is not null,
-                    Saved: true);
+                    Saved: true) { Reused = built.Borrowed };
                 if (seqItems.Count > 0)
                 {
                     seqPlan = MorphSeqSupport.Compile(realizes is null ? where! : realizes.Lowered!, item =>
@@ -599,9 +622,16 @@ public static class CorpusQueryCommand
                         : readings.Mentions(target.Id);
                     if (!carried) unparsedRetire.Add(target.ToString());
                 }
+                readInPart = built.Note;
             }
             catch (QueryRefusalException refused) { return CommandOutcome<CorpusFormsResponse>.Refused(refused.Refusal); }
             finally { targetIdentity?.Dispose(); }
+        }
+        if (markStates.Count > 0)
+        {
+            pageMark = PageMark.Of(listKey ?? string.Empty, markStates);
+            if (laterPage && !request.InnerRead && pageMark != (request.PageMark ?? ResultPaging.StampOf(request.Cursor)))
+                return CommandOutcome<CorpusFormsResponse>.Refused(PageMark.Changed(readInPart));
         }
         if (twins is not null && !twinParse) twins.Bind(corpus, null);
         PhonSession? phon = null;
@@ -693,14 +723,15 @@ public static class CorpusQueryCommand
             Phase("query", queryStart);
             // A limit of 0 is a summary that lists no rows on purpose; any other cut names what it left out.
             int? cutBy = limit > 0 && (long)offset + limit < rows.Count ? offset + limit : null;
+            string Cursor(int at) => pageMark is null ? ResultPaging.Cursor(at) : ResultPaging.StampedCursor(at, pageMark);
             IReadOnlyList<CorpusFormRow> responseRows = request.LazyRows && offset == 0 && limit >= rows.Count ? rows : [.. PageOf(rows, offset, limit)];
             return CommandOutcome<CorpusFormsResponse>.Success(new CorpusFormsResponse(CorpusFormsResponse.SchemaName, summary,
                 printed is null ? null : QueryExprText.Print(printed), matched, responseRows, phon is { Ran: true } ? phon.Report : null,
                 realizes?.Sets, readingsReport, whatIf, groups, totals, sample, written, baselineReport, approvedReport, draftReport,
                 Pairing: pairingInfo,
-                Truncated: cutBy is { } cut ? new RowsTruncated(rows.Count - cut, cut - offset, rows.Count, ResultPaging.Cursor(cut)) : null,
-                NextCursor: cutBy is { } next ? ResultPaging.Cursor(next) : null)
-                { RowsWritten = rowsWritten, ParseLimits = readings is null ? null : readLimits.Value, MaxWords = maxWordsReport, Export = exportBody, VsExport = vsExport, ParseInfo = parseInfo });
+                Truncated: cutBy is { } cut ? new RowsTruncated(rows.Count - cut, cut - offset, rows.Count, Cursor(cut)) : null,
+                NextCursor: cutBy is { } next ? Cursor(next) : null)
+                { PageMark = pageMark, RowsWritten = rowsWritten, ParseLimits = readings is null ? null : readLimits.Value, MaxWords = maxWordsReport, Export = exportBody, VsExport = vsExport, ParseInfo = parseInfo });
         }
         catch (QueryRefusalException refused)
         {
@@ -831,7 +862,7 @@ public static class CorpusQueryCommand
 
     // A twin of a corpus word reads the corpus index; one the corpus lacks is parsed by a cached batch of its own.
     private static IReadOnlyList<string> BindTwins(TwinSet twins, CorpusWordList corpus, ParsedReadings readings, MorphCatalog? catalog, string grammarPath, string? cacheRoot,
-        IRealizesIndexBuilder? indexBuilder, string? parserPath, ParseLimitsUsed limits, Action<string>? notice, CancellationToken cancellationToken, bool noWait = false, bool foldCase = false)
+        IRealizesIndexBuilder? indexBuilder, string? parserPath, ParseLimitsUsed limits, Action<string>? notice, CancellationToken cancellationToken, bool noWait, bool foldCase, bool storedOnly, List<string> markStates)
     {
         var absent = twins.AbsentForms(corpus);
         if (absent.Count > AbsentTwinLimit)
@@ -846,7 +877,8 @@ public static class CorpusQueryCommand
                 var built = RealizesParseIndexCache.GetOrBuild(Path.Combine(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, RealizesParseIndexCache.TwinsFolder), grammarPath, absent,
                     indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, limits), notice ?? (_ => { }), cancellationToken,
                     waiting: noWait ? BuildWaiting.Default with { NoWait = true } : null,
-                    vernacularWritingSystem: catalog?.VernacularWritingSystem);
+                    vernacularWritingSystem: catalog?.VernacularWritingSystem, storedOnly: storedOnly);
+                markStates.AddRange(PageMark.States("twin", built.GrammarDigest, absent, built.Index));
                 extra = new ParsedReadings(built.Index, catalog, foldCase: foldCase) { Note = built.Note };
             }
             catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }

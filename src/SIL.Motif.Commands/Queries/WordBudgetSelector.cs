@@ -71,7 +71,8 @@ internal static class WordBudgetSelector
         IReadOnlySet<string>? screenDiffers = null,
         IReadOnlySet<string>? ambiguous = null,
         IReadOnlySet<string>? freeWords = null,
-        long seed = 0)
+        long seed = 0,
+        bool freeOnly = false)
     {
         ArgumentNullException.ThrowIfNull(candidates);
         ArgumentNullException.ThrowIfNull(limit);
@@ -99,7 +100,7 @@ internal static class WordBudgetSelector
             return new WordBudgetSelection(order, [], explicitCountAll, freeCountAll, seed, limit);
         }
 
-        var budget = limit.Count!.Value;
+        var budget = freeOnly ? 0 : limit.Count!.Value;
         var chosen = new HashSet<string>(StringComparer.Ordinal);
         var selected = new List<string>(Math.Min(order.Count, budget));
         var explicitCount = 0;
