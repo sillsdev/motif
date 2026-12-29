@@ -6,6 +6,7 @@ using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Review;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Model.Effects;
@@ -133,6 +134,189 @@ public sealed class DeleteTextTests(PristineProjectFixture pristine)
         Assert.Equal("see the list", linking.Contents.Text);
         for (var run = 0; run < linking.Contents.RunCount; run++)
             Assert.Null(linking.Contents.get_Properties(run).GetStrPropValue((int)FwTextPropType.ktptObjData));
+    }
+
+    // A Text as people write them: each paragraph spells its tokens, which may repeat, be analyses, glosses or punctuation.
+    private static IText RunningText(LcmCache cache, string title, params IAnalysis[][] paragraphs)
+    {
+        var services = cache.ServiceLocator;
+        var text = services.GetInstance<ITextFactory>().Create();
+        text.Name.set_String(cache.DefaultAnalWs, title);
+        var contents = services.GetInstance<IStTextFactory>().Create();
+        text.ContentsOA = contents;
+        foreach (var tokens in paragraphs)
+        {
+            var paragraph = services.GetInstance<IStTxtParaFactory>().Create();
+            contents.ParagraphsOS.Add(paragraph);
+            paragraph.Contents = TsStringUtils.MakeString(string.Join(" ", tokens.Select(token =>
+                token is IPunctuationForm mark ? mark.Form.Text
+                    : token.Wordform.Form.get_String(cache.DefaultVernWs).Text)), cache.DefaultVernWs);
+            var segment = paragraph.SegmentsOS.Count > 0 ? paragraph.SegmentsOS[0]
+                : services.GetInstance<ISegmentFactory>().Create(paragraph, 0, cache, Guid.NewGuid());
+            segment.AnalysesRS.Clear();
+            foreach (var token in tokens) segment.AnalysesRS.Add(token);
+        }
+        return text;
+    }
+
+    private static IPunctuationForm FullStop(LcmCache cache)
+    {
+        var mark = cache.ServiceLocator.GetInstance<IPunctuationFormFactory>().Create();
+        mark.Form = TsStringUtils.MakeString(".", cache.DefaultVernWs);
+        return mark;
+    }
+
+    private static (IWfiAnalysis Analysis, IWfiGloss Gloss) Unjudged(LcmCache cache, IWfiWordform word)
+    {
+        var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+        word.AnalysesOC.Add(analysis);
+        var gloss = cache.ServiceLocator.GetInstance<IWfiGlossFactory>().Create();
+        analysis.MeaningsOC.Add(gloss);
+        gloss.Form.set_String(cache.DefaultAnalWs, "nobody's gloss");
+        return (analysis, gloss);
+    }
+
+    private static IEnumerable<string> Listed(IEnumerable<ExpectedEffect> effects, Guid id) => effects
+        .SelectMany(effect => effect.After).Where(item => item.Key == CanonicalId.FromGuid(id).Value)
+        .Select(item => item.Value);
+
+    [Fact]
+    public void ATextThatUsesAWordAgainAndAgainIsDeleted()
+    {
+        using var cache = pristine.NewScratch();
+        IText gone = null!;
+        IWfiWordform twice = null!, shared = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            twice = Word(cache, HeldOut);
+            shared = Word(cache, Shared);
+            var (analysis, gloss) = Unjudged(cache, twice);
+            var stop = FullStop(cache);
+            gone = RunningText(cache, Title, [twice, twice, analysis, gloss, stop], [shared, twice, shared, stop]);
+            RunningText(cache, "zzkepttext", [shared, shared, stop]);
+        });
+        var twiceId = twice.Guid;
+
+        ApplyOps(cache, [Delete(gone)]);
+
+        Assert.False(cache.ServiceLocator.ObjectRepository.IsValidObjectId(twiceId));
+        Assert.True(shared.IsValidObject);
+    }
+
+    [Fact]
+    public void AnAssistantsDisapprovalKeepsTheWord()
+    {
+        using var cache = pristine.NewScratch();
+        IText gone = null!;
+        IWfiWordform word = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            word = Word(cache, HeldOut);
+            var (analysis, _) = Unjudged(cache, word);
+            var assistant = cache.ServiceLocator.GetInstance<ICmAgentFactory>().Create(MotifAssistantAgent.IdentityOf(
+                cache.LangProject.Guid, MotifAssistantAgent.Name, MotifAssistantAgent.Version));
+            cache.LangProject.AnalyzingAgentsOC.Add(assistant);
+            assistant.Human = false;
+            assistant.SetEvaluation(analysis, Opinions.disapproves);
+            gone = RunningText(cache, Title, [word]);
+        });
+
+        ApplyOps(cache, [Delete(gone)]);
+
+        Assert.True(word.IsValidObject);
+    }
+
+    [Fact]
+    public void AWordOfTwoTextsDeletedTogetherGoesAndIsNeverSaidToStay()
+    {
+        using var cache = pristine.NewScratch();
+        IText first = null!, second = null!;
+        IWfiWordform shared = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            shared = Word(cache, Shared);
+            first = RunningText(cache, Title, [shared]);
+            second = RunningText(cache, "zzsecondtext", [shared, shared]);
+        });
+        var sharedId = shared.Guid;
+        var both = Proposal([Delete(first), Delete(second)]);
+
+        var dry = ScratchDryRun.Of(cache, both);
+
+        Assert.Empty(Listed(dry.ExpectedEffects, sharedId));
+        ApplyOps(cache, [Delete(first), Delete(second)]);
+        Assert.False(cache.ServiceLocator.ObjectRepository.IsValidObjectId(sharedId));
+    }
+
+    [Fact]
+    public void AWordAnotherNeverSegmentedTextSpellsIsKept()
+    {
+        using var cache = pristine.NewScratch();
+        IText gone = null!;
+        IWfiWordform word = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            word = Word(cache, HeldOut);
+            gone = RunningText(cache, Title, [word]);
+            var other = RunningText(cache, "zzrawtext", [FullStop(cache)]);
+            var paragraph = (IStTxtPara)other.ContentsOA.ParagraphsOS[0];
+            paragraph.SegmentsOS.Clear();
+            paragraph.Contents = TsStringUtils.MakeString($"and {HeldOut} again", cache.DefaultVernWs);
+        });
+
+        ApplyOps(cache, [Delete(gone)]);
+
+        Assert.True(word.IsValidObject);
+    }
+
+    [Fact]
+    public void TheDryRunShowsWhatAPersonShouldSeeBeforeApplying()
+    {
+        using var cache = pristine.NewScratch();
+        IText gone = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            var analWs = cache.DefaultAnalWs;
+            var word = Word(cache, HeldOut);
+            var (_, gloss) = Unjudged(cache, word);
+            gone = RunningText(cache, Title, [word, FullStop(cache)], [gloss]);
+            gone.Source.set_String(analWs, "Source Bea");
+            gone.Description.set_String(analWs, "Described by Cy");
+            cache.LangProject.GenreListOA ??= services.GetInstance<ICmPossibilityListFactory>().Create();
+            var genre = services.GetInstance<ICmPossibilityFactory>().Create(Guid.NewGuid(), cache.LangProject.GenreListOA);
+            genre.Name.set_String(analWs, "Folktale");
+            gone.GenresRC.Add(genre);
+            gone.MediaFilesOA = services.GetInstance<ICmMediaContainerFactory>().Create();
+            var media = services.GetInstance<ICmMediaURIFactory>().Create();
+            gone.MediaFilesOA.MediaURIsOC.Add(media);
+            media.MediaURI = "file://clip.wav";
+            cache.LangProject.PeopleOA ??= services.GetInstance<ICmPossibilityListFactory>().Create();
+            var speaker = services.GetInstance<ICmPersonFactory>().Create();
+            cache.LangProject.PeopleOA.PossibilitiesOS.Add(speaker);
+            speaker.Name.set_String(analWs, "Speaker Ann");
+            var segment = ((IStTxtPara)gone.ContentsOA.ParagraphsOS[0]).SegmentsOS[0];
+            segment.MediaURIRA = media;
+            segment.BeginTimeOffset = "0";
+            segment.EndTimeOffset = "900";
+            segment.SpeakerRA = speaker;
+            segment.FreeTranslation.set_String(analWs, TsStringUtils.MakeString("a free translation", analWs));
+            var note = services.GetInstance<INoteFactory>().Create();
+            segment.NotesOS.Add(note);
+            note.Content.set_String(analWs, TsStringUtils.MakeString("a note's words", analWs));
+        });
+
+        var dry = ScratchDryRun.Of(cache, Proposal([Delete(gone)]));
+
+        var summary = Assert.Single(dry.ExpectedEffects, item => item.Field == "texts/text/deletion")
+            .Preview!.Value.GetProperty("summary").GetString()!;
+        foreach (var seen in new[]
+        {
+            Title, "Source Bea", "Described by Cy", "Folktale", "2 paragraphs", "2 words", "clip.wav",
+            "1 time-aligned segment", "Speaker Ann", "a free translation", "a note's words", "1 unjudged analysis",
+            "1 unjudged gloss", "Only a person may Apply", "Links in notes and definitions were not searched",
+        })
+            Assert.Contains(seen, summary, StringComparison.Ordinal);
     }
 
     [Fact]

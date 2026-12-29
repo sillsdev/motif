@@ -1,6 +1,11 @@
 using SIL.LCModel;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Affected;
+using SIL.Motif.Commands.Assess;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
+using SIL.Motif.Worker.Projects;
 using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Assess;

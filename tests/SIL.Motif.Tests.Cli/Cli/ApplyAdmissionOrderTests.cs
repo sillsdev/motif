@@ -1,5 +1,6 @@
 using System.Text.Json;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Canonicalization;
@@ -103,7 +104,9 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
         return id.Value;
     }
 
-    private string ProposalDeletingTheSeededText()
+    private string ProposalDeletingTheSeededText() => ProposalDeletingText(_text.TextId);
+
+    private string ProposalDeletingText(Guid textId)
     {
         var id = CanonicalId.Mint("proposal/");
         var draft = new DraftDocument
@@ -116,7 +119,7 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
                 {
                     OperationId = CanonicalId.Mint("operation/").Value,
                     Kind = "texts/text/delete",
-                    Target = CanonicalId.FromGuid(_text.TextId).Value,
+                    Target = CanonicalId.FromGuid(textId).Value,
                     After = new Dictionary<string, JsonElement>(StringComparer.Ordinal),
                 },
             ],
@@ -184,6 +187,58 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
         Assert.Equal(CodeOf(rule), core?.Code);
         Assert.Equal(core?.Code, workflow?.Code);
         Assert.Equal(core?.Message, workflow?.Message);
+    }
+
+    [Fact]
+    public void AnAgentDoesNotApplyTheDeletionOfATextThatHoldsNothingOfAPersons()
+    {
+        Guid bare;
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!)
+        {
+            using var cache = new FwDataProjectLoader().LoadCacheForWrite(_fwDataPath, cacheLease);
+            bare = SeededProject.SeedExtraText(cache, "Bare Text", "mobilesandy");
+            new FwDataProjectLoader().Save(cache);
+        }
+        var proposalId = ProposalDeletingText(bare);
+
+        var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Mcp, new ApplyAttribution("Apply")));
+
+        Assert.Equal("apply.text-delete-needs-person", result.Refusal?.Code);
+    }
+
+    private void SaveDefault(string name, params Guid[] texts)
+    {
+        var saved = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(_fwDataPath, name, texts, [],
+            new SelectionParsingLimits(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null)));
+        Assert.True(saved.Succeeded, saved.Refusal?.Message);
+    }
+
+    private Refusal DryRunRefusalOfTheSeededTextsDeletion()
+    {
+        var proposalId = ProposalDeletingTheSeededText();
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath)).Succeeded);
+        var dryRun = DryRunJobRunner.Run(_fwDataPath, ProductVersion, proposalId);
+        Assert.False(dryRun.Succeeded);
+        Assert.Equal(RefusalCodes.TextDeleteInSelection, dryRun.Refusal!.Code);
+        return dryRun.Refusal;
+    }
+
+    [Fact]
+    public void TheDryRunRefusesATextTheParsimonySelectionHoldsAndNamesItsCommand()
+    {
+        var saved = SelectionCommands.SetParsimony(new SetParsimonySelectionRequest(_fwDataPath, "tidy", [_text.TextId]));
+        Assert.True(saved.Succeeded, saved.Refusal?.Message);
+
+        Assert.Contains("selection set-parsimony", DryRunRefusalOfTheSeededTextsDeletion().Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheDryRunRefusesATextAnEarlierNamedSelectionStillHolds()
+    {
+        SaveDefault("earlier", _text.TextId);
+        SaveDefault("current");
+
+        Assert.Contains("'earlier'", DryRunRefusalOfTheSeededTextsDeletion().Message, StringComparison.Ordinal);
     }
 
     [Fact]
