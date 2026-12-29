@@ -12,9 +12,9 @@ using SIL.Motif.Runner.Operations;
 namespace SIL.Motif.Runner.Snapshotting;
 
 /// <summary>
-/// Lists the segments LibLCM removes when a Proposal edits or removes paragraphs, and warns about translations, notes and
-/// chosen analyses that are on no remaining segment of the paragraph. LibLCM decides which segments go, so both are read
-/// from the paragraphs before and after the operations.
+/// Lists the segments LibLCM removes when a Proposal edits or removes paragraphs, and warns about the translations, notes
+/// and chosen analyses the paragraph loses with them. LibLCM decides which segments go, so both are read from the
+/// paragraphs before and after the operations.
 /// </summary>
 public static class RemovedSegmentEffects
 {
@@ -47,11 +47,12 @@ public static class RemovedSegmentEffects
             var remaining = repository.TryGetObject(paragraphId, out var item) && item is IStTxtPara paragraph
                 ? paragraph.SegmentsOS.Select(Capture).ToArray()
                 : [];
-            var work = removed.Select(segment => new
+            var lost = Lost(segments, removed, remaining);
+            var work = removed.Select((segment, index) => new
                 {
                     segmentId = CanonicalId.FromGuid(segment.Id).Value,
                     text = segment.Text,
-                    holds = Lost(segment, remaining),
+                    holds = lost[index],
                 })
                 .Where(segment => segment.holds.Count > 0).ToArray();
             var id = CanonicalId.FromGuid(paragraphId);
@@ -86,17 +87,73 @@ public static class RemovedSegmentEffects
         value.AvailableWritingSystemIds.Order()
             .Select(ws => (ws, value.get_String(ws).Text ?? "")).Where(item => item.Item2.Length > 0).ToArray();
 
-    // LibLCM joins a removed segment's translations and notes onto a neighbour, so those are not lost.
-    private static List<string> Lost(Segment segment, IReadOnlyList<Segment> remaining)
+    // What each removed segment held that is gone, in the order of "removed". A word choice is counted across the
+    // paragraph, and a translation has moved only where a remaining segment's own one grew to contain it.
+    private static List<string>[] Lost(IReadOnlyList<Segment> before, IReadOnlyList<Segment> removed,
+        IReadOnlyList<Segment> remaining)
     {
-        var lost = new List<string>();
-        bool Gone(IEnumerable<(int Ws, string Text)> had, Func<Segment, IReadOnlyList<(int Ws, string Text)>> field) =>
-            had.Any(item => !remaining.SelectMany(field).Any(kept => kept.Ws == item.Ws && kept.Text.Contains(item.Text, StringComparison.Ordinal)));
-        if (Gone(segment.FreeTranslation, kept => kept.FreeTranslation)) lost.Add("free translation");
-        if (Gone(segment.LiteralTranslation, kept => kept.LiteralTranslation)) lost.Add("literal translation");
-        if (segment.Notes.Except(remaining.SelectMany(kept => kept.Notes)).Any()) lost.Add("note");
-        if (segment.Analyses.Except(remaining.SelectMany(kept => kept.Analyses)).Any()) lost.Add("chosen analysis");
-        return lost;
+        var missing = before.SelectMany(segment => segment.Analyses).GroupBy(id => id)
+            .ToDictionary(group => group.Key, group => group.Count());
+        foreach (var id in remaining.SelectMany(segment => segment.Analyses))
+            if (missing.TryGetValue(id, out var count))
+                missing[id] = count - 1;
+        var notes = remaining.SelectMany(segment => segment.Notes).ToHashSet();
+        var free = Arrivals(before, remaining, segment => segment.FreeTranslation);
+        var literal = Arrivals(before, remaining, segment => segment.LiteralTranslation);
+        return removed.Select(segment =>
+        {
+            var lost = new List<string>();
+            if (!Arrived(segment.FreeTranslation, free)) lost.Add("free translation");
+            if (!Arrived(segment.LiteralTranslation, literal)) lost.Add("literal translation");
+            if (segment.Notes.Any(note => !notes.Contains(note))) lost.Add("note");
+            var analyses = false;
+            foreach (var id in segment.Analyses)
+            {
+                if (missing[id] <= 0) continue;
+                missing[id]--;
+                analyses = true;
+            }
+            if (analyses) lost.Add("chosen analysis");
+            return lost;
+        }).ToArray();
+    }
+
+    // The text of each remaining segment's translation that the operations changed, with what it read before.
+    private static List<(int Ws, string Was, string Now)> Arrivals(IReadOnlyList<Segment> before,
+        IReadOnlyList<Segment> remaining, Func<Segment, IReadOnlyList<(int Ws, string Text)>> field)
+    {
+        var earlier = before.ToDictionary(segment => segment.Id, field);
+        return remaining.SelectMany(segment => field(segment).Select(item => (item.Ws,
+                Was: earlier.GetValueOrDefault(segment.Id)?.FirstOrDefault(old => old.Ws == item.Ws).Text ?? "",
+                Now: item.Text)))
+            .Where(item => item.Was != item.Now).ToList();
+    }
+
+    // Each arrival is used once, so two removed segments with the same words need them to arrive twice.
+    private static bool Arrived(IReadOnlyList<(int Ws, string Text)> had, List<(int Ws, string Was, string Now)> arrivals)
+    {
+        var all = true;
+        foreach (var (ws, text) in had)
+        {
+            var index = arrivals.FindIndex(item => item.Ws == ws && Occurrences(item.Now, text) > Occurrences(item.Was, text));
+            if (index < 0)
+            {
+                all = false;
+                continue;
+            }
+            var (_, was, now) = arrivals[index];
+            arrivals[index] = (ws, was + "\n" + text, now);
+        }
+        return all;
+    }
+
+    private static int Occurrences(string value, string part)
+    {
+        var count = 0;
+        for (var at = value.IndexOf(part, StringComparison.Ordinal); at >= 0;
+             at = value.IndexOf(part, at + part.Length, StringComparison.Ordinal))
+            count++;
+        return count;
     }
 
     private static string Short(string text) => text.Length <= TextShown ? text.Trim() : text[..TextShown].Trim() + "...";
