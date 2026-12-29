@@ -62,7 +62,7 @@ public sealed class TrialsTests : IDisposable
         Assert.Equal(TrialStandingKind.NeedsAnotherTry, TrialStanding.Of(trial).Kind);
         Assert.False(trial.HasComparableNumbers);
         Assert.Single(Trials.ListFor(fixture.Database, fixture.Project, proposal.Id.Value));
-        Assert.Equal("apply.trial-content-unreadable",
+        Assert.Equal("trial.content-unreadable",
             PendingChangesWorkflow.CheckTrial(fixture.Database, fixture.Project, proposal.Id, null)?.Code);
     }
 

@@ -939,6 +939,8 @@ public static class CommandTextRenderer
             "Needs another try because the parser changed",
         TrialStandingKind.NeedsAnotherTry when standing.Reason == TrialStaleReason.EvidenceUnverified =>
             "Needs another try because the evidence could not establish current results",
+        TrialStandingKind.NeedsAnotherTry when standing.Reason == TrialStaleReason.ContentUnreadable =>
+            "Needs another try because its content can't be read, so it can't be compared or applied",
         TrialStandingKind.NeedsAnotherTry => "Needs another try because the Proposal changed",
         _ => throw new ArgumentOutOfRangeException(nameof(standing), standing.Kind, null),
     };
