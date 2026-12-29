@@ -30,6 +30,9 @@ public static class GdrSyncCodes
     /// <summary>A word an Examples section shows as parsing has no analysis in the latest rows.</summary>
     public const string ExampleNotParsing = "guide.example-not-parsing";
 
+    /// <summary>In a Trial, a word an Examples section shows as parsing did before the change and does not with it.</summary>
+    public const string ExampleStopsParsing = "guide.example-stops-parsing";
+
     /// <summary>A word parses, but no analysis uses the morphemes its example row cites.</summary>
     public const string ExampleAnalysisChanged = "guide.example-analysis-changed";
 
