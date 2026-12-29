@@ -216,6 +216,7 @@ public sealed class RealParserRuleEditorTests(
     {
         "p" => ("labial", false), "t" => ("coronal", false), "k" => ("velar", false),
         "m" => ("labial", true), "n" => ("coronal", true), "x" => ("velar", true), "N" => ("unspecified", true),
+        "a" or "u" or "i" => ("unspecified", false),
         _ => null,
     };
 
