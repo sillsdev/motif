@@ -77,6 +77,87 @@ public sealed class PanGlossGiveWayTests : IDisposable
     }
 
     [Fact]
+    public async Task WordsStoppedByALimitComeOutTheSameAsFromOneUninterruptedRun()
+    {
+        FakeParser.BehaveBesideExecutable(_parser, new
+        {
+            streamProgress = true, holdEachWordUntil = _release, batchWordsLogPath = _words,
+            words = new[]
+            {
+                new { word = "one", outcome = "capped" }, new { word = "two", outcome = "memory-capped" },
+                new { word = "three", outcome = "timed-out" }, new { word = "four", outcome = "capped" },
+            },
+        });
+        Release(0, 1, 2, 3);
+        using var alone = new Batch(this, "alone");
+        var whole = await alone.FinishAsync();
+        File.Delete(_words);
+        File.Delete(_release + ".3");
+
+        using var batch = new Batch(this, "shared");
+        await batch.ThreeWordsFinished;
+        using var other = new Other(_slots);
+        await other.Waiting;
+        PassOneTurn();
+        await DriveAsync(other.Started, "the waiting run got the slot");
+        Release(3);
+        other.Finish();
+        var shared = await batch.FinishAsync();
+
+        Assert.Equal(["one,two,three,four", "four"], File.ReadAllLines(_words));
+        Assert.Equal(4, Rows(shared).Length);
+        Assert.Equal(Rows(whole), Rows(shared));
+        Assert.Equal(File.ReadAllLines(whole.BatchEvidence!.AnalysesPath!),
+            File.ReadAllLines(shared.BatchEvidence!.AnalysesPath!));
+    }
+
+    [Fact]
+    public async Task ARunGivesWayOnlyToAWaitingRunAndOnlyAfterItsLeastTurn()
+    {
+        Release(0, 1);
+        using var batch = new Batch(this, "kept");
+        await batch.TwoWordsFinished;
+        PassOneTurn();
+        Assert.Single(File.ReadAllLines(_words));
+        using var first = new Other(_slots);
+        await first.Waiting;
+        File.Delete(_release + ".1");
+        PassOneTurn();
+        await DriveAsync(first.Started, "the waiting run got the slot");
+        first.Finish();
+        await DriveAsync(batch.ThreeWordsFinished, "the run parsed again");
+
+        using var second = new Other(_slots);
+        await second.Waiting;
+        _lane.Advance(TimeSpan.FromSeconds(1));
+        _lane.Advance(PanGlossInvoker.MinimumTurn - TimeSpan.FromMinutes(1));
+        Release(1);
+        await batch.FinishAsync();
+
+        Assert.Equal(["one,two,three,four", "three,four"], File.ReadAllLines(_words));
+        await DriveAsync(second.Started, "the second waiter got the slot once the run ended");
+        second.Finish();
+    }
+
+    [Fact]
+    public void ARowAKilledParserHadHalfWrittenIsNotKept()
+    {
+        var run = Directory.CreateDirectory(Path.Combine(_root, "killed")).FullName;
+        var key = new string('a', 64);
+        static string Analysis(int index, string word) =>
+            "{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":" + index + ",\"word\":\"" + word +
+            "\",\"elapsedMs\":3,\"capped\":false,\"timedOut\":false,\"invalidShape\":false,\"analyses\":[],\"unavailable\":[]}";
+        // The third row has no newline: the parser was killed while writing it.
+        File.WriteAllText(Path.Combine(run, "out.tsv"), "0\tone\t3\tok\t-\n1\ttwo\t3\tok\t-\n2\tthree\t3\tok\t-");
+        File.WriteAllText(Path.Combine(run, "analyses.jsonl"),
+            Analysis(0, "one") + "\n" + Analysis(1, "two") + "\n" + Analysis(2, "three") + "\n");
+
+        ParseResumeStore.Keep(Path.Combine(_root, "kept-rows"), key, run, FourWords);
+
+        Assert.Equal(["one", "two"], ParseResumeStore.Read(Path.Combine(_root, "kept-rows"), key).Select(row => row.Word));
+    }
+
+    [Fact]
     public async Task ACancelWhileARunWaitsAfterGivingWayKeepsItsFinishedWords()
     {
         Release(0, 1);
@@ -169,6 +250,7 @@ public sealed class PanGlossGiveWayTests : IDisposable
         private readonly MachinePanGlossQueue _queue;
         private readonly PanGlossRequest.Batch _request;
         private readonly TaskCompletionSource _twoFinished = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _threeFinished = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource _waiting = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         internal Batch(PanGlossGiveWayTests test, string name, CancellationToken cancel = default)
@@ -185,7 +267,11 @@ public sealed class PanGlossGiveWayTests : IDisposable
                 KeepStoppedRowsIn = _resume,
                 OnPartial = rows => Partial.AddRange(rows.Select(row => row.Word)),
                 OnAdmissionWait = waiting => { if (waiting) _waiting.TrySetResult(); },
-                OnProgress = progress => { if (progress.Completed >= 2) _twoFinished.TrySetResult(); },
+                OnProgress = progress =>
+                {
+                    if (progress.Completed >= 2) _twoFinished.TrySetResult();
+                    if (progress.Completed >= 3) _threeFinished.TrySetResult();
+                },
             };
             Running = Invoker.RunAsync(_request, name, cancel);
         }
@@ -195,6 +281,7 @@ public sealed class PanGlossGiveWayTests : IDisposable
         internal List<string> Partial { get; } = [];
         internal IEnumerable<string> Notices => _output.Notices.Select(notice => notice.Text);
         internal Task TwoWordsFinished => Wait.Bound(_twoFinished.Task, "two words finished");
+        internal Task ThreeWordsFinished => Wait.Bound(_threeFinished.Task, "three words finished");
         internal Task Waiting => Wait.Bound(_waiting.Task, "the run waits for the slot");
 
         internal string[] Saved()

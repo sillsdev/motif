@@ -15,7 +15,7 @@ namespace SIL.Motif.Host.PanGloss;
 /// </remarks>
 public sealed partial class PanGlossInvoker
 {
-    /// <summary>The least time a run parses before it gives way.</summary>
+    /// <summary>The least time a run parses, after its grammar load, before it gives way.</summary>
     internal static readonly TimeSpan MinimumTurn = TimeSpan.FromMinutes(5);
 
     /// <summary>A turn also lasts this many of the run's own grammar loads, so that a slow load does not use it up.</summary>
@@ -118,8 +118,7 @@ public sealed partial class PanGlossInvoker
                     if (parsingSince is not { } since || !HasText(Path.Combine(folder, "out.tsv"))) return true;
                     var elapsed = clock.GetElapsedTime(since);
                     load ??= elapsed;
-                    var turn = load.Value * TurnInLoads;
-                    if (elapsed < (turn > MinimumTurn ? turn : MinimumTurn) || !_queue.AnotherRunWaits() ||
+                    if (elapsed < TurnAfter(load.Value) || !_queue.AnotherRunWaits() ||
                         !HasFinishedWord(folder)) return true;
                     stop.Cancel();
                     return false;
@@ -168,8 +167,20 @@ public sealed partial class PanGlossInvoker
         }
     }
 
-    private static bool Saved(string folder, string? key, IReadOnlyCollection<string> words) => key is not null &&
-        ParseResumeStore.TryLoad(folder, key, words).Rows is var rows && words.All(rows.ContainsKey);
+    // From dispatch: the load, then the longer of the least turn and what keeps loading to a tenth of the whole.
+    private static TimeSpan TurnAfter(TimeSpan load)
+    {
+        var parsing = load * (TurnInLoads - 1);
+        return load + (parsing > MinimumTurn ? parsing : MinimumTurn);
+    }
+
+    // Every kept row counts, a time-stopped one too: a later run parses it again, but this run holds its answer.
+    private static bool Saved(string folder, string? key, IReadOnlyCollection<string> words)
+    {
+        if (key is null) return false;
+        var kept = ParseResumeStore.Read(folder, key).Select(row => row.Word).ToHashSet(StringComparer.Ordinal);
+        return words.All(kept.Contains);
+    }
 
     private static bool HasText(string path) => File.Exists(path) && new FileInfo(path).Length > 0;
 
