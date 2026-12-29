@@ -11,6 +11,7 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
@@ -91,6 +92,43 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : IDispo
         Assert.Contains("kappa capped", second.Answers);
     }
 
+    [Fact]
+    public async Task ASourceWithADamagedRowGivesNothingAndEveryWordIsParsed()
+    {
+        Prepare();
+        var first = await TrialAsync(Words);
+        var parsed = Batches().Count;
+        DamageTheWordRowsOf(first.JobId);
+
+        var second = await TrialAsync(Words);
+
+        Assert.Equal(first.Answers, second.Answers);
+        Assert.Contains(Batches().Skip(parsed), batch => Names(batch, Words));
+    }
+
+    [Fact]
+    public async Task ASampledDifferenceAmongMoreWordsThanASampleParsesTheTakenOnesAsWell()
+    {
+        Prepare();
+        var stored = Enumerable.Range(0, 25).Select(index => $"word{index:00}").ToArray();
+        string[] words = [.. stored, "extra"];
+        var sample = new StoredParses("sha256:" + Digest, []).Sample(stored);
+        var odd = sample[0];
+        var first = await TrialAsync(stored);
+        var parsed = Batches().Count;
+        Behave(new { words = new object[] { new { word = odd, outcome = "capped" } } });
+
+        var second = await TrialAsync(words);
+
+        Assert.Equal(new TrialTakenOver(0, first.JobId, StoredParses.SampleSize, 1), second.TakenOver);
+        var batches = Batches().Skip(parsed).ToArray();
+        Assert.Contains(batches, batch => Names(batch, [.. sample, "extra"]));
+        Assert.Contains(batches, batch => Names(batch, words));
+        var unchanged = first.Answers[0].Split(' ')[1];
+        Assert.Equal(words.Select(word => word + " " + (word == odd ? "capped" : unchanged))
+            .Order(StringComparer.Ordinal), second.Answers);
+    }
+
     [Theory]
     [InlineData("grammar")]
     [InlineData("work-limit")]
@@ -114,6 +152,37 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : IDispo
 
         Assert.Null(second.TakenOver);
         Assert.Contains(Batches().Skip(parsed), batch => Names(batch, Words));
+    }
+
+    // The source gets word rows of its own first, so no other Assessment reads the damaged ones.
+    private void DamageTheWordRowsOf(string jobId)
+    {
+        using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
+        var result = new JobRepository(database).Get(jobId)!.ResultJson!;
+        using var document = JsonDocument.Parse(result);
+        var ids = document.RootElement.GetProperty("assessmentIds").EnumerateArray()
+            .Select(id => id.GetString()!).ToArray();
+        using var connection = database.OpenConnection();
+        foreach (var id in ids)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                INSERT INTO ResultLayers (BaseLayerId, ElapsedMs, UntimedWords, TimedElapsedMs, TimedParserWork)
+                SELECT NULL, ElapsedMs, UntimedWords, TimedElapsedMs, TimedParserWork
+                FROM ResultLayers JOIN Assessments USING (LayerId) WHERE AssessmentId = $id;
+                INSERT OR REPLACE INTO WordResults
+                WITH RECURSIVE chain(LayerId) AS (
+                    SELECT LayerId FROM Assessments WHERE AssessmentId = $id
+                    UNION ALL
+                    SELECT l.BaseLayerId FROM ResultLayers l JOIN chain USING (LayerId) WHERE l.BaseLayerId IS NOT NULL)
+                SELECT (SELECT MAX(LayerId) FROM ResultLayers), Word, Ordinal, Ending, ElapsedMs, ParserWork, Readings,
+                    JudgementId, '{'
+                FROM WordResults WHERE LayerId IN (SELECT LayerId FROM chain) ORDER BY LayerId;
+                UPDATE Assessments SET LayerId = (SELECT MAX(LayerId) FROM ResultLayers) WHERE AssessmentId = $id;
+                """;
+            command.Parameters.AddWithValue("$id", id);
+            Assert.True(command.ExecuteNonQuery() > 2);
+        }
     }
 
     private static bool Names(string batch, string[] words) =>
