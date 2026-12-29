@@ -981,6 +981,37 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
     }
 
     [Theory]
+    [InlineData("work", TrialGateState.Green)]
+    [InlineData("time", TrialGateState.Unmeasured)]
+    public void ADeclaredGateSetWordJudgedThroughItsLowercaseFormIsExcusedAsThatFormWouldBe(string stop, TrialGateState expected)
+    {
+        var plain = Outcome(HeldByDeclaredSet(Word("alpha", [1], []) with { AfterAs = Stop(stop) }));
+
+        var capital = Outcome(HeldByDeclaredSet(Rejected("Alpha", stop)));
+
+        Assert.Equal(expected, plain.State);
+        Assert.Equal(plain, capital);
+    }
+
+    // The word is the set's only one, so it alone must be measured and prove the set.
+    private static AvailableTrialResult HeldByDeclaredSet(ProposalCompareExports.FormSpec form)
+    {
+        using var fixture = new SqliteProjectFixture();
+        DeclareSets(fixture.Project, 1);
+        var proposal = Publish(fixture.Project, [form], freeze: true, capped: [form.Form]);
+        return ReadHeld(fixture.Project, proposal);
+    }
+
+    [Fact]
+    public void AStoppedWordOfAnInterruptedRunSaysToRunTheTrialAgain()
+    {
+        var report = ReportOf([Rejected("Alpha", "work") with { LowercaseAfterInterrupted = true }], Gold("Alpha"));
+
+        Assert.Equal((TrialGateState.Unmeasured, "After "), Outcome(report));
+        Assert.Contains("Run the Trial again", report.Report.Gate!.Reason, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(false, new[] { 1 }, true)]
     [InlineData(false, new[] { 1, 2 }, false)]
     [InlineData(true, new[] { 1 }, true)]

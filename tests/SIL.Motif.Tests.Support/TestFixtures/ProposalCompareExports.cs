@@ -57,6 +57,9 @@ public static class ProposalCompareExports
         /// <summary>The same for the lowercase form's after side.</summary>
         public Func<ParseWordEvidence, ParseWordEvidence>? LowercaseAfterAs { get; init; }
 
+        /// <summary>The run stopped before storing the lowercase form's after row, so only its partial row is kept.</summary>
+        public bool LowercaseAfterInterrupted { get; init; }
+
         /// <summary>The exact stored rows of both sides, replacing all the above; a null side holds no row for the word.</summary>
         public (AssessedWord? Before, AssessedWord? After)? Rows { get; init; }
 
@@ -259,12 +262,12 @@ public static class ProposalCompareExports
                     {
                         lowerAfter = lowerAfter.Select(lowerStop).ToArray();
                         // A finished run keeps the after form only as its own row, which says why it stopped.
-                        foreach (var row in lowerAfter)
+                        foreach (var row in spec.LowercaseAfterInterrupted ? [] : lowerAfter)
                             afterWords.Add(new AssessedWord(row.Word, row.Capped ? "capped" : row.TimedOut ? "timed-out" : "analysed",
                                 []) { Morphology = row, LowercaseOf = spec.Form });
                     }
                     afterObs.Add(new TrialReviewObservation(caseKey, spec.Form, aOutcome, aEvidence)
-                        { ExpandedForms = spec.LowercaseAfterAs is null ? lowerAfter : null });
+                        { ExpandedForms = spec.LowercaseAfterAs is null || spec.LowercaseAfterInterrupted ? lowerAfter : null });
                 }
                 else
                 {
