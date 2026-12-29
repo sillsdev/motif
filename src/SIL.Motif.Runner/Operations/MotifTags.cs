@@ -57,7 +57,6 @@ public static class MotifTags
             $"'{operationKind}': the project has no Text Markup Tags list (LangProject.TextMarkupTags) to hold Motif's tags; " +
             "nothing was applied.");
         var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
-        var factory = cache.ServiceLocator.GetInstance<ICmPossibilityFactory>();
         var ws = cache.DefaultAnalWs;
         ICmPossibility Named(ICmPossibility possibility, string name, string abbreviation)
         {
@@ -72,10 +71,13 @@ public static class MotifTags
         var group = repository.TryGetObject(GroupId, out var held)
             ? held as ICmPossibility ??
                 throw new InvalidOperationException($"'{operationKind}': the id of the Motif tag group names a {held.ClassName}.")
-            : Named(factory.Create(MotifTags.GroupId, list), MotifGenre.Name, MotifGenre.Name);
+            : Named(cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create(MotifTags.GroupId, list),
+                MotifGenre.Name, MotifGenre.Name);
         // FieldWorks makes a tag's row from its group, so the whole set is made with the group.
         foreach (var item in All)
-            if (!repository.TryGetObject(item.Id, out _)) Named(factory.Create(item.Id, group), item.Name, item.Abbreviation);
+            if (!repository.TryGetObject(item.Id, out _))
+                Named(cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create(item.Id, group),
+                    item.Name, item.Abbreviation);
         return (ICmPossibility)repository.GetObject(tag.Id);
     }
 }

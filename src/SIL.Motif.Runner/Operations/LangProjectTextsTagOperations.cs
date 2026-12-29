@@ -94,7 +94,6 @@ internal sealed class AddTextTagsHandler : IOperationHandler
             throw new InvalidOperationException($"'{Kind}': the Text '{id.Value}' has no contents.");
         var before = State(cache, payload);
         var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
-        var factory = cache.ServiceLocator.GetInstance<ITextTagFactory>();
         var groupMissing = !repository.TryGetObject(MotifTags.GroupId, out _);
         foreach (var entry in payload.Tags)
         {
@@ -112,7 +111,7 @@ internal sealed class AddTextTagsHandler : IOperationHandler
                     same.BeginAnalysisIndex == index) continue;
                 throw new InvalidOperationException($"'{Kind}': '{entry.Id.Value}' is already there with other content.");
             }
-            var tag = factory.Create(entry.Id.ToGuid());
+            var tag = cache.ServiceLocator.GetInstance<ITextTagFactory>().Create(entry.Id.ToGuid());
             contents.TagsOC.Add(tag);
             tag.BeginSegmentRA = segment;
             tag.BeginAnalysisIndex = index;
