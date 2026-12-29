@@ -12,6 +12,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Runner.Composers;
+using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.Scripture;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
@@ -444,6 +445,51 @@ public sealed class WordDecisionCommandTests
             WordDecisionCommands.Export(new(_project, path, "store"), TestActors.Person).Refusal?.Code);
         Assert.Equal(RefusalCodes.WordDecisionSourceUnknown,
             WordDecisionCommands.Export(new(_project, path, "ledger"), TestActors.Person).Refusal?.Code);
+    }
+
+    [Fact]
+    public void ADecisionInATextThatLostItsGenreStillStands()
+    {
+        var reading = $"\"reading\":[{{\"form\":\"{_form}\",\"msa\":\"{_msa}\"}}]";
+        Apply(FileOf(Row("withdrawn", "mutu", "person", "05", reading)), "first");
+        ChangeFirstText(text => text.GenresRC.Clear());
+
+        var older = Import(FileOf(Right("mutu", "agent", "02", "\"source\":\"SEC\"")));
+
+        Assert.Equal(1, older.Counts.NewerStands);
+        Assert.Equal(0, older.Operations);
+    }
+
+    [Fact]
+    public void AnImportThatWouldWriteIntoATextThatLostItsGenreIsRefusedBeforeComposing()
+    {
+        Apply(FileOf(Row("numeral", "tatu")), "first");
+        ChangeFirstText(text => text.GenresRC.Clear());
+
+        var same = Import(FileOf(Row("numeral", "tatu")));
+        var more = WordDecisionCommands.Import(
+            new(_project, FileOf(Row("numeral", "tatu"), Row("numeral", "nne")), "LST", null), TestActors.Person);
+
+        Assert.Equal(1, same.Counts.AlreadyThere);
+        Assert.Equal(RefusalCodes.TextMotifGenreMissing, more.Refusal?.Code);
+        Assert.Contains(LangProjectTextsGenreOperationKinds.Restore, more.Refusal!.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("\"source\":\"SEC\",\"picked\":true", 0)]
+    [InlineData(null, 0)]
+    [InlineData("\"source\":\"SEC\"", 1)]
+    public void OnlyARowNamingItsOwnSourceWithoutAPickedPlaceMakesASecondParagraph(string? extra, int written)
+    {
+        const string place = "\"sentence\":\"mutu tatu sita.\",\"place\":\"a.txt:1\",\"picked\":true";
+        Apply(FileOf(Row("numeral", "tatu", extra: "\"source\":\"LST\"," + place)), "first");
+
+        var outcome = WordDecisionCommands.Import(
+            new(_project, FileOf(Row("numeral", "tatu", extra: extra)), "SEC", null), TestActors.Person);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Equal(written, outcome.Value!.Counts.Written);
+        Assert.Equal(1 - written, outcome.Value!.Counts.AlreadyThere);
     }
 
     private void ChangeFirstText(Action<IText> change)
