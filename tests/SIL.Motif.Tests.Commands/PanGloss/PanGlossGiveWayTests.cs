@@ -55,8 +55,10 @@ public sealed class PanGlossGiveWayTests : IDisposable
         File.Delete(_release + ".3");
 
         // The caller's own limit is far shorter than the turn and the time away, and neither counts against it.
-        using var limit = PanGlossSlotWait.Begin("trial before-assess", _project, TimeSpan.FromMinutes(1));
-        using var batch = new Batch(this, "shared");
+        Batch limited;
+        using (PanGlossSlotWait.Begin("trial before-assess", _project, TimeSpan.FromMinutes(1)))
+            limited = new Batch(this, "shared");
+        using var batch = limited;
         await batch.TwoWordsFinished;
         using var other = new Other(_slots);
         await other.Waiting;
