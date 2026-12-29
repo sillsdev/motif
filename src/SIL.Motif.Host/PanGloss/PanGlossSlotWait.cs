@@ -16,9 +16,19 @@ public static class PanGlossSlotWait
 {
     private static readonly AsyncLocal<Scope?> Ambient = new();
 
-    /// <summary>The caller's purpose and project, and the one deadline (a Stopwatch timestamp) for all its slot waits.</summary>
+    /// <summary>What is left of a caller's limit on waiting, shared by every copy of its scope.</summary>
+    internal sealed class SlotAllowance(TimeSpan limit)
+    {
+        private long _left = limit.Ticks;
+
+        internal TimeSpan Left => TimeSpan.FromTicks(Math.Max(0, Interlocked.Read(ref _left)));
+
+        internal void Spend(TimeSpan waited) => Interlocked.Add(ref _left, -waited.Ticks);
+    }
+
+    /// <summary>The caller's purpose and project, and the one allowance for all its slot waits.</summary>
     /// <remarks>A null purpose keeps each run's own label and adds only the project.</remarks>
-    internal sealed record Scope(string? Purpose, string ProjectPath, TimeSpan? Timeout, long? DeadlineTimestamp = null);
+    internal sealed record Scope(string? Purpose, string ProjectPath, TimeSpan? Timeout, SlotAllowance? Allowance = null);
 
     private static readonly AsyncLocal<PanGlossAdmissionLog?> AmbientLog = new();
     private static readonly AsyncLocal<Action<bool>?> AmbientWaitObserver = new();
@@ -117,27 +127,26 @@ public static class PanGlossSlotWait
     /// <param name="purpose">The verb or purpose to record, such as "trial before-assess".</param>
     /// <param name="projectPath">The project the work is for.</param>
     /// <param name="timeout">
-    /// The longest to wait for the slots, counted from this call across every slot wait in the scope, or null to
-    /// wait as long as it takes.
+    /// The longest to wait for the slots, adding up every slot wait in the scope and nothing else, or null to wait
+    /// as long as the caller's patience.
     /// </param>
     public static IDisposable Begin(string purpose, string projectPath, TimeSpan? timeout = null)
     {
         var previous = Ambient.Value;
         Ambient.Value = new Scope(purpose, projectPath, timeout,
-            timeout is { } limit ? System.Diagnostics.Stopwatch.GetTimestamp() +
-                (long)(limit.TotalSeconds * System.Diagnostics.Stopwatch.Frequency) : null);
+            timeout is { } limit ? new SlotAllowance(limit) : null);
         return new Restore(previous);
     }
 
-    /// <summary>Labels queued runs while keeping any ambient slot-wait timeout and deadline intact.</summary>
+    /// <summary>Labels queued runs while keeping any ambient slot-wait limit, and what is left of it.</summary>
     internal static IDisposable BeginPreservingDeadline(string purpose, string projectPath)
     {
         var previous = Ambient.Value;
-        Ambient.Value = new Scope(purpose, projectPath, previous?.Timeout, previous?.DeadlineTimestamp);
+        Ambient.Value = new Scope(purpose, projectPath, previous?.Timeout, previous?.Allowance);
         return new Restore(previous);
     }
 
-    /// <summary>Labels queued runs unless a caller has already named its purpose, keeping any ambient deadline.</summary>
+    /// <summary>Labels queued runs unless a caller has already named its purpose, keeping any ambient limit.</summary>
     internal static IDisposable BeginUnlessLabelled(string purpose, string projectPath) =>
         Ambient.Value?.Purpose is null ? BeginPreservingDeadline(purpose, projectPath) : new Restore(Ambient.Value);
 

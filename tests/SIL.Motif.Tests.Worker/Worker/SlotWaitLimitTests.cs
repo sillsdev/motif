@@ -41,6 +41,29 @@ public sealed class SlotWaitLimitTests : IDisposable
     }
 
     [Fact]
+    public async Task ACallersOwnLimitCountsItsWaitingAndNotTheParsingBeforeIt()
+    {
+        using var queue = SteppedQueue();
+        using var limit = PanGlossSlotWait.Begin("trial before-assess", "/work/a.fwdata", TimeSpan.FromMinutes(90));
+        await Wait.Bound(queue.RunAsync("first side", (_, _) =>
+        {
+            _lane.Advance(TimeSpan.FromMinutes(120));
+            return Task.FromResult(1);
+        }, CancellationToken.None), "the first side to parse for longer than the limit");
+        using var holder = await HoldAsync();
+
+        var run = Run(queue, "second side");
+        await Wait.Bound(_waiting.Task, "the second side to wait for the slot");
+        _lane.Advance(TimeSpan.FromMinutes(89));
+        await _lane.LookedAgainAsync(run);
+        Assert.False(run.IsCompleted);
+        _lane.Advance(TimeSpan.FromMinutes(2));
+
+        var busy = await Assert.ThrowsAsync<PanGlossSlotsBusyException>(() => Wait.Bound(run, "the wait to end"));
+        Assert.Contains("raise --wait-timeout-ms", busy.Message);
+    }
+
+    [Fact]
     public async Task AnMcpCallsWaitEndsAfterTwoMinutesAndSaysNothingIsWrong()
     {
         using var holder = await HoldAsync();

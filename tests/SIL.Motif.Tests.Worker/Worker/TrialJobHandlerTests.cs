@@ -703,12 +703,13 @@ public sealed partial class TrialJobHandlerTests : IDisposable
         SaveCommittedProposal(proposalId, proposalJson);
         var job = CreateTrialJob(proposalJson, [UnanalysedWordform]);
         using var before = PanGlossSlotWait.Begin("trial before-assess", _project.FullFwDataPath, TimeSpan.FromHours(1));
-        var deadline = PanGlossSlotWait.Current!.DeadlineTimestamp;
+        var allowance = PanGlossSlotWait.Current!.Allowance;
 
         await BuildHandler(lanes, assessor).RunAsync(new ClaimedJob(_jobs, job), _project, CancellationToken.None);
 
         Assert.Contains($", trial after-assess, project {_project.FullFwDataPath}, motif ", told, StringComparison.Ordinal);
-        Assert.True(during!.DeadlineTimestamp > deadline);
+        Assert.NotSame(allowance, during!.Allowance);
+        Assert.Equal(TimeSpan.FromHours(1), during.Allowance!.Left);
         Assert.Equal(TimeSpan.FromHours(1), during.Timeout);
     }
 

@@ -415,6 +415,7 @@ public sealed class MachinePanGlossQueue : IDisposable
         // The slot whose holder record names this waiter while it keeps one of two.
         int? recorded = null;
         TimeSpan? freeSince = null;
+        var waitedForASlot = false;
         var misses = 0;
         var needed = oneSlot ? 1 : slotNames.Count;
         var acquired = new List<int>(needed);
@@ -453,10 +454,8 @@ public sealed class MachinePanGlossQueue : IDisposable
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                // The scope's deadline is a Stopwatch timestamp made where no lane is known, so it stays on the real clock.
-                var given = scope?.DeadlineTimestamp;
-                var expired = given is { } deadline ? System.Diagnostics.Stopwatch.GetTimestamp() >= deadline
-                    : Waited() >= PanGlossSlotWait.PatienceOf(waiter);
+                var given = scope?.Allowance;
+                var expired = Waited() >= (given?.Left ?? PanGlossSlotWait.PatienceOf(waiter));
                 for (var i = 0; i < owners.Count && acquired.Count < needed; i++)
                     if (!acquired.Contains(i) && owners[i].TryAcquire()) acquired.Add(i);
                 var free = acquired.Count == needed;
@@ -494,6 +493,7 @@ public sealed class MachinePanGlossQueue : IDisposable
                     transferred = true;
                     if (waitReported)
                     {
+                        waitedForASlot = true;
                         waitReported = false;
                         lease.Waited = Waited();
                         NotifyAdmissionWait(onAdmissionWait, waiting: false, output);
@@ -559,6 +559,8 @@ public sealed class MachinePanGlossQueue : IDisposable
         }
         finally
         {
+            // Only time spent waiting counts against a caller's limit, never the parsing between waits.
+            if (waitReported || waitedForASlot) scope?.Allowance?.Spend(Waited());
             GiveUpPlace();
             if (waitReported)
             {
