@@ -248,6 +248,7 @@ public static class MarkRules
             context.After.ServiceLocator.ObjectRepository.TryGetObject(textId.ToGuid(), out var found) &&
             found is SIL.LCModel.IText writtenText && !CountedTexts.Counts(writtenText))
             return Done(OperationDisposition.Inert, "a Text Motif writes itself is not evidence");
+        if (EditsProse(operation, context)) return Done(OperationDisposition.Inert, "the text of this field is read by no parse");
         switch (rule.Family)
         {
             case MarkFamily.Inert: return Done(OperationDisposition.Inert, rule.Reason);
@@ -295,6 +296,20 @@ public static class MarkRules
                 : Done(OperationDisposition.Inert, cited);
         }
         return Done(OperationDisposition.Marked, null, Query(operation, Primary(operation), Objects(before, after), Objects(after, before)));
+    }
+
+    // No parser reads these fields, nor can they be a Text's body; an unknown owner or field goes to the walk.
+    private static bool EditsProse(OperationEnvelope operation, MarkContext context)
+    {
+        var paragraphs = operation.Kind == TextParagraphsOperationKinds.Set;
+        if (!paragraphs && operation.Kind != TextRichStringOperationKinds.Set) return false;
+        if (operation.Target?.ToGuid() is not { } owner || operation.After is not { ValueKind: JsonValueKind.Object } payload ||
+            !payload.TryGetProperty("field", out var member) || member.ValueKind != JsonValueKind.String ||
+            member.GetString() is not { } field) return false;
+        var known = paragraphs
+            ? TextParagraphFields.Names.Contains(field) || field.StartsWith(TextParagraphFields.CustomPrefix, StringComparison.Ordinal)
+            : TextRichStringFields.Names.Contains(field);
+        return known && context.Sides.Any(cache => cache.ServiceLocator.ObjectRepository.TryGetObject(owner, out _));
     }
 
     private static Guid? Primary(OperationEnvelope operation) =>
