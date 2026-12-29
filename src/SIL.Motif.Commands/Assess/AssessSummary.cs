@@ -76,6 +76,7 @@ public static class AssessSummary
             trial.Clean, trial.WordScope, trial.Standing, trial.DroppedGrammarNotChecked,
             trial.Sample, trial.SampleWords, trial.WordListDigest, trial.Population, trial.Build,
         })!.AsObject();
+        if (trial.TakenOver is { } takenOver) result["takenOver"] = ProjectionJson.ToNode(takenOver);
         result["wordResults"] = DetailedWords(trial.WordResults, Math.Clamp(Environment.ProcessorCount, 1, 8));
         return result;
     }

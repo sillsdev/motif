@@ -712,6 +712,7 @@ public static class CommandTextRenderer
             text.AppendLine("Parser work limit: " + (workLimit.Work is { } limit
                 ? limit.ToString("N0", CultureInfo.CurrentCulture) + " per word." : "none."));
         AppendDroppedGrammar(text, trial);
+        if (trial.TakenOver is { } taken) text.AppendLine(TakenOverLine(taken));
         if (trial.ReadingIdentity is { } identity) ProjectionText.AppendReadingIdentity(text, identity);
         if (trial.Work is not { } work)
         {
@@ -734,6 +735,17 @@ public static class CommandTextRenderer
         if (work.WorkLimitStops + work.TimeSafetyNetStops > 0) AppendSuspectRules(text, trial);
         AppendWordResults(text, trial);
         return text.ToString();
+    }
+
+    private static string TakenOverLine(TrialTakenOver taken)
+    {
+        if (taken.SampleDifferences > 0)
+            return $"Words from Trial {taken.SourceTrialJobId} were not taken over: {taken.SampleDifferences:N0} of " +
+                $"{taken.SampledWords:N0} sampled words answered differently, so every word was parsed.";
+        return $"Took over {taken.Words:N0} word(s) from Trial {taken.SourceTrialJobId} without parsing them, and " +
+            "measured them under the present Baseline. " + (taken.SampledWords > 0
+                ? $"{taken.SampledWords:N0} word(s) parsed anyway agreed."
+                : "No word was parsed anyway to check them.");
     }
 
     // A stopped word has no per-rule cost, so rules the Dry Run flagged as expensive are the suspects.

@@ -165,6 +165,10 @@ public sealed record TrialRecord(
     /// <summary>A grammar-check failure that did not prevent the Trial from continuing.</summary>
     public string? GrammarCheckWarning { get; init; }
 
+    /// <summary>What the Trial took from an earlier Trial of its Proposal; null when it parsed every word.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TrialTakenOver? TakenOver { get; init; }
+
     /// <summary>
     /// One line for each Parsimony count the Proposal raises and one for the checks that could not be compared; null
     /// when there is nothing to say. It only advises.
@@ -224,3 +228,13 @@ public sealed record TrialRecord(
     public bool HasComparableNumbers => Status == JobStatus.Completed && Freshness != TrialFreshness.Incomplete &&
         AssessmentIds.ContainsKey(AssessmentKinds.Coverage);
 }
+
+/// <summary>
+/// Words a Trial took from the latest completed Trial of its Proposal in place of parsing them. Both had the same
+/// grammar, parser and limits, and the Trial still measured the words under the present Baseline.
+/// </summary>
+/// <param name="Words">Distinct words taken without parsing; none when the sample dropped the take-over.</param>
+/// <param name="SourceTrialJobId">The earlier Trial the words came from.</param>
+/// <param name="SampledWords">Words parsed anyway and compared; none when no batch ran for other words.</param>
+/// <param name="SampleDifferences">Sampled words that answered differently; any one drops the take-over.</param>
+public sealed record TrialTakenOver(int Words, string SourceTrialJobId, int SampledWords, int SampleDifferences);

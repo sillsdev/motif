@@ -10,7 +10,18 @@ internal sealed record ReuseInvocationFacts(
     string? ExecutableBytesSha256, string? ExecutableVersion,
     GrammarExportFormat? GrammarExportFormat, string? ApprovedExpectationsSha256,
     ParserWorkLimit? PerWordParserWorkLimit, int? PerWordTimeoutMs,
-    bool IsUnboundedStoppedWordRetry, ParserWorkLimit? SecondPassWorkLimit);
+    bool IsUnboundedStoppedWordRetry, ParserWorkLimit? SecondPassWorkLimit)
+{
+    internal static ReuseInvocationFacts Of(BatchInvocationEvidence invocation) => new(
+        invocation.ExecutableBytesSha256,
+        invocation.ExecutableVersion,
+        invocation.GrammarExportFormat,
+        invocation.ApprovedExpectationsSha256,
+        invocation.PerWordParserWorkLimit,
+        invocation.PerWordTimeoutMs,
+        invocation.StoppedWordRetry is { SecondPassWorkLimit: null },
+        invocation.SecondPassWorkLimit);
+}
 
 /// <summary>
 /// Whether stored parses stand in for parsing again. Before-side reuse and a repeated Trial's After side share these

@@ -674,11 +674,23 @@ internal sealed class TrialJobHandler
             try
             {
                 var completedEarlier = 0;
+                EarlierTrialParses.Found? earlier = null;
+                string? candidateGrammarDigest = null;
                 try
                 {
                     using var sharedParses = SharedParses.Begin();
                     var parsedEarlier = new HashSet<string>(StringComparer.Ordinal);
-                    foreach (var partition in candidate.Partitions)
+                    if (assessor is PanGlossAssessor)
+                        earlier = await EarlierTrialParses.FindAsync(claim.Database, claim.JobId,
+                            proposal.ProposalId.Value, candidate.Scope, candidate.GrammarPath, _parserPath,
+                            async () => candidateGrammarDigest = await PanGlossGrammarDigest.ReadAsync(_parserPath,
+                                candidate.GrammarPath, "trial-after-grammar-digest", cancellationToken)
+                                .ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+                    var stored = earlier?.Parses;
+                    // A partition that parses goes first, so the sample is compared before any takes every word.
+                    var ordered = stored is null ? candidate.Partitions : candidate.Partitions
+                        .OrderBy(partition => partition.Scope.ParsedWords.All(stored.Offers)).ToArray();
+                    foreach (var partition in ordered)
                     {
                         var freshWords = partition.Scope.ParsedWords.Count(word => !parsedEarlier.Contains(word));
                         void WordProgress(TrialWordProgress wordProgress)
@@ -731,7 +743,7 @@ internal sealed class TrialJobHandler
                                 {
                                     parserStarted ??= Stopwatch.GetTimestamp();
                                     progress.ParserStarted();
-                                })
+                                }, stored)
                                 .ConfigureAwait(false)
                             : await assessor.ProduceAsync(partition.Scope, candidate.ExportedDirectory, WordProgress,
                                 ObserveBatchWait, cancellationToken).ConfigureAwait(false);
@@ -792,8 +804,8 @@ internal sealed class TrialJobHandler
                     ? BatchInvocationEvidence.DigestFile(_parserPath) : null;
                 var afterGrammarDigest = parserDigestBefore is not null &&
                     string.Equals(parserDigestBefore, expectedParserBytes, StringComparison.Ordinal)
-                    ? await PanGlossGrammarDigest.ReadAsync(_parserPath, candidate.GrammarPath,
-                        "trial-after-grammar-digest", cancellationToken).ConfigureAwait(false)
+                    ? candidateGrammarDigest ?? await PanGlossGrammarDigest.ReadAsync(_parserPath,
+                        candidate.GrammarPath, "trial-after-grammar-digest", cancellationToken).ConfigureAwait(false)
                     : null;
                 var records = new List<NewAssessmentRecord>();
                 var reviewAfter = new List<ReviewAfterPartition>();
@@ -862,6 +874,9 @@ internal sealed class TrialJobHandler
                         hasReview ? PanGlossInterfaceVersions.StatsCounterSemanticsVersion : null)
                         {
                             Phases = phases.Snapshot(),
+                            TakenOver = earlier is { Parses: { } taken } && (taken.Taken > 0 || taken.Compared > 0)
+                                ? new TrialTakenOver(taken.Taken, earlier.JobId, taken.Compared, taken.Differences)
+                                : null,
                             Build = runner,
                             ReviewBeforeWarnings = review?.Ledger.BeforeWarnings,
                             ReviewAfterWarnings = review?.Ledger.AfterWarnings,
@@ -1418,6 +1433,8 @@ internal sealed class TrialJobHandler
     {
         [JsonPropertyName("phases"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyList<TrialPhase>? Phases { get; init; }
+        [JsonPropertyName("takenOver"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public TrialTakenOver? TakenOver { get; init; }
         /// <summary>The builds of the process that made this Trial, which Apply compares with its own.</summary>
         [JsonPropertyName("build"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public TrialBuild? Build { get; init; }

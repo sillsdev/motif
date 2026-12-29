@@ -45,17 +45,6 @@ internal static class BeforeAssessmentReuse
     internal static string PrimaryKind(IReadOnlyList<AssessmentKind> collect) =>
         AssessPlanner.PrimaryKind(collect);
 
-    private static ReuseInvocationFacts ToInvocationFacts(BatchInvocationEvidence invocation) =>
-        new(
-            invocation.ExecutableBytesSha256,
-            invocation.ExecutableVersion,
-            invocation.GrammarExportFormat,
-            invocation.ApprovedExpectationsSha256,
-            invocation.PerWordParserWorkLimit,
-            invocation.PerWordTimeoutMs,
-            invocation.StoppedWordRetry is { SecondPassWorkLimit: null },
-            invocation.SecondPassWorkLimit);
-
     /// <summary>
     /// The limits a Trial measures under, with the wall-clock safety net an earlier measurement of this Baseline used when
     /// that net is at least as long as the one the project's parse rate sizes now. The net is re-sized from the latest
@@ -386,7 +375,7 @@ internal static class BeforeAssessmentReuse
     private static string? HeaderRefusal(AssessmentRecord record, string parserHash, string version, LcmCache cache,
         AssessmentScope.Words scope, string? expected, Selection? selection) =>
         StoredParseRules.HeaderRefusal(
-            record.Invocation is null ? null : ToInvocationFacts(record.Invocation),
+            record.Invocation is null ? null : ReuseInvocationFacts.Of(record.Invocation),
             parserHash,
             version,
             GrammarExportFormats.ForPath(cache.ProjectId.Path),

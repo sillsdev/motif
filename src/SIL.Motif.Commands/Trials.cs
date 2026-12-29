@@ -633,6 +633,7 @@ public static class Trials
             GrammarCheckWarning = completion?.GrammarCheckWarning,
             DroppedGrammar = completion?.DroppedGrammar,
             Phases = completion?.Phases,
+            TakenOver = completion?.TakenOver,
             ParsimonyWarnings = completion?.Parsimony?.Warnings is { Count: > 0 } warnings ? warnings : null,
             DroppedGrammarNotChecked = completed && completion?.DroppedGrammar is not { Checked: true },
         };
@@ -692,7 +693,8 @@ public static class Trials
         [property: JsonPropertyName("reviewAfter")] IReadOnlyList<ReviewAfterPartition>? ReviewAfter = null,
         [property: JsonPropertyName("phases")] IReadOnlyList<TrialPhase>? Phases = null,
         [property: JsonPropertyName("build")] TrialBuild? Build = null,
-        [property: JsonPropertyName("parsimony")] TrialParsimony? Parsimony = null);
+        [property: JsonPropertyName("parsimony")] TrialParsimony? Parsimony = null,
+        [property: JsonPropertyName("takenOver")] TrialTakenOver? TakenOver = null);
 
     private sealed record IdentifiedTrial(TrialJobListing Listing, CanonicalId ProposalId);
 
