@@ -77,7 +77,7 @@ public sealed class UnlistedRemovalTests(PristineProjectFixture pristine) : IDis
     }
 
     [Fact]
-    public void TheComplexFormLinkThatLosesItsOnlyComponentIsNotCoveredByTheComponent()
+    public void DeletingAComplexFormsOnlyComponentLeavesItsLinkEmptyAndRemovesNothingElse()
     {
         var component = Entry("pa");
         var complex = Entry("papa");
@@ -96,9 +96,11 @@ public sealed class UnlistedRemovalTests(PristineProjectFixture pristine) : IDis
         NonUndo(() =>
         {
             component.Delete();
-            var unlisted = RemovedObjects.Unlisted(_cache, RemovedObjects.Read(_cache), new HashSet<Guid> { named });
-            Assert.Contains(unlisted, item => item.Id == id && item.ClassName == "LexEntryRef");
+            Assert.Empty(RemovedObjects.Unlisted(_cache, RemovedObjects.Read(_cache), new HashSet<Guid> { named }));
         });
+
+        Assert.True(_cache.ServiceLocator.ObjectRepository.IsValidObjectId(id));
+        Assert.Empty(link.ComponentLexemesRS);
     }
 
     [Fact]

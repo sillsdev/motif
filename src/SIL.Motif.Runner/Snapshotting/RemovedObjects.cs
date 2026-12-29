@@ -126,9 +126,6 @@ internal static class RemovedObjects
         "TextTag" => "FieldWorks' library removes a text tag once its words are gone.",
         "ConstChartRow" or "ConstChartWordGroup" or "ConstChartMovedTextMarker" or "ConstChartClauseMarker" or "ConstChartTag" =>
             "FieldWorks' library removes chart cells and rows that are left without words.",
-        "LexEntryRef" => "FieldWorks' library removes a complex form or variant link that is left without a component.",
-        "LexReference" => "FieldWorks' library removes a lexical relation that is left with too few members.",
-        "WfiMorphBundle" => "FieldWorks' library removes a morpheme of a word analysis whose parts are gone.",
         _ => null,
     };
 
