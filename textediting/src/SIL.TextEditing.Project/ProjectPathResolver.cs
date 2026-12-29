@@ -92,6 +92,7 @@ namespace SIL.TextEditing.Project
             return null;
         }
 
+        // Motif's MotifIssueFileReader.FilePaths mirrors this over a saved file; MotifIssueFileReaderTests compares them.
         public ProjectPath? PathOf(Guid guid)
         {
             if (!_cache.ServiceLocator.ObjectRepository.TryGetObject(guid, out var item))

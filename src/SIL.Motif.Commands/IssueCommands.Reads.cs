@@ -8,6 +8,7 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Store;
+using SIL.Motif.LiveHost.Baselines;
 using SIL.Motif.LiveHost.Issues;
 using SIL.Motif.Worker.Store;
 
@@ -109,12 +110,26 @@ public static partial class IssueCommands
     {
         try
         {
-            return ProjectReadCache.ReadSaved(project, (_, cache) => MotifIssueReader.Read(cache));
+            return ReadSavedTree(project);
         }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException)
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or ProjectSavingException)
         {
             return null;
         }
+    }
+
+    // A file the direct reader is not sure of is loaded, so LibLCM reads it or says why it cannot.
+    private static MotifIssueTree ReadSavedTree(ProjectLocator project)
+    {
+        try
+        {
+            if (MotifIssueFileReader.TryRead(project.FullFwDataPath) is { } tree) return tree;
+        }
+        catch (SavedProjectChangedException)
+        {
+            throw new ProjectSavingException();
+        }
+        return ProjectReadCache.ReadSaved(project, (_, cache) => MotifIssueReader.Read(cache));
     }
 
     private sealed record TreeRead(MotifIssueTree Tree, ProjectLocator Locator);
@@ -125,12 +140,18 @@ public static partial class IssueCommands
         if (!located.Succeeded) return CommandOutcome<TreeRead>.Refused(located.Refusal!);
         try
         {
-            var tree = ProjectReadCache.ReadSaved(located.Value!, (_, cache) => MotifIssueReader.Read(cache));
+            var tree = ReadSavedTree(located.Value!);
             return CommandOutcome<TreeRead>.Success(new TreeRead(tree, located.Value!));
         }
         catch (ProjectStartupBusyException failure)
         {
             return CommandOutcome<TreeRead>.Refused(failure.ToRefusal());
+        }
+        catch (ProjectSavingException)
+        {
+            return CommandOutcome<TreeRead>.Refused(new Refusal(RefusalCodes.ChangeProjectSaving, FailureReason.Busy,
+                "FieldWorks is saving the project. Try again in a moment.",
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["fwDataPath"] = located.Value!.FullFwDataPath }));
         }
     }
 
