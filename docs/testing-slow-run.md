@@ -19,7 +19,7 @@ The two named Commands tests:
 | `ProposalListScaleTests.ListingAProjectWithManyLargeProposalsFinishes` | `motif proposals` over 64 large Proposals and their Trials, each list in its own process: it prints peak memory and time and warns over a limit |
 | `SourceApprovalTests.TenThousandApprovalsInOneApplyDoLinearWork` | staging, Dry Run and Apply of 10,000 approvals grow linearly in allocated bytes against a quarter-size run |
 | `SourceApprovalTests.ATrialOfTenThousandApprovalsIsQueuedAndRunWithoutCopyingTheProposal` | queueing and running a Trial of 10,000 approvals: the job input stays small; running out of memory fails it |
-| `PrerequisiteFootprintTests.ADryRunOfTwentyThousandCreatingOperationsDoesLinearWork` | a Dry Run of 2,000 and 20,000 operations that create objects reads the Proposal a fixed number of times; it prints time and peak memory |
+| `LargeLaneScaleTests.ADryRunTrialAndApplyOfALargeLanesDraft` | a Dry Run, Trial and Apply of a large lane's Draft (7,000 new stems, 6,000 of them with a derived word, 1,000 retargeted analyses) complete; it prints time and peak memory per step |
 
 The approvals test carries `[SlowScaleFact]` because it runs the work at two sizes and takes minutes.
 The gate keeps `SourceApprovalTests.EachChapterIsReadAndWrittenOnceAnApplyAlsoWhenItEditsChaptersThatHaveApprovals`,
@@ -73,7 +73,7 @@ finishes with a known peak.
 
 ```
 $env:MOTIF_SLOW_SCALE = '1'
-./test.ps1 -All -Project SIL.Motif.Tests.Commands -Filter 'FullyQualifiedName~SourcePassageQueryTests.CebSizedIndexReportsWarmPageAndPendingPublicationCosts|FullyQualifiedName~SourceApprovalTests.TenThousandApprovalsInOneApplyDoLinearWork|FullyQualifiedName~PrerequisiteFootprintTests.ADryRunOfTwentyThousandCreatingOperationsDoesLinearWork'
+./test.ps1 -All -Project SIL.Motif.Tests.Commands -Filter 'FullyQualifiedName~SourcePassageQueryTests.CebSizedIndexReportsWarmPageAndPendingPublicationCosts|FullyQualifiedName~SourceApprovalTests.TenThousandApprovalsInOneApplyDoLinearWork|FullyQualifiedName~LargeLaneScaleTests.ADryRunTrialAndApplyOfALargeLanesDraft'
 ./test.ps1 -All -Project SIL.Motif.Tests.Commands -Filter 'FullyQualifiedName~ProposalDifferenceCommandsTests.ProducingADifferenceOverALargeWordListReportsMemoryAndRows'   # the Difference measurement, by hand only
 ```
 
