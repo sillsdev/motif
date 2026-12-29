@@ -1,5 +1,7 @@
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
+using SIL.Motif.Commands.Review;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
@@ -32,7 +34,7 @@ public sealed class ProposalShowAppliedTests(PristineProjectFixture pristine)
         return (path, created.Value!.ProposalId, sense);
     }
 
-    private static void RecordApply(string path, string id, Guid sense, string mode)
+    private static void RecordApply(string path, string id, Guid sense, string mode, AppliedTrial? trial = null)
     {
         using var database = ProjectMotifDatabase.Open(path);
         var repository = new ProposalRepository(database);
@@ -42,7 +44,8 @@ public sealed class ProposalShowAppliedTests(PristineProjectFixture pristine)
             new Dictionary<string, string> { ["en"] = "before gloss" },
             new Dictionary<string, string> { ["en"] = "after gloss" });
         repository.RecordAppliedReceipt(new Receipt(proposal, digest, false, "baseline", "applied", [effect], "sha256:effect",
-            new AppliedLogEntry(proposal.ToGuid(), 1, "2026-11-19T10:00:00Z", "tester", digest[7..], "My message", mode)));
+            new AppliedLogEntry(proposal.ToGuid(), 1, "2026-11-19T10:00:00Z", "tester", digest[7..], "My message", mode))
+        { Trial = trial, FirstTrialUtc = trial is null ? null : "2026-11-18T09:00:00Z" });
     }
 
     [Fact]
@@ -63,6 +66,81 @@ public sealed class ProposalShowAppliedTests(PristineProjectFixture pristine)
         Assert.Equal("before gloss", effect.Before["en"]);
         Assert.Equal("after gloss", effect.After["en"]);
         Assert.Empty(record.Evidence);
+    }
+
+    private static System.Text.Json.Nodes.JsonObject ReadTrial(ProposalTrialRequest request)
+    {
+        var read = ProposalTrialReads.Run(request, TestActors.Person);
+        Assert.True(read.Succeeded, read.Refusal?.Message);
+        return System.Text.Json.Nodes.JsonNode.Parse(read.Value!.Json)!.AsObject();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ProposalTrialOnAnAppliedProposalAnswersWithTheTrialTheReceiptKept(bool latest)
+    {
+        var (path, id, sense) = Finalized("applied-trial-" + latest);
+        RecordApply(path, id, sense, "person", new AppliedTrial("job/kept", TrialStandingKind.Current, null, "green",
+            DateTimeOffset.Parse("2026-11-18T09:30:00Z", System.Globalization.CultureInfo.InvariantCulture)));
+
+        var answer = ReadTrial(new ProposalTrialRequest(path, id, Latest: latest));
+
+        Assert.Equal("proposal-applied", answer["state"]!.GetValue<string>());
+        Assert.Equal("2026-11-19T10:00:00Z", answer["appliedUtc"]!.GetValue<string>());
+        Assert.Equal("job/kept", answer["trial"]!["jobId"]!.GetValue<string>());
+        Assert.Equal("green", answer["trial"]!["gate"]!.GetValue<string>());
+        Assert.NotNull(answer["receiptId"]);
+        Assert.DoesNotContain("motif_trial", answer.ToJsonString());
+    }
+
+    [Fact]
+    public void ProposalTrialOnAnAppliedProposalWithoutKeptFactsStillSaysItWasApplied()
+    {
+        var (path, id, _) = Finalized("applied-trial-unrecorded");
+        using (var database = ProjectMotifDatabase.Open(path))
+            new ProposalRepository(database).SetStatus(CanonicalId.Parse(id), "applied", null);
+
+        var answer = ReadTrial(new ProposalTrialRequest(path, id));
+
+        Assert.Equal("proposal-applied", answer["state"]!.GetValue<string>());
+        Assert.Null(answer["appliedUtc"]);
+        Assert.Null(answer["trial"]);
+        Assert.DoesNotContain("motif_trial", answer.ToJsonString());
+    }
+
+    [Fact]
+    public void RowsOfAnAppliedProposalAreRefusedAsAlreadyApplied()
+    {
+        var (path, id, sense) = Finalized("applied-trial-rows");
+        RecordApply(path, id, sense, "person");
+        var folder = MachineScope.UniqueScratch("motif-applied-rows-");
+        try
+        {
+            Directory.CreateDirectory(folder);
+            var written = ProposalTrialReads.Run(new ProposalTrialRequest(path, id, Out: Path.Combine(folder, "rows.jsonl"),
+                Select: "rows"), TestActors.Person);
+            var open = ProposalTrialReads.Run(new ProposalTrialRequest(path, id, Out: Path.Combine(folder, "open.txt"),
+                Select: "open"), TestActors.Person);
+
+            Assert.Equal("proposal.already-applied", written.Refusal?.Code);
+            Assert.Equal("proposal.already-applied", open.Refusal?.Code);
+        }
+        finally
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ProposalTrialOnAnUnappliedProposalThatWasNeverTriedIsUnchanged()
+    {
+        var (path, id, _) = Finalized("never-tried");
+
+        var answer = ReadTrial(new ProposalTrialRequest(path, id));
+
+        Assert.Equal("no-trial", answer["state"]!.GetValue<string>());
+        Assert.Equal("motif_trial", answer["next"]![0]!["tool"]!.GetValue<string>());
     }
 
     [Fact]

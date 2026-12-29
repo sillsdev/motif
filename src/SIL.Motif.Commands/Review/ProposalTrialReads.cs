@@ -272,6 +272,7 @@ public static class ProposalTrialReads
         if (OutFileGuard.Check(request.Out!, request.Force, request.ProjectPath, actor) is { } confined) return Refuse(confined);
         var read = TrialReviewReads.ReadStoredWhole(request.ProjectPath, review, parserPath);
         if (!read.Succeeded) return Refuse(read.Refusal!);
+        if (read.Value is AppliedTrialResult applied) return Refuse(ProposalAppliedRecord.NoTrialRows(applied));
         if (read.Value is not AvailableTrialResult { Report: { } report }) return Refuse(new Refusal(RefusalCodes.DifferenceNoTrial,
             FailureReason.NotFound, "The Proposal has no saved Trial report to read."));
         if (report.OpenWords is null && report.OpenWaivedWords is null) return Refuse(new Refusal(
@@ -296,6 +297,7 @@ public static class ProposalTrialReads
     {
         var read = TrialReviewReads.ReadStoredWhole(request.ProjectPath, review, parserPath);
         if (!read.Succeeded) return new(null, null, false, false, read.Refusal);
+        if (read.Value is AppliedTrialResult applied) return new(null, null, false, false, ProposalAppliedRecord.NoTrialRows(applied));
         if (read.Value is not AvailableTrialResult { Report: { } report }) return new(null, null, false, false,
             new Refusal(RefusalCodes.DifferenceNoTrial, FailureReason.NotFound, "The Proposal has no saved Trial report to check."));
         var (expectations, problem) = Expectations(request);

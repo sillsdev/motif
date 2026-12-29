@@ -170,6 +170,9 @@
           "$ref": "#/$defs/NoTrialResult"
         },
         {
+          "$ref": "#/$defs/AppliedTrialResult"
+        },
+        {
           "$ref": "#/$defs/PendingTrialResult"
         },
         {
@@ -4000,6 +4003,95 @@
         "reasonCode",
         "objectRefs",
         "children"
+      ],
+      "additionalProperties": false
+    },
+    "KeptTrial": {
+      "type": "object",
+      "properties": {
+        "jobId": {
+          "type": "string"
+        },
+        "standing": {
+          "type": "string"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "gate": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "completedUtc": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "jobId",
+        "standing",
+        "reason",
+        "gate",
+        "completedUtc"
+      ],
+      "additionalProperties": false
+    },
+    "AppliedTrialResult": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "const": "proposal-applied"
+        },
+        "proposalId": {
+          "type": "string"
+        },
+        "appliedUtc": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "receiptId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "trial": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/KeptTrial"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "note": {
+          "type": "string"
+        },
+        "next": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ReadTarget"
+          }
+        }
+      },
+      "required": [
+        "state",
+        "proposalId",
+        "appliedUtc",
+        "receiptId",
+        "trial",
+        "note",
+        "next"
       ],
       "additionalProperties": false
     },

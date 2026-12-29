@@ -1,5 +1,7 @@
 using System.Text.Json;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Model.Receipts;
 using SIL.Motif.Worker.Store;
@@ -81,6 +83,53 @@ internal static class ProposalAppliedRecord
         }
         return found;
     }
+
+    /// <summary>What an applied Proposal's Trial reads answer, or null when the Proposal is not applied.</summary>
+    internal static AppliedTrialResult? ReadTrial(MotifDatabase database, string proposalId)
+    {
+        string? receiptId = null, appliedUtc = null;
+        KeptTrial? kept = null;
+        using (var connection = database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                SELECT p.Status, r.ReceiptId, r.ReceiptJson FROM Proposals p
+                LEFT JOIN Receipts r ON r.ProposalId = p.ProposalId
+                WHERE p.ProposalId = $id ORDER BY r.RecordedUtc DESC LIMIT 1;
+                """;
+            command.Parameters.AddWithValue("$id", proposalId);
+            using var reader = command.ExecuteReader();
+            if (!reader.Read() || ProposalLifecycle.Parse(reader.GetString(0)) != ProposalStatus.Applied) return null;
+            if (!reader.IsDBNull(1))
+            {
+                receiptId = reader.GetString(1);
+                try
+                {
+                    using var document = JsonDocument.Parse(reader.GetString(2));
+                    var root = document.RootElement;
+                    appliedUtc = root.GetProperty("AppliedLogEntry").GetProperty("TimestampUtc").GetString();
+                    if (root.TryGetProperty("trial", out var json) && json.Deserialize<AppliedTrial>() is { } trial)
+                        kept = new KeptTrial(trial.JobId, trial.Standing.ToString(), trial.Reason?.ToString(), trial.Gate,
+                            trial.CompletedUtc);
+                }
+                catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
+                {
+                }
+            }
+        }
+        var note = kept is null
+            ? "The Proposal was applied. Its Receipt keeps no Trial facts, and Apply removes a Proposal's Trial rows."
+            : "The Proposal was applied, and Apply removed its Trial rows; these are the facts the Receipt kept.";
+        return new AppliedTrialResult(proposalId, appliedUtc, receiptId, kept, note,
+            [new ReadTarget(TargetKind.Tool, "Read the Receipt", null, "motif_proposals", new ReadArguments(Proposal: proposalId))]);
+    }
+
+    /// <summary>The refusal of a read that needs the Trial rows Apply removed.</summary>
+    internal static Refusal NoTrialRows(AppliedTrialResult applied) => new(RefusalCodes.ProposalAlreadyApplied,
+        FailureReason.Refused, "Proposal " + applied.ProposalId + " was applied" +
+        (applied.AppliedUtc is null ? "" : " at " + applied.AppliedUtc) +
+        ", and Apply removed its Trial rows, so there is no report to read. Read its Receipt with: motif show --project <fwdata> " +
+        applied.ProposalId);
 
     /// <summary>The composers each applied Proposal's Receipt recorded; a Receipt from before composers were kept has none.</summary>
     internal static IReadOnlyDictionary<string, IReadOnlyList<AppliedComposerView>> ReadComposers(MotifDatabase database)

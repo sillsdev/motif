@@ -56,8 +56,10 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
             : new JobRepository(_database).Get(job.JobId) is { } row && SIL.Motif.Worker.Jobs.InCommandClaim.IsAbandoned(_database, row)
                 ? JobStatus.Interrupted : job.Status;
         if (request.ReportId is null && job is null)
-            return request.Latest ? BoundLatest(NoTrial(request.ProposalId))
-                : CommandOutcome<TrialReviewResult>.Success(NoTrial(request.ProposalId));
+        {
+            var none = (TrialReviewResult?)ProposalAppliedRecord.ReadTrial(_database, request.ProposalId) ?? NoTrial(request.ProposalId);
+            return request.Latest ? BoundLatest(none) : CommandOutcome<TrialReviewResult>.Success(none);
+        }
         if (request.Latest)
         {
             var identity = LatestReport(request.ProjectKey, request.ProposalId, job!.JobId);
@@ -79,7 +81,7 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         var stored = repository.ReadManifest(new ReviewReportId(reportId));
         if (stored is null || stored.Summary.Pins.ProjectKey != request.ProjectKey ||
             stored.Summary.Pins.ProposalId != request.ProposalId)
-            return Refused(RefusalCodes.DifferenceNoTrial, FailureReason.NotFound, "The report was not found for this Proposal.");
+            return ReportNotFound(request.ProposalId);
         var report = stored.Summary with
         {
             Detail = request.EffectiveDetail,
@@ -174,11 +176,14 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         {
             var old = new ReviewReportRepository(_database).ReadPins(new ReviewReportId(request.ReportId));
             if (old is null || old.ProjectKey != request.ProjectKey || old.ProposalId != request.ProposalId)
-                return Refused(RefusalCodes.DifferenceNoTrial, FailureReason.NotFound, "The report was not found for this Proposal.");
+                return ReportNotFound(request.ProposalId);
             jobId = old.TrialJobId;
         }
         var job = SelectJob(request.ProjectKey, request.ProposalId, jobId);
-        if (job is null) return CommandOutcome<TrialReviewResult>.Success(NoTrial(request.ProposalId));
+        if (job is null)
+            return ProposalAppliedRecord.ReadTrial(_database, request.ProposalId) is { } applied
+                ? CommandOutcome<TrialReviewResult>.Refused(ProposalAppliedRecord.NoTrialRows(applied))
+                : CommandOutcome<TrialReviewResult>.Success(NoTrial(request.ProposalId));
         if (!JobStateMachine.IsTerminal(job.Status))
             return CommandOutcome<TrialReviewResult>.Success(new PendingTrialResult(request.ProposalId, job.JobId, job.Status.ToString(), null, []));
         var declares = request.ExpectedLosses is { Count: > 0 } || request.ExpectedGoldDoubled is { Count: > 0 } ||
@@ -503,6 +508,11 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
 
     private static CommandOutcome<TrialReviewResult> Invalid(string message) =>
         Refused(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument, message);
+    private CommandOutcome<TrialReviewResult> ReportNotFound(string proposal) =>
+        ProposalAppliedRecord.ReadTrial(_database, proposal) is { } applied
+            ? CommandOutcome<TrialReviewResult>.Refused(ProposalAppliedRecord.NoTrialRows(applied))
+            : Refused(RefusalCodes.DifferenceNoTrial, FailureReason.NotFound, "The report was not found for this Proposal.");
+
     private static NoTrialResult NoTrial(string proposal) => new(proposal,
         [new ReadTarget(TargetKind.Tool, "Start a Trial", null, "motif_trial", new ReadArguments(Proposal: proposal))]);
     private static CommandOutcome<TrialReviewResult> Refused(string code, FailureReason reason, string message) =>

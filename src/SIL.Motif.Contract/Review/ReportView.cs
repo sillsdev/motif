@@ -1440,6 +1440,59 @@ public sealed record NoTrialResult(
     }
 }
 
+/// <summary>The Trial facts a Receipt keeps, because Apply removes the Trial's rows.</summary>
+/// <param name="JobId">The Trial's job id.</param>
+/// <param name="Standing">Where the Trial stood at Apply.</param>
+/// <param name="Reason">Why it needed another try; null otherwise.</param>
+/// <param name="Gate">The report's gate, as <c>gate.state</c> writes it; null when the Trial had no report.</param>
+/// <param name="CompletedUtc">When the Trial finished; null when it had not.</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record KeptTrial(
+    [property: JsonRequired] string JobId,
+    [property: JsonRequired] string Standing,
+    [property: JsonRequired]
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? Reason,
+    [property: JsonRequired]
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? Gate,
+    [property: JsonRequired]
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] DateTimeOffset? CompletedUtc);
+
+/// <summary>An applied Proposal, whose Trial rows Apply removed.</summary>
+/// <param name="ProposalId">The Proposal.</param>
+/// <param name="AppliedUtc">When it was applied; null when it has no readable Receipt.</param>
+/// <param name="ReceiptId">The Receipt of the Apply; null when there is none.</param>
+/// <param name="Trial">The Trial facts the Receipt kept; null when it keeps none.</param>
+/// <param name="Note">What can no longer be read, in words.</param>
+/// <param name="Next">Where the Receipt is read.</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record AppliedTrialResult(
+    [property: JsonRequired] string ProposalId,
+    [property: JsonRequired]
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? AppliedUtc,
+    [property: JsonRequired]
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? ReceiptId,
+    [property: JsonRequired]
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] KeptTrial? Trial,
+    [property: JsonRequired] string Note,
+    [property: JsonRequired] IReadOnlyList<ReadTarget> Next) : TrialReviewResult, IJsonOnDeserialized, IJsonOnSerializing
+{
+    [JsonRequired]
+    public string State { get; init; } = "proposal-applied";
+
+    void IJsonOnDeserialized.OnDeserialized() => Validate();
+    void IJsonOnSerializing.OnSerializing() => Validate();
+
+    private void Validate()
+    {
+        if (ProposalId is null ||
+            Note is null ||
+            Next is null ||
+            Next.Any(item => item is null) ||
+            State != "proposal-applied")
+            throw new JsonException("Invalid AppliedTrialResult.");
+    }
+}
+
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record PendingTrialResult(
     [property: JsonRequired] string ProposalId,
