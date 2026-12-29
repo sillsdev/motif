@@ -36,7 +36,7 @@ public static class AssessmentKindNames
     /// own name, so <b>renaming a member silently orphans every row already written</b>: they stop matching,
     /// and a Report that gated on the kind starts refusing Assessments it used to answer for. Add a member
     /// freely. Before 1.0 the fix for a rename is to delete the database and re-measure, never a migration
-    /// (AGENTS.md rule 18).
+    /// (CODING_STANDARDS.md rule 18).
     /// </summary>
     public static string ToStoredKind(this AssessmentKind kind) => kind.ToString();
 

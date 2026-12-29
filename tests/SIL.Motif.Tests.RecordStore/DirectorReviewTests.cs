@@ -92,8 +92,8 @@ public sealed class DirectorReviewTests : IDisposable
         var dependencies = project.Descendants("ProjectReference").Select(e => e.Attribute("Include")!.Value)
             .Where(path => path.Contains("textediting/", StringComparison.Ordinal)).Select(Path.GetFileNameWithoutExtension).ToArray();
         Assert.NotEmpty(dependencies);
-        var agents = File.ReadAllText(Path.Combine(directory.FullName, "AGENTS.md"));
-        var paragraph = agents.Split("\n\n").Single(p => p.Contains("**The text editor library", StringComparison.Ordinal));
+        var textEditingDoc = File.ReadAllText(Path.Combine(directory.FullName, "docs", "textediting-integration.md"));
+        var paragraph = textEditingDoc.Split("\n\n").Single(p => p.Contains("**The text editor library", StringComparison.Ordinal));
         foreach (var dependency in dependencies)
             Assert.Contains(paragraph.Split(';'), statement => statement.Contains("`SIL.Motif.RecordStore`", StringComparison.Ordinal) &&
                 statement.Contains("`" + dependency + "`", StringComparison.Ordinal));

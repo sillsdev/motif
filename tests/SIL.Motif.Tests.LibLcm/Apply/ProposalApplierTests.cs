@@ -377,7 +377,7 @@ public sealed class ProposalApplierTests : IDisposable
 
     /// <remarks>
     /// This is the only rollback left in Motif, and it is forced by atomicity rather than chosen
-    /// (AGENTS.md rule 4; ADR 0017). What this
+    /// (CODING_STANDARDS.md rule 4; ADR 0017). What this
     /// test no longer asserts is as important as what it does: there is no "the cache is now flagged
     /// non-reusable" check, because the flag, the field list that fed it, and the exception it threw
     /// were all deleted. The obligation moved to the host as an unconditional rule — if Apply throws,

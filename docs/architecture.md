@@ -108,7 +108,7 @@ The `SIL.Motif.Help` project supplies shared Help data to the CLI and the site. 
 - [Semantic change contract](proposal-contract.md) — Proposal and operation shapes.
 - [Proposal lifecycle](proposal-lifecycle.md) — current workflow semantics.
 - [ADR 0020](adr/0020-a-job-produces-assessments-and-scope-decides-comparability.md) — Assessment kinds, Assessors and compatible scopes.
-- [FieldWorks integration contract](../AGENTS.md#compatibility-targets) — the save-boundary command and response fields.
+- [FieldWorks integration contract](../CODING_STANDARDS.md#compatibility-targets) — the save-boundary command and response fields.
 
 ### Texts Sources and Passage
 

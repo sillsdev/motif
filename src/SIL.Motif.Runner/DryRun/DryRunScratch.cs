@@ -28,7 +28,7 @@ namespace SIL.Motif.Runner.DryRun;
 /// it, and no type system can: an <see cref="LcmCache"/> does not know whether anyone else cares about
 /// it. What <see cref="Adopt"/> buys is that the lie has to be written down — a named call with a
 /// stated provenance — instead of being the silent default. The Runner never creates a cache (cache
-/// lifecycle is the Host's, <c>AGENTS.md</c> rule 3), so this is a handle over one the Host made,
+/// lifecycle is the Host's, <c>CODING_STANDARDS.md</c> rule 3), so this is a handle over one the Host made,
 /// normally <c>ScratchCacheFactory.CreateFromFileCopy</c>.
 /// </para>
 /// </remarks>

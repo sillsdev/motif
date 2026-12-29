@@ -5,14 +5,49 @@ Set-StrictMode -Version Latest
   Which test classes a diff runs, for test.ps1 -Changed on a developer machine and -PullRequestBase in CI.
 
   .DESCRIPTION
-  Select-MotifTests picks by name alone: the classes changed test files declare, FooTests for a changed Foo.cs, and the
-  smoke set. It misses tests a change reaches under another name; the merge queue's full suite catches those. See
-  docs/testing-changed-files.md.
+  Select-MotifTests picks the classes changed test files declare, FooTests and core-stem sibling *Core*Tests for a
+  changed Foo.cs, all of SIL.Motif.Tests.Contract when src/SIL.Motif.Contract/ changes, and the smoke set.
+  Get-MotifFullSuiteReason names high-blast-radius changes that escalate PR CI to the full suite; the merge queue
+  always runs the full suite. See docs/testing-changed-files.md.
 #>
 
 # What a developer machine may run in one go, in recorded test-seconds, and what a class nobody has timed counts for.
 $script:LocalCapSeconds = 1000.0
 $script:UnrecordedClassSeconds = 10.0
+
+# Role suffix stripped to match sibling *<Core>*Tests classes, and minimum core length.
+$script:SiblingRoleSuffix = '(Store|Service|Handler|Command|Query|Runner|Applier|DryRunner|Builder|Composer|Renderer|Codec|Reader|Writer|Parser|Factory|Registry|Catalog|Helper|Validator|Planner|Projector|Filter|Selector|Loader|Provider|Manager|Tracker|Client|Server|Adapter|Policy|Gate|Check|Checks|Guard|Guards|Index|Map|Cache|State|Context|Options|Config|Configuration|Result|Results|Summary|Report|View|Dto|Record|Entry|Item|Info|Spec|Schema|Contract|Access)$'
+$script:MinSiblingCoreLength = 8
+
+function Get-MotifSiblingCore {
+    param([string] $Stem)
+    $core = $Stem -replace $script:SiblingRoleSuffix, ''
+    if ($core.Length -ge $script:MinSiblingCoreLength -and $core -match '^\w+$') { return $core }
+    return ''
+}
+
+<#
+  .SYNOPSIS
+  Why a pull request must run the full suite instead of the changed-files guard set; empty when the guard set suffices.
+#>
+function Get-MotifFullSuiteReason {
+    [CmdletBinding()]
+    param([AllowEmptyCollection()][string[]] $Paths = @())
+    foreach ($raw in $Paths) {
+        $path = ($raw -replace '\\', '/').Trim()
+        if (-not $path) { continue }
+        if ($path -match '^Directory\.Build\.' -or $path -eq 'tests/Directory.Build.props' -or $path -eq 'SilVersions.props') {
+            return "build properties changed ($path)"
+        }
+        if ($path -eq 'pangloss-release.json') { return "PanGloss pin changed ($path)" }
+        if ($path -match '^tests/(SIL\.Motif\.Tests\.Support|Shared)/') { return "shared test support changed ($path)" }
+        if ($path -match '(?i)(SchemaVersion|StoreMigrations)') { return "schema or migration changed ($path)" }
+        if ($path -match '^src/SIL\.Motif\.Host/Store/(MotifSchema|MachineSchema|StoreCarry|StoreCarryDeclarations|MotifStoreVersionException)\.cs$') {
+            return "store schema changed ($path)"
+        }
+    }
+    return ''
+}
 
 # GitHub Actions sets CI=true; the same test test.ps1 uses to exempt CI from its stale-binary refusal.
 function Test-MotifCiRun { return [string] $env:CI -match '^(?i:true|1|yes)$' }
@@ -60,7 +95,7 @@ function Get-MotifFullRunRefusal {
         $measured = ' (about {0:F0} recorded test-seconds, limit {1:F0})' -f $seconds, $CapSeconds
     }
     return (@(
-        "test.ps1 $switches$measured does not run on a developer machine: CI runs the full suite on every PR push, drafts included."
+        "test.ps1 $switches$measured does not run on a developer machine: pull-request CI runs the changed-files guard set and the merge queue runs the full suite."
         'Instead: run the selected tests (./test.ps1, or -All -Project <name> -Filter <expression>), push a draft PR and read CI.'
         "To run it here anyway, say why: ./test.ps1 $switches -AllHere `"<reason>`""
     ) -join [Environment]::NewLine)
@@ -185,12 +220,21 @@ function Select-MotifTests {
     foreach ($path in @($present | Where-Object { $_ -match '^tests/' })) {
         $declared[$path] = @(Get-MotifDeclaredClassEntries ([IO.File]::ReadAllText((Join-Path $RepoRoot $path))))
     }
-    # The files that can hold a wanted class: the changed test files, and those declaring a smoke class, a <stem>Tests class or a
-    # class a changed test file declares (a partial part with no test of its own has them in a sibling).
+    $nonTestPresent = @($present | Where-Object { $_ -notmatch '^tests/' })
+    $contractChanged = @($changes | Where-Object { $_.Path -match '^src/SIL\.Motif\.Contract/' }).Count -gt 0
+    $coresByPath = [ordered]@{}
+    foreach ($path in $nonTestPresent) {
+        $stem = ([IO.Path]::GetFileName($path) -split '\.')[0]
+        $core = Get-MotifSiblingCore $stem
+        if ($core) { $coresByPath[$path] = $core }
+    }
+    # Candidate files: changed tests, smoke classes, <stem>Tests, sibling *<core>*Tests, and partial
+    # test siblings; edits under src/SIL.Motif.Contract/ also include SIL.Motif.Tests.Contract.
     $wanted = @(@($declared.Values | ForEach-Object { $_ } | ForEach-Object { ($_ -replace '\+\*$' -split '\.')[-1] }) +
         @($smoke | ForEach-Object { ($_ -split '\.')[-1] }) +
-        @($present | Where-Object { $_ -notmatch '^tests/' } | ForEach-Object { "$(([IO.Path]::GetFileName($_) -split '\.')[0])Tests" }) |
+        @($nonTestPresent | ForEach-Object { "$(([IO.Path]::GetFileName($_) -split '\.')[0])Tests" }) |
         Where-Object { $_ -match '^\w+$' } | Sort-Object -Unique)
+    $cores = @($coresByPath.Values | Sort-Object -Unique)
     $declaring = @(if ($wanted) {
             # In batches: Windows limits a command line to 32,767 characters.
             for ($i = 0; $i -lt $wanted.Count; $i += 100) {
@@ -198,7 +242,17 @@ function Select-MotifTests {
                     ForEach-Object { [string] $_ }
             }
         })
-    $files = @(@($declared.Keys) + $declaring | Sort-Object -Unique)
+    $siblingFiles = @(if ($cores) {
+            for ($i = 0; $i -lt $cores.Count; $i += 50) {
+                & git -C $RepoRoot grep -l --untracked -E -e "class[[:space:]]+[A-Za-z0-9_]*($(($cores | Select-Object -Skip $i -First 50) -join '|'))[A-Za-z0-9_]*Tests([^A-Za-z0-9_]|$)" -- 'tests/*.cs' 2>$null |
+                    ForEach-Object { [string] $_ }
+            }
+        })
+    $contractFiles = @(if ($contractChanged) {
+            & git -C $RepoRoot grep -l -E --untracked -e '\[[^]]*(Fact|Theory)' -- 'tests/SIL.Motif.Tests.Contract/*.cs' 2>$null |
+                ForEach-Object { [string] $_ }
+        })
+    $files = @(@($declared.Keys) + $declaring + $siblingFiles + $contractFiles | Sort-Object -Unique)
     $testClasses = @(if ($files) { Get-MotifSourceTestClasses -RepoRoot $RepoRoot -Pathspec @($files | ForEach-Object { ":(literal)$_" }) })
     $byName = @{}
     $bySimpleName = @{}
@@ -219,9 +273,22 @@ function Select-MotifTests {
     foreach ($path in $declared.Keys) {
         foreach ($entry in $declared[$path]) { Add-Selected $entry 0 "declared in changed $path" }
     }
-    foreach ($path in @($present | Where-Object { $_ -notmatch '^tests/' })) {
+    foreach ($path in $nonTestPresent) {
         $stem = ([IO.Path]::GetFileName($path) -split '\.')[0]
         foreach ($name in @($bySimpleName["${stem}Tests"])) { if ($name) { Add-Selected $name 1 "named after $path" } }
+    }
+    foreach ($path in $coresByPath.Keys) {
+        $core = $coresByPath[$path]
+        foreach ($simple in @($bySimpleName.Keys)) {
+            if ($simple.EndsWith('Tests', [StringComparison]::Ordinal) -and $simple.Contains($core, [StringComparison]::Ordinal)) {
+                foreach ($name in @($bySimpleName[$simple])) { if ($name) { Add-Selected $name 1 "sibling of $path" } }
+            }
+        }
+    }
+    if ($contractChanged) {
+        foreach ($class in $testClasses) {
+            if ($class.Project -eq 'SIL.Motif.Tests.Contract') { Add-Selected $class.Name 1 'contract change' }
+        }
     }
     foreach ($entry in $smoke) {
         if (-not $byName.ContainsKey($entry)) { throw "Smoke class $entry is not a test class; fix $SmokePath." }
@@ -326,4 +393,4 @@ function Get-MotifMissedClasses {
     return @($missed)
 }
 
-Export-ModuleMember -Function Test-MotifCiRun, Get-MotifFullRunRefusal, Confirm-MotifFullRun, Select-MotifTests, Limit-MotifSelection, Get-MotifCapNotice, Write-MotifSelection, Get-MotifMissedClasses
+Export-ModuleMember -Function Test-MotifCiRun, Get-MotifFullRunRefusal, Confirm-MotifFullRun, Get-MotifFullSuiteReason, Select-MotifTests, Limit-MotifSelection, Get-MotifCapNotice, Write-MotifSelection, Get-MotifMissedClasses
