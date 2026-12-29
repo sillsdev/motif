@@ -77,6 +77,27 @@ public sealed class ScreenCostRuleTests
         Assert.EndsWith("tried again after 2 more Trials.", run.Cost.Line);
     }
 
+    [Fact]
+    public void AScreenOverHalfTheParseCostIsNamedByThatLimitThoughItSavedMore()
+    {
+        var run = Run(new FakeSource(), 100, new RecordedScreen(51, 0.1));
+
+        Assert.Equal("Parsed everything: the last look-up for word and affix changes took 51 s and saved 90 s, over the limit " +
+            "of 50 s (half the parse cost); tried again after 4 more Trials.", run.Cost!.Line);
+    }
+
+    [Theory]
+    [InlineData(true, "Screen failed (screen-unavailable:before-refused), so every word is parsed; the figures of earlier Trials stand.")]
+    [InlineData(false, "Screen failed (screen-unavailable:before-refused), so every word is parsed; no screen figure is recorded.")]
+    public void AFailedScreenSaysThatItFailed(bool figures, string line)
+    {
+        var source = new FakeSource { ScreenWholeReason = $"{AffectedFallbacks.ScreenUnavailable}:before-refused" };
+
+        var run = Run(source, 100, figures ? new RecordedScreen(1, 0.1) : null);
+
+        Assert.Equal(line, run.Cost!.Line);
+    }
+
     [Theory]
     [InlineData(4, 0)]
     [InlineData(5, 1)]
@@ -167,7 +188,7 @@ public sealed class ScreenCostRuleTests
         Trial(MarkedScreenSource.Name, AffectedBudget.SlotsReason, 600, Ran("grammar"));
         Trial(MarkedScreenSource.Name, AffectedFallbacks.QueryRefused, 1, Ran("grammar"), refused:
             new TrialAffectedFallback("q", "before", AffectedFallbacks.NonHeadRestriction));
-        foreach (var transient in new[] { "unavailable", "parser-killed", "memory-killed" })
+        foreach (var transient in new[] { "unavailable", "parser-killed", "memory-killed", "refused", "incomplete" })
             Trial(MarkedScreenSource.Name, $"{AffectedFallbacks.ScreenUnavailable}:after-{transient}", 2, Ran("grammar"));
         Assert.Equal(new RecordedScreen(10, 0.25, 3), Last());
         Assert.Equal(new RecordedScreen(1, 0.25), Last("lexical"));

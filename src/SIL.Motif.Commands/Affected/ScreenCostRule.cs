@@ -76,11 +76,22 @@ internal static class ScreenCostRule
         {
             var left = SkipsBeforeRetry - last.Skips - 1;
             var again = left == 0 ? "the next one tries again" : $"tried again after {left} more {(left == 1 ? "Trial" : "Trials")}";
-            return Skip(Cost(TrialScreenCost.Skipped, $"Parsed everything: the last look-up for {changes} {outcome}; {again}.")
+            // A screen that paid back its own time but not under the limit is named by the limit.
+            var over = saved > last.Seconds ? $", over the limit of {Seconds(cap.TotalSeconds)} (half the parse cost)" : "";
+            return Skip(Cost(TrialScreenCost.Skipped, $"Parsed everything: the last look-up for {changes} {outcome}{over}; {again}.")
                 with { Share = last.Share, Skips = last.Skips + 1 });
         }
 
         var screen = source.Screen(input with { CostCap = cap }, notice ?? (_ => { }), cancellationToken);
+        if (ScreenRecords.Failed(screen.WholeCorpusReason))
+        {
+            var stands = last is null ? "no screen figure is recorded" : "the figures of earlier Trials stand";
+            return screen with
+            {
+                Cost = Cost(TrialScreenCost.Screened,
+                    $"Screen failed ({screen.WholeCorpusReason}), so every word is parsed; {stands}."),
+            };
+        }
         return screen with
         {
             Cost = screen.WholeCorpusReason == AffectedFallbacks.ScreenStoppedCost

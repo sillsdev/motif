@@ -17,6 +17,9 @@ internal sealed class MarkContext(LcmCache before, LcmCache after)
 
     public LcmCache After { get; } = after;
 
+    /// <summary>Whether a natural class an operation only names stays in its query even when it did not change.</summary>
+    public bool KeepNamedClasses { get; init; }
+
     public IEnumerable<LcmCache> Sides => [Before, After];
 }
 
@@ -563,16 +566,29 @@ internal static class ObjectMarks
 
     /// <summary>
     /// Takes out each natural class an operation only names and both grammars hold alike, where an environment or
-    /// phonological rule mark is there too: that mark reaches the changed words, and the class would reach every user of it.
+    /// phonological rule that names it is marked too: that mark reaches the changed words, the class every user of it.
     /// </summary>
     public static void DropUnchangedNamedClasses((LcmCache Cache, Collector Found)[] sides)
     {
         var marks = sides.SelectMany(side => side.Found.Marks.Keys).ToHashSet();
-        if (!marks.Any(mark => mark.Kind is MarkKind.Environment or MarkKind.PhonRule)) return;
         foreach (var (kind, id) in marks)
             if (kind == MarkKind.NaturalClass && id is { } classId && !sides.Any(side => side.Found.FollowedClasses.Contains(classId)) &&
+                sides.Any(side => NamedByAMarked(side.Cache, classId, marks)) &&
                 ReadClass(sides[0].Cache, classId) is { } before && before == ReadClass(sides[1].Cache, classId))
                 foreach (var side in sides) side.Found.Remove(kind, classId);
+    }
+
+    private static bool NamedByAMarked(LcmCache cache, Guid classId, IEnumerable<(MarkKind Kind, Guid? Id)> marks)
+    {
+        var objects = cache.ServiceLocator.ObjectRepository;
+        if (!objects.TryGetObject(classId, out var obj) || obj is not IPhNaturalClass naturalClass) return false;
+        var labels = UnusedObjects.Labels(naturalClass).ToHashSet(StringComparer.Ordinal);
+        var rules = naturalClass.ReferringObjects
+            .Select(referrer => (referrer as ICmObject)?.OwnerOfClass<IPhSegmentRule>()?.Guid).OfType<Guid>().ToHashSet();
+        return marks.Any(mark => mark.Id is { } id && (mark.Kind == MarkKind.PhonRule ? rules.Contains(id)
+            : mark.Kind == MarkKind.Environment && objects.TryGetObject(id, out var marked) &&
+                marked is IPhEnvironment environment &&
+                UnusedObjects.BracketedNames(environment.StringRepresentation?.Text).Any(labels.Contains)));
     }
 
     // What environment strings and rules read of a class; null when it is absent or of a shape not compared.

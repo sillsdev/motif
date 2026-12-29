@@ -285,7 +285,7 @@ public static class MarkRules
             sides[0].Found.Marks.Keys.Where(key => key.Kind == MarkKind.CompoundRule).ToHashSet()
                 .SetEquals(sides[1].Found.Marks.Keys.Where(key => key.Kind == MarkKind.CompoundRule)) is false)
             foreach (var side in sides) side.Found.Add(MarkKind.CompoundDefault, null);
-        ObjectMarks.DropUnchangedNamedClasses(sides);
+        if (!context.KeepNamedClasses) ObjectMarks.DropUnchangedNamedClasses(sides);
         var before = sides[0].Found.Marks;
         var after = sides[1].Found.Marks;
         if (before.Count == 0 && after.Count == 0)

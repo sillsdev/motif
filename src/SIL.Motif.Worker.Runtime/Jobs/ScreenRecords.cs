@@ -15,13 +15,15 @@ internal static class ScreenRecords
     internal const string Slots = Unavailable + ":budget-slots";
 
     /// <summary>
-    /// A skip that carries a screen's figures forward counts. A screen does not when it refused a query, got no parser slot,
-    /// or found the parser missing or killed.
+    /// A skip that carries a screen's figures forward counts. A screen does not when it refused a query or failed; one that
+    /// ran out of time did spend what it took.
     /// </summary>
     internal static bool TellsCost(TrialAffected affected) =>
         affected.ScreenCost is { Skips: not null } ||
-        affected.Screen.Backend == Backend && affected.Fallbacks.Count == 0 && affected.WholeCorpusReason is var reason &&
-        reason != Slots &&
-        !(reason is not null && reason.StartsWith(Unavailable, StringComparison.Ordinal) &&
-            (reason.EndsWith("-unavailable", StringComparison.Ordinal) || reason.EndsWith("-killed", StringComparison.Ordinal)));
+        affected.Screen.Backend == Backend && affected.Fallbacks.Count == 0 && !Failed(affected.WholeCorpusReason);
+
+    /// <summary>Whether a screen ended without an answer for a reason other than the time it was given.</summary>
+    internal static bool Failed(string? reason) =>
+        reason is not null && reason.StartsWith(Unavailable, StringComparison.Ordinal) &&
+        !reason.EndsWith("-timed-out", StringComparison.Ordinal) && reason != Unavailable + ":budget";
 }

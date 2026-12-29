@@ -738,6 +738,74 @@ public sealed class MarkedScreenSourceRealParserTests(PristineProjectFixture pri
         }
     }
 
+    [RealParserFact]
+    public void EveryWordARuleContextMovedToAnotherClassChangesIsInTheSetOfTheRuleAlone()
+    {
+        using var cache = pristine.NewScratch();
+        RealParserProject.PrepareForParsing(cache, "t", "a", "o", "i", "u", "n");
+        var ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
+        var vern = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+        IReadOnlyList<OperationEnvelope> Apply(IReadOnlyList<OperationEnvelope> operations)
+        {
+            var proposal = new Proposal(new Dictionary<string, string> { ["lists"] = "1.0", ["lexical"] = "1.0", ["grammar"] = "1.0" },
+                CanonicalId.Mint(), null, operations);
+            ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "screen", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
+            return operations;
+        }
+        CanonicalId Created(IReadOnlyList<OperationEnvelope> operations, string kind) =>
+            Apply(operations).First(operation => operation.Kind == kind).EntityId!.Value;
+        CanonicalId Phoneme(string letter) => CanonicalId.FromGuid(cache.LangProject.PhonologicalDataOA.PhonemeSetsOS[0].PhonemesOC
+            .First(phoneme => phoneme.Name.get_String(cache.DefaultVernWs).Text == letter).Guid);
+        CanonicalId Class(string abbreviation, string letter) => Created(AuthorNaturalClassComposer.Build(cache,
+            new AuthorNaturalClassIntent(abbreviation, abbreviation, [Phoneme(letter)])), PhPhonDataNaturalClassesOperationKinds.Create);
+        var first = Class("A", "a");
+        var second = Class("I", "i");
+        Apply(AuthorPhonologicalRuleComposer.Build(cache, new AuthorPhonologicalRuleIntent("t after A",
+            PhonologicalRuleDirection.LeftToRightIterative, [new PhonologicalRuleItem(Phoneme("t"))],
+            [new PhonologicalRuleItem(Phoneme("n"))], [new EnvironmentContext(NaturalClass: first)], [])));
+        var verb = Created(AuthorPartOfSpeechComposer.Build(cache, new AuthorPartOfSpeechIntent("Verb", ws, "V")),
+            CmPossibilityListPossibilitiesOperationKinds.Create);
+        foreach (var form in new[] { "at", "it", "ta" })
+            Apply(AuthorLexicalEntryComposer.Build(cache, new AuthorLexicalEntryIntent(form, vern,
+                CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem), form, ws, new LexicalEntryMsa(LexicalEntryMsaKind.Stem, verb))));
+        new FwDataProjectLoader().SavePrivate(cache);
+
+        var beforeCopy = MachineScope.Scratch("SIL.Motif.MarkedScreen", Guid.NewGuid().ToString("N"));
+        try
+        {
+            CopyDirectory(Path.GetDirectoryName(cache.ProjectId.Path)!, beforeCopy);
+            var baseline = Path.Combine(beforeCopy, Path.GetFileName(cache.ProjectId.Path));
+            var rule = (IPhRegularRule)cache.LangProject.PhonologicalDataOA.PhonRulesOS.Single();
+            var context = rule.RightHandSidesOS[0].LeftContextOA;
+            var operations = Apply([new OperationEnvelope(CanonicalId.Mint(),
+                PhSimpleContextNCFeatureStructureOperationKinds.SetFeatureStructure,
+                target: CanonicalId.FromGuid(context.Guid),
+                after: JsonSerializer.SerializeToElement(new { @ref = second.Value }))]);
+            new FwDataProjectLoader().SavePrivate(cache);
+            var after = cache.ProjectId.Path;
+            using var before = new FwDataProjectLoader().LoadScratchCopy(baseline);
+            var marks = AffectedMarks.Compute(operations, before, cache);
+
+            using var invoker = new PanGlossInvoker(PanGlossExecutableLocator());
+            string[] words = ["at", "an", "it", "in", "ta"];
+            var answered = new MarkedScreenSource(invoker).Screen(new MarkedScreenInput(baseline, after, marks, words, null), _ => { }, default);
+            var set = AffectedSet.Compute(AffectedSet.Universe(words, []), marks, answered).Rows.Select(row => row.Form).ToHashSet();
+
+            string Readings(string path, string word) =>
+                string.Join("\n", Analyses(invoker, path, word).Select(analysis => JsonSerializer.Serialize(analysis)).Order(StringComparer.Ordinal));
+            var changed = words.Where(word => Readings(baseline, word) != Readings(after, word)).ToArray();
+            Assert.Equal(["phon-rule"], marks.Queries.SelectMany(query => query.Before.Concat(query.After))
+                .Select(item => item.Kind).Distinct());
+            Assert.Null(answered.WholeCorpusReason);
+            Assert.Equal(["at", "an", "it", "in"], changed);
+            Assert.Subset(set, changed.ToHashSet());
+        }
+        finally
+        {
+            if (Directory.Exists(beforeCopy)) Directory.Delete(beforeCopy, recursive: true);
+        }
+    }
+
     public enum SlotChange
     {
         FirstAffix,

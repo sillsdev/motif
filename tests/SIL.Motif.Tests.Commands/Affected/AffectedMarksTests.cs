@@ -263,6 +263,34 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
         Assert.Contains(marks.Query!.After, item => item.Kind == "natural-class");
     }
 
+    [Fact]
+    public void WhereOneEnvironmentEditKeepsItsClassTheOthersKeepTheirsSoNoEnvironmentQueryIsSplitOff()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var (kept, renamed) = ((Class: Guid.NewGuid(), Environment: Guid.NewGuid()), (Class: Guid.NewGuid(), Environment: Guid.NewGuid()));
+        foreach (var cache in new[] { before, after })
+            Edit(cache, () =>
+            {
+                foreach (var ((classId, environmentId), label) in new[] { (kept, "V"), (renamed, "W") })
+                {
+                    var naturalClass = cache.ServiceLocator.GetInstance<IPhNCSegmentsFactory>().Create(classId);
+                    cache.LangProject.PhonologicalDataOA.NaturalClassesOS.Add(naturalClass);
+                    naturalClass.Abbreviation.SetAnalysisDefaultWritingSystem(label);
+                    FirstLexeme(cache).PhoneEnvRC.Add(NewEnvironment(cache, environmentId));
+                }
+            });
+        Edit(after, () => after.ServiceLocator.GetInstance<IPhNCSegmentsRepository>().GetObject(renamed.Class)
+            .Abbreviation.SetAnalysisDefaultWritingSystem("X"));
+        OperationEnvelope Rewrite((Guid Class, Guid Environment) edit, string label) =>
+            Op("grammar/phEnvironment/setStringRepresentation", edit.Environment,
+                after: new { text = $"/ _ [{label}]", right = new[] { new { naturalClass = Id(edit.Class) } } });
+
+        var marks = AffectedMarks.Compute([Rewrite(kept, "V"), Rewrite(renamed, "W")], before, after);
+
+        Assert.All(marks.Operations, operation => Assert.Contains(operation.Query!.After, item => item.Kind == "natural-class"));
+    }
+
     private IMoStemAllomorph FirstLexeme(LcmCache cache) =>
         (IMoStemAllomorph)cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId).LexemeFormOA;
 
