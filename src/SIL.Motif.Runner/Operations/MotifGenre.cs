@@ -26,7 +26,9 @@ public static class MotifGenre
     internal static ICmPossibility Ensure(LcmCache cache, string kind)
     {
         var genres = cache.LangProject.GenreListOA ??
-            throw new InvalidOperationException($"'{kind}': the project has no Genres list. Open it once in FieldWorks.");
+            throw new InvalidOperationException(
+                $"'{kind}': the project has no Genres list (LangProject.GenreList) to hold the Genre \"{Name}\"; " +
+                "nothing was applied.");
         if (cache.ServiceLocator.GetInstance<ICmObjectRepository>().TryGetObject(Id, out var found))
             return found as ICmPossibility ??
                 throw new InvalidOperationException($"'{kind}': the id of the Genre \"{Name}\" names a {found.ClassName}.");
