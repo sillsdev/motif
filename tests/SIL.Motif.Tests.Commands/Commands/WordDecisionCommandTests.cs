@@ -10,6 +10,7 @@ using SIL.Motif.Contract.Dispositions;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
+using SIL.Motif.Host.HandAnalysis;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.Operations;
@@ -569,6 +570,54 @@ public sealed class WordDecisionCommandTests
         var draft = ProposalCommands.Show(new ShowProposalRequest(_project, Version, "more"), TestActors.Person);
         Assert.True(draft.Succeeded, draft.Refusal?.Message);
         Assert.Empty(draft.Value!.Operations);
+    }
+
+    [Fact]
+    public void TheDispositionsAreReadBackFromTheProjectAlone()
+    {
+        Apply(FileOf(
+            Row("misspelled", "kitu", "person", "01", "\"intended\":\"kiti\"", "\"reason\":\"slip\""),
+            Row("numeral", "tatu"),
+            Row("foreign-word", "okay", "person", "01"),
+            Row("abbreviation", "okay", "agent", "05"),
+            Row("non-word", "zzz", "agent", "01"),
+            Row("withdrawn", "zzz", "person", "02"),
+            Right("sita", "person")), "decisions");
+
+        var read = Dispositions();
+
+        Assert.Equal(["kitu", "okay", "tatu"], read.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(("misspelling", "kiti", "slip", false),
+            (read["kitu"].Category, read["kitu"].Intended, read["kitu"].Evidence, read["kitu"].ByAgent));
+        Assert.Equal(("numeral", true), (read["tatu"].Category, read["tatu"].ByAgent));
+        // A person's decision stands over an agent's later one.
+        Assert.Equal(("other-language", false), (read["okay"].Category, read["okay"].ByAgent));
+    }
+
+    [Fact]
+    public void ASpellingAPersonMarksCorrectAgainIsNoLongerAMisspelling()
+    {
+        Apply(FileOf(Row("misspelled", "kitu", "person", "01")), "decisions");
+        Assert.Equal("misspelling", Dispositions()["kitu"].Category);
+        var loader = new FwDataProjectLoader();
+        using (var lease = ProjectApplyLease.TryAcquire(_project)!)
+        using (var cache = loader.LoadCacheForWrite(_project, lease))
+        {
+            var form = TsStringUtils.MakeString("kitu", cache.DefaultVernWs);
+            Assert.True(cache.ServiceLocator.GetInstance<IWfiWordformRepository>().TryGetObject(form, out var wordform));
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => wordform.SpellingStatus = 1);
+            loader.Save(cache);
+        }
+
+        Assert.DoesNotContain("kitu", Dispositions().Keys);
+    }
+
+    private IReadOnlyDictionary<string, ProjectDisposition> Dispositions()
+    {
+        var loader = new FwDataProjectLoader();
+        using var lease = ProjectApplyLease.TryAcquire(_project)!;
+        using var cache = loader.LoadCacheForWrite(_project, lease);
+        return ProjectDispositions.Read(cache);
     }
 
     private void ChangeFirstText(Action<IText> change, string source = "LST")
