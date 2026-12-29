@@ -1149,6 +1149,132 @@ public sealed class RecordCreateEntryTests(PristineProjectFixture pristine) : ID
         Assert.NotNull(added2.MorphoSyntaxAnalysisRA);
     }
 
+    [Theory]
+    [InlineData("new-sense")]
+    [InlineData("changed-sense")]
+    public void ASenseThatUsesAnAnalysisAddedToAnExistingEntryImportsAndApplies(string shape)
+    {
+        var seed = Seeded();
+        var sense = Guid.NewGuid();
+        var analysis = Guid.NewGuid();
+        var file = EditMain(seed, "analysis-order.md", (_, document) =>
+        {
+            var link = AddAnalysis(document, analysis);
+            if (shape == "new-sense")
+                ((RecordList)document.Data["senses"]!).Add(NewSense(sense, "zzsecond", link));
+            else
+            {
+                sense = Sense(document).Guid!.Value;
+                Sense(document)["morpho-syntax-analysis"] = link;
+            }
+        });
+
+        AssertNothingRefused(seed, file);
+        StageFinalizeApply(seed.Project, file);
+
+        using var reopened = new FwDataProjectLoader().LoadCache(seed.Project);
+        Assert.Equal(analysis, reopened.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(sense).MorphoSyntaxAnalysisRA.Guid);
+    }
+
+    [Theory]
+    [InlineData("allomorph")]
+    [InlineData("example")]
+    public void AnAllomorphOrExampleAddedWithANewAnalysisAndSenseImports(string part)
+    {
+        var seed = Seeded();
+        var donor = AddEntryWithExamples(seed);
+        var file = EditMain(seed, "analysis-and-" + part + ".md", (cache, document) =>
+        {
+            var sense = NewSense(Guid.NewGuid(), "zzsecond", AddAnalysis(document, Guid.NewGuid()));
+            ((RecordList)document.Data["senses"]!).Add(sense);
+            if (part == "allomorph")
+            {
+                var form = Copy((RecordObject)document.Data["lexeme-form"]!);
+                var ws = ((RecordAlternatives)form["form"]!).Items.First().Key;
+                form["form"] = new RecordAlternatives().Add(ws, new RecordScalar("zzalt"));
+                document.Data["allomorphs"] = new RecordList().Add(form);
+                return;
+            }
+            var donorDocument = Exported(cache, donor).Document;
+            foreach (var ws in donorDocument.WritingSystems)
+                if (document.WritingSystems.All(item => item.Key != ws.Key))
+                    document.WritingSystems.Add(ws);
+            var example = Copy((RecordObject)((RecordList)Sense(donorDocument)["examples"]!).Items[0]);
+            if (example["translations"] is RecordList translations)
+            {
+                var copies = new RecordList();
+                foreach (var translation in translations.Items.OfType<RecordObject>()) copies.Add(Copy(translation));
+                example["translations"] = copies;
+            }
+            sense["examples"] = new RecordList().Add(example);
+        });
+
+        AssertNothingRefused(seed, file);
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("another-new-sense")]
+    public void ASenseThatNamesNoAnalysisIsStillRefused(string named)
+    {
+        var seed = Seeded();
+        var other = Guid.NewGuid();
+        var file = EditMain(seed, "no-analysis.md", (_, document) =>
+        {
+            var first = (RecordScalar)Sense(document)["morpho-syntax-analysis"]!;
+            var held = ((RecordObject)((RecordList)document.Data["morpho-syntax-analyses"]!).Items[0]).Guid!.Value;
+            if (named == "another-new-sense")
+                ((RecordList)document.Data["senses"]!).Add(NewSense(other, "zzother", first));
+            var wrong = new RecordScalar(first.Text.Replace(held.ToString("D"), other.ToString("D"), StringComparison.Ordinal));
+            ((RecordList)document.Data["senses"]!).Add(NewSense(Guid.NewGuid(), "zzsecond", wrong));
+        });
+
+        var dry = RecordImportCommand.Run(new(seed.Project, file, null, null, Limit: 25), TestActors.Person);
+
+        Assert.True(dry.Succeeded, dry.Refusal?.Message);
+        Assert.Equal(RefusalCodes.RecordImportChangeRefused, Assert.Single(dry.Value!.Refusals!).Code);
+    }
+
+    /// <summary>The main entry's export with one edit, as a file.</summary>
+    private string EditMain(Seed seed, string name, Action<LcmCache, RecordDocument> edit)
+    {
+        using var cache = new FwDataProjectLoader().LoadCache(seed.Project);
+        var (schema, document) = Exported(cache, seed.Main);
+        edit(cache, document);
+        var file = Path.Combine(_folder, name);
+        File.WriteAllText(file, RecordFileWriter.Write(document, schema.Schema));
+        return file;
+    }
+
+    /// <summary>Adds a copy of the entry's analysis under <c>guid</c> and returns a link to it.</summary>
+    private static RecordScalar AddAnalysis(RecordDocument document, Guid guid)
+    {
+        var analyses = (RecordList)document.Data["morpho-syntax-analyses"]!;
+        var held = (RecordObject)analyses.Items[0];
+        var added = Copy(held);
+        added.Guid = guid;
+        analyses.Add(added);
+        return new RecordScalar(((RecordScalar)Sense(document)["morpho-syntax-analysis"]!).Text
+            .Replace(held.Guid!.Value.ToString("D"), guid.ToString("D"), StringComparison.Ordinal));
+    }
+
+    private static RecordObject NewSense(Guid guid, string gloss, RecordScalar analysis)
+    {
+        var sense = new RecordObject { Guid = guid };
+        sense["gloss"] = new RecordAlternatives().Add("en", new RecordScalar(gloss));
+        sense["morpho-syntax-analysis"] = analysis;
+        return sense;
+    }
+
+    private static void AssertNothingRefused(Seed seed, string file)
+    {
+        var dry = RecordImportCommand.Run(new(seed.Project, file, null, null, Limit: 25), TestActors.Person);
+
+        Assert.True(dry.Succeeded, dry.Refusal?.Message);
+        Assert.True(dry.Value!.RefusalCount == 0,
+            string.Join("; ", dry.Value.Refusals?.Select(row => row.Code + " " + row.Field + " " + row.Reason) ?? []));
+    }
+
     private static Guid AddEntryWithExamples(Seed seed, bool withTranslation = true, bool rich = false)
     {
         Guid donor = default;

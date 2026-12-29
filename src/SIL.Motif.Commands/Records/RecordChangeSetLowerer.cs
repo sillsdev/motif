@@ -115,6 +115,7 @@ public sealed partial class RecordChangeSetLowerer(ProjectRecordSchemaResult sch
         var run = new Run(schema, catalog, cache, seed, ReadOptions(cache)) { Changes = changes, BatchClasses = BatchClasses, Composing = Composing };
         for (var index = 0; index < changes.Count; index++)
             run.Lower(index, changes[index]);
+        run.Depend();
         return new(run.Operations, run.Refusals, [], run.OperationChanges, run.RefusedCodes);
     }
 

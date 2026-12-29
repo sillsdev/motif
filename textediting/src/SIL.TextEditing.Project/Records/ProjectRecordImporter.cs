@@ -249,17 +249,28 @@ namespace SIL.TextEditing.Project
         ProjectRecordPlan Check(RecordChangeSet diff, CheckRun run, ProjectRecordBaseVerdict verdict, string kindName, Guid? record, ProjectRecordExport? export, IReadOnlyList<MarkdownDiagnostic> diagnostics)
         {
             var accepted = new List<RecordChange>();
-            var refusals = new List<RecordRefusal>(diff.Refusals);
+            var refusals = new List<RecordRefusal>();
             var dropped = new HashSet<int>();
-            for (int i = 0; i < diff.Changes.Count; i++)
+            run.Expect(diff.Changes);
+            // Checked again while a refused change still takes away an object that another change names.
+            do
             {
-                var change = diff.Changes[i];
-                var refusal = change.Anchor != null && change.Anchor.Kind == RecordAnchorKind.Added && dropped.Contains(change.Anchor.ChangeIndex)
-                    ? ForChange(RecordRefusalKind.DependsOnRefusedChange, "The change is placed after an added object whose change was refused.", change)
-                    : run.Check(change);
-                if (refusal != null) { refusals.Add(refusal); dropped.Add(i); }
-                else accepted.Add(change);
+                run.Reset();
+                accepted.Clear();
+                dropped.Clear();
+                refusals.Clear();
+                refusals.AddRange(diff.Refusals);
+                for (int i = 0; i < diff.Changes.Count; i++)
+                {
+                    var change = diff.Changes[i];
+                    var refusal = change.Anchor != null && change.Anchor.Kind == RecordAnchorKind.Added && dropped.Contains(change.Anchor.ChangeIndex)
+                        ? ForChange(RecordRefusalKind.DependsOnRefusedChange, "The change is placed after an added object whose change was refused.", change)
+                        : run.Check(change);
+                    if (refusal != null) { refusals.Add(refusal); dropped.Add(i); }
+                    else accepted.Add(change);
+                }
             }
+            while (run.Withdraw(dropped.Select(i => diff.Changes[i])));
             if (dropped.Count > 0)
             {
                 // An anchor names the added object by the index of the change that adds it; the indices shift when changes are taken out.
@@ -550,6 +561,37 @@ namespace SIL.TextEditing.Project
             /// <summary>The objects accepted changes remove, with the objects they own.</summary>
             public IReadOnlyCollection<Guid> Removed => _removed;
 
+            /// <summary>Counts the objects the changes to an existing record add as ones the other changes may name.</summary>
+            public void Expect(IReadOnlyList<RecordChange> changes)
+            {
+                if (_creating) return;
+                foreach (var change in changes)
+                {
+                    if (change.Kind != RecordChangeKind.AddObject || change.Subtree is not { } subtree) continue;
+                    _newGuids.UnionWith(Guids(subtree));
+                    var leaf = Resolve(change);
+                    if (leaf != null) CollectClasses(subtree, TypeOf(subtree, leaf.Field.IsList ? leaf.Field.Item! : leaf.Field));
+                }
+            }
+
+            /// <summary>Stops counting the objects of refused changes, and says whether any was still counted.</summary>
+            public bool Withdraw(IEnumerable<RecordChange> refused)
+            {
+                if (_creating) return false;
+                bool withdrawn = false;
+                foreach (var change in refused)
+                    if (change.Kind == RecordChangeKind.AddObject && change.Subtree is { } subtree)
+                        foreach (var guid in Guids(subtree)) withdrawn |= _newGuids.Remove(guid);
+                return withdrawn;
+            }
+
+            /// <summary>Forgets what the accepted changes of an earlier pass referred to and removed.</summary>
+            public void Reset()
+            {
+                _batchTargets.Clear();
+                _removed.Clear();
+            }
+
             void CollectClasses(RecordObject o, RecordObjectType? type) => CollectClasses(o, type, _newClasses);
 
             /// <summary>The class of every new object: its <c>class:</c>, or the one type its field allows.</summary>
@@ -714,9 +756,9 @@ namespace SIL.TextEditing.Project
                 kind = RecordRefusalKind.UnknownReference;
                 if (flid < 0) return "The class of a new object holding this reference could not be determined, so the reference cannot be checked.";
                 if (target == null) return "The reference names no object of the project (its link has no guid).";
-                // A new record's own objects are not in the project yet, so their class is the one the file gives them.
+                // The file's own new objects are not in the project yet, so their class is the one the file gives them.
                 string className;
-                if (_creating && _newGuids.Contains(target.Value))
+                if (_newGuids.Contains(target.Value) && (_creating || !_in.Exists(target.Value)))
                 {
                     if (flid == 0 || !_newClasses.TryGetValue(target.Value, out var newClass)) return null;
                     className = newClass;
