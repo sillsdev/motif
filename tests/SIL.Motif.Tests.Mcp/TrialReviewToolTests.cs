@@ -19,7 +19,6 @@ using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
 using Xunit;
 
-using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Mcp;
 
