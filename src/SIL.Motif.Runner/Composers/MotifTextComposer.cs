@@ -141,7 +141,7 @@ public static class MotifTextComposer
         return new(textId, answers, [.. creates, write]);
     }
 
-    // Adds the Note to the segment holding the word, and says where the word is; null when the paragraph lacks it.
+    // Adds the Note to the segment holding the word and says where that is; null when the paragraph lacks the word.
     private static MotifMarkedWord? Mark(LcmCache cache, string writingSystem, JsonNode paragraph, MotifWordNote mark)
     {
         var ws = cache.WritingSystemFactory.GetWsFromStr(writingSystem);

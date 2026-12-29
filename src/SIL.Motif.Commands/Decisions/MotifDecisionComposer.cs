@@ -228,8 +228,7 @@ public static class MotifDecisionComposer
             operations);
     }
 
-    // The evaluations and spelling statuses of the decisions being written. Among a batch's decisions on one word and
-    // reading, the newest of a person's and the newest of an agent's count. An agent sets no spelling status.
+    // Per word and reading, a person's newest and an agent's newest decision count; agents set no spelling status.
     private static List<OperationEnvelope> Judgements(LcmCache cache, IReadOnlyList<MotifDecision> decisions,
         IReadOnlyList<(int Index, MotifMarkedWord Word)> added, MotifDecisionAnswer[] answers)
     {
