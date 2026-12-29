@@ -1137,27 +1137,14 @@ public sealed class TrialsTests : IDisposable
             IReadOnlyList<SIL.Motif.Model.Effects.ExpectedEffect>? effects = null)
         {
             var digest = IntentDigest.Compute(proposal);
+            var effectList = effects ?? [];
             var effectDigest = effects is null ? "sha256:" + new string('2', 64)
-                : SIL.Motif.Model.Effects.ExpectedEffectSetDigest.Compute(effects);
-            return JsonSerializer.Serialize(new
-            {
-                intentDigest = digest,
-                baselineNote = "baseline",
-                expectedEffects = effects is null ? JsonDocument.Parse("[]").RootElement
-                    : JsonDocument.Parse(SIL.Motif.Model.Effects.ExpectedEffectSetJsonWriter.WritePublishedJson(effects))
-                        .RootElement,
-                effectDigest,
-                anchor = new
-                {
-                    intentDigest = digest,
-                    footprintDigest = "sha256:" + new string('3', 64),
-                    effectDigest,
-                    runnerVersion = "1.0.0",
-                    libLcmVersion = "11.0.0",
-                    projectionVersion = "projection-v1",
-                    dryRunAtUtc = "2026-09-24T11:00:00Z",
-                },
-            }, MotifJson.CreateOptions());
+                : SIL.Motif.Model.Effects.ExpectedEffectSetDigest.Compute(effectList);
+            var anchor = new SIL.Motif.Model.DryRun.BoundDryRunAnchor(
+                digest, "sha256:" + new string('3', 64), effectDigest,
+                "1.0.0", "11.0.0", "projection-v1", "2026-09-24T11:00:00Z");
+            return DryRunJobHandler.BuildPublishedDryRunJson(
+                new SIL.Motif.Model.DryRun.DryRun(digest, "baseline", effectList, effectDigest, anchor));
         }
 
         public void Dispose() => Database.Dispose();

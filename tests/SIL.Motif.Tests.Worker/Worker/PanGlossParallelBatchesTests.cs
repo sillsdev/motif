@@ -78,6 +78,59 @@ public sealed class PanGlossParallelBatchesTests : IDisposable
     }
 
     [Fact]
+    public async Task BothSlotRunRecordsOnFirstSlotEvenWhenSecondSlotOpensFirst()
+    {
+        var records = PanGlossSlotHolder.PathsFor(_slots);
+        var project = Path.Combine(SIL.Motif.Host.MachineScope.TempRoot, "both-slot-" + Guid.NewGuid().ToString("N") + ".fwdata");
+        using var firstSlot = new WorkerMutexOwner(_slots[0], machineWide: true);
+        Assert.True(firstSlot.TryAcquire());
+        using var queue = new MachinePanGlossQueue(_slots);
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        queue.SlotWaitStarted = _ => waiting.TrySetResult();
+
+        Task<int> pending;
+        using (PanGlossSlotWait.Begin("trial after-assess", project))
+        {
+            pending = queue.RunAsync("both-slot-job", (_, _) =>
+            {
+                started.TrySetResult();
+                return release.Task;
+            }, CancellationToken.None);
+        }
+
+        try
+        {
+            await Wait.Bound(waiting.Task, "the both-slot run waited for slot 0");
+            await Wait.UntilAsync(() => File.Exists(records[1]),
+                "the waiting run never recorded its partial hold on slot 1");
+
+            firstSlot.Release();
+            await Wait.Bound(started.Task, "the both-slot run acquired both slots");
+
+            Assert.True(File.Exists(records[0]));
+            Assert.False(File.Exists(records[1]));
+            Assert.Contains("trial after-assess", PanGlossSlotWait.DescribeProjectHolder(project, _slots));
+
+            release.TrySetResult(1);
+            await Wait.Bound(pending, "the both-slot run finished");
+            Assert.False(File.Exists(records[0]));
+            Assert.False(File.Exists(records[1]));
+        }
+        finally
+        {
+            firstSlot.Release();
+            release.TrySetResult(1);
+            if (!pending.IsCompleted)
+            {
+                try { await Wait.Bound(pending, "the both-slot run stopped", TimeSpan.FromSeconds(10)); }
+                catch (OperationCanceledException) { }
+            }
+        }
+    }
+
+    [Fact]
     public async Task AHeldBatchLeaseKeepsOneSlotAndLeavesTheOther()
     {
         using var env = MotifSettings.Push((MotifSettings.ParserBatches, "2"));

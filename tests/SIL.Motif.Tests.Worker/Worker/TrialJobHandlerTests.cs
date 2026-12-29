@@ -1512,23 +1512,12 @@ public sealed partial class TrialJobHandlerTests : IDisposable
 
         var firstClaim = claims.Claim(projectKey, "worker-1", JobTimestamp.FormatUtc(DateTimeOffset.UtcNow),
             TimeSpan.FromSeconds(1))!;
-        var staleDryRun = JsonSerializer.Serialize(new
-        {
-            intentDigest = "sha256:" + new string('1', 64),
-            baselineNote = "stale",
-            expectedEffects = Array.Empty<object>(),
-            effectDigest = "sha256:" + new string('2', 64),
-            anchor = new
-            {
-                intentDigest = "sha256:" + new string('1', 64),
-                footprintDigest = "sha256:" + new string('3', 64),
-                effectDigest = "sha256:" + new string('2', 64),
-                runnerVersion = "0",
-                libLcmVersion = "0",
-                projectionVersion = "0",
-                dryRunAtUtc = "2026-08-29T00:00:00Z",
-            },
-        });
+        var staleDryRun = DryRunJobHandler.BuildPublishedDryRunJson(
+            new SIL.Motif.Model.DryRun.DryRun(
+                "sha256:" + new string('1', 64), "stale", [], "sha256:" + new string('2', 64),
+                new SIL.Motif.Model.DryRun.BoundDryRunAnchor(
+                    "sha256:" + new string('1', 64), "sha256:" + new string('3', 64),
+                    "sha256:" + new string('2', 64), "0", "0", "0", "2026-08-29T00:00:00Z")));
         _jobs.PublishDryRun(firstClaim.JobId, staleDryRun, firstClaim.Version);
 
         var secondClaim = claims.Claim(projectKey, "worker-2",
@@ -1641,6 +1630,40 @@ public sealed partial class TrialJobHandlerTests : IDisposable
         Assert.Equal(1, warnings.NewCount);
         Assert.Equal(0, warnings.ResolvedCount);
         Assert.Null(warnings.Unavailable);
+    }
+
+    [Fact]
+    public async Task PublishedTrialReportNamesItsDryRunAndEffectCount()
+    {
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "dry run pin proof");
+        SaveCommittedProposal(proposalId, proposalJson);
+        var inputs = new FrozenReviewInputs(ProjectWorkspaceKey.Compute(_project), proposalId.Value, "scope", "evidence", null, [], [],
+            [new ReviewPlannedCase("case", "word", UnanalysedWordform, null, null, [], [])]);
+        var reference = ReviewInputArtifacts.Store(_database, new(inputs, new Dictionary<string, byte[]>()) { Baseline = _token });
+        var job = CreateTrialJob(proposalJson, [UnanalysedWordform], reviewInputs: reference);
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        var handler = BuildHandler(lanes, new FakeAssessor("pangloss", [AssessmentKind.Correctness]));
+
+        var finished = RunAndFinish(handler, job);
+
+        Assert.Equal(JobStatus.Completed, finished.Status);
+        Assert.True(finished.DryRunPublished);
+        Assert.NotNull(finished.DryRunJson);
+        using var dryRun = JsonDocument.Parse(finished.DryRunJson!);
+        var root = dryRun.RootElement;
+        var expectedEffectDigest = root.GetProperty("effectDigest").GetString()!;
+        var expectedFootprintDigest = root.GetProperty("anchor").GetProperty("FootprintDigest").GetString()!;
+        var expectedCount = root.GetProperty("expectedEffects").GetArrayLength();
+        Assert.True(expectedCount > 0);
+
+        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(job.JobId));
+        var report = new ReviewReportRepository(_database).ReadManifest(id)!.Summary;
+
+        Assert.Equal(new DryRunPin(job.JobId, expectedEffectDigest, expectedFootprintDigest), report.Pins.DryRun);
+        Assert.Equal(new EffectsSummary(expectedCount, true), report.Summary.Effects);
+        Assert.Contains(report.Limitations, item => item.Code == "effects-detail-unavailable");
+        Assert.DoesNotContain(report.Limitations, item => item.Code == "dry-run-unreadable");
     }
 
     [Fact]

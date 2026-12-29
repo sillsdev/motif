@@ -1094,17 +1094,11 @@ public sealed partial class ProposalDifferenceCommandsTests
 
         private static ParseAnalysis Reading(string form) => new([new ParseMorph(form, Msa, null, null)]);
 
-        private static string DryRun(string digest) => JsonSerializer.Serialize(new
-        {
-            intentDigest = digest, baselineNote = "baseline", expectedEffects = Array.Empty<object>(),
-            effectDigest = "sha256:" + new string('2', 64),
-            anchor = new
-            {
-                intentDigest = digest, footprintDigest = "sha256:" + new string('3', 64),
-                effectDigest = "sha256:" + new string('2', 64), runnerVersion = "1.0.0", libLcmVersion = "11.0.0",
-                projectionVersion = "projection-v1", dryRunAtUtc = "2026-09-24T11:00:00Z",
-            },
-        }, MotifJson.CreateOptions());
+        private static string DryRun(string digest) => DryRunJobHandler.BuildPublishedDryRunJson(
+            new SIL.Motif.Model.DryRun.DryRun(digest, "baseline", [], "sha256:" + new string('2', 64),
+                new SIL.Motif.Model.DryRun.BoundDryRunAnchor(
+                    digest, "sha256:" + new string('3', 64), "sha256:" + new string('2', 64),
+                    "1.0.0", "11.0.0", "projection-v1", "2026-09-24T11:00:00Z")));
 
         public void Sql(string sql)
         {

@@ -1443,16 +1443,13 @@ public static class JobCommands
     // Reads a published Dry Run's JSON back into the model the renderer takes.
     internal static DryRunModel ParsePublishedDryRun(string dryRunJson)
     {
-        using var document = JsonDocument.Parse(dryRunJson);
-        var root = document.RootElement;
-        var anchor = JsonSerializer.Deserialize<BoundDryRunAnchor>(
-            root.GetProperty("anchor").GetRawText(), MotifJson.CreateOptions())!;
+        var published = DryRunJobHandler.ParsePublishedDryRunEnvelope(dryRunJson);
         return new DryRunModel(
-            root.GetProperty("intentDigest").GetString()!,
-            root.GetProperty("baselineNote").GetString()!,
-            ParseExpectedEffects(root.GetProperty("expectedEffects")),
-            root.GetProperty("effectDigest").GetString()!,
-            anchor);
+            published.IntentDigest,
+            published.BaselineNote,
+            ParseExpectedEffects(published.ExpectedEffects),
+            published.EffectDigest,
+            published.Anchor);
     }
 
     /// <summary>Checks whether saved Dry Run content and Baseline evidence are current.</summary>
