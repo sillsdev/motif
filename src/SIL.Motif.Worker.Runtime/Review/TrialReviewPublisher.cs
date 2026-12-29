@@ -411,10 +411,13 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             if (required is not null)
             {
                 var declared = item.Memberships.Where(member => required.Contains(member.SetId)).Select(member => member.SetId).ToArray();
-                if (!rejectedBoth || twins.Any(twin => TwinMeasured(twin) && !twin.RejectedBoth)) provingSets.UnionWith(declared);
+                // A declared budget stop of the form a word is judged through excuses it here too.
+                var excused = TrialGateEvidence.MeantToParse(item) && named.ExcusesIncomplete(item, beforeRejected);
+                if (excused || !rejectedBoth || twins.Any(twin => TwinMeasured(twin) && !twin.RejectedBoth))
+                    provingSets.UnionWith(declared);
                 if (declared.Length > 0 && !measured && !named.ExcusesIncomplete(item, beforeRejected))
                     requiredIncomplete = true;
-                if (declared.Length > 0 && formUnmeasured) unmeasuredForms.Add(item.Word);
+                if (declared.Length > 0 && formUnmeasured && !excused) unmeasuredForms.Add(item.Word);
             }
             if (item.NewNoParse || item.NewApprovedLoss)
                 foreach (var loss in item.ReadingLosses) overlappingLosses.Add((identity.Of(item.Word, item.WritingSystemId), loss.ReadingIdentity));
