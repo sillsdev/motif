@@ -55,7 +55,7 @@ public sealed class TrialEvidenceReaderTests
         { ComparisonComplete = true, ProposalRevision = "rev-1" });
 
     private static TrialReadingDelta.MeasureInputs EmptyInputs(TrialJobInput? input = null) =>
-        new([], null, new TrialReadingDelta.JobFacts([], [], null, [], []), input, null, EntryMergeMap.Empty);
+        new([], new TrialReadingDelta.JobFacts([], [], []), input, null, EntryMergeMap.Empty);
 
     private static string DeltaJson(TrialReadingDelta.Measured measured) =>
         JsonSerializer.Serialize(new

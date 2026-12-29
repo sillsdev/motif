@@ -40,17 +40,17 @@ public sealed class ReadOutConfinementCliTests : IDisposable
     }
 
     [Fact]
-    public void AnAutonomousWriteReceiptOrPhonologyOutOutsideTheRootsIsRefused()
+    public void AnAutonomousRowsOutOutsideTheRootsIsRefused()
     {
-        var receipt = Path.Combine(_outside, "receipt.json");
-        var refused = Run("proposal", "trial", "pid", "--project", "p.fwdata", "--max-doubled", "0", "--write-receipt", receipt, "--autonomous");
-        Assert.True((refused.Output + refused.Error).Contains("outside the folders an agent may write to", StringComparison.Ordinal), refused.Output + refused.Error);
+        var rows = Path.Combine(_outside, "rows.jsonl");
+        var refused = Run("proposal", "trial", "pid", "--project", "p.fwdata", "--out", rows, "--autonomous");
+        Assert.True((refused.Output + refused.Error).Contains("read.out-outside-allowed-roots", StringComparison.Ordinal), refused.Output + refused.Error);
         Assert.False(Directory.Exists(_outside));
     }
 
     // The project does not exist, so any other code means the command read before it judged the destination.
     [Theory]
-    [InlineData("proposal", "trial", "pid", "--max-doubled", "0")]
+    [InlineData("proposal", "trial", "pid")]
     [InlineData("proposal", "show", "pid")]
     [InlineData("proposal", "list")]
     [InlineData("citations")]
@@ -78,7 +78,7 @@ public sealed class ReadOutConfinementCliTests : IDisposable
     {
         var file = Path.Combine(_root, "there.jsonl");
         File.WriteAllText(file, "mine");
-        var refused = Run(["proposal", "trial", "pid", "--max-doubled", "0", "--project", "absent.fwdata", "--out", file]);
+        var refused = Run(["proposal", "trial", "pid", "--project", "absent.fwdata", "--out", file]);
         Assert.Contains("exists. Pass --force", refused.Output + refused.Error, StringComparison.Ordinal);
     }
 

@@ -1935,16 +1935,16 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
             reviewWordSets:
             [
                 new("gold", "Gold", "regression", null, "gold.jsonl"), new("neg", "Neg", "negative", null, "neg.jsonl"),
-                new("ctl", "Ctl", "control", null, "ctl.jsonl"),
+                new("ctl", "Ctl", "regression", null, "ctl.jsonl"),
             ], gateWordSets: ["gold", "neg", "ctl"]);
         var inputs = new FrozenReviewInputs("project", "proposal/p", "scope", "evidence", null,
-            [Binding("gold", "regression"), Binding("neg", "negative"), Binding("ctl", "control")], [],
+            [Binding("gold", "regression"), Binding("neg", "negative"), Binding("ctl", "regression")], [],
             [Case("c1", "\u00C1", "gold", "regression"), Case("c2", "A\u0301", "gold", "regression"),
              Case("c3", "b", "gold", "regression"), Case("c4", "b", "gold", "regression"), Case("c5", "x", "neg", "negative")]);
 
         var frozen = DeclaredTrialGatePolicy.Capture(configuration, inputs)!.DeclaredSets;
         var live = TrialCoverage.DeclaredSetsOf([new ResolvedGateSet("gold", "regression", ["b", "\u00C1"]),
-            new ResolvedGateSet("neg", "negative", ["x"]), new ResolvedGateSet("ctl", "control", [])]);
+            new ResolvedGateSet("neg", "negative", ["x"]), new ResolvedGateSet("ctl", "regression", [])]);
 
         Assert.Equal(live.Digest, frozen.Digest);
         Assert.Equal(live.Sets, frozen.Sets);
@@ -1964,22 +1964,6 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     }
 
     [Fact]
-    public void ATrialReceiptCarriesTheDeclaredSetsInItsDigest()
-    {
-        TrialReceipt Build(string word) => TrialReceiptFile.Build("proposal/p", "intent", "baseline", "job/j", new TrialExpectations([], []),
-            new ReadingDeltaCounts(1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), "gate", [], [], [], [],
-            DeclaredWordSets.Of([DeclaredWordSet.Of("gold", "gold", [word])]), 0, "");
-        var one = Build("a");
-        Assert.Equal(1, Assert.Single(one.DeclaredSets!.Sets).Count);
-        Assert.NotEqual(one.ReceiptDigest, Build("b").ReceiptDigest);
-        Assert.Equal(DeclaredWordSet.Of("gold", "gold", ["\u00C1", "a", "b"]).Sha256,
-            DeclaredWordSet.Of("gold", "gold", ["b", "A\u0301", "a", "\u00C1"]).Sha256);
-        var nfd = System.Text.Encoding.UTF8.GetBytes("A\u0301\n");
-        Assert.Equal("sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(nfd)),
-            DeclaredWordSet.Of("gold", "gold", ["\u00C1"]).Sha256);
-    }
-
-    [Fact]
     public void TheDeclaredSetsEchoAndDigestCarryExpectedCappedWords()
     {
         var without = new SIL.Motif.Model.Receipts.TrialGateWaiver("report/1", "sha256:abc", []);
@@ -1990,20 +1974,6 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
         Assert.NotEqual(plain.Digest, echo.Digest);
         Assert.Equal(AutonomousTrialGate.DeclaredSetsDigest("sha256:abc", [], [], ["word\twork-limit; parsed before"]), echo.Digest);
         Assert.Equal(AutonomousTrialGate.DeclaredSetsDigest("sha256:abc", [], []), plain.Digest);
-    }
-
-    [Fact]
-    public void ATrialReceiptCarriesTheDeclaredCappedWordsInItsDigest()
-    {
-        TrialReceipt Build(string[] capped) => TrialReceiptFile.Build("proposal/p", "intent", "baseline", "job/j", new TrialExpectations([], []),
-            new ReadingDeltaCounts(1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0), "gate", [], [], [], capped, DeclaredWordSets.Of([]), 0, "");
-        var plain = Build([]);
-        var declared = Build(["word"]);
-        Assert.Equal(["word"], declared.ExpectedCapped);
-        Assert.NotEqual(plain.ReceiptDigest, declared.ReceiptDigest);
-        var replayed = JsonSerializer.Deserialize<TrialReceipt>(JsonSerializer.Serialize(declared, MotifJson.CreateOptions()), MotifJson.CreateOptions())!;
-        Assert.Equal(declared.ExpectedCapped, replayed.ExpectedCapped);
-        Assert.Equal(declared.ReceiptDigest, replayed.ReceiptDigest);
     }
 
     [Fact]
@@ -2554,6 +2524,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     [InlineData("--expect-added")]
     [InlineData("--max-doubled")]
     [InlineData("--max-doubled-frac")]
+    [InlineData("--receipt")]
     public void ApplyRefusesTheRemovedDeclaredSetFlagsAsUnknown(string flag)
     {
         using var output = new StringWriter();

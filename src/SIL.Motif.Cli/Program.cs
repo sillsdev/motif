@@ -829,8 +829,7 @@ try
     }
 
     // A destination this caller may not write is refused before the command reads or computes anything.
-    if ((OutFileGuard.ForbiddenOutput(flags.GetValueOrDefault("out"), actor)
-            ?? OutFileGuard.ForbiddenOutput(flags.GetValueOrDefault("write-receipt"), actor)) is { } forbidden)
+    if (OutFileGuard.ForbiddenOutput(flags.GetValueOrDefault("out"), actor) is { } forbidden)
     {
         var refused = RenderCommand(CommandOutcome<object>.Refused(forbidden));
         error.Write(refused.Output);
@@ -1554,8 +1553,6 @@ try
             break;
 
         case "apply":
-            if (flags.ContainsKey("receipt") && (flags["receipt"] is "true" or "" || flags.ContainsKey("all-pending")))
-                return Usage("--receipt <file> names a Trial receipt and applies to 'apply --proposal' only.", asJson);
             var applyAllPending = rest.TakeWhile(token => token != "--").Contains("--all-pending", StringComparer.Ordinal);
             var applyHasProposal = rest.TakeWhile(token => token != "--").Contains("--proposal", StringComparer.Ordinal);
             if (applyAllPending || applyHasProposal)
@@ -1569,8 +1566,6 @@ try
                     result = RenderProposal(CommandOutcome<ApplyPendingResult>.Refused(applyAttributionRefusal));
                     break;
                 }
-                if (applyParsed.TryGetValue("receipt", out var receiptFlag))
-                    applyAttribution = applyAttribution with { ReceiptPath = receiptFlag };
                 TimeSpan? applyLockWait = null;
                 if (applyParsed.TryGetValue("lock-wait-timeout-ms", out var lockWaitText))
                 {
@@ -2455,14 +2450,6 @@ try
             var trialOutcome = ProposalTrialReads.Run(trialRequest, actor, JobRunnerLaunchOptions.ResolveParserPath());
             result = RenderCommand(trialOutcome);
             alreadyRendered = true;
-            // A check that is not green still prints its whole answer; only the exit code fails the command.
-            if (trialOutcome is { Succeeded: true, Value.Green: false } && result.ExitCode == 0)
-            {
-                var projected = Picked(result);
-                if (pickRefused) return projected.ExitCode;
-                output.Write(projected.Output);
-                return FailureEnvelope.TrialLossExitCode;
-            }
             break;
 
         case "hand-analysis":

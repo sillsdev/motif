@@ -27,6 +27,16 @@ public sealed class ReviewWordSetConfigurationTests
     }
 
     [Fact]
+    public void TheRemovedControlRoleIsRefusedNamingTheFileTheLineAndTheReplacement()
+    {
+        var message = Assert.Throws<ProjectConfigurationException>(() => ProjectConfigurationFile.Parse(
+            "[[review-word-set]]\nid = \"sample\"\nname = \"Sample\"\nrole = \"control\"\nselection = \"Words\"\n", "project.toml")).Message;
+
+        Assert.StartsWith("project.toml, line ", message, StringComparison.Ordinal);
+        Assert.Contains("'control' no longer exists; use 'regression'", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void SourceKeysAreExclusive()
     {
         Assert.Throws<ProjectConfigurationException>(() => ProjectConfigurationFile.Parse(

@@ -215,7 +215,6 @@ public static class TrialReportRowsExport
                                 pageRefusal = IncompleteWitnesses(witnesses, total, jobId, report.ReportId);
                         }
                     }
-                    if (pageRefusal is null && selection.CheckRow is not null) RawLine("check", selection.CheckRow);
                     file.Flush(flushToDisk: true);
                 }
                 if (pageRefusal is not null) return CommandOutcome<TrialReportRowsSummary>.Refused(pageRefusal);
@@ -270,6 +269,5 @@ public static class TrialReportRowsExport
 /// <summary>Which lines <c>--out</c> writes: the whole report as line 1, the row lines, the stopped lines, and a last check line.</summary>
 /// <param name="Report">Write the report line.</param>
 /// <param name="Rows">Write the retirement, stopped, loss and witness lines.</param>
-/// <param name="CheckRow">The check result as compact JSON, written as the last line, or null.</param>
 /// <param name="Stopped">Write the stopped lines even when <paramref name="Rows"/> is false.</param>
-public sealed record TrialRowsSelection(bool Report = true, bool Rows = true, string? CheckRow = null, bool Stopped = false);
+public sealed record TrialRowsSelection(bool Report = true, bool Rows = true, bool Stopped = false);

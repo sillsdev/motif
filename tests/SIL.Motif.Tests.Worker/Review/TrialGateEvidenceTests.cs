@@ -130,7 +130,6 @@ public sealed class TrialGateEvidenceTests
     [Theory]
     [InlineData("reference", true)]
     [InlineData("regression", true)]
-    [InlineData("control", false)]
     [InlineData(null, false)]
     public void AnUnapprovedWordThatDoublesIsHeldOnlyWhenItIsInAGoldSet(string? role, bool held) =>
         Assert.Equal(held ? ["w"] : [], Held(Case("w", false, role,

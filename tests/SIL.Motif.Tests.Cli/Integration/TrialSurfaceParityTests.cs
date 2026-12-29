@@ -14,16 +14,6 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Cli.Integration;
 
-/// <summary>The one Trial read prints what the calls it replaced printed, field by field, on the fixtures the goldens were recorded from.</summary>
-public sealed class TrialSurfaceParityTests : TrialSurfaceParityBase
-{
-    [Fact]
-    public async Task TheWholeInlineCheckOfTheNewSurfaceIsPinnedOnPlain()
-    {
-        await NewSurfacePrintsTheShapes("plain", only: "check-inline");
-    }
-}
-
 /// <summary>More of the Trial surface parity checks, split from <see cref="TrialSurfaceParityTests"/> so they run beside it.</summary>
 public sealed class TrialSurfaceParityPart2Tests(TrialSurfaceParityPart2Tests.SharedManyFixture shared)
     : TrialSurfaceParityBase, IClassFixture<TrialSurfaceParityPart2Tests.SharedManyFixture>
@@ -235,17 +225,13 @@ public sealed class TrialSurfaceParityPart2Tests(TrialSurfaceParityPart2Tests.Sh
 public sealed class TrialSurfaceParityPart3Tests : TrialSurfaceParityBase
 {
     [Fact]
-    public async Task TheRowsFileCarriesTheReportTheWitnessesAndTheCheckTheOldCallsPrinted()
+    public async Task TheRowsFileCarriesTheReportAndTheWitnessesTheOldCallsPrinted()
     {
         var (run, cli) = await Start("plain", stored: false);
-        var empty = Path.Combine(run.Scratch, "empty.jsonl");
-        File.WriteAllText(empty, "");
-        var gold = Path.Combine(run.Scratch, "gold.tsv");
-        File.WriteAllText(gold, "twice0\tdeclared\ntwice1\tdeclared\n");
         var rowsFile = Path.Combine(run.Scratch, "rows.jsonl");
         var called = await cli(["proposal", "trial", "--project", run.Project, run.Proposal, "--job", run.Job, "--out", rowsFile, "--json",
-            "--select", "report,rows", "--expect-retired", empty, "--max-doubled", "5", "--max-doubled-frac", "0.5", "--expect-gold-doubled", gold]);
-        Assert.Equal(6, called.ExitCode);
+            "--select", "report,rows"]);
+        Assert.Equal(0, called.ExitCode);
         var lines = File.ReadAllLines(rowsFile).Select(line => JsonNode.Parse(line)!.AsObject()).ToArray();
 
         var oldReport = JsonNode.Parse(Golden("plain", "report-json"));
@@ -276,6 +262,10 @@ public sealed class TrialSurfaceParityPart3Tests : TrialSurfaceParityBase
             now.AsObject().Remove("holds");
             now.AsObject().Remove("reasonEndsWithRemedy");
         }
+        // A report on a moved Baseline now says Apply will refuse it.
+        var freshness = reportLine["report"]!["freshness"]!.AsObject();
+        Assert.Contains("run a fresh Trial", freshness["detail"]!.GetValue<string>(), StringComparison.Ordinal);
+        freshness.Remove("detail");
         // Reports that carry typed holds have a newer algorithm version.
         reportLine["report"]!["pins"]!["algorithmVersion"] = oldReport["report"]!["pins"]!["algorithmVersion"]!.DeepClone();
         // Parser work and summary.warnings.added are newer report fields absent from the old golden.
@@ -307,37 +297,6 @@ public sealed class TrialSurfaceParityPart3Tests : TrialSurfaceParityBase
             _ => node?.DeepClone(),
         };
         Assert.Empty(Differences(NormalizeSyntheticStub(Mask(oldWords)), NormalizeSyntheticStub(Mask(witnesses))));
-
-        var oldCheck = JsonNode.Parse(Golden("plain", "check-job"))!.AsObject();
-        foreach (var key in new[] { "classes", "manifests", "proposalRevision" }) oldCheck.Remove(key);
-        var oldExpectations = oldCheck["expectations"]!.AsObject();
-        oldExpectations.Remove("doubledSample");
-        // PublishExport now stores matching ReviewInputs rather than keeping the fixture's unused word-sets row.
-        oldExpectations.Remove("trialWordSources");
-        // The old call counted the second copy of one word's reading as a reading of its own.
-        var oldCounts = oldCheck["counts"]!.AsObject();
-        oldCounts["retiredReadings"] = oldCounts["retiredReadings"]!.GetValue<int>() - 1;
-        oldCounts["readingChanges"] = oldCounts["readingChanges"]!.GetValue<int>() - 1;
-        // That copy was also the one mismatch of the word that had it.
-        var oldMismatches = oldExpectations["mismatches"]!.AsArray();
-        oldMismatches.Remove(oldMismatches.Single(item => item!["word"]!.GetValue<string>() == "partial"));
-        oldExpectations["mismatchedWords"] = oldMismatches.Count;
-        oldExpectations["reason"] = oldExpectations["reason"]!.GetValue<string>().Replace("3 words", "2 words");
-        var check = lines[^1];
-        Assert.Equal("check", check["kind"]!.GetValue<string>());
-        var newCheck = check["row"]!.AsObject();
-        var newExpectations = newCheck["expectations"]!.AsObject();
-        Assert.Equal(["doubled"], newExpectations["doubledWords"]!.AsArray().Select(word => word!.GetValue<string>()).ToArray());
-        foreach (var key in new[] { "doubledWords", "doubledDeclared", "doubledUndeclared", "trialWordSources" }) newExpectations.Remove(key);
-        newCheck.Remove("proposalRevision");
-        // The check line also carries the report's own gate, which the old delta did not.
-        Assert.True(newCheck["gate"]!.AsObject().ContainsKey("reason"));
-        Assert.False(string.IsNullOrEmpty(newCheck["gate"]!["state"]!.GetValue<string>()));
-        newCheck.Remove("gate");
-        // The placeholder Baseline has no readable copy, so only the new check says patterns-unavailable.
-        Assert.Equal(["patterns-unavailable"], newCheck["limitations"]!.AsArray().Select(item => item!.GetValue<string>()).ToArray());
-        newCheck["limitations"] = new JsonArray();
-        Assert.Empty(Differences(Mask(oldCheck), Mask(newCheck)));
     }
 
     // The old call printed every copy of a reading; equal readings are one reading now.
@@ -366,78 +325,5 @@ public sealed class TrialSurfaceParityPart3Tests : TrialSurfaceParityBase
         var shorter = report.DeepClone().AsObject();
         shorter["report"]!["stoppedWords"]!.AsArray().Clear();
         Assert.NotEmpty(Differences(Mask(report), Mask(shorter)));
-    }
-
-    [Fact]
-    public async Task AGreenCheckWritesItsReceiptAndTheGoldensPinTheGreenShapes()
-    {
-        using var fixture = new ReviewAcceptanceFixture();
-        // A declared gold set holds a parsed word, so the receipt vouches for something.
-        File.WriteAllText(Path.ChangeExtension(fixture.Project, ".motif.toml"),
-            "[gate]\nword-sets = [\"gold\"]\n[[review-word-set]]\nid = \"gold\"\nname = \"Gold\"\nrole = \"regression\"\nmanifest = \"gold.jsonl\"\n");
-        File.WriteAllLines(Path.Combine(Path.GetDirectoryName(fixture.Project)!, "gold.jsonl"),
-            ["{\"schema\":\"motif.review-word-set\",\"schemaVersion\":1}",
-                "{\"caseId\":\"case-same\",\"word\":\"same\",\"writingSystemId\":\"qaa\",\"source\":{\"citation\":\"Gold list\"},\"expectationRefs\":[]}"]);
-        var published = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, project) =>
-        {
-            ProposalCompareExports.PublishExport(database, "job/acceptance", fixture.Proposal,
-                [new("lost", [], []) { BeforeSignatures = [TrialGateParityRecorder.Sig(1)], AfterSignatures = [] },
-                    new("same", [], []) { BeforeSignatures = [TrialGateParityRecorder.Sig(8)], AfterSignatures = [TrialGateParityRecorder.Sig(8)] }]);
-            ProposalCompareExports.SaveProposal(database, fixture.Proposal,
-                JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(), proposalId = fixture.Proposal, operations = Array.Empty<object>() }));
-            ProposalCompareExports.RecordCurrentBaseline(database, project);
-            return CommandOutcome<string>.Success("");
-        });
-        Assert.True(published.Succeeded, published.Refusal?.Message);
-        var proposal = fixture.Proposal;
-        var scratch = Directory.CreateDirectory(Path.Combine(fixture.Root, "green")).FullName;
-        var worker = Directory.CreateDirectory(Path.Combine(scratch, "worker")).FullName;
-        var manifests = Path.Combine(scratch, "manifests");
-        var written = await CliInProcess.RunAsync(worker, null, false, "query", "readings", "--project", fixture.Project,
-            "--in", "trial:job/acceptance", "--at", "trial:job/acceptance", "--vs", "baseline", "--out", manifests, "--format", "manifests", "--json");
-        Assert.True(written.ExitCode == 0, written.Error);
-        var rows = Path.Combine(scratch, "green-rows.jsonl");
-        var receipt = Path.Combine(scratch, "receipt.json");
-        var result = await CliInProcess.RunAsync(worker, null, false, "proposal", "trial", "--project", fixture.Project, proposal, "--job", "job/acceptance", "--out", rows, "--json",
-            "--expect-retired", Path.Combine(manifests, "expect-retired.jsonl"), "--write-receipt", receipt);
-        Assert.True(result.ExitCode == 0, result.Error);
-        Assert.True(File.Exists(receipt));
-        var lines = File.ReadAllLines(rows).Select(line => JsonNode.Parse(line)!.AsObject()).ToArray();
-        Assert.Equal("green", lines[^1]["row"]!["expectations"]!["state"]!.GetValue<string>());
-        Assert.Equal(Path.GetFullPath(receipt), JsonNode.Parse(result.Output)!["check"]!["receipt"]!["path"]!.GetValue<string>());
-        var update = Environment.GetEnvironmentVariable("MOTIF_UPDATE_GOLDEN") == "1";
-        var directory = AfterDirectory("green");
-        if (update) Directory.CreateDirectory(directory);
-        foreach (var (file, text) in new[] { ("check-green.out", result.Output), ("check-green.exit", "0\n"), ("check-green.rows.jsonl", File.ReadAllText(rows)),
-                     ("check-green.receipt.json", File.ReadAllText(receipt)) })
-        {
-            var actual = file.EndsWith(".exit", StringComparison.Ordinal) ? text : Masked(text);
-            var path = Path.Combine(directory, file);
-            if (update) File.WriteAllText(path, actual);
-            else Assert.Equal(File.ReadAllText(path), actual);
-        }
-    }
-
-    [Fact]
-    public async Task MaxDoubledFracCountsOnlyTheDoubledWordsNobodyDeclared()
-    {
-        var (run, cli) = await Start();
-        var empty = Path.Combine(run.Scratch, "empty.jsonl");
-        File.WriteAllText(empty, "");
-        string[] Call(params string[] more) => ["proposal", "trial", "--project", run.Project, run.Proposal, "--job", run.Job, "--json",
-            "--expect-retired", empty, "--max-doubled-frac", "0.1", .. more];
-        var first = await cli(Call("--out", Path.Combine(run.Scratch, "first.jsonl")));
-        Assert.Equal(6, first.ExitCode);
-        var undeclared = JsonNode.Parse(first.Output)!["check"]!.AsObject();
-        Assert.True(undeclared["doubledOverCap"]!.GetValue<bool>());
-        var word = File.ReadAllLines(Path.Combine(run.Scratch, "first.jsonl")).Select(line => JsonNode.Parse(line)!.AsObject())
-            .Last(line => line["kind"]!.GetValue<string>() == "check")["row"]!["expectations"]!["doubledWords"]![0]!.GetValue<string>();
-        var gold = Path.Combine(run.Scratch, "declared.tsv");
-        File.WriteAllText(gold, word + "\tdeclared\n");
-        var second = await cli(Call("--expect-gold-doubled", gold, "--out", Path.Combine(run.Scratch, "second.jsonl")));
-        var declared = JsonNode.Parse(second.Output)!["check"]!.AsObject();
-        Assert.False(declared["doubledOverCap"]!.GetValue<bool>());
-        Assert.Equal(0, declared["doubledUndeclared"]!.GetValue<int>());
-        Assert.Equal(1, declared["doubledDeclared"]!.GetValue<int>());
     }
 }

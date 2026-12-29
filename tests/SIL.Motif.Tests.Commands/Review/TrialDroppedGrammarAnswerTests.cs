@@ -64,20 +64,15 @@ public sealed class TrialDroppedGrammarAnswerTests
         Assert.NotEmpty(row["report"]!["droppedGrammar"]!["introduced"]!.AsArray());
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void ACheckWritesNoReceiptWhileTheDroppedGrammarCheckIsNotClean(bool ran)
+    [Fact]
+    public void ATrialWhoseGrammarCheckDidNotRunIsNotGreen()
     {
         using var fixture = new SqliteProjectFixture();
-        var proposal = Publish(fixture.Project,
-            ran ? ProposalCompareExports.ManyEmptiedTemplates() : DroppedGrammar.NotChecked("no check"));
-        var receipt = Path.Combine(fixture.Root, "receipt.json");
+        var proposal = Publish(fixture.Project, DroppedGrammar.NotChecked("no check"));
 
-        var answer = ProposalTrialReads.Run(
-            new ProposalTrialRequest(fixture.Project, proposal, MaxDoubled: 0, WriteReceipt: receipt), TestActors.Person);
+        var answer = ProposalTrialReads.Run(new ProposalTrialRequest(fixture.Project, proposal), TestActors.Person);
 
         Assert.True(answer.Succeeded, answer.Refusal?.Message);
-        Assert.False(File.Exists(receipt), answer.Value!.Json);
+        Assert.NotEqual("green", (string?)JsonNode.Parse(answer.Value!.Json)!["gate"]!["state"]);
     }
 }

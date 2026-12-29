@@ -75,7 +75,6 @@ internal static class ApplyAdmission
         new("retire-approved", ApplyAdmissionPhase.Content, true, RetireApproved),
         new("missing-guide", ApplyAdmissionPhase.Content, true, MissingGuide),
         new("answers-held-by-trial", ApplyAdmissionPhase.Content, true, AnswersHeldByTrial),
-        new("receipt-matches", ApplyAdmissionPhase.Attributed, false, ReceiptMatches),
         new("autonomous-trial-green", ApplyAdmissionPhase.Attributed, true, AutonomousTrialGreen),
     ];
 
@@ -101,13 +100,6 @@ internal static class ApplyAdmission
     private static (ApplyAttribution Attribution, ProposalRecord Record) Attributed(ApplyAdmissionContext context) =>
         (context.Attribution ?? throw new InvalidOperationException("The attributed rules need the door's attribution."),
             context.Record ?? throw new InvalidOperationException("The attributed rules need the stored Proposal."));
-
-    private static Refusal? ReceiptMatches(ApplyAdmissionContext context)
-    {
-        var (attribution, record) = Attributed(context);
-        return attribution.ReceiptPath is { } receiptPath
-            ? TrialReceiptFile.Verify(context.Database, context.Project, record, receiptPath) : null;
-    }
 
     private static Refusal? AutonomousTrialGreen(ApplyAdmissionContext context)
     {

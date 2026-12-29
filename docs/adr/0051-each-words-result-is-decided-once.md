@@ -48,7 +48,8 @@ after the Trial.
 
 ### D5. The Delta Check has no verdict
 
-It keeps its list of changed readings. Its verdict goes once the gate holds for a reading lost from a gold word.
+It keeps its list of changed readings. Its verdict goes once the gate holds for a reading lost from a gold word. The check, its
+receipt and the `control` word-set role went with it.
 
 ### D6. A person's Apply uses the same holds
 

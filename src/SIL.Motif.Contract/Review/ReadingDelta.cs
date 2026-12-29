@@ -195,18 +195,12 @@ public sealed record ReadingMechanismCount(string Mechanism, long Rows, long Rea
 /// <param name="Classes">The requested classes, each with a page of rows.</param>
 /// <param name="Manifests">The retired and added manifests, in that order, or empty when none was requested.</param>
 /// <param name="Limitations">Why some forms are not in the delta, by code.</param>
-/// <param name="Expectations">The delta held to manifests and doubled caps, present only when the read was given any.</param>
-/// <param name="Receipt">The receipt written for a green Trial, present only when the read was asked to write one and it earned one.</param>
 /// <param name="Groups">The changed Readings grouped by cause, present only when the read asked for a grouping; the class rows are then left out.</param>
 /// <param name="Remapped">The file listing the Readings an entry merge only renamed, present only when manifests were written.</param>
 /// <param name="GainTargets">The words the Trial declared with <c>--expect-gain</c>, each as gained, not gained or already parsed; present only when it declared any.</param>
 public sealed record ReadingDelta(int SchemaVersion, string JobId, string ProposalRevision, ReadingDeltaCounts Counts,
     IReadOnlyList<ReadingDeltaClass> Classes, IReadOnlyList<ReadingManifestSummary> Manifests,
     IReadOnlyList<string> Limitations,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    ReadingExpectationResult? Expectations = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    TrialReceiptSummary? Receipt = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     ReadingDeltaGroups? Groups = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -222,7 +216,7 @@ public sealed record ReadingDelta(int SchemaVersion, string JobId, string Propos
 /// <param name="Path">The file.</param>
 /// <param name="Rows">Rows: one per retired Reading and the added Reading it equals.</param>
 /// <param name="Readings">Reading copies across the rows; equals <see cref="ReadingDeltaCounts.EntryMerged"/>.</param>
-/// <param name="Digest">The sha256 of the rows, as the receipt records it.</param>
+/// <param name="Digest">The sha256 of the rows.</param>
 public sealed record ReadingRemappedManifest(string Path, long Rows, long Readings, string Digest);
 
 /// <summary>A Reading copy on one side of a measured form, ready for comparison.</summary>
@@ -279,9 +273,6 @@ public sealed record ReadingDeltaForm(string Word, string CaseKey, long BeforeCo
 
     /// <summary>The approved ambiguity pattern this doubled word fits exactly, or null when it fits none (#1456).</summary>
     public ReadingPatternCover? Pattern { get; init; }
-
-    /// <summary>The id of the approved ambiguity pattern the Baseline's readings of this word already fit, or null; it tells which covered words are new to a pattern.</summary>
-    public string? PatternBefore { get; init; }
 
     /// <summary>The Reading copies that changed only in sense resolution.</summary>
     public long SenseChanged => SenseChanges?.Sum(item => item.Count) ?? 0;

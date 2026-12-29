@@ -19,14 +19,10 @@ public static class ApplyModes
     public static bool IsKnown(string? mode) => mode is Person or Autonomous;
 }
 
-/// <summary>What the actor said and the receipt Apply must honour; who applied is the request's <see cref="Actor"/>.</summary>
+/// <summary>What the actor said; who applied is the request's <see cref="Actor"/>.</summary>
 /// <param name="Message">
 /// The message the Receipt records. Required of an agent; for a person <see langword="null"/> means the
 /// Proposal's label.
 /// </param>
 /// <param name="WriteNote">Whether Apply also writes one Notebook record in the same unit of work.</param>
-/// <param name="ReceiptPath">
-/// A passing Trial receipt file Apply must be bound to, or <see langword="null"/> to require none. The receipt must
-/// name this Proposal's current revision and Baseline and the gate code that is running, or Apply stops.
-/// </param>
-public sealed record ApplyAttribution(string? Message = null, bool WriteNote = false, string? ReceiptPath = null);
+public sealed record ApplyAttribution(string? Message = null, bool WriteNote = false);

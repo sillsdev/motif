@@ -76,13 +76,6 @@ public sealed class TrialMaxWordsTests(PristineProjectFixture pristine) : IDispo
         Assert.Contains("5 word(s) not parsed due to max-words limit", available.Gate.Reason, StringComparison.Ordinal);
         Assert.Contains("Limited Trial (max-words 2; seed 42)", available.Gate.Reason, StringComparison.Ordinal);
         Assert.True(TrialGateEvaluation.HoldsOnMeasurement(available.Gate));
-
-        var receipt = Path.Combine(fixture.Root, "receipt.json");
-        var check = ProposalTrialReads.Run(
-            new ProposalTrialRequest(fixture.Project, proposal, MaxDoubled: 9, WriteReceipt: receipt), TestActors.Person);
-        Assert.True(check.Succeeded, check.Refusal?.Message);
-        Assert.False(check.Value!.Green, check.Value.Json);
-        Assert.False(File.Exists(receipt));
     }
 
     [Fact]

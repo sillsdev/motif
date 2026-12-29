@@ -59,22 +59,6 @@ internal static class ReadingDeltaText
                     $"  entry-merge ({manifest.Kind}) {group.Change}: {group.Rows} rows, {group.Readings} Readings, {group.Words} words"));
         if (delta.Manifests.Any(manifest => manifest.EntryMergeGroups.Count > 0))
             text.AppendLine("entry-merge rows: the merge left duplicate senses on one MSA; merge the duplicate senses next to resolve them.");
-        if (delta.Expectations is { } gate)
-        {
-            text.AppendLine("Expectations: " + gate.State + (gate.Reason is null ? "" : " - " + gate.Reason));
-            foreach (var row in gate.Patterns ?? [])
-                text.AppendLine(string.Create(CultureInfo.InvariantCulture,
-                    $"  pattern {row.Name} ({row.PatternId}, section {row.Section}): {row.Words} doubled words accepted, {row.New} new (covered {row.Before} before)" +
-                    $"{(row.Words > 0 ? " [" + string.Join(", ", row.Sample) + (row.Words > row.Sample.Count ? ", ..." : "") + "]" : "")}" +
-                    $"{(row.DisapprovedCount > 0 ? $"; {row.DisapprovedCount} with a disapproved analysis, still unaccounted [{string.Join(", ", row.Disapproved)}{(row.DisapprovedCount > row.Disapproved.Count ? ", ..." : "")}]" : "")}"));
-            foreach (var row in gate.Mismatches)
-                text.AppendLine(string.Create(CultureInfo.InvariantCulture,
-                    $"  {row.Kind} {row.Word}: {row.Unexpected.Sum(item => item.Count)} unexpected, {row.Missing.Sum(item => item.Count)} missing"));
-            if (gate.MismatchedWords > gate.Mismatches.Count)
-                text.AppendLine(string.Create(CultureInfo.InvariantCulture, $"  {gate.MismatchedWords - gate.Mismatches.Count} more mismatches in the JSON."));
-        }
-        if (delta.Receipt is { } receipt)
-            text.AppendLine($"Wrote receipt {receipt.Path} (digest {receipt.ReceiptDigest}, gate code {receipt.GateCodeDigest}).");
         foreach (var limitation in delta.Limitations) text.AppendLine("Limitation: " + limitation);
         return text.ToString();
     }

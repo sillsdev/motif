@@ -255,30 +255,28 @@ public sealed partial class TrialReadingDeltaTests(
     }
 
     [Fact]
-    public void ThirteenSenseChangesPassTheGateWithNoManifestAndAMorphChangeOnTheSameWordStillNeedsOne()
+    public void ThirteenSenseChangesAreNoRetiredOrAddedReadingAndAMorphChangeOnTheSameWordIs()
     {
         var fixture = sharedAcceptance.RestoreSqlite();
         var forms = Enumerable.Range(1, 13).Select(number => new ProposalCompareExports.FormSpec("w" + number, [], [])
             { BeforeSignatures = [Sig(number)], AfterSignatures = [AmbiguousSig(number)] }).ToArray();
         var proposal = Publish(fixture.Project, forms);
 
-        var green = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), new TrialExpectations([], []), TestActors.Person).Value!;
+        var senses = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal)).Value!;
 
-        Assert.Equal(13, green.Counts.SenseChanged);
-        Assert.Equal(0, green.Counts.RetiredReadings + green.Counts.AddedReadings);
-        Assert.Equal(13, green.Classes.Single(item => item.Class == "sense-changed").Total);
-        Assert.Equal(0, green.Classes.Single(item => item.Class == "changed").Total);
-        Assert.True(green.Expectations!.State == ReadingExpectationStates.Green, green.Expectations.Reason);
+        Assert.Equal(13, senses.Counts.SenseChanged);
+        Assert.Equal(0, senses.Counts.RetiredReadings + senses.Counts.AddedReadings);
+        Assert.Equal(13, senses.Classes.Single(item => item.Class == "sense-changed").Total);
+        Assert.Equal(0, senses.Classes.Single(item => item.Class == "changed").Total);
 
         var mixed = new ProposalCompareExports.FormSpec("mixed", [], []) { BeforeSignatures = [Sig(1)], AfterSignatures = [AmbiguousSig(1), Sig(2)] };
         using var other = new SqliteProjectFixture();
         var real = Publish(other.Project, mixed);
-        var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(other.Project, ProposalId: real), new TrialExpectations([], []), TestActors.Person).Value!;
+        var delta = TrialReadingDelta.Read(new ReadTrialDeltaRequest(other.Project, ProposalId: real)).Value!;
 
         Assert.Equal(1, delta.Counts.SenseChanged);
         Assert.Equal(0, delta.Counts.RetiredReadings);
         Assert.Equal(1, delta.Counts.AddedReadings);
-        Assert.NotEqual(ReadingExpectationStates.Green, delta.Expectations!.State);
         var row = delta.Classes.Single(item => item.Class == "sense-changed").Rows.Single();
         Assert.Equal(Sig(2).Id, row.Added.Single().Id);
     }
@@ -288,37 +286,33 @@ public sealed partial class TrialReadingDeltaTests(
         [new ReadingFeatureValue(ReadingFeatureRole.Inflection, [Id(7)], [Id(9), Id(8)])])]);
 
     [Theory]
-    [InlineData("regression", false)]
-    [InlineData("regression", true)]
-    [InlineData("control", false)]
-    public void ALostSenseOnAGoldOrControlWordStaysRetiredPlusAddedAndFailsTheGate(string role, bool narrowing)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALostSenseStaysRetiredPlusAdded(bool narrowing)
     {
         var fixture = sharedAcceptance.RestoreSqlite();
-        DeclareGate(fixture.Project, ("set", role, ["word"]));
         var before = narrowing ? CandidatesSig(1, 900001, 900002) : SenseSig(1, 900001);
         var after = SenseSig(1, narrowing ? 900002 : 900003);
         var proposal = Publish(fixture.Project, new ProposalCompareExports.FormSpec("word", [], [])
             { BeforeSignatures = [before], AfterSignatures = [after] });
 
-        var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), CapsOnly, TestActors.Person).Value!;
+        var delta = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal)).Value!;
 
         Assert.Equal(0, delta.Counts.SenseChanged);
         Assert.Equal((1, 1), (delta.Counts.RetiredReadings, delta.Counts.AddedReadings));
-        Assert.NotEqual(ReadingExpectationStates.Green, delta.Expectations!.State);
     }
 
     [Fact]
-    public void ASenseThatBecomesOneOfSeveralCandidatesIsPairedAndKeptSenseGoldStaysGreen()
+    public void ASenseThatBecomesOneOfSeveralCandidatesIsPaired()
     {
         var fixture = sharedAcceptance.RestoreSqlite();
-        DeclareGate(fixture.Project, ("set", "regression", ["word"]));
         var proposal = Publish(fixture.Project, new ProposalCompareExports.FormSpec("word", [], [])
             { BeforeSignatures = [SenseSig(1, 900001)], AfterSignatures = [CandidatesSig(1, 900001, 900002)] });
 
-        var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), CapsOnly, TestActors.Person).Value!;
+        var delta = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal)).Value!;
 
         Assert.Equal(1, delta.Counts.SenseChanged);
-        Assert.True(delta.Expectations!.State == ReadingExpectationStates.Green, delta.Expectations.Reason);
+        Assert.Equal((0, 0), (delta.Counts.RetiredReadings, delta.Counts.AddedReadings));
     }
 
     [Fact]
@@ -443,183 +437,6 @@ public sealed partial class TrialReadingDeltaTests(
 
     private static string[] Rows(string directory, string file) => File.ReadAllLines(Path.Combine(directory, file));
 
-    private static string ProposalWithAllClasses(RestoredProject fixture) => Publish(fixture.Project,
-        Form("lost", [1], []), Form("changed", [3], [4]), Form("doubled", [5], [5, 6]), Form("same", [8], [8]));
-
-    [Fact]
-    public void ManifestsWrittenFromATrialHoldThatTrialGreen()
-    {
-        var fixture = sharedAcceptance.RestoreSqlite();
-        var proposal = ProposalWithAllClasses(fixture);
-        var directory = Path.Combine(fixture.Root, "manifests");
-        var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal);
-        Assert.True(TrialReadingDelta.ReadAndWrite(request, directory).Succeeded);
-
-        var result = TrialReadingDelta.Check(request, new TrialExpectations(Rows(directory, "expect-retired.jsonl"),
-            Rows(directory, "expect-added.jsonl")), TestActors.Person);
-
-        Assert.True(result.Succeeded, result.Refusal?.Message);
-        var gate = result.Value!.Expectations!;
-        Assert.Equal(ReadingExpectationStates.Green, gate.State);
-        Assert.Null(gate.Reason);
-        Assert.Equal(0, gate.MismatchedWords);
-        Assert.Equal(1, gate.Doubled);
-        Assert.Null(TrialReadingDelta.Read(request).Value!.Expectations);
-    }
-
-    [Fact]
-    public void AManifestDraftedFromCopiesOfAReadingAsksForOne()
-    {
-        var fixture = sharedAcceptance.RestoreSqlite();
-        var proposal = ProposalWithAllClasses(fixture);
-        var directory = Path.Combine(fixture.Root, "manifests");
-        var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal);
-        TrialReadingDelta.ReadAndWrite(request, directory);
-        string[] Old(string file) => [.. Rows(directory, file).Select(line => line.Replace("\"count\": 1,", "\"count\": 2,"))];
-        var retired = Old("expect-retired.jsonl");
-        Assert.NotEqual(Rows(directory, "expect-retired.jsonl"), retired);
-
-        var gate = TrialReadingDelta.Check(request, new TrialExpectations(retired, Old("expect-added.jsonl")), TestActors.Person)
-            .Value!.Expectations!;
-
-        Assert.Equal(ReadingExpectationStates.Green, gate.State);
-    }
-
-    [Fact]
-    public void ADifferentManifestNamesTheUnexpectedAndMissingReadingsPerWord()
-    {
-        var fixture = sharedAcceptance.RestoreSqlite();
-        var proposal = ProposalWithAllClasses(fixture);
-        var directory = Path.Combine(fixture.Root, "manifests");
-        var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal);
-        TrialReadingDelta.ReadAndWrite(request, directory);
-        // Drop one retirement, declare one never made, and declare no addition.
-        var retired = Rows(directory, "expect-retired.jsonl").Where(line => !line.Contains("\"lost\"")).Append(
-            ReadingManifestFormat.Row("same", Sig(8), 1)).ToArray();
-
-        var gate = TrialReadingDelta.Check(request, new TrialExpectations(retired, []), TestActors.Person).Value!.Expectations!;
-
-        Assert.Equal(ReadingExpectationStates.Mismatch, gate.State);
-        Assert.Equal(["added changed", "added doubled", "retired lost", "retired same"],
-            gate.Mismatches.Select(item => item.Kind + " " + item.Word));
-        Assert.Equal(gate.Mismatches.Count, gate.MismatchedWords);
-        Assert.Single(gate.Mismatches.Single(item => item.Kind + item.Word == "retiredlost").Unexpected);
-        Assert.Single(gate.Mismatches.Single(item => item.Kind + item.Word == "retiredsame").Missing);
-        var undeclared = gate.Mismatches.Single(item => item.Kind + item.Word == "addedchanged");
-        Assert.Equal(1, undeclared.Unexpected.Single().Count);
-        Assert.Empty(undeclared.Missing);
-    }
-
-    [Fact]
-    public void ADoubledCapFailsEvenWhenTheAdditionIsDeclaredAndAFractionCapUsesTheParsedBeforeWords()
-    {
-        var fixture = sharedAcceptance.RestoreSqlite();
-        var proposal = ProposalWithAllClasses(fixture);
-        var directory = Path.Combine(fixture.Root, "manifests");
-        var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal);
-        TrialReadingDelta.ReadAndWrite(request, directory);
-        var retired = Rows(directory, "expect-retired.jsonl");
-        var added = Rows(directory, "expect-added.jsonl");
-
-        TrialExpectations With(long? count, double? fraction) => new(retired, added, count, fraction);
-        Assert.Equal(ReadingExpectationStates.Green, TrialReadingDelta.Check(request, With(1, 0.25), TestActors.Person).Value!.Expectations!.State);
-        var overCount = TrialReadingDelta.Check(request, With(0, null), TestActors.Person).Value!.Expectations!;
-        Assert.Equal(ReadingExpectationStates.DoubledOverCap, overCount.State);
-        Assert.True(overCount.DoubledOverCap);
-        Assert.Equal(["doubled"], overCount.DoubledWords);
-        Assert.Equal("doubled 1 > cap --max-doubled 0", overCount.Reason);
-        var overFraction = TrialReadingDelta.Check(request, With(null, 0.2), TestActors.Person).Value!.Expectations!;
-        Assert.Equal(4, overFraction.DoubledParsedBefore);
-        Assert.Equal(ReadingExpectationStates.DoubledOverCap, overFraction.State);
-        Assert.Equal("doubled 1 > cap --max-doubled-frac 0.2 x 4 = 0.8 (undeclared doubled 1)", overFraction.Reason);
-        Assert.Equal(ReadingExpectationStates.Green, TrialReadingDelta.Check(request, With(null, 0.25), TestActors.Person).Value!.Expectations!.State);
-    }
-
-    [Fact]
-    public void TheDoubledFractionCountsOnlyDoubledWordsTheTrialDidNotDeclare()
-    {
-        var fixture = sharedAcceptance.RestoreSqlite();
-        var proposal = ProposalWithAllClasses(fixture);
-        var directory = Path.Combine(fixture.Root, "manifests");
-        var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal);
-        TrialReadingDelta.ReadAndWrite(request, directory);
-        var retired = Rows(directory, "expect-retired.jsonl");
-        var added = Rows(directory, "expect-added.jsonl");
-        var declared = new TrialExpectations(retired, added, null, 0.2, ["doubled\tdoubles on purpose"]);
-
-        var held = TrialReadingDelta.Check(request, declared, TestActors.Person).Value!.Expectations!;
-        var undeclared = TrialReadingDelta.Check(request, declared with { GoldDoubledRows = null }, TestActors.Person).Value!.Expectations!;
-
-        Assert.Equal(ReadingExpectationStates.Green, held.State);
-        Assert.False(held.DoubledOverCap);
-        Assert.Equal(1, held.Doubled);
-        Assert.Equal(ReadingExpectationStates.DoubledOverCap, undeclared.State);
-    }
-
-    [Fact]
-    public void CapsAloneNeedNoManifestAndAMismatchStillReportsTheCap()
-    {
-        var fixture = sharedAcceptance.RestoreSqlite();
-        var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: ProposalWithAllClasses(fixture));
-
-        var capOnly = TrialReadingDelta.Check(request, new TrialExpectations(MaxDoubled: 5), TestActors.Person).Value!.Expectations!;
-        var both = TrialReadingDelta.Check(request, new TrialExpectations(RetiredRows: [], MaxDoubled: 0), TestActors.Person).Value!.Expectations!;
-
-        Assert.Equal(ReadingExpectationStates.GateFailed, capOnly.State);
-        Assert.Contains("partial-loss", capOnly.Reason);
-        Assert.Equal(ReadingExpectationStates.Mismatch, both.State);
-        Assert.True(both.DoubledOverCap);
-        Assert.Contains("--max-doubled 0", both.Reason);
-    }
-
-    [Fact]
-    public void AKnownNonWordThatStoppedParsingNeedsNoRowAndAnUnmeasuredFormMakesTheStateUnmeasured()
-    {
-        var copy = new ReadingCopy(Sig(1).Id, Sig(1));
-        var forms = ReadingDeltaBuilder.Compute([new ReadingDeltaInput("bad", "case/0", true, [copy], [])]);
-        Assert.Contains(ReadingDeltaClasses.Rejected, forms.Single().Classes);
-        var counts = new ReadingDeltaCounts(1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0);
-        Assert.Equal(ReadingExpectationStates.Green, TrialExpectationCheck.Evaluate(forms, counts, new TrialExpectations([], []),
-            [], [], null, false, [], new TrialExpectationCheck.GateContext([], [])).Result.State);
-
-        using var other = new SqliteProjectFixture();
-        var odd = new ProposalCompareExports.FormSpec("odd", [], []) { BeforeSignatures = [ProposalCompareExports.Signature(5)], AfterSignatures = [] };
-        var unmeasured = Publish(other.Project, odd, Form("lost", [1], []));
-        var held = TrialReadingDelta.Check(new ReadTrialDeltaRequest(other.Project, ProposalId: unmeasured), new TrialExpectations([], []), TestActors.Person);
-        Assert.Equal(ReadingExpectationStates.Unmeasured, held.Value!.Expectations!.State);
-    }
-
-    [Fact]
-    public void ManifestWordsTheTrialDidNotMeasureMakeTheStateUnmeasuredAndAreNamedBySide()
-    {
-        var fixture = sharedAcceptance.RestoreSqlite();
-        var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: Publish(fixture.Project, Form("same", [8], [8])));
-
-        var retired = TrialReadingDelta.Check(request, new TrialExpectations([ReadingManifestFormat.Row("elsewhere", Sig(1), 1)], []), TestActors.Person).Value!.Expectations!;
-        Assert.Equal(ReadingExpectationStates.Unmeasured, retired.State);
-        Assert.Equal(1, retired.ManifestWordsNotMeasured);
-        var gap = Assert.Single(retired.Uncovered);
-        Assert.Equal("expect-retired", gap.Set);
-        Assert.Equal(1, gap.Missing);
-        Assert.Equal(["elsewhere"], gap.Words);
-        Assert.Contains("expect-retired 1", retired.Reason);
-
-        var added = TrialReadingDelta.Check(request, new TrialExpectations([], [ReadingManifestFormat.Row("nowhere", Sig(1), 1)]), TestActors.Person).Value!.Expectations!;
-        Assert.Equal(ReadingExpectationStates.Unmeasured, added.State);
-        Assert.Equal(["expect-added"], added.Uncovered.Select(item => item.Set));
-    }
-
-    [Fact]
-    public void BadManifestInputIsRefused()
-    {
-        var fixture = sharedAcceptance.RestoreSqlite();
-        var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: Publish(fixture.Project, Form("same", [8], [8])));
-        var row = ReadingManifestFormat.Row("same", Sig(1), 1);
-        foreach (var bad in new[] { new TrialExpectations(["not json"]), new TrialExpectations([row, row]),
-                     new TrialExpectations(MaxDoubled: -1), new TrialExpectations(MaxDoubledFrac: 1.5) })
-            Assert.Equal(RefusalCodes.TrialCheckInvalid, TrialReadingDelta.Check(request, bad, TestActors.Person).Refusal?.Code);
-    }
-
     private static void DeclareGate(string project, params (string Id, string Role, string[] Words)[] sets)
     {
         var located = new SIL.Motif.Contract.Projects.ProjectLocator(project, Path.GetFileNameWithoutExtension(project));
@@ -635,107 +452,6 @@ public sealed partial class TrialReadingDeltaTests(
         File.WriteAllText(SIL.Motif.Host.Config.ProjectConfigurationReader.PathFor(located), toml.ToString());
     }
 
-    [Fact]
-    public void ATrialThatMeasuredEveryDeclaredGateWordStaysGreenAndReportsItsWordList()
-    {
-        var fixture = sharedAcceptance.RestoreSqlite();
-        DeclareGate(fixture.Project, ("gold", "regression", ["same", "kept"]), ("controls", "reference", ["kept"]));
-        var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: Publish(fixture.Project, Form("same", [8], [8]), Form("kept", [9], [9])));
-
-        var held = TrialReadingDelta.Check(request, new TrialExpectations([], []), TestActors.Person).Value!.Expectations!;
-
-        Assert.Equal(ReadingExpectationStates.Green, held.State);
-        Assert.Empty(held.Uncovered);
-        Assert.Equal(2, held.TrialWordCount);
-    }
-
-    [Theory]
-    [InlineData("regression")]
-    [InlineData("reference")]
-    public void EachDeclaredGateSetTheTrialDidNotFullyMeasureAloneMakesTheStateUnmeasuredAndNamesItsWords(string role)
-    {
-        var fixture = sharedAcceptance.RestoreSqlite();
-        var other = role == "regression" ? "reference" : "regression";
-        DeclareGate(fixture.Project, ("covered", other, ["same"]), ("short", role, ["same", "never-measured", "also-missing"]));
-        var proposal = Publish(fixture.Project, Form("same", [8], [8]));
-        var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal);
-        var receipt = Path.Combine(fixture.Root, "receipt.json");
-        File.WriteAllText(receipt, "{}");
-
-        var result = TrialReadingDelta.Check(request, new TrialExpectations([], []), TestActors.Person, receiptPath: receipt).Value!;
-
-        Assert.Equal(ReadingExpectationStates.Unmeasured, result.Expectations!.State);
-        var gap = Assert.Single(result.Expectations.Uncovered);
-        Assert.Equal("short", gap.Set);
-        Assert.Equal(2, gap.Missing);
-        Assert.Equal(["also-missing", "never-measured"], gap.Words);
-        Assert.Contains("short 2", result.Expectations.Reason);
-        Assert.Null(result.Receipt);
-        Assert.False(File.Exists(receipt));
-    }
-
-    [Fact]
-    public void ANegativeGateSetIsHeldToTheSameCoverage()
-    {
-        var fixture = sharedAcceptance.RestoreSqlite();
-        DeclareGate(fixture.Project, ("neg", "negative", ["same", "lost-negative"]));
-        var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: Publish(fixture.Project, Form("same", [8], [8])));
-
-        var held = TrialReadingDelta.Check(request, new TrialExpectations([], []), TestActors.Person).Value!.Expectations!;
-
-        Assert.Equal(ReadingExpectationStates.Unmeasured, held.State);
-        Assert.Equal(["lost-negative"], held.Uncovered.Single(item => item.Set == "neg").Words);
-    }
-
-    [Theory]
-    [InlineData(true, false, "regression", "green")]
-    [InlineData(false, true, "regression", "unmeasured")]
-    [InlineData(false, true, "negative", "unmeasured")]
-    [InlineData(true, true, "regression", "unmeasured")]
-    public void ADeclaredWordTheInventoryRejectedIsJudgedAsTheReportJudgesIt(bool before, bool after, string role, string state)
-    {
-        var fixture = sharedAcceptance.RestoreSqlite();
-        DeclareGate(fixture.Project, ("set", role, ["turned"]), ("gold", "regression", ["same"]));
-        var turned = new ProposalCompareExports.FormSpec("turned", [], []) { BeforeRejected = before, AfterRejected = after };
-        var proposal = Publish(fixture.Project, Form("same", [8], [8]), turned);
-
-        var held = Held(fixture.Project, proposal);
-
-        Assert.Equal(state, held.State);
-    }
-
-    [Fact]
-    public void ANegativeWordWithoutAnAssertionRejectedBeforeAndParsedAfterFailsTheGate()
-    {
-        var fixture = sharedAcceptance.RestoreSqlite();
-        DeclareGate(fixture.Project, ("set", "negative", ["turned"]), ("gold", "regression", ["same"]));
-        var turned = Form("turned", [], [8]) with { BeforeRejected = true };
-        var proposal = Publish(fixture.Project, Form("same", [8], [8]), turned);
-
-        // The added reading also differs from the empty manifest, so the set's own finding is what is read.
-        var held = Held(fixture.Project, proposal);
-
-        Assert.Equal("newly-parsing", Assert.Single(held.Sets.Single(set => set.Id == "set").Findings).Kind);
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void ANeverFormAlreadyParsedInAnotherSpellingIsNotNewlyParsing(bool writtenBefore)
-    {
-        var fixture = sharedAcceptance.RestoreSqlite();
-        DeclareGate(fixture.Project, ("set", "negative", ["Turned"]), ("gold", "regression", ["same"]));
-        int[] had = [8], none = [];
-        var proposal = Publish(fixture.Project, Form("same", [8], [8]),
-            Form("Turned", writtenBefore ? had : none, [8]), Form("turned", writtenBefore ? none : had, [8]));
-
-        var held = Held(fixture.Project, proposal);
-
-        var finding = Assert.Single(held.Sets.Single(set => set.Id == "set").Findings);
-        Assert.Equal("already-accepted", finding.Kind);
-        Assert.False(finding.Blocks);
-    }
-
     private static void Change(string project, Action<SIL.Motif.Host.Store.MotifDatabase, SIL.Motif.Contract.Projects.ProjectLocator> action)
     {
         var result = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, located) =>
@@ -744,56 +460,6 @@ public sealed partial class TrialReadingDeltaTests(
             return CommandOutcome<string>.Success("");
         });
         Assert.True(result.Succeeded, result.Refusal?.Message);
-    }
-
-    private static ReadingExpectationResult Held(string project, string proposal) =>
-        TrialReadingDelta.Check(new ReadTrialDeltaRequest(project, ProposalId: proposal), new TrialExpectations([], []), TestActors.Person).Value!.Expectations!;
-
-    [Fact]
-    public void ATrialOfAnOlderProposalRevisionNeverReadsGreen()
-    {
-        var fixture = sharedAcceptance.RestoreSqlite();
-        var proposal = Publish(fixture.Project, Form("same", [8], [8]));
-        Assert.Equal(ReadingExpectationStates.Green, Held(fixture.Project, proposal).State);
-
-        Change(fixture.Project, (database, _) => ProposalCompareExports.SaveProposal(database, proposal,
-            ProposalCompareExports.OtherProposalJson(proposal)));
-
-        var gate = Held(fixture.Project, proposal);
-        Assert.Equal(ReadingExpectationStates.Unmeasured, gate.State);
-        Assert.Contains("measured Proposal revision", gate.Reason);
-        Assert.Contains("the Proposal is now", gate.Reason);
-    }
-
-    [Fact]
-    public void ATrialOnAnOlderBaselineOrWithNoCurrentBaselineNeverReadsGreen()
-    {
-        var fixture = sharedAcceptance.RestoreSqlite();
-        var proposal = Publish(fixture.Project, Form("same", [8], [8]));
-
-        Change(fixture.Project, (database, located) => ProposalCompareExports.RecordCurrentBaseline(database, located, 'b'));
-
-        var gate = Held(fixture.Project, proposal);
-        Assert.Equal(ReadingExpectationStates.Unmeasured, gate.State);
-        Assert.Contains(ProposalCompareExports.BaselineDigest('a'), gate.Reason);
-        Assert.Contains(ProposalCompareExports.BaselineDigest('b'), gate.Reason);
-
-        using var bare = new SqliteProjectFixture();
-        var id = "";
-        Change(bare.Project, (database, located) => id = ProposalCompareExports.AddTrial(database, located, [Form("same", [8], [8])]));
-        Assert.Equal(ReadingExpectationStates.Unmeasured, Held(bare.Project, id).State);
-    }
-
-    [Fact]
-    public void ATrialThatMeasuredNoFormReadsUnmeasuredNotGreen()
-    {
-        var fixture = sharedAcceptance.RestoreSqlite();
-        var proposal = Publish(fixture.Project);
-
-        var gate = Held(fixture.Project, proposal);
-
-        Assert.Equal(ReadingExpectationStates.Unmeasured, gate.State);
-        Assert.Contains("no form", gate.Reason);
     }
 
     [Fact]
@@ -998,22 +664,6 @@ public sealed partial class TrialReadingDeltaTests(
     }
 
     [Fact]
-    public void TheManifestsWrittenFromACreatedSenseDeltaReadGreenOnARerun()
-    {
-        var fixture = sharedAcceptance.RestoreSqlite();
-        var proposal = ProposalCreatingASense(fixture.Project);
-        var directory = Path.Combine(fixture.Root, "manifests");
-        Assert.True(TrialReadingDelta.ReadAndWrite(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), directory).Succeeded);
-
-        var rerun = TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal,
-            Classes: ["sense-changed"]), Declared(directory), TestActors.Person);
-
-        Assert.True(rerun.Succeeded, rerun.Refusal?.Message);
-        Assert.Equal(ReadingExpectationStates.Green, rerun.Value!.Expectations!.State);
-        Assert.Contains("created:0", SenseChangeText(rerun.Value));
-    }
-
-    [Fact]
     public void WithoutAliasCreatedTheSenseChangesKeepTheRealIds()
     {
         var fixture = sharedAcceptance.RestoreSqlite();
@@ -1027,140 +677,6 @@ public sealed partial class TrialReadingDeltaTests(
         Assert.Contains(G(504), SenseChangeText(raw.Value!));
         Assert.DoesNotContain("created:", SenseChangeText(raw.Value!));
         Assert.Equal(SenseChangeText(raw.Value!), SenseChangeText(plain.Value!));
-    }
-
-    private static TrialExpectations Declared(string directory) =>
-        new(Rows(directory, "expect-retired.jsonl"), Rows(directory, "expect-added.jsonl"));
-
-    private static Refusal? Verify(string project, string proposal, string receiptPath)
-    {
-        Refusal? refusal = null;
-        Change(project, (database, located) => refusal = TrialReceiptFile.Verify(database, located,
-            new SIL.Motif.Worker.Store.ProposalRepository(database).Get(CanonicalId.Parse(proposal)), receiptPath));
-        return refusal;
-    }
-
-    [Fact]
-    public void AGreenTrialWritesAReceiptThatApplyHonoursUntilTheRevisionOrBaselineMoves()
-    {
-        var fixture = sharedAcceptance.RestoreSqlite();
-        DeclareGate(fixture.Project, ("gold", "regression", ["same"]));
-        var proposal = ProposalWithAllClasses(fixture);
-        var directory = Path.Combine(fixture.Root, "manifests");
-        var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal);
-        Assert.True(TrialReadingDelta.ReadAndWrite(request, directory).Succeeded);
-        var path = Path.Combine(fixture.Root, "receipt.json");
-
-        var result = TrialReadingDelta.Check(request, Declared(directory), TestActors.Person, receiptPath: path);
-
-        Assert.Equal(ReadingExpectationStates.Green, result.Value!.Expectations!.State);
-        Assert.Equal(Path.GetFullPath(path), result.Value.Receipt!.Path);
-        Assert.Equal(TrialReceiptFile.GateCodeDigest, result.Value.Receipt.GateCodeDigest);
-        Assert.Null(Verify(fixture.Project, proposal, path));
-
-        Change(fixture.Project, (database, located) => ProposalCompareExports.RecordCurrentBaseline(database, located, 'b'));
-        Assert.Equal(RefusalCodes.ApplyReceiptStale, Verify(fixture.Project, proposal, path)?.Code);
-    }
-
-    [Fact]
-    public void TheReceiptHoldsTheAffectedAndCanaryRecordsTheTrialFroze()
-    {
-        var fixture = sharedAcceptance.RestoreSqlite();
-        DeclareGate(fixture.Project, ("gold", "regression", ["same"]));
-        var proposal = "";
-        Change(fixture.Project, (database, located) =>
-        {
-            proposal = ProposalCompareExports.AddTrial(database, located, [Form("lost", [1], []), Form("changed", [3], [4]),
-                Form("doubled", [5], [5, 6]), Form("same", [8], [8])], frozenAffected: true);
-            ProposalCompareExports.RecordCurrentBaseline(database, located);
-        });
-        var directory = Path.Combine(fixture.Root, "manifests");
-        var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal);
-        Assert.True(TrialReadingDelta.ReadAndWrite(request, directory).Succeeded);
-        var path = Path.Combine(fixture.Root, "receipt-records.json");
-
-        var result = TrialReadingDelta.Check(request, Declared(directory), TestActors.Person, receiptPath: path);
-
-        Assert.NotNull(result.Value!.Receipt);
-        var options = SIL.Motif.Contract.MotifJson.CreateOptions();
-        var text = File.ReadAllText(path);
-        var receipt = System.Text.Json.JsonSerializer.Deserialize<TrialReceipt>(text, options)!;
-        Assert.Equal(7, receipt.SchemaVersion);
-        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(ReviewAcceptanceFixture.SampleAffected, options),
-            System.Text.Json.JsonSerializer.Serialize(receipt.Affected, options));
-        Assert.Equal(ReviewAcceptanceFixture.SampleCanary, receipt.Canary);
-        var json = System.Text.Json.Nodes.JsonNode.Parse(text)!;
-        Assert.Equal("affected-unavailable:screen-refused", json["Affected"]!["WholeCorpusReason"]!.GetValue<string>());
-        Assert.Equal(3, json["Affected"]!["GateWords"]!.GetValue<int>());
-        Assert.Equal(1234567890123L, json["Canary"]!["Seed"]!.GetValue<long>());
-        Assert.Equal("seeded-rank-outside-affected", json["Canary"]!["Method"]!.GetValue<string>());
-        // The digest covers the records: editing one is refused.
-        File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(
-            receipt with { Affected = receipt.Affected! with { Universe = "affected" } }, options));
-        Assert.Equal(RefusalCodes.ApplyReceiptInvalid, Verify(fixture.Project, proposal, path)?.Code);
-    }
-
-    [Fact]
-    public void AReceiptIsRefusedAfterTheProposalChangesOrTheFileIsEditedOrAnotherBuildIssuedIt()
-    {
-        var fixture = sharedAcceptance.RestoreSqlite();
-        DeclareGate(fixture.Project, ("gold", "regression", ["same"]));
-        var proposal = ProposalWithAllClasses(fixture);
-        var directory = Path.Combine(fixture.Root, "manifests");
-        var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal);
-        Assert.True(TrialReadingDelta.ReadAndWrite(request, directory).Succeeded);
-        var path = Path.Combine(fixture.Root, "receipt.json");
-        Assert.True(TrialReadingDelta.Check(request, Declared(directory), TestActors.Person, receiptPath: path).Value!.Receipt is not null);
-        var text = File.ReadAllText(path);
-
-        Assert.Equal(RefusalCodes.ApplyReceiptInvalid, Verify(fixture.Project, proposal, Path.Combine(fixture.Root, "absent.json"))?.Code);
-        File.WriteAllText(path, text.Replace("green", "mismatch"));
-        Assert.Equal(RefusalCodes.ApplyReceiptInvalid, Verify(fixture.Project, proposal, path)?.Code);
-        File.WriteAllText(path, "not json");
-        Assert.Equal(RefusalCodes.ApplyReceiptInvalid, Verify(fixture.Project, proposal, path)?.Code);
-
-        var receipt = System.Text.Json.JsonSerializer.Deserialize<TrialReceipt>(text, SIL.Motif.Contract.MotifJson.CreateOptions())!;
-        File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(
-            TrialReceiptFile.Seal(receipt with { GateCodeDigest = "other-build" }), SIL.Motif.Contract.MotifJson.CreateOptions()));
-        var otherBuild = Verify(fixture.Project, proposal, path);
-        Assert.Equal(RefusalCodes.ApplyReceiptStale, otherBuild?.Code);
-        Assert.Contains("other-build", otherBuild!.Message);
-
-        File.WriteAllText(path, text);
-        Assert.Null(Verify(fixture.Project, proposal, path));
-        Change(fixture.Project, (database, _) => ProposalCompareExports.SaveProposal(database, proposal,
-            ProposalCompareExports.OtherProposalJson(proposal)));
-        Assert.Equal(RefusalCodes.ApplyReceiptStale, Verify(fixture.Project, proposal, path)?.Code);
-    }
-
-    [Fact]
-    public void ATrialThatIsNotGreenWritesNoReceiptAndRemovesAnEarlierOne()
-    {
-        var fixture = sharedAcceptance.RestoreSqlite();
-        var proposal = ProposalWithAllClasses(fixture);
-        var request = new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal);
-        var path = Path.Combine(fixture.Root, "receipt.json");
-        File.WriteAllText(path, "{}");
-
-        var result = TrialReadingDelta.Check(request, new TrialExpectations([], []), TestActors.Person, receiptPath: path);
-
-        Assert.Equal(ReadingExpectationStates.Mismatch, result.Value!.Expectations!.State);
-        Assert.Null(result.Value.Receipt);
-        Assert.False(File.Exists(path));
-        Assert.Equal(RefusalCodes.TrialCheckInvalid,
-            TrialReadingDelta.Check(request, new TrialExpectations(), TestActors.Person, receiptPath: path).Refusal?.Code);
-    }
-
-    [Fact]
-    public void ApplyStopsOnAReceiptThatIsMissingBeforeItReadsAnythingElse()
-    {
-        var fixture = sharedAcceptance.RestoreSqlite();
-        var proposal = ProposalWithAllClasses(fixture);
-
-        var applied = ProposalCommands.ApplyWithinLease(new ApplyRequest(fixture.Project, MotifProductVersion.CurrentText, proposal, TestActors.Person,
-            Attribution: new ApplyAttribution(ReceiptPath: Path.Combine(fixture.Root, "absent.json"))), lease: null);
-
-        Assert.Equal(RefusalCodes.ApplyReceiptInvalid, applied.Refusal?.Code);
     }
 
     private sealed class FakeCauses(Dictionary<string, long> tokens, Dictionary<string, string> entries,

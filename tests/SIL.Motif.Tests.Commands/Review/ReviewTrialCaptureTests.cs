@@ -234,6 +234,39 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void ADeclaredGateSetNamingAMissingSelectionRefusesCapture()
+    {
+        string path;
+        using (var cache = pristine.NewScratch())
+        {
+            new FwDataProjectLoader().SavePrivate(cache);
+            path = cache.ProjectId.Path;
+        }
+        var root = Directory.CreateTempSubdirectory("motif-review-missing-gate-").FullName;
+        try
+        {
+            File.WriteAllText(Path.ChangeExtension(path, ".motif.toml"),
+                "[gate]\nword-sets = [\"gold\"]\n[[review-word-set]]\nid = \"gold\"\nname = \"Gold\"\nrole = \"regression\"\nselection = \"Gold words\"\n");
+            var baseline = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);
+            Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
+            var draft = SIL.Motif.Commands.ProposalCommands.New(new(path, "1.0", "capture-revision", null), TestActors.Person);
+            Assert.True(draft.Succeeded, draft.Refusal?.Message);
+            var project = new ProjectLocator(path, Path.GetFileNameWithoutExtension(path));
+            using var database = MotifDatabase.OpenOwned(ProjectDatabaseCatalog.DatabasePathFor(project), project,
+                MotifSchema.CurrentSchema, new Version(1, 0));
+            AddWordChange(new ProposalRepository(database), "gatealpha");
+            var frozen = SIL.Motif.Commands.JobCommands.FreezeTrialProposal(new EnqueueTrialRequest(path, "1.0", draft.Value!.ProposalId));
+            Assert.True(frozen.Succeeded, frozen.Refusal?.Message);
+
+            var captured = ReviewTrialCapture.Capture(frozen.Value!, ["gatealpha"], null);
+
+            Assert.False(captured.Succeeded);
+            Assert.Contains("names a missing Selection", captured.Refusal!.Message, StringComparison.Ordinal);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void AConfiguredGainGateIsFrozenIntoTheCapturedInputsAndSurvivesTheArtifact()
     {
         string path;

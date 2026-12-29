@@ -11,7 +11,7 @@ Apply removes only what was reviewed. When it would remove an object that the Dr
 ## Example
 
 ```text
-motif apply --proposal <id> --project <project> [--force | --no-trial] [--autonomous] [--receipt <file>] [--message <text>] [--note] [--lock-wait-timeout-ms <ms>] [--effects] [--json]
+motif apply --proposal <id> --project <project> [--force | --no-trial] [--autonomous] [--message <text>] [--note] [--lock-wait-timeout-ms <ms>] [--effects] [--json]
 ```
 
 ## An agent does not apply a person's approvals
@@ -61,10 +61,6 @@ Each effect row names the verb that made it (`composer`, such as `compose-author
 Apply does not report before/after project hashes. Its save check verifies the applied-log entry; the effect digest identifies the effects list.
 
 The summary shows at most ten warnings, each limited to 240 characters, with total and omitted counts. Complete warnings remain in the effects list. Effects files expire after seven days; a per-project 64 MiB budget may remove files older than one day sooner.
-
-## Require a Trial receipt
-
-`--receipt <file>` makes Apply stop unless the file is a green Trial receipt for this Proposal's current revision, the current Baseline and this build of the gate rules: `apply.receipt-invalid` for a missing, edited or non-green file, `apply.receipt-stale` for a changed revision, Baseline, Trial, gate build or declared gate (a gate manifest, Selection or `[gate]` setting edited after the receipt). It is checked before the project is loaded, again against the loaded FieldWorks data (a save made after the Baseline is `apply.receipt-stale`), and also with `--force`.
 
 ## `--no-trial`
 

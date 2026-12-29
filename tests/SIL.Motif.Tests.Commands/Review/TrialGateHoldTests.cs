@@ -53,32 +53,6 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
             gate.Reason, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("changed")]
-    [InlineData("uncomparable")]
-    [InlineData("no words")]
-    public void ACheckIsNotGreenAndWritesNoReceiptOverAGateThatHoldsOnMeasurement(string which)
-    {
-        using var fixture = new SqliteProjectFixture();
-        var proposal = which switch
-        {
-            "changed" => Publish(fixture.Project, [Word("moved", [2], [3])], canary: ["moved"]),
-            "uncomparable" => Publish(fixture.Project, [Unsigned("moved")], canary: ["moved"]),
-            _ => Publish(fixture.Project, [Word("moved", [2], [2])],
-                affected: ReviewAcceptanceFixture.SampleAffected with { UniverseWords = 0, NoBaselineRow = 0 }),
-        };
-        var receipt = Path.Combine(fixture.Root, "receipt.json");
-
-        var answer = ProposalTrialReads.Run(
-            new ProposalTrialRequest(fixture.Project, proposal, MaxDoubled: 9, WriteReceipt: receipt), TestActors.Person);
-
-        Assert.True(answer.Succeeded, answer.Refusal?.Message);
-        Assert.False(answer.Value!.Green, answer.Value.Json);
-        Assert.False(File.Exists(receipt), answer.Value.Json);
-        var held = JsonNode.Parse(answer.Value.Json)!["gateHold"]!.GetValue<string>();
-        Assert.StartsWith("Holds: ", held, StringComparison.Ordinal);
-    }
-
     [Fact]
     public void ACanaryWordThatCannotBeComparedIsNotGreen()
     {
@@ -341,26 +315,6 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
     }
 
     [Fact]
-    public void ACheckIsNotGreenAndWritesNoReceiptWhileWordsAreOpen()
-    {
-        using var fixture = new SqliteProjectFixture();
-        var proposal = Publish(fixture.Project, [Word("silent", [], []), Word("kept", [1], [1])],
-            memberships: Gold("silent", "kept"));
-        var receipt = Path.Combine(fixture.Root, "receipt.json");
-
-        var answer = ProposalTrialReads.Run(
-            new ProposalTrialRequest(fixture.Project, proposal, MaxDoubled: 9, WriteReceipt: receipt), TestActors.Person);
-
-        Assert.True(answer.Succeeded, answer.Refusal?.Message);
-        Assert.False(answer.Value!.Green, answer.Value.Json);
-        Assert.False(File.Exists(receipt), answer.Value.Json);
-        var held = JsonNode.Parse(answer.Value.Json)!["gateHold"]!.GetValue<string>();
-        Assert.Contains("have no reading after this change: silent.", held, StringComparison.Ordinal);
-        Assert.Contains("--select open", held, StringComparison.Ordinal);
-        Assert.Contains("--refresh-report --expect-open", held, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void AListedWordThatNowHasAReadingIsReportedAsNoLongerOpenAndHoldsNothing()
     {
         using var fixture = new SqliteProjectFixture();
@@ -519,47 +473,6 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
         Assert.Equal("report", receipt["written"]!.GetValue<string>());
     }
 
-    [Fact]
-    public void OverBudgetCheckCausedByUncoveredBlamesUncoveredInsteadOfDoubledWords()
-    {
-        var uncovered = Enumerable.Range(0, 40)
-            .Select(i => new ReadingCoverageGap($"set-{i:00}", 20,
-                [.. Enumerable.Range(0, 20).Select(j => $"unmeasured-word-{i:00}-{j:00}")]))
-            .ToArray();
-        var expectations = new ReadingExpectationResult(
-            ReadingExpectationStates.Unmeasured,
-            "uncovered",
-            0,
-            [],
-            0,
-            0,
-            [],
-            10,
-            null,
-            0,
-            false)
-        {
-            Uncovered = uncovered,
-        };
-        var delta = new ReadingDelta(
-            ReadingDelta.Version,
-            "job/over-budget",
-            "rev/1",
-            new ReadingDeltaCounts(10, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-            [],
-            [],
-            [],
-            expectations);
-
-        var refusal = ProposalTrialReads.Vet(delta);
-
-        Assert.NotNull(refusal);
-        Assert.Equal(RefusalCodes.TrialSummaryOverBudget, refusal!.Code);
-        Assert.Equal("expectations.uncovered", refusal.Facts["field"]);
-        Assert.Contains("expectations.uncovered", refusal.Message);
-        Assert.DoesNotContain("doubledWords", refusal.Message);
-    }
-
     [Theory]
     [InlineData(new[] { 3 }, new[] { 3, 3 })]
     [InlineData(new[] { 3, 3 }, new[] { 3 })]
@@ -619,21 +532,13 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
     }
 
     [Fact]
-    public void ATrialHeldOnlyForParserWorkIsNotGreenToACheckAndWritesNoReceipt()
+    public void ATrialHeldOnlyForParserWorkIsNotGreen()
     {
-        using var fixture = new SqliteProjectFixture();
-        var proposal = Publish(fixture.Project, [Worked("slow", 100, 400)]);
-        var receipt = Path.Combine(fixture.Root, "receipt.json");
+        var gate = WorkReport([Worked("slow", 100, 400)]).Gate!;
 
-        var answer = ProposalTrialReads.Run(
-            new ProposalTrialRequest(fixture.Project, proposal, MaxDoubled: 9, WriteReceipt: receipt), TestActors.Person);
-
-        Assert.True(answer.Succeeded, answer.Refusal?.Message);
-        Assert.False(answer.Value!.Green, answer.Value.Json);
-        Assert.False(File.Exists(receipt), answer.Value.Json);
-        var held = JsonNode.Parse(answer.Value.Json)!["gateHold"]!.GetValue<string>();
-        Assert.Contains("Parser work rose to 4.00x", held, StringComparison.Ordinal);
-        Assert.Contains("--expect-work", held, StringComparison.Ordinal);
+        Assert.NotEqual(TrialGateState.Green, gate.State);
+        Assert.Contains("Parser work rose to 4.00x", gate.Reason, StringComparison.Ordinal);
+        Assert.Contains("--expect-work", gate.Reason, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -790,6 +695,34 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
         });
 
         Assert.Equal("never", Assert.Single(report.Report.DoubledWords!));
+        Assert.NotEqual(TrialGateState.Green, report.Report.Gate!.State);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AGoldSpellingThatLosesAReadingInOnlyOneWritingSystemHolds(bool losingFirst)
+    {
+        var kept = Word("w", [1, 2], [1, 2]);
+        var lost = Word("w", [1, 2], [1]) with { WritingSystemId = "ws2" };
+
+        var report = ReportOf(losingFirst ? [lost, kept] : [kept, lost], Gold("w"));
+
+        var hold = Assert.Single(report.Report.Gate!.Holds!, item => item.Kind == TrialHoldKind.LostGoldReadings);
+        Assert.Equal(["w"], hold.Words);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AGoldSpellingThatDoublesInOnlyOneWritingSystemHolds(bool doublingFirst)
+    {
+        var kept = Word("w", [1], [1]);
+        var doubled = Word("w", [1], [1, 2]) with { WritingSystemId = "ws2" };
+
+        var report = ReportOf(doublingFirst ? [doubled, kept] : [kept, doubled], Gold("w"));
+
+        Assert.Equal("w", Assert.Single(report.Report.DoubledWords!));
         Assert.NotEqual(TrialGateState.Green, report.Report.Gate!.State);
     }
 

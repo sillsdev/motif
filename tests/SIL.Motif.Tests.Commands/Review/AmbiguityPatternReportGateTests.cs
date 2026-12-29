@@ -177,7 +177,13 @@ public sealed class AmbiguityPatternReportGateTests(PristineProjectFixture prist
     [Fact]
     public void PatternsThatCannotBeReadKeepTheDoubleHeldAndTheReportSaysSo()
     {
-        var report = ReportOf([Fits("fits")]);
+        var project = pristine.CopyProjectFile();
+        var proposal = Publish(project, [Fits("fits")]);
+        // A newer current Baseline whose copy cannot be read.
+        Change(project, (database, located) => ProposalCompareExports.RecordCurrentBaseline(database, located, 'b'));
+        Refresh(project, proposal);
+
+        var report = Read(project, proposal);
 
         Assert.Equal("fits", Assert.Single(report.Report.DoubledWords!));
         Assert.Contains(report.Report.Limitations, item => item.Code == "patterns-unavailable");

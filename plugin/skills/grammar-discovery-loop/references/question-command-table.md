@@ -64,7 +64,7 @@ index.
 | Retire many entries in one Draft. | `motif_compose_batch(draft: "<d>", project: "<p>.fwdata", intents: [...])`, each intent `{"verb":"compose-delete-lexical-entry","intent":{"entry":"<canonical id>"}}` | `compose-batch` |
 | Tag the stems a query selects with an exception feature. | `motif_compose_batch(draft: "<d>", project: "<p>.fwdata", intents: [{"verb":"compose-tag-stems-by-query","intent":{"query":{...},"exceptionFeature":"<id>","gate":"rule"}}])` (not run) | `compose-tag-stems-by-query` |
 | Confirm a retire estimate or a rule. | `motif_trial(project: "<p>.fwdata", proposal: "<proposalId>")` (not run; the call returns when the Trial has ended) | `trial` |
-| Did the Trial lose, gain or double any word beyond what I expected? | `motif_proposal_trial(project: "<p>.fwdata", proposal_id: "<proposalId>", out: "trial.jsonl", expect_retired: "r.jsonl", max_doubled: 5)` (not run; the answer says whether the gate is green) | `proposal trial` |
+| Did the Trial lose, gain or double any word beyond what I expected? | `motif_proposal_trial(project: "<p>.fwdata", proposal_id: "<proposalId>", out: "trial.jsonl")` (not run; the answer says whether the gate is green, and the file lists each changed word) | `proposal trial` |
 
 ## Reading the grammar itself (no XML scripts)
 

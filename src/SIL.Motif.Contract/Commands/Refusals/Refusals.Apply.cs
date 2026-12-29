@@ -51,10 +51,6 @@ public static partial class RefusalCodes
     public const string ApplyTrialLimited = "apply.trial-limited";
     /// <summary>The Trial was made by another Motif source or PanGloss version than the build Apply runs on, or records no build; run the Trial again.</summary>
     public const string ApplyTrialBuildDiffers = "apply.trial-build-differs";
-    /// <summary>The Trial receipt Apply was asked to honour is missing, unreadable, altered or not a passing receipt.</summary>
-    public const string ApplyReceiptInvalid = "apply.receipt-invalid";
-    /// <summary>The Trial receipt names another Proposal revision, Baseline, Trial or gate code than the ones Apply would use now.</summary>
-    public const string ApplyReceiptStale = "apply.receipt-stale";
     /// <summary>An agent asked to apply a Proposal that holds approvals a person staged and has not applied; the person applies it.</summary>
     public const string ApplyPersonApprovalsNeedPerson = "apply.person-approvals-need-person";
     /// <summary>An agent asked to apply a Proposal that holds an agent's grammar change citing no Grammar Guide section.</summary>
@@ -103,7 +99,5 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.ApplyUnmeasuredWords, FailureReason.Refused),
         Spec(RefusalCodes.ApplyTrialLimited, FailureReason.Refused),
         Spec(RefusalCodes.ApplyTrialBuildDiffers, FailureReason.Refused),
-        Spec(RefusalCodes.ApplyReceiptInvalid, FailureReason.InvalidArgument),
-        Spec(RefusalCodes.ApplyReceiptStale, FailureReason.Refused),
     ];
 }

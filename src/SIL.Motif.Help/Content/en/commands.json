@@ -3570,8 +3570,8 @@
     "source": "Hand-written from command behavior."
   },
   "proposal trial": {
-    "title": "Read or check a Trial",
-    "description": "Reads the saved report of a Proposal's Trial as a summary of at most 8 KB, writes the whole report and its rows to a file (--out), checks the Trial's Reading changes against expectations (exit 6 unless green), or rebuilds the report from retained evidence (--refresh-report). It reads stored evidence and does not rerun the parser; no list is ever cut. The rows last only until Apply, so write them with --out first; for an applied Proposal it answers what the Receipt kept.",
+    "title": "Read a Trial",
+    "description": "Reads the saved report of a Proposal's Trial as a summary of at most 8 KB, writes the whole report and its rows to a file (--out), or rebuilds the report from retained evidence (--refresh-report). It reads stored evidence and does not rerun the parser; no list is ever cut. The rows last only until Apply, so write them with --out first; for an applied Proposal it answers what the Receipt kept.",
     "source": "Authored from the typed command contract."
   },
   "proposal unlink": {

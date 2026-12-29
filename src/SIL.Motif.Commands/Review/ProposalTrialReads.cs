@@ -11,8 +11,8 @@ using SIL.Motif.Worker.Projects;
 namespace SIL.Motif.Commands.Review;
 
 /// <summary>
-/// The one read of a Proposal's saved Trial the CLI and the MCP server share: a bounded summary, a whole file, a check
-/// against expectations, or a refreshed report.
+/// The one read of a Proposal's saved Trial the CLI and the MCP server share: a bounded summary, a whole file or a
+/// refreshed report.
 /// </summary>
 public static class ProposalTrialReads
 {
@@ -32,7 +32,6 @@ public static class ProposalTrialReads
         }
         if (request.RefreshReport) return Refresh(request, review, actor, parserPath);
         if (request.Out is not null) return Out(request, review, actor, parserPath);
-        if (request.AsksForCheck()) return CheckOnly(request, review, actor, parserPath);
         return Summary(request, review, parserPath, request.Limit ?? ProposalTrialRequest.DefaultLimit);
     }
 
@@ -81,34 +80,27 @@ public static class ProposalTrialReads
             return Bad("A project and a Proposal are required.");
         if (request.JobId is not null && request.ReportId is not null) return Bad("--job and --report are exclusive.", "job", "report");
         string?[] named = [request.JobId, request.ReportId, request.Out, request.Select, request.ExpectLoss, request.ExpectDeclaredSets,
-            request.ExpectRetired, request.ExpectAdded, request.ExpectGoldDoubled, request.ExpectCapped, request.ExpectOpen, request.ExpectLostReading, request.WriteReceipt];
+            request.ExpectGoldDoubled, request.ExpectCapped, request.ExpectOpen, request.ExpectLostReading];
         if (named.Any(value => value is not null && string.IsNullOrWhiteSpace(value))) return Bad("A selector, file or digest cannot be blank.");
         if (TrialGateEvaluation.WorkReasonProblem(request.ExpectWork) is { } workProblem)
             return Bad(workProblem, "expect-work");
         if (request.Latest && (request.JobId is not null || request.ReportId is not null || request.Limit is not null || request.Out is not null ||
                 request.Select is not null || request.RefreshReport || request.ExpectLoss is not null || request.ExpectDeclaredSets is not null ||
-                request.ExpectCapped is not null || request.ExpectOpen is not null || request.ExpectWork is not null || request.ExpectLostReading is not null || request.AsksForCheck() || request.KeepCase || request.WriteReceipt is not null))
+                request.ExpectCapped is not null || request.ExpectOpen is not null || request.ExpectWork is not null || request.ExpectLostReading is not null ||
+                request.ExpectGoldDoubled is not null))
             return Bad("--latest takes no other selector.", "latest");
         if (request.Select is not null && request.Out is null) return Bad("--select needs --out.", "out");
         if (request.Select is not null && !ValidSelect(request.Select))
             return Bad("--select is a comma-separated combination of report, rows and stopped, or open alone.", "report", "rows", "stopped", "open");
-        if (request.Select == OpenSelect && request.AsksForCheck()) return Bad("--select open takes no check flags.", "select");
-        if (request.RefreshReport && (request.AsksForCheck() || request.KeepCase || request.WriteReceipt is not null))
-            return Bad("--refresh-report takes no check flags.", "refresh-report");
         if ((request.ExpectLoss is not null || request.ExpectCapped is not null || request.ExpectDeclaredSets is not null ||
-                request.ExpectOpen is not null || request.ExpectWork is not null || request.ExpectLostReading is not null) &&
-            !request.RefreshReport)
-            return Bad("--expect-loss, --expect-capped, --expect-open, --expect-work, --expect-lost-reading and --expect-declared-sets need --refresh-report.", "refresh-report");
-        if ((request.KeepCase || request.WriteReceipt is not null) && !request.AsksForCheck())
-            return Bad("--keep-case and --write-receipt need a check expectation.", "expect-retired", "expect-added", "max-doubled", "max-doubled-frac", "expect-gold-doubled");
-        if (request.WriteReceipt is not null && OutFileGuard.Check(request.WriteReceipt, true, request.ProjectPath, actor) is { } receiptConfined)
-            return receiptConfined;
+                request.ExpectOpen is not null || request.ExpectWork is not null || request.ExpectLostReading is not null ||
+                request.ExpectGoldDoubled is not null) && !request.RefreshReport)
+            return Bad("--expect-loss, --expect-capped, --expect-gold-doubled, --expect-open, --expect-work, --expect-lost-reading and --expect-declared-sets need --refresh-report.", "refresh-report");
         if (request.Out is not null && OutFileGuard.Check(request.Out, request.Force, request.ProjectPath, actor) is { } outConfined)
             return outConfined;
         foreach (var (argument, inputPath) in new[]
         {
             ("expect_loss", request.ExpectLoss), ("expect_capped", request.ExpectCapped),
-            ("expect_retired", request.ExpectRetired), ("expect_added", request.ExpectAdded),
             ("expect_gold_doubled", request.ExpectGoldDoubled), ("expect_open", request.ExpectOpen),
             ("expect_lost_reading", request.ExpectLostReading),
         })
@@ -116,11 +108,9 @@ public static class ProposalTrialReads
             if (ReadFileGuard.Check(inputPath, request.ProjectPath, actor, argument: argument) is { } readConfined)
                 return readConfined;
         }
-        if (request.Limit is not null && (request.Out is not null || request.AsksForCheck() || request.RefreshReport))
-            return Bad("--limit is for reads only; --out, a check and --refresh-report are whole.", "limit");
+        if (request.Limit is not null && (request.Out is not null || request.RefreshReport))
+            return Bad("--limit is for reads only; --out and --refresh-report are whole.", "limit");
         if (request.Limit is < 1 or > 200) return Bad("--limit is from 1 to 200.");
-        if (request.MaxDoubled is < 0) return Bad("--max-doubled must be zero or more.");
-        if (request.MaxDoubledFrac is < 0 or > 1) return Bad("--max-doubled-frac must be between 0 and 1.");
         return null;
     }
 
@@ -198,8 +188,8 @@ public static class ProposalTrialReads
         }
         var refreshedId = ReportIdOf(produced.Value!);
         var writing = System.Diagnostics.Stopwatch.GetTimestamp();
-        // Rows are large, so only asked for; declarations left on the request would read as a check.
-        var written = Out(request with { RefreshReport = false, ExpectGoldDoubled = null, JobId = null, ReportId = refreshedId,
+        // Rows are large, so they are written only when asked for.
+        var written = Out(request with { RefreshReport = false, JobId = null, ReportId = refreshedId,
                 Select = request.Select ?? "report" },
             review with { JobId = null, ReportId = refreshedId }, actor, parserPath);
         if (!written.Succeeded) return written;
@@ -263,41 +253,22 @@ public static class ProposalTrialReads
         }
     }
 
-    private static CommandOutcome<ProposalTrialAnswer> CheckOnly(ProposalTrialRequest request, ReviewReadRequest review, Actor actor, string? parserPath)
-    {
-        var checkedRun = RunCheck(request, review, actor, parserPath, bounded: true);
-        if (checkedRun.Refusal is not null) return Refuse(checkedRun.Refusal);
-        return Answer(checkedRun.Body!.ToJsonString(), checkedRun.Green);
-    }
-
     private static CommandOutcome<ProposalTrialAnswer> Out(ProposalTrialRequest request, ReviewReadRequest review, Actor actor, string? parserPath)
     {
         if (request.Select == OpenSelect) return OutOpen(request, review, actor, parserPath);
-        // A check alone writes only its row; --select asks for more.
-        var parts = request.Select?.Split(',') ?? (request.AsksForCheck() ? [] : new[] { "report", "rows" });
-        Check? held = null;
-        if (request.AsksForCheck())
-        {
-            held = RunCheck(request, review, actor, parserPath, bounded: false);
-            if (held.Refusal is not null) return Refuse(held.Refusal);
-        }
-        var selection = new TrialRowsSelection(parts.Contains("report"), parts.Contains("rows"), held?.Body?.ToJsonString(), parts.Contains("stopped"));
+        var parts = request.Select?.Split(',') ?? ["report", "rows"];
+        var selection = new TrialRowsSelection(parts.Contains("report"), parts.Contains("rows"), parts.Contains("stopped"));
         var written = TrialReportRowsExport.Write(request.ProjectPath, review, request.Out!, selection, actor, parserPath, request.Force);
-        if (!written.Succeeded)
-        {
-            if (request.WriteReceipt is not null && held?.Receipt == true) TryDelete(request.WriteReceipt);
-            return Refuse(written.Refusal!);
-        }
+        if (!written.Succeeded) return Refuse(written.Refusal!);
         var node = ProjectionJson.ToNode(written.Value!)!.AsObject();
-        node["written"] = string.Join(',', held is null ? parts : [.. parts, "check"]);
+        node["written"] = string.Join(',', parts);
         if (!parts.Contains("rows"))
         {
             foreach (var key in RowOnlyKeys) node.Remove(key);
             if (!parts.Contains("stopped")) node.Remove("stoppedRows");
         }
         node["unresolvedWords"] = UnresolvedWords(request, review, parserPath);
-        if (held is not null) node["check"] = held.Summary;
-        return Answer(node.ToJsonString(), held?.Green ?? true);
+        return Answer(node.ToJsonString());
     }
 
     private const string OpenSelect = "open";
@@ -325,105 +296,6 @@ public static class ProposalTrialReads
             ["exportPath"] = MachineScope.FullPath(request.Out!), ["written"] = OpenSelect, ["words"] = lines.Length,
             ["reportId"] = report.ReportId,
         }.ToJsonString());
-    }
-
-    private sealed record Check(JsonObject? Body, JsonObject? Summary, bool Green, bool Receipt, Refusal? Refusal);
-
-    private static Check RunCheck(ProposalTrialRequest request, ReviewReadRequest review, Actor actor, string? parserPath, bool bounded)
-    {
-        var read = TrialReviewReads.ReadStoredWhole(request.ProjectPath, review, parserPath);
-        if (!read.Succeeded) return new(null, null, false, false, read.Refusal);
-        if (read.Value is AppliedTrialResult applied) return new(null, null, false, false, ProposalAppliedRecord.NoTrialRows(applied));
-        if (read.Value is not AvailableTrialResult { Report: { } report }) return new(null, null, false, false,
-            new Refusal(RefusalCodes.DifferenceNoTrial, FailureReason.NotFound, "The Proposal has no saved Trial report to check."));
-        var (expectations, problem) = Expectations(request);
-        if (problem is not null) return new(null, null, false, false, problem);
-        var gate = ((AvailableTrialResult)read.Value).Gate;
-        // Expected rows and limits say nothing about a word with no reading, so a check cannot pass over its hold.
-        var open = report.OpenWords is { Count: > 0 } words ? TrialGateEvaluation.OpenReason(words)
-            : TrialGateEvaluation.HoldsOnUnjudgedOpenWords(gate) ? gate!.Reason : null;
-        // Nor do they say how much the parser had to search.
-        var work = TrialGateEvaluation.UndeclaredWorkRise(report) is { } rise ? TrialGateEvaluation.WorkReason(rise) : null;
-        var holds = new[] { TrialGateEvaluation.HoldsOnMeasurement(gate) ? gate!.Reason : null, open, work }.OfType<string>()
-            .Distinct(StringComparer.Ordinal).ToArray();
-        var gateHold = holds.Length == 0 ? null : string.Join(" ", holds);
-        var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(request.ProjectPath, JobId: report.Pins.TrialJobId), expectations!, actor,
-            new ManifestOptions(false, request.KeepCase), request.WriteReceipt, null, bounded ? Vet : null,
-            withholdReceipt: gateHold is not null || report.DroppedGrammar is { IsClean: false });
-        if (!delta.Succeeded) return new(null, null, false, false, delta.Refusal);
-        var body = ProjectionJson.ToNode(delta.Value!)!.AsObject();
-        foreach (var key in new[] { "classes", "manifests", "groups", "remapped" }) body.Remove(key);
-        var state = delta.Value!.Expectations?.State ?? ReadingExpectationStates.Green;
-        var summary = SummaryOfCheck(body);
-        if (report.DroppedGrammar is { } dropped)
-        {
-            body["droppedGrammar"] = bounded ? BriefDroppedGrammar(dropped) : ProjectionJson.ToNode(dropped);
-            summary["droppedGrammar"] = BriefDroppedGrammar(dropped);
-        }
-        // The report's own gate, which a file holding only this line would otherwise not say.
-        if (report.Gate is { } own)
-            body["gate"] = new JsonObject { ["state"] = own.State.Name(), ["reason"] = own.Reason };
-        if (gateHold is not null)
-        {
-            body["gateHold"] = gateHold;
-            summary["gateHold"] = gateHold;
-        }
-        var green = gateHold is null && state == ReadingExpectationStates.Green && report.DroppedGrammar is null or { IsClean: true };
-        return new(body, summary, green, delta.Value.Receipt is not null, null);
-    }
-
-    private static string Dotted(params string[] path) => string.Join('.', path);
-
-    internal static Refusal? Vet(ReadingDelta delta)
-    {
-        var body = ProjectionJson.ToNode(delta)!.AsObject();
-        foreach (var key in new[] { "classes", "manifests", "groups", "remapped" }) body.Remove(key);
-        var bytes = System.Text.Encoding.UTF8.GetByteCount(body.ToJsonString());
-        if (bytes <= ProposalTrialRequest.BudgetBytes) return null;
-        return OverBudget(LargestField(body), bytes);
-    }
-
-    private static string LargestField(JsonObject body)
-    {
-        static int Size(JsonNode? node) => node is null ? 0 : System.Text.Encoding.UTF8.GetByteCount(node.ToJsonString());
-        var top = body.OrderByDescending(pair => Size(pair.Value)).FirstOrDefault();
-        if (top.Key == "expectations" && top.Value is JsonObject expectations && expectations.Count > 0)
-            return Dotted("expectations", expectations.OrderByDescending(pair => Size(pair.Value)).First().Key);
-        return top.Key ?? Dotted("expectations", "doubledWords");
-    }
-
-    private static JsonObject SummaryOfCheck(JsonObject body)
-    {
-        var summary = new JsonObject();
-        var expectations = body["expectations"]?.AsObject();
-        if (expectations is not null)
-            foreach (var key in new[] { "state", "reason", "mismatchedWords", "manifestWordsNotMeasured", "doubled", "doubledDeclared",
-                         "doubledUndeclared", "doubledParsedBefore", "maxDoubled", "maxDoubledFrac", "doubledOverCap", "trialWordCount" })
-                if (expectations[key] is { } value) summary[key] = value.DeepClone();
-        if (body["counts"] is { } counts) summary["counts"] = counts.DeepClone();
-        if (body["receipt"] is { } receipt) summary["receipt"] = receipt.DeepClone();
-        return summary;
-    }
-
-    private static (TrialExpectations? Expectations, Refusal? Problem) Expectations(ProposalTrialRequest request)
-    {
-        IReadOnlyList<string>? Rows(string? path, string flag, out Refusal? problem)
-        {
-            problem = null;
-            if (path is null) return null;
-            if (!File.Exists(path))
-            {
-                problem = Invalid($"--{flag} names a file that exists; '{path}' does not.");
-                return null;
-            }
-            return File.ReadAllLines(path);
-        }
-        var retired = Rows(request.ExpectRetired, "expect-retired", out var first);
-        var added = Rows(request.ExpectAdded, "expect-added", out var second);
-        var gold = Rows(request.ExpectGoldDoubled, "expect-gold-doubled", out var third);
-        var problem = first ?? second ?? third;
-        return problem is not null ? (null, problem)
-            : (new TrialExpectations(retired, added, request.MaxDoubled, request.MaxDoubledFrac, gold), null);
     }
 
     private static JsonArray UnresolvedWords(ProposalTrialRequest request, ReviewReadRequest review, string? parserPath)
@@ -496,8 +368,7 @@ public static class ProposalTrialReads
             if (whole[key] is { } value) summary[key] = value.DeepClone();
         if (facts?.ComparisonComplete is { } comparisonComplete) summary["comparisonComplete"] = comparisonComplete;
         summary["next"] = new JsonArray(
-            JsonValue.Create("motif proposal trial --project <fwdata> " + pins?["proposalId"] + " --job " + pins?["trialJobId"] + " --out <file.jsonl> --select report"),
-            JsonValue.Create("motif proposal trial --project <fwdata> " + pins?["proposalId"] + " --job " + pins?["trialJobId"] + " --out <file.jsonl> --max-doubled 0"));
+            JsonValue.Create("motif proposal trial --project <fwdata> " + pins?["proposalId"] + " --job " + pins?["trialJobId"] + " --out <file.jsonl> --select report"));
         if (((AvailableTrialResult)result).Report.DroppedGrammar is { } dropped)
             summary["droppedGrammar"] = BriefDroppedGrammar(dropped);
         var steps = summary["next"]!.AsArray();
@@ -698,16 +569,10 @@ public static class ProposalTrialReads
 
     private static Refusal Invalid(string message) => new(RefusalCodes.TrialCheckInvalid, FailureReason.InvalidArgument, message);
 
-    private static CommandOutcome<ProposalTrialAnswer> Answer(string json, bool green = true) =>
-        CommandOutcome<ProposalTrialAnswer>.Success(new ProposalTrialAnswer(json, green));
+    private static CommandOutcome<ProposalTrialAnswer> Answer(string json) =>
+        CommandOutcome<ProposalTrialAnswer>.Success(new ProposalTrialAnswer(json));
 
     private static CommandOutcome<ProposalTrialAnswer> Refuse(Refusal refusal) => CommandOutcome<ProposalTrialAnswer>.Refused(refusal);
-
-    private static void TryDelete(string path)
-    {
-        try { File.Delete(path); }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
-    }
 
     private static string ProductVersionOf() => SIL.Motif.Host.MotifProductVersion.CurrentText;
 }

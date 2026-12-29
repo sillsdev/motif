@@ -558,12 +558,10 @@ public sealed class ApplyPromotionGatingAndSweepTests
     }
 
     [Fact]
-    public void TheReportsDeclaredSetsDigestEqualsTheReceiptsForTheSameTrial()
+    public void TheReportCarriesTheDeclaredSetsFrozenForItsTrial()
     {
         var proposalId = UseGatedTrial();
         RecordGate(proposalId, "green");
-        var receipt = JsonSerializer.Deserialize<TrialReceipt>(File.ReadAllText(WriteReceipt(proposalId, "parity.receipt.json")),
-            MotifJson.CreateOptions())!;
         using var database = ProjectMotifDatabase.Open(_fwDataPath);
         var key = ProjectWorkspaceKey.Compute(new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath)));
         var read = new TrialReviewCommands(database).Read(new ReviewReadRequest(key, proposalId));
@@ -571,8 +569,11 @@ public sealed class ApplyPromotionGatingAndSweepTests
 
         var reported = report.DeclaredGate!.DeclaredSets;
         Assert.Equal(2, Assert.Single(reported.Sets).Count);
-        Assert.Equal(receipt.DeclaredSets!.Digest, reported.Digest);
-        Assert.Equal(receipt.DeclaredSets!.Sets, reported.Sets);
+        var project = new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
+        var job = Trials.NewestFirst(Trials.JobsFor(database, project, CanonicalId.Parse(proposalId))).First();
+        var frozen = TrialCoverage.FrozenDeclaredSets(database, job).Sets!;
+        Assert.Equal(frozen.Digest, reported.Digest);
+        Assert.Equal(frozen.Sets, reported.Sets);
     }
 
     [Fact]
@@ -1480,106 +1481,6 @@ public sealed class ApplyPromotionGatingAndSweepTests
         Assert.Equal(CanonicalId.FromGuid(_seed.FirstSenseId).Value, result.Refusal.Facts["target"]);
         Assert.True(result.Refusal.Facts.ContainsKey("operationId"));
         Assert.Equal(id, result.Refusal.Facts["proposalId"]);
-    }
-
-    [Fact]
-    public void ApplyWithAReceiptThatBindsTheCurrentRevisionAndBaselineSucceeds()
-    {
-        var proposalId = UsePlainMeasured();
-        var receipt = WriteReceipt(proposalId, "receipt.json");
-
-        var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person,
-            Attribution: new ApplyAttribution(ReceiptPath: receipt)));
-
-        Assert.True(result.Succeeded, result.Refusal?.Message);
-        Assert.Equal("applied", GetRecord(proposalId).Status);
-    }
-
-    [Fact]
-    public void ApplyTakesTheWaivedLossesFromTheReceiptAndNeedsNoRepeatedExpectation()
-    {
-        var proposalId = UsePlainMeasured();
-        var receipt = WriteReceipt(proposalId, "receipt.json", waivedLosses: ["lostone", "losttwo"]);
-        var written = System.Text.Json.JsonSerializer.Deserialize<SIL.Motif.Contract.Review.TrialReceipt>(File.ReadAllText(receipt),
-            SIL.Motif.Contract.MotifJson.CreateOptions())!;
-        Assert.Equal(["lostone", "losttwo"], written.WaivedLosses);
-
-        var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person,
-            Attribution: new ApplyAttribution(ReceiptPath: receipt)));
-
-        Assert.True(result.Succeeded, result.Refusal?.Message);
-        Assert.Equal("applied", GetRecord(proposalId).Status);
-    }
-
-    [Fact]
-    public void ApplyRefusesAReceiptWhoseWaivedLossesWereRemovedAfterTheGateWroteIt()
-    {
-        var proposalId = UsePlainMeasured();
-        var receipt = WriteReceipt(proposalId, "receipt.json", waivedLosses: ["lostone"]);
-        File.WriteAllText(receipt, File.ReadAllText(receipt).Replace("\"lostone\"", "", StringComparison.Ordinal));
-
-        var refused = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person,
-            Attribution: new ApplyAttribution(ReceiptPath: receipt)));
-
-        Assert.False(refused.Succeeded);
-        Assert.Equal("apply.receipt-invalid", refused.Refusal!.Code);
-    }
-
-    [Fact]
-    public void ApplyRefusesAReceiptWhoseWaivedLossesWereEditedAfterTheGateWroteIt()
-    {
-        var proposalId = UsePlainMeasured();
-        var receipt = WriteReceipt(proposalId, "receipt.json", waivedLosses: ["lostone"]);
-        File.WriteAllText(receipt, File.ReadAllText(receipt).Replace("lostone", "losttwo", StringComparison.Ordinal));
-
-        var refused = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person,
-            Attribution: new ApplyAttribution(ReceiptPath: receipt)));
-
-        Assert.False(refused.Succeeded);
-        Assert.Equal("apply.receipt-invalid", refused.Refusal!.Code);
-        Assert.Equal("proposed", GetRecord(proposalId).Status);
-    }
-
-    [Fact]
-    public void ApplyWithAReceiptIsRefusedAfterAnotherApplyMovedTheBaseline()
-    {
-        var first = UsePlainMeasured();
-        var second = FinalizeAndTrial("receipt-second", "receipt second gloss");
-        RecordAssessment(second, GetRecord(second).IntentDigest!, "Correctness", ("alpha", true));
-        var receipt = WriteReceipt(second, "receipt.json");
-        Assert.True(ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, first, TestActors.Person)).Succeeded);
-
-        var refused = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, second, TestActors.Person,
-            Attribution: new ApplyAttribution(ReceiptPath: receipt)));
-
-        Assert.False(refused.Succeeded);
-        Assert.Equal("apply.receipt-stale", refused.Refusal!.Code);
-        Assert.Equal("proposed", GetRecord(second).Status);
-    }
-
-    [Fact]
-    public void ApplyWithAReceiptIsRefusedAfterFieldWorksDataChangedSinceTheBaseline()
-    {
-        var proposalId = UsePlainMeasured();
-        var receipt = WriteReceipt(proposalId, "receipt.json");
-        var loader = new FwDataProjectLoader();
-        using (var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!)
-        using (var cache = loader.LoadCacheForWrite(_fwDataPath, cacheLease))
-        {
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-                cache.LangProject.PartsOfSpeechOA.PossibilitiesOS[0].Name.set_String(cache.DefaultAnalWs,
-                    TsStringUtils.MakeString("External category", cache.DefaultAnalWs)));
-            loader.Save(cache);
-        }
-
-        var refused = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person,
-            Attribution: new ApplyAttribution(ReceiptPath: receipt)));
-
-        Assert.False(refused.Succeeded);
-        Assert.Equal("apply.receipt-stale", refused.Refusal!.Code);
-        Assert.Contains("FieldWorks data changed", refused.Refusal.Message, StringComparison.Ordinal);
-        Assert.Contains("motif baseline capture --project", refused.Refusal.Message, StringComparison.Ordinal);
-        Assert.Equal("proposed", GetRecord(proposalId).Status);
     }
 
     private IDisposable UseFixedDigestParser(out string parserPath)

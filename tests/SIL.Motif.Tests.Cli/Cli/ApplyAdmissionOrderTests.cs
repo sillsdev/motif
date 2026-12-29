@@ -149,8 +149,8 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
     public void EveryRuleTheModuleRunsIsEitherInTheDoorTheoryOrNamedHereAsCoveredElsewhere()
     {
         string[] throughBothDoors = ["pending-changes", "person-approvals", "uncited", "missing-guide"];
-        // Each needs a project, a Trial or a receipt that this fixture does not build; its own test class applies it.
-        string[] coveredByTheirOwnTests = ["retire-approved", "answers-held-by-trial", "receipt-matches", "autonomous-trial-green"];
+        // Each needs a project, a Trial that this fixture does not build; its own test class applies it.
+        string[] coveredByTheirOwnTests = ["retire-approved", "answers-held-by-trial", "autonomous-trial-green"];
         Assert.Equal(ApplyAdmission.RuleNames.Order(StringComparer.Ordinal),
             throughBothDoors.Concat(coveredByTheirOwnTests).Order(StringComparer.Ordinal));
     }

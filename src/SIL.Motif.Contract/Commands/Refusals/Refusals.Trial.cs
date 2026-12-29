@@ -50,8 +50,6 @@ public static partial class RefusalCodes
     public const string TrialScratchGone = "trial.scratch-gone";
     /// <summary>The Trial's report does not record which words have no reading, so no list of them can be written.</summary>
     public const string TrialOpenWordsNotRecorded = "trial.open-words-not-recorded";
-    /// <summary>The receipt file could not be written to the requested path.</summary>
-    public const string TrialReceiptUnwritable = "trial.receipt-unwritable";
 }
 
 public static partial class RefusalCatalog
@@ -72,7 +70,6 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.TrialGoldDoubledWaiversUnreadable, FailureReason.InvalidArgument),
         Spec(RefusalCodes.TrialDeclaredSetsMismatch, FailureReason.Refused),
         Spec(RefusalCodes.TrialDeltaManifestUnwritable, FailureReason.InvalidArgument),
-        Spec(RefusalCodes.TrialReceiptUnwritable, FailureReason.InvalidArgument),
         Spec(RefusalCodes.TrialReviewInputUnavailable, FailureReason.Refused),
         Spec(RefusalCodes.TrialWorkingSetNotAGate, FailureReason.Refused),
         Spec(RefusalCodes.TrialTraceUnavailable, FailureReason.Refused),

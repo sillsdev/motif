@@ -1,6 +1,6 @@
 # Read a Trial report
 
-`proposal trial` reads the saved report of a Proposal's Trial and judges it. It reads stored evidence, does not rerun the parser, and needs no developer setting. Every answer is JSON of at most 8 KB; a longer list is written to a file, never cut.
+`proposal trial` reads the saved report of a Proposal's Trial, with the gate's answer. It reads stored evidence, does not rerun the parser, and needs no developer setting. Every answer is JSON of at most 8 KB; a longer list is written to a file, never cut.
 
 ```powershell
 motif proposal trial --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" <proposalId> --json
@@ -21,7 +21,7 @@ The whole report's `gate.holds` (`row.report.gate.holds` in the `--out` file) li
 - Line 1 is `{"kind":"report","row":{"state":…,"report":{…},"gate":{…}}}`. The stored report is `row.report`, with every list in full (`row.report.heldWords`, `row.report.doubledWords`, `row.report.openWords`, `row.report.gate.*`, `row.report.losses.*`, `row.report.regressions`). To print one list from a file written with `--select report`: `jq '.row.report.openWords' trial.jsonl`.
 - `row.report.stoppedWords` is capped at the first 25 stopped cases (case key, then side); `stoppedWordsTotal` is the exact count. Every stopped case is a `{"kind":"stopped","row":...}` line, streamed from the retained cases (so it needs the report detail; `--select report` writes none, while `--select stopped` or `--select report,stopped` streams every `stopped` row without writing `retirement`, `loss` or `witness` rows).
 - `{"kind":"retirement"|"signature"|"loss"|"witness","row":...}` lines follow. A `witness` row is one measured word with its forms and Readings on both sides.
-- `--select` takes any comma-separated combination of `report` (line 1), `rows` (every row line) and `stopped` (`{"kind":"stopped","row":...}` lines only); the default is `report,rows`, `report` with `--refresh-report`, or nothing but the check line when a check is asked for. `written` names what the file holds, such as `report,rows` or `check`. `--select report` writes line 1 only; `--select report,stopped` writes line 1 and every `stopped` line.
+- `--select` takes any comma-separated combination of `report` (line 1), `rows` (every row line) and `stopped` (`{"kind":"stopped","row":...}` lines only); the default is `report,rows`, `report` with `--refresh-report`. `written` names what the file holds, such as `report,rows`. `--select report` writes line 1 only; `--select report,stopped` writes line 1 and every `stopped` line.
 
 The file is written to a temporary name and renamed into place, so a failure leaves no partial file. `--limit` is refused with `--out`.
 
@@ -36,18 +36,11 @@ The gate holds while an approved or gold word has no reading before or after the
 
 A listed word that now has a reading does not hold. The report names it under `noLongerOpen` (`declaredOpenButRead` in the whole report); delete its line, so the file only shrinks. A new open word holds until you add its line.
 
-## Check against what you expected
+## The changed Readings
 
-Any of `--expect-retired <file>`, `--expect-added <file>`, `--max-doubled <n>`, `--max-doubled-frac <0 to 1>` or `--expect-gold-doubled <file>` judges the Trial's Reading changes against them, from the evidence the Trial retained. `--keep-case` keeps words as measured, and `--write-receipt <file>` writes the Apply receipt when the state is `green`. The manifests are the `expect-retired.jsonl` and `expect-added.jsonl` that [Read grammar and Trial rows](cmd:query%20subject) writes with `--format manifests`.
+The summary's `top.lost` and `counts` come from the Readings the Trial retained. The command judges nothing beyond the report's `gate` and exits 0 whenever it could read the report: a script reads `gate.state` for the answer. To see each changed Reading, use `--out` or [Read grammar and Trial rows](cmd:query%20subject).
 
-- With `--out` and no `--select` the file holds only the check line, `{"kind":"check","row":...}`, whose `gate` gives the report's own gate `state` and `reason`; with `--select` that line follows the chosen parts. The receipt carries a `check` object, and `written` includes `check`. Without it the answer is the check object, whole lists included, and a result over 8 KB is refused as `trial.summary-over-budget`.
-- `--max-doubled-frac` counts only doubled words nobody declared and no approved ambiguity pattern accepts; `--max-doubled` counts every doubled word no approved pattern accepts. The answer gives `doubledDeclared`, `doubledUndeclared` and `doubledPatterned`.
-- A doubled word is accepted by a pattern only when its readings map one to one onto the forms of one approved pattern of the current Baseline (a third reading, even one that differs only in allomorph, leaves it flagged) and no person has disapproved an analysis of it and the assistant has not objected to one that no person approved. `patterns` has one row per pattern with the words accepted, how many are new to it, how many it covered in the Baseline. When the Baseline's patterns cannot be read the limitation `patterns-unavailable` is named and every double stays flagged.
-- The state is `green`, `mismatch`, `gate-failed`, `doubled-over-cap` or `unmeasured`. The command prints the whole answer and exits 0 only for `green`; any other state exits 6. A check also exits 6 and writes no receipt, with `gateHold` beside the state, while the Trial's gate holds on nothing measured, on a canary word, or on words with no reading; for those words `gateHold` names them and the two commands that clear the hold. A check also exits 6, with `droppedGrammar` beside the state, when the Trial's grammar check found grammar that Apply will refuse or did not run.
-
-```powershell
-motif proposal trial --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" <proposalId> --max-doubled 0 --out check.jsonl --json
-```
+The gate holds a doubled word unless an approved Ambiguity Pattern accepts it: its readings map one to one onto the forms of one approved pattern of the Trial's Baseline, no person has disapproved an analysis of it and the assistant has not objected to one that no person approved. A third reading, even one that differs only in allomorph, leaves it held. A pattern never excuses a lost Reading.
 
 ## Refresh the report
 
@@ -55,7 +48,7 @@ motif proposal trial --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" <propos
 
 - `--expect-loss <file>` declares intended losses: one word per line, or a word, a TAB and an analysis id.
 - `--expect-open <file>` declares approved or gold words meant to stay without a reading: word, TAB, reason lines. `--out <file> --select open` writes every word the report holds or already excuses, so the file replaces an earlier list whole, except for a listed word this Trial did not judge: compare before you replace yours. A report that does not record which words have no reading is refused as `trial.open-words-not-recorded`: run the Trial again. There `counts.open` is `null`, so `0` always means none.
-- `--expect-gold-doubled <file>` declares intended second readings or new double readings outside the approved words: word, TAB, reason lines, as `motif trial` reads them. Here it is a declaration, not a check.
+- `--expect-gold-doubled <file>` declares intended second readings or new double readings outside the approved words: word, TAB, reason lines, as `motif trial` reads them.
 - `--expect-capped <file>` declares words expected to stop on a parser budget: one word per line.
 - `--expect-work "<reason>"` declares that a rise in parser work above the limit is meant ([Trial a Proposal](cmd:trial)). It takes a reason, not a file; a later reason replaces the earlier one.
 
@@ -63,7 +56,7 @@ Each excuses only the words it names, as the same flag of `motif trial` does, an
 
 A refresh replaces the after-Trial list of each kind it names and keeps the other kinds, so a refresh with only `--expect-capped` keeps earlier losses and second readings; give an empty file to withdraw a kind of word list. What the Trial was queued with always stands. The report's `laterDeclarations` records each kind's lines, who declared them, when, and any declared word the Trial did not measure; the summary counts them, and Apply's result and Receipt carry them.
 
-A declaration is refused for a Trial that measured only a chosen word list, one made by another Motif or PanGloss build, one whose retained evidence is gone, or, with `--expect-declared-sets <digest>`, one that gated other sets. `--refresh-report` takes no other check flag. With `--out` and no `--select`, a refresh writes line 1 only; `--select rows` or `--select report,rows` writes the rows too. Line 1 carries `lossDeclarations` and `laterDeclarations` whole. The answer of a refresh states `totalSeconds` and `phases`: `load`, `classify`, `digest`, `store`, `alerts` and `write-out`.
+A declaration is refused for a Trial that measured only a chosen word list, one made by another Motif or PanGloss build, one whose retained evidence is gone, or, with `--expect-declared-sets <digest>`, one that gated other sets. With `--out` and no `--select`, a refresh writes line 1 only; `--select rows` or `--select report,rows` writes the rows too. Line 1 carries `lossDeclarations` and `laterDeclarations` whole. The answer of a refresh states `totalSeconds` and `phases`: `load`, `classify`, `digest`, `store`, `alerts` and `write-out`.
 
 ## Refusals
 

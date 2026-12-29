@@ -35,7 +35,7 @@ internal static class DeclaredTrialGatePolicy
         if (sets.Length != ids.Count) throw new InvalidOperationException("A required gate set was omitted from capture.");
         var cases = inputs.Cases.Where(item => item.Memberships.Any(member => ids.Contains(member.SetId, StringComparer.Ordinal)));
         var declaredSets = inputs.Sets.Where(set => ids.Contains(set.Id, StringComparer.Ordinal)).Select(set =>
-            DeclaredWordSet.Of(set.Id, TrialGateVerdict.KindOf(set.Role) ?? set.Role,
+            DeclaredWordSet.Of(set.Id, TrialCoverage.KindOf(set.Role) ?? set.Role,
                 inputs.Cases.Where(item => item.Memberships.Any(member => member.SetId == set.Id)).Select(item => item.Word))).ToList();
         // The targets join the declared sets, so one digest changes when a lane edits them after its Trial.
         if (gainTargets?.ToArray() is { Length: > 0 } targets)

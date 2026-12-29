@@ -68,7 +68,7 @@ public sealed class ApplyAdmissionArchitectureTests
             .Select(item => item.Key.Split('|')[0]).Order(StringComparer.Ordinal).ToArray();
 
         Assert.Equal(["ProposalCommands.cs"], Naming("ProposalApplier.Apply(cache"));
-        Assert.Equal(["ApplyAuthorization.cs", "AutonomousTrialGate.cs", "PendingChangesWorkflow.cs", "TrialReceiptFile.cs",
+        Assert.Equal(["ApplyAuthorization.cs", "AutonomousTrialGate.cs", "PendingChangesWorkflow.cs",
                 "TrialReviewCommands.cs"],
             Naming("TrialBuildCheck.Refuse"));
     }
@@ -77,6 +77,6 @@ public sealed class ApplyAdmissionArchitectureTests
     public void TheRulesRunInTheOrderAnAgentSees()
     {
         Assert.Equal(["pending-changes", "person-approvals", "uncited", "retire-approved", "missing-guide",
-            "answers-held-by-trial", "receipt-matches", "autonomous-trial-green"], ApplyAdmission.RuleNames);
+            "answers-held-by-trial", "autonomous-trial-green"], ApplyAdmission.RuleNames);
     }
 }

@@ -156,7 +156,7 @@ public static class OutFileGuard
     /// The refusal a destination's location earns whatever the command computes, so a surface can give it before anything is read.
     /// Whether an existing file may be replaced is judged by <see cref="Prepare"/> at the write.
     /// </summary>
-    /// <param name="path">The <c>--out</c> or <c>--write-receipt</c> value, or null when the call names none.</param>
+    /// <param name="path">The <c>--out</c> value, or null when the call names none.</param>
     /// <param name="actor">The caller whose confinement rules apply.</param>
     public static Refusal? ForbiddenOutput(string? path, Actor actor)
     {
