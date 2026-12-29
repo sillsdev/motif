@@ -25,11 +25,12 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Jobs;
 
-/// <summary>A repeated Trial of one Proposal takes the earlier Trial's settled words only while nothing they rest on changed.</summary>
+/// <summary>A Trial takes settled words from its Before side or an earlier Trial only while nothing they rest on changed.</summary>
 [Collection(LcmCacheParallelCollections.Group3)]
 public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : IDisposable
 {
     private static readonly string Digest = new('a', 64);
+    private static readonly string CandidateDigest = new('c', 64);
     private static readonly string[] Words = [SeededProject.FirstForm, "kappa", "delta"];
     private readonly WalkthroughProject _project = new(pristine);
     private string? _parser;
@@ -113,7 +114,7 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : IDispo
         Prepare();
         var stored = Enumerable.Range(0, 25).Select(index => $"word{index:00}").ToArray();
         string[] words = [.. stored, "extra"];
-        var sample = new StoredParses("sha256:" + Digest, "", []).Sample(stored);
+        var sample = new StoredParses("sha256:" + CandidateDigest, "", []).Sample(stored);
         var odd = sample[0];
         var first = await TrialAsync(stored);
         var parsed = Batches().Count;
@@ -141,12 +142,13 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : IDispo
         await TrialAsync(Words);
         var parsed = Batches().Count;
         TrialLimits? limits = null;
-        if (change == "grammar") FakeParser.WriteGrammarDigest(Parser, new string('b', 64));
+        if (change == "grammar") ChangesTheGrammar(new string('b', 64));
         else if (change == "work-limit") limits = new TrialLimits(TimeSpan.FromSeconds(60), new ParserWorkLimit(123_456));
         else
         {
             _parser = FakeParser.CopyReportingVersion(Path.Combine(_project.ManagedRoot, "other-parser"), "9.9.9");
             FakeParser.WriteGrammarDigest(Parser, Digest);
+            ChangesTheGrammar(CandidateDigest);
             Behave(new { });
         }
 
@@ -155,6 +157,73 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : IDispo
         Assert.Null(second.TakenOver);
         Assert.Contains(Batches().Skip(parsed), batch => Names(batch, Words));
     }
+
+    [Fact]
+    public async Task AProposalThatKeepsTheGrammarParsesNoWordAfterTheBeforeSide()
+    {
+        Prepare(keepsGrammar: true);
+
+        var trial = await TrialAsync(Words);
+
+        Assert.True(Names(Assert.Single(Batches()), Words));
+        var takenOver = trial.Result.GetProperty("takenOver");
+        Assert.Equal(Words.Length, takenOver.GetProperty("words").GetInt32());
+        Assert.Equal(Words.Length, takenOver.GetProperty("wordsFromBefore").GetInt32());
+        Assert.False(takenOver.TryGetProperty("sourceTrialJobId", out _));
+        var after = Phase(trial.Result, TrialPhaseNames.ParseAfter);
+        Assert.Equal(TrialPhaseNames.Reused, after.GetProperty("note").GetString());
+        Assert.Equal("3 word(s) from before, 0 parsed", after.GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task AGrammarTheParserDigestsDifferentlyTakesNothingFromTheBeforeSide()
+    {
+        Prepare();
+
+        var trial = await TrialAsync(Words);
+
+        Assert.Equal(2, Batches().Count(batch => Names(batch, Words)));
+        Assert.Null(trial.TakenOver);
+    }
+
+    [Fact]
+    public async Task AWordStoppedOnTheBeforeSideIsParsedAgain()
+    {
+        Prepare(keepsGrammar: true);
+        var words = Enumerable.Range(0, 25).Select(index => $"word{index:00}").ToArray();
+        Behave(new { words = new object[] { new { word = "word00", outcome = "capped" } } });
+        var sample = new StoredParses("sha256:" + Digest, "", []).Sample(words[1..]);
+
+        var trial = await TrialAsync(words);
+
+        Assert.True(Names(Batches()[^1], [.. sample, "word00"]));
+        Assert.Equal(words.Length - 1 - sample.Count,
+            trial.Result.GetProperty("takenOver").GetProperty("wordsFromBefore").GetInt32());
+        Assert.Contains("word00 capped", trial.Answers);
+    }
+
+    [Fact]
+    public async Task ABeforeSideParsedFromAnEarlierSaveServesNoAfterWord()
+    {
+        Prepare(keepsGrammar: true);
+        await TrialAsync(Words);
+        SaveAWordformAndCaptureAgain();
+        NewProposal("take-over-after-save");
+        var parsed = Batches().Count;
+
+        var second = await TrialAsync(Words);
+
+        // The Before side is the earlier save's, so its bytes are not the Baseline's and only the After side parses.
+        Assert.True(Names(Assert.Single(Batches().Skip(parsed)), Words));
+        Assert.Null(second.TakenOver);
+    }
+
+    private static JsonElement Phase(JsonElement result, string name) => result.GetProperty("phases")
+        .EnumerateArray().Single(phase => phase.GetProperty("name").GetString() == name);
+
+    // The candidate holds the Proposal's gloss, so the parser can be told it is another grammar.
+    private void ChangesTheGrammar(string digest) =>
+        FakeParser.WriteGrammarDigestWhenHolding(Parser, "measured gloss", digest);
 
     // The source gets word rows of its own first, so no other Assessment reads the damaged ones.
     private void DamageTheWordRowsOf(string jobId)
@@ -190,18 +259,24 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : IDispo
     private static bool Names(string batch, string[] words) =>
         batch.Split(',').Order(StringComparer.Ordinal).SequenceEqual(words.Order(StringComparer.Ordinal));
 
-    private void Prepare()
+    private void Prepare(bool keepsGrammar = false)
     {
         _parser = FakeParser.CopyRecordingInvocations(Path.Combine(_project.ManagedRoot, "parser"));
         FakeParser.WriteGrammarDigest(Parser, Digest);
+        if (!keepsGrammar) ChangesTheGrammar(CandidateDigest);
         Behave(new { });
         Assert.True(BaselineCaptureCommand.Capture(
             new BaselineCaptureRequest(_project.FwDataPath), _project.ManagedRoot).Succeeded);
+        NewProposal("take-over");
+    }
+
+    private void NewProposal(string name)
+    {
         var created = ProposalCommands.New(new(_project.FwDataPath, MotifProductVersion.CurrentText,
-            "take-over", "A Trial run twice."), TestActors.Person);
+            name, "A Trial run twice."), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         var edited = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_project.FwDataPath,
-            MotifProductVersion.CurrentText, "take-over",
+            MotifProductVersion.CurrentText, name,
             SIL.Motif.Contract.Ids.CanonicalId.FromGuid(_project.Seed.FirstSenseId).Value,
             "en", "measured gloss"), TestActors.Person);
         Assert.True(edited.Succeeded, edited.Refusal?.Message);
@@ -235,7 +310,8 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : IDispo
     // Both sides' batches, so a test counts from after the first Trial.
     private IReadOnlyList<string> Batches() => File.Exists(BatchLog) ? File.ReadAllLines(BatchLog) : [];
 
-    private async Task<(string JobId, TrialTakenOver? TakenOver, IReadOnlyList<string> Answers)> TrialAsync(
+    private async Task<(string JobId, TrialTakenOver? TakenOver, IReadOnlyList<string> Answers, JsonElement Result)>
+        TrialAsync(
         string[] words, TrialLimits? limits = null)
     {
         var queued = TrialWorkflow.Enqueue(new EnqueueTrialRequest(_project.FwDataPath,
@@ -263,6 +339,7 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : IDispo
         var coverage = result.RootElement.GetProperty("assessmentIds").EnumerateArray()
             .Select(id => assessments.Get(id.GetString()!)).First(record => record.Kind == "Coverage");
         return (job.JobId, takenOver,
-            coverage.Words!.Select(word => word.Word + " " + word.Outcome).Order(StringComparer.Ordinal).ToArray());
+            coverage.Words!.Select(word => word.Word + " " + word.Outcome).Order(StringComparer.Ordinal).ToArray(),
+            result.RootElement.Clone());
     }
 }

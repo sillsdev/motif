@@ -88,6 +88,11 @@ internal static class FakeParser
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(copiedExecutable)!, "_fake-pangloss-grammar-digest"),
             hexDigest);
 
+    /// <summary>A project whose file holds <paramref name="text"/> is a different grammar, with this digest.</summary>
+    internal static void WriteGrammarDigestWhenHolding(string copiedExecutable, string text, string hexDigest) =>
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(copiedExecutable)!, "_fake-pangloss-grammar-digest-when"),
+            text + "\t" + hexDigest);
+
     internal static void OmitDescribeEntries(string copiedExecutable, params string[] entries) =>
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(copiedExecutable)!,
             "_fake-pangloss-describe-omissions.json"), JsonSerializer.Serialize(entries));
