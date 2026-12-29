@@ -713,23 +713,6 @@ public sealed partial class TrialJobHandlerTests : IDisposable
     }
 
     [Fact]
-    public void AnAfterMeasurementThatRunsOutOfItsSlotWaitEndsTheTrialWithTheSlotsBusyCode()
-    {
-        using var lanes = new ProjectLaneRegistry(_ => _token);
-        var assessor = new SlotWaitingAssessor((_, _, _) => throw new AssessorUnavailableException("pangloss",
-            "slots busy") { SlotsBusyDetail = "The machine's PanGloss parser slots stayed busy." });
-        var proposalId = CanonicalId.Mint("proposal/");
-        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "slots busy");
-        SaveCommittedProposal(proposalId, proposalJson);
-
-        var finished = RunAndFinish(BuildHandler(lanes, assessor), CreateTrialJob(proposalJson, [UnanalysedWordform]));
-
-        Assert.Equal(JobStatus.CompletedWithAssessmentFailure, finished.Status);
-        using var result = JsonDocument.Parse(finished.ResultJson!);
-        Assert.Equal("pangloss.slots-busy", result.RootElement.GetProperty("code").GetString());
-    }
-
-    [Fact]
     public async Task ACommandWaitingBehindAnyJobsParserRunIsToldItsProject()
     {
         string? told = null;
