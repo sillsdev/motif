@@ -31,6 +31,41 @@ try {
     Set-Content $page 'ADR 0001' -Encoding utf8
     Set-Content (Join-Path $root 'docs/adr/0001-duplicate.md') '# Duplicate' -Encoding utf8
     Check $false 'duplicate ADR number'
+    Remove-Item -LiteralPath (Join-Path $root 'docs/adr/0001-duplicate.md') -Force
+
+    # Release-note fragments under docs/release-notes/unreleased.d/
+    $fragDir = Join-Path $root 'docs/release-notes/unreleased.d'
+    New-Item -ItemType Directory -Path $fragDir -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $fragDir 'README.md') '# Fragments' -Encoding utf8
+    Check $true 'unreleased.d README allowed'
+    Set-Content -LiteralPath (Join-Path $fragDir '2691-valid-bullet.md') '- Fixed thing (#2691).' -Encoding utf8
+    Check $true 'valid bullet fragment'
+    Set-Content -LiteralPath (Join-Path $fragDir '2692-valid-heading.md') "## Section`n`nDetails." -Encoding utf8
+    Check $true 'valid heading fragment'
+    Set-Content -LiteralPath (Join-Path $fragDir '2693-empty.md') "   `n" -Encoding utf8
+    Check $false 'empty fragment rejected'
+    Remove-Item -LiteralPath (Join-Path $fragDir '2693-empty.md') -Force
+    Set-Content -LiteralPath (Join-Path $fragDir '2694-plain.md') 'Plain text without bullet or heading.' -Encoding utf8
+    Check $false 'plain fragment rejected'
+    Remove-Item -LiteralPath (Join-Path $fragDir '2694-plain.md') -Force
+    Set-Content -LiteralPath (Join-Path $fragDir 'BadName.md') '- Uppercase filename.' -Encoding utf8
+    Check $false 'uppercase fragment filename rejected'
+    Remove-Item -LiteralPath (Join-Path $fragDir 'BadName.md') -Force
+
+    # Assemble-ReleaseNotes.ps1 merges fragments + legacy unreleased.md entries.
+    $assembler = Join-Path $PSScriptRoot '../Assemble-ReleaseNotes.ps1'
+    $legacy = Join-Path $root 'docs/release-notes/unreleased.md'
+    Set-Content -LiteralPath $legacy -Value "# Unreleased`n`n> New PRs add a fragment file under [``unreleased.d/``](unreleased.d/README.md).`n`n- Legacy item." -Encoding utf8
+    & pwsh -NoProfile -File $assembler -Version '0.3.0-test' -Root $root | Out-Null
+    if ($LASTEXITCODE) { throw 'Assemble-ReleaseNotes.ps1 failed.' }
+    $assembled = Get-Content -Raw -LiteralPath (Join-Path $root 'docs/release-notes/0.3.0-test.md')
+    if ($assembled -notmatch 'Fixed thing' -or $assembled -notmatch '## Section' -or $assembled -notmatch 'Legacy item') {
+        throw "Unexpected assembled release notes: $assembled"
+    }
+    if (Test-Path -LiteralPath (Join-Path $fragDir '2691-valid-bullet.md')) {
+        throw 'Consumed fragment was not removed.'
+    }
+    Write-Host 'PASS release-note fragment assembly'
 }
 finally {
     if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }

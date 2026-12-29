@@ -1,4 +1,4 @@
-param([string]$Root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path)
+﻿param([string]$Root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path)
 $ErrorActionPreference = 'Stop'
 $errors = [System.Collections.Generic.List[string]]::new()
 # Anything read here must match this gate's inputs in tools/MotifGateStamp.psm1.
@@ -39,6 +39,19 @@ foreach ($name in $paths) {
         }
     }
     if ($extension -eq '.md') {
+        if ($name -match '^docs/release-notes/unreleased\.d/([^/]+)$' -and $Matches[1] -ne 'README.md') {
+            $fragmentName = $Matches[1]
+            if ($fragmentName -cnotmatch '^[a-z0-9][a-z0-9._-]*\.md$') {
+                $errors.Add("${name}: release-note fragment name must match ^[a-z0-9][a-z0-9._-]*\.md$")
+            }
+            $firstLine = ($data -split '\r?\n' | Where-Object { $_.Trim().Length -gt 0 } | Select-Object -First 1)
+            if (-not $firstLine) {
+                $errors.Add("${name}: release-note fragment is empty")
+            }
+            elseif ($firstLine -notmatch '^(?:-\s+|##\s+)') {
+                $errors.Add("${name}: release-note fragment must start with '- ' or '## '")
+            }
+        }
         foreach ($m in [regex]::Matches($data, '\[[^\]]+\]\(([^\s)]+)')) {
             $uri = $m.Groups[1].Value.Trim('<','>')
             if ($uri -match '^(?:[a-zA-Z][\w+.-]*:|/)') { continue }
