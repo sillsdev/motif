@@ -61,10 +61,7 @@ public static class TrialReviewTextRenderer
             text.AppendLine("Gate: " + gate.State.Name() + (gate.Reason is null ? "" : "; " + gate.Reason));
             if (gate.ExpectedLosses.Count > 0) text.AppendLine("Expected losses: " + Capped(gate.ExpectedLosses));
             if (gate.UnexpectedLosses.Count > 0) text.AppendLine("Unexpected losses: " + Capped(gate.UnexpectedLosses));
-            if (gate.State == TrialGateState.Green && report.StoppedUnheldWords is { } unheld)
-                text.AppendLine($"Apply will refuse this Proposal ({RefusalCodes.ApplyNotReady}): {unheld} word(s) were stopped " +
-                    "at a limit before and after the change, so the gate does not hold them. Declare an intended stop with " +
-                    "`motif proposal trial --refresh-report --expect-capped <file>`.");
+            if (report.StoppedUnheldLine() is { } unheld) text.AppendLine(unheld);
         }
         if (report.Affected?.MaxWords is { Limited: true } maxWords)
             text.AppendLine($"Limited Trial (max-words {maxWords.Limit}; seed {maxWords.Seed}): {maxWords.Parsed} parsed, {maxWords.NotParsed} not-parsed of {maxWords.Total}.");

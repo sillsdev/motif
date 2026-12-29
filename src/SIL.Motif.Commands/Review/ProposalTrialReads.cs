@@ -367,6 +367,7 @@ public static class ProposalTrialReads
         };
         foreach (var key in new[] { "jobStatus", "exportPath", "exportSha256", "latestWorkingSetTrial" })
             if (whole[key] is { } value) summary[key] = value.DeepClone();
+        if (((AvailableTrialResult)result).Report.StoppedUnheldLine() is { } unheld) summary["applyWillRefuse"] = unheld;
         if (facts?.ComparisonComplete is { } comparisonComplete) summary["comparisonComplete"] = comparisonComplete;
         summary["next"] = new JsonArray(
             JsonValue.Create("motif proposal trial --project <fwdata> " + pins?["proposalId"] + " --job " + pins?["trialJobId"] + " --out <file.jsonl> --select report"));

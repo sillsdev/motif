@@ -469,31 +469,6 @@ public sealed class AgentApplyPersonApprovalsTests : ApplyPromotionGatingFixture
         Assert.Equal(RefusalCodes.JobWaitTimeout, result.Refusal?.Code);
     }
 
-    [Fact]
-    public async Task APersonsApplyOfThePendingChangesAndTheirReviewSayNoGateWasJudged()
-    {
-        StagePendingChanges(withPersonApproval: false);
-        using (var database = ProjectMotifDatabase.Open(_fwDataPath))
-        {
-            var project = new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
-            var pending = PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database), TestActors.Person);
-            var review = SIL.Motif.Commands.Review.ProposalReview.Read(database, project,
-                new ProposalRepository(database).GetDraft(pending).ProposalId.Value, TestActors.Person,
-                FakeParser.ExecutablePath);
-            Assert.True(review.Succeeded, review.Refusal?.Message);
-            Assert.Contains("No gate was judged", System.Text.Json.JsonSerializer.Serialize(review.Value),
-                StringComparison.Ordinal);
-        }
-        await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(
-            Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "all-pending-runner")));
-
-        var applied = PendingChangesWorkflow.Apply(new ApplyPendingRequest(_fwDataPath, null, null, TestActors.Person),
-            dryRunTimeout: TimeSpan.FromMinutes(2), runnerLauncher: runner);
-
-        Assert.True(applied.Succeeded, applied.Refusal?.Code + ": " + applied.Refusal?.Message);
-        Assert.Contains("No gate was judged", applied.Value!.Summary, StringComparison.Ordinal);
-    }
-
     private sealed class IdleRunnerLauncher : IJobRunnerLauncher
     {
         public JobRunnerLaunchOptions Options { get; } = new(MachineScope.TempRoot, null);

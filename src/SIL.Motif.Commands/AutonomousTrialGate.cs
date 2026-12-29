@@ -73,7 +73,11 @@ internal static class AutonomousTrialGate
     /// <param name="Reason">The refusal's reason, without what a person is told to do about it.</param>
     /// <param name="Holds">The Trial's holds; empty when the gate could not judge the Trial.</param>
     /// <param name="Unmeasured">The Trial was killed, interrupted or left cases unmeasured, so no one can force past it.</param>
-    internal sealed record GateStop(string Reason, IReadOnlyList<TrialHold> Holds, bool Unmeasured);
+    internal sealed record GateStop(string Reason, IReadOnlyList<TrialHold> Holds, bool Unmeasured)
+    {
+        /// <summary>The refusal code the stop carries.</summary>
+        public string Code { get; } = RefusalCodes.ApplyTrialGate;
+    }
 
     // A word that stopped at a limit was measured, so the stopped holds are not among these.
     private static bool LeavesUnmeasured(TrialHoldKind kind) => kind is TrialHoldKind.NoBaselineParse or

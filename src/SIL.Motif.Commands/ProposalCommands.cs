@@ -1655,8 +1655,8 @@ public static partial class ProposalCommands
         var readiness = authorization.Readiness;
         // One entry per hold, without the refusal's wording about an Apply that did not happen.
         var held = gateStop is null ? []
-            : gateStop.Holds.Count == 0 ? [(Code: RefusalCodes.ApplyTrialGate, Reason: gateStop.Reason)]
-            : gateStop.Holds.Select(hold => (Code: RefusalCodes.ApplyTrialGate,
+            : gateStop.Holds.Count == 0 ? [(gateStop.Code, Reason: gateStop.Reason)]
+            : gateStop.Holds.Select(hold => (gateStop.Code,
                 Reason: AutonomousTrialGate.Describe(hold, ForcedReasonLimit))).ToArray();
         var reasons = refusals.OfType<Refusal>().DistinctBy(refusal => refusal.Code)
             .Select(refusal => (refusal.Code, Reason: refusal.Message))

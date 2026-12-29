@@ -322,6 +322,14 @@ public sealed record ReportView(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? StoppedUnheldWords { get; init; }
 
+    /// <summary>The line a green Trial's answer carries when Apply will still refuse stopped words, or null.</summary>
+    public string? StoppedUnheldLine() =>
+        Gate?.State == TrialGateState.Green && StoppedUnheldWords is { } unheld
+            ? $"Apply will refuse this Proposal ({Commands.RefusalCodes.ApplyNotReady}): {unheld} word(s) were stopped at a limit " +
+              "before and after the change, so the gate does not hold them. Declare an intended stop with " +
+              "`motif proposal trial --refresh-report --expect-capped <file>`."
+            : null;
+
     /// <summary>The most stopped cases a report summary names; a bound on an unbounded list.</summary>
     public const int StoppedWordsShown = 25;
 
