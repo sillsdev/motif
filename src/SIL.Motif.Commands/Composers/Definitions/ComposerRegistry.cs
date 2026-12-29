@@ -90,6 +90,7 @@ internal static class ComposerDefinitions
         new DeleteCompoundRuleDefinition(),
         new EditAffixPartOfSpeechDefinition(),
         new EditPartOfSpeechInflectionClassDefaultDefinition(),
+        new EditInflectionClassDefinition(),
         new EditInflectionClassParentDefinition(),
         new EditPartOfSpeechParentDefinition(),
         new EditStemAllomorphStemNameDefinition(),
