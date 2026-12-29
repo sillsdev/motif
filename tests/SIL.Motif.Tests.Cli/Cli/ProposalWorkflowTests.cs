@@ -180,7 +180,7 @@ public sealed class ProposalWorkflowTests : IDisposable
     public async Task ATrialWithDeclarationsBuildsItsReportOnce()
     {
         var builds = 0;
-        var run = await TrialWith(() => Interlocked.Increment(ref builds), declare: true);
+        var run = await TrialWith(_ => Interlocked.Increment(ref builds), declare: true);
 
         Assert.Contains("\"reportId\"", run.Output, StringComparison.Ordinal);
         Assert.Equal(1, builds);
@@ -191,7 +191,7 @@ public sealed class ProposalWorkflowTests : IDisposable
     {
         var builds = 0;
         // The run builds first. After running out of memory it does not build again, so the second is the answer's.
-        var run = await TrialWith(() =>
+        var run = await TrialWith(_ =>
         {
             if (Interlocked.Increment(ref builds) == 1) throw new OutOfMemoryException("The run's build fails.");
         }, declare: false);
@@ -200,7 +200,34 @@ public sealed class ProposalWorkflowTests : IDisposable
         Assert.Equal(2, builds);
     }
 
-    private async Task<(int ExitCode, string Output, string Error)> TrialWith(Action onBuild, bool declare)
+    [Fact]
+    public async Task AReaderArrivingWhileTheRunBuildsTheReportWaitsAndBuildsNone()
+    {
+        var builds = 0;
+        using var readerWaits = new ManualResetEventSlim();
+        Task<CommandOutcome<TrialReviewResult>>? reader = null;
+        var run = await TrialWith(proposal =>
+        {
+            if (Interlocked.Increment(ref builds) != 1) return;
+            var job = JobProgress.LatestJobId(_fwDataPath, JobCommands.TrialKind)!;
+            TrialReportTurn.WaitingForTests.Value = readerWaits.Set;
+            reader = Task.Factory.StartNew(() => TrialReviewReads.ReadJobAfterWait(_fwDataPath,
+                    MotifProductVersion.CurrentText, proposal, job, TimeSpan.FromMinutes(5)),
+                CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            // Holds the run's build until the reader is at the turn, or has come back without meeting it.
+            WaitHandle.WaitAny([readerWaits.WaitHandle, ((IAsyncResult)reader).AsyncWaitHandle],
+                TimeSpan.FromMinutes(2));
+        }, declare: false);
+
+        Assert.True(run.ExitCode == 0, run.Error + run.Output);
+        var read = await Wait.Bound(reader!, "the second reader answers");
+        Assert.Equal(1, builds);
+        Assert.True(readerWaits.IsSet, "The reader did not find the report turn taken.");
+        Assert.True(read.Succeeded, read.Refusal?.Message);
+        Assert.IsType<AvailableTrialResult>(read.Value);
+    }
+
+    private async Task<(int ExitCode, string Output, string Error)> TrialWith(Action<string> onBuild, bool declare)
     {
         using var parser = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?>
             { [SIL.Motif.Host.Parser.PanGlossExecutable.PathVariable] = FakeParser.ExecutablePath });
@@ -223,7 +250,7 @@ public sealed class ProposalWorkflowTests : IDisposable
                 "--expect-gold-doubled", Listed("expect-gold-doubled", "beta\tintended\n"),
                 "--expect-open", Listed("expect-open", "gamma\tstays open\n")]);
         }
-        TrialReviewPublisher.BeforeStoringForTests.Value = onBuild;
+        TrialReviewPublisher.BeforeStoringForTests.Value = () => onBuild(created.Value.ProposalId);
         try
         {
             return await CliInProcess.RunDrainingAsync(CliProcess.CreateStartInfo(_workerRoot, FakeParser.ExecutablePath,
