@@ -1074,6 +1074,8 @@ public static class CommandTextRenderer
             text += " Added the FieldWorks lists it lacked: " + string.Join(", ", lists) + ".";
         if (response.RecoveryCopyPath is not null)
             text += " Keep the recovery copy at '" + response.RecoveryCopyPath + "'.";
+        if (response.SemanticDomainsNote is { } domains)
+            text += Environment.NewLine + domains;
         if (response.ParserWarning is { } warning)
             text += Environment.NewLine + "warning: " + warning;
         return text + Environment.NewLine;

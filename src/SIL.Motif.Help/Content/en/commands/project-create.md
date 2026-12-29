@@ -18,7 +18,9 @@ motif project create --into ./projects --name Sample --vernacular qaa --vernacul
 
 The project has an empty grammar; FieldWorks' own new project has 23 phonemes. There are no phonemes, natural classes, parts of speech, features, lexicon entries or texts. The phoneme set holds only the word (`#`) and morpheme (`+`) boundary markers, because the parser cannot compile a grammar without `+`.
 
-Everything else comes from FieldWorks' new-project template, as in FieldWorks: possibility lists, styles, filters, agents and the linked-files folder. The semantic domain list is there but empty: Motif does not ship FieldWorks' semantic domains. English stays an analysis writing system when `--analysis` names another.
+Everything else comes from FieldWorks' new-project template, as in FieldWorks: possibility lists, semantic domains, styles, filters, agents and the linked-files folder. English stays an analysis writing system when `--analysis` names another.
+
+The semantic domains are SIL Global's list, developed by Ron Moe and licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). If you publish the project, keep that notice.
 
 The project's active parser is `HC` (HermitCrab), so FieldWorks parses the grammar you build with the same engine Motif uses.
 

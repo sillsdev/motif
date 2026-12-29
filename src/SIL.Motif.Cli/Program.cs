@@ -3936,7 +3936,8 @@ try
                 return Usage(UsageLineFor("project initialize"), asJson);
             result = RunWithConsoleCancellation(cancellationToken => RenderCommand(
                 ProjectInitializationCommand.Initialize(
-                    new ProjectInitializationRequest(initializationProject, initParsed.GetValue("confirm")),
+                    new ProjectInitializationRequest(initializationProject, initParsed.GetValue("confirm"),
+                        initParsed.GetFlag("add-semantic-domains")),
                     ResolveRoot(), cancellationToken: cancellationToken)));
             break;
 

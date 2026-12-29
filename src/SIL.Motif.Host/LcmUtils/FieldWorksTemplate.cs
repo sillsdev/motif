@@ -1,5 +1,6 @@
 using System.Xml.Linq;
 using SIL.LCModel;
+using SIL.LCModel.Application.ApplicationServices;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.Text;
 
@@ -8,28 +9,14 @@ namespace SIL.Motif.Host.LcmUtils;
 /// <summary>FieldWorks' new-project template, which LibLCM ships and the build copies beside Motif.</summary>
 public static class FieldWorksTemplate
 {
-    /// <summary>The folder holding <c>NewLangProj.fwdata</c> and <c>POS.xml</c>.</summary>
+    /// <summary>The folder holding <c>NewLangProj.fwdata</c>, <c>POS.xml</c> and <c>SemDom.xml</c>.</summary>
     public static string Folder => Path.Combine(AppContext.BaseDirectory, "Templates");
-
-    // LibLCM needs a semantic domain file to create a project; Motif does not ship FieldWorks', so this is empty.
-    private const string EmptySemanticDomainList = """
-        <?xml version="1.0" encoding="utf-8"?>
-        <LangProject><SemanticDomainList><CmPossibilityList>
-        <IsSorted><Boolean val="true"/></IsSorted>
-        <ItemClsid><Integer val="66"/></ItemClsid>
-        <Depth><Integer val="127"/></Depth>
-        <WsSelector><Integer val="-3"/></WsSelector>
-        <Name><AUni ws="en">Semantic Domains</AUni></Name>
-        <Abbreviation><AUni ws="en">Sem</AUni></Abbreviation>
-        </CmPossibilityList></SemanticDomainList></LangProject>
-        """;
 
     /// <summary>Writes into an empty <paramref name="folder"/> the files LibLCM creates a new project from.</summary>
     public static void PrepareForNewProject(string folder)
     {
-        foreach (var name in new[] { "NewLangProj.fwdata", "POS.xml" })
+        foreach (var name in new[] { "NewLangProj.fwdata", "POS.xml", "SemDom.xml" })
             File.Copy(Path.Combine(Folder, name), Path.Combine(folder, name));
-        File.WriteAllText(Path.Combine(folder, "SemDom.xml"), EmptySemanticDomainList);
     }
 
     private sealed record Slot(string Owner, string Property, Func<ILangProject, ICmPossibilityList?> Get,
@@ -55,7 +42,25 @@ public static class FieldWorksTemplate
             (p, l) => p.DiscourseDataOA.ConstChartTemplOA = l),
     ];
 
-    /// <summary>The names of the template's lists the project lacks altogether.</summary>
+    /// <summary>The semantic domain list's name among the lists Motif reports as added.</summary>
+    public const string SemanticDomainListName = "SemanticDomainList";
+
+    /// <summary>Whether the project's semantic domain list holds anything at all.</summary>
+    public static bool HasSemanticDomains(LcmCache cache) =>
+        cache.LangProject.SemanticDomainListOA is { PossibilitiesOS.Count: > 0 };
+
+    /// <summary>
+    /// Fills a missing or empty semantic domain list from the template's <c>SemDom.xml</c>; a list holding anything is
+    /// left as it is. Runs inside the caller's unit of work.
+    /// </summary>
+    public static void AddSemanticDomains(LcmCache cache)
+    {
+        if (HasSemanticDomains(cache)) return;
+        Handle(cache, "en");
+        new XmlList().ImportList(cache.LangProject, SemanticDomainListName, Path.Combine(Folder, "SemDom.xml"), null);
+    }
+
+    /// <summary>The names of the template's lists the project lacks altogether, semantic domains aside.</summary>
     public static IReadOnlyList<string> MissingLists(LcmCache cache) =>
         Slots.Where(slot => slot.Get(cache.LangProject) is null).Select(slot => slot.Property).ToArray();
 

@@ -14,6 +14,10 @@ public sealed record ProjectInitializationResponse(string Status, string FieldNa
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? ListsAdded { get; init; }
 
+    /// <summary>That the semantic domains are missing, were added or were kept; null when nothing needs saying.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? SemanticDomainsNote { get; init; }
+
     /// <summary>Why FieldWorks will not parse this project with HermitCrab and how to switch; null when it will.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? ParserWarning { get; init; }

@@ -4,6 +4,7 @@ using SIL.Motif.Commands;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Generator;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.LcmUtils;
@@ -77,9 +78,7 @@ public sealed class ProjectCreateCommandTests : IDisposable
         Assert.Empty(Assert.Single(cache.LangProject.PhonologicalDataOA.PhonemeSetsOS).PhonemesOC);
         Assert.Empty(cache.LangProject.PhonologicalDataOA.NaturalClassesOS);
         Assert.Empty(cache.LangProject.PartsOfSpeechOA.PossibilitiesOS);
-        Assert.Empty(cache.LangProject.SemanticDomainListOA.PossibilitiesOS);
-        Assert.Equal("The semantic domain list is empty: Motif does not ship FieldWorks' semantic domains.",
-            outcome.Value.SemanticDomainsNote);
+        Assert.NotEmpty(cache.LangProject.SemanticDomainListOA.PossibilitiesOS);
         Assert.NotEmpty(cache.LangProject.StylesOC);
     }
 
@@ -207,6 +206,155 @@ public sealed class ProjectCreateCommandTests : IDisposable
             initialized, asJson: false).Output, StringComparison.Ordinal);
     }
 
+    /// <summary>A created project has every domain of the template's list with its questions.</summary>
+    [Fact]
+    public void ACreatedProjectHasEverySemanticDomainWithItsQuestionsAndASenseCanTakeOne()
+    {
+        var outcome = ProjectCreateCommand.Create(new ProjectCreateRequest(_root, "Domains", "swh"));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Contains("CC BY-SA 4.0", SIL.Motif.Cli.Rendering.CommandTextRenderer.Render(
+            outcome, asJson: false).Output, StringComparison.Ordinal);
+        var expected = XDocument.Load(Path.Combine(FieldWorksTemplate.Folder, "SemDom.xml"))
+            .Descendants("CmSemanticDomain")
+            .ToDictionary(domain => Guid.Parse((string)domain.Attribute("guid")!),
+                domain => domain.Elements("Questions").Elements("CmDomainQ").Count());
+        Assert.True(expected.Count > 1700);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(outcome.Value!.FwDataPath);
+        var domains = cache.ServiceLocator.GetInstance<ICmSemanticDomainRepository>().AllInstances()
+            .ToDictionary(domain => domain.Guid);
+        Assert.Equal(expected.Count, domains.Count);
+        foreach (var (id, questions) in expected)
+            Assert.Equal(questions, domains[id].QuestionsOS.Count);
+
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var entry = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+            var sense = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+            entry.SensesOS.Add(sense);
+            sense.SemanticDomainsRC.Add(domains[Universe]);
+            Assert.Equal([domains[Universe]], sense.SemanticDomainsRC.ToArray());
+        });
+    }
+
+    [Fact]
+    public void TheNoticeNamesTheLibLcmVersionTheListComesFrom()
+    {
+        var root = RepoPaths.FindRepoRoot();
+        var version = XDocument.Load(Path.Combine(root, "SilVersions.props"))
+            .Descendants("SilLCModelPackageVersion").Single().Value;
+
+        Assert.Contains("SIL.LCModel " + version,
+            File.ReadAllText(Path.Combine(root, "THIRD-PARTY-NOTICES.md")), StringComparison.Ordinal);
+    }
+
+    private static readonly Guid Universe = Guid.Parse("63403699-07C1-43F3-A47C-069D6E4316E5");
+
+    [Fact]
+    public void InitializingWithoutTheOptionLeavesTheSemanticDomainsOutAndSaysSo()
+    {
+        var path = CreateAsMotifDidBefore("NoDomains", "en");
+
+        var first = Initialize(path);
+        var again = Initialize(path);
+
+        foreach (var initialized in new[] { first, again })
+        {
+            Assert.True(initialized.Succeeded, initialized.Refusal?.Message);
+            Assert.Contains("--add-semantic-domains", initialized.Value!.SemanticDomainsNote, StringComparison.Ordinal);
+        }
+        Assert.DoesNotContain("SemanticDomainList", first.Value!.ListsAdded!);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
+        Assert.False(FieldWorksTemplate.HasSemanticDomains(cache));
+    }
+
+    [Fact]
+    public void TheOptionFillsAnEmptySemanticDomainListOfAnInitializedProject()
+    {
+        var path = CreateAsMotifDidBefore("Empty", "fr");
+        Assert.True(Initialize(path).Succeeded);
+
+        var initialized = Initialize(path, addSemanticDomains: true);
+
+        Assert.True(initialized.Succeeded, initialized.Refusal?.Message);
+        Assert.Equal(["SemanticDomainList"], initialized.Value!.ListsAdded);
+        Assert.Contains("CC BY-SA 4.0", initialized.Value.SemanticDomainsNote, StringComparison.Ordinal);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
+        Assert.Contains(cache.LangProject.SemanticDomainListOA.PossibilitiesOS, domain => domain.Guid == Universe);
+    }
+
+    [Fact]
+    public void TheOptionLeavesAChangedFullListAndItsSensesAsTheyAre()
+    {
+        var created = ProjectCreateCommand.Create(new ProjectCreateRequest(_root, "Full", "swh"));
+        Assert.True(created.Succeeded, created.Refusal?.Message);
+        var path = created.Value!.FwDataPath;
+        var own = Guid.Empty;
+        var sense = Guid.Empty;
+        var count = 0;
+        Change(path, cache =>
+        {
+            var english = cache.WritingSystemFactory.GetWsFromStr("en");
+            var repository = cache.ServiceLocator.GetInstance<ICmSemanticDomainRepository>();
+            var renamed = repository.GetObject(Universe);
+            renamed.Name.set_String(english, "Our universe");
+            own = AddOwnDomain(cache);
+            var entry = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+            var added = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+            entry.SensesOS.Add(added);
+            added.SemanticDomainsRC.Add(renamed);
+            sense = added.Guid;
+            count = repository.Count;
+        });
+
+        var initialized = Initialize(path, addSemanticDomains: true);
+
+        Assert.True(initialized.Succeeded, initialized.Refusal?.Message);
+        Assert.DoesNotContain("SemanticDomainList", initialized.Value!.ListsAdded ?? []);
+        Assert.Contains("left them as they are", initialized.Value.SemanticDomainsNote, StringComparison.Ordinal);
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(path);
+        var domains = reopened.ServiceLocator.GetInstance<ICmSemanticDomainRepository>();
+        Assert.Equal(count, domains.Count);
+        Assert.True(reopened.ServiceLocator.GetInstance<ICmObjectRepository>().IsValidObjectId(own));
+        Assert.Equal("Our universe", domains.GetObject(Universe).Name
+            .get_String(reopened.WritingSystemFactory.GetWsFromStr("en")).Text);
+        Assert.Equal([domains.GetObject(Universe)], reopened.ServiceLocator.GetInstance<ILexSenseRepository>()
+            .GetObject(sense).SemanticDomainsRC.ToArray());
+    }
+
+    [Fact]
+    public void TheOptionLeavesAPartlyFilledListAsItIs()
+    {
+        var path = CreateAsMotifDidBefore("Partly", "en");
+        var own = Guid.Empty;
+        Change(path, cache => own = AddOwnDomain(cache));
+
+        var initialized = Initialize(path, addSemanticDomains: true);
+
+        Assert.True(initialized.Succeeded, initialized.Refusal?.Message);
+        Assert.DoesNotContain("SemanticDomainList", initialized.Value!.ListsAdded!);
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
+        Assert.Equal([own], cache.LangProject.SemanticDomainListOA.PossibilitiesOS.Select(domain => domain.Guid));
+    }
+
+    private static Guid AddOwnDomain(LcmCache cache)
+    {
+        cache.LangProject.SemanticDomainListOA ??=
+            cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create();
+        var domain = cache.ServiceLocator.GetInstance<ICmSemanticDomainFactory>().Create();
+        cache.LangProject.SemanticDomainListOA.PossibilitiesOS.Add(domain);
+        return domain.Guid;
+    }
+
+    private void Change(string path, Action<LcmCache> change)
+    {
+        var loader = new FwDataProjectLoader();
+        using var lease = ProjectApplyLease.TryAcquire(path)!;
+        using var cache = loader.LoadCacheForWrite(path, lease);
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => change(cache));
+        loader.Save(cache, path);
+    }
+
     [Fact]
     public void AFailureWhileAddingTheListsSavesNothing() =>
         AssertNotSaved(new ListFailureLoader());
@@ -256,9 +404,10 @@ public sealed class ProjectCreateCommandTests : IDisposable
         return path;
     }
 
-    private CommandOutcome<ProjectInitializationResponse> Initialize(string path, FwDataProjectLoader? loader = null) =>
+    private CommandOutcome<ProjectInitializationResponse> Initialize(
+        string path, FwDataProjectLoader? loader = null, bool addSemanticDomains = false) =>
         ProjectInitializationCommand.Initialize(
-            new ProjectInitializationRequest(path, ProjectInitializationCommand.ConfirmationPhrase),
+            new ProjectInitializationRequest(path, ProjectInitializationCommand.ConfirmationPhrase, addSemanticDomains),
             Path.Combine(_root, "worker"), loader);
 
     private string CreateAsMotifDidBefore(string name, string analysis)
