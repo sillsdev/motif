@@ -771,7 +771,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 preview.TryGetProperty("wordsInNoText", out var named) ? named.EnumerateArray() : Enumerable.Empty<JsonElement>())
             .Select(word => word.GetString()!).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         return words.Length == 0 ? null
-            : $"{words.Length} words stand in no Text any more after this change: {string.Join(", ", words.Take(10))}" +
+            : $"{words.Length} {(words.Length == 1 ? "word stands" : "words stand")} in no Text any more after this change: {string.Join(", ", words.Take(10))}" +
                 (words.Length > 10 ? ", and more" : "") + ". The Dry Run lists them all.";
     }
 

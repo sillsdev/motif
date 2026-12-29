@@ -101,7 +101,7 @@ public sealed class TrialTextDeletionTests : IDisposable
         Assert.True(read.Succeeded, read.Refusal?.Message);
         var report = Assert.IsType<AvailableTrialResult>(read.Value).Report;
 
-        Assert.Equal($"1 words stand in no Text any more after this change: {GoldForm}. The Dry Run lists them all.",
+        Assert.Equal($"1 word stands in no Text any more after this change: {GoldForm}. The Dry Run lists them all.",
             report.Summary.WordsInNoText);
         Assert.Empty(report.Gate!.UnexpectedLosses);
         Assert.Empty(report.Losses?.NewNoParseWords ?? []);
@@ -111,6 +111,6 @@ public sealed class TrialTextDeletionTests : IDisposable
             checkpoint.AssessmentIds.SelectMany(id => assessments.Get(id).Words!.Select(word => word.Word))));
         var answer = SIL.Motif.Commands.Review.ProposalTrialReads.Summarize(path,
             Assert.IsType<AvailableTrialResult>(read.Value));
-        Assert.Contains("stand in no Text any more", answer.Value!.Json, StringComparison.Ordinal);
+        Assert.Contains("stands in no Text any more", answer.Value!.Json, StringComparison.Ordinal);
     }
 }
