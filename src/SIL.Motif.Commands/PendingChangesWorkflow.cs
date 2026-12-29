@@ -345,7 +345,7 @@ public static class PendingChangesWorkflow
             return new Refusal(RefusalCodes.AssessmentCancelled, FailureReason.Cancelled,
                 "The Dry Run was cancelled, so nothing was applied. Run apply again.");
         var dryRun = JobCommands.WaitForDryRun(new WaitForDryRunRequest(projectPath, version, proposalId,
-            ran.Value.JobId, JobCommands.DefaultWaitTimeout), CancellationToken.None);
+            ran.Value.JobId, JobCommands.DefaultWaitTimeout), cancellationToken);
         return dryRun.Succeeded ? null : dryRun.Refusal!;
     }
 
@@ -450,10 +450,22 @@ public static class PendingChangesWorkflow
                     exception.Message));
             }
         });
-        return reopened.Succeeded ? CommandOutcome<ApplyPendingResult>.Refused(reason)
+        return reopened.Succeeded ? CommandOutcome<ApplyPendingResult>.Refused(WithoutJobsWaitAdvice(reason))
             : RefuseApply("apply.reopen-failed",
                 reason.Message + " The changes could not be reopened: " + reopened.Refusal!.Message);
     }
+
+    // A reopened Draft has no wait to resume, so tell the caller to apply again.
+    internal static Refusal WithoutJobsWaitAdvice(Refusal reason) =>
+        reason.Code == RefusalCodes.JobWaitTimeout &&
+        reason.Facts?.GetValueOrDefault("storeBusy") == "true" &&
+        reason.Facts.TryGetValue("jobId", out var jobId)
+            ? new Refusal(reason.Code, reason.Reason,
+                reason.Message.Replace(JobWait.ResumeWaitAdvice(jobId),
+                    "Nothing was applied and the Draft was reopened; run apply again when the project store is free.",
+                    StringComparison.Ordinal),
+                reason.Facts, reason.ParserDiagnostic)
+            : reason;
 
     private static CommandOutcome<ApplyPendingResult> RefuseApply(string code, string message) =>
         CommandOutcome<ApplyPendingResult>.Refused(new Refusal(code, FailureReason.Refused, message));

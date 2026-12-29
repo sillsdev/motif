@@ -722,19 +722,31 @@ public sealed class PendingChangesWorkflowTests(
     }
 
     [Fact]
-    public async Task CancellingDuringTheDryRunWaitCancelsTheJobAndLeavesTheDraftOpen()
+    public void CancellingDuringTheDryRunWaitCancelsTheJobAndLeavesTheDraftOpen()
     {
         var (path, wordformId) = template.Restore();
         var root = NewManagedRoot(path);
         var runner = IsolatedRunner.None(root);
         var pending = PutChange(path, LoadPending(path).Revision, wordformId, TemplateWord);
         using var cancellation = new CancellationTokenSource();
-        var applying = Task.Run(() => PendingChangesWorkflow.Apply(new ApplyPendingRequest(path,
-            pending.DraftId!, pending.Revision, TestActors.Person), cancellation.Token, runnerLauncher: runner));
-        var jobId = await WaitForLatestJobAsync(path, JobCommands.DryRunKind);
-        cancellation.Cancel();
-        var outcome = await Wait.Bound(applying, "Apply returns the cancelled dry-run refusal");
+        string? jobId = null;
+        InCommandJobs.BeforeExecuteForTests.Value = id =>
+        {
+            jobId = id;
+            cancellation.Cancel();
+        };
+        CommandOutcome<ApplyPendingResult> outcome;
+        try
+        {
+            outcome = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path,
+                pending.DraftId!, pending.Revision, TestActors.Person), cancellation.Token, runnerLauncher: runner);
+        }
+        finally
+        {
+            InCommandJobs.BeforeExecuteForTests.Value = null;
+        }
 
+        Assert.NotNull(jobId);
         Assert.False(outcome.Succeeded);
         Assert.Equal(FailureReason.Cancelled, outcome.Refusal!.Reason);
         Assert.Equal(RefusalCodes.AssessmentCancelled, outcome.Refusal.Code);
@@ -743,6 +755,21 @@ public sealed class PendingChangesWorkflowTests(
         var reopened = LoadPending(path);
         Assert.Equal(pending.DraftId, reopened.DraftId);
         Assert.Single(reopened.Changes);
+    }
+
+    [Fact]
+    public void AReopenedDraftStoreBusyTimeoutDoesNotAdviseJobsWait()
+    {
+        var busy = new Refusal(RefusalCodes.JobWaitTimeout, FailureReason.Busy,
+            "Timed out after 00:30:00 waiting for job 'job/1': the project store stayed busy. " +
+            "This is a wait timeout, not a failed job, and whether the job is still running is unknown. " +
+            JobWait.ResumeWaitAdvice("job/1"),
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["jobId"] = "job/1", ["storeBusy"] = "true" });
+
+        var rewritten = PendingChangesWorkflow.WithoutJobsWaitAdvice(busy);
+
+        Assert.DoesNotContain("jobs wait", rewritten.Message, StringComparison.Ordinal);
+        Assert.Contains("Draft was reopened", rewritten.Message, StringComparison.Ordinal);
     }
 
     private void ReportUnexpectedApplyRefusal(string expectedCode, CommandOutcome<ApplyPendingResult> outcome,
@@ -856,22 +883,6 @@ public sealed class PendingChangesWorkflowTests(
         command.CommandText = "SELECT COUNT(*) FROM Jobs WHERE Kind = $kind;";
         command.Parameters.AddWithValue("$kind", kind);
         return (long)command.ExecuteScalar()!;
-    }
-
-    private static async Task<string> WaitForLatestJobAsync(string path, string kind, TimeSpan? timeout = null)
-    {
-        string? found = null;
-        await Wait.UntilAsync(() =>
-        {
-            using var database = ProjectMotifDatabase.Open(path);
-            using var connection = database.OpenConnection();
-            using var command = connection.CreateCommand();
-            command.CommandText = "SELECT JobId FROM Jobs WHERE Kind = $kind ORDER BY rowid DESC LIMIT 1;";
-            command.Parameters.AddWithValue("$kind", kind);
-            found = command.ExecuteScalar()?.ToString();
-            return found is { Length: > 0 };
-        }, "The workflow did not enqueue its job.", timeout ?? TimeSpan.FromSeconds(10));
-        return found!;
     }
 
     // Completes the job inside the first progress report, after the poll read it as queued.
