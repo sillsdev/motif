@@ -116,7 +116,7 @@ internal static class BeforeAssessmentReuse
         return kept;
     }
 
-    // A record that measured words again serves only a Trial with the same second-pass limit, never a plain Assess.
+    // A record that measured words again serves only a run with the same second-pass limit.
     private static bool SecondPassAgrees(BatchInvocationEvidence? invocation, TrialLimits? requested) =>
         AssessPlanner.SecondPassAgrees(invocation?.SecondPassWorkLimit, requested);
 

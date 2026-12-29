@@ -58,9 +58,26 @@ public static class ParseRunLimits
     }
 
     /// <summary>
-    /// The limits a Trial's second pass measures its unfinished words under: the project's
+    /// <paramref name="first"/> with the second pass a Trial and an Assess give the words it leaves unfinished, sized by
+    /// <see cref="SecondPass"/>.
+    /// </summary>
+    /// <param name="first">The first pass's limits.</param>
+    /// <param name="rate">The parser rate the second pass's time net is estimated from.</param>
+    /// <param name="declared">The project's second-pass work limit, or null.</param>
+    /// <param name="explicitTime">Whether the user set the first pass's time limit; the second pass then keeps it.</param>
+    internal static TrialLimits WithSecondPass(TrialLimits first, ParserAttemptRate rate, ParserWorkLimit? declared,
+        bool explicitTime)
+    {
+        // With the user's time limit and no work limit, a second pass would have nothing more to give.
+        if (explicitTime && first.PerWordParserWorkLimit.IsUnbounded) return first;
+        var second = SecondPass(rate, declared, first.PerWordParserWorkLimit, first.PerWordLimit);
+        return first with { SecondPass = explicitTime ? second with { PerWordLimit = first.PerWordLimit } : second };
+    }
+
+    /// <summary>
+    /// The limits the second pass of a Trial or an Assess measures its unfinished words under: the project's
     /// <c>[parser] second-pass-work-limit</c>, or <see cref="SecondPassFactor"/> times the first pass's work limit, with
-    /// the estimated time safety net. An unbounded setting has no time net.
+    /// the estimated time safety net. It always has a time net, so a word that never ends cannot hold a run.
     /// </summary>
     internal static TrialLimits SecondPass(ParserAttemptRate rate, ParserWorkLimit? declared, ParserWorkLimit firstPass,
         TimeSpan? firstPassNet)
@@ -69,8 +86,7 @@ public static class ParseRunLimits
             ? new ParserWorkLimit(work > long.MaxValue / SecondPassFactor ? long.MaxValue : work * SecondPassFactor)
             : ParserWorkLimit.Unbounded);
         var resolved = Resolve(new SelectionParsingLimits(raised, SelectionTimeLimitMode.Estimated, null), rate);
-        // A finite work limit always keeps a time net; only an explicit unbounded setting drops it.
-        if (resolved.PerWordLimit is not null || raised.IsUnbounded) return resolved;
+        if (resolved.PerWordLimit is not null) return resolved;
         var net = firstPassNet is { } first && first.TotalMilliseconds < int.MaxValue / SecondPassFactor
             ? first * SecondPassFactor : SecondPassFallbackNet;
         return resolved with { PerWordLimit = net };

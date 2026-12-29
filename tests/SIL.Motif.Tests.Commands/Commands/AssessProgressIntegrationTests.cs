@@ -158,6 +158,108 @@ public sealed class AssessProgressIntegrationTests(PristineProjectFixture pristi
         }
     }
 
+    [Theory]
+    [InlineData(5000, 500L, null, "capped,slow;capped", 5000)]
+    [InlineData(3_600_000, 500L, null, "capped,slow;capped", 3_600_000)]
+    [InlineData(5000, 500L, "unbounded", "capped,slow;capped", 5000)]
+    [InlineData(5000, null, null, "capped,slow", null)]
+    [InlineData(null, 500L, "unbounded", "capped,slow;capped,slow", -1)]
+    public void ATimeLimitTheCallerSetsHoldsInBothPasses(int? timeMs, long? work, string? secondWork, string parsed,
+        int? secondMs)
+    {
+        using var project = new WalkthroughProject(pristine);
+        var parser = FakeParser.CopyRecordingInvocations(project.ManagedRoot);
+        var log = Path.Combine(project.ManagedRoot, "parsed.log");
+        if (secondWork is not null)
+            File.WriteAllText(Path.ChangeExtension(project.FwDataPath, ".motif.toml"),
+                $"[parser]\nsecond-pass-work-limit = {secondWork}\n");
+        FakeParser.BehaveBesideExecutable(parser, new
+        {
+            batchWordsLogPath = log,
+            words = new object[]
+            {
+                new { word = "capped", outcome = "capped", recoversAtWorkCap = 5000L },
+                new { word = "slow", outcome = "timed-out", recoversAtTimeoutMs = 99_999_999 },
+            },
+        });
+
+        var assess = AssessCommand.Assess(
+            new AssessRequest(project.FwDataPath, new SelectionRequest(false, [], ["capped", "slow"], false, null),
+                PerWordLimitMs: timeMs,
+                PerWordParserWorkLimit: work is { } limit
+                    ? new SIL.Motif.Contract.Assess.ParserWorkLimit(limit)
+                    : SIL.Motif.Contract.Assess.ParserWorkLimit.Unbounded),
+            project.ManagedRoot, parser, null, CancellationToken.None);
+
+        Assert.True(assess.Succeeded, assess.Refusal?.Message);
+        Assert.Equal(parsed.Split(';'), File.ReadAllLines(log));
+        var second = AssessSummary.Full(assess.Value!)["secondPass"];
+        if (secondMs is null) Assert.Null(second);
+        else if (secondMs > 0) Assert.Equal(secondMs.Value, (long)second!["perWordTimeLimitMs"]!);
+        else Assert.True((long)second!["perWordTimeLimitMs"]! > 0);
+    }
+
+    [Fact]
+    public async Task AStoppedSecondPassKeepsItsFinishedWordsAndTheNextRunGoesOnFromThere()
+    {
+        using var project = new WalkthroughProject(pristine);
+        var parser = FakeParser.CopyRecordingInvocations(project.ManagedRoot);
+        var release = Path.Combine(project.ManagedRoot, "second-release");
+        var log = Path.Combine(project.ManagedRoot, "parsed.log");
+        object Behaviour(string? hold) => new
+        {
+            batchWordsLogPath = log,
+            streamProgress = true,
+            holdEachWordUntil = hold,
+            words = new object[]
+            {
+                new { word = "a-capped", outcome = "capped", recoversAtWorkCap = 5000L },
+                new { word = "b-capped", outcome = "capped", recoversAtWorkCap = 5000L },
+            },
+        };
+        FakeParser.BehaveBesideExecutable(parser, Behaviour(release));
+        AssessRequest Request() => new(project.FwDataPath,
+            new SelectionRequest(false, [], ["a-capped", "b-capped"], false, null),
+            PerWordParserWorkLimit: new SIL.Motif.Contract.Assess.ParserWorkLimit(500));
+        File.WriteAllText(release + ".0", string.Empty);
+        File.WriteAllText(release + ".1", string.Empty);
+        using var stop = new CancellationTokenSource();
+        var oneDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        AssessCommand.BudgetStopForTests.Value = stop.Token;
+        try
+        {
+            var firstRun = Task.Run(() => AssessCommand.Assess(Request(), project.ManagedRoot, parser, progress =>
+            {
+                // Told before the second pass starts its parser, so its second word can still be held.
+                if (progress.Message == "Second pass 0 of 2 words") File.Delete(release + ".1");
+                if (progress.Message == "Second pass 1 of 2 words") oneDone.TrySetResult();
+            }, CancellationToken.None));
+            await Wait.ForAsync(() => oneDone.Task.IsCompleted || firstRun.IsCompleted, TimeSpan.FromSeconds(60));
+            Assert.True(oneDone.Task.IsCompleted, "the run ended with no second-pass progress");
+            stop.Cancel();
+            var stopped = await Wait.Bound(firstRun, "the first assessment to stop", TimeSpan.FromSeconds(60));
+            Assert.False(stopped.Succeeded);
+            Assert.Equal("1", stopped.Refusal!.Facts["wordsDone"]);
+            Assert.Equal("1", stopped.Refusal.Facts["wordsNotDone"]);
+        }
+        finally
+        {
+            AssessCommand.BudgetStopForTests.Value = null;
+            File.WriteAllText(release + ".1", string.Empty);
+        }
+        File.Delete(log);
+        FakeParser.BehaveBesideExecutable(parser, Behaviour(null));
+
+        var again = AssessCommand.Assess(Request(), project.ManagedRoot, parser, null, CancellationToken.None);
+
+        Assert.True(again.Succeeded, again.Refusal?.Message);
+        Assert.Equal(["b-capped"], File.ReadAllLines(log));
+        Assert.All(again.Value!.Words!, word => Assert.False(word.IsIncomplete));
+        var second = AssessSummary.Full(again.Value)["secondPass"]!;
+        Assert.Equal((2, 2, 0), ((int)second["words"]!, (int)second["completed"]!, (int)second["stopped"]!));
+        Assert.False(Directory.Exists(MotifDataPaths.ParseResume(Path.ChangeExtension(project.FwDataPath, ".motif.db"))));
+    }
+
     [Fact]
     public async Task ATrialStoppedOnItsBeforeSideNamesTheQueuedLimitAndTheNextOne()
     {

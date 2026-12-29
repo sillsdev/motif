@@ -12,45 +12,40 @@ using SIL.Motif.Host.Parser;
 namespace SIL.Motif.Host.Assess;
 
 /// <summary>
-/// Runs again, serially and under a longer limit, the words a batch stopped at the per-word time limit, then
-/// writes the retried rows over the stopped ones.
+/// Runs the second pass: parses again, under its limits, the words a batch stopped at a limit, then writes the new
+/// rows over the stopped ones.
 /// </summary>
 /// <remarks>
-/// The time limit is wall-clock inside PanGloss, so a loaded machine stops slow words that complete when run
-/// unloaded, and each stopped word makes the correctness evidence incomplete. Only time-limit stops are
-/// retried: a word that hit the parser work limit stopped for a reason the machine's load does not change.
-/// A word that stops again under the longer limit keeps a stopped row, so a runaway search still blocks Apply.
+/// A word stopped by time gets no second pass when that pass gives no more time than the first. A word that stops
+/// again keeps a stopped row, so a runaway search still blocks Apply.
 /// </remarks>
 internal static class StoppedWordRetryRunner
 {
-    internal sealed record Outcome(BatchInvocationEvidence Evidence, IReadOnlySet<int> RetriedIndices);
+    internal sealed record Outcome(BatchInvocationEvidence Evidence, IReadOnlySet<int> RetriedIndices)
+    {
+        /// <summary>The key this pass kept its words under, when it kept any.</summary>
+        internal string? ResumeKey { get; init; }
+    }
 
-    /// <summary>Returns the merged evidence, or null when there is nothing to retry or the retry could not be trusted.</summary>
+    /// <summary>Returns the merged evidence, or null when there is nothing to parse again or the run could not be trusted.</summary>
     internal static async Task<Outcome?> RunAsync(
         IPanGlossInvoker invoker, IAssessorCachePathResolver paths, PanGlossRequest.Batch first,
         BatchInvocationEvidence evidence, Action<bool>? onAdmissionWait,
-        CancellationToken cancellationToken, TrialLimits? secondPass = null)
+        CancellationToken cancellationToken, TrialLimits? secondPass = null, Action<TrialWordProgress>? onProgress = null)
     {
-        if (evidence.AnalysesPath is null || evidence.AnalysesSha256 is null) return null;
-        TimeSpan? retryTime;
-        if (secondPass is null)
-        {
-            if (first.PerWordLimit is not { } limit) return null;
-            retryTime = TimeSpan.FromMilliseconds(Math.Min(
-                limit.TotalMilliseconds * StoppedWordRetry.Multiplier, int.MaxValue - 1));
-        }
-        else retryTime = secondPass.PerWordLimit;
+        if (secondPass is null || evidence.AnalysesPath is null || evidence.AnalysesSha256 is null) return null;
+        var retryTime = secondPass.PerWordLimit;
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
-        // A second pass takes every work-capped or timed-out word; the time retry takes a few timed-out ones.
-        var stopped = BatchTsvParser.ReadFile(evidence.TsvPath!).Where(row => secondPass is null
-                ? row.Outcome == WordOutcome.TimedOut
-                : row.Outcome is WordOutcome.TimedOut or WordOutcome.Capped)
+        var takesTimedOut = retryTime != first.PerWordLimit;
+        var stopped = BatchTsvParser.ReadFile(evidence.TsvPath!)
+            .Where(row => row.Outcome == WordOutcome.Capped || takesTimedOut && row.Outcome == WordOutcome.TimedOut)
             .OrderBy(row => row.Index).ToArray();
         if (stopped.Length == 0) return null;
-        var chosen = secondPass is null ? stopped.Take(StoppedWordRetry.MaxWords).ToArray() : stopped;
+        var chosen = stopped;
+        string? resumeKey = null;
         void KeepFirstPassIfStopped()
         {
-            if (secondPass is null || first.KeepStoppedRowsIn is not { } keepIn) return;
+            if (first.KeepStoppedRowsIn is not { } keepIn) return;
             var firstFolder = Path.GetDirectoryName(evidence.AnalysesPath);
             if (firstFolder is null) return;
             ParseResumeStore.Keep(keepIn, ParseResumeStore.Key(
@@ -63,45 +58,45 @@ internal static class StoppedWordRetryRunner
         var firstPassAnalysesSha256 = evidence.AnalysesSha256;
         var screenedIndices = new HashSet<int>();
         var retryLimitMs = retryTime is { } time ? (int)Math.Min(time.TotalMilliseconds, int.MaxValue - 1) : 0;
+        void Tell(int completed) => onProgress?.Invoke(
+            new TrialWordProgress(completed, stopped.Length, null) { SecondPass = true });
         try
         {
-        if (secondPass is not null)
+        Tell(0);
+        // The screen's sound no settles a word as no parse; the rest are parsed again.
+        var screen = await SecondPassScreener.RunAsync(invoker, paths, evidence.SourcePath!,
+            evidence.SourceBytesSha256, chosen.Select(row => (row.Index, row.Word)).ToArray(), secondPass,
+            cancellationToken, onAdmissionWait).ConfigureAwait(false);
+        if (screen.Settled.Count > 0)
         {
-            // The screen's sound no settles a word as no parse; the rest are parsed again.
-            var screen = await SecondPassScreener.RunAsync(invoker, paths, evidence.SourcePath!,
-                evidence.SourceBytesSha256, chosen.Select(row => (row.Index, row.Word)).ToArray(), secondPass,
-                cancellationToken, onAdmissionWait).ConfigureAwait(false);
-            if (screen.Settled.Count > 0)
+            var noParse = SettledRows(screen.Settled);
+            var settledIndices = screen.Settled.Select(item => item.Index).ToArray();
+            try
             {
-                var noParse = SettledRows(screen.Settled);
-                var settledIndices = screen.Settled.Select(item => item.Index).ToArray();
-                try
-                {
-                    if (!MergeIntoFiles(evidence.TsvPath!, evidence.AnalysesPath!, settledIndices, noParse.Tsv, noParse.Analyses))
-                        throw new InvalidDataException("The screen's no-parse rows could not be merged into the first-pass files.");
-                }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-                {
-                    return Failed("the screen's rows could not be written: " + exception.Message);
-                }
-                evidence = evidence with
-                {
-                    TsvSha256 = BatchInvocationEvidence.DigestFile(evidence.TsvPath!),
-                    AnalysesSha256 = BatchInvocationEvidence.DigestFile(evidence.AnalysesPath!),
-                };
-                screenedIndices = screen.Settled.Select(item => item.Index).ToHashSet();
-                chosen = chosen.Where(row => !screenedIndices.Contains(row.Index)).ToArray();
+                if (!MergeIntoFiles(evidence.TsvPath!, evidence.AnalysesPath!, settledIndices, noParse.Tsv, noParse.Analyses))
+                    throw new InvalidDataException("The screen's no-parse rows could not be merged into the first-pass files.");
             }
-            evidence = evidence with { SecondPassScreen = screen.Record };
-            if (chosen.Length == 0) return new Outcome(evidence, screenedIndices);
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                return Failed("the screen's rows could not be written: " + exception.Message);
+            }
+            evidence = evidence with
+            {
+                TsvSha256 = BatchInvocationEvidence.DigestFile(evidence.TsvPath!),
+                AnalysesSha256 = BatchInvocationEvidence.DigestFile(evidence.AnalysesPath!),
+            };
+            screenedIndices = screen.Settled.Select(item => item.Index).ToHashSet();
+            chosen = chosen.Where(row => !screenedIndices.Contains(row.Index)).ToArray();
         }
+        evidence = evidence with { SecondPassScreen = screen.Record };
+        if (chosen.Length == 0) return new Outcome(evidence, screenedIndices);
         var retryWords = chosen.Select(row => row.Word).ToArray();
         var retryDirectory = paths.DirectoryFor(Guid.NewGuid().ToString("N"));
         AssessmentArtifactLease? lease = null;
         try
         {
             var request = new PanGlossRequest.Batch(evidence.SourcePath!, retryWords, retryTime,
-                secondPass?.PerWordParserWorkLimit ?? first.PerWordParserWorkLimit, retryDirectory)
+                secondPass.PerWordParserWorkLimit, retryDirectory)
             {
                 CollectAnalyses = true,
                 ScreenFirst = first.ScreenFirst,
@@ -112,39 +107,77 @@ internal static class StoppedWordRetryRunner
                         : evidence.ImportedSnapshotPath is { } path ? snapshot with { Path = path, TransferOwnership = false } : first.ImportedSnapshot)
                     : null,
                 SharedArtifactDirectory = first.SharedArtifactDirectory,
-                // Omit KeepStoppedRowsIn: a retry batch has its own key that commit does not remove.
-                KeepStoppedRowsIn = null,
+                KeepStoppedRowsIn = first.KeepStoppedRowsIn,
                 OnSharedArtifactPublished = first.OnSharedArtifactPublished,
                 OnAdmissionWait = onAdmissionWait,
-                ThreadCount = secondPass is null ? 1 : first.ThreadCount,
+                ThreadCount = first.ThreadCount,
             };
-            var outcome = await invoker.RunAsync(request, "assess:retry-stopped", cancellationToken)
-                .ConfigureAwait(false);
-            lease = (outcome as PanGlossOutcome.Completed)?.ArtifactLease;
-            if (outcome is PanGlossOutcome.Cancelled) throw new OperationCanceledException(cancellationToken);
-            // A busy slot fails the run; recorded as a failed retry, the words would stay stopped for good.
-            if (outcome is PanGlossOutcome.Unavailable { SlotsBusy: true })
-                throw new AssessorUnavailableException(PanGlossAssessor.AssessorName, outcome.Message)
-                    { SlotsBusyDetail = outcome.Message };
-            if (outcome is PanGlossOutcome.MemoryLimit or PanGlossOutcome.Refused
-                { FailureCategory: JobFailureCategory.ParserKilled or JobFailureCategory.OutOfMemory } or
-                PanGlossOutcome.Incomplete { WordsUnparsed: true })
-                throw new AssessorUnavailableException(PanGlossAssessor.AssessorName, outcome.Message)
+            // Words an earlier, stopped second pass finished are not parsed again.
+            IReadOnlyDictionary<string, ResumedParse> resumed = new Dictionary<string, ResumedParse>();
+            if (first.KeepStoppedRowsIn is { } keptIn)
+            {
+                resumeKey = ParseResumeStore.Key(first.ImportedSnapshot?.SnapshotSha256 ?? evidence.SourceBytesSha256,
+                    evidence.ExecutableBytesSha256, request);
+                resumed = ParseResumeStore.TryLoad(keptIn, resumeKey, retryWords).Rows
+                    .Where(kept => kept.Value.Row.Outcome != WordOutcome.TimedOut)
+                    .ToDictionary(kept => kept.Key, kept => kept.Value, StringComparer.Ordinal);
+            }
+            var remaining = retryWords.Where(word => !resumed.ContainsKey(word)).ToArray();
+            var doneBefore = stopped.Length - remaining.Length;
+            Tell(doneBefore);
+            BatchInvocationEvidence retry;
+            var retryStandardError = string.Empty;
+            if (remaining.Length == 0)
+            {
+                retry = EmptyRetry(retryDirectory, evidence);
+            }
+            else
+            {
+                request = request with
                 {
-                    ParserRefusal = outcome as PanGlossOutcome.Refused,
-                    MemoryKill = (outcome as PanGlossOutcome.MemoryLimit)?.Kill,
+                    Words = remaining,
+                    OnProgress = onProgress is null ? null : parsed => Tell(doneBefore + parsed.Completed),
                 };
-            if (outcome is not PanGlossOutcome.Completed { BatchEvidence: { } retry } done ||
-                retry.AnalysesPath is null || retry.AnalysesSha256 is null)
-                return Failed("the retry run did not complete: " + outcome.Message);
+                var outcome = await invoker.RunAsync(request, "assess:retry-stopped", cancellationToken)
+                    .ConfigureAwait(false);
+                lease = (outcome as PanGlossOutcome.Completed)?.ArtifactLease;
+                if (outcome is PanGlossOutcome.Cancelled) throw new OperationCanceledException(cancellationToken);
+                // A busy slot fails the run; recorded as a failed retry, the words would stay stopped for good.
+                if (outcome is PanGlossOutcome.Unavailable { SlotsBusy: true })
+                    throw new AssessorUnavailableException(PanGlossAssessor.AssessorName, outcome.Message)
+                        { SlotsBusyDetail = outcome.Message };
+                if (outcome is PanGlossOutcome.MemoryLimit or PanGlossOutcome.Refused
+                    { FailureCategory: JobFailureCategory.ParserKilled or JobFailureCategory.OutOfMemory } or
+                    PanGlossOutcome.Incomplete { WordsUnparsed: true })
+                    throw new AssessorUnavailableException(PanGlossAssessor.AssessorName, outcome.Message)
+                    {
+                        ParserRefusal = outcome as PanGlossOutcome.Refused,
+                        MemoryKill = (outcome as PanGlossOutcome.MemoryLimit)?.Kill,
+                    };
+                if (outcome is not PanGlossOutcome.Completed { BatchEvidence: { } ran } done ||
+                    ran.AnalysesPath is null || ran.AnalysesSha256 is null)
+                    return Failed("the retry run did not complete: " + outcome.Message);
+                retry = ran;
+                retryStandardError = done.StandardError;
+                if (BatchInvocationEvidence.DigestFile(retry.TsvPath!) != retry.TsvSha256 ||
+                    BatchInvocationEvidence.DigestFile(retry.AnalysesPath!) != retry.AnalysesSha256 ||
+                    (!string.IsNullOrEmpty(done.Output) && !BatchInvocationEvidence.TextMatchesDigest(done.Output, retry.TsvSha256)) ||
+                    !BatchInvocationEvidence.TextMatchesDigest(done.StandardError, retry.StandardErrorSha256) ||
+                    (done.MorphologyOutput is not null && !BatchInvocationEvidence.TextMatchesDigest(done.MorphologyOutput, retry.AnalysesSha256!)))
+                    return Failed("the retry run's retained files did not match the run");
+            }
+            if (resumed.Count > 0)
+            {
+                PanGlossAssessor.MergeResumedIntoFiles(retry.TsvPath!, retry.AnalysesPath!, null, retryWords, remaining, resumed);
+                retry = retry with
+                {
+                    TsvSha256 = BatchInvocationEvidence.DigestFile(retry.TsvPath!),
+                    AnalysesSha256 = BatchInvocationEvidence.DigestFile(retry.AnalysesPath!),
+                };
+            }
             if (retry.SourceBytesSha256 != evidence.SourceBytesSha256 ||
-                retry.ExecutableBytesSha256 != evidence.ExecutableBytesSha256 ||
-                BatchInvocationEvidence.DigestFile(retry.TsvPath!) != retry.TsvSha256 ||
-                BatchInvocationEvidence.DigestFile(retry.AnalysesPath) != retry.AnalysesSha256 ||
-                (!string.IsNullOrEmpty(done.Output) && !BatchInvocationEvidence.TextMatchesDigest(done.Output, retry.TsvSha256)) ||
-                !BatchInvocationEvidence.TextMatchesDigest(done.StandardError, retry.StandardErrorSha256) ||
-                (done.MorphologyOutput is not null && !BatchInvocationEvidence.TextMatchesDigest(done.MorphologyOutput, retry.AnalysesSha256)))
-                return Failed("the retry run's source, parser or retained files did not match the first pass");
+                retry.ExecutableBytesSha256 != evidence.ExecutableBytesSha256)
+                return Failed("the retry run's source or parser did not match the first pass");
             var retryRows = BatchTsvParser.ReadFile(retry.TsvPath!).ToArray();
             if (retryRows.Length != retryWords.Length || retryRows.Where((row, i) =>
                 row.Index != i || row.Word != retryWords[i]).Any())
@@ -158,7 +191,7 @@ internal static class StoppedWordRetryRunner
                 if (BatchInvocationEvidence.DigestFile(stderr) != retry.StandardErrorSha256)
                     return Failed("the retained retry diagnostics did not match the completed retry");
                 if (!MergeFilesIntoTargets(evidence.TsvPath!, evidence.AnalysesPath!, chosen.Select(row => row.Index).ToArray(),
-                    retry.TsvPath!, retry.AnalysesPath))
+                    retry.TsvPath!, retry.AnalysesPath!))
                     return Failed("the retry rows could not be merged into the first-pass files");
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -170,12 +203,9 @@ internal static class StoppedWordRetryRunner
             var lines = stopped.Select(row =>
             {
                 var position = Array.IndexOf(chosen, row);
-                if (position < 0 && screenedIndices.Contains(row.Index))
-                    return string.Join('\t', row.Index.ToString(CultureInfo.InvariantCulture), row.Word,
-                        row.ElapsedMs.ToString(CultureInfo.InvariantCulture), "-", "screened");
                 if (position < 0)
                     return string.Join('\t', row.Index.ToString(CultureInfo.InvariantCulture), row.Word,
-                        row.ElapsedMs.ToString(CultureInfo.InvariantCulture), "-", "not-retried");
+                        row.ElapsedMs.ToString(CultureInfo.InvariantCulture), "-", "screened");
                 var again = retryRows[position];
                 return string.Join('\t', row.Index.ToString(CultureInfo.InvariantCulture), row.Word,
                     row.ElapsedMs.ToString(CultureInfo.InvariantCulture),
@@ -184,19 +214,19 @@ internal static class StoppedWordRetryRunner
             });
             var record = new StoppedWordRetry(retryLimitMs, stopped.Length, chosen.Length,
                 recovered, chosen.Length - recovered, retry.InvocationId, firstPassTsvSha256,
-                firstPassAnalysesSha256, retry.TsvSha256, retry.AnalysesSha256, string.Join('\n', lines))
+                firstPassAnalysesSha256, retry.TsvSha256, retry.AnalysesSha256!, string.Join('\n', lines))
             {
                 RetryStandardErrorSha256 = retry.StandardErrorSha256,
-                GrammarWarnings = BatchInvocationEvidence.ExtractWarnings(done.StandardError),
-                SecondPassWorkLimit = secondPass?.PerWordParserWorkLimit,
-                SecondPassSeconds = secondPass is null ? null : System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalSeconds,
+                GrammarWarnings = BatchInvocationEvidence.ExtractWarnings(retryStandardError),
+                SecondPassWorkLimit = secondPass.PerWordParserWorkLimit,
+                SecondPassSeconds = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalSeconds,
             };
             return new Outcome(evidence with
             {
                 TsvSha256 = BatchInvocationEvidence.DigestFile(evidence.TsvPath!),
                 AnalysesSha256 = BatchInvocationEvidence.DigestFile(evidence.AnalysesPath!),
                 StoppedWordRetry = record,
-            }, chosen.Select(row => row.Index).Concat(screenedIndices).ToHashSet());
+            }, chosen.Select(row => row.Index).Concat(screenedIndices).ToHashSet()) { ResumeKey = resumeKey };
         }
         finally
         {
@@ -220,10 +250,32 @@ internal static class StoppedWordRetryRunner
                 StoppedWordRetry = new StoppedWordRetry(retryLimitMs, stopped.Length,
                     chosen.Length, 0, chosen.Length, string.Empty, string.Empty, string.Empty, string.Empty,
                     string.Empty, string.Join('\n', rows)) { Failure = reason,
-                        SecondPassWorkLimit = secondPass?.PerWordParserWorkLimit,
-                        SecondPassSeconds = secondPass is null ? null : System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalSeconds },
+                        SecondPassWorkLimit = secondPass.PerWordParserWorkLimit,
+                        SecondPassSeconds = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalSeconds },
             }, screenedIndices);
         }
+    }
+
+    // What a retry run would have left had it parsed nothing, for a pass whose every word was already kept.
+    private static BatchInvocationEvidence EmptyRetry(string directory, BatchInvocationEvidence evidence)
+    {
+        Directory.CreateDirectory(directory);
+        var tsv = Path.Combine(directory, "out.tsv");
+        var analyses = Path.Combine(directory, "analyses.jsonl");
+        var standardError = Path.Combine(directory, "stderr.txt");
+        File.WriteAllText(tsv, string.Empty);
+        File.WriteAllText(analyses, string.Empty);
+        File.WriteAllText(standardError, string.Empty);
+        return evidence with
+        {
+            InvocationId = Path.GetFileName(directory),
+            TsvPath = tsv,
+            TsvSha256 = BatchInvocationEvidence.DigestFile(tsv),
+            AnalysesPath = analyses,
+            AnalysesSha256 = BatchInvocationEvidence.DigestFile(analyses),
+            StandardErrorPath = standardError,
+            StandardErrorSha256 = BatchInvocationEvidence.DigestFile(standardError),
+        };
     }
 
     /// <summary>The rows of words a sound screen "no" settled: finished, no reading, in the position order <see cref="Merge"/> reads.</summary>

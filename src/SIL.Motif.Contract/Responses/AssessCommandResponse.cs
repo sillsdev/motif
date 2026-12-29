@@ -24,6 +24,9 @@ public sealed record AssessCommandResponse(
     public long? PerWordTimeLimitMs { get; init; }
     /// <summary>The per-word parser work limit this run measured under, as <c>TrialRecord.Limits</c> reports it for a Trial.</summary>
     public Assess.ParserWorkLimit PerWordParserWorkLimit { get; init; } = Assess.ParserWorkLimit.Default;
+    /// <summary>The second pass's limits and counts; null when no second pass runs under these limits.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SecondPassReport? SecondPass { get; init; }
     public IReadOnlyList<AssessmentWordResult> Words { get; init; } = new AssessmentWordResult[0];
     /// <summary>The words the caller gave: every row except the lowercase forms the second pass added.</summary>
     public int InputWords => Words.Count(word => word.LowercaseOf is null);

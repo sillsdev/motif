@@ -318,7 +318,7 @@ public sealed record BatchInvocationEvidence(
 /// </remarks>
 /// <param name="LimitMs">The longer per-word limit the retry ran under.</param>
 /// <param name="Stopped">Words the first pass stopped at the time limit.</param>
-/// <param name="Retried">Words actually run again; the rest exceeded <see cref="MaxWords"/>. When <see cref="Failure"/> is set, the words the retry was attempted on.</param>
+/// <param name="Retried">Words actually run again; a record of the former time retry may have left some out. When <see cref="Failure"/> is set, the words the retry was attempted on.</param>
 /// <param name="Recovered">Retried words that completed.</param>
 /// <param name="StillStopped">Retried words that stopped again.</param>
 /// <param name="Words">One tab-separated line per stopped word: index, word, first-pass ms, retry ms or "-", and recovered, still-stopped or not-retried.</param>
@@ -327,12 +327,6 @@ public sealed record StoppedWordRetry(
     string RetryInvocationId, string FirstPassTsvSha256, string FirstPassAnalysesSha256,
     string RetryTsvSha256, string RetryAnalysesSha256, string Words)
 {
-    /// <summary>How many times the per-word limit the retry allows.</summary>
-    public const int Multiplier = 10;
-
-    /// <summary>The most words one invocation retries, so a grammar that is slow on thousands of words is not rerun at length.</summary>
-    public const int MaxWords = 50;
-
     /// <summary>The name of the retained retry stderr beside the merged TSV.</summary>
     public const string StandardErrorFileName = "retry-stderr.txt";
 

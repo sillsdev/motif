@@ -385,10 +385,12 @@ internal static class Program
                 } : word).ToArray(),
         };
         // A capped word with recoversAtWorkCap completes once the work cap is that high, or removed.
+        bool RecoversAtThisCap(FakeWord word) => word.Outcome == "capped" && word.RecoversAtWorkCap is { } at &&
+            (workCap == "unbounded" || long.TryParse(workCap, NumberStyles.Integer, CultureInfo.InvariantCulture, out var cap) && cap >= at);
+        recovered |= behaviour.Words.Any(RecoversAtThisCap);
         behaviour = behaviour with
         {
-            Words = behaviour.Words.Select(word => word.Outcome == "capped" && word.RecoversAtWorkCap is { } at &&
-                (workCap == "unbounded" || long.TryParse(workCap, NumberStyles.Integer, CultureInfo.InvariantCulture, out var cap) && cap >= at)
+            Words = behaviour.Words.Select(word => RecoversAtThisCap(word)
                 ? word with { Outcome = word.RecoveredOutcome ?? "complete" } : word).ToArray(),
         };
         var words = File.Exists(wordsPath) ? File.ReadAllLines(wordsPath) : Array.Empty<string>();
