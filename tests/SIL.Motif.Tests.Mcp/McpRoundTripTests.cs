@@ -1308,6 +1308,23 @@ public sealed class McpRoundTripTests(
     }
 
     [Theory]
+    [InlineData("motif_trial", "wait_seconds")]
+    [InlineData("motif_trial", "no_background")]
+    [InlineData("motif_dry_run", "wait_terminal")]
+    public async Task ARemovedWaitArgumentIsRefusedWithWhatToDo(string tool, string argument)
+    {
+        var (project, session) = await seeded.GetReadOnlyNoBaselineAsync(pristine);
+        var refused = await session.Client.CallToolAsync(tool, new Dictionary<string, object?>
+        {
+            ["project"] = project.FwDataPath,
+            [argument] = 1,
+        });
+        Assert.True(refused.IsError);
+        Assert.Contains($"Leave out {argument}: {tool} always waits",
+            ((TextContentBlock)refused.Content[0]).Text, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("motif_group", "page", 1)]
     [InlineData("motif_disposition_list", "offset", 0)]
     [InlineData("motif_import_record", "page", 1)]
