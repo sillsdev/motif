@@ -8,6 +8,7 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Parser;
 using SIL.Motif.Tests.Parser;
 using SIL.Motif.Tests.Scripture;
 using SIL.Motif.Tests.TestFixtures;
