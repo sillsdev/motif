@@ -487,8 +487,6 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
             notes.Add(NotParsedNote ?? $"{notParsed} words were not parsed due to the max-words limit.");
         if (unknown.Count > 0)
             notes.Add($"{unknown.Count} analyses in the parse are not in the project's lexicon (the grammar and the project do not match); their readings are not attributed to any entry, so entry: counts may be low.");
-        if (UnrecordedRepeats(withoutRepeats) is { } unrecorded)
-            notes.Add(unrecorded);
         if (catalog is null && classesMatter)
             notes.Add("No project named the morphs: entry ids and morph classes are absent, so entry: ids are refused.");
         return new ReadingsReport(complete, types, capped, timedOut, failed, unsegmentable, unknown.Count, catalog is null ? "unavailable" : "project",
