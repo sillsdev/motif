@@ -1,0 +1,17 @@
+{
+  "name": "motif_report_problem",
+  "description": "Build a redacted diagnostic bundle. Builds a local redacted diagnostic bundle without sending anything externally. Strips vernacular words, glosses, Scripture text, speaker names, OS usernames, and local absolute paths.\nCommand: report-problem. Agent class: Read.\n",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "project": {
+        "type": "string",
+        "description": "Optional known project name or recorded .fwdata path."
+      }
+    },
+    "additionalProperties": false
+  },
+  "readOnlyHint": true,
+  "destructiveHint": false,
+  "idempotentHint": true
+}

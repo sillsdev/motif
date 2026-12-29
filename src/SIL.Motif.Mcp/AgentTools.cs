@@ -80,6 +80,34 @@ internal static class AgentTools
             (c, a, ct) => Task.FromResult(ToolOutcome.From(OverviewCommand.Overview(new OverviewRequest(c.ProjectPath)),
                 _ => "Read the grammar behind a failing word with motif_query objects, or look at one word with motif_query from words."))) { Requests = [typeof(OverviewRequest)] },
 
+        new("motif_status",
+            string.Empty,
+            AgentClass.Read,
+            Schema.Object(),
+            true,
+            true,
+            true,
+            true,
+            (c, a, ct) => Task.FromResult(ToolOutcome.From(StatusCommand.Read(new StatusRequest(c.ProjectPath)),
+                _ => "Check flexOpen and externalChangeDetected before starting new work."))) { Requests = [typeof(StatusRequest)] },
+
+        new("motif_report_problem",
+            string.Empty,
+            AgentClass.Read,
+            Schema.Object(("project", Schema.String("Optional known project name or recorded .fwdata path."), false)),
+            true,
+            true,
+            true,
+            false,
+            (c, a, ct) => Task.FromResult(ToolOutcome.From(
+                ReportProblemCommand.BuildPreview(new ReportProblemRequest(a.Optional("project") ?? (string.IsNullOrWhiteSpace(c.ProjectPath) ? null : c.ProjectPath), Preview: true)),
+                _ => "Inspect the local redacted bundle. Nothing was sent.")))
+            {
+                Requests = [typeof(ReportProblemRequest)],
+                NeedsProject = false,
+                FieldNames = new Dictionary<string, string?> { ["Preview"] = null },
+            },
+
         new("motif_capture_baseline",
             string.Empty,
             AgentClass.Evaluate,

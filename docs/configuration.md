@@ -42,6 +42,7 @@ Every `MOTIF_*` variable that Motif reads through its settings registry. The tab
 | `MOTIF_ALLOWED_READ_ROOTS` | operators | Extra folders an agent may read files from (separated by the platform path separator, ';' on Windows and ':' on Unix), in addition to the project folder, the working directory and the allowed --out folders. |
 | `MOTIF_CALL_LOG` | operators | Where the call log goes: off, a folder, full (adds argument values) or full:<folder>; by default under the runner root. |
 | `MOTIF_DEVELOPER_COMMANDS` | operators | Set to 1 to enable developer-only commands. |
+| `MOTIF_HOOK_CAPTURE` | operators | Set to 1 or true to opt in to local redacted post-tool hook capture inside .motif/hook-trace.jsonl. |
 | `MOTIF_KEEP_AFFECTED_SCREEN` | operators | Set to 1 or true to keep each affected screen's scratch folder instead of deleting it. |
 | `MOTIF_LANE` | operators | Names the lane a call is logged under and a Draft or Proposal is created by. |
 | `MOTIF_MACHINE_SCOPE` | operators | Gives a process and its children their own lock files, PanGloss slots and update gate, so unrelated runs share none. It simulates a separate machine and is not for normal use. |

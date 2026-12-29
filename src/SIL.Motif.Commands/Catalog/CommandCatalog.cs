@@ -1619,6 +1619,16 @@ public static class CommandCatalog
         },
 
         // Overview and Timing
+        new CommandDescriptor("status", typeof(StatusRequest), typeof(StatusResponse), CommandSurface.Released, AgentClass.Read)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Project", "status", new CliCommandSyntax(
+                "status", [CliCommandSyntax.Opt("project", "<fwdata>", required: true)])),
+        },
+        new CommandDescriptor("report-problem", typeof(ReportProblemRequest), typeof(ReportProblemResponse), CommandSurface.Released, AgentClass.Read)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Project", "report-problem", new CliCommandSyntax(
+                "report-problem", [CliCommandSyntax.Flag("preview"), CliCommandSyntax.Opt("project", "<fwdata>")])),
+        },
         new CommandDescriptor("overview", typeof(OverviewRequest), typeof(OverviewResponse), CommandSurface.Released, AgentClass.Read)
         {
             Cli = CliCommandMetadata.FromSyntax("Project", "overview", new CliCommandSyntax(

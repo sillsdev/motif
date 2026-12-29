@@ -56,6 +56,11 @@ public static int Main(string[] args)
 {
     CrashDialogs.Suppress();
     InterruptSignal.RestoreIfIgnored();
+    if (args.Length > 0 && args[0] == "hook")
+    {
+        Console.OutputEncoding = new UTF8Encoding(false);
+        return HookCommand.Run(args[1..], Console.In, Console.Out, Console.Error);
+    }
     if (MemoryBudget.Start("motif " + string.Join(' ', args.TakeWhile(arg => !arg.StartsWith('-')).Take(2))) is { } unusableBudget)
     {
         InvocationOutput.Notice(NoticeKinds.Error, unusableBudget);
@@ -370,7 +375,7 @@ private static (Dictionary<string, string> Flags, List<string> Positionals, IRea
                 positionals.Add(token);
                 continue;
             }
-            if (name is "latest" or "invocations" or "wait-terminal" or "refresh-report" or "trace" or "apply" or "bulk" or "effects" or "no-background" or "verbose" or "replace" or "json" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "affected" or "thorough" or "no-wait" or "with-counts" or "no-run" or "with-store" or "build" or "validate" or "claims" or "check" || (tokens.Length > 0 && tokens[0] == "issue" && name is "done" or "open" or "closed" or "question" or "blocked" or "cascade" or "no-parent"))
+            if (name is "latest" or "invocations" or "wait-terminal" or "refresh-report" or "trace" or "apply" or "bulk" or "effects" or "no-background" or "verbose" or "replace" or "json" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "affected" or "thorough" or "no-wait" or "with-counts" or "no-run" or "with-store" or "build" or "validate" or "claims" or "check" || (tokens.Length > 0 && tokens[0] == "report-problem" && name == "preview") || (tokens.Length > 0 && tokens[0] == "issue" && name is "done" or "open" or "closed" or "question" or "blocked" or "cascade" or "no-parent"))
             {
                 Set(name, "true");
                 continue;
@@ -2054,6 +2059,21 @@ try
                 default:
                     return Usage(BaselineUsage(), asJson);
             }
+            break;
+
+        case "status":
+            var projectStatusParsed = CliOptionParser.Parse(SyntaxFor("status"), rest);
+            if (!projectStatusParsed.Ok)
+                return Usage(UsageLineFor("status"), asJson);
+            result = RenderCommand(StatusCommand.Read(new StatusRequest(projectStatusParsed.GetValue("project")!)));
+            break;
+
+        case "report-problem":
+            var problemParsed = CliOptionParser.Parse(SyntaxFor("report-problem"), rest);
+            if (!problemParsed.Ok)
+                return Usage(UsageLineFor("report-problem"), asJson);
+            result = RenderCommand(ReportProblemCommand.BuildPreview(new ReportProblemRequest(
+                problemParsed.GetValue("project"), Preview: true)));
             break;
 
         case "overview":

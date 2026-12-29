@@ -421,4 +421,54 @@ internal static class StoreAndProjectTextRenderer
         text.AppendLine("Change fonts and direction in FieldWorks: Format > Set up Vernacular/Analysis Writing Systems; sizes: Format > Styles.");
         return text.ToString();
     }
+
+    internal static string RenderStatus(StatusResponse r)
+    {
+        var text = new StringBuilder();
+        text.AppendLine($"Project: {r.ProjectPath}");
+        text.AppendLine($"FLEx open: {(r.FlexOpen ? "yes (close FieldWorks before Apply or restore)" : "no")}");
+        text.AppendLine($"External changes: {(r.ExternalChangeDetected ? "yes (refresh or recapture before Apply)" : "no")}");
+        text.AppendLine($"Cache: {r.CacheState}");
+        if (r.ActiveJob is { } job)
+        {
+            var eta = job.EtaSeconds is { } s ? $", eta {s}s" : "";
+            text.AppendLine($"Active job: {job.Id} (step {job.Step}/{job.TotalSteps}{eta}, safe to close: {(job.SafeToClose ? "yes" : "no")})");
+        }
+        else
+        {
+            text.AppendLine("Active job: none");
+        }
+        if (r.LastSavedChange is { } change)
+            text.AppendLine($"Last saved change: {change.Name} at {change.Timestamp} (applied: {(change.Applied ? "yes" : "no")})");
+        else
+            text.AppendLine("Last saved change: none");
+        text.AppendLine($"Pending undo points: {r.PendingUndoCount}");
+        if (r.ReconciliationNeeded)
+            text.AppendLine("Warning: an earlier Apply needs reconciliation; inspect the project before retrying.");
+        if (r.StaleLocksCleared > 0)
+            text.AppendLine($"Stale Trial locks cleared: {r.StaleLocksCleared}");
+        return text.ToString();
+    }
+
+    internal static string RenderReportProblem(ReportProblemResponse r)
+    {
+        var text = new StringBuilder();
+        text.AppendLine("Problem report (local redacted bundle — nothing sent)");
+        text.AppendLine($"Motif: {r.MotifVersion}");
+        text.AppendLine($"Runtime: {r.Runtime} | OS: {r.OperatingSystem}");
+        text.AppendLine($"Project: {r.ProjectLabel}");
+        if (r.CacheState is not null)
+            text.AppendLine($"FLEx open: {(r.FlexOpen == true ? "yes" : "no")} | External changes: {(r.ExternalChangeDetected == true ? "yes" : "no")} | Cache: {r.CacheState} | Pending undo: {r.PendingUndoCount ?? 0}");
+        if (r.ReconciliationNeeded == true)
+            text.AppendLine("Reconciliation needed: yes");
+        text.AppendLine($"Redacted categories: {string.Join(", ", r.StrippedCategories)}");
+        if (r.RedactedLogLines.Count > 0)
+        {
+            text.AppendLine("Recent redacted log lines:");
+            foreach (var line in r.RedactedLogLines)
+                text.AppendLine("  " + line);
+        }
+        text.AppendLine(r.Summary);
+        return text.ToString();
+    }
 }

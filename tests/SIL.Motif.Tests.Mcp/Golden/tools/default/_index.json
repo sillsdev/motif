@@ -1,5 +1,7 @@
 [
   "motif_overview",
+  "motif_status",
+  "motif_report_problem",
   "motif_start_proposal",
   "motif_guide",
   "motif_guide_show",
