@@ -173,19 +173,19 @@ public sealed class TrialGateEvidenceTests
             Row(Side.After, "k", false), Row(Side.After, "b", false), Row(Side.After, "c", false))));
 
     [Fact]
-    public void AGoldWordWhoseEveryReadingIsReplacedByMoreIsNotHeldAsASecondReading()
+    public void AGoldWordWhoseEveryReadingIsReplacedByMoreIsHeldForTheLossAndForTheSecondReading()
     {
         var evidence = new TrialGateEvidence();
         evidence.Add(Case("w", false, "reference", Row(Side.Before, "a", false), Row(Side.After, "b", false), Row(Side.After, "c", false)),
             new HashSet<string> { "set" });
-        Assert.Empty(evidence.HeldWords);
+        Assert.Equal(["w"], evidence.HeldWords);
         Assert.False(evidence.HoldIdentityUnavailable);
         Assert.Empty(evidence.HoldUndecidedWords);
     }
 
     // A V->N derivation replaces the Baseline reading, all signed.
     [Fact]
-    public void ADerivationThatReplacesTheOnlyBaselineReadingIsNotASecondReadingNorUnidentified()
+    public void ADerivationThatReplacesTheOnlyBaselineReadingIsHeldAndNotUnidentified()
     {
         static ReadingRow Derived(Side side, string digest) =>
             new(digest, side, IdentityState.Exact, [new Morph(Ids("stem"), Ids("msa"), [], "", ""), new Morph(Ids("nag"), Ids("derivational-msa"), [], "", ""),
@@ -193,7 +193,7 @@ public sealed class TrialGateEvidenceTests
         var evidence = new TrialGateEvidence();
         evidence.Add(Case("Fylkajođiheaddji", false, "regression", Row(Side.Before, "old", false),
             Derived(Side.After, "n1"), Derived(Side.After, "n2"), Derived(Side.After, "n3")), new HashSet<string> { "set" });
-        Assert.Empty(evidence.HeldWords);
+        Assert.Equal(["Fylkajođiheaddji"], evidence.HeldWords);
         Assert.False(evidence.HoldIdentityUnavailable);
     }
 
@@ -458,6 +458,16 @@ public sealed class TrialGateEvidenceTests
         var shared = lost.Causes[0];
         Assert.Equal(("@allomorph:" + Canonical(210), 2L, 1L), (shared.Cause, shared.WordCount, shared.ApprovedWordCount));
         Assert.Equal(["a", "b"], lost.Held);
+    }
+
+    [Fact]
+    public void DeclaringTheLostReadingLeavesTheSecondReadingHeld()
+    {
+        var evidence = Gathered(Case("a", false, "reference",
+            Affixed(Side.Before, 10), Affixed(Side.After, 20), Affixed(Side.After, 30)));
+
+        Assert.Empty(evidence.LostCauses([("a", "meant")]).Held);
+        Assert.Equal(["a"], evidence.HeldWords);
     }
 
     [Fact]

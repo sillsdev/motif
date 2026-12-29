@@ -782,6 +782,48 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
     }
 
     [Fact]
+    public void ALostReadingHoldsForAWordOfAFrozenGoldSetTheGateDoesNotName()
+    {
+        var report = ReportOf([Word("w", [1, 2], [1])], Gold("w"));
+
+        var hold = Assert.Single(report.Report.Gate!.Holds!, item => item.Kind == TrialHoldKind.LostGoldReadings);
+        Assert.Equal(["w"], hold.Words);
+    }
+
+    [Fact]
+    public void ACapitalisedGoldWordLosesTheReadingItsLowercaseFormLoses()
+    {
+        var report = ReportOf([Word("Alpha", [], []) with { Lowercase = ([1, 2], [1]) }], Gold("Alpha"));
+
+        var hold = Assert.Single(report.Report.Gate!.Holds!, item => item.Kind == TrialHoldKind.LostGoldReadings);
+        Assert.Equal(["Alpha"], hold.Words);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AReadingCarriedIntoAMergedEntryIsNotLost(bool merged)
+    {
+        using var fixture = new SqliteProjectFixture();
+        var (from, into) = (ProposalCompareExports.Signature(1).Morphemes[0].EntryId!,
+            ProposalCompareExports.Signature(2).Morphemes[0].EntryId!);
+        var step = JsonSerializer.SerializeToElement(new { entry = from, into, msas = new { }, allomorphs = new { }, senses = new { } });
+        var proposal = "";
+        var result = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, located) =>
+        {
+            proposal = ProposalCompareExports.AddTrial(database, located, [Word("w", [1, 3], [2, 3])], jobId: "job/held",
+                freeze: Gold("w"), entryMerges: merged ? [step] : null);
+            ProposalCompareExports.RecordCurrentBaseline(database, located);
+            return CommandOutcome<string>.Success("");
+        });
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+
+        var losses = ReadHeld(fixture.Project, proposal).Report.Losses!.LostGoldReadings!;
+
+        Assert.Equal(merged ? 0 : 1, losses.Count);
+    }
+
+    [Fact]
     public void ALostReadingOfAWordOutsideTheGoldWordsHoldsNothing()
     {
         var report = ReportOf([Word("w", [1, 2], [1])], inputs => inputs);

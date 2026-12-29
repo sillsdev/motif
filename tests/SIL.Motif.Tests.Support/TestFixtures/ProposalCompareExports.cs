@@ -30,6 +30,9 @@ public static class ProposalCompareExports
     public sealed record FormSpec(string Form, int[] Before, int[] After, string? WritingSystemId = "ws",
         bool Dispatched = true, bool Complete = true)
     {
+        /// <summary>The reading numbers of the word's lowercase form on each side, when the Trial parsed it too.</summary>
+        public (int[] Before, int[] After)? Lowercase { get; init; }
+
         /// <summary>Real Reading signatures for the before side, replacing the numbered ones when set.</summary>
         public IReadOnlyList<ReadingSignature>? BeforeSignatures { get; init; }
 
@@ -234,8 +237,12 @@ public static class ProposalCompareExports
                     var aOutcome = !spec.Complete ? "capped" : spec.AfterCapped ? "capped" : aEvidence.Analyses.Count > 0 ? "analysed" : "no-analysis";
                     beforeWords.Add(new AssessedWord(spec.Form, bOutcome, []) { Morphology = bEvidence });
                     afterWords.Add(new AssessedWord(spec.Form, aOutcome, []) { Morphology = aEvidence });
-                    beforeObs.Add(new TrialReviewObservation(caseKey, spec.Form, bOutcome, bEvidence));
-                    afterObs.Add(new TrialReviewObservation(caseKey, spec.Form, aOutcome, aEvidence));
+                    ParseWordEvidence[]? Lower(int[]? numbers) => numbers is null ? null :
+                        [BuildEvidence(spec with { Form = spec.Form.ToLowerInvariant() }, numbers, null, withoutSignature: false)];
+                    beforeObs.Add(new TrialReviewObservation(caseKey, spec.Form, bOutcome, bEvidence)
+                        { ExpandedForms = Lower(spec.Lowercase?.Before) });
+                    afterObs.Add(new TrialReviewObservation(caseKey, spec.Form, aOutcome, aEvidence)
+                        { ExpandedForms = Lower(spec.Lowercase?.After) });
                 }
                 else
                 {

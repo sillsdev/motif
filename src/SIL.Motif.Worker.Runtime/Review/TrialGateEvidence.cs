@@ -66,11 +66,17 @@ internal sealed class TrialGateEvidence
     /// <summary>Adds a lowercase form to the words that lost their parse.</summary>
     internal void AddLostForm(string form) => _noParse.Add(form);
 
-    internal void Add(ReviewCaseDelta item, IReadOnlySet<string>? declaredSets)
+    /// <summary>The merges the change makes; a reading carried into a merged entry is not lost.</summary>
+    internal EntryMergeMap Merges { get; init; } = EntryMergeMap.Empty;
+
+    /// <param name="item">The judged case.</param>
+    /// <param name="declaredSets">The word sets the gate names.</param>
+    /// <param name="lowercase">The readings of the word's lowercase form, which stand in for a side the word as written has none on.</param>
+    internal void Add(ReviewCaseDelta item, IReadOnlySet<string>? declaredSets, IReadOnlyList<ReadingRow>? lowercase = null)
     {
         if (item.Before.Completion == Completion.Complete && item.After.Completion == Completion.Complete &&
             item.Readings is { } readings)
-            AddSecondReadingEvidence(item, readings, declaredSets);
+            AddSecondReadingEvidence(item, readings, declaredSets, lowercase);
         if (item.NewNoParse) _noParse.Add(item.Word);
         if (item.NewApprovedLoss) _approved.Add(item.Word);
         foreach (var reading in item.ReadingLosses)
@@ -152,10 +158,13 @@ internal sealed class TrialGateEvidence
     internal const string ParsedBefore = "parsed before";
     internal const string NoParseBefore = "no parse before";
 
-    private void AddSecondReadingEvidence(ReviewCaseDelta item, IReadOnlyList<ReadingRow> readings, IReadOnlySet<string>? declaredSets)
+    private void AddSecondReadingEvidence(ReviewCaseDelta item, IReadOnlyList<ReadingRow> readings, IReadOnlySet<string>? declaredSets,
+        IReadOnlyList<ReadingRow>? lowercase)
     {
         var approved = item.Assertions.Where(assertion => assertion.Eligible && assertion.Approved && !assertion.WholeWordNegative)
             .Select(assertion => assertion.Id).ToHashSet(StringComparer.Ordinal);
+        // A lost reading holds for every approved or gold word, whether or not the gate names its set.
+        var gold = approved.Count > 0 || item.Memberships.Any(member => CompetingParse.IsGoldRole(member.Role));
         // An approved word, or one of a declared gold set, is judged as approved; any other only for a doubled reading.
         var outside = approved.Count == 0 &&
             !item.Memberships.Any(member => declaredSets?.Contains(member.SetId) == true && CompetingParse.IsGoldRole(member.Role));
@@ -163,7 +172,9 @@ internal sealed class TrialGateEvidence
         var before = readings.Where(reading => reading.Side == Side.Before).ToArray();
         var after = readings.Where(reading => reading.Side == Side.After).ToArray();
         // A word left with no reading is a lost word, which --expect-loss alone declares.
-        if (!outside && after.Length > 0) NoteLostReadings(item.Word, before, after, approved);
+        var lostBefore = before.Length > 0 || lowercase is null ? before : [.. lowercase.Where(row => row.Side == Side.Before)];
+        var lostAfter = after.Length > 0 || lowercase is null ? after : [.. lowercase.Where(row => row.Side == Side.After)];
+        if (gold && lostAfter.Length > 0) NoteLostReadings(item.Word, lostBefore, lostAfter, approved);
 
         var exactBefore = before.Where(HasExactIdentity).DistinctBy(reading => reading.IdentityDigest).ToArray();
         var exactAfter = after.Where(HasExactIdentity).DistinctBy(reading => reading.IdentityDigest).ToArray();
@@ -193,12 +204,8 @@ internal sealed class TrialGateEvidence
             _held.Add(item.Word);
         else if (before.Length > 0 && morePossible && CompetingParse.Gains(unapprovedBefore, mostAfter))
         {
-            // Held: one Baseline Reading kept, all signed. A word that keeps none is held for its lost readings.
-            var keepsOne = exactBefore.Any(old => exactAfter.Any(now =>
-                now.IdentityDigest == old.IdentityDigest || SameMorphemesIgnoringFeatures(old, now)));
-            var allSigned = novelUnsignedBefore.Length == 0 && novelUnsignedAfter.Length == 0;
-            if (keepsOne && allSigned) _held.Add(item.Word);
-            else if (!allSigned) _undecided.Add(item.Word);
+            if (novelUnsignedBefore.Length == 0 && novelUnsignedAfter.Length == 0) _held.Add(item.Word);
+            else _undecided.Add(item.Word);
         }
     }
 
@@ -207,7 +214,7 @@ internal sealed class TrialGateEvidence
         static ReadingSignature[] Signed(ReadingRow[] rows) =>
             [.. rows.Where(reading => HasExactIdentity(reading) && reading.Signature is not null).Select(reading => reading.Signature!)];
         var remaining = Signed(after);
-        foreach (var lost in LostReadingPairing.Unpaired(Signed(before), remaining))
+        foreach (var lost in LostReadingPairing.Unpaired(Signed(before), remaining, Merges))
         {
             var rows = before.Where(reading => reading.Signature?.Id == lost.Id).ToArray();
             // The same morphemes under new feature values are the same reading.

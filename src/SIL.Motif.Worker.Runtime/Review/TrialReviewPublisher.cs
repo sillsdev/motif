@@ -130,7 +130,11 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var unjudgedOpen = new SortedSet<string>(StringComparer.Ordinal);
         var openButRead = new SortedSet<string>(StringComparer.Ordinal);
         var named = new TrialGateEvidence(cappedWords,
-            (input.ExpectedGain ?? []).Select(line => line.Split('\t', 2)[0].Trim()));
+            (input.ExpectedGain ?? []).Select(line => line.Split('\t', 2)[0].Trim()))
+        {
+            Merges = EntryMergeMap.From((string.IsNullOrWhiteSpace(job.ResultJson) ? null
+                : TrialJobHandler.TryParseCompletionReview(job.ResultJson)?.ReviewEntryMerges) ?? ledger.EntryMerges ?? []),
+        };
         // Later lines excuse a word only when the evidence shows a planned removal.
         var startLosses = (input.ExpectedLosses ?? []).Distinct(StringComparer.Ordinal).ToArray();
         // Only what the Trial was queued with names a lost lowercase form by the other spelling.
@@ -199,7 +203,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         TrialReviewEvidence.LoadPartitionWords(repository, partitionsBefore, ws => extraFormsNeeded.GetValueOrDefault(ws ?? ""), extraBeforeWords);
         TrialReviewEvidence.LoadPartitionWords(repository, partitionsAfter, ws => extraFormsNeeded.GetValueOrDefault(ws ?? ""), extraAfterWords);
 
-        TrialReviewEvidence.LowercaseTwin[] Twins(string caseKey, string? writingSystem, string word)
+        HashSet<string> LowercaseForms(string caseKey, string? writingSystem, string word)
         {
             var oldRow = before.GetValueOrDefault(caseKey);
             var newRow = after.GetValueOrDefault(caseKey);
@@ -209,9 +213,41 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             forms.UnionWith(afterLower.GetValueOrDefault((writingSystem, word)) ?? []);
             forms.UnionWith((oldRow?.ExpandedForms ?? []).Concat(newRow?.ExpandedForms ?? []).Select(form => form.Word));
             forms.Remove(word);
-            return forms.Select(form => TrialReviewEvidence.LowercaseTwin.Of(form,
+            return forms;
+        }
+        TrialReviewEvidence.LowercaseTwin[] Twins(string caseKey, string? writingSystem, string word)
+        {
+            var oldRow = before.GetValueOrDefault(caseKey);
+            var newRow = after.GetValueOrDefault(caseKey);
+            return LowercaseForms(caseKey, writingSystem, word).Select(form => TrialReviewEvidence.LowercaseTwin.Of(form,
                 TrialReviewEvidence.Best(extraBeforeWords.GetValueOrDefault((writingSystem, form)), oldRow, form),
                 TrialReviewEvidence.Best(extraAfterWords.GetValueOrDefault((writingSystem, form)), newRow, form))).ToArray();
+        }
+        // A word that parses through its lowercase form has that form's readings to lose.
+        IReadOnlyList<ReadingRow>? LowercaseReadings(ReviewCaseDelta item)
+        {
+            if (item.Readings is not { } own || own.Any(row => row.Side == Side.Before) && own.Any(row => row.Side == Side.After) ||
+                !TrialGateEvidence.MeantToParse(item))
+                return null;
+            var rows = new List<ReadingRow>();
+            var forms = LowercaseForms(item.CaseKey, item.WritingSystemId, item.Word).Order(StringComparer.Ordinal).ToArray();
+            foreach (var (side, extra, observations) in new[]
+                     { (Side.Before, extraBeforeWords, before), (Side.After, extraAfterWords, after) })
+                foreach (var form in forms)
+                {
+                    var found = TrialReviewEvidence.Best(extra.GetValueOrDefault((item.WritingSystemId, form)),
+                        observations.GetValueOrDefault(item.CaseKey), form);
+                    // Only a finished search shows that a reading is gone.
+                    if (!TrialReviewEvidence.IsWordComplete(found) || found!.Morphology is not { } morphology) continue;
+                    var observation = new TrialReviewObservation(item.CaseKey, item.Word, found.Outcome,
+                        morphology with { Word = item.Word });
+                    if (!ReadingsCaptured(observation)) continue;
+                    var read = Readings(item.Assertions, observation, side).ToArray();
+                    if (read.Length == 0) continue;
+                    rows.AddRange(read);
+                    break;
+                }
+            return rows;
         }
         // A word's lowercase twin counts like the word itself.
         ReviewCaseDelta WithTwins(ReviewCaseDelta item)
@@ -310,7 +346,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                     item.Memberships.Any(m => required is null ? m.Role == "regression" : required.Contains(m.SetId)))
                     goldParsedBeforeCount++;
             }
-            named.Add(item, required);
+            named.Add(item, required, LowercaseReadings(item));
             // A word meant to parse that has no reading in either spelling; a lost reading is judged as a loss.
             var meantToParse = TrialGateEvidence.MeantToParse(item);
             var declaredAsOpen = declaredOpen.ContainsKey(item.Word.Normalize(System.Text.NormalizationForm.FormC));
@@ -471,10 +507,13 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var attestation = retirement.Attestation(digest);
         var judged = AfterTrialLossDeclaration.Judge(declaredAfter, retirement.Rows, retirement);
         var excusedAfter = judged.Excused;
-        var (declaredCauses, causeError) = LostReadingCauses.Parse(
-            [.. input.ExpectedLostReadings ?? [], .. LaterDeclarations.Lines(later, TrialDeclarationKinds.LostReading)]);
-        if (causeError is not null) throw new TrialGoldDoubledWaiversUnreadableException("The Trial's lost-reading declarations are unreadable: " + causeError);
-        var lostReadings = named.LostCauses(declaredCauses);
+        // Read apart, so a later reason for a cause named at the start is no conflict.
+        var (declaredCauses, causeError) = LostReadingCauses.Parse(input.ExpectedLostReadings);
+        var (laterCauses, laterCauseError) = LostReadingCauses.Parse(
+            [.. LaterDeclarations.Lines(later, TrialDeclarationKinds.LostReading)]);
+        if ((causeError ?? laterCauseError) is { } unreadable)
+            throw new TrialGoldDoubledWaiversUnreadableException("The Trial's lost-reading declarations are unreadable: " + unreadable);
+        var lostReadings = named.LostCauses([.. declaredCauses, .. laterCauses]);
         var expectedLosses = startLosses.Concat(excusedAfter).ToArray();
         var losses = named.Losses with
         {

@@ -11,7 +11,7 @@ internal static class LostReadingPairing
     /// reading carried into a merged entry or a widened sense is the same reading.
     /// </summary>
     internal static IReadOnlyList<ReadingSignature> Unpaired(IReadOnlyList<ReadingSignature> old,
-        IReadOnlyList<ReadingSignature> current)
+        IReadOnlyList<ReadingSignature> current, EntryMergeMap? merges = null)
     {
         var oldIds = old.Select(reading => reading.Id).ToHashSet(StringComparer.Ordinal);
         var currentIds = current.Select(reading => reading.Id).ToHashSet(StringComparer.Ordinal);
@@ -20,6 +20,10 @@ internal static class LostReadingPairing
         foreach (var lost in old.Where(reading => !currentIds.Contains(reading.Id)).DistinctBy(reading => reading.Id)
                      .OrderBy(reading => reading.Id, StringComparer.Ordinal))
         {
+            // Two readings a merge joins are one, so the survivor may be a reading the word already had.
+            if (merges?.Remap(lost) is { } carried && !ReferenceEquals(carried, lost) && current.Any(candidate =>
+                    candidate.SenseFree().Id == carried.SenseFree().Id && ReadingDeltaBuilder.SensesKept(carried, candidate)))
+                continue;
             var at = added.FindIndex(candidate => candidate.SenseFree().Id == lost.SenseFree().Id &&
                 ReadingDeltaBuilder.SensesKept(lost, candidate));
             if (at < 0) unpaired.Add(lost);
