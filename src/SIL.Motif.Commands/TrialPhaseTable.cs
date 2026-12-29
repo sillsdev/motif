@@ -7,7 +7,7 @@ namespace SIL.Motif.Commands;
 /// <summary>Renders a Trial receipt's phases as the table <c>trial --verbose</c> prints.</summary>
 public static class TrialPhaseTable
 {
-    /// <summary>One line per phase, in the receipt's order, then the total of the phases listed.</summary>
+    /// <summary>One line per phase, in the receipt's order, then the total of those not inside another.</summary>
     public static string Render(IReadOnlyList<TrialPhase> phases, params TrialPhase[] extra)
     {
         ArgumentNullException.ThrowIfNull(phases);
@@ -19,8 +19,9 @@ public static class TrialPhaseTable
                 .Append(phase.Seconds.ToString("0.000", CultureInfo.InvariantCulture).PadLeft(9))
                 .Append(phase.Note is null ? string.Empty : "  (" + phase.Note + ")")
                 .Append(phase.Detail is null ? string.Empty : "  [" + phase.Detail + "]").Append('\n');
+        var total = all.Where(phase => !TrialPhaseNames.IsPartOfAnother(phase.Name)).Sum(phase => phase.Seconds);
         table.Append("  ").Append("total".PadRight(width)).Append(' ')
-            .Append(all.Sum(phase => phase.Seconds).ToString("0.000", CultureInfo.InvariantCulture).PadLeft(9)).Append('\n');
+            .Append(total.ToString("0.000", CultureInfo.InvariantCulture).PadLeft(9)).Append('\n');
         return table.ToString();
     }
 }

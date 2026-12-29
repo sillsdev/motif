@@ -66,13 +66,40 @@ public static class TrialReviewReads
     internal static CommandOutcome<TrialReviewResult> WithDroppedGrammar(CommandOutcome<TrialReviewResult> read,
         SIL.Motif.Host.Store.MotifDatabase database)
     {
-        if (read.Value is not AvailableTrialResult available) return read;
+        if (read.Value is not AvailableTrialResult) return read;
+        read = WithTimes(read, database);
+        var available = (AvailableTrialResult)read.Value!;
         var dropped = Trials.DroppedGrammarOfJob(database, available.Report.Pins.TrialJobId);
         if (dropped is null) return read;
         return CommandOutcome<TrialReviewResult>.Success(available with
         {
             Report = available.Report with { DroppedGrammar = dropped, Gate = Gated(available.Report.Gate, dropped) },
             Gate = Gated(available.Gate, dropped),
+        });
+    }
+
+    private static CommandOutcome<TrialReviewResult> WithTimes(CommandOutcome<TrialReviewResult> read,
+        SIL.Motif.Host.Store.MotifDatabase database)
+    {
+        var available = (AvailableTrialResult)read.Value!;
+        var job = new SIL.Motif.Worker.Jobs.JobRepository(database).Get(available.Report.Pins.TrialJobId);
+        if (job is null || TrialTimes.Of(job) is not { } times) return read;
+        return CommandOutcome<TrialReviewResult>.Success(available with
+        {
+            TotalSeconds = times.TotalSeconds, Phases = times.Phases, BeforeParsedAgain = times.BeforeParsedAgain,
+        });
+    }
+
+    /// <summary>The same answer with its total measured by the command that ran the Trial.</summary>
+    public static CommandOutcome<TrialReviewResult> WithCommandTime(CommandOutcome<TrialReviewResult> read,
+        TimeSpan elapsed)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        if (read.Value is not AvailableTrialResult { Phases: { } phases } available) return read;
+        var times = TrialTimes.Totalled(phases, elapsed.TotalSeconds, available.BeforeParsedAgain);
+        return CommandOutcome<TrialReviewResult>.Success(available with
+        {
+            TotalSeconds = times.TotalSeconds, Phases = times.Phases,
         });
     }
 

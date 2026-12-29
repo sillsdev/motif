@@ -757,6 +757,8 @@ internal sealed class TrialJobHandler
                             (Stopwatch.GetElapsedTime(parserStarted ?? produceStarted, produceEnded) - stoodAside).TotalSeconds);
                         if (stoodAside > TimeSpan.Zero)
                             phases.Add(TrialPhaseNames.ParserStoodAside, stoodAside.TotalSeconds);
+                        if (BatchInvocationEvidence.SecondPassOf(produced.Select(item => item.Invocation)) is { } second)
+                            phases.Add(TrialPhaseNames.SecondPassAfter, second.Seconds, words: second.Words);
                         var reportStarted = Stopwatch.GetTimestamp();
                         artifactLeases.AddRange(produced.Select(item => item.ArtifactLease).OfType<AssessmentArtifactLease>()
                             .Where(lease => !artifactLeases.Contains(lease)));
@@ -973,8 +975,14 @@ internal sealed class TrialJobHandler
                         ReportTrialMaintenanceFailure(claim.JobId, "publish Trial review report", exception);
                     }
                 }
+                var publishSeconds = TrialPhaseLog.Since(afterCommitStarted);
+                var cleanedSeconds = TrialPhaseLog.Since(cleanupStarted) - publishSeconds;
+                phases.Add(TrialPhaseNames.ReportPublish, publishSeconds);
+                phases.Add(TrialPhaseNames.Cleanup, cleanedSeconds);
+                // Recorded before the turn ends, so a command waiting for the report reads these times.
+                RecordCommittedPhases(claim, phases);
                 reportTurn?.Dispose();
-                cleanupExcluded = TrialPhaseLog.Since(afterCommitStarted);
+                cleanupExcluded = publishSeconds + cleanedSeconds;
                 return null;
             }
             finally
@@ -1031,15 +1039,7 @@ internal sealed class TrialJobHandler
             {
                 // The result is already committed, so the cleanup that followed it is added to the committed phases.
                 phases.Add(TrialPhaseNames.Cleanup, TrialPhaseLog.Since(cleanupStarted) - cleanupExcluded);
-                try
-                {
-                    new JobRepository(claim.Database).AppendCompletedTrialPhases(claim.JobId,
-                        JsonSerializer.Serialize(phases.Snapshot(), MotifJson.CreateOptions()));
-                }
-                catch (Exception exception) when (exception is not OperationCanceledException)
-                {
-                    ReportTrialMaintenanceFailure(claim.JobId, "record Trial cleanup time", exception);
-                }
+                RecordCommittedPhases(claim, phases);
             }
         }
     }
@@ -1314,6 +1314,19 @@ internal sealed class TrialJobHandler
         foreach (var record in records)
             if (seen.Add(record.Words)) lists.Add(record.Words);
         return lists.Count == 1 ? lists[0] : lists.SelectMany(list => list);
+    }
+
+    private static void RecordCommittedPhases(ClaimedJob claim, TrialPhaseLog phases)
+    {
+        try
+        {
+            new JobRepository(claim.Database).AppendCompletedTrialPhases(claim.JobId,
+                JsonSerializer.Serialize(phases.Snapshot(), MotifJson.CreateOptions()));
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            ReportTrialMaintenanceFailure(claim.JobId, "record Trial cleanup time", exception);
+        }
     }
 
     private static void ReportTrialMaintenanceFailure(string jobId, string action, Exception exception)

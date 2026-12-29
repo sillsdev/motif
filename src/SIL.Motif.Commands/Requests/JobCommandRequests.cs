@@ -78,6 +78,9 @@ public sealed record EnqueueTrialRequest(
     /// <summary>What the before-side parse took and whether a stored result served it; null when none ran.</summary>
     internal SIL.Motif.Contract.Responses.TrialPhase? BeforeParsePhase { get; init; }
 
+    /// <summary>The before side's second pass, when it ran one.</summary>
+    internal SIL.Motif.Contract.Responses.TrialPhase? BeforeSecondPassPhase { get; init; }
+
     /// <summary>Where the time limit came from when an earlier measurement of this Baseline set it; null when the policy's own limit was used.</summary>
     internal string? AdoptedNetDetail { get; init; }
 

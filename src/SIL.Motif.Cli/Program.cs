@@ -1489,6 +1489,7 @@ try
                 using var parseStatus = SIL.Motif.Host.PanGloss.ParseRunStatus.Begin(
                     SIL.Motif.Host.PanGloss.ParseRunStatus.CommandLineSink(InvocationOutput.Passing,
                         terminal: !Console.IsErrorRedirected, SIL.Motif.Host.Timing.TimingLanes.Current.Clock));
+                var commandStarted = System.Diagnostics.Stopwatch.GetTimestamp();
                 using var sharedLoad = InCommandJobs.ShareBaselineLoad();
                 var queued = InCommandJobs.Trial(
                     new EnqueueTrialRequest(
@@ -1523,7 +1524,8 @@ try
                     var trialReview = TrialReviewReads.ReadJobAfterWait(
                         trialProject, CliProductVersion(), trialProposalId, trialJobId, trialWaitTimeout,
                         CancellationToken.None, onProgress: Progress, withAlerts: asJson);
-                    var shownReview = TrialCostCli.Apply(trialReview, trialCostTop);
+                    var shownReview = TrialCostCli.Apply(TrialReviewReads.WithCommandTime(trialReview,
+                        System.Diagnostics.Stopwatch.GetElapsedTime(commandStarted)), trialCostTop);
                     var rendered = RenderCommand(shownReview);
                     if (trialParsed.GetFlag("verbose"))
                         WriteTrialPhases(trialProject, trialProposalId, trialJobId, System.Diagnostics.Stopwatch.GetElapsedTime(reportStarted));

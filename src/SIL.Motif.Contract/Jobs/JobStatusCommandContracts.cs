@@ -73,6 +73,18 @@ public sealed record JobStatusResponse
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyOrder(16)] public IReadOnlyList<JobWarning>? Warnings { get; init; }
 
+    /// <summary>Seconds from the Trial command's start to its end, for a completed Trial.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyOrder(17)] public double? TotalSeconds { get; init; }
+
+    /// <summary>Where <see cref="TotalSeconds"/> went.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyOrder(18)] public IReadOnlyList<SIL.Motif.Contract.Responses.TrialPhase>? Phases { get; init; }
+
+    /// <summary>Why a kept before side was refused and parsed again.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyOrder(19)] public string? BeforeParsedAgain { get; init; }
+
     /// <summary>The last word-level progress published by a sequential Trial, if available.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyOrder(11)] public TrialWordProgress? TrialProgress { get; init; }

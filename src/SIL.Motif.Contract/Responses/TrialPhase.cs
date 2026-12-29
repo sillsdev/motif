@@ -16,6 +16,14 @@ public sealed record TrialPhase(
     /// <summary>Where a value the step used came from, such as the time limit an earlier measurement of this Baseline set.</summary>
     [JsonPropertyName("detail"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Detail { get; init; }
+
+    /// <summary>How many words a second pass took; null for every other phase.</summary>
+    [JsonPropertyName("words"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Words { get; init; }
+
+    /// <summary>Why a kept before side was refused and parsed again; only on <see cref="TrialPhaseNames.ParseBefore"/>.</summary>
+    [JsonPropertyName("reason"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Reason { get; init; }
 }
 
 /// <summary>The stable names of a Trial's phases, in the order they happen.</summary>
@@ -26,6 +34,9 @@ public static class TrialPhaseNames
 
     /// <summary>The before-side parse, or its reuse from an earlier Trial on the same Baseline, words and parser.</summary>
     public const string ParseBefore = "parse-before";
+
+    /// <summary>The before side's second pass over unfinished words; part of <see cref="ParseBefore"/>.</summary>
+    public const string SecondPassBefore = "second-pass-before";
 
     /// <summary>From the queued job's creation to the worker starting it.</summary>
     public const string QueueWait = "queue-wait";
@@ -54,6 +65,9 @@ public static class TrialPhaseNames
     /// <summary>The after-side parse, from the parser starting to its result, less any time it stood aside.</summary>
     public const string ParseAfter = "parse-after";
 
+    /// <summary>The after side's second pass over unfinished words; part of <see cref="ParseAfter"/>.</summary>
+    public const string SecondPassAfter = "second-pass-after";
+
     /// <summary>From the after-side parse giving its slot to a waiting run until its parser ran again.</summary>
     public const string ParserStoodAside = "parser-stood-aside";
 
@@ -63,16 +77,26 @@ public static class TrialPhaseNames
     /// <summary>The worker's work after the commit: releasing superseded Trials and pruning copies.</summary>
     public const string Cleanup = "cleanup";
 
+    /// <summary>Publishing the Trial's review report after the commit.</summary>
+    public const string ReportPublish = "report-publish";
+
+    /// <summary>The part of the total that no phase names; computed for an answer, never stored.</summary>
+    public const string Other = "other";
+
     /// <summary>The note on a before-side parse that an earlier Trial's result served.</summary>
     public const string Reused = "reused";
 
     /// <summary>The note on a phase that did not run for this Trial.</summary>
     public const string NotRun = "not-run";
 
-    /// <summary>Every phase name, in the order a receipt lists them.</summary>
+    /// <summary>Whether a phase's seconds are already inside another phase, so a total leaves them out.</summary>
+    public static bool IsPartOfAnother(string name) => name is ParserOverlap or SecondPassBefore or SecondPassAfter;
+
+    /// <summary>Every stored phase name, in the order a receipt lists them.</summary>
     public static IReadOnlyList<string> All { get; } =
     [
-        CliPrequeue, ParseBefore, QueueWait, ScratchPrepare, GrammarHealthCandidate, GrammarHealthBaseline, Parsimony,
-        Export, ParserSlotWait, ParserOverlap, ParseAfter, ParserStoodAside, Report, Cleanup,
+        CliPrequeue, ParseBefore, SecondPassBefore, QueueWait, ScratchPrepare, GrammarHealthCandidate,
+        GrammarHealthBaseline, Parsimony, Export, ParserSlotWait, ParserOverlap, ParseAfter, SecondPassAfter,
+        ParserStoodAside, Report, Cleanup, ReportPublish,
     ];
 }

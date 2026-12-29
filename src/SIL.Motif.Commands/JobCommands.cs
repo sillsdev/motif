@@ -219,7 +219,8 @@ public static class JobCommands
         var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(request.PrequeueStartedTimestamp).TotalSeconds;
         var prequeue = new TrialPhase(TrialPhaseNames.CliPrequeue, Math.Round(Math.Max(0, elapsed - (request.BeforeParsePhase?.Seconds ?? 0)), 3))
             { Detail = request.PrequeueStores?.Describe() };
-        return request.BeforeParsePhase is { } before ? [prequeue, before] : [prequeue];
+        TrialPhase?[] timed = [prequeue, request.BeforeParsePhase, request.BeforeSecondPassPhase];
+        return timed.OfType<TrialPhase>().ToArray();
     }
 
     internal static CommandOutcome<JobEnqueuedResponse> EnqueueStoppedTrial(EnqueueTrialRequest request,
@@ -744,10 +745,14 @@ public static class JobCommands
             var lost = !abandoned && HasLostItsClaim(job);
             var shown = abandoned ? JobStatus.Interrupted
                 : lost && !trackExecution ? StatusAfterRecovery(job, new BaselineRepository(database)) : job.Status;
+            var times = job.Kind == TrialKind ? TrialTimes.Of(job) : null;
             return CommandOutcome<JobStatusResponse>.Success(new JobStatusResponse(job.JobId, job.ProjectKey, true,
                 job.Kind, shown, job.Attempt, job.UpdatedUtc, job.CancellationRequested, job.FailureCategory,
                 job.Version, entry.Value.QueueOrder)
             {
+                TotalSeconds = times?.TotalSeconds,
+                Phases = times?.Phases,
+                BeforeParsedAgain = times?.BeforeParsedAgain,
                 TrialProgress = trialProgress,
                 StageProgress = stageProgress,
                 FailureCode = FailureCodeOf(job),
