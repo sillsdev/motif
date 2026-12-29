@@ -24,6 +24,9 @@ public sealed class StoredParses
     /// <summary>How many of that sample must finish and compare, or every word is parsed.</summary>
     public const int OtherFileComparedNeeded = 150;
 
+    /// <summary>The fewest of one run's words drawn, so that a few stopped ones still leave enough to compare.</summary>
+    public const int RunSampleFloor = 30;
+
     private readonly Dictionary<string, SharedParses.Parsed> _words = new(StringComparer.Ordinal);
     private readonly HashSet<string> _taken = new(StringComparer.Ordinal);
     private readonly Dictionary<string, BatchInvocationEvidence> _secondPass = new(StringComparer.Ordinal);

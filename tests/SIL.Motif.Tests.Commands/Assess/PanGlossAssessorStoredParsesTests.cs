@@ -171,6 +171,25 @@ public sealed class PanGlossAssessorStoredParsesTests : IDisposable
     }
 
     [Fact]
+    public async Task AWordOfInvalidShapeProvesNothingAboutTheRunThatGaveIt()
+    {
+        var (_, evidence) = await RunAsync(["motifa"]);
+        var words = Enumerable.Range(0, StoredParses.OtherFileFloor).Select(index => $"word{index:000}").ToArray();
+        ParseWordEvidence Row(string word, bool invalid) =>
+            new(ParseMorphEvidence.Schema, 0, word, 0, false, false, invalid, [], []);
+        var stored = new StoredParses(Digest, null, []);
+        stored.AddFromOtherFile(words.Select(word =>
+            (new AssessedWord(word, "no-analysis", [], 0) { Morphology = Row(word, false) }, evidence)));
+        var sample = stored.Sample(words);
+
+        stored.Compare(sample.Select(word => new WordAnalysis(0, word, 0, WordOutcome.NoAnalysis, "-")
+            { Morphology = Row(word, true) }));
+
+        Assert.Equal(StoredParses.OtherFileSampleSize, sample.Count);
+        Assert.Equal((0, true), (stored.Compared, stored.Rejected));
+    }
+
+    [Fact]
     public async Task WhatIsKeptOfAStoredWordIsSmall()
     {
         var (_, evidence) = await RunAsync(["motifa"]);
