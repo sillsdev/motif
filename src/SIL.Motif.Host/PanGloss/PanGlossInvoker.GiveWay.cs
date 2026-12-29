@@ -43,6 +43,8 @@ public sealed partial class PanGlossInvoker
         await using var lease = _queue.BeginBatchLeaseScope();
         var clock = (TurnLane ?? TimingLanes.Current).Clock;
         var told = PanGlossSlotWait.GiveWayObserver();
+        var leastTurn = TestPoints.LeastTurnMilliseconds.Value is > 0 and var milliseconds
+            ? TimeSpan.FromMilliseconds(milliseconds) : MinimumTurn;
         var output = InvocationOutput.Capture();
         var whole = batch;
         FinishedRows? finished = null;
@@ -125,7 +127,7 @@ public sealed partial class PanGlossInvoker
                     if (parsingSince is not { } since || !HasText(Path.Combine(folder, "out.tsv"))) return true;
                     var elapsed = clock.GetElapsedTime(since);
                     load ??= elapsed;
-                    if (elapsed < TurnAfter(load.Value) || !_queue.AnotherRunWaits()) return true;
+                    if (elapsed < TurnAfter(load.Value, leastTurn) || !_queue.AnotherRunWaits()) return true;
                     // With every word's row written the run is about to end, so it is left to.
                     var done = FinishedWords(folder);
                     if (done == 0 || done >= remaining.Length) return true;
@@ -180,10 +182,10 @@ public sealed partial class PanGlossInvoker
     }
 
     // From dispatch: the load, then the longer of the least turn and what keeps loading to a tenth of the whole.
-    private static TimeSpan TurnAfter(TimeSpan load)
+    private static TimeSpan TurnAfter(TimeSpan load, TimeSpan leastTurn)
     {
         var parsing = load * (TurnInLoads - 1);
-        return load + (parsing > MinimumTurn ? parsing : MinimumTurn);
+        return load + (parsing > leastTurn ? parsing : leastTurn);
     }
 
     // Every kept row counts, a time-stopped one too: a later run parses it again, but this run holds its answer.

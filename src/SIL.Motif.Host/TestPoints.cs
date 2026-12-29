@@ -24,6 +24,9 @@ internal static class TestPoints
     /// <summary>Milliseconds a terminal wait allows for cleanup in place of eight seconds; zero means the default.</summary>
     internal static readonly TestHook<int> TerminalCleanupMilliseconds = new();
 
+    /// <summary>Milliseconds a run parses before it may give way, in place of five minutes; zero means the default.</summary>
+    internal static readonly TestHook<int> LeastTurnMilliseconds = new();
+
     /// <summary>A marker file path that holds the source-index read open until the test creates its .release file.</summary>
     internal static readonly TestHook<string> SourceIndexReadMarker = new();
 

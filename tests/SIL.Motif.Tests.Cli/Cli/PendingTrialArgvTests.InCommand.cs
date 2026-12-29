@@ -291,6 +291,65 @@ public sealed partial class PendingTrialArgvTests
     }
 
     [RequiresUnixFact]
+    public async Task CtrlCWhileATrialStandsAsideKeepsItsFinishedWordsAndGivesUpItsPlace()
+    {
+        var (path, root, draftId) = shared.RestorePending(pristine);
+        // More words than the small lane takes, so the Trial parses in a whole-corpus slot it can give up.
+        AddWordformsAndCaptureAgain(path, root, [.. Enumerable.Range(0, PanGlossInvoker.SmallBatchWordLimit + 1)
+            .Select(i => "zz" + new string((char)('a' + i / 26), 1) + (char)('a' + i % 26))]);
+        var parser = shared.PrepareParser();
+        var release = Path.Combine(root, "release-aside");
+        var wordsLog = Path.Combine(root, "aside-words.log");
+        var plain = new { batchWordsLogPath = wordsLog, analysesWithRowsAsInPanGloss1823 = true };
+        FakeParser.BehaveInPhasesBesideExecutable(parser, "batch", plain, new
+        {
+            batchWordsLogPath = wordsLog, streamProgress = true, holdEachWordUntil = release,
+            analysesWithRowsAsInPanGloss1823 = true,
+        }, plain);
+        IReadOnlyList<string> slots;
+        using (AmbientEnvironment.Push(new Dictionary<string, string?> { [MotifSettings.WorkerRoot] = root }))
+            slots = MachinePanGlossQueue.GetDefaultSlotNames(MachineScope.SlotScope);
+        var line = new PanGlossSlotLine(slots);
+        var keptWords = InCommandJobs.CountWordsKeptFrom(path);
+        var start = CliProcess.CreateStartInfo(root, parser, true,
+            "trial", "--project", path, draftId, "--scope", "all", "--json");
+        CliProcess.UnderFaultHost(start, "--least-turn-ms", "500");
+        using var child = InterruptibleCli.Start(start);
+        await Wait.UntilAsync(() => child.HasExited || BatchLines(wordsLog).Length > 1,
+            "the Trial to start its After side", TimeSpan.FromMinutes(5));
+        Assert.False(child.HasExited, child.ReadStdout() + child.ReadStderr());
+        File.WriteAllText(release + ".0", string.Empty);
+        using var queue = new MachinePanGlossQueue(slots);
+        var taken = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var done = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var other = queue.RunAsync("corpus", (_, _) =>
+        {
+            taken.TrySetResult();
+            return done.Task;
+        }, CancellationToken.None);
+        try
+        {
+            await Wait.Bound(taken.Task, "the Trial to give the other run its slots", TimeSpan.FromMinutes(5));
+            await Wait.UntilAsync(() => child.HasExited || line.Ahead(null, out _) == 1,
+                "the Trial to wait in the line again", TimeSpan.FromMinutes(1));
+            Assert.False(child.HasExited, child.ReadStdout() + child.ReadStderr());
+
+            Assert.True(child.Interrupt());
+            await child.WaitForExitAsync();
+
+            Assert.Equal(0, line.Ahead(null, out _));
+            Assert.Equal(1, keptWords());
+            Assert.Equal(JobStatus.Cancelled, StoredJob(path, JobCommands.TrialKind, write: false).Status);
+        }
+        finally
+        {
+            done.TrySetResult(0);
+            // A run still in the line ends when the queue is disposed, so only one that got the slots is awaited.
+            if (taken.Task.IsCompleted) await other;
+        }
+    }
+
+    [RequiresUnixFact]
     public async Task ATrialStartedWithHangUpIgnoredGoesOnWhenTheTerminalCloses()
     {
         var (path, root, draftId) = shared.RestorePending(pristine);

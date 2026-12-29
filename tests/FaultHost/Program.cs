@@ -11,7 +11,7 @@ namespace SIL.Motif.FaultHost;
 /// test reaches a fault point without the product reading a test switch from its environment.
 /// </summary>
 /// <remarks>
-/// As the CLI: <c>motif-fault-host [--no-runner] [--worker-exe path] [--cleanup-ms n] [--source-index-read-marker path] [--hold-apply-lease path] [--fail-live-apply-writing-system path] [--fail-receipt-write path] [--fail-after-receipt path] [--fail-writing-system name] [--hold-at-store-step name marker-path] -- cli arguments</c>.
+/// As the CLI: <c>motif-fault-host [--no-runner] [--worker-exe path] [--cleanup-ms n] [--least-turn-ms n] [--source-index-read-marker path] [--hold-apply-lease path] [--fail-live-apply-writing-system path] [--fail-receipt-write path] [--fail-after-receipt path] [--fail-writing-system name] [--hold-at-store-step name marker-path] -- cli arguments</c>.
 /// As the runner the CLI starts (its <c>--worker-exe</c> names this program): the same faults, one per line, in
 /// <see cref="WorkerFaultsVariable"/>, which only this program reads; the arguments are the runner's own.
 /// </remarks>
@@ -37,6 +37,9 @@ internal static class Program
                         break;
                     case "--worker-exe":
                         scopes.Add(TestPoints.WorkerExecutable.Set(Value(faults, ref index)));
+                        break;
+                    case "--least-turn-ms":
+                        scopes.Add(TestPoints.LeastTurnMilliseconds.Set(int.Parse(Value(faults, ref index))));
                         break;
                     case "--cleanup-ms":
                         scopes.Add(TestPoints.TerminalCleanupMilliseconds.Set(int.Parse(Value(faults, ref index))));
