@@ -33,7 +33,7 @@ public sealed partial class PendingTrialArgvTests
         var shownText = CliInProcess.Run(root, parser, true, "jobs", "show", jobId, "--project", path);
         Assert.Contains("Took ", shownText.Output, StringComparison.Ordinal);
 
-        var read = CliInProcess.Run(root, parser, true, "proposal", "trial", draftId, "--latest", "--project", path,
+        var read = CliInProcess.Run(root, parser, true, "proposal", "trial", draftId, "--project", path,
             "--json");
         using var summary = JsonDocument.Parse(read.Output);
         AssertTimes(summary.RootElement);
