@@ -4,6 +4,7 @@ using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Output;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Host.Timing;
 using SIL.Motif.Commands.Assess;
 using SIL.Motif.Contract.Jobs;
@@ -1209,6 +1210,84 @@ public sealed class PanGlossAssessorTests : IDisposable
         string[] before = when == "while-the-rest-waits" ? ["alpha", "beta"] : ["alpha"];
         Assert.Equal(before,
             ParseResumeStore.Read(MotifDataPaths.ParseResume(storePath), loadedKey).Select(row => row.Word).Order());
+    }
+
+    [Fact]
+    public async Task AMovedAssessmentUsesAFreshArtifactDirectoryWhenTheFirstCannotBeDeleted()
+    {
+        var storePath = Path.Combine(_root, "stuck.motif.db");
+        var innerPaths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "worker-stuck")), storePath);
+        var paths = new RecordingArtifactPaths(innerPaths);
+        var parser = FakeParser.Copy(Path.Combine(_root, "stuck-parser"));
+        var log = Path.Combine(_root, "stuck-words.log");
+        var release = Path.Combine(_root, "stuck-release");
+        File.WriteAllText(release + ".0", "");
+        File.WriteAllText(release + ".1", "");
+        FakeParser.BehaveBesideExecutable(parser, new
+        {
+            streamProgress = true, holdEachWordUntil = release, batchWordsLogPath = log,
+        });
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var installed = TimingLanes.Use(lane);
+        using var admissions = PanGlossSlotWait.CollectForWords(3);
+        var slot = "MotifAssessorStuck-" + Guid.NewGuid().ToString("N");
+        using var invoker = new PanGlossInvoker(parser, new MachinePanGlossQueue([slot + "-0", slot + "-1"]));
+        var assessor = new PanGlossAssessor(paths, invoker);
+        var twoFinished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        string? lockedChild = null;
+        FileStream? windowsLock = null;
+        try
+        {
+            var running = assessor.ProduceAsync(
+                new AssessmentScope.Words(["alpha", "beta", "gamma"], [AssessmentKind.Coverage],
+                    TimeSpan.FromSeconds(1), new ParserWorkLimit(500)),
+                _candidate, progress => { if (progress.Completed >= 2) twoFinished.TrySetResult(); },
+                null, CancellationToken.None);
+            await Wait.Bound(twoFinished.Task, "two words finished");
+            var firstDirectory = paths.Directories[0];
+            if (HostPlatform.IsWindows)
+            {
+                windowsLock = new FileStream(Path.Combine(firstDirectory, "held"),
+                    FileMode.Create, FileAccess.ReadWrite, FileShare.Read);
+            }
+            else
+            {
+                lockedChild = Path.Combine(firstDirectory, "locked");
+                Directory.CreateDirectory(lockedChild);
+                File.WriteAllText(Path.Combine(lockedChild, "held"), "x");
+                File.SetUnixFileMode(lockedChild, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            }
+            lane.Advance(TimeSpan.FromMinutes(10));
+            var produced = await Wait.Bound(running, "the moved assessment finished");
+
+            var evidence = Assert.IsType<BatchInvocationEvidence>(produced[0].Invocation);
+            Assert.Equal(["alpha,beta,gamma", "gamma"], File.ReadAllLines(log));
+            Assert.Equal(2, paths.Directories.Count);
+            Assert.True(Directory.Exists(paths.Directories[0]));
+            Assert.Equal(Path.GetFileName(paths.Directories[1]), evidence.InvocationId);
+        }
+        finally
+        {
+            windowsLock?.Dispose();
+            if (!HostPlatform.IsWindows && lockedChild is not null && Directory.Exists(lockedChild))
+                File.SetUnixFileMode(lockedChild, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    private sealed class RecordingArtifactPaths(IAssessorCachePathResolver inner) : IAssessorCachePathResolver
+    {
+        public List<string> Directories { get; } = [];
+        public string? ParseResumeDirectory => inner.ParseResumeDirectory;
+        public string? SharedArtifactDirectory => inner.SharedArtifactDirectory;
+        public string DirectoryFor(string invocationId)
+        {
+            var directory = inner.DirectoryFor(invocationId);
+            Directories.Add(directory);
+            return directory;
+        }
+        public void ReleaseUnretainedSource(string sourceSha256) => inner.ReleaseUnretainedSource(sourceSha256);
+        public void DiscardRunMarker(string directory) => inner.DiscardRunMarker(directory);
+        public void RecordSharedSourceOwner(string key) => inner.RecordSharedSourceOwner(key);
     }
 
     // Changes a file after the assessor has loaded its kept rows and before the parser reads anything.

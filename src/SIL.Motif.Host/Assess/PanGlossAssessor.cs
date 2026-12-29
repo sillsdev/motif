@@ -441,6 +441,14 @@ public sealed class PanGlossAssessor : IAssessor
                     ImportedSnapshot = importedSnapshot,
                     KeepStoppedRowsIn = resumeDir,
                     SharedArtifactDirectory = _retainArtifacts ? _paths.SharedArtifactDirectory : null,
+                    FreshArtifactDirectory = () =>
+                    {
+                        var nextId = Guid.NewGuid().ToString("N");
+                        var nextDirectory = _paths.DirectoryFor(nextId);
+                        invocationId = nextId;
+                        directory = nextDirectory;
+                        return nextDirectory;
+                    },
                     OnSourcePublished = digest => publishedSource = digest,
                     OnSharedArtifactPublished = key => _paths.RecordSharedSourceOwner(key) };
             TimeSpan? deadline = null;

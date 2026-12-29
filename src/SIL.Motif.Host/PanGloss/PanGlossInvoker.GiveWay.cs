@@ -65,6 +65,7 @@ public sealed partial class PanGlossInvoker
             IReadOnlyList<StoppedParseWord> stoppedBefore = finished?.Stopped ?? [];
             var attempt = batch with
             {
+                ArtifactDirectory = finished is null ? batch.ArtifactDirectory : NextArtifactDirectory(batch),
                 LaneBound = stop.Token,
                 WatchLane = TurnLane,
                 WordsFor = inputs =>

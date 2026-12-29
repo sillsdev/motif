@@ -6,6 +6,7 @@ using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Output;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Host.Timing;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -323,6 +324,215 @@ public sealed class PanGlossSmallLaneTests : IDisposable
         Assert.Single(File.ReadAllLines(_words));
         Assert.Equal(PanGlossJobClass.Small, Assert.Single(admissions!.Entries).JobClass);
         Assert.Empty(output.Notices);
+    }
+
+    [Theory]
+    [InlineData(500, 100)]
+    [InlineData(100, 900)]
+    public async Task AMovedBatchMergesStoppedAndSlowestWordsFromBothParts(double firstElapsedMs, double secondElapsedMs)
+    {
+        var release = Path.Combine(_root, "release");
+        File.WriteAllText(release + ".0", "");
+        File.WriteAllText(release + ".1", "");
+        var words = new object[]
+        {
+            new { word = "one", outcome = "timed-out", elapsedMs = firstElapsedMs },
+            new { word = "two", outcome = "complete", elapsedMs = 20.0 },
+            new { word = "three", outcome = "memory-capped", elapsedMs = secondElapsedMs },
+            new { word = "four", outcome = "complete", elapsedMs = 10.0 },
+        };
+        FakeParser.BehaveBesideExecutable(_parser, new
+        {
+            streamProgress = true, holdEachWordUntil = release, batchWordsLogPath = _words, words,
+        });
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var installed = TimingLanes.Use(lane);
+        using var queue = new MachinePanGlossQueue(_slots);
+        using var invoker = new PanGlossInvoker(_parser, queue);
+        using var admissions = PanGlossSlotWait.CollectForWords(FourWords.Length);
+        var twoFinished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var progressEvents = new List<TrialWordProgress>();
+        var request = new PanGlossRequest.Batch(_project, FourWords, TimeSpan.FromSeconds(1))
+        {
+            CollectAnalyses = true,
+            OnProgress = progress =>
+            {
+                lock (progressEvents) progressEvents.Add(progress);
+                if (progress.Completed >= 2) twoFinished.TrySetResult();
+            },
+        };
+
+        var running = invoker.RunAsync(request, "check", CancellationToken.None);
+        await Wait.Bound(twoFinished.Task, "two words finished");
+        lane.Advance(TimeSpan.FromMinutes(10));
+        var completed = Assert.IsType<PanGlossOutcome.Completed>(await Wait.Bound(running, "the moved batch finished"));
+
+        Assert.Equal(["one,two,three,four", "three,four"], File.ReadAllLines(_words));
+        Assert.Equal(4, Rows(completed, "output").Length);
+        TrialWordProgress last;
+        lock (progressEvents) last = progressEvents[^1];
+        Assert.Equal(4, last.Completed);
+        Assert.Equal(4, last.Total);
+        Assert.Equal(["one:TIMEOUT", "three:MEMCAP"],
+            last.StoppedWords.Select(item => item.Word + ":" + item.Reason));
+        Assert.Equal(firstElapsedMs > secondElapsedMs ? "one" : "three", last.SlowestWord?.Word);
+    }
+
+    [Fact]
+    public async Task AMovedBatchDropsPartOneStoppedAndSlowestWhenInputsChange()
+    {
+        var release = Path.Combine(_root, "release");
+        File.WriteAllText(release + ".0", "");
+        File.WriteAllText(release + ".1", "");
+        var initialWords = new object[]
+        {
+            new { word = "one", outcome = "timed-out", elapsedMs = 900.0 },
+            new { word = "two", outcome = "complete", elapsedMs = 20.0 },
+        };
+        var replacementWords = new object[]
+        {
+            new { word = "one", outcome = "complete", elapsedMs = 10.0 },
+            new { word = "four", outcome = "timed-out", elapsedMs = 200.0 },
+        };
+        FakeParser.BehaveBesideExecutable(_parser, new
+        {
+            streamProgress = true, holdEachWordUntil = release, batchWordsLogPath = _words, words = initialWords,
+        });
+        using var moved = new WaitingRest(_slots);
+        var invoker = moved.Own(new PanGlossInvoker(_parser, moved.Queue));
+        var twoFinished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var progressEvents = new List<TrialWordProgress>();
+        var request = new PanGlossRequest.Batch(_project, FourWords, TimeSpan.FromSeconds(1))
+        {
+            CollectAnalyses = true,
+            OnAdmissionWait = isWaiting => { if (isWaiting) waiting.TrySetResult(); },
+            OnProgress = progress =>
+            {
+                lock (progressEvents) progressEvents.Add(progress);
+                if (progress.Completed >= 2) twoFinished.TrySetResult();
+            },
+        };
+        moved.Running = invoker.RunAsync(request, "check", CancellationToken.None);
+        await Wait.Bound(twoFinished.Task, "two words finished");
+        moved.Lane.Advance(TimeSpan.FromMinutes(10));
+        await Wait.Bound(waiting.Task, "the rest waits for the whole-corpus lane");
+        File.WriteAllText(release + ".2", "");
+        File.WriteAllText(release + ".3", "");
+        FakeParser.BehaveBesideExecutable(_parser, new
+        {
+            streamProgress = true, holdEachWordUntil = release, batchWordsLogPath = _words, words = replacementWords,
+        });
+        File.AppendAllText(_project, " ");
+
+        var completed = await moved.FinishAsync();
+
+        Assert.Equal(["one,two,three,four", "one,two,three,four"], File.ReadAllLines(_words));
+        Assert.Equal(4, Rows(completed, "output").Length);
+        TrialWordProgress last;
+        lock (progressEvents) last = progressEvents[^1];
+        Assert.Equal(4, last.Completed);
+        Assert.Equal(4, last.Total);
+        Assert.Equal(["four:TIMEOUT"], last.StoppedWords.Select(item => item.Word + ":" + item.Reason));
+        Assert.Equal("four", last.SlowestWord?.Word);
+    }
+
+    [Fact]
+    public async Task AMovedBatchUsesAFreshArtifactDirectoryWhenTheFirstCannotBeDeleted()
+    {
+        var release = Path.Combine(_root, "release");
+        File.WriteAllText(release + ".0", "");
+        File.WriteAllText(release + ".1", "");
+        FakeParser.BehaveBesideExecutable(_parser, new
+        {
+            streamProgress = true, holdEachWordUntil = release, batchWordsLogPath = _words,
+        });
+        var firstDirectory = Path.Combine(_root, "moved-stuck");
+        string? lockedChild = null;
+        FileStream? windowsLock = null;
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var installed = TimingLanes.Use(lane);
+        using var queue = new MachinePanGlossQueue(_slots);
+        using var invoker = new PanGlossInvoker(_parser, queue);
+        using var admissions = PanGlossSlotWait.CollectForWords(FourWords.Length);
+        var twoFinished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var request = new PanGlossRequest.Batch(_project, FourWords, TimeSpan.FromSeconds(1),
+            ArtifactDirectory: firstDirectory)
+        {
+            CollectAnalyses = true,
+            StreamOutputs = true,
+            OnProgress = progress =>
+            {
+                if (progress.Completed >= 2) twoFinished.TrySetResult();
+            },
+        };
+        try
+        {
+            var running = invoker.RunAsync(request, "check", CancellationToken.None);
+            await Wait.Bound(twoFinished.Task, "two words finished");
+            if (HostPlatform.IsWindows)
+            {
+                windowsLock = new FileStream(Path.Combine(firstDirectory, "held"),
+                    FileMode.Create, FileAccess.ReadWrite, FileShare.Read);
+            }
+            else
+            {
+                lockedChild = Path.Combine(firstDirectory, "locked");
+                Directory.CreateDirectory(lockedChild);
+                File.WriteAllText(Path.Combine(lockedChild, "held"), "x");
+                File.SetUnixFileMode(lockedChild, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            }
+            lane.Advance(TimeSpan.FromMinutes(10));
+            var completed = Assert.IsType<PanGlossOutcome.Completed>(await Wait.Bound(running, "the moved batch finished"));
+
+            Assert.Equal(["one,two,three,four", "three,four"], File.ReadAllLines(_words));
+            Assert.Equal(4, Rows(completed, "artifacts").Length);
+            Assert.True(Directory.Exists(firstDirectory));
+            Assert.NotEqual(MachineScope.FullPath(firstDirectory),
+                MachineScope.FullPath(Path.GetDirectoryName(completed.BatchEvidence!.TsvPath!)!));
+        }
+        finally
+        {
+            windowsLock?.Dispose();
+            if (!HostPlatform.IsWindows && lockedChild is not null && Directory.Exists(lockedChild))
+                File.SetUnixFileMode(lockedChild, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    [Fact]
+    public async Task AMovedBatchDoesNotSpendItsWaitLimitParsingInTheSmallLane()
+    {
+        var release = Path.Combine(_root, "release");
+        File.WriteAllText(release + ".0", "");
+        File.WriteAllText(release + ".1", "");
+        FakeParser.BehaveBesideExecutable(_parser, new
+        {
+            streamProgress = true, holdEachWordUntil = release, batchWordsLogPath = _words,
+        });
+        using var moved = new WaitingRest(_slots);
+        var invoker = moved.Own(new PanGlossInvoker(_parser, moved.Queue));
+        var twoFinished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var request = new PanGlossRequest.Batch(_project, FourWords, TimeSpan.FromSeconds(1))
+        {
+            CollectAnalyses = true,
+            OnAdmissionWait = isWaiting => { if (isWaiting) waiting.TrySetResult(); },
+            OnProgress = progress => { if (progress.Completed >= 2) twoFinished.TrySetResult(); },
+        };
+        using (PanGlossSlotWait.Begin("trial before-assess", _project, TimeSpan.FromSeconds(30)))
+            moved.Running = invoker.RunAsync(request, "check", CancellationToken.None);
+        await Wait.Bound(twoFinished.Task, "two words finished");
+        // Ten minutes in the small lane far exceeds the 30-second slot wait limit.
+        moved.Lane.Advance(TimeSpan.FromMinutes(10));
+        await Wait.Bound(waiting.Task, "the rest waits for the whole-corpus lane");
+        moved.Lane.Advance(TimeSpan.FromSeconds(5));
+        File.WriteAllText(release + ".2", "");
+        File.WriteAllText(release + ".3", "");
+
+        var completed = await moved.FinishAsync();
+
+        Assert.Equal(["one,two,three,four", "three,four"], File.ReadAllLines(_words));
+        Assert.Equal(4, Rows(completed, "output").Length);
     }
 
     // Stops a four-word batch in the small lane after two words, with the whole-corpus lane held so the rest waits.

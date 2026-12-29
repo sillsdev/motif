@@ -65,12 +65,15 @@ public sealed partial class PanGlossInvoker
             remaining = Enumerable.Range(0, batch.Words.Count).ToArray();
         }
         var done = batch.Words.Count - remaining.Length;
+        IReadOnlyList<StoppedParseWord> stoppedBefore = done == 0 ? [] : finished.KeptStopped();
+        ParseWordTiming? slowestBefore = done == 0 ? null : finished.KeptSlowest();
         TellLaneMove(why, done, remaining.Length);
         var output = InvocationOutput.Capture();
         var unfinished = remaining.Select(index => batch.Words[index]).ToArray();
         ParseInputs? resumed = null;
         var rest = batch with
         {
+            ArtifactDirectory = NextArtifactDirectory(batch),
             Words = unfinished,
             WordsFor = done == 0 ? null : inputs =>
             {
@@ -78,6 +81,8 @@ public sealed partial class PanGlossInvoker
                 var all = batch.WordsIfStale?.Invoke(inputs);
                 if (all is null && started is not null && started == inputs) return unfinished;
                 done = 0;
+                stoppedBefore = [];
+                slowestBefore = null;
                 if (all is not null) batch = batch with { Words = all };
                 else
                 {
@@ -87,7 +92,15 @@ public sealed partial class PanGlossInvoker
                 return batch.Words;
             },
             OnProgress = batch.OnProgress is { } progress
-                ? current => progress(current with { Completed = done + current.Completed, Total = batch.Words.Count })
+                ? current => progress(current with
+                {
+                    Completed = done + current.Completed,
+                    Total = batch.Words.Count,
+                    StoppedWords = stoppedBefore.Count == 0 ? current.StoppedWords
+                        : current.StoppedWords.Count == 0 ? stoppedBefore
+                        : [.. stoppedBefore, .. current.StoppedWords],
+                    SlowestWord = BatchProgressReader.PickSlowest(slowestBefore, current.SlowestWord),
+                })
                 : null,
         };
         PanGlossRequest next = rest;
@@ -103,6 +116,21 @@ public sealed partial class PanGlossInvoker
             return await AdmitBatchAsync(batch, label, cap, cancellationToken).ConfigureAwait(false);
         }
         return Joined(finished, completed, remaining, "in the small lane");
+    }
+
+    // A stuck folder from an earlier run (e.g. an open handle on Windows) must not block the moved run.
+    private static string? NextArtifactDirectory(PanGlossRequest.Batch batch)
+    {
+        if (batch.ArtifactDirectory is not { } current || !Directory.Exists(current))
+            return batch.ArtifactDirectory;
+        if (batch.FreshArtifactDirectory is { } allocate)
+            return allocate();
+        var full = MachineScope.FullPath(current).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var parent = Path.GetDirectoryName(full) ?? full;
+        string candidate;
+        do candidate = Path.Combine(parent, Guid.NewGuid().ToString("N"));
+        while (Directory.Exists(candidate));
+        return candidate;
     }
 
     private static PanGlossOutcome Joined(FinishedRows finished, PanGlossOutcome.Completed completed,
@@ -150,6 +178,7 @@ public sealed partial class PanGlossInvoker
     private sealed class FinishedRows(PanGlossRequest.Batch batch)
     {
         private readonly Dictionary<int, (string Tsv, string? Analysis)> _rows = [];
+        private readonly Dictionary<int, (StoppedParseWord? Stopped, ParseWordTiming? Timing)> _meta = [];
 
         internal bool Has(int index) => _rows.ContainsKey(index);
 
@@ -160,11 +189,27 @@ public sealed partial class PanGlossInvoker
         /// <summary>The finished words a limit stopped, for progress to go on naming them.</summary>
         internal IReadOnlyList<StoppedParseWord> Stopped { get; set; } = [];
 
-        internal void Clear() => _rows.Clear();
+        internal IReadOnlyList<StoppedParseWord> KeptStopped() =>
+            _meta.OrderBy(pair => pair.Key).Select(pair => pair.Value.Stopped).OfType<StoppedParseWord>().ToArray();
+
+        internal ParseWordTiming? KeptSlowest()
+        {
+            ParseWordTiming? slowest = null;
+            foreach (var pair in _meta.OrderBy(item => item.Key))
+                slowest = BatchProgressReader.PickSlowest(slowest, pair.Value.Timing);
+            return slowest;
+        }
+
+        internal void Clear()
+        {
+            _rows.Clear();
+            _meta.Clear();
+        }
 
         internal void Remove(int index)
         {
             _rows.Remove(index);
+            _meta.Remove(index);
             // A word parsed again is named by its new run alone.
             Stopped = [.. Stopped.Where(stopped => stopped.Word != batch.Words[index])];
         }
@@ -176,6 +221,7 @@ public sealed partial class PanGlossInvoker
         internal void Read(string folder, IReadOnlyList<int>? positions = null)
         {
             var read = new Dictionary<int, (string Tsv, string? Analysis)>();
+            var meta = new Dictionary<int, (StoppedParseWord? Stopped, ParseWordTiming? Timing)>();
             var count = positions?.Count ?? batch.Words.Count;
             try
             {
@@ -189,21 +235,35 @@ public sealed partial class PanGlossInvoker
                     }
                 var tsvPath = Path.Combine(folder, "out.tsv");
                 if (!File.Exists(tsvPath)) return;
+                int? parserWorkColumn = null;
                 foreach (var line in TerminatedLines(File.ReadAllText(tsvPath)))
                 {
+                    var header = line.Split('\t');
+                    if (header is ["index" or "idx", "word", ..])
+                    {
+                        parserWorkColumn = BatchProgressReader.ParserWorkColumn(header);
+                        continue;
+                    }
                     if (ResultRow(line) is not { } row || row.Index >= count) continue;
                     var place = positions?[row.Index] ?? row.Index;
                     if (row.Columns[1] != batch.Words[place]) continue;
                     if (row.Columns[3] == "NOTPARSED")
                     {
-                        _rows.Clear();
+                        Clear();
                         return;
                     }
                     row.Columns[0] = place.ToString(CultureInfo.InvariantCulture);
                     var tsv = string.Join('\t', row.Columns);
-                    if (!batch.CollectAnalyses) read[place] = (tsv, null);
+                    if (!batch.CollectAnalyses)
+                    {
+                        read[place] = (tsv, null);
+                        meta[place] = RowMeta(batch.Words[place], row.Columns, parserWorkColumn);
+                    }
                     else if (analyses.TryGetValue(row.Index, out var analysis))
+                    {
                         read[place] = (tsv, ParseResumeStore.RewriteAnalysisIndex(analysis, place));
+                        meta[place] = RowMeta(batch.Words[place], row.Columns, parserWorkColumn);
+                    }
                 }
             }
             // What cannot be read is parsed again.
@@ -212,6 +272,22 @@ public sealed partial class PanGlossInvoker
                 return;
             }
             foreach (var (place, row) in read) _rows[place] = row;
+            foreach (var (place, item) in meta) _meta[place] = item;
+        }
+
+        private static (StoppedParseWord? Stopped, ParseWordTiming? Timing) RowMeta(
+            string word, string[] columns, int? parserWorkColumn)
+        {
+            if (!double.TryParse(columns[PanGlossInterfaceVersions.BatchTsvElapsedMsColumn], NumberStyles.Float,
+                    CultureInfo.InvariantCulture, out var elapsed) || !double.IsFinite(elapsed) || elapsed < 0)
+                return (null, null);
+            var work = BatchProgressReader.ParserWorkOf(columns, parserWorkColumn);
+            var timing = new ParseWordTiming(word, elapsed) { ParserWork = work };
+            var status = columns[PanGlossInterfaceVersions.BatchTsvStatusColumn];
+            var stopped = BatchProgressReader.IsStoppedStatus(status)
+                ? new StoppedParseWord(word, status, elapsed) { ParserWork = work }
+                : null;
+            return (stopped, timing);
         }
 
         /// <summary>The finished words' morphology, for a caller that keeps what an interrupted run parsed.</summary>

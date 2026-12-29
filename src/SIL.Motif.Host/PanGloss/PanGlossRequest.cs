@@ -146,6 +146,9 @@ public abstract record PanGlossRequest
         /// <summary>Where an interrupted batch's finished words are kept; needs <see cref="ArtifactDirectory"/>.</summary>
         internal string? KeepStoppedRowsIn { get; init; }
 
+        /// <summary>Supplies a fresh artifact directory when a moved or retried run cannot reuse its first one.</summary>
+        internal Func<string>? FreshArtifactDirectory { get; init; }
+
         /// <summary>The key those words are kept under, set when the batch's inputs are staged.</summary>
         internal string? ResumeKey { get; init; }
 
