@@ -436,7 +436,7 @@ public sealed partial class RecordChangeSetLowerer
         }
 
         /// <summary>Makes each operation wait for the creates of objects it writes or names.</summary>
-        private void Depend()
+        public void Depend()
         {
             var rewritten = AddDependencies(Operations, Creators(Operations));
             for (var index = 0; index < rewritten.Count; index++) Operations[index] = rewritten[index];

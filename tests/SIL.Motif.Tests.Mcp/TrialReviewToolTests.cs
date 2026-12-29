@@ -117,6 +117,40 @@ public sealed class TrialReviewToolTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    [Fact]
+    public async Task AReleasedJobOfAnAppliedProposalIsAnsweredAsApplied()
+    {
+        var root = MachineScope.Scratch(nameof(TrialReviewToolTests), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var path = Path.Combine(root, "project.fwdata");
+        try
+        {
+            File.WriteAllText(path, "");
+            var version = SIL.Motif.Host.MotifProductVersion.CurrentText;
+            var context = new ServerContext(path, version, new CountingRunner(root), new ActivityLog(), ToolProfile.Builtin,
+                TextWriter.Null);
+            var proposal = CanonicalId.Mint("proposal/").Value;
+            Assert.True(ProjectStoreCommand.Run(path, version,
+                (_, _) => CommandOutcome<string>.Success(proposal)).Succeeded);
+            using (var store = new Microsoft.Data.Sqlite.SqliteConnection(
+                $"Data Source={Path.ChangeExtension(path, ".motif.db")};Pooling=False"))
+            {
+                store.Open();
+                using var command = store.CreateCommand();
+                command.CommandText = "INSERT INTO Proposals (ProposalId, Status) VALUES ($id, 'applied');";
+                command.Parameters.AddWithValue("$id", proposal);
+                command.ExecuteNonQuery();
+            }
+            var args = new JsonObject { ["proposal"] = proposal, ["job"] = "job/released" };
+            var entry = AgentTools.All.Single(entry => entry.Name == "motif_trial");
+
+            var outcome = await entry.Run(context, new ToolArgs(args, entry.ArgumentNames), CancellationToken.None);
+
+            Assert.Equal("proposal.already-applied", outcome.Refusal?.Code);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     private sealed class CountingRunner(string root) : IJobRunnerLauncher
     {
         public JobRunnerLaunchOptions Options { get; } = new(root, null);

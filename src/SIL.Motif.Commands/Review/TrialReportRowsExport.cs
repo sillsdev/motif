@@ -263,7 +263,7 @@ public static class TrialReportRowsExport
     private static string Wire<T>(T value) => JsonSerializer.Serialize(value, ReviewJson.Options).Trim('"');
 
     private static Refusal NotFound(CommandOutcome<TrialReviewResult> outcome) =>
-        outcome.Refusal ?? new Refusal(RefusalCodes.DifferenceNoTrial, FailureReason.NotFound,
+        outcome.Refusal ?? (outcome.Value is AppliedTrialResult applied ? ProposalAppliedRecord.NoTrialRows(applied) : null) ?? new Refusal(RefusalCodes.DifferenceNoTrial, FailureReason.NotFound,
             "The Proposal has no saved Trial report to read rows from.");
 }
 

@@ -248,18 +248,36 @@ namespace SIL.TextEditing.Project
         /// <summary>Checks each change of a diff against the project, dropping the changes it refuses, and builds the plan.</summary>
         ProjectRecordPlan Check(RecordChangeSet diff, CheckRun run, ProjectRecordBaseVerdict verdict, string kindName, Guid? record, ProjectRecordExport? export, IReadOnlyList<MarkdownDiagnostic> diagnostics)
         {
-            var accepted = new List<RecordChange>();
-            var refusals = new List<RecordRefusal>(diff.Refusals);
+            var refused = new RecordRefusal?[diff.Changes.Count];
             var dropped = new HashSet<int>();
-            for (int i = 0; i < diff.Changes.Count; i++)
+            var toWithdraw = new Queue<int>();
+            var anchored = Enumerable.Range(0, diff.Changes.Count)
+                .Where(i => diff.Changes[i].Anchor is { Kind: RecordAnchorKind.Added })
+                .ToLookup(i => diff.Changes[i].Anchor!.ChangeIndex);
+            run.Expect(diff.Changes);
+
+            void Judge(int i)
             {
                 var change = diff.Changes[i];
-                var refusal = change.Anchor != null && change.Anchor.Kind == RecordAnchorKind.Added && dropped.Contains(change.Anchor.ChangeIndex)
+                refused[i] = change.Anchor != null && change.Anchor.Kind == RecordAnchorKind.Added && dropped.Contains(change.Anchor.ChangeIndex)
                     ? ForChange(RecordRefusalKind.DependsOnRefusedChange, "The change is placed after an added object whose change was refused.", change)
-                    : run.Check(change);
-                if (refusal != null) { refusals.Add(refusal); dropped.Add(i); }
-                else accepted.Add(change);
+                    : run.Check(i, change);
+                if (refused[i] == null) return;
+                run.Forget(i);
+                dropped.Add(i);
+                toWithdraw.Enqueue(i);
             }
+
+            for (int i = 0; i < diff.Changes.Count; i++) Judge(i);
+            // A refused change takes its objects away, so only the changes that named them are judged again.
+            while (toWithdraw.Count > 0)
+            {
+                int gone = toWithdraw.Dequeue();
+                foreach (var i in run.Withdraw(diff.Changes[gone]).Concat(anchored[gone]))
+                    if (!dropped.Contains(i)) Judge(i);
+            }
+            var accepted = diff.Changes.Where((_, i) => !dropped.Contains(i)).ToList();
+            var refusals = diff.Refusals.Concat(refused.OfType<RecordRefusal>()).ToList();
             if (dropped.Count > 0)
             {
                 // An anchor names the added object by the index of the change that adds it; the indices shift when changes are taken out.
@@ -511,10 +529,12 @@ namespace SIL.TextEditing.Project
             readonly WritableFields? _writable;
             readonly HashSet<Guid> _newGuids = new HashSet<Guid>();
             readonly Dictionary<Guid, string> _newClasses = new Dictionary<Guid, string>();
-            readonly HashSet<Guid> _batchTargets = new HashSet<Guid>();
+            readonly SortedDictionary<int, Guid[]> _batchTargets = new SortedDictionary<int, Guid[]>();
             readonly List<Guid> _passing = new List<Guid>();
-            readonly HashSet<Guid> _removed = new HashSet<Guid>();
+            readonly SortedDictionary<int, Guid[]> _removed = new SortedDictionary<int, Guid[]>();
             readonly List<Guid> _removing = new List<Guid>();
+            readonly Dictionary<Guid, List<int>> _namedBy = new Dictionary<Guid, List<int>>();
+            readonly List<Guid> _naming = new List<Guid>();
             readonly bool _creating;
             readonly HashSet<Guid> _documentGuids = new HashSet<Guid>();
             readonly HashSet<string> _locked = new HashSet<string>(StringComparer.Ordinal);
@@ -545,10 +565,41 @@ namespace SIL.TextEditing.Project
             }
 
             /// <summary>The objects of the batch's other files that accepted changes refer to.</summary>
-            public IReadOnlyCollection<Guid> BatchTargets => _batchTargets;
+            public IReadOnlyCollection<Guid> BatchTargets => new HashSet<Guid>(_batchTargets.Values.SelectMany(g => g));
 
             /// <summary>The objects accepted changes remove, with the objects they own.</summary>
-            public IReadOnlyCollection<Guid> Removed => _removed;
+            public IReadOnlyCollection<Guid> Removed => new HashSet<Guid>(_removed.Values.SelectMany(g => g));
+
+            /// <summary>Counts the objects the changes to an existing record add as ones the other changes may name.</summary>
+            public void Expect(IReadOnlyList<RecordChange> changes)
+            {
+                if (_creating) return;
+                foreach (var change in changes)
+                {
+                    if (change.Kind != RecordChangeKind.AddObject || change.Subtree is not { } subtree) continue;
+                    _newGuids.UnionWith(Guids(subtree));
+                    var leaf = Resolve(change);
+                    if (leaf != null) CollectClasses(subtree, TypeOf(subtree, leaf.Field.IsList ? leaf.Field.Item! : leaf.Field));
+                }
+            }
+
+            /// <summary>Stops counting the objects a refused change adds, and returns the changes that named one of them.</summary>
+            public IEnumerable<int> Withdraw(RecordChange refused)
+            {
+                if (_creating || refused.Kind != RecordChangeKind.AddObject || refused.Subtree is not { } subtree)
+                    return Array.Empty<int>();
+                var named = new List<int>();
+                foreach (var guid in Guids(subtree))
+                    if (_newGuids.Remove(guid) && _namedBy.TryGetValue(guid, out var users)) named.AddRange(users);
+                return named;
+            }
+
+            /// <summary>Forgets what a refused change referred to and removed.</summary>
+            public void Forget(int index)
+            {
+                _batchTargets.Remove(index);
+                _removed.Remove(index);
+            }
 
             void CollectClasses(RecordObject o, RecordObjectType? type) => CollectClasses(o, type, _newClasses);
 
@@ -614,14 +665,20 @@ namespace SIL.TextEditing.Project
                 return null;
             }
 
-            public RecordRefusal? Check(RecordChange c)
+            public RecordRefusal? Check(int index, RecordChange c)
             {
                 _passing.Clear();
                 _removing.Clear();
+                _naming.Clear();
                 var refusal = CheckOne(c);
                 if (refusal != null) return refusal;
-                _batchTargets.UnionWith(_passing);
-                _removed.UnionWith(_removing);
+                _batchTargets[index] = _passing.ToArray();
+                _removed[index] = _removing.ToArray();
+                foreach (var guid in _naming)
+                {
+                    if (!_namedBy.TryGetValue(guid, out var users)) _namedBy[guid] = users = new List<int>();
+                    users.Add(index);
+                }
                 return null;
             }
 
@@ -714,10 +771,11 @@ namespace SIL.TextEditing.Project
                 kind = RecordRefusalKind.UnknownReference;
                 if (flid < 0) return "The class of a new object holding this reference could not be determined, so the reference cannot be checked.";
                 if (target == null) return "The reference names no object of the project (its link has no guid).";
-                // A new record's own objects are not in the project yet, so their class is the one the file gives them.
+                // The file's own new objects are not in the project yet, so their class is the one the file gives them.
                 string className;
-                if (_creating && _newGuids.Contains(target.Value))
+                if (_newGuids.Contains(target.Value) && (_creating || !_in.Exists(target.Value)))
                 {
+                    _naming.Add(target.Value);
                     if (flid == 0 || !_newClasses.TryGetValue(target.Value, out var newClass)) return null;
                     className = newClass;
                 }

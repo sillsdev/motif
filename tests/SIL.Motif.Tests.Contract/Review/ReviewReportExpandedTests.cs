@@ -188,6 +188,8 @@ public sealed class ReviewReportExpandedTests
         TrialReviewResult[] values =
         [
             new NoTrialResult("p", []), new PendingTrialResult("p", "j", "running", null, []),
+            new AppliedTrialResult("p", null, null, null, "n", []),
+            new AppliedTrialResult("p", "2026-11-19T10:00:00Z", "r", new KeptTrial("j", "Current", null, "green", null), "n", []),
             new TrialJobResult("p", "j", JobStatus.Cancelled, null, null),
             new TrialJobResult("p", "j", JobStatus.Completed, report.ReportId, report.ReportDigest),
             new AvailableTrialResult(report),

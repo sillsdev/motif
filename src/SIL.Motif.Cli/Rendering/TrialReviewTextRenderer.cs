@@ -17,6 +17,10 @@ public static class TrialReviewTextRenderer
     public static string Render(TrialReviewResult result) => result switch
     {
         NoTrialResult none => SIL.Motif.Commands.Queries.TrialAdvice.None(null, none.ProposalId) + "\n",
+        AppliedTrialResult applied => applied.Note + "\n" +
+            (applied.AppliedUtc is null ? "" : $"Applied {applied.AppliedUtc}, Receipt {applied.ReceiptId}\n") +
+            (applied.Trial is not { } kept ? "" : $"Trial {kept.JobId}: {kept.Standing}, gate {kept.Gate ?? "none"}\n") +
+            $"Read the Receipt: motif show --project <fwdata> {applied.ProposalId}\n",
         PendingTrialResult pending => $"Trial {pending.JobId}: {pending.JobState}\n",
         TrialJobResult job => $"Trial {job.JobId}: {JobStatusJson.ToWire(job.JobStatus)}" +
             (job.ReportId is null ? "\n" : $", report {job.ReportId} ({job.ReportDigest})\n"),
