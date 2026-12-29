@@ -86,7 +86,7 @@ public sealed record OperationMarks(string OperationId, string Kind, OperationDi
 /// </summary>
 public sealed class AffectedMarks
 {
-    private AffectedMarks(IReadOnlyList<OperationMarks> operations) => Operations = operations;
+    internal AffectedMarks(IReadOnlyList<OperationMarks> operations) => Operations = operations;
 
     /// <summary>No operation and so no mark: the marks of a Trial that parses the whole corpus without asking a screen.</summary>
     public static AffectedMarks None => new([]);
