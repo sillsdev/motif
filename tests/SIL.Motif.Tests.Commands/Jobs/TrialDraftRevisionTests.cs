@@ -9,6 +9,7 @@ using SIL.Motif.Worker.Store;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Contract.Model;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Xunit;
 
 namespace SIL.Motif.Tests.Jobs;
@@ -107,8 +108,16 @@ public sealed class TrialDraftRevisionTests : IDisposable
         var large = QueuedInputs(id);
 
         Assert.Equal(small.DryRun.Length, large.DryRun.Length);
-        Assert.Equal(small.Trial.Length, large.Trial.Length);
+        Assert.Equal(WithoutTimes(small.Trial).Length, WithoutTimes(large.Trial).Length);
         Assert.DoesNotContain("operations", large.DryRun + large.Trial, StringComparison.Ordinal);
+
+        // The measured seconds take more or fewer digits from one run to the next.
+        static string WithoutTimes(string trialInput)
+        {
+            var input = JsonNode.Parse(trialInput)!.AsObject();
+            input.Remove("cliPhases");
+            return input.ToJsonString();
+        }
     }
 
     private (string DryRun, string Trial) QueuedInputs(string id)
