@@ -29,6 +29,10 @@ public static class PanGlossScreenRows
     /// <summary>The reason given to a word the screen wrote no row for.</summary>
     public const string NoRowReason = "no-row";
 
+    /// <summary>The reason of a row whose word the plain screen was not asked about, because every query answers no: its outcome says
+    /// nothing about whether the grammar accepts the word.</summary>
+    public const string NotAskedReason = "screen.not-asked";
+
     /// <summary>
     /// Reads the rows for <paramref name="words"/>, the word list that was sent in order, and returns one row per word by index. A
     /// word with no row is undecided with the reason <see cref="NoRowReason"/>, never no.
