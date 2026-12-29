@@ -46,8 +46,9 @@ internal static class WordDecisionFile
 
     /// <summary>One line of an exported file.</summary>
     public static string Write(string kind, string word, string by, string when, IReadOnlyList<Morph>? reading,
-        string? intended, string? reason) => JsonSerializer.Serialize(
-        new Row(kind, word, by, when, reading, null, null, null, null, intended, reason, null, null), Options);
+        string? intended, string? reason, SourceSentence? picked = null) => JsonSerializer.Serialize(
+        new Row(kind, word, by, when, reading, picked?.Text, null, picked is null ? null : true, picked?.Place,
+            intended, reason, null, picked?.Source), Options);
 
     public static (IReadOnlyList<WordDecisionLine>? Lines, string? Problem, bool TooLarge) Read(string path)
     {
@@ -151,7 +152,7 @@ internal static class WordDecisionFile
             ? when.ToUniversalTime() : null;
 
     // A canonical id or a GUID, as the GUID text the composer reads.
-    private static bool Guid(string? text, out string? guid)
+    internal static bool Guid(string? text, out string? guid)
     {
         guid = null;
         if (text is null) return true;

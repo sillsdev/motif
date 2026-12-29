@@ -18,7 +18,7 @@ One JSON object a line, UTF-8, at most 50,000 rows or 20 MB.
 - `kind`: `right-reading`, `wrong-reading`, `misspelled`, `foreign-word`, `abbreviation`, `numeral`, `non-word` or `withdrawn`. Rows of kind `name`, `loan`, `doubtful`, `duplicate` or `sense` are listed as not a decision.
 - `word`, `by` (`agent` or `person`) and `when` (ISO-8601 with `Z` or an offset) are required.
 - `reading`: `[{"form":id,"msa":id,"inflType":id,"guessed":text}]`, required for a right or wrong reading. An id that is not in the project is never guessed.
-- `sentence`, `occurrence` (from 0), `picked` (Motif chose the sentence, the decider did not read it), `place`, `intended`, `reason`, `source`, `id`.
+- `sentence` (the decision is written in it, else as the bare word), `occurrence` (from 0), `picked` (Motif chose the sentence, the decider did not read it), `place`, `intended`, `reason`, `source`, `id`.
 
 Without an `id`, a decision is told apart by its kind, word, reading, intended form, decider and time. The same decision with another sentence, place or reason is already there. An `id` belongs to one word, decision and decider: given to two rows of a file about different ones it refuses both, and a row taking the `id` of an applied decision about another is refused and needs a new one.
 

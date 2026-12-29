@@ -268,6 +268,19 @@ public sealed class MotifDecisionComposerTests : IDisposable
     }
 
     [Fact]
+    public void ADecisionWithoutAReadingIsWrittenInItsSentence()
+    {
+        var plan = Compose(Decision("d1", "sita", MotifTagKind.Numeral, false) with
+        {
+            Sentence = "mutu sita.", SentencePicked = true,
+        });
+        Apply(plan);
+
+        var paragraph = Assert.Single(Text(1).ContentsOA.ParagraphsOS.OfType<IStTxtPara>());
+        Assert.Equal("mutu sita.".Normalize(NormalizationForm.FormD), paragraph.Contents.Text);
+    }
+
+    [Fact]
     public void TheTagCoversTheWordAsItStandsInTheSentenceAndTheEvaluationGoesOnTheDecidedWord()
     {
         var plan = Compose(Right("d1", byAgent: true) with { Sentence = "Sita mutu." });
