@@ -23,25 +23,27 @@ public sealed class ReadingDeltaBuilderTests
         new(word, "case/" + word, negative, [.. before.Select(Copy)], [.. after.Select(Copy)]);
 
     [Fact]
-    public void ChangedNeedsNoSharedReadingAndDoubledNeedsEveryOldReadingKept()
+    public void ChangedNeedsAReadingGoneAndANewOneAndDoubledAloneKeepsEveryOldReading()
     {
         var forms = ReadingDeltaBuilder.Compute([Word("a", [1, 2], [2, 3]), Word("b", [1, 2], [3, 4]), Word("c", [1], [1, 1])]);
 
-        Assert.Empty(forms[0].Classes);
+        Assert.Equal(["changed"], forms[0].Classes);
         Assert.Equal(["changed"], forms[1].Classes);
         Assert.Equal(["doubled"], forms[2].Classes);
     }
 
     [Fact]
-    public void ReplacedReadingThatGrowsInCountIsAlsoDoubled()
+    public void AWordThatGrowsInCountIsAlsoChangedOnlyWhenItLosesAReading()
     {
         var forms = ReadingDeltaBuilder.Compute([
             Word("replaced-more", [1], [2, 3, 4]),
             Word("partial-more", [1, 2], [1, 3, 4]),
+            Word("kept-more", [1, 2], [1, 2, 3]),
         ]).ToDictionary(form => form.Word, StringComparer.Ordinal);
 
         Assert.Equal(["changed", "doubled"], forms["replaced-more"].Classes.Order(StringComparer.Ordinal));
-        Assert.Equal(["doubled"], forms["partial-more"].Classes);
+        Assert.Equal(["changed", "doubled"], forms["partial-more"].Classes.Order(StringComparer.Ordinal));
+        Assert.Equal(["doubled"], forms["kept-more"].Classes);
     }
 
     [Theory]
