@@ -17,6 +17,7 @@ $slowTests = @(
     'SIL.Motif.Tests.Cli.SameProjectApplyConcurrencyTests.TenConcurrentApplyIterationsWriteOneReceiptAndOneAppliedProjectChangeEach',
     'SIL.Motif.Tests.Commands.SourcePassageQueryTests.CebSizedIndexReportsWarmPageAndPendingPublicationCosts',
     'SIL.Motif.Tests.Commands.SourceApprovalTests.TenThousandApprovalsInOneApplyDoLinearWork',
+    'SIL.Motif.Tests.Commands.SourceApprovalTests.ATrialOfTenThousandApprovalsIsQueuedAndRunWithoutCopyingTheProposal',
     'SIL.Motif.Tests.Commands.WordsParseOutScaleTests.PlusParseOutStreamsTwoHundredEightyThousandTypesWellBelowBudget',
     'SIL.Motif.Tests.Commands.Review.TrialWriteBudgetTests.HundredThousandWordTrialWritesUnderTenMegabytesWithFullReaderAndCompactionParity',
     'SIL.Motif.Tests.Commands.StorePruneCommandTests.TwentyApplyCyclesLeaveABoundedWorkerRoot',

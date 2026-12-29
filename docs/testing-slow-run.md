@@ -17,6 +17,7 @@ The two named Commands tests:
 |---|---|
 | `SourcePassageQueryTests.CebSizedIndexReportsWarmPageAndPendingPublicationCosts` | page and publication costs of a CEB-sized Source index |
 | `SourceApprovalTests.TenThousandApprovalsInOneApplyDoLinearWork` | staging, Dry Run and Apply of 10,000 approvals grow linearly in allocated bytes against a quarter-size run |
+| `SourceApprovalTests.ATrialOfTenThousandApprovalsIsQueuedAndRunWithoutCopyingTheProposal` | queueing and running a Trial of 10,000 approvals: the job input stays small; running out of memory fails it |
 
 The approvals test carries `[SlowScaleFact]` because it runs the work at two sizes and takes minutes.
 The gate keeps `SourceApprovalTests.EachChapterIsReadAndWrittenOnceAnApplyAlsoWhenItEditsChaptersThatHaveApprovals`,
