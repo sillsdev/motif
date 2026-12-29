@@ -245,8 +245,10 @@ public static partial class WordDecisionCommands
                     : operation.Kind == LangProjectTextsAppendOperationKinds.Append ? operation.Target : null;
                 if (textId is not { } text || operation.After is not { } after ||
                     !after.TryGetProperty("genre", out _)) continue;
-                var payload = TextAppendPayload.Parse(JsonSerializer.SerializeToElement(
-                    new { paragraphs = after.GetProperty("paragraphs") }));
+                // Segment notes are only read with the writing system they are in.
+                var read = new Dictionary<string, JsonElement> { ["paragraphs"] = after.GetProperty("paragraphs") };
+                if (after.TryGetProperty("analysisWs", out var analysisWs)) read["analysisWs"] = analysisWs;
+                var payload = TextAppendPayload.Parse(JsonSerializer.SerializeToElement(read));
                 foreach (var paragraph in payload.Paragraphs)
                     written[paragraph.Id] = new(text, new WrittenContent(paragraph.Text!, [], [],
                         paragraph.Segments.SelectMany(segment => segment.Notes).Select(note => note.Text).ToArray()));
