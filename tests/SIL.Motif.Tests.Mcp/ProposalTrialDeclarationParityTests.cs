@@ -42,7 +42,7 @@ namespace SIL.Motif.Tests.Mcp;
 public sealed class ProposalTrialDeclarationParityTests(PristineProjectFixture pristine)
 {
     private readonly IDisposable? _parser = FakeParser.WhenNonePinned();
-    private const string Proposal = "00000000-0000-4000-8000-000000000001";
+    private const string Proposal = "AAAAAAAAQACAAAAAAAAAAQ";
 
     [Fact]
     public async Task ADeclarationOverMcpIsRecordedUnderTheMcpCaller()

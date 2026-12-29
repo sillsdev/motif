@@ -66,6 +66,15 @@ public class CanonicalIdTests
     }
 
     [Fact]
+    public void APrefixedGuidKeepsItsPrefixAndNamesTheSameObject()
+    {
+        var id = CanonicalId.Parse("env:" + FixedVectorGuidText);
+
+        Assert.Equal("env:", id.Prefix);
+        Assert.Equal(CanonicalId.Parse(FixedVectorSuffix), id);
+    }
+
+    [Fact]
     public void FixedVector_ToBytes_MatchesDocumentedBytes()
     {
         var id = CanonicalId.Parse(FixedVectorSuffix);
