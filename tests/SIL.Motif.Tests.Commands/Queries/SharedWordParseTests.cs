@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands.Queries;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -246,5 +247,59 @@ public sealed class SharedWordParseTests : IDisposable
 
         Assert.True(answer.MaxWords!.Limited);
         Assert.Equal(10, answer.MaxWords.Parsed);
+    }
+
+    private CorpusFormsRequest Paged(int count, string where, string? against = null, string? cursor = null)
+    {
+        var list = Path.Combine(_temp.FullName, "words.tsv");
+        File.WriteAllLines(list, Enumerable.Range(1, count).Select(i => $"word{i:0000}\t1"));
+        return new CorpusFormsRequest(list, Where: where, Limit: 2, Cursor: cursor, GrammarPath: Grammar(), Sum: "tokens")
+        {
+            MaxWords = "10", BaselineGrammarPath = against,
+        };
+    }
+
+    private CommandOutcome<CorpusFormsResponse> Ask(Builder builder, CorpusFormsRequest request) =>
+        CorpusQueryCommand.Forms(request, TestActors.Person, null, default, builder, Root, wordforms: _ => WordformInventory.From("en", []));
+
+    private static Builder EveryThirdTimesOut(bool reads = false)
+    {
+        var builder = new Builder { Reads = reads };
+        for (var i = 3; i <= 60; i += 3) builder.Stopped[$"word{i:0000}"] = "timedOut";
+        return builder;
+    }
+
+    [Fact]
+    public void ALaterPageOfAVsTermOverACutListReadsTheSameWords()
+    {
+        var builder = EveryThirdTimesOut();
+        var before = Grammar("before");
+        var first = Ask(builder, Paged(60, "vs.parse.state = none", before));
+        Assert.True(first.Succeeded, first.Refusal?.Message);
+        var parsed = builder.Batches.Count;
+
+        var later = Ask(builder, Paged(60, "vs.parse.state = none", before, first.Value!.NextCursor));
+
+        Assert.True(later.Succeeded, later.Refusal?.Message);
+        Assert.Equal(parsed, builder.Batches.Count);
+    }
+
+    [Fact]
+    public void ALaterPageOfRealizesParsesNothingAndIsRefusedOnceTheWordsAreGone()
+    {
+        const string where = "realizes(11111111-1111-1111-1111-111111111111:22222222-2222-2222-2222-222222222222, attested)";
+        var builder = EveryThirdTimesOut(reads: true);
+        var first = Ask(builder, Paged(12, where));
+        Assert.True(first.Succeeded, first.Refusal?.Message);
+        var parsed = builder.Batches.Count;
+
+        var later = Ask(builder, Paged(12, where, cursor: first.Value!.NextCursor));
+        Directory.Delete(Root, true);
+        var stale = Ask(builder, Paged(12, where, cursor: first.Value!.NextCursor));
+
+        Assert.True(later.Succeeded, later.Refusal?.Message);
+        Assert.False(stale.Succeeded);
+        Assert.Equal(RefusalCodes.PagingInvalid, stale.Refusal!.Code);
+        Assert.Equal(parsed, builder.Batches.Count);
     }
 }

@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands.Queries.Subjects;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Query.Readings;
@@ -145,5 +146,27 @@ public sealed class AllomorphAttestedTests(PristineProjectFixture pristine)
 
         Assert.False(senses.Succeeded);
         Assert.False(vs.Succeeded);
+    }
+
+    [Fact]
+    public void ALaterPageFromTheCommandCountsTheStoredParseAndParsesNothing()
+    {
+        SubjectQueryRequest Page(string words, string? cursor)
+        {
+            var list = Path.Combine(Path.GetDirectoryName(_file)!, words + ".tsv");
+            File.WriteAllLines(list, [words + "\t1"]);
+            return new SubjectQueryRequest(null, "entries", "file:" + _file, Select: "id,+forms", Limit: 1, Cursor: cursor, In: "file:" + list);
+        }
+        var first = SubjectQueryCommand.Run(Page("pagedone", null), TestActors.Person);
+        Assert.True(first.Succeeded, first.Refusal?.Message);
+        var cursor = first.Value!["nextCursor"]!.GetValue<string>();
+
+        var later = SubjectQueryCommand.Run(Page("pagedone", cursor), TestActors.Person);
+        // A new word is refused on a later page; a read that dropped the cursor would parse it.
+        var unparsed = SubjectQueryCommand.Run(Page("pagedtwo", cursor), TestActors.Person);
+
+        Assert.True(later.Succeeded, later.Refusal?.Message);
+        Assert.False(unparsed.Succeeded);
+        Assert.Equal(RefusalCodes.PagingInvalid, unparsed.Refusal!.Code);
     }
 }

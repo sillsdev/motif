@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Commands.Queries;
@@ -15,6 +16,11 @@ internal static class PageMark
         listKey + "." + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', states))))[..16];
 
     internal static string? ListKey(string? mark) => mark?.Split('.')[0];
+
+    /// <summary>Why a later page cannot be shown; <paramref name="readInPart"/> is the note of a grammar that was read only in part.</summary>
+    internal static Refusal Changed(string? readInPart) => new(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument,
+        readInPart is null ? "the stored words changed since the first page or could not be stored; start again without --cursor"
+            : "the grammar was read only in part, so nothing is stored for a later page; start again without --cursor, with a larger --limit or with --out");
 
     /// <summary>One line for the grammar and one per word, sorted, saying how the index holds it.</summary>
     internal static IEnumerable<string> States(string side, string grammarDigest, IReadOnlyList<string> words, RealizesParseIndex index) =>

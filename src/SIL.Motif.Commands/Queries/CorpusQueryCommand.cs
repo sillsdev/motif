@@ -200,7 +200,7 @@ public static class CorpusQueryCommand
                     {
                         Where = QueryExprText.Print(term.Item), GrammarPath = request.BaselineGrammarPath, BaselineGrammarPath = null, At = null, Vs = null,
                         WhatIfDraft = null, WhatIfRetire = null, Limit = int.MaxValue, Cursor = null, GroupBy = null, Sample = null, Seed = null, Out = null, WriteWords = null,
-                        WithCounts = false, Twin = null, Approved = null, Sum = null, ApprovedAnalyses = null, LaterPage = laterPage, InnerRead = true,
+                        WithCounts = false, Twin = null, Approved = null, Sum = null, ApprovedAnalyses = null, LaterPage = laterPage, PageMark = null, InnerRead = true,
                     };
                     var inner = FormsAt(sub, actor, parserPath, cancellationToken, indexBuilder, cacheRoot, notice, catalog, null, entryOfForm, allowIndexBuild, null, read, structural, validateOnly);
                     if (!inner.Succeeded) return inner;
@@ -313,10 +313,12 @@ public static class CorpusQueryCommand
                 notice ?? (_ => { }),
                 string.IsNullOrWhiteSpace(request.GrammarPath) && realizesGrammar is null ? null
                     : () => realizesGrammar ?? new ResidentRealizesGrammar(request.GrammarPath!, parserPath), false, catalog is null ? null : catalog.MsasOf, request.NoWait,
-                IsAllomorph: id => allomorphCatalog.Value?.HasAllomorph(id) == true);
+                IsAllomorph: id => allomorphCatalog.Value?.HasAllomorph(id) == true, StoredOnly: laterPage);
             try { realizes = RealizesQuery.Prepare(where!, context, cancellationToken, listed); }
             catch (QueryRefusalException refused) { return CommandOutcome<CorpusFormsResponse>.Refused(refused.Refusal); }
+            markStates.AddRange(realizes.States);
         }
+        string? readInPart = null;
         ParsedReadings? readings = null;
         var unparsedRetire = new List<string>();
         ReadingsReport? readingsReport = null;
@@ -442,9 +444,10 @@ public static class CorpusQueryCommand
                     changedMatch = hints.ChangedMatch;
                     if (changeBias == WordBudgetChangeBias.None) changeBias = hints.Bias;
                 }
-                // What --vs compares is chosen as if nothing were stored.
+                // What --vs compares, and what a vs. term reads, is chosen as if nothing were stored.
+                var fresh = comparing || request.InnerRead;
                 var limited = !effectiveMaxWords.IsAll && allCorpusWords.Count > effectiveMaxWords.Count!.Value;
-                var lendable = !comparing && limited
+                var lendable = !fresh && limited
                     ? RealizesParseIndexCache.StoredWords(activeCacheRoot, request.GrammarPath!, allCorpusWords, activeBuilder, cancellationToken,
                         catalogUsed?.VernacularWritingSystem, request.ProjectPath,
                         laterPage ? PageMark.ListKey(request.PageMark ?? ResultPaging.StampOf(request.Cursor)) : null)
@@ -461,7 +464,7 @@ public static class CorpusQueryCommand
                     screenDiffers: request.ScreenDiffers,
                     ambiguous: ambiguousFromCache,
                     freeWords: stored,
-                    freeOnly: laterPage && !comparing && limited,
+                    freeOnly: laterPage && !fresh && limited,
                     seed: budgetSeed);
                 var words = budgetSelection.Selected;
                 WordformPairing? pairing = null;
@@ -619,14 +622,16 @@ public static class CorpusQueryCommand
                         : readings.Mentions(target.Id);
                     if (!carried) unparsedRetire.Add(target.ToString());
                 }
-                pageMark = PageMark.Of(listKey!, markStates);
-                if (laterPage && !request.InnerRead && pageMark != (request.PageMark ?? ResultPaging.StampOf(request.Cursor)))
-                    return CommandOutcome<CorpusFormsResponse>.Refused(new Refusal(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument,
-                        built.Note is null ? "the stored words changed since the first page; start again without --cursor"
-                            : "the grammar was read only in part, so nothing is stored for a later page; start again without --cursor, with a larger --limit or with --out"));
+                readInPart = built.Note;
             }
             catch (QueryRefusalException refused) { return CommandOutcome<CorpusFormsResponse>.Refused(refused.Refusal); }
             finally { targetIdentity?.Dispose(); }
+        }
+        if (markStates.Count > 0)
+        {
+            pageMark = PageMark.Of(listKey ?? string.Empty, markStates);
+            if (laterPage && !request.InnerRead && pageMark != (request.PageMark ?? ResultPaging.StampOf(request.Cursor)))
+                return CommandOutcome<CorpusFormsResponse>.Refused(PageMark.Changed(readInPart));
         }
         if (twins is not null && !twinParse) twins.Bind(corpus, null);
         PhonSession? phon = null;

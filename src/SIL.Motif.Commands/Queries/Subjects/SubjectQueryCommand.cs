@@ -183,8 +183,7 @@ public static class SubjectQueryCommand
             if (refused is null && attested?.PageMark is { } mark)
             {
                 if (!string.IsNullOrEmpty(slot.Request!.Cursor) && ResultPaging.StampOf(slot.Request.Cursor) != mark)
-                    refused = new Refusal(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument,
-                        "the stored words changed since the first page; start again without --cursor");
+                    refused = PageMark.Changed(null);
                 else PageMark.Stamp(answer!.Value!, mark);
             }
             if (refused is null) line["result"] = answer!.Value;
