@@ -1120,6 +1120,7 @@ internal sealed class TrialJobHandler
         }
         finally
         {
+            created?.Scratch?.Release();
             ramSnapshot?.Dispose();
             if (TrialScratchRetention.IsMarkedForDeletion(scratchRoot)) TryDeleteDirectory(scratchRoot);
             scratchLease.Release();
