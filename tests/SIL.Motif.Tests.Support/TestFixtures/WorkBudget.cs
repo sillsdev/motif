@@ -40,6 +40,18 @@ public static class WorkBudget
             $"{what} allocated {smallBytes:N0} bytes for {smallItems:N0} items and {largeBytes:N0} for {largeItems:N0}: {growth:0.0}x for {(double)largeItems / smallItems:0.0}x the input; linear allows {allowed:0.0}x.");
     }
 
+    /// <summary>Fails when the elements read for each item grow by more than the slack between two sizes.</summary>
+    public static void AssertReadGrowth(ReadCounter small, long smallItems, ReadCounter large, long largeItems, string what,
+        double slack = 1.5)
+    {
+        Assert.True(largeItems > smallItems && smallItems > 0, "growth needs two sizes");
+        Assert.True(small.Count > 0 && large.Count > 0, $"{what} read nothing from the counted input, so the count proves nothing.");
+        var smallPerItem = (double)small.Count / smallItems;
+        var largePerItem = (double)large.Count / largeItems;
+        Assert.True(largePerItem <= slack * smallPerItem,
+            $"{what} read {smallPerItem:0.0} elements per item of {smallItems:N0} and {largePerItem:0.0} per item of {largeItems:N0}; linear allows {slack:0.0}x.");
+    }
+
     /// <summary>Fails when the elements read from a counted input exceed the passes the code is allowed.</summary>
     public static void AssertReads(ReadCounter reads, long items, double maxPasses, string what)
     {
