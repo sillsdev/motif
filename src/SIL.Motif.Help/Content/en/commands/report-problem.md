@@ -1,4 +1,4 @@
-# Build a redacted diagnostic bundle
+# Build diagnostic bundle
 
 `report-problem` builds a local, redacted diagnostic bundle for troubleshooting. It never sends anything or opens an issue automatically.
 

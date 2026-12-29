@@ -46,7 +46,7 @@ public static class ReportProblemCommand
         }
         else
         {
-            var machineLog = Path.Combine(MotifDataPaths.ResolveWorkerRoot(), "machine.motif.log");
+            var machineLog = ProjectDiagnosticLog.MachinePathFor(MotifDataPaths.ResolveWorkerRoot());
             redactedLogs.AddRange(ReadTailRedacted(machineLog, null));
         }
 

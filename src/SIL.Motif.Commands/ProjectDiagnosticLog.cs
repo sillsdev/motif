@@ -34,6 +34,10 @@ public static class ProjectDiagnosticLog
         }
     }
 
+    /// <summary>Returns the machine log path under the runner root, for a command that names no project.</summary>
+    public static string MachinePathFor(string runnerRoot) =>
+        Path.Combine(runnerRoot, "machine" + FileSuffix);
+
     /// <summary>Appends one UTC-stamped line to the machine log under the runner root, for a command that names no project.</summary>
     public static bool AppendMachineLine(string runnerRoot, string line)
     {
@@ -41,7 +45,7 @@ public static class ProjectDiagnosticLog
         {
             Directory.CreateDirectory(runnerRoot);
             var stamp = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
-            File.AppendAllText(Path.Combine(runnerRoot, "machine" + FileSuffix), $"{stamp} {line}{Environment.NewLine}");
+            File.AppendAllText(MachinePathFor(runnerRoot), $"{stamp} {line}{Environment.NewLine}");
             return true;
         }
         catch (Exception logFailure) when (logFailure is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)

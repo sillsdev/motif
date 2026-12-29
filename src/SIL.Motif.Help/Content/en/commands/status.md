@@ -21,4 +21,4 @@ Stale Trial lock files left by dead processes under `.motif/` are cleared automa
 ## Related commands
 
 - [Read the project Overview](cmd:overview) displays stored grammar counts and parser evidence.
-- [Build a redacted diagnostic bundle](cmd:report-problem) builds a local redacted summary when something goes wrong.
+- [Build diagnostic bundle](cmd:report-problem) builds a local redacted summary when something goes wrong.

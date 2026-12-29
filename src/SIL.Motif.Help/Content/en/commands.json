@@ -3597,7 +3597,7 @@
     "source": "Hand-written from docs/cli-api.md and command behavior."
   },
   "report-problem": {
-    "title": "Build a redacted diagnostic bundle",
+    "title": "Build diagnostic bundle",
     "description": "Builds a local redacted diagnostic bundle without sending anything externally. Strips vernacular words, glosses, Scripture text, speaker names, OS usernames, and local absolute paths.",
     "source": "Hand-written from the diagnostic bundle contract."
   },

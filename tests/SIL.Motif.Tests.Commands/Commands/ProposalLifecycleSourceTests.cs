@@ -36,6 +36,8 @@ public sealed class ProposalLifecycleSourceTests
         ["SIL.Motif.Commands/Lexicon/LexiconDocumentImport.cs"] = "a PanGloss lexicon entry's state word",
         ["SIL.Motif.Commands/Queries/Subjects/EntryOrigins.cs"] = "the applied-time key of the origin column",
         ["SIL.Motif.Commands/Queries/Subjects/GrammarObjectSubjectReaders.cs"] = "the applied-count column of the objects and uses subjects",
+        ["SIL.Motif.Commands/ProblemRedactor.cs"] = "the boolean applied JSON telemetry key name, not a Proposal status",
+        ["SIL.Motif.Commands/StatusCommand.cs"] = "the boolean applied JSON property of an Apply receipt, not a Proposal status",
     };
 
     [Fact]
