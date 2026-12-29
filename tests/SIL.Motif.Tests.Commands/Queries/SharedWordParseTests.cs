@@ -145,7 +145,7 @@ public sealed class SharedWordParseTests : IDisposable
     {
         Query(new Builder { Reads = true }, 1, 10);
 
-        var answer = Ask(new Builder { Reads = true, Times = 1 }, Paged(2, "form = word0001")).Value!;
+        var answer = Answer(new Builder { Reads = true, Times = 1 }, Paged(2, "form = word0001") with { ReadParse = true });
 
         Assert.Contains("1 word comes from a parse that did not record repeated endings", answer.ReadingsInfo!.Note);
     }
@@ -166,7 +166,7 @@ public sealed class SharedWordParseTests : IDisposable
     {
         var request = Paged(1, "form = word0001") with { WithMorphSeq = true, ReadParse = true };
 
-        var answer = Ask(new Builder { Reads = true, Times = 2 }, request).Value!;
+        var answer = Answer(new Builder { Reads = true, Times = 2 }, request);
 
         Assert.Equal(["22222222 + 22222222"], Assert.Single(answer.Rows).MorphSeq!);
     }
@@ -340,6 +340,13 @@ public sealed class SharedWordParseTests : IDisposable
 
     private CommandOutcome<CorpusFormsResponse> Ask(Builder builder, CorpusFormsRequest request) =>
         CorpusQueryCommand.Forms(request, TestActors.Person, null, default, builder, Root, wordforms: _ => WordformInventory.From("en", []));
+
+    private CorpusFormsResponse Answer(Builder builder, CorpusFormsRequest request)
+    {
+        var outcome = Ask(builder, request);
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
+        return outcome.Value!;
+    }
 
     private static Builder EveryThirdTimesOut(bool reads = false)
     {
