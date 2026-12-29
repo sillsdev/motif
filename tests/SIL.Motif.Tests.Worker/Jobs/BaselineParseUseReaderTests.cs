@@ -52,6 +52,17 @@ public sealed class BaselineParseUseReaderTests
     }
 
     [Fact]
+    public void AFormTheParserNamesByGuidIsThatObject()
+    {
+        var form = Stem.ToGuid().ToString("D");
+
+        var parse = BaselineParseUseReader.From(
+            [Word("katva", new ParseAnalysis([new ParseMorph(form, null, null, null)]))]);
+
+        Assert.Equal([Stem], Assert.Single(Assert.Single(parse.Words!).Readings).Forms);
+    }
+
+    [Fact]
     public void WordsWithoutMorphologyAreCountedAndNoneAtAllMeansNotChecked()
     {
         var some = BaselineParseUseReader.From([new AssessedWord("none", "Failed", []), Word("w", Reading(Stem, First))]);

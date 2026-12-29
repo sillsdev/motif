@@ -29,7 +29,7 @@ Every Proposal is tracked by an issue in the project, and `finalize` refuses a P
 3. **Link the Draft:** `motif_proposal_link(proposal_id: "<proposal id>", resolves: "<BI-n>")` (full).
 4. **Before finalize, set the Black record:** `motif_proposal_black(proposal_id: "<proposal id>", rung: <n>, section: "<Black section>", tried: ["<lower rung>:<why it failed>", ...])`.
    Every lower rung needs a line. A change that is not a mechanism choice states an exemption instead:
-   `not_applicable: bug-fix | cleanup | lexicon | senses | glosses | guide` with a `reason`. `bug-fix` also names the applied Proposal it corrects (`corrects`) and may not create a rule, template, slot, class or feature.
+   `not_applicable: bug-fix | cleanup | lexicon | senses | glosses | guide | word-decision` with a `reason`. `word-decision` is for a Draft holding only what `word-decision import` staged. `bug-fix` also names the applied Proposal it corrects (`corrects`) and may not create a rule, template, slot, class or feature.
    Finalize checks the exemption against the operations: lexicon, senses, glosses and guide may not edit a rule, template,
    slot, allomorph, alternate form, prohibition, inflection class, stem name or exception feature; cleanup may only remove or merge.
    Finalize files an issue when none is linked, and copies the record onto the issue. It cannot while FieldWorks has the project open; follow `trackingProblem` then.

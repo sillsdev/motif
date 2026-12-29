@@ -2219,7 +2219,7 @@ public static class CommandCatalog
         {
             Cli = new CliCommandMetadata("Commands", "proposal", new[]
             {
-                "proposal black <proposalId|draftName> --project <fwdata> (--rung <1-6> --section <Black section> [--tried <rung>:<why it failed>]... | --not-applicable <bug-fix|cleanup|lexicon|senses|glosses|guide> --reason <line> [--corrects <appliedProposalId>]) [--json]",
+                "proposal black <proposalId|draftName> --project <fwdata> (--rung <1-6> --section <Black section> [--tried <rung>:<why it failed>]... | --not-applicable <bug-fix|cleanup|lexicon|senses|glosses|guide|word-decision> --reason <line> [--corrects <appliedProposalId>]) [--json]",
             })
             {
                 Syntax = new CliCommandSyntax("proposal black",
@@ -2229,7 +2229,7 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("rung", "<1-6>"),
                     CliCommandSyntax.Opt("section", "<Black section>"),
                     CliCommandSyntax.Repeatable("tried", "<rung>:<why it failed>"),
-                    CliCommandSyntax.Opt("not-applicable", "bug-fix|cleanup|lexicon|senses|glosses|guide"),
+                    CliCommandSyntax.Opt("not-applicable", "bug-fix|cleanup|lexicon|senses|glosses|guide|word-decision"),
                     CliCommandSyntax.Opt("reason", "<line>"),
                     CliCommandSyntax.Opt("corrects", "<appliedProposalId>"),
                 ]),

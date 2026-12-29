@@ -20,7 +20,7 @@ namespace SIL.Motif.Commands.Decisions;
 /// <param name="Decision">The tag the word gets, or null when the word is undecided.</param>
 /// <param name="ByAgent">Whether an agent decided, not a person.</param>
 /// <param name="When">When it was decided.</param>
-/// <param name="Sentence">The sentence read, for a right, wrong or withdrawn reading; else the bare word is written.</param>
+/// <param name="Sentence">A sentence that holds the word, read by the decider or picked; without one the bare word is written.</param>
 /// <param name="Occurrence">Which occurrence of the word in the sentence, from 0.</param>
 /// <param name="Reading">The reading that is right or wrong.</param>
 /// <param name="IntendedForm">The intended spelling of a misspelling.</param>
@@ -486,8 +486,7 @@ public static class MotifDecisionComposer
     private static MotifTextParagraph Paragraph(MotifDecision decision)
     {
         var word = DecisionStanding.Clean(decision.Word);
-        var inSentence = decision.Decision is MotifTagKind.RightReading or MotifTagKind.WrongReading or
-            MotifTagKind.Withdrawn && !string.IsNullOrWhiteSpace(decision.Sentence);
+        var inSentence = !string.IsNullOrWhiteSpace(decision.Sentence);
         return new(decision.Key, [new AuthorTextSegment(inSentence ? DecisionStanding.Clean(decision.Sentence!) : word)],
             new MotifWordNote(word, inSentence ? decision.Occurrence : 0, Note(decision)));
     }

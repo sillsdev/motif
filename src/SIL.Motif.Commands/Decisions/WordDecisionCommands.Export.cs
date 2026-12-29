@@ -1,13 +1,16 @@
 using System.Globalization;
 using System.Text.Json;
+using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.HandAnalysis;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Runner.Operations;
+using SIL.Motif.Scripture;
 using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands.Decisions;
@@ -24,9 +27,9 @@ public static partial class WordDecisionCommands
                 FailureReason.InvalidArgument, "--from takes \"store\"."));
         var absent = CommandOutcome<ExportWordDecisionsResponse>.Refused(new Refusal(RefusalCodes.WordDecisionNoStore,
             FailureReason.NotFound, "This project has no Motif store yet, so it holds no decisions."));
-        return ProjectStoreCommand.ReadExisting(request.FwDataPath, absent, (database, _) =>
+        return ProjectStoreCommand.ReadExisting(request.FwDataPath, absent, (database, project) =>
         {
-            var lines = new List<string>();
+            var found = new List<Exported>();
             var (people, agents, named, others, unread) = (0, 0, 0, 0, 0);
             string By(string recorded)
             {
@@ -54,15 +57,17 @@ public static partial class WordDecisionCommands
                         var same => same,
                     };
                     if (kind is "name" or "loan") others++;
-                    lines.Add(WordDecisionFile.Write(kind, row.Form, By(row.RecordedBy), Time(row.RecordedUtc), null,
-                        row.Intended, row.Evidence));
+                    found.Add(new(kind, row.Form, By(row.RecordedBy), Time(row.RecordedUtc), null, row.Intended,
+                        row.Evidence, kind is not ("name" or "loan")));
                 }
                 offset += page.Count;
                 if (page.Count == 0 || offset >= total) break;
             }
 
             var opinions = new CorpusWordOpinionRepository(database);
-            foreach (var (row, recorded) in opinions.AllStanding())
+            var standing = opinions.AllStanding().ToArray();
+            var onlyReading = OnlyReadings(database, project, standing.Select(item => item.Opinion).ToArray());
+            foreach (var (row, recorded) in standing)
             {
                 var morphemes = JsonSerializer.Deserialize<ReadingSignature>(row.Signature)!.Morphemes;
                 var reading = morphemes.All(morpheme => morpheme.AllomorphId is not null || morpheme.MsaId is not null)
@@ -70,9 +75,22 @@ public static partial class WordDecisionCommands
                         morpheme.InflectionTypeId)).ToArray()
                     : null;
                 if (reading is null) unread++;
-                lines.Add(WordDecisionFile.Write(MotifTags.SlugOf(row.Decision == "approve"
+                found.Add(new(MotifTags.SlugOf(row.Decision == "approve"
                         ? MotifTagKind.RightReading : MotifTagKind.WrongReading),
-                    row.Form, By(row.Agent), Time(recorded), reading, null, row.Rationale));
+                    row.Form, By(row.Agent), Time(recorded), reading, null, row.Rationale,
+                    reading is not null && onlyReading.Contains(DecisionStanding.Clean(row.Form))));
+            }
+
+            var unreadSources = new List<string>();
+            var picked = Picked(project, found.Where(row => row.Sure).Select(row => row.Word).ToArray(), unreadSources);
+            var lines = new List<string>();
+            var without = 0;
+            foreach (var row in found)
+            {
+                var sentence = row.Sure ? picked.GetValueOrDefault(DecisionStanding.Clean(row.Word)) : null;
+                if (sentence is null && row.Kind is not ("name" or "loan")) without++;
+                lines.Add(WordDecisionFile.Write(row.Kind, row.Word, row.By, row.When, row.Reading, row.Intended,
+                    row.Reason, sentence));
             }
 
             var ended = dispositions.EndedCount() + opinions.EndedCount();
@@ -84,6 +102,9 @@ public static partial class WordDecisionCommands
             if (unread > 0)
                 notices.Add($"{unread} readings name a morpheme the project did not hold, so their rows have no reading " +
                     "and an import refuses them.");
+            if (without > 0) notices.Add($"no sentence: {without}");
+            if (unreadSources.Count > 0)
+                notices.Add($"Sentences were not read from the Sources {string.Join(", ", unreadSources.Take(20))}.");
             var text = lines.Count == 0 ? "" : string.Join('\n', lines) + "\n";
             var (receipt, refusal) = OutFileGuard.WriteText(request.FilePath, request.Force, text, lines.Count,
                 request.FwDataPath, actor);
@@ -92,6 +113,46 @@ public static partial class WordDecisionCommands
                 : CommandOutcome<ExportWordDecisionsResponse>.Success(
                     new(receipt! with { Format = "jsonl" }, people, agents, others, notices));
         });
+    }
+
+    // Sure means no sentence holding the word can show another reading than the row's.
+    private sealed record Exported(string Kind, string Word, string By, string When,
+        IReadOnlyList<WordDecisionFile.Morph>? Reading, string? Intended, string? Reason, bool Sure);
+
+    // The words whose one decided reading is also the only one the stored parse gives.
+    private static IReadOnlySet<string> OnlyReadings(MotifDatabase database, ProjectLocator project,
+        IReadOnlyList<CorpusWordOpinion> opinions)
+    {
+        var only = new HashSet<string>(StringComparer.Ordinal);
+        if (opinions.Count == 0) return only;
+        var evidence = CurrentEvidenceQuery.ReadCurrentEvidence(database, project, includeResolvedReadings: false,
+            includeWordContext: false);
+        if (!evidence.Succeeded) return only;
+        var parsed = evidence.Value!.EffectiveWords
+            .Where(word => word.Morphology is { Capped: false, TimedOut: false, Analyses.Count: 1 })
+            .GroupBy(word => DecisionStanding.Clean(word.Word), StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First().Morphology!.Analyses[0], StringComparer.Ordinal);
+        static string? Id(string? id) => WordDecisionFile.Guid(id, out var guid) ? guid : id;
+        foreach (var word in opinions.GroupBy(row => DecisionStanding.Clean(row.Form), StringComparer.Ordinal))
+        {
+            var signatures = word.Select(row => row.Signature).Distinct(StringComparer.Ordinal).ToArray();
+            if (signatures.Length != 1 || !parsed.TryGetValue(word.Key, out var parse)) continue;
+            var decided = JsonSerializer.Deserialize<ReadingSignature>(signatures[0])!.Morphemes;
+            if (parse.Morphs.All(morph => morph.GuessedString is null) &&
+                parse.Morphs.Select(morph => (Id(morph.Form), Id(morph.Msa), Id(morph.InflType)))
+                    .SequenceEqual(decided.Select(morpheme =>
+                        (Id(morpheme.AllomorphId), Id(morpheme.MsaId), Id(morpheme.InflectionTypeId)))))
+                only.Add(word.Key);
+        }
+        return only;
+    }
+
+    private static IReadOnlyDictionary<string, SourceSentence> Picked(ProjectLocator project,
+        IReadOnlyList<string> words, List<string> unread)
+    {
+        if (words.Count == 0) return new Dictionary<string, SourceSentence>();
+        return ProjectReadCache.ReadSaved(project, (_, cache) => SentencePicker.Pick(words,
+            SourceSentences.Read(project, SourceList.Read(cache), unread), SourceApprovals.Tokeniser(cache)));
     }
 
     private static string Time(string recordedUtc) => DecisionStanding.Time(

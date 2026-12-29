@@ -93,7 +93,7 @@ public static partial class ProposalCommands
 
     private static Guid? GuidOf(JsonElement input, string property) =>
         input.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String &&
-        CanonicalId.TryParse(value.GetString(), out var id) ? id.ToGuid() : null;
+        ObjectId.TryParse(value.GetString(), out var id) ? id.ToGuid() : null;
 
     private static bool SameGuid(string text, Guid guid) => Guid.TryParse(text, out var parsed) && parsed == guid;
 }

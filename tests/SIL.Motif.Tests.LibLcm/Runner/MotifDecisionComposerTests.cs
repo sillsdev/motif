@@ -1,3 +1,4 @@
+using System.Text;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.DomainServices;
@@ -265,6 +266,19 @@ public sealed class MotifDecisionComposerTests : IDisposable
         var own = Compose(Withdrawn("d4") with { When = When.AddDays(3) });
         Assert.Empty(own.Operations);
         Assert.Equal(Opinions.disapproves, analysis.GetAgentOpinion(_cache.LangProject.DefaultUserAgent));
+    }
+
+    [Fact]
+    public void ADecisionWithoutAReadingIsWrittenInItsSentence()
+    {
+        var plan = Compose(Decision("d1", "sita", MotifTagKind.Numeral, false) with
+        {
+            Sentence = "mutu sita.", SentencePicked = true,
+        });
+        Apply(plan);
+
+        var paragraph = Assert.Single(Text(1).ContentsOA.ParagraphsOS.OfType<IStTxtPara>());
+        Assert.Equal("mutu sita.".Normalize(NormalizationForm.FormD), paragraph.Contents.Text);
     }
 
     [Fact]

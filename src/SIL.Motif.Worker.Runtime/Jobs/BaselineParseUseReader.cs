@@ -41,10 +41,5 @@ internal static class BaselineParseUseReader
                 [.. analysis.Morphs.Select(morph => Id(morph.Form)).OfType<CanonicalId>()]))]))], all.Length - usable.Length);
     }
 
-    private static CanonicalId? Id(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text)) return null;
-        if (CanonicalId.TryParse(text, out var id)) return id;
-        return Guid.TryParse(text, out var guid) ? CanonicalId.FromGuid(guid) : null;
-    }
+    private static CanonicalId? Id(string? text) => ObjectId.TryParse(text, out var id) ? id : null;
 }
