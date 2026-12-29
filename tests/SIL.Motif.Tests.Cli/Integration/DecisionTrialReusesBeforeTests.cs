@@ -79,4 +79,25 @@ public sealed class DecisionTrialReusesBeforeTests(PristineProjectFixture pristi
         Assert.NotNull(await PanGlossGrammarDigest.ReadAsync(parser, path));
         output.WriteLine($"grammar digest of the saved project: {Stopwatch.GetElapsedTime(started).TotalSeconds:0.000} s");
     }
+
+    [RealParserFact]
+    public async Task AChangedGrammarHasAnotherDigest()
+    {
+        using var cache = pristine.NewScratch();
+        var path = cache.ProjectId.Path;
+        var form = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId)
+            .LexemeFormOA.Form;
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
+            () => form.set_String(cache.DefaultVernWs, "tata"));
+        RealParserProject.PrepareForParsing(cache, "t", "a");
+        var parser = PanGlossExecutable.TryLocate()!;
+        var before = await PanGlossGrammarDigest.ReadAsync(parser, path);
+
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
+            () => form.set_String(cache.DefaultVernWs, "taat"));
+        new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().SavePrivate(cache);
+
+        Assert.NotNull(before);
+        Assert.NotEqual(before, await PanGlossGrammarDigest.ReadAsync(parser, path));
+    }
 }

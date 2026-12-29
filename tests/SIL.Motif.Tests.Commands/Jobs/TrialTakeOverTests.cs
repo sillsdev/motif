@@ -218,6 +218,63 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : IDispo
         Assert.Null(second.TakenOver);
     }
 
+    [Theory]
+    [InlineData(60, 60, 123_456, true)]
+    // A word that finished inside a shorter time limit finishes inside a longer one.
+    [InlineData(30, 60, 123_456, true)]
+    [InlineData(60, 30, 123_456, false)]
+    [InlineData(null, 60, 123_456, false)]
+    [InlineData(60, 60, 100_000, false)]
+    public async Task BeforeWordsServeOnlyUnderLimitsThatCannotChangeTheirAnswer(int? stored, int seconds, int work,
+        bool served)
+    {
+        Prepare(keepsGrammar: true);
+        var first = await TrialAsync(Words, new TrialLimits(
+            stored is { } time ? TimeSpan.FromSeconds(time) : null, new ParserWorkLimit(123_456)));
+        NewProposal("take-over-other-limits");
+        var parsed = Batches().Count;
+
+        var second = await TrialAsync(Words, new TrialLimits(TimeSpan.FromSeconds(seconds), new ParserWorkLimit(work)),
+            BeforeAssessmentsOf(first.JobId));
+
+        Assert.Equal(served ? Words.Length : 0, second.TakenOver?.WordsFromBefore ?? 0);
+        Assert.Equal(served ? 0 : 1, Batches().Skip(parsed).Count(batch => Names(batch, Words)));
+    }
+
+    [Fact]
+    public async Task AStoredRowIsOfferedWithoutTheSignatureItsOwnProjectGaveIt()
+    {
+        Prepare(keepsGrammar: true);
+        var first = await TrialAsync(Words);
+        BatchInvocationEvidence run;
+        using (var database = ProjectMotifDatabase.Open(_project.FwDataPath))
+            run = new AssessmentRepository(database).GetHeader(BeforeAssessmentsOf(first.JobId)[0])!.Invocation!;
+        var reading = new ReadingSignatureReader(null).Capture(new ParseAnalysis(
+            [new ParseMorph(Guid.NewGuid().ToString("D"), Guid.NewGuid().ToString("D"), null, null)]));
+        var word = new SIL.Motif.Host.Parser.AssessedWord("kappa", "analysed", [])
+        {
+            Morphology = new ParseWordEvidence("v1", 0, "kappa", 1, false, false, false, [reading], []),
+        };
+
+        var stored = new StoredParses("sha256:" + Digest, first.JobId, [(word, run)]);
+
+        // A project that cannot verify the reading gives it no signature, so it cannot read as unchanged.
+        var offered = Assert.Single(stored.Parsed("kappa").Row.Morphology!.Analyses);
+        Assert.Null(new ReadingSignatureReader(null).CaptureVerified(offered).Signature);
+    }
+
+    private IReadOnlyList<string> BeforeAssessmentsOf(string jobId)
+    {
+        using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT InputJson FROM JobPayloads WHERE JobId = $id";
+        command.Parameters.AddWithValue("$id", jobId);
+        using var input = JsonDocument.Parse((string)command.ExecuteScalar()!);
+        return input.RootElement.GetProperty("baselineAssessmentIds").EnumerateArray()
+            .Select(id => id.GetString()!).ToArray();
+    }
+
     private static JsonElement Phase(JsonElement result, string name) => result.GetProperty("phases")
         .EnumerateArray().Single(phase => phase.GetProperty("name").GetString() == name);
 
@@ -312,10 +369,11 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : IDispo
 
     private async Task<(string JobId, TrialTakenOver? TakenOver, IReadOnlyList<string> Answers, JsonElement Result)>
         TrialAsync(
-        string[] words, TrialLimits? limits = null)
+        string[] words, TrialLimits? limits = null, IReadOnlyList<string>? before = null)
     {
         var queued = TrialWorkflow.Enqueue(new EnqueueTrialRequest(_project.FwDataPath,
-            MotifProductVersion.CurrentText, _proposalId!, Words: words, Limits: limits),
+            MotifProductVersion.CurrentText, _proposalId!, Words: words, Limits: limits,
+                BaselineAssessmentIds: before),
             _project.ManagedRoot, Parser, BaselineMode.Required, CancellationToken.None);
         Assert.True(queued.Succeeded, queued.Refusal?.Message);
         var project = new ProjectLocator(Path.GetFullPath(_project.FwDataPath),
