@@ -216,7 +216,7 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
 
         foreach (var format in new string[][] { [], ["--json"] })
         {
-            var run = await CliProcess.RunAsync(CliProcess.Start(runner,
+            var run = await CliInProcess.RunDrainingAsync(CliProcess.Start(runner,
                 ["dry-run", "--project", _fwDataPath, proposalId, .. format]));
 
             Assert.True(run.ExitCode == 0, run.Error + Environment.NewLine + run.Output);

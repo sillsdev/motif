@@ -823,4 +823,4 @@ function Get-MotifUnoptimizedReleaseAssemblies {
 Export-ModuleMember -Function Get-MotifRestoreGateKey, Test-MotifGateStampsEnabled, Get-MotifBuildGate, Get-MotifBuildState, Get-MotifSha256, Get-MotifTreeSnapshot, Get-MotifSubsetHash, Get-MotifHygieneInputs, Get-MotifHygieneGateKey, Test-MotifSnapshotCurrent,
     Get-MotifGateKey, Get-MotifFileState, Get-MotifOutputFiles, Get-MotifAssetsFiles, Start-MotifGate,
     Complete-MotifGate, Assert-MotifBuildOutputsCurrent, Get-MotifSourceFiles, Get-MotifGrammarGuardGate, Get-MotifNewestSourceTicks, Get-MotifCompileGate, Test-MotifCompileVouched, Get-MotifAmbientInputs, Write-MotifSourceSet, Invoke-MotifStampedCompile,
-    Test-MotifAssemblyJitOptimized, Get-MotifUnoptimizedReleaseAssemblies
+    Test-MotifAssemblyJitOptimized, Get-MotifUnoptimizedReleaseAssemblies, Get-MotifSolutionBuildProblem

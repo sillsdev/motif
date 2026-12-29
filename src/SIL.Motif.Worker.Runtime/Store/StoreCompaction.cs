@@ -43,13 +43,15 @@ public static class StoreCompaction
             var copies = Journal(connection).Equals("wal", StringComparison.OrdinalIgnoreCase) ? 2 : 1;
             var root = Path.GetPathRoot(MachineScope.FullPath(path));
             if (root is null || new DriveInfo(root).AvailableFreeSpace < used * copies + MinimumFreeBytes) return false;
-            SqliteConnections.SetBusyTimeout(connection, SqliteConnections.NoWaitBusyTimeoutMilliseconds);
+            using var noWait = SqliteConnections.TemporaryBusyTimeout(connection, SqliteConnections.NoWaitBusyTimeoutMilliseconds);
             // VACUUM builds a copy of the whole database, which must not be held in memory.
             using var onDisk = MotifSqliteConnection.UseTemporaryFiles(connection);
-            using var vacuum = connection.CreateCommand();
-            vacuum.CommandText = "PRAGMA auto_vacuum = INCREMENTAL; VACUUM;";
-            vacuum.ExecuteNonQuery();
-            return true;
+            // Run directly so Microsoft.Data.Sqlite does not retry SQLITE_BUSY for its 30 s CommandTimeout.
+            var rc = SQLitePCL.raw.sqlite3_exec(connection.Handle!, "PRAGMA auto_vacuum = INCREMENTAL; VACUUM;", null, null, out var error);
+            if (rc == SQLitePCL.raw.SQLITE_OK) return true;
+            var failure = new SqliteException(error ?? "SQLite compaction failed.", rc & 0xFF, rc);
+            if (IsBusyOrFull(failure)) return false;
+            throw failure;
         }
         catch (SqliteException exception) when (IsBusyOrFull(exception))
         {
