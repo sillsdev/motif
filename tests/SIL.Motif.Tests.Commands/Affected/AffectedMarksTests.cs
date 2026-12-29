@@ -223,7 +223,9 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
                 var naturalClass = cache.ServiceLocator.GetInstance<IPhNCSegmentsFactory>().Create(classId);
                 cache.LangProject.PhonologicalDataOA.NaturalClassesOS.Add(naturalClass);
                 naturalClass.Abbreviation.SetAnalysisDefaultWritingSystem("V");
-                FirstLexeme(cache).PhoneEnvRC.Add(NewEnvironment(cache, environmentId));
+                var environment = NewEnvironment(cache, environmentId);
+                environment.StringRepresentation = TsStringUtils.MakeString("/ _ [V]", cache.DefaultAnalWs);
+                FirstLexeme(cache).PhoneEnvRC.Add(environment);
             });
         Edit(after, () => changeAfter(after, after.ServiceLocator.GetInstance<IPhNCSegmentsRepository>().GetObject(classId)));
 
@@ -277,7 +279,9 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
                     var naturalClass = cache.ServiceLocator.GetInstance<IPhNCSegmentsFactory>().Create(classId);
                     cache.LangProject.PhonologicalDataOA.NaturalClassesOS.Add(naturalClass);
                     naturalClass.Abbreviation.SetAnalysisDefaultWritingSystem(label);
-                    FirstLexeme(cache).PhoneEnvRC.Add(NewEnvironment(cache, environmentId));
+                    var environment = NewEnvironment(cache, environmentId);
+                    environment.StringRepresentation = TsStringUtils.MakeString($"/ _ [{label}]", cache.DefaultAnalWs);
+                    FirstLexeme(cache).PhoneEnvRC.Add(environment);
                 }
             });
         Edit(after, () => after.ServiceLocator.GetInstance<IPhNCSegmentsRepository>().GetObject(renamed.Class)
