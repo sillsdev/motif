@@ -166,6 +166,19 @@ public static class AppliedLogFormat
         return true;
     }
 
+    /// <summary>
+    /// The <c>Name</c> with its description emptied, or its user, and every other field as it was. Null when
+    /// <paramref name="name"/> is not an entry that parses, or that field is already empty.
+    /// </summary>
+    public static string? Emptied(string? name, bool description)
+    {
+        if (!TryParse(name, Guid.Empty, out var entry, out _, out _)) return null;
+        if ((description ? entry!.Description : entry!.User).Length == 0) return null;
+        var fields = name!.Split(new[] { FieldSeparator }, entry.Format < 2 ? 6 : 7);
+        fields[description ? fields.Length - 1 : 3] = string.Empty;
+        return string.Join(FieldSeparator.ToString(CultureInfo.InvariantCulture), fields);
+    }
+
     private static void ValidateFormatVersion(int format)
     {
         if (format < 1)

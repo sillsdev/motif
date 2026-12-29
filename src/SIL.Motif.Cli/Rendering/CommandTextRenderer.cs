@@ -1234,6 +1234,12 @@ public static class CommandTextRenderer
             sb.AppendLine($"  Check before publishing: {mention.Issue} names {string.Join(", ", mention.Names)}, left out.");
         foreach (var links in r.Links)
             sb.AppendLine($"  Check before publishing: {links.Issue} links to {string.Join(", ", links.Targets)}");
+        if (r.Cleaned.Count > 0) sb.AppendLine("  Cut from the copy only:");
+        foreach (var cleaned in r.Cleaned)
+        {
+            sb.AppendLine($"    {cleaned.Kind}: {cleaned.Count}");
+            foreach (var place in cleaned.Places) sb.AppendLine($"      {place}");
+        }
         if (r.Warnings.Count > 0) sb.AppendLine("  May name a person or machine; read before publishing (all with --json):");
         foreach (var warning in r.Warnings)
         {

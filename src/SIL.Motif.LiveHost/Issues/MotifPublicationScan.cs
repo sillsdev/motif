@@ -8,24 +8,40 @@ namespace SIL.Motif.LiveHost.Issues;
 /// <summary>Something that ships in a copy and may name a person or a machine, and where it is.</summary>
 public sealed record MotifShippedName(string Kind, string Place);
 
+/// <summary>One thing that stops a publish.</summary>
+/// <param name="Group">The field or file the fault is in; refusals that share it and the fault are reported as one.</param>
+/// <param name="Record">The record's id, or null where the group names the place by itself.</param>
+/// <param name="Fault">What is wrong there.</param>
+public sealed record MotifScanRefusal(string Group, string? Record, string Fault)
+{
+    private const int PlaceLimit = 10;
+    private const int GroupLimit = 10;
+
+    /// <summary>One line per field and fault, with a count and the first ten records.</summary>
+    public static IReadOnlyList<string> Grouped(IEnumerable<MotifScanRefusal> refusals)
+    {
+        var groups = refusals.Distinct().GroupBy(refusal => (refusal.Group, refusal.Fault)).ToList();
+        var lines = groups.Take(GroupLimit).Select(group =>
+        {
+            var first = group.First();
+            if (first.Record is null) return $"{first.Group} {first.Fault}".TrimEnd();
+            if (group.Count() == 1) return $"{first.Group} record {first.Record} {first.Fault}";
+            return $"{first.Group}, {group.Count()} records, each of which {first.Fault}; the first " +
+                $"{Math.Min(group.Count(), PlaceLimit)}: {string.Join(", ", group.Take(PlaceLimit).Select(item => item.Record))}";
+        }).ToList();
+        if (groups.Count > GroupLimit) lines.Add($"and {groups.Count - GroupLimit} more kinds of fault");
+        return lines;
+    }
+}
+
 /// <summary>What the files of a copy hold that stops the publish, and what a person should look at first.</summary>
-public sealed record MotifPublicationScanResult(IReadOnlyList<string> Refusals, IReadOnlyList<MotifShippedName> Shipped);
+public sealed record MotifPublicationScanResult(
+    IReadOnlyList<MotifScanRefusal> Refusals, IReadOnlyList<MotifShippedName> Shipped);
 
 /// <summary>Reads the files of a copy for names of people, machines and home folders.</summary>
 public static class MotifPublicationScan
 {
     private const RegexOptions Options = RegexOptions.CultureInvariant | RegexOptions.IgnoreCase;
-
-    // A folder of home folders followed at once by a name, after slashes are made one kind.
-    private static readonly Regex HomeFolder = new(@"/(?:home|Users|Documents and Settings)/(?=[^\s/<>""'|?*])", Options);
-
-    private static readonly char[] PathStarts = [' ', '\t', '\r', '\n', '"', '\'', '<', '>', '|', '(', '[', '=', ',', ';'];
-
-    private static readonly Regex OtherPath = new(
-        @"(?<!\w)[a-z]:[\\/][^<>""|?*\r\n]*|(?<![\w:\\])\\\\[\w.$-]+\\[^<>""|?*\r\n]*|" +
-        @"(?<![\w.<])/(?:mnt|media|srv|opt|var|tmp|data|root|Volumes|private)/[^<>""\s]*", Options);
-
-    private static readonly Regex Slashes = new("/{2,}", Options);
 
     private static readonly Regex GuidText = new(
         "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", Options);
@@ -39,16 +55,17 @@ public static class MotifPublicationScan
         ArgumentNullException.ThrowIfNull(leftOut);
         var user = Token(Environment.UserName);
         var machine = Token(Environment.MachineName);
-        var profile = Profile();
+        var profile = MotifLocalPaths.Profile();
         var machineFault = $"holds '{Environment.MachineName}' as a word, which is this machine's name, and a published " +
             "copy may not name it even where the word is meant otherwise: change the word, or publish from another machine";
-        var refusals = new List<string>();
+        var refusals = new List<MotifScanRefusal>();
         var shipped = new List<MotifShippedName>();
         foreach (var (relative, path) in files)
         {
             var projectFile = ReferenceEquals(relative, files[0].Relative);
-            if (user?.IsMatch(relative) == true) refusals.Add($"the name of the file '{relative}' holds the user name");
-            if (machine?.IsMatch(relative) == true) refusals.Add($"the name of the file '{relative}' {machineFault}");
+            var fileName = $"the name of the file '{relative}'";
+            if (user?.IsMatch(relative) == true) refusals.Add(new(fileName, null, "holds the user name"));
+            if (machine?.IsMatch(relative) == true) refusals.Add(new(fileName, null, machineFault));
             if (!projectFile) ReadSettings(relative, path, user, machine, machineFault, profile, refusals, shipped);
             else ReadProject(path, leftOut, user, machine, machineFault, profile, refusals, shipped);
         }
@@ -56,30 +73,30 @@ public static class MotifPublicationScan
     }
 
     private static void ReadSettings(string relative, string path, Regex? user, Regex? machine, string machineFault,
-        Regex? profile, List<string> refusals, List<MotifShippedName> shipped)
+        Regex? profile, List<MotifScanRefusal> refusals, List<MotifShippedName> shipped)
     {
         XDocument document;
         try { document = XDocument.Load(path); }
         catch (XmlException)
         {
-            refusals.Add($"the file '{relative}' cannot be read as XML");
+            refusals.Add(new($"the file '{relative}'", null, "cannot be read as XML"));
             return;
         }
         foreach (var element in document.Descendants())
         {
             var text = Words(element, deep: false);
             var place = $"file '{relative}', element {element.Name.LocalName}";
-            if (IsHomePath(text, profile)) refusals.Add($"{place} holds a home folder path");
-            else if (machine?.IsMatch(text) == true) refusals.Add($"{place} {machineFault}");
-            else if (user?.IsMatch(text) == true) refusals.Add($"{place} holds the user name");
+            if (MotifLocalPaths.IsHomePath(text, profile)) refusals.Add(new(place, null, "holds a home folder path"));
+            else if (machine?.IsMatch(text) == true) refusals.Add(new(place, null, machineFault));
+            else if (user?.IsMatch(text) == true) refusals.Add(new(place, null, "holds the user name"));
             else
-                foreach (Match match in OtherPath.Matches(text))
+                foreach (Match match in MotifLocalPaths.OtherPath.Matches(text))
                     shipped.Add(new MotifShippedName("absolute-path", $"{place}: {match.Value}"));
         }
     }
 
     private static void ReadProject(string path, IReadOnlySet<Guid> leftOut, Regex? user, Regex? machine,
-        string machineFault, Regex? profile, List<string> refusals, List<MotifShippedName> shipped)
+        string machineFault, Regex? profile, List<MotifScanRefusal> refusals, List<MotifShippedName> shipped)
     {
         foreach (var record in MotifPublicationCheck.Elements(path))
         {
@@ -93,16 +110,18 @@ public static class MotifPublicationScan
                     ? (string?)property.Attribute("name") ?? "Custom"
                     : property.Name.LocalName;
                 var place = $"field {name} of {at}";
+                var id = (string?)record.Attribute("guid");
+                MotifScanRefusal Fault(string fault) => new($"field {name} of {kind}", id, fault);
                 var text = Words(property, deep: true);
                 var media = kind == "CmFile" && name == "InternalPath";
-                if (IsHomePath(text, profile))
-                    refusals.Add($"{place} holds a home folder path" + (media
+                if (MotifLocalPaths.IsHomePath(text, profile))
+                    refusals.Add(Fault("holds a home folder path" + (media
                         ? ": in FieldWorks, link that file from inside the project's LinkedFiles folder, or remove the link"
-                        : ""));
-                if (machine?.IsMatch(text) == true) refusals.Add($"{place} {machineFault}");
+                        : "")));
+                if (machine?.IsMatch(text) == true) refusals.Add(Fault(machineFault));
                 if (user?.IsMatch(text) == true) shipped.Add(new MotifShippedName("user-name", place));
-                foreach (Match match in OtherPath.Matches(text))
-                    if (!IsHomePath(match.Value, profile))
+                foreach (Match match in MotifLocalPaths.OtherPath.Matches(text))
+                    if (!MotifLocalPaths.IsHomePath(match.Value, profile))
                         shipped.Add(new MotifShippedName("absolute-path", $"{place}: {match.Value.Trim()}"));
                 if (media)
                     shipped.Add(new MotifShippedName("media-path", $"{place}: {property.Value.Trim()}"));
@@ -116,36 +135,10 @@ public static class MotifPublicationScan
                     var owned = property.Descendants("objsur").Attributes("guid")
                         .Any(target => Guid.TryParse(target.Value, out var other) && other == guid);
                     if (linked) shipped.Add(new MotifShippedName("link-to-left-out-issue", place));
-                    if (owned || !linked) refusals.Add($"{place} still names a record the copy leaves out");
+                    if (owned || !linked) refusals.Add(Fault("still names a record the copy leaves out"));
                 }
             }
         }
-    }
-
-    // Anyone's home folder, or the last two parts of this user's own after any prefix, however it is spelled.
-    private static bool IsHomePath(string text, Regex? profile)
-    {
-        var plain = Slashes.Replace(Uri.UnescapeDataString(text).Replace('\\', '/'), "/");
-        if (profile?.IsMatch(plain) == true) return true;
-        foreach (Match match in HomeFolder.Matches(plain))
-        {
-            var start = match.Index == 0 ? 0 : plain.LastIndexOfAny(PathStarts, match.Index - 1) + 1;
-            var before = plain[start..match.Index];
-            // Nothing, a root, a drive or a file address; a web address or a relative path is no home folder.
-            if (before.Length == 0 || before[0] == '/' || (before.Length > 1 && before[1] == ':') ||
-                before.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
-        return false;
-    }
-
-    private static Regex? Profile()
-    {
-        var parts = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
-            .Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries).TakeLast(2).ToList();
-        if (parts.Count == 0) return null;
-        var start = parts.Count == 1 ? "/" : @"(?<![\p{L}\p{N}])";
-        return new Regex(start + string.Join("/", parts.Select(Regex.Escape)) + @"(?![\p{L}\p{N}_-])", Options);
     }
 
     // The text of an element and every attribute in it, where paths and links are written.

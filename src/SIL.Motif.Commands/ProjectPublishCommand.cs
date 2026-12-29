@@ -78,16 +78,18 @@ public static class ProjectPublishCommand
             var before = MotifPublicationCheck.Read(copy.FwDataPath);
             var loader = new FwDataProjectLoader();
             MotifIssuePublication publication;
+            IReadOnlyList<PublishCleaned> cleaned;
             using (var cache = new ScratchCacheFactory(loader).OpenPrivateCopy(copy.Copy, source))
             {
                 publication = MotifIssuePublisher.LeaveOut(cache, keepLabel);
+                cleaned = MotifPublicationCleaner.Clean(cache);
                 // The linked files are not copied, and the folder's path may name a person: LCModel writes its own placeholder.
                 NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => cache.LangProject.LinkedFilesRootDir =
                     Path.Combine(cache.ProjectId.ProjectFolder, "LinkedFiles"));
                 loader.Save(cache);
             }
             // Read before the links are taken out, which would hide one that a kept issue still held.
-            Require(MotifPublicationCheck.LeftOutWords(before, MotifPublicationCheck.Read(copy.FwDataPath)));
+            Require(Faults(MotifPublicationCheck.LeftOutWords(before, MotifPublicationCheck.Read(copy.FwDataPath))));
             var saved = MotifPublicationScan.Read(
                 [(Path.GetFileName(destination), copy.FwDataPath)], publication.RemovedGuids);
             Require(saved.Refusals);
@@ -126,7 +128,7 @@ public static class ProjectPublishCommand
                 publication.Mentions.Take(ListLimit).Select(mention => new PublishedMention(mention.Issue, mention.Names)).ToList(),
                 publication.Links.Take(ListLimit)
                     .Select(links => new PublishedLinks(links.Issue, links.Targets.Take(ListLimit).ToList())).ToList(),
-                held, shipped, media, removedLinks, placed.Select(file => file.Relative).ToList(), NotCopied));
+                held, shipped, media, removedLinks, cleaned, placed.Select(file => file.Relative).ToList(), NotCopied));
         }
         catch (MotifPublishUnsafeException exception)
         {
@@ -179,19 +181,23 @@ public static class ProjectPublishCommand
     {
         var issues = MotifPublicationCheck.Read(placed[0].Path);
         var scan = MotifPublicationScan.Read(placed, publication.RemovedGuids);
-        var wrong = scan.Refusals.Concat(MotifPublicationCheck.LeftOutWords(before, issues)).ToList();
-        wrong.AddRange(issues.Where(issue => issue.OtherFields.Count > 0)
-            .Select(issue => $"{issue.Id} still holds {string.Join(", ", issue.OtherFields)}"));
+        var wrong = scan.Refusals.Concat(Faults(MotifPublicationCheck.LeftOutWords(before, issues))).ToList();
+        wrong.AddRange(Faults(issues.Where(issue => issue.OtherFields.Count > 0)
+            .Select(issue => $"{issue.Id} still holds {string.Join(", ", issue.OtherFields)}")));
         if (issues.Count != publication.Kept.Count)
-            wrong.Add($"the copy holds {issues.Count} issues where {publication.Kept.Count} were to be kept");
+            wrong.Add(new($"the copy holds {issues.Count} issues where {publication.Kept.Count} were to be kept", null, ""));
         Require(wrong);
         return scan.Shipped;
     }
 
-    private static void Require(IReadOnlyList<string> wrong)
+    private static IEnumerable<MotifScanRefusal> Faults(IEnumerable<string> sentences) =>
+        sentences.Select(sentence => new MotifScanRefusal(sentence, null, ""));
+
+    private static void Require(IEnumerable<MotifScanRefusal> wrong)
     {
-        if (wrong.Count > 0)
-            throw new MotifPublishUnsafeException("The copy failed its check: " + string.Join("; ", wrong.Take(10)) + ".");
+        var lines = MotifScanRefusal.Grouped(wrong);
+        if (lines.Count > 0)
+            throw new MotifPublishUnsafeException("The copy failed its check: " + string.Join("; ", lines) + ".");
     }
 
     // The folder a path leads to when every link on the way is followed.

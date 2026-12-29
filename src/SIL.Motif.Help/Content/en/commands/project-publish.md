@@ -6,6 +6,17 @@
 motif project publish --project <fwdata> --to <new-fwdata> [--keep-label <label>] [--json]
 ```
 
+## What is cut from the copy
+
+Only the copy is changed.
+
+- A path into a home folder, and any other absolute path (a drive, a network share, `file:`, `/mnt` and the like), is cut to its file name in a Source's `MotifSourcePath` and in the Notes of Text segments. Windows paths and backslashes doubled by JSON are read too. A path in quotes may hold spaces and ends at the closing quote. Every other character, writing system and style stays.
+- Every Apply record loses its message, and its user unless that is a marker such as `external-host`. The time, mode and digest stay, so `motif log` still reads the record and shows `user=''  message=""`.
+
+A path that cannot be cut safely stays: one with no closing quote, an unquoted one that may run on past a space, or one that ends at a home folder's own name. A home folder path that stays refuses the copy. The result counts what was cut by kind (`source-path`, `note-path`, `apply-message`, `apply-user`) with the first ten places.
+
+## Issues
+
 Every issue is left out unless `--keep-label` names a label. An issue that carries it is kept with its number, title, status and description, and nothing else: no comment, question, closing note, word list, session, author, label, link, Proposal or parent. A field added to issues later stays out too. Every kept issue stands at the top level. Other Notebook records and the rest of the project stay. A hyperlink to a left-out issue is removed and its text stays.
 
 The result counts the issues left out and kept, names the kept issues whose parent was left out, and lists the kept titles and descriptions that name a left-out issue (`BI-7`). Those words are not changed: read them before publishing. Each list holds at most 100 items.
@@ -20,7 +31,7 @@ Before the copy gets its name it is checked from its XML as `project publish-che
 
 The result also lists what ships and may name a person or a machine, to read before publishing: people, media and picture paths, other absolute paths, Motif's judgement records with their actor names, the user name in the project's words, and links of a person's to left-out issues, whose words stay. The text output gives each kind's count and first three places; `--json` gives all.
 
-`project.publish-unsafe` means nothing was published because the copy could hold an issue's text or lose a person's: issue fields that are incompatible or ambiguous; an issue with records below it or itself below a record; a record with issue fields and no number; a kept closed issue with no paragraph beginning `Closure (`; a kept issue that links to a left-out one or quotes its title exactly (titles of 12 characters or more); a removed record still named other than by a hyperlink; or a finished copy that failed the check. The message names the record and field. A record typed `Motif issue` without issue fields is left out and counted.
+`project.publish-unsafe` means nothing was published because the copy could hold an issue's text or lose a person's: issue fields that are incompatible or ambiguous; an issue with records below it or itself below a record; a record with issue fields and no number; a kept closed issue with no paragraph beginning `Closure (`; a kept issue that links to a left-out one or quotes its title exactly (titles of 12 characters or more); a removed record still named other than by a hyperlink; or a finished copy that failed the check. The message groups the faults by field, with a count and the first ten records. A record typed `Motif issue` without issue fields is left out and counted.
 
 A former issue whose Motif fields and type were both cleared cannot be told from any other Notebook record, so it ships; the definitions of the Motif fields and the gaps in issue numbers also show that issues existed.
 
