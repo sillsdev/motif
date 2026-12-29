@@ -96,13 +96,13 @@ public sealed class PanGlossAssessor : IAssessor
         AssessmentScope scope, string exportedCandidate, CancellationToken cancellationToken)
         => await ProduceAsync(scope, exportedCandidate, null, cancellationToken).ConfigureAwait(false);
 
-    /// <summary>Runs the batch and reports each flushed word row while it is in progress.</summary>
     /// <summary>
     /// Holds the batch slot acquired by the first batch request in this async flow until disposed, so paired
     /// partitions and retries of one Trial keep their reservation unless give-way explicitly yields it.
     /// </summary>
     internal IAsyncDisposable? BeginBatchLeaseScope() => (_invoker as PanGlossInvoker)?.BeginBatchLeaseScope();
 
+    /// <summary>Runs the batch and reports each flushed word row while it is in progress.</summary>
     public async Task<IReadOnlyList<ProducedAssessment>> ProduceAsync(
         AssessmentScope scope, string exportedCandidate, Action<TrialWordProgress>? onProgress,
         CancellationToken cancellationToken)

@@ -83,7 +83,7 @@ public static class ProjectStoreCommand
 
         internal double OpenSeconds
         {
-            get { lock (_reasons) return TimeSpan.FromTicks(_openTicks * TimeSpan.TicksPerSecond / System.Diagnostics.Stopwatch.Frequency).TotalSeconds; }
+            get { lock (_reasons) return _openTicks / (double)System.Diagnostics.Stopwatch.Frequency; }
         }
 
         internal string Describe()

@@ -29,7 +29,7 @@ public sealed record TrialPhase(
     [JsonPropertyName("projectLoads"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? ProjectLoads { get; init; }
 
-    /// <summary>Additive sub-stage wall timings in seconds; populated on <see cref="TrialPhaseNames.CliPrequeue"/>.</summary>
+    /// <summary>Schema-additive sub-stage wall timings in seconds; populated on <see cref="TrialPhaseNames.CliPrequeue"/>. Nested stages such as <c>liblcm-load</c> and <c>file-copy</c> may overlap enclosing stages.</summary>
     [JsonPropertyName("stages"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<string, double>? Stages { get; init; }
 }

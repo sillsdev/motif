@@ -42,7 +42,7 @@ public sealed record ApplyPendingResult
     /// <summary>Short text a person can use to understand the pending changes that were applied.</summary>
     [JsonPropertyOrder(3)] public string Summary { get; }
 
-    /// <summary>Additive sub-stage timings and LibLCM load count for this Apply call.</summary>
+    /// <summary>Schema-additive sub-stage timings and LibLCM load count for this Apply call.</summary>
     [JsonPropertyOrder(4), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ApplyTimings? Timings { get; init; }
 }
@@ -50,7 +50,7 @@ public sealed record ApplyPendingResult
 /// <summary>Sub-stage wall timings and LibLCM load count emitted by <c>apply --json</c>.</summary>
 /// <param name="TotalSeconds">Wall seconds for the Apply call.</param>
 /// <param name="ProjectLoads">Number of LibLCM XML project loads performed during the call.</param>
-/// <param name="Stages">Elapsed seconds per sub-stage (e.g., <c>lock-wait</c>, <c>liblcm-load</c>, <c>dry-run</c>, <c>apply-ops</c>, <c>xml-save</c>, <c>receipt-write</c>).</param>
+/// <param name="Stages">Elapsed seconds per sub-stage (e.g., <c>lock-wait</c>, <c>liblcm-load</c>, <c>dry-run</c>, <c>apply-ops</c>, <c>xml-save</c>, <c>receipt-write</c>); nested stages such as <c>liblcm-load</c> and <c>file-copy</c> may overlap enclosing stages.</param>
 public sealed record ApplyTimings(
     [property: JsonPropertyName("totalSeconds")] double TotalSeconds,
     [property: JsonPropertyName("projectLoads")] int ProjectLoads,

@@ -14,7 +14,11 @@ internal sealed class TrialPhaseLog
         foreach (var phase in phases ?? [])
         {
             Add(phase.Name, phase.Seconds, phase.Note, phase.Detail, phase.Words);
-            if (phase.Reason is { } reason) _phases[phase.Name] = _phases[phase.Name] with { Reason = reason };
+            var updated = _phases[phase.Name];
+            if (phase.Reason is { } reason) updated = updated with { Reason = reason };
+            if (phase.ProjectLoads is { } loads) updated = updated with { ProjectLoads = loads };
+            if (phase.Stages is { } stages) updated = updated with { Stages = stages };
+            _phases[phase.Name] = updated;
         }
     }
 
