@@ -14,6 +14,7 @@ using SIL.Motif.Host.Sources;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Texts;
+using SIL.Motif.Runner.Composers;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Sources;
@@ -109,6 +110,19 @@ public sealed class MotifTextsNotEvidenceTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void ADecisionsTextThatLostItsGenreStillChangesNoCount()
+    {
+        using var cache = pristine.NewScratch();
+        SeededProject.SeedText(cache, pristine.Seed);
+        var before = Counts(cache);
+
+        var lost = AddText(cache, MotifTextComposer.TextIdentity("Source", 2).ToGuid(), OnlyInTheNewText);
+        Do(cache, () => lost.Name.set_String(cache.DefaultAnalWs, "Motif · Decisions · Source 2"));
+
+        Assert.Equal(before, Counts(cache));
+    }
+
+    [Fact]
     public void AProjectWithoutMotifTextsStoresAndMeasuresWhatItDidBefore()
     {
         using var cache = pristine.NewScratch();
@@ -191,13 +205,15 @@ public sealed class MotifTextsNotEvidenceTests(PristineProjectFixture pristine)
     }
 
     // A Text of one paragraph, using the project's wordform where it has one, as a parsed paragraph does.
-    internal static IText AddText(LcmCache cache, params string[] words)
+    internal static IText AddText(LcmCache cache, params string[] words) => AddText(cache, Guid.NewGuid(), words);
+
+    private static IText AddText(LcmCache cache, Guid id, params string[] words)
     {
         var services = cache.ServiceLocator;
         IText text = null!;
         Do(cache, () =>
         {
-            text = services.GetInstance<ITextFactory>().Create();
+            text = services.GetInstance<ITextFactory>().Create(id);
             text.Name.set_String(cache.DefaultAnalWs, "added");
             text.ContentsOA = services.GetInstance<IStTextFactory>().Create();
             var paragraph = services.GetInstance<IStTxtParaFactory>().Create();
