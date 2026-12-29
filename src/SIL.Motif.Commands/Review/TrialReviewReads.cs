@@ -227,6 +227,7 @@ public static class TrialReviewReads
     /// <param name="reportWait">How long to wait for a report another process is building, or null to wait it out.</param>
     /// <param name="onProgress">Told when the read waits for that report.</param>
     /// <param name="withAlerts">Whether the Trial's Alerts are read with the result.</param>
+    /// <param name="asker">Who reads the answer, so it can say what Apply would still refuse; null leaves that out.</param>
     public static CommandOutcome<TrialReviewResult> ReadJobAfterWait(
         string projectPath, string productVersion, string proposal, string job, TimeSpan timeout,
         CancellationToken cancellationToken = default, string? parserPath = null, TimeSpan? reportWait = null,
