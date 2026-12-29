@@ -47,6 +47,13 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
             return trace.Succeeded ? CommandOutcome<TrialReviewResult>.Success(new AvailableTrialResult(
                 available.Report with { Trace = traced }) { Gate = available.Gate }) : CommandOutcome<TrialReviewResult>.Refused(trace.Refusal!);
         }
+        // Rows an Apply has not released yet answer only a read that names them.
+        if (request.JobId is null && request.ReportId is null &&
+            ProposalAppliedRecord.ReadTrial(_database, request.ProposalId) is { } applied)
+        {
+            var answer = NamingKeptReport(request, applied);
+            return request.Latest ? BoundLatest(answer) : CommandOutcome<TrialReviewResult>.Success(answer);
+        }
         // An unqualified read shows the gate Trial; --latest and an explicit job id keep the Trial they name.
         var job = request.ReportId is null ? SelectJob(request.ProjectKey, request.ProposalId, request.JobId) : null;
         if (job is not null && request.JobId is null && !request.Latest &&
@@ -162,6 +169,14 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
             { Gate = report.Gate, LatestWorkingSetTrial = workingSet?.JobId });
     }
 
+    private AppliedTrialResult NamingKeptReport(ReviewReadRequest request, AppliedTrialResult applied)
+    {
+        var job = SelectJob(request.ProjectKey, request.ProposalId, null);
+        return job is null || LatestReport(request.ProjectKey, request.ProposalId, job.JobId) is null ? applied
+            : applied with { Note = applied.Note + " Its last Trial report can still be read by naming job " +
+                job.JobId + " (--job)." };
+    }
+
     private static ReadTarget Resource(string project, string report, string name, string? suffix) => new(TargetKind.Resource,
         name, $"motif://projects/{Uri.EscapeDataString(project)}/trial-reports/{Uri.EscapeDataString(report)}" +
         (suffix is null ? "" : "/" + suffix), null, null);
@@ -179,6 +194,8 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
                 return ReportNotFound(request.ProposalId);
             jobId = old.TrialJobId;
         }
+        if (jobId is null && ProposalAppliedRecord.ReadTrial(_database, request.ProposalId) is { } done)
+            return CommandOutcome<TrialReviewResult>.Refused(ProposalAppliedRecord.NoTrialRows(done));
         var job = SelectJob(request.ProjectKey, request.ProposalId, jobId);
         if (job is null)
             return ProposalAppliedRecord.ReadTrial(_database, request.ProposalId) is { } applied

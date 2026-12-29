@@ -1768,7 +1768,10 @@ internal static class AgentTools
             affectedNote = queued.Value.AffectedNote;
             parserWarning = queued.Value.ParserWarning;
         }
-        if (StillRunning(context, "motif_trial", JobCommands.TrialKind, proposal, job) is { } unfinished) return unfinished;
+        if (StillRunning(context, "motif_trial", JobCommands.TrialKind, proposal, job) is { } unfinished)
+            return unfinished.Refusal?.Code == "job.not-found" &&
+                ProposalTrialReads.AppliedRefusal(context.ProjectPath, proposal) is { } applied
+                    ? ToolOutcome.Refused(applied) : unfinished;
         var waited = await Task.Run(() => JobCommands.WaitForJob(
             new WaitForJobRequest(context.ProjectPath, job, context.ProductVersion, JobCommands.DefaultWaitTimeout),
             cancellationToken: cancellation, trialProposal: proposal));

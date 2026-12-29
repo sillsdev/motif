@@ -1457,7 +1457,7 @@ public sealed record KeptTrial(
     [property: JsonRequired]
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] DateTimeOffset? CompletedUtc);
 
-/// <summary>An applied Proposal, whose Trial rows Apply removed.</summary>
+/// <summary>An applied Proposal, whose Trial is read from what its Receipt kept.</summary>
 /// <param name="ProposalId">The Proposal.</param>
 /// <param name="AppliedUtc">When it was applied; null when it has no readable Receipt.</param>
 /// <param name="ReceiptId">The Receipt of the Apply; null when there is none.</param>

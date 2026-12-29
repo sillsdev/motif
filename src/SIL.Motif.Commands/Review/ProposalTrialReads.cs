@@ -62,6 +62,13 @@ public static class ProposalTrialReads
             ? CommandOutcome<TrialReviewResult>.Success(Beside(available, alerts))
             : read;
 
+    /// <summary>Why a Trial job of an applied Proposal is no longer there, or null when the Proposal is not applied.</summary>
+    public static Refusal? AppliedRefusal(string projectPath, string proposalId) =>
+        ProjectStoreCommand.ReadExisting(projectPath, CommandOutcome<bool>.Success(false), (database, _) =>
+            ProposalAppliedRecord.ReadTrial(database, proposalId) is { } applied
+                ? CommandOutcome<bool>.Refused(ProposalAppliedRecord.NoTrialRows(applied))
+                : CommandOutcome<bool>.Success(false)).Refusal;
+
     /// <summary>The refusal a flag combination earns before anything is read, or null.</summary>
     public static Refusal? Validate(ProposalTrialRequest request, Actor actor)
     {

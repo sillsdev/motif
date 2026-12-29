@@ -118,17 +118,17 @@ internal static class ProposalAppliedRecord
             }
         }
         var note = kept is null
-            ? "The Proposal was applied. Its Receipt keeps no Trial facts, and Apply removes a Proposal's Trial rows."
-            : "The Proposal was applied, and Apply removed its Trial rows; these are the facts the Receipt kept.";
+            ? "The Proposal was applied. Its Receipt keeps no Trial facts, and an applied Proposal's Trial rows are released."
+            : "The Proposal was applied; these are the Trial facts its Receipt kept.";
         return new AppliedTrialResult(proposalId, appliedUtc, receiptId, kept, note,
             [new ReadTarget(TargetKind.Tool, "Read the Receipt", null, "motif_proposals", new ReadArguments(Proposal: proposalId))]);
     }
 
-    /// <summary>The refusal of a read that needs the Trial rows Apply removed.</summary>
+    /// <summary>The refusal of a read that needs Trial rows an applied Proposal no longer answers from.</summary>
     internal static Refusal NoTrialRows(AppliedTrialResult applied) => new(RefusalCodes.ProposalAlreadyApplied,
         FailureReason.Refused, "Proposal " + applied.ProposalId + " was applied" +
         (applied.AppliedUtc is null ? "" : " at " + applied.AppliedUtc) +
-        ", and Apply removed its Trial rows, so there is no report to read. Read its Receipt with: motif show --project <fwdata> " +
+        ", so its Trial is read from its Receipt. Read it with: motif show --project <fwdata> " +
         applied.ProposalId);
 
     /// <summary>The composers each applied Proposal's Receipt recorded; a Receipt from before composers were kept has none.</summary>
