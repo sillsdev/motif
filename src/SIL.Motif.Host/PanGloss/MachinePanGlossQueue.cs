@@ -40,7 +40,7 @@ public sealed class MachinePanGlossQueue : IDisposable
     // Machine leases are locks, not events, so polling is how a freed slot is noticed.
     private static readonly TimeSpan SlotPollInterval = TimeSpan.FromMilliseconds(10);
 
-    // A waiter looks less often while it leaves a free slot to an older one, or holds one slot of two.
+    // A waiter looks less often while it leaves a free slot to an older one.
     private const int DeferredPollSteps = 25;
 
     // One or two missed looks are another waiter's probe; this many in a row are a holder.
@@ -491,7 +491,7 @@ public sealed class MachinePanGlossQueue : IDisposable
                     throw new PanGlossSlotsBusyException(PanGlossSlotsBusyException.MessageFor(
                         Waited(), PanGlossSlotHolder.ReadAny(lane.HolderPaths), DateTime.UtcNow, callerSetTheWait: given is not null,
                         waiter));
-                await Task.Delay(SlotPollInterval * (deferred || reserving ? DeferredPollSteps : 1), clock, cancellationToken)
+                await Task.Delay(SlotPollInterval * (deferred ? DeferredPollSteps : 1), clock, cancellationToken)
                     .ConfigureAwait(false);
             }
         }
