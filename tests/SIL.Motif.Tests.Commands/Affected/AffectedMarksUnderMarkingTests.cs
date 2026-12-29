@@ -312,6 +312,63 @@ public sealed class AffectedMarksUnderMarkingTests(PristineProjectFixture pristi
         Assert.Equal(["mbwa", "sita"], marks.DirectWords);
     }
 
+    // An append of one paragraph the after side already holds, and that operation.
+    private static OperationEnvelope Appended(LcmCache after, IStText contents, string words)
+    {
+        IStTxtPara paragraph = null!;
+        Edit(after, () =>
+        {
+            paragraph = after.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+            contents.ParagraphsOS.Add(paragraph);
+            paragraph.Contents = TsStringUtils.MakeString(words, after.DefaultVernWs);
+        });
+        return Op(LangProjectTextsAppendOperationKinds.Append, contents.Owner.Guid, after: new
+        {
+            paragraphs = new[]
+            {
+                new
+                {
+                    id = Id(paragraph.Guid), ws = after.WritingSystemFactory.GetStrFromWs(after.DefaultVernWs), text = words,
+                    segments = new[] { new { id = CanonicalId.Mint().Value, beginOffset = 0, words = Array.Empty<string>() } },
+                },
+            },
+        });
+    }
+
+    [Fact]
+    public void AnAppendToATextNamesOnlyTheAppendedWords()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var (_, contents) = NewText(after, "sita kuku");
+
+        var marks = Single(AffectedMarks.Compute([Appended(after, contents, "mbwa")], before, after));
+
+        Assert.Equal(OperationDisposition.DirectWords, marks.Disposition);
+        Assert.Equal(["mbwa"], marks.Words);
+    }
+
+    [Fact]
+    public void WritingToAMotifTextNamesNoWordsAndNeverTheWholeCorpus()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var (create, contents) = NewText(after, "sita kuku");
+        Edit(after, () =>
+        {
+            after.LangProject.GenreListOA ??= after.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create();
+            ((IText)contents.Owner).GenresRC.Add(after.ServiceLocator.GetInstance<ICmPossibilityFactory>()
+                .Create(MotifGenre.Id, after.LangProject.GenreListOA));
+        });
+
+        var marks = AffectedMarks.Compute([create, Appended(after, contents, "mbwa")], before, after);
+        var set = AffectedSet.Compute(AffectedSet.Universe(["nyumba", "mbwa"], []), marks, null);
+
+        Assert.All(marks.Operations, op => Assert.Equal(OperationDisposition.Inert, op.Disposition));
+        Assert.Empty(set.Rows);
+        Assert.Null(set.WholeCorpusReason);
+    }
+
     [Fact]
     public void ANewTextBesideAGrammarChangeKeepsTheGrammarChangesOwnMarks()
     {
