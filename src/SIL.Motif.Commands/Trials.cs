@@ -489,11 +489,11 @@ public static class Trials
     private static TrialRead? ReadRecord(JobRecord job, TrialReadContext context, bool includeWordResults,
         TrialJobListing newest)
     {
+        TrialCandidate candidate;
         try
         {
             var input = TrialJobInput.Parse(job.InputJson);
-            var proposal = input.Load(context.Database).Proposal.Validate();
-            return TryBuildRecord(new TrialCandidate(job, input, proposal), context, includeWordResults, newest);
+            candidate = new TrialCandidate(job, input, input.Load(context.Database).Proposal.Validate());
         }
         catch (ProposalContentUnavailableException)
         {
@@ -504,6 +504,8 @@ public static class Trials
         {
             return null;
         }
+        // Outside the catch above: a damaged stored Draft must not read as a Proposal never tried.
+        return TryBuildRecord(candidate, context, includeWordResults, newest);
     }
 
     private static TrialRead? ReadFromRow(JobRecord job, TrialReadContext context)
