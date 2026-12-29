@@ -312,7 +312,7 @@ public sealed class HelpCommandTests : HelpTestBase
             var full = Run("help", "project", "create", "--full");
             Assert.Equal(0, full.ExitCode);
             Assert.Contains("motif project create --into", full.Output, StringComparison.Ordinal);
-            Assert.Contains("no phonemes, parts of speech, features", full.Output, StringComparison.Ordinal);
+            Assert.Contains("an empty grammar; FieldWorks' own new project has 23 phonemes", full.Output, StringComparison.Ordinal);
             Assert.Contains("subfolder named after `--name` inside `--into`", full.Output, StringComparison.Ordinal);
             Assert.Contains("Ordinary Unicode letters remain word-forming", full.Output, StringComparison.Ordinal);
             Assert.Contains("Initialize a project", full.Output, StringComparison.Ordinal);

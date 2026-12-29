@@ -1062,6 +1062,8 @@ public static class CommandTextRenderer
             : "Project prepared for Motif Proposals.";
         if (response.ActiveParserSet is { } parser)
             text += " Its parser was not named, so Motif set it to " + parser + " (HermitCrab).";
+        if (response.ListsAdded is { Count: > 0 } lists)
+            text += " Added the FieldWorks lists it lacked: " + string.Join(", ", lists) + ".";
         if (response.RecoveryCopyPath is not null)
             text += " Keep the recovery copy at '" + response.RecoveryCopyPath + "'.";
         if (response.ParserWarning is { } warning)
@@ -1289,6 +1291,7 @@ public static class CommandTextRenderer
         if (r.WordFormingCharacters.Count > 0)
             sb.AppendLine($"  Word-forming beyond letters: {string.Join(" ", r.WordFormingCharacters)}");
         sb.AppendLine($"  Analysis:   {r.Analysis}");
+        sb.AppendLine("  " + r.SemanticDomainsNote);
         sb.AppendLine();
         sb.AppendLine("Next: motif project initialize --project \"" + r.FwDataPath + "\" --confirm \"" +
             "Initialize this project to work with Motif Proposals, setting its parser to HermitCrab if it names none?\"");

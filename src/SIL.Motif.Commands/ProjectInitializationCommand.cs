@@ -17,7 +17,8 @@ namespace SIL.Motif.Commands;
 
 /// <summary>Prepares a FieldWorks project for Motif human judgments after explicit confirmation.</summary>
 /// <remarks>
-/// Installs Motif's reserved custom-field definitions and names HC as the parser when the project names none.
+/// Installs Motif's reserved custom-field definitions, adds the template lists the project lacks altogether, and names
+/// HC as the parser when the project names none.
 /// It leaves <c>LanguageProject.HomographWs</c> untouched;
 /// a missing or non-vernacular value is reported by <c>grammar check</c> and repaired by
 /// <c>compose-set-homograph-ws</c>.
@@ -124,7 +125,8 @@ public static class ProjectInitializationCommand
         }
 
         if (initialInspection.State == HumanJudgmentFieldState.Compatible &&
-            initialIssueState == MotifIssueSchemaState.Compatible && !namesNoParser)
+            initialIssueState == MotifIssueSchemaState.Compatible && !namesNoParser &&
+            FieldWorksTemplate.MissingLists(cache).Count == 0)
         {
             var parserWarning = ParserWarning(cache, projectPath);
             cache.Dispose();
@@ -210,12 +212,17 @@ public static class ProjectInitializationCommand
         }
 
         Exception? writeFailure = null;
+        IReadOnlyList<string> listsAdded = [];
         try
         {
             FwDataProjectLoader.RequireProjectPath(cache, projectPath);
             HumanJudgmentFieldDefinition.CreateDefinition(cache);
             MotifIssueSchema.Create(cache);
             if (namesNoParser) SetHermitCrab(cache);
+            listsAdded = FieldWorksTemplate.MissingLists(cache);
+            if (listsAdded.Count > 0)
+                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
+                    () => loader.AddMissingLists(cache));
             loader.Save(cache, projectPath);
         }
         catch (Exception exception)
@@ -232,7 +239,10 @@ public static class ProjectInitializationCommand
             writeFailure ??= exception;
         }
 
-        return VerifyAfterAttempt(projectPath, recoveryCopyPath, loader, writeFailure, namesNoParser);
+        var verified = VerifyAfterAttempt(projectPath, recoveryCopyPath, loader, writeFailure, namesNoParser);
+        return verified.Succeeded && listsAdded.Count > 0
+            ? CommandOutcome<ProjectInitializationResponse>.Success(verified.Value! with { ListsAdded = listsAdded })
+            : verified;
     }
 
     private static bool NamesNoParser(LcmCache cache) =>
@@ -291,10 +301,12 @@ public static class ProjectInitializationCommand
         HumanJudgmentFieldInspection inspection;
         MotifIssueSchemaState issueState;
         bool parserMissing;
+        bool listsMissing;
         string? parserWarning;
         try
         {
             parserMissing = NamesNoParser(verifiedCache);
+            listsMissing = FieldWorksTemplate.MissingLists(verifiedCache).Count > 0;
             parserWarning = ParserWarning(verifiedCache, projectPath);
             inspection = HumanJudgmentFieldDefinition.Inspect(verifiedCache);
             issueState = MotifIssueSchema.Inspect(verifiedCache);
@@ -317,7 +329,7 @@ public static class ProjectInitializationCommand
         }
 
         if (inspection.State == HumanJudgmentFieldState.Compatible && issueState == MotifIssueSchemaState.Compatible &&
-            !parserMissing)
+            !parserMissing && !listsMissing && writeFailure is null)
         {
             var retainedCopy = DeleteVerifiedRecoveryCopy(recoveryCopyPath) ? null : ExistingRecoveryPath(recoveryCopyPath);
             return CommandOutcome<ProjectInitializationResponse>.Success(
@@ -329,7 +341,7 @@ public static class ProjectInitializationCommand
         }
 
         if (inspection.State == HumanJudgmentFieldState.Missing || issueState == MotifIssueSchemaState.Missing ||
-            parserMissing)
+            parserMissing || listsMissing || writeFailure is not null)
         {
             try
             {

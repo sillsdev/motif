@@ -3,6 +3,7 @@ using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
+using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.LcmUtils;
@@ -86,6 +87,20 @@ public sealed class BlankProjectFirstProposalTests(ITestOutputHelper output)
                 Assert.True(composed.ExitCode == 0, composed.Error + Environment.NewLine + composed.Output);
             }
 
+            var rootMorph = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphRoot).Value;
+            var entry = ProposalCommands.ComposeBatch(new ComposeBatchRequest(projectPath, ProductVersion, draft, $$$$"""
+                {"intents":[
+                  {"verb":"compose-author-part-of-speech","as":"noun","intent":{"name":"Noun","abbreviation":"n","ws":"en"}},
+                  {"verb":"compose-author-lexical-entry","intent":{"form":"kiti","formWs":"swh","morphType":"{{{{rootMorph}}}}",
+                   "gloss":"chair","analysisWs":"en","msa":{"kind":"stem","category":"@noun"}}}
+                ]}
+                """), TestActors.Person);
+            Assert.True(entry.Succeeded, entry.Refusal?.Message);
+            var check = await RunAsync(runner, "check", draft, "--project", projectPath, "--words", "kiti", "--json");
+            Report("check a tiny grammar", check);
+            var parsed = ProjectionJson.Deserialize<CheckResponse>(check.Output)!;
+            Assert.Equal("kiti", Assert.Single(parsed.Gained.Rows).Word);
+
             Assert.True(ProposalCommands.Label(new LabelRequest(projectPath, ProductVersion, draft,
                 "First phonemes")).Succeeded);
             Assert.True(DraftRationale.Write(projectPath, ProductVersion, draft,
@@ -100,7 +115,8 @@ public sealed class BlankProjectFirstProposalTests(ITestOutputHelper output)
             Assert.True(dryRun.ExitCode == 0, dryRun.Error + Environment.NewLine + dryRun.Output);
 
             var trial = await RunAsync(runner, "trial", "--project", projectPath,
-                proposalId, "--wait-timeout-ms", "180000", "--json");
+                proposalId, "--wait-timeout-ms", "180000",
+                "--expect-work", "the first root gives the parser something to find", "--json");
             Report("trial", trial);
             Assert.True(trial.ExitCode == 0, trial.Error + Environment.NewLine + trial.Output);
             using (var answer = JsonDocument.Parse(trial.Output))

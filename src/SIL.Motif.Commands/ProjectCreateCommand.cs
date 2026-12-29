@@ -15,21 +15,20 @@ using SIL.WritingSystems;
 namespace SIL.Motif.Commands;
 
 /// <summary>
-/// Creates a new, blank FieldWorks project with one vernacular and one analysis writing system, so a grammar can be
+/// Creates a FieldWorks project with an empty grammar, one vernacular and one analysis writing system, so a grammar can be
 /// built from nothing through Proposals.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The project holds no phonemes, lexicon or texts: everything after creation goes through Proposals. It does hold an
-/// empty phoneme set with FieldWorks' reserved word (<c>#</c>) and morpheme (<c>+</c>) boundary markers, because
-/// without <c>+</c> the parser cannot compile the grammar at all; with them a new project can be Assessed (every
-/// word unanalysed) before its first Proposal.
+/// The project holds no phonemes, lexicon or texts: everything after creation goes through Proposals. The template's
+/// word (<c>#</c>) and morpheme (<c>+</c>) boundary markers stay, because without <c>+</c> the parser cannot compile the
+/// grammar at all; with them a new project can be Assessed (every word unanalysed) before its first Proposal.
 /// </para>
 /// <para>
 /// Word-forming characters go into the vernacular writing system's LDML <c>main</c> character set, which FieldWorks
 /// and Motif's corpus tokeniser both consult before Unicode's letter classes; letters stay word-forming without it.
 /// The command never overwrites: an existing project folder is refused, and a failed creation removes the folder it
-/// made.
+/// made. A folder a stopped creation left, with no <c>.fwdata</c> in it, is not a project and is used again.
 /// </para>
 /// </remarks>
 public static class ProjectCreateCommand
@@ -94,7 +93,7 @@ public static class ProjectCreateCommand
             return Refused("project-create.folder-not-found", FailureReason.NotFound,
                 $"The folder '{Path.GetFileName(Path.TrimEndingDirectorySeparator(parentFolder))}' does not exist. Create it first, or name an existing folder.",
                 ("folder", parentFolder));
-        if (Directory.Exists(projectFolder) || File.Exists(projectFolder))
+        if (File.Exists(projectFolder) || Directory.Exists(projectFolder) && !IsStoppedCreation(projectFolder))
             return Refused("project-create.exists", FailureReason.Refused,
                 $"'{Path.GetFileName(projectFolder)}' already exists. Motif never overwrites a project; choose another name or folder.",
                 ("projectFolder", projectFolder));
@@ -109,21 +108,16 @@ public static class ProjectCreateCommand
                 return Refused("project-create.exists", FailureReason.Refused,
                     $"'{Path.GetFileName(projectFolder)}' already exists. Motif never overwrites a project; choose another name or folder.",
                     ("projectFolder", projectFolder));
-            using (var cache = loader.CreateBlankProject(fwDataPath, vernacularTag, analysisTag, lease))
+            // A creation that was stopped left no project, only what it had built so far.
+            if (IsStoppedCreation(projectFolder)) EmptyUnderLease(projectFolder);
+            loader.CreateProject(fwDataPath, vernacularTag, analysisTag, lease, cache =>
             {
-                FwDataProjectLoader.RequireProjectPath(cache, fwDataPath);
-                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-                {
-                    ConfigureVernacular(cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem,
-                        request.VernacularName, wordForming);
-                    SeedBoundaryMarkers(cache);
-                    var morphology = cache.LangProject.MorphologicalDataOA;
-                    morphology.ParserParameters = ActiveParserParameters.Write(
-                        morphology.ParserParameters, ActiveParserParameters.HermitCrab);
-                });
-                cache.ServiceLocator.WritingSystemManager.Save();
-                loader.Save(cache, fwDataPath);
-            }
+                ConfigureVernacular(cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem,
+                    request.VernacularName, wordForming);
+                var morphology = cache.LangProject.MorphologicalDataOA;
+                morphology.ParserParameters = ActiveParserParameters.Write(
+                    morphology.ParserParameters, ActiveParserParameters.HermitCrab);
+            });
             return Verify(loader, fwDataPath, request.Name);
         }
         catch (ProjectWritingSystemsUnavailableException)
@@ -142,6 +136,10 @@ public static class ProjectCreateCommand
         finally { lease.Dispose(); }
     }
 
+    private static bool IsStoppedCreation(string projectFolder) =>
+        Directory.Exists(Path.Combine(projectFolder, FwDataProjectLoader.CreationStagingFolder)) &&
+        !Directory.EnumerateFiles(projectFolder, "*.fwdata").Any();
+
     private static void ConfigureVernacular(CoreWritingSystemDefinition vernacular, string? name, IReadOnlyList<string> wordForming)
     {
         if (!string.IsNullOrWhiteSpace(name))
@@ -156,24 +154,6 @@ public static class ProjectCreateCommand
             if (!main.Characters.Contains(character)) main.Characters.Add(character);
     }
 
-    // FieldWorks' reserved markers, not content: the parser cannot compile a phoneme table without "+".
-    private static void SeedBoundaryMarkers(LcmCache cache)
-    {
-        var services = cache.ServiceLocator;
-        var set = services.GetInstance<IPhPhonemeSetFactory>().Create();
-        cache.LangProject.PhonologicalDataOA.PhonemeSetsOS.Add(set);
-        foreach (var (guid, representation) in new[]
-                 { (LangProjectTags.kguidPhRuleWordBdry, "#"), (LangProjectTags.kguidPhRuleMorphBdry, "+") })
-        {
-            var marker = services.GetInstance<IPhBdryMarkerFactory>().Create(guid);
-            set.BoundaryMarkersOC.Add(marker);
-            marker.Name.set_String(cache.DefaultVernWs, representation);
-            var code = services.GetInstance<IPhCodeFactory>().Create();
-            marker.CodesOS.Add(code);
-            code.Representation.set_String(cache.DefaultVernWs, representation);
-        }
-    }
-
     private static CommandOutcome<ProjectCreatedResponse> Verify(FwDataProjectLoader loader, string fwDataPath, string name)
     {
         using var cache = loader.LoadCache(fwDataPath);
@@ -185,7 +165,8 @@ public static class ProjectCreateCommand
             : [];
         return CommandOutcome<ProjectCreatedResponse>.Success(new ProjectCreatedResponse(
             fwDataPath, name, vernacular.LanguageTag, vernacular.Language?.Name ?? vernacular.LanguageTag,
-            wordForming, analysis.LanguageTag));
+            wordForming, analysis.LanguageTag,
+            "The semantic domain list is empty: Motif does not ship FieldWorks' semantic domains."));
     }
 
     internal static bool IsPortableProjectName(string? name)

@@ -75,6 +75,22 @@ public sealed class ProjectCreateArgvTests : IDisposable
     }
 
     [Fact]
+    public async Task TwoProcessesCreatingOneNameAtOnceLeaveExactlyOneProject()
+    {
+        var environment = new Dictionary<string, string> { [CommandSurfacePolicy.AutonomousEnvironmentVariable] = "1" };
+        var results = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => CliProcess.RunWithEnvironmentAsync(
+            WorkerRoot, environment,
+            "project", "create", "--into", Projects, "--name", "Twice", "--vernacular", "swh", "--json")));
+
+        Assert.Single(results, result => result.ExitCode == 0);
+        var refused = Assert.Single(results, result => result.ExitCode != 0);
+        using var refusal = JsonDocument.Parse(refused.Error);
+        Assert.Contains(refusal.RootElement.GetProperty("code").GetString(),
+            new[] { "project-create.exists", "apply.in-progress" });
+        Assert.True(File.Exists(Path.Combine(Projects, "Twice", "Twice.fwdata")));
+    }
+
+    [Fact]
     public async Task AMissingRequiredFlagPrintsTheUsage()
     {
         var result = await RunAutonomousAsync(

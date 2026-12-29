@@ -55,6 +55,9 @@
 - In a Trial's Alerts a person's opinion on a reading now outranks Motif's assistant's: where a person approved or rejected a reading, the assistant's opinion on it raises no Alert and no longer counts it as approved (#2581).
 - A Motif Decisions Text that lost the Genre "Motif" stays uncounted, `texts list` and `baseline capture` warn about it,
   and `texts/text/restoreMotifGenre` puts it back.
+- `project create` starts from FieldWorks' new-project template, so the project has FieldWorks' lists
+  and styles with an empty grammar (its semantic domain list is empty), and `project initialize` adds the lists a
+  project lacks altogether (#2580).
 - `--out` and `--write-receipt` name a destination that the caller may not write before the command reads or computes anything (#2158).
 - Breaking: a project with no registered corpus Source refuses a Trial (`corpus.no-source`). A Trial that measured no words, or in which a canary word changed or could not be compared, is no longer green (#2141, #2142).
 - A Trial over several writing systems judges each word in each of them, so a loss in one is no longer hidden by another (#2074, #2114).
