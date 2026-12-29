@@ -16,7 +16,7 @@ try {
         Set-Content -LiteralPath $full -Value $Text -Encoding UTF8
     }
     function Write-State([string] $Usage, [string] $Codes, [string] $Tools, [string] $Fields) {
-        Put 'tests/SIL.Motif.Tests.Cli/Golden/commands.txt' "open: motif open --project <p>$Usage [--json]"
+        Put 'tests/SIL.Motif.Tests.Cli/Golden/commands/project.txt' "open: motif open --project <p>$Usage [--json]"
         Put 'src/SIL.Motif.Contract/Commands/Refusals/Refusals.Word.cs' "public static partial class RefusalCodes {`n public const string A = `"word.a`";$Codes`n}"
         Put 'tests/SIL.Motif.Tests.Mcp/Golden/tools/default/_index.json' "[`"motif_open`"$Tools]"
         Put 'tests/SIL.Motif.Tests.Mcp/Golden/tools/default/motif_open.json' '{"name":"motif_open","inputSchema":{"type":"object","properties":{"project":{"type":"string"}}}}'
@@ -65,7 +65,7 @@ try {
     Assert-True ($d2.Net -eq 0) 'A longer array must not change the surface.'
 
     # A side without the command list (the old layout) is not compared, in either direction.
-    Fx rm -q 'tests/SIL.Motif.Tests.Cli/Golden/commands.txt'
+    Fx rm -rq 'tests/SIL.Motif.Tests.Cli/Golden/commands'
     Fx commit -q -m 'old layout'
     foreach ($pair in @(@('HEAD', 'base'), @('base', 'HEAD'))) {
         $d = Get-SurfaceDelta -Repo $repo -Base $pair[0] -Head $pair[1]
@@ -73,6 +73,12 @@ try {
         $md = Format-SurfaceDelta -Delta $d
         Assert-True ($md -match 'cannot be compared' -and $md -notmatch '<details>|No surface change') "The comment must only say why: $md"
     }
+
+    # Legacy single-file Golden/commands.txt compares cleanly against per-family Golden/commands/*.txt.
+    Put 'tests/SIL.Motif.Tests.Cli/Golden/commands.txt' "open: motif open --project <p> [--json]"
+    Fx add -A; Fx commit -q -m 'legacy layout'
+    $d = Get-SurfaceDelta -Repo $repo -Base HEAD -Head HEAD~2
+    Assert-True ($d.Comparable -and $d.Net -eq 0 -and $d.Added.Count -eq 0 -and $d.Removed.Count -eq 0) "Legacy commands.txt must match per-family commands/: $($d.Added -join ' | ') / $($d.Removed -join ' | ')"
 }
 finally {
     Remove-Item -LiteralPath $repo -Recurse -Force -ErrorAction SilentlyContinue

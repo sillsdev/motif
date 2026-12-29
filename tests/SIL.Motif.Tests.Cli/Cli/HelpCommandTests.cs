@@ -585,7 +585,7 @@ public sealed class HelpCommandTests : HelpTestBase
     [Fact]
     public void ReleasedCommandsAndOptionsMatchTheCommandList()
     {
-        var path = Path.Combine(FindRepositoryRoot(), "tests", "SIL.Motif.Tests.Cli", "Golden", "commands.txt");
+        var directory = CommandsGolden.DirectoryPath(FindRepositoryRoot());
         var result = Run("help", "--all", "--json");
         Assert.True(result.ExitCode == 0, result.Error);
         using var help = JsonDocument.Parse(result.Output);
@@ -595,18 +595,25 @@ public sealed class HelpCommandTests : HelpTestBase
                 .EnumerateArray().Select(line => line.GetString()!.Replace("Usage: ", "", StringComparison.Ordinal)));
         Assert.Equal(CommandCatalog.All.Where(command => command.Surface == CommandSurface.Released)
             .Select(command => command.Name).Order(StringComparer.Ordinal), commands.Keys.Order(StringComparer.Ordinal));
-        var actual = commands.OrderBy(command => command.Key, StringComparer.Ordinal)
+        var actualLines = commands.OrderBy(command => command.Key, StringComparer.Ordinal)
             .Select(command => command.Key + ": " + string.Join(" OR ", command.Value)).ToArray();
+        var actualByFile = CommandsGolden.Partition(actualLines);
+        var expectedByFile = CommandsGolden.Sync(directory, actualByFile);
 
-        if (Environment.GetEnvironmentVariable("MOTIF_UPDATE_GOLDEN") == "1")
-            File.WriteAllText(path, string.Join("\n", actual) + "\n");
-        var expected = File.ReadAllText(path).Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd('\n').Split('\n');
+        var differences = new List<string>();
+        foreach (var file in expectedByFile.Keys.Union(actualByFile.Keys, StringComparer.Ordinal).Order(StringComparer.Ordinal))
+        {
+            var expectedFile = expectedByFile.GetValueOrDefault(file, []);
+            var actualFile = actualByFile.GetValueOrDefault(file, []);
+            differences.AddRange(expectedFile.Except(actualFile, StringComparer.Ordinal).Select(line => $"- [{file}] {line}"));
+            differences.AddRange(actualFile.Except(expectedFile, StringComparer.Ordinal).Select(line => $"+ [{file}] {line}"));
+        }
 
-        var differences = expected.Except(actual).Select(line => "- " + line)
-            .Concat(actual.Except(expected).Select(line => "+ " + line)).ToArray();
-        Assert.True(differences.Length == 0, "Golden/commands.txt is stale; after an intended change run this test with " +
+        Assert.True(differences.Count == 0, "Golden/commands/ is stale; after an intended change run this test with " +
             "MOTIF_UPDATE_GOLDEN=1 and commit the diff.\n" + string.Join("\n", differences));
-        Assert.Equal(expected, actual);
+        Assert.Equal(expectedByFile.Keys, actualByFile.Keys);
+        foreach (var (file, expectedFile) in expectedByFile)
+            Assert.Equal(expectedFile, actualByFile[file]);
     }
 
     [Fact]

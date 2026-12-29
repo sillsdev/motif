@@ -1,0 +1,6 @@
+id convert: motif id convert <id>... [--json]
+store backup: motif store backup --project <fwdata> [--to <dir>] [--json]
+store prune: motif store prune --project <fwdata> [--forget-missing [<fwdata>]] [--apply --plan <planId>] [--json]
+store relocate: motif store relocate --project <fwdata> --confirm "Point this Motif store at this project's new path?" [--match-by-name] [--json]
+store restore-point: motif store restore-point --project <fwdata> [--drop-issue-changes] [--json]
+store restore: motif store restore <backup-dir> --project <fwdata> [--force] [--json]

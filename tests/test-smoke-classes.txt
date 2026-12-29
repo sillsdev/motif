@@ -1,6 +1,6 @@
 # Always run, by every pull request in CI and by -Changed: one project load, one Trial, one Apply, one query and the CLI's
 # start, about 63 recorded test-seconds together; then the fast cross-cutting guards over the whole product surface
-# (refusal codes, help and commands.txt parity, MCP tools/exposure/arguments, Apply admission, stored record shapes,
+# (refusal codes, help and Golden/commands/ parity, MCP tools/exposure/arguments, Apply admission, stored record shapes,
 # catalog coverage, proposal lifecycle, operation slot coverage, compatibility targets, wire contracts), about 11 more,
 # which break from edits no name match finds. Keep the set short.
 SIL.Motif.Tests.Host.BaselineScratchFactoryTests
