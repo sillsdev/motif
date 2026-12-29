@@ -128,7 +128,7 @@ public static class TrialReviewReads
         string projectPath, string productVersion, string proposal, string job, string? parserPath = null) =>
         ReadJob(projectPath, productVersion, proposal, job, parserPath, withAlerts: false, static step => step());
 
-    // The Alerts are read first, so their evidence is decoded before a project is held. Only the store steps are retried.
+    // Alerts first, so evidence is decoded before a project is held; only store steps retry.
     private static CommandOutcome<TrialReviewResult> ReadJob(
         string projectPath, string productVersion, string proposal, string job, string? parserPath, bool withAlerts,
         Func<Func<CommandOutcome<TrialReviewResult>>, CommandOutcome<TrialReviewResult>> storeStep)
