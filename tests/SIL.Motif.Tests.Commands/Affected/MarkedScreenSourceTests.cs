@@ -2,6 +2,7 @@ using SIL.Motif.Contract.Settings;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Commands.Affected;
+using SIL.Motif.Commands.Screen;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Host;
@@ -230,6 +231,38 @@ public sealed class MarkedScreenSourceTests(PristineProjectFixture pristine)
         var marks = Marks(out var name);
         var run = Run(new Canned((_, _) => (LinesFor(Words, (index, word) => Row(index, word, "undecided", "no", reason: "budget.states")).ToArray(), Summary(name))), marks);
         Assert.All(run.Words, word => Assert.Equal("undecided", word.Verdict));
+    }
+
+    [Fact]
+    public void AWordNeitherScreenAskedAboutBecauseEveryQueryAnswersNoStaysOutOfTheSet()
+    {
+        var marks = Marks(out var name);
+        var run = Run(new Canned((_, _) => (LinesFor(Words, (index, word) => Row(index, word, "undecided", "no", reason: "screen.not-asked")).ToArray(), Summary(name))), marks);
+
+        Assert.All(run.Words, word => Assert.Equal("no", word.Verdict));
+        Assert.All(run.Words, word => Assert.False(word.ScreenDiffers));
+        Assert.Empty(AffectedSet.Compute(AffectedSet.Universe(Words, []), marks, run).Rows);
+    }
+
+    [Theory]
+    [InlineData("screen.not-asked", "no", "screen.not-asked", "no", "no", null)]
+    [InlineData("screen.not-asked", "no", null, "maybe", "maybe", null)]
+    [InlineData("screen.not-asked", "no", "lexicon.supplied-roots", "no", "undecided", "lexicon.supplied-roots")]
+    [InlineData("screen.not-asked", "no", "screen.something-new", "no", "undecided", "screen.something-new")]
+    [InlineData("screen.not-asked", "no", null, "no", "undecided", "no-row")]
+    [InlineData("screen.not-asked", "maybe", "screen.not-asked", "no", "maybe", null)]
+    [InlineData("screen.not-asked", "undecided", "screen.not-asked", "no", "undecided", "screen.not-asked")]
+    public void OnlyARowThatSaysItWasNotAskedKeepsItsNoWhenItsOutcomeIsUndecided(
+        string beforeReason, string beforeAffected, string? afterReason, string afterAffected, string verdict, string? reason)
+    {
+        // A maybe with no reason is a word the screen was asked about and accepted.
+        static PanGlossScreenRow Row(string? why, string affected) =>
+            new(0, "word", why is null && affected == "maybe" ? ScreenOutcomes.Yes : ScreenOutcomes.Undecided, why, affected, [], null);
+
+        var merged = Assert.Single(MarkedScreenSource.Merge(["word"], [Row(beforeReason, beforeAffected)], [Row(afterReason, afterAffected)]));
+
+        Assert.Equal(verdict, merged.Verdict);
+        Assert.Equal(reason, merged.Reason);
     }
 
     [Fact]
