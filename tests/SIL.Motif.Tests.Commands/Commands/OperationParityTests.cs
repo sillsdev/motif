@@ -960,6 +960,16 @@ public sealed class OperationParityTests(
                     graphDigest = OwnedGraphGuard.Digest(cache, prohib),
                 })];
             }));
+        add(MoAdhocProhibAdjacencyOperationKinds.SetAdjacency, new(MoAdhocProhibAdjacencyOperationKinds.SetAdjacency,
+            cache => InUnitOfWork(cache, () =>
+            {
+                cache.LangProject.MorphologicalDataOA ??= cache.ServiceLocator.GetInstance<IMoMorphDataFactory>().Create();
+                var prohib = cache.ServiceLocator.GetInstance<IMoAlloAdhocProhibFactory>().Create();
+                cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC.Add(prohib);
+                return prohib.Guid;
+            }),
+            (_, id) => [Op(MoAdhocProhibAdjacencyOperationKinds.SetAdjacency, CanonicalId.FromGuid(id),
+                after: new { value = 2 })]));
 
         add(EditMorphTypeOperationKinds.Set, new(EditMorphTypeOperationKinds.Set,
             cache => InUnitOfWork(cache, () => CreateEntry(cache, form: "ka").LexemeFormOA.Guid),
