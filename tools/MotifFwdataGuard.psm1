@@ -11,29 +11,33 @@ function Get-MotifTrackedFwdata {
     param([Parameter(Mandatory)][string] $RepoRoot)
     $tracked = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $listed = (& git -C $RepoRoot ls-files -z 2>$null) -join ''
-    if ($LASTEXITCODE -ne 0) { return $tracked }
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrEmpty($listed)) { return ,$tracked }
     foreach ($entry in $listed.Split([char] 0, [StringSplitOptions]::RemoveEmptyEntries)) {
+        if ([string]::IsNullOrEmpty($entry)) { continue }
         $normalized = $entry.Replace('\', '/')
         if ($normalized -match $script:FwdataFilePattern) { [void] $tracked.Add($normalized) }
     }
-    return $tracked
+    return ,$tracked
 }
 
 function Get-MotifUntrackedFwdata {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string] $RepoRoot,
-        [string[]] $AllowedRoot = @()
+        [AllowEmptyCollection()][AllowNull()][string[]] $AllowedRoot = @()
     )
 
     $rootFull = [IO.Path]::GetFullPath($RepoRoot).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
     $allowedDirs = [System.Collections.Generic.List[string]]::new()
-    foreach ($allowed in $AllowedRoot) {
-        if ([string]::IsNullOrWhiteSpace($allowed)) { continue }
-        $full = [IO.Path]::GetFullPath($allowed).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
-        if ($full.StartsWith($rootFull + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or
-            [string]::Equals($full, $rootFull, [StringComparison]::OrdinalIgnoreCase)) {
-            $allowedDirs.Add($full)
+    if ($null -ne $AllowedRoot) {
+        foreach ($allowed in $AllowedRoot) {
+            if ([string]::IsNullOrWhiteSpace($allowed)) { continue }
+            $full = [IO.Path]::GetFullPath($allowed).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
+            if ([string]::IsNullOrEmpty($full)) { continue }
+            if ($full.StartsWith($rootFull + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or
+                [string]::Equals($full, $rootFull, [StringComparison]::OrdinalIgnoreCase)) {
+                $allowedDirs.Add($full)
+            }
         }
     }
 
@@ -50,7 +54,7 @@ function Get-MotifUntrackedFwdata {
             $relDir -eq '.git' -or
             $relDir -eq 'bin/.cache' -or
             $relDir -match '(^|/)(obj|node_modules)$' -or
-            $relDir -match '^bin/[^/]+/(?:[^/]+/)?Templates$'
+            $relDir -match '^bin/[^/]+/(?:[^/]+/|tests/prepared/[^/]+/)?Templates$'
         )) {
             continue
         }
@@ -71,8 +75,9 @@ function Get-MotifUntrackedFwdata {
             continue
         }
         foreach ($file in $files) {
+            if ([string]::IsNullOrEmpty($file)) { continue }
             $name = [IO.Path]::GetFileName($file)
-            if ($name -notmatch $script:FwdataFilePattern) { continue }
+            if ([string]::IsNullOrEmpty($name) -or $name -notmatch $script:FwdataFilePattern) { continue }
             $relative = if ($relDir) { "$relDir/$name" } else { $name }
             if (-not $tracked.Contains($relative)) { [void] $found.Add($relative) }
         }
@@ -83,6 +88,7 @@ function Get-MotifUntrackedFwdata {
             continue
         }
         foreach ($sub in $subdirs) {
+            if ([string]::IsNullOrEmpty($sub)) { continue }
             try {
                 $info = [IO.DirectoryInfo]::new($sub)
                 if (-not $info.Exists -or ($info.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }

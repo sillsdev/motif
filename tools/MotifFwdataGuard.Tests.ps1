@@ -52,6 +52,38 @@ try {
     if ($testScript -notmatch 'Get-MotifUntrackedFwdata' -or $testScript -notmatch 'Find-MotifLeakedFwdata') {
         throw 'test.ps1 must invoke Get-MotifUntrackedFwdata and Find-MotifLeakedFwdata.'
     }
+
+    # Regression: null/empty/whitespace AllowedRoot entries must be skipped cleanly.
+    $nullSafe = @(Get-MotifUntrackedFwdata -RepoRoot $root -AllowedRoot @($null, '', '   ', $resultsDir))
+    Assert-Equal 'bin/Debug/SampleSpikes/spike.fwdata.lock,leaked.fwdata,preexisting.fwdata' ($nullSafe -join ',') 'Null/empty/whitespace AllowedRoot entries must be skipped without crashing.'
+    $nullArray = @(Get-MotifUntrackedFwdata -RepoRoot $root -AllowedRoot $null)
+    Assert-Equal 'bin/Debug/SampleSpikes/spike.fwdata.lock,bin/Debug/test-results/results.fwdata,leaked.fwdata,preexisting.fwdata' ($nullArray -join ',') 'Null AllowedRoot parameter must be accepted without crashing.'
+
+    # Regression: single tracked file must stay a HashSet (not unroll to a string).
+    Set-Content -LiteralPath (Join-Path $root 'tracked.fwdata') -Value 'untracked-same-basename'
+    $sameBase = @(Get-MotifUntrackedFwdata -RepoRoot $root -AllowedRoot @($resultsDir))
+    if ($sameBase -notcontains 'tracked.fwdata') {
+        throw "Untracked root tracked.fwdata must not be hidden by tracked fixtures/tracked.fwdata (got '$($sameBase -join ',')')."
+    }
+
+    # Regression: prepared portable Worker package Templates are legitimate build artifacts.
+    New-Item -ItemType Directory -Force -Path (Join-Path $root 'bin/Release/tests/prepared/portable-worker-package/Templates') | Out-Null
+    Set-Content -LiteralPath (Join-Path $root 'bin/Release/tests/prepared/portable-worker-package/Templates/NewLangProj.fwdata') -Value 'tpl'
+    $withPrepared = @(Get-MotifUntrackedFwdata -RepoRoot $root -AllowedRoot @($resultsDir))
+    if ($withPrepared -contains 'bin/Release/tests/prepared/portable-worker-package/Templates/NewLangProj.fwdata') {
+        throw "Prepared portable package Templates/NewLangProj.fwdata must be skipped (got '$($withPrepared -join ',')')."
+    }
+
+    # Regression: repo with zero tracked .fwdata files must not crash when untracked .fwdata exists.
+    $emptyTrackedRoot = Join-Path $root 'empty-tracked'
+    New-Item -ItemType Directory -Force -Path $emptyTrackedRoot | Out-Null
+    & git -C $emptyTrackedRoot init -q
+    Set-Content -LiteralPath (Join-Path $emptyTrackedRoot 'readme.txt') -Value 'hi'
+    & git -C $emptyTrackedRoot add readme.txt
+    & git -C $emptyTrackedRoot -c user.name=t -c user.email=t@t commit -q -m init
+    Set-Content -LiteralPath (Join-Path $emptyTrackedRoot 'leak.fwdata') -Value 'leak'
+    $zeroTracked = @(Get-MotifUntrackedFwdata -RepoRoot $emptyTrackedRoot -AllowedRoot @($null, '', '   '))
+    Assert-Equal 'leak.fwdata' ($zeroTracked -join ',') 'Repo with zero tracked .fwdata files must still report untracked .fwdata without crashing.'
 }
 finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

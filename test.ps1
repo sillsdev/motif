@@ -745,7 +745,7 @@ if ($preparePortable) {
     }
 }
 Import-Module (Join-Path $repoRoot 'tools/MotifFwdataGuard.psm1') -Force
-$fwdataAllowedRoots = @($resultsRoot, $testTemporaryDirectory, $env:MOTIF_TEST_PREPARED_ROOT | Where-Object { $_ })
+$fwdataAllowedRoots = @($resultsRoot, $testTemporaryDirectory, $env:MOTIF_TEST_PREPARED_ROOT | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
 $fwdataBefore = @(Get-MotifUntrackedFwdata -RepoRoot $repoRoot -AllowedRoot $fwdataAllowedRoots)
 
 # Only the Cli process consumes the 50 s of publishes, so they run beside the other tests and it waits.
