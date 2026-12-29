@@ -1269,7 +1269,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         finally
         {
             windowsLock?.Dispose();
-            if (lockedChild is not null && Directory.Exists(lockedChild))
+            if (!HostPlatform.IsWindows && lockedChild is not null && Directory.Exists(lockedChild))
                 File.SetUnixFileMode(lockedChild, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
     }
