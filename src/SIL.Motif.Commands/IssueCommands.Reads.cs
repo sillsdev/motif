@@ -272,6 +272,10 @@ internal static class IssueViews
         var closed = MotifIssueStatuses.IsClosed(node.Status);
         var outcome = closed ? node.Status : null;
         var links = new List<IssueLinkItem>();
+        // A role's n-th link pairs with its n-th question, and its n-th decision with its n-th answer.
+        var asked = new Dictionary<string, int>(StringComparer.Ordinal);
+        var decided = new Dictionary<string, int>(StringComparer.Ordinal);
+        int Nth(Dictionary<string, int> seen, string role) => seen[role] = seen.GetValueOrDefault(role, -1) + 1;
         foreach (var token in IssueCommands.LinkTokens(node))
         {
             var (kind, target) = IssueCommands.SplitToken(token);
@@ -289,11 +293,12 @@ internal static class IssueViews
                     links.Add(new IssueLinkItem(IssueLinkKinds.Resolves, target, false, null, false, null));
                     break;
                 case IssueLinkKinds.NeedsDecision:
-                    links.Add(new IssueLinkItem(kind, target, false, Entry(node.Questions, $"Needs {target}: "), false, null));
+                    links.Add(new IssueLinkItem(kind, target, false, Entry(node.Questions, $"Needs {target}: ", Nth(asked, target)), false, null));
                     break;
                 case IssueLinkKinds.Decided:
-                    links.Add(new IssueLinkItem(IssueLinkKinds.NeedsDecision, target, false, Entry(node.Questions, $"Needs {target}: "), true,
-                        Entry(node.Questions, $"Decided by {target}: ")));
+                    links.Add(new IssueLinkItem(IssueLinkKinds.NeedsDecision, target, false,
+                        Entry(node.Questions, $"Needs {target}: ", Nth(asked, target)), true,
+                        Entry(node.Questions, $"Decided by {target}: ", Nth(decided, target))));
                     break;
                 default:
                     links.Add(new IssueLinkItem(kind, target, false, null, false, null));
@@ -364,9 +369,11 @@ internal static class IssueViews
         return entries.Select(entry => string.Join("\n\n", entry)).ToList();
     }
 
-    private static string? Entry(IReadOnlyList<MotifIssueParagraph> paragraphs, string head)
+    private static string? Entry(IReadOnlyList<MotifIssueParagraph> paragraphs, string head, int nth)
     {
-        var start = paragraphs.ToList().FindIndex(p => p.Plain.StartsWith(head, StringComparison.Ordinal));
+        var start = -1;
+        for (var i = 0; i < paragraphs.Count && nth >= 0; i++)
+            if (paragraphs[i].Plain.StartsWith(head, StringComparison.Ordinal) && nth-- == 0) start = i;
         if (start < 0) return null;
         var rest = paragraphs.Skip(start + 1).TakeWhile(p => !p.StartsEntry).Select(p => p.Markdown);
         return Joined(rest.Prepend(paragraphs[start].Body)) ?? "";
