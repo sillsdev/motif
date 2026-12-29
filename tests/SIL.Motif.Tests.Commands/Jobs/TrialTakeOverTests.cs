@@ -1,8 +1,11 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Assess;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Assess;
@@ -10,6 +13,7 @@ using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Review;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.LcmUtils;
@@ -172,7 +176,7 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : IDispo
         Assert.Equal(JsonValueKind.Null, takenOver.GetProperty("SourceTrialJobId").ValueKind);
         var after = Phase(trial.Result, TrialPhaseNames.ParseAfter);
         Assert.Equal(TrialPhaseNames.Reused, after.GetProperty("note").GetString());
-        Assert.Equal("3 word(s) from before, 0 parsed", after.GetProperty("detail").GetString());
+        Assert.Equal("0 parsed, 0 of them sampled; 3 taken, 3 from before", after.GetProperty("detail").GetString());
     }
 
     [Fact]
@@ -203,7 +207,7 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : IDispo
     }
 
     [Fact]
-    public async Task ABeforeSideParsedFromAnEarlierSaveServesNoAfterWord()
+    public async Task FewerBeforeWordsFromAnotherFileThanASampleIsWorthAreAllParsed()
     {
         Prepare(keepsGrammar: true);
         await TrialAsync(Words);
@@ -213,9 +217,161 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : IDispo
 
         var second = await TrialAsync(Words);
 
-        // The Before side is the earlier save's, so its bytes are not the Baseline's and only the After side parses.
+        // The Before side is the earlier save's, so its rows need a sample, and three are too few to be worth one.
         Assert.True(Names(Assert.Single(Batches().Skip(parsed)), Words));
         Assert.Null(second.TakenOver);
+    }
+
+    [Fact]
+    public async Task ABeforeSideFromAnotherFileGivesItsWordsOnceASampleAgrees()
+    {
+        Prepare(keepsGrammar: true);
+        await TrialAsync(Many);
+        SaveAWordformAndCaptureAgain();
+        NewProposal("take-over-sampled");
+        var parsed = Batches().Count;
+
+        var second = await TrialAsync(Many);
+
+        Assert.Equal(StoredParses.OtherFileSampleSize, Assert.Single(Batches().Skip(parsed)).Split(',').Length);
+        Assert.Equal(Many.Length - StoredParses.OtherFileSampleSize, second.TakenOver!.Words);
+        Assert.Equal(second.TakenOver.Words, second.TakenOver.WordsFromBefore);
+        Assert.Equal(StoredParses.OtherFileSampleSize, second.TakenOver.SampledWords);
+        Assert.Null(second.TakenOver.Warning);
+        Assert.Equal("200 parsed, 200 of them sampled; 250 taken, 250 from before",
+            Phase(second.Result, TrialPhaseNames.ParseAfter).GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task AWrongBoundRowIsWarnedAboutAndHoldsTheGateUntilTheNamedCommandParsesTheBaselineAgain()
+    {
+        Prepare(keepsGrammar: true);
+        var first = await TrialAsync(Many);
+        SaveWordformsAndCaptureAgain(Many);
+        Bind(BeforeAssessmentsOf(first.JobId));
+        NewProposal("take-over-wrong-row");
+        var parsed = Batches().Count;
+        var odd = "";
+        object? wrong = null;
+
+        // Every word is a gain target, so whichever the sample hits is a word the gate judges.
+        var second = await TrialAsync(Many, gain: Many, onQueued: jobId =>
+        {
+            odd = SampleOf(jobId)[0];
+            wrong = Analysed(odd);
+            Behave(new { words = new[] { wrong } });
+        });
+
+        Assert.Equal(0, second.TakenOver!.Words);
+        Assert.Equal([odd], second.TakenOver.WrongBaselineWords!);
+        Assert.StartsWith("1 stored Baseline result(s) disagree with a fresh parse: " + odd + ".",
+            second.TakenOver.Warning, StringComparison.Ordinal);
+        Assert.Contains("--all-wordforms", second.TakenOver.Warning, StringComparison.Ordinal);
+        // A second batch may take the sample's fresh answers from the first, so count the words across them.
+        Assert.Equal(Many.Length, Batches().Skip(parsed).SelectMany(batch => batch.Split(',')).Distinct().Count());
+        var report = ReportOf(second.JobId);
+        Assert.Contains(report.Limitations, item => item.Code == TrialGateEvaluation.BaselineRowsDisagree);
+        Assert.Contains(report.Gate!.Holds!, hold => hold.Kind == TrialHoldKind.NotMeasuredCases);
+
+        // The named command; one word stops in it, so its bound row is the only finished one.
+        var held = Many.First(word => word != odd);
+        Behave(new { words = new[] { wrong!, new { word = held, outcome = "capped" } } });
+        var assessed = AssessCommand.Assess(
+            new AssessRequest(_project.FwDataPath, new SelectionRequest(true, [], [], false, null)),
+            _project.ManagedRoot, Parser, null, CancellationToken.None);
+        Assert.True(assessed.Succeeded, assessed.Refusal?.Message);
+        Behave(new { words = new[] { wrong! } });
+        NewProposal("take-over-after-assess");
+        parsed = Batches().Count;
+
+        var third = await TrialAsync(Many, gain: Many);
+
+        // The Before side parses nothing, and only the word that still rests on a bound row is parsed After.
+        var after = Assert.Single(Batches().Skip(parsed)).Split(',');
+        Assert.Contains(held, after);
+        Assert.Equal(StoredParses.SampleSize + 1, after.Length);
+        Assert.Null(third.TakenOver!.Warning);
+        Assert.DoesNotContain(ReportOf(third.JobId).Limitations,
+            item => item.Code == TrialGateEvaluation.BaselineRowsDisagree);
+    }
+
+    [Fact]
+    public async Task ASampleThatComparesTooFewWordsParsesEveryWord()
+    {
+        Prepare(keepsGrammar: true);
+        await TrialAsync(Many);
+        SaveAWordformAndCaptureAgain();
+        NewProposal("take-over-stopped-sample");
+        var parsed = Batches().Count;
+
+        var second = await TrialAsync(Many, onQueued: jobId => Behave(new
+        {
+            words = SampleOf(jobId).Take(60).Select(word => new { word, outcome = "memory-capped" }).ToArray(),
+        }));
+
+        Assert.Equal(0, second.TakenOver!.Words);
+        Assert.Contains("only 140 sampled word(s)", second.TakenOver.NotTakenReason, StringComparison.Ordinal);
+        // A second batch may take the sample's fresh answers from the first, so count the words across them.
+        Assert.Equal(Many.Length, Batches().Skip(parsed).SelectMany(batch => batch.Split(',')).Distinct().Count());
+    }
+
+    [Fact]
+    public async Task AChangedGrammarParsesEveryWordOfABeforeSideFromAnotherFile()
+    {
+        Prepare();
+        await TrialAsync(Many);
+        SaveAWordformAndCaptureAgain();
+        NewProposal("take-over-changed-grammar");
+        var parsed = Batches().Count;
+
+        var second = await TrialAsync(Many);
+
+        Assert.Null(second.TakenOver);
+        Assert.Equal(Many.Length, Assert.Single(Batches().Skip(parsed)).Split(',').Length);
+    }
+
+    private static readonly string[] Many = Enumerable.Range(0, 450).Select(index => $"word{index:000}").ToArray();
+
+    // The Trial's own choice of the rows it checks, by its job id.
+    private static string[] SampleOf(string jobId) => Many
+        .OrderBy(word => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(jobId + "\n" + word))),
+            StringComparer.Ordinal)
+        .Take(StoredParses.OtherFileSampleSize).ToArray();
+
+    private static object Analysed(string word) => new
+    {
+        word,
+        outcome = "complete",
+        analyses = new[]
+        {
+            new
+            {
+                morphs = new[]
+                {
+                    new
+                    {
+                        form = Guid.NewGuid().ToString("D"), msa = Guid.NewGuid().ToString("D"),
+                        inflType = (string?)null, guessedString = (string?)null,
+                    },
+                },
+            },
+        },
+    };
+
+    private void Bind(IReadOnlyList<string> assessmentIds)
+    {
+        using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
+        var project = new ProjectLocator(Path.GetFullPath(_project.FwDataPath),
+            Path.GetFileNameWithoutExtension(_project.FwDataPath));
+        var current = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project))!.Token;
+        new BeforeAssessmentBindingRepository(database).BindAll([.. assessmentIds], current.SemanticIdentity);
+    }
+
+    private ReportView ReportOf(string jobId)
+    {
+        using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
+        var reports = new ReviewReportRepository(database);
+        return reports.ReadManifest(new ReviewReportId(reports.ReadLatestForTrial(jobId)!.Value.ReportId))!.Summary;
     }
 
     [Theory]
@@ -341,15 +497,19 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : IDispo
     }
 
     // A wordform is no part of the grammar, so only the Baseline changes.
-    private void SaveAWordformAndCaptureAgain()
+    private void SaveAWordformAndCaptureAgain() => SaveWordformsAndCaptureAgain(["epsilon"]);
+
+    private void SaveWordformsAndCaptureAgain(IReadOnlyList<string> words)
     {
         var loader = new FwDataProjectLoader();
         using (var lease = ProjectApplyLease.TryAcquire(_project.FwDataPath)!)
         using (var cache = loader.LoadCacheForWrite(_project.FwDataPath, lease))
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-                cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(
-                    TsStringUtils.MakeString("epsilon", cache.DefaultVernWs)));
+            {
+                var factory = cache.ServiceLocator.GetInstance<IWfiWordformFactory>();
+                foreach (var word in words) factory.Create(TsStringUtils.MakeString(word, cache.DefaultVernWs));
+            });
             loader.Save(cache);
         }
         Assert.True(BaselineCaptureCommand.Capture(
@@ -369,13 +529,15 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : IDispo
 
     private async Task<(string JobId, TrialTakenOver? TakenOver, IReadOnlyList<string> Answers, JsonElement Result)>
         TrialAsync(
-        string[] words, TrialLimits? limits = null, IReadOnlyList<string>? before = null)
+        string[] words, TrialLimits? limits = null, IReadOnlyList<string>? before = null,
+        Action<string>? onQueued = null, IReadOnlyList<string>? gain = null)
     {
         var queued = TrialWorkflow.Enqueue(new EnqueueTrialRequest(_project.FwDataPath,
             MotifProductVersion.CurrentText, _proposalId!, Words: words, Limits: limits,
-                BaselineAssessmentIds: before),
+                BaselineAssessmentIds: before) { ExpectedGain = gain },
             _project.ManagedRoot, Parser, BaselineMode.Required, CancellationToken.None);
         Assert.True(queued.Succeeded, queued.Refusal?.Message);
+        onQueued?.Invoke(queued.Value!.Job.JobId);
         var project = new ProjectLocator(Path.GetFullPath(_project.FwDataPath),
             Path.GetFileNameWithoutExtension(_project.FwDataPath));
         using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
@@ -389,7 +551,7 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : IDispo
         await loop.RunUntilIdleAsync(CancellationToken.None);
 
         var job = new JobRepository(database).Get(queued.Value!.Job.JobId)!;
-        Assert.Equal(JobStatus.Completed, job.Status);
+        Assert.True(job.Status == JobStatus.Completed, job.ToString());
         using var result = JsonDocument.Parse(job.ResultJson!);
         var takenOver = result.RootElement.TryGetProperty("takenOver", out var taken)
             ? taken.Deserialize<TrialTakenOver>(SIL.Motif.Contract.MotifJson.CreateOptions()) : null;
