@@ -35,8 +35,25 @@ internal sealed class EditAffixTemplateDefinition : ComposerDefinition<EditAffix
     public override ComposerExposure Exposure { get; } =
         new(CommandSurface.Released, AgentClass.Draft, HandWrittenTool: true);
 
+    private static readonly HashSet<string> SlotOperationKinds = new(StringComparer.Ordinal)
+    {
+        MoInflAffixTemplatePrefixSlotsOperationKinds.AddRefPrefixSlots,
+        MoInflAffixTemplatePrefixSlotsOperationKinds.RemoveRefPrefixSlots,
+        MoInflAffixTemplatePrefixSlotsOperationKinds.MovePrefixSlots,
+        MoInflAffixTemplateSuffixSlotsOperationKinds.AddRefSuffixSlots,
+        MoInflAffixTemplateSuffixSlotsOperationKinds.RemoveRefSuffixSlots,
+        MoInflAffixTemplateSuffixSlotsOperationKinds.MoveSuffixSlots,
+    };
+
+    private static readonly HashSet<string> NameOperationKinds = new(StringComparer.Ordinal)
+    {
+        MoInflAffixTemplateNameOperationKinds.SetName,
+        MoInflAffixTemplateNameOperationKinds.ClearName,
+    };
+
     /// <inheritdoc />
-    public override ReplacementRule? Replaces { get; } = ReplacementRule.SameTarget(
+    public override ReplacementRule? Replaces { get; } = ReplacementRule.SameTargetWhere(
+        MatchesAuthoredSection,
         MoInflAffixTemplatePrefixSlotsOperationKinds.AddRefPrefixSlots,
         MoInflAffixTemplatePrefixSlotsOperationKinds.RemoveRefPrefixSlots,
         MoInflAffixTemplatePrefixSlotsOperationKinds.MovePrefixSlots,
@@ -45,6 +62,34 @@ internal sealed class EditAffixTemplateDefinition : ComposerDefinition<EditAffix
         MoInflAffixTemplateSuffixSlotsOperationKinds.MoveSuffixSlots,
         MoInflAffixTemplateNameOperationKinds.SetName,
         MoInflAffixTemplateNameOperationKinds.ClearName);
+
+    internal static bool IsSlotOperation(string kind) => SlotOperationKinds.Contains(kind);
+
+    internal static bool IsNameOperation(string kind) => NameOperationKinds.Contains(kind);
+
+    internal static string? NameWritingSystem(OperationEnvelope operation) =>
+        NameOperationKinds.Contains(operation.Kind) &&
+        operation.After is { ValueKind: JsonValueKind.Object } after &&
+        after.TryGetProperty("ws", out var wsProperty) &&
+        wsProperty.ValueKind == JsonValueKind.String
+            ? wsProperty.GetString()
+            : null;
+
+    private static bool MatchesAuthoredSection(JsonElement authored, OperationEnvelope operation)
+    {
+        if (authored.ValueKind != JsonValueKind.Object) return false;
+        if (SlotOperationKinds.Contains(operation.Kind))
+            return authored.TryGetProperty("expectedPrefixSlots", out _) ||
+                   authored.TryGetProperty("prefixSlots", out _) ||
+                   authored.TryGetProperty("expectedSuffixSlots", out _) ||
+                   authored.TryGetProperty("suffixSlots", out _);
+        if (NameWritingSystem(operation) is { } operationWs)
+            return authored.TryGetProperty("writingSystem", out var wsProperty) &&
+                   wsProperty.ValueKind == JsonValueKind.String &&
+                   wsProperty.GetString() is { } ws &&
+                   string.Equals(operationWs, ws, StringComparison.OrdinalIgnoreCase);
+        return false;
+    }
 
     /// <inheritdoc />
     public override EditAffixTemplateIntent Parse(JsonElement authored) =>

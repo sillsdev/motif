@@ -14,11 +14,25 @@ namespace SIL.Motif.Commands;
 /// null when the intent names none; earlier intents of the composer with the same identity are the ones replaced.
 /// </param>
 /// <param name="DuplicateMessage">What a request is told when two of its intents share one identity.</param>
+/// <param name="Filter">
+/// Optional extra predicate narrowing which matching-target operations an authored intent replaces.
+/// </param>
 internal sealed record ReplacementRule(
-    IReadOnlyList<string> Kinds, Func<JsonElement, string?>? Identity = null, string? DuplicateMessage = null)
+    IReadOnlyList<string> Kinds,
+    Func<JsonElement, string?>? Identity = null,
+    string? DuplicateMessage = null,
+    Func<JsonElement, OperationEnvelope, bool>? Filter = null)
 {
     /// <summary>A rule matching operations of <paramref name="kinds"/> on the intent's own target.</summary>
     public static ReplacementRule SameTarget(params string[] kinds) => new(kinds);
+
+    /// <summary>
+    /// A rule matching operations of <paramref name="kinds"/> on the intent's own target that also satisfy
+    /// <paramref name="filter"/>.
+    /// </summary>
+    public static ReplacementRule SameTargetWhere(
+        Func<JsonElement, OperationEnvelope, bool> filter, params string[] kinds) =>
+        new(kinds, Filter: filter);
 
     /// <summary>
     /// A rule matching the earlier intents of the same composer that give <paramref name="identity"/> the same
@@ -32,5 +46,6 @@ internal sealed record ReplacementRule(
         Identity is null && authored.TryGetProperty("target", out var targetValue) && targetValue.ValueKind == JsonValueKind.String &&
         CanonicalId.TryParse(targetValue.GetString(), out var target) &&
         operation.Target is { } existing && CanonicalId.ByGuid.Equals(existing, target) &&
-        Kinds.Contains(operation.Kind, StringComparer.Ordinal);
+        Kinds.Contains(operation.Kind, StringComparer.Ordinal) &&
+        (Filter is null || Filter(authored, operation));
 }
