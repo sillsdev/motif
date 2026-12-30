@@ -457,7 +457,7 @@ internal static class DiagnosticsTextRenderer
         var infl = readiness.InflectionFeatures;
         var deriv = readiness.DerivationalTransitions;
         var stems = readiness.Stems;
-        if (infl.TotalFeatureValues == 0 && infl.TotalInflectionalMsas == 0 && deriv.Total == 0 && stems.Total == 0)
+        if (infl.TotalFeatureValues == 0 && deriv.Total == 0 && stems.Total == 0)
             return;
         text.AppendLine("Translation readiness (advisory):");
         if (infl.TotalFeatureValues > 0)
