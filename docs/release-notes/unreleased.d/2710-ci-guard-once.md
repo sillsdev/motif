@@ -1,0 +1,1 @@
+- CI no longer runs the grammar-data worktree guard in the shard plan step or before a shard's tests; `linux-checks` and the step after each shard's tests still run it on every event that builds.
