@@ -39,7 +39,7 @@ internal sealed class FixedVersionCollation(string version) : IFormCollation
     public string Key(string ws, string nfdText) => nfdText;
 }
 
-[Collection(LcmCacheTestCollection.Name)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class HandAnalysisLexiconSeededTests : IDisposable
 {
     private static readonly ExternalBasis Basis = new("source", "parser", "settings");

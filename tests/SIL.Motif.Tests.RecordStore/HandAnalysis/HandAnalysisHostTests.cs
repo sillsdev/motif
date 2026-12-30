@@ -17,7 +17,7 @@ using Store = SIL.Motif.RecordStore.RecordStore;
 namespace SIL.Motif.Tests.RecordStore.HandAnalyses;
 
 /// <summary>Host lifetime: what a Stamp claims, readiness and phases, refresh, verify and rebuild.</summary>
-[Collection(LcmCacheTestCollection.Name)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class HandAnalysisHostTests : IDisposable
 {
     private const string ChildStore = "MOTIF_HOST_CHILD_STORE";

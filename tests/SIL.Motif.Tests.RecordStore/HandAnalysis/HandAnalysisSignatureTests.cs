@@ -13,7 +13,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.RecordStore.HandAnalyses;
 
-[Collection(LcmCacheTestCollection.Name)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class HandAnalysisSignatureTests : IDisposable
 {
     private readonly string root = Directory.CreateTempSubdirectory("motif-hand-signature-").FullName;

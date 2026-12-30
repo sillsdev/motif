@@ -12,7 +12,7 @@ using Store = SIL.Motif.RecordStore.RecordStore;
 
 namespace SIL.Motif.Tests.RecordStore;
 
-[Collection(LcmCacheTestCollection.Name)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class BudgetTests(ITestOutputHelper output) : IDisposable
 {
     private readonly string root = MachineScope.UniqueScratch("motif-record-budget-");
