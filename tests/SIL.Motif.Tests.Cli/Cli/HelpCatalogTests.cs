@@ -390,6 +390,8 @@ public sealed class HelpCatalogTests
                      "compose-edit-compound-rule",
                      "compose-set-no-default-compounding",
                      "compose-set-max-roots",
+                     "compose-set-del-reapps",
+                     "compose-set-catalog-source-id",
                      "compose-set-active-parser",
                      "compose-set-affix-max-apps",
                      "compose-set-not-on-clitics",

@@ -489,6 +489,18 @@
     "why": "The project's maxRoots is no longer the one the intent expected. Compose with the value the message names as expectedMaxRoots, or null when the project sets none.",
     "source": "Hand-written from the Motif MCP refusal advice."
   },
+  "del-reapps.invalid-count": {
+    "why": "delReapps is a whole number from 0 to 10. 0 is what the parser uses when the project sets none.",
+    "source": "Hand-written from the Motif MCP refusal advice."
+  },
+  "del-reapps.stale": {
+    "why": "The project's delReapps is no longer the one the intent expected. Compose with the value the message names as expectedDelReapps, or null when the project sets none.",
+    "source": "Hand-written from the Motif MCP refusal advice."
+  },
+  "catalog-source-id.invalid-target": {
+    "why": "Target must be an existing PartOfSpeech, FsComplexFeature, FsClosedFeature, FsFeatStrucType, or FsSymFeatVal in this project.",
+    "source": "Hand-written from the Motif MCP refusal advice."
+  },
   "compound-rule.no-morphology-data": {
     "why": "The project has no morphology data to hold a compound rule. Open it once in FieldWorks, then compose again.",
     "source": "Hand-written from the Motif MCP refusal advice."

@@ -1,0 +1,2 @@
+- Added `compose-set-catalog-source-id` (`motif_set_catalog_source_id`) to set or clear `CatalogSourceId` on `PartOfSpeech`, `FsComplexFeature`, `FsFeatStrucType`, `FsClosedFeature`, and `FsSymFeatVal` records (Part of #2719).
+- Added `compose-set-del-reapps` (`motif_set_del_reapps`) to set HermitCrab's `HC/DelReapps` deletion-reapplication parameter (0–10, default 0) with optional `expectedDelReapps` concurrency checking (#2729).

@@ -189,11 +189,19 @@ public static partial class ProposalCommands
 
     // A composer that stages nothing answers like a success, so the reply says why the Draft did not change.
     private static ComposeAdvisory? NothingStagedAdvisory(int index, string? verb, IReadOnlyList<OperationEnvelope> added) =>
-        verb == "compose-set-max-roots" && added.Count == 0
-            ? new(ComposeAdvisoryCodes.NothingStaged,
+        added.Count != 0 ? null : verb switch
+        {
+            "compose-set-max-roots" => new(ComposeAdvisoryCodes.NothingStaged,
                 $"Intent {index}: the parser already reads that many stems in one word, counting this Draft's " +
-                "earlier writes, so nothing was staged.", [index])
-            : null;
+                "earlier writes, so nothing was staged.", [index]),
+            "compose-set-del-reapps" => new(ComposeAdvisoryCodes.NothingStaged,
+                $"Intent {index}: the parser already allows that many deletion reapplications, counting this Draft's " +
+                "earlier writes, so nothing was staged.", [index]),
+            "compose-set-catalog-source-id" => new(ComposeAdvisoryCodes.NothingStaged,
+                $"Intent {index}: that object already holds that catalog source id, counting this Draft's " +
+                "earlier writes, so nothing was staged.", [index]),
+            _ => null,
+        };
 
     // A merge that keeps equal-text forms apart is read before its step is applied, from the entries as they stand.
     private static IEnumerable<ComposeAdvisory> NearDuplicateAdvisories(int index, IEnumerable<EntryMatch> matches) =>

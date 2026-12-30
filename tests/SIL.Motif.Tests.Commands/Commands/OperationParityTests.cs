@@ -1129,6 +1129,7 @@ public sealed class OperationParityTests(
                 MoMorphDataNoDefaultCompoundingOperationKinds.Set,
                 MoMorphDataNotOnCliticsOperationKinds.Set,
                 MoMorphDataMaxRootsOperationKinds.Set,
+                MoMorphDataDelReappsOperationKinds.Set,
                 MoMorphDataCompoundRuleMaxAppsOperationKinds.Set,
             ],
             cache => InUnitOfWork(cache, () =>
@@ -1155,7 +1156,32 @@ public sealed class OperationParityTests(
                     Op(MoMorphDataNoDefaultCompoundingOperationKinds.Set, morphId, after: new { value = true }),
                     Op(MoMorphDataNotOnCliticsOperationKinds.Set, morphId, after: new { value = false }),
                     Op(MoMorphDataMaxRootsOperationKinds.Set, morphId, after: new { value = 3 }),
+                    Op(MoMorphDataDelReappsOperationKinds.Set, morphId, after: new { value = 2 }),
                     Op(MoMorphDataCompoundRuleMaxAppsOperationKinds.Set, morphId, after: new { rule = Id(rule).Value, maxApps = 2 }),
+                ];
+            }));
+
+        add("catalog-source-id", new(
+            [
+                CatalogSourceIdOperationKinds.Set,
+                CatalogSourceIdOperationKinds.Clear,
+            ],
+            cache => InUnitOfWork(cache, () =>
+            {
+                EnsureCategories(cache);
+                var pos = cache.LangProject.PartsOfSpeechOA.PossibilitiesOS[0];
+                var feat = cache.ServiceLocator.GetInstance<IFsClosedFeatureFactory>().Create();
+                (cache.LangProject.MsFeatureSystemOA ??= cache.ServiceLocator.GetInstance<IFsFeatureSystemFactory>().Create()).FeaturesOC.Add(feat);
+                feat.CatalogSourceId = "fOld";
+                return pos.Guid;
+            }),
+            (cache, posGuid) =>
+            {
+                var feat = cache.LangProject.MsFeatureSystemOA.FeaturesOC.First();
+                return
+                [
+                    Op(CatalogSourceIdOperationKinds.Set, CanonicalId.FromGuid(posGuid), after: new { value = "Noun" }),
+                    Op(CatalogSourceIdOperationKinds.Clear, Id(feat), after: new { }),
                 ];
             }));
 

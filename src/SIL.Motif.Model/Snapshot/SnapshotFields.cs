@@ -116,6 +116,12 @@ public static partial class SnapshotFields
     /// <summary>How many stems one word may hold, as ParserParameters holds it under HC/MaxRoots; never the rest of that XML.</summary>
     public const string MoMorphDataMaxRoots = "grammar/moMorphData/maxRoots";
 
+    /// <summary>How many extra times a deletion rule may reapply, as ParserParameters holds it under HC/DelReapps; never the rest of that XML.</summary>
+    public const string MoMorphDataDelReapps = "grammar/moMorphData/delReapps";
+
+    /// <summary>The catalog source identifier (e.g. GOLD/UniMorph tag) on a PartOfSpeech, FsFeatDefn, FsFeatStrucType, or FsSymFeatVal.</summary>
+    public const string CatalogSourceId = "grammar/catalogSourceId";
+
     /// <summary>How many times one compound rule may apply to a word, keyed by the rule, as ParserParameters holds it under CompoundRules; never the rest of that XML.</summary>
     public const string MoMorphDataCompoundRuleMaxApps = "grammar/moMorphData/compoundRuleMaxApps";
 

@@ -288,6 +288,8 @@ public sealed partial class RecordChangeSetLowerer(ProjectRecordSchemaResult sch
             bool set, string? text, Guid? reference)
         {
             var field = schema.Schema.ObjectType(type)?.Field(key);
+            if (set && field?.Kind == RecordFieldKind.Text && text is not null && string.IsNullOrWhiteSpace(text))
+                set = false;
             var kind = KindFor(change, type, key, set ? RecordWriteVerb.Set : RecordWriteVerb.Clear);
             object? after = new { };
             if (set)
@@ -297,10 +299,11 @@ public sealed partial class RecordChangeSetLowerer(ProjectRecordSchemaResult sch
                     RecordFieldKind.Integer when int.TryParse(text, System.Globalization.NumberStyles.Integer,
                         System.Globalization.CultureInfo.InvariantCulture, out var number) => new { value = number },
                     RecordFieldKind.Reference when reference is { } to => new { @ref = CanonicalId.FromGuid(to).Value },
+                    RecordFieldKind.Text when text is not null => new { value = text.Trim() },
                     _ => throw Refuse(RefusalCodes.RecordImportShapeUnsupported, change,
                         $"A {field?.Kind.ToString() ?? "missing"} value has no payload shape for {kind}."),
                 };
-            else if (field?.Kind is not (RecordFieldKind.Boolean or RecordFieldKind.Integer or RecordFieldKind.Reference))
+            else if (field?.Kind is not (RecordFieldKind.Boolean or RecordFieldKind.Integer or RecordFieldKind.Reference or RecordFieldKind.Text))
                 throw Refuse(RefusalCodes.RecordImportShapeUnsupported, change,
                     $"A {field?.Kind.ToString() ?? "missing"} value has no payload shape for {kind}.");
             _pending.Add(Operation(Id(role + ":" + kind), kind, target, Named(type, key, after)));

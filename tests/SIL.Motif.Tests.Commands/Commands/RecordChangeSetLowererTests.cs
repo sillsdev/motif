@@ -1722,4 +1722,35 @@ public sealed class RecordChangeSetLowererTests
             Assert.All(effects, effect => Assert.Equal(effect.Before.Values, effect.After.Values));
         }
     }
+
+    [Fact]
+    public void WhitespaceOnlyCatalogSourceIdLowersToClearAndTrimsNonEmptyValues()
+    {
+        var listSchema = ProjectRecordSchema.Generate(_cache, ProjectRecordSchema.ListItemOverlay);
+        var pos = NewPartOfSpeech();
+        var setWhitespace = NewChange(RecordChangeKind.Set, change =>
+        {
+            Put(change, "ObjectGuid", pos);
+            Put(change, "ObjectType", "PartOfSpeech");
+            Put(change, "Field", "catalog-source-id");
+            Put(change, "New", "   ");
+        });
+        var setPadded = NewChange(RecordChangeKind.Set, change =>
+        {
+            Put(change, "ObjectGuid", pos);
+            Put(change, "ObjectType", "PartOfSpeech");
+            Put(change, "Field", "catalog-source-id");
+            Put(change, "New", "  Noun  ");
+        });
+        var lowering = new RecordChangeSetLowerer(listSchema, new RecordWritableFields(listSchema))
+            .LowerChanges(_cache, "catalog-source-id-whitespace", [setWhitespace, setPadded]);
+
+        Assert.Empty(lowering.Refusals);
+        Assert.Equal(2, lowering.Operations.Count);
+        Assert.Equal(CatalogSourceIdOperationKinds.Clear, lowering.Operations[0].Kind);
+        Assert.Equal(CatalogSourceIdOperationKinds.Set, lowering.Operations[1].Kind);
+        Assert.Equal("Noun", lowering.Operations[1].After!.Value.GetProperty("value").GetString());
+        DryRunOf(Proposal([lowering.Operations[0]]));
+        DryRunOf(Proposal([lowering.Operations[1]]));
+    }
 }
