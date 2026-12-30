@@ -25,9 +25,24 @@ each; the Proposal's Black record (`motif_proposal_black`) carries the same, and
 6. Ad hoc co-occurrence rules, tightest first: adjacent before or after, then somewhere, then anywhere.
    Last resort; a group of them hints at a missing principled mechanism.
 
+**Faithful before fast.** Choose the analysis that represents the language, even when the parser does more work.
+Report a correct rule that is slow to PanGloss; do not narrow it, list its words or drop it. Speed may decide only:
+
+- between analyses the evidence cannot separate (Black: a full reduplication that could be prefix or suffix, P:3303-3304);
+- against a null allomorph that is not the best analysis (P:4078-4080);
+- in a parser limit or rule context the language already meets: MaxNulls at the most a legitimate word can have
+  (P:4123-4126), DelReapps small (P:4817-4819), a context that is always there (P:5173-5174).
+
+A word the parser no longer finishes is a lost word, not a slow one: treat it as a regression.
+
+**Explicit exceptions.** Anything else the grammar represents differently from the language, for speed or because
+FieldWorks or the parser cannot express it, is recorded in the Guide section's **Decisions** and the Proposal's
+Rationale, in five parts: *The language does* ... *The grammar represents it as* ... *Because* ... (the limit, with
+its issue, or the Black section) *Words affected* ... *Ends when* ... An exception nobody wrote down is a mistake to fix.
+
 **Cost check.** Weigh the knock-on cost of a template or derivation-versus-inflection call before making it: name the
 later entries, slots and templates it forces.
 
 Black sets no numeric cap and no decision rule between rule and list (the rule-first advice above is Motif's), and says nothing on nonword testing;
-the loop's controls and size delta fill that gap. Avoid null allomorphs without need (parser speed).
+the loop's controls and size delta fill that gap.
 Constructs a real FieldWorks project cannot create are out of scope.

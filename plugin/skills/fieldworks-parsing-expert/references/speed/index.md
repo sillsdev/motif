@@ -8,6 +8,7 @@ Help is older than the source tag; source configuration resolves differences. No
 Engine gotcha source check: `sillsdev/machine` at `b9e7db4435c325494bdb2c68ec569cadeb10df23`;
 this is documentary engine evidence, not a claim that this revision ships in FLEx 9.3.11.
 
+These topics explain cost; they are not reasons to make the grammar describe the language less faithfully.
 All 10 upstream performance topics are distilled here. Preserve the accepted language while measuring;
 [bounded evidence](../workflow/measuring.md) defines complete and inconclusive results.
 

@@ -190,7 +190,7 @@ public static class TrialGateEvaluation
 
     /// <summary>The hold for parser work above the limit.</summary>
     public static TrialHold WorkHold() => new(TrialHoldKind.ParserWork, 1, [],
-        "Change the rule, or declare the rise: `" + RefreshReport + " --expect-work \"<reason>\"`.", "--expect-work");
+        "Use an equally good form of the rule that costs less, or keep the rule and declare the rise: `" + RefreshReport + " --expect-work \"<reason>\"`.", "--expect-work");
 
     // Every hold the report has, in the order the reason lists them.
     private static IEnumerable<Found> Find(AvailableTrialResult result, GateWords words, TrialGate gate)
@@ -447,7 +447,7 @@ public static class TrialGateEvaluation
     /// <summary>The gate reason for parser work above the limit: how far it rose and both ways to go on.</summary>
     /// <param name="work">A sum whose <see cref="ParserWorkChange.OverLimit"/> is true.</param>
     public static string WorkReason(ParserWorkChange work) =>
-        WorkRise(work) + " Change the rule so the parser does less work, or declare the rise with --expect-work \"<reason>\": " +
+        WorkRise(work) + " If another form of the rule describes the language just as well with less work, use it; if not, keep the rule and declare the rise with --expect-work \"<reason>\": " +
         "on this finished Trial with `motif proposal trial --project <fwdata> <proposalId> --refresh-report --expect-work \"<reason>\"`, " +
         "which parses nothing again.";
 

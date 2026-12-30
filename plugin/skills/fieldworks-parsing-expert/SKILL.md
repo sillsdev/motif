@@ -25,7 +25,8 @@ leaves a hypothesis. [Diagnosis](references/diagnosis.md) routes by symptom:
 - Missing: first check loaded segments/forms, then category/class/slot licensing, then confirmation.
 - Wrong: identify the exact unwanted path; inspect gates and final confirmation, not only unapplication.
 - Too many: separate distinct legitimate readings from duplicate paths; inspect optionality and partial affixes.
-- Slow: separate load, reverse search and confirmation; retain correctness while measuring cost.
+- Slow: separate load, reverse search and confirmation; retain correctness while measuring cost. A rule that
+  describes the language correctly stays, however slow: report it to PanGloss.
 
 Read one matching topic from the [correctness corpus](references/broken/index.md) or
 [performance corpus](references/speed/index.md), then follow its linked workflow. For malformed or

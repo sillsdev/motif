@@ -22,7 +22,10 @@ grammar modelling; cite them, not this page.
   them hints at a missing principled mechanism (P:2820-2840).
 - **Derivational versus inflectional and the kind of reduplication** are the analyst's call, not hard and fast
   (P:2106, 3295).
-- **Null allomorphs** can slow the parser (P:4078); avoid them without need.
+- **Null allomorphs** can slow the parser; avoid them unless one is "indeed the best analysis" (P:4078-4080).
+- **Speed** decides only where the evidence does not, or where the language already meets the limit
+  ("Faithful before fast" in [mechanism-ladder.md](mechanism-ladder.md)). Black also allows that FLEx may lack
+  the mechanism to model something correctly (P:2787-2788): record that as an explicit exception.
 
 Sources (author's machine, provenance only; this page is the working copy):
 `black-flex-conceptual-intro-fulltext.txt` via `black-digest.md` (CEB review, 2026-11) and
