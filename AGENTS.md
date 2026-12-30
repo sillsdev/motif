@@ -14,7 +14,7 @@ Use these scripts instead of bare `dotnet` so hygiene gates run before compilati
 ./build.ps1              # hygiene gates, then compile
 ./test.ps1               # build, then changed-files guard set (all levels)
 ./build.ps1 -HygieneOnly # grammar-data, comment, test, and docs hygiene
-./build.ps1 -PrePush     # hygiene + analyzers on touched projects before push
+./build.ps1 -PrePush     # hygiene, analyzers on touched projects and the guard tests before push
 ```
 
 - Local Debug builds skip Roslyn analyzers; `MOTIF_ANALYZERS=1` runs them locally and CI's `linux-build` enforces all of them as errors.

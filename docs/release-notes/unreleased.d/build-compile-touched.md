@@ -1,0 +1,1 @@
+- `build.ps1 -CompileTouched` compiles only the changed projects and the test projects that reference them, and prints just the errors.

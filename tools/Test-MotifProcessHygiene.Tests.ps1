@@ -46,7 +46,9 @@ Assert-True (-not (Test-MotifCompilerServerCommandLine -CommandLine "grep -pipen
 
 $savedCompilation = @($env:UseSharedCompilation, $env:SharedCompilationId)
 $savedCi = $env:CI
+$savedNoServer = $env:MOTIF_NO_COMPILER_SERVER
 try {
+    $env:MOTIF_NO_COMPILER_SERVER = $null
     $env:CI = $null
     $env:UseSharedCompilation = $null
     $env:SharedCompilationId = $null
@@ -74,18 +76,28 @@ try {
     $short = Get-Pipe -Available 1GB
     if (Get-MotifCompilerServerProcessId -PipeName $warm) { Assert-True ($short -eq $warm) 'A running warm server was not used.' }
     else { Assert-True ($short.StartsWith($ownPrefix)) 'A warm server was started with little memory free.' }
-    foreach ($choice in @(@('false', $null), @($null, 'caller-pipe'))) {
-        $env:UseSharedCompilation = $choice[0]
-        $env:SharedCompilationId = $choice[1]
-        Assert-True (-not (Set-MotifCompilerServerPolicy -RepoRoot $scriptRepoRoot) -and
-            $env:UseSharedCompilation -eq $choice[0] -and $env:SharedCompilationId -eq $choice[1]) `
-            'A caller-selected compiler setting was replaced.'
-    }
+    $env:UseSharedCompilation = 'false'
+    $env:SharedCompilationId = $null
+    $inherited = Set-MotifCompilerServerPolicy -RepoRoot $scriptRepoRoot -AvailableMemoryBytes 32GB
+    Assert-True ($inherited -and $env:UseSharedCompilation -eq 'true') `
+        'An inherited UseSharedCompilation=false turned the compiler server off.'
+    $env:UseSharedCompilation = 'false'
+    $env:SharedCompilationId = 'caller-pipe'
+    Assert-True (-not (Set-MotifCompilerServerPolicy -RepoRoot $scriptRepoRoot) -and
+        $env:UseSharedCompilation -eq 'false' -and $env:SharedCompilationId -eq 'caller-pipe') `
+        'A caller-selected pipe was replaced.'
+    $env:SharedCompilationId = $null
+    $env:UseSharedCompilation = $null
+    $env:MOTIF_NO_COMPILER_SERVER = '1'
+    Assert-True (-not (Set-MotifCompilerServerPolicy -RepoRoot $scriptRepoRoot) -and
+        $env:UseSharedCompilation -eq 'false' -and -not $env:SharedCompilationId) `
+        'MOTIF_NO_COMPILER_SERVER=1 still gave the build a server.'
 }
 finally {
     $env:UseSharedCompilation = $savedCompilation[0]
     $env:SharedCompilationId = $savedCompilation[1]
     $env:CI = $savedCi
+    $env:MOTIF_NO_COMPILER_SERVER = $savedNoServer
 }
 
 # Starting the server leaves the caller's variables as they were: an unset one stays unset.

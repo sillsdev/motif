@@ -114,7 +114,7 @@ if (-not $DryRun) {
     }).Count -gt 0
     if (-not $hasHeadArm -and -not $SkipValidityCheck) {
         $build = Invoke-ABProcess (Get-Command pwsh).Source @('-NoProfile', '-File', (Join-Path $repoRoot 'build.ps1'), '-Configuration', $Configuration) `
-            $repoRoot @{ MSBUILDDISABLENODEREUSE = '1'; UseSharedCompilation = 'false' } 3600000
+            $repoRoot @{ MSBUILDDISABLENODEREUSE = '1'; UseSharedCompilation = 'false'; MOTIF_NO_COMPILER_SERVER = '1' } 3600000
         if ($build.ExitCode -ne 0) { throw "Building the control-side grader failed: $($build.Stdout)`n$($build.Stderr)" }
     }
 }
@@ -172,7 +172,7 @@ function Resolve-ABArm([string] $ArmId) {
         [Environment]::SetEnvironmentVariable('UseSharedCompilation', 'false')
         $exe = Join-Path $repoRoot ("bin/{0}/motif{1}" -f $Configuration, $(if ($IsWindows) { '.exe' } else { '' }))
         $build = Invoke-ABProcess (Get-Command pwsh).Source @('-NoProfile', '-File', (Join-Path $repoRoot 'build.ps1'), '-Configuration', $Configuration) `
-            $repoRoot @{ MSBUILDDISABLENODEREUSE = '1'; UseSharedCompilation = 'false' } 3600000
+            $repoRoot @{ MSBUILDDISABLENODEREUSE = '1'; UseSharedCompilation = 'false'; MOTIF_NO_COMPILER_SERVER = '1' } 3600000
         if ($build.ExitCode -ne 0) { throw "The required build for Arm '$ArmId' failed: $($build.Stdout)`n$($build.Stderr)" }
         $armStage = New-ABTrialDirectory $repoRoot
         $armBuildRoot = Join-Path $repoRoot ("bin/{0}" -f $Configuration)
@@ -190,7 +190,7 @@ function Resolve-ABArm([string] $ArmId) {
     $added = Invoke-ABProcess $git @('-C', $repoRoot, 'worktree', 'add', '--detach', $worktreePath, $ref) $repoRoot @{} 120000
     if ($added.ExitCode -ne 0) { throw "Could not create a server worktree for '$ref': $($added.Stderr)`n$($added.Stdout)" }
     $build = Invoke-ABProcess (Get-Command pwsh).Source @('-NoProfile', '-File', (Join-Path $worktreePath 'build.ps1'), '-Configuration', $Configuration) `
-        $worktreePath @{ MSBUILDDISABLENODEREUSE = '1'; UseSharedCompilation = 'false' } 3600000
+        $worktreePath @{ MSBUILDDISABLENODEREUSE = '1'; UseSharedCompilation = 'false'; MOTIF_NO_COMPILER_SERVER = '1' } 3600000
     if ($build.ExitCode -ne 0) {
         [void](Invoke-ABProcess $git @('-C', $repoRoot, 'worktree', 'remove', '--force', $worktreePath) $repoRoot @{} 120000)
         throw "Building server ref '$ref' failed: $($build.Stdout)`n$($build.Stderr)"

@@ -107,10 +107,10 @@ internal static class TestHygiene
         "a factory held in a variable, field, parameter or nullable, passed as an argument or method group, or acquired outside GetInstance<IxFactory>().Create(guid, ...) hides Create calls from this ban (#1808, #1810, #1817)";
 
     private static readonly Regex FactoryGetInstanceAtEol = new(
-        @"GetInstance<" + LcmFactoryType + @">\(\)\s*$");
+        @"GetInstance<" + LcmFactoryType + @">\(\)\s*$", RegexOptions.Compiled);
 
     private static readonly Regex FactoryCreateChainStart = new(
-        @"^\s*[!?]?\.Create(?:Unowned)?\(");
+        @"^\s*[!?]?\.Create(?:Unowned)?\(", RegexOptions.Compiled);
 
     private const string SleepFolders =
         "src/SIL.Motif.Host/Processes/|src/SIL.Motif.Host/PanGloss/|src/SIL.Motif.Host/Store/|src/SIL.Motif.Host/LcmUtils/|src/SIL.Motif.Worker.Runtime/Jobs/|src/SIL.Motif.Worker.Runtime/Scheduling/";
@@ -248,7 +248,7 @@ internal static class TestHygiene
     // Held per row: there are more rows than the static Regex cache holds, so it parsed them again on each line.
     private static readonly Dictionary<string, Regex> BannedPatterns = BannedSymbols
         .Where(row => row.Token.StartsWith('~')).Select(row => row.Token).Distinct()
-        .ToDictionary(token => token, token => new Regex(token[1..]));
+        .ToDictionary(token => token, token => new Regex(token[1..], RegexOptions.Compiled));
 
     private static readonly TestAllowance[] BaseAllowlist =
     [
@@ -344,8 +344,8 @@ internal static class TestHygiene
             "a module initializer installs this once at test-host start, before any test runs, so the child processes it starts inherit it and no test writes it"),
         new("tests/Shared/ProcessRunnerEnvironmentInitializer.cs", "Environment.SetEnvironmentVariable(MotifSettings.TrialScratchRoot",
             "a module initializer installs this once at test-host start, before any test runs, so the child processes it starts inherit it and no test writes it"),
-        new("tests/Shared/ProcessRunnerEnvironmentInitializer.cs", "Environment.SetEnvironmentVariable(MotifSettings.PanGlossExe.Name",
-            "a module initializer installs this once at test-host start, before any test runs, so direct dotnet test runs find the staged parser one folder up just as test.ps1 does"),
+        new("tests/SIL.Motif.Tests.Support/TestFixtures/StagedParser.cs", "Environment.SetEnvironmentVariable)",
+            "discovery and the module initializer name the staged parser once, the same value for every test, so direct dotnet test runs find it as test.ps1 does"),
         new("tests/Shared/ProcessWritingSystemRepositoryInitializer.cs", "Environment.SetEnvironmentVariable(MotifSettings.SldrOnline",
             "a module initializer installs this once at test-host start, before any test runs, so the child processes it starts inherit it and no test writes it"),
         new("tests/Shared/ProcessWritingSystemRepositoryInitializer.cs", "Environment.SetEnvironmentVariable(MotifSettings.MachineScope",
@@ -643,34 +643,34 @@ internal static class TestHygiene
     private const string WaitFixtureFile = "tests/SIL.Motif.Tests.Support/TestFixtures/Wait.cs";
 
     private static readonly Regex RawWait = new(
-        @"(?<!\bJobWait|\bParsimonyCommands)\.(?:WaitAsync|Wait)\((?<args>(?:[^()]|\((?<d>)|\)(?<-d>))*(?(d)(?!)))\)");
+        @"(?<!\bJobWait|\bParsimonyCommands)\.(?:WaitAsync|Wait)\((?<args>(?:[^()]|\((?<d>)|\)(?<-d>))*(?(d)(?!)))\)", RegexOptions.Compiled);
 
     private static readonly Regex TokenOnlyWaitArg = new(
-        @"^(?:cancellationToken\s*:\s*)?(?:CancellationToken\.None|default(?:\s*\(\s*CancellationToken\s*\))?|[\w.!?]+\.Token|_?(?:ct|stopping|(?:[A-Za-z]+)?[Tt]oken))$");
+        @"^(?:cancellationToken\s*:\s*)?(?:CancellationToken\.None|default(?:\s*\(\s*CancellationToken\s*\))?|[\w.!?]+\.Token|_?(?:ct|stopping|(?:[A-Za-z]+)?[Tt]oken))$", RegexOptions.Compiled);
 
     private static readonly Regex TestSleep = new(
-        @"\b(?:Thread\.Sleep|Task\.Delay)\((?<args>(?:[^()]|\((?<d>)|\)(?<-d>))*(?(d)(?!)))\)");
+        @"\b(?:Thread\.Sleep|Task\.Delay)\((?<args>(?:[^()]|\((?<d>)|\)(?<-d>))*(?(d)(?!)))\)", RegexOptions.Compiled);
 
     private static readonly Regex InfiniteSleepArg = new(
-        @"^\s*(?:millisecondsDelay\s*:\s*|delay\s*:\s*|timeout\s*:\s*)?Timeout\.Infinite(?:TimeSpan)?\s*(?:,|$)");
+        @"^\s*(?:millisecondsDelay\s*:\s*|delay\s*:\s*|timeout\s*:\s*)?Timeout\.Infinite(?:TimeSpan)?\s*(?:,|$)", RegexOptions.Compiled);
 
     private static readonly Regex WaitBoundCall = new(
-        @"\bWait\.Bound\((?<args>(?:[^()]|\((?<d>)|\)(?<-d>))*(?(d)(?!)))\)");
+        @"\bWait\.Bound\((?<args>(?:[^()]|\((?<d>)|\)(?<-d>))*(?(d)(?!)))\)", RegexOptions.Compiled);
 
-    private static readonly Regex AbsenceNeedle = new(@"Assert\.DoesNotContain\(\s*""(?<needle>[^""\\]*)""\s*,(?<haystack>.*)$");
+    private static readonly Regex AbsenceNeedle = new(@"Assert\.DoesNotContain\(\s*""(?<needle>[^""\\]*)""\s*,(?<haystack>.*)$", RegexOptions.Compiled);
 
-    private static readonly Regex JsonKeyCall = new(@"(?:Assert\.(?:Contains|DoesNotContain|StartsWith|EndsWith)|\.(?:Contains|StartsWith|EndsWith))\(");
+    private static readonly Regex JsonKeyCall = new(@"(?:Assert\.(?:Contains|DoesNotContain|StartsWith|EndsWith)|\.(?:Contains|StartsWith|EndsWith))\(", RegexOptions.Compiled);
 
     // A quoted key and colon in a regular, verbatim or raw literal matches JSON output by substring.
     private static readonly Regex JsonKeyNeedle = new(
-        @"(?:Assert\.(?:Contains|DoesNotContain|StartsWith|EndsWith)|\.(?:Contains|StartsWith|EndsWith))\(\s*(?:\$*""(?:[^""\\]|\\.)*?\\""[A-Za-z_][\w-]*\\""|[$]*@[$]*""(?:[^""]|"""")*?""""[A-Za-z_][\w-]*""""|\$*""{3,}(?:(?!""{3}).)*?""[A-Za-z_][\w-]*"")\s*:");
+        @"(?:Assert\.(?:Contains|DoesNotContain|StartsWith|EndsWith)|\.(?:Contains|StartsWith|EndsWith))\(\s*(?:\$*""(?:[^""\\]|\\.)*?\\""[A-Za-z_][\w-]*\\""|[$]*@[$]*""(?:[^""]|"""")*?""""[A-Za-z_][\w-]*""""|\$*""{3,}(?:(?!""{3}).)*?""[A-Za-z_][\w-]*"")\s*:", RegexOptions.Compiled);
 
     // A collection is matched by element, so a short needle is an exact name there, not a substring.
-    private static readonly Regex CollectionHaystack = new(@"\.(?:Select|Keys|Values|Split|ToArray|ToList|Elements|EnumerateObject|AsArray)\b");
+    private static readonly Regex CollectionHaystack = new(@"\.(?:Select|Keys|Values|Split|ToArray|ToList|Elements|EnumerateObject|AsArray)\b", RegexOptions.Compiled);
 
-    private static readonly Regex HexOnly = new(@"^[0-9A-Fa-f]+$");
+    private static readonly Regex HexOnly = new(@"^[0-9A-Fa-f]+$", RegexOptions.Compiled);
 
-    private static readonly Regex LettersAndDigits = new(@"^[A-Za-z0-9]+$");
+    private static readonly Regex LettersAndDigits = new(@"^[A-Za-z0-9]+$", RegexOptions.Compiled);
 
     private const string FileIdentityModule = "src/SIL.Motif.Host/Platform/FileIdentity.cs";
 
@@ -678,36 +678,36 @@ internal static class TestHygiene
         "src/|!src/SIL.Motif.Host/MotifDataPaths.cs|!src/SIL.Motif.Host/Platform/InstallLayout.cs";
 
     private static readonly Regex DataPathLiteral = new(
-        """(?:"(?:assessment-runs|assessment-sources|baselines|captures|affected-screen|affected-screen-cache|pangloss-invocations|pending-release|missing-projects|entry-owners|motif\.db|tunnel-processes|default-proposal-checks\.json|scripture-local\.json|installation-id|realizes-parse-index|SIL\.Motif\.Trial|\.trial-exports|\.review-readings|\.review-inputs|\.review-before|\.review-evidence|\.job-inputs|\.motif-backups|\.motif-restore)"|"SIL"\s*,\s*"Motif")""");
+        """(?:"(?:assessment-runs|assessment-sources|baselines|captures|affected-screen|affected-screen-cache|pangloss-invocations|pending-release|missing-projects|entry-owners|motif\.db|tunnel-processes|default-proposal-checks\.json|scripture-local\.json|installation-id|realizes-parse-index|SIL\.Motif\.Trial|\.trial-exports|\.review-readings|\.review-inputs|\.review-before|\.review-evidence|\.job-inputs|\.motif-backups|\.motif-restore)"|"SIL"\s*,\s*"Motif")""", RegexOptions.Compiled);
 
     private static readonly Regex IdentityImport = new(
-        @"EntryPoint\s*=\s*""(?:statx|l?f?stat(?:\$INODE64)?|SystemNative_[LF]?Stat|GetFileInformationByHandle(?:Ex)?|f?stat(?:at)?(?:64)?)""");
+        @"EntryPoint\s*=\s*""(?:statx|l?f?stat(?:\$INODE64)?|SystemNative_[LF]?Stat|GetFileInformationByHandle(?:Ex)?|f?stat(?:at)?(?:64)?)""", RegexOptions.Compiled);
 
     // A libc stat bound by its own name has no EntryPoint to match.
     private static readonly Regex IdentityDeclaration = new(
-        @"\b(?:extern|partial)\s+[\w<>?\[\]]+\s+(?:statx|l?f?stat(?:at)?(?:64)?|GetFileInformationByHandle(?:Ex)?)\s*\(");
+        @"\b(?:extern|partial)\s+[\w<>?\[\]]+\s+(?:statx|l?f?stat(?:at)?(?:64)?|GetFileInformationByHandle(?:Ex)?)\s*\(", RegexOptions.Compiled);
 
     // An OS probe stored in a case-named variable, whose fold happens on a later line.
     private static readonly Regex CaseNamedOsFlag = new(
         @"\b\w*(?:ignoreCase|foldCase|caseInsensitive|caseFold)\w*\s*=[^;]*(?:OperatingSystem\.Is(?:Windows|MacOS)\(\)|RuntimeInformation\.IsOSPlatform\()",
-        RegexOptions.IgnoreCase);
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-    private static readonly Regex CaseOsTerm = new(@"OperatingSystem\.Is(?:Windows|MacOS|Linux)\(\)|RuntimeInformation\.IsOSPlatform\(");
+    private static readonly Regex CaseOsTerm = new(@"OperatingSystem\.Is(?:Windows|MacOS|Linux)\(\)|RuntimeInformation\.IsOSPlatform\(", RegexOptions.Compiled);
 
     // Folds case: an ignore-case comparison, an upper-cased key, or a ternary's exact branch.
-    private static readonly Regex CaseFold = new(@"OrdinalIgnoreCase|ToUpperInvariant|ToLowerInvariant|:\s*String(?:Comparison|Comparer)\.Ordinal\b");
+    private static readonly Regex CaseFold = new(@"OrdinalIgnoreCase|ToUpperInvariant|ToLowerInvariant|:\s*String(?:Comparison|Comparer)\.Ordinal\b", RegexOptions.Compiled);
 
-    private static readonly Regex OsTerm = new(@"!?\s*OperatingSystem\.Is\w+\([^)]*\)");
+    private static readonly Regex OsTerm = new(@"!?\s*OperatingSystem\.Is\w+\([^)]*\)", RegexOptions.Compiled);
 
     private static readonly Regex SilentOsGuard = new(
-        @"^\s*if\s*\(\s*" + OsTerm + @"(?:\s*(?:&&|\|\|)\s*" + OsTerm + @")*\s*\)\s*return\s*;");
+        @"^\s*if\s*\(\s*" + OsTerm + @"(?:\s*(?:&&|\|\|)\s*" + OsTerm + @")*\s*\)\s*return\s*;", RegexOptions.Compiled);
 
     private static readonly Regex ElapsedAssert = new(
-        @"\bAssert\.\w+\(.*(?:\.Elapsed(?:Milliseconds|Ticks)?\b|\bGetElapsedTime\()");
+        @"\bAssert\.\w+\(.*(?:\.Elapsed(?:Milliseconds|Ticks)?\b|\bGetElapsedTime\()", RegexOptions.Compiled);
 
-    private static readonly Regex QuarantineTrait = new(@"Trait\(\s*""Quarantine(?:OffLinux)?""\s*,\s*""(?<issue>[^""]*)""");
+    private static readonly Regex QuarantineTrait = new(@"Trait\(\s*""Quarantine(?:OffLinux)?""\s*,\s*""(?<issue>[^""]*)""", RegexOptions.Compiled);
 
-    private static readonly Regex IssueNumber = new(@"^#\d+$");
+    private static readonly Regex IssueNumber = new(@"^#\d+$", RegexOptions.Compiled);
 
     /// <summary>Scans the repository this command runs in and returns the process exit code.</summary>
     public static int Run(string[] args)
@@ -766,10 +766,15 @@ internal static class TestHygiene
     {
         var used = new bool[allowlist.Count];
         var kept = new List<TestViolation>();
-        foreach (var file in files)
+        // Files scan independently; the allowlist is applied afterwards, in file order.
+        var scanned = files.AsParallel().AsOrdered().Select(file =>
         {
             var lines = file.Text.Split('\n');
-            foreach (var violation in ScanFile(file.Path, lines))
+            return (file, lines, violations: ScanFile(file.Path, lines).ToList());
+        });
+        foreach (var (file, lines, violations) in scanned)
+        {
+            foreach (var violation in violations)
             {
                 var source = lines[violation.Line - 1];
                 var excused = false;

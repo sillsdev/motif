@@ -36,9 +36,14 @@
   Run the grammar-data guard and the four hygiene gates, then stop before restore and compile. CI's linux-checks job
   runs this beside the build. Cannot be combined with -SkipHygiene, -Project or -PrePush.
 
+.PARAMETER CompileTouched
+  Answers whether the changed projects compile: builds the git-touched projects and the test projects that reference
+  one directly, printing errors only. No hygiene, staging or tests. Combines with no other switch but -Configuration.
+
 .PARAMETER PrePush
-  Run -HygieneOnly and then build only git-touched .csproj projects with MOTIF_ANALYZERS=1 so Roslyn, xUnit and
-  platform analyzers run locally before push. Cannot be combined with -HygieneOnly, -SkipHygiene or -Project.
+  Run -HygieneOnly, then build the git-touched .csproj projects with MOTIF_ANALYZERS=1 so Roslyn, xUnit and platform
+  analyzers run locally before push, then run the pre-push guard classes of tests/test-smoke-classes.txt unless only
+  files they cannot read changed. Cannot be combined with -HygieneOnly, -SkipHygiene or -Project.
 
 .PARAMETER FullGrammarScan
   Make the grammar-data worktree guard read every tracked file. By default, outside CI, it reads only the files that differ
@@ -64,8 +69,8 @@ Keep the worktree lock and process policy but skip stale-process cleanup.
   compiler and CPU priority, started only by a run that compiles, which exits after ten idle minutes. Its GC conserves memory (DOTNET_GCConserveMemory=9, and
   workstation GC: DOTNET_gcServer=0, which compiles slower by the clock and uses less CPU and memory). CI, a Release
   build, and a machine with under 6 GiB available and no such server use one server per build, on a pipe named for the
-  worktree and the build, stopped when the build ends. Setting UseSharedCompilation or SharedCompilationId replaces
-  all of this. The server lives under the memory cap of the run that started it and ends when that run is stopped.
+  worktree and the build, stopped when the build ends. MOTIF_NO_COMPILER_SERVER=1 compiles without one, and a
+  caller-set SharedCompilationId replaces all of this; an inherited UseSharedCompilation does neither. The server lives under the memory cap of the run that started it and ends when that run is stopped.
 
   Build processes run with tiered PGO off (DOTNET_TieredPGO=0): they end before instrumented code pays for
   itself. A caller-set DOTNET_TieredPGO wins.
@@ -86,6 +91,7 @@ param(
     [switch] $SkipHygiene,
     [switch] $HygieneOnly,
     [switch] $PrePush,
+    [switch] $CompileTouched,
     [switch] $FullGrammarScan,
     [switch] $NoProcessSweep,
     [switch] $Force
@@ -101,6 +107,9 @@ $script:buildSeconds = 0.0
 # Exit here so the receipt records the code; an exception leaves it null (recorded as 1).
 function Exit-Run { param([int] $Code) $script:runExit = $Code; exit $Code }
 if ($HygieneOnly -and ($SkipHygiene -or $Project)) { throw '-HygieneOnly cannot be combined with -SkipHygiene or -Project.' }
+if ($CompileTouched -and ($PrePush -or $HygieneOnly -or $SkipHygiene -or $Project -or $FullGrammarScan -or $Force)) {
+    throw '-CompileTouched cannot be combined with another switch but -Configuration.'
+}
 if ($PrePush -and ($HygieneOnly -or $SkipHygiene -or $Project)) { throw '-PrePush cannot be combined with -HygieneOnly, -SkipHygiene or -Project.' }
 $solution = Join-Path $repoRoot 'Motif.sln'
 # pwsh -File hands -Project A,B over as one string, so a comma-separated list is split here.
@@ -137,29 +146,36 @@ Initialize-MotifToolEnvironment -RepoRoot $repoRoot
 if (-not $IsWindows -and -not $HygieneOnly -and -not $PrePush) { Assert-MotifStagedIcu -RepoRoot $repoRoot }
 Import-Module (Join-Path $repoRoot 'tools/MotifProcessHygiene.psm1') -Force
 Import-Module (Join-Path $repoRoot 'tools/MotifBuildReceipts.psm1') -Force
+Import-Module (Join-Path $repoRoot 'tools/MotifParallelSteps.psm1') -Force
 $callerSharedCompilation = $env:UseSharedCompilation
 $callerCompilationId = $env:SharedCompilationId
 Set-MotifBuildProcessPolicy
-if ($PrePush) {
-    Import-Module (Join-Path $repoRoot 'tools/MotifPrePush.psm1') -Force
+# A worktree made before the hooks existed has neither the pre-commit guard nor pre-push; a chosen value stays.
+Import-Module (Join-Path $repoRoot 'tools/MotifPrePush.psm1') -Force
+Set-MotifHooksPath -RepoRoot $repoRoot
+if ($PrePush -or $CompileTouched) {
+    $mode = if ($PrePush) { 'pre-push' } else { 'compile-touched' }
     $prePushExit = 1
     try {
-        $prePushExit = Invoke-MotifPrePush -RepoRoot $repoRoot -Configuration $Configuration `
-            -FullGrammarScan:$FullGrammarScan -NoProcessSweep:$NoProcessSweep -Force:$Force
+        $prePushExit = if ($PrePush) {
+            Invoke-MotifPrePush -RepoRoot $repoRoot -Configuration $Configuration `
+                -FullGrammarScan:$FullGrammarScan -NoProcessSweep:$NoProcessSweep -Force:$Force
+        }
+        else { Invoke-MotifCompileTouched -RepoRoot $repoRoot -Configuration $Configuration }
     }
     finally {
         $env:UseSharedCompilation = $callerSharedCompilation
         $env:SharedCompilationId = $callerCompilationId
         Add-MotifReceipt -RepoRoot $repoRoot -Log runs -Value ([ordered]@{
-            mode = 'pre-push'; target = 'touched-projects'; worktree = $repoRoot; head = (Get-MotifHeadSha -RepoRoot $repoRoot)
+            mode = $mode; target = 'touched-projects'; worktree = $repoRoot; head = (Get-MotifHeadSha -RepoRoot $repoRoot)
             buildSeconds = 0.0; totalSeconds = [Math]::Round($runClock.Elapsed.TotalSeconds, 1); exitCode = $prePushExit })
     }
     Exit-Run $prePushExit
 }
 $compilerPipe = $null
-# Only a run that compiles starts a server, which keeps that run's memory cap. A caller's own choice stands.
+# Only a run that compiles starts a server, which keeps that run's memory cap. A caller's own pipe stands.
 $startCompilerServer = {
-    if ($callerSharedCompilation -or $callerCompilationId) { return }
+    if ($callerCompilationId) { return }
     $env:UseSharedCompilation = $env:SharedCompilationId = $null
     $script:compilerPipe = Set-MotifCompilerServerPolicy -RepoRoot $repoRoot -Configuration $Configuration
     if ($script:compilerPipe) { Start-MotifCompilerServer -PipeName $script:compilerPipe }
@@ -228,70 +244,51 @@ elseif ($env:LOCAL_NUGET_REPO) {
     Write-Host "==> LOCAL_NUGET_REPO is set but '$env:LOCAL_NUGET_REPO' does not exist -- ignoring" -ForegroundColor Yellow
 }
 
-if ($SkipHygiene) { Write-Step 'grammar-data worktree guard -- SKIPPED (-SkipHygiene)' }
-else {
-$grammarGate = Get-MotifGrammarGuardGate -RepoRoot $repoRoot -Snapshot $treeSnapshot -FullScan:$FullGrammarScan -Force:$Force
-if ($grammarGate.Skip) { Write-GateSkipped 'grammar-data worktree guard' }
-else {
-    Write-Step 'grammar-data worktree guard'
-    $grammarGuardArguments = @('-Mode', 'Worktree', '-RepositoryRoot', $repoRoot)
-    if (-not $FullGrammarScan) { $grammarGuardArguments += '-Changed' }
-    & pwsh -NoProfile -File (Join-Path $repoRoot 'tools/Check-GrammarData.ps1') @grammarGuardArguments
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host 'Grammar-data worktree guard failed.' -ForegroundColor Red
-        Exit-Run $LASTEXITCODE
-    }
-    Complete-MotifGate $grammarGate
-}
-}
-
 if ($SkipHygiene) {
+    Write-Step 'grammar-data worktree guard -- SKIPPED (-SkipHygiene)'
     Write-Step 'comment, documentation, test hygiene -- SKIPPED (-SkipHygiene)'
 }
 else {
-    $commentGate = Start-MotifGate -RepoRoot $repoRoot -Name 'comment-hygiene' -Key (Get-HygieneKey 'comment-hygiene') -Force:$Force -Snapshot $treeSnapshot -Inputs (Get-MotifHygieneInputs 'comment-hygiene')
-    if ($commentGate.Skip) { Write-GateSkipped 'comment hygiene' }
+    $checks = [System.Collections.Generic.List[hashtable]]::new()
+    $grammarGate = Get-MotifGrammarGuardGate -RepoRoot $repoRoot -Snapshot $treeSnapshot -FullScan:$FullGrammarScan -Force:$Force
+    if ($grammarGate.Skip) { Write-GateSkipped 'grammar-data worktree guard' }
     else {
-        Write-Step 'comment hygiene'
-        Push-Location $repoRoot
-        try { & dotnet run --file tools/CommentHygiene/comment-hygiene.cs --artifacts-path (Get-MotifToolArtifactsPath $repoRoot 'comment-hygiene') }
-        finally { Pop-Location }
-        if ($LASTEXITCODE -ne 0) {
-            Write-Host ''
-            Write-Host 'Comment hygiene failed. Run: dotnet run tools/CommentHygiene/comment-hygiene.cs -- -List' -ForegroundColor Red
-            Exit-Run 1
-        }
-        Complete-MotifGate $commentGate
+        $grammarGuardArguments = @('-NoProfile', '-File', (Join-Path $repoRoot 'tools/Check-GrammarData.ps1'),
+            '-Mode', 'Worktree', '-RepositoryRoot', $repoRoot)
+        if (-not $FullGrammarScan) { $grammarGuardArguments += '-Changed' }
+        $checks.Add(@{ Name = 'grammar-data worktree guard'; Gate = $grammarGate; File = 'pwsh'
+            Arguments = $grammarGuardArguments; Advice = 'Grammar-data worktree guard failed.' })
     }
-
-    $docsGate = Start-MotifGate -RepoRoot $repoRoot -Name 'docs-hygiene' -Key (Get-HygieneKey 'docs-hygiene') -Force:$Force -Snapshot $treeSnapshot -Inputs (Get-MotifHygieneInputs 'docs-hygiene')
-    if ($docsGate.Skip) { Write-GateSkipped 'documentation hygiene' }
-    else {
-        Write-Step 'documentation hygiene'
-        & (Join-Path $repoRoot 'tools/DocsHygiene/Check-Docs.ps1') -Root $repoRoot
-        if ($LASTEXITCODE -ne 0) { Exit-Run 1 }
-        Complete-MotifGate $docsGate
+    function Add-HygieneCheck([string] $Name, [string] $Gate, [string] $File, [string[]] $Arguments, [string] $Advice) {
+        $stamp = Start-MotifGate -RepoRoot $repoRoot -Name $Gate -Key (Get-HygieneKey $Gate) -Force:$Force -Snapshot $treeSnapshot -Inputs (Get-MotifHygieneInputs $Gate)
+        if ($stamp.Skip) { Write-GateSkipped $Name; return }
+        $checks.Add(@{ Name = $Name; Gate = $stamp; File = $File; Arguments = $Arguments; Advice = $Advice })
     }
+    Add-HygieneCheck 'comment hygiene' 'comment-hygiene' 'dotnet' @('run', '--file', 'tools/CommentHygiene/comment-hygiene.cs',
+        '--artifacts-path', (Get-MotifToolArtifactsPath $repoRoot 'comment-hygiene')) `
+        'Comment hygiene failed. Run: dotnet run tools/CommentHygiene/comment-hygiene.cs -- -List'
+    Add-HygieneCheck 'documentation hygiene' 'docs-hygiene' 'pwsh' @('-NoProfile', '-File',
+        (Join-Path $repoRoot 'tools/DocsHygiene/Check-Docs.ps1'), '-Root', $repoRoot) 'Documentation hygiene failed.'
+    Add-HygieneCheck 'test hygiene' 'test-hygiene' 'dotnet' @('run', '--file', 'tools/TestHygiene/test-hygiene.cs',
+        '--artifacts-path', (Get-MotifToolArtifactsPath $repoRoot 'test-hygiene')) `
+        'Test hygiene failed. Run: dotnet run --file tools/TestHygiene/test-hygiene.cs -- -List'
+    # Under a second, so it is not stamped. It warns only and never fails the build (ADR 0050).
+    $checks.Add(@{ Name = 'source cost limits'; Gate = $null; File = 'pwsh';
+        Arguments = @('-NoProfile', '-File', (Join-Path $repoRoot 'tools/Report-Costs.ps1'), '-RepositoryRoot', $repoRoot) })
+    foreach ($check in $checks) { $check.WorkingDirectory = $repoRoot }
 
-    $testGate = Start-MotifGate -RepoRoot $repoRoot -Name 'test-hygiene' -Key (Get-HygieneKey 'test-hygiene') -Force:$Force -Snapshot $treeSnapshot -Inputs (Get-MotifHygieneInputs 'test-hygiene')
-    if ($testGate.Skip) { Write-GateSkipped 'test hygiene' }
-    else {
-        Write-Step 'test hygiene'
-        Push-Location $repoRoot
-        try { & dotnet run --file tools/TestHygiene/test-hygiene.cs --artifacts-path (Get-MotifToolArtifactsPath $repoRoot 'test-hygiene') }
-        finally { Pop-Location }
-        if ($LASTEXITCODE -ne 0) {
-            Write-Host ''
-            Write-Host 'Test hygiene failed. Run: dotnet run --file tools/TestHygiene/test-hygiene.cs -- -List' -ForegroundColor Red
-            Exit-Run 1
-        }
-        Complete-MotifGate $testGate
+    Write-Step 'hygiene checks, run together'
+    $results = @(Invoke-MotifParallelSteps -Step $checks.ToArray())
+    $failed = @()
+    for ($i = 0; $i -lt $results.Count; $i++) {
+        if ($results[$i].ExitCode -eq 0) { if ($checks[$i].Gate) { Complete-MotifGate $checks[$i].Gate } }
+        elseif ($checks[$i].Gate) { $failed += [pscustomobject]@{ ExitCode = $results[$i].ExitCode; Advice = $checks[$i].Advice } }
     }
-
-    # Under a second, so it is not stamped.
-    Write-Step 'source cost limits'
-    # Warns only; it never fails the build (ADR 0050).
-    & pwsh -NoProfile -File (Join-Path $repoRoot 'tools/Report-Costs.ps1') -RepositoryRoot $repoRoot
+    if ($failed) {
+        Write-Host ''
+        foreach ($failure in $failed) { Write-Host $failure.Advice -ForegroundColor Red }
+        Exit-Run $failed[0].ExitCode
+    }
 }
 
 if ($HygieneOnly) {

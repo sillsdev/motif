@@ -1,4 +1,5 @@
 using SIL.Motif.Host.Parser;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Parser;
@@ -14,6 +15,7 @@ public class RealParserFactAttribute : FactAttribute
 {
     public RealParserFactAttribute()
     {
+        StagedParser.Adopt();
         if (PanGlossExecutable.TryLocate() is null)
             Skip = $"pangloss not found; parser validation incomplete. Build it (cargo build --release -p pg-cli) or set " +
                    $"{PanGlossExecutable.PathVariable}.";
