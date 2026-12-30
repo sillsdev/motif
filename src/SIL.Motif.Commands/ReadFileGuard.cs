@@ -305,7 +305,7 @@ public static class ReadFileGuard
         return new Refusal(
             RefusalCodes.ReadInputOutsideAllowedRoots,
             FailureReason.Refused,
-            $"An agent may read {label} only under the project's folder, the working directory, the allowed --out folders, or MOTIF_ALLOWED_READ_ROOTS: {rootsText}.",
+            $"An agent may read {label} only under the project's folder, the working directory, the allowed --out folders, or MOTIF_ALLOWED_READ_ROOTS: {rootsText}. Move the file under one of them or add its folder to MOTIF_ALLOWED_READ_ROOTS.",
             facts);
     }
 

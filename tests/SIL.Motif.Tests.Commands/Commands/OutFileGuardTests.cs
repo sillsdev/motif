@@ -221,7 +221,12 @@ public sealed class OutFileGuardTests : IDisposable
     public void ProjectCopyDestinationsAreConfinedAndANonEmptyFolderThatIsNotMotifsIsRefused(string kind)
     {
         var actor = AgentActor(kind);
-        Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, OutFileGuard.CheckDirectory(_outside, actor, motifOnly: true)!.Code);
+        var confined = OutFileGuard.CheckDirectory(_outside, actor, motifOnly: true, argument: "--to")!;
+        Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, confined.Code);
+        Assert.Contains("--to", confined.Message, StringComparison.Ordinal);
+        Assert.Contains("worker root", confined.Message, StringComparison.Ordinal);
+        Assert.Contains("motif-out", confined.Message, StringComparison.Ordinal);
+        Assert.Contains("folder", confined.Message, StringComparison.Ordinal);
         var foreign = Path.Combine(_root, "foreign");
         Directory.CreateDirectory(foreign);
         File.WriteAllText(Path.Combine(foreign, "x.txt"), "x");

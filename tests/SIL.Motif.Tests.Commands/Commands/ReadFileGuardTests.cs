@@ -104,6 +104,8 @@ public sealed class ReadFileGuardTests : IDisposable
             var refusal = ReadFileGuard.Check(candidate, _projectPath, actor, _cwd, "words_file");
             Assert.NotNull(refusal);
             Assert.Equal(RefusalCodes.ReadInputOutsideAllowedRoots, refusal!.Code);
+            Assert.Contains("working directory", refusal.Message, StringComparison.Ordinal);
+            Assert.Contains("MOTIF_ALLOWED_READ_ROOTS", refusal.Message, StringComparison.Ordinal);
             Assert.DoesNotContain(Canary, refusal.Message, StringComparison.Ordinal);
             Assert.DoesNotContain(_outside, refusal.Message, StringComparison.Ordinal);
         }
