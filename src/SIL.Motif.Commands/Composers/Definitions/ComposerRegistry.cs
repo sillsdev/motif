@@ -102,6 +102,8 @@ internal static class ComposerDefinitions
         new SetMaxRootsDefinition(),
         new SetDelReappsDefinition(),
         new SetCatalogSourceIdDefinition(),
+        new SetTextOccurrenceAnalysisDefinition(),
+        new SetMorphBundleSenseDefinition(),
         new SetActiveParserDefinition(),
         new SetAffixMaxAppsDefinition(),
         new SetNotOnCliticsDefinition(),

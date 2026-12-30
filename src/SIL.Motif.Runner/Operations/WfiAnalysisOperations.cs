@@ -214,7 +214,8 @@ internal sealed class DeleteAnalysisHandler : IOperationHandler
 }
 
 /// <summary>One ordered morph bundle in a new parser candidate.</summary>
-public sealed record CandidateMorph(CanonicalId? Form, CanonicalId? Msa, CanonicalId? InflType, string? GuessedString);
+public sealed record CandidateMorph(CanonicalId? Form, CanonicalId? Msa, CanonicalId? InflType, string? GuessedString,
+    CanonicalId? Sense = null);
 
 /// <summary>The closed payload for creating a parser candidate under a wordform.</summary>
 public static class CreateAnalysisPayload
@@ -231,18 +232,20 @@ public static class CreateAnalysisPayload
         foreach (var morph in morphs.EnumerateArray())
         {
             ClosedPayloadParsing.RequireObject(morph, kind);
-            ClosedPayloadParsing.RejectUnknownProperties(morph, ["form", "msa", "inflType", "guessedString"], kind);
+            ClosedPayloadParsing.RejectUnknownProperties(morph, ["form", "msa", "inflType", "sense", "guessedString"], kind);
             CanonicalId? form = morph.TryGetProperty("form", out var formElement) && formElement.ValueKind != JsonValueKind.Null
                 ? ClosedPayloadParsing.GetRequiredCanonicalId(morph, "form", kind) : null;
             CanonicalId? msa = morph.TryGetProperty("msa", out var msaElement) && msaElement.ValueKind != JsonValueKind.Null
                 ? ClosedPayloadParsing.GetRequiredCanonicalId(morph, "msa", kind) : null;
             CanonicalId? inflType = morph.TryGetProperty("inflType", out var infl) && infl.ValueKind != JsonValueKind.Null ?
                 ClosedPayloadParsing.GetRequiredCanonicalId(morph, "inflType", kind) : null;
+            CanonicalId? sense = morph.TryGetProperty("sense", out var senseElement) && senseElement.ValueKind != JsonValueKind.Null
+                ? ClosedPayloadParsing.GetRequiredCanonicalId(morph, "sense", kind) : null;
             string? guessed = morph.TryGetProperty("guessedString", out var guess) && guess.ValueKind != JsonValueKind.Null ?
                 ClosedPayloadParsing.GetRequiredString(morph, "guessedString", kind) : null;
             if (form is null && string.IsNullOrEmpty(guessed))
                 throw new ContractParseException($"'{kind}' requires a form or guessed string for each morph.");
-            result.Add(new CandidateMorph(form, msa, inflType, guessed));
+            result.Add(new CandidateMorph(form, msa, inflType, guessed, sense));
         }
         return result;
     }
@@ -257,23 +260,30 @@ internal sealed class CreateAnalysisHandler : IOperationHandler
             $"'{kind}' operation requires 'after'."));
         var entityId = operation.EntityId ?? throw new ContractParseException($"'{kind}' operation requires 'entityId'.");
         var (id, wordform) = TargetResolution.Resolve<IWfiWordform>(cache, operation, kind);
-        var resolved = morphs.Select(morph => (
-            Form: morph.Form is { } form ? ReferenceFieldLowering.Resolve<IMoForm>(cache, form, kind) : null,
-            Msa: morph.Msa is { } msa ? ReferenceFieldLowering.Resolve<IMoMorphSynAnalysis>(cache, msa, kind) : null,
-            InflType: morph.InflType is { } infl ?
-                ReferenceFieldLowering.Resolve<ILexEntryInflType>(cache, infl, kind) : null,
-            morph.GuessedString)).ToArray();
+        var resolved = morphs.Select(morph =>
+        {
+            var form = morph.Form is { } f ? ReferenceFieldLowering.Resolve<IMoForm>(cache, f, kind) : null;
+            var msa = morph.Msa is { } m ? ReferenceFieldLowering.Resolve<IMoMorphSynAnalysis>(cache, m, kind) : null;
+            var inflType = morph.InflType is { } infl
+                ? ReferenceFieldLowering.Resolve<ILexEntryInflType>(cache, infl, kind) : null;
+            var sense = morph.Sense is { } s
+                ? MorphBundleSenseValidation.ResolveAndValidate(cache, s, form, msa, kind) : null;
+            return (Form: form, Msa: msa, InflType: inflType, Sense: sense, morph.GuessedString);
+        }).ToArray();
         touchedTargets.Add(id);
         var before = Read(wordform);
         var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create(entityId.ToGuid());
         wordform.AnalysesOC.Add(analysis);
-        foreach (var morph in resolved)
+        for (var index = 0; index < resolved.Length; index++)
         {
-            var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
+            var morph = resolved[index];
+            var bundleGuid = FootprintPlan.DeriveMorphBundleId(entityId, index).ToGuid();
+            var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create(bundleGuid);
             analysis.MorphBundlesOS.Add(bundle);
             bundle.MorphRA = morph.Form;
             bundle.MsaRA = morph.Msa;
             bundle.InflTypeRA = morph.InflType;
+            bundle.SenseRA = morph.Sense;
             if (morph.GuessedString is not null)
                 bundle.Form.set_String(cache.DefaultVernWs,
                     SIL.LCModel.Core.Text.TsStringUtils.MakeString(morph.GuessedString, cache.DefaultVernWs));

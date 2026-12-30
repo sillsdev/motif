@@ -325,6 +325,33 @@ public sealed class WfiAnalysisOperationsTests : IDisposable
     }
 
     [Fact]
+    public void MissingCandidateMorphSense_IsNoLongerFit()
+    {
+        var source = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(_seed.FirstEntryId);
+        var form = source.LexemeFormOA!;
+        var missingSense = CanonicalId.Mint();
+        var reading = new ParseAnalysis([new ParseMorph(form.Guid.ToString("D"), null, null, null)]);
+        var fingerprint = new ChangeFitFingerprint(CanonicalId.FromGuid(_wordform.Guid).Value,
+            null, "motif-analysis-test", "captured-baseline", Reading: reading);
+        var operation = new OperationEnvelope(CanonicalId.Mint(), "analysis/wfiWordform/createAnalyses",
+            entityId: CanonicalId.Mint(), target: CanonicalId.FromGuid(_wordform.Guid),
+            after: JsonSerializer.SerializeToElement(new
+            {
+                morphs = new[]
+                {
+                    new { form = CanonicalId.FromGuid(form.Guid).Value, sense = missingSense.Value },
+                },
+            }),
+            extensions: JsonSerializer.SerializeToElement(new { changeFit = fingerprint }));
+        var proposal = new Proposal(new Dictionary<string, string> { ["analysis"] = "1.0" },
+            CanonicalId.Mint(), null, [operation]);
+
+        var fit = Assert.Single(ChangeFitPreflight.Check(_cache, proposal));
+        Assert.False(fit.StillFits);
+        Assert.Contains("morph reference", fit.Reason, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void CollectedChangeWithoutItsCurrentBaseline_IsNoLongerFit()
     {
         var fingerprint = new ChangeFitFingerprint(CanonicalId.FromGuid(_wordform.Guid).Value,

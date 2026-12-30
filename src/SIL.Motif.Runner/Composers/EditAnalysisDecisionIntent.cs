@@ -26,7 +26,9 @@ public static class AnalysisDecisions
 /// <param name="Msa">The morphosyntactic analysis, when the reading names one.</param>
 /// <param name="InflType">The inflectional type of a variant, when the reading names one.</param>
 /// <param name="GuessedString">The surface text of a guessed morph that has no allomorph.</param>
-public sealed record ReadingMorph(CanonicalId? Form, CanonicalId? Msa, CanonicalId? InflType, string? GuessedString);
+/// <param name="Sense">The lexical sense of this morph bundle, when the reading names one.</param>
+public sealed record ReadingMorph(CanonicalId? Form, CanonicalId? Msa, CanonicalId? InflType, string? GuessedString,
+    CanonicalId? Sense = null);
 
 /// <summary>The form a misspelled wordform was meant to be, in one writing system.</summary>
 /// <param name="Form">The intended spelling, exactly as it should be written.</param>
@@ -47,7 +49,8 @@ public sealed record EditAnalysisDecisionIntent(string Decision, CanonicalId? An
 /// Parses <c>{ "decision": "approve|disapprove|unknown", "analysis": id }</c> or
 /// <c>{ "decision": "misspelled", "wordform": id, "intendedForm": { "form": "...", "writingSystem": "ceb" }, "note": "..." }</c>,
 /// <c>{ "decision": "clear-misspelled", "wordform": id, "note": "..." }</c>, or <c>{ "decision": "add-reading", "wordform": id,
-/// "morphs": [ { "form": id, "msa": id, "inflType": id, "guessedString": "..." } ] }</c>. Closed to any other or repeated property.
+/// "morphs": [ { "form": id, "msa": id, "inflType": id, "sense": id, "guessedString": "..." } ] }</c>.
+/// Closed to any other or repeated property.
 /// </summary>
 public static class EditAnalysisDecisionIntentParser
 {
@@ -107,7 +110,7 @@ public static class EditAnalysisDecisionIntentParser
     {
         var morphs = SoundSystemIntentParsing.Array(authored, "morphs").Select(morph =>
         {
-            SoundSystemIntentParsing.Object(morph, ConstructName + " morph", "form", "msa", "inflType", "guessedString");
+            SoundSystemIntentParsing.Object(morph, ConstructName + " morph", "form", "msa", "inflType", "sense", "guessedString");
             CanonicalId? Optional(string name) => morph.TryGetProperty(name, out _)
                 ? SoundSystemIntentParsing.Id(morph, name) : null;
             string? guessed = null;
@@ -117,9 +120,11 @@ public static class EditAnalysisDecisionIntentParser
                 if (string.IsNullOrWhiteSpace(guessed))
                     throw new ContractParseException($"'{ConstructName}': 'guessedString' must be a nonblank string.");
             }
-            var result = new ReadingMorph(Optional("form"), Optional("msa"), Optional("inflType"), guessed);
-            if (result.Form is null && result.Msa is null && result.InflType is null && guessed is null)
+            var result = new ReadingMorph(Optional("form"), Optional("msa"), Optional("inflType"), guessed, Optional("sense"));
+            if (result.Form is null && result.Msa is null && result.InflType is null && result.Sense is null && guessed is null)
                 throw new ContractParseException($"'{ConstructName}': each morph names at least one property.");
+            if (result.Sense is not null && result.Form is null && string.IsNullOrEmpty(guessed))
+                throw new ContractParseException($"'{ConstructName}': a morph with 'sense' must also name 'form' or 'guessedString'.");
             return result;
         }).ToArray();
         return morphs.Length > 0 ? morphs

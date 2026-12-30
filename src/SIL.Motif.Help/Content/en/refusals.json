@@ -501,6 +501,34 @@
     "why": "Target must be an existing PartOfSpeech, FsComplexFeature, FsClosedFeature, FsFeatStrucType, or FsSymFeatVal in this project.",
     "source": "Hand-written from the Motif MCP refusal advice."
   },
+  "text-occurrence.invalid-target": {
+    "why": "The text, paragraph, segment, occurrence index, or target analysis/gloss/wordform is missing, wrong class, out of range, or does not own the segment.",
+    "source": "Hand-written from the Motif MCP refusal advice."
+  },
+  "text-occurrence.punctuation": {
+    "why": "Segment.AnalysesRS at the given index is punctuation (IPunctuationForm), not a word occurrence.",
+    "source": "Hand-written from the Motif MCP refusal advice."
+  },
+  "text-occurrence.wrong-wordform": {
+    "why": "The target WfiAnalysis, WfiGloss, or WfiWordform belongs to a different wordform than the occurrence at that index.",
+    "source": "Hand-written from the Motif MCP refusal advice."
+  },
+  "text-occurrence.stale": {
+    "why": "The segment occurrence changed since the Draft was composed; recompute the Draft against the current text.",
+    "source": "Hand-written from the Motif MCP refusal advice."
+  },
+  "morph-bundle.invalid-target": {
+    "why": "The target WfiAnalysis does not exist or the morph bundle index is out of range of MorphBundlesOS.",
+    "source": "Hand-written from the Motif MCP refusal advice."
+  },
+  "morph-bundle.sense-invalid": {
+    "why": "The specified sense does not exist, is not a LexSense, or has no owning LexEntry.",
+    "source": "Hand-written from the Motif MCP refusal advice."
+  },
+  "morph-bundle.sense-wrong-entry": {
+    "why": "The specified sense belongs to a different LexEntry than the morph bundle's form or MSA.",
+    "source": "Hand-written from the Motif MCP refusal advice."
+  },
   "compound-rule.no-morphology-data": {
     "why": "The project has no morphology data to hold a compound rule. Open it once in FieldWorks, then compose again.",
     "source": "Hand-written from the Motif MCP refusal advice."

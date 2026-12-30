@@ -392,6 +392,8 @@ public sealed class HelpCatalogTests
                      "compose-set-max-roots",
                      "compose-set-del-reapps",
                      "compose-set-catalog-source-id",
+                     "compose-set-text-occurrence-analysis",
+                     "compose-set-morph-bundle-sense",
                      "compose-set-active-parser",
                      "compose-set-affix-max-apps",
                      "compose-set-not-on-clitics",

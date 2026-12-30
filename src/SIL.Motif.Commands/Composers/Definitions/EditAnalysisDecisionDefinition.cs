@@ -17,6 +17,7 @@ internal sealed class EditAnalysisDecisionDefinition : ComposerDefinition<EditAn
         Field.Id("form", IdRole.Reference),
         Field.Id("msa", IdRole.Reference),
         Field.Id("inflType", IdRole.Reference),
+        Field.Id("sense", IdRole.Reference),
         Field.Text("guessedString"));
 
     /// <inheritdoc />

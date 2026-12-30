@@ -1484,6 +1484,7 @@
       "morphs.form": "Id of the allomorph.",
       "morphs.msa": "Id of the morphosyntactic analysis.",
       "morphs.inflType": "Id of the inflectional type.",
+      "morphs.sense": "Optional id of the lexical sense to attach to the morph bundle.",
       "morphs.guessedString": "Surface text of a guessed morph with no allomorph.",
       "analysis": "Id of the stored analysis; required for approve, disapprove and unknown.",
       "promote": "True to promote the assistant's Attestations to a person's decision."
@@ -2655,6 +2656,25 @@
     ],
     "redirect": "Use only if words with more stems than the project allows go unread; otherwise leave the setting alone. A rule that must apply twice also needs maxApps from compose-edit-compound-rule. Trial long compounds first (guide workflow)."
   },
+  "compose-set-morph-bundle-sense": {
+    "title": "Set a morph bundle's sense",
+    "description": "Stages one change that sets or clears WfiMorphBundle.SenseRA on a morph bundle of an existing WfiAnalysis so FieldWorks' interlinear view shows the morph's gloss. Refuses if the sense does not exist or belongs to a different entry than the bundle's form or MSA. Does not change human approvals; nothing touches the live project until Apply.",
+    "source": "Hand-written from the closed intent and composer contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "analysis": "Id of the existing WfiAnalysis containing the morph bundle.",
+      "index": "0-based index of the morph bundle in WfiAnalysis.MorphBundlesOS.",
+      "sense": "Id of the LexSense to link, or null to clear the link."
+    },
+    "goals": [
+      "Attach a lexical sense to a morph bundle of a stored analysis",
+      "Clear a morph bundle's sense link"
+    ],
+    "guides": [
+      "workflow"
+    ],
+    "redirect": "Use only when setting or clearing SenseRA on an existing analysis; otherwise pass optional sense directly on each morph in compose-edit-analysis-decision add-reading."
+  },
   "compose-set-no-default-compounding": {
     "title": "Set default compounding",
     "description": "Stages one explicit change to the parser's built-in default compounding in a Draft. A project with no compound rules of its own still has the parser join any two stems unless default compounding is turned off; the expected value guards against stale evidence; nothing touches the live project until Apply.",
@@ -2876,6 +2896,27 @@
       "Move every stem of a category with a given ending into a compound head category"
     ],
     "redirect": "Use only if many stems share a query; otherwise use compose-set-stem-part-of-speech for one stem. It leaves compound rule members alone; retarget those with compose-edit-compound-rule."
+  },
+  "compose-set-text-occurrence-analysis": {
+    "title": "Set text occurrence analysis",
+    "description": "Stages one change that sets Segment.AnalysesRS[index] in a project text to an existing WfiAnalysis, WfiGloss, or bare WfiWordform belonging to that occurrence's wordform. Refuses punctuation slots, out-of-range indices, mismatched text/paragraph cross-checks, and analyses belonging to a different wordform. Never changes human approvals; nothing touches the live project until Apply.",
+    "source": "Hand-written from the closed intent and composer contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "segment": "Id of the project text Segment containing the occurrence.",
+      "index": "0-based index into Segment.AnalysesRS.",
+      "analysis": "Id of the WfiAnalysis, WfiGloss, or bare WfiWordform to assign, or null to reset to the bare wordform.",
+      "text": "Optional id of the owning Text to cross-check.",
+      "paragraph": "Optional id of the owning StTxtPara to cross-check."
+    },
+    "goals": [
+      "Assign a specific WfiAnalysis or WfiGloss to one word occurrence in a project text",
+      "Reset a project text occurrence back to its bare wordform"
+    ],
+    "guides": [
+      "workflow"
+    ],
+    "redirect": "Use only when setting a word occurrence in a project text (IText/Segment); otherwise use compose-set-occurrence-approval for Paratext Scripture Sources."
   },
   "compose-split-phoneme": {
     "title": "Split a spelling off",

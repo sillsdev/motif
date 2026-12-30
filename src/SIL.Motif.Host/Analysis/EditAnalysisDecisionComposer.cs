@@ -57,8 +57,11 @@ public static class EditAnalysisDecisionComposer
             var reading = new ParseAnalysis(intent.Morphs!.Select(morph => new ParseMorph(
                 morph.Form?.ToGuid().ToString("D"), morph.Msa?.ToGuid().ToString("D"),
                 morph.InflType?.ToGuid().ToString("D"), morph.GuessedString)).ToArray());
+            var morphSenses = intent.Morphs!.Any(morph => morph.Sense is not null)
+                ? intent.Morphs!.Select(morph => morph.Sense).ToArray()
+                : null;
             return AnalysisChangeComposer.Build(cache, new AnalysisChangeIntent(
-                AnalysisChangeKinds.AddCandidate, target, reading));
+                AnalysisChangeKinds.AddCandidate, target, reading, MorphSenses: morphSenses));
         }
 
         var analysisId = intent.Analysis!.Value;

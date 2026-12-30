@@ -59,6 +59,9 @@ public static partial class SnapshotFields
     /// <summary>A <c>WfiMorphBundle</c>'s <c>Msa</c> reference to the grammatical info it was analysed with.</summary>
     public const string WfiMorphBundleMsa = "analysis/wfiMorphBundle/msa";
 
+    /// <summary>A <c>WfiMorphBundle</c>'s <c>Sense</c> reference to the lexical sense it glosses with.</summary>
+    public const string WfiMorphBundleSense = "analysis/wfiMorphBundle/sense";
+
     /// <summary>A <c>WfiMorphBundle</c>'s copied multilingual <c>Form</c> text.</summary>
     public const string WfiMorphBundleForm = "analysis/wfiMorphBundle/form";
 
@@ -97,6 +100,9 @@ public static partial class SnapshotFields
 
     /// <summary>One Segment's ordered Notes: each Note's identity and its text per writing system.</summary>
     public const string TextSegmentNotes = "texts/segment/notes";
+
+    /// <summary>One Segment's occurrence assignments in <c>AnalysesRS</c>.</summary>
+    public const string TextSegmentAnalyses = "texts/segment/analyses";
 
     /// <summary>The default vernacular writing system's LDML main and punctuation character sets, each sorted and NFC, which Hermit Crab (valid characters) and PanGloss (exemplar characters) read; only the Baseline digest projects it.</summary>
     public const string LangProjectWritingSystemDefaultVernacularCharacters = "writingSystems/langProject/defaultVernacularCharacters";

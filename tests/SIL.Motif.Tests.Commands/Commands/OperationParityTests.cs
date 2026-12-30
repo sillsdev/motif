@@ -1185,6 +1185,65 @@ public sealed class OperationParityTests(
                 ];
             }));
 
+        add("text-occurrence-analysis", new(
+            [
+                TextOccurrenceAnalysisOperationKinds.Set,
+            ],
+            cache => InUnitOfWork(cache, () =>
+            {
+                var wordform = cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create();
+                wordform.Form.VernacularDefaultWritingSystem =
+                    TsStringUtils.MakeString("kala", cache.DefaultVernWs);
+                var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+                wordform.AnalysesOC.Add(analysis);
+                var text = cache.ServiceLocator.GetInstance<ITextFactory>().Create();
+                var stText = cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+                text.ContentsOA = stText;
+                var para = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+                stText.ParagraphsOS.Add(para);
+                para.Contents = TsStringUtils.MakeString("kala", cache.DefaultVernWs);
+                var segment = cache.ServiceLocator.GetInstance<ISegmentFactory>().Create(para, 0, cache, Guid.NewGuid());
+                segment.AnalysesRS.Add(wordform);
+                return segment.Guid;
+            }),
+            (cache, segGuid) =>
+            {
+                var segment = cache.ServiceLocator.GetInstance<ISegmentRepository>().GetObject(segGuid);
+                var wordform = segment.AnalysesRS[0].Wordform;
+                var analysis = wordform.AnalysesOC.First();
+                return
+                [
+                    Op(TextOccurrenceAnalysisOperationKinds.Set, CanonicalId.FromGuid(segGuid),
+                        after: new { index = 0, analysis = Id(analysis).Value, wordform = Id(wordform).Value }),
+                ];
+            }));
+
+        add("wfi-morph-bundle-sense", new(
+            [
+                WfiMorphBundleSenseOperationKinds.Set,
+            ],
+            cache => InUnitOfWork(cache, () =>
+            {
+                var entry = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+                var sense = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+                entry.SensesOS.Add(sense);
+                var wordform = cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create();
+                var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+                wordform.AnalysesOC.Add(analysis);
+                var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
+                analysis.MorphBundlesOS.Add(bundle);
+                return bundle.Guid;
+            }),
+            (cache, bundleGuid) =>
+            {
+                var sense = cache.ServiceLocator.GetInstance<ILexSenseRepository>().AllInstances().First();
+                return
+                [
+                    Op(WfiMorphBundleSenseOperationKinds.Set, CanonicalId.FromGuid(bundleGuid),
+                        after: new { sense = Id(sense).Value }),
+                ];
+            }));
+
         add("handwritten-grammar-deletes", new(
             [
                 FsFeatStrucFeatureSpecsOperationKinds.DeleteFeatureSpecs,

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Text.Json;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 
@@ -33,6 +35,16 @@ namespace SIL.Motif.Model.Effects;
 public static class FootprintPlan
 {
     /// <summary>
+    /// Derives the deterministic <c>WfiMorphBundle</c> id created by <c>analysis/wfiWordform/createAnalyses</c>
+    /// for <paramref name="analysisId"/> at <paramref name="index"/>.
+    /// </summary>
+    public static CanonicalId DeriveMorphBundleId(CanonicalId analysisId, int index) =>
+        DerivedId.Derive(
+            "wfi-morph-bundle",
+            analysisId.ToGuid().ToString("D", CultureInfo.InvariantCulture),
+            index.ToString(CultureInfo.InvariantCulture));
+
+    /// <summary>
     /// The entity ids <paramref name="proposal"/> mints, which are exactly the targets excluded from
     /// its footprint digest.
     /// </summary>
@@ -44,7 +56,17 @@ public static class FootprintPlan
         foreach (var operation in proposal.Operations)
         {
             if (operation.EntityId is { } entityId)
+            {
                 minted.Add(entityId);
+                if (operation.Kind == "analysis/wfiWordform/createAnalyses" &&
+                    operation.After is { ValueKind: JsonValueKind.Object } after &&
+                    after.TryGetProperty("morphs", out var morphs) &&
+                    morphs.ValueKind == JsonValueKind.Array)
+                {
+                    for (var index = 0; index < morphs.GetArrayLength(); index++)
+                        minted.Add(DeriveMorphBundleId(entityId, index));
+                }
+            }
         }
 
         return minted;
