@@ -58,15 +58,19 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
         }
         foreach (var dropped in new[] { "Jobs", "JobPayloads", "Baselines" })
             Assert.Equal(0, Scalar(db, $"SELECT COUNT(*) FROM {dropped};"));
-        Assert.Equal(4, Scalar(db, "SELECT (SELECT COUNT(*) FROM ProposalDifferences WHERE DifferenceId = 'd-open' AND TrialJobId = 'j1') + " +
-            "(SELECT COUNT(*) FROM ProposalDifferenceCases WHERE Word = 'mutu') + (SELECT COUNT(*) FROM ProposalDifferenceOccurrences WHERE LineNumber = 4) + " +
-            "(SELECT COUNT(*) FROM ProposalDifferenceBuckets WHERE Bucket = 'improved');"));
+        foreach (var gone in new[]
+        {
+            "ParsimonyBundles", "ParsimonyFrozenViews", "ParsimonyBundleReferences", "ParsimonyReaderLeases",
+            "ParsimonyBuildClaims", "CurrentParsimonyBundles",
+            "ProposalDifferences", "ProposalDifferenceCases", "ProposalDifferenceOccurrences", "ProposalDifferenceBuckets",
+            "Hypotheses", "HypothesisProposals", "HypothesisTests",
+        })
+            Assert.Equal(0, Scalar(db, $"SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='{gone}';"));
         Assert.Equal(2, Scalar(db, "SELECT COUNT(*) FROM ProposalComments WHERE CommentId IN (7, 8) AND Text IN ('Please look again', 'recorded');"));
         Assert.Equal(1, Scalar(db, "SELECT COUNT(*) FROM ProposalPictures WHERE PictureId = 3 AND CommentId = 7 AND length(Bytes) = 4;"));
         Assert.Equal(2, Scalar(db, "SELECT COUNT(*) FROM ProposalRationaleRevisions;"));
         Assert.Equal(1, Scalar(db, "SELECT COUNT(*) FROM BacklogItems WHERE ItemId = 'b1' AND Title = 'Plan the plural';"));
         Assert.Equal(3, Scalar(db, "SELECT (SELECT COUNT(*) FROM BacklogLabels) + (SELECT COUNT(*) FROM BacklogOwnerLabels) + (SELECT COUNT(*) FROM BacklogLinks);"));
-        Assert.Equal(3, Scalar(db, "SELECT (SELECT COUNT(*) FROM Hypotheses) + (SELECT COUNT(*) FROM HypothesisProposals) + (SELECT COUNT(*) FROM HypothesisTests);"));
         Assert.Equal(1, Scalar(db, "SELECT COUNT(*) FROM CorpusWordOpinions WHERE ReceiptId = 'r1' AND ProposalId = 'p-applied' AND Decision = 'approve';"));
         Assert.Equal(1, Scalar(db, "SELECT COUNT(*) FROM ReviewMarks;"));
         Assert.Equal(1, Scalar(db, "SELECT COUNT(*) FROM WordTypeDispositions WHERE Form = 'Maria';"));
@@ -314,8 +318,6 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
             "PhonologyAssessmentDependencies", "GrammarChecks", "PendingChangeFits", "Reports",
             "Baselines", "BaselineSummaries", "BaselineTextWords", "BaselineTextWordforms", "BaselineTextReadIndex",
             "ProgressState", "ProgressTexts", "RetainedInvocations", "RetainedInvocationMembers",
-            "ParsimonyBundles", "ParsimonyFrozenViews", "ParsimonyBundleReferences", "ParsimonyReaderLeases", "ParsimonyBuildClaims",
-            "CurrentParsimonyBundles",
             "query_snapshot", "query_forms", "query_stems", "query_uses", "query_objects",
         ];
         // These hold Trial declarations; the upgrade notes them on open Proposals.

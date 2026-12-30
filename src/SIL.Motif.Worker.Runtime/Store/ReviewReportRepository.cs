@@ -215,7 +215,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
         using (var proposal = Command(connection, transaction, "SELECT Status FROM Proposals WHERE ProposalId=$id;",
             ("$id", publication.ProposalId)))
             status = proposal.ExecuteScalar() as string ?? throw new InvalidOperationException("Proposal does not exist.");
-        var released = !ProposalDifferenceRetention.KeepsWordDetail(status);
+        var released = !ProposalLifecycle.KeepsWordDetail(status);
         var reportId = new ReviewReportId("review-report/" + Guid.NewGuid().ToString("N"));
         var superseded = false;
         var deferSourceRelease = false;

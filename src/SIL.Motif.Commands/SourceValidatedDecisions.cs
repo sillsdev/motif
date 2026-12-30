@@ -26,6 +26,8 @@ internal sealed class SourceValidatedDecisions
 
     private sealed record StagedEvidence(string Tier, string? Agent, string? Opinion, Guid? AgentId);
 
+    internal sealed record UnreadableEvidence(string ProposalId, string? Label, string Reason);
+
     private static readonly object CacheGate = new();
     private static readonly Dictionary<string, (string Key, SourceValidatedDecisions Value)> Cache = new(StringComparer.Ordinal);
 
@@ -33,7 +35,7 @@ internal sealed class SourceValidatedDecisions
 
     private SourceValidatedDecisions(Dictionary<(Guid AnalysisId, Guid AgentId), string> opinions,
         HashSet<Guid> incorrectWordforms, Dictionary<string, List<StagedEvidence>> evidence,
-        IReadOnlyList<ProposalDifferenceUnreadableEvidence> unreadable,
+        IReadOnlyList<UnreadableEvidence> unreadable,
         IReadOnlyList<ReviewSourceDecision> reviewDecisions)
     {
         Opinions = opinions;
@@ -63,7 +65,7 @@ internal sealed class SourceValidatedDecisions
     public IReadOnlySet<Guid> IncorrectWordforms { get; }
 
     /// <summary>Applied Proposals whose revision could not be read; their decisions are left out.</summary>
-    public IReadOnlyList<ProposalDifferenceUnreadableEvidence> Unreadable { get; }
+    public IReadOnlyList<UnreadableEvidence> Unreadable { get; }
 
     internal IReadOnlyList<ReviewSourceDecision> ReviewDecisions { get; }
 
@@ -88,54 +90,6 @@ internal sealed class SourceValidatedDecisions
                 .ToLowerInvariant();
         }
     }
-
-    /// <summary>
-    /// Marks the analyses on which staged agents disagree as conflicting decisions, so neither opinion is counted
-    /// as approved. The result does not depend on the order the Proposals were applied in.
-    /// </summary>
-    public ProposalDifferenceCaseFacts MarkDisagreements(ProposalDifferenceCaseFacts facts, IEnumerable<Guid> analysisIds)
-    {
-        var ids = analysisIds.Where(ConflictingAnalysisIds.Contains).Select(id => CanonicalId.FromGuid(id).Value)
-            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-        return ids.Length == 0 ? facts : facts with { Before = MarkDisagreements(facts.Before, ids), After = MarkDisagreements(facts.After, ids) };
-    }
-
-    private static HumanAgreementFacts MarkDisagreements(HumanAgreementFacts facts, string[] analysisIds)
-    {
-        var opposed = facts.Conflicts.Where(conflict => conflict.Kind == HumanAgreementConflictKind.OpposedOpinions)
-            .SelectMany(conflict => conflict.AnalysisIds).Concat(analysisIds)
-            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-        var conflicts = facts.Conflicts.Where(conflict => conflict.Kind != HumanAgreementConflictKind.OpposedOpinions)
-            .Append(new HumanAgreementConflict(HumanAgreementConflictKind.OpposedOpinions, opposed)).ToArray();
-        var state = facts.ApprovedState is HumanAgreementApprovalState.Unavailable or HumanAgreementApprovalState.NotMeasured
-            ? facts.ApprovedState : HumanAgreementApprovalState.ConflictingDecisions;
-        return facts with { ApprovedState = state, Conflicts = conflicts };
-    }
-
-    /// <summary>
-    /// Attaches to each word the tier and agent of the evidence staged for its wordform and for the analyses its facts
-    /// name, found in the Applied Proposals' records. Nothing is stored, so the kept record does not grow.
-    /// </summary>
-    public IReadOnlyList<ProposalDifferenceWord> WithEvidence(IReadOnlyList<ProposalDifferenceWord> words)
-    {
-        if (words.Count == 0 || _evidence.Count == 0) return words;
-        return [.. words.Select(word =>
-        {
-            var subjects = AnalysisIds(word.Facts).Select(id => (Id: id, Level: "analysis")).ToList();
-            if (word.Facts.WordformId is { } wordformId) subjects.Insert(0, (wordformId, "wordform"));
-            var evidence = subjects.Where(subject => _evidence.ContainsKey(subject.Id)).SelectMany(subject =>
-                _evidence[subject.Id].Select(item => new ProposalDifferenceWordEvidence(subject.Id, subject.Level,
-                    item.Tier, item.Agent, item.Opinion))).ToArray();
-            return evidence.Length == 0 ? word : word with { Evidence = evidence };
-        })];
-    }
-
-    // Every analysis a word's classification names, on either side, in a stable order.
-    private static IEnumerable<string> AnalysisIds(ProposalDifferenceCaseFacts facts) =>
-        new[] { facts.Before, facts.After }.SelectMany(side => side.MatchedApprovedAnalysisIds
-                .Concat(side.MatchedDisapprovedAnalysisIds).Concat(side.MatchedUnknownAnalysisIds)
-                .Concat(side.ProvenMissingApprovedAnalysisIds).Concat(side.ObservedUnmatchedExpectedAnalysisIds))
-            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
 
     /// <summary>Drops what was kept from earlier reads, so the next read parses the Applied revisions again.</summary>
     internal static void ForgetKept()
@@ -199,7 +153,7 @@ internal sealed class SourceValidatedDecisions
         var opinions = new Dictionary<(Guid AnalysisId, Guid AgentId), string>();
         var incorrect = new HashSet<Guid>();
         var evidenceBySubject = new Dictionary<string, List<StagedEvidence>>(StringComparer.Ordinal);
-        var unreadable = new List<ProposalDifferenceUnreadableEvidence>();
+        var unreadable = new List<UnreadableEvidence>();
         var reviewDecisions = new Dictionary<(Guid AnalysisId, Guid AgentId), ReviewSourceDecision>();
         foreach (var record in applied)
         {
@@ -207,7 +161,7 @@ internal sealed class SourceValidatedDecisions
             try { envelope = repository.GetFinalized(CanonicalId.Parse(record.Id)).Envelope; }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                unreadable.Add(new ProposalDifferenceUnreadableEvidence(record.Id, record.Label,
+                unreadable.Add(new UnreadableEvidence(record.Id, record.Label,
                     ProposalCommands.ProposalLoadRefusal(exception).Message));
                 continue;
             }

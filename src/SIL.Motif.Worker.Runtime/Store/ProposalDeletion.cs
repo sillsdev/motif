@@ -42,7 +42,7 @@ internal static class ProposalDeletion
     }
 
     /// <summary>
-    /// Removes the Reports, Differences, removable Assessments, grammar checks, revisions, Comments and pictures of a Proposal, or a Draft that
+    /// Removes the Reports, removable Assessments, grammar checks, revisions, Comments and pictures of a Proposal, or a Draft that
     /// was never finalized, on the caller's transaction, and throws when a result is still kept for another reason.
     /// </summary>
     /// <exception cref="ProposalRetainedByExampleSetException">A phonology Example Set cites the Proposal.</exception>
@@ -50,9 +50,7 @@ internal static class ProposalDeletion
     internal static void RemoveEvidence(SqliteConnection connection, SqliteTransaction transaction, string proposalId)
     {
         RefuseIfRetainedByExampleSet(connection, transaction, proposalId);
-        // Differences first: they cite Assessments by value only, and their rows hold the Proposal.
         foreach (var sql in new[] { "DELETE FROM Reports WHERE ProposalId = $id;",
-            "DELETE FROM ProposalDifferences WHERE ProposalId = $id;",
             "DELETE FROM ReviewReports WHERE ProposalId = $id;" })
             Execute(connection, transaction, sql, proposalId);
         AssessmentRetention.SweepProposal(connection, transaction, proposalId, exceptAssessmentId: null);

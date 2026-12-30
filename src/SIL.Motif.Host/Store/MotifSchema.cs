@@ -27,7 +27,7 @@ public static class MotifSchema
     public const string SystemAuthorLabel = "Motif";
 
     /// <summary>The schema generation this assembly creates and requires.</summary>
-    public const int CurrentSchema = 97;
+    public const int CurrentSchema = 98;
 
     /// <summary>The worker version an open at the given schema ceiling requires.</summary>
     internal static Version MinimumWorkerVersion(int schema) => schema is >= 1 and <= CurrentSchema
@@ -43,10 +43,10 @@ public static class MotifSchema
         {
             command.Transaction = transaction;
             command.CommandText = IndexedCorpusDdl + SourceIndexDdl + MetadataDdl + CorpusDdl + GrammarCoverageDdl + ProposalWorkflowDdl + SelectionDdl + AssessmentDdl + JobDdl +
-                BaselineDdl + BaselineTextWordsDdl + BaselineTextReadIndexDdl + ProgressDdl + RetainedInvocationDdl + ParsimonyBundleDdl + ParsimonyBundleLifetimeDdl +
+                BaselineDdl + BaselineTextWordsDdl + BaselineTextReadIndexDdl + ProgressDdl + RetainedInvocationDdl +
                 GrammarCheckDdl + PendingChangeFitDdl + ReviewMarkDdl + WordLayerDdl +
-                ReadOccurrenceDdl + ParserRefusalDdl + ProposalDifferenceDdl + PhonologyExampleDdl +
-                PhonologyAssessmentDdl + BeforeAssessmentBindingDdl + ReviewReportDdl + RequestDdl + HypothesisDdl + QueryDdl + StoreRelocationDdl + WordTypeDispositionDdl + CorpusScreenSummaryDdl + BacklogDdl + StoreIdentityDdl;
+                ReadOccurrenceDdl + ParserRefusalDdl + PhonologyExampleDdl +
+                PhonologyAssessmentDdl + BeforeAssessmentBindingDdl + ReviewReportDdl + RequestDdl + QueryDdl + StoreRelocationDdl + WordTypeDispositionDdl + CorpusScreenSummaryDdl + BacklogDdl + StoreIdentityDdl;
             command.ExecuteNonQuery();
         }
 
@@ -165,13 +165,11 @@ public static class MotifSchema
             "Receipts", "Reports", "Jobs", "JobPayloads", "Baselines", "RetainedInvocations",
             "RetainedInvocationMembers", "NamedSelections", "CorpusWordOpinions", "DefaultSelection", "ParsimonySelection",
             "BaselineSummaries", "BaselineTextWords", "BaselineTextWordforms", "BaselineTextReadIndex", "ProgressState", "ProgressTexts", "GrammarChecks", "PendingChangeFits", "ReviewMarks",
-            "ReadOccurrences", "ParserRefusals", "ParsimonyBundles", "ParsimonyBundleReferences",
-            "ParsimonyFrozenViews", "ParsimonyReaderLeases", "ParsimonyBuildClaims", "CurrentParsimonyBundles",
-            "ProposalDifferences", "ProposalDifferenceCases", "ProposalDifferenceOccurrences", "ProposalDifferenceBuckets",
+            "ReadOccurrences", "ParserRefusals",
             "ReviewReports", "ReviewReportCases", "ReviewReportMemberships", "ReviewReportEvents",
             "PhonologyExampleSets", "PhonologyExampleSetRevisions", "PhonologyExamples",
             "PhonologyAssessmentBindings", "PhonologyAssessmentRows", "PhonologyAssessmentDependencies", "BeforeAssessmentBinding",
-            "Requests", "Hypotheses", "HypothesisProposals", "HypothesisTests", "StoreRelocations", "WordTypeDispositions", "CorpusScreenSummaries",
+            "Requests", "StoreRelocations", "WordTypeDispositions", "CorpusScreenSummaries",
             "BacklogItems", "BacklogLabels", "BacklogOwnerLabels", "BacklogLinks",
             "SourceIndexState", "SourcePassages", "SourceWordforms", "SourceWordPlaces",
             "IndexedCorpusHeads", "IndexedCorpusGenerations", "IndexedCorpusDocuments", "IndexedCorpusShards",
@@ -187,14 +185,11 @@ public static class MotifSchema
             "IX_Assessments_ScopePayload", "IX_Assessments_LayerId", "IX_ResultLayers_Base", "IX_Morphs_Hash", "IX_Judgements_Hash",
             "IX_RetainedInvocations_Project", "IX_RetainedInvocations_SelectionDescriptorPayload",
             "IX_RetainedInvocations_ScopePayload", "IX_RetainedInvocationMembers_Assessment",
-            "IX_ParsimonyBundles_ProjectCreated", "IX_ParsimonyReaderLeases_BundleExpiry",
-            "IX_ParsimonyBuildClaims_Project", "IX_GrammarChecks_Project", "IX_GrammarChecks_Proposal",
-            "IX_ProposalDifferences_ProposalText", "IX_ProposalDifferenceOccurrences_Order", "IX_ProposalDifferenceBuckets_Bucket",
+            "IX_GrammarChecks_Project", "IX_GrammarChecks_Proposal",
             "IX_ReviewReports_ProjectManifest", "IX_ReviewReportCases_Order", "IX_ReviewReportMemberships_Cell",
             "IX_ReviewReportEvents_PayloadHash",
             "IX_PhonologyExampleSets_Name", "IX_PhonologyExampleSetRevisions_SetRevision",
             "IX_PhonologyExamples_RevisionExampleId", "IX_Requests_Status",
-            "IX_Hypotheses_Shape", "IX_Hypotheses_Seq", "IX_Hypotheses_StatusSeq", "IX_HypothesisProposals_Proposal",
             "IX_WordTypeDispositions_Current", "IX_WordTypeDispositions_History", "IX_WordTypeDispositions_Category",
             "IX_CorpusScreenSummaries_Key", "IX_CorpusScreenSummaries_Taken",
             "IX_BacklogItems_Seq", "IX_BacklogItems_Parent", "IX_BacklogOwnerLabels_Label", "IX_BacklogLinks_Owner", "IX_BacklogLinks_Ref",
@@ -488,23 +483,15 @@ public static class MotifSchema
         "IX_RetainedInvocations_Project" or "IX_RetainedInvocations_SelectionDescriptorPayload"
             or "IX_RetainedInvocations_ScopePayload" => "RetainedInvocations",
         "IX_RetainedInvocationMembers_Assessment" => "RetainedInvocationMembers",
-        "IX_ParsimonyBundles_ProjectCreated" => "ParsimonyBundles",
-        "IX_ParsimonyReaderLeases_BundleExpiry" => "ParsimonyReaderLeases",
-        "IX_ParsimonyBuildClaims_Project" => "ParsimonyBuildClaims",
         "IX_GrammarChecks_Project" or "IX_GrammarChecks_Proposal" => "GrammarChecks",
         "IX_ReviewReports_ProjectManifest" => "ReviewReports",
         "IX_ReviewReportCases_Order" => "ReviewReportCases",
         "IX_ReviewReportMemberships_Cell" => "ReviewReportMemberships",
         "IX_ReviewReportEvents_PayloadHash" => "ReviewReportEvents",
-        "IX_ProposalDifferences_ProposalText" => "ProposalDifferences",
-        "IX_ProposalDifferenceOccurrences_Order" => "ProposalDifferenceOccurrences",
-        "IX_ProposalDifferenceBuckets_Bucket" => "ProposalDifferenceBuckets",
         "IX_PhonologyExampleSets_Name" => "PhonologyExampleSets",
         "IX_PhonologyExampleSetRevisions_SetRevision" => "PhonologyExampleSetRevisions",
         "IX_PhonologyExamples_RevisionExampleId" => "PhonologyExamples",
         "IX_Requests_Status" => "Requests",
-        "IX_Hypotheses_Shape" or "IX_Hypotheses_Seq" or "IX_Hypotheses_StatusSeq" => "Hypotheses",
-        "IX_HypothesisProposals_Proposal" => "HypothesisProposals",
         "IX_WordTypeDispositions_Current" or "IX_WordTypeDispositions_History" or "IX_WordTypeDispositions_Category" => "WordTypeDispositions",
         "IX_CorpusScreenSummaries_Key" or "IX_CorpusScreenSummaries_Taken" => "CorpusScreenSummaries",
         "IX_BacklogItems_Seq" or "IX_BacklogItems_Parent" => "BacklogItems",
@@ -516,7 +503,7 @@ public static class MotifSchema
     private static bool IsUniqueIndex(string index) => index is "IX_Jobs_Lineage_Attempt" or
         "IX_Proposals_DraftName" or "IX_Proposals_OpenRole" or "IX_GrammarChecks_Project" or "IX_GrammarChecks_Proposal" or
         "IX_PhonologyExampleSets_Name" or "IX_PhonologyExampleSetRevisions_SetRevision" or "IX_PhonologyExamples_RevisionExampleId" or
-        "IX_ProposalDifferences_ProposalText" or "IX_ReviewReports_ProjectManifest" or "IX_IndexedCorpusOccurrences_Anchor" or
+        "IX_ReviewReports_ProjectManifest" or "IX_IndexedCorpusOccurrences_Anchor" or
         "IX_WordTypeDispositions_Current" or "IX_CorpusScreenSummaries_Key";
 
     private static bool IsPartialIndex(string index) => index is "IX_WordTypeDispositions_Current" or
@@ -550,18 +537,12 @@ public static class MotifSchema
         "IX_RetainedInvocations_SelectionDescriptorPayload" => ["SelectionDescriptorPayload"],
         "IX_RetainedInvocations_ScopePayload" => ["ScopePayload"],
         "IX_RetainedInvocationMembers_Assessment" => ["AssessmentId"],
-        "IX_ParsimonyBundles_ProjectCreated" => ["ProjectKey", "CreatedUtc"],
-        "IX_ParsimonyReaderLeases_BundleExpiry" => ["BundleId", "ExpiresUtc"],
-        "IX_ParsimonyBuildClaims_Project" => ["ProjectKey"],
         "IX_GrammarChecks_Project" => ["BaselineToken"],
         "IX_GrammarChecks_Proposal" => ["BaselineToken", "ProposalId", "IntentDigest"],
         "IX_ReviewReports_ProjectManifest" => ["ProjectKey", "ManifestDigest"],
         "IX_ReviewReportCases_Order" => ["ReportId", "WordSort", "WritingSystemSort", "CaseKey"],
         "IX_ReviewReportMemberships_Cell" => ["ReportId", "Role", "SetId", "CellId", "CaseKey", "Ordinal"],
         "IX_ReviewReportEvents_PayloadHash" => ["PayloadHash"],
-        "IX_ProposalDifferences_ProposalText" => ["ProposalId", "TextId", "Reference"],
-        "IX_ProposalDifferenceOccurrences_Order" => ["DifferenceId", "TextId", "LineNumber", "OccurrenceIndex"],
-        "IX_ProposalDifferenceBuckets_Bucket" => ["DifferenceId", "Bucket", "CaseKey"],
         "IX_PhonologyExampleSets_Name" => ["Name"],
         "IX_PhonologyExampleSetRevisions_SetRevision" => ["SetId", "RevisionNumber"],
         "IX_PhonologyExamples_RevisionExampleId" => ["RevisionId", "ExampleId"],
@@ -570,10 +551,6 @@ public static class MotifSchema
         "IX_IndexedCorpusOccurrences_Anchor" => ["ShardId", "Segment", "Word"],
         "IX_IndexedCorpusDocuments_Shard" => ["ShardId"],
         "IX_IndexedCorpusShards_Stage" => ["StageGeneration"],
-        "IX_Hypotheses_Shape" => ["ChangeText", "Environment", "HostClass", "Slot"],
-        "IX_Hypotheses_Seq" => ["Seq"],
-        "IX_Hypotheses_StatusSeq" => ["Status", "Seq"],
-        "IX_HypothesisProposals_Proposal" => ["ProposalId"],
         "IX_WordTypeDispositions_Current" => ["FormKey"],
         "IX_WordTypeDispositions_History" => ["FormKey", "DispositionId"],
         "IX_WordTypeDispositions_Category" => ["Category", "FormKey"],
@@ -635,10 +612,6 @@ public static class MotifSchema
         "IndexedCorpusShardWeights" => [new("IndexedCorpusForms", "FormId", "Id", "NO ACTION", "NO ACTION", "NONE"),
             new("IndexedCorpusShards", "ShardId", "Id", "NO ACTION", "CASCADE", "NONE")],
         "AssessmentPins" => [new("Assessments", "AssessmentId", "AssessmentId", "NO ACTION", "NO ACTION", "NONE")],
-        "ParsimonyBundleReferences" => [new("ParsimonyBundles", "BundleId", "BundleId", "NO ACTION", "CASCADE", "NONE")],
-        "ParsimonyFrozenViews" => [new("ParsimonyBundles", "BundleId", "BundleId", "NO ACTION", "CASCADE", "NONE")],
-        "ParsimonyReaderLeases" => [new("ParsimonyBundles", "BundleId", "BundleId", "NO ACTION", "CASCADE", "NONE")],
-        "CurrentParsimonyBundles" => [new("ParsimonyBundles", "BundleId", "BundleId", "NO ACTION", "CASCADE", "NONE")],
         "JobPayloads" => [new("Jobs", "JobId", "JobId", "NO ACTION", "CASCADE", "NONE")],
         "ProposalRevisions" => [new("Proposals", "ProposalId", "ProposalId", "NO ACTION", "NO ACTION", "NONE")],
         "ProposalRationaleRevisions" or "ProposalComments" =>
@@ -651,10 +624,6 @@ public static class MotifSchema
         "ReviewReportEvents" =>
             [new("AssessmentWordPayloads", "PayloadHash", "Hash", "NO ACTION", "NO ACTION", "NONE"),
                 new("ReviewReports", "ReportId", "ReportId", "NO ACTION", "CASCADE", "NONE")],
-        "ProposalDifferences" => [new("Proposals", "ProposalId", "ProposalId", "NO ACTION", "NO ACTION", "NONE")],
-        "ProposalDifferenceCases" => [new("ProposalDifferences", "DifferenceId", "DifferenceId", "NO ACTION", "CASCADE", "NONE")],
-        "ProposalDifferenceOccurrences" => [new("ProposalDifferences", "DifferenceId", "DifferenceId", "NO ACTION", "CASCADE", "NONE")],
-        "ProposalDifferenceBuckets" => [new("ProposalDifferences", "DifferenceId", "DifferenceId", "NO ACTION", "CASCADE", "NONE")],
         "Receipts" => [new("Proposals", "ProposalId", "ProposalId", "NO ACTION", "NO ACTION", "NONE")],
         "Reports" => [new("Assessments", "AssessmentId", "AssessmentId", "NO ACTION", "NO ACTION", "NONE"),
             new("Proposals", "ProposalId", "ProposalId", "NO ACTION", "NO ACTION", "NONE")],
@@ -788,28 +757,6 @@ public static class MotifSchema
             C("TotalsJson", "TEXT", true), C("ExcludedJson", "TEXT", true), C("SourceIdentityJson", "TEXT")],
         "ProgressTexts" => [C("TextId", "TEXT", false, 1), C("Title", "TEXT", true), C("CountsJson", "TEXT", true),
             C("IncidenceJson", "TEXT", true), C("ExcludedJson", "TEXT", true)],
-        "ParsimonyBundles" => [C("BundleId", "TEXT", false, 1), C("BaselineTokenJson", "TEXT", true),
-            C("ProjectKey", "TEXT", true), C("BaselineDigest", "TEXT", true), C("MaterialKey", "TEXT", true),
-            C("EvidenceDirectory", "TEXT", true), C("GrammarFactsPath", "TEXT", true), C("EvidencePath", "TEXT", true),
-            C("BaselineRootDirectory", "TEXT", true), C("InputKind", "TEXT", true), C("CandidateIdentity", "TEXT"),
-            C("ModelFingerprint", "TEXT", true), C("GrammarFactsSchemaVersion", "INTEGER", true),
-            C("GrammarFactsSha256", "TEXT", true), C("EvidenceSchemaVersion", "INTEGER", true),
-            C("EvidenceSha256", "TEXT", true), C("CreatedUtc", "TEXT", true),
-            C("State", "TEXT", true, defaultValue: "'available'"), C("UnavailableReason", "TEXT")],
-        "ParsimonyFrozenViews" => [C("BundleId", "TEXT", true, 1), C("ViewCode", "TEXT", true, 2),
-            C("FilterDigest", "TEXT", true, 3), C("ViewVersion", "INTEGER", true), C("ItemsDigest", "TEXT", true),
-            C("RowCount", "INTEGER", true), C("ResultJson", "TEXT", true)],
-        "ParsimonyBundleReferences" => [C("BundleId", "TEXT", true, 1), C("ReferenceKind", "TEXT", true, 2),
-            C("ReferenceId", "TEXT", true, 3), C("CreatedUtc", "TEXT", true)],
-        "ParsimonyReaderLeases" => [C("LeaseId", "TEXT", false, 1), C("BundleId", "TEXT", true),
-            C("OwnerId", "TEXT", true), C("CreatedUtc", "TEXT", true), C("HeartbeatUtc", "TEXT", true),
-            C("ExpiresUtc", "TEXT", true)],
-        "ParsimonyBuildClaims" => [C("BundleId", "TEXT", false, 1), C("ProjectKey", "TEXT", true),
-            C("JobId", "TEXT", true), C("ClaimToken", "TEXT", true), C("BaselineRootDirectory", "TEXT", true),
-            C("WorkingDirectory", "TEXT", true), C("StagingDirectory", "TEXT"), C("FinalDirectory", "TEXT"),
-            C("CreatedUtc", "TEXT", true)],
-        "CurrentParsimonyBundles" => [C("ProjectKey", "TEXT", true, 1), C("InputKind", "TEXT", true, 2),
-            C("BundleId", "TEXT", true)],
         "ReviewReports" =>
         [C("ReportId", "TEXT", false, 1), C("ProjectKey", "TEXT", true), C("ProposalId", "TEXT", true),
             C("TrialJobId", "TEXT", true), C("ManifestDigest", "TEXT", true), C("SummaryJson", "TEXT", true),
@@ -827,20 +774,6 @@ public static class MotifSchema
         "ReviewReportEvents" =>
         [C("ReportId", "TEXT", true, 1), C("CaseKey", "TEXT", true, 2), C("Ordinal", "INTEGER", true, 3),
             C("FactsJson", "TEXT", true), C("PayloadHash", "BLOB")],
-        "ProposalDifferences" =>
-        [C("DifferenceId", "TEXT", false, 1), C("ProposalId", "TEXT", true), C("TrialJobId", "TEXT", true),
-            C("BeforeAssessmentId", "TEXT", true), C("AfterAssessmentId", "TEXT", true), C("TextId", "TEXT", true),
-            C("Reference", "TEXT", true), C("BaselineToken", "TEXT", true), C("SummaryJson", "TEXT", true), C("SummaryDigest", "TEXT", true),
-            C("CreatedUtc", "TEXT", true), C("WordDetailDroppedUtc", "TEXT", false)],
-        "ProposalDifferenceCases" =>
-        [C("DifferenceId", "TEXT", true, 1), C("CaseKey", "TEXT", true, 2), C("Word", "TEXT", true),
-            C("OccurrenceCount", "INTEGER", true), C("BeforeState", "TEXT", true), C("AfterState", "TEXT", true),
-            C("CouldBeBad", "INTEGER", true), C("FactsJson", "TEXT", true), C("FactsDigest", "TEXT", true)],
-        "ProposalDifferenceOccurrences" =>
-        [C("DifferenceId", "TEXT", true, 1), C("TextId", "TEXT", true, 2), C("SegmentId", "TEXT", true, 3),
-            C("OccurrenceIndex", "INTEGER", true, 4), C("LineNumber", "INTEGER", true), C("CaseKey", "TEXT", true)],
-        "ProposalDifferenceBuckets" =>
-        [C("DifferenceId", "TEXT", true, 1), C("CaseKey", "TEXT", true, 2), C("Bucket", "TEXT", true, 3)],
         "AssessmentPins" =>
         [C("AssessmentId", "TEXT", true, 1), C("PinnedBy", "TEXT", true, 2), C("PinnedUtc", "TEXT", true)],
         "Proposals" =>
@@ -854,20 +787,6 @@ public static class MotifSchema
         [C("RequestId", "TEXT", false, 1), C("TargetKind", "TEXT", true), C("TargetId", "TEXT", true),
             C("TargetLabel", "TEXT", true), C("Note", "TEXT"), C("Status", "TEXT", true, defaultValue: "'open'"),
             C("CreatedUtc", "TEXT", true), C("ClosedUtc", "TEXT"), C("AskedAgainOf", "TEXT")],
-        "Hypotheses" =>
-        [C("HypothesisId", "TEXT", false, 1), C("Seq", "INTEGER", true), C("Pattern", "TEXT"),
-            C("Statement", "TEXT", true), C("Mechanism", "TEXT", true), C("ChangeText", "TEXT", true),
-            C("Environment", "TEXT", true, defaultValue: "''"), C("HostClass", "TEXT", true, defaultValue: "''"),
-            C("Slot", "TEXT", true, defaultValue: "''"), C("Neighbour", "TEXT"),
-            C("PredictionsJson", "TEXT", true, defaultValue: "'[]'"), C("Falsifier", "TEXT"), C("Exceptions", "TEXT"),
-            C("ObjectsAdded", "INTEGER"), C("AttestedTypesGained", "INTEGER"),
-            C("QuestionsJson", "TEXT", true, defaultValue: "'[]'"),
-            C("Status", "TEXT", true, defaultValue: "'proposed'"), C("Decision", "TEXT"), C("SupersededBy", "TEXT"),
-            C("GdrId", "TEXT"), C("GdrSection", "TEXT"), C("GdrNone", "TEXT"),
-            C("SealedVerdict", "TEXT"), C("VerdictSource", "TEXT"), C("WordQuestionsAsked", "INTEGER"),
-            C("ObjectsBefore", "INTEGER"), C("TypesBefore", "INTEGER"), C("ObjectsAfter", "INTEGER"),
-            C("TypesAfter", "INTEGER"), C("AgentHours", "REAL"), C("AlternativeHours", "REAL"),
-            C("CreatedUtc", "TEXT", true), C("UpdatedUtc", "TEXT", true)],
         "WordTypeDispositions" =>
         [C("DispositionId", "INTEGER", false, 1), C("FormKey", "TEXT", true), C("Form", "TEXT", true),
             C("Category", "TEXT", true), C("Evidence", "TEXT", true), C("Intended", "TEXT"),
@@ -896,13 +815,6 @@ public static class MotifSchema
         "StoreRelocations" =>
         [C("RelocationId", "INTEGER", false, 1), C("OldFwDataPath", "TEXT", true), C("NewFwDataPath", "TEXT", true),
             C("RelocatedUtc", "TEXT", true), C("Basis", "TEXT", true)],
-        "HypothesisProposals" =>
-        [C("HypothesisId", "TEXT", true, 1), C("ProposalId", "TEXT", true, 2), C("LinkedUtc", "TEXT", true)],
-        "HypothesisTests" =>
-        [C("HypothesisId", "TEXT", true, 1), C("TestNumber", "INTEGER", true, 2), C("Verdict", "TEXT", true),
-            C("PredictedForms", "INTEGER", true), C("RuleHits", "INTEGER", true), C("ControlHitsJson", "TEXT", true),
-            C("Margin", "INTEGER", true), C("TrialAttestedLosses", "INTEGER"), C("TrialNewReadings", "INTEGER"),
-            C("TrialWorkSteps", "INTEGER"), C("Command", "TEXT"), C("RecordedUtc", "TEXT", true)],
         "ProposalRevisions" =>
         [C("ProposalId", "TEXT", true, 1), C("IntentDigest", "TEXT", true, 2),
             C("ProposalJson", "BLOB", true), C("CreatedUtc", "TEXT", true)],
@@ -1708,58 +1620,6 @@ public static class MotifSchema
         );
         """;
 
-    private const string ProposalDifferenceDdl = """
-        CREATE TABLE ProposalDifferences (
-            DifferenceId TEXT PRIMARY KEY,
-            ProposalId TEXT NOT NULL REFERENCES Proposals(ProposalId),
-            TrialJobId TEXT NOT NULL,
-            BeforeAssessmentId TEXT NOT NULL,
-            AfterAssessmentId TEXT NOT NULL,
-            TextId TEXT NOT NULL,
-            Reference TEXT NOT NULL,
-            BaselineToken TEXT NOT NULL,
-            SummaryJson TEXT NOT NULL,
-            SummaryDigest TEXT NOT NULL,
-            CreatedUtc TEXT NOT NULL,
-            WordDetailDroppedUtc TEXT
-        );
-        -- A Proposal keeps one Difference per Text and reference; a new one replaces only that one.
-        CREATE UNIQUE INDEX IX_ProposalDifferences_ProposalText ON ProposalDifferences(ProposalId, TextId, Reference);
-
-        CREATE TABLE ProposalDifferenceCases (
-            DifferenceId TEXT NOT NULL REFERENCES ProposalDifferences(DifferenceId) ON DELETE CASCADE,
-            CaseKey TEXT NOT NULL,
-            Word TEXT NOT NULL,
-            OccurrenceCount INTEGER NOT NULL CHECK (OccurrenceCount >= 0),
-            BeforeState TEXT NOT NULL,
-            AfterState TEXT NOT NULL,
-            CouldBeBad INTEGER NOT NULL CHECK (CouldBeBad IN (0, 1)),
-            FactsJson TEXT NOT NULL,
-            FactsDigest TEXT NOT NULL,
-            PRIMARY KEY (DifferenceId, CaseKey)
-        );
-
-        CREATE TABLE ProposalDifferenceOccurrences (
-            DifferenceId TEXT NOT NULL REFERENCES ProposalDifferences(DifferenceId) ON DELETE CASCADE,
-            TextId TEXT NOT NULL,
-            SegmentId TEXT NOT NULL,
-            OccurrenceIndex INTEGER NOT NULL CHECK (OccurrenceIndex >= 0),
-            LineNumber INTEGER NOT NULL,
-            CaseKey TEXT NOT NULL,
-            PRIMARY KEY (DifferenceId, TextId, SegmentId, OccurrenceIndex)
-        );
-        CREATE INDEX IX_ProposalDifferenceOccurrences_Order
-            ON ProposalDifferenceOccurrences(DifferenceId, TextId, LineNumber, OccurrenceIndex);
-
-        CREATE TABLE ProposalDifferenceBuckets (
-            DifferenceId TEXT NOT NULL REFERENCES ProposalDifferences(DifferenceId) ON DELETE CASCADE,
-            CaseKey TEXT NOT NULL,
-            Bucket TEXT NOT NULL,
-            PRIMARY KEY (DifferenceId, CaseKey, Bucket)
-        );
-        CREATE INDEX IX_ProposalDifferenceBuckets_Bucket ON ProposalDifferenceBuckets(DifferenceId, Bucket, CaseKey);
-        """;
-
     private const string ReviewReportDdl = """
         CREATE TABLE ReviewReports (
             ReportId TEXT PRIMARY KEY,
@@ -1829,71 +1689,6 @@ public static class MotifSchema
         CREATE INDEX IX_Requests_Status ON Requests(Status, CreatedUtc);
         """;
 
-    private const string HypothesisDdl = """
-        CREATE TABLE Hypotheses (
-            HypothesisId TEXT PRIMARY KEY,
-            Seq INTEGER NOT NULL,
-            Pattern TEXT NULL,
-            Statement TEXT NOT NULL,
-            Mechanism TEXT NOT NULL,
-            ChangeText TEXT NOT NULL,
-            Environment TEXT NOT NULL DEFAULT '',
-            HostClass TEXT NOT NULL DEFAULT '',
-            Slot TEXT NOT NULL DEFAULT '',
-            Neighbour TEXT NULL,
-            PredictionsJson TEXT NOT NULL DEFAULT '[]',
-            Falsifier TEXT NULL,
-            Exceptions TEXT NULL,
-            ObjectsAdded INTEGER NULL,
-            AttestedTypesGained INTEGER NULL,
-            QuestionsJson TEXT NOT NULL DEFAULT '[]',
-            Status TEXT NOT NULL DEFAULT 'proposed' CHECK (Status IN ('proposed', 'passed', 'failed', 'superseded')),
-            Decision TEXT NULL,
-            SupersededBy TEXT NULL,
-            GdrId TEXT NULL,
-            GdrSection TEXT NULL,
-            GdrNone TEXT NULL,
-            SealedVerdict TEXT NULL CHECK (SealedVerdict IS NULL OR SealedVerdict IN ('match', 'mismatch')),
-            VerdictSource TEXT NULL,
-            WordQuestionsAsked INTEGER NULL,
-            ObjectsBefore INTEGER NULL,
-            TypesBefore INTEGER NULL,
-            ObjectsAfter INTEGER NULL,
-            TypesAfter INTEGER NULL,
-            AgentHours REAL NULL,
-            AlternativeHours REAL NULL,
-            CreatedUtc TEXT NOT NULL,
-            UpdatedUtc TEXT NOT NULL
-        );
-        -- NOCASE so the neighbour check seeks the index instead of scanning the table.
-        CREATE INDEX IX_Hypotheses_Shape ON Hypotheses(
-            ChangeText COLLATE NOCASE, Environment COLLATE NOCASE, HostClass COLLATE NOCASE, Slot COLLATE NOCASE);
-        CREATE INDEX IX_Hypotheses_Seq ON Hypotheses(Seq);
-        CREATE INDEX IX_Hypotheses_StatusSeq ON Hypotheses(Status, Seq);
-        CREATE TABLE HypothesisProposals (
-            HypothesisId TEXT NOT NULL,
-            ProposalId TEXT NOT NULL,
-            LinkedUtc TEXT NOT NULL,
-            PRIMARY KEY (HypothesisId, ProposalId)
-        );
-        CREATE INDEX IX_HypothesisProposals_Proposal ON HypothesisProposals(ProposalId);
-        CREATE TABLE HypothesisTests (
-            HypothesisId TEXT NOT NULL,
-            TestNumber INTEGER NOT NULL,
-            Verdict TEXT NOT NULL CHECK (Verdict IN ('PASS', 'FAIL', 'UNDECIDED')),
-            PredictedForms INTEGER NOT NULL,
-            RuleHits INTEGER NOT NULL,
-            ControlHitsJson TEXT NOT NULL,
-            Margin INTEGER NOT NULL,
-            TrialAttestedLosses INTEGER NULL,
-            TrialNewReadings INTEGER NULL,
-            TrialWorkSteps INTEGER NULL,
-            Command TEXT NULL,
-            RecordedUtc TEXT NOT NULL,
-            PRIMARY KEY (HypothesisId, TestNumber)
-        );
-        """;
-
     private const string ReviewMarkDdl = """
         CREATE TABLE ReviewMarks (
             ProposalId TEXT NOT NULL,
@@ -1913,83 +1708,6 @@ public static class MotifSchema
             WordIndex INTEGER NOT NULL CHECK (WordIndex >= 0),
             FingerprintJson TEXT NOT NULL,
             PRIMARY KEY (TextId, ParagraphId, SegmentId, WordIndex)
-        );
-        """;
-
-    private const string ParsimonyBundleDdl = """
-        CREATE TABLE ParsimonyBundles (
-            BundleId TEXT PRIMARY KEY,
-            BaselineTokenJson TEXT NOT NULL,
-            ProjectKey TEXT NOT NULL,
-            BaselineDigest TEXT NOT NULL,
-            MaterialKey TEXT NOT NULL,
-            EvidenceDirectory TEXT NOT NULL,
-            GrammarFactsPath TEXT NOT NULL,
-            EvidencePath TEXT NOT NULL,
-            BaselineRootDirectory TEXT NOT NULL,
-            InputKind TEXT NOT NULL CHECK (InputKind IN ('baseline','candidate')),
-            CandidateIdentity TEXT NULL,
-            ModelFingerprint TEXT NOT NULL,
-            GrammarFactsSchemaVersion INTEGER NOT NULL CHECK (GrammarFactsSchemaVersion > 0),
-            GrammarFactsSha256 TEXT NOT NULL,
-            EvidenceSchemaVersion INTEGER NOT NULL CHECK (EvidenceSchemaVersion > 0),
-            EvidenceSha256 TEXT NOT NULL,
-            CreatedUtc TEXT NOT NULL,
-            State TEXT NOT NULL CHECK (State IN ('available','deleting','missing','corrupt')) DEFAULT 'available',
-            UnavailableReason TEXT NULL,
-            CHECK ((InputKind = 'candidate') = (CandidateIdentity IS NOT NULL))
-        );
-        CREATE INDEX IX_ParsimonyBundles_ProjectCreated ON ParsimonyBundles(ProjectKey, CreatedUtc);
-        """;
-
-    private const string ParsimonyBundleLifetimeDdl = """
-        CREATE TABLE ParsimonyFrozenViews (
-            BundleId TEXT NOT NULL REFERENCES ParsimonyBundles(BundleId) ON DELETE CASCADE,
-            ViewCode TEXT NOT NULL,
-            FilterDigest TEXT NOT NULL,
-            ViewVersion INTEGER NOT NULL CHECK (ViewVersion > 0),
-            ItemsDigest TEXT NOT NULL,
-            RowCount INTEGER NOT NULL CHECK (RowCount >= 0),
-            ResultJson TEXT NOT NULL,
-            PRIMARY KEY (BundleId, ViewCode, FilterDigest)
-        );
-
-        CREATE TABLE ParsimonyBundleReferences (
-            BundleId TEXT NOT NULL REFERENCES ParsimonyBundles(BundleId) ON DELETE CASCADE,
-            ReferenceKind TEXT NOT NULL,
-            ReferenceId TEXT NOT NULL,
-            CreatedUtc TEXT NOT NULL,
-            PRIMARY KEY (BundleId, ReferenceKind, ReferenceId)
-        );
-
-        CREATE TABLE ParsimonyReaderLeases (
-            LeaseId TEXT PRIMARY KEY,
-            BundleId TEXT NOT NULL REFERENCES ParsimonyBundles(BundleId) ON DELETE CASCADE,
-            OwnerId TEXT NOT NULL,
-            CreatedUtc TEXT NOT NULL,
-            HeartbeatUtc TEXT NOT NULL,
-            ExpiresUtc TEXT NOT NULL
-        );
-        CREATE INDEX IX_ParsimonyReaderLeases_BundleExpiry ON ParsimonyReaderLeases(BundleId, ExpiresUtc);
-
-        CREATE TABLE ParsimonyBuildClaims (
-            BundleId TEXT PRIMARY KEY,
-            ProjectKey TEXT NOT NULL,
-            JobId TEXT NOT NULL,
-            ClaimToken TEXT NOT NULL,
-            BaselineRootDirectory TEXT NOT NULL,
-            WorkingDirectory TEXT NOT NULL,
-            StagingDirectory TEXT NULL,
-            FinalDirectory TEXT NULL,
-            CreatedUtc TEXT NOT NULL
-        );
-        CREATE INDEX IX_ParsimonyBuildClaims_Project ON ParsimonyBuildClaims(ProjectKey);
-
-        CREATE TABLE CurrentParsimonyBundles (
-            ProjectKey TEXT NOT NULL,
-            InputKind TEXT NOT NULL CHECK (InputKind IN ('baseline','candidate')),
-            BundleId TEXT NOT NULL REFERENCES ParsimonyBundles(BundleId) ON DELETE CASCADE,
-            PRIMARY KEY (ProjectKey, InputKind)
         );
         """;
 

@@ -9,8 +9,7 @@ public sealed partial class MotifDatabase
     // These rows name Baseline and evidence folders in the shared worker root; children come first.
     private static readonly string[] CopyDroppedTables =
     [
-        "ParsimonyBuildClaims", "ParsimonyReaderLeases", "CurrentParsimonyBundles", "ParsimonyBundleReferences",
-        "ParsimonyBundles", "RetainedInvocationMembers", "RetainedInvocations", "BaselineSummaries", "BaselineTextWords",
+        "RetainedInvocationMembers", "RetainedInvocations", "BaselineSummaries", "BaselineTextWords",
         "BaselineTextWordforms", "BaselineTextReadIndex", "Baselines",
     ];
 

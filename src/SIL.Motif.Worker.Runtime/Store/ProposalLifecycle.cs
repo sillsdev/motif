@@ -82,4 +82,11 @@ public static class ProposalLifecycle
     public static bool IsTerminal(string status) =>
         Parse(status) is ProposalStatus.Applied or ProposalStatus.Rejected or ProposalStatus.Superseded
             or ProposalStatus.Withdrawn;
+
+    /// <summary>
+    /// Whether a Proposal in this status still wants its Trial word detail and review inputs kept. A deferred Proposal
+    /// is set aside, so it does not.
+    /// </summary>
+    internal static bool KeepsWordDetail(string status) =>
+        !IsTerminal(status) && Parse(status) is not ProposalStatus.Deferred;
 }

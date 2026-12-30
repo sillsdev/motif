@@ -1044,17 +1044,6 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
 
     private void AssertNoBundleState(string workerRoot)
     {
-        using var connection = _database.OpenConnection();
-        foreach (var table in new[]
-                 {
-                     "ParsimonyBundles", "CurrentParsimonyBundles", "ParsimonyBuildClaims",
-                     "ParsimonyBundleReferences", "ParsimonyReaderLeases",
-                 })
-        {
-            using var command = connection.CreateCommand();
-            command.CommandText = $"SELECT COUNT(*) FROM {table};";
-            Assert.Equal(0L, command.ExecuteScalar());
-        }
         if (Directory.Exists(workerRoot))
             Assert.Empty(Directory.EnumerateFiles(workerRoot, "evidence.sqlite", SearchOption.AllDirectories));
     }

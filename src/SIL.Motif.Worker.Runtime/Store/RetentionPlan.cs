@@ -47,8 +47,6 @@ internal sealed class RetentionPlan : IDisposable
 
     private sealed record JobsStep(IReadOnlyList<string> JobIds, IReadOnlyList<string> ReviewReportIds) : Step;
 
-    private sealed record DifferencesStep(IReadOnlyList<string> ProposalIds) : Step;
-
     private readonly SqliteConnection _connection;
     private readonly SqliteTransaction? _transaction;
     private readonly List<Step> _steps = [];
@@ -85,9 +83,6 @@ internal sealed class RetentionPlan : IDisposable
                         break;
                     case JobsStep jobs:
                         text.Append("j:").AppendJoin(',', jobs.JobIds).Append(";rr:").AppendJoin(',', jobs.ReviewReportIds).Append('\n');
-                        break;
-                    case DifferencesStep differences:
-                        text.Append("d:").AppendJoin(',', differences.ProposalIds).Append('\n');
                         break;
                 }
             text.Append("f:").AppendJoin('\n', _files);
@@ -129,12 +124,6 @@ internal sealed class RetentionPlan : IDisposable
         MarkGone(JobKind, jobs);
         MarkGone(ReviewReportKind, reviews);
         _steps.Add(new JobsStep(jobs, reviews));
-    }
-
-    /// <summary>Records the closed Proposals whose Difference word detail a prune would drop.</summary>
-    internal void RecordDifferenceDrop(IReadOnlyList<string> proposalIds)
-    {
-        if (proposalIds.Count > 0) _steps.Add(new DifferencesStep([.. proposalIds.Order(StringComparer.Ordinal)]));
     }
 
     /// <summary>Records every file and folder the release deletes outside the store, so the id covers them.</summary>
@@ -226,9 +215,6 @@ internal sealed class RetentionPlan : IDisposable
                     break;
                 case JobsStep jobs:
                     ClosedProposalEvidence.DeleteJobRows(_connection, _transaction!, jobs.ReviewReportIds, jobs.JobIds);
-                    break;
-                case DifferencesStep differences:
-                    ProposalDifferenceRetention.DropForProposals(_connection, _transaction!, differences.ProposalIds);
                     break;
             }
         return new Replayed(removed, [.. invocations.Distinct(StringComparer.Ordinal)]);

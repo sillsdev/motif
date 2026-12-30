@@ -256,18 +256,6 @@ public sealed class ProjectCopyCommandTests : IClassFixture<ProjectCopyCommandTe
                 "'{}', 'd', 'i');" +
                 "INSERT INTO RetainedInvocationMembers (InvocationId, Kind, AssessmentId) VALUES " +
                 "('ri', 'k', 'as');" +
-                "INSERT INTO ParsimonyBundles (BundleId, BaselineTokenJson, ProjectKey, BaselineDigest, " +
-                "MaterialKey, EvidenceDirectory, GrammarFactsPath, EvidencePath, BaselineRootDirectory, " +
-                "InputKind, ModelFingerprint, GrammarFactsSchemaVersion, GrammarFactsSha256, " +
-                $"EvidenceSchemaVersion, EvidenceSha256, CreatedUtc) VALUES ('b', '{{}}', '{key}', " +
-                "'d', 'm', 'e', 'g', 'p', 'r', 'baseline', 'f', 1, 's', 1, 's', '2026');" +
-                "INSERT INTO CurrentParsimonyBundles (ProjectKey, InputKind, BundleId) VALUES " +
-                $"('{key}', 'baseline', 'b');" +
-                "INSERT INTO ParsimonyBundleReferences VALUES ('b', 'k', 'r', '2026');" +
-                "INSERT INTO ParsimonyReaderLeases VALUES ('l', 'b', 'o', '2026', '2026', '2026');" +
-                "INSERT INTO ParsimonyBuildClaims (BundleId, ProjectKey, JobId, ClaimToken, " +
-                $"BaselineRootDirectory, WorkingDirectory, CreatedUtc) VALUES ('c', '{key}', 'j', 't', " +
-                "'r', 'w', '2026');" +
                 "INSERT INTO Proposals (ProposalId, Status, AnchorJson) VALUES ('p1', 'proposed', '{}');" +
                 "INSERT INTO ProposalComments (ProposalId, PersonName, Text, CreatedUtc) VALUES " +
                 "('p1', 'A', 'kept', '2026-01-01T00:00:00Z');";
@@ -422,11 +410,7 @@ public sealed class ProjectCopyCommandTests : IClassFixture<ProjectCopyCommandTe
         Assert.Equal("copy", Scalar(store, "SELECT FieldWorksProjectIdentity FROM MotifMetadata;"));
         Assert.NotEqual(storeId, Scalar(store, "SELECT StoreId FROM MotifStoreIdentity;"));
         Assert.Equal(1L, Scalar(store, "SELECT COUNT(*) FROM Proposals WHERE AnchorJson IS NULL;"));
-        foreach (var table in new[]
-        {
-            "Baselines", "RetainedInvocations", "RetainedInvocationMembers", "ParsimonyBundles", "CurrentParsimonyBundles",
-            "ParsimonyBundleReferences", "ParsimonyReaderLeases", "ParsimonyBuildClaims",
-        })
+        foreach (var table in new[] { "Baselines", "RetainedInvocations", "RetainedInvocationMembers" })
             Assert.Equal(0L, Scalar(store, $"SELECT COUNT(*) FROM {table};"));
         Assert.Equal(1L, MotifDatabase.ReadExisting(store, new ProjectLocator(Path.GetFullPath(Destination), "copy"), (_, _) => 1L));
     }
