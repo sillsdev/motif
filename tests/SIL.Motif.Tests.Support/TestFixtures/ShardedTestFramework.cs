@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text;
+using Xunit;
 using Xunit.Abstractions;
 using Xunit.Sdk;
 
@@ -31,6 +32,13 @@ namespace SIL.Motif.Tests.TestFixtures;
 /// same classes, so they agree on the deal. A class the file does not know weighs <see cref="UnknownWeight"/>
 /// seconds, so a stale file costs balance, never a test. Pinned by <c>WeightsDealTheHeaviestClassesApart</c>.
 /// </para>
+/// <para>
+/// Inside a process the classes of one collection run one at a time, so a process lasts at least as long as its
+/// heaviest collection. With weights, the classes of the interchangeable cache collections are therefore dealt
+/// among those collections again, by the same rule, whatever collection their attribute names. Pinned by
+/// <c>CacheCollectionsAreBalancedByRecordedSeconds</c>. The collections are also started heaviest first, so a long
+/// one does not begin last and run on alone. Pinned by <c>CollectionsStartHeaviestFirst</c>.
+/// </para>
 /// </remarks>
 public sealed class ShardedTestFramework(IMessageSink messageSink) : XunitTestFramework(messageSink)
 {
@@ -44,6 +52,12 @@ public sealed class ShardedTestFramework(IMessageSink messageSink) : XunitTestFr
 
     /// <summary>The seconds a class missing from the weights file is assumed to take.</summary>
     public const double UnknownWeight = 1.0;
+
+    /// <summary>
+    /// How the names of the interchangeable collections begin (<c>LcmCacheParallelCollections</c>): they share one
+    /// fixture type, and only spread cache-using classes across threads.
+    /// </summary>
+    public const string InterchangeableCollectionPrefix = "LcmCache parallel ";
 
     /// <inheritdoc />
     protected override ITestFrameworkExecutor CreateExecutor(AssemblyName assemblyName) =>
@@ -100,6 +114,46 @@ public sealed class ShardedTestFramework(IMessageSink messageSink) : XunitTestFr
         return assignment;
     }
 
+    /// <summary>
+    /// Deals the classes of the interchangeable collections among those of them <paramref name="testCases"/> use,
+    /// by <paramref name="weights"/>, moving each case's class to the collection it is dealt.
+    /// </summary>
+    public static void BalanceCacheCollections(
+        IReadOnlyList<IXunitTestCase> testCases, IReadOnlyDictionary<string, double> weights)
+    {
+        var cases = testCases.Where(testCase => CollectionOf(testCase).DisplayName
+            .StartsWith(InterchangeableCollectionPrefix, StringComparison.Ordinal)).ToArray();
+        var shared = cases.Select(CollectionOf)
+            .DistinctBy(collection => collection.DisplayName)
+            .OrderBy(collection => collection.DisplayName, StringComparer.Ordinal)
+            .ToArray();
+        if (shared.Length < 2) return;
+        var assignment = Assign(cases.Select(ClassOf), shared.Length, weights);
+        foreach (var testCase in cases)
+            ((TestClass)testCase.TestMethod.TestClass).TestCollection = shared[assignment[ClassOf(testCase)]];
+    }
+
+    /// <summary>
+    /// <paramref name="collections"/> by the recorded seconds of their classes in <paramref name="testCases"/>,
+    /// heaviest first, then by display name.
+    /// </summary>
+    public static IReadOnlyList<ITestCollection> HeaviestFirst(
+        IEnumerable<ITestCollection> collections, IEnumerable<IXunitTestCase> testCases,
+        IReadOnlyDictionary<string, double> weights)
+    {
+        var seconds = testCases.GroupBy(testCase => CollectionOf(testCase).UniqueID)
+            .ToDictionary(group => group.Key, group => group.Select(ClassOf).Distinct(StringComparer.Ordinal)
+                .Sum(name => weights.TryGetValue(name, out var weight) ? weight : UnknownWeight));
+        return collections
+            .OrderByDescending(collection => seconds.GetValueOrDefault(collection.UniqueID))
+            .ThenBy(collection => collection.DisplayName, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private static ITestCollection CollectionOf(IXunitTestCase testCase) => testCase.TestMethod.TestClass.TestCollection;
+
+    private static string ClassOf(IXunitTestCase testCase) => testCase.TestMethod.TestClass.Class.Name;
+
     /// <summary>Reads the file <see cref="WeightsVariable"/> names, or returns <see langword="null"/> when it is unset.</summary>
     public static IReadOnlyDictionary<string, double>? CurrentWeights()
     {
@@ -107,6 +161,13 @@ public sealed class ShardedTestFramework(IMessageSink messageSink) : XunitTestFr
         if (string.IsNullOrWhiteSpace(path)) return null;
         return JsonSerializer.Deserialize<Dictionary<string, double>>(File.ReadAllText(path))
             ?? throw new InvalidOperationException($"{WeightsVariable} names '{path}', which holds no weights.");
+    }
+
+    private sealed class HeaviestFirstOrderer(
+        IXunitTestCase[] testCases, IReadOnlyDictionary<string, double> weights) : ITestCollectionOrderer
+    {
+        public IEnumerable<ITestCollection> OrderTestCollections(IEnumerable<ITestCollection> testCollections) =>
+            HeaviestFirst(testCollections, testCases, weights);
     }
 
     private sealed class ShardedExecutor : XunitTestFrameworkExecutor
@@ -133,21 +194,23 @@ public sealed class ShardedTestFramework(IMessageSink messageSink) : XunitTestFr
             if (TestFailureLog.FromEnvironment() is { } failures) executionMessageSink = failures.Wrap(executionMessageSink);
 
             var shard = CurrentShard();
+            var weights = CurrentWeights();
             if (shard is { } s)
             {
-                var assignment = Assign(cases.Select(ClassOf), s.Count, CurrentWeights());
+                var assignment = Assign(cases.Select(ClassOf), s.Count, weights);
                 cases = cases.Where(testCase => assignment[ClassOf(testCase)] == s.Index).ToArray();
             }
-            RunWithLeakCheck(cases, executionMessageSink, executionOptions);
+            if (weights is not null) BalanceCacheCollections(cases, weights);
+            RunWithLeakCheck(cases, weights, executionMessageSink, executionOptions);
         }
 
         // Matches the base async void handoff while keeping synchronous selection throws intact.
         private async void RunWithLeakCheck(
-            IEnumerable<IXunitTestCase> testCases, IMessageSink executionMessageSink,
-            ITestFrameworkExecutionOptions executionOptions)
+            IEnumerable<IXunitTestCase> testCases, IReadOnlyDictionary<string, double>? weights,
+            IMessageSink executionMessageSink, ITestFrameworkExecutionOptions executionOptions)
         {
             using var assemblyRunner = new LeakCheckingAssemblyRunner(
-                TestAssembly, testCases, DiagnosticMessageSink, executionMessageSink, executionOptions);
+                weights, TestAssembly, testCases, DiagnosticMessageSink, executionMessageSink, executionOptions);
             await assemblyRunner.RunAsync();
         }
 
@@ -162,18 +225,22 @@ public sealed class ShardedTestFramework(IMessageSink messageSink) : XunitTestFr
         }
 
         private sealed class LeakCheckingAssemblyRunner(
-            ITestAssembly testAssembly, IEnumerable<IXunitTestCase> testCases,
+            IReadOnlyDictionary<string, double>? weights, ITestAssembly testAssembly, IEnumerable<IXunitTestCase> testCases,
             IMessageSink diagnosticMessageSink, IMessageSink executionMessageSink,
             ITestFrameworkExecutionOptions executionOptions)
             : XunitTestAssemblyRunner(testAssembly, testCases, diagnosticMessageSink, executionMessageSink, executionOptions)
         {
+            protected override async Task AfterTestAssemblyStartingAsync()
+            {
+                await base.AfterTestAssemblyStartingAsync();
+                if (weights is not null) TestCollectionOrderer = new HeaviestFirstOrderer(TestCases.ToArray(), weights);
+            }
+
             protected override async Task BeforeTestAssemblyFinishedAsync()
             {
                 await base.BeforeTestAssemblyFinishedAsync();
                 FailOnLeftoverTemporaryDirectories(Aggregator);
             }
         }
-
-        private static string ClassOf(IXunitTestCase testCase) => testCase.TestMethod.TestClass.Class.Name;
     }
 }

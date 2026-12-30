@@ -16,7 +16,10 @@ public class LcmCacheTestCollection : ICollectionFixture<PristineProjectFixture>
     public const string Name = "LcmCache process-wide state tests";
 }
 
-/// <summary>Names four collections whose cache-using classes may run alongside each other.</summary>
+/// <summary>
+/// Names four collections whose cache-using classes may run alongside each other. When the run has recorded class
+/// seconds, <c>ShardedTestFramework</c> decides which of the four a class runs in.
+/// </summary>
 public static class LcmCacheParallelCollections
 {
     public const string Group0 = "LcmCache parallel 0";

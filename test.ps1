@@ -34,6 +34,8 @@
   Reuse the existing binaries and skip the build gate. For re-running a suite you just built, or for several
   filtered calls after one `build.ps1 -Project A,B`. It refuses, naming the newest source, when a selected test
   assembly is missing or older than a source that feeds the build, so it cannot run stale binaries. CI is exempt.
+  Without a build the grammar-data worktree guard still runs, except for CI's -PlanShards and -RunShard,
+  whose workflow runs it in linux-checks and after each shard's tests.
 
   .PARAMETER All
   Run Unit, Integration and System tests. This is the merge-gate mode, and CI runs it. Outside CI (CI=true) it is
@@ -386,8 +388,11 @@ $buildExitCode = 0
 if ($SkipBuild) {
     Write-Step 'build gate -- SKIPPED (-SkipBuild)'
     Import-Module (Join-Path $repoRoot 'tools/MotifGateStamp.psm1') -Force
-    $guardGate = Get-MotifGrammarGuardGate -RepoRoot $repoRoot
-    if ($guardGate.Skip) { Write-Step 'grammar-data worktree guard -- skipped: inputs unchanged since its last pass' }
+    # CI reads the same commit for the guard in linux-checks and, in each shard, after the tests.
+    $guardElsewhere = $ciRun -and ($PlanShards -gt 0 -or $RunShard)
+    $guardGate = if (-not $guardElsewhere) { Get-MotifGrammarGuardGate -RepoRoot $repoRoot }
+    if ($guardElsewhere) { Write-Step 'grammar-data worktree guard -- left to the CI steps that run it' }
+    elseif ($guardGate.Skip) { Write-Step 'grammar-data worktree guard -- skipped: inputs unchanged since its last pass' }
     else {
         Write-Step 'grammar-data worktree guard'
         $notMeasured.Add('the grammar-data guard')
@@ -578,7 +583,7 @@ if ($PlanShards -gt 0 -or $RunShard) {
     # A run is worth its seconds in tests/test-run-seconds.json, else its project's share.
     $runsPerProject = @{}
     foreach ($run in $testRuns) { $runsPerProject[$run.Project] = 1 + [int] $runsPerProject[$run.Project] }
-    # The file holds each run's seconds from a CI shard run.
+    # Class seconds per run, written by tools/Update-TestShardWeights.ps1.
     $runSeconds = @{}
     $runSecondsPath = Join-Path $repoRoot 'tests/test-run-seconds.json'
     if (Test-Path -LiteralPath $runSecondsPath) {

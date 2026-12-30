@@ -250,6 +250,25 @@ if [ "$2" = list ]; then echo "$GH_LISTED"; exit "$GH_EXIT"; fi
             Assert-Equal 0 $LASTEXITCODE "$($case.Key) exits 0: $($output -join "`n")"
         }
 
+        # CI's plan and shard runs leave the grammar-data guard to the workflow; every other -SkipBuild run keeps it.
+        $guardRan = Join-Path $base 'guard-ran'
+        Write-CheckoutFile 'tools/Check-GrammarData.ps1' "Add-Content -LiteralPath '$guardRan' -Value ran; exit 1"
+        $guardCases = @(
+            @{ Name = 'a developer -PlanShards'; CI = $null; Guard = $true; Arguments = @('-All', '-PlanShards', '2', '-PlanPath', (Join-Path $base 'plan.json')) }
+            @{ Name = 'a CI -Project run'; CI = 'true'; Guard = $true; Arguments = @('-All', '-Project', 'P.Tests') }
+            @{ Name = 'a CI -PlanShards'; CI = 'true'; Guard = $false; Arguments = @('-All', '-PlanShards', '2', '-PlanPath', (Join-Path $base 'plan.json')) }
+            # The only run is dealt to shard 1, so shard 0 stops right after the build gate.
+            @{ Name = 'a CI -RunShard'; CI = 'true'; Guard = $false; Arguments = @('-All', '-RunShard', '0/2') }
+        )
+        foreach ($case in $guardCases) {
+            Remove-Item -LiteralPath $guardRan -ErrorAction SilentlyContinue
+            $env:CI = $case.CI
+            $arguments = $case.Arguments
+            $output = & pwsh -NoProfile -File (Join-Path $checkout 'test.ps1') -NoProcessSweep -SkipBuild @arguments 2>&1
+            Assert-Equal $case.Guard (Test-Path -LiteralPath $guardRan) "$($case.Name) runs the grammar-data guard: $($output -join "`n")"
+        }
+        $env:CI = 'true'
+
         # A host without python3: the run goes on and says that its figure is partial.
         $tools = New-Item -ItemType Directory -Path (Join-Path $base 'tools without python')
         foreach ($name in 'pwsh', 'git', 'sh', 'bash', 'env', 'uname') {
