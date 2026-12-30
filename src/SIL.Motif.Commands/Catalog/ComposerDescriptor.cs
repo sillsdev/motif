@@ -26,6 +26,12 @@ public sealed class ComposerDescriptor
         HandWrittenTool = exposure.HandWrittenTool;
         CliRoute = exposure.CliRoute;
         CliUsage = exposure.CliUsage;
+        ToolPosition = exposure.ToolText?.Position;
+        ToolNotes = exposure.ToolText?.Notes ?? string.Empty;
+        ToolNextStep = exposure.ToolText?.Next;
+        ToolDescriptions = exposure.ToolText?.Descriptions ?? new Dictionary<string, string>();
+        ToolUnlistedChoices = exposure.ToolText?.UnlistedChoices ?? [];
+        ToolLastArguments = exposure.ToolText?.LastArguments ?? [];
         ToolName = exposure.ToolName ?? ToolNameFor(Verb);
         _fieldNames = new Lazy<IReadOnlyList<string>>(() => shape.Fields.Select(field => field.Name).ToArray());
         _undescribedSchemaFields = new Lazy<IReadOnlySet<string>>(() => shape.UndescribedSchemaFields);
@@ -61,6 +67,24 @@ public sealed class ComposerDescriptor
 
     /// <summary>Whether the composer's AI tool is written by hand, so none is generated from its shape.</summary>
     public bool HandWrittenTool { get; }
+
+    /// <summary>The AI tool's place in the tool list; null follows the whole list. Below 100 precedes compose-batch.</summary>
+    public int? ToolPosition { get; }
+
+    /// <summary>Argument descriptions of the AI tool that differ from Help, by dotted schema property path.</summary>
+    public IReadOnlyDictionary<string, string> ToolDescriptions { get; }
+
+    /// <summary>Arguments whose choices the AI tool's schema does not list.</summary>
+    public IReadOnlyList<string> ToolUnlistedChoices { get; }
+
+    /// <summary>Arguments the AI tool lists after the others, in this order.</summary>
+    public IReadOnlyList<string> ToolLastArguments { get; }
+
+    /// <summary>The argument notes that end the AI tool's description; empty when it has none.</summary>
+    public string ToolNotes { get; }
+
+    /// <summary>The composer's own next step after its AI tool succeeds; null uses the shared one.</summary>
+    public Func<int, string>? ToolNextStep { get; }
 
     /// <summary>The AI tool's name.</summary>
     public string ToolName { get; }

@@ -35,7 +35,8 @@ internal sealed class AuthorAlternateFormDefinition : ComposerDefinition<AuthorA
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_add_alternate_form", HandWrittenTool: true);
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_add_alternate_form",
+            ToolText: new(75, count => $"Draft now has {count} changes. Dry Run, try the affected words with motif_explain, then Finalize; nothing touches the live project until Apply."));
 
     /// <inheritdoc />
     public override AuthorAlternateFormIntent Parse(JsonElement authored) =>

@@ -32,8 +32,9 @@ internal sealed class AuthorLexemeFormDefinition : ComposerDefinition<AuthorLexe
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_add_lexeme_form", HandWrittenTool: true,
-            CliUsage: "compose-author-lexeme-form --draft <name> --project <fwdata> --intent '{\"entry\":...,\"morphType\":...,\"ws\":...,\"text\":...}' [--json]");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_add_lexeme_form",
+            CliUsage: "compose-author-lexeme-form --draft <name> --project <fwdata> --intent '{\"entry\":...,\"morphType\":...,\"ws\":...,\"text\":...}' [--json]",
+            ToolText: new(5, count => $"Draft now has {count} changes. Check them with motif_dry_run before Finalize."));
 
     /// <inheritdoc />
     public override AuthorLexemeFormIntent Parse(JsonElement authored) => AuthorLexemeFormIntentParser.Parse(authored);

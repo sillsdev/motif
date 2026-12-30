@@ -48,8 +48,13 @@ internal sealed class EditAnalysisDecisionDefinition : ComposerDefinition<EditAn
             CommandSurface.Released,
             AgentClass.Draft,
             ToolName: "motif_decide_analysis",
-            HandWrittenTool: true,
-            CliUsage: "compose-edit-analysis-decision --draft <name> --project <fwdata> (--intent '<closed intent JSON>' | --changes-tsv <file>) [--json]");
+            CliUsage: "compose-edit-analysis-decision --draft <name> --project <fwdata> (--intent '<closed intent JSON>' | --changes-tsv <file>) [--json]",
+            ToolText: new(140, count => $"Draft now has {count} changes. Run motif_dry_run, revise, then Finalize; nothing touches the live project until Apply.",
+                Descriptions: new Dictionary<string, string>
+                    {
+                        ["draft"] = "The draft name from motif_start_proposal.",
+                        ["morphs.sense"] = "Id of the lexical sense to attach to the morph bundle.",
+                    }));
 
     /// <inheritdoc />
     public override EditAnalysisDecisionIntent Parse(JsonElement authored) =>

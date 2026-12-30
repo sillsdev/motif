@@ -303,8 +303,8 @@ public sealed class PhonologicalRuleOrderConformanceTests(
             if (index == 0) intent["name"] = "R1 literal @r1 name";
             if (index > 0)
                 intent["placement"] = new JsonObject { ["after"] = sequentialRuleIds[^1] };
-            var composed = ProposalCommands.ComposeAuthorPhonologicalRule(new(path, Version, sequentialDraftName,
-                intent.ToJsonString()), TestActors.Person);
+            var composed = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, sequentialDraftName,
+                "compose-author-phonological-rule", intent.ToJsonString()), TestActors.Person);
             Assert.True(composed.Succeeded, composed.Refusal?.Message);
             sequentialRuleIds.Add(Assert.Single(composed.Value!.Operations,
                 operation => operation.Kind == CreateRuleKind).EntityId!);
@@ -655,8 +655,8 @@ public sealed class PhonologicalRuleOrderConformanceTests(
             "anchors are stale or are not adjacent");
 
         var previouslyValid = IntentWithPlacement(ruleIds[1], ruleIds[2]);
-        var composed = ProposalCommands.ComposeAuthorPhonologicalRule(new(path, Version, liveDraft,
-            previouslyValid.ToJsonString()), TestActors.Person);
+        var composed = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, liveDraft,
+            "compose-author-phonological-rule", previouslyValid.ToJsonString()), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         Assert.Single(composed.Value!.Operations, operation => operation.Kind == CreateRuleKind);
         using (var liveLease = ProjectApplyLease.TryAcquire(path)!)
@@ -738,7 +738,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(
             ["right"] = new JsonArray(new JsonObject { ["boundary"] = boundary == "word" ? "morpheme" : "word" }),
         }.ToJsonString();
 
-        var composed = ProposalCommands.ComposeAuthorPhonologicalRule(new(path, Version, DraftName, intent), TestActors.Person);
+        var composed = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, DraftName, "compose-author-phonological-rule", intent), TestActors.Person);
 
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         var references = ReadDraft(path).Operations.Select(operation => operation.After)
@@ -765,7 +765,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(
             ["right"] = new JsonArray(new JsonObject { ["boundary"] = "word" }),
         }.ToJsonString();
 
-        var composed = ProposalCommands.ComposeAuthorPhonologicalRule(new(path, Version, DraftName, intent), TestActors.Person);
+        var composed = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, DraftName, "compose-author-phonological-rule", intent), TestActors.Person);
 
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         Assert.Contains(ReadDraft(path).Operations, operation => operation.After is { } after &&
@@ -788,8 +788,8 @@ public sealed class PhonologicalRuleOrderConformanceTests(
             if (index == 1)
             {
                 var before = ReadDraft(path).Operations.Count;
-                var missingPlacement = ProposalCommands.ComposeAuthorPhonologicalRule(new(path, Version,
-                    DraftName, intent.ToJsonString()), TestActors.Person);
+                var missingPlacement = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version,
+                    DraftName, "compose-author-phonological-rule", intent.ToJsonString()), TestActors.Person);
                 Assert.False(missingPlacement.Succeeded);
                 Assert.Contains("nonempty rule sequence requires declared placement",
                     missingPlacement.Refusal!.Message, StringComparison.Ordinal);
@@ -799,8 +799,8 @@ public sealed class PhonologicalRuleOrderConformanceTests(
             if (index > 0)
                 intent["placement"] = new JsonObject { ["after"] = ruleCreates[^1].EntityId };
 
-            var composed = ProposalCommands.ComposeAuthorPhonologicalRule(new(path, Version,
-                DraftName, intent.ToJsonString()), TestActors.Person);
+            var composed = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version,
+                DraftName, "compose-author-phonological-rule", intent.ToJsonString()), TestActors.Person);
             Assert.True(composed.Succeeded, composed.Refusal?.Message);
             var create = Assert.Single(composed.Value!.Operations,
                 operation => operation.Kind == CreateRuleKind);
@@ -988,7 +988,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(
     {
         var beforeDraft = JsonSerializer.Serialize(ReadDraft(path, draftName));
         var beforeProject = SHA256.HashData(File.ReadAllBytes(path));
-        var refused = ProposalCommands.ComposeAuthorPhonologicalRule(new(path, Version, draftName, intentJson), TestActors.Person);
+        var refused = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, draftName, "compose-author-phonological-rule", intentJson), TestActors.Person);
         Assert.False(refused.Succeeded);
         Assert.Equal("draft.invalid", refused.Refusal!.Code);
         Assert.Contains(expectedMessage, refused.Refusal.Message, StringComparison.Ordinal);

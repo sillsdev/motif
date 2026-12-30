@@ -115,8 +115,8 @@ public sealed class RealParserSwahiliNumeralProofTests(PristineProjectFixture pr
             JsonSerializer.Serialize(new { intents = editorBatch })), TestActors.Person);
         Assert.True(editors.Succeeded, editors.Refusal?.Message);
 
-        var zeroPrefix = ProposalCommands.ComposeAuthorLexicalEntry(new ComposeAuthorLexicalEntryRequest(
-            projectPath, ProductVersion, draftName, JsonSerializer.Serialize(new
+        var zeroPrefix = ProposalCommands.ComposeIntent(new ComposeIntentRequest(
+            projectPath, ProductVersion, draftName, "compose-author-lexical-entry", JsonSerializer.Serialize(new
             {
                 form = "∅",
                 formWs = vernacularWs,
@@ -198,9 +198,9 @@ public sealed class RealParserSwahiliNumeralProofTests(PristineProjectFixture pr
     private static CanonicalId AuthorClass(string projectPath, string draftName, CanonicalId category,
         string analysisWs, string name, string abbreviation)
     {
-        var response = ProposalCommands.ComposeAuthorInflectionClass(new ComposeAuthorInflectionClassRequest(
+        var response = ProposalCommands.ComposeIntent(new ComposeIntentRequest(
             projectPath, ProductVersion, draftName,
-            JsonSerializer.Serialize(new { category = category.Value, name, ws = analysisWs, abbreviation })), TestActors.Person);
+            "compose-author-inflection-class", JsonSerializer.Serialize(new { category = category.Value, name, ws = analysisWs, abbreviation })), TestActors.Person);
         Assert.True(response.Succeeded, response.Refusal?.Message);
         return CanonicalId.Parse(Assert.Single(response.Value!.Operations,
             operation => operation.Kind == PartOfSpeechInflectionClassesOperationKinds.Create).EntityId!);

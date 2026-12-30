@@ -27,7 +27,9 @@ internal sealed class AuthorInflectionClassDefinition : ComposerDefinition<Autho
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.Released, AgentClass.Draft, HandWrittenTool: true);
+        new(CommandSurface.Released, AgentClass.Draft,
+            ToolText: new(60, _ => "Use a createdObjects[].id from this response when authoring a stem; Dry Run and Trial before Finalize.",
+                Notes: "\nDraftName: The Draft to append the authored operations to.\nIntentJson: The closed inflection class input, resolved against the prepared Draft."));
 
     /// <inheritdoc />
     public override AuthorInflectionClassIntent Parse(JsonElement authored) =>

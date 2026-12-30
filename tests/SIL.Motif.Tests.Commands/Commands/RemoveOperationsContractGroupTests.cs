@@ -18,8 +18,8 @@ public sealed class RemoveOperationsContractGroupTests(PristineProjectFixture pr
     public void RemovingTheOnlyOperationOfAGroupDropsItFromTheContractVersionsAndTheDraftStillParses()
     {
         var path = NewDraft();
-        var phoneme = ProposalCommands.ComposeAuthorPhoneme(new ComposeAuthorPhonemeRequest(path, Version, DraftName,
-            JsonSerializer.Serialize(new { name = "ɸ", representations = new[] { "ɸ" } })), TestActors.Person);
+        var phoneme = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, DraftName,
+            "compose-author-phoneme", JsonSerializer.Serialize(new { name = "ɸ", representations = new[] { "ɸ" } })), TestActors.Person);
         Assert.True(phoneme.Succeeded, phoneme.Refusal?.Message);
         var gloss = ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, Version, DraftName,
             SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, "en", "a gloss"), TestActors.Person);

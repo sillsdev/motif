@@ -914,8 +914,8 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         if (includeGrammar)
         {
-            var grammar = ProposalCommands.ComposeAuthorFeatureStructure(new ComposeAuthorFeatureStructureRequest(
-                _projectPath, ProductVersion, draft, JsonSerializer.Serialize(new { msa = _msaId })), TestActors.Person);
+            var grammar = ProposalCommands.ComposeIntent(new ComposeIntentRequest(
+                _projectPath, ProductVersion, draft, "compose-author-feature-structure", JsonSerializer.Serialize(new { msa = _msaId })), TestActors.Person);
             Assert.True(grammar.Succeeded, grammar.Refusal?.Message);
         }
         Assert.True(DraftRationale.Write(_projectPath, ProductVersion, draft,

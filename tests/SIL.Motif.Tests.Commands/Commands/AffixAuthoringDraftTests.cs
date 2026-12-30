@@ -1,6 +1,7 @@
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
@@ -30,14 +31,14 @@ public sealed class AffixAuthoringDraftTests(PristineProjectFixture pristine)
         cache.Dispose();
         var bytes = File.ReadAllBytes(path);
         Assert.True(ProposalCommands.New(new(path, Version, "affix", "A restricted prefix"), TestActors.Person).Succeeded);
-        var entry = ProposalCommands.ComposeAuthorLexicalEntry(new(path, Version, "affix", JsonSerializer.Serialize(new
+        var entry = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, "affix", "compose-author-lexical-entry", JsonSerializer.Serialize(new
         {
             form = "m", formWs = vern, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphPrefix).Value,
             gloss = "one", analysisWs = analysis, msa = new { kind = "inflectional", category },
         })), TestActors.Person);
         Assert.True(entry.Succeeded, entry.Refusal?.Message);
         var entryId = entry.Value!.Operations.Single(operation => operation.Kind == LexDbEntriesOperationKinds.Create).EntityId;
-        var alternate = ProposalCommands.ComposeAuthorAlternateForm(new(path, Version, "affix", JsonSerializer.Serialize(new
+        var alternate = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, "affix", "compose-author-alternate-form", JsonSerializer.Serialize(new
         {
             entry = "entry:" + entryId, form = "mw", formWs = vern, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphPrefix).Value,
         })), TestActors.Person);

@@ -316,45 +316,6 @@ public static partial class ProposalCommands
     }
 
     /// <summary>
-    /// Runs <see cref="AuthorLexemeFormComposer"/> against a live project and appends the operations
-    /// it resolves to a draft — the CLI's first Layer-1 authoring surface (ADR 0013 decision 1). The
-    /// agent authors one intent rather than enumerating up to three operations by hand; the intent
-    /// itself is recorded as non-hashed provenance on the eventual Proposal, never entering its intent
-    /// digest.
-    /// </summary>
-    /// <remarks>
-    /// <see cref="ComposeAuthorLexemeFormRequest.IntentJson"/> is
-    /// <c>{ "entry": "...", "morphType": "...", "ws": "...", "text": "...", "isAbstract": false,
-    /// "sense": "...", "glossWs": "...", "glossText": "..." }</c> — see
-    /// <see cref="AuthorLexemeFormIntentParser"/> for the exact closed schema.
-    /// </remarks>
-    public static CommandOutcome<ComposedOperationsResponse> ComposeAuthorLexemeForm(
-        ComposeAuthorLexemeFormRequest request, Actor actor)
-    {
-        return ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,
-            DraftComposers["compose-author-lexeme-form"], actor);
-    }
-
-    /// <summary>
-    /// Appends an empty feature-structure create for an existing or earlier-staged stem, inflectional affix or
-    /// derivational affix MSA to a Draft. An occupied owning slot is refused; the existing structure is preserved.
-    /// </summary>
-    /// <remarks>
-    /// Closed input is <c>{ "msa": "&lt;canonical ID&gt;" }</c>. The exact MSA identity selects
-    /// <c>grammar/moStemMsa/createMsFeatures</c> or <c>grammar/moInflAffMsa/createInflFeats</c>, or for a derivational affix with <c>side</c> the
-    /// <c>grammar/moDerivAffMsa/createFromMsFeatures</c> or <c>createToMsFeatures</c> kind.
-    /// Inflectional affix features are word requirements. The returned
-    /// <see cref="ComposedOperationsResponse.CreatedObjects"/> entry carries the actual dispatched create
-    /// kind and structure identity to use in <see cref="ComposeIntent"/> with the <c>compose-author-feature-value</c> verb.
-    /// </remarks>
-    public static CommandOutcome<ComposedOperationsResponse> ComposeAuthorFeatureStructure(
-        ComposeAuthorFeatureStructureRequest request, Actor actor)
-    {
-        return ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,
-            DraftComposers["compose-author-feature-structure"], actor);
-    }
-
-    /// <summary>
     /// Adds a <c>lexical/lexSense/setGloss</c> operation evidenced by a stored corpus — the only
     /// sanctioned route from the Motif store into the language project (ADR 0023 decision 1). The
     /// corpus's origin travels with the operation as non-hashed provenance, so a licence obligation a

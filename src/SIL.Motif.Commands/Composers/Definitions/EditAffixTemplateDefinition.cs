@@ -33,7 +33,8 @@ internal sealed class EditAffixTemplateDefinition : ComposerDefinition<EditAffix
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.Released, AgentClass.Draft, HandWrittenTool: true);
+        new(CommandSurface.Released, AgentClass.Draft,
+            ToolText: new(115, count => $"Draft now has {count} changes. Run motif_dry_run and a bounded motif_trial, revise, then Finalize; nothing touches the live project until Apply."));
 
     private static readonly HashSet<string> SlotOperationKinds = new(StringComparer.Ordinal)
     {

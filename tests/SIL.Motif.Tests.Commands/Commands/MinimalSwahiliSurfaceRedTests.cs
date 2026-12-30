@@ -4,6 +4,7 @@ using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Cli;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
@@ -30,18 +31,18 @@ public sealed class MinimalSwahiliSurfaceRedTests(PristineProjectFixture pristin
         const string draft = "swahili-affix-surface";
         Assert.True(ProposalCommands.New(new(path, version, draft, "Author a conditioned prefix"), TestActors.Person).Succeeded);
 
-        var inflectionClass = ProposalCommands.ComposeAuthorInflectionClass(new(path, version, draft,
-            JsonSerializer.Serialize(new { category, name = "1/2", ws = analysisWs })), TestActors.Person);
+        var inflectionClass = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-inflection-class", JsonSerializer.Serialize(new { category, name = "1/2", ws = analysisWs })), TestActors.Person);
         Assert.True(inflectionClass.Succeeded, inflectionClass.Refusal?.Message);
         var classId = inflectionClass.Value!.Operations.Single(operation => operation.EntityId is not null).EntityId!;
 
-        var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, version, draft,
-            JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })), TestActors.Person);
+        var phoneme = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-phoneme", JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })), TestActors.Person);
         Assert.True(phoneme.Succeeded, phoneme.Refusal?.Message);
         var phonemeId = phoneme.Value!.Operations.Single(operation =>
             operation.Kind.EndsWith("/createPhonemes", StringComparison.Ordinal)).EntityId!;
-        var environment = ProposalCommands.ComposeAuthorEnvironment(new(path, version, draft,
-            JsonSerializer.Serialize(new
+        var environment = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-environment", JsonSerializer.Serialize(new
             {
                 name = "after a",
                 left = new[] { new { phoneme = phonemeId } },
@@ -51,8 +52,8 @@ public sealed class MinimalSwahiliSurfaceRedTests(PristineProjectFixture pristin
         var environmentId = environment.Value!.Operations.Single(operation =>
             operation.Kind.EndsWith("/createEnvironments", StringComparison.Ordinal)).EntityId!;
 
-        var entry = ProposalCommands.ComposeAuthorLexicalEntry(new(path, version, draft,
-            JsonSerializer.Serialize(new
+        var entry = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-lexical-entry", JsonSerializer.Serialize(new
             {
                 form = "m",
                 formWs,

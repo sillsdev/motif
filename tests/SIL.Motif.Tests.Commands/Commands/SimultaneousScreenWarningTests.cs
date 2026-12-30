@@ -3,6 +3,7 @@ using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Cli.Rendering;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Commands.Queries;
@@ -104,8 +105,7 @@ public sealed class SimultaneousScreenWarningTests(PristineProjectFixture pristi
         Assert.True(ProposalCommands.New(new(path, Version, "gem", "Geminate"), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.New(new(path, Version, "same-len", "Same length"), TestActors.Person).Succeeded);
 
-        var outcome = ProposalCommands.ComposeAuthorPhonologicalRule(
-            new(path, Version, "gem", RuleJson("geminate a", "simultaneous", [a, a], [b])), TestActors.Person);
+        var outcome = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, "gem", "compose-author-phonological-rule", RuleJson("geminate a", "simultaneous", [a, a], [b])), TestActors.Person);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var advisory = Assert.Single(outcome.Value!.Advisories!);
@@ -119,8 +119,7 @@ public sealed class SimultaneousScreenWarningTests(PristineProjectFixture pristi
         Assert.Contains("Advisory " + ComposeAdvisoryCodes.OverlappingSimultaneousMultiTokenFocus, rendered, StringComparison.Ordinal);
 
         // Same-length simple-node simultaneous overlapping rules are admitted in PanGloss v0.47.0 (#1489).
-        var sameLen = ProposalCommands.ComposeAuthorPhonologicalRule(
-            new(path, Version, "same-len", RuleJson("same-len geminate", "simultaneous", [a, a], [b, b])), TestActors.Person);
+        var sameLen = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, "same-len", "compose-author-phonological-rule", RuleJson("same-len geminate", "simultaneous", [a, a], [b, b])), TestActors.Person);
         Assert.True(sameLen.Succeeded, sameLen.Refusal?.Message);
         Assert.Null(sameLen.Value!.Advisories);
     }
@@ -133,12 +132,9 @@ public sealed class SimultaneousScreenWarningTests(PristineProjectFixture pristi
         Assert.True(ProposalCommands.New(new(path, Version, "one", "Single"), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.New(new(path, Version, "disjoint", "Disjoint"), TestActors.Person).Succeeded);
 
-        var ltr = ProposalCommands.ComposeAuthorPhonologicalRule(
-            new(path, Version, "ltr", RuleJson("geminate ltr", "left-to-right", [a, a], [b, b])), TestActors.Person);
-        var single = ProposalCommands.ComposeAuthorPhonologicalRule(
-            new(path, Version, "one", RuleJson("single sim", "simultaneous", [a], [b])), TestActors.Person);
-        var disjoint = ProposalCommands.ComposeAuthorPhonologicalRule(
-            new(path, Version, "disjoint", RuleJson("iu sim", "simultaneous", [i, u], [u, i])), TestActors.Person);
+        var ltr = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, "ltr", "compose-author-phonological-rule", RuleJson("geminate ltr", "left-to-right", [a, a], [b, b])), TestActors.Person);
+        var single = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, "one", "compose-author-phonological-rule", RuleJson("single sim", "simultaneous", [a], [b])), TestActors.Person);
+        var disjoint = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, "disjoint", "compose-author-phonological-rule", RuleJson("iu sim", "simultaneous", [i, u], [u, i])), TestActors.Person);
 
         Assert.True(ltr.Succeeded, ltr.Refusal?.Message);
         Assert.True(single.Succeeded, single.Refusal?.Message);

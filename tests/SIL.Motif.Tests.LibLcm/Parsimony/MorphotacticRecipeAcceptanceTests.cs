@@ -485,8 +485,8 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
         var fixture = MakeNaturalClass(cache);
         ConfirmSurfaceNegative(cache, fixture.RecordType, "tma");
         var result = await RunProposalAsync(cache, fixture.Wordforms, fixture.Words, "natural-class-edit-reviewed-leak",
-            (path, draft) => ProposalCommands.ComposeEditNaturalClass(new ComposeEditNaturalClassRequest(
-                path, ProductVersion, draft, JsonSerializer.Serialize(new
+            (path, draft) => ProposalCommands.ComposeIntent(new ComposeIntentRequest(
+                path, ProductVersion, draft, "compose-edit-natural-class", JsonSerializer.Serialize(new
                 {
                     target = fixture.SourceClass.Value,
                     expectedMembers = fixture.InitialMembers.Select(item => item.Value),
@@ -529,8 +529,8 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
         var result = await RunProposalAsync(cache, fixture.Wordforms, fixture.Words, "natural-class-relink-distinct-meaning",
             (path, draft) =>
             {
-                var created = ProposalCommands.ComposeAuthorNaturalClass(new ComposeAuthorNaturalClassRequest(
-                    path, ProductVersion, draft, JsonSerializer.Serialize(new
+                var created = ProposalCommands.ComposeIntent(new ComposeIntentRequest(
+                    path, ProductVersion, draft, "compose-author-natural-class", JsonSerializer.Serialize(new
                     {
                         name = "Selected bilabial triggers",
                         abbreviation = "BIL",
@@ -541,8 +541,8 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
                     operation => operation.Kind == PhPhonDataNaturalClassesOperationKinds.Create);
                 replacementClass = CanonicalId.Parse(creation.EntityId!);
                 replacementCreation = CanonicalId.Parse(creation.OperationId);
-                return ProposalCommands.ComposeRelinkNaturalClass(new ComposeRelinkNaturalClassRequest(
-                    path, ProductVersion, draft, JsonSerializer.Serialize(new
+                return ProposalCommands.ComposeIntent(new ComposeIntentRequest(
+                    path, ProductVersion, draft, "compose-relink-natural-class", JsonSerializer.Serialize(new
                     {
                         source = fixture.SourceClass.Value,
                         replacement = replacementClass.Value,
@@ -652,8 +652,8 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
     }
 
     private static CommandOutcome<ComposedOperationsResponse> ComposeEditSlot(string path, string draft,
-        string slot) => ProposalCommands.ComposeEditAffixSlot(new ComposeEditAffixSlotRequest(path,
-        ProductVersion, draft, JsonSerializer.Serialize(new
+        string slot) => ProposalCommands.ComposeIntent(new ComposeIntentRequest(path,
+        ProductVersion, draft, "compose-edit-affix-slot", JsonSerializer.Serialize(new
         {
             target = slot,
             expectedOptional = false,
@@ -662,8 +662,8 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
 
     private static CommandOutcome<ComposedOperationsResponse> ComposeEditTemplate(string path, string draft,
         string template, string firstSlot, string secondSlot, bool reverse) =>
-        ProposalCommands.ComposeEditAffixTemplate(new ComposeEditAffixTemplateRequest(path, ProductVersion, draft,
-            JsonSerializer.Serialize(new
+        ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, ProductVersion, draft,
+            "compose-edit-affix-template", JsonSerializer.Serialize(new
             {
                 target = template,
                 expectedPrefixSlots = Array.Empty<string>(),
@@ -674,8 +674,8 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
 
     private static CommandOutcome<ComposedOperationsResponse> ComposeAlternativeTemplate(string path, string draft,
         string category, string firstSlot, string secondSlot) =>
-        ProposalCommands.ComposeAuthorAffixTemplate(new ComposeAuthorAffixTemplateRequest(path, ProductVersion,
-            draft, JsonSerializer.Serialize(new
+        ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, ProductVersion,
+            draft, "compose-author-affix-template", JsonSerializer.Serialize(new
             {
                 category,
                 name = "Reverse order alternative",
@@ -686,13 +686,12 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
             })), TestActors.Person);
 
     private static CommandOutcome<ComposedOperationsResponse> ComposeAffixAssignment(string path, string draft,
-        string msa, string slot) => ProposalCommands.ComposeEditInflectionalAffix(
-        new ComposeEditInflectionalAffixRequest(path, ProductVersion, draft,
-            JsonSerializer.Serialize(new { target = msa, expectedSlots = Array.Empty<string>(), slots = new[] { slot } })), TestActors.Person);
+        string msa, string slot) => ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, ProductVersion, draft,
+            "compose-edit-inflectional-affix", JsonSerializer.Serialize(new { target = msa, expectedSlots = Array.Empty<string>(), slots = new[] { slot } })), TestActors.Person);
 
     private static CommandOutcome<ComposedOperationsResponse> ComposeDisableProhibition(string path, string draft,
-        string prohibition) => ProposalCommands.ComposeEditAdhocProhibition(new ComposeEditAdhocProhibitionRequest(
-        path, ProductVersion, draft, JsonSerializer.Serialize(new
+        string prohibition) => ProposalCommands.ComposeIntent(new ComposeIntentRequest(
+        path, ProductVersion, draft, "compose-edit-adhoc-prohibition", JsonSerializer.Serialize(new
         {
             target = prohibition,
             expectedDisabled = false,
@@ -708,8 +707,8 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
         CommandOutcome<ComposedOperationsResponse> last = template;
         foreach (var prohibition in fixture.ReplacementProhibitions)
         {
-            last = ProposalCommands.ComposeEditAdhocProhibition(new ComposeEditAdhocProhibitionRequest(
-                path, ProductVersion, draft, JsonSerializer.Serialize(new
+            last = ProposalCommands.ComposeIntent(new ComposeIntentRequest(
+                path, ProductVersion, draft, "compose-edit-adhoc-prohibition", JsonSerializer.Serialize(new
                 {
                     target = prohibition,
                     expectedDisabled = false,

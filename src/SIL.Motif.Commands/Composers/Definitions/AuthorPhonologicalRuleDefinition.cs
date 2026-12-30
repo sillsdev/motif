@@ -75,7 +75,10 @@ internal sealed class AuthorPhonologicalRuleDefinition : ComposerDefinition<Auth
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_add_phonological_rule", HandWrittenTool: true);
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_add_phonological_rule",
+            ToolText: new(40, count => $"Draft now has {count} operations. Run motif_dry_run and motif_trial, revise, then Finalize.",
+                Descriptions: new Dictionary<string, string>
+                    { ["input_categories"] = "Single-outcome shorthand only: part-of-speech ids (with their subcategories) the rule applies to, Black 6.1.2.2.1; FieldWorks stores required categories only. Use inputCategories inside rightHandSides for several outcomes." }));
 
     /// <inheritdoc />
     public override AuthorPhonologicalRuleIntent Parse(JsonElement authored) =>

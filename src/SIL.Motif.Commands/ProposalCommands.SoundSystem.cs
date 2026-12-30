@@ -33,101 +33,6 @@ namespace SIL.Motif.Commands;
 
 public static partial class ProposalCommands
 {
-    public static CommandOutcome<ComposedOperationsResponse> ComposeAuthorPhoneme(ComposeAuthorPhonemeRequest request, Actor actor) =>
-        ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,
-            DraftComposers["compose-author-phoneme"], actor);
-
-    public static CommandOutcome<ComposedOperationsResponse> ComposeAuthorNaturalClass(ComposeAuthorNaturalClassRequest request, Actor actor) =>
-        ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,
-            DraftComposers["compose-author-natural-class"], actor);
-
-    public static CommandOutcome<ComposedOperationsResponse> ComposeEditNaturalClass(ComposeEditNaturalClassRequest request, Actor actor) =>
-        ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,
-            DraftComposers["compose-edit-natural-class"], actor);
-
-    public static CommandOutcome<ComposedOperationsResponse> ComposeRelinkNaturalClass(ComposeRelinkNaturalClassRequest request, Actor actor) =>
-        ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,
-            DraftComposers["compose-relink-natural-class"], actor);
-
-    public static CommandOutcome<ComposedOperationsResponse> ComposeAuthorEnvironment(ComposeAuthorEnvironmentRequest request, Actor actor) =>
-        ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,
-            DraftComposers["compose-author-environment"], actor);
-
-    public static CommandOutcome<ComposedOperationsResponse> ComposeAuthorPhonologicalRule(ComposeAuthorPhonologicalRuleRequest request, Actor actor) =>
-        ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,
-            DraftComposers["compose-author-phonological-rule"], actor);
-
-    public static CommandOutcome<ComposedOperationsResponse> ComposeAuthorMetathesisRule(ComposeAuthorMetathesisRuleRequest request, Actor actor) =>
-        ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,
-            DraftComposers["compose-author-metathesis-rule"], actor);
-
-    public static CommandOutcome<ComposedOperationsResponse> ComposeAuthorPartOfSpeech(
-        ComposeAuthorPartOfSpeechRequest request, Actor actor) =>
-        ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,
-            DraftComposers["compose-author-part-of-speech"], actor);
-
-    public static CommandOutcome<ComposedOperationsResponse> ComposeAuthorInflectionFeature(ComposeAuthorInflectionFeatureRequest request, Actor actor) =>
-        ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,
-            DraftComposers["compose-author-inflection-feature"], actor);
-
-    public static CommandOutcome<ComposedOperationsResponse> ComposeAuthorInflectionClass(ComposeAuthorInflectionClassRequest request, Actor actor) =>
-        ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,
-            DraftComposers["compose-author-inflection-class"], actor);
-
-    public static CommandOutcome<ComposedOperationsResponse> ComposeAuthorStemName(ComposeAuthorStemNameRequest request, Actor actor) =>
-        ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,
-            DraftComposers["compose-author-stem-name"], actor);
-
-    public static CommandOutcome<ComposedOperationsResponse> ComposeAuthorLexicalEntry(
-        ComposeAuthorLexicalEntryRequest request, Actor actor) =>
-        ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,
-            DraftComposers["compose-author-lexical-entry"], actor);
-
-    public static CommandOutcome<ComposedOperationsResponse> ComposeAuthorAlternateForm(
-        ComposeAuthorAlternateFormRequest request, Actor actor) =>
-        ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,
-            DraftComposers["compose-author-alternate-form"], actor);
-
-    public static CommandOutcome<ComposedOperationsResponse> ComposeAuthorAffixSlot(ComposeAuthorAffixSlotRequest request, Actor actor) =>
-        ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,
-            DraftComposers["compose-author-affix-slot"], actor);
-
-    public static CommandOutcome<ComposedOperationsResponse> ComposeAuthorAffixTemplate(ComposeAuthorAffixTemplateRequest request, Actor actor) =>
-        ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,
-            DraftComposers["compose-author-affix-template"], actor);
-
-    public static CommandOutcome<ComposedOperationsResponse> ComposeEditAdhocProhibition(ComposeEditAdhocProhibitionRequest request, Actor actor) =>
-        ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,
-            DraftComposers["compose-edit-adhoc-prohibition"], actor);
-
-    public static CommandOutcome<ComposedOperationsResponse> ComposeEditAffixSlot(ComposeEditAffixSlotRequest request, Actor actor) =>
-        ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,
-            DraftComposers["compose-edit-affix-slot"], actor);
-
-    public static CommandOutcome<ComposedOperationsResponse> ComposeEditAffixTemplate(ComposeEditAffixTemplateRequest request, Actor actor) =>
-        ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,
-            DraftComposers["compose-edit-affix-template"], actor);
-
-    public static CommandOutcome<ComposedOperationsResponse> ComposeEditInflectionalAffix(ComposeEditInflectionalAffixRequest request, Actor actor) =>
-        ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,
-            DraftComposers["compose-edit-inflectional-affix"], actor);
-
-    public static CommandOutcome<ComposedOperationsResponse> ComposeEditAllomorphCondition(ComposeEditAllomorphConditionRequest request, Actor actor) =>
-        ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,
-            DraftComposers["compose-edit-allomorph-condition"], actor);
-
-    /// <summary>
-    /// Stages a Text with LibLCM segment and word boundaries, reusing exact NFD wordforms or declaring their creation.
-    /// </summary>
-    /// <remarks>
-    /// Input has title, ws, optional analysisWs and paragraphs of segments. A segment is a token array or an object
-    /// with text and optional freeTranslation, literalTranslation and notes. Annotations must match one FieldWorks segment.
-    /// <see cref="ComposedOperationsResponse.CreatedObjects"/> names every created wordform and the Text.
-    /// </remarks>
-    public static CommandOutcome<ComposedOperationsResponse> ComposeAuthorText(ComposeAuthorTextRequest request, Actor actor) =>
-        ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,
-            DraftComposers["compose-author-text"], actor);
-
     /// <summary>
     /// Stages one human decision about an existing analysis or wordform in a Draft: approve, disapprove, return to
     /// unknown, or mark the spelling incorrect.
@@ -150,8 +55,8 @@ public static partial class ProposalCommands
             {
                 using var document = JsonDocument.Parse(request.IntentJson);
                 if (!AnswerIntentParser.IsAnswer(document.RootElement))
-                    return ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,
-                        DraftComposers["compose-edit-analysis-decision"], actor, request.Autonomous);
+                    return ComposeIntentCore(new ComposeIntentRequest(request.FwDataPath, request.ProductVersion,
+                        request.DraftName, EditAnalysisDecisionVerb, request.IntentJson, Autonomous: request.Autonomous), actor);
                 answers = [AnswerIntentParser.Parse(document.RootElement)];
             }
         }
@@ -161,10 +66,6 @@ public static partial class ProposalCommands
         }
         return ComposeAnswers(request.FwDataPath, request.ProductVersion, request.DraftName, answers, actor, request.Autonomous);
     }
-
-    public static CommandOutcome<ComposedOperationsResponse> ComposeOrderAllomorphs(ComposeOrderAllomorphsRequest request, Actor actor) =>
-        ComposeSoundSystem(request.FwDataPath, request.ProductVersion, request.DraftName, request.IntentJson,
-            DraftComposers["order-allomorphs"], actor);
 
     internal static CommandOutcome<ComposedOperationsResponse> ComposeRecordParsimonyDispositionFromFinding(
         MotifDatabase database,
@@ -267,33 +168,6 @@ public static partial class ProposalCommands
             return CommandOutcome<ComposedOperationsResponse>.Refused(
                 DraftInvalid(exception.Message, ("draftName", draftName)));
         }
-    }
-
-    private static CommandOutcome<ComposedOperationsResponse> ComposeSoundSystem(string path, string version,
-        string draftName, string intentJson, IComposerDefinition composer, Actor actor, bool autonomous = false)
-    {
-        ArgumentNullException.ThrowIfNull(actor);
-        return ProjectStoreCommand.Run(path, version, (database, project) =>
-        {
-            try
-            {
-                using var document = JsonDocument.Parse(intentJson);
-                var warnings = new List<ComposeAdvisory>();
-                var composed = Single(ComposeStepsIntoDraft(database, project, draftName,
-                    [ComposeStep.From(composer, document.RootElement.Clone())], actor,
-                    autonomous: autonomous, entryWarnings: warnings));
-                return composed.Succeeded && warnings.Count > 0
-                    ? CommandOutcome<ComposedOperationsResponse>.Success(composed.Value! with { Advisories = warnings })
-                    : composed;
-            }
-            catch (Exception ex) when (SqliteConnections.IsBusy(ex))
-            {
-                return CommandOutcome<ComposedOperationsResponse>.Refused(ProjectStoreCommand.BusyBeforeSave(path));
-            }
-            catch (Exception ex) when (ex is not ProjectWritingSystemsUnavailableException)            {
-                return CommandOutcome<ComposedOperationsResponse>.Refused(DraftInvalid(ex.Message, ("draftName", draftName)));
-            }
-        });
     }
 
     private static bool EditsCreatedNaturalClass(ComposeStep step, JsonElement input, HashSet<Guid> created) =>

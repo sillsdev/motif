@@ -24,8 +24,10 @@ internal sealed class AuthorFeatureStructureDefinition : ComposerDefinition<Auth
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_add_feature_structure", HandWrittenTool: true,
-            CliUsage: "compose-author-feature-structure --draft <name> --project <fwdata> --intent '{\"msa\":...}' [--json]");
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_add_feature_structure",
+            CliUsage: "compose-author-feature-structure --draft <name> --project <fwdata> --intent '{\"msa\":...}' [--json]",
+            ToolText: new(10, count => $"Draft now has {count} changes. Read motif_guide(topic=feature-conditioned-slots) before adding any feature values.",
+                Notes: "\nDraftName: The name of the Draft being authored.\nIntentJson: Closed {msa, side?} input naming the exact canonical MSA identity; side (from or to) is required for a derivational affix and refused otherwise. Its MsFeatures, InflFeats, FromMsFeatures or ToMsFeatures owning slot must be unoccupied; a present structure is refused even with no selections. Inflectional affix features are word requirements. Use the returned structure identity for selections."));
 
     /// <inheritdoc />
     public override AuthorFeatureStructureIntent Parse(JsonElement authored) =>

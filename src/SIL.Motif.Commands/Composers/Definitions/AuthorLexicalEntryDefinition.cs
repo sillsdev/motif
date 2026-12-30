@@ -57,7 +57,9 @@ internal sealed class AuthorLexicalEntryDefinition : ComposerDefinition<AuthorLe
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_add_lexical_entry", HandWrittenTool: true);
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_add_lexical_entry",
+            ToolText: new(70, count => $"Draft now has {count} changes. Dry Run, try the new word with motif_explain, then Finalize; nothing touches the live project until Apply.",
+                LastArguments: ["inflection_classes", "environments", "msa"]));
 
     /// <inheritdoc />
     public override AuthorLexicalEntryIntent Parse(JsonElement authored) =>

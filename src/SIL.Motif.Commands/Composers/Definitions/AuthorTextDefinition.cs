@@ -39,7 +39,9 @@ internal sealed class AuthorTextDefinition : ComposerDefinition<AuthorTextIntent
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_add_text", HandWrittenTool: true);
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_add_text",
+            ToolText: new(135, count => $"Draft now has {count} changes. Created ids are listed in createdObjects. Run motif_dry_run, revise, then Finalize; nothing touches the live project until Apply.",
+                Descriptions: new Dictionary<string, string> { ["draft"] = "The draft name from motif_start_proposal." }));
 
     /// <inheritdoc />
     public override AuthorTextIntent Parse(JsonElement authored) =>

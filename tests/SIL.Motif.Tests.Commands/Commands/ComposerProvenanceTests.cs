@@ -21,9 +21,9 @@ public sealed class ComposerProvenanceTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new NewDraftRequest(projectPath, "1.0", draftName, "Add a phoneme"), TestActors.Person)
             .Succeeded);
 
-        var composed = ProposalCommands.ComposeAuthorPhoneme(new ComposeAuthorPhonemeRequest(
+        var composed = ProposalCommands.ComposeIntent(new ComposeIntentRequest(
             projectPath, "1.0", draftName,
-            JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })), TestActors.Person);
+            "compose-author-phoneme", JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })), TestActors.Person);
 
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         Assert.Equal(composed.Value!.Operations.Where(operation => operation.EntityId is not null)

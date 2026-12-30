@@ -201,7 +201,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
         new FwDataProjectLoader().SavePrivate(cache);
         const string draft = "entry-and-variant";
         Assert.True(ProposalCommands.New(new(path, Version, draft, "Add and link"), TestActors.Person).Succeeded);
-        var authored = ProposalCommands.ComposeAuthorLexicalEntry(new(path, Version, draft, Json(new
+        var authored = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, draft, "compose-author-lexical-entry", Json(new
         {
             form = "mainform", formWs = vernacular, morphType = Id(MoMorphTypeTags.kguidMorphStem),
             gloss = "meaning", analysisWs = analysis,
@@ -240,8 +240,8 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
         new FwDataProjectLoader().SavePrivate(cache);
         const string draft = "created-category";
         Assert.True(ProposalCommands.New(new(path, Version, draft, "Create and use a category"), TestActors.Person).Succeeded);
-        var category = ProposalCommands.ComposeAuthorPartOfSpeech(new(path, Version, draft,
-            Json(new { name = "New category", ws = analysisWs })), TestActors.Person);
+        var category = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, draft,
+            "compose-author-part-of-speech", Json(new { name = "New category", ws = analysisWs })), TestActors.Person);
         Assert.True(category.Succeeded, category.Refusal?.Message);
         var created = Assert.Single(category.Value!.Operations, operation => operation.EntityId is not null);
         var set = ProposalCommands.ComposeIntent(new(path, Version, draft, PosVerb,

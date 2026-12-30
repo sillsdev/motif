@@ -76,8 +76,8 @@ public sealed class TrialParserWorkRealParserTests(PristineProjectFixture pristi
             input = new[] { new { phoneme = k.Value } }, output = new[] { new { phoneme = t.Value } },
             left = Array.Empty<object>(), right = new[] { new { phoneme = a.Value } },
         });
-        var added = ProposalCommands.ComposeAuthorPhonologicalRule(new ComposeAuthorPhonologicalRuleRequest(
-            path, MotifProductVersion.CurrentText, draft, intent), TestActors.Person);
+        var added = ProposalCommands.ComposeIntent(new ComposeIntentRequest(
+            path, MotifProductVersion.CurrentText, draft, "compose-author-phonological-rule", intent), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         Assert.True(DraftRationale.Write(path, MotifProductVersion.CurrentText, draft, "Adds a rule to measure.").Succeeded);
         var finalized = DraftRationale.Finalize(new FinalizeRequest(path, MotifProductVersion.CurrentText, draft));

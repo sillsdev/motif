@@ -308,8 +308,8 @@ public sealed class ComposeBatchTests(
             (object)new { name = $"p{index}", representations = new[] { $"x{index}" } })).ToArray();
         var batch = ProposalCommands.ComposeBatch(new(path, Version, BaseDraft, BatchJson(intents)), TestActors.Person);
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
-        var independent = ProposalCommands.ComposeAuthorNaturalClass(new(path, Version, BaseDraft,
-            JsonSerializer.Serialize(new { name = "first", abbreviation = "F", members = new[] { firstPhoneme } })), TestActors.Person);
+        var independent = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, BaseDraft,
+            "compose-author-natural-class", JsonSerializer.Serialize(new { name = "first", abbreviation = "F", members = new[] { firstPhoneme } })), TestActors.Person);
         Assert.True(independent.Succeeded, independent.Refusal?.Message);
         var before = ReadDraft(path, BaseDraft);
         var creators = before.Operations.Where(operation => operation.EntityId is not null)
@@ -897,8 +897,8 @@ public sealed class ComposeBatchTests(
     private static string StartDraft(string path, string draft)
     {
         Assert.True(ProposalCommands.New(new(path, Version, draft, "Batch comparison"), TestActors.Person).Succeeded);
-        var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, Version, draft,
-            JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })), TestActors.Person);
+        var phoneme = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, draft,
+            "compose-author-phoneme", JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })), TestActors.Person);
         Assert.True(phoneme.Succeeded, phoneme.Refusal?.Message);
         return phoneme.Value!.Operations.Single(operation =>
             operation.Kind.EndsWith("/createPhonemes", StringComparison.Ordinal)).EntityId!;
@@ -933,11 +933,10 @@ public sealed class ComposeBatchTests(
         var json = JsonSerializer.Serialize(intent);
         return verb switch
         {
-            "compose-author-phoneme" => ProposalCommands.ComposeAuthorPhoneme(new(path, Version, draft, json), TestActors.Person),
-            "compose-author-natural-class" => ProposalCommands.ComposeAuthorNaturalClass(new(path, Version, draft, json), TestActors.Person),
-            "compose-author-environment" => ProposalCommands.ComposeAuthorEnvironment(new(path, Version, draft, json), TestActors.Person),
-            "compose-author-phonological-rule" => ProposalCommands.ComposeAuthorPhonologicalRule(
-                new(path, Version, draft, json), TestActors.Person),
+            "compose-author-phoneme" => ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, draft, "compose-author-phoneme", json), TestActors.Person),
+            "compose-author-natural-class" => ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, draft, "compose-author-natural-class", json), TestActors.Person),
+            "compose-author-environment" => ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, draft, "compose-author-environment", json), TestActors.Person),
+            "compose-author-phonological-rule" => ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, draft, "compose-author-phonological-rule", json), TestActors.Person),
             _ => throw new ArgumentOutOfRangeException(nameof(verb), verb, null),
         };
     }

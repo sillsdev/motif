@@ -31,7 +31,9 @@ internal sealed class AuthorInflectionFeatureDefinition : ComposerDefinition<Aut
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_add_inflection_feature", HandWrittenTool: true);
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_add_inflection_feature",
+            ToolText: new(55, _ => "Use the feature and value createdObjects[].id values in later composer calls; Dry Run and Trial before Finalize.",
+                Notes: "\nDraftName: The Draft to append the authored operations to.\nIntentJson: The closed inflection feature input, resolved against the prepared Draft."));
 
     /// <inheritdoc />
     public override AuthorInflectionFeatureIntent Parse(JsonElement authored) =>

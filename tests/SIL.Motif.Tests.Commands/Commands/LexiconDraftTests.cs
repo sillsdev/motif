@@ -1,6 +1,7 @@
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
@@ -28,25 +29,25 @@ public sealed class LexiconDraftTests(PristineProjectFixture pristine)
         const string version = "0.1.0";
         const string draft = "inflection-noun";
         Assert.True(ProposalCommands.New(new(path, version, draft, "Add inflection pieces"), TestActors.Person).Succeeded);
-        var feature = ProposalCommands.ComposeAuthorInflectionFeature(new(path, version, draft,
-            JsonSerializer.Serialize(new { name = "Number", ws, values = new[] { new { name = "Plural", abbreviation = "pl" } } })), TestActors.Person);
+        var feature = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-inflection-feature", JsonSerializer.Serialize(new { name = "Number", ws, values = new[] { new { name = "Plural", abbreviation = "pl" } } })), TestActors.Person);
         Assert.True(feature.Succeeded, feature.Refusal?.Message);
         AssertCreatedObjectsMatch(feature.Value!);
         var featureCreate = feature.Value!.Operations.Single(op => op.Kind == "grammar/fsFeatureSystem/createFeatures");
         var valueCreate = feature.Value.Operations.Single(op => op.Kind == "grammar/fsClosedFeature/createValues");
-        var cls = ProposalCommands.ComposeAuthorInflectionClass(new(path, version, draft,
-            JsonSerializer.Serialize(new { category = category.Value, name = "Class Seven", ws })), TestActors.Person);
+        var cls = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-inflection-class", JsonSerializer.Serialize(new { category = category.Value, name = "Class Seven", ws })), TestActors.Person);
         Assert.True(cls.Succeeded, cls.Refusal?.Message);
         AssertCreatedObjectsMatch(cls.Value!);
         var classCreate = cls.Value!.Operations.Single(op => op.Kind == "grammar/partOfSpeech/createInflectionClasses");
-        var stem = ProposalCommands.ComposeAuthorStemName(new(path, version, draft, JsonSerializer.Serialize(new
+        var stem = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft, "compose-author-stem-name", JsonSerializer.Serialize(new
         {
             category = category.Value, name = "Plural stem", ws,
             regions = new[] { new[] { new { feature = featureCreate.EntityId, value = valueCreate.EntityId } } },
         })), TestActors.Person);
         Assert.True(stem.Succeeded, stem.Refusal?.Message);
         AssertCreatedObjectsMatch(stem.Value!);
-        var entry = ProposalCommands.ComposeAuthorLexicalEntry(new(path, version, draft, JsonSerializer.Serialize(new
+        var entry = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft, "compose-author-lexical-entry", JsonSerializer.Serialize(new
         {
             form = "vitabu", formWs = vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
             gloss = "books", analysisWs = ws, msa = new { kind = "stem", category = category.Value, inflectionClass = classCreate.EntityId },
@@ -89,13 +90,13 @@ public sealed class LexiconDraftTests(PristineProjectFixture pristine)
         const string draft = "new-noun";
         Assert.True(ProposalCommands.New(new(path, version, draft, "Add a noun"), TestActors.Person).Succeeded);
 
-        var category = ProposalCommands.ComposeAuthorPartOfSpeech(new(path, version, draft,
-            JsonSerializer.Serialize(new { name = "Nomino", ws = analysis, abbreviation = "n" })), TestActors.Person);
+        var category = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-part-of-speech", JsonSerializer.Serialize(new { name = "Nomino", ws = analysis, abbreviation = "n" })), TestActors.Person);
         Assert.True(category.Succeeded, category.Refusal?.Message);
         AssertCreatedObjectsMatch(category.Value!);
         var categoryCreate = category.Value!.Operations.Single(operation => operation.EntityId is not null);
 
-        var entry = ProposalCommands.ComposeAuthorLexicalEntry(new(path, version, draft, JsonSerializer.Serialize(new
+        var entry = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft, "compose-author-lexical-entry", JsonSerializer.Serialize(new
         {
             form = "kitabu",
             formWs = vernacular,
@@ -108,8 +109,8 @@ public sealed class LexiconDraftTests(PristineProjectFixture pristine)
         Assert.True(entry.Succeeded, entry.Refusal?.Message);
         AssertCreatedObjectsMatch(entry.Value!);
 
-        var duplicate = ProposalCommands.ComposeAuthorPartOfSpeech(new(path, version, draft,
-            JsonSerializer.Serialize(new { name = "Nomino", ws = analysis })), TestActors.Person);
+        var duplicate = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-part-of-speech", JsonSerializer.Serialize(new { name = "Nomino", ws = analysis })), TestActors.Person);
         Assert.False(duplicate.Succeeded);
         Assert.Contains("already exists", duplicate.Refusal!.Message, StringComparison.Ordinal);
 

@@ -300,7 +300,7 @@ public sealed class TrialAffectedFreezeTests(PristineProjectFixture pristine)
         {
             Assert.True(SIL.Motif.Commands.Baselines.BaselineCaptureCommand.Capture(new SIL.Motif.Commands.Baselines.BaselineCaptureRequest(projectPath), root).Succeeded);
             Assert.True(ProposalCommands.New(new NewDraftRequest(projectPath, version, "text", "text"), TestActors.Person).Succeeded);
-            var authored = ProposalCommands.ComposeAuthorText(new(projectPath, version, "text", System.Text.Json.JsonSerializer.Serialize(new
+            var authored = ProposalCommands.ComposeIntent(new ComposeIntentRequest(projectPath, version, "text", "compose-author-text", System.Text.Json.JsonSerializer.Serialize(new
             {
                 title = "Decisions", ws, paragraphs = new[] { new { segments = new[] { new[] { "newword" } } } },
             })), TestActors.Person);

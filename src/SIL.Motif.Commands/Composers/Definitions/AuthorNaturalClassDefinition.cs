@@ -26,7 +26,8 @@ internal sealed class AuthorNaturalClassDefinition : ComposerDefinition<AuthorNa
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.Released, AgentClass.Draft, HandWrittenTool: true);
+        new(CommandSurface.Released, AgentClass.Draft,
+            ToolText: new(20, _ => "Use a createdObjects[].id from this response in motif_add_environment."));
 
     /// <inheritdoc />
     public override AuthorNaturalClassIntent Parse(JsonElement authored) =>

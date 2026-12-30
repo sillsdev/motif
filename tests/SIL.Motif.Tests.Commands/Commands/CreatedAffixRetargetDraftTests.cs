@@ -68,7 +68,7 @@ public sealed class CreatedAffixRetargetDraftTests(PristineProjectFixture pristi
         new FwDataProjectLoader().SavePrivate(cache);
         const string draft = "created-retarget";
         Assert.True(ProposalCommands.New(new(path, Version, draft, "Replace a form"), TestActors.Person).Succeeded);
-        var authored = ProposalCommands.ComposeAuthorAlternateForm(new(path, Version, draft, JsonSerializer.Serialize(new
+        var authored = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, draft, "compose-author-alternate-form", JsonSerializer.Serialize(new
         {
             entry = Id(entry.Guid), form = "ta", formWs = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs),
             morphType = Id(MoMorphTypeTags.kguidMorphPrefix), placement = new { after = Id(retired.Guid) }

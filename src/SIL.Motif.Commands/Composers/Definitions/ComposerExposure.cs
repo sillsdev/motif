@@ -15,6 +15,9 @@ namespace SIL.Motif.Commands;
 /// Whether the composer's own MCP tool is written by hand with another argument shape, so the definition supplies
 /// only the schema of a compose or batch step and no generated tool.
 /// </param>
+/// <param name="ToolText">
+/// The generated MCP tool's own wording; null adds no description notes and gives the shared next step.
+/// </param>
 /// <param name="CliRoute">
 /// The CLI command that stages this composer when it has no typed CLI verb of its own, so there is one CLI route; null when the verb is the CLI command.
 /// </param>
@@ -28,4 +31,27 @@ internal sealed record ComposerExposure(
     bool AgentTool = true,
     bool HandWrittenTool = false,
     string? CliRoute = null,
-    string? CliUsage = null);
+    string? CliUsage = null,
+    ComposerToolText? ToolText = null);
+
+/// <summary>What one composer's MCP tool adds to, or changes from, what its shape and Help give.</summary>
+/// <param name="Position">
+/// The tool's place in the tool list: below 100 before <c>motif_compose_batch</c>, otherwise after the retirement
+/// tools, ascending. A composer without this text follows the whole list.
+/// </param>
+/// <param name="Next">The next step a successful call names, from the number of operations in the Draft.</param>
+/// <param name="Notes">The argument notes that end the tool's description.</param>
+/// <param name="Descriptions">Argument descriptions that differ from Help, by dotted schema property path.</param>
+/// <param name="UnlistedChoices">Arguments whose choices the tool's schema does not list.</param>
+/// <param name="LastArguments">Arguments the tool lists after the others, in this order, instead of in shape order.</param>
+internal sealed record ComposerToolText(
+    int Position,
+    Func<int, string> Next,
+    string Notes = ComposerToolText.StandardNotes,
+    IReadOnlyDictionary<string, string>? Descriptions = null,
+    IReadOnlyList<string>? UnlistedChoices = null,
+    IReadOnlyList<string>? LastArguments = null)
+{
+    internal const string StandardNotes = "\nDraftName: The name of the Draft being authored." +
+        "\nIntentJson: The closed semantic intent JSON accepted by this composer.";
+}

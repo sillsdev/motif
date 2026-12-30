@@ -65,7 +65,7 @@ public sealed record CliCommandMetadata(
 {
     /// <summary>
     /// Typed option and positional declaration for this command, or <see langword="null"/> for dynamic composer
-    /// commands whose usage lines are generated from <c>ComposerIndex</c>.
+    /// commands whose usage lines are generated from <see cref="ComposerCatalog.Descriptors"/>.
     /// </summary>
     public CliCommandSyntax? Syntax { get; init; }
 

@@ -34,7 +34,8 @@ internal sealed class AuthorEnvironmentDefinition : ComposerDefinition<AuthorEnv
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_add_environment", HandWrittenTool: true);
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_add_environment",
+            ToolText: new(35, _ => "Run motif_dry_run and motif_trial on positive and negative words, revise, then Finalize."));
 
     /// <inheritdoc />
     public override AuthorEnvironmentIntent Parse(JsonElement authored) => AuthorEnvironmentIntentParser.Parse(authored);

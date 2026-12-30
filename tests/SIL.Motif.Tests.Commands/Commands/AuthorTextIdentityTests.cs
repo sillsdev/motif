@@ -5,6 +5,7 @@ using SIL.LCModel.Core.Text;
 using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Canonicalization;
@@ -619,7 +620,7 @@ public sealed class AuthorTextIdentityTests(
         var intent = Text(ws, "Held title", "novaform kitu", "a note");
         Assert.True(Compose(path, draft, TextVerb, intent).Succeeded);
 
-        var again = ProposalCommands.ComposeAuthorText(new(path, Version, draft, JsonSerializer.Serialize(intent)), TestActors.Person);
+        var again = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, draft, "compose-author-text", JsonSerializer.Serialize(intent)), TestActors.Person);
 
         Assert.True(again.Succeeded, again.Refusal?.Message);
         var held = Assert.Single(again.Value!.RelatedObjects!);
@@ -668,7 +669,7 @@ public sealed class AuthorTextIdentityTests(
         }
 
         Assert.True(ProposalCommands.New(new(path, Version, "later", "Synthetic later"), TestActors.Person).Succeeded);
-        var refused = ProposalCommands.ComposeAuthorText(new(path, Version, "later", JsonSerializer.Serialize(intent)), TestActors.Person);
+        var refused = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, "later", "compose-author-text", JsonSerializer.Serialize(intent)), TestActors.Person);
         Assert.False(refused.Succeeded);
         Assert.Contains("Held title", refused.Refusal!.Message, StringComparison.Ordinal);
         Assert.Contains(expected, refused.Refusal.Message, StringComparison.Ordinal);
