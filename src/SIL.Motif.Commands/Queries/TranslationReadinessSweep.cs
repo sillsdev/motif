@@ -97,7 +97,7 @@ internal static class TranslationReadinessSweep
             {
                 totalInflMsas++;
                 var hasFeatures = msa.InflFeatsOA is { FeatureSpecsOC.Count: > 0 };
-                var hasGloss = entry.SensesOS.Any(sense =>
+                var hasGloss = entry.AllSenses.Any(sense =>
                     sense.MorphoSyntaxAnalysisRA?.Guid == msa.Guid && HasEnglishText(sense.Gloss, englishHandles));
                 if (hasFeatures || hasGloss) inflWithGlossOrFeatures++;
             }
@@ -134,7 +134,7 @@ internal static class TranslationReadinessSweep
                     missingTo++;
                     missing.Add("ToPartOfSpeech");
                 }
-                var linkedSenses = entry.SensesOS
+                var linkedSenses = entry.AllSenses
                     .Where(sense => sense.MorphoSyntaxAnalysisRA?.Guid == msa.Guid)
                     .ToArray();
                 if (!linkedSenses.Any(sense => HasEnglishText(sense.Gloss, englishHandles)))
@@ -168,7 +168,7 @@ internal static class TranslationReadinessSweep
         {
             if (entry.LexemeFormOA is not IMoStemAllomorph) continue;
             total++;
-            var hasEnglish = entry.SensesOS.Any(sense =>
+            var hasEnglish = entry.AllSenses.Any(sense =>
                 HasEnglishText(sense.Gloss, englishHandles) || HasEnglishText(sense.Definition, englishHandles));
             if (!hasEnglish) missingGlossOrDef++;
             var hasPosCatalog = entry.MorphoSyntaxAnalysesOC.OfType<IMoStemMsa>()

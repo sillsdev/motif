@@ -201,6 +201,67 @@ public sealed class TranslationReadinessSweepTests(PristineProjectFixture pristi
         Assert.Null(report.Stems.PosCatalogSourceIdCoveragePercent);
     }
 
+    [Fact]
+    public void SubsensesSupplyEnglishGlossesAndMsaLinks()
+    {
+        using var cache = pristine.NewScratch();
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            ClearEntriesAndFeatures(cache);
+            var en = cache.DefaultAnalWs;
+            var vern = cache.DefaultVernWs;
+
+            var noun = AddPos(cache, "Noun", "Noun");
+            var verb = AddPos(cache, "Verb", "Verb");
+
+            // Stem whose top-level sense lacks English gloss/definition, covered by a subsense.
+            var stem = AddStem(cache, "kora", null, null, noun, en, vern);
+            var stemSub = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+            stem.SensesOS[0].SensesOS.Add(stemSub);
+            stemSub.MorphoSyntaxAnalysisRA = stem.SensesOS[0].MorphoSyntaxAnalysisRA;
+            stemSub.Gloss.set_String(en, "dog");
+
+            // Inflectional affix MSA without InflFeats, linked with an English gloss only on a subsense.
+            var inflEntry = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+            var inflMsa = cache.ServiceLocator.GetInstance<IMoInflAffMsaFactory>().Create();
+            inflEntry.MorphoSyntaxAnalysesOC.Add(inflMsa);
+            inflMsa.PartOfSpeechRA = noun;
+            var inflParent = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+            inflEntry.SensesOS.Add(inflParent);
+            var inflSub = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+            inflParent.SensesOS.Add(inflSub);
+            inflSub.MorphoSyntaxAnalysisRA = inflMsa;
+            inflSub.Gloss.set_String(en, "PL");
+
+            // Derivational affix MSA linked with an English gloss only on a subsense.
+            var derivEntry = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+            var derivMsa = cache.ServiceLocator.GetInstance<IMoDerivAffMsaFactory>().Create();
+            derivEntry.MorphoSyntaxAnalysesOC.Add(derivMsa);
+            derivMsa.FromPartOfSpeechRA = verb;
+            derivMsa.ToPartOfSpeechRA = noun;
+            var derivParent = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+            derivEntry.SensesOS.Add(derivParent);
+            var derivSub = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+            derivParent.SensesOS.Add(derivSub);
+            derivSub.MorphoSyntaxAnalysisRA = derivMsa;
+            derivSub.Gloss.set_String(en, "NMLZ");
+        });
+
+        var report = TranslationReadinessSweep.Run(cache);
+
+        Assert.Equal(1, report.Stems.Total);
+        Assert.Equal(0, report.Stems.MissingEnglishGlossOrDefinition);
+        Assert.Equal(100.0, report.Stems.EnglishGlossCoveragePercent);
+
+        Assert.Equal(1, report.InflectionFeatures.TotalInflectionalMsas);
+        Assert.Equal(1, report.InflectionFeatures.InflectionalMsasWithGlossOrFeatures);
+
+        Assert.Equal(1, report.DerivationalTransitions.Total);
+        Assert.Equal(1, report.DerivationalTransitions.Complete);
+        Assert.Equal(0, report.DerivationalTransitions.MissingEnglishGloss);
+        Assert.Empty(report.DerivationalTransitions.Flagged);
+    }
+
     private static void ClearEntriesAndFeatures(LcmCache cache)
     {
         foreach (var entry in cache.LangProject.LexDbOA.Entries.ToArray())
