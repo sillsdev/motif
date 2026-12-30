@@ -175,6 +175,7 @@ public static class GrammarCheckQuery
                 projected = projected with
                 {
                     Advisories = projected.Advisories.Concat(GrammarAdvisorySweep.Run(Cache())).ToArray(),
+                    TranslationReadiness = TranslationReadinessSweep.Run(Cache()),
                 };
                 projected = RequiredSlotWarnings.AddTo(projected, Cache());
                 projected = NegatedFeatureValueWarnings.AddTo(projected, Cache());

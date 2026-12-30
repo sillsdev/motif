@@ -1,0 +1,3 @@
+- Added optional advisory `translationReadiness` coverage to `grammar check` covering inflection feature `CatalogSourceId`/Leipzig mapping, derivational POS transitions and English sense glosses, and stem English gloss/definition and POS `CatalogSourceId` coverage (Part of #2719).
+- Fixed `MoAffixProcess` validation so metathesis rules that reorder input parts are accepted while true identity-only mappings remain refused.
+- Clarified `guide add` prerequisite order (Baseline first), noted feature-based natural classes in `compose-author-natural-class` help, and named allowed root locations and option flags (`--to`, `MOTIF_ALLOWED_READ_ROOTS`, worker root, `motif-out`) in path-confinement refusals.

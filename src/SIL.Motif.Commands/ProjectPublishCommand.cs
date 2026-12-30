@@ -47,7 +47,7 @@ public static class ProjectPublishCommand
             return Refused(RefusalCodes.ProjectInvalid, FailureReason.InvalidArgument,
                 "The destination must be a .fwdata path, such as /publish/tam/tam.fwdata.", ("to", destination));
         var folder = Path.GetDirectoryName(destination)!;
-        if (OutFileGuard.CheckDirectory(folder, actor, motifOnly: true) is { } confined)
+        if (OutFileGuard.CheckDirectory(folder, actor, motifOnly: true, argument: "--to") is { } confined)
             return CommandOutcome<ProjectPublishedResponse>.Refused(confined);
         var projectFolder = Path.TrimEndingDirectorySeparator(Resolved(Path.GetDirectoryName(source)!)) + Path.DirectorySeparatorChar;
         var resolved = Path.TrimEndingDirectorySeparator(Resolved(folder)) + Path.DirectorySeparatorChar;

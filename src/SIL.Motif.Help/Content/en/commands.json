@@ -680,7 +680,7 @@
   },
   "compose-author-natural-class": {
     "title": "Author a natural class",
-    "description": "Stages a named segment natural class with explicitly declared phoneme members in a Draft. Members may name existing phonemes or phonemes created earlier through declared dependencies. Nothing touches the live project until Apply.",
+    "description": "Stages a named natural class in a Draft using either explicit phoneme members (segment list) or closed phonological feature/value pairs (feature-based class). Members and features cannot be combined in one class; members may name existing phonemes or phonemes created earlier through declared dependencies. Nothing touches the live project until Apply.",
     "source": "Authored from the typed command contract.",
     "goals": [
       "Make a vowel class for harmony rules",
@@ -3111,7 +3111,7 @@
   },
   "guide add": {
     "title": "Add a Guide section",
-    "description": "Stages a new Grammar Guide item in a Draft: a title, the part or section it goes under, where it goes, and optionally its body as FieldWorks Markdown in the ADR 0005 template. It takes the next permanent section number, a project with no Grammar Guide list gets the list too, and nothing reaches the FieldWorks project until a person applies the Draft. On a new project the order is guide add, apply, baseline capture, then guide check, because the Guide reads see only the Baseline.",
+    "description": "Stages a new Grammar Guide item in a Draft: a title, the part or section it goes under, where it goes, and optionally its body as FieldWorks Markdown in the ADR 0005 template. It takes the next permanent section number, a project with no Grammar Guide list gets the list too, and nothing reaches the FieldWorks project until a person applies the Draft. On a new project the order is baseline capture, guide add, apply, baseline capture, then guide check, because guide add and the Guide reads see only the Baseline.",
     "source": "Hand-written from the Grammar Guide staging path for Grammar Guide edits.",
     "fields": {
       "title": "The new item's title, plain text on one line.",

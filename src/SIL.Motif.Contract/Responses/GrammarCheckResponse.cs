@@ -29,6 +29,13 @@ public sealed record GrammarCheckResponse(IReadOnlyList<GrammarWarning> Findings
     public IReadOnlyList<GrammarCheckAdvisory> Advisories { get; init; } = [];
 
     /// <summary>
+    /// Advisory translation-readiness coverage counts for the checked Baseline; null when not computed.
+    /// Never affects findings, exit codes, or Apply gates.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TranslationReadinessReport? TranslationReadiness { get; init; }
+
+    /// <summary>
     /// PanGloss's shadowed-alternates report for this grammar, or null when it was not asked for. When it was asked for but
     /// the installed PanGloss cannot produce it, the report says so instead of the check failing.
     /// </summary>

@@ -680,6 +680,22 @@ public sealed class CatalogTextRenderingTests
     }
 
     [Fact]
+    public void GrammarCheckTextOmitsBareTranslationReadinessHeaderWhenOnlyInflectionalMsasExist()
+    {
+        var response = new GrammarCheckResponse([], HasBaseline: true)
+        {
+            TranslationReadiness = new TranslationReadinessReport(
+                new InflectionFeatureReadiness(0, 0, 0, 0, null, [], TotalInflectionalMsas: 2, InflectionalMsasWithGlossOrFeatures: 1),
+                new DerivationalTransitionReadiness(0, 0, 0, 0, 0, []),
+                new StemReadiness(0, 0, 0, null, null)),
+        };
+
+        var text = CommandTextRenderer.Render(CommandOutcome<GrammarCheckResponse>.Success(response), asJson: false);
+
+        Assert.DoesNotContain("Translation readiness (advisory):", text.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void WarningsTextAndJsonIdentifyErrorCountsSeparately()
     {
         var finding = new GrammarWarning(GrammarDiagnosticLevel.Error, "Feature system", [], [],

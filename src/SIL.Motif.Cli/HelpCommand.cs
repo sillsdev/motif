@@ -356,8 +356,8 @@ public static partial class HelpCommand
         output.WriteLine("'guide move <section-id> [--parent <section-id>] [--after <section-id> | --before <section-id>]' moves a section with its subtree and keeps its number and id.");
         output.WriteLine("Only sections in the Baseline, or added earlier in the same Draft, can be edited or given decisions; 'guide add --title <text> [--parent <section-id>] [--after <section-id>] [--from-file <body.md>]' stages a new one.");
         output.WriteLine("'guide edit', 'guide add' and 'guide decide' stage a Draft; 'guide show', 'guide list' and 'guide check' are reads.");
-        output.WriteLine("First time on a project: 'guide add --title <text>' (creates the list), apply the pending changes, 'baseline capture --project <fwdata>',");
-        output.WriteLine("then 'guide check'. Guide reads show nothing until a Baseline is captured. The id of each new section is in the 'guide add --json' answer.");
+        output.WriteLine("First time on a project: 'baseline capture --project <fwdata>' first ('guide add' needs a Baseline), then 'guide add --title <text>' (creates the list),");
+        output.WriteLine("apply the pending changes, recapture the Baseline, then 'guide check'. Guide reads show only the Baseline. The id of each new section is in the 'guide add --json' answer.");
         output.WriteLine("A query block's saved table (a caption and at most ten rows, shown in FieldWorks) is written only by 'guide refresh-tables [<section-id>]'; 'guide edit' keeps it as it is.");
         output.WriteLine("When the Draft already holds an edit of a section, start from 'guide show <section-id> --as-of <name> --format fw-md'.");
         output.WriteLine();

@@ -156,7 +156,12 @@ internal static class AffixProcessIntentShape
             throw new InvalidOperationException("Every remaining-stem part must be copied at least once; omitting one deletes stem material.");
         if (copies.Values.All(count => count == 0))
             throw new InvalidOperationException("An output that copies no input part deletes the whole stem.");
-        if (!inserts && copies.Values.All(count => count == 1))
+        if (!inserts && IsIdentityOrder(input, output))
             throw new InvalidOperationException("An identity-only realization is not an affix process.");
     }
+
+    private static bool IsIdentityOrder(
+        IReadOnlyList<AffixProcessInputPart> input, IReadOnlyList<AffixProcessOutputStep> output) =>
+        output.Count == input.Count &&
+        Enumerable.Range(0, input.Count).All(index => output[index].Copy == input[index].Name);
 }

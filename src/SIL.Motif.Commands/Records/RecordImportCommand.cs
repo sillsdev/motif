@@ -458,13 +458,34 @@ public static partial class RecordImportCommand
     /// </summary>
     /// <returns>The refusal, or <see langword="null"/> when the path may be read.</returns>
     public static Refusal? RefuseOutsideAgentRoots(string projectPath, string filePath, string workingDirectory) =>
-        ReadFileGuard.IsInsideRoots(projectPath, filePath, workingDirectory) ? null : Unreadable(filePath);
+        ReadFileGuard.IsInsideRoots(projectPath, filePath, workingDirectory) ? null : Unreadable(projectPath, filePath, workingDirectory);
 
-    private static Refusal Unreadable(string filePath) => new(
-        RefusalCodes.RecordImportFileUnreadable,
-        FailureReason.InvalidArgument,
-        "An agent may read a record file only under the project's folder, the working directory, the folders an agent may write --out to, or MOTIF_ALLOWED_READ_ROOTS.",
-        new Dictionary<string, string> { ["file"] = Path.GetFileName(filePath) });
+    private static Refusal Unreadable(string projectPath, string filePath, string workingDirectory)
+    {
+        IReadOnlyList<string> roots;
+        try { roots = ReadFileGuard.AllowedRoots(projectPath, workingDirectory); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
+            or NotSupportedException)
+        {
+            roots = [];
+        }
+        var rootsText = roots.Count == 0 ? "(none)" : string.Join(", ", roots);
+        return new(
+            RefusalCodes.RecordImportFileUnreadable,
+            FailureReason.InvalidArgument,
+            $"An agent may read a record file only under the project's folder, the working directory, the allowed --out folders, or MOTIF_ALLOWED_READ_ROOTS: {rootsText}. Move the file under one of them or add its folder to MOTIF_ALLOWED_READ_ROOTS.",
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["file"] = SafeFileName(filePath),
+                ["allowedRoots"] = string.Join(";", roots),
+            });
+    }
+
+    private static string SafeFileName(string path)
+    {
+        try { return Path.GetFileName(path); }
+        catch (ArgumentException) { return ""; }
+    }
 
     private static string? Clip(string? text, int length)
     {

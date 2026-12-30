@@ -128,14 +128,15 @@ public static class OutFileGuard
     /// <param name="path">The folder.</param>
     /// <param name="actor">The caller whose confinement rules apply.</param>
     /// <param name="motifOnly">Also refuse a folder that already holds files and none of Motif's (a store, a config or its ledger).</param>
-    public static Refusal? CheckDirectory(string path, Actor actor, bool motifOnly = false)
+    /// <param name="argument">Option name shown in refusal messages (defaults to <c>--out</c>).</param>
+    public static Refusal? CheckDirectory(string path, Actor actor, bool motifOnly = false, string argument = "--out")
     {
         ArgumentNullException.ThrowIfNull(actor);
         if (!actor.IsAgent) return null;
         var full = MachineScope.FullPath(path);
         var roots = AllowedRoots(null);
         var real = RealPath(full);
-        if (!Inside(real, roots)) return Confined(full, real, roots);
+        if (!Inside(real, roots)) return Confined(full, real, roots, argument, isDirectory: true);
         if (motifOnly && Directory.Exists(real) && Directory.EnumerateFileSystemEntries(real).Any() &&
             !Directory.EnumerateFiles(real).Any(file => file.EndsWith(".motif.db", StringComparison.OrdinalIgnoreCase) ||
                 file.EndsWith(".motif.toml", StringComparison.OrdinalIgnoreCase) || Path.GetFileName(file) == LedgerFile))
@@ -264,10 +265,16 @@ public static class OutFileGuard
     private static bool Inside(string path, IReadOnlyList<string> roots) =>
         roots.Any(root => Inside(path, root, HostPaths.IgnoreCase, Path.DirectorySeparatorChar));
 
-    private static Refusal Confined(string full, string real, IReadOnlyList<string> roots) =>
-        new(RefusalCodes.ReadOutOutsideAllowedRoots, FailureReason.Refused,
-            $"--out '{full}' resolves to '{real}', outside the folders an agent may write to: {string.Join(", ", roots)}. Choose a file inside one of them.",
+    private static Refusal Confined(string full, string real, IReadOnlyList<string> roots,
+        string argument = "--out", bool isDirectory = false)
+    {
+        var kind = isDirectory ? "folder" : "file";
+        return new(RefusalCodes.ReadOutOutsideAllowedRoots, FailureReason.Refused,
+            $"{argument} '{full}' resolves to '{real}', outside the folders an agent may write to " +
+            $"(the worker root or the motif-out folder in system temp): {string.Join(", ", roots)}. " +
+            $"Choose a {kind} inside one of them.",
             Facts(("out", full), ("allowedRoots", string.Join(";", roots))));
+    }
 
     /// <summary>Whether <paramref name="path"/> is <paramref name="root"/> or lies under it; case follows <paramref name="ignoreCase"/>, and either separator counts on Windows.</summary>
     public static bool Inside(string path, string root, bool ignoreCase, char separator)

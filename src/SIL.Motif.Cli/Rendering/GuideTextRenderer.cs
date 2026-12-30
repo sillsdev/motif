@@ -35,7 +35,7 @@ internal static class GuideTextRenderer
 {
     internal static string RenderGdrList(GdrListResponse response)
     {
-        if (!response.HasBaseline) return "No Baseline yet. Capture a Baseline to read the Grammar Guide: motif baseline capture --project <fwdata>. A new project's first section is added with guide add." + Environment.NewLine;
+        if (!response.HasBaseline) return "No Baseline yet. Capture a Baseline before reading or adding to the Grammar Guide: motif baseline capture --project <fwdata>. Then add a new project's first section with guide add." + Environment.NewLine;
         if (response.Records.Count == 0) return "This project has no Grammar Guide." + Environment.NewLine;
         var text = new StringBuilder();
         foreach (var record in response.Records) text.AppendLine($"{record.Abbreviation}  {record.Title}");

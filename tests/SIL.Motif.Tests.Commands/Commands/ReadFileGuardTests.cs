@@ -104,6 +104,8 @@ public sealed class ReadFileGuardTests : IDisposable
             var refusal = ReadFileGuard.Check(candidate, _projectPath, actor, _cwd, "words_file");
             Assert.NotNull(refusal);
             Assert.Equal(RefusalCodes.ReadInputOutsideAllowedRoots, refusal!.Code);
+            Assert.Contains("working directory", refusal.Message, StringComparison.Ordinal);
+            Assert.Contains("MOTIF_ALLOWED_READ_ROOTS", refusal.Message, StringComparison.Ordinal);
             Assert.DoesNotContain(Canary, refusal.Message, StringComparison.Ordinal);
             Assert.DoesNotContain(_outside, refusal.Message, StringComparison.Ordinal);
         }
@@ -189,6 +191,19 @@ public sealed class ReadFileGuardTests : IDisposable
             Assert.NotNull(RecordImportCommand.RefuseOutsideAgentRoots(_projectPath, extraRecord, _cwd));
         using (PushEnv(_extra))
             Assert.Null(RecordImportCommand.RefuseOutsideAgentRoots(_projectPath, extraRecord, _cwd));
+    }
+
+    [Fact]
+    public void RecordImportRefuseOutsideAgentRootsReturnsRefusalOnInvalidProjectOrWorkingDirectory()
+    {
+        using var _ = PushEnv();
+        var badProject = RecordImportCommand.RefuseOutsideAgentRoots("bad\0project.fwdata", "entry.fw.md", _cwd);
+        Assert.NotNull(badProject);
+        Assert.Equal(RefusalCodes.RecordImportFileUnreadable, badProject.Code);
+
+        var badCwd = RecordImportCommand.RefuseOutsideAgentRoots(_projectPath, "entry.fw.md", "bad\0cwd");
+        Assert.NotNull(badCwd);
+        Assert.Equal(RefusalCodes.RecordImportFileUnreadable, badCwd.Code);
     }
 
     [Fact]

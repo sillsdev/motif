@@ -432,6 +432,7 @@ internal static class DiagnosticsTextRenderer
         text.AppendLine(CliTextFormatting.CheckedInventory(response.CheckedLexemeCount, response.CheckedRuleCount));
         foreach (var advisory in response.Advisories)
             text.AppendLine($"Advisory: {advisory.Message}");
+        if (response.TranslationReadiness is { } readiness) AppendTranslationReadiness(text, readiness);
         if (response.MultiReadingTypes is { } multi) AppendMultiReadingTypes(text, multi);
         foreach (var summary in response.Summary.Take(CliTextFormatting.KindRowLimit))
             text.AppendLine($"  {summary.Code}: {summary.Count:N0} {summary.Level.ToWireValue()}");
@@ -449,6 +450,37 @@ internal static class DiagnosticsTextRenderer
             text.AppendLine($"  {group.Pattern}: {group.Types:N0} ({string.Join(", ", group.Examples)})");
         if (multi.Groups.Count > CliTextFormatting.KindRowLimit)
             text.AppendLine($"  and {multi.Groups.Count - CliTextFormatting.KindRowLimit:N0} more patterns; --json lists every one");
+    }
+
+    private static void AppendTranslationReadiness(StringBuilder text, TranslationReadinessReport readiness)
+    {
+        var infl = readiness.InflectionFeatures;
+        var deriv = readiness.DerivationalTransitions;
+        var stems = readiness.Stems;
+        if (infl.TotalFeatureValues == 0 && deriv.Total == 0 && stems.Total == 0)
+            return;
+        text.AppendLine("Translation readiness (advisory):");
+        if (infl.TotalFeatureValues > 0)
+        {
+            var pct = infl.CoveragePercent is { } p ? $"{p:0.0}%" : "n/a";
+            var unmapped = infl.TopUnmappedTags.Count == 0
+                ? string.Empty
+                : $"; unmapped: {string.Join(", ", infl.TopUnmappedTags.Select(t => $"{t.Tag} ({t.Count})"))}";
+            text.AppendLine($"  Inflection features: {infl.MappedFeatureValues:N0}/{infl.TotalFeatureValues:N0} mapped " +
+                $"({pct}; catalog: {infl.MappedByCatalogSourceId:N0}, Leipzig: {infl.MappedByLeipzig:N0}){unmapped}");
+        }
+        if (deriv.Total > 0)
+            text.AppendLine($"  Derivational transitions: {deriv.Complete:N0}/{deriv.Total:N0} complete " +
+                $"(missing from POS: {deriv.MissingFromPos:N0}, to POS: {deriv.MissingToPos:N0}, " +
+                $"English gloss: {deriv.MissingEnglishGloss:N0})");
+        if (stems.Total > 0)
+        {
+            var glossPct = stems.EnglishGlossCoveragePercent is { } g ? $"{g:0.0}%" : "n/a";
+            var posPct = stems.PosCatalogSourceIdCoveragePercent is { } c ? $"{c:0.0}%" : "n/a";
+            text.AppendLine($"  Stems: {stems.Total:N0} total; missing English gloss/definition: " +
+                $"{stems.MissingEnglishGlossOrDefinition:N0} ({glossPct} covered); " +
+                $"missing POS CatalogSourceId: {stems.MissingStandardPosCatalogSourceId:N0} ({posPct} covered)");
+        }
     }
 
     // The words that use the object, the words it ran in, then what the asked-about words share.
