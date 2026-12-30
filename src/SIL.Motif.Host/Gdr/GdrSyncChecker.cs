@@ -327,6 +327,9 @@ public static class GdrSyncChecker
             null, firstPart, null, 1, [firstPart]));
     }
 
+    private static readonly char[] LinkWhitespaceSeparators =
+        [' ', '\t', '\r', '\n', '\u00A0', '\uFFFC', '+', ',', ';', ':', '(', ')', '[', ']', '{', '}', '"', '“', '”', '—', '–', '|', '<', '>', '…', '!', '?'];
+
     private static readonly char[] LinkTokenSeparators =
         [' ', '\t', '\r', '\n', '\u00A0', '\uFFFC', '+', '/', '\\', ',', ';', ':', '(', ')', '[', ']', '{', '}', '"', '\'', '‘', '’', '“', '”', '—', '–', '|', '<', '>', '…', '.', '!', '?'];
 
@@ -373,12 +376,12 @@ public static class GdrSyncChecker
             switch (current)
             {
                 case IMoAlloAdhocProhib allomorphs:
-                    if (allomorphs.FirstAllomorphRA is { } firstAllo) AddMember(firstAllo, isFormMember: true);
-                    foreach (var allo in allomorphs.RestOfAllosRS) AddMember(allo, isFormMember: true);
+                    if (allomorphs.FirstAllomorphRA is { } firstAllo) AddMember(firstAllo);
+                    foreach (var allo in allomorphs.RestOfAllosRS) AddMember(allo);
                     break;
                 case IMoMorphAdhocProhib morphemes:
-                    if (morphemes.FirstMorphemeRA is { } firstMorph) AddMember(firstMorph, isFormMember: false);
-                    foreach (var morph in morphemes.RestOfMorphsRS) AddMember(morph, isFormMember: false);
+                    if (morphemes.FirstMorphemeRA is { } firstMorph) AddMember(firstMorph);
+                    foreach (var morph in morphemes.RestOfMorphsRS) AddMember(morph);
                     break;
                 case IMoAdhocProhibGr group:
                     foreach (var nested in group.MembersOC) CollectMembers(nested);
@@ -397,7 +400,7 @@ public static class GdrSyncChecker
             foreach (var ws in field.AvailableWritingSystemIds)
                 AddName(field.get_String(ws).Text);
         }
-        void AddMember(ICmObject member, bool isFormMember)
+        void AddMember(ICmObject member)
         {
             string? label = null;
             switch (member)
@@ -405,9 +408,10 @@ public static class GdrSyncChecker
                 case IMoForm form:
                     AddAllWs(form.Form);
                     label = Name(cache, form.Form, form.Owner is ILexEntry e ? e.HeadWord?.Text ?? "" : "");
-                    if (!isFormMember && form.Owner is ILexEntry formOwner)
+                    if (form.Owner is ILexEntry formOwner)
                     {
                         AddName(formOwner.HeadWord?.Text);
+                        AddAllWs(formOwner.CitationForm);
                         foreach (var sense in formOwner.AllSenses) AddAllWs(sense.Gloss);
                     }
                     break;
@@ -415,6 +419,7 @@ public static class GdrSyncChecker
                     if (msa.Owner is ILexEntry msaOwner)
                     {
                         AddName(msaOwner.HeadWord?.Text);
+                        AddAllWs(msaOwner.CitationForm);
                         AddAllWs(msaOwner.LexemeFormOA?.Form);
                         foreach (var alt in msaOwner.AlternateFormsOS) AddAllWs(alt.Form);
                         var linkedSenses = msaOwner.AllSenses.Where(sense => sense.MorphoSyntaxAnalysisRA?.Guid == msa.Guid).ToArray();
@@ -424,6 +429,7 @@ public static class GdrSyncChecker
                     break;
                 case ILexEntry entry:
                     AddName(entry.HeadWord?.Text);
+                    AddAllWs(entry.CitationForm);
                     AddAllWs(entry.LexemeFormOA?.Form);
                     foreach (var alt in entry.AlternateFormsOS) AddAllWs(alt.Form);
                     foreach (var sense in entry.AllSenses) AddAllWs(sense.Gloss);
@@ -448,6 +454,12 @@ public static class GdrSyncChecker
     {
         var normalized = TextNormalizer.Normalize(linkText, NormalizationForm.FormC).ToLowerInvariant();
         var tokens = new HashSet<string>(StringComparer.Ordinal);
+        // Keep whole whitespace-delimited tokens so internal punctuation (e.g. ng'al, 3.SG, go/come) stays intact.
+        foreach (var raw in normalized.Split(LinkWhitespaceSeparators, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var whole = raw.Trim('-', '=', '~', '*', ' ').Trim(TrimmedPunctuation).Trim('-', '=', '~', '*', ' ');
+            if (whole.Length > 0) tokens.Add(whole);
+        }
         foreach (var raw in normalized.Split(LinkTokenSeparators, StringSplitOptions.RemoveEmptyEntries))
         {
             var token = raw.Trim('-', '=', '~', '*');

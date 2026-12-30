@@ -584,4 +584,42 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
 
         Assert.DoesNotContain(result.Findings, item => item.Code == GdrSyncCodes.AdhocLinkMemberMismatch);
     }
+
+    [Fact]
+    public void AdhocRuleLinkPreservesInternalApostrophePeriodAndSlashAndMatchesCitationFormOrAllomorphOwnerGloss()
+    {
+        using var cache = pristine.NewScratch();
+        IMoAlloAdhocProhib alloRule = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            var ngalEntry = services.GetInstance<ILexEntryFactory>().Create();
+            var ngalForm = services.GetInstance<IMoStemAllomorphFactory>().Create();
+            ngalEntry.LexemeFormOA = ngalForm;
+            ngalForm.Form.set_String(cache.DefaultVernWs, "ng'al");
+            ngalEntry.CitationForm.set_String(cache.DefaultVernWs, "go/come");
+            var sense = services.GetInstance<ILexSenseFactory>().Create();
+            ngalEntry.SensesOS.Add(sense);
+            sense.Gloss.set_String(cache.DefaultAnalWs, "3.SG");
+
+            var otherEntry = services.GetInstance<ILexEntryFactory>().Create();
+            var otherForm = services.GetInstance<IMoAffixAllomorphFactory>().Create();
+            otherEntry.LexemeFormOA = otherForm;
+            otherForm.Form.set_String(cache.DefaultVernWs, "-a");
+
+            alloRule = services.GetInstance<IMoAlloAdhocProhibFactory>().Create();
+            cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC.Add(alloRule);
+            alloRule.FirstAllomorphRA = ngalForm;
+            alloRule.RestOfAllosRS.Add(otherForm);
+        });
+
+        AddRecord(cache, "GDR-8", "Sounds and spelling", Heading("Analysis"),
+            [Cite("ng'al", alloRule.Guid)],
+            [Cite("3.SG", alloRule.Guid)],
+            [Cite("go/come", alloRule.Guid)]);
+
+        var result = GdrSyncChecker.Check(cache, new Rows());
+
+        Assert.DoesNotContain(result.Findings, item => item.Code == GdrSyncCodes.AdhocLinkMemberMismatch);
+    }
 }
