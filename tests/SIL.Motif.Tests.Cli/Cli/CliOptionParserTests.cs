@@ -861,4 +861,21 @@ public sealed class CliOptionParserTests : IDisposable
         Assert.NotEqual(0, lexiconGuideUnknown.ExitCode);
         Assert.Contains(HostRefusalCodes.CliUnknownFlag, lexiconGuideUnknown.Error, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void TrialAcceptsRefreshReportAndRejectsRunOnlyFlagsWithIt()
+    {
+        var syntax = CommandCatalog.Find("trial")!.Cli!.Syntax!;
+        var parsed = CliOptionParser.Parse(syntax,
+            ["--project", "p.fwdata", "proposal/x", "--refresh-report", "--expect-work", "intended"],
+            enforceGroups: false);
+        Assert.True(parsed.Ok);
+        Assert.True(parsed.GetFlag("refresh-report"));
+        Assert.Equal("intended", parsed.GetValue("expect-work"));
+
+        var badCombo = CliInProcess.Run(_root, null, true,
+            "trial", "--project", "p.fwdata", "proposal/x", "--refresh-report", "--scope", "all");
+        Assert.NotEqual(0, badCombo.ExitCode);
+        Assert.Contains("--scope cannot be used with --refresh-report", badCombo.Error, StringComparison.Ordinal);
+    }
 }

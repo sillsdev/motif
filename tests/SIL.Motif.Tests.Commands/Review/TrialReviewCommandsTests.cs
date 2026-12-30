@@ -467,6 +467,10 @@ public sealed class TrialReviewCommandsTests : IDisposable
         var failures = Assert.IsType<AvailableTrialResult>(commands.Read(new ReviewReadRequest("project", _proposal.Value,
             ReportId: id.Value, Detail: DetailLevel.Failures)).Value).Report;
         Assert.Null(failures.Regressions);
+        var gateRead = Assert.IsType<AvailableTrialResult>(commands.ReadForGate(new ReviewReadRequest(
+            "project", _proposal.Value, ReportId: id.Value)).Value);
+        Assert.Null(gateRead.Report.Regressions);
+        Assert.Equal(report.Gate?.State, gateRead.Gate?.State);
     }
 
     [Theory]

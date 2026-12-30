@@ -274,12 +274,69 @@ public sealed class UserDataSweep
             : sweep.ReleaseCandidates(MotifDataPaths.AssessmentSourcesFolder, candidates, cancellationToken, out _);
     }
 
+    /// <summary>
+    /// Releases both the named retained source digests and any aged unreferenced entries in
+    /// <c>assessment-sources/</c> in a single machine-wide token accounting pass. Named digests are
+    /// not filtered by <c>minimumAge</c> or touch failures; aged entries follow the same rules as
+    /// <see cref="ReleaseAgedSources"/>.
+    /// </summary>
+    internal static int ReleaseSourcesAndAged(string root, string? storePath,
+        IReadOnlyCollection<string> sourceDigests, TimeSpan minimumAge, CancellationToken cancellationToken)
+    {
+        var fullRoot = MachineScope.FullPath(root);
+        var sources = MotifDataPaths.AssessmentSources(fullRoot);
+        if (!Directory.Exists(sources)) return 0;
+        var hex = NormalizeHexDigests(sourceDigests);
+        MachineDatabase machine;
+        try { machine = MachineDatabase.OpenExistingReadOnly(root); }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or NotSupportedException
+            or SqliteException)
+        {
+            return 0;
+        }
+        using var open = machine;
+        var sweep = new UserDataSweep(root, new KnownProjectRegistry(machine),
+            alsoLive: storePath is null ? [] : [storePath]);
+        var now = sweep._clock.GetUtcNow().UtcDateTime;
+        var touchFailed = new HashSet<string>(
+            Host.Assess.AssessmentSourceFolders.TakeTouchFailures().Select(path => MachineScope.FullPath(path)), PathComparer);
+        var candidates = new List<string>();
+        foreach (var path in Directory.EnumerateFileSystemEntries(sources))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (IsSidecar(path) || IsTransient(path) || TryCheckReparsePoint(path)) continue;
+            if (hex.Contains(EntryKey(path)))
+            {
+                candidates.Add(path);
+                continue;
+            }
+            if (touchFailed.Contains(MachineScope.FullPath(path))) continue;
+            try
+            {
+                var attributes = File.GetAttributes(path);
+                if ((attributes & FileAttributes.ReparsePoint) != 0) continue;
+                var lastWrite = (attributes & FileAttributes.Directory) != 0
+                    ? DirectoryNewestWriteTimeUtc(path)
+                    : File.GetLastWriteTimeUtc(path);
+                if (lastWrite > now) lastWrite = now;
+                if (now - lastWrite >= minimumAge) candidates.Add(path);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        }
+        return candidates.Count == 0 ? 0
+            : sweep.ReleaseCandidates(MotifDataPaths.AssessmentSourcesFolder, candidates, cancellationToken, out _);
+    }
+
+    private static HashSet<string> NormalizeHexDigests(IReadOnlyCollection<string> digests) =>
+        digests.Select(digest => digest.StartsWith("sha256:", StringComparison.Ordinal) ? digest["sha256:".Length..] : digest)
+            .Where(value => value.Length == 64 && value.All(char.IsAsciiHexDigit))
+            .ToHashSet(StringComparer.Ordinal);
+
     private static int ReleaseNamed(string root, string family, string? storePath, IReadOnlyCollection<string> digests,
         CancellationToken cancellationToken, out bool deferred)
     {
         deferred = false;
-        var hex = digests.Select(digest => digest.StartsWith("sha256:", StringComparison.Ordinal) ? digest["sha256:".Length..] : digest)
-            .Where(value => value.Length == 64 && value.All(char.IsAsciiHexDigit)).ToHashSet(StringComparer.Ordinal);
+        var hex = NormalizeHexDigests(digests);
         if (hex.Count == 0) return 0;
         var parent = Path.Combine(MachineScope.FullPath(root), family);
         if (!Directory.Exists(parent)) return 0;

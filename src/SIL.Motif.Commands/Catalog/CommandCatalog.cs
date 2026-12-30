@@ -1836,6 +1836,7 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("expect-open", "<file>"),
                     CliCommandSyntax.Opt("expect-work", "<reason>"),
                     CliCommandSyntax.Opt("expect-lost-reading", "<file>"),
+                    CliCommandSyntax.Flag("refresh-report"),
                     CliCommandSyntax.Opt("cost-top", "<n>"),
                     CliCommandSyntax.Flag("verbose"),
                 ])),

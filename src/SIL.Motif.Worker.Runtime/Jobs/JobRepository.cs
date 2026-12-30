@@ -508,6 +508,18 @@ public sealed class JobRepository
         return reader.Read() && !reader.IsDBNull(0) ? reader.GetString(0) : null;
     }
 
+    /// <summary>Reads one job's published Dry Run document only, or null when absent.</summary>
+    public string? GetDryRunJson(string jobId)
+    {
+        RepositoryReadCounters.JobPayloadRead();
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT DryRunJson FROM JobPayloads WHERE JobId = $id;";
+        command.Parameters.AddWithValue("$id", jobId);
+        using var reader = command.ExecuteReader();
+        return reader.Read() && !reader.IsDBNull(0) ? reader.GetString(0) : null;
+    }
+
     /// <summary>Reads one job without its Dry Run text, which a caller that reads only the input and result never needs.</summary>
     public JobRecord? GetWithoutDryRun(string jobId)
     {

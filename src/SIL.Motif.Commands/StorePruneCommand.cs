@@ -301,11 +301,13 @@ public static class StorePruneCommand
         using var onDisk = AssessmentRetention.TemporaryFilesForRemoval(connection, largeRemovalWords);
         using var transaction = connection.BeginTransaction();
         lease.EnsureHeld(connection);
-        var sourcesOf = collectSources ? SourceDigestsByInvocation(connection, transaction) : null;
         using var plan = new RetentionPlan(connection, transaction);
         var walk = WalkRetention(database, project, connection, transaction, plan, keepPerKind,
             protectedAssessments, fullPass, cancellationToken, progress, explain: explain);
         if (walk.Refusal is not null) return new ReleasedRows(walk.Refusal, 0, [], walk.Kept, walk.Closed);
+        var sourcesOf = collectSources
+            ? SourceDigestsByInvocation(connection, transaction, walk.RemovedInvocations)
+            : null;
         if (expectedPlanId is not null)
         {
             plan.RecordFiles(PlanFiles(database, project, connection, transaction, machine!, root!, walk.RemovedInvocations,
@@ -326,19 +328,35 @@ public static class StorePruneCommand
             $"The store changed since plan {expected}: it now plans {current}. Nothing was removed. Run `store prune` without --apply to plan again, then apply the new plan id.",
             new Dictionary<string, string>(StringComparer.Ordinal) { ["expectedPlanId"] = expected, ["currentPlanId"] = current });
 
-    // The 64-hex folder digests each run's evidence names, read before the walk deletes the run's row.
-    private static Dictionary<string, string[]> SourceDigestsByInvocation(SqliteConnection connection, SqliteTransaction transaction)
+    // The 64-hex folder digests each removed run's evidence names, read from main before replay deletes them.
+    private static Dictionary<string, string[]> SourceDigestsByInvocation(SqliteConnection connection,
+        SqliteTransaction transaction, IReadOnlyList<string> removedInvocations)
     {
         var found = new Dictionary<string, string[]>(StringComparer.Ordinal);
-        using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = "SELECT InvocationId, EvidenceJson FROM AssessmentInvocations;";
-        using var reader = command.ExecuteReader();
-        while (reader.Read())
+        var ids = removedInvocations.Distinct(StringComparer.Ordinal).ToArray();
+        if (ids.Length == 0) return found;
+        const int BatchSize = 500;
+        for (var offset = 0; offset < ids.Length; offset += BatchSize)
         {
-            var digests = System.Text.RegularExpressions.Regex.Matches(reader.GetString(1), "(?<![0-9a-zA-Z])[0-9a-f]{64}(?![0-9a-zA-Z])")
-                .Select(match => match.Value).Distinct(StringComparer.Ordinal).ToArray();
-            if (digests.Length > 0) found[reader.GetString(0)] = digests;
+            var batch = ids.AsSpan(offset, Math.Min(BatchSize, ids.Length - offset));
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            var placeholders = new string[batch.Length];
+            for (var index = 0; index < batch.Length; index++)
+            {
+                var name = "$p" + index;
+                placeholders[index] = name;
+                command.Parameters.AddWithValue(name, batch[index]);
+            }
+            command.CommandText = "SELECT InvocationId, EvidenceJson FROM main.AssessmentInvocations " +
+                "WHERE InvocationId IN (" + string.Join(",", placeholders) + ");";
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                var digests = System.Text.RegularExpressions.Regex.Matches(reader.GetString(1), "(?<![0-9a-zA-Z])[0-9a-f]{64}(?![0-9a-zA-Z])")
+                    .Select(match => match.Value).Distinct(StringComparer.Ordinal).ToArray();
+                if (digests.Length > 0) found[reader.GetString(0)] = digests;
+            }
         }
         return found;
     }
@@ -390,9 +408,8 @@ public static class StorePruneCommand
         var files = ReleaseFiles(database, project, lease, root, rows.RemovedInvocations, sweepUserData: false,
             cancellationToken, evictedReviewReportIds: rows.Closed.EvictedReviewReportIds);
         StoreCompaction.TryCheckpointAndIncrementalVacuum(connection);
-        var sources = UserDataSweep.ReleaseSources(root, database.FullPath,
-            rows.SourceCandidates ?? [], cancellationToken);
-        sources += UserDataSweep.ReleaseAgedSources(root, database.FullPath, SupersededTrialRetention.SourceAge, cancellationToken);
+        var sources = UserDataSweep.ReleaseSourcesAndAged(root, database.FullPath,
+            rows.SourceCandidates ?? [], SupersededTrialRetention.SourceAge, cancellationToken);
         return new SupersededRelease(rows.Removed, files.Reclaimed.Pruned, sources);
     }
 
@@ -432,10 +449,8 @@ public static class StorePruneCommand
         var (sidecars, schemaBackups, reclaimed, swept) = (files.Sidecars, files.SchemaBackups, files.Reclaimed, files.Swept);
         var releasedSources = 0;
         if (collectSources && !files.Stopped)
-        {
-            releasedSources = UserDataSweep.ReleaseSources(planRoot, database.FullPath, rows.SourceCandidates ?? [], cancellationToken);
-            releasedSources += UserDataSweep.ReleaseAgedSources(planRoot, database.FullPath, SupersededTrialRetention.SourceAge, cancellationToken);
-        }
+            releasedSources = UserDataSweep.ReleaseSourcesAndAged(planRoot, database.FullPath,
+                rows.SourceCandidates ?? [], SupersededTrialRetention.SourceAge, cancellationToken);
         if (files.Stopped)
             return CommandOutcome<StorePruneResponse>.Success(new StorePruneResponse(removed, before,
                 new FileInfo(database.FullPath).Length, false, reclaimed.Pruned, reclaimed.UnownedCount,

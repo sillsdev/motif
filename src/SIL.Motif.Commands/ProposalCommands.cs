@@ -1908,12 +1908,16 @@ public static partial class ProposalCommands
         IReadOnlyList<Trials.RecordedTrial> trials, IReadOnlySet<string> storedIds)
     {
         var candidates = idsNewestFirst.ToHashSet(StringComparer.Ordinal);
+        var trialByAssessment = new Dictionary<string, Trials.RecordedTrial>(StringComparer.Ordinal);
+        foreach (var item in trials)
+            foreach (var assessmentId in item.AssessmentIds)
+                trialByAssessment.TryAdd(assessmentId, item);
         var grouped = new HashSet<string>(StringComparer.Ordinal);
         var result = new List<CandidateTrial>();
         foreach (var id in idsNewestFirst)
         {
             if (grouped.Contains(id)) continue;
-            var trial = trials.FirstOrDefault(item => item.AssessmentIds.Contains(id, StringComparer.Ordinal));
+            var trial = trialByAssessment.GetValueOrDefault(id);
             if (trial is null || !trial.SeveralWritingSystems)
             {
                 result.Add(new CandidateTrial([new CandidateRecord(id)]));
@@ -2109,28 +2113,33 @@ public static partial class ProposalCommands
         string? proposalJson,
         SIL.Motif.Model.DryRun.BoundDryRunAnchor? boundAnchor,
         out bool digestStale,
-        ICollection<string>? unreadable = null)
+        ICollection<string>? unreadable = null,
+        Func<string, string?>? readDryRunJson = null)
     {
         digestStale = false;
         var workspaceKey = ProjectWorkspaceKey.Compute(project);
-        var currentBaseline = new BaselineRepository(database).GetCurrent(workspaceKey);
+        var baselines = new BaselineRepository(database);
+        var currentBaseline = baselines.GetCurrent(workspaceKey);
         if (currentBaseline is null)
             return null;
 
-        SIL.Motif.Model.DryRun.DryRun? newest = null;
-        var newestKey = (Created: "", Id: "");
+        var expectedContentDigest = proposalJson is null
+            ? null
+            : FrozenProposalRevision.Digest(Encoding.UTF8.GetBytes(proposalJson));
         var jobs = new JobRepository(database);
-        // Headers pick the published jobs; each is read in full alone.
-        foreach (var header in jobs.ListHeadersByProjectAndKind(workspaceKey, JobCommands.DryRunKind))
+        var readDryRun = readDryRunJson ?? jobs.GetDryRunJson;
+        // Sort newest-first and inspect metadata before fetching DryRunJson blobs.
+        var headers = jobs.ListHeadersByProjectAndKind(workspaceKey, JobCommands.DryRunKind)
+            .Where(header => header.Status == JobStatus.CompletedDryRunOnly && header.DryRunPublished &&
+                header.HasDryRun && header.HasResult)
+            .OrderByDescending(header => header.CreatedUtc, StringComparer.Ordinal)
+            .ThenByDescending(header => header.JobId, StringComparer.Ordinal);
+        foreach (var header in headers)
         {
-            if (header.Status != JobStatus.CompletedDryRunOnly || !header.DryRunPublished ||
-                !header.HasDryRun || !header.HasResult)
-                continue;
-
             try
             {
-                if (jobs.Get(header.JobId) is not { DryRunJson: { } dryRunJson, ResultJson: { } resultJson } job) continue;
-                if (!DryRunInputNames(job.InputJson, proposalJson))
+                if (jobs.GetWithoutDryRun(header.JobId) is not { ResultJson: { } resultJson } job) continue;
+                if (!DryRunInputNames(job.InputJson, expectedContentDigest))
                     continue;
 
                 var input = DryRunJobInput.Parse(job.InputJson);
@@ -2140,6 +2149,14 @@ public static partial class ProposalCommands
 
                 var completion = DryRunJobCompletion.Parse(resultJson);
                 if (input.SourceBaseline is { } queuedSource && queuedSource != completion.SourceBaseline)
+                    continue;
+
+                if (completion.ContentDigest != currentIntentDigest ||
+                    !DryRunUsesCurrentBaseline(completion, currentBaseline.Token) ||
+                    !baselines.IsCurrentEvidence(workspaceKey, completion.BaselineToken))
+                    continue;
+
+                if (readDryRun(header.JobId) is not { } dryRunJson)
                     continue;
 
                 var dryRun = SIL.Motif.Model.DryRun.PublishedDryRunCodec.ReadPublished(dryRunJson);
@@ -2154,18 +2171,7 @@ public static partial class ProposalCommands
                     continue;
                 }
 
-                if (completion.ContentDigest != currentIntentDigest ||
-                    !DryRunUsesCurrentBaseline(completion, currentBaseline.Token) ||
-                    !new BaselineRepository(database).IsCurrentEvidence(workspaceKey, completion.BaselineToken))
-                    continue;
-
-                var key = (header.CreatedUtc, header.JobId);
-                if (newest is null || string.CompareOrdinal(key.CreatedUtc, newestKey.Created) > 0 ||
-                    (key.CreatedUtc == newestKey.Created && string.CompareOrdinal(key.JobId, newestKey.Id) > 0))
-                {
-                    newest = dryRun;
-                    newestKey = (key.CreatedUtc, key.JobId);
-                }
+                return dryRun;
             }
             catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or
                                                KeyNotFoundException or JsonException or ContractParseException or
@@ -2176,7 +2182,7 @@ public static partial class ProposalCommands
             }
         }
 
-        return newest;
+        return null;
     }
 
     /// <summary>The stored Dry Run the bound anchor names, whether or not it is still current.</summary>
@@ -2230,15 +2236,15 @@ public static partial class ProposalCommands
             ? read.DryRun : null;
 
     // A Dry Run another build queued is skipped; a given document also has to be the one it measured.
-    private static bool DryRunInputNames(string inputJson, string? proposalJson)
+    private static bool DryRunInputNames(string inputJson, string? expectedContentDigest)
     {
         using var document = JsonDocument.Parse(inputJson);
         var root = document.RootElement;
         if (!DryRunJobInput.HasCurrentSchema(root)) return false;
-        if (proposalJson is null) return true;
+        if (expectedContentDigest is null) return true;
         return root.TryGetProperty("proposal", out var named) && named.ValueKind == JsonValueKind.Object &&
             named.TryGetProperty("contentSha256", out var digest) && digest.ValueKind == JsonValueKind.String &&
-            digest.GetString() == FrozenProposalRevision.Digest(Encoding.UTF8.GetBytes(proposalJson));
+            digest.GetString() == expectedContentDigest;
     }
 
     private static bool DryRunUsesCurrentBaseline(DryRunJobCompletion completion, BaselineToken currentBaseline)
@@ -2321,12 +2327,17 @@ public static partial class ProposalCommands
         string? cachedSemanticDigest = null;
         string SemanticDigest() => cachedSemanticDigest ??= CostTally.Time("baseline-semantic-digest",
             () => BaselineSemanticDigest.Compute(current));
+        var proposalAssessments = new Lazy<IReadOnlyList<AssessmentRecord>>(
+            () => assessments.ListByProposal(proposalId));
+        var parserVersion = parserPath is null ? null
+            : new Lazy<string>(() => ParserExecutableIdentity.CheckVersion(parserPath, fresh: true).Version);
         return runs.Select(run =>
         {
             if (run.Record is not { } record)
                 return new BeforeRun(run.Id, null, null, "the Trial's assessment is no longer stored");
             var (verified, failure) = VerifyBeforeAssessment(assessments, proposalId, expectedIntentDigest,
-                record, current, parserPath, Digest, SemanticDigest, cancellationToken, recordFailure);
+                record, current, parserPath, Digest, SemanticDigest, proposalAssessments, parserVersion,
+                cancellationToken, recordFailure);
             return new BeforeRun(run.Id, record.Selection.Words.Count, verified, failure.Reason);
         }).ToArray();
     }
@@ -2334,13 +2345,14 @@ public static partial class ProposalCommands
     private static (VerifiedBeforeBinding? Verified, BeforeEvidenceReport Failure) VerifyBeforeAssessment(
         AssessmentRepository assessments, CanonicalId proposalId, string expectedIntentDigest,
         AssessmentRecord candidate, LcmCache current, string? parserPath, Func<string, string, string?> appliedDigest,
-        Func<string> semanticDigest, CancellationToken cancellationToken, Action<Exception> recordFailure)
+        Func<string> semanticDigest, Lazy<IReadOnlyList<AssessmentRecord>> proposalAssessments,
+        Lazy<string>? parserVersion, CancellationToken cancellationToken, Action<Exception> recordFailure)
     {
         // The change is already committed and receipted, so nothing here may fail the Apply.
         try
         {
             return VerifyBeforeAssessmentCore(assessments, proposalId, expectedIntentDigest,
-                candidate, current, parserPath, appliedDigest, semanticDigest);
+                candidate, current, parserPath, appliedDigest, semanticDigest, proposalAssessments, parserVersion);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -2358,7 +2370,8 @@ public static partial class ProposalCommands
     private static (VerifiedBeforeBinding? Verified, BeforeEvidenceReport Failure) VerifyBeforeAssessmentCore(
         AssessmentRepository assessments, CanonicalId proposalId, string expectedIntentDigest,
         AssessmentRecord candidate, LcmCache current, string? parserPath, Func<string, string, string?> appliedDigest,
-        Func<string> semanticDigest)
+        Func<string> semanticDigest, Lazy<IReadOnlyList<AssessmentRecord>> proposalAssessments,
+        Lazy<string>? parserVersion)
     {
         static (VerifiedBeforeBinding?, BeforeEvidenceReport) Unbound(string reason) =>
             (null, BeforeEvidenceReport.NotBound(reason));
@@ -2397,7 +2410,7 @@ public static partial class ProposalCommands
         string missingWordsReason;
         if (collectedCoverage)
         {
-            var coverage = assessments.ListByProposal(proposalId).LastOrDefault(record =>
+            var coverage = proposalAssessments.Value.LastOrDefault(record =>
                 record.Kind == AssessmentKinds.Coverage && record.Invocation?.InvocationId == invocation.InvocationId);
             if (coverage is null) return Unbound("the Trial's coverage assessment was not found");
             if (coverage.Selection.Sha256 != candidate.Selection.Sha256 ||
@@ -2411,7 +2424,7 @@ public static partial class ProposalCommands
         {
             var correctness = candidate.Kind == AssessmentKinds.Correctness
                 ? candidate
-                : assessments.ListByProposal(proposalId).LastOrDefault(record =>
+                : proposalAssessments.Value.LastOrDefault(record =>
                     record.Kind == AssessmentKinds.Correctness && record.Invocation?.InvocationId == invocation.InvocationId);
             if (correctness is null) return Unbound("the Trial's correctness assessment was not found");
             if (correctness.Selection.Sha256 != candidate.Selection.Sha256 ||
@@ -2432,7 +2445,7 @@ public static partial class ProposalCommands
         if (!File.Exists(parserPath) ||
             BatchInvocationEvidence.DigestFile(parserPath) != invocation.ExecutableBytesSha256)
             return Unbound("the parser changed since the Trial measured it");
-        var version = ParserExecutableIdentity.CheckVersion(parserPath, fresh: true).Version;
+        var version = parserVersion!.Value;
         if (version == "unavailable" || version != invocation.ExecutableVersion)
             return Unbound("the parser version changed since the Trial measured it");
         var expectedGrammarDigest = unretainedTrial
@@ -2592,7 +2605,8 @@ public static partial class ProposalCommands
 
             // Checked before loading the project; an agent's gate was already judged by the admission rules above.
             var authorization = ApplyAuthorization.Evaluate(database, project, record, envelope, manifest, actor, null, null,
-                judgeGate: gatesPerson || actor.IsAgent, gateAlreadyAdmitted: actor.IsAgent, live: opened?.Cache);
+                judgeGate: gatesPerson || actor.IsAgent, gateAlreadyAdmitted: actor.IsAgent, live: opened?.Cache,
+                configuration: configuration, admissionAlreadyChecked: true);
             CostTally.RecordStage("apply-admission", Stopwatch.GetTimestamp() - admissionStarted);
             if (authorization.PendingRefusal is { } authorizationRefusal)
                 return CommandOutcome<ApplyProjection>.Refused(authorizationRefusal);

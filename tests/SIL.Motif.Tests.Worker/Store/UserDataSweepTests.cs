@@ -984,6 +984,38 @@ public sealed class UserDataSweepTests : IDisposable
     }
 
     [Fact]
+    public void ReleaseSourcesAndAgedRemovesNamedFreshAndAgedUnreferencedEntriesTogether()
+    {
+        var kept = new string('1', 64);
+        var namedFresh = new string('2', 64);
+        var agedUnreferenced = new string('3', 64);
+        var freshUnreferenced = new string('4', 64);
+        var store = AddLiveProject("release-combined", "run-release-combined-0001", baselineDigest: kept);
+        var directory = Path.Combine(Data, "assessment-sources");
+        NewSource(directory, kept, ".fwdata", "referenced");
+        var (namedFile, namedFolder) = NewSource(directory, namedFresh, ".fwdata", "named fresh");
+        var (agedFile, agedFolder) = NewSource(directory, agedUnreferenced, ".fwdata", "aged");
+        var (freshFile, freshFolder) = NewSource(directory, freshUnreferenced, ".fwdata", "fresh");
+        var freshTime = DateTime.UtcNow;
+        File.SetLastWriteTimeUtc(namedFile, freshTime);
+        Directory.SetLastWriteTimeUtc(namedFolder, freshTime);
+        File.SetLastWriteTimeUtc(freshFile, freshTime);
+        Directory.SetLastWriteTimeUtc(freshFolder, freshTime);
+        var oldTime = freshTime.AddDays(-10);
+        File.SetLastWriteTimeUtc(agedFile, oldTime);
+        Directory.SetLastWriteTimeUtc(agedFolder, oldTime);
+
+        var removed = UserDataSweep.ReleaseSourcesAndAged(Data, store,
+            ["sha256:" + kept, "sha256:" + namedFresh], TimeSpan.FromDays(1), CancellationToken.None);
+
+        Assert.Equal(2, removed);
+        Assert.False(Directory.Exists(namedFolder));
+        Assert.False(Directory.Exists(agedFolder));
+        Assert.True(Directory.Exists(Path.Combine(directory, kept)));
+        Assert.True(Directory.Exists(freshFolder));
+    }
+
+    [Fact]
     public void ReleasingACandidateKeepsASourceAParseStillHolds()
     {
         var digest = new string('d', 64);
