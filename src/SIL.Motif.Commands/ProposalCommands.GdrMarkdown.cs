@@ -149,7 +149,9 @@ public static partial class ProposalCommands
                 steps.Add(new ComposeStep(null, "Validate", (_, _) =>
                     (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())));
                 if (namedDraft is null) draftName = PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database), actor);
-                return ComposeStepsIntoDraft(database, project, draftName, steps, actor);
+                var targetSectionIds = editList.Select(edits => CanonicalId.Parse(edits.Target).ToGuid()).ToHashSet();
+                return ComposeStepsIntoDraft(database, project, draftName, steps, actor,
+                    prepareFilter: operation => AffectsGdrPreparation(operation, targetSectionIds));
             }
             catch (Exception exception) when (SqliteConnections.IsBusy(exception))
             {

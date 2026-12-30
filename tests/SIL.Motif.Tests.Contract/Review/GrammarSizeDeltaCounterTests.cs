@@ -89,6 +89,71 @@ public sealed class GrammarSizeDeltaCounterTests
     }
 
     [Fact]
+    public void AdhocProhibitionsSlotsTemplatesAndUnnamedCreatedObjectsAreCounted()
+    {
+        var rule = Id();
+        var delta = GrammarSizeDeltaCounter.Count([
+            Create("grammar/moMorphData/createAdhocProhibition", Id()),
+            Create("grammar/moMorphData/createAdhocProhibition", Id()),
+            Create("grammar/partOfSpeech/createAffixSlots", Id()),
+            Create("grammar/partOfSpeech/createAffixTemplates", Id()),
+            Create("grammar/moMorphData/createCompoundRule", Id()),
+            Create("lexical/lexEntryInflType/create", Id()),
+            Create("grammar/phPhonData/createPhonRules", rule),
+            Child("grammar/phRegularRule/createRightHandSides", rule)]);
+        Assert.Equal(2, delta.AdhocProhibitions);
+        Assert.Equal(1, delta.Slots);
+        Assert.Equal(1, delta.Templates);
+        Assert.Equal(1, delta.PhonologicalRules);
+        Assert.Equal(2, delta.OtherObjects);
+        Assert.Equal(7, delta.ObjectsAdded);
+    }
+
+    [Fact]
+    public void NewSizeFieldsOmitWhenZeroAndRoundTripWhenNonZero()
+    {
+        var zero = GrammarSizeDelta.None with { Entries = 1 };
+        var zeroJson = JsonSerializer.Serialize(zero, ReviewJson.Options);
+        using (var doc = JsonDocument.Parse(zeroJson))
+        {
+            Assert.False(doc.RootElement.TryGetProperty("adhocProhibitions", out _));
+            Assert.False(doc.RootElement.TryGetProperty("slots", out _));
+            Assert.False(doc.RootElement.TryGetProperty("templates", out _));
+        }
+        Assert.Equal(zero, JsonSerializer.Deserialize<GrammarSizeDelta>(zeroJson, ReviewJson.Options));
+
+        var nonZero = GrammarSizeDelta.None with { AdhocProhibitions = 3, Slots = 2, Templates = 1 };
+        var nonZeroJson = JsonSerializer.Serialize(nonZero, ReviewJson.Options);
+        using (var doc = JsonDocument.Parse(nonZeroJson))
+        {
+            Assert.Equal(3, doc.RootElement.GetProperty("adhocProhibitions").GetInt64());
+            Assert.Equal(2, doc.RootElement.GetProperty("slots").GetInt64());
+            Assert.Equal(1, doc.RootElement.GetProperty("templates").GetInt64());
+        }
+        Assert.Equal(nonZero, JsonSerializer.Deserialize<GrammarSizeDelta>(nonZeroJson, ReviewJson.Options));
+    }
+
+    [Fact]
+    public void NonGrammarCreateOperationsAreIgnored()
+    {
+        var delta = GrammarSizeDeltaCounter.Count([
+            Create("guide/section/create", Id()),
+            Create("guide/source/create", Id()),
+            Create("guide/pattern/create", Id()),
+            Create("styles/style/create", Id()),
+            Create("scripture/source/create", Id()),
+            Create("texts/langProject/createTexts", Id()),
+            Create("analysis/langProject/createWordforms", Id()),
+            Create("analysis/wfiWordform/createAnalyses", Id()),
+            Create("system/rnResearchNbk/createRecords", Id()),
+            Create("system/stText/createParagraphs", Id()),
+            Create("custom/something/createWidget", Id())]);
+        Assert.Equal(0, delta.OtherObjects);
+        Assert.Equal(0, delta.ObjectsAdded);
+        Assert.Equal(GrammarSizeDelta.None, delta);
+    }
+
+    [Fact]
     public void OperationsThatAddNoObjectAreIgnored()
     {
         var delta = GrammarSizeDeltaCounter.Count([Create("lexical/lexSense/setGloss", Id()), Create("lexical/lexEntry/removeSenses", Id())]);

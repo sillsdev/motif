@@ -58,6 +58,13 @@ public sealed class TrialReviewRenderingTests
         var heldText = TrialReviewTextRenderer.Render(new AvailableTrialResult(report with
             { Summary = report.Summary with { Flags = [], Gains = held } }));
         Assert.Contains("HOLD (Autonomous Apply reads this through a declared gate)", heldText, StringComparison.Ordinal);
+
+        var detailedSize = GrammarSizeDelta.None with { AdhocProhibitions = 5, Slots = 2, Templates = 1 };
+        var detailedGains = GainSummary.Create(1, 0, detailedSize, new GainGatePolicy(GainGateMode.Advisory, 1.5), incomplete: false);
+        var detailedText = TrialReviewTextRenderer.Render(new AvailableTrialResult(report with
+            { Summary = report.Summary with { Flags = [], Gains = detailedGains } }));
+        Assert.Contains("Grammar size delta: 8 objects (", detailedText, StringComparison.Ordinal);
+        Assert.Contains("ad hoc prohibitions 5, slots 2, templates 1", detailedText, StringComparison.Ordinal);
     }
 
     private static ShadowedAlternate Row(string tier, string form, string by, params string[] reasons) =>

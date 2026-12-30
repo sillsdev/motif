@@ -67,18 +67,37 @@ public static partial class ProposalCommands
     {
         var entity = create.EntityId!.Value;
         var kept = operations.Where(operation => !EditsSectionField(operation, entity)).ToArray();
+        var toPrepare = SelectForPreparation(kept, operation => AffectsGdrPreparation(operation, NoSectionTargets));
         return ProjectReadCache.ReadSaved(project, (_, cache) =>
         {
             var handler = cache.ServiceLocator.GetInstance<IActionHandler>();
             using var unit = new NonUndoableUnitOfWorkHelper(handler);
             unit.RollBack = false;
             using var writes = DeferredWrites.Begin(cache);
-            ApplyToScratch(cache, kept);
+            OnPreparedOperations.Value?.Invoke(toPrepare.Count);
+            ApplyToScratch(cache, toPrepare);
             var shown = GdrReader.Show(cache, entity.Value, projectName);
             writes.Complete();
             return shown;
         });
     }
+
+    private static readonly IReadOnlySet<Guid> NoSectionTargets = new HashSet<Guid>();
+
+    /// <summary>
+    /// Whether <paramref name="operation"/> can affect reading or validating Guide section(s) in
+    /// <paramref name="targetSectionIds"/> during scratch replay: Guide section creates/moves, style creates,
+    /// writing-system operations, and field edits targeting those sections. Unrelated Draft operations are
+    /// skipped during replay while still participating in slot, dependency, replacement, and revision checks.
+    /// </summary>
+    internal static bool AffectsGdrPreparation(OperationEnvelope operation, IReadOnlySet<Guid> targetSectionIds) =>
+        operation.Kind is GdrSectionOperationKinds.Create or GdrSectionOperationKinds.Move
+            or StyleCreateOperationKinds.Create
+        || operation.Kind.StartsWith("writingSystems/", StringComparison.Ordinal)
+        || (operation.Kind is CmPossibilityNameOperationKinds.SetName or CmPossibilityNameOperationKinds.ClearName
+                or CmPossibilityAbbreviationOperationKinds.SetAbbreviation or CmPossibilityAbbreviationOperationKinds.ClearAbbreviation
+                or TextRichStringOperationKinds.Set or TextParagraphsOperationKinds.Set
+            && operation.Target is { } target && targetSectionIds.Contains(target.ToGuid()));
 
     private static bool EditsSectionField(OperationEnvelope operation, CanonicalId section) =>
         operation.Target is { } target && target.ToGuid() == section.ToGuid() &&

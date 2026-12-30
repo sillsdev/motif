@@ -19,7 +19,10 @@ public sealed record GrammarSizeDelta(
     [property: JsonRequired] long Environments,
     [property: JsonRequired] long ExceptionFeatures,
     [property: JsonRequired] long ExceptionFeatureHosts,
-    [property: JsonRequired] long OtherObjects) : IJsonOnDeserialized, IJsonOnSerializing
+    [property: JsonRequired] long OtherObjects,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long AdhocProhibitions = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long Slots = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long Templates = 0) : IJsonOnDeserialized, IJsonOnSerializing
 {
     /// <summary>Nothing added.</summary>
     public static GrammarSizeDelta None { get; } = new(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
@@ -30,7 +33,8 @@ public sealed record GrammarSizeDelta(
     /// </summary>
     [JsonIgnore]
     public long ObjectsAdded => Entries + Senses + Msas + Allomorphs + Variants + AffixProcesses +
-        PhonologicalRules + Environments + ExceptionFeatures + OtherObjects;
+        PhonologicalRules + Environments + ExceptionFeatures + OtherObjects +
+        AdhocProhibitions + Slots + Templates;
 
     /// <summary>Whether the Proposal adds a rule: a phonological rule or an affix process.</summary>
     [JsonIgnore]
@@ -42,7 +46,8 @@ public sealed record GrammarSizeDelta(
     private void Validate()
     {
         long[] counts = [Entries, Senses, Msas, Allomorphs, Variants, AffixProcesses, PhonologicalRules,
-            Environments, ExceptionFeatures, ExceptionFeatureHosts, OtherObjects];
+            Environments, ExceptionFeatures, ExceptionFeatureHosts, OtherObjects,
+            AdhocProhibitions, Slots, Templates];
         if (counts.Any(count => count is < 0 or > 9007199254740991L))
             throw new JsonException("Invalid GrammarSizeDelta.");
     }
