@@ -6,7 +6,7 @@ using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.Commands;
 
-/// <summary>Sets the ordered prefix and suffix slots of one affix template.</summary>
+/// <summary>Sets the ordered prefix and suffix slots of one affix template, renames it, or both.</summary>
 internal sealed class EditAffixTemplateDefinition : ComposerDefinition<EditAffixTemplateIntent>
 {
     /// <inheritdoc />
@@ -21,10 +21,15 @@ internal sealed class EditAffixTemplateDefinition : ComposerDefinition<EditAffix
     /// <inheritdoc />
     public override IntentShape Shape { get; } = IntentShape.Of(
         Field.Id("target", IdRole.Target, required: true),
-        Field.Ids("expectedPrefixSlots", required: true),
-        Field.Ids("prefixSlots", required: true),
-        Field.Ids("expectedSuffixSlots", required: true),
-        Field.Ids("suffixSlots", required: true));
+        Field.Ids("expectedPrefixSlots"),
+        Field.Ids("prefixSlots"),
+        Field.Ids("expectedSuffixSlots"),
+        Field.Ids("suffixSlots"),
+        Field.Text("writingSystem"),
+        Field.Text("expectedName"),
+        Field.Text("name"))
+        .Together("expectedPrefixSlots", "prefixSlots", "expectedSuffixSlots", "suffixSlots")
+        .Together("writingSystem", "expectedName", "name");
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
@@ -37,7 +42,9 @@ internal sealed class EditAffixTemplateDefinition : ComposerDefinition<EditAffix
         MoInflAffixTemplatePrefixSlotsOperationKinds.MovePrefixSlots,
         MoInflAffixTemplateSuffixSlotsOperationKinds.AddRefSuffixSlots,
         MoInflAffixTemplateSuffixSlotsOperationKinds.RemoveRefSuffixSlots,
-        MoInflAffixTemplateSuffixSlotsOperationKinds.MoveSuffixSlots);
+        MoInflAffixTemplateSuffixSlotsOperationKinds.MoveSuffixSlots,
+        MoInflAffixTemplateNameOperationKinds.SetName,
+        MoInflAffixTemplateNameOperationKinds.ClearName);
 
     /// <inheritdoc />
     public override EditAffixTemplateIntent Parse(JsonElement authored) =>
