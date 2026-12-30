@@ -37,9 +37,17 @@ internal sealed class FileDigestMemo : IDisposable
         string full;
         try { full = MachineScope.FullPath(path); }
         catch (Exception exception) when (exception is ArgumentException or IOException or NotSupportedException) { return; }
+        var store = Path.GetDirectoryName(full) is { } directory
+            ? Path.Combine(directory, "WritingSystemStore")
+            : null;
         foreach (var key in memo._fileHashes.Keys)
-            if (string.Equals(key.FullPath, full, HostPaths.Comparison))
+        {
+            if (string.Equals(key.FullPath, full, HostPaths.Comparison) ||
+                (store is not null &&
+                 string.Equals(Path.GetDirectoryName(key.FullPath), store, HostPaths.Comparison) &&
+                 string.Equals(Path.GetExtension(key.FullPath), ".ldml", HostPaths.Comparison)))
                 memo._fileHashes.TryRemove(key, out _);
+        }
         memo._sourceDigests.Clear();
     }
 

@@ -2756,7 +2756,6 @@ public static partial class ProposalCommands
                     {
                         ApplyRestorePoint.FaultForTest.Value?.Invoke("save");
                         CostTally.Time("xml-save", () => loader.Save(cache, project.FullFwDataPath));
-                        FileDigestMemo.Invalidate(project.FullFwDataPath);
                     }
                     catch (Exception ex)
                     {
@@ -2770,6 +2769,10 @@ public static partial class ProposalCommands
                             "have changed, because it is written just before the commit. Do not retry automatically -- inspect the " +
                             "project file before doing anything else with it.",
                             ex);
+                    }
+                    finally
+                    {
+                        FileDigestMemo.Invalidate(project.FullFwDataPath);
                     }
                     // The save returned; confirm the file holds the change before anything is recorded.
                     CostTally.Time("save-verify", () => ApplySaveCheck.RequireOnDisk(project.FullFwDataPath, receipt.AppliedLogEntry.ProposalId));
