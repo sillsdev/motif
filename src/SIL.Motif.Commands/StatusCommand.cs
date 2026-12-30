@@ -273,7 +273,7 @@ public static class StatusCommand
         if (reconciliationNeeded)
         {
             cacheState = "needs-resync";
-            nextCommand = $"motif baseline capture --project \"{fwDataPath}\"";
+            nextCommand = $"Inspect {ProjectReconciliationMarker.PathFor(fwDataPath)} and run `motif proposals --project \"{fwDataPath}\"` to reconcile the unconfirmed Apply; do not retry Apply automatically.";
         }
 
         return CommandOutcome<StatusResponse>.Success(new StatusResponse(

@@ -127,7 +127,10 @@ public sealed class StatusCommandTests : IDisposable
         Assert.Equal(MachineScope.FullPath(fwData), status.ProjectPath);
         Assert.True(status.FlexOpen);
         Assert.Equal("needs-resync", status.CacheState);
-        Assert.Equal($"motif baseline capture --project \"{MachineScope.FullPath(fwData)}\"", status.NextCommand);
+        Assert.Contains(ProjectReconciliationMarker.PathFor(fwData), status.NextCommand, StringComparison.Ordinal);
+        Assert.Contains($"motif proposals --project \"{MachineScope.FullPath(fwData)}\"", status.NextCommand, StringComparison.Ordinal);
+        Assert.DoesNotContain("motif baseline capture", status.NextCommand, StringComparison.Ordinal);
+        Assert.DoesNotContain("--repair", status.NextCommand, StringComparison.Ordinal);
         Assert.True(status.ReconciliationNeeded);
         Assert.Equal(2, status.PendingUndoCount);
         Assert.Equal(0, status.StaleLocksCleared);
