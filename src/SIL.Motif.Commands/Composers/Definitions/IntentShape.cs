@@ -249,6 +249,96 @@ internal sealed partial class IntentShape
     /// </summary>
     public void RequireClosed(JsonElement authored, string composer) => RequireClosed(authored, composer, composer);
 
+    /// <summary>
+    /// Rewrites any declared <see cref="IntentFieldKind.Choice"/> string value that matches one of its accepted
+    /// values case-insensitively to the declared canonical spelling, recursively. Returns <paramref name="authored"/>
+    /// unchanged when no choice value needs rewriting.
+    /// </summary>
+    public JsonElement NormalizeChoices(JsonElement authored) =>
+        NormalizeObject(authored, out var node) ? JsonSerializer.SerializeToElement(node) : authored;
+
+    private bool NormalizeObject(JsonElement authored, out JsonObject? rewritten)
+    {
+        rewritten = null;
+        if (authored.ValueKind != JsonValueKind.Object)
+            return false;
+        foreach (var field in Fields)
+        {
+            if (!authored.TryGetProperty(field.Name, out var value))
+                continue;
+            if (field.Kind == IntentFieldKind.Choice && value.ValueKind == JsonValueKind.String &&
+                field.Values is { Count: > 0 } values)
+            {
+                var raw = value.GetString()!;
+                if (values.Contains(raw, StringComparer.Ordinal))
+                    continue;
+                var matches = values.Where(candidate => string.Equals(candidate, raw, StringComparison.OrdinalIgnoreCase)).ToArray();
+                if (matches.Length != 1)
+                    continue;
+                rewritten ??= JsonNode.Parse(authored.GetRawText())!.AsObject();
+                rewritten[field.Name] = matches[0];
+            }
+            else if (field.Kind == IntentFieldKind.Nested &&
+                     field.Shape!.NormalizeNested(value, field, out var nestedNode))
+            {
+                rewritten ??= JsonNode.Parse(authored.GetRawText())!.AsObject();
+                rewritten[field.Name] = nestedNode;
+            }
+        }
+        return rewritten is not null;
+    }
+
+    private bool NormalizeNested(JsonElement value, IntentField field, out JsonNode? rewritten)
+    {
+        rewritten = null;
+        if (field.NestedArray && value.ValueKind == JsonValueKind.Array)
+        {
+            JsonArray? groups = null;
+            var groupIndex = 0;
+            foreach (var group in value.EnumerateArray())
+            {
+                if (group.ValueKind == JsonValueKind.Array)
+                {
+                    var itemIndex = 0;
+                    foreach (var item in group.EnumerateArray())
+                    {
+                        if (NormalizeObject(item, out var itemNode))
+                        {
+                            groups ??= JsonNode.Parse(value.GetRawText())!.AsArray();
+                            groups[groupIndex]![itemIndex] = itemNode;
+                        }
+                        itemIndex++;
+                    }
+                }
+                groupIndex++;
+            }
+            rewritten = groups;
+            return groups is not null;
+        }
+        if (field.Many && value.ValueKind == JsonValueKind.Array)
+        {
+            JsonArray? items = null;
+            var index = 0;
+            foreach (var item in value.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.Object && NormalizeObject(item, out var itemNode))
+                {
+                    items ??= JsonNode.Parse(value.GetRawText())!.AsArray();
+                    items[index] = itemNode;
+                }
+                index++;
+            }
+            rewritten = items;
+            return items is not null;
+        }
+        if (!field.Many && NormalizeObject(value, out var objNode))
+        {
+            rewritten = objNode;
+            return true;
+        }
+        return false;
+    }
+
     private void RequireClosed(JsonElement authored, string composer, string path)
     {
         if (authored.ValueKind != JsonValueKind.Object)

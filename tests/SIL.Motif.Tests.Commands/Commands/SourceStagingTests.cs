@@ -8,6 +8,7 @@ using SIL.Motif.Contract.Model;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
+using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Host;
 using SIL.Motif.Contract.Requests;
@@ -124,6 +125,23 @@ public sealed class SourceStagingTests(PristineProjectFixture pristine)
 
         ComposedSources.Apply(path, Root(path), ("compose-set-source-status", new { source = "WEB", status = "Active" }));
         Assert.Equal(SourceStatus.Active, Assert.Single(Read(path)).Status);
+    }
+
+    [Fact]
+    public void SetSourceStatusNormalizesLowercaseChoiceSpellingAndPassesDryRun()
+    {
+        var path = Project();
+        Assert.True(ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "WEB", "Bible", "English", "MAT"), TestActors.Person).Succeeded);
+        Assert.True(Apply(path).Value!.Applied);
+
+        var (finalized, _) = ComposedSources.Finalize(path, ("compose-set-source-status", new { source = "WEB", status = "removed" }));
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        var shown = ProposalCommands.Show(new ShowProposalRequest(path, MotifProductVersion.CurrentText, finalized.Value!.ProposalId), TestActors.Person);
+        Assert.True(shown.Succeeded, shown.Refusal?.Message);
+        var afterJson = shown.Value!.Operations.Single().AfterJson!;
+        Assert.Equal("Removed", JsonDocument.Parse(afterJson).RootElement.GetProperty("status").GetString());
+        ComposedSources.Apply(path, Root(path), ("compose-set-source-status", new { source = "WEB", status = "removed" }));
+        Assert.Equal(SourceStatus.Removed, Assert.Single(Read(path)).Status);
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using SIL.Motif.Host;
+using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Platform;
 using SIL.Motif.Contract.Commands;
@@ -475,20 +476,22 @@ public static class CorpusQueryCommand
                 if (request.BaselineGrammarPath is not null) (pairing, pairingInfo) = PairWords(request.GrammarPath!, request.BaselineGrammarPath, corpus, wordforms ?? WordformInventory.Read);
                 else if (comparing) pairingInfo = new CorpusPairing(PairingKinds.Form, "an export holds each word under the spelling it was parsed as", allCorpusWords.Count, 0, 0);
                 var atWords = pairing is null ? words : [.. words.Select(pairing.AtForm).Distinct(StringComparer.Ordinal)];
+                var atCasing = CasingFor(request.GrammarPath!, catalogUsed?.VernacularWritingSystem, atWords);
+                var atParseWords = atCasing.Expand(atWords).Words;
                 var coveringWords = budgetSelection.IsLimited ? allCorpusWords : (approvedOnly ? [.. corpus.Words.Select(word => word.Form)] : null);
                 ParseIndexAt built;
                 var indexStart = clock.Elapsed.TotalMilliseconds;
                 try
                 {
-                    built = RealizesParseIndexCache.GetOrBuild(activeCacheRoot, request.GrammarPath!, atWords,
+                    built = RealizesParseIndexCache.GetOrBuild(activeCacheRoot, request.GrammarPath!, atParseWords,
                         activeBuilder, notice ?? (_ => { }), cancellationToken, request.ProjectPath,
                         waiting: Waiting(request), covering: coveringWords,
                         vernacularWritingSystem: catalogUsed?.VernacularWritingSystem, known: laterPage ? null : lendable, storedOnly: laterPage);
                 }
                 catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
                 Phase(built.Built ? "index-build" : "index-load", indexStart);
-                listKey = RealizesParseIndexCache.ListKey(request.GrammarPath!, atWords, catalogUsed?.VernacularWritingSystem, request.ProjectPath);
-                markStates.AddRange(PageMark.States("at", built.GrammarDigest, atWords, built.Index));
+                listKey = RealizesParseIndexCache.ListKey(request.GrammarPath!, atParseWords, catalogUsed?.VernacularWritingSystem, request.ProjectPath);
+                markStates.AddRange(PageMark.States("at", built.GrammarDigest, atParseWords, built.Index));
                 var budgetNotParsed = budgetSelection.IsLimited ? budgetSelection.NotParsed : null;
                 var atNotParsed = budgetNotParsed?
                     .Where(word => built.Index.Get(pairing is null ? word : pairing.AtForm(word)) is null)
@@ -509,6 +512,7 @@ public static class CorpusQueryCommand
                 readings = new ParsedReadings(built.Index, catalogUsed, activeIdentity, signatureForm, request.FoldCase)
                 {
                     IndexKey = pairing is null ? null : pairing.AtForm,
+                    LowercaseOf = atCasing.LowercaseOf,
                     NotParsedWords = notParsedSet,
                     NotParsedNote = notParsedNote,
                 };
@@ -521,8 +525,16 @@ public static class CorpusQueryCommand
                     if (built.Note is { } partial)
                         return CommandOutcome<CorpusFormsResponse>.Refused(new Refusal(RefusalCodes.QueryExportGrammarPartial, FailureReason.Refused,
                             "The words export is not written. " + partial));
-                    var byAllomorphs = new ParsedReadings(built.Index, null, activeIdentity, SignatureForm.Allomorphs) { IndexKey = readings.IndexKey };
-                    var byMorphs = new ParsedReadings(built.Index, null, activeIdentity, SignatureForm.Morphs) { IndexKey = readings.IndexKey };
+                    var byAllomorphs = new ParsedReadings(built.Index, null, activeIdentity, SignatureForm.Allomorphs)
+                    {
+                        IndexKey = readings.IndexKey,
+                        LowercaseOf = readings.LowercaseOf,
+                    };
+                    var byMorphs = new ParsedReadings(built.Index, null, activeIdentity, SignatureForm.Morphs)
+                    {
+                        IndexKey = readings.IndexKey,
+                        LowercaseOf = readings.LowercaseOf,
+                    };
                     exportBody = new WordsExportBody(built.GrammarDigest, [.. corpus.Words.Select(word => ExportWordOf(word.Form, word.Tokens, byAllomorphs, byMorphs))]);
                 }
                 var reported = allCorpusWords;
@@ -543,17 +555,20 @@ public static class CorpusQueryCommand
                     // Never widen --vs beyond budgetSelection.Selected just because --at hit a cached full index.
                     var vsSelected = budgetSelection.IsLimited ? budgetSelection.Selected : allCorpusWords;
                     IReadOnlyList<string> vsWords = pairing is null ? vsSelected : [.. vsSelected.Select(pairing.VsForm).Distinct(StringComparer.Ordinal)];
+                    var vsWritingSystem = RealizesParseIndexCache.TryReadDefaultVernacular(request.BaselineGrammarPath!) ?? catalogUsed?.VernacularWritingSystem;
+                    var vsCasing = CasingFor(request.BaselineGrammarPath!, vsWritingSystem, vsWords);
+                    var vsParseWords = vsCasing.Expand(vsWords).Words;
                     ParseIndexAt before;
                     try
                     {
-                        before = RealizesParseIndexCache.GetOrBuild(activeCacheRoot, request.BaselineGrammarPath!, vsWords,
+                        before = RealizesParseIndexCache.GetOrBuild(activeCacheRoot, request.BaselineGrammarPath!, vsParseWords,
                             activeBuilder, notice ?? (_ => { }), cancellationToken, request.ProjectPath,
                             waiting: Waiting(request), covering: budgetSelection.IsLimited ? allCorpusWords : null,
-                            vernacularWritingSystem: RealizesParseIndexCache.TryReadDefaultVernacular(request.BaselineGrammarPath!) ?? catalogUsed?.VernacularWritingSystem,
+                            vernacularWritingSystem: vsWritingSystem,
                             storedOnly: laterPage);
                     }
                     catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed("The baseline grammar: " + failed.Message); }
-                    markStates.AddRange(PageMark.States("vs", before.GrammarDigest, vsWords, before.Index));
+                    markStates.AddRange(PageMark.States("vs", before.GrammarDigest, vsParseWords, before.Index));
                     var vsNotParsed = budgetNotParsed?
                         .Where(word => before.Index.Get(pairing is null ? word : pairing.VsForm(word)) is null)
                         .ToHashSet(StringComparer.Ordinal);
@@ -571,6 +586,7 @@ public static class CorpusQueryCommand
                     var beforeReadings = new ParsedReadings(before.Index, null, baselineIdentity, signatureForm)
                     {
                         IndexKey = pairing is null ? null : pairing.VsForm,
+                        LowercaseOf = vsCasing.LowercaseOf,
                         NotParsedWords = notParsedSet,
                         NotParsedNote = notParsedNote,
                     };
@@ -883,12 +899,14 @@ public static class CorpusQueryCommand
             try
             {
                 // Their own folder, so a run of twin batches never evicts the corpus index.
-                var built = RealizesParseIndexCache.GetOrBuild(Path.Combine(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, RealizesParseIndexCache.TwinsFolder), grammarPath, absent,
+                var twinCasing = CasingFor(grammarPath, catalog?.VernacularWritingSystem, absent);
+                var absentParseWords = twinCasing.Expand(absent).Words;
+                var built = RealizesParseIndexCache.GetOrBuild(Path.Combine(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, RealizesParseIndexCache.TwinsFolder), grammarPath, absentParseWords,
                     indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, limits), notice ?? (_ => { }), cancellationToken,
                     waiting: noWait ? BuildWaiting.Default with { NoWait = true } : null,
                     vernacularWritingSystem: catalog?.VernacularWritingSystem, storedOnly: storedOnly);
-                markStates.AddRange(PageMark.States("twin", built.GrammarDigest, absent, built.Index));
-                extra = new ParsedReadings(built.Index, catalog, foldCase: foldCase) { Note = built.Note };
+                markStates.AddRange(PageMark.States("twin", built.GrammarDigest, absentParseWords, built.Index));
+                extra = new ParsedReadings(built.Index, catalog, foldCase: foldCase) { Note = built.Note, LowercaseOf = twinCasing.LowercaseOf };
             }
             catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
         }
@@ -981,6 +999,21 @@ public static class CorpusQueryCommand
     private static CommandOutcome<CorpusFormsResponse> InvalidGroup(string message) => CommandOutcome<CorpusFormsResponse>.Refused(new Refusal(
         RefusalCodes.QueryCorpusInvalid, FailureReason.InvalidArgument, message,
         new Dictionary<string, string>(StringComparer.Ordinal) { ["argument"] = "group", ["next"] = GroupNext }));
+
+    // Uses the grammar's ICU lowercase casing when any word could change, matching check and ADR 0019 (#2619).
+    private static LowercasePass CasingFor(string grammarPath, string? vernacularWritingSystem, IReadOnlyList<string> words)
+    {
+        if (!words.Any(word => word.Any(ch => ch >= 0x80 || char.IsAsciiLetterUpper(ch))))
+            return LowercasePass.None;
+        if (File.Exists(grammarPath) && grammarPath.EndsWith(".fwdata", StringComparison.OrdinalIgnoreCase))
+        {
+            var pass = LowercasePass.ForOwnCopyIfNeeded(grammarPath, words);
+            if (pass.CasingLocale is not null) return pass;
+        }
+        return !string.IsNullOrWhiteSpace(vernacularWritingSystem)
+            ? LowercasePass.ForTag(vernacularWritingSystem)
+            : LowercasePass.ForTag("und");
+    }
 
     private static CommandOutcome<CorpusFormsResponse> Invalid(string message) =>
         CommandOutcome<CorpusFormsResponse>.Refused(new Refusal(RefusalCodes.QueryCorpusInvalid, FailureReason.InvalidArgument, message));

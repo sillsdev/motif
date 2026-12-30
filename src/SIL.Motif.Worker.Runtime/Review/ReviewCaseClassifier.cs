@@ -120,7 +120,7 @@ public static class ReviewCaseClassifier
     private static IEnumerable<string> ReadingIds(IEnumerable<ParseAnalysis> readings) =>
         readings.Select(reading => reading.Signature!.Id).Order(StringComparer.Ordinal);
 
-    private static ReviewCaseSideFacts SideFacts(ParseWordEvidence? evidence, string? outcome,
+    internal static ReviewCaseSideFacts SideFacts(ParseWordEvidence? evidence, string? outcome,
         (IReadOnlyList<ParseAnalysis> Readings, bool Complete) observed, IReadOnlyList<ReviewAssertion> assertions, bool inventoryRejected = false,
         IReadOnlyDictionary<string, ApprovedMorphology>? retargeted = null)
     {

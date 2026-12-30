@@ -355,23 +355,45 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                     Lowercased(item, extra, observations), side);
             return (Of(extraBeforeWords, before, Side.Before), Of(extraAfterWords, after, Side.After));
         }
-        // And that form's stop to take over, so the word blocks as one parsed as written would.
+        // And that form's stop (or completed parse when rejected as written) to take over (#2619).
         ReviewCaseDelta WithStops(ReviewCaseDelta item)
         {
-            if (!TrialGateEvidence.MeantToParse(item)) return item;
-            ReviewCaseSideFacts Of(ReviewCaseSideFacts side, Dictionary<(string? WritingSystemId, string Word), AssessedWord> extra,
-                IReadOnlyDictionary<string, TrialReviewObservation> observations) =>
-                LostReadingSides.StopOf(observations.GetValueOrDefault(item.CaseKey), Lowercased(item, extra, observations))
-                    is not { } stopped ? side : side with
+            var isNegativeOnly = ReviewCaseClassifier.IsNegativeOnly(item);
+            var meantToParse = TrialGateEvidence.MeantToParse(item);
+            var retargeted = Retargeted(retargets, merges, item.Assertions);
+            ReviewCaseSideFacts Of(ReviewCaseSideFacts side, TrialReviewObservation? own,
+                IReadOnlyList<TrialReviewObservation?> lowercase,
+                IReadOnlyDictionary<string, ApprovedMorphology>? sideRetargeted)
+            {
+                if (meantToParse && LostReadingSides.StopOf(own, lowercase) is { } stopped)
+                    return side with
                     {
                         Completion = stopped.Completion, Parsed = null, StopReasons = stopped.StopReasons,
                         Outcome = stopped.Outcome,
                         StopDetails = ReviewCaseClassifier.InvalidDetails(stopped.Morphology, stopped.Outcome),
                     };
-            return item with
-            {
-                Before = Of(item.Before, extraBeforeWords, before), After = Of(item.After, extraAfterWords, after),
-            };
+                if (!isNegativeOnly && Rejected(own))
+                {
+                    var chosen = lowercase.FirstOrDefault(form => form?.Judged is { Analyses.Count: > 0 } && form.Completion == Completion.Complete)
+                        ?? lowercase.FirstOrDefault(form => form is not null && form.Completion == Completion.Complete && !Rejected(form));
+                    if (chosen?.Judged is not null)
+                    {
+                        var observed = ReviewCaseClassifier.Observe(chosen.Judged, chosen.Word);
+                        return ReviewCaseClassifier.SideFacts(chosen.Judged, chosen.Outcome, observed,
+                            item.Assertions, false, sideRetargeted);
+                    }
+                }
+                return side;
+            }
+            var nextBefore = Of(item.Before, before.GetValueOrDefault(item.CaseKey), Lowercased(item, extraBeforeWords, before), null);
+            var nextAfter = Of(item.After, after.GetValueOrDefault(item.CaseKey), Lowercased(item, extraAfterWords, after), retargeted);
+            if (ReferenceEquals(nextBefore, item.Before) && ReferenceEquals(nextAfter, item.After)) return item;
+            var limitations = item.Limitations;
+            if (nextBefore.Completion == Completion.Complete || nextAfter.Completion == Completion.Complete)
+                limitations = limitations.Where(limit =>
+                    !(limit == "before-incomplete" && nextBefore.Completion == Completion.Complete) &&
+                    !(limit == "after-incomplete" && nextAfter.Completion == Completion.Complete)).ToArray();
+            return item with { Before = nextBefore, After = nextAfter, Limitations = limitations };
         }
         // A word's lowercase twin counts like the word itself.
         ReviewCaseDelta WithTwins(ReviewCaseDelta item)
@@ -486,8 +508,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                     item.Memberships.Any(m => required is null ? m.Role == "regression" : required.Contains(m.SetId)))
                     goldParsedBeforeCount++;
             }
+            var beforeRejected = Rejected(beforeObs);
             named.Add(item, required, sameCompleteNonEmpty ? null : LostSides(item),
-                () => excuses.For(item.Word, item.CaseKey, afterObs?.Morphology));
+                () => excuses.For(item.Word, item.CaseKey, afterObs?.Morphology), beforeRejected: beforeRejected);
             // A word meant to parse that has no reading in either spelling; a lost reading is judged as a loss.
             var meantToParse = TrialGateEvidence.MeantToParse(item);
             var declaredAsOpen = declaredOpen.ContainsKey(item.Word.Normalize(System.Text.NormalizationForm.FormC));
@@ -516,7 +539,6 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             var afterMorph = afterObs?.Judged;
             retirement.Add(item, beforeMorph, afterMorph);
             if (!sameCompleteNonEmpty) partialLosses.Add(item, beforeMorph, afterMorph);
-            var beforeRejected = Rejected(beforeObs);
             var afterRejected = Rejected(afterObs);
             var rejectedBoth = beforeRejected && afterRejected;
             var negative = item.Memberships.Any(member => member.Role == "negative");

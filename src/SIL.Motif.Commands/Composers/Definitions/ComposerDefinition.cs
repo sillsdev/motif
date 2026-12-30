@@ -80,7 +80,7 @@ internal abstract class ComposerDefinition<TIntent> : IComposerDefinition
     IReadOnlyCollection<Guid>? IComposerDefinition.ExtraDependencyReferences(LcmCache cache, OperationEnvelope operation) =>
         ExtraDependencyReferences(cache, operation);
 
-    string? IComposerDefinition.DraftRationale(JsonElement authored) => DraftRationale(Parse(authored));
+    string? IComposerDefinition.DraftRationale(JsonElement authored) => DraftRationale(Parse(Shape.NormalizeChoices(authored)));
 
     bool IComposerDefinition.CanReplacePrevious => Replaces is not null;
 
@@ -88,23 +88,23 @@ internal abstract class ComposerDefinition<TIntent> : IComposerDefinition
         LcmCache cache, JsonElement authored, CanonicalId proposalId, Func<CanonicalId> mintId)
     {
         Shape.RequireClosed(authored, Composer);
-        return Lower(new ComposeContext(cache, proposalId, mintId), Parse(authored));
+        return Lower(new ComposeContext(cache, proposalId, mintId), Parse(Shape.NormalizeChoices(authored)));
     }
 
     IReadOnlyList<OperationEnvelope> IComposerDefinition.ComposeReplacing(
         LcmCache cache, JsonElement authored, CanonicalId proposalId, Func<CanonicalId> mintId)
     {
         Shape.RequireClosed(authored, Composer);
-        return LowerReplacing(new ComposeContext(cache, proposalId, mintId), Parse(authored));
+        return LowerReplacing(new ComposeContext(cache, proposalId, mintId), Parse(Shape.NormalizeChoices(authored)));
     }
 
     void IComposerDefinition.ValidateAppend(
         IReadOnlyList<OperationEnvelope> staged, JsonElement authored, IReadOnlyList<OperationEnvelope> additions) =>
-        ValidateAppend(staged, Parse(authored), additions);
+        ValidateAppend(staged, Parse(Shape.NormalizeChoices(authored)), additions);
 
     bool IComposerDefinition.ReplacePrevious(JsonElement authored, OperationEnvelope operation) =>
         Replaces?.Matches(authored, operation) ?? false;
 
     IReadOnlyList<ComposedRelatedObject>? IComposerDefinition.RelatedObjects(LcmCache cache, JsonElement authored) =>
-        RelatedObjects(cache, Parse(authored));
+        RelatedObjects(cache, Parse(Shape.NormalizeChoices(authored)));
 }
