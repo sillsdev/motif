@@ -95,6 +95,9 @@ public static class ParseJson
     {
         var node = new JsonObject { ["allomorph"] = Canonical(morph.Form), ["msa"] = Canonical(morph.Msa) };
         if (morph.InflType is not null) node["inflType"] = morph.InflType;
+        if (!string.IsNullOrEmpty(morph.InflTypeName)) node["inflTypeName"] = morph.InflTypeName;
+        if (!string.IsNullOrEmpty(morph.GlossAppend)) node["glossAppend"] = morph.GlossAppend;
+        if (!string.IsNullOrEmpty(morph.InflTypeFeatures)) node["inflTypeFeatures"] = morph.InflTypeFeatures;
         if (morph.Slot is not null) node["slot"] = Canonical(morph.Slot);
         if (morph.GuessedString is not null) node["guessed"] = morph.GuessedString;
         switch (morph.Place)
@@ -194,6 +197,9 @@ public static class ParseJson
         writer.WriteString("allomorph", Canonical(morph.Form));
         writer.WriteString("msa", Canonical(morph.Msa));
         if (morph.InflType is not null) writer.WriteString("inflType", morph.InflType);
+        if (!string.IsNullOrEmpty(morph.InflTypeName)) writer.WriteString("inflTypeName", morph.InflTypeName);
+        if (!string.IsNullOrEmpty(morph.GlossAppend)) writer.WriteString("glossAppend", morph.GlossAppend);
+        if (!string.IsNullOrEmpty(morph.InflTypeFeatures)) writer.WriteString("inflTypeFeatures", morph.InflTypeFeatures);
         if (morph.Slot is not null) writer.WriteString("slot", Canonical(morph.Slot));
         if (morph.GuessedString is not null) writer.WriteString("guessed", morph.GuessedString);
         switch (morph.Place)

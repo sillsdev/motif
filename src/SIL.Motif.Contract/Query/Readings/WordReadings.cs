@@ -133,9 +133,15 @@ public abstract record MorphPlace
 /// <param name="Slot">The template slot id the reading's derivation filled with this affix, from PanGloss's <c>--rules-fired</c>; null when it fills no slot or the parser did not say.</param>
 /// <param name="ListedForm">The allomorph's form exactly as the project writes it in its default vernacular writing system, never interpreted; null when it is blank, the lexicon was not read or has no such allomorph.</param>
 /// <param name="GuessedString">The text the parser guessed for a root the lexicon does not list; <paramref name="Form"/> then names only the pattern that matched it.</param>
+/// <param name="InflTypeName">The irregular variant type's name in the project's analysis writing system, when the lexicon holds it.</param>
+/// <param name="GlossAppend">The string the irregular variant type appends to the stem's gloss, when set.</param>
+/// <param name="InflTypeFeatures">The irregular variant type's inflection features in bracketed notation (<c>[feature:value, ...]</c>), when set.</param>
 public sealed record ReadingMorph(string Form, string Msa, string Text, MorphPlace Place, string? InflType = null, string? Entry = null, string? Kind = null,
     MorphLexicon? Lexicon = null, string? Signature = null, string? Slot = null, string? ListedForm = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GuessedString = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GuessedString = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? InflTypeName = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? GlossAppend = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? InflTypeFeatures = null)
 {
     /// <summary>The spans, in order; empty for a zero or deleted morph, and null when the place is unknown or was never recorded.</summary>
     [JsonIgnore]

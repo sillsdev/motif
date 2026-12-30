@@ -41,11 +41,15 @@ internal sealed class MorphCatalog
     public bool FromParseState { get; private init; }
 
     private IReadOnlyDictionary<string, string?> _listedForms = new Dictionary<string, string?>();
+    private IReadOnlyDictionary<string, LexiconInflType> _inflTypes = new Dictionary<string, LexiconInflType>(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyDictionary<string, IReadOnlySet<string>> _approved = new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal);
     private IReadOnlyDictionary<string, IReadOnlySet<string>>? _approvedFolded;
 
     /// <summary>An allomorph's form exactly as the project writes it in its default vernacular writing system; null when it is blank or the lexicon has no such allomorph.</summary>
     public string? ListedForm(string allomorph) => _listedForms.GetValueOrDefault(allomorph);
+
+    /// <summary>What the lexicon holds for an irregular inflectional variant type (<c>LexEntryInflType</c>) id; null when unknown.</summary>
+    public LexiconInflType? InflType(string id) => _inflTypes.TryGetValue(id, out var info) ? info : null;
 
     /// <summary>The same lexicon with the listed forms a test supplies, by allomorph id.</summary>
     internal MorphCatalog WithListedForms(IReadOnlyDictionary<string, string?> listedForms)
@@ -100,7 +104,7 @@ internal sealed class MorphCatalog
         var byMsa = _byMsa.ToDictionary(pair => pair.Key, pair => pair.Value with { GlossWritingSystem = writingSystem }, StringComparer.OrdinalIgnoreCase);
         return new MorphCatalog(byMsa, _entries, writingSystem, Forms)
         {
-            _allomorphs = _allomorphs, _categories = _categories, _listedForms = _listedForms, _approved = _approved, _approvedFolded = _approvedFolded,
+            _allomorphs = _allomorphs, _categories = _categories, _listedForms = _listedForms, _inflTypes = _inflTypes, _approved = _approved, _approvedFolded = _approvedFolded,
             AnalysisWritingSystems = AnalysisWritingSystems, VernacularWritingSystem = VernacularWritingSystem, File = File, FromParseState = FromParseState,
         };
     }
@@ -242,7 +246,7 @@ internal sealed class MorphCatalog
         var catalog = From(lexicon.Analyses, lexicon.AnalysisWritingSystems.FirstOrDefault());
         return new MorphCatalog(catalog._byMsa, catalog._entries, catalog.GlossWritingSystem, lexicon.Forms)
         {
-            _allomorphs = lexicon.Allomorphs, _categories = [.. lexicon.Categories], _listedForms = lexicon.ListedForms, _approved = lexicon.ApprovedAnalyses,
+            _allomorphs = lexicon.Allomorphs, _categories = [.. lexicon.Categories], _listedForms = lexicon.ListedForms, _inflTypes = lexicon.InflTypes, _approved = lexicon.ApprovedAnalyses,
             AnalysisWritingSystems = lexicon.AnalysisWritingSystems, VernacularWritingSystem = lexicon.VernacularWritingSystem, File = path, FromParseState = fromParseState,
         };
     }
@@ -429,10 +433,11 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
             spans = [.. runs.Select(run => new MorphSpan(run.Start, run.Start + run.Text.Length))];
             reason = null;
         }
+        var inflTypeInfo = morph.InflType is { } inflTypeId ? catalog?.InflType(inflTypeId) : null;
         return new ReadingMorph(morph.Form, morph.Msa, spans is null ? "" : string.Concat(morph.Runs!.Select(run => run.Text)),
             spans is null ? new MorphPlace.Unplaced(reason!) : new MorphPlace.Placed(spans), morph.InflType,
             morph.Entry, null, catalog?.Lexicon(morph.Msa), morph.Signature, morph.Slot, catalog?.ListedForm(morph.Form),
-            morph.GuessedString);
+            morph.GuessedString, inflTypeInfo?.Name, inflTypeInfo?.GlossAppend, inflTypeInfo?.Features);
     }
 
     private IReadOnlyDictionary<string, string>? OtherForms(IndexedAnalysis analysis)
