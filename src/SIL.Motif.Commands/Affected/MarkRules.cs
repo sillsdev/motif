@@ -59,7 +59,7 @@ public static class MarkRules
 
     private static readonly IReadOnlyDictionary<string, ClassRule> Classes = new Dictionary<string, ClassRule>(StringComparer.Ordinal)
     {
-        // Lexicon. HC reads lexeme forms and grammatical info, not citation forms, glosses, notes or examples.
+        // Lexicon. Glosses, notes and examples are read by no parse; StratumNames covers headwords that Strata lists.
         ["lexical/lexEntry"] = Follow("bibliography", "citationForm", "comment", "summaryDefinition", "literalMeaning",
             "restrictions", "dialectLabels", "doNotPublishIn", "doNotShowMainEntryIn", "etymology", "pronunciations"),
         // A sense reaches HC through its MSA; only glosses, notes and classifications are listed as read by no parse.
@@ -193,7 +193,7 @@ public static class MarkRules
         ["grammar/moMorphData/setCompoundRuleMaxApps"] = new(MarkFamily.Unmarkable,
             "compoundRuleMaxApps: the count bounds how often a rule applies inside one word, and no query member asks that"),
         ["writingSystems/langProject/setHomographWs"] = new(MarkFamily.Inert,
-            "homograph writing system and homograph numbers are read by no parse"),
+            "homograph numbers reach a parse only through Strata, which is checked for the whole Proposal"),
         ["lexical/lexEntry/moveSenses"] = new(MarkFamily.Inert, "sense order changes display only, not parsing"),
         ["grammar/partOfSpeech/moveAffixTemplates"] = new(MarkFamily.Inert, "template list order is read by no parse"),
         ["grammar/moInflAffixTemplate/setName"] = new(MarkFamily.Inert, UnlistedName),

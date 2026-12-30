@@ -20,8 +20,12 @@ internal static class StratumNames
         var now = Setting(after);
         if (!string.Equals(was.Text, now.Text, StringComparison.Ordinal)) return true;
         if (was.Lists is null) return false;
-        return !Found(before, was.Lists).SequenceEqual(Found(after, was.Lists));
+        return !ByName(Found(before, was.Lists)).SequenceEqual(ByName(Found(after, was.Lists)));
     }
+
+    // HCLoader moves every match in the Strata list's order, so only holders of one name keep their own order.
+    private static IEnumerable<(Guid Id, string Name)> ByName(IEnumerable<(Guid Id, string Name)> found) =>
+        found.OrderBy(item => item.Name, StringComparer.Ordinal);
 
     // Lists is null when no name is listed; an unreadable setting lists every name.
     private static (string Text, Func<string, bool>? Lists) Setting(LcmCache cache)

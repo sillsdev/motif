@@ -120,6 +120,88 @@ public sealed class StratumNameMarksTests(PristineProjectFixture pristine)
             Disposition(sides, PhSegmentRuleNameOperationKinds.SetName, sides.Ids[Rule]));
     }
 
+    private static void AddRule(LcmCache cache, string name)
+    {
+        var rule = cache.ServiceLocator.GetInstance<IPhRegularRuleFactory>().Create();
+        cache.LangProject.PhonologicalDataOA.PhonRulesOS.Add(rule);
+        rule.Name.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString(name, cache.DefaultAnalWs));
+    }
+
+    private static void NameCompound(LcmCache cache, IMoCompoundRule rule, string name) =>
+        rule.Name.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString(name, cache.DefaultAnalWs));
+
+    private static IMoCompoundRule AddCompound(LcmCache cache, string name)
+    {
+        var rule = cache.ServiceLocator.GetInstance<IMoEndoCompoundFactory>().Create();
+        cache.LangProject.MorphologicalDataOA.CompoundRulesOS.Add(rule);
+        NameCompound(cache, rule, name);
+        return rule;
+    }
+
+    // The kind is inert by itself, so only the Strata comparison can make it unbounded.
+    private static OperationDisposition Compared(Sides sides) =>
+        Disposition(sides, PhSegmentRuleNameOperationKinds.SetName, sides.Ids[Rule]);
+
+    [Theory]
+    [InlineData("Joined", OperationDisposition.Unmarkable)]
+    [InlineData("Linked", OperationDisposition.Unmarkable)]
+    [InlineData("elsewhere", OperationDisposition.Inert)]
+    public void ACompoundRuleRenameIsUnboundedWhenStrataListsItsName(string listed, OperationDisposition expected)
+    {
+        using var sides = Build(Parameters(listed), cache => AddCompound(cache, "Joined"));
+        Edit(sides.After, () => NameCompound(sides.After,
+            sides.After.LangProject.MorphologicalDataOA.CompoundRulesOS.Last(), "Linked"));
+
+        Assert.Equal(expected, Compared(sides));
+    }
+
+    [Theory]
+    [InlineData("Second", OperationDisposition.Unmarkable)]
+    [InlineData("elsewhere", OperationDisposition.Inert)]
+    public void CreatingAnObjectWithAListedNameIsUnbounded(string listed, OperationDisposition expected)
+    {
+        using var sides = Build(Parameters(listed));
+        Edit(sides.After, () => AddCompound(sides.After, "Second"));
+
+        Assert.Equal(expected, Compared(sides));
+    }
+
+    [Theory]
+    [InlineData("Harmony", OperationDisposition.Unmarkable)]
+    [InlineData("elsewhere", OperationDisposition.Inert)]
+    public void DeletingAnObjectWithAListedNameIsUnbounded(string listed, OperationDisposition expected)
+    {
+        using var sides = Build(Parameters(listed), cache => AddRule(cache, "Other"));
+        Edit(sides.After, () => sides.After.LangProject.PhonologicalDataOA.PhonRulesOS.RemoveAt(0));
+
+        Assert.Equal(expected, Disposition(sides, PhSegmentRuleNameOperationKinds.SetName,
+            sides.After.LangProject.PhonologicalDataOA.PhonRulesOS[0].Guid));
+    }
+
+    [Fact]
+    public void AListedNameThatIsNotDecomposedStillMatches()
+    {
+        using var sides = Build(Parameters("Harmoni\u00e9"));
+        Rename(sides, Rule, "Harmoni\u00e9");
+
+        Assert.Equal(OperationDisposition.Unmarkable, Compared(sides));
+    }
+
+    [Theory]
+    [InlineData("Other", OperationDisposition.Inert)]
+    [InlineData("Harmony", OperationDisposition.Unmarkable)]
+    public void ReorderingListedRulesIsUnboundedOnlyWhenTheyShareAName(string second, OperationDisposition expected)
+    {
+        using var sides = Build(Parameters("(Early, Harmony, Other)"), cache => AddRule(cache, second));
+        Edit(sides.After, () =>
+        {
+            var rules = sides.After.LangProject.PhonologicalDataOA.PhonRulesOS;
+            rules.MoveTo(rules.Count - 1, rules.Count - 1, rules, 0);
+        });
+
+        Assert.Equal(expected, Compared(sides));
+    }
+
     private ILexEntry Entry(LcmCache cache) =>
         cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
 
