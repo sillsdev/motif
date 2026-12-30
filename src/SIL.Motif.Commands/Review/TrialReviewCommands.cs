@@ -466,20 +466,23 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         Func<string, AssessmentRecord>? readBefore = null,
         (TrialJobInput Input, Contract.Model.Proposal Proposal, string IntentDigest)? parsed = null)
     {
+        TrialJobInput? tried = parsed?.Input;
+        TrialJobInput Tried() => tried ??= TrialJobInput.Parse(job.InputJson);
         if (LatestReport(job.ProjectKey, proposal, job.JobId) is { } identity)
         {
             var saved = new ReviewReportRepository(_database).ReadPins(new ReviewReportId(identity.Id));
-            if (saved is not null) return Freshness(saved, newest, currentIntent, currentBaseline);
+            if (saved is not null) return Freshness(saved, newest, currentIntent, currentBaseline, Tried);
         }
-        var pins = TrialJobPins.ReadPins(job, parsed?.Input ?? TrialJobInput.Parse(job.InputJson),
+        var pins = TrialJobPins.ReadPins(job, Tried(),
             new AssessmentRepository(_database), readBefore,
             parsed is { } given ? (given.Proposal.ProposalId.Value, given.IntentDigest) : null);
         return pins is null ? new Freshness(FreshnessRelation.Unknown, ["freshness-unavailable"])
-            : Freshness(pins, newest, currentIntent, currentBaseline);
+            : Freshness(pins, newest, currentIntent, currentBaseline, Tried);
     }
 
     private Freshness Freshness(ReportPins pins, TrialJobListing? newest = null,
-        Func<string, string?>? currentIntent = null, Func<BaselineToken?>? currentBaseline = null)
+        Func<string, string?>? currentIntent = null, Func<BaselineToken?>? currentBaseline = null,
+        Func<TrialJobInput?>? triedInput = null)
     {
         var reasons = new List<string>();
         try
@@ -516,9 +519,19 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
             reasons.Add("parser-changed");
         // A parser that cannot be launched is its own reason, with the paths probed and the fix, not a bare unknown.
         var parserUnavailable = parser is null;
-        if (parserUnavailable || pins.Checkpoints.Any(pin => string.IsNullOrWhiteSpace(pin.ParserDigest)) ||
+        static bool NoBeforeRun(CheckpointPin pin) =>
+            pin is { Side: Side.Before, AssessmentIds.Count: 0 } && string.IsNullOrWhiteSpace(pin.ParserDigest);
+        if (parserUnavailable ||
+            pins.Checkpoints.Any(pin => string.IsNullOrWhiteSpace(pin.ParserDigest) && !NoBeforeRun(pin)) ||
             !pins.Checkpoints.Any(pin => pin.Side == Side.Before) || !pins.Checkpoints.Any(pin => pin.Side == Side.After))
             unknown = true;
+        // Only a Trial that worked out an empty Affected Set may lack a before run to name a parser.
+        if (!unknown && reasons.Count == 0 && pins.Checkpoints.Any(NoBeforeRun))
+        {
+            var input = triedInput?.Invoke() ?? (new JobRepository(_database).GetWithoutDryRun(pins.TrialJobId) is { } row
+                ? TrialJobInput.Parse(row.InputJson) : null);
+            unknown = !TrialBaselines.WorkedOutEmpty(input?.Affected);
+        }
         if (parserUnavailable) reasons.Add("parser-unavailable");
         if (reasons.Count != 0 && !(parserUnavailable && reasons.All(reason => reason == "parser-unavailable")))
         {

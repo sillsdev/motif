@@ -45,7 +45,8 @@ internal static class StoredParseRules
         string? selectionSha256 = null,
         bool selectionHashMatchesStoredWords = true,
         IReadOnlyList<string>? expectedSelectionWords = null,
-        string? expectedSelectionSha256 = null)
+        string? expectedSelectionSha256 = null,
+        bool wordByWord = false)
     {
         if (invocation is null) return "has no recorded invocation";
         if (invocation.ExecutableBytesSha256 != expectedParserHash || invocation.ExecutableVersion != expectedParserVersion)
@@ -54,8 +55,10 @@ internal static class StoredParseRules
             return "used a different grammar export format";
         if (invocation.PerWordParserWorkLimit != limits.PerWordParserWorkLimit)
             return "used a different parser work limit";
-        if (!ParserTimeLimitRule.StoredServes(invocation.PerWordTimeoutMs,
-                limits.PerWordLimit is { } wordLimit ? (int)wordLimit.TotalMilliseconds : null, []))
+        var current = Milliseconds(limits.PerWordLimit);
+        // A caller that asks WordServes about each word takes a longer-limit run's quick words.
+        if (!ParserTimeLimitRule.StoredServes(invocation.PerWordTimeoutMs, current, []) &&
+            !(wordByWord && ParserTimeLimitRule.Shortens(invocation.PerWordTimeoutMs, current)))
             return $"used a per-word time limit of {invocation.PerWordTimeoutMs?.ToString() ?? "none"} ms, which is not " +
                 $"within the current {(limits.PerWordLimit is { } limit ? (int)limit.TotalMilliseconds + " ms" : "none")}";
         // A limit keeps out every word while another list can serve in part; another list has its own approvals digest.
@@ -70,9 +73,13 @@ internal static class StoredParseRules
         return null;
     }
 
+    private static int? Milliseconds(TimeSpan? limit) => limit is { } value ? (int)value.TotalMilliseconds : null;
+
     /// <summary>Whether one settled word of a stored run answers under these limits, whatever the run's other words did.</summary>
     internal static bool WordServes(BatchInvocationEvidence run, TrialLimits limits, int? elapsedMs, long? parserWork)
     {
+        if (!ParserTimeLimitRule.WordFits(run.PerWordTimeoutMs, Milliseconds(limits.PerWordLimit), elapsedMs))
+            return false;
         // A word the first pass settled owes nothing to the second pass's limits.
         if (run.SettledByFirstPass(elapsedMs, parserWork)) return true;
         // Any other may owe its answer to the second pass's work limit, its longer time limit, or both.

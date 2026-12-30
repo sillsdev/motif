@@ -199,6 +199,10 @@ public static class TrialBaselines
             cause.ParserDiagnostic);
     }
 
+    /// <summary>Whether a Trial worked out which words its change reaches and found none, with none left unmeasured.</summary>
+    internal static bool WorkedOutEmpty(TrialAffected? affected) =>
+        affected is { Universe: TrialUniverse.Affected, Count: 0, NoBaselineRow: 0 };
+
     private static CommandOutcome<JobEnqueuedResponse> EnqueueWithBaselineGuarded(EnqueueTrialRequest request,
         BeforeAssessor assess,
         string? expectedParserPath, ProjectParseLease? admission,
@@ -250,8 +254,11 @@ public static class TrialBaselines
         var parsedWords = 0;
         string? refusal = null;
         var reported = false;
+        // Assess reads [] as the default Selection; a set not worked out keeps that fallback.
+        var nothingAffected = words is { Count: 0 } && WorkedOutEmpty(request.Affected);
         foreach (var partition in partitions)
         {
+            if (nothingAffected && partition.Words.Count == 0) continue;
             beforeStarted = System.Diagnostics.Stopwatch.GetTimestamp();
             var partitionWait = new SlotWaitTimer();
             using var observeBeforeWait = PanGlossSlotWait.ObserveAdmissionWaits(partitionWait.Observe);
@@ -344,7 +351,7 @@ public static class TrialBaselines
         return JobCommands.EnqueueTrialAdmitted(ReleasedRead(request with
         {
             BeforeParsePhase = new TrialPhase(TrialPhaseNames.ParseBefore, Math.Round(beforeSeconds, 3))
-                { Note = allReused ? TrialPhaseNames.Reused : null, Detail = BeforeParseDetail(request.AdoptedNetDetail,
+                { Note = allReused && !nothingAffected ? TrialPhaseNames.Reused : null, Detail = BeforeParseDetail(request.AdoptedNetDetail,
                     reported ? new ParseReuseReport(reusedWords, parsedWords, refusal) : null),
                     Reason = parsedAgain },
             BeforeReuse = reported

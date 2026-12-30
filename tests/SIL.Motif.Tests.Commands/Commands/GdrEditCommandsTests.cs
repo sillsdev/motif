@@ -1081,6 +1081,26 @@ public sealed class GdrEditCommandsTests(
             [Op(AttributionOperationKinds.AppendToBibliography), Op(LexEntryCitationFormOperationKinds.SetCitationForm)]));
     }
 
+    [Theory]
+    [InlineData(PhSegmentRuleNameOperationKinds.SetName)]
+    [InlineData(PhSegmentRuleNameOperationKinds.ClearName)]
+    [InlineData(MoInflAffixTemplateNameOperationKinds.SetName)]
+    [InlineData(MoInflAffixTemplateNameOperationKinds.ClearName)]
+    public void StratumNamedRenamesStayAllowedUnderCleanupAndGuideButNeedATrial(string kind)
+    {
+        var draft = new DraftDocument
+        {
+            Operations = [new DraftOperation { OperationId = CanonicalId.Mint().Value, Kind = kind, Target = CanonicalId.Mint().Value }],
+        };
+        BlackRecordView Exemption(string category) => new(BlackRecords.NotApplicable, null, null, [], category, "Rename", null);
+
+        Assert.Null(BlackRecords.FirstViolation(Exemption(BlackRecords.Cleanup), draft));
+        Assert.Null(BlackRecords.FirstViolation(Exemption(BlackRecords.Guide), draft));
+        Assert.NotNull(BlackRecords.FirstViolation(Exemption(BlackRecords.Lexicon), draft));
+        Assert.False(AutonomousTrialGate.IsExemptWithoutProject([new OperationEnvelope(CanonicalId.Mint(), kind,
+            target: CanonicalId.Mint(), after: System.Text.Json.JsonSerializer.SerializeToElement(new { }))]));
+    }
+
     [Fact]
     public void ParseNeutralMetadataAndDisplayLabelProposalsAreExemptFromTheAutonomousTrialGate()
     {

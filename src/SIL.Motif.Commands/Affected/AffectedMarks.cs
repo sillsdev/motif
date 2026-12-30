@@ -86,6 +86,9 @@ public sealed record OperationMarks(string OperationId, string Kind, OperationDi
 /// </summary>
 public sealed class AffectedMarks
 {
+    private const string StratumMoveReason =
+        "stratum name: the Proposal changes the Strata setting or what a name it lists finds";
+
     internal AffectedMarks(IReadOnlyList<OperationMarks> operations) => Operations = operations;
 
     /// <summary>No operation and so no mark: the marks of a Trial that parses the whole corpus without asking a screen.</summary>
@@ -123,6 +126,10 @@ public sealed class AffectedMarks
     /// </summary>
     public static AffectedMarks Compute(IReadOnlyList<OperationEnvelope> operations, LcmCache before, LcmCache after)
     {
+        if (StratumNames.Move(before, after))
+            return new AffectedMarks([.. operations.Select(operation => new OperationMarks(operation.OperationId.Value,
+                operation.Kind, OperationDisposition.Unmarkable, StratumMoveReason, null, []))]);
+
         OperationMarks[] Mark(bool keepNamedClasses)
         {
             var context = new MarkContext(before, after) { KeepNamedClasses = keepNamedClasses };

@@ -1,0 +1,262 @@
+using System.Text.Json;
+using SIL.LCModel;
+using SIL.LCModel.Core.Text;
+using SIL.LCModel.Infrastructure;
+using SIL.Motif.Commands.Affected;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Model;
+using SIL.Motif.Host;
+using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Runner.Operations;
+using SIL.Motif.Tests.TestFixtures;
+using Xunit;
+
+namespace SIL.Motif.Tests.Commands.Affected;
+
+/// <summary>FieldWorks places entries, rules and affix templates in strata by name, so a listed name's change is unbounded.</summary>
+[Collection(LcmCacheParallelCollections.Group0)]
+public sealed class StratumNameMarksTests(PristineProjectFixture pristine)
+{
+    private const string Rule = "rule";
+    private const string Template = "template";
+
+    // The Baseline and after-grammar share object ids, as a Dry Run's copy does.
+    private sealed record Sides(LcmCache Before, LcmCache After, Dictionary<string, Guid> Ids) : IDisposable
+    {
+        public void Dispose()
+        {
+            Before.Dispose();
+            After.Dispose();
+        }
+    }
+
+    private static void Edit(LcmCache cache, Action change) =>
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, change);
+
+    private static string Parameters(string? strata) => "<ParserParameters><ActiveParser>HC</ActiveParser><HC>" +
+        (strata is null ? "" : "<Strata>" + strata + "</Strata>") + "</HC></ParserParameters>";
+
+    private Sides Build(string? parserParameters, Action<LcmCache>? arrange = null)
+    {
+        var before = pristine.NewScratch();
+        var services = before.ServiceLocator;
+        var ids = new Dictionary<string, Guid>(StringComparer.Ordinal);
+        Edit(before, () =>
+        {
+            var pos = services.GetInstance<IPartOfSpeechFactory>().Create();
+            before.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(pos);
+            var template = services.GetInstance<IMoInflAffixTemplateFactory>().Create();
+            pos.AffixTemplatesOS.Add(template);
+            template.Name.set_String(before.DefaultAnalWs, TsStringUtils.MakeString("Person", before.DefaultAnalWs));
+            ids[Template] = template.Guid;
+            var rule = services.GetInstance<IPhRegularRuleFactory>().Create();
+            before.LangProject.PhonologicalDataOA.PhonRulesOS.Add(rule);
+            rule.Name.set_String(before.DefaultAnalWs, TsStringUtils.MakeString("Harmony", before.DefaultAnalWs));
+            ids[Rule] = rule.Guid;
+            before.LangProject.MorphologicalDataOA.ParserParameters = parserParameters;
+            arrange?.Invoke(before);
+        });
+        new FwDataProjectLoader().SavePrivate(before);
+        var after = new ScratchCacheFactory().CreateFromFileCopy(before.ProjectId.Path,
+            MachineScope.UniqueScratch("stratum-marks-"));
+        return new Sides(before, after, ids);
+    }
+
+    private static OperationEnvelope Op(string kind, Guid target) => new(CanonicalId.Mint("op/"), kind,
+        target: CanonicalId.FromGuid(target), after: JsonSerializer.SerializeToElement(new { }));
+
+    private static void Rename(Sides sides, string key, string name) => Edit(sides.After, () =>
+    {
+        var named = sides.After.ServiceLocator.ObjectRepository.GetObject(sides.Ids[key]);
+        var text = TsStringUtils.MakeString(name, sides.After.DefaultAnalWs);
+        if (named is IMoInflAffixTemplate template) template.Name.set_String(sides.After.DefaultAnalWs, text);
+        else ((IPhRegularRule)named).Name.set_String(sides.After.DefaultAnalWs, text);
+    });
+
+    private static OperationDisposition Disposition(Sides sides, string kind, Guid target) =>
+        Assert.Single(AffectedMarks.Compute([Op(kind, target)], sides.Before, sides.After).Operations).Disposition;
+
+    [Theory]
+    [InlineData(PhSegmentRuleNameOperationKinds.SetName, Rule, "Renamed")]
+    [InlineData(PhSegmentRuleNameOperationKinds.ClearName, Rule, "")]
+    [InlineData(MoInflAffixTemplateNameOperationKinds.SetName, Template, "Renamed")]
+    [InlineData(MoInflAffixTemplateNameOperationKinds.ClearName, Template, "")]
+    public void ARenameMarksNoWordWithoutStrataAndIsUnboundedWhenStrataListsIt(string kind, string key, string name)
+    {
+        using (var sides = Build(Parameters(null)))
+        {
+            Rename(sides, key, name);
+            Assert.Equal(OperationDisposition.Inert, Disposition(sides, kind, sides.Ids[key]));
+        }
+        using (var sides = Build(Parameters("(Early, Harmony, Person)")))
+        {
+            Rename(sides, key, name);
+            Assert.Equal(OperationDisposition.Unmarkable, Disposition(sides, kind, sides.Ids[key]));
+        }
+    }
+
+    [Theory]
+    [InlineData("Harmony", OperationDisposition.Unmarkable)]
+    [InlineData("Renamed", OperationDisposition.Unmarkable)]
+    [InlineData("Elsewhere", OperationDisposition.Inert)]
+    public void ARenameIsUnboundedWhenStrataListsItsNameBeforeOrAfter(string listed, OperationDisposition expected)
+    {
+        using var sides = Build(Parameters(listed));
+        Rename(sides, Rule, "Renamed");
+
+        Assert.Equal(expected, Disposition(sides, PhSegmentRuleNameOperationKinds.SetName, sides.Ids[Rule]));
+    }
+
+    [Theory]
+    [InlineData("<ParserParameters><HC>", "<ParserParameters><HC>")]
+    [InlineData("<ParserParameters><HC/></ParserParameters>", "<ParserParameters><HC><Strata>Early</Strata></HC></ParserParameters>")]
+    public void UnreadableOrChangedStrataIsTreatedAsSet(string before, string after)
+    {
+        using var sides = Build(before);
+        Edit(sides.After, () => sides.After.LangProject.MorphologicalDataOA.ParserParameters = after);
+        Rename(sides, Rule, "Renamed");
+
+        Assert.Equal(OperationDisposition.Unmarkable,
+            Disposition(sides, PhSegmentRuleNameOperationKinds.SetName, sides.Ids[Rule]));
+    }
+
+    private static void AddRule(LcmCache cache, string name)
+    {
+        var rule = cache.ServiceLocator.GetInstance<IPhRegularRuleFactory>().Create();
+        cache.LangProject.PhonologicalDataOA.PhonRulesOS.Add(rule);
+        rule.Name.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString(name, cache.DefaultAnalWs));
+    }
+
+    private static void NameCompound(LcmCache cache, IMoCompoundRule rule, string name) =>
+        rule.Name.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString(name, cache.DefaultAnalWs));
+
+    private static IMoCompoundRule AddCompound(LcmCache cache, string name)
+    {
+        var rule = cache.ServiceLocator.GetInstance<IMoEndoCompoundFactory>().Create();
+        cache.LangProject.MorphologicalDataOA.CompoundRulesOS.Add(rule);
+        NameCompound(cache, rule, name);
+        return rule;
+    }
+
+    // The kind is inert by itself, so only the Strata comparison can make it unbounded.
+    private static OperationDisposition Compared(Sides sides) =>
+        Disposition(sides, PhSegmentRuleNameOperationKinds.SetName, sides.Ids[Rule]);
+
+    [Theory]
+    [InlineData("Joined", OperationDisposition.Unmarkable)]
+    [InlineData("Linked", OperationDisposition.Unmarkable)]
+    [InlineData("elsewhere", OperationDisposition.Inert)]
+    public void ACompoundRuleRenameIsUnboundedWhenStrataListsItsName(string listed, OperationDisposition expected)
+    {
+        using var sides = Build(Parameters(listed), cache => AddCompound(cache, "Joined"));
+        Edit(sides.After, () => NameCompound(sides.After,
+            sides.After.LangProject.MorphologicalDataOA.CompoundRulesOS.Last(), "Linked"));
+
+        Assert.Equal(expected, Compared(sides));
+    }
+
+    [Theory]
+    [InlineData("Second", OperationDisposition.Unmarkable)]
+    [InlineData("elsewhere", OperationDisposition.Inert)]
+    public void CreatingAnObjectWithAListedNameIsUnbounded(string listed, OperationDisposition expected)
+    {
+        using var sides = Build(Parameters(listed));
+        Edit(sides.After, () => AddCompound(sides.After, "Second"));
+
+        Assert.Equal(expected, Compared(sides));
+    }
+
+    [Theory]
+    [InlineData("Harmony", OperationDisposition.Unmarkable)]
+    [InlineData("elsewhere", OperationDisposition.Inert)]
+    public void DeletingAnObjectWithAListedNameIsUnbounded(string listed, OperationDisposition expected)
+    {
+        using var sides = Build(Parameters(listed), cache => AddRule(cache, "Other"));
+        Edit(sides.After, () => sides.After.LangProject.PhonologicalDataOA.PhonRulesOS.RemoveAt(0));
+
+        Assert.Equal(expected, Disposition(sides, PhSegmentRuleNameOperationKinds.SetName,
+            sides.After.LangProject.PhonologicalDataOA.PhonRulesOS[0].Guid));
+    }
+
+    [Fact]
+    public void AListedNameThatIsNotDecomposedStillMatches()
+    {
+        using var sides = Build(Parameters("Harmoni\u00e9"));
+        Rename(sides, Rule, "Harmoni\u00e9");
+
+        Assert.Equal(OperationDisposition.Unmarkable, Compared(sides));
+    }
+
+    [Theory]
+    [InlineData("Other", OperationDisposition.Inert)]
+    [InlineData("Harmony", OperationDisposition.Unmarkable)]
+    public void ReorderingListedRulesIsUnboundedOnlyWhenTheyShareAName(string second, OperationDisposition expected)
+    {
+        using var sides = Build(Parameters("(Early, Harmony, Other)"), cache => AddRule(cache, second));
+        Edit(sides.After, () =>
+        {
+            var rules = sides.After.LangProject.PhonologicalDataOA.PhonRulesOS;
+            rules.MoveTo(rules.Count - 1, rules.Count - 1, rules, 0);
+        });
+
+        Assert.Equal(expected, Compared(sides));
+    }
+
+    private ILexEntry Entry(LcmCache cache) =>
+        cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
+
+    private static void SetCitationForm(LcmCache cache, ILexEntry entry, string form) =>
+        entry.CitationForm.set_String(cache.DefaultVernWs, TsStringUtils.MakeString(form, cache.DefaultVernWs));
+
+    // "zerka2" is listed with a homograph number that the entry here does not show.
+    [Theory]
+    [InlineData(null, OperationDisposition.Inert)]
+    [InlineData("zerka2", OperationDisposition.Unmarkable)]
+    [InlineData("zumo", OperationDisposition.Unmarkable)]
+    [InlineData("elsewhere", OperationDisposition.Inert)]
+    public void ACitationFormEditIsUnboundedWhenStrataListsTheHeadword(string? listed, OperationDisposition expected)
+    {
+        using var sides = Build(Parameters(listed), cache => SetCitationForm(cache, Entry(cache), "zerka"));
+        Edit(sides.After, () => SetCitationForm(sides.After, Entry(sides.After), "zumo"));
+
+        Assert.Equal(expected,
+            Disposition(sides, LexEntryCitationFormOperationKinds.SetCitationForm, pristine.Seed.FirstEntryId));
+    }
+
+    [Theory]
+    [InlineData(null, OperationDisposition.Inert)]
+    [InlineData("zerka2", OperationDisposition.Unmarkable)]
+    [InlineData("elsewhere", OperationDisposition.Inert)]
+    public void ANewHomographNumberIsUnboundedWhenStrataListsTheHeadword(string? listed, OperationDisposition expected)
+    {
+        using var sides = Build(Parameters(listed),
+            cache => SetCitationForm(cache, Entry(cache), "zerka"));
+        Edit(sides.After, () => Entry(sides.After).HomographNumber = 2);
+
+        Assert.Equal(expected,
+            Disposition(sides, "writingSystems/langProject/setHomographWs", sides.Before.LangProject.Guid));
+    }
+
+    [Theory]
+    [InlineData(null, OperationDisposition.Marked)]
+    [InlineData("-zerka", OperationDisposition.Unmarkable)]
+    [InlineData("-zumo", OperationDisposition.Unmarkable)]
+    [InlineData("elsewhere", OperationDisposition.Marked)]
+    public void ALexemeFormEditKeepsItsMarksUnlessStrataListsTheHeadword(string? listed, OperationDisposition expected)
+    {
+        void Form(LcmCache cache, string form) => Entry(cache).LexemeFormOA.Form
+            .set_String(cache.DefaultVernWs, TsStringUtils.MakeString(form, cache.DefaultVernWs));
+        using var sides = Build(Parameters(listed), cache =>
+        {
+            var suffix = cache.ServiceLocator.GetInstance<IMoMorphTypeRepository>()
+                .GetObject(MoMorphTypeTags.kguidMorphSuffix);
+            suffix.Prefix = "-";
+            Entry(cache).LexemeFormOA.MorphTypeRA = suffix;
+            SetCitationForm(cache, Entry(cache), "");
+            Form(cache, "zerka");
+        });
+        Edit(sides.After, () => Form(sides.After, "zumo"));
+
+        Assert.Equal(expected, Disposition(sides, "grammar/moForm/setForm", pristine.Seed.FirstLexemeFormId));
+    }
+}

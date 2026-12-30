@@ -206,8 +206,9 @@ public sealed class TrialTakeOverTests(TrialTakeOverProject shared)
     [InlineData(60, 60, 123_456, true)]
     // A word that finished inside a shorter time limit finishes inside a longer one.
     [InlineData(30, 60, 123_456, true)]
-    [InlineData(60, 30, 123_456, false)]
-    [InlineData(null, 60, 123_456, false)]
+    // So does one whose own time is within a shorter limit than the one it was parsed under.
+    [InlineData(60, 30, 123_456, true)]
+    [InlineData(null, 60, 123_456, true)]
     [InlineData(60, 60, 100_000, false)]
     public async Task BeforeWordsServeOnlyUnderLimitsThatCannotChangeTheirAnswer(int? stored, int seconds, int work,
         bool served)

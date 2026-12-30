@@ -293,7 +293,8 @@ internal static class BeforeAssessmentReuse
                 var token = JsonSerializer.Deserialize<BaselineToken>(record.BaselineToken, MotifJson.CreateOptions());
                 var otherSave = !bound.Contains(record.AssessmentId) && !baseline.HasSameSemanticIdentity(token);
                 if (otherSave && earlierSave?.SameGrammar(record, token, baseline, cancellationToken) != true) continue;
-                if (HeaderRefusal(record, parserHash, version, cache, scope, null, null) is not null) continue;
+                if (HeaderRefusal(record, parserHash, version, cache, scope, null, null, wordByWord: true) is not null)
+                    continue;
                 var stored = ScopeCodec.ReadTrial(record.ScopeJson, "reuse");
                 if (!AssessPlanner.CollectMatchesExact(stored.Collect, scope.Collect)) continue;
                 var invocation = record.Invocation!;
@@ -302,6 +303,10 @@ internal static class BeforeAssessmentReuse
                 var detail = assessments.ReadWordReuseFacts(record.AssessmentId, wanted,
                     (elapsed, work) => StoredParseRules.WordServes(invocation, limits, elapsed, work));
                 if (detail is null) continue;
+                // Every reader of a before run sees all its rows, so a slower word would outrank its fresh parse.
+                if (ParserTimeLimitRule.Shortens(invocation.PerWordTimeoutMs, (int?)scope.PerWordLimit?.TotalMilliseconds) &&
+                    detail.Words.Count(wanted.Contains) != detail.CompleteWords!.Count)
+                    continue;
                 // The stored digest covers the run's own rows, so the current approvals are read over those same words.
                 if (scope.Collect.Contains(AssessmentKind.Correctness) && !ApprovedExpectationsDigest.Matches(
                     invocation.ApprovedExpectationsSha256,
@@ -402,7 +407,7 @@ internal static class BeforeAssessmentReuse
 
     /// <summary>Why the header alone rules a candidate out; null when it qualifies.</summary>
     private static string? HeaderRefusal(AssessmentRecord record, string parserHash, string version, LcmCache cache,
-        AssessmentScope.Words scope, string? expected, Selection? selection) =>
+        AssessmentScope.Words scope, string? expected, Selection? selection, bool wordByWord = false) =>
         StoredParseRules.HeaderRefusal(
             record.Invocation is null ? null : ReuseInvocationFacts.Of(record.Invocation),
             parserHash,
@@ -415,7 +420,8 @@ internal static class BeforeAssessmentReuse
             record.Selection.Sha256,
             selection is null || record.Selection.HashMatchesStoredWords(),
             selection?.Words,
-            selection?.Sha256);
+            selection?.Sha256,
+            wordByWord);
 
     private static bool MatchesSource(string? path, string? digest) =>
         !string.IsNullOrWhiteSpace(path) && !string.IsNullOrWhiteSpace(digest) && File.Exists(path) &&

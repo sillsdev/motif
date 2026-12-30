@@ -69,7 +69,8 @@ internal static class TrialStoredParses
         var parser = BatchInvocationEvidence.DigestFile(parserPath);
         var limits = new TrialLimits(scope.PerWordLimit, scope.PerWordParserWorkLimit) { SecondPass = scope.SecondPass };
         bool Serves(BatchInvocationEvidence run) => StoredParseRules.HeaderRefusal(ReuseInvocationFacts.Of(run),
-            parser, version, GrammarExportFormats.ForPath(grammarPath), scope.Collect, limits, null) is null;
+            parser, version, GrammarExportFormats.ForPath(grammarPath), scope.Collect, limits, null,
+            wordByWord: true) is null;
         var rejected = RejectedBeforeRuns.Read(database, baseline);
         var usable = before.Where(header => header.Invocation is { } run && !rejected.Contains(run.InvocationId) &&
             Serves(run)).ToArray();
