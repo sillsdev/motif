@@ -359,7 +359,11 @@ internal static class ApplyAuthorization
                     }
                 }
             }
-            var missingBefore = configuration.GateOnRegression && current is null &&
+            // A change the Trial found to reach no word leaves no approved analysis a before run could show as lost.
+            var nothingToCompare = current is null && trial is not null && candidate is { Words.Count: 0 } &&
+                TrialBaselines.WorkedOutEmpty(TrialJobInput.Parse(
+                    (knownTrialJob ?? new JobRepository(database).GetWithoutDryRun(trial.JobId))?.InputJson ?? "{}").Affected);
+            var missingBefore = configuration.GateOnRegression && current is null && !nothingToCompare &&
                 string.Equals(candidate?.Kind, RegressionChecker.RequiredKind, System.StringComparison.Ordinal) &&
                 (currentHeader is not null || beforeQueued || severalWritingSystems);
             var candidateBaselineToken = candidate?.BaselineToken ?? "";

@@ -1,0 +1,2 @@
+- A Trial whose change affects no word, with `[trial] canary = 0`, no longer parses the whole Default Selection on the Before side, and Apply does not ask it for a before measurement (#2530).
+- A kept run with a longer per-word time limit is no longer refused outright: the Before side reuses it when every wanted word it holds finished within the present limit, and a Trial takes over finished words one by one. A run holding a slower or stopped wanted word is still parsed again in full (part of #2498).

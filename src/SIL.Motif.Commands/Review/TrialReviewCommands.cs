@@ -516,7 +516,12 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
             reasons.Add("parser-changed");
         // A parser that cannot be launched is its own reason, with the paths probed and the fix, not a bare unknown.
         var parserUnavailable = parser is null;
-        if (parserUnavailable || pins.Checkpoints.Any(pin => string.IsNullOrWhiteSpace(pin.ParserDigest)) ||
+        // A Trial that worked out an empty Affected Set has no before run to name a parser.
+        var noBeforeRun = pins.Checkpoints.Any(pin => pin is { Side: Side.Before, AssessmentIds.Count: 0 }) &&
+            new JobRepository(_database).GetWithoutDryRun(pins.TrialJobId) is { } tried &&
+            TrialBaselines.WorkedOutEmpty(TrialJobInput.Parse(tried.InputJson).Affected);
+        if (parserUnavailable || pins.Checkpoints.Any(pin => string.IsNullOrWhiteSpace(pin.ParserDigest) &&
+                !(noBeforeRun && pin.Side == Side.Before)) ||
             !pins.Checkpoints.Any(pin => pin.Side == Side.Before) || !pins.Checkpoints.Any(pin => pin.Side == Side.After))
             unknown = true;
         if (parserUnavailable) reasons.Add("parser-unavailable");
