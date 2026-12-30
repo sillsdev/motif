@@ -34,6 +34,12 @@ internal readonly record struct LexiconAnalysis(string Msa, string Entry, string
 /// <summary>One part of speech of the project: its name and abbreviation, each null when the project has none in an analysis language.</summary>
 internal readonly record struct LexiconCategory(string? Name, string? Abbreviation);
 
+/// <summary>What the lexicon says about an irregular inflectional variant type (<c>LexEntryInflType</c>).</summary>
+/// <param name="Name">The variant type's name in the project's analysis writing system, when set.</param>
+/// <param name="GlossAppend">The string appended to the stem's gloss, when set.</param>
+/// <param name="Features">The variant type's inflection features in bracketed notation (<c>[feature:value, ...]</c>), when set.</param>
+internal readonly record struct LexiconInflType(string? Name, string? GlossAppend, string? Features);
+
 /// <summary>
 /// The lexicon fields the readings queries use, read by streaming the <c>.fwdata</c> XML without loading the project through LibLCM:
 /// each entry's analyses and senses, each sense's gloss, and, when asked, the forms by which a person names an entry.
@@ -104,11 +110,29 @@ internal sealed class FwdataLexicon
         public readonly List<string> Evaluations = [];
     }
 
+    private sealed class RawInflType
+    {
+        public readonly List<(string Ws, string Text)> Name = [];
+        public readonly List<(string Ws, string Text)> GlossAppend = [];
+        public string? InflFeats;
+    }
+
+    private sealed class RawFeatureSpec
+    {
+        public string Kind = "";
+        public string? Feature;
+        public string? Value;
+    }
+
     /// <summary>Every analysis of every entry.</summary>
     public IReadOnlyList<LexiconAnalysis> Analyses { get; private init; } = [];
 
     /// <summary>Every part of speech of the project, subcategories included.</summary>
     public IReadOnlyList<LexiconCategory> Categories { get; private init; } = [];
+
+    /// <summary>Every irregular inflectional variant type (<c>LexEntryInflType</c>), by guid.</summary>
+    public IReadOnlyDictionary<string, LexiconInflType> InflTypes { get; private init; } =
+        new Dictionary<string, LexiconInflType>(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The id of every allomorph of the project, whether or not any parse carries it.</summary>
     public IReadOnlySet<string> Allomorphs { get; private init; } = new HashSet<string>();
@@ -181,6 +205,11 @@ internal sealed class FwdataLexicon
         var msaCategory = new Dictionary<string, (string? From, string? To)>(StringComparer.OrdinalIgnoreCase);
         var msaClasses = new Dictionary<string, (string? From, string? To)>(StringComparer.OrdinalIgnoreCase);
         var inflClasses = new Dictionary<string, RawCategory>(StringComparer.OrdinalIgnoreCase);
+        var inflTypes = new Dictionary<string, RawInflType>(StringComparer.OrdinalIgnoreCase);
+        var featStrucs = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        var featureSpecs = new Dictionary<string, RawFeatureSpec>(StringComparer.OrdinalIgnoreCase);
+        var featureNames = new Dictionary<string, List<(string Ws, string Text)>>(StringComparer.OrdinalIgnoreCase);
+        var featureValueNames = new Dictionary<string, List<(string Ws, string Text)>>(StringComparer.OrdinalIgnoreCase);
         var agents = new Dictionary<string, RawAgent>(StringComparer.OrdinalIgnoreCase);
         var wordforms = new List<RawWordform>();
         var analyses = new Dictionary<string, RawAnalysis>(StringComparer.OrdinalIgnoreCase);
@@ -266,6 +295,64 @@ internal sealed class FwdataLexicon
                         else r.Skip();
                     });
                     inflClasses[guid] = inflClass;
+                    break;
+                }
+                case "LexEntryInflType":
+                {
+                    var inflType = new RawInflType();
+                    Children(reader, (name, r) =>
+                    {
+                        if (name == "Name") Alternatives(r, inflType.Name);
+                        else if (name == "GlossAppend") Alternatives(r, inflType.GlossAppend);
+                        else if (name == "InflFeats") inflType.InflFeats = One(r);
+                        else r.Skip();
+                    });
+                    inflTypes[guid] = inflType;
+                    break;
+                }
+                case "FsFeatStruc":
+                {
+                    var specs = new List<string>();
+                    Children(reader, (name, r) =>
+                    {
+                        if (name == "FeatureSpecs") Objsurs(r, specs);
+                        else r.Skip();
+                    });
+                    if (specs.Count > 0) featStrucs[guid] = specs;
+                    break;
+                }
+                case "FsClosedValue" or "FsComplexValue":
+                {
+                    var spec = new RawFeatureSpec { Kind = cls };
+                    Children(reader, (name, r) =>
+                    {
+                        if (name == "Feature") spec.Feature = One(r);
+                        else if (name == "Value") spec.Value = One(r);
+                        else r.Skip();
+                    });
+                    featureSpecs[guid] = spec;
+                    break;
+                }
+                case "FsClosedFeature" or "FsComplexFeature" or "FsOpenFeature":
+                {
+                    var names = new List<(string Ws, string Text)>();
+                    Children(reader, (name, r) =>
+                    {
+                        if (name == "Name") Alternatives(r, names);
+                        else r.Skip();
+                    });
+                    featureNames[guid] = names;
+                    break;
+                }
+                case "FsSymFeatVal":
+                {
+                    var names = new List<(string Ws, string Text)>();
+                    Children(reader, (name, r) =>
+                    {
+                        if (name == "Name") Alternatives(r, names);
+                        else r.Skip();
+                    });
+                    featureValueNames[guid] = names;
                     break;
                 }
                 case "MoStemMsa" or "MoInflAffMsa" or "MoDerivAffMsa" or "MoUnclassifiedAffixMsa":
@@ -408,12 +495,19 @@ internal sealed class FwdataLexicon
             }
         }
         var allCategories = categories.Values.Select(category => new LexiconCategory(GlossOf(category.Name, analysisWss), GlossOf(category.Abbreviation, analysisWss))).ToList();
+        var resolvedInflTypes = inflTypes.ToDictionary(
+            pair => pair.Key,
+            pair => new LexiconInflType(
+                GlossOf(pair.Value.Name, analysisWss),
+                GlossOf(pair.Value.GlossAppend, analysisWss),
+                BracketFeatures(pair.Value.InflFeats, featStrucs, featureSpecs, featureNames, featureValueNames, analysisWss)),
+            StringComparer.OrdinalIgnoreCase);
         var defaultVernacular = vernacularWss.Count > 0 ? vernacularWss[0] : null;
         var listedForms = forms.ToDictionary(pair => pair.Key, pair => ListedIn(pair.Value.Form, defaultVernacular), StringComparer.OrdinalIgnoreCase);
         var approved = ReadApproved(agents, wordforms, analyses, bundles);
         var lexicon = new FwdataLexicon
         {
-            Analyses = rows, Allomorphs = allomorphs, Categories = allCategories, AnalysisWritingSystems = glossWss,
+            Analyses = rows, Allomorphs = allomorphs, Categories = allCategories, InflTypes = resolvedInflTypes, AnalysisWritingSystems = glossWss,
             VernacularWritingSystem = defaultVernacular, ListedForms = listedForms, ApprovedAnalyses = approved,
         };
         if (!withForms) return lexicon;
@@ -431,10 +525,44 @@ internal sealed class FwdataLexicon
                 : [])).ToList();
         return new FwdataLexicon
         {
-            Analyses = rows, Allomorphs = allomorphs, Categories = allCategories, Forms = new LexiconForms(known, KnownIds(objectIds!)),
+            Analyses = rows, Allomorphs = allomorphs, Categories = allCategories, InflTypes = resolvedInflTypes, Forms = new LexiconForms(known, KnownIds(objectIds!)),
             AllomorphForms = allomorphForms, AnalysisWritingSystems = glossWss, VernacularWritingSystem = defaultVernacular,
             ListedForms = listedForms, ApprovedAnalyses = approved,
         };
+    }
+
+    // The bracketed notation LexiconSubjectReaders uses for affix features: [feature:value, feature:[nested]].
+    private static string? BracketFeatures(string? featStrucId,
+        Dictionary<string, List<string>> featStrucs,
+        Dictionary<string, RawFeatureSpec> featureSpecs,
+        Dictionary<string, List<(string Ws, string Text)>> featureNames,
+        Dictionary<string, List<(string Ws, string Text)>> featureValueNames,
+        List<string> analysisWss,
+        HashSet<string>? visited = null)
+    {
+        if (featStrucId is null || !featStrucs.TryGetValue(featStrucId, out var specIds) || specIds.Count == 0)
+            return null;
+        visited ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!visited.Add(featStrucId)) return null;
+        var parts = new List<(string Name, string Value)>();
+        foreach (var specId in specIds)
+        {
+            if (!featureSpecs.TryGetValue(specId, out var spec) || spec.Feature is null) continue;
+            var name = featureNames.TryGetValue(spec.Feature, out var n) ? GlossOf(n, analysisWss) ?? "" : "";
+            var value = spec.Kind switch
+            {
+                "FsClosedValue" => spec.Value is not null && featureValueNames.TryGetValue(spec.Value, out var v)
+                    ? GlossOf(v, analysisWss) ?? "" : "",
+                "FsComplexValue" => BracketFeatures(spec.Value, featStrucs, featureSpecs, featureNames,
+                    featureValueNames, analysisWss, visited) ?? "[]",
+                _ => "",
+            };
+            parts.Add((name, value));
+        }
+        if (parts.Count == 0) return null;
+        return "[" + string.Join(", ", parts
+            .OrderBy(part => part.Name, StringComparer.Ordinal)
+            .Select(part => part.Value.Length == 0 ? part.Name : part.Name + ":" + part.Value)) + "]";
     }
 
     private static string? One(XmlReader reader) { var list = new List<string>(); Objsurs(reader, list); return list.Count > 0 ? list[0] : null; }

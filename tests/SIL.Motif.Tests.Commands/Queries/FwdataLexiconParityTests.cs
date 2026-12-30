@@ -164,6 +164,72 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void AnIrregularVariantTypeLoadsItsNameGlossAppendAndFeaturesIntoParseJson()
+    {
+        Guid inflTypeId = Guid.Empty, formId = Guid.Empty, msaId = Guid.Empty;
+        string path;
+        using (var cache = pristine.NewScratch())
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var services = cache.ServiceLocator;
+                var entry = services.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
+                formId = entry.LexemeFormOA.Guid;
+                msaId = entry.MorphoSyntaxAnalysesOC.First().Guid;
+
+                var featSystem = cache.LangProject.MsFeatureSystemOA
+                    ?? (cache.LangProject.MsFeatureSystemOA = services.GetInstance<IFsFeatureSystemFactory>().Create());
+                var caseFeat = services.GetInstance<IFsClosedFeatureFactory>().Create();
+                featSystem.FeaturesOC.Add(caseFeat);
+                caseFeat.Name.set_String(cache.DefaultAnalWs, "case");
+                var dativeVal = services.GetInstance<IFsSymFeatValFactory>().Create();
+                caseFeat.ValuesOC.Add(dativeVal);
+                dativeVal.Name.set_String(cache.DefaultAnalWs, "dative");
+
+                var inflType = services.GetInstance<ILexEntryInflTypeFactory>().Create();
+                cache.LangProject.LexDbOA.VariantEntryTypesOA.PossibilitiesOS.Add(inflType);
+                inflType.Name.set_String(cache.DefaultAnalWs, "DAT variant");
+                inflType.GlossAppend.set_String(cache.DefaultAnalWs, ".DAT");
+                var feats = services.GetInstance<IFsFeatStrucFactory>().Create();
+                inflType.InflFeatsOA = feats;
+                var spec = services.GetInstance<IFsClosedValueFactory>().Create();
+                feats.FeatureSpecsOC.Add(spec);
+                spec.FeatureRA = caseFeat;
+                spec.ValueRA = dativeVal;
+                inflTypeId = inflType.Guid;
+            });
+            new FwDataProjectLoader().SavePrivate(cache);
+            path = cache.ProjectId.Path;
+        }
+
+        var catalog = MorphCatalog.Load(path, null, out var failure)!;
+        Assert.Null(failure);
+        var inflTypeGuid = inflTypeId.ToString("D");
+        var formGuid = formId.ToString("D");
+        var msaGuid = msaId.ToString("D");
+        var info = catalog.InflType(inflTypeGuid);
+        Assert.NotNull(info);
+        Assert.Equal("DAT variant", info!.Value.Name);
+        Assert.Equal(".DAT", info.Value.GlossAppend);
+        Assert.Equal("[case:dative]", info.Value.Features);
+
+        var row = $$$"""{"schema":"pangloss.parse-analysis","schemaVersion":1,"word":"mer","capped":false,"timedOut":false,"invalidShape":false,"analyses":[{"morphs":[{"form":"{{{formGuid}}}","msa":"{{{msaGuid}}}","inflType":"{{{inflTypeGuid}}}"}],"spans":{"surface":"mer","morphemes":[{"item":0,"spans":[{"offsets":[0,3],"text":"mer"}]}]}}]}""";
+        var dir = Path.GetDirectoryName(path)!;
+        var batchPath = Path.Combine(dir, "analyses.jsonl");
+        File.WriteAllText(batchPath, row + "\n");
+        File.WriteAllText(Path.Combine(dir, "out.tsv"), "0\tmer\t1\tok\t-\n");
+        var index = RealizesParseIndex.FromBatch(batchPath, ["mer"]);
+        var readings = new ParsedReadings(index, catalog).Get("mer")!;
+        var morph = SIL.Motif.Contract.Query.Corpus.ParseJson.Of(
+            SIL.Motif.Contract.Query.Corpus.RowParse.Of("mer", readings), ["en"])["readings"]![0]!["morphs"]![0]!.AsObject();
+
+        Assert.Equal(inflTypeGuid, (string)morph["inflType"]!);
+        Assert.Equal("DAT variant", (string)morph["inflTypeName"]!);
+        Assert.Equal(".DAT", (string)morph["glossAppend"]!);
+        Assert.Equal("[case:dative]", (string)morph["inflTypeFeatures"]!);
+    }
+
+    [Fact]
     public void ASyntheticProjectReadsAsLibLcmReadsIt() => AssertParity(Synthetic());
 
     [Fact]

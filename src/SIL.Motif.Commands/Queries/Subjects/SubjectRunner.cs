@@ -275,11 +275,12 @@ public static class SubjectRunner
                 }
                 var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project));
                 if (baseline is null)
-                    return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
-                        BaselineAdvice.Missing("The project has no Baseline yet.", project.FullFwDataPath)));
+                    return CommandOutcome<T>.Refused(BaselineAdvice.Unavailable(database, project,
+                        RefusalCodes.QueryStateUnavailable, "The project has no Baseline yet."));
                 if (!File.Exists(baseline.FwDataPath))
-                    return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
-                        "The current Baseline file is missing. Capture a new Baseline before reading."));
+                    return CommandOutcome<T>.Refused(BaselineAdvice.BusyIfCapturing(database, project)
+                        ?? new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
+                            "The current Baseline file is missing. Capture a new Baseline before reading."));
                 using var reader = BaselineReadCache.Open(baseline.FwDataPath);
                 return use(reader.Cache, header =>
                 {

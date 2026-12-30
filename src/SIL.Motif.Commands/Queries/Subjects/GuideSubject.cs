@@ -272,8 +272,8 @@ internal static class GuideSubject
                 }
                 var baseline = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(located));
                 if (baseline is null)
-                    return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
-                        BaselineAdvice.Missing("The project has no Baseline yet, or its published copy is missing.", located.FullFwDataPath)));
+                    return CommandOutcome<T>.Refused(BaselineAdvice.Unavailable(database, located,
+                        RefusalCodes.QueryStateUnavailable, "The project has no Baseline yet, or its published copy is missing."));
                 using var reader = BaselineReadScope.Open(baseline.FwDataPath);
                 return use(IndexOf(reader.Cache), reader.Cache);
             });

@@ -184,6 +184,30 @@ public sealed class ParseJsonTests
     }
 
     [Fact]
+    public void InflTypeDetailsAppearBesideInflTypeAndAreOmittedWhenNullOrEmpty()
+    {
+        var reading = new WordReading([
+            new ReadingMorph("f1", "m1", "mér", At((0, 3)), InflType: "00000000-0000-0000-0000-0000000000d1",
+                InflTypeName: "DAT variant", GlossAppend: ".DAT", InflTypeFeatures: "[case:dative]"),
+            new ReadingMorph("f2", "m2", "x", At((0, 1)), InflType: "00000000-0000-0000-0000-0000000000d2",
+                InflTypeName: "", GlossAppend: null, InflTypeFeatures: ""),
+        ]);
+
+        var full = Morphs(reading, 0);
+        var sparse = Morphs(reading, 1);
+
+        Assert.Equal("00000000-0000-0000-0000-0000000000d1", (string)full["inflType"]!);
+        Assert.Equal("DAT variant", (string)full["inflTypeName"]!);
+        Assert.Equal(".DAT", (string)full["glossAppend"]!);
+        Assert.Equal("[case:dative]", (string)full["inflTypeFeatures"]!);
+
+        Assert.Equal("00000000-0000-0000-0000-0000000000d2", (string)sparse["inflType"]!);
+        Assert.False(sparse.ContainsKey("inflTypeName"));
+        Assert.False(sparse.ContainsKey("glossAppend"));
+        Assert.False(sparse.ContainsKey("inflTypeFeatures"));
+    }
+
+    [Fact]
     public void StreamingWriteProducesExactBytesOfParseJsonOf()
     {
         var g1 = "00000000-0000-0000-0000-0000000000a1";
@@ -199,7 +223,8 @@ public sealed class ParseJsonTests
         var readings = new[]
         {
             new WordReading([
-                new ReadingMorph(g1, g2, "a\u0301", At((0, 2)), InflType: "past", Slot: g3, Lexicon: deriv, ListedForm: "a\\t\"listed\""),
+                new ReadingMorph(g1, g2, "a\u0301", At((0, 2)), InflType: "past", Slot: g3, Lexicon: deriv, ListedForm: "a\\t\"listed\"",
+                    InflTypeName: "DAT variant", GlossAppend: ".DAT", InflTypeFeatures: "[case:dative]"),
                 new ReadingMorph("zero", "m-zero", "", At(), Lexicon: MorphLexicon.NotFound, ListedForm: null),
                 new ReadingMorph("unplaced", "m-unp", "", new MorphPlace.Unplaced("span_lost_by_rule"), Lexicon: stem, ListedForm: "stem"),
                 new ReadingMorph("unrec", "m-unrec", "x", MorphPlace.NotRecorded),

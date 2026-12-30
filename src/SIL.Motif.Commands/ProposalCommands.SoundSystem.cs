@@ -977,6 +977,7 @@ public static partial class ProposalCommands
                     ? StemClassFeatureConflictAdvisories(cache, steps, composedResults, ref lastApplied)
                     : [];
                 entryAdvisories = [.. nearDuplicateAdvisories, .. simultaneousOverlapAdvisories, .. stemClassAdvisories,
+                    .. UnslottedInflectionalAffixAdvisories(steps, composedResults),
                     .. SourcePathAdvisories(cache, composedResults), .. nothingStagedAdvisories];
                 writes.Complete();
                 return results;
