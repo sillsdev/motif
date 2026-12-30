@@ -1241,9 +1241,10 @@ internal sealed class TrialJobHandler
         IReadOnlyList<GdrClaimScope>? GdrClaimScopes = null, CandidateRulings? Rulings = null,
         BorrowableCandidateScratch? Scratch = null, bool GrammarUnchanged = false);
 
-    // True only when every Dry Run effect is strictly outside the project data PanGloss reads into its Snapshot.
-    internal static bool IsGrammarUnchanged(DryRunModel dryRun, LcmCache? cache)
+    // True only with no prerequisites and every Dry Run effect outside PanGloss's Snapshot.
+    internal static bool IsGrammarUnchanged(DryRunModel dryRun, LcmCache? cache, bool hasPrerequisites)
     {
+        if (hasPrerequisites) return false;
         foreach (var effect in dryRun.ExpectedEffects)
         {
             if (effect.Field == SIL.Motif.Model.Effects.ExpectedEffect.WarningField) continue;
@@ -1365,7 +1366,8 @@ internal sealed class TrialJobHandler
                     exportedDirectory, grammarPath,
                     projectStandings, partitions, ReadGuidePlan(claim.JobId, claim.Database, cache),
                     GdrClaimScopes: GdrClaimScopesAdvisory(claim.JobId, cache), Rulings: rulings,
-                    Scratch: heldScratch, GrammarUnchanged: IsGrammarUnchanged(dryRun, cache));
+                    Scratch: heldScratch,
+                    GrammarUnchanged: IsGrammarUnchanged(dryRun, cache, hasPrerequisites: plan.Prerequisites.Count > 0));
                 candidate = candidate with { PrepareSeconds = TrialPhaseLog.Since(prepareStarted) };
             }
             finally

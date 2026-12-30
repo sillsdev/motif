@@ -70,12 +70,40 @@ internal sealed class TrialParsimonyRun(IPanGlossInvoker invoker, string parserP
     }
 
     internal static bool SameRulings(HumanJudgmentLineageProjection? saved,
-        HumanJudgmentLineageProjection? candidate) =>
-        saved is not null && candidate is not null &&
-        StringComparer.Ordinal.Equals(saved.ProjectId, candidate.ProjectId) &&
-        StringComparer.Ordinal.Equals(saved.Capability, candidate.Capability) &&
-        StringComparer.Ordinal.Equals(saved.SnapshotDigest, candidate.SnapshotDigest) &&
-        StringComparer.Ordinal.Equals(saved.Digest, candidate.Digest);
+        HumanJudgmentLineageProjection? candidate)
+    {
+        if (saved is null || candidate is null) return false;
+        if (!StringComparer.Ordinal.Equals(saved.ProjectId, candidate.ProjectId) ||
+            !StringComparer.Ordinal.Equals(saved.Capability, candidate.Capability) ||
+            !StringComparer.Ordinal.Equals(saved.CapabilityMessage, candidate.CapabilityMessage) ||
+            !StringComparer.Ordinal.Equals(saved.SnapshotDigest, candidate.SnapshotDigest) ||
+            !StringComparer.Ordinal.Equals(saved.Digest, candidate.Digest) ||
+            saved.Revisions.Count != candidate.Revisions.Count ||
+            saved.Unavailable.Count != candidate.Unavailable.Count)
+            return false;
+
+        for (var i = 0; i < saved.Revisions.Count; i++)
+        {
+            var left = saved.Revisions[i];
+            var right = candidate.Revisions[i];
+            if (!StringComparer.Ordinal.Equals(left.RecordId, right.RecordId) ||
+                !StringComparer.Ordinal.Equals(left.RevisionId, right.RevisionId) ||
+                !StringComparer.Ordinal.Equals(left.RecordTitle, right.RecordTitle))
+                return false;
+        }
+
+        for (var i = 0; i < saved.Unavailable.Count; i++)
+        {
+            var left = saved.Unavailable[i];
+            var right = candidate.Unavailable[i];
+            if (!StringComparer.Ordinal.Equals(left.RecordId, right.RecordId) ||
+                !StringComparer.Ordinal.Equals(left.VisibleId, right.VisibleId) ||
+                !StringComparer.Ordinal.Equals(left.RecordTitle, right.RecordTitle))
+                return false;
+        }
+
+        return true;
+    }
 
     private static string Why(PanGlossOutcome failure) =>
         failure is PanGlossOutcome.Unavailable { SlotsBusy: true } ? "parser busy: " + failure.Message : failure.Message;

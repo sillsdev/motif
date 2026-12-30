@@ -18,7 +18,6 @@ public sealed class ParsimonySummaryCache
 {
     private const int MemoryCapacity = 64;
     private const int DiskCapacity = 32;
-    private const int SourceDigestCapacity = 64;
 
     private static readonly JsonSerializerOptions Options = MotifJson.CreateOptions();
 
@@ -27,8 +26,6 @@ public sealed class ParsimonySummaryCache
     private readonly Func<string, string> _sourceDigest;
     private readonly ConcurrentDictionary<string, ParsimonySummary> _memory = new(StringComparer.Ordinal);
     private readonly Queue<string> _memoryOrder = new();
-    private readonly Dictionary<string, string> _sourceDigests = new(StringComparer.Ordinal);
-    private readonly Queue<string> _sourceOrder = new();
     private readonly object _gate = new();
 
     /// <summary>Creates a summary cache backed by memory and, when <paramref name="directory"/> is given, small JSON files.</summary>
@@ -64,7 +61,7 @@ public sealed class ParsimonySummaryCache
         {
             if (!File.Exists(path)) return null;
             var stored = JsonSerializer.Deserialize<Stored>(File.ReadAllBytes(path), Options);
-            if (stored is null || stored.Key != key) return null;
+            if (stored is null || stored.Key != key || stored.Summary?.Checks is null) return null;
             Remember(key, stored.Summary);
             return stored.Summary;
         }
@@ -81,18 +78,28 @@ public sealed class ParsimonySummaryCache
         ArgumentNullException.ThrowIfNull(summary);
         Remember(key, summary);
         if (_directory is null) return;
+        string? temp = null;
         try
         {
             Directory.CreateDirectory(_directory);
             var target = PathFor(key);
-            var temp = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            temp = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
             File.WriteAllBytes(temp, JsonSerializer.SerializeToUtf8Bytes(new Stored(key, summary), Options));
             File.Move(temp, target, overwrite: true);
+            temp = null;
             PruneDisk();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             // A cache write failure costs only the next run.
+        }
+        finally
+        {
+            if (temp is not null)
+            {
+                try { File.Delete(temp); }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+            }
         }
     }
 
@@ -114,8 +121,18 @@ public sealed class ParsimonySummaryCache
             {
                 judgments.ProjectId,
                 judgments.Capability,
+                judgments.CapabilityMessage,
                 judgments.SnapshotDigest,
                 judgments.Digest,
+                revisionTitles = judgments.Revisions
+                    .OrderBy(item => item.RecordId, StringComparer.Ordinal)
+                    .ThenBy(item => item.RevisionId, StringComparer.Ordinal)
+                    .Select(item => new { item.RecordId, item.RevisionId, item.RecordTitle }),
+                unavailableMetadata = judgments.Unavailable
+                    .OrderBy(item => item.RecordId, StringComparer.Ordinal)
+                    .ThenBy(item => item.VisibleId, StringComparer.Ordinal)
+                    .ThenBy(item => item.RecordTitle, StringComparer.Ordinal)
+                    .Select(item => new { item.RecordId, item.VisibleId, item.RecordTitle }),
             },
             limits = limits is null
                 ? null
@@ -135,34 +152,9 @@ public sealed class ParsimonySummaryCache
 
     private string ReadSourceDigest(string fwDataPath)
     {
-        var info = new FileInfo(MachineScope.FullPath(fwDataPath));
-        if (!info.Exists) throw new FileNotFoundException("The project file to digest does not exist.", info.FullName);
-        var stamp = new StringBuilder()
-            .Append(info.FullName).Append('|').Append(info.Length).Append('|').Append(info.LastWriteTimeUtc.Ticks);
-        var store = Path.Combine(info.DirectoryName!, "WritingSystemStore");
-        if (Directory.Exists(store))
-        {
-            foreach (var file in Directory.EnumerateFiles(store, "*.ldml", SearchOption.TopDirectoryOnly)
-                         .OrderBy(path => Path.GetFileName(path), StringComparer.Ordinal))
-            {
-                var ldml = new FileInfo(file);
-                stamp.Append('|').Append(ldml.Name).Append(':').Append(ldml.Length).Append(':')
-                    .Append(ldml.LastWriteTimeUtc.Ticks);
-            }
-        }
-        var stampKey = stamp.ToString();
-        lock (_gate)
-            if (_sourceDigests.TryGetValue(stampKey, out var cached)) return cached;
-        var digest = _sourceDigest(info.FullName);
-        lock (_gate)
-        {
-            if (_sourceDigests.TryAdd(stampKey, digest))
-            {
-                _sourceOrder.Enqueue(stampKey);
-                while (_sourceDigests.Count > SourceDigestCapacity) _sourceDigests.Remove(_sourceOrder.Dequeue());
-            }
-        }
-        return digest;
+        var fullPath = MachineScope.FullPath(fwDataPath);
+        if (!File.Exists(fullPath)) throw new FileNotFoundException("The project file to digest does not exist.", fullPath);
+        return _sourceDigest(fullPath);
     }
 
     private void Remember(string key, ParsimonySummary summary)

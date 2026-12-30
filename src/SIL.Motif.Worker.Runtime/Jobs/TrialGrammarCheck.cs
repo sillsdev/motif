@@ -15,6 +15,12 @@ internal static class TrialGrammarCheck
 {
     private const string UnsupportedFactsContractMessage = "grammar-facts and context identity";
 
+    private static bool IsUnsupportedFactsContract(string message) =>
+        message.Contains(UnsupportedFactsContractMessage, StringComparison.Ordinal) ||
+        message.Contains("does not declare 'grammar-health --facts-", StringComparison.Ordinal) ||
+        message.Contains("declares 'grammar-health --facts-", StringComparison.Ordinal) ||
+        message.Contains("does not accept a value for 'grammar-health --facts-", StringComparison.Ordinal);
+
     /// <summary>Runs <c>pangloss grammar-health</c> on the Trial's scratch grammar and reads its report.</summary>
     /// <param name="invoker">Runs PanGloss.</param>
     /// <param name="label">Names the run in the invoker's diagnostics.</param>
@@ -63,7 +69,7 @@ internal static class TrialGrammarCheck
             .ConfigureAwait(false);
         // Older or fake parsers that do not advertise the facts contract still run ordinary grammar health.
         if (factsContextJson is not null && outcome is PanGlossOutcome.Unavailable unavailable &&
-            unavailable.Message.Contains(UnsupportedFactsContractMessage, StringComparison.Ordinal))
+            !unavailable.SlotsBusy && IsUnsupportedFactsContract(unavailable.Message))
         {
             return await RunCoreAsync(invoker, label, storedAnalyses, grammarPath, projectName, cancellationToken,
                 onAdmissionWait, snapshotPath, factsContextJson: null).ConfigureAwait(false);

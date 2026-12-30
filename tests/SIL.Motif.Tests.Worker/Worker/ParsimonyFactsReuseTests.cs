@@ -1,6 +1,7 @@
 using System.Text.Json;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Baselines;
+using SIL.Motif.Contract.HumanJudgments;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Contract.Requests;
@@ -304,6 +305,132 @@ public sealed class ParsimonyFactsReuseTests : IDisposable
     }
 
     [Fact]
+    public async Task TrialGrammarCheckRunWithFactsFallsBackWhenGrammarHealthFactsFlagsMissing()
+    {
+        var fwData = CreateProject();
+        var snapshotPath = Path.Combine(_root, "snap.json");
+        var calls = 0;
+        var invoker = new FakeInvoker
+        {
+            Respond = request =>
+            {
+                calls++;
+                var health = Assert.IsType<PanGlossRequest.GrammarHealth>(request);
+                if (calls == 1)
+                {
+                    Assert.NotNull(health.FactsContextJson);
+                    Assert.True(health.FactsLight);
+                    return new PanGlossOutcome.Unavailable(
+                        "the description does not declare 'grammar-health --facts-out'.");
+                }
+                Assert.Null(health.FactsContextJson);
+                Assert.False(health.FactsLight);
+                return new PanGlossOutcome.Completed(MinimalGrammarHealthJson(), string.Empty, TimeSpan.Zero);
+            },
+        };
+
+        var result = await TrialGrammarCheck.RunWithFactsAsync(invoker, "fallback-flags",
+            StoredAnalysisComparison.Off, fwData, "proj", snapshotPath,
+            ParsimonyFactsContext.ForBaseline(Token()), CancellationToken.None);
+
+        Assert.Equal(2, calls);
+        Assert.NotNull(result.Response);
+        Assert.Null(result.Facts);
+        Assert.Null(result.FactsLease);
+    }
+
+    [Fact]
+    public void SummaryCacheDeletesTempFileWhenMoveFails()
+    {
+        var fwData = CreateProject();
+        var cacheDir = Path.Combine(_root, "cache-move-fail");
+        var cache = new ParsimonySummaryCache(cacheDir, parserKey: _ => "parser-v1");
+        var request = new ParsimonySummaryRequest(fwData, Token(), Rulings(), Automatic: true,
+            ParserPath: FakeParser.ExecutablePath, Cache: cache);
+        var key = cache.TryKey(request)!;
+        // Occupy the target path with a directory so File.Move(overwrite: true) fails.
+        Directory.CreateDirectory(Path.Combine(cacheDir, key + ".json"));
+
+        cache.Put(key, new ParsimonySummary(null, [], []));
+
+        Assert.Empty(Directory.GetFiles(cacheDir, "*.tmp"));
+    }
+
+    [Fact]
+    public void SummaryCacheDetectsSameLengthInPlaceWriteWithinSameTimestamp()
+    {
+        var fwData = CreateProject(content: "<languageproject v='1' />");
+        var fixedTime = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(fwData, fixedTime);
+
+        var cache = new ParsimonySummaryCache(Path.Combine(_root, "cache-mtime"), parserKey: _ => "parser-v1");
+        var request = new ParsimonySummaryRequest(fwData, Token(), Rulings(), Automatic: true,
+            ParserPath: FakeParser.ExecutablePath, Cache: cache);
+        var firstKey = cache.TryKey(request);
+
+        File.WriteAllText(fwData, "<languageproject v='2' />");
+        File.SetLastWriteTimeUtc(fwData, fixedTime);
+        var secondKey = cache.TryKey(request);
+
+        Assert.NotNull(firstKey);
+        Assert.NotNull(secondKey);
+        Assert.NotEqual(firstKey, secondKey);
+    }
+
+    [Fact]
+    public void SummaryCacheIgnoresDiskEntryWithNullChecks()
+    {
+        var fwData = CreateProject();
+        var cacheDir = Path.Combine(_root, "cache-null-checks");
+        var cache = new ParsimonySummaryCache(cacheDir, parserKey: _ => "parser-v1");
+        var request = new ParsimonySummaryRequest(fwData, Token(), Rulings(), Automatic: true,
+            ParserPath: FakeParser.ExecutablePath, Cache: cache);
+        var key = cache.TryKey(request)!;
+        Directory.CreateDirectory(cacheDir);
+        File.WriteAllText(Path.Combine(cacheDir, key + ".json"),
+            $$$"""{"key":"{{{key}}}","summary":{"notCheckedReason":null,"checks":null,"unresolvedRulings":[]}}""");
+
+        Assert.Null(cache.TryGet(key));
+    }
+
+    [Fact]
+    public void RulingMetadataChangesInvalidateSummaryCacheKeyAndSameRulings()
+    {
+        var fwData = CreateProject();
+        var cache = new ParsimonySummaryCache(Path.Combine(_root, "cache-meta"), parserKey: _ => "parser-v1");
+        var judgment = new HumanJudgment("p", "j1", "r1", [], new RetractionJudgment());
+        var revisionA = new HumanJudgmentRevisionProjection("rec-1", "j1", "r1", "cd1",
+            "motif-human-judgment", 1, "retraction", "v", judgment, "head", "Title A", []);
+        var revisionB = revisionA with { RecordTitle = "Title B" };
+        var unavailA = new HumanJudgmentUnavailableProjection("rec-u", null, "bad", "pd1", "syntax", "ID-A", "U-A");
+        var unavailTitle = unavailA with { RecordTitle = "U-B" };
+        var unavailVisible = unavailA with { VisibleId = "ID-B" };
+
+        var baseline = new HumanJudgmentLineageProjection("p", "Unavailable", "msg A", "s1", "d1",
+            [revisionA], [], [unavailA]);
+        var variants = new[]
+        {
+            baseline with { CapabilityMessage = "msg B" },
+            baseline with { Revisions = [revisionB] },
+            baseline with { Unavailable = [unavailTitle] },
+            baseline with { Unavailable = [unavailVisible] },
+        };
+
+        var baseKey = cache.TryKey(new ParsimonySummaryRequest(fwData, Token(), baseline,
+            Automatic: true, ParserPath: FakeParser.ExecutablePath, Cache: cache));
+        Assert.NotNull(baseKey);
+        Assert.True(TrialParsimonyRun.SameRulings(baseline, baseline));
+
+        foreach (var variant in variants)
+        {
+            var variantKey = cache.TryKey(new ParsimonySummaryRequest(fwData, Token(), variant,
+                Automatic: true, ParserPath: FakeParser.ExecutablePath, Cache: cache));
+            Assert.NotEqual(baseKey, variantKey);
+            Assert.False(TrialParsimonyRun.SameRulings(baseline, variant));
+        }
+    }
+
+    [Fact]
     public void IsGrammarUnchangedDistinguishesNonGrammarAndGrammarEffects()
     {
         static DryRunModel DryRunWith(params string[] fields) => new(
@@ -316,19 +443,24 @@ public sealed class ParsimonyFactsReuseTests : IDisposable
             new BoundDryRunAnchor("sha256:" + new string('0', 64), "sha256:" + new string('2', 64),
                 "sha256:" + new string('1', 64), "1", "1", "1", "2026-01-01T00:00:00Z"));
 
-        Assert.True(TrialJobHandler.IsGrammarUnchanged(DryRunWith(), cache: null));
+        Assert.True(TrialJobHandler.IsGrammarUnchanged(DryRunWith(), cache: null, hasPrerequisites: false));
         Assert.True(TrialJobHandler.IsGrammarUnchanged(DryRunWith(
             ExpectedEffect.WarningField,
             "system/rnGenericRec/title",
             "system/rnGenericRec/description",
             "system/rnGenericRec/type",
             "system/rnGenericRec/motifJudgmentData",
-            "system/rnResearchNbk/records"), cache: null));
-        Assert.False(TrialJobHandler.IsGrammarUnchanged(DryRunWith("lexical/sense/gloss"), cache: null));
+            "system/rnResearchNbk/records"), cache: null, hasPrerequisites: false));
+        Assert.False(TrialJobHandler.IsGrammarUnchanged(DryRunWith(), cache: null, hasPrerequisites: true));
         Assert.False(TrialJobHandler.IsGrammarUnchanged(
-            DryRunWith("system/rnGenericRec/title", "lexical/entry/allomorphs"), cache: null));
+            DryRunWith("system/rnGenericRec/title"), cache: null, hasPrerequisites: true));
+        Assert.False(TrialJobHandler.IsGrammarUnchanged(
+            DryRunWith("lexical/sense/gloss"), cache: null, hasPrerequisites: false));
+        Assert.False(TrialJobHandler.IsGrammarUnchanged(
+            DryRunWith("system/rnGenericRec/title", "lexical/entry/allomorphs"), cache: null, hasPrerequisites: false));
         // Without a cache to verify ownership, StTxtPara edits stay conservative and rebuild facts.
-        Assert.False(TrialJobHandler.IsGrammarUnchanged(DryRunWith("analysis/stTxtPara/contents"), cache: null));
+        Assert.False(TrialJobHandler.IsGrammarUnchanged(
+            DryRunWith("analysis/stTxtPara/contents"), cache: null, hasPrerequisites: false));
     }
 
     private static string MinimalGrammarHealthJson() => JsonSerializer.Serialize(new
