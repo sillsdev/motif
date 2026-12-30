@@ -163,6 +163,26 @@ public static class BlackRecords
         "fsFeatStruc", "fsFeatureSpecification", "fsClosedValue", "fsComplexValue", "fsSymbolicValue", "fsNegatedValue",
     };
 
+    /// <summary>
+    /// Grammar label-only operations that change no parse reading (all <c>Inert</c> in <see cref="Affected.MarkRules"/>).
+    /// Note: <c>phNaturalClass/{setAbbreviation,clearAbbreviation}</c> are intentionally excluded because environment
+    /// strings reference natural class abbreviations.
+    /// </summary>
+    public static IReadOnlySet<string> ParseNeutralGrammarLabelKinds { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        MoInflClassNameOperationKinds.SetName, MoInflClassNameOperationKinds.ClearName,
+        MoInflClassAbbreviationOperationKinds.SetAbbreviation, MoInflClassAbbreviationOperationKinds.ClearAbbreviation,
+        MoInflAffixSlotNameOperationKinds.SetName, MoInflAffixSlotNameOperationKinds.ClearName,
+        MoInflAffixTemplateNameOperationKinds.SetName, MoInflAffixTemplateNameOperationKinds.ClearName,
+        MoStemNameNameOperationKinds.SetName, MoStemNameNameOperationKinds.ClearName,
+        MoStemNameAbbreviationOperationKinds.SetAbbreviation, MoStemNameAbbreviationOperationKinds.ClearAbbreviation,
+        PhSegmentRuleNameOperationKinds.SetName, PhSegmentRuleNameOperationKinds.ClearName,
+        PhEnvironmentNameOperationKinds.SetName, PhEnvironmentNameOperationKinds.ClearName,
+        PhNaturalClassNameOperationKinds.SetName, PhNaturalClassNameOperationKinds.ClearName,
+        FsFeatDefnNameOperationKinds.SetName, FsFeatDefnNameOperationKinds.ClearName,
+        FsSymFeatValNameOperationKinds.SetName, FsSymFeatValNameOperationKinds.ClearName,
+    };
+
     /// <summary>The kind that creates a lexical entry; what an entry owns is created under it.</summary>
     public const string CreateEntryKind = "lexical/lexDb/createEntries";
 
@@ -327,11 +347,8 @@ public static class BlackRecords
             // CatalogSourceId is glossing/export metadata read by no parse.
             if (record.Category is Glosses or Guide &&
                 operation.Kind is CatalogSourceIdOperationKinds.Set or CatalogSourceIdOperationKinds.Clear) continue;
-            // Inflection class names and abbreviations are display-only labels read by no parse.
-            if (record.Category is Cleanup or Guide &&
-                operation.Kind is MoInflClassNameOperationKinds.SetName or MoInflClassNameOperationKinds.ClearName
-                    or MoInflClassAbbreviationOperationKinds.SetAbbreviation
-                    or MoInflClassAbbreviationOperationKinds.ClearAbbreviation) continue;
+            // Grammar display-only labels are read by no parse (all Inert in MarkRules).
+            if (record.Category is Cleanup or Guide && ParseNeutralGrammarLabelKinds.Contains(operation.Kind)) continue;
             if (record.Category == BugFix)
             {
                 if (CreatesGrammarObject(operation, inGrammarList, inOtherList, lists))

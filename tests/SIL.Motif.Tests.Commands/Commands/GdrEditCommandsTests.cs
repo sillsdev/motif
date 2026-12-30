@@ -1094,10 +1094,7 @@ public sealed class GdrEditCommandsTests(
             CatalogSourceIdOperationKinds.Clear,
             LexicalSenseOperationKinds.SetGloss,
             LexicalSenseOperationKinds.ClearGloss,
-            MoInflClassNameOperationKinds.SetName,
-            MoInflClassNameOperationKinds.ClearName,
-            MoInflClassAbbreviationOperationKinds.SetAbbreviation,
-            MoInflClassAbbreviationOperationKinds.ClearAbbreviation,
+            .. BlackRecords.ParseNeutralGrammarLabelKinds,
         ];
         foreach (var kind in exemptKinds)
         {
@@ -1106,6 +1103,10 @@ public sealed class GdrEditCommandsTests(
             Assert.False(AutonomousTrialGate.ExemptOperations(project,
                 [Op(kind), Op(LexEntryCitationFormOperationKinds.SetCitationForm)]), kind);
         }
+        foreach (var kind in BlackRecords.ParseNeutralGrammarLabelKinds)
+            Assert.Equal(SIL.Motif.Commands.Affected.MarkFamily.Inert, SIL.Motif.Commands.Affected.MarkRules.For(kind)?.Family);
+        Assert.False(AutonomousTrialGate.IsExemptWithoutProject([Op(PhNaturalClassAbbreviationOperationKinds.SetAbbreviation)]));
+        Assert.False(AutonomousTrialGate.IsExemptWithoutProject([Op(PhNaturalClassAbbreviationOperationKinds.ClearAbbreviation)]));
 
         var inflDescription = Op(TextRichStringOperationKinds.Set, new { field = "MoInflClass.Description" });
         var otherRichString = Op(TextRichStringOperationKinds.Set, new { field = "LexEntry.CitationForm" });

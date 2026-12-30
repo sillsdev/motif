@@ -831,4 +831,49 @@ public sealed class BlackRecordFinalizeTests : IDisposable
         Assert.Equal("proposal.black-exemption-violated", refused.Refusal!.Code);
         Assert.Equal("grammar/moInflClass/setName", refused.Refusal.Facts!["operationKind"]);
     }
+
+    [Fact]
+    public void GrammarRenameAndLabelOperationsAreAllowedUnderCleanupAndGuideButNotLexicon()
+    {
+        Assert.True(ProposalCommands.New(new NewDraftRequest(Project, V, "grammar-labels", "Rename grammar items"),
+            TestActors.Person).Succeeded);
+        InjectOperation("grammar-labels", "grammar/moInflAffixSlot/setName");
+        InjectOperation("grammar-labels", "grammar/moInflAffixSlot/clearName");
+        InjectOperation("grammar-labels", "grammar/phSegmentRule/setName");
+        InjectOperation("grammar-labels", "grammar/phSegmentRule/clearName");
+        InjectOperation("grammar-labels", "grammar/moInflAffixTemplate/setName");
+        InjectOperation("grammar-labels", "grammar/moInflAffixTemplate/clearName");
+        InjectOperation("grammar-labels", "grammar/moStemName/setName");
+        InjectOperation("grammar-labels", "grammar/moStemName/clearName");
+        InjectOperation("grammar-labels", "grammar/moStemName/setAbbreviation");
+        InjectOperation("grammar-labels", "grammar/moStemName/clearAbbreviation");
+        InjectOperation("grammar-labels", "grammar/phEnvironment/setName");
+        InjectOperation("grammar-labels", "grammar/phEnvironment/clearName");
+        InjectOperation("grammar-labels", "grammar/phNaturalClass/setName");
+        InjectOperation("grammar-labels", "grammar/phNaturalClass/clearName");
+        InjectOperation("grammar-labels", "grammar/fsFeatDefn/setName");
+        InjectOperation("grammar-labels", "grammar/fsFeatDefn/clearName");
+        InjectOperation("grammar-labels", "grammar/fsSymFeatVal/setName");
+        InjectOperation("grammar-labels", "grammar/fsSymFeatVal/clearName");
+
+        Assert.True(Black("grammar-labels", notApplicable: "cleanup", reason: "Renames grammar labels").Succeeded);
+        Assert.True(Black("grammar-labels", notApplicable: "guide", reason: "Updates grammar labels").Succeeded);
+        var refused = Black("grammar-labels", notApplicable: "lexicon", reason: "Not a lexicon edit");
+        Assert.False(refused.Succeeded);
+        Assert.Equal("proposal.black-exemption-violated", refused.Refusal!.Code);
+        Assert.Equal("grammar/moInflAffixSlot/setName", refused.Refusal.Facts!["operationKind"]);
+    }
+
+    [Fact]
+    public void NaturalClassAbbreviationIsNotExemptFromBlackCheckBecauseEnvironmentsReferenceIt()
+    {
+        Assert.True(ProposalCommands.New(new NewDraftRequest(Project, V, "nc-abbr", "Rename natural class abbr"),
+            TestActors.Person).Succeeded);
+        InjectOperation("nc-abbr", "grammar/phNaturalClass/setAbbreviation");
+
+        var cleanup = Black("nc-abbr", notApplicable: "cleanup", reason: "Renames natural class abbreviation");
+        Assert.False(cleanup.Succeeded);
+        Assert.Equal("proposal.black-exemption-violated", cleanup.Refusal!.Code);
+        Assert.Equal("grammar/phNaturalClass/setAbbreviation", cleanup.Refusal.Facts!["operationKind"]);
+    }
 }

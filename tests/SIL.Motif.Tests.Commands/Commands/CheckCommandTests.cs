@@ -85,6 +85,7 @@ public sealed class CheckCommandTests(PristineProjectFixture pristine) : IDispos
         Assert.Equal(0L, outcome.Value.ParserWork.Before);
         Assert.Equal(0L, outcome.Value.ParserWork.After);
         Assert.Equal((0, 1), (outcome.Value.ParserWork.Words, outcome.Value.ParserWork.LeftOut.Screened));
+        Assert.Equal("1 of 1 word you gave has no reading before or after.", outcome.Value.Summary);
     }
 
     [Fact]

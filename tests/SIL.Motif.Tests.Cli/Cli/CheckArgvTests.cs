@@ -112,4 +112,74 @@ public sealed class CheckArgvTests
         Assert.Contains("bad (set: bad-forms): a:one", text, StringComparison.Ordinal);
         Assert.Equal(6, global::SIL.Motif.Cli.Program.CheckExitCode(check));
     }
+
+    [Theory]
+    [InlineData(0, "No words were checked.")]
+    [InlineData(1, "All 1 word has a reading and nothing is lost.")]
+    [InlineData(850, "All 850 words have a reading and nothing is lost.")]
+    public void AllGoodSummaryAppearsInTextAndJson(int count, string expected)
+    {
+        var check = new CheckResponse("d", "r", "baseline", count, 0,
+            new CheckRows<CheckGained>(0, []), new CheckRows<CheckReadings>(0, []), 0,
+            new CheckRows<CheckDoubled>(0, []), new CheckNever(0, 0, [], []), new CheckRows<CheckUnknown>(0, []),
+            new CheckRows<string>(0, []), [],
+            new CheckParserWork(0, 0, 0, new(0, 0, 0, 0, 0, 0), false), 0, null);
+
+        Assert.Equal(expected, check.Summary);
+        Assert.Equal(0, global::SIL.Motif.Cli.Program.CheckExitCode(check));
+        var text = global::SIL.Motif.Cli.Rendering.CheckText.Render(check);
+        Assert.Contains("Summary: " + expected, text, StringComparison.Ordinal);
+        var json = System.Text.Json.JsonSerializer.Serialize(check, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        Assert.Equal(expected, doc.RootElement.GetProperty("summary").GetString());
+    }
+
+    [Fact]
+    public void NoReadingSummaryNamesCountsAndKeepsExitCodeZero()
+    {
+        var check = new CheckResponse("d", "r", "baseline", 5, 0,
+            new CheckRows<CheckGained>(0, []), new CheckRows<CheckReadings>(0, []), 0,
+            new CheckRows<CheckDoubled>(0, []), new CheckNever(0, 0, [], []), new CheckRows<CheckUnknown>(0, []),
+            new CheckRows<string>(2, ["w1", "w2"]), [],
+            new CheckParserWork(0, 0, 0, new(0, 0, 0, 0, 0, 0), false), 0, null);
+
+        Assert.Equal("2 of 5 words you gave have no reading before or after.", check.Summary);
+        Assert.Equal(0, global::SIL.Motif.Cli.Program.CheckExitCode(check));
+        var text = global::SIL.Motif.Cli.Rendering.CheckText.Render(check);
+        Assert.Contains("Summary: 2 of 5 words you gave have no reading before or after.", text, StringComparison.Ordinal);
+        var json = System.Text.Json.JsonSerializer.Serialize(check, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        Assert.Equal(check.Summary, doc.RootElement.GetProperty("summary").GetString());
+    }
+
+    [Fact]
+    public void SummaryNamesAllNonZeroConcerningCounts()
+    {
+        var reading = new CheckReadings("w", ["a:one"]);
+        var check = new CheckResponse("d", "r", "baseline", 1, 0,
+            new CheckRows<CheckGained>(0, []), new CheckRows<CheckReadings>(1, [reading]), 0,
+            new CheckRows<CheckDoubled>(0, []), new CheckNever(1, 0, [], []),
+            new CheckRows<CheckUnknown>(1, [new CheckUnknown("u", "after", "timed-out")]),
+            new CheckRows<string>(1, ["silent"]), [],
+            new CheckParserWork(0, 0, 0, new(0, 0, 0, 0, 0, 0), false), 0, null)
+        {
+            StoppedParsing = new(1, [reading]),
+            LostApproved = new(1, [reading]),
+            Hold = "doubled",
+            OpenWords = new(1, ["open"]),
+            NegativeSetConflicts = new(1, [new CheckNegativeConflict("bad", ["neg"], ["a:one"])]),
+        };
+
+        var summary = check.Summary;
+        Assert.Contains("1 stopped parsing", summary, StringComparison.Ordinal);
+        Assert.Contains("1 lost an approved reading", summary, StringComparison.Ordinal);
+        Assert.Contains("1 lost other reading", summary, StringComparison.Ordinal);
+        Assert.Contains("1 never-form not judged", summary, StringComparison.Ordinal);
+        Assert.Contains("held", summary, StringComparison.Ordinal);
+        Assert.DoesNotContain("doubled", summary, StringComparison.Ordinal);
+        Assert.Contains("1 negative-set conflict", summary, StringComparison.Ordinal);
+        Assert.Contains("1 unknown", summary, StringComparison.Ordinal);
+        Assert.Contains("1 open", summary, StringComparison.Ordinal);
+        Assert.Contains("1 of 1 word you gave has no reading before or after", summary, StringComparison.Ordinal);
+    }
 }

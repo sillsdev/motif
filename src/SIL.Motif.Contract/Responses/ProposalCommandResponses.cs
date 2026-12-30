@@ -200,6 +200,13 @@ public static class ComposeAdvisoryCodes
     public const string SourcePathNeeded = "compose.source-path-needed";
 
     /// <summary>
+    /// Appending an alternate form at the end of <c>AlternateForms</c> separates an unconditioned <c>AF[-1]</c> from a
+    /// lexeme form sharing inflection classes with it, breaking HermitCrab free-variation adjacency so <c>AF[-1]</c>
+    /// shadows the lexeme form. Advisory only.
+    /// </summary>
+    public const string AlternateFormBreaksFreeVariation = "compose.alternate-form-breaks-free-variation";
+
+    /// <summary>
     /// A <c>compose-edit-inflectional-affix</c> intent leaves an inflectional affix in no slot (<c>"slots": []</c>),
     /// so it attaches freely outside templates. Advisory only.
     /// </summary>

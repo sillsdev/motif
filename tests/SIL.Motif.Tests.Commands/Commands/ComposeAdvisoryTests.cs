@@ -401,4 +401,192 @@ public sealed class ComposeAdvisoryTests(PristineProjectFixture pristine)
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         Assert.Null(batch.Value!.Advisories);
     }
+
+    private (string Path, string Vernacular, string MorphType, string Entry, string LastAf, string Class1, string Class2, string Env)
+        NewAffixFreeVariationProject(string name, bool afHasEnv = false, bool disjointClasses = false, bool bothEmpty = false)
+    {
+        using var cache = pristine.NewScratch();
+        var services = cache.ServiceLocator;
+        var ws = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
+        var morphType = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphSuffix);
+        ILexEntry entry = null!;
+        IMoAffixAllomorph lastAf = null!;
+        IMoInflClass class1 = null!, class2 = null!;
+        IPhEnvironment env = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var category = services.GetInstance<IPartOfSpeechRepository>().AllInstances().First();
+            class1 = services.GetInstance<IMoInflClassFactory>().Create();
+            category.InflectionClassesOC.Add(class1);
+            class1.Name.set_String(cache.DefaultAnalWs, "Class1");
+            class2 = services.GetInstance<IMoInflClassFactory>().Create();
+            category.InflectionClassesOC.Add(class2);
+            class2.Name.set_String(cache.DefaultAnalWs, "Class2");
+
+            var phonology = cache.LangProject.PhonologicalDataOA;
+            var set = phonology.PhonemeSetsOS.FirstOrDefault() ?? services.GetInstance<IPhPhonemeSetFactory>().Create();
+            if (!phonology.PhonemeSetsOS.Contains(set)) phonology.PhonemeSetsOS.Add(set);
+            var phoneme = services.GetInstance<IPhPhonemeFactory>().Create();
+            set.PhonemesOC.Add(phoneme);
+            var code = services.GetInstance<IPhCodeFactory>().Create();
+            phoneme.CodesOS.Add(code);
+            code.Representation.set_String(cache.DefaultVernWs, "a");
+
+            env = services.GetInstance<IPhEnvironmentFactory>().Create();
+            phonology.EnvironmentsOS.Add(env);
+            env.Name.set_String(cache.DefaultAnalWs, "after a");
+            env.StringRepresentation = SIL.LCModel.Core.Text.TsStringUtils.MakeString("/ a _", cache.DefaultAnalWs);
+
+            entry = services.GetInstance<ILexEntryFactory>().Create(
+                morphType, SIL.LCModel.Core.Text.TsStringUtils.MakeString("-ta", cache.DefaultVernWs), "PL",
+                new SandboxGenericMSA { MsaType = MsaType.kInfl });
+            var msa = entry.MorphoSyntaxAnalysesOC.OfType<IMoInflAffMsa>().Single();
+            msa.PartOfSpeechRA = category;
+            var lf = (IMoAffixAllomorph)entry.LexemeFormOA;
+            lastAf = services.GetInstance<IMoAffixAllomorphFactory>().Create();
+            entry.AlternateFormsOS.Add(lastAf);
+            lastAf.MorphTypeRA = morphType;
+            lastAf.Form.set_String(cache.DefaultVernWs, "-da");
+            if (!bothEmpty)
+            {
+                lf.InflectionClassesRC.Add(disjointClasses ? class2 : class1);
+                lastAf.InflectionClassesRC.Add(class1);
+            }
+            if (afHasEnv) lastAf.PhoneEnvRC.Add(env);
+        });
+        var path = cache.ProjectId.Path;
+        new FwDataProjectLoader().Save(cache);
+        Assert.True(ProposalCommands.New(new(path, Version, name, "free-var"), TestActors.Person).Succeeded);
+        return (path, ws,
+            CanonicalId.FromGuid(morphType.Guid).Value,
+            CanonicalId.FromGuid(entry.Guid).Value,
+            CanonicalId.FromGuid(lastAf.Guid).Value,
+            CanonicalId.FromGuid(class1.Guid).Value,
+            CanonicalId.FromGuid(class2.Guid).Value,
+            CanonicalId.FromGuid(env.Guid).Value);
+    }
+
+    [Fact]
+    public void AppendingAlternateFormBetweenFreeVariationPairAdvisesSingleAndBatchCompose()
+    {
+        var p = NewAffixFreeVariationProject("fv-warn");
+        var intent = $$$"""{"entry":"{{{p.Entry}}}","form":"-na","formWs":"{{{p.Vernacular}}}","morphType":"{{{p.MorphType}}}","inflectionClasses":["{{{p.Class2}}}"]}""";
+
+        var single = ProposalCommands.ComposeAuthorAlternateForm(
+            new(p.Path, Version, "fv-warn", intent), TestActors.Person);
+        Assert.True(single.Succeeded, single.Refusal?.Message);
+        var advisory = Assert.Single(single.Value!.Advisories!,
+            item => item.Code == ComposeAdvisoryCodes.AlternateFormBreaksFreeVariation);
+        Assert.Contains("will shadow", advisory.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(p.LastAf, advisory.Message, StringComparison.Ordinal);
+        Assert.Contains("before", advisory.Message, StringComparison.Ordinal);
+
+        Assert.True(ProposalCommands.New(new(p.Path, Version, "fv-batch", "free-var"), TestActors.Person).Succeeded);
+        var batch = ProposalCommands.ComposeBatch(new(p.Path, Version, "fv-batch",
+            $$$"""{"intents":[{"verb":"compose-author-alternate-form","intent":{{{intent}}}}]}"""), TestActors.Person);
+        Assert.True(batch.Succeeded, batch.Refusal?.Message);
+        Assert.Single(batch.Value!.Advisories!,
+            item => item.Code == ComposeAdvisoryCodes.AlternateFormBreaksFreeVariation);
+    }
+
+    [Fact]
+    public void EmptyClassFreeVariationPairWithDefaultPlacementGoesBeforeAfAndDoesNotWarn()
+    {
+        var p = NewAffixFreeVariationProject("fv-empty", bothEmpty: true);
+        var intent = $$$"""{"entry":"{{{p.Entry}}}","form":"-na","formWs":"{{{p.Vernacular}}}","morphType":"{{{p.MorphType}}}","inflectionClasses":["{{{p.Class2}}}"]}""";
+
+        var single = ProposalCommands.ComposeAuthorAlternateForm(
+            new(p.Path, Version, "fv-empty", intent), TestActors.Person);
+        Assert.True(single.Succeeded, single.Refusal?.Message);
+        Assert.DoesNotContain(single.Value!.Advisories ?? [],
+            item => item.Code == ComposeAdvisoryCodes.AlternateFormBreaksFreeVariation);
+    }
+
+    [Theory]
+    [InlineData("af-has-env")]
+    [InlineData("disjoint-classes")]
+    [InlineData("placed-before")]
+    public void AlternateFormFreeVariationAdvisoryDoesNotFireWhenSafe(string scenario)
+    {
+        var p = NewAffixFreeVariationProject("fv-" + scenario,
+            afHasEnv: scenario == "af-has-env",
+            disjointClasses: scenario == "disjoint-classes");
+        var placement = scenario == "placed-before"
+            ? $$$""" ,"placement":{"before":"{{{p.LastAf}}}"}"""
+            : "";
+        var intent = $$$"""{"entry":"{{{p.Entry}}}","form":"-na","formWs":"{{{p.Vernacular}}}","morphType":"{{{p.MorphType}}}","inflectionClasses":["{{{p.Class2}}}"]{{{placement}}}}""";
+
+        var single = ProposalCommands.ComposeAuthorAlternateForm(
+            new(p.Path, Version, "fv-" + scenario, intent), TestActors.Person);
+        Assert.True(single.Succeeded, single.Refusal?.Message);
+        Assert.DoesNotContain(single.Value!.Advisories ?? [],
+            item => item.Code == ComposeAdvisoryCodes.AlternateFormBreaksFreeVariation);
+    }
+
+    [Fact]
+    public void SameClassThreeWayFreeVariationDoesNotWarn()
+    {
+        var p = NewAffixFreeVariationProject("fv-three-way");
+        var intent = $$$"""{"entry":"{{{p.Entry}}}","form":"-na","formWs":"{{{p.Vernacular}}}","morphType":"{{{p.MorphType}}}","inflectionClasses":["{{{p.Class1}}}"]}""";
+
+        var single = ProposalCommands.ComposeAuthorAlternateForm(
+            new(p.Path, Version, "fv-three-way", intent), TestActors.Person);
+        Assert.True(single.Succeeded, single.Refusal?.Message);
+        Assert.DoesNotContain(single.Value!.Advisories ?? [],
+            item => item.Code == ComposeAdvisoryCodes.AlternateFormBreaksFreeVariation);
+    }
+
+    [Fact]
+    public void StemNameConditionedLastAlternateFormDoesNotWarn()
+    {
+        string path, ws, morphType, entryId;
+        using (var cache = pristine.NewScratch())
+        {
+            var services = cache.ServiceLocator;
+            ws = services.WritingSystems.DefaultVernacularWritingSystem.Id;
+            var stemType = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem);
+            ILexEntry entry = null!;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var category = services.GetInstance<IPartOfSpeechRepository>().AllInstances().First();
+                var featureSystem = cache.LangProject.MsFeatureSystemOA;
+                var feature = services.GetInstance<IFsClosedFeatureFactory>().Create();
+                featureSystem.FeaturesOC.Add(feature);
+                feature.Name.set_String(cache.DefaultAnalWs, "Number");
+                var value = services.GetInstance<IFsSymFeatValFactory>().Create();
+                feature.ValuesOC.Add(value);
+                value.Name.set_String(cache.DefaultAnalWs, "Singular");
+                var stemName = services.GetInstance<IMoStemNameFactory>().Create();
+                category.StemNamesOC.Add(stemName);
+                stemName.Name.set_String(cache.DefaultAnalWs, "SgStem");
+                var region = services.GetInstance<IFsFeatStrucFactory>().Create();
+                stemName.RegionsOC.Add(region);
+                var spec = services.GetInstance<IFsClosedValueFactory>().Create();
+                region.FeatureSpecsOC.Add(spec);
+                spec.FeatureRA = feature;
+                spec.ValueRA = value;
+
+                entry = services.GetInstance<ILexEntryFactory>().Create(
+                    stemType, SIL.LCModel.Core.Text.TsStringUtils.MakeString("kati", cache.DefaultVernWs), "house",
+                    new SandboxGenericMSA { MsaType = MsaType.kStem });
+                var lastAf = services.GetInstance<IMoStemAllomorphFactory>().Create();
+                entry.AlternateFormsOS.Add(lastAf);
+                lastAf.MorphTypeRA = stemType;
+                lastAf.Form.set_String(cache.DefaultVernWs, "katu");
+                lastAf.StemNameRA = stemName;
+            });
+            path = cache.ProjectId.Path;
+            morphType = CanonicalId.FromGuid(stemType.Guid).Value;
+            entryId = CanonicalId.FromGuid(entry.Guid).Value;
+            new FwDataProjectLoader().Save(cache);
+        }
+        Assert.True(ProposalCommands.New(new(path, Version, "fv-stem-name", "free-var"), TestActors.Person).Succeeded);
+        var intent = $$$"""{"entry":"{{{entryId}}}","form":"kato","formWs":"{{{ws}}}","morphType":"{{{morphType}}}"}""";
+
+        var single = ProposalCommands.ComposeAuthorAlternateForm(
+            new(path, Version, "fv-stem-name", intent), TestActors.Person);
+        Assert.True(single.Succeeded, single.Refusal?.Message);
+        Assert.DoesNotContain(single.Value!.Advisories ?? [],
+            item => item.Code == ComposeAdvisoryCodes.AlternateFormBreaksFreeVariation);
+    }
 }

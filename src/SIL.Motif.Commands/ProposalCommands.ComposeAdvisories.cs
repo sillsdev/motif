@@ -187,6 +187,79 @@ public static partial class ProposalCommands
         return advisories;
     }
 
+    // Advises when appending after AF[-1] separates an unconditioned AF[-1]/LF free-variation pair.
+    private static ComposeAdvisory? AlternateFormBreaksFreeVariationAdvisory(LcmCache cache, int index,
+        string? verb, IReadOnlyList<OperationEnvelope> added)
+    {
+        if (verb != "compose-author-alternate-form") return null;
+        var createOp = added.FirstOrDefault(operation =>
+            operation.Kind == LexEntryAlternateFormsCreateOperationKinds.CreateAlternateForms &&
+            operation.Target is not null);
+        if (createOp is null || createOp.Placement is not { Before: null }) return null;
+        if (!cache.ServiceLocator.ObjectRepository.TryGetObject(createOp.Target!.Value.ToGuid(), out var found) ||
+            found is not ILexEntry entry || entry.AlternateFormsOS.Count == 0 || entry.LexemeFormOA is not { } lf)
+            return null;
+        var lastAf = entry.AlternateFormsOS[^1];
+        if (createOp.Placement.After is { } afterId && afterId.ToGuid() != lastAf.Guid) return null;
+        if (entry.AlternateFormsOS.Concat([lf]).Any(form => form.MorphTypeRA?.Guid == MoMorphTypeTags.kguidMorphCircumfix))
+            return null;
+        if (IsUnloadedForm(lastAf) || IsUnloadedForm(lf)) return null;
+        if (HasNonClassCondition(lastAf) || HasNonClassCondition(lf)) return null;
+
+        static HashSet<Guid> ClassesOf(IMoForm form) => form switch
+        {
+            IMoAffixAllomorph affix => affix.InflectionClassesRC.Select(item => item.Guid).ToHashSet(),
+            IMoAffixProcess process => process.InflectionClassesRC.Select(item => item.Guid).ToHashSet(),
+            _ => [],
+        };
+        var afClasses = ClassesOf(lastAf);
+        var lfClasses = ClassesOf(lf);
+        var sharesClasses = (afClasses.Count == 0 && lfClasses.Count == 0) || afClasses.Overlaps(lfClasses);
+        if (!sharesClasses) return null;
+
+        var newHasEnv = added.Any(operation =>
+            operation.Kind is MoAffixAllomorphPhoneEnvOperationKinds.AddRefPhoneEnv
+                or MoStemAllomorphPhoneEnvOperationKinds.AddRefPhoneEnv);
+        var newHasStemName = added.Any(operation =>
+            operation.Kind == MoStemAllomorphStemNameOperationKinds.SetStemName);
+        var newClasses = added
+            .Where(operation => operation.Kind == MoAffixFormInflectionClassesOperationKinds.AddRefInflectionClasses &&
+                operation.After is { ValueKind: JsonValueKind.Object } payload &&
+                payload.TryGetProperty("member", out var member) && member.ValueKind == JsonValueKind.String &&
+                CanonicalId.TryParse(member.GetString(), out _))
+            .Select(operation => CanonicalId.Parse(operation.After!.Value.GetProperty("member").GetString()!).ToGuid())
+            .ToHashSet();
+        if (!newHasEnv && !newHasStemName && newClasses.SetEquals(afClasses) && newClasses.SetEquals(lfClasses))
+            return null;
+
+        var lastAfId = CanonicalId.FromGuid(lastAf.Guid).Value;
+        var lastAfText = lastAf.Form.VernacularDefaultWritingSystem.Text is { Length: > 0 } afText ? afText : lastAfId;
+        var lfText = lf.Form.VernacularDefaultWritingSystem.Text is { Length: > 0 } lexText
+            ? lexText : CanonicalId.FromGuid(lf.Guid).Value;
+        var headword = entry.HeadWord?.Text ?? CanonicalId.FromGuid(entry.Guid).Value;
+        return new ComposeAdvisory(ComposeAdvisoryCodes.AlternateFormBreaksFreeVariation,
+            $"Intent {index}: appending to entry '{headword}' after its last alternate form '{lastAfText}' ({lastAfId}) " +
+            $"separates '{lastAfText}' from the lexeme form '{lfText}'. Because '{lastAfText}' has no phonological environment " +
+            "and shares inflection classes with the lexeme form, placing a differently conditioned form between them breaks " +
+            $"HermitCrab free-variation adjacency so '{lastAfText}' will shadow '{lfText}' (Black §3.1.4.1). " +
+            $"Place this form before '{lastAfText}' instead with \"placement\": {{\"before\": \"{lastAfId}\"}}.",
+            [index]);
+    }
+
+    private static bool IsUnloadedForm(IMoForm form) =>
+        form.IsAbstract || string.IsNullOrEmpty(form.Form.VernacularDefaultWritingSystem.Text);
+
+    // Matches AuthorAlternateFormComposer.IsConditioned for every condition other than inflection classes.
+    private static bool HasNonClassCondition(IMoForm form) => form switch
+    {
+        IMoAffixAllomorph affix => affix.PhoneEnvRC.Count > 0 || affix.PositionRS.Count > 0 ||
+            affix.MsEnvFeaturesOA is { IsEmpty: false },
+        IMoStemAllomorph stem => stem.PhoneEnvRC.Count > 0 ||
+            (stem.StemNameRA is { } name && name.RegionsOC.Any(region => !region.IsEmpty)),
+        IMoAffixProcess process => process.InputOS.Any(part => part is not IPhVariable),
+        _ => false,
+    };
+
     // Warns when compose-edit-inflectional-affix sets "slots": [] (unslotted affix).
     private static List<ComposeAdvisory> UnslottedInflectionalAffixAdvisories(
         IReadOnlyList<ComposeStep> steps,

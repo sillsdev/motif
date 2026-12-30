@@ -73,6 +73,7 @@ internal static class CheckText
         var leftOut = reasons.Length == 0 ? "" : "; left out: " + string.Join(", ", reasons);
         var inPart = work.GrammarLoadedInPart ? "; the grammar loaded in part" : "";
         Line($"Parser work over {work.Words} rows: {work.Before} -> {work.After}{leftOut}{inPart}.");
+        Line($"Summary: {check.Summary}");
         text.AppendLine(check.Authorizes);
         var written = check.MegabytesWritten is { } megabytes
             ? megabytes.ToString("0.##", CultureInfo.InvariantCulture) + " MB written" : "MB written not measured here";

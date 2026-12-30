@@ -143,6 +143,41 @@ public sealed record CheckResponse(string Draft, string Revision, string Compare
         : Hold is not null || Unknown.Total > 0 || Never.Judged < Never.Named ? TrialGateState.Unmeasured
         : TrialGateState.Green;
 
+    /// <summary>Concise one-line closing summary naming every concerning count above zero, or confirming all words read cleanly.</summary>
+    public string Summary
+    {
+        get
+        {
+            var issues = new List<string>();
+            if (StoppedParsing.Total > 0) issues.Add($"{StoppedParsing.Total} stopped parsing");
+            if (LostApproved.Total > 0) issues.Add($"{LostApproved.Total} lost an approved reading");
+            if (Lost.Total > 0) issues.Add($"{Lost.Total} lost other {(Lost.Total == 1 ? "reading" : "readings")}");
+            if (Never.Parsing.Count > 0)
+                issues.Add($"{Never.Parsing.Count} {(Never.Parsing.Count == 1 ? "never-form" : "never-forms")} parsed");
+            if (Never.Judged < Never.Named)
+            {
+                var unjudged = Never.Named - Never.Judged;
+                issues.Add($"{unjudged} {(unjudged == 1 ? "never-form" : "never-forms")} not judged");
+            }
+            if (Hold is not null) issues.Add("held");
+            if (Doubled.Total > 0) issues.Add($"{Doubled.Total} with a further reading a Trial would hold");
+            if (NegativeSetConflicts is { Total: > 0 } conflicts)
+                issues.Add($"{conflicts.Total} negative-set {(conflicts.Total == 1 ? "conflict" : "conflicts")}");
+            if (Unknown.Total > 0) issues.Add($"{Unknown.Total} unknown");
+            if (OpenWords.Total > 0) issues.Add($"{OpenWords.Total} open");
+            if (NoReading.Total > 0)
+                issues.Add($"{NoReading.Total} of {Words} {(Words == 1 ? "word" : "words")} you gave {(NoReading.Total == 1 ? "has" : "have")} no reading before or after");
+            if (issues.Count == 0)
+                return Words == 0
+                    ? "No words were checked."
+                    : Words == 1
+                        ? "All 1 word has a reading and nothing is lost."
+                        : $"All {Words} words have a reading and nothing is lost.";
+            var joined = string.Join("; ", issues) + ".";
+            return char.ToUpperInvariant(joined[0]) + joined[1..];
+        }
+    }
+
     /// <summary>The line every check ends on.</summary>
     public string Authorizes { get; init; } = "Nothing was stored; this check authorizes nothing.";
 }
