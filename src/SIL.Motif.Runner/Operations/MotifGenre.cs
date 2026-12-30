@@ -54,25 +54,50 @@ public static class MotifGenre
     }
 
     /// <summary>The project's Genre "Motif", made, with the Genres list, when the project has none.</summary>
-    internal static ICmPossibility Ensure(LcmCache cache, string kind)
+    internal static ICmPossibility Ensure(LcmCache cache, string kind) =>
+        EnsureById(cache, kind, Id, Name);
+
+    internal static ICmPossibility EnsureById(LcmCache cache, string kind, Guid id, string name)
     {
         var genres = FieldWorksLists.EnsureGenres(cache);
-        if (cache.ServiceLocator.GetInstance<ICmObjectRepository>().TryGetObject(Id, out var found))
+        if (cache.ServiceLocator.GetInstance<ICmObjectRepository>().TryGetObject(id, out var found))
             return found as ICmPossibility ??
-                throw new InvalidOperationException($"'{kind}': the id of the Genre \"{Name}\" names a {found.ClassName}.");
+                throw new InvalidOperationException($"'{kind}': the id of the Genre \"{name}\" names a {found.ClassName}.");
         foreach (var other in genres.ReallyReallyAllPossibilities)
-            if (other.Name.AvailableWritingSystemIds.Any(ws => string.Equals(other.Name.get_String(ws).Text?.Trim(), Name,
+            if (other.Name.AvailableWritingSystemIds.Any(ws => string.Equals(other.Name.get_String(ws).Text?.Trim(), name,
                     StringComparison.OrdinalIgnoreCase)))
-                throw new MotifGenreNameTakenException(other.Guid);
-        var genre = cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create(MotifGenre.Id, genres);
-        genre.Name.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString(Name, cache.DefaultAnalWs));
+                throw new MotifGenreNameTakenException(other.Guid, name);
+        var genre = cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create(id, genres);
+        genre.Name.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString(name, cache.DefaultAnalWs));
         return genre;
     }
 }
 
-/// <summary>A Genre that Motif did not make already has the name of the Genre "Motif".</summary>
-internal sealed class MotifGenreNameTakenException(Guid genre)
+/// <summary>
+/// The Genre "Motif Corpus", which durably marks corpus Texts created by Motif or an agent so clean,
+/// unjudged ones may be deleted autonomously while remaining counted as corpus evidence.
+/// </summary>
+public static class MotifCorpusGenre
+{
+    /// <summary>The Genre's id in every project.</summary>
+    public static readonly Guid Id = new("4f7b2c8e-19d6-4e3a-b5c2-8a0f6d3e91b4");
+
+    /// <summary>The name Motif gives the Genre it makes.</summary>
+    public const string Name = "Motif Corpus";
+
+    /// <summary>Whether <paramref name="text"/> carries the Motif-owned corpus Genre marker.</summary>
+    public static bool Holds(IText text) => text.GenresRC.Any(genre => genre.Guid == Id);
+
+    /// <summary>
+    /// The project's Genre "Motif Corpus", made with the Genres list when the project lacks it.
+    /// </summary>
+    internal static ICmPossibility Ensure(LcmCache cache, string kind) =>
+        MotifGenre.EnsureById(cache, kind, Id, Name);
+}
+
+/// <summary>A Genre that Motif did not make already has the name of a Motif Genre.</summary>
+internal sealed class MotifGenreNameTakenException(Guid genre, string name = MotifGenre.Name)
     : ProposalRefusalException(RefusalCodes.TextMotifGenreNameTaken, FailureReason.Refused,
-        $"The project already has a Genre named \"{MotifGenre.Name}\" ({CanonicalId.FromGuid(genre).Value}) that Motif did " +
+        $"The project already has a Genre named \"{name}\" ({CanonicalId.FromGuid(genre).Value}) that Motif did " +
         "not make, so nothing was applied. Rename that Genre in FieldWorks (Lists, Genres), then try again.",
         new Dictionary<string, string> { ["genre"] = CanonicalId.FromGuid(genre).Value });

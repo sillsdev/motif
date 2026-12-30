@@ -419,6 +419,13 @@ public static class ProposalTrialReads
                 ["declaredUtc"] = item["declaredUtc"]?.DeepClone(), ["words"] = (item["lines"] as JsonArray)?.Count ?? 0,
                 ["notMeasured"] = (item["notMeasured"] as JsonArray)?.Count ?? 0,
             }).ToArray());
+        // Counted and sampled here; the report lists all declared words that sit outside every kept word set.
+        if (report["summary"]?["wordforms"]?["untrackedDeclaredWords"] is JsonArray { Count: > 0 } untrackedDeclared)
+            summary["untrackedDeclaredWords"] = new JsonObject
+            {
+                ["count"] = untrackedDeclared.Count,
+                ["first"] = new JsonArray(untrackedDeclared.Take(10).Select(word => word?.DeepClone()).ToArray()),
+            };
         var gate = report["gate"] as JsonObject;
         foreach (var name in (string[])["totalSeconds", "phases", "parserWaitSeconds", "beforeParsedAgain"])
             if (whole[name] is { } times) summary[name] = times.DeepClone();
@@ -603,7 +610,7 @@ public static class ProposalTrialReads
             if (alert.Mechanism is not null) row["mechanism"] = alert.Mechanism;
             return (JsonNode)row;
         })]);
-        return new JsonObject
+        var alerts = new JsonObject
         {
             ["status"] = "available",
             ["regressions"] = summary.Regressions,
@@ -615,6 +622,17 @@ public static class ProposalTrialReads
                 ["share"] = summary.DoubledShare, ["slop"] = summary.Slop,
             },
         };
+        if (summary.FeatureChanges is { Count: > 0 } featureChanges)
+            alerts["featureChanges"] = new JsonArray([.. featureChanges.Select(item => (JsonNode)new JsonObject
+            {
+                ["morpheme"] = item.Morpheme,
+                ["feature"] = item.Feature,
+                ["value"] = item.Value,
+                ["change"] = item.Change,
+                ["count"] = item.Count,
+                ["exampleWord"] = item.ExampleWord,
+            })]);
+        return alerts;
     }
 
     private static long TotalOf(string list, int listed, DeltaFacts? facts, long? stoppedTotal) => list switch

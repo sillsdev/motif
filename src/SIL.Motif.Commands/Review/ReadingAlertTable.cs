@@ -38,6 +38,7 @@ internal static class ReadingAlertTable
         var raised = new List<ReadingAlert>();
         var doubledWords = new HashSet<string>(StringComparer.Ordinal);
         var present = new HashSet<string>(StringComparer.Ordinal);
+        var featureDiffs = new Dictionary<(string Morpheme, string Feature, string Value, string Change), (long Count, string Example)>();
         foreach (var form in forms)
         {
             var nfd = form.Word.Normalize(NormalizationForm.FormD);
@@ -55,14 +56,22 @@ internal static class ReadingAlertTable
             if (!answered && form.Classes.Contains(ReadingDeltaClasses.Doubled) && form.Pattern is not { Accepts: true }) doubledWords.Add(form.Word);
             var mechanisms = Mechanisms(form);
             var canary = canaryWords?.Contains(nfd) == true;
+            var alerted = false;
             foreach (var change in changes)
             {
                 if (Kind(form, change, word, gone) is { } kind)
+                {
                     raised.Add(new ReadingAlert(form.Word, change.Id, change.Group, kind, mechanisms.GetValueOrDefault(change.Id)));
+                    alerted = true;
+                }
                 // A canary change is also told, so a lost approved Reading still counts as a Regression.
                 if (canary)
+                {
                     raised.Add(new ReadingAlert(form.Word, change.Id, change.Group, ReadingAlertKinds.CanaryChanged, mechanisms.GetValueOrDefault(change.Id)));
+                    alerted = true;
+                }
             }
+            if (alerted) CollectFeatureChanges(form, mechanisms, featureDiffs);
         }
         var share = parsedBefore == 0 ? 0 : (double)doubledWords.Count / parsedBefore;
         if (share <= slop) raised.RemoveAll(alert => alert.Kind == ReadingAlertKinds.NewlyDoubled);
@@ -71,7 +80,11 @@ internal static class ReadingAlertTable
         var counts = ReadingAlertKinds.All.ToDictionary(kind => kind.Name, kind => (long)raised.Count(alert => alert.Kind == kind.Name),
             StringComparer.Ordinal);
         var regressions = raised.Count(alert => ReadingAlertKinds.Find(alert.Kind)!.Regression);
-        var summary = new ReadingAlertSummary(raised.Count, regressions, counts, doubledWords.Count, parsedBefore, share, slop);
+        var featureChanges = OrderFeatureChanges(featureDiffs);
+        var summary = new ReadingAlertSummary(raised.Count, regressions, counts, doubledWords.Count, parsedBefore, share, slop)
+        {
+            FeatureChanges = featureChanges,
+        };
         // Two spellings of one NFD word share a change id; the first kind raised stays.
         var byChange = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var alert in raised.Where(alert => alert.Word.Length > 0)) byChange.TryAdd(alert.ChangeId, alert.Kind);
@@ -151,4 +164,129 @@ internal static class ReadingAlertTable
     private static bool Lost(ReadingSignature approval, Change change, ReadingDeltaForm form) =>
         ReadingSignature.ApprovalKept(approval, change.Signature) &&
         !form.AfterReadings.Any(reading => ReadingSignature.ApprovalKept(approval, reading));
+
+    /// <summary>Replaces raw canonical IDs in grouped feature changes with human-readable names.</summary>
+    internal static IReadOnlyList<FeatureChangeGroup> NameFeatureChanges(
+        IReadOnlyList<FeatureChangeGroup> groups,
+        Func<string, string> morphemeName,
+        Func<string, string> featurePathName,
+        Func<string, string> valueName)
+    {
+        var merged = new Dictionary<(string Morpheme, string Feature, string Value, string Change), (long Count, string Example)>();
+        foreach (var group in groups)
+        {
+            var key = (morphemeName(group.Morpheme), featurePathName(group.Feature), valueName(group.Value), group.Change);
+            if (merged.TryGetValue(key, out var existing))
+            {
+                var example = string.CompareOrdinal(group.ExampleWord, existing.Example) < 0 ? group.ExampleWord : existing.Example;
+                merged[key] = (existing.Count + group.Count, example);
+            }
+            else merged[key] = (group.Count, group.ExampleWord);
+        }
+        return OrderFeatureChanges(merged) ?? [];
+    }
+
+    private static IReadOnlyList<FeatureChangeGroup>? OrderFeatureChanges(
+        Dictionary<(string Morpheme, string Feature, string Value, string Change), (long Count, string Example)> diffs)
+    {
+        if (diffs.Count == 0) return null;
+        return [.. diffs
+            .OrderByDescending(item => item.Value.Count)
+            .ThenBy(item => item.Key.Morpheme, StringComparer.Ordinal)
+            .ThenBy(item => item.Key.Feature, StringComparer.Ordinal)
+            .ThenBy(item => item.Key.Value, StringComparer.Ordinal)
+            .ThenBy(item => item.Key.Change, StringComparer.Ordinal)
+            .Select(item => new FeatureChangeGroup(
+                item.Key.Morpheme, item.Key.Feature, item.Key.Value, item.Key.Change,
+                item.Value.Count, item.Value.Example))];
+    }
+
+    private static void CollectFeatureChanges(
+        ReadingDeltaForm form,
+        IReadOnlyDictionary<string, string> mechanisms,
+        Dictionary<(string Morpheme, string Feature, string Value, string Change), (long Count, string Example)> diffs)
+    {
+        if (form.Retired.Count == 0 || form.Added.Count == 0) return;
+        var usedAdded = new HashSet<int>();
+        foreach (var retiredItem in form.Retired)
+        {
+            var retired = retiredItem.Signature;
+            var changeId = ReadingChangeIds.Of(form.Word, ReadingChangeIds.Retired, retired);
+            if (mechanisms.GetValueOrDefault(changeId) != ReadingMechanisms.FeaturesChanged) continue;
+            var addedIndex = FindFeatureCounterpart(retired, form.Added, usedAdded);
+            if (addedIndex < 0) continue;
+            usedAdded.Add(addedIndex);
+            var added = form.Added[addedIndex].Signature;
+            var word = form.Word.Normalize(NormalizationForm.FormC);
+            for (var i = 0; i < retired.Morphemes.Length; i++)
+            {
+                var before = retired.Morphemes[i];
+                var after = added.Morphemes[i];
+                var morphemeId = before.EntryId ?? before.AllomorphId ?? before.MsaId ?? "(unknown)";
+                var beforeFeatures = FlattenFeatures(before.FeatureValues);
+                var afterFeatures = FlattenFeatures(after.FeatureValues);
+                foreach (var (featurePath, valueId) in afterFeatures)
+                    if (!beforeFeatures.Contains((featurePath, valueId)))
+                        Record(diffs, (morphemeId, featurePath, valueId, "added"), word);
+                foreach (var (featurePath, valueId) in beforeFeatures)
+                    if (!afterFeatures.Contains((featurePath, valueId)))
+                        Record(diffs, (morphemeId, featurePath, valueId, "removed"), word);
+            }
+        }
+    }
+
+    private static int FindFeatureCounterpart(
+        ReadingSignature retired,
+        IReadOnlyList<(ReadingSignature Signature, long Count)> added,
+        HashSet<int> usedAdded)
+    {
+        for (var i = 0; i < added.Count; i++)
+        {
+            if (usedAdded.Contains(i)) continue;
+            var candidate = added[i].Signature;
+            if (candidate.Morphemes.Length != retired.Morphemes.Length || candidate.Id == retired.Id) continue;
+            var matches = true;
+            for (var j = 0; j < retired.Morphemes.Length; j++)
+            {
+                var left = retired.Morphemes[j];
+                var right = candidate.Morphemes[j];
+                if (left.EntryId != right.EntryId || left.MsaId != right.MsaId ||
+                    left.AllomorphId != right.AllomorphId || left.InflectionTypeId != right.InflectionTypeId ||
+                    left.SenseId != right.SenseId || left.SenseStatus != right.SenseStatus ||
+                    !left.SenseCandidates.SequenceEqual(right.SenseCandidates))
+                {
+                    matches = false;
+                    break;
+                }
+            }
+            if (matches) return i;
+        }
+        return -1;
+    }
+
+    private static HashSet<(string FeaturePath, string ValueId)> FlattenFeatures(
+        System.Collections.Immutable.ImmutableArray<ReadingFeatureValue> features)
+    {
+        var result = new HashSet<(string, string)>();
+        foreach (var feature in features)
+        {
+            var path = string.Join("/", feature.FeaturePath);
+            foreach (var valueId in feature.ValueIds)
+                result.Add((path, valueId));
+        }
+        return result;
+    }
+
+    private static void Record(
+        Dictionary<(string Morpheme, string Feature, string Value, string Change), (long Count, string Example)> diffs,
+        (string Morpheme, string Feature, string Value, string Change) key,
+        string word)
+    {
+        if (diffs.TryGetValue(key, out var existing))
+        {
+            var example = string.CompareOrdinal(word, existing.Example) < 0 ? word : existing.Example;
+            diffs[key] = (existing.Count + 1, example);
+        }
+        else diffs[key] = (1, word);
+    }
 }

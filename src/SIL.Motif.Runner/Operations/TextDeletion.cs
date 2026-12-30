@@ -38,6 +38,20 @@ public sealed class TextDeletion
     /// <summary>A person's work that goes with the Text, one row per object and kind.</summary>
     public IReadOnlyList<(Guid Id, string Kind)> Work { get; private init; } = [];
 
+    /// <summary>Whether any wordform standing in this Text has a person's opinion on an analysis.</summary>
+    public bool HasHumanApprovedWords { get; private init; }
+
+    /// <summary>
+    /// Whether an agent may Apply deletion: explicitly Motif-owned corpus Text, not internal storage,
+    /// zero person work, and zero human-judged wordforms.
+    /// </summary>
+    public bool CanAgentDelete =>
+        MotifCorpusGenre.Holds(Text) &&
+        !MotifGenre.Holds(Text) &&
+        !MotifGenre.Lost(Text) &&
+        Work.Count == 0 &&
+        !HasHumanApprovedWords;
+
     internal IReadOnlyList<IWfiWordform> Removed { get; private init; } = [];
     internal IReadOnlyList<KeptWord> Kept { get; private init; } = [];
     internal IReadOnlyList<(ICmObject From, string Name)> Links { get; private init; } = [];
@@ -73,6 +87,7 @@ public sealed class TextDeletion
         return new TextDeletion(text)
         {
             Work = PersonWork(cache, text, paragraphs, charts),
+            HasHumanApprovedWords = AnyHumanJudgedWord(cache, paragraphs),
             Removed = removed,
             Kept = kept,
             Links = links,
@@ -188,6 +203,15 @@ public sealed class TextDeletion
 
     internal static string Form(IWfiWordform word) => word.Form.BestVernacularAlternative?.Text ?? "";
 
+    private static bool AnyHumanJudgedWord(LcmCache cache, IReadOnlyList<IStTxtPara> paragraphs)
+    {
+        var person = cache.LangProject.DefaultUserAgent;
+        return paragraphs.SelectMany(paragraph => paragraph.SegmentsOS)
+            .SelectMany(segment => segment.AnalysesRS).Select(analysis => analysis.Wordform)
+            .OfType<IWfiWordform>().DistinctBy(word => word.Guid)
+            .Any(word => word.AnalysesOC.Any(analysis => analysis.GetAgentOpinion(person) != Opinions.noopinion));
+    }
+
     private static IReadOnlyList<(Guid, string)> PersonWork(LcmCache cache, IText text,
         IReadOnlyList<IStTxtPara> paragraphs, IReadOnlyList<IDsConstChart> charts)
     {
@@ -258,6 +282,9 @@ public sealed class TextDeletion
             (Tags.Count(), "tag", "tags"),
             (Charts.Count, "chart", "charts"),
         }.Where(kind => kind.Count > 0).Select(kind => $"{kind.Count} {(kind.Count == 1 ? kind.One : kind.Many)}").ToArray();
+        if (CanAgentDelete)
+            return $"{DryRunWarningMarkers.TextDeletion}: Motif-owned corpus Text \"{Said(Text.Name)}\" has no " +
+                "human-approved words or person work; an agent may Apply this deletion.";
         return $"{DryRunWarningMarkers.TextDeletion}: only a person may Apply the deletion of Text \"{Said(Text.Name)}\"." +
             (goes.Length == 0 ? "" : $" With it go {string.Join(", ", goes)}.");
     }

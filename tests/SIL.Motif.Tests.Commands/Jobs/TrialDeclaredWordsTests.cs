@@ -178,13 +178,17 @@ public sealed class TrialDeclaredWordsTests : IDisposable
 
         Assert.Equal(new DeclaredOnlySummary(2, 2, 2), first.Summary.Wordforms.DeclaredOnly);
         Assert.Equal(new DeclaredOnlySummary(3, 3, 2), second.Summary.Wordforms.DeclaredOnly);
+        Assert.Equal(["onlyonea", "onlyshared"], first.Summary.Wordforms.UntrackedDeclaredWords);
+        Assert.Equal(["onlyshared", "onlytwob", "onlytwoc"], second.Summary.Wordforms.UntrackedDeclaredWords);
         Assert.Contains("onlytwoc", second.Losses!.NewNoParseWords);
         Assert.Equal(TrialGateState.Loss, second.Gate!.State);
 
-        Assert.Contains("2 more words only this Trial's declarations name, 2 parsed.",
-            TrialReviewTextRenderer.Render(new AvailableTrialResult(first)));
-        Assert.Contains("3 more words only this Trial's declarations name, 3 before, 2 after parsed.",
-            TrialReviewTextRenderer.Render(new AvailableTrialResult(second)));
+        var firstText = TrialReviewTextRenderer.Render(new AvailableTrialResult(first));
+        var secondText = TrialReviewTextRenderer.Render(new AvailableTrialResult(second));
+        Assert.Contains("2 more words only this Trial's declarations name, 2 parsed.", firstText);
+        Assert.Contains("Warning: 2 declared words are in no kept word set and will drop out of later Trials: onlyonea, onlyshared", firstText);
+        Assert.Contains("3 more words only this Trial's declarations name, 3 before, 2 after parsed.", secondText);
+        Assert.Contains("Warning: 3 declared words are in no kept word set and will drop out of later Trials: onlyshared, onlytwob, onlytwoc", secondText);
     }
 
     [Fact]

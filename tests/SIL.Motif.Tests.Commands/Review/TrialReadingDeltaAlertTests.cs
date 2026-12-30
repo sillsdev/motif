@@ -10,6 +10,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Dispositions;
 using SIL.Motif.Contract.Gdr;
 using SIL.Motif.Contract.HandAnalysis;
+using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host;
@@ -635,5 +636,61 @@ public sealed partial class TrialReadingDeltaTests
         Assert.Contains(ReadingAlertKinds.ApprovedLost, kinds);
         Assert.Contains(ReadingAlertKinds.CanaryChanged, kinds);
         Assert.True(result.Alerts.Summary.Regressions >= 1);
+    }
+
+    private static ReadingSignature SigWithFeatures(
+        string entryId,
+        string msaId,
+        string allomorphId,
+        params (string FeatureId, string ValueId)[] features)
+    {
+        var values = features
+            .Select(f => new ReadingFeatureValue(ReadingFeatureRole.Inflection, [f.FeatureId], [f.ValueId]))
+            .ToImmutableArray();
+        return new([new ReadingMorpheme(entryId, null, [], ReadingSenseStatus.Unresolved, msaId, allomorphId, null, false, null, values)]);
+    }
+
+    [Fact]
+    public void FeatureChangesGroupsSortsNamesAndOmitsWhenEmpty()
+    {
+        var none = Alerts([Input("plain", [1], [2])], 1);
+        Assert.Null(none.Alerts.Summary.FeatureChanges);
+
+        var entry = CanonicalId.FromGuid(Guid.Parse("11111111-1111-1111-1111-111111111111")).Value;
+        var msa = CanonicalId.FromGuid(Guid.Parse("22222222-2222-2222-2222-222222222222")).Value;
+        var allo = CanonicalId.FromGuid(Guid.Parse("33333333-3333-3333-3333-333333333333")).Value;
+        var featPast = CanonicalId.FromGuid(Guid.Parse("44444444-4444-4444-4444-444444444444")).Value;
+        var featPass = CanonicalId.FromGuid(Guid.Parse("55555555-5555-5555-5555-555555555555")).Value;
+        var valNone = CanonicalId.FromGuid(Guid.Parse("66666666-6666-6666-6666-666666666666")).Value;
+        var valYes = CanonicalId.FromGuid(Guid.Parse("77777777-7777-7777-7777-777777777777")).Value;
+
+        var beforeBoth = SigWithFeatures(entry, msa, allo, (featPast, valNone));
+        var afterBoth = SigWithFeatures(entry, msa, allo, (featPass, valYes));
+        var beforeOnlyPast = SigWithFeatures(entry, msa, allo, (featPast, valNone));
+        var afterEmpty = SigWithFeatures(entry, msa, allo);
+
+        ReadingDeltaForm Swap(string word, ReadingSignature before, ReadingSignature after) =>
+            new(word, word, 1, 1, [(before, 1)], [(after, 1)], new HashSet<string> { ReadingDeltaClasses.Changed })
+            {
+                AfterReadings = [after],
+            };
+
+        var result = ReadingAlertTable.Evaluate(
+            [Swap("zeta", beforeBoth, afterBoth), Swap("alpha", beforeOnlyPast, afterEmpty)],
+            2, _ => WordOpinions.None, _ => false);
+
+        var raw = result.Alerts.Summary.FeatureChanges;
+        Assert.NotNull(raw);
+        Assert.Equal(2, raw.Count);
+        Assert.Equal(new FeatureChangeGroup(entry, featPast, valNone, "removed", 2, "alpha"), raw[0]);
+        Assert.Equal(new FeatureChangeGroup(entry, featPass, valYes, "added", 1, "zeta"), raw[1]);
+
+        var named = ReadingAlertTable.NameFeatureChanges(
+            raw,
+            id => id == entry ? "-di (past)" : id,
+            id => id == featPast ? "copular past" : id == featPass ? "open to passive" : id,
+            id => id == valNone ? "none" : id == valYes ? "yes" : id);
+        Assert.Equal(new FeatureChangeGroup("-di (past)", "copular past", "none", "removed", 2, "alpha"), named[0]);
+        Assert.Equal(new FeatureChangeGroup("-di (past)", "open to passive", "yes", "added", 1, "zeta"), named[1]);
     }
 }

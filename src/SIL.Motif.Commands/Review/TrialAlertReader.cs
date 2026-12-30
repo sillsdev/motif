@@ -40,12 +40,137 @@ internal static class TrialAlertReader
             var marked = ProjectDispositions.MisspelledKeys(dispositions, words);
             var opinionsOf = SIL.Motif.Worker.Runtime.Review.AmbiguityPatternRule.OpinionsOf(database, opinions, words);
             var answeredWords = OpenAnswerWords(database, jobId);
-            return new(ReadingAlertTable.Evaluate(forms, parsedBefore, opinionsOf, marked.Contains, slop, answeredWords: answeredWords, canaryWords: canary), null);
+            var result = ReadingAlertTable.Evaluate(forms, parsedBefore, opinionsOf, marked.Contains, slop,
+                answeredWords: answeredWords, canaryWords: canary);
+            if (result.Alerts.Summary.FeatureChanges is { Count: > 0 } rawChanges)
+                result = WithNamedFeatureChanges(database, project, result, rawChanges);
+            return new(result, null);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             return new(null, "The project's approvals, spelling marks or configuration could not be read (" + exception.Message + "), so the Alerts are not raised.");
         }
+    }
+
+    private static ReadingAlertTable.Result WithNamedFeatureChanges(
+        MotifDatabase database,
+        ProjectLocator project,
+        ReadingAlertTable.Result result,
+        IReadOnlyList<FeatureChangeGroup> rawChanges)
+    {
+        try
+        {
+            IReadOnlyList<FeatureChangeGroup> named;
+            if (TrialProjectRead.Current is { } shared)
+                named = shared.ReadSaved(database, project, cache => ResolveNames(cache, rawChanges));
+            else
+            {
+                using var reader = SavedProjectReader.Open(database, project, CancellationToken.None);
+                named = ResolveNames(reader.Cache, rawChanges);
+            }
+            return result with
+            {
+                Alerts = result.Alerts with
+                {
+                    Summary = result.Alerts.Summary with { FeatureChanges = named },
+                },
+            };
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // Display-name lookup must never suppress the Alerts themselves.
+            return result;
+        }
+    }
+
+    private static IReadOnlyList<FeatureChangeGroup> ResolveNames(
+        SIL.LCModel.LcmCache cache,
+        IReadOnlyList<FeatureChangeGroup> rawChanges)
+    {
+        var repository = cache.ServiceLocator.ObjectRepository;
+        var morphemeCache = new Dictionary<string, string>(StringComparer.Ordinal);
+        var featureCache = new Dictionary<string, string>(StringComparer.Ordinal);
+        var valueCache = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        string BestText(SIL.LCModel.IMultiAccessorBase? multi)
+        {
+            if (multi is null) return "";
+            var best = multi.BestAnalysisAlternative?.Text;
+            if (!string.IsNullOrWhiteSpace(best) && best != "***") return best;
+            for (var i = 0; i < multi.StringCount; i++)
+            {
+                var candidate = multi.GetStringFromIndex(i, out _).Text;
+                if (!string.IsNullOrWhiteSpace(candidate) && candidate != "***") return candidate;
+            }
+            return "";
+        }
+
+        string BestVernText(SIL.LCModel.IMultiAccessorBase? multi)
+        {
+            if (multi is null) return "";
+            var best = multi.BestVernacularAlternative?.Text;
+            if (!string.IsNullOrWhiteSpace(best) && best != "***") return best;
+            return BestText(multi);
+        }
+
+        string MorphemeName(string id)
+        {
+            if (morphemeCache.TryGetValue(id, out var cached)) return cached;
+            var name = id;
+            if (CanonicalId.TryParse(id, out var cid) && repository.TryGetObject(cid.ToGuid(), out var obj))
+            {
+                if (obj is SIL.LCModel.ILexEntry entry)
+                {
+                    var form = BestVernText(entry.LexemeFormOA?.Form);
+                    if (string.IsNullOrEmpty(form)) form = entry.HeadWord?.Text ?? "";
+                    var gloss = entry.SensesOS.Count > 0 ? BestText(entry.SensesOS[0].Gloss) : "";
+                    if (!string.IsNullOrEmpty(form))
+                        name = string.IsNullOrEmpty(gloss) ? form : $"{form} ({gloss})";
+                }
+                else if (obj is SIL.LCModel.IMoForm moForm)
+                {
+                    var form = BestVernText(moForm.Form);
+                    if (!string.IsNullOrEmpty(form)) name = form;
+                }
+            }
+            return morphemeCache[id] = name;
+        }
+
+        string FeatureSegmentName(string id)
+        {
+            if (CanonicalId.TryParse(id, out var cid) && repository.TryGetObject(cid.ToGuid(), out var obj) &&
+                obj is SIL.LCModel.IFsFeatDefn feat)
+            {
+                var name = BestText(feat.Name);
+                if (!string.IsNullOrEmpty(name)) return name;
+                var abbrev = BestText(feat.Abbreviation);
+                if (!string.IsNullOrEmpty(abbrev)) return abbrev;
+            }
+            return id;
+        }
+
+        string FeaturePathName(string path)
+        {
+            if (featureCache.TryGetValue(path, out var cached)) return cached;
+            var named = string.Join(".", path.Split('/').Select(FeatureSegmentName));
+            return featureCache[path] = named;
+        }
+
+        string ValueName(string id)
+        {
+            if (valueCache.TryGetValue(id, out var cached)) return cached;
+            var name = id;
+            if (CanonicalId.TryParse(id, out var cid) && repository.TryGetObject(cid.ToGuid(), out var obj) &&
+                obj is SIL.LCModel.IFsSymFeatVal value)
+            {
+                var text = BestText(value.Name);
+                if (string.IsNullOrEmpty(text)) text = BestText(value.Abbreviation);
+                if (!string.IsNullOrEmpty(text)) name = text;
+            }
+            return valueCache[id] = name;
+        }
+
+        return ReadingAlertTable.NameFeatureChanges(rawChanges, MorphemeName, FeaturePathName, ValueName);
     }
 
     private static (AnalysisOpinionSet Opinions, IReadOnlyDictionary<string, ProjectDisposition> Dispositions) ProjectFacts(

@@ -1232,6 +1232,12 @@
         },
         "declaredOnly": {
           "$ref": "#/$defs/DeclaredOnlySummary"
+        },
+        "untrackedDeclaredWords": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [

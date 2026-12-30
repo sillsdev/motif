@@ -63,6 +63,32 @@ public sealed class LangProjectTextsOperationsTests : IDisposable
             InterlinearTextReader.ReadWordforms(text).Select(pair => pair.Wordform.Guid));
         Assert.Equal(effect.After["structure"], Assert.Single(receipt.ActualEffects).After["structure"]);
         Assert.Equal("Hadithi", text.Name.get_String(_cache.WritingSystemFactory.GetWsFromStr(_ws)).Text);
+        Assert.True(MotifCorpusGenre.Holds(text));
+        Assert.False(MotifGenre.Holds(text));
+        Assert.False(MotifGenre.Lost(text));
+        Assert.True(CountedTexts.Counts(text));
+    }
+
+    [Fact]
+    public void CreateText_MotifCorpusMarkerSurvivesSaveAndReopen()
+    {
+        var textId = CanonicalId.Mint();
+        var proposal = Proposal(textId, Payload(textId, CanonicalId.Mint(), CanonicalId.Mint(),
+            (CanonicalId.Mint(), [_sita])));
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "",
+            SIL.Motif.Contract.Requests.ApplyModes.Person);
+        var path = _cache.ProjectId.Path;
+        new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(_cache);
+        _cache.Dispose();
+
+        using var reopened = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path);
+        var text = reopened.ServiceLocator.GetInstance<ITextRepository>().GetObject(textId.ToGuid());
+        Assert.True(MotifCorpusGenre.Holds(text));
+        Assert.False(MotifGenre.Holds(text));
+        Assert.False(MotifGenre.Lost(text));
+        Assert.True(CountedTexts.Counts(text));
+        Assert.True(TextDeletion.Of(reopened, text).CanAgentDelete);
     }
 
     [Fact]

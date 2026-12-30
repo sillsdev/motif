@@ -340,4 +340,49 @@ public sealed class DeleteTextTests(PristineProjectFixture pristine)
 
         Assert.Contains("word decision", refusal.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void CanAgentDeleteRequiresMotifCorpusMarkerAndZeroPersonWorkOrApprovedWords()
+    {
+        using var cache = pristine.NewScratch();
+        IText unmarked = null!, ownedClean = null!, ownedWithNote = null!, ownedWithApprovedWord = null!, motifInternal = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var lists = cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>();
+            var possibilities = cache.ServiceLocator.GetInstance<ICmPossibilityFactory>();
+            cache.LangProject.GenreListOA ??= lists.Create();
+            var corpusGenre = possibilities.Create(MotifCorpusGenre.Id, cache.LangProject.GenreListOA);
+            var internalGenre = possibilities.Create(MotifGenre.Id, cache.LangProject.GenreListOA);
+
+            unmarked = NewText(cache, "unmarked", Word(cache, "zzunmarked"));
+            ownedClean = NewText(cache, "owned-clean", Word(cache, "zzclean"));
+            ownedClean.GenresRC.Add(corpusGenre);
+
+            ownedWithNote = NewText(cache, "owned-note", Word(cache, "zznote"));
+            ownedWithNote.GenresRC.Add(corpusGenre);
+            var seg = ownedWithNote.ContentsOA!.ParagraphsOS.OfType<IStTxtPara>().Single().SegmentsOS[0];
+            seg.NotesOS.Add(cache.ServiceLocator.GetInstance<INoteFactory>().Create());
+
+            var approved = Word(cache, "zzjudged");
+            var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+            approved.AnalysesOC.Add(analysis);
+            cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions.approves);
+            ownedWithApprovedWord = NewText(cache, "owned-approved", approved);
+            ownedWithApprovedWord.GenresRC.Add(corpusGenre);
+
+            motifInternal = NewText(cache, "internal", Word(cache, "zzinternal"));
+            motifInternal.GenresRC.Add(internalGenre);
+        });
+
+        Assert.False(TextDeletion.Of(cache, unmarked).CanAgentDelete);
+        Assert.True(TextDeletion.Of(cache, ownedClean).CanAgentDelete);
+        Assert.False(TextDeletion.Of(cache, ownedWithNote).CanAgentDelete);
+        Assert.False(TextDeletion.Of(cache, ownedWithApprovedWord).CanAgentDelete);
+        Assert.False(TextDeletion.Of(cache, motifInternal).CanAgentDelete);
+
+        var dry = ScratchDryRun.Of(cache, Proposal([Delete(ownedClean)]));
+        var warning = Assert.Single(dry.ExpectedEffects, item => item.Field == ExpectedEffect.WarningField &&
+            item.After["warning"].StartsWith("dry-run.text-delete", StringComparison.Ordinal));
+        Assert.Contains("an agent may Apply this deletion", warning.After["warning"], StringComparison.Ordinal);
+    }
 }

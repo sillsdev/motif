@@ -70,6 +70,21 @@ public static class ReadingAlertKinds
 /// <param name="Mechanism">The swap's class (<see cref="ReadingMechanisms"/>, plus its alert-only classes), or null for an unused Answer. A display field: no id or digest reads it.</param>
 public sealed record ReadingAlert(string Word, string ChangeId, string Group, string Kind, string? Mechanism = null);
 
+/// <summary>One grouped feature change across <c>features-changed</c> alert readings.</summary>
+/// <param name="Morpheme">Human-readable morpheme name (or canonical id if unavailable).</param>
+/// <param name="Feature">Human-readable feature name (or canonical id path if unavailable).</param>
+/// <param name="Value">Human-readable feature value name (or canonical id if unavailable).</param>
+/// <param name="Change">Either <c>added</c> or <c>removed</c>.</param>
+/// <param name="Count">Number of reading swaps showing this change.</param>
+/// <param name="ExampleWord">One example word exhibiting this change.</param>
+public sealed record FeatureChangeGroup(
+    string Morpheme,
+    string Feature,
+    string Value,
+    string Change,
+    long Count,
+    string ExampleWord);
+
 /// <summary>How many Alerts a Trial raised, and the doubling measure behind <see cref="ReadingAlertKinds.NewlyDoubled"/>.</summary>
 /// <param name="Total">Every Alert.</param>
 /// <param name="Regressions">The Alerts whose kind is a regression.</param>
@@ -79,7 +94,11 @@ public sealed record ReadingAlert(string Word, string ChangeId, string Group, st
 /// <param name="DoubledShare">The doubled words as a share of the measured words that parsed before, 0 when none parsed.</param>
 /// <param name="Slop">The share of doubled words that raises no Alert.</param>
 public sealed record ReadingAlertSummary(long Total, long Regressions, IReadOnlyDictionary<string, long> Kinds, long DoubledWords,
-    long ParsedBefore, double DoubledShare, double Slop);
+    long ParsedBefore, double DoubledShare, double Slop)
+{
+    /// <summary>Grouped feature diffs for <c>features-changed</c> alerts, largest count first.</summary>
+    public IReadOnlyList<FeatureChangeGroup>? FeatureChanges { get; init; }
+}
 
 /// <summary>The Alerts of one Trial, computed when the report is read.</summary>
 /// <param name="Summary">The counts.</param>

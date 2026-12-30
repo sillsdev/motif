@@ -73,6 +73,7 @@ internal sealed class CreateTextHandler : IOperationHandler
         var makesGenre = payload.MotifGenre && !repository.TryGetObject(MotifGenre.Id, out _);
         var makesList = payload.MotifGenre && cache.LangProject.GenreListOA is null;
         if (payload.MotifGenre) text.GenresRC.Add(MotifGenre.Ensure(cache, Kind));
+        else text.GenresRC.Add(MotifCorpusGenre.Ensure(cache, Kind));
         foreach (var (paragraph, ws) in resolved)
             CreateParagraph(cache, text.ContentsOA, paragraph, ws, analysisWs, wordforms);
         touchedTargets.Add(id);
@@ -225,6 +226,7 @@ internal sealed class CreateTextHandler : IOperationHandler
             return new Dictionary<string, string>(StringComparer.Ordinal) { ["collision"] = entityId.Value };
         var summary = TextOwningSnapshots.Summary(cache, text);
         if (MotifGenre.Holds(text)) summary["genre"] = MotifGenre.Name;
+        else if (MotifCorpusGenre.Holds(text)) summary["genre"] = MotifCorpusGenre.Name;
         return summary;
     }
 }
