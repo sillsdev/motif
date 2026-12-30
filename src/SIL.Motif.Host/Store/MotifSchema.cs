@@ -27,7 +27,7 @@ public static class MotifSchema
     public const string SystemAuthorLabel = "Motif";
 
     /// <summary>The schema generation this assembly creates and requires.</summary>
-    public const int CurrentSchema = 98;
+    public const int CurrentSchema = 99;
 
     /// <summary>The worker version an open at the given schema ceiling requires.</summary>
     internal static Version MinimumWorkerVersion(int schema) => schema is >= 1 and <= CurrentSchema
@@ -46,7 +46,7 @@ public static class MotifSchema
                 BaselineDdl + BaselineTextWordsDdl + BaselineTextReadIndexDdl + ProgressDdl + RetainedInvocationDdl +
                 GrammarCheckDdl + PendingChangeFitDdl + ReviewMarkDdl + WordLayerDdl +
                 ReadOccurrenceDdl + ParserRefusalDdl + PhonologyExampleDdl +
-                PhonologyAssessmentDdl + BeforeAssessmentBindingDdl + ReviewReportDdl + RequestDdl + QueryDdl + StoreRelocationDdl + WordTypeDispositionDdl + CorpusScreenSummaryDdl + BacklogDdl + StoreIdentityDdl;
+                PhonologyAssessmentDdl + BeforeAssessmentBindingDdl + ReviewReportDdl + RequestDdl + QueryDdl + StoreRelocationDdl + WordTypeDispositionDdl + CorpusScreenSummaryDdl + BacklogDdl + ProgressEventDdl + StoreIdentityDdl;
             command.ExecuteNonQuery();
         }
 
@@ -169,7 +169,7 @@ public static class MotifSchema
             "ReviewReports", "ReviewReportCases", "ReviewReportMemberships", "ReviewReportEvents",
             "PhonologyExampleSets", "PhonologyExampleSetRevisions", "PhonologyExamples",
             "PhonologyAssessmentBindings", "PhonologyAssessmentRows", "PhonologyAssessmentDependencies", "BeforeAssessmentBinding",
-            "Requests", "StoreRelocations", "WordTypeDispositions", "CorpusScreenSummaries",
+            "Requests", "StoreRelocations", "WordTypeDispositions", "CorpusScreenSummaries", "ProgressEvents",
             "BacklogItems", "BacklogLabels", "BacklogOwnerLabels", "BacklogLinks",
             "SourceIndexState", "SourcePassages", "SourceWordforms", "SourceWordPlaces",
             "IndexedCorpusHeads", "IndexedCorpusGenerations", "IndexedCorpusDocuments", "IndexedCorpusShards",
@@ -792,6 +792,9 @@ public static class MotifSchema
             C("Category", "TEXT", true), C("Evidence", "TEXT", true), C("Intended", "TEXT"),
             C("RecordedBy", "TEXT", true), C("RecordedUtc", "TEXT", true), C("EndedUtc", "TEXT"),
             C("EndedKind", "TEXT"), C("EndedBy", "TEXT"), C("EndedNote", "TEXT")],
+        "ProgressEvents" =>
+        [C("EventId", "INTEGER", false, 1), C("ProposalNumber", "INTEGER", true), C("ProposalId", "TEXT", true),
+            C("Outcome", "TEXT", true), C("RecordedUtc", "TEXT", true), C("EventJson", "TEXT", true)],
         "CorpusScreenSummaries" =>
         [C("SummaryId", "INTEGER", false, 1), C("GrammarKind", "TEXT", true), C("GrammarDigest", "TEXT", true),
             C("CorpusDigest", "TEXT", true), C("Backend", "TEXT", true), C("ParserIdentity", "TEXT", true),
@@ -1536,6 +1539,18 @@ public static class MotifSchema
             IndexJson TEXT NOT NULL,
             PRIMARY KEY (ProjectKey, TextId)
         );
+        """;
+
+    private const string ProgressEventDdl = """
+        CREATE TABLE ProgressEvents (
+            EventId INTEGER PRIMARY KEY,
+            ProposalNumber INTEGER NOT NULL,
+            ProposalId TEXT NOT NULL,
+            Outcome TEXT NOT NULL,
+            RecordedUtc TEXT NOT NULL,
+            EventJson TEXT NOT NULL
+        );
+
         """;
 
     private const string ProgressDdl = """

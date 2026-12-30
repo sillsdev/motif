@@ -80,6 +80,7 @@
         "live-read-check": "\u003Cnumber\u003E",
         "lock-wait": "\u003Cnumber\u003E",
         "preflight": "\u003Cnumber\u003E",
+        "progress-event": "\u003Cnumber\u003E",
         "progress-publish": "\u003Cnumber\u003E",
         "projection-build": "\u003Cnumber\u003E",
         "receipt-write": "\u003Cnumber\u003E",

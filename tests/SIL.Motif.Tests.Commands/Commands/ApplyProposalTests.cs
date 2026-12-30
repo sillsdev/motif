@@ -26,7 +26,7 @@ using Xunit.Abstractions;
 namespace SIL.Motif.Tests.Commands;
 
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
-public sealed class ApplyProposalTests(
+public sealed partial class ApplyProposalTests(
     PristineProjectFixture pristine, ApplyProposalTests.TriedTemplate template, ITestOutputHelper output)
     : IClassFixture<ApplyProposalTests.TriedTemplate>
 {

@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Projection.Store;
 using System.Globalization;
 using System.Text;
@@ -1173,6 +1174,9 @@ public sealed class ProposalRepository : IProposalRepository
     /// <summary>Told when tidying after a committed Receipt fails; the Receipt itself is recorded.</summary>
     internal Action<Exception>? CleanupFailed { get; init; }
 
+    // Told when a progress event could not be written; the change it would record still stands.
+    internal Action<Exception>? ProgressFailed { get; init; }
+
     /// <summary>Replaces the tidying after a committed Receipt; a test uses it to make that step fail.</summary>
     internal Action<Receipt>? CleanupStep { get; init; }
 
@@ -1186,7 +1190,13 @@ public sealed class ProposalRepository : IProposalRepository
     internal Action<TimeSpan> RetryPause { get; init; } = Thread.Sleep;
 
     /// <inheritdoc />
-    public void RecordAppliedReceipt(Receipt receipt)
+    public void RecordAppliedReceipt(Receipt receipt) => RecordAppliedReceipt(receipt, progress: null);
+
+    /// <summary>
+    /// <see cref="RecordAppliedReceipt(Receipt)"/>, writing the Apply's progress event with a new Receipt, so a retry adds
+    /// none. Without facts the event says they were not seen.
+    /// </summary>
+    public void RecordAppliedReceipt(Receipt receipt, ProgressEvent? progress)
     {
         ArgumentNullException.ThrowIfNull(receipt);
         // The project is saved, so busy is retried on a fresh connection; recording is idempotent.
@@ -1197,7 +1207,7 @@ public sealed class ProposalRepository : IProposalRepository
             AttemptStarted?.Invoke(attempt);
             try
             {
-                CommitAppliedReceipt(receipt);
+                CommitAppliedReceipt(receipt, progress);
                 break;
             }
             catch (SqliteException failure) when (SqliteConnections.IsBusy(failure) &&
@@ -1252,7 +1262,7 @@ public sealed class ProposalRepository : IProposalRepository
     }
 
     // BEGIN IMMEDIATE takes the write lock first, so the busy handler applies.
-    private void CommitAppliedReceipt(Receipt receipt)
+    private void CommitAppliedReceipt(Receipt receipt, ProgressEvent? facts)
     {
         using var connection = _database.OpenConnection();
         // Cap the driver's busy-retry timeout to one attempt without raising a shorter timeout.
@@ -1297,6 +1307,12 @@ public sealed class ProposalRepository : IProposalRepository
             progress.Parameters.AddWithValue("$id", receipt.ProposalId.Value);
             progress.ExecuteNonQuery();
             SIL.Motif.Host.Sources.SourceIndexRepository.MarkAllPending(connection, transaction);
+            ProgressEventStore.TryAppend(connection, transaction,
+                (facts ?? new ProgressEvent()) with
+                {
+                    ProposalId = receipt.ProposalId.Value,
+                    Outcome = ProposalLifecycle.ToWire(ProposalStatus.Applied),
+                }, _clock.GetUtcNow(), ProgressFailed);
         }
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
@@ -1421,7 +1437,8 @@ public sealed class ProposalRepository : IProposalRepository
     /// <exception cref="ProposalRetainedByExampleSetException">A phonology Example Set cites the Draft.</exception>
     /// <exception cref="ProposalEvidenceRetainedException">A result of the Draft is pinned or retained.</exception>
     internal bool DiscardDraft(string draftName, string? expectedJson,
-        Action<SqliteConnection, SqliteTransaction, CanonicalId>? beforeEvidenceRemoved, CanonicalId? emptyDraftId = null)
+        Action<SqliteConnection, SqliteTransaction, CanonicalId>? beforeEvidenceRemoved, CanonicalId? emptyDraftId = null,
+        ProgressEvent? progress = null)
     {
         if (string.IsNullOrWhiteSpace(draftName)) throw new ArgumentException("A draft name is required.", nameof(draftName));
         using var connection = _database.OpenConnection();
@@ -1476,6 +1493,8 @@ public sealed class ProposalRepository : IProposalRepository
         command.ExecuteNonQuery();
         // The reopened Proposal is decided again, so what was revised while it was open is history to drop.
         if (wasReopened) ProposalDiscussionRepository.ClearRationaleHistoryIfDecided(connection, transaction, proposalId.Value);
+        if (progress is not null)
+            ProgressEventStore.TryAppend(connection, transaction, progress, _clock.GetUtcNow(), ProgressFailed);
         transaction.Commit();
         TrialScratchRetention.DeleteProposal(_database, proposalId);
         return wasReopened;
