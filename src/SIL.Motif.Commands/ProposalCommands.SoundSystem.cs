@@ -1343,7 +1343,6 @@ public static partial class ProposalCommands
         return editors.Where(editor => !implied.Contains(editor));
     }
 
-    /// <summary>Applies one step's operations to the scratch cache, honouring the edges among them.</summary>
     /// <summary>
     /// Returns the subset of <paramref name="operations"/> matching <paramref name="seed"/>, closed transitively
     /// over <see cref="OperationEnvelope.DependsOn"/> so <see cref="OperationExecutionOrder.Sort"/> sees every
@@ -1378,6 +1377,7 @@ public static partial class ProposalCommands
         return selected;
     }
 
+    /// <summary>Applies one step's operations to the scratch cache, honouring the edges among them.</summary>
     private static void ApplyToScratch(LcmCache cache, IReadOnlyList<OperationEnvelope> added)
     {
         var own = added.Select(operation => operation.OperationId).ToHashSet();
