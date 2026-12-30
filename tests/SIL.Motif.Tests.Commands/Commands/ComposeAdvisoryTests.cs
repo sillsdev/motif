@@ -522,4 +522,71 @@ public sealed class ComposeAdvisoryTests(PristineProjectFixture pristine)
         Assert.DoesNotContain(single.Value!.Advisories ?? [],
             item => item.Code == ComposeAdvisoryCodes.AlternateFormBreaksFreeVariation);
     }
+
+    [Fact]
+    public void SameClassThreeWayFreeVariationDoesNotWarn()
+    {
+        var p = NewAffixFreeVariationProject("fv-three-way");
+        var intent = $$$"""{"entry":"{{{p.Entry}}}","form":"-na","formWs":"{{{p.Vernacular}}}","morphType":"{{{p.MorphType}}}","inflectionClasses":["{{{p.Class1}}}"]}""";
+
+        var single = ProposalCommands.ComposeAuthorAlternateForm(
+            new(p.Path, Version, "fv-three-way", intent), TestActors.Person);
+        Assert.True(single.Succeeded, single.Refusal?.Message);
+        Assert.DoesNotContain(single.Value!.Advisories ?? [],
+            item => item.Code == ComposeAdvisoryCodes.AlternateFormBreaksFreeVariation);
+    }
+
+    [Fact]
+    public void StemNameConditionedLastAlternateFormDoesNotWarn()
+    {
+        string path, ws, morphType, entryId;
+        using (var cache = pristine.NewScratch())
+        {
+            var services = cache.ServiceLocator;
+            ws = services.WritingSystems.DefaultVernacularWritingSystem.Id;
+            var stemType = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem);
+            ILexEntry entry = null!;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var category = services.GetInstance<IPartOfSpeechRepository>().AllInstances().First();
+                var featureSystem = cache.LangProject.MsFeatureSystemOA;
+                var feature = services.GetInstance<IFsClosedFeatureFactory>().Create();
+                featureSystem.FeaturesOC.Add(feature);
+                feature.Name.set_String(cache.DefaultAnalWs, "Number");
+                var value = services.GetInstance<IFsSymFeatValFactory>().Create();
+                feature.ValuesOC.Add(value);
+                value.Name.set_String(cache.DefaultAnalWs, "Singular");
+                var stemName = services.GetInstance<IMoStemNameFactory>().Create();
+                category.StemNamesOC.Add(stemName);
+                stemName.Name.set_String(cache.DefaultAnalWs, "SgStem");
+                var region = services.GetInstance<IFsFeatStrucFactory>().Create();
+                stemName.RegionsOC.Add(region);
+                var spec = services.GetInstance<IFsClosedValueFactory>().Create();
+                region.FeatureSpecsOC.Add(spec);
+                spec.FeatureRA = feature;
+                spec.ValueRA = value;
+
+                entry = services.GetInstance<ILexEntryFactory>().Create(
+                    stemType, SIL.LCModel.Core.Text.TsStringUtils.MakeString("kati", cache.DefaultVernWs), "house",
+                    new SandboxGenericMSA { MsaType = MsaType.kStem });
+                var lastAf = services.GetInstance<IMoStemAllomorphFactory>().Create();
+                entry.AlternateFormsOS.Add(lastAf);
+                lastAf.MorphTypeRA = stemType;
+                lastAf.Form.set_String(cache.DefaultVernWs, "katu");
+                lastAf.StemNameRA = stemName;
+            });
+            path = cache.ProjectId.Path;
+            morphType = CanonicalId.FromGuid(stemType.Guid).Value;
+            entryId = CanonicalId.FromGuid(entry.Guid).Value;
+            new FwDataProjectLoader().Save(cache);
+        }
+        Assert.True(ProposalCommands.New(new(path, Version, "fv-stem-name", "free-var"), TestActors.Person).Succeeded);
+        var intent = $$$"""{"entry":"{{{entryId}}}","form":"kato","formWs":"{{{ws}}}","morphType":"{{{morphType}}}"}""";
+
+        var single = ProposalCommands.ComposeAuthorAlternateForm(
+            new(path, Version, "fv-stem-name", intent), TestActors.Person);
+        Assert.True(single.Succeeded, single.Refusal?.Message);
+        Assert.DoesNotContain(single.Value!.Advisories ?? [],
+            item => item.Code == ComposeAdvisoryCodes.AlternateFormBreaksFreeVariation);
+    }
 }

@@ -750,7 +750,7 @@ public static partial class ProposalCommands
                 var keptApartAdvisories = new List<ComposeAdvisory>();
                 var nearDuplicateAdvisories = new List<ComposeAdvisory>();
                 var simultaneousOverlapAdvisories = new List<ComposeAdvisory>();
-        var freeVariationAdvisories = new List<ComposeAdvisory>();
+                var freeVariationAdvisories = new List<ComposeAdvisory>();
                 var nothingStagedAdvisories = new List<ComposeAdvisory>();
                 for (var index = 0; index < steps.Count; index++)
                 {

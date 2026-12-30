@@ -201,7 +201,10 @@ public static partial class ProposalCommands
             return null;
         var lastAf = entry.AlternateFormsOS[^1];
         if (createOp.Placement.After is { } afterId && afterId.ToGuid() != lastAf.Guid) return null;
-        if (HasConditioningEnv(lastAf) || HasConditioningEnv(lf)) return null;
+        if (entry.AlternateFormsOS.Concat([lf]).Any(form => form.MorphTypeRA?.Guid == MoMorphTypeTags.kguidMorphCircumfix))
+            return null;
+        if (IsUnloadedForm(lastAf) || IsUnloadedForm(lf)) return null;
+        if (HasNonClassCondition(lastAf) || HasNonClassCondition(lf)) return null;
 
         static HashSet<Guid> ClassesOf(IMoForm form) => form switch
         {
@@ -215,11 +218,12 @@ public static partial class ProposalCommands
         if (!sharesClasses) return null;
 
         var newHasEnv = added.Any(operation =>
-            operation.Kind is "grammar/moAffixAllomorph/addRefPhoneEnv" or "grammar/moStemAllomorph/addRefPhoneEnv");
+            operation.Kind is MoAffixAllomorphPhoneEnvOperationKinds.AddRefPhoneEnv
+                or MoStemAllomorphPhoneEnvOperationKinds.AddRefPhoneEnv);
         var newHasStemName = added.Any(operation =>
             operation.Kind == MoStemAllomorphStemNameOperationKinds.SetStemName);
         var newClasses = added
-            .Where(operation => operation.Kind == "grammar/moAffixAllomorph/addRefInflectionClasses" &&
+            .Where(operation => operation.Kind == MoAffixFormInflectionClassesOperationKinds.AddRefInflectionClasses &&
                 operation.After is { ValueKind: JsonValueKind.Object } payload &&
                 payload.TryGetProperty("member", out var member) && member.ValueKind == JsonValueKind.String &&
                 CanonicalId.TryParse(member.GetString(), out _))
@@ -242,10 +246,17 @@ public static partial class ProposalCommands
             [index]);
     }
 
-    private static bool HasConditioningEnv(IMoForm form) => form switch
+    private static bool IsUnloadedForm(IMoForm form) =>
+        form.IsAbstract || string.IsNullOrEmpty(form.Form.VernacularDefaultWritingSystem.Text);
+
+    // Matches AuthorAlternateFormComposer.IsConditioned for every condition other than inflection classes.
+    private static bool HasNonClassCondition(IMoForm form) => form switch
     {
-        IMoAffixAllomorph affix => affix.PhoneEnvRC.Count > 0 || affix.PositionRS.Count > 0,
-        IMoStemAllomorph stem => stem.PhoneEnvRC.Count > 0,
+        IMoAffixAllomorph affix => affix.PhoneEnvRC.Count > 0 || affix.PositionRS.Count > 0 ||
+            affix.MsEnvFeaturesOA is { IsEmpty: false },
+        IMoStemAllomorph stem => stem.PhoneEnvRC.Count > 0 ||
+            (stem.StemNameRA is { } name && name.RegionsOC.Any(region => !region.IsEmpty)),
+        IMoAffixProcess process => process.InputOS.Any(part => part is not IPhVariable),
         _ => false,
     };
 
