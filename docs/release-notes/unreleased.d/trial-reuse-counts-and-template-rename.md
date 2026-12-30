@@ -1,0 +1,3 @@
+- Trial report summaries now persist and render Before and After reused versus parsed word counts (plus any reuse-refused reason) across Apply and `--refresh-report` (#2482).
+- Parse-resume checkpoint and TSV reads keep `work_steps` columns across headered TSV lines so reused rows from a cancelled Trial retain their parser work counts in `parserWork.wordsCompared` (#2453).
+- `compose-edit-affix-template` now supports guarded template renaming (`writingSystem`, `expectedName`, `name`) with blank and duplicate name checks, and template-name-only Proposals are exempt from Trials (part of #2495).

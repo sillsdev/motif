@@ -693,11 +693,12 @@ internal static class ParseResumeStore
         string path)
     {
         var rows = new Dictionary<int, (string Word, WordOutcome Outcome, int ElapsedMs, long? ParserWork)>();
+        var parser = new BatchTsvParser.HeaderAwareParser();
         foreach (var line in TerminatedLines(path))
         {
             try
             {
-                foreach (var row in BatchTsvParser.Parse(line))
+                if (parser.ParseLine(line) is { } row)
                     rows[row.Index] = (row.Word, row.Outcome, row.ElapsedMs, row.ParserWork);
             }
             catch (InvalidOperationException) { }

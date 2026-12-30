@@ -355,6 +355,7 @@ public static class JobCommands
                 ReviewCounterSemantics: request.ReviewInputs is null ? null : SIL.Motif.Host.PanGloss.PanGlossInterfaceVersions.StatsCounterSemanticsVersion)
                 {
                     CliPhases = CliPhases(request),
+                    ReviewBeforeReuse = request.BeforeReuse,
                     DefaultSelection = frozen,
                     ExpectedLosses = request.ExpectedLosses?.ToArray(),
                     ExpectedGoldDoubled = request.ExpectedGoldDoubled?.ToArray(),

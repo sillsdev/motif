@@ -209,6 +209,7 @@ public static class TrialReviewTextRenderer
         if (report.Summary.ShadowedAlternates is { } shadowed) AppendShadowedAlternates(text, shadowed);
         if (report.Summary.GdrSync is { } gdr && (!gdr.InSync || gdr.ClaimsTouched is not null)) AppendGdrSync(text, gdr);
         AppendParserWork(text, report.Summary.ParserWork);
+        AppendParseReuse(text, report.Summary.ParseReuse);
         AppendParseCost(text, report.Summary.ParseCost);
         text.AppendLine($"Trial {report.Pins.TrialJobId}; report {report.ReportId}; {report.Freshness.Relation}");
         text.AppendLine("Made by: " + (report.Build?.Describe() ?? "no build recorded; Apply refuses it, so run the Trial again") + ".");
@@ -322,6 +323,18 @@ public static class TrialReviewTextRenderer
         if (work.LargestIncreases.Count > 0)
             text.AppendLine("Largest increases: " + string.Join("; ", work.LargestIncreases.Select(word =>
                 $"{word.Word} {word.Before:N0} -> {word.After:N0}")));
+    }
+
+    private static void AppendParseReuse(StringBuilder text, ParseReuseSummary? reuse)
+    {
+        if (reuse is null || (reuse.Before is null && reuse.After is null)) return;
+        static string Side(string label, SideReuseCounts counts) =>
+            $"{label} {Count(counts.ReusedWords)} reused, {Count(counts.ParsedWords)} parsed" +
+            (string.IsNullOrWhiteSpace(counts.ReuseRefusedReason) ? "" : $" ({counts.ReuseRefusedReason.ReplaceLineEndings(" ")})");
+        var parts = new List<string>(2);
+        if (reuse.Before is { } before) parts.Add(Side("before", before));
+        if (reuse.After is { } after) parts.Add(Side("after", after));
+        text.AppendLine("Parse reuse: " + string.Join("; ", parts) + ".");
     }
 
     private static void AppendParseCost(StringBuilder text, ParseCostSummary? cost)

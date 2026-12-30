@@ -133,6 +133,10 @@ public sealed record TrialJobInput(
     [JsonPropertyName("cliPhases"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<TrialPhase>? CliPhases { get; init; }
 
+    /// <summary>Before-side reused versus parsed word counts and any reuse-refused reason.</summary>
+    [JsonPropertyName("reviewBeforeReuse"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SideReuseCounts? ReviewBeforeReuse { get; init; }
+
     /// <summary>The Affected Set this Trial froze before it measured, and the universe it parsed; null for a Trial that measured a caller's own list.</summary>
     [JsonPropertyName("affected"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TrialAffected? Affected { get; init; }
@@ -743,6 +747,9 @@ internal sealed class TrialJobHandler
             var artifactLeases = new List<AssessmentArtifactLease>();
             var groups = new List<(CandidatePartition Partition, IReadOnlyList<NewAssessmentRecord> Records)>();
             var resumeKeysToRemove = new Dictionary<(string Directory, string Key), HashSet<string>>();
+            var resumedInvocationIds = new HashSet<string>(StringComparer.Ordinal);
+            var resumedAfterWords = 0;
+            SideReuseCounts? afterReuse = null;
             var published = false;
             var preserveArtifacts = false;
             try
@@ -863,6 +870,9 @@ internal sealed class TrialJobHandler
                         artifactLeases.AddRange(produced.Select(item => item.ArtifactLease).OfType<AssessmentArtifactLease>()
                             .Where(lease => !artifactLeases.Contains(lease)));
                         foreach (var item in produced)
+                        {
+                            if (item.Invocation is { ResumedWords: > 0 } inv && resumedInvocationIds.Add(inv.InvocationId))
+                                resumedAfterWords += inv.ResumedWords;
                             if (item is { ParseResumeDirectory: not null, ParseResumeKey: not null, ParseResumeWords: not null })
                                 foreach (var key in item.ResumeKeys)
                                 {
@@ -871,6 +881,7 @@ internal sealed class TrialJobHandler
                                         resumeKeysToRemove[resumeId] = words = new HashSet<string>(StringComparer.Ordinal);
                                     words.UnionWith(item.ParseResumeWords);
                                 }
+                        }
                         var measured = PrepareAll(produced, proposal, candidate.DryRun, partition.Selection, partition.Scope,
                             scopeConfiguration, assessor.Name, baseline.Token, candidate.ProjectStandings);
                         groups.Add((partition, measured));
@@ -898,6 +909,17 @@ internal sealed class TrialJobHandler
                             $"{stored.TakenFromBefore:N0} from before" +
                             (stored.TooFewCompared is { } few ? "; " + few : ""));
                     }
+                    var afterReused = Math.Min(totalWords, (stored?.Taken ?? 0) + resumedAfterWords);
+                    var afterParsed = Math.Max(0, totalWords - afterReused);
+                    var afterRefused = earlier switch
+                    {
+                        { EarlierUnreadable: true } => "the earlier Trial's words could not be read",
+                        { Parses.Differences: > 0 } diff => $"{diff.Parses.Differences:N0} sampled word(s) disagreed with stored parses",
+                        { Parses.TooFewCompared: { } tooFew } => tooFew,
+                        _ => null,
+                    };
+                    afterReuse = new SideReuseCounts(afterReused, afterParsed)
+                        { ReuseRefusedReason = afterRefused };
                 }
                 finally
                 {
@@ -1019,6 +1041,7 @@ internal sealed class TrialJobHandler
                             ReviewGdrSync = review?.Ledger.GdrSync,
                             ReviewGdrClaimScopes = review?.Ledger.GdrClaimScopes,
                             ReviewEntryMerges = review?.Ledger.EntryMerges,
+                            ReviewAfterReuse = afterReuse,
                             Parsimony = parsimony?.Comparison,
                         },
                     MotifJson.CreateOptions());
@@ -1702,6 +1725,8 @@ internal sealed class TrialJobHandler
         public IReadOnlyList<GdrClaimScope>? ReviewGdrClaimScopes { get; init; }
         [JsonPropertyName("reviewEntryMerges"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyList<Contract.Review.EntryMergeStep>? ReviewEntryMerges { get; init; }
+        [JsonPropertyName("reviewAfterReuse"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public SideReuseCounts? ReviewAfterReuse { get; init; }
         [JsonPropertyName("parsimony"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public TrialParsimony? Parsimony { get; init; }
     }

@@ -307,6 +307,24 @@ public sealed class TrialReviewRenderingTests
             withUnlisted, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void RendersParseReuseCountsAndRefusalReasonForBothSides()
+    {
+        var report = (ReportView)Create(typeof(ReportView));
+        var withReuse = report with
+        {
+            Summary = report.Summary with
+            {
+                ParseReuse = new ParseReuseSummary(
+                    Before: new SideReuseCounts(120, 30) { ReuseRefusedReason = "parser version changed" },
+                    After: new SideReuseCounts(90, 60)),
+            },
+        };
+        var rendered = TrialReviewTextRenderer.Render(new AvailableTrialResult(withReuse));
+        Assert.Contains("Parse reuse: before 120 reused, 30 parsed (parser version changed); after 90 reused, 60 parsed.",
+            rendered, StringComparison.Ordinal);
+    }
+
     private static object Create(Type type)
     {
         if (type == typeof(BaselineToken)) return new BaselineToken("project", "sha256:" + new string('a', 64), "v1",

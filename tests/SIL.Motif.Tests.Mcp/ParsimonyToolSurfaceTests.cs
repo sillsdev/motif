@@ -142,7 +142,7 @@ public sealed class ParsimonyToolSurfaceTests
             ["motif_edit_affix_slot"] =
                 ["draft", "target", "expected_optional", "optional", "writing_system", "expected_name", "name"],
             ["motif_edit_affix_template"] =
-                ["draft", "target", "expected_prefix_slots", "prefix_slots", "expected_suffix_slots", "suffix_slots"],
+                ["draft", "target", "expected_prefix_slots", "prefix_slots", "expected_suffix_slots", "suffix_slots", "writing_system", "expected_name", "name"],
             ["motif_edit_inflectional_affix"] = ["draft", "target", "expected_slots", "slots"],
             ["motif_edit_allomorph_condition"] =
                 ["draft", "target", "field", "expected_environments", "environments"],
@@ -162,6 +162,21 @@ public sealed class ParsimonyToolSurfaceTests
         }
 
         Assert.DoesNotContain(tools, tool => tool.Name.Contains("apply", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void OptionalExactPreservesEmptyAndWhitespaceExpectedName()
+    {
+        var empty = new ToolArgs(new JsonObject { ["expected_name"] = "" }, ["expected_name"]);
+        Assert.Null(empty.Optional("expected_name"));
+        Assert.Equal("", empty.OptionalExact("expected_name"));
+
+        var spaces = new ToolArgs(new JsonObject { ["expected_name"] = "  " }, ["expected_name"]);
+        Assert.Null(spaces.Optional("expected_name"));
+        Assert.Equal("  ", spaces.OptionalExact("expected_name"));
+
+        var missing = new ToolArgs(new JsonObject(), ["expected_name"]);
+        Assert.Null(missing.OptionalExact("expected_name"));
     }
 
     private static string ShippedProfile(string name) =>

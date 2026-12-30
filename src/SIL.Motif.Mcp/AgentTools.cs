@@ -701,10 +701,13 @@ internal static class AgentTools
             Schema.Object(
                 ("draft", Schema.String("The draft name from motif_start_proposal."), true),
                 ("target", Schema.String("Canonical id of the existing affix template."), true),
-                ("expected_prefix_slots", Schema.StringArray("Current prefix slot ids in project order."), true),
-                ("prefix_slots", Schema.StringArray("Requested prefix slot ids in explicit order."), true),
-                ("expected_suffix_slots", Schema.StringArray("Current suffix slot ids in project order."), true),
-                ("suffix_slots", Schema.StringArray("Requested suffix slot ids in explicit order."), true)),
+                ("expected_prefix_slots", Schema.StringArray("Current prefix slot ids in project order. Give with prefix_slots, expected_suffix_slots and suffix_slots."), false),
+                ("prefix_slots", Schema.StringArray("Requested prefix slot ids in explicit order. Give with expected_prefix_slots, expected_suffix_slots and suffix_slots."), false),
+                ("expected_suffix_slots", Schema.StringArray("Current suffix slot ids in project order. Give with expected_prefix_slots, prefix_slots and suffix_slots."), false),
+                ("suffix_slots", Schema.StringArray("Requested suffix slot ids in explicit order. Give with expected_prefix_slots, prefix_slots and expected_suffix_slots."), false),
+                ("writing_system", Schema.String("Writing system of the template name. Give with expected_name and name to rename."), false),
+                ("expected_name", Schema.String("The template name the project must currently have."), false),
+                ("name", Schema.String("The requested template name."), false)),
             false,
             false,
             false,
@@ -1597,19 +1600,26 @@ internal static class AgentTools
         var intent = new JsonObject { ["target"] = args.Required("target") };
         if (args.OptionalBoolean("expected_optional") is { } expectedOptional) intent["expectedOptional"] = expectedOptional;
         if (args.OptionalBoolean("optional") is { } optional) intent["optional"] = optional;
-        foreach (var field in new[] { "writingSystem", "expectedName", "name" })
+        foreach (var field in new[] { "writingSystem", "name" })
             if (args.Optional(Schema.Snake(field)) is { } text) intent[field] = text;
+        if (args.OptionalExact("expected_name") is { } expectedName) intent["expectedName"] = expectedName;
         return intent.ToJsonString();
     }
 
-    private static string EditAffixTemplateIntent(ToolArgs args) => new JsonObject
+    private static string EditAffixTemplateIntent(ToolArgs args)
     {
-        ["target"] = args.Required("target"),
-        ["expectedPrefixSlots"] = new JsonArray(args.RequiredList("expected_prefix_slots").Select(value => (JsonNode)value).ToArray()),
-        ["prefixSlots"] = new JsonArray(args.RequiredList("prefix_slots").Select(value => (JsonNode)value).ToArray()),
-        ["expectedSuffixSlots"] = new JsonArray(args.RequiredList("expected_suffix_slots").Select(value => (JsonNode)value).ToArray()),
-        ["suffixSlots"] = new JsonArray(args.RequiredList("suffix_slots").Select(value => (JsonNode)value).ToArray()),
-    }.ToJsonString();
+        var intent = new JsonObject { ["target"] = args.Required("target") };
+        foreach (var field in new[] { "expectedPrefixSlots", "prefixSlots", "expectedSuffixSlots", "suffixSlots" })
+        {
+            var snake = Schema.Snake(field);
+            if (args.Has(snake))
+                intent[field] = new JsonArray(args.List(snake).Select(value => (JsonNode)value).ToArray());
+        }
+        foreach (var field in new[] { "writingSystem", "name" })
+            if (args.Optional(Schema.Snake(field)) is { } text) intent[field] = text;
+        if (args.OptionalExact("expected_name") is { } expectedName) intent["expectedName"] = expectedName;
+        return intent.ToJsonString();
+    }
 
     private static string AuthorAffixTemplateIntent(ToolArgs args) => new JsonObject
     {

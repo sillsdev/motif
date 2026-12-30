@@ -254,6 +254,104 @@ public sealed class EditMorphotacticsComposerTests : IDisposable
             () => EditInflectionalAffixIntentParser.Parse(msaIntent.RootElement));
     }
 
+    [Fact]
+    public void EditAffixTemplateRenamesGuardedAndRefusesStaleBlankOrDuplicateNames()
+    {
+        var wsHandle = _cache.DefaultAnalWs;
+        var ws = _cache.WritingSystemFactory.GetStrFromWs(wsHandle);
+        var first = CreateSlot(_category, "P1");
+        var second = CreateSlot(_category, "P2");
+        var template = CreateTemplate(_category, [first, second], []);
+        var sibling = CreateTemplate(_category, [first], []);
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            template.Name.set_String(wsHandle, "T-N");
+            sibling.Name.set_String(wsHandle, "Existing");
+        });
+
+        using var renameJson = JsonDocument.Parse(JsonSerializer.Serialize(new
+        {
+            target = Id(template).Value,
+            writingSystem = ws,
+            expectedName = "T-N",
+            name = "Noun template",
+        }));
+        var renameIntent = EditAffixTemplateIntentParser.Parse(renameJson.RootElement);
+        var renameOp = Assert.Single(EditAffixTemplateComposer.Build(_cache, renameIntent));
+        Assert.Equal(MoInflAffixTemplateNameOperationKinds.SetName, renameOp.Kind);
+        Assert.Equal(Id(template), renameOp.Target);
+
+        var staleError = Assert.Throws<InvalidOperationException>(() => EditAffixTemplateComposer.Build(_cache,
+            new EditAffixTemplateIntent(Id(template), null, null, null, null,
+                new EditAffixTemplateRename(ws, "Wrong", "Noun template"))));
+        Assert.Contains("expected 'Wrong'", staleError.Message, StringComparison.Ordinal);
+
+        Assert.Throws<InvalidOperationException>(() => EditAffixTemplateComposer.Build(_cache,
+            new EditAffixTemplateIntent(Id(template), null, null, null, null,
+                new EditAffixTemplateRename(ws, "T-N", "   "))));
+
+        var duplicateError = Assert.Throws<InvalidOperationException>(() => EditAffixTemplateComposer.Build(_cache,
+            new EditAffixTemplateIntent(Id(template), null, null, null, null,
+                new EditAffixTemplateRename(ws, "T-N", "Existing"))));
+        Assert.Contains("already has an affix template named 'Existing'", duplicateError.Message, StringComparison.Ordinal);
+
+        // No-op when already named the target name.
+        Assert.Empty(EditAffixTemplateComposer.Build(_cache,
+            new EditAffixTemplateIntent(Id(template), null, null, null, null,
+                new EditAffixTemplateRename(ws, "T-N", "T-N"))));
+
+        // Combined rename + reorder emits both operations.
+        var both = EditAffixTemplateComposer.Build(_cache,
+            new EditAffixTemplateIntent(Id(template), [Id(first), Id(second)], [Id(second), Id(first)], [], [],
+                new EditAffixTemplateRename(ws, "T-N", "Noun template")));
+        Assert.Equal([MoInflAffixTemplateNameOperationKinds.SetName, MoInflAffixTemplatePrefixSlotsOperationKinds.MovePrefixSlots],
+            both.Select(op => op.Kind));
+        Assert.Equal("T-N", template.Name.get_String(wsHandle).Text);
+
+        var proposal = Proposal([renameOp]);
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
+        Assert.Equal("Noun template", template.Name.get_String(wsHandle).Text);
+
+        // Renaming an unnamed template with expectedName: "" succeeds.
+        var unnamed = CreateTemplate(_category, [first], []);
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            unnamed.Name.set_String(wsHandle, string.Empty));
+        using var unnamedRenameJson = JsonDocument.Parse(JsonSerializer.Serialize(new
+        {
+            target = Id(unnamed).Value,
+            writingSystem = ws,
+            expectedName = "",
+            name = "Fresh name",
+        }));
+        var unnamedOp = Assert.Single(EditAffixTemplateComposer.Build(_cache,
+            EditAffixTemplateIntentParser.Parse(unnamedRenameJson.RootElement)));
+        Assert.Equal(MoInflAffixTemplateNameOperationKinds.SetName, unnamedOp.Kind);
+
+        // Neither group supplied -> refused.
+        using var neitherJson = JsonDocument.Parse(JsonSerializer.Serialize(new { target = Id(template).Value }));
+        Assert.Throws<SIL.Motif.Contract.Parsing.ContractParseException>(
+            () => EditAffixTemplateIntentParser.Parse(neitherJson.RootElement));
+
+        // Partial slot group -> refused.
+        using var partialSlotJson = JsonDocument.Parse(JsonSerializer.Serialize(new
+        {
+            target = Id(template).Value,
+            expectedPrefixSlots = new[] { Id(first).Value },
+        }));
+        Assert.Throws<SIL.Motif.Contract.Parsing.ContractParseException>(
+            () => EditAffixTemplateIntentParser.Parse(partialSlotJson.RootElement));
+
+        // Partial rename group -> refused.
+        using var partialRenameJson = JsonDocument.Parse(JsonSerializer.Serialize(new
+        {
+            target = Id(template).Value,
+            name = "Only name",
+        }));
+        Assert.Throws<SIL.Motif.Contract.Parsing.ContractParseException>(
+            () => EditAffixTemplateIntentParser.Parse(partialRenameJson.RootElement));
+    }
+
     private IMoInflAffixSlot CreateSlot(IPartOfSpeech category, string name, bool optional = false)
     {
         IMoInflAffixSlot slot = null!;

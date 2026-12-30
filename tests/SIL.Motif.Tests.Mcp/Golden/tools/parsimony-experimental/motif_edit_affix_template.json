@@ -1,6 +1,6 @@
 {
   "name": "motif_edit_affix_template",
-  "description": "Edit an affix template. Research first: motif_guide topic suffix-prefix-slots or feature-conditioned-slots; check best practice. Use only if the category\u0027s slot order or membership changes; otherwise author another template with compose-author-affix-template for a separate order. Never one template per stem or class (guide suffix-prefix-slots). Adds, removes or reorders the existing prefix or suffix slots of a known affix template. Motif stages a Draft without Applying it automatically. Nothing touches the live project until Apply.\nCommand: compose-edit-affix-template. Agent class: Draft.\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
+  "description": "Edit an affix template. Research first: motif_guide topic suffix-prefix-slots or feature-conditioned-slots; check best practice. Use only if the category\u0027s slot order or membership changes; otherwise author another template with compose-author-affix-template for a separate order. Never one template per stem or class (guide suffix-prefix-slots). Adds, removes or reorders the existing prefix or suffix slots of a known affix template, renames it, or both. Motif stages a Draft without Applying it automatically. Nothing touches the live project until Apply.\nCommand: compose-edit-affix-template. Agent class: Draft.\nDraftName: The name of the Draft being authored.\nIntentJson: The closed semantic intent JSON accepted by this composer.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -17,28 +17,40 @@
         "items": {
           "type": "string"
         },
-        "description": "Current prefix slot ids in project order."
+        "description": "Current prefix slot ids in project order. Give with prefix_slots, expected_suffix_slots and suffix_slots."
       },
       "prefix_slots": {
         "type": "array",
         "items": {
           "type": "string"
         },
-        "description": "Requested prefix slot ids in explicit order."
+        "description": "Requested prefix slot ids in explicit order. Give with expected_prefix_slots, expected_suffix_slots and suffix_slots."
       },
       "expected_suffix_slots": {
         "type": "array",
         "items": {
           "type": "string"
         },
-        "description": "Current suffix slot ids in project order."
+        "description": "Current suffix slot ids in project order. Give with expected_prefix_slots, prefix_slots and suffix_slots."
       },
       "suffix_slots": {
         "type": "array",
         "items": {
           "type": "string"
         },
-        "description": "Requested suffix slot ids in explicit order."
+        "description": "Requested suffix slot ids in explicit order. Give with expected_prefix_slots, prefix_slots and expected_suffix_slots."
+      },
+      "writing_system": {
+        "type": "string",
+        "description": "Writing system of the template name. Give with expected_name and name to rename."
+      },
+      "expected_name": {
+        "type": "string",
+        "description": "The template name the project must currently have."
+      },
+      "name": {
+        "type": "string",
+        "description": "The requested template name."
       },
       "project": {
         "type": "string",
@@ -52,10 +64,6 @@
     "required": [
       "draft",
       "target",
-      "expected_prefix_slots",
-      "prefix_slots",
-      "expected_suffix_slots",
-      "suffix_slots",
       "project"
     ],
     "additionalProperties": false

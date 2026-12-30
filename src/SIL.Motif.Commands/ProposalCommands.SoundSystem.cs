@@ -1029,8 +1029,15 @@ public static partial class ProposalCommands
                     result.Input.ValueKind == JsonValueKind.Object &&
                     result.Input.TryGetProperty("target", out var replacementTarget) &&
                     replacementTarget.ValueKind == JsonValueKind.String)
-                    draft.ComposerProvenance.RemoveAll(provenance => ReplacesComposerIntent(provenance,
-                        step.Composer, replacementTarget.GetString()));
+                {
+                    if (step.Definition?.Replaces?.Filter is not null && step.ReplacePrevious is { } replacesFiltered)
+                        PruneReplacedProvenance(draft.ComposerProvenance, step.Composer, replacementTarget.GetString(),
+                            previous.Operations.Where(operation => replacesFiltered(result.Input, operation))
+                                .Select(operation => operation.OperationId.Value).ToHashSet(StringComparer.Ordinal));
+                    else
+                        draft.ComposerProvenance.RemoveAll(provenance => ReplacesComposerIntent(provenance,
+                            step.Composer, replacementTarget.GetString()));
+                }
                 if (result.Added.Length > 0 || EditsCreatedNaturalClass(step, result.Input, createdNaturalClasses))
                 {
                     recordedIdentities.Add(step.Composer, result.Input);
@@ -1234,6 +1241,9 @@ public static partial class ProposalCommands
 
         // Approvals at different Occurrences of one Source commute, so they wait on the Source's other edits only.
         private readonly Dictionary<Guid, List<int>> _approvalsByTarget = new();
+        // Affix template slot edits and per-writing-system name edits touch disjoint properties and commute.
+        private readonly Dictionary<Guid, List<int>> _templateSlotsByTarget = new();
+        private readonly Dictionary<Guid, List<int>> _templateNamesByTarget = new();
         private Dictionary<Guid, List<int>>? _byAfterReference;
         private Dictionary<string, List<int>>? _deletesByEntry;
         private int _clearingIndexedCount;
@@ -1249,7 +1259,16 @@ public static partial class ProposalCommands
                 Positions[operation.OperationId] = position;
                 if (operation.EntityId is { } created) Index(ByCreated, created.ToGuid(), position);
                 if (operation.Target is { } modified)
-                    Index(IsApproval(operation) ? _approvalsByTarget : ByTarget, modified.ToGuid(), position);
+                {
+                    var index = IsApproval(operation)
+                        ? _approvalsByTarget
+                        : EditAffixTemplateDefinition.IsSlotOperation(operation.Kind)
+                            ? _templateSlotsByTarget
+                            : EditAffixTemplateDefinition.IsNameOperation(operation.Kind)
+                                ? _templateNamesByTarget
+                                : ByTarget;
+                    Index(index, modified.ToGuid(), position);
+                }
             }
         }
 
@@ -1301,6 +1320,21 @@ public static partial class ProposalCommands
             if (IsApproval(operation)) return PositionsMatching(ByTarget, references);
             var found = new List<int>(PositionsMatching(ByTarget, references));
             found.AddRange(PositionsMatching(_approvalsByTarget, references));
+            if (EditAffixTemplateDefinition.IsSlotOperation(operation.Kind))
+                found.AddRange(PositionsMatching(_templateSlotsByTarget, references));
+            else if (EditAffixTemplateDefinition.IsNameOperation(operation.Kind))
+            {
+                var ws = EditAffixTemplateDefinition.NameWritingSystem(operation);
+                foreach (var position in PositionsMatching(_templateNamesByTarget, references))
+                    if (ws is null || EditAffixTemplateDefinition.NameWritingSystem(Operations[position]) is not { } priorWs ||
+                        string.Equals(priorWs, ws, StringComparison.OrdinalIgnoreCase))
+                        found.Add(position);
+            }
+            else
+            {
+                found.AddRange(PositionsMatching(_templateSlotsByTarget, references));
+                found.AddRange(PositionsMatching(_templateNamesByTarget, references));
+            }
             found.Sort();
             return found;
         }
@@ -1464,6 +1498,28 @@ public static partial class ProposalCommands
             return false;
         return CanonicalId.TryParse(targetValue.GetString(), out var recorded) &&
                CanonicalId.TryParse(target, out var replacing) && CanonicalId.ByGuid.Equals(recorded, replacing);
+    }
+
+    private static void PruneReplacedProvenance(
+        List<JsonElement> provenances, string composer, string? target, HashSet<string> replacedIds)
+    {
+        if (replacedIds.Count == 0) return;
+        for (var index = provenances.Count - 1; index >= 0; index--)
+        {
+            var provenance = provenances[index];
+            if (!ReplacesComposerIntent(provenance, composer, target)) continue;
+            var recorded = ProvenanceOperationIds(provenance);
+            if (recorded is null || !recorded.Any(replacedIds.Contains)) continue;
+            var remaining = recorded.Where(id => !replacedIds.Contains(id)).ToArray();
+            if (remaining.Length == 0)
+                provenances.RemoveAt(index);
+            else
+            {
+                var updated = JsonNode.Parse(provenance.GetRawText())!.AsObject();
+                updated["operationIds"] = JsonSerializer.SerializeToNode(remaining);
+                provenances[index] = JsonSerializer.SerializeToElement(updated);
+            }
+        }
     }
 
     internal static void CollectIds(JsonElement value, HashSet<Guid> ids, bool reference = false)

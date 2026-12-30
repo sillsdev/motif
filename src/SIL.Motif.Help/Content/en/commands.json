@@ -1402,12 +1402,13 @@
   },
   "compose-edit-affix-template": {
     "title": "Edit an affix template",
-    "description": "Adds, removes or reorders the existing prefix or suffix slots of a known affix template. Motif stages a Draft without Applying it automatically. Nothing touches the live project until Apply.",
+    "description": "Adds, removes or reorders the existing prefix or suffix slots of a known affix template, renames it, or both. Motif stages a Draft without Applying it automatically. Nothing touches the live project until Apply.",
     "source": "Hand-written from command behavior.",
     "goals": [
       "Add a slot to a template",
       "Reorder the suffix slots",
-      "Remove a slot from a template"
+      "Remove a slot from a template",
+      "Rename an affix template"
     ],
     "guides": [
       "suffix-prefix-slots",
@@ -1417,10 +1418,13 @@
     "fields": {
       "draft": "The draft name from motif_start_proposal.",
       "target": "Canonical id of the existing affix template.",
-      "expectedPrefixSlots": "Current prefix slot ids in project order.",
-      "prefixSlots": "Requested prefix slot ids in explicit order.",
-      "expectedSuffixSlots": "Current suffix slot ids in project order.",
-      "suffixSlots": "Requested suffix slot ids in explicit order."
+      "expectedPrefixSlots": "Current prefix slot ids in project order. Give with prefix_slots, expected_suffix_slots and suffix_slots.",
+      "prefixSlots": "Requested prefix slot ids in explicit order. Give with expected_prefix_slots, expected_suffix_slots and suffix_slots.",
+      "expectedSuffixSlots": "Current suffix slot ids in project order. Give with expected_prefix_slots, prefix_slots and suffix_slots.",
+      "suffixSlots": "Requested suffix slot ids in explicit order. Give with expected_prefix_slots, prefix_slots and expected_suffix_slots.",
+      "writingSystem": "Writing system of the template name. Give with expected_name and name to rename.",
+      "expectedName": "The template name the project must currently have.",
+      "name": "The requested template name."
     }
   },
   "compose-edit-allomorph-condition": {

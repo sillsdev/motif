@@ -6,7 +6,7 @@ using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.Commands;
 
-/// <summary>Sets the ordered prefix and suffix slots of one affix template.</summary>
+/// <summary>Sets the ordered prefix and suffix slots of one affix template, renames it, or both.</summary>
 internal sealed class EditAffixTemplateDefinition : ComposerDefinition<EditAffixTemplateIntent>
 {
     /// <inheritdoc />
@@ -21,23 +21,75 @@ internal sealed class EditAffixTemplateDefinition : ComposerDefinition<EditAffix
     /// <inheritdoc />
     public override IntentShape Shape { get; } = IntentShape.Of(
         Field.Id("target", IdRole.Target, required: true),
-        Field.Ids("expectedPrefixSlots", required: true),
-        Field.Ids("prefixSlots", required: true),
-        Field.Ids("expectedSuffixSlots", required: true),
-        Field.Ids("suffixSlots", required: true));
+        Field.Ids("expectedPrefixSlots"),
+        Field.Ids("prefixSlots"),
+        Field.Ids("expectedSuffixSlots"),
+        Field.Ids("suffixSlots"),
+        Field.Text("writingSystem"),
+        Field.Text("expectedName"),
+        Field.Text("name"))
+        .Together("expectedPrefixSlots", "prefixSlots", "expectedSuffixSlots", "suffixSlots")
+        .Together("writingSystem", "expectedName", "name");
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
         new(CommandSurface.Released, AgentClass.Draft, HandWrittenTool: true);
 
-    /// <inheritdoc />
-    public override ReplacementRule? Replaces { get; } = ReplacementRule.SameTarget(
+    private static readonly HashSet<string> SlotOperationKinds = new(StringComparer.Ordinal)
+    {
         MoInflAffixTemplatePrefixSlotsOperationKinds.AddRefPrefixSlots,
         MoInflAffixTemplatePrefixSlotsOperationKinds.RemoveRefPrefixSlots,
         MoInflAffixTemplatePrefixSlotsOperationKinds.MovePrefixSlots,
         MoInflAffixTemplateSuffixSlotsOperationKinds.AddRefSuffixSlots,
         MoInflAffixTemplateSuffixSlotsOperationKinds.RemoveRefSuffixSlots,
-        MoInflAffixTemplateSuffixSlotsOperationKinds.MoveSuffixSlots);
+        MoInflAffixTemplateSuffixSlotsOperationKinds.MoveSuffixSlots,
+    };
+
+    private static readonly HashSet<string> NameOperationKinds = new(StringComparer.Ordinal)
+    {
+        MoInflAffixTemplateNameOperationKinds.SetName,
+        MoInflAffixTemplateNameOperationKinds.ClearName,
+    };
+
+    /// <inheritdoc />
+    public override ReplacementRule? Replaces { get; } = ReplacementRule.SameTargetWhere(
+        MatchesAuthoredSection,
+        MoInflAffixTemplatePrefixSlotsOperationKinds.AddRefPrefixSlots,
+        MoInflAffixTemplatePrefixSlotsOperationKinds.RemoveRefPrefixSlots,
+        MoInflAffixTemplatePrefixSlotsOperationKinds.MovePrefixSlots,
+        MoInflAffixTemplateSuffixSlotsOperationKinds.AddRefSuffixSlots,
+        MoInflAffixTemplateSuffixSlotsOperationKinds.RemoveRefSuffixSlots,
+        MoInflAffixTemplateSuffixSlotsOperationKinds.MoveSuffixSlots,
+        MoInflAffixTemplateNameOperationKinds.SetName,
+        MoInflAffixTemplateNameOperationKinds.ClearName);
+
+    internal static bool IsSlotOperation(string kind) => SlotOperationKinds.Contains(kind);
+
+    internal static bool IsNameOperation(string kind) => NameOperationKinds.Contains(kind);
+
+    internal static string? NameWritingSystem(OperationEnvelope operation) =>
+        NameOperationKinds.Contains(operation.Kind) &&
+        operation.After is { ValueKind: JsonValueKind.Object } after &&
+        after.TryGetProperty("ws", out var wsProperty) &&
+        wsProperty.ValueKind == JsonValueKind.String
+            ? wsProperty.GetString()
+            : null;
+
+    private static bool MatchesAuthoredSection(JsonElement authored, OperationEnvelope operation)
+    {
+        if (authored.ValueKind != JsonValueKind.Object) return false;
+        if (SlotOperationKinds.Contains(operation.Kind))
+            return authored.TryGetProperty("expectedPrefixSlots", out _) ||
+                   authored.TryGetProperty("prefixSlots", out _) ||
+                   authored.TryGetProperty("expectedSuffixSlots", out _) ||
+                   authored.TryGetProperty("suffixSlots", out _);
+        if (NameWritingSystem(operation) is { } operationWs)
+            return authored.TryGetProperty("writingSystem", out var wsProperty) &&
+                   wsProperty.ValueKind == JsonValueKind.String &&
+                   wsProperty.GetString() is { } ws &&
+                   string.Equals(operationWs, ws, StringComparison.OrdinalIgnoreCase);
+        return false;
+    }
 
     /// <inheritdoc />
     public override EditAffixTemplateIntent Parse(JsonElement authored) =>

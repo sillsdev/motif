@@ -1029,6 +1029,90 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void EditAffixTemplateRenameAndSlotsInOneDraftReplaceOnlyMatchingOperations()
+    {
+        using var cache = pristine.NewScratch();
+        var path = cache.ProjectId.Path;
+        var categoryId = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
+        cache.Dispose();
+
+        const string version = "0.1.0";
+        const string draft = "edit-affix-template-rename-and-slots";
+        Assert.True(ProposalCommands.New(new(path, version, draft, "Rename and edit a template"), TestActors.Person).Succeeded);
+        string Slot(string name)
+        {
+            var result = ProposalCommands.ComposeAuthorAffixSlot(new(path, version, draft,
+                JsonSerializer.Serialize(new { category = categoryId, name, ws = "en", optional = false })), TestActors.Person);
+            Assert.True(result.Succeeded, result.Refusal?.Message);
+            return result.Value!.Operations.Single(op => op.Kind.EndsWith("/createAffixSlots", StringComparison.Ordinal))
+                .EntityId!;
+        }
+        var first = Slot("PRE");
+        var second = Slot("POST");
+        var template = ProposalCommands.ComposeAuthorAffixTemplate(new(path, version, draft,
+            JsonSerializer.Serialize(new
+            {
+                category = categoryId, name = "indicative", ws = "en", prefixSlots = Array.Empty<string>(),
+                suffixSlots = new[] { first }, final = false,
+            })), TestActors.Person);
+        Assert.True(template.Succeeded, template.Refusal?.Message);
+        var templateId = template.Value!.Operations
+            .Single(op => op.Kind.EndsWith("/createAffixTemplates", StringComparison.Ordinal)).EntityId!;
+        var initialName = template.Value!.Operations
+            .Single(op => op.Kind == MoInflAffixTemplateNameOperationKinds.SetName);
+
+        var wrongName = ProposalCommands.ComposeEditAffixTemplate(new(path, version, draft,
+            JsonSerializer.Serialize(new
+            {
+                target = templateId, writingSystem = "en", expectedName = "other", name = "subjunctive",
+            })), TestActors.Person);
+        Assert.False(wrongName.Succeeded);
+        Assert.Contains("expected 'other'", wrongName.Refusal!.Message, StringComparison.Ordinal);
+
+        var rename = ProposalCommands.ComposeEditAffixTemplate(new(path, version, draft,
+            JsonSerializer.Serialize(new
+            {
+                target = templateId, writingSystem = "en", expectedName = "indicative", name = "subjunctive",
+            })), TestActors.Person);
+        Assert.True(rename.Succeeded, rename.Refusal?.Message);
+        var replacedName = Assert.Single(rename.Value!.ReplacedOperations!);
+        Assert.Equal(initialName.OperationId, replacedName.OperationId);
+        Assert.Equal(MoInflAffixTemplateNameOperationKinds.SetName, replacedName.Kind);
+
+        var slotEdit = ProposalCommands.ComposeEditAffixTemplate(new(path, version, draft,
+            JsonSerializer.Serialize(new
+            {
+                target = templateId, expectedPrefixSlots = Array.Empty<string>(), prefixSlots = Array.Empty<string>(),
+                expectedSuffixSlots = new[] { first }, suffixSlots = new[] { first, second },
+            })), TestActors.Person);
+        Assert.True(slotEdit.Succeeded, slotEdit.Refusal?.Message);
+        var replacedSlot = Assert.Single(slotEdit.Value!.ReplacedOperations!);
+        Assert.Equal(MoInflAffixTemplateSuffixSlotsOperationKinds.AddRefSuffixSlots, replacedSlot.Kind);
+
+        var draftDocument = ProjectStoreCommand.Run(path, version, (database, _) =>
+            CommandOutcome<SIL.Motif.Worker.Store.DraftDocument>.Success(
+                ProposalCommands.DeserializeDraft(new ProposalRepository(database).GetDraft(draft).ProposalJson!)));
+        Assert.True(draftDocument.Succeeded, draftDocument.Refusal?.Message);
+        var editProvenances = draftDocument.Value!.ComposerProvenance
+            .Where(item => item.GetProperty("composer").GetString() == "EditAffixTemplate")
+            .ToArray();
+        Assert.Equal(2, editProvenances.Length);
+        Assert.Contains(rename.Value!.Operations.Single().OperationId,
+            editProvenances[0].GetProperty("operationIds").EnumerateArray().Select(id => id.GetString()));
+
+        var proposal = ReadDraftProposal(path, draft);
+        using var scratch = DryRunScratch.Adopt(
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path), "Template rename and slots replay");
+        ProposalDryRunner.Run(scratch, proposal);
+        var stored = scratch.PeekCache().ServiceLocator.GetInstance<IMoInflAffixTemplateRepository>()
+            .GetObject(CanonicalId.Parse(templateId).ToGuid());
+        var wsHandle = scratch.PeekCache().WritingSystemFactory.GetWsFromStr("en");
+        Assert.Equal("subjunctive", stored.Name.get_String(wsHandle).Text);
+        Assert.Equal(new[] { first, second },
+            stored.SuffixSlotsRS.Select(slot => CanonicalId.FromGuid(slot.Guid).Value));
+    }
+
+    [Fact]
     public void EditAllomorphConditionTwiceInOneDraftChecksDraftStateAndReportsReplacedOperations()
     {
         using var cache = pristine.NewScratch();

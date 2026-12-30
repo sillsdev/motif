@@ -31,6 +31,7 @@ internal sealed class BatchResumeCheckpointer
     private readonly Dictionary<int, string> _pendingAnalyses = new();
     private readonly List<KeptParse> _ready = [];
     private readonly byte[] _readBuffer = new byte[16 * 1024];
+    private BatchTsvParser.HeaderAwareParser _tsvParser = new();
 
     private long _tsvOffset;
     private long _analysesOffset;
@@ -105,7 +106,7 @@ internal sealed class BatchResumeCheckpointer
             }
             try
             {
-                foreach (var row in BatchTsvParser.Parse(line))
+                if (_tsvParser.ParseLine(line) is { } row)
                 {
                     if (row.Index < 0 || row.Index >= _words.Count ||
                         !string.Equals(row.Word, _words[row.Index], StringComparison.Ordinal))
@@ -196,7 +197,11 @@ internal sealed class BatchResumeCheckpointer
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
                 FileShare.ReadWrite | FileShare.Delete);
-            if (stream.Length < offset) offset = 0;
+            if (stream.Length < offset)
+            {
+                offset = 0;
+                if (ReferenceEquals(path, _tsvPath)) _tsvParser = new();
+            }
             if (stream.Length == offset) return lines;
             stream.Position = offset;
             using var buffer = new MemoryStream();

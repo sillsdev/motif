@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
@@ -9,19 +10,29 @@ using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.Runner.Composers;
 
-/// <summary>Builds explicit, identity-anchored membership and order edits for an existing affix template.</summary>
+/// <summary>Builds explicit, identity-anchored membership, order, and rename edits for an existing affix template.</summary>
 public static class EditAffixTemplateComposer
 {
     private const string ConstructName = "EditAffixTemplate";
     private const string Rationale = "Authored by the EditAffixTemplate composer.";
 
-    /// <summary>Requires exact expected sequences, then adds, removes and moves slots to reach the requested ones.</summary>
+    /// <summary>Requires exact expected values, then emits rename and/or slot add, remove and move operations.</summary>
     public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, EditAffixTemplateIntent intent,
         bool checkExpected = true)
     {
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(intent);
         var template = ReferenceFieldLowering.Resolve<IMoInflAffixTemplate>(cache, intent.Target, ConstructName);
+        var operations = new List<OperationEnvelope>();
+        if (intent.Rename is { } rename)
+            operations.AddRange(BuildRename(cache, template, intent.Target, rename, checkExpected));
+        var hasSlots = intent.ExpectedPrefixSlots is not null || intent.PrefixSlots is not null ||
+                       intent.ExpectedSuffixSlots is not null || intent.SuffixSlots is not null;
+        if (!hasSlots) return operations;
+        if (intent.ExpectedPrefixSlots is null || intent.PrefixSlots is null ||
+            intent.ExpectedSuffixSlots is null || intent.SuffixSlots is null)
+            throw new InvalidOperationException(
+                $"'{ConstructName}': expectedPrefixSlots, prefixSlots, expectedSuffixSlots and suffixSlots must all be supplied together.");
         var currentPrefix = template.PrefixSlotsRS.Select(slot => CanonicalId.FromGuid(slot.Guid)).ToArray();
         var currentSuffix = template.SuffixSlotsRS.Select(slot => CanonicalId.FromGuid(slot.Guid)).ToArray();
         if (checkExpected)
@@ -31,17 +42,47 @@ public static class EditAffixTemplateComposer
         }
         RequireUnique(intent.Target, "prefix", intent.PrefixSlots);
         RequireUnique(intent.Target, "suffix", intent.SuffixSlots);
-        RequireSlotsOfCategory(cache, template, intent);
+        RequireSlotsOfCategory(cache, template, intent.PrefixSlots, intent.SuffixSlots);
 
-        return Edits(intent.Target, currentPrefix, intent.PrefixSlots,
+        operations.AddRange(Edits(intent.Target, currentPrefix, intent.PrefixSlots,
                 MoInflAffixTemplatePrefixSlotsOperationKinds.AddRefPrefixSlots,
                 MoInflAffixTemplatePrefixSlotsOperationKinds.RemoveRefPrefixSlots,
                 MoInflAffixTemplatePrefixSlotsOperationKinds.MovePrefixSlots)
             .Concat(Edits(intent.Target, currentSuffix, intent.SuffixSlots,
                 MoInflAffixTemplateSuffixSlotsOperationKinds.AddRefSuffixSlots,
                 MoInflAffixTemplateSuffixSlotsOperationKinds.RemoveRefSuffixSlots,
-                MoInflAffixTemplateSuffixSlotsOperationKinds.MoveSuffixSlots))
-            .ToArray();
+                MoInflAffixTemplateSuffixSlotsOperationKinds.MoveSuffixSlots)));
+        return operations;
+    }
+
+    private static IEnumerable<OperationEnvelope> BuildRename(LcmCache cache, IMoInflAffixTemplate template,
+        CanonicalId target, EditAffixTemplateRename rename, bool checkExpected)
+    {
+        var ws = cache.WritingSystemFactory.GetWsFromStr(rename.WritingSystem);
+        if (string.IsNullOrWhiteSpace(rename.WritingSystem) || ws == 0)
+            throw new InvalidOperationException(
+                $"'{ConstructName}': writing system tag '{rename.WritingSystem}' is not known to this project.");
+        SoundSystemAuthoring.RequireName(rename.Name);
+        var current = template.Name.get_String(ws)?.Text ?? string.Empty;
+        if (checkExpected && !string.Equals(current.Normalize(NormalizationForm.FormC),
+                rename.ExpectedName.Normalize(NormalizationForm.FormC), StringComparison.Ordinal))
+            throw new InvalidOperationException(
+                $"'{ConstructName}': target '{target.Value}' is named '{current}' in '{rename.WritingSystem}'; " +
+                $"the intent expected '{rename.ExpectedName}'.");
+        var desiredC = rename.Name.Normalize(NormalizationForm.FormC);
+        if (template.Owner is IPartOfSpeech category &&
+            category.AffixTemplatesOS.Any(other => other.Guid != template.Guid &&
+                string.Equals((other.Name.get_String(ws)?.Text ?? string.Empty).Normalize(NormalizationForm.FormC),
+                    desiredC, StringComparison.Ordinal)))
+            throw new InvalidOperationException(
+                $"'{ConstructName}': category '{CanonicalId.FromGuid(category.Guid).Value}' already has an affix template named '{rename.Name}' in '{rename.WritingSystem}'.");
+        if (string.Equals(current, rename.Name.Normalize(NormalizationForm.FormD), StringComparison.Ordinal)) yield break;
+        yield return new OperationEnvelope(CanonicalId.Mint(), MoInflAffixTemplateNameOperationKinds.SetName,
+            target: target, after: JsonSerializer.SerializeToElement(new
+            {
+                ws = rename.WritingSystem,
+                text = rename.Name.Normalize(NormalizationForm.FormD),
+            }), rationale: Rationale);
     }
 
     private static IEnumerable<OperationEnvelope> Edits(CanonicalId target, IReadOnlyList<CanonicalId> current,
@@ -75,9 +116,9 @@ public static class EditAffixTemplateComposer
     }
 
     private static void RequireSlotsOfCategory(LcmCache cache, IMoInflAffixTemplate template,
-        EditAffixTemplateIntent intent)
+        IReadOnlyList<CanonicalId> prefixSlots, IReadOnlyList<CanonicalId> suffixSlots)
     {
-        var slotIds = intent.PrefixSlots.Concat(intent.SuffixSlots).ToArray();
+        var slotIds = prefixSlots.Concat(suffixSlots).ToArray();
         if (slotIds.Distinct(CanonicalId.ByGuid).Count() != slotIds.Length)
             throw new InvalidOperationException(
                 $"'{ConstructName}': a slot cannot appear more than once across the prefix and suffix lists.");

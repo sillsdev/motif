@@ -1332,37 +1332,45 @@
                       "items": {
                         "type": "string"
                       },
-                      "description": "Current prefix slot ids in project order."
+                      "description": "Current prefix slot ids in project order. Give with prefix_slots, expected_suffix_slots and suffix_slots."
                     },
                     "prefixSlots": {
                       "type": "array",
                       "items": {
                         "type": "string"
                       },
-                      "description": "Requested prefix slot ids in explicit order."
+                      "description": "Requested prefix slot ids in explicit order. Give with expected_prefix_slots, expected_suffix_slots and suffix_slots."
                     },
                     "expectedSuffixSlots": {
                       "type": "array",
                       "items": {
                         "type": "string"
                       },
-                      "description": "Current suffix slot ids in project order."
+                      "description": "Current suffix slot ids in project order. Give with expected_prefix_slots, prefix_slots and suffix_slots."
                     },
                     "suffixSlots": {
                       "type": "array",
                       "items": {
                         "type": "string"
                       },
-                      "description": "Requested suffix slot ids in explicit order."
+                      "description": "Requested suffix slot ids in explicit order. Give with expected_prefix_slots, prefix_slots and expected_suffix_slots."
+                    },
+                    "writingSystem": {
+                      "type": "string",
+                      "description": "Writing system of the template name. Give with expected_name and name to rename."
+                    },
+                    "expectedName": {
+                      "type": "string",
+                      "description": "The template name the project must currently have."
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "The requested template name."
                     }
                   },
                   "additionalProperties": false,
                   "required": [
-                    "target",
-                    "expectedPrefixSlots",
-                    "prefixSlots",
-                    "expectedSuffixSlots",
-                    "suffixSlots"
+                    "target"
                   ]
                 },
                 "citation": {

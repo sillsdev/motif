@@ -67,7 +67,7 @@ public sealed partial class TrialJobHandlerTests
             streamProgress = true,
             holdEachWordUntil = release,
             batchWordsLogPath = wordsLog,
-            words = words.Select(word => new { word, outcome = "no-analysis", elapsedMs = 7 }),
+            words = words.Select((word, index) => new { word, outcome = "no-analysis", elapsedMs = 7, parserWork = 1000L + index * 111L }),
         });
         var workerRoot = Path.Combine(_root, "killed-worker");
         var paths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(workerRoot), _database.FullPath);
@@ -122,6 +122,21 @@ public sealed partial class TrialJobHandlerTests
         _output.WriteLine("words sent: {0}", string.Join(" | ", sent));
         Assert.Equal(["bago,gabo,pabago", "pabago"], sent);
         Assert.False(ParseResumeStore.HasFiles(paths.ParseResumeDirectory));
+        var completion = TrialJobHandler.TryParseCompletionReview(again.ResultJson!);
+        Assert.NotNull(completion);
+        Assert.Equal(2, completion.ReviewAfterReuse?.ReusedWords);
+        Assert.Equal(1, completion.ReviewAfterReuse?.ParsedWords);
+        var saved = new AssessmentRepository(_database).ReadWords(completion.AssessmentIds[0], words.ToHashSet(StringComparer.Ordinal))
+            .ToDictionary(row => row.Word, row => row.ParserWork, StringComparer.Ordinal);
+        Assert.Equal(1000L, saved["bago"]);
+        Assert.Equal(1111L, saved["gabo"]);
+        Assert.Equal(1222L, saved["pabago"]);
+        var before = words.Select(word => (word,
+            (ParserWorkSum.Side?)new ParserWorkSum.Side(1000L, Stopped: false),
+            (ParserWorkSum.Side?)new ParserWorkSum.Side(saved[word], Stopped: false)));
+        var workChange = ParserWorkSum.Of(before);
+        Assert.Equal(0, workChange.LeftOut.NoCount);
+        Assert.Equal(words.Length, workChange.WordsCompared);
     }
 
     private sealed record AuthoredProposal(string Json, string WithOtherRuleOutput);
