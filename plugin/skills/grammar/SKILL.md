@@ -32,6 +32,13 @@ path is to write the rule, test the hypothesis, check parsimony, and only then e
    Dry Run, Trial and Finalize it. Check parsimony with `parsimony-review` before you Finalize.
 4. **Apply.** A person Applies. You stop at Finalize.
 
+## Faithful before fast
+
+Represent the language as it is, even when the parser does more work. Do not narrow, list or drop a correct rule to
+save parser work; report the slow case to PanGloss. If the grammar must represent something differently from the
+language, say so explicitly in the Guide section's **Decisions**. `grammar-discovery-loop` has the few cases where
+speed may decide and the wording of an exception (its mechanism ladder).
+
 ## Where the next rule comes from
 
 Group the words the grammar does not parse yet: the unparsed and Open types. Those clusters show the next

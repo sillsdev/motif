@@ -13,9 +13,28 @@ Black does not number a ladder. Two ends of the order are his words: ad hoc rule
 5. **Separate templates or entries.** When a category needs more than one template instead of one template with optional slots, section 2.1.2.3 (lines 940-1047) works the case. Clitics are a separate morpheme type: when several are written together as one word, only one may be marked as clitic and the others as proclitic or enclitic, in order (2.3, lines 2729-2732).
 6. **Ad hoc rules, last.** A morpheme-oriented rule (2.4, lines 2734-2781) or an allomorph-oriented rule (3.10, lines 3936-3975). Use the tightest constraint that works, then record what you learned: "if not, then try the somewhere case; if that does not work, then try the anywhere case" (lines 3971-3975). A group of ad hoc rules with a common theme "may be a hint as to what is really happening and may lead you to discover a linguistically-motivated way to model them" (2.4.2, lines 2782-2789; 3.10.2, lines 4044-4050): go back down the ladder.
 
+## Faithful before fast
+
+Choose the analysis that represents the language, even when the parser does more work. If a correct rule is slow, keep it and report it to PanGloss. Black's text lets speed decide in only a few places:
+
+- **The evidence does not choose.** If it is not clear whether a full reduplication is a prefix or a suffix, he suggests a suffix: "this will probably be more efficient for the parser" (3.2.1, lines 3303-3304).
+- **A null allomorph the analysis does not need.** It can make the parser run rather slowly, so avoid it; but use it "if having a null allomorph is indeed the best analysis" (4.1.1, lines 4078-4080).
+- **A limit or context the language already meets.** Set MaxNulls to the "maximum number of null allomorphs a legitimate word could have" (4.1.1, lines 4123-4126), keep DelReapps small (lines 4817-4819), and name a sound that is always there in a rule's context (lines 5173-5174).
+
+A word the parser can no longer finish is a lost word, not a slow one.
+
+## When the grammar must differ from the language
+
+Sometimes FieldWorks "just does not happen to provide the appropriate linguistic mechanism to model the phenomenon correctly" (2.4.2, lines 2787-2788). Make every such exception explicit. In the Guide section's **Decisions**, write:
+
+1. **The language does:** the real pattern.
+2. **The grammar represents it as:** what you built instead.
+3. **Because:** the limit, with its issue, or the section of Black that supports it.
+4. **Words affected:** which words parse wrongly or not at all, or "none known".
+5. **Ends when:** what would let you model it properly.
+
 ## Cost, and what Black does not say
 
-- A null allomorph can make the parser run rather slowly (4.1.1, lines 4076-4080): avoid one unless it is the best analysis.
 - Black gives no number for how many ad hoc rules or exception features are too many, and no rule for choosing between a rule and a list of forms. Motif's measures and Trials fill that gap; name a Black section only for what his text says.
 
 ## Record the rung

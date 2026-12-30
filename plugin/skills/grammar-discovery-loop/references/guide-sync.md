@@ -78,6 +78,9 @@ Each section carries a paradigm or interlinear example. Forms quoted as ungramma
 works** in the same Proposal; only **Decisions** keeps history. Process notes go under Records. An existing Guide restructures once, in one Guide-only Proposal, keeping GDR
 numbers and moving process records under Records.
 
+**Explicit exceptions.** Where the grammar represents something differently from the language, **Decisions** says so in
+the five parts given under "Explicit exceptions" in [mechanism-ladder.md](mechanism-ladder.md).
+
 A section has **How it works**, **Examples**, **Grouping commands**, **Exceptions**, **Decisions**, **Open questions**
 and **In the grammar**, in that order. A part uses `#`, a section `##`, and template parts `###`. Generated
 content is a view; the importer ignores its marked blocks. Use FieldWorks Markdown and preserve object links

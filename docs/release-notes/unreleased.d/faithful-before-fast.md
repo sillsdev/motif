@@ -1,0 +1,1 @@
+- Grammar guidance now says to represent the language faithfully before making the parser fast. The mechanism ladder lists the few cases where Black lets speed decide and how to record an explicit exception, and a Trial held for a rise in parser work no longer asks first for a cheaper rule.

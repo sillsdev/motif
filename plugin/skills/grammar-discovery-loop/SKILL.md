@@ -81,6 +81,8 @@ Tools marked **full** are reached only with `--profile full`; the rest are in th
 
 ## Hard rules
 
+- Represent the language faithfully before making the parser fast. The few cases where speed may decide, and how to
+  record an explicit exception, are in [references/mechanism-ladder.md](references/mechanism-ladder.md).
 - Before a batch of 5 or more same-shape objects, try the rule and record the attempt; `motif_parsimony_rule_attempts` (full) lists such groups.
 - Gains are attested held-out types. Generated forms are overgeneration exposure, never gains.
 - Names and loans are lexicon, reported apart. Report the size delta for every package.

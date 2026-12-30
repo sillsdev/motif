@@ -68,6 +68,25 @@ reviewer ([ADR 0007](0007-a-proposal-has-one-lifecycle-a-conversation-citations-
 attribution still exists, such as Comments and confirmed reviewed negatives, it is explicit and cannot
 turn an agent's choice into a human's. Comment attribution is a reader's label, never Apply authority.
 
+### D7. Represent the language faithfully; speed gives way
+
+(Project owner, 2026-12-30.) When two analyses differ in how well they represent the language, choose the more
+faithful one, even if the parser does more work. A correct rule that is slow is a PanGloss issue, not a reason to
+bend the grammar. Speed may decide only in three cases, each from Black's conceptual introduction:
+
+1. **A tie.** The evidence does not choose between two analyses. Where it is unclear whether a full reduplication
+   is a prefix or a suffix, he suggests a suffix as probably more efficient (3.2.1, lines 3303-3304).
+2. **A null allomorph the analysis does not need.** Avoid it, but use it if it is the best analysis (4.1.1,
+   lines 4078-4080).
+3. **A limit or context the language already meets.** Set MaxNulls to the most a legitimate word can have (lines
+   4123-4126), keep DelReapps small (lines 4817-4819), and state a context that is always there (lines 5173-5174).
+
+None of the three loses a correct word, accepts a wrong one or changes the analysis. Anything else that the grammar
+represents differently from the language, for speed or because FieldWorks or the parser cannot express it, is an
+**explicit exception**: the Guide section's **Decisions** part says what the language does, how the grammar
+represents it instead, why, which words are affected, and what would end the exception. As in D2 and D4, the maker
+owns the call and Motif never refuses it.
+
 ## Consequences
 
 Review asks what invalid model each refusal prevents. Advice keeps Black's reasoning and citation instead

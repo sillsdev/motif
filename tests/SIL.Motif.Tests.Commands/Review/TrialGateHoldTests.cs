@@ -649,7 +649,7 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
         Assert.Equal("Holds: 1 rise in parser work above the limit (report.summary.parserWork). " +
             "Parser work rose to 2.25x (400 -> 900 over 3 word(s)), above the limit of 1.5x. " +
             "Largest increases: slower 100 -> 400, slow 100 -> 300. " +
-            "Change the rule so the parser does less work, or declare the rise with --expect-work \"<reason>\": on this finished " +
+            "If another form of the rule describes the language just as well with less work, use it; if not, keep the rule and declare the rise with --expect-work \"<reason>\": on this finished " +
             "Trial with `motif proposal trial --project <fwdata> <proposalId> --refresh-report --expect-work \"<reason>\"`, " +
             "which parses nothing again.", report.Gate.Reason);
         Assert.Null(report.ExpectedWorkReason);
