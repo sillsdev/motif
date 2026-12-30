@@ -89,7 +89,11 @@ internal static class AgentTools
             true,
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(StatusCommand.Read(new StatusRequest(c.ProjectPath)),
-                _ => "Check flexOpen and externalChangeDetected before starting new work."))) { Requests = [typeof(StatusRequest)] },
+                _ => "Check flexOpen and externalChangeDetected before starting new work.")))
+            {
+                Requests = [typeof(StatusRequest)],
+                FieldNames = new Dictionary<string, string?> { ["Repair"] = null },
+            },
 
         new("motif_report_problem",
             string.Empty,

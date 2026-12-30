@@ -301,7 +301,9 @@ private static int HandleCliException(
                 error.WriteLine(ProjectionJson.Serialize(
                     CliNext.Envelope(FailureReason.Refused, message, code: HostRefusalCodes.CliOutOfMemory)));
             else
-                error.WriteLine($"{HostRefusalCodes.CliOutOfMemory}: {message}");
+                error.Write(CliRefusalRenderer.FormatThreeLine(
+                    HostRefusalCodes.CliOutOfMemory + ": ",
+                    new Refusal(HostRefusalCodes.CliOutOfMemory, FailureReason.Refused, message)));
             return FailureEnvelope.ExitCodeFor(FailureReason.Refused);
         }
         case var busy when SqliteConnections.IsBusyInChain(busy):
@@ -312,7 +314,9 @@ private static int HandleCliException(
                 error.WriteLine(ProjectionJson.Serialize(
                     CliNext.Envelope(FailureReason.Busy, message, code: HostRefusalCodes.CliStoreBusy)));
             else
-                error.WriteLine($"{HostRefusalCodes.CliStoreBusy}: {message}");
+                error.Write(CliRefusalRenderer.FormatThreeLine(
+                    HostRefusalCodes.CliStoreBusy + ": ",
+                    new Refusal(HostRefusalCodes.CliStoreBusy, FailureReason.Busy, message)));
             return FailureEnvelope.ExitCodeFor(FailureReason.Busy);
         }
         default:
@@ -323,7 +327,9 @@ private static int HandleCliException(
             if (asJson)
                 error.WriteLine(ProjectionJson.Serialize(CliNext.Envelope(reason, message, code: "cli.unexpected")));
             else
-                error.WriteLine($"error: {message}");
+                error.Write(CliRefusalRenderer.FormatThreeLine(
+                    "error: ",
+                    new Refusal(HostRefusalCodes.CliUnexpected, reason, message)));
             return FailureEnvelope.ExitCodeFor(reason);
         }
     }
@@ -2093,7 +2099,16 @@ try
             var projectStatusParsed = CliOptionParser.Parse(SyntaxFor("status"), rest);
             if (!projectStatusParsed.Ok)
                 return Usage(UsageLineFor("status"), asJson);
-            result = RenderCommand(StatusCommand.Read(new StatusRequest(projectStatusParsed.GetValue("project")!)));
+            result = RenderCommand(StatusCommand.Read(new StatusRequest(
+                projectStatusParsed.GetValue("project")!,
+                projectStatusParsed.GetFlag("repair"))));
+            break;
+
+        case "undo":
+            var undoParsed = CliOptionParser.Parse(SyntaxFor("undo"), rest);
+            if (!undoParsed.Ok)
+                return Usage(UsageLineFor("undo"), asJson);
+            result = RenderCommand(UndoCommand.Undo(new UndoRequest(undoParsed.GetValue("project")!)));
             break;
 
         case "report-problem":

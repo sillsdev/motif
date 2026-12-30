@@ -23,6 +23,7 @@ public sealed class HumanOnlyListTests
         "source approve",
         "store restore",
         "store restore-point",
+        "undo",
     ];
 
     [Fact]

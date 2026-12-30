@@ -1,1 +1,1 @@
-status: motif status --project <fwdata> [--json]
+status: motif status --project <fwdata> [--repair] [--json]

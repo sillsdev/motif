@@ -33,6 +33,33 @@ internal static class CliNext
         return hint;
     }
 
+    /// <summary>Splits refusal guidance into separate <c>Why</c> and <c>Next</c> lines for human terminal output.</summary>
+    internal static (string Why, string Next) Explain(Refusal refusal)
+    {
+        var fallback = RefusalCatalog.ReasonHint(refusal.Reason);
+        var outcomeHelp = RefusalCatalog.WaitOutcomeHelp(refusal);
+        var helpKey = outcomeHelp ?? refusal.Code;
+        var why = Help.RefusalWhy(helpKey) ?? fallback;
+        string next;
+        if (RefusalCatalog.NextStepFor(refusal) is { } step)
+        {
+            var rendered = RenderStep(step, refusal).Trim();
+            next = string.IsNullOrEmpty(rendered) ? fallback : rendered;
+        }
+        else
+        {
+            next = fallback;
+        }
+
+        foreach (var (key, value) in refusal.Facts)
+        {
+            why = why.Replace("{" + key + "}", value, StringComparison.Ordinal);
+            next = next.Replace("{" + key + "}", value, StringComparison.Ordinal);
+        }
+
+        return (why, next);
+    }
+
     /// <summary>A failure envelope carrying the steering sentence its reason and code earn.</summary>
     public static FailureEnvelope Envelope(FailureReason reason, string message,
         IReadOnlyDictionary<string, string>? detail = null, string? code = null,

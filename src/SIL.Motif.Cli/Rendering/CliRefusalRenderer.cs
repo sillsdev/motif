@@ -8,11 +8,14 @@ namespace SIL.Motif.Cli.Rendering;
 
 /// <summary>
 /// Single place that turns a typed <see cref="Refusal"/> into a CLI <see cref="CommandResult"/>.
-/// Corpus refusals omit the terminal <c>error: </c> prefix consistently across all commands,
-/// including <c>promote-gloss</c> and other Proposal commands.
+/// Human output uses a uniform 3-line layout (what happened, why, exact next step); <c>--json</c>
+/// preserves the structured <see cref="FailureEnvelope"/> unchanged. Corpus refusals omit the
+/// terminal <c>error: </c> prefix consistently across all commands.
 /// </summary>
 internal static class CliRefusalRenderer
 {
+    private const string NextMarker = "Next:";
+
     internal static CommandResult Render(Refusal refusal, bool asJson)
     {
         if (asJson)
@@ -30,7 +33,32 @@ internal static class CliRefusalRenderer
         var prefix = refusal.Code.StartsWith("corpus.", StringComparison.Ordinal) ? "" : "error: ";
         return new CommandResult(
             FailureEnvelope.ExitCodeFor(refusal.Reason),
-            prefix + RefusalText.ForTerminal(refusal.Message, refusal.Code) + Environment.NewLine,
+            FormatThreeLine(prefix, refusal),
             refusal.Reason);
+    }
+
+    internal static string FormatThreeLine(string prefix, Refusal refusal)
+    {
+        var terminalMessage = RefusalText.ForTerminal(refusal.Message, refusal.Code);
+        var (what, embeddedNext) = SplitEmbeddedNext(terminalMessage);
+        var (why, catalogNext) = CliNext.Explain(refusal);
+        var next = embeddedNext ?? catalogNext;
+        return prefix + what + Environment.NewLine
+            + "Why: " + why + Environment.NewLine
+            + "Next: " + next + Environment.NewLine;
+    }
+
+    private static (string What, string? EmbeddedNext) SplitEmbeddedNext(string message)
+    {
+        var index = message.LastIndexOf(NextMarker, StringComparison.Ordinal);
+        if (index < 0)
+            return (message.TrimEnd(), null);
+
+        var next = message[(index + NextMarker.Length)..].Trim();
+        var what = message[..index].TrimEnd();
+        if (string.IsNullOrEmpty(what) || string.IsNullOrEmpty(next))
+            return (message.TrimEnd(), null);
+
+        return (what, next);
     }
 }
