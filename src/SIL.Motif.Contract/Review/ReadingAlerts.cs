@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Serialization;
 using SIL.Motif.Contract.HandAnalysis;
 
 namespace SIL.Motif.Contract.Review;
@@ -97,6 +98,7 @@ public sealed record ReadingAlertSummary(long Total, long Regressions, IReadOnly
     long ParsedBefore, double DoubledShare, double Slop)
 {
     /// <summary>Grouped feature diffs for <c>features-changed</c> alerts, largest count first.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<FeatureChangeGroup>? FeatureChanges { get; init; }
 }
 

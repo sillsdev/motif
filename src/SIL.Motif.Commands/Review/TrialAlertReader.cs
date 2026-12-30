@@ -152,7 +152,8 @@ internal static class TrialAlertReader
         string FeaturePathName(string path)
         {
             if (featureCache.TryGetValue(path, out var cached)) return cached;
-            var named = string.Join(".", path.Split('/').Select(FeatureSegmentName));
+            var (prefix, raw) = ReadingAlertTable.SplitFeatureRole(path);
+            var named = prefix + string.Join(".", raw.Split('/').Select(FeatureSegmentName));
             return featureCache[path] = named;
         }
 
