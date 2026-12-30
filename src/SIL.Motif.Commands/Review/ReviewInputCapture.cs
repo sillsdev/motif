@@ -36,6 +36,45 @@ public static class ReviewInputCapture
         if (selected.Any(id => !declared.ContainsKey(id)))
             throw new ArgumentException("A selected review set is not declared.", nameof(selectedSetIds));
         var omitted = declared.Keys.Except(selected, StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        var identitiesByWsWord = new Dictionary<(string? WritingSystemId, string Word), List<ReviewProjectWordIdentity>>(
+            NullableStringPairComparer.Instance);
+        var identitiesByWord = new Dictionary<string, List<ReviewProjectWordIdentity>>(StringComparer.Ordinal);
+        foreach (var identity in identities)
+        {
+            var wsWordKey = (identity.WritingSystemId, identity.Word);
+            if (!identitiesByWsWord.TryGetValue(wsWordKey, out var wsWordList))
+                identitiesByWsWord[wsWordKey] = wsWordList = [];
+            wsWordList.Add(identity);
+            if (!identitiesByWord.TryGetValue(identity.Word, out var wordList))
+                identitiesByWord[identity.Word] = wordList = [];
+            wordList.Add(identity);
+        }
+        var assertionsByWordform = new Dictionary<string, List<IndexedAssertion>>(StringComparer.Ordinal);
+        var approvedEligibleByWordform = new Dictionary<string, List<IndexedAssertion>>(StringComparer.Ordinal);
+        for (var i = 0; i < assertions.Count; i++)
+        {
+            var value = assertions[i];
+            if (SourceWordform(value) is not { } wordform) continue;
+            var indexed = new IndexedAssertion(value, i);
+            if (!assertionsByWordform.TryGetValue(wordform, out var wfList))
+                assertionsByWordform[wordform] = wfList = [];
+            wfList.Add(indexed);
+            if (value.Approved && value.Eligible && !value.WholeWordNegative && value.Authority == ReferenceAuthority.Human)
+            {
+                if (!approvedEligibleByWordform.TryGetValue(wordform, out var approvedList))
+                    approvedEligibleByWordform[wordform] = approvedList = [];
+                approvedList.Add(indexed);
+            }
+        }
+        var negativesByMemberKey = new Dictionary<(string CaseId, string? WritingSystem, string Word), List<ReviewNegativeExpectation>>(
+            MemberNegativeKeyComparer.Instance);
+        foreach (var negative in negatives)
+        {
+            var negKey = (negative.CaseId, negative.WritingSystem, negative.Word);
+            if (!negativesByMemberKey.TryGetValue(negKey, out var negList))
+                negativesByMemberKey[negKey] = negList = [];
+            negList.Add(negative);
+        }
         var cases = new Dictionary<string, CaseBuilder>(StringComparer.Ordinal);
         var sourceCases = new Dictionary<string, (string Word, string? WritingSystemId, string? WordformId)>(StringComparer.Ordinal);
         var bindings = new List<ReviewSetBinding>();
@@ -52,9 +91,20 @@ public static class ReviewInputCapture
                 if (sourceCases.TryGetValue(member.CaseId, out var existing) && existing != sourceIdentity)
                     throw new InvalidOperationException($"Review case '{member.CaseId}' names conflicting identities.");
                 sourceCases[member.CaseId] = sourceIdentity;
-                var matchingIdentities = identities.Where(item => item.WritingSystemId == writingSystemId && item.Word == word &&
-                    (member.WordformId is null || item.WordformId == member.WordformId)).ToArray();
-                var identity = matchingIdentities.Length == 1 ? matchingIdentities[0] : null;
+                IReadOnlyList<ReviewProjectWordIdentity> matchingIdentities;
+                if (!identitiesByWsWord.TryGetValue((writingSystemId, word), out var wsWordMatches))
+                    matchingIdentities = [];
+                else if (member.WordformId is null)
+                    matchingIdentities = wsWordMatches;
+                else
+                {
+                    var filtered = new List<ReviewProjectWordIdentity>();
+                    foreach (var candidate in wsWordMatches)
+                        if (candidate.WordformId == member.WordformId)
+                            filtered.Add(candidate);
+                    matchingIdentities = filtered;
+                }
+                var identity = matchingIdentities.Count == 1 ? matchingIdentities[0] : null;
                 if (member.WordformId is not null && identity is null)
                     throw new InvalidOperationException($"Review case '{member.CaseId}' has an unresolved project word identity.");
                 var wordKey = identity?.WordKey ?? Hash(new { writingSystemId, word });
@@ -76,26 +126,56 @@ public static class ReviewInputCapture
                 };
                 item.Memberships.Add(membership);
                 memberships.Add((word, member.WritingSystemId, member.WordformId, membership));
-                var matchingWordforms = matchingIdentities.Select(value => value.WordformId)
-                    .Distinct(StringComparer.Ordinal).ToArray();
-                foreach (var assertion in assertions.Where(value => References(member, value) &&
-                             matchingWordforms.Length == 1 && SourceWordform(value) == matchingWordforms[0]))
+                var matchingWordforms = matchingIdentities.Count switch
                 {
-                    var frozen = FreezeAssertion(assertion);
-                    item.Assertions.TryAdd(frozen.Id, frozen);
-                    setAssertions.Add(frozen);
+                    0 => Array.Empty<string>(),
+                    1 => [matchingIdentities[0].WordformId],
+                    _ => matchingIdentities.Select(value => value.WordformId).Distinct(StringComparer.Ordinal).ToArray(),
+                };
+                if (matchingWordforms.Length == 1 && member.ExpectationRefs.Count > 0 &&
+                    assertionsByWordform.TryGetValue(matchingWordforms[0], out var wfAssertions))
+                {
+                    var refSet = member.ExpectationRefs.Count > 4
+                        ? member.ExpectationRefs.ToHashSet(StringComparer.Ordinal) : null;
+                    foreach (var indexed in wfAssertions)
+                    {
+                        if (!References(member, refSet, indexed.Assertion)) continue;
+                        var frozen = FreezeAssertion(indexed.Assertion);
+                        item.Assertions.TryAdd(frozen.Id, frozen);
+                        setAssertions.Add(frozen);
+                    }
                 }
-                foreach (var assertion in assertions.Where(value => value.Approved && value.Eligible &&
-                             !value.WholeWordNegative && value.Authority == ReferenceAuthority.Human &&
-                             SourceWordform(value) is { } wordform && matchingWordforms.Contains(wordform, StringComparer.Ordinal)))
-                    item.Assertions.TryAdd(assertion.Id, FreezeAssertion(assertion));
-                foreach (var negative in negatives.Where(value => value.CaseId == member.CaseId &&
-                             value.WritingSystem == member.WritingSystemId && value.Word == word &&
-                             References(member, value.Assertion)))
+                if (matchingWordforms.Length == 1)
                 {
-                    var frozen = FreezeAssertion(negative.Assertion) with { Context = negative.Context, Eligible = false };
-                    item.Assertions.TryAdd(frozen.Id, frozen);
-                    setAssertions.Add(frozen);
+                    if (approvedEligibleByWordform.TryGetValue(matchingWordforms[0], out var approvedList))
+                        foreach (var indexed in approvedList)
+                            item.Assertions.TryAdd(indexed.Assertion.Id, FreezeAssertion(indexed.Assertion));
+                }
+                else if (matchingWordforms.Length > 1)
+                {
+                    List<IndexedAssertion>? combined = null;
+                    foreach (var wf in matchingWordforms)
+                        if (approvedEligibleByWordform.TryGetValue(wf, out var approvedList))
+                            (combined ??= []).AddRange(approvedList);
+                    if (combined is not null)
+                    {
+                        combined.Sort(static (a, b) => a.Index.CompareTo(b.Index));
+                        foreach (var indexed in combined)
+                            item.Assertions.TryAdd(indexed.Assertion.Id, FreezeAssertion(indexed.Assertion));
+                    }
+                }
+                if (member.ExpectationRefs.Count > 0 &&
+                    negativesByMemberKey.TryGetValue((member.CaseId, member.WritingSystemId, word), out var memberNegatives))
+                {
+                    var refSet = member.ExpectationRefs.Count > 4
+                        ? member.ExpectationRefs.ToHashSet(StringComparer.Ordinal) : null;
+                    foreach (var negative in memberNegatives)
+                    {
+                        if (!References(member, refSet, negative.Assertion)) continue;
+                        var frozen = FreezeAssertion(negative.Assertion) with { Context = negative.Context, Eligible = false };
+                        item.Assertions.TryAdd(frozen.Id, frozen);
+                        setAssertions.Add(frozen);
+                    }
                 }
             }
             bindings.Add(new(set.Id, set.Name, set.Role, Hash(memberships.Select(value => new
@@ -121,8 +201,7 @@ public static class ReviewInputCapture
         foreach (var word in ordinaryWords)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var matches = identities.Where(item => item.Word == word).ToArray();
-            if (matches.Length == 0)
+            if (!identitiesByWord.TryGetValue(word, out var matches) || matches.Count == 0)
             {
                 var unresolvedKey = Hash(new { unresolved = word });
                 if (!cases.ContainsKey(unresolvedKey))
@@ -136,8 +215,9 @@ public static class ReviewInputCapture
                 if (!cases.TryGetValue(wordKey, out var item))
                     cases[wordKey] = item = new CaseBuilder(Hash(new { wordKey, source = "touched" }), wordKey, word,
                         match.WritingSystemId, match.WordformId);
-                foreach (var assertion in assertions.Where(value => SourceWordform(value) == match.WordformId))
-                    item.Assertions.TryAdd(assertion.Id, FreezeAssertion(assertion));
+                if (assertionsByWordform.TryGetValue(match.WordformId, out var wfAssertions))
+                    foreach (var indexed in wfAssertions)
+                        item.Assertions.TryAdd(indexed.Assertion.Id, FreezeAssertion(indexed.Assertion));
             }
         }
         var normalizedDeclaredOnly = declaredOnlyWords is { Count: > 0 }
@@ -185,9 +265,51 @@ public static class ReviewInputCapture
     private static string Hash<T>(T value) => "sha256:" + Convert.ToHexStringLower(
         SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value, JsonOptions)));
 
-    private static bool References(ReviewWordSetMember member, ReviewAssertion assertion) =>
-        member.ExpectationRefs.Any(reference => reference == assertion.Id || reference == assertion.RevisionId ||
+    private static bool References(ReviewWordSetMember member, HashSet<string>? refSet, ReviewAssertion assertion)
+    {
+        if (refSet is not null)
+        {
+            if (refSet.Contains(assertion.Id) || refSet.Contains(assertion.RevisionId)) return true;
+            foreach (var sourceRef in assertion.SourceRefs)
+                if (refSet.Contains(sourceRef)) return true;
+            return false;
+        }
+        return member.ExpectationRefs.Any(reference => reference == assertion.Id || reference == assertion.RevisionId ||
             assertion.SourceRefs.Contains(reference, StringComparer.Ordinal));
+    }
+
+    private readonly record struct IndexedAssertion(ReviewAssertion Assertion, int Index);
+
+    private sealed class NullableStringPairComparer : IEqualityComparer<(string? WritingSystemId, string Word)>
+    {
+        internal static readonly NullableStringPairComparer Instance = new();
+
+        public bool Equals((string? WritingSystemId, string Word) x, (string? WritingSystemId, string Word) y) =>
+            StringComparer.Ordinal.Equals(x.WritingSystemId, y.WritingSystemId) &&
+            StringComparer.Ordinal.Equals(x.Word, y.Word);
+
+        public int GetHashCode((string? WritingSystemId, string Word) obj) =>
+            HashCode.Combine(
+                obj.WritingSystemId is null ? 0 : StringComparer.Ordinal.GetHashCode(obj.WritingSystemId),
+                StringComparer.Ordinal.GetHashCode(obj.Word));
+    }
+
+    private sealed class MemberNegativeKeyComparer : IEqualityComparer<(string CaseId, string? WritingSystem, string Word)>
+    {
+        internal static readonly MemberNegativeKeyComparer Instance = new();
+
+        public bool Equals((string CaseId, string? WritingSystem, string Word) x,
+            (string CaseId, string? WritingSystem, string Word) y) =>
+            StringComparer.Ordinal.Equals(x.CaseId, y.CaseId) &&
+            StringComparer.Ordinal.Equals(x.WritingSystem, y.WritingSystem) &&
+            StringComparer.Ordinal.Equals(x.Word, y.Word);
+
+        public int GetHashCode((string CaseId, string? WritingSystem, string Word) obj) =>
+            HashCode.Combine(
+                StringComparer.Ordinal.GetHashCode(obj.CaseId),
+                obj.WritingSystem is null ? 0 : StringComparer.Ordinal.GetHashCode(obj.WritingSystem),
+                StringComparer.Ordinal.GetHashCode(obj.Word));
+    }
 
     private static string? SourceWordform(ReviewAssertion assertion) =>
         Guid.TryParse(assertion.Morphology?.SourceWordformGuid, out var guid)

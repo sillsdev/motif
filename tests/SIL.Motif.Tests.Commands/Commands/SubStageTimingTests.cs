@@ -87,4 +87,35 @@ public sealed class SubStageTimingTests
         Assert.Equal(8, docWith.RootElement.GetProperty("projectLoads").GetInt32());
         Assert.Equal(14.2, docWith.RootElement.GetProperty("stages").GetProperty("liblcm-load").GetDouble());
     }
+
+    [Fact]
+    public void FileDigestMemoCachesWithinScopeAndInvalidatesOnWrite()
+    {
+        var root = MachineScope.Scratch(nameof(SubStageTimingTests), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var path = Path.Combine(root, "sample.fwdata");
+        try
+        {
+            File.WriteAllText(path, "alpha");
+            byte[] first;
+            using (var memo = FileDigestMemo.Start())
+            {
+                first = FileDigestMemo.HashFileBytes(path);
+                // Same length and timestamp kept artificially to verify memo hit.
+                var stamp = File.GetLastWriteTimeUtc(path);
+                File.WriteAllText(path, "bravo");
+                File.SetLastWriteTimeUtc(path, stamp);
+                var cached = FileDigestMemo.HashFileBytes(path);
+                Assert.Equal(first, cached);
+
+                FileDigestMemo.Invalidate(path);
+                var refreshed = FileDigestMemo.HashFileBytes(path);
+                Assert.NotEqual(first, refreshed);
+            }
+            // Outside scope always hashes live bytes directly.
+            var outside = FileDigestMemo.HashFileBytes(path);
+            Assert.NotEqual(first, outside);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
 }

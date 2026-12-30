@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Commands.Review;
 using System.Text.Json;
 using SIL.Motif.Commands.Catalog;
@@ -137,6 +138,7 @@ public static class PendingChangesWorkflow
             return CommandOutcome<ApplyPendingResult>.Refused(attributionRefusal);
         var applyStarted = Stopwatch.GetTimestamp();
         using var applyCost = CostTally.Start(mergeIntoOuter: true);
+        using var fileDigestMemo = FileDigestMemo.Start();
         // Let the project loader report a missing project without leaving a sidecar lease behind.
         if (!File.Exists(target.ProjectPath))
             return WithApplyTimings(ApplyLeased(target, lease: null, cancellationToken, runnerLauncher), applyStarted, applyCost);
@@ -265,6 +267,9 @@ public static class PendingChangesWorkflow
             if (fit.Value.Changes.Any(operation => !operation.StillFits))
                 return RefuseApply("apply.change-no-longer-fits",
                     "One or more changes no longer fit the project. Remove those changes first.");
+            if (openedProject is not null && identity.Content is not null)
+                openedProject.Preflighted = new ProposalCommands.PreflightedEnvelope(
+                    IntentDigest.Compute(identity.Content), openedProject.CurrentBaseline);
 
             BeforeFinalizeForTests.Value?.Invoke();
             string proposalId = identity.ProposalId;

@@ -233,6 +233,7 @@ public static class JobCommands
         var detail = request.PrequeueStores?.Describe();
         if (request.PrequeueCost is { } prequeueCost)
             detail = detail is null ? prequeueCost.Describe() : detail + "; " + prequeueCost.Describe();
+        // BeforeSecondPassPhase is inside BeforeParsePhase (IsPartOfAnother); subtract only the latter.
         var prequeue = new TrialPhase(TrialPhaseNames.CliPrequeue,
             Math.Round(Math.Max(0, elapsed - (request.BeforeParsePhase?.Seconds ?? 0) - beforeWait), 3))
             {

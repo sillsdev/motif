@@ -78,11 +78,12 @@ internal static class ReviewTrialCapture
                 if (request.NegativeWords is { Count: > 0 } probes)
                 {
                     const string probeSetId = "$inline-negative-probes";
+                    var identitiesByWord = IndexIdentitiesByWord(identities);
                     var members = probes.Select(word => word.Normalize(NormalizationForm.FormD)).Distinct(StringComparer.Ordinal)
                         .Select(word =>
                         {
-                            var matches = identities.Where(identity => identity.Word == word).ToArray();
-                            var identity = matches.Length == 1 ? matches[0] : null;
+                            var identity = identitiesByWord.TryGetValue(word, out var matches) && matches.Count == 1
+                                ? matches[0] : null;
                             var id = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(word)));
                             return new ReviewWordSetMember("$probe:" + id, word, identity?.WritingSystemId ?? string.Empty,
                                 identity?.WordformId, new ReviewWordSetSource("Trial inline negative probe", null), [], null, null);
@@ -143,8 +144,8 @@ internal static class ReviewTrialCapture
                 if (!applied.ReviewDecisions.SequenceEqual(appliedAfter.ReviewDecisions) ||
                     !applied.Unreadable.SequenceEqual(appliedAfter.Unreadable))
                     throw new InvalidOperationException("Applied source decisions changed during review capture.");
-                using var baselineBytes = SIL.Motif.Host.LinkedFiles.OpenRead(evidence.Baseline.FwDataPath);
-                var baselineFileDigest = "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(baselineBytes));
+                var baselineFileDigest = "sha256:" + Convert.ToHexStringLower(SIL.Motif.Host.FileDigestMemo.HashFileBytes(
+                    evidence.Baseline.FwDataPath, FileShare.Read, 128 * 1024, FileOptions.SequentialScan));
                 var sidecars = SIL.Motif.Worker.Baselines.ProgressSourceIdentity.CaptureSidecars(evidence.Baseline.FwDataPath)
                     ?? throw new InvalidOperationException("The Baseline writing-system files changed during review capture.");
                 var submitted = SubmittedForms(inputs, ordinary, sets);
@@ -216,6 +217,8 @@ internal static class ReviewTrialCapture
         var (identities, assertions, _, _) = expectations;
         var selected = new HashSet<string>(only ?? configuration.GateWordSets ?? [], StringComparer.Ordinal);
         var configurationPath = ProjectConfigurationReader.PathFor(project);
+        Dictionary<string, List<ReviewProjectWordIdentity>>? identitiesByWord = null;
+        Dictionary<string, string[]>? expectationIdsByWordform = null;
         foreach (var set in configuration.ReviewWordSets)
         {
             if (!selected.Contains(set.Id)) continue;
@@ -234,17 +237,16 @@ internal static class ReviewTrialCapture
             var resolved = CurrentEvidenceQuery.ResolveSelection(projectSummary ??
                 throw new InvalidOperationException("A published Baseline is required to capture review inputs."), selection);
             if (!resolved.Succeeded) throw new InvalidOperationException(resolved.Refusal!.Message);
+            identitiesByWord ??= IndexIdentitiesByWord(identities);
+            expectationIdsByWordform ??= IndexExpectationIdsByWordform(assertions);
             var members = resolved.Value!.Selection.Words.SelectMany(word =>
             {
-                var matches = identities.Where(item => item.Word == word).ToArray();
-                IEnumerable<ReviewProjectWordIdentity?> candidates = matches.Length == 0
-                    ? new ReviewProjectWordIdentity?[] { null } : matches.Cast<ReviewProjectWordIdentity?>();
+                IEnumerable<ReviewProjectWordIdentity?> candidates = identitiesByWord.TryGetValue(word, out var matches) && matches.Count > 0
+                    ? matches.Cast<ReviewProjectWordIdentity?>() : new ReviewProjectWordIdentity?[] { null };
                 return candidates.Select(identity =>
                 {
-                    var expectationIds = identity is null ? [] : assertions.Where(item =>
-                        Guid.TryParse(item.Morphology?.SourceWordformGuid, out var guid) &&
-                        SIL.Motif.Contract.Ids.CanonicalId.FromGuid(guid).Value == identity.WordformId)
-                        .Select(item => item.Id).Distinct(StringComparer.Ordinal).ToArray();
+                    var expectationIds = identity is not null && expectationIdsByWordform.TryGetValue(identity.WordformId, out var ids)
+                        ? ids : [];
                     var caseId = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
                         Encoding.UTF8.GetBytes((identity?.WritingSystemId ?? string.Empty) + "\0" + word +
                             "\0" + (identity?.WordformId ?? string.Empty))));
@@ -258,6 +260,37 @@ internal static class ReviewTrialCapture
             var digest = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(selectionBytes));
             sets.Add(new(set.Id, set.Name, set.Role, digest, members));
         }
+    }
+
+    private static Dictionary<string, List<ReviewProjectWordIdentity>> IndexIdentitiesByWord(
+        IReadOnlyList<ReviewProjectWordIdentity> identities)
+    {
+        var index = new Dictionary<string, List<ReviewProjectWordIdentity>>(StringComparer.Ordinal);
+        foreach (var identity in identities)
+        {
+            if (!index.TryGetValue(identity.Word, out var list))
+                index[identity.Word] = list = [];
+            list.Add(identity);
+        }
+        return index;
+    }
+
+    private static Dictionary<string, string[]> IndexExpectationIdsByWordform(
+        IReadOnlyList<ReviewAssertion> assertions)
+    {
+        var grouped = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var item in assertions)
+        {
+            if (!Guid.TryParse(item.Morphology?.SourceWordformGuid, out var guid)) continue;
+            var wordformId = SIL.Motif.Contract.Ids.CanonicalId.FromGuid(guid).Value;
+            if (!grouped.TryGetValue(wordformId, out var list))
+                grouped[wordformId] = list = [];
+            list.Add(item.Id);
+        }
+        var result = new Dictionary<string, string[]>(grouped.Count, StringComparer.Ordinal);
+        foreach (var (wordformId, ids) in grouped)
+            result[wordformId] = ids.Distinct(StringComparer.Ordinal).ToArray();
+        return result;
     }
 
     private static IEnumerable<string> GainWords(IEnumerable<string>? lines) =>

@@ -339,6 +339,60 @@ public sealed class ReviewInputCaptureTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    [Fact]
+    public async Task LargeCapturePreservesAssociationsAndCompletesInLinearTime()
+    {
+        const int count = 3000;
+        var identities = new List<ReviewProjectWordIdentity>(count);
+        var assertions = new List<ReviewAssertion>(count);
+        var negatives = new List<ReviewNegativeExpectation>(count / 3);
+        var members = new List<ReviewWordSetMember>(count / 2);
+        var touched = new List<string>(count);
+        string? sampledWord = null;
+        string? sampledAssertionId = null;
+        string? sampledNegativeId = null;
+
+        for (var i = 0; i < count; i++)
+        {
+            var word = $"w{i}";
+            var wfGuid = new Guid(i + 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1);
+            var wfId = SIL.Motif.Contract.Ids.CanonicalId.FromGuid(wfGuid).Value;
+            identities.Add(new ReviewProjectWordIdentity(word, "qaa", "qaa", wfId, $"key/{i}"));
+            touched.Add(word);
+            var assertion = new ReviewAssertion($"a{i}", $"r{i}",
+                new ApprovedMorphology([]) { SourceWordformGuid = wfGuid.ToString("D") },
+                ReferenceAuthority.Human, "person", $"rev{i}", true, false, true, [$"ref{i}"]);
+            assertions.Add(assertion);
+            if (i % 2 == 0)
+            {
+                var expectRefs = i % 6 == 0 ? new[] { $"a{i}", $"n{i}" } : new[] { $"ref{i}" };
+                members.Add(Member($"c{i}", word) with { WordformId = wfId, ExpectationRefs = expectRefs });
+            }
+            if (i % 3 == 0)
+            {
+                var negAssertion = new ReviewAssertion($"n{i}", "", null, ReferenceAuthority.Human,
+                    "person", $"nrev{i}", false, true, true, []);
+                negatives.Add(new($"c{i}", word, "qaa", "before", null, negAssertion));
+                if (i == 6)
+                {
+                    sampledWord = word;
+                    sampledAssertionId = $"a{i}";
+                    sampledNegativeId = $"n{i}";
+                }
+            }
+        }
+
+        var captured = await SIL.Motif.Tests.TestFixtures.Wait.Bound(
+            ReviewInputCapture.CaptureAsync("project", "proposal", "sha256:parser",
+                [Set("gate", "reference", members.ToArray())], null, touched, identities, assertions, negatives),
+            "large ReviewInputCapture.CaptureAsync", TimeSpan.FromSeconds(30));
+
+        Assert.Equal(count, captured.Cases.Count);
+        var sampled = Assert.Single(captured.Cases, item => item.Word == sampledWord);
+        Assert.Contains(sampled.Assertions, item => item.Id == sampledAssertionId && item.Eligible);
+        Assert.Contains(sampled.Assertions, item => item.Id == sampledNegativeId && !item.Eligible && item.Context == "before");
+    }
+
     private static Task<SIL.Motif.Contract.Review.FrozenReviewInputs> Capture(
         IReadOnlyList<ReviewCaptureSet> sets, IReadOnlyList<string> touched, IReadOnlyList<string>? chosen = null) =>
         ReviewInputCapture.CaptureAsync("project", "proposal", null, sets, chosen, touched, [], [], []);

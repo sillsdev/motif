@@ -12,10 +12,20 @@ internal static class ProgressDeltaBuilder
         IReadOnlyList<OperationEnvelope> operations)
     {
         var changed = new Dictionary<Guid, Standing>();
+        var repository = cache.ServiceLocator.ObjectRepository;
         foreach (var operation in operations)
         {
+            if (IsNonCorpusOperationKind(operation.Kind))
+            {
+                if (operation.Target is not { } nonCorpusTarget) continue;
+                if (!repository.TryGetObject(nonCorpusTarget.ToGuid(), out var targetEntity) ||
+                    targetEntity is not (IText or IStText or IStTxtPara or ISegment or
+                        IWfiWordform or IWfiAnalysis or IWfiGloss or IPunctuationForm))
+                    continue;
+                return null;
+            }
             if (operation.Target is not { } target ||
-                !cache.ServiceLocator.ObjectRepository.TryGetObject(target.ToGuid(), out var entity)) return null;
+                !repository.TryGetObject(target.ToGuid(), out var entity)) return null;
             IWfiWordform? wordform = operation.Kind switch
             {
                 WfiAnalysisOperationKinds.AddRefEvaluations or WfiAnalysisOperationKinds.RemoveRefEvaluations
@@ -31,6 +41,7 @@ internal static class ProgressDeltaBuilder
                 wordform.AnalysesOC.Any(analysis => !approved.Contains(analysis) && !disapproved.Contains(analysis)),
                 approved.Select(analysis => analysis.Guid).ToHashSet());
         }
+        if (changed.Count == 0) return original;
         var texts = new ProgressText[original.Texts.Count];
         Parallel.For(0, texts.Length, new ParallelOptions { MaxDegreeOfParallelism = 2 }, i =>
         {
@@ -49,6 +60,13 @@ internal static class ProgressDeltaBuilder
         });
         return new ProgressProjection(texts);
     }
+
+    // ProgressProjection only reads Texts, Wordforms/Analyses/Glosses, and DefaultVernacular exemplar sets.
+    private static bool IsNonCorpusOperationKind(string kind) =>
+        kind.StartsWith("grammar/", StringComparison.Ordinal) ||
+        kind.StartsWith("lexical/", StringComparison.Ordinal) ||
+        kind.StartsWith("guide/", StringComparison.Ordinal) ||
+        kind.StartsWith("styles/", StringComparison.Ordinal);
 
     private static ProgressIncidence Update(ProgressIncidence row, Standing standing)
     {
