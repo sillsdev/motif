@@ -1,0 +1,52 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "motif hook session-start --format codex",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "shell|local_shell|exec_command|Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "motif hook pre-tool --format codex",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "motif_.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "motif hook post-tool --format codex",
+            "timeout": 5,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "motif hook stop --format codex",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

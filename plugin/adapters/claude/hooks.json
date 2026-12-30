@@ -1,0 +1,64 @@
+{
+  "description": "Thin Motif hooks for Claude Code / Desktop (delegates to motif CLI; zero jq, Windows-safe).",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "motif hook session-start --format claude",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "motif hook post-compact --format claude",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "motif hook pre-tool --format claude",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "mcp__motif__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "motif hook post-tool --format claude",
+            "timeout": 5,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "motif hook stop --format claude",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

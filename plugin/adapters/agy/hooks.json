@@ -1,0 +1,46 @@
+{
+  "motif-status": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "motif hook pre-invocation --format agy",
+        "timeout": 5
+      }
+    ]
+  },
+  "motif-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "motif hook pre-tool --format agy",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "motif-receipt": {
+    "PostToolUse": [
+      {
+        "matcher": "motif_.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "motif hook post-tool --format agy",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "motif hook stop --format agy",
+        "timeout": 5
+      }
+    ]
+  }
+}
