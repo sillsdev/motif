@@ -525,13 +525,16 @@ public static partial class ProposalCommands
         operations.SelectMany(operation => new[] { operation.OperationId.Value, operation.EntityId?.Value, operation.Target?.Value }
             .OfType<string>()).ToHashSet(StringComparer.Ordinal);
 
+    // Lets a test assert how many retained Draft operations are replayed into the scratch cache.
+    internal static readonly AsyncLocal<Action<int>?> OnPreparedOperations = new();
+
     /// <summary>Composes every step from one copy and one cache load; saves all of them or none.</summary>
     internal static CommandOutcome<ComposedOperationsResponse[]> ComposeStepsIntoDraft(
         MotifDatabase? database, ProjectLocator project, string draftName, IReadOnlyList<ComposeStep> steps,
         Actor actor,
         bool describeBatchFailure = false, IReadOnlyList<string>? remove = null, List<ComposeAdvisory>? advisories = null,
         bool validateOnly = false, bool autonomous = false, List<ComposeAdvisory>? entryWarnings = null,
-        bool unsaved = false)
+        bool unsaved = false, Func<OperationEnvelope, bool>? prepareFilter = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         var isAgent = autonomous || actor.IsAgent;
@@ -696,7 +699,9 @@ public static partial class ProposalCommands
                 using var unit = new NonUndoableUnitOfWorkHelper(handler);
                 unit.RollBack = false;
                 using var writes = DeferredWrites.Begin(cache);
-                foreach (var operation in OperationExecutionOrder.Sort(retained))
+                var toPrepare = prepareFilter is null ? retained : SelectForPreparation(retained, prepareFilter);
+                OnPreparedOperations.Value?.Invoke(toPrepare.Count);
+                foreach (var operation in OperationExecutionOrder.Sort(toPrepare))
                 {
                     // Names become available as their creators run; replacement edits must stay out of the scratch.
                     if (!(operation.Target is { } target && createdNaturalClasses.Contains(target.ToGuid())))
@@ -1011,8 +1016,9 @@ public static partial class ProposalCommands
                 {
                     var replacedByStep = previous.Operations.Where(operation => replacesPrevious(independentInput, operation))
                         .Select(operation => operation.OperationId.Value).ToHashSet(StringComparer.Ordinal);
-                    draft.ComposerProvenance.RemoveAll(provenance =>
-                        (ProvenanceOperationIds(provenance) ?? []).Any(replacedByStep.Contains));
+                    if (replacedByStep.Count > 0)
+                        draft.ComposerProvenance.RemoveAll(provenance =>
+                            (ProvenanceOperationIds(provenance) ?? []).Any(replacedByStep.Contains));
                 }
                 else if (step.ReplacePrevious is not null && !EditsCreatedNaturalClass(step, result.Input, createdNaturalClasses) &&
                     result.Input.ValueKind == JsonValueKind.Object &&
@@ -1338,6 +1344,40 @@ public static partial class ProposalCommands
     }
 
     /// <summary>Applies one step's operations to the scratch cache, honouring the edges among them.</summary>
+    /// <summary>
+    /// Returns the subset of <paramref name="operations"/> matching <paramref name="seed"/>, closed transitively
+    /// over <see cref="OperationEnvelope.DependsOn"/> so <see cref="OperationExecutionOrder.Sort"/> sees every
+    /// prerequisite of every kept operation while unrelated operations are skipped during scratch replay.
+    /// </summary>
+    internal static IReadOnlyList<OperationEnvelope> SelectForPreparation(
+        IReadOnlyList<OperationEnvelope> operations, Func<OperationEnvelope, bool> seed)
+    {
+        var kept = new HashSet<CanonicalId>();
+        var queue = new Queue<OperationEnvelope>();
+        foreach (var operation in operations)
+        {
+            if (!seed(operation)) continue;
+            if (kept.Add(operation.OperationId)) queue.Enqueue(operation);
+        }
+        if (kept.Count == 0) return [];
+        if (kept.Count == operations.Count) return operations;
+        var byId = new Dictionary<CanonicalId, OperationEnvelope>(operations.Count);
+        foreach (var operation in operations) byId.TryAdd(operation.OperationId, operation);
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            foreach (var dependency in current.DependsOn)
+            {
+                if (kept.Add(dependency.OperationId) && byId.TryGetValue(dependency.OperationId, out var prerequisite))
+                    queue.Enqueue(prerequisite);
+            }
+        }
+        var selected = new List<OperationEnvelope>(kept.Count);
+        foreach (var operation in operations)
+            if (kept.Contains(operation.OperationId)) selected.Add(operation);
+        return selected;
+    }
+
     private static void ApplyToScratch(LcmCache cache, IReadOnlyList<OperationEnvelope> added)
     {
         var own = added.Select(operation => operation.OperationId).ToHashSet();
