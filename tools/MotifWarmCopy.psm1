@@ -83,7 +83,8 @@ function Clear-MotifIncompleteWarmCopy {
 
   .DESCRIPTION
   A donor has a built product, no unfinished build or copy, and no build running. Closest means the fewest files
-  that differ between its checkout and RepoRoot's commit.
+  that differ between its checkout and RepoRoot's commit, after every donor with the same build configuration files:
+  a changed one of those recompiles every project under it.
 #>
 function Find-MotifWarmDonor {
     [CmdletBinding()]
@@ -98,12 +99,13 @@ function Find-MotifWarmDonor {
         if ([IO.File]::Exists((Join-Path $root $script:BuildMarker)) -or [IO.File]::Exists((Join-Path $root $script:IncompleteMarker))) { continue }
         if (Test-WarmBuildRunning $root) { continue }
         try {
-            $distance = @(Invoke-WarmGit $root @('diff', '--name-only', '--no-renames', $head)).Count
-            [pscustomobject]@{ Root = $root; Distance = $distance; Built = [IO.File]::GetLastWriteTimeUtc((Join-Path $root 'bin/Debug/motif.dll')) }
+            $differing = @(Invoke-WarmGit $root @('diff', '--name-only', '--no-renames', $head))
+            $configured = @($differing -match '(^|/)(global\.json|nuget\.config)$|\.(props|targets)$').Count -gt 0
+            [pscustomobject]@{ Root = $root; Distance = $differing.Count; Configured = $configured; Built = [IO.File]::GetLastWriteTimeUtc((Join-Path $root 'bin/Debug/motif.dll')) }
         }
         catch { continue }
     }
-    @($donors | Sort-Object Distance, @{ Expression = 'Built'; Descending = $true })
+    @($donors | Sort-Object Configured, Distance, @{ Expression = 'Built'; Descending = $true })
 }
 
 # Path to blob id, for every file the checkout's index holds.

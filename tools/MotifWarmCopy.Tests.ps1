@@ -85,6 +85,15 @@ try {
     Invoke-FixtureBuild $donor
     $donorState = Get-TreeState $donor
 
+    # A donor whose build configuration differs comes after one that only has more files to compile.
+    $configured = New-Worktree 'configured' $removed
+    Set-Content (Join-Path $configured 'Directory.Build.props') '<Project />'
+    New-Item -ItemType Directory -Force -Path (Join-Path $configured 'bin/Debug') | Out-Null
+    Set-Content (Join-Path $configured 'bin/Debug/motif.dll') 'stand-in'
+    $ranked = @(Find-MotifWarmDonor -RepoRoot (New-Worktree 'target' $removed))
+    Assert-True ((Split-Path -Leaf $ranked[0].Root) -eq 'donor') "The donor with the same configuration comes first: $($ranked.Root -join ', ')"
+    Remove-Item -LiteralPath (Join-Path $configured 'bin') -Recurse -Force
+
     # A filesystem that cannot clone, and the off switch, leave the worktree cold.
     $cold = New-Worktree 'cold' $old
     if ($base -eq '/dev/shm') {
