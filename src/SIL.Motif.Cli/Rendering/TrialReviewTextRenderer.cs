@@ -312,11 +312,16 @@ public static class TrialReviewTextRenderer
     private static void AppendGains(StringBuilder text, GainSummary gains)
     {
         var size = gains.Size;
+        var extra = new List<string>();
+        if (size.AdhocProhibitions > 0) extra.Add($"ad hoc prohibitions {size.AdhocProhibitions}");
+        if (size.Slots > 0) extra.Add($"slots {size.Slots}");
+        if (size.Templates > 0) extra.Add($"templates {size.Templates}");
+        var extraText = extra.Count > 0 ? ", " + string.Join(", ", extra) : "";
         text.AppendLine($"Attested gained: {gains.AttestedGained}; generated gained: {gains.GeneratedGained} (probe forms, not evidence)");
         text.AppendLine($"Grammar size delta: {size.ObjectsAdded} objects (entries {size.Entries}, senses {size.Senses}, " +
             $"MSAs {size.Msas}, allomorphs {size.Allomorphs}, variants {size.Variants}, affix processes {size.AffixProcesses}, " +
             $"phonological rules {size.PhonologicalRules}, environments {size.Environments}, " +
-            $"exception features {size.ExceptionFeatures} on {size.ExceptionFeatureHosts} hosts, other {size.OtherObjects})");
+            $"exception features {size.ExceptionFeatures} on {size.ExceptionFeatureHosts} hosts{extraText}, other {size.OtherObjects})");
         var ratio = gains.ObjectsPerAttestedType is { } value ? value.ToString("0.##", CultureInfo.InvariantCulture) : "none";
         text.AppendLine($"Objects per attested type gained: {ratio}; gain gate {gains.Gate.Mode.ToString().ToLowerInvariant()}: " +
             $"{gains.Gate.Outcome}" +
