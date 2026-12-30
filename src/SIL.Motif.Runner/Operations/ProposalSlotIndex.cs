@@ -16,6 +16,7 @@ public sealed class ProposalSlotIndex
     private readonly Dictionary<CanonicalId, (OperationEnvelope Operation, int Order)> _deletions = new();
     private readonly Dictionary<(CanonicalId Target, string Field), (OperationEnvelope Operation, int Order)> _fields = new();
     private readonly Dictionary<(CanonicalId Target, string Field), (OperationEnvelope Operation, int Order)> _wholeFields = new();
+    private readonly Dictionary<OperationSlot, (OperationEnvelope Operation, int Order)> _appended = new();
     private readonly List<OperationEnvelope> _all = new();
     private bool _hasWordformCreate;
 
@@ -67,6 +68,11 @@ public sealed class ProposalSlotIndex
                 if (_wholeFields.TryGetValue(field, out hit)) Consider(hit);
                 if (slot.WholeField && _fields.TryGetValue(field, out hit)) Consider(hit);
                 if (_exact.TryGetValue(slot.Key, out hit)) Consider(hit);
+                if (slot.Appended is null)
+                {
+                    if (_appended.TryGetValue(slot.Value, out hit)) Consider(hit);
+                }
+                else if (_exact.TryGetValue(slot.Value, out hit)) Consider(hit);
             }
         }
         return best?.Operation;
@@ -88,6 +94,7 @@ public sealed class ProposalSlotIndex
                 _fields.TryAdd((slot.Target, slot.Field), entry);
                 if (slot.WholeField) _wholeFields.TryAdd((slot.Target, slot.Field), entry);
                 _exact.TryAdd(slot.Key, entry);
+                if (slot.Appended is not null) _appended.TryAdd(slot.Value, entry);
             }
         }
     }
