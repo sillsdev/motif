@@ -1,0 +1,1 @@
+- A test process with recorded shard weights now starts its heaviest test collections first.

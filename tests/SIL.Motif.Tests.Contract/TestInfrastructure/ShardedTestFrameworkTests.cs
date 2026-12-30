@@ -1,4 +1,5 @@
 using System.Runtime.ExceptionServices;
+using System.Text.Json;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 using Xunit.Abstractions;
@@ -71,6 +72,31 @@ public sealed class ShardedTestFrameworkTests
         Assert.Equal(new[] { otherHeavy.FullName!, small.FullName! }.Order(StringComparer.Ordinal),
             ClassesIn(LcmCacheParallelCollections.Group1));
         Assert.Equal([elsewhere.FullName!], ClassesIn("Other"));
+    }
+
+    [Fact]
+    public void CollectionsStartHeaviestFirst()
+    {
+        var weights = new Dictionary<string, double>
+        {
+            [typeof(int).FullName!] = 5,
+            [typeof(long).FullName!] = 3,
+            [typeof(byte).FullName!] = 4,
+        };
+
+        IXunitTestCase[] cases =
+        [
+            .. Cases("a unknown", typeof(char)),
+            .. Cases("b one class", typeof(int)),
+            .. Cases("c two classes", typeof(long), typeof(byte)),
+            .. Cases("A unknown", typeof(short)),
+        ];
+
+        var ordered = ShardedTestFramework.HeaviestFirst(
+            cases.Select(testCase => testCase.TestMethod.TestClass.TestCollection).Distinct(), cases, weights);
+
+        Assert.Equal(["c two classes", "b one class", "A unknown", "a unknown"],
+            ordered.Select(collection => collection.DisplayName));
     }
 
     private static IEnumerable<IXunitTestCase> Cases(string collectionName, params Type[] types)
@@ -205,6 +231,55 @@ public sealed class ShardedTestFrameworkLeakTests
         Assert.True(outcome.SawCleanupFailureBeforeFinished);
     }
 
+    [Fact]
+    public void AWeightedRunBalancesTheCacheCollectionsAndStartsTheHeaviestFirst()
+    {
+        using var folder = TestTempDirectory.Create("source-approval-");
+        var weights = Path.Combine(folder.FullName, "weights.json");
+        File.WriteAllText(weights, JsonSerializer.Serialize(new Dictionary<string, double>
+        {
+            [typeof(LightProbe).FullName!] = 1,
+            [typeof(HeavyProbe).FullName!] = 5,
+            [typeof(MiddleProbe).FullName!] = 2,
+        }));
+        var scopes = IsolatedVariables.Select(name => TestProcessEnvironment.Set(
+            name, name == ShardedTestFramework.WeightsVariable ? weights : null)).ToArray();
+        var savedDirectory = Environment.CurrentDirectory;
+        try
+        {
+            using var finished = new ManualResetEventSlim();
+            var sink = new RecordingSink(finished);
+            var assembly = typeof(ShardedTestFrameworkLeakTests).Assembly;
+            var testAssembly = new TestAssembly(Reflector.Wrap(assembly));
+            var first = new TestCollection(testAssembly, null, LcmCacheParallelCollections.Group0);
+            var second = new TestCollection(testAssembly, null, LcmCacheParallelCollections.Group1);
+            IXunitTestCase Case(ITestCollection collection, Type type) => new ProbeTestCase(sink, new TestMethod(
+                new TestClass(collection, Reflector.Wrap(type)), Reflector.Wrap(type.GetMethod("Run")!)), []);
+
+            using var framework = new ShardedTestFramework(sink);
+            using var executor = framework.GetExecutor(assembly.GetName());
+            var options = new ExecutionOptions();
+            options.SetValue("xunit.execution.DisableParallelization", true);
+            options.SetValue("xunit.execution.SynchronousMessageReporting", true);
+            executor.RunTests(
+                [Case(first, typeof(LightProbe)), Case(first, typeof(HeavyProbe)), Case(second, typeof(MiddleProbe))],
+                sink, options);
+            Wait.Bound(finished, "sharded framework executor to emit ITestAssemblyFinished");
+
+            var started = sink.Events.Where(line => line.StartsWith("Started: ", StringComparison.Ordinal)).ToArray();
+            Assert.Equal(3, started.Length);
+            Assert.Equal($"Started: {first.DisplayName} {nameof(HeavyProbe)}", started[0]);
+            Assert.Equal(
+                new[] { $"Started: {second.DisplayName} {nameof(LightProbe)}", $"Started: {second.DisplayName} {nameof(MiddleProbe)}" },
+                started[1..].Order(StringComparer.Ordinal));
+        }
+        finally
+        {
+            Environment.CurrentDirectory = savedDirectory;
+            for (var index = scopes.Length - 1; index >= 0; index--) scopes[index].Dispose();
+        }
+    }
+
     private static RunOutcome RunProbe(
         Type probeType, string methodName, object argument, Action<RecordingSink, bool>? afterStart = null)
     {
@@ -312,6 +387,8 @@ public sealed class ShardedTestFrameworkLeakTests
                     IFailureInformation failure => $"{message.GetType().Name}: {string.Join("; ", failure.Messages)}",
                     IDiagnosticMessage diagnostic => $"Diagnostic: {diagnostic.Message}",
                     ITestSkipped skipped => $"Skipped: {skipped.Reason}",
+                    ITestStarting starting => $"Started: {starting.TestCollection.DisplayName} " +
+                                              starting.TestClass.Class.Name.Split('+')[^1],
                     _ => message.GetType().Name,
                 });
                 switch (message)
@@ -373,6 +450,21 @@ public sealed class ShardedTestFrameworkLeakTests
             _temp?.Dispose();
             if (_gate is not null) _gate.Disposed = true;
         }
+    }
+
+    private sealed class LightProbe
+    {
+        public void Run() { }
+    }
+
+    private sealed class HeavyProbe
+    {
+        public void Run() { }
+    }
+
+    private sealed class MiddleProbe
+    {
+        public void Run() { }
     }
 
     private sealed class LeakProbeGate

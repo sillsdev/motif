@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text;
+using Xunit;
 using Xunit.Abstractions;
 using Xunit.Sdk;
 
@@ -35,7 +36,8 @@ namespace SIL.Motif.Tests.TestFixtures;
 /// Inside a process the classes of one collection run one at a time, so a process lasts at least as long as its
 /// heaviest collection. With weights, the classes of the interchangeable cache collections are therefore dealt
 /// among those collections again, by the same rule, whatever collection their attribute names. Pinned by
-/// <c>CacheCollectionsAreBalancedByRecordedSeconds</c>.
+/// <c>CacheCollectionsAreBalancedByRecordedSeconds</c>. The collections are also started heaviest first, so a long
+/// one does not begin last and run on alone. Pinned by <c>CollectionsStartHeaviestFirst</c>.
 /// </para>
 /// </remarks>
 public sealed class ShardedTestFramework(IMessageSink messageSink) : XunitTestFramework(messageSink)
@@ -131,6 +133,23 @@ public sealed class ShardedTestFramework(IMessageSink messageSink) : XunitTestFr
             ((TestClass)testCase.TestMethod.TestClass).TestCollection = shared[assignment[ClassOf(testCase)]];
     }
 
+    /// <summary>
+    /// <paramref name="collections"/> by the recorded seconds of their classes in <paramref name="testCases"/>,
+    /// heaviest first, then by display name.
+    /// </summary>
+    public static IReadOnlyList<ITestCollection> HeaviestFirst(
+        IEnumerable<ITestCollection> collections, IEnumerable<IXunitTestCase> testCases,
+        IReadOnlyDictionary<string, double> weights)
+    {
+        var seconds = testCases.GroupBy(testCase => CollectionOf(testCase).UniqueID)
+            .ToDictionary(group => group.Key, group => group.Select(ClassOf).Distinct(StringComparer.Ordinal)
+                .Sum(name => weights.TryGetValue(name, out var weight) ? weight : UnknownWeight));
+        return collections
+            .OrderByDescending(collection => seconds.GetValueOrDefault(collection.UniqueID))
+            .ThenBy(collection => collection.DisplayName, StringComparer.Ordinal)
+            .ToList();
+    }
+
     private static ITestCollection CollectionOf(IXunitTestCase testCase) => testCase.TestMethod.TestClass.TestCollection;
 
     private static string ClassOf(IXunitTestCase testCase) => testCase.TestMethod.TestClass.Class.Name;
@@ -142,6 +161,13 @@ public sealed class ShardedTestFramework(IMessageSink messageSink) : XunitTestFr
         if (string.IsNullOrWhiteSpace(path)) return null;
         return JsonSerializer.Deserialize<Dictionary<string, double>>(File.ReadAllText(path))
             ?? throw new InvalidOperationException($"{WeightsVariable} names '{path}', which holds no weights.");
+    }
+
+    private sealed class HeaviestFirstOrderer(
+        IXunitTestCase[] testCases, IReadOnlyDictionary<string, double> weights) : ITestCollectionOrderer
+    {
+        public IEnumerable<ITestCollection> OrderTestCollections(IEnumerable<ITestCollection> testCollections) =>
+            HeaviestFirst(testCollections, testCases, weights);
     }
 
     private sealed class ShardedExecutor : XunitTestFrameworkExecutor
@@ -175,15 +201,16 @@ public sealed class ShardedTestFramework(IMessageSink messageSink) : XunitTestFr
                 cases = cases.Where(testCase => assignment[ClassOf(testCase)] == s.Index).ToArray();
             }
             if (weights is not null) BalanceCacheCollections(cases, weights);
-            RunWithLeakCheck(cases, executionMessageSink, executionOptions);
+            RunWithLeakCheck(cases, weights, executionMessageSink, executionOptions);
         }
 
         // Matches the base async void handoff while keeping synchronous selection throws intact.
         private async void RunWithLeakCheck(
-            IEnumerable<IXunitTestCase> testCases, IMessageSink executionMessageSink, ITestFrameworkExecutionOptions executionOptions)
+            IEnumerable<IXunitTestCase> testCases, IReadOnlyDictionary<string, double>? weights,
+            IMessageSink executionMessageSink, ITestFrameworkExecutionOptions executionOptions)
         {
             using var assemblyRunner = new LeakCheckingAssemblyRunner(
-                TestAssembly, testCases, DiagnosticMessageSink, executionMessageSink, executionOptions);
+                weights, TestAssembly, testCases, DiagnosticMessageSink, executionMessageSink, executionOptions);
             await assemblyRunner.RunAsync();
         }
 
@@ -198,11 +225,17 @@ public sealed class ShardedTestFramework(IMessageSink messageSink) : XunitTestFr
         }
 
         private sealed class LeakCheckingAssemblyRunner(
-            ITestAssembly testAssembly, IEnumerable<IXunitTestCase> testCases,
+            IReadOnlyDictionary<string, double>? weights, ITestAssembly testAssembly, IEnumerable<IXunitTestCase> testCases,
             IMessageSink diagnosticMessageSink, IMessageSink executionMessageSink,
             ITestFrameworkExecutionOptions executionOptions)
             : XunitTestAssemblyRunner(testAssembly, testCases, diagnosticMessageSink, executionMessageSink, executionOptions)
         {
+            protected override async Task AfterTestAssemblyStartingAsync()
+            {
+                await base.AfterTestAssemblyStartingAsync();
+                if (weights is not null) TestCollectionOrderer = new HeaviestFirstOrderer(TestCases.ToArray(), weights);
+            }
+
             protected override async Task BeforeTestAssemblyFinishedAsync()
             {
                 await base.BeforeTestAssemblyFinishedAsync();
