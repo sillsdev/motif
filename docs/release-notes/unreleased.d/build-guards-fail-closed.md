@@ -1,0 +1,1 @@
+- `build.ps1 -CompileTouched` no longer says OK for a change it did not compile (linked and moved sources, root build configuration), and `-PrePush` fails when a guard class is unknown or runs no test.

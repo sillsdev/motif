@@ -47,6 +47,16 @@ try {
     $dirty = @(Get-MotifChangedPaths -RepoRoot $root)
     Assert-Equal 'docs/extra.md,src/Alpha/Sub/One.cs,tools/Helper/Program.cs' ($dirty -join ',') 'Changed paths must include staged, unstaged, and untracked files.'
 
+    # A moved file is listed where it was and where it went.
+    & git -C $root commit -q -am moving
+    & git -C $root mv src/Alpha/Sub/One.cs tools/Helper/One.cs
+    $moved = @(Get-MotifChangedPaths -RepoRoot $root)
+    if ($moved -cnotcontains 'src/Alpha/Sub/One.cs' -or $moved -cnotcontains 'tools/Helper/One.cs') {
+        throw "A move must list both paths: $($moved -join ',')"
+    }
+    & git -C $root mv tools/Helper/One.cs src/Alpha/Sub/One.cs
+    & git -C $root reset -q --soft HEAD~1
+
     # Commit on a feature branch against origin/main.
     $baseSha = "$(& git -C $root rev-parse HEAD)".Trim()
     & git -C $root update-ref refs/remotes/origin/main $baseSha
@@ -73,11 +83,35 @@ try {
     $reference = '<Project><ItemGroup><ProjectReference Include="..\..\src\Alpha\Alpha.csproj" /></ItemGroup></Project>'
     Set-Content -LiteralPath (Join-Path $root 'tests/Alpha.Tests/Alpha.Tests.csproj') -Value $reference
     Set-Content -LiteralPath (Join-Path $root 'tests/SIL.Motif.Tests.Other/SIL.Motif.Tests.Other.csproj') -Value '<Project />'
-    $compile = @(Get-MotifCompileTargets -RepoRoot $root -ChangedPaths @('src/Alpha/Sub/One.cs'))
+    $compile = @((Get-MotifCompilePlan -RepoRoot $root -ChangedPaths @('src/Alpha/Sub/One.cs')).Targets)
     Assert-Equal 'src/Alpha/Alpha.csproj,tests/Alpha.Tests/Alpha.Tests.csproj' ($compile -join ',') 'A compile check covers referencing test projects.'
-    $compile = @(Get-MotifCompileTargets -RepoRoot $root -ChangedPaths @('tests/Shared/Helper.cs'))
+    $compile = @((Get-MotifCompilePlan -RepoRoot $root -ChangedPaths @('tests/Shared/Helper.cs')).Targets)
     Assert-Equal 'tests/SIL.Motif.Tests.Other/SIL.Motif.Tests.Other.csproj' ($compile -join ',') 'Shared test code selects the test projects.'
-    Assert-Equal 0 @(Get-MotifCompileTargets -RepoRoot $root -ChangedPaths @('docs/readme.md')).Count 'Docs compile nothing.'
+    Assert-Equal 0 @((Get-MotifCompilePlan -RepoRoot $root -ChangedPaths @('docs/readme.md')).Targets).Count 'Docs compile nothing.'
+
+    # A source another project links selects that project, deleted or not.
+    Set-Content -LiteralPath (Join-Path $root 'tools/Helper/Shared.cs') -Value 'class Shared {}'
+    Set-Content -LiteralPath (Join-Path $root 'tests/SIL.Motif.Tests.Other/SIL.Motif.Tests.Other.csproj') -Value `
+        '<Project><ItemGroup><Compile Include="..\..\tools\Helper\*.cs" /></ItemGroup></Project>'
+    $compile = @((Get-MotifCompilePlan -RepoRoot $root -ChangedPaths @('tools/Helper/Shared.cs')).Targets)
+    Assert-Equal 'tests/SIL.Motif.Tests.Other/SIL.Motif.Tests.Other.csproj,tools/Helper/Helper.csproj' ($compile -join ',') 'A linked source selects the linking project.'
+
+    # A source nothing compiles is reported, never passed over.
+    & git -C $root add -A
+    & git -C $root -c user.name=t -c user.email=t@t commit -q -m linked
+    New-Item -ItemType Directory -Force -Path (Join-Path $root 'tools/Loose') | Out-Null
+    Set-Content -LiteralPath (Join-Path $root 'tools/Loose/script.cs') -Value 'class Loose {}'
+    $plan = Get-MotifCompilePlan -RepoRoot $root -ChangedPaths @('tools/Loose/script.cs')
+    Assert-Equal 'tools/Loose/script.cs' ($plan.Unchecked -join ',') 'A source no project compiles is unchecked.'
+    Assert-Equal 1 (Invoke-MotifCompileTouched -RepoRoot $root -Base HEAD 6>$null) 'An unchecked source is not OK.'
+    Remove-Item -LiteralPath (Join-Path $root 'tools/Loose') -Recurse -Force
+
+    # Root configuration selects everything; one in a folder selects the projects under it.
+    $plan = Get-MotifCompilePlan -RepoRoot $root -ChangedPaths @('global.json')
+    Assert-Equal 'Motif.sln' $plan.Targets[0] 'A root configuration change compiles the solution.'
+    if ($plan.Targets -cnotcontains 'textediting/src/Text.csproj') { throw 'Projects outside the solution are compiled too.' }
+    $compile = @((Get-MotifCompilePlan -RepoRoot $root -ChangedPaths @('tests/Directory.Build.props')).Targets)
+    Assert-Equal 'tests/Alpha.Tests/Alpha.Tests.csproj,tests/SIL.Motif.Tests.Other/SIL.Motif.Tests.Other.csproj' ($compile -join ',') 'A folder configuration selects the projects under it.'
 
     # The guards are the classes below the marker line, each found in the project that declares it.
     Set-Content -LiteralPath (Join-Path $root 'tests/test-smoke-classes.txt') -Value @('N.SmokeOnlyTests', '# pre-push guards', 'N.OneTests')
@@ -86,7 +120,23 @@ try {
     Set-Content -LiteralPath (Join-Path $root 'tests/test-smoke-classes.txt') -Value @('# pre-push guards', 'N.GoneTests')
     $gone = try { Get-MotifGuardClasses -RepoRoot $root; '' } catch { "$_" }
     if ($gone -notmatch 'N\.GoneTests') { throw "A missing guard class must fail: $gone" }
+    foreach ($content in @(, @('N.OneTests')) + @(, @('# pre-push guards'))) {
+        Set-Content -LiteralPath (Join-Path $root 'tests/test-smoke-classes.txt') -Value $content
+        $failed = try { $null = Get-MotifGuardClasses -RepoRoot $root; $false } catch { $true }
+        if (-not $failed) { throw "A list without guards must fail: $content" }
+    }
     Remove-Item -LiteralPath (Join-Path $root 'tests/test-smoke-classes.txt')
+    $failed = try { $null = Get-MotifGuardClasses -RepoRoot $root; $false } catch { $true }
+    if (-not $failed) { throw 'A missing guard list must fail.' }
+
+    $trx = Join-Path $root 'guards.trx'
+    Set-Content -LiteralPath $trx -Value ('<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010"><Results>' +
+        '<UnitTestResult testId="a" outcome="Passed" /><UnitTestResult testId="b" outcome="NotExecuted" /></Results><TestDefinitions>' +
+        '<UnitTest id="a"><TestMethod className="N.RanTests" /></UnitTest><UnitTest id="b"><TestMethod className="N.SkippedTests" /></UnitTest>' +
+        '</TestDefinitions></TestRun>')
+    $idle = Get-MotifIdleGuardClasses -ResultFile $trx -Class 'N.RanTests', 'N.SkippedTests', 'Wrong.RanTests'
+    Assert-Equal 'N.SkippedTests,Wrong.RanTests' ($idle -join ',') 'A class that ran no test is named.'
+    Assert-Equal $true (Test-MotifGuardsNeeded -ChangedPaths @('CONTEXT.md')) 'A glossary change runs the guards.'
     Assert-Equal $true (Test-MotifGuardsNeeded -ChangedPaths @('src/Alpha/Sub/One.cs')) 'A source change runs the guards.'
     Assert-Equal $false (Test-MotifGuardsNeeded -ChangedPaths @('docs/readme.md', 'tools/x.ps1')) 'A docs or tool change skips the guards.'
 
@@ -94,6 +144,10 @@ try {
     New-Item -ItemType Directory -Force -Path (Join-Path $root 'tools/hooks') | Out-Null
     $sibling = Join-Path $root 'sibling-worktree'
     & git -C $root worktree add -q --detach $sibling 2>$null
+    $nested = Join-Path $root 'nested'
+    New-Item -ItemType Directory -Force -Path (Join-Path $nested 'tools/hooks') | Out-Null
+    Set-MotifHooksPath -RepoRoot $nested
+    Assert-Equal '' "$(& git -C $root config --get core.hooksPath)" 'A nested folder leaves the parent repository alone.'
     Set-MotifHooksPath -RepoRoot $root
     Assert-Equal 'tools/hooks' "$(& git -C $root config --get core.hooksPath)" 'An unset hooks path is set.'
     Assert-Equal '' "$(& git -C $sibling config --get core.hooksPath)" 'A sibling worktree is left alone.'
@@ -138,11 +192,11 @@ try {
     $rootCfgRepo = Join-Path $root 'root-cfg'
     New-Item -ItemType Directory -Force -Path $rootCfgRepo, (Join-Path $rootCfgRepo 'tools') | Out-Null
     Set-Content -LiteralPath (Join-Path $rootCfgRepo 'build.ps1') -Value 'param([switch]$HygieneOnly,[switch]$FullGrammarScan,[switch]$NoProcessSweep,[switch]$Force) Write-Host "stub hygiene"; exit 0'
-    Set-Content -LiteralPath (Join-Path $rootCfgRepo 'Directory.Build.props') -Value '<Project />'
+    Set-Content -LiteralPath (Join-Path $rootCfgRepo '.editorconfig') -Value 'root = true'
     & git -C $rootCfgRepo init -q
     & git -C $rootCfgRepo add -A
     & git -C $rootCfgRepo -c user.name=t -c user.email=t@t commit -q -m init
-    Set-Content -LiteralPath (Join-Path $rootCfgRepo 'Directory.Build.props') -Value '<Project><PropertyGroup /></Project>'
+    Set-Content -LiteralPath (Join-Path $rootCfgRepo '.editorconfig') -Value 'root = false'
     try {
         $exitCode = Invoke-MotifPrePush -RepoRoot $rootCfgRepo
         Assert-Equal 0 $exitCode 'Invoke-MotifPrePush should succeed with exit 0 when only root build config changed.'
