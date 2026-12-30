@@ -70,8 +70,10 @@ internal sealed class CreateTextHandler : IOperationHandler
         var text = services.GetInstance<ITextFactory>().Create(entityId.ToGuid());
         text.Name.set_String(nameWs, TsStringUtils.MakeString(payload.NameText, nameWs));
         text.ContentsOA = services.GetInstance<IStTextFactory>().Create(payload.Contents.ToGuid());
-        var makesGenre = payload.MotifGenre && !repository.TryGetObject(MotifGenre.Id, out _);
-        var makesList = payload.MotifGenre && cache.LangProject.GenreListOA is null;
+        var genreId = payload.MotifGenre ? MotifGenre.Id : MotifCorpusGenre.Id;
+        var genreName = payload.MotifGenre ? MotifGenre.Name : MotifCorpusGenre.Name;
+        var makesGenre = !repository.TryGetObject(genreId, out _);
+        var makesList = cache.LangProject.GenreListOA is null;
         if (payload.MotifGenre) text.GenresRC.Add(MotifGenre.Ensure(cache, Kind));
         else text.GenresRC.Add(MotifCorpusGenre.Ensure(cache, Kind));
         foreach (var (paragraph, ws) in resolved)
@@ -79,7 +81,7 @@ internal sealed class CreateTextHandler : IOperationHandler
         touchedTargets.Add(id);
         var after = Read(cache, entityId);
         if (makesList) after["genreListCreated"] = "Genres";
-        if (makesGenre) after["genreCreated"] = $"{MotifGenre.Name} ({CanonicalId.FromGuid(MotifGenre.Id).Value})";
+        if (makesGenre) after["genreCreated"] = $"{genreName} ({CanonicalId.FromGuid(genreId).Value})";
         return new ExpectedEffect(id, SnapshotFields.LangProjectTexts, before, after);
     }
 

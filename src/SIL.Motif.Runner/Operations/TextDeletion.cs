@@ -19,6 +19,11 @@ public sealed class TextDeletion
     private const string ChosenAnalysis = "chosen analysis";
     private const string Tag = "tag";
     private const string Chart = "chart";
+    private const string MediaFile = "media file";
+    private const string TimeAlignedSegment = "time-aligned segment";
+    private const string Speaker = "speaker";
+    private const string IncomingLink = "incoming link";
+    private const string Hyperlink = "hyperlink";
 
     /// <summary>How many of each kind the Dry Run's summary shows; the effect lists them all.</summary>
     internal const int Shown = 10;
@@ -50,7 +55,9 @@ public sealed class TextDeletion
         !MotifGenre.Holds(Text) &&
         !MotifGenre.Lost(Text) &&
         Work.Count == 0 &&
-        !HasHumanApprovedWords;
+        !HasHumanApprovedWords &&
+        Links.Count == 0 &&
+        Hyperlinks.Count == 0;
 
     internal IReadOnlyList<IWfiWordform> Removed { get; private init; } = [];
     internal IReadOnlyList<KeptWord> Kept { get; private init; } = [];
@@ -86,7 +93,7 @@ public sealed class TextDeletion
 
         return new TextDeletion(text)
         {
-            Work = PersonWork(cache, text, paragraphs, charts),
+            Work = PersonWork(cache, text, paragraphs, charts, links, hyperlinks),
             HasHumanApprovedWords = AnyHumanJudgedWord(cache, paragraphs),
             Removed = removed,
             Kept = kept,
@@ -156,7 +163,7 @@ public sealed class TextDeletion
             MotifAssistantAgent.Version);
         var assistant = cache.ServiceLocator.ObjectRepository.TryGetObject(assistantId, out var found)
             ? found as ICmAgent : null;
-        var person = cache.LangProject.DefaultUserAgent;
+        var people = HumanAgents(cache);
         var removed = new List<IWfiWordform>();
         var kept = new List<KeptWord>();
         foreach (var word in held.Values.OrderBy(word => word.Guid))
@@ -176,7 +183,7 @@ public sealed class TextDeletion
             string? why = null;
             if (outside.OfType<ISegment>().Any()) why = elsewhere ? "it stands in another Text" : "a Text Motif wrote holds it";
             else if (outside.Length > 0) why = "the project refers to it: " + RemovedObjectNames.Of(outside[0]);
-            else if (word.AnalysesOC.Any(analysis => analysis.GetAgentOpinion(person) != Opinions.noopinion))
+            else if (word.AnalysesOC.Any(analysis => people.Any(person => analysis.GetAgentOpinion(person) != Opinions.noopinion)))
                 why = "a person approves or disapproves an analysis of it";
             else if (word.SpellingStatus != 0) why = "a person set its spelling status";
             else if (assistant is not null &&
@@ -203,35 +210,53 @@ public sealed class TextDeletion
 
     internal static string Form(IWfiWordform word) => word.Form.BestVernacularAlternative?.Text ?? "";
 
+    private static ICmAgent[] HumanAgents(LcmCache cache) =>
+        cache.LangProject.AnalyzingAgentsOC
+            .Where(agent => agent.Human)
+            .Prepend(cache.LangProject.DefaultUserAgent)
+            .OfType<ICmAgent>()
+            .DistinctBy(agent => agent.Guid)
+            .ToArray();
+
     private static bool AnyHumanJudgedWord(LcmCache cache, IReadOnlyList<IStTxtPara> paragraphs)
     {
-        var person = cache.LangProject.DefaultUserAgent;
+        var people = HumanAgents(cache);
         return paragraphs.SelectMany(paragraph => paragraph.SegmentsOS)
             .SelectMany(segment => segment.AnalysesRS).Select(analysis => analysis.Wordform)
             .OfType<IWfiWordform>().DistinctBy(word => word.Guid)
-            .Any(word => word.AnalysesOC.Any(analysis => analysis.GetAgentOpinion(person) != Opinions.noopinion));
+            .Any(word => word.AnalysesOC.Any(analysis =>
+                people.Any(person => analysis.GetAgentOpinion(person) != Opinions.noopinion)));
     }
 
     private static IReadOnlyList<(Guid, string)> PersonWork(LcmCache cache, IText text,
-        IReadOnlyList<IStTxtPara> paragraphs, IReadOnlyList<IDsConstChart> charts)
+        IReadOnlyList<IStTxtPara> paragraphs, IReadOnlyList<IDsConstChart> charts,
+        IReadOnlyList<(ICmObject From, string Name)> links,
+        IReadOnlyList<(IStTxtPara Paragraph, string Name)> hyperlinks)
     {
         var work = new List<(Guid, string)>();
-        var person = cache.LangProject.DefaultUserAgent;
+        var people = HumanAgents(cache);
         foreach (var segment in paragraphs.SelectMany(paragraph => paragraph.SegmentsOS))
         {
             if (Written(segment.FreeTranslation) || Written(segment.LiteralTranslation))
                 work.Add((segment.Guid, Translation));
+            if (Aligned(segment))
+                work.Add((segment.Guid, TimeAlignedSegment));
+            if (segment.SpeakerRA is { } speaker)
+                work.Add((speaker.Guid, Speaker));
             work.AddRange(segment.NotesOS.Select(note => (note.Guid, SegmentNote)));
             // A choice the parser or the assistant made is no person's work.
             work.AddRange(segment.AnalysesRS.Select(item => item.Analysis).OfType<IWfiAnalysis>()
-                .Where(analysis => analysis.GetAgentOpinion(person) == Opinions.approves)
+                .Where(analysis => people.Any(person => analysis.GetAgentOpinion(person) == Opinions.approves))
                 .Select(analysis => (analysis.Guid, ChosenAnalysis)));
         }
         work.AddRange(paragraphs.SelectMany(paragraph => paragraph.TranslationsOC)
             .Where(translation => Written(translation.Translation)).Select(translation => (translation.Guid, Translation)));
+        work.AddRange((text.MediaFilesOA?.MediaURIsOC ?? Enumerable.Empty<ICmMediaURI>()).Select(media => (media.Guid, MediaFile)));
         work.AddRange((text.ContentsOA?.TagsOC ?? Enumerable.Empty<ITextTag>())
             .Where(tag => tag.TagRA?.Owner?.Guid != MotifTags.GroupId).Select(tag => (tag.Guid, Tag)));
         work.AddRange(charts.Select(chart => (chart.Guid, Chart)));
+        work.AddRange(links.Select(link => (link.From.Guid, IncomingLink)));
+        work.AddRange(hyperlinks.Select(link => (link.Paragraph.Guid, Hyperlink)));
         return work.Distinct().OrderBy(item => item.Item1).ThenBy(item => item.Item2, StringComparer.Ordinal).ToArray();
     }
 

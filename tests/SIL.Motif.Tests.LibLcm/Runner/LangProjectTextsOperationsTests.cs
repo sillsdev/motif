@@ -92,6 +92,21 @@ public sealed class LangProjectTextsOperationsTests : IDisposable
     }
 
     [Fact]
+    public void CreateText_ReportsGenreListAndCorpusGenreCreatedWhenMissing()
+    {
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () => _cache.LangProject.GenreListOA = null);
+        var textId = CanonicalId.Mint();
+        var proposal = Proposal(textId, Payload(textId, CanonicalId.Mint(), CanonicalId.Mint(),
+            (CanonicalId.Mint(), [_sita])));
+
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        var effect = Assert.Single(dryRun.ExpectedEffects);
+
+        Assert.Equal("Genres", effect.After["genreListCreated"]);
+        Assert.Equal($"{MotifCorpusGenre.Name} ({CanonicalId.FromGuid(MotifCorpusGenre.Id).Value})", effect.After["genreCreated"]);
+    }
+
+    [Fact]
     public void CreateText_CanFollowItsWordformCreatesInOneProposal()
     {
         var wordform = CanonicalId.Mint();
