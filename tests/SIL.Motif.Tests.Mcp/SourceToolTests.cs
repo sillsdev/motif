@@ -72,11 +72,13 @@ public sealed class SourceToolTests(PristineProjectFixture pristine) : IDisposab
         var names = AgentTools.All.Select(tool => tool.Name).Where(name => name.Contains("source", StringComparison.Ordinal) ||
             name.Contains("current", StringComparison.Ordinal) || name.Contains("folder", StringComparison.Ordinal)).Order().ToArray();
 
-        // The reads, source add and the six Draft composers; Guide sources are another kind.
+        // The reads, source add and six Draft composers; Guide sources and catalog source IDs are other kinds.
         Assert.Equal(["motif_add_source", "motif_current", "motif_set_source_context", "motif_set_source_name",
             "motif_set_source_path",
             "motif_set_source_status", "motif_set_source_versification", "motif_source_add", "motif_source_passage", "motif_sources"], names.Where(name =>
-                !name.Contains("validated", StringComparison.Ordinal) && !name.StartsWith("motif_guide_source_", StringComparison.Ordinal)).ToArray());
+                !name.Contains("validated", StringComparison.Ordinal) &&
+                !name.StartsWith("motif_guide_source_", StringComparison.Ordinal) &&
+                name != "motif_set_catalog_source_id").ToArray());
         Assert.All(ProposalCommands.ComposerDescriptors.Where(composer => SourceAiGuard.IsSourceVerb(composer.Verb)), composer =>
         {
             Assert.True(composer.InSteps);
