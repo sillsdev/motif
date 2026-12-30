@@ -112,7 +112,8 @@ public static class MachineScope
         // Root may change any folder's mode, so ownership is read rather than inferred from the change.
         if (FileIdentity.ReadUnixOwner(folder) != user) throw new IOException(refusal);
         try { File.SetUnixFileMode(folder, ownerOnly); }
-        catch (UnauthorizedAccessException exception) { throw new IOException(refusal, exception); }
+        // The folder is this user's by now, so a refused lock folder is one this process may not write.
+        catch (UnauthorizedAccessException exception) when (kind != "lock") { throw new IOException(refusal, exception); }
     }
 
     /// <summary>The lock file for a lock name: one file per name for the machine, or for the current user.</summary>

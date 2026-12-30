@@ -1,0 +1,1 @@
+- A lock folder Motif cannot write, such as one on a read-only file system, is now the refusal `cli.lock-folder-unwritable` naming the folder, not an internal error.

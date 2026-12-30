@@ -271,6 +271,10 @@ public static class MotifMcpServer
             // A read opens a private copy; the remedy must name the project's own folder, not that deleted copy.
             return ToolOutcome.Refused(ProjectStoreCommand.WritingSystemRefusal(exception, context.ProjectPath));
         }
+        catch (SIL.Motif.Host.LockFolderUnwritableException exception)
+        {
+            return ToolOutcome.Refused(exception.Refusal);
+        }
         catch (ToolArgumentException exception)
         {
             return ToolOutcome.Refused(exception.Code, exception.Reason, exception.Message);

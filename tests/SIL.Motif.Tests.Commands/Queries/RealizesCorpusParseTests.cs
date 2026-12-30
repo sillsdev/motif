@@ -998,37 +998,40 @@ public sealed class RealizesCorpusParseTests : IDisposable
     }
 
     [Fact]
-    public void ABuildFolderWhoseOwnerIsGoneIsSweptAndALiveOwnersIsKept()
+    public void ADiskWorkFolderIsHeldByAnOwnerLockUntilItsBatchIsDiscarded()
     {
         var temp = Directory.CreateDirectory(Path.Combine(_folder, "temp")).FullName;
-        var gone = Directory.CreateDirectory(Path.Combine(temp, $"{PanGlossIndexBuilder.WorkFolderPrefix}{DeadPid()}-aaaa")).FullName;
-        var mine = Directory.CreateDirectory(Path.Combine(temp, $"{PanGlossIndexBuilder.WorkFolderPrefix}{Environment.ProcessId}-bbbb")).FullName;
-        var other = Directory.CreateDirectory(Path.Combine(temp, "unrelated")).FullName;
-        PanGlossIndexBuilder.SweepAbandoned(temp);
-        Assert.False(Directory.Exists(gone));
-        Assert.True(Directory.Exists(mine));
-        Assert.True(Directory.Exists(other));
+        using var scoped = MachineScope.UseTempRoot(temp);
+
+        var folder = PanGlossIndexBuilder.DiskFolder();
+
+        var record = folder + ScratchCopies.OwnerSuffix;
+        Assert.True(File.Exists(record), "a sweep that cannot see the process needs a record to find locked");
+        Assert.Throws<IOException>(() => new FileStream(record, FileMode.Open, FileAccess.Read, FileShare.None));
+        PanGlossIndexBuilder.DiscardBatch(Path.Combine(folder, "analyses.jsonl"));
+        Assert.False(Directory.Exists(folder));
+        Assert.False(File.Exists(record));
     }
 
     [Fact]
-    public void SweepStaleFoldersRemovesDeadOwnerFoldersFromTempAndMemory()
+    public void ASweepKeepsALockedFolderWhoseProcessIsInvisibleAndRemovesAnAbandonedOne()
     {
-        var temp = Directory.CreateDirectory(Path.Combine(_folder, "temp-sweep")).FullName;
-        var tempGone = Directory.CreateDirectory(
-            Path.Combine(temp, $"{PanGlossIndexBuilder.WorkFolderPrefix}{DeadPid()}-cccc")).FullName;
-        var memory = Directory.CreateDirectory(Path.Combine(_folder, "ram-sweep")).FullName;
-        var memoryGone = Directory.CreateDirectory(Path.Combine(memory, Guid.NewGuid().ToString("N"))).FullName;
-        File.WriteAllText(memoryGone + ScratchCopies.OwnerSuffix,
-            $"motif-scratch-owner 1\n{Environment.MachineName}\n{DeadPid()}\n1\ndiscarded-batch\nend\n");
+        var root = Directory.CreateDirectory(Path.Combine(_folder, "sweep")).FullName;
         if (!HostPlatform.IsWindows)
-            File.SetUnixFileMode(memory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            File.SetUnixFileMode(root, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var folder = Directory.CreateDirectory(Path.Combine(root, Guid.NewGuid().ToString("N"))).FullName;
+        var record = folder + ScratchCopies.OwnerSuffix;
+        File.WriteAllText(record,
+            $"motif-scratch-owner 1\n{Environment.MachineName}\n{DeadPid()}\n1\nrealizes-index\nend\n");
 
-        using (MachineScope.UseTempRoot(temp))
-        using (RamScratch.Use(memory, capBytes: 1))
-            PanGlossIndexBuilder.SweepStaleFolders();
-
-        Assert.False(Directory.Exists(tempGone));
-        Assert.False(Directory.Exists(memoryGone));
+        // A process in another PID namespace looks dead by number while it still holds its record.
+        using (new FileStream(record, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            ScratchCopies.SweepDead(root);
+            Assert.True(Directory.Exists(folder));
+        }
+        ScratchCopies.SweepDead(root);
+        Assert.False(Directory.Exists(folder));
     }
 
     [Fact]

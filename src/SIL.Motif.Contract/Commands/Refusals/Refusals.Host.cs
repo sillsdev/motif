@@ -16,6 +16,8 @@ public static class HostRefusalCodes
     public const string CliCancelled = "cli.cancelled";
     /// <summary>The CLI process ran out of memory outside any command that anticipated it.</summary>
     public const string CliOutOfMemory = "cli.out-of-memory";
+    /// <summary>The folder Motif keeps a lock file in cannot be written, so nothing that needs the lock can run.</summary>
+    public const string CliLockFolderUnwritable = "cli.lock-folder-unwritable";
     /// <summary>A Motif store stayed locked by another process past the busy timeout; repeat the call.</summary>
     public const string CliStoreBusy = "cli.store-busy";
     /// <summary>The CLI hit an error no command anticipated.</summary>
@@ -65,6 +67,7 @@ public static partial class RefusalCatalog
             Command("baseline capture", Caller("project"))),
         Spec(HostRefusalCodes.CliCancelled, FailureReason.Cancelled),
         Spec(HostRefusalCodes.CliOutOfMemory, FailureReason.Refused),
+        Spec(HostRefusalCodes.CliLockFolderUnwritable, FailureReason.Refused),
         Spec(HostRefusalCodes.CliStoreBusy, FailureReason.Busy,
             NextStep.Repeat()),
         Spec(HostRefusalCodes.CliUnexpected, FailureReason.InternalError),

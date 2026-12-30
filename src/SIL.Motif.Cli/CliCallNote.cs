@@ -18,6 +18,7 @@ internal sealed class CliCallNote
     private string? _command;
     private Dictionary<string, string> _arguments = [];
     private Refusal? _refusal;
+    private string? _errorType;
 
     public static CliCallNote? Current => Active.Value;
 
@@ -36,8 +37,15 @@ internal sealed class CliCallNote
             _arguments["$" + index] = positionals[index];
     }
 
-    /// <summary>Notes the refusal a command ended with, so the line carries its code and reason.</summary>
-    public void Refused(Refusal? refusal) => _refusal = refusal;
+    /// <summary>
+    /// Notes the refusal a command ended with, so the line carries its code and reason. An exception nobody planned
+    /// for adds its type's name; never its message, which can hold paths and project words.
+    /// </summary>
+    public void Refused(Refusal? refusal, Exception? escaped = null)
+    {
+        _refusal = refusal;
+        _errorType = escaped?.GetType().Name;
+    }
 
     /// <summary>Runs <paramref name="invoke"/> and records the call, unless the log is off.</summary>
     public static int Run(IReadOnlyDictionary<string, string?> environment, string[] args, Func<int> invoke)
@@ -65,7 +73,7 @@ internal sealed class CliCallNote
             Active.Value = null;
             calls.Record(new CallRecord("cli", note._command ?? (args.Length > 0 ? "unknown" : "cli"), null, note._arguments,
                 note._refusal?.Reason, note._refusal?.Code, unhandled, unhandled ? null : exit,
-                clock.ElapsedMilliseconds, null, null));
+                clock.ElapsedMilliseconds, null, null, ErrorType: note._errorType));
         }
     }
 }

@@ -905,12 +905,11 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
 
     private PreparedGrammar CopiedFile(string grammarPath, string extension, CancellationToken cancellationToken)
     {
-        var folder = Directory.CreateDirectory(MachineScope.Scratch($"{WorkFolderPrefix}{Environment.ProcessId}-{Guid.NewGuid():N}")).FullName;
-        var held = new PrivateFolder(folder);
+        var held = ScratchCopies.Lend("realizes-grammar-file");
         try
         {
             var bytes = File.ReadAllBytes(grammarPath);
-            var input = Path.Combine(folder, "grammar" + extension);
+            var input = Path.Combine(held.Path, "grammar" + extension);
             File.WriteAllBytes(input, bytes);
             var digest = extension.Equals(".json", StringComparison.OrdinalIgnoreCase)
                 ? DigestOf(input, cancellationToken).Digest
@@ -1026,11 +1025,6 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
 
     private string? SourceIdentity(string projectPath) => GrammarDigestMemo.IdentityOf(projectPath, ParserDigest, ParseSettings());
 
-    private sealed class PrivateFolder(string path) : IDisposable
-    {
-        public void Dispose() => TryDelete(path);
-    }
-
     // The grammar's digest, and whether the parser read the whole of it; one that cannot say is taken for a part.
     private (string Digest, bool Whole) DigestOf(string grammarPath, CancellationToken cancellationToken) =>
         ReadGrammarDigest(executable, grammarPath, "realizes-digest", cancellationToken, ParseSettings());
@@ -1116,7 +1110,6 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         CancellationToken cancellationToken)
     {
         RequireBatchVersion();
-        SweepAbandoned(MachineScope.TempRoot);
         if (TryMemoryFolder(words.Count) is { } memory)
         {
             try { return BuildIn(memory, grammarPath, words, progress, cancellationToken); }
@@ -1225,18 +1218,11 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         }
     }
 
-    // The folders lent in memory, each held until its batch is discarded.
-    private static readonly ConcurrentDictionary<string, ScratchFolder> InMemory = new(HostPaths.Comparer);
+    // The folders lent to builds, each held until its batch is discarded.
+    private static readonly ConcurrentDictionary<string, ScratchFolder> Lent = new(HostPaths.Comparer);
 
     // The least parser memory ceiling that leaves the parser room for its files beside itself.
     private const ulong CeilingForMemoryFiles = 4UL << 30;
-
-    /// <summary>Deletes dead-owner parse folders from both temp disk and memory, even when the next build stays on disk.</summary>
-    internal static void SweepStaleFolders()
-    {
-        SweepAbandoned(MachineScope.TempRoot);
-        RamScratch.SweepDead();
-    }
 
     // In memory, as a parse's files are read once and deleted; null where they belong on disk.
     private static string? TryMemoryFolder(int words)
@@ -1256,18 +1242,23 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
             return null;
         }
         if (RamScratch.TryLendForBatch(words) is not { } lent) return null;
-        InMemory[lent.Path] = lent;
+        Lent[lent.Path] = lent;
         return lent.Path;
     }
 
-    private static string DiskFolder() =>
-        Directory.CreateDirectory(MachineScope.Scratch($"{WorkFolderPrefix}{Environment.ProcessId}-{Guid.NewGuid():N}")).FullName;
+    // Lent, so a sweep sees the owner's lock even from where this process's number means nothing.
+    internal static string DiskFolder()
+    {
+        var lent = ScratchCopies.Lend("realizes-index");
+        Lent[lent.Path] = lent;
+        return lent.Path;
+    }
 
     /// <summary>Deletes the folder around an analyses file a build returned.</summary>
     internal static void DiscardBatch(string analysesPath)
     {
         var folder = Path.GetDirectoryName(analysesPath)!;
-        if (InMemory.TryRemove(folder, out var lent)) lent.Dispose();
+        if (Lent.TryRemove(folder, out var lent)) lent.Dispose();
         else TryDelete(folder);
     }
 
@@ -1275,24 +1266,6 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
 
     /// <summary>Where the second pass's lines are, beside the first pass's <paramref name="analysesPath"/>; the file may not exist.</summary>
     internal static string SecondPassAnalyses(string analysesPath) => Path.Combine(SecondPassFolder(analysesPath), "analyses.jsonl");
-
-    /// <summary>The start of a build's work folder name, followed by the owning process id.</summary>
-    internal const string WorkFolderPrefix = "motif-realizes-index-";
-
-    /// <summary>Deletes the work folders of builds whose process is gone (killed before it could clean up).</summary>
-    internal static void SweepAbandoned(string root)
-    {
-        try
-        {
-            foreach (var folder in new DirectoryInfo(root).EnumerateDirectories(WorkFolderPrefix + "*"))
-            {
-                var rest = folder.Name[WorkFolderPrefix.Length..];
-                var dash = rest.IndexOf('-');
-                if (dash > 0 && int.TryParse(rest[..dash], out var owner) && !BuildLock.IsAlive(owner)) TryDelete(folder.FullName);
-            }
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
-    }
 
     /// <summary>Throws the typed refusal when the parser is too old to run <c>batch</c>.</summary>
     private void RequireBatchVersion()

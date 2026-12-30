@@ -1,0 +1,1 @@
+- The call log now records the code and reason of a command that ended in an exception, and the exception's type name for one Motif did not plan for.
