@@ -11,7 +11,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Cli;
 
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class ComposeEditAdhocProhibitionTests : IDisposable
 {
     private const string ProductVersion = "0.1.0";

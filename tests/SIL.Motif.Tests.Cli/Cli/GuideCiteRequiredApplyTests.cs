@@ -26,7 +26,7 @@ namespace SIL.Motif.Tests.Cli;
 /// <c>apply.agent-changes-uncited</c> and one citing a Guide section that is gone is refused <c>apply.guide-section-missing</c>
 /// (issue 1347); one citing a section that exists is not refused for either.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class GuideCiteRequiredApplyTests : ApplyPromotionGatingFixtureBase
 {
     private static int _drafts;

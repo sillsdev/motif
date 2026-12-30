@@ -10,7 +10,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Texts;
 
 /// <summary>Stems not tagged with an inflection class, measured the way the parser gives a stem its class.</summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class UntaggedStemReaderTests(PristineProjectFixture pristine)
 {
     private IPartOfSpeech Category(LcmCache cache) =>

@@ -28,7 +28,7 @@ namespace SIL.Motif.Tests.Commands;
 /// typed Refusal, a completed trace maps to successful and failed candidates while preserving missing owner
 /// explanations, and a declined parser is a typed Refusal rather than an exception.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class WordTraceQueryTests : IClassFixture<WordTraceQueryTests.SharedWordTraceFixture>, IDisposable
 {
     public sealed class SharedWordTraceFixture : IDisposable

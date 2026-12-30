@@ -10,7 +10,7 @@ namespace SIL.Motif.Tests.Cli;
 /// Drives <c>list</c>, <c>show</c>, <c>new</c> and <c>compose-batch</c> against a real project: a large store prints
 /// one bounded page that names the total and the next step, and every page flag has one rule.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
 public sealed class OutputBoundsCliTests : IDisposable
 {
     private readonly string _root = MachineScope.UniqueScratch("motif-output-bounds-");

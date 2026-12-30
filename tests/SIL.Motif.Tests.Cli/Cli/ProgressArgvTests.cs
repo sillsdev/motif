@@ -11,7 +11,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Cli;
 
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class ProgressArgvTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _root = MachineScope.Scratch("motif-progress-argv", Guid.NewGuid().ToString("N"));

@@ -14,7 +14,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>A phonological rule is a record file: its text and typed fields import, its formula fields are shown, and its right-hand sides are not added or removed in the file.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class PhonologicalRuleRecordImportTests(PristineProjectFixture pristine)
 {
     private const string Version = "0.1.0";

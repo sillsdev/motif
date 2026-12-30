@@ -15,7 +15,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Cli;
 
 /// <summary>Undoing an Apply that appended to a Text puts the Text back as it was.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class MotifTextUndoTests(PristineProjectFixture pristine) : ApplyPromotionGatingFixtureBase(pristine)
 {
     private readonly PristineProjectFixture _pristine = pristine;

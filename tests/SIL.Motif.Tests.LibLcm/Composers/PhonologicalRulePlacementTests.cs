@@ -12,7 +12,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>One anchor places a rule anywhere in a long order, and a refusal prints the order it checked.</summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class PhonologicalRulePlacementTests(PhonologicalRulePlacementTests.Templates templates)
     : IClassFixture<PhonologicalRulePlacementTests.Templates>
 {

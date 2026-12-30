@@ -27,7 +27,7 @@ namespace SIL.Motif.Tests.Commands;
 /// pending changes are applied: the round trip of the Motif Sources list on a scratch project.
 /// </summary>
 [Trait("MotifTestLevel", "Integration")]
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class SourceStagingTests(PristineProjectFixture pristine)
 {
     [Fact]

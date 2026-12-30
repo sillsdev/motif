@@ -14,7 +14,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>One call that authors a stem name, sets it on stem allomorphs and sets Inflection Features on several affixes.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class StemNameParadigmComposerTests : IDisposable
 {
     private readonly LcmCache _cache;

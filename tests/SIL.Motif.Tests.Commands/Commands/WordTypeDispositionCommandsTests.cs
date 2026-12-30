@@ -9,7 +9,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Word type dispositions staged into a Draft's Decisions Text, applied to the project, and read back.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class WordTypeDispositionCommandsTests
 {
     private readonly string _project;

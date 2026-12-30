@@ -12,7 +12,7 @@ using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Integration;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 [Trait("MotifTestLevel", "System")]
 public sealed partial class PortableWorkerPackageTests(PristineProjectFixture projects)
 {

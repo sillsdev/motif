@@ -16,7 +16,7 @@ namespace SIL.Motif.Tests.Composers;
 /// rule reads it: the other forms of both affixes still combine. The rule names forms of two entries, because one
 /// entry never occurs twice in a word.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class RealParserAllomorphAfterAllomorphProhibitionTests(PristineProjectFixture pristine)
 {
     [RealParserFact]

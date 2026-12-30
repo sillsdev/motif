@@ -21,7 +21,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands.Review;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly IDisposable? _parser = FakeParser.WhenNonePinned();

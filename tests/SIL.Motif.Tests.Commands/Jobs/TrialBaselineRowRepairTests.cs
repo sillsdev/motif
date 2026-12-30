@@ -29,7 +29,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Jobs;
 
 /// <summary>A Trial measures the words whose saved Baseline parses are gone, and never passes with any left unmeasured.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
 public sealed partial class TrialBaselineRowRepairTests : IDisposable
 {
     private readonly string _fwDataPath;

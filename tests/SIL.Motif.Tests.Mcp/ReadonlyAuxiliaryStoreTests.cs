@@ -16,7 +16,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Mcp;
 
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class ReadonlyAuxiliaryStoreTests(PristineProjectFixture pristine)
 {
     [Fact]

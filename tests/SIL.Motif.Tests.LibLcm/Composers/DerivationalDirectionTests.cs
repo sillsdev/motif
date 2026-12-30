@@ -15,7 +15,7 @@ namespace SIL.Motif.Tests.Composers;
 /// A derivational affix with its from and to categories swapped is a valid affix no stem can feed: the composer names
 /// the direction, and the Dry Run warns when nothing could feed the from-category.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class DerivationalDirectionTests : IDisposable
 {
     private readonly LcmCache _cache;

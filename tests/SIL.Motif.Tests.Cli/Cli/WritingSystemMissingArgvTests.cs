@@ -28,7 +28,7 @@ namespace SIL.Motif.Tests.Cli;
 /// Drives <c>motif</c> in process against a project whose writing system LibLCM cannot load. The refusal
 /// must reach the caller as a setup problem naming the user's own project folder, whichever command meets it.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class WritingSystemMissingArgvTests(PristineProjectFixture pristine)
 {
     // The second seam lets Preflight and the copies open and fails only Apply's own open of the project.

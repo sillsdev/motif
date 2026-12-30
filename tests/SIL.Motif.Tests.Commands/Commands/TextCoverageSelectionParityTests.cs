@@ -29,7 +29,7 @@ namespace SIL.Motif.Tests.Commands;
 /// The Default Selection Assess composes and the one read from the Baseline's project summary must list the same
 /// words, or an Assessment is recorded under a Selection no reader asks for.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class TextCoverageSelectionParityTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _root = MachineScope.Scratch("motif-text-coverage-parity", Guid.NewGuid().ToString("N"));

@@ -19,7 +19,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class ApplyReconciliationTests(
     PristineProjectFixture pristine,
     ApplyReconciliationTests.SharedApplyFixture shared)

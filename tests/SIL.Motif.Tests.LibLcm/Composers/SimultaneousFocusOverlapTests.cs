@@ -10,7 +10,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>Matches PanGloss's <c>focus_may_self_overlap</c> predicate for simultaneous rewrite rules.</summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class SimultaneousFocusOverlapTests(PristineProjectFixture pristine)
 {
     private static CanonicalId CreatedId(IReadOnlyList<OperationEnvelope> operations, string kind) =>

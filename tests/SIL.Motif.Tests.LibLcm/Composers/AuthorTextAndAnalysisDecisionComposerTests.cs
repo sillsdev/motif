@@ -18,7 +18,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Composers;
 
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class AuthorTextAndAnalysisDecisionComposerTests : IDisposable
 {
     private readonly LcmCache _cache;

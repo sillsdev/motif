@@ -13,7 +13,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Composers;
 
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class DeleteSenseTests : IDisposable
 {
     private readonly LcmCache _cache;

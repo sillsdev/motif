@@ -29,7 +29,7 @@ using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Cli;
 
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group1)]
 [Trait("MotifTestLevel", "System")]
 public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
 {

@@ -19,7 +19,7 @@ namespace SIL.Motif.Tests.Runner;
 /// Pins missing-target and wrong-type refusal context at the public <see cref="ProposalApplier.Apply"/> boundary.
 /// Refusals must identify the failed input and leave no applied-history entry to reconcile.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class TargetResolutionRefusalsTests : IDisposable
 {
     private readonly LcmCache _cache;

@@ -12,7 +12,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Cli;
 
 /// <summary>Reading a large stored Assessment keeps SQLite's temporary data off the disk, as does removing one.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
 public sealed class SqliteTemporaryFileTests(PristineProjectFixture pristine) : IDisposable
 {
     // SQLite spills a sort past its 2 MB page cache, and these words' stored payloads are several times that.

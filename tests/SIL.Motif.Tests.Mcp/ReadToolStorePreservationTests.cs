@@ -19,7 +19,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Mcp;
 
 /// <summary>Checks project preservation and the store contract, including explicit evidence-writing exceptions.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class ReadToolStorePreservationTests(PristineProjectFixture pristine)
 {
     private const string UnknownId = "00000000-0000-4000-8000-000000000001";

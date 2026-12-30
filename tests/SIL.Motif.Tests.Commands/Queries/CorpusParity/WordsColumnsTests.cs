@@ -20,7 +20,7 @@ namespace SIL.Motif.Tests.Commands;
 /// The words subject's stored-data columns (#1190 <c>disposition</c>, <c>+analyses</c>), its <c>final:n</c> group key, and the two #998 reads it answers:
 /// the words that use a morpheme (a null allomorph included) and a word list compared across two grammars in one call.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class WordsColumnsTests(PristineProjectFixture pristine)
 {
     private static SubjectQueryRequest Request(CorpusParityFixture f, string? project = null, string? at = null, string? where = null, string? select = null,
@@ -666,7 +666,7 @@ public sealed class WordsMorphReadTests : IDisposable
 }
 
 /// <summary>End-to-end <c>+parse</c> approved marking from a saved FieldWorks project file without a separate approval lookup.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class WordsParseApprovedTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("words-parse-approved").FullName;

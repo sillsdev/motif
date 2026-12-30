@@ -17,7 +17,7 @@ namespace SIL.Motif.Tests.Composers;
 /// Whether a regular rule authored with no left context, no right context, or neither (LibLCM and FieldWorks' HCLoader
 /// both leave the absent side as no constraint) is the rule the real parser runs. The sounds are synthetic: n becomes m.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class RealParserOptionalRuleContextTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     [RealParserFact]

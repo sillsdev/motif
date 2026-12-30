@@ -24,7 +24,7 @@ using ContractIntentDigest = SIL.Motif.Contract.Canonicalization.IntentDigest;
 
 namespace SIL.Motif.Tests.Retirement;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class AllomorphRetargetOperationsTests
     : IDisposable, IClassFixture<AllomorphRetargetOperationsTests.SharedFixture>
 {

@@ -21,7 +21,7 @@ namespace SIL.Motif.Tests.Cli.Integration;
 
 /// <summary>A word decision changes nothing the parser reads, so its Trial parses no word a second time.</summary>
 [Trait("MotifTestLevel", "System")]
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class DecisionTrialReusesBeforeTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     [RealParserFact]

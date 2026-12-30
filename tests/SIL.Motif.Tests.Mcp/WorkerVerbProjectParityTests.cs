@@ -8,7 +8,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Mcp;
 
 /// <summary>The verbs that read a captured FieldWorks project answer the same through the CLI and through MCP.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class WorkerVerbProjectParityTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _root = MachineScope.Scratch("motif-worker-project-parity", Guid.NewGuid().ToString("N"));

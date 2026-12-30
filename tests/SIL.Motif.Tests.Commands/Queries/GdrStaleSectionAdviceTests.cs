@@ -22,7 +22,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands.Queries;
 
 /// <summary>Advisory stale-section warnings from applied Receipts newer than a Guide section's last text change.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class GdrStaleSectionAdviceTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _root = MachineScope.UniqueScratch("motif-gdr-stale-");

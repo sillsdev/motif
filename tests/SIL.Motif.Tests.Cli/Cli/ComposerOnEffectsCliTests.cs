@@ -9,7 +9,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Cli;
 
 /// <summary>Apply and review rows name the composer that made each change, and the applied record keeps it.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class ComposerOnEffectsCliTests : IDisposable
 {
     private readonly string _root = MachineScope.UniqueScratch("motif-composer-effects-");

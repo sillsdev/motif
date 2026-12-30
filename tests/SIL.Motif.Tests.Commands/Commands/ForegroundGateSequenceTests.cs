@@ -26,7 +26,7 @@ namespace SIL.Motif.Tests.Commands;
 /// Issue 296: the grammar gate runs capture, assess, dry-run, trial, apply and assess under a lock that ends as each
 /// command returns, so with <c>--no-background</c> no job may be created, queued or committed after any of them does.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class ForegroundGateSequenceTests(PristineProjectFixture pristine)
 {
     private readonly IDisposable? _parser = FakeParser.WhenNonePinned();

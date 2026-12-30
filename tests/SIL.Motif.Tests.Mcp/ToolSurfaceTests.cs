@@ -567,7 +567,7 @@ public sealed class ToolSurfaceTests
     }
 }
 
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 [Trait("MotifTestLevel", "Integration")]
 public sealed class DetailedNaturalClassMemberToolTests(PristineProjectFixture pristine)
 {

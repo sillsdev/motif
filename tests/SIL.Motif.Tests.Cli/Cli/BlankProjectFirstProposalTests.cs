@@ -19,7 +19,7 @@ using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Cli;
 
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group1)]
 [Trait("MotifTestLevel", "System")]
 public sealed class BlankProjectFirstProposalTests(ITestOutputHelper output)
 {

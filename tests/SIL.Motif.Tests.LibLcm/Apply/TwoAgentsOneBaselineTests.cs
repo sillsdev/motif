@@ -39,7 +39,7 @@ namespace SIL.Motif.Tests.Apply;
 /// world moved because agent A applied first, exactly as the acceptance criterion describes.
 /// </para>
 /// </remarks>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class TwoAgentsOneBaselineTests : IDisposable
 {
     private readonly LcmCache _cache;

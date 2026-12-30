@@ -8,7 +8,7 @@ using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Cli;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class PhonologyVerbArgvTests(PristineProjectFixture pristine)
 {
     [Fact]

@@ -5,7 +5,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Evals;
 
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class EvaluationSetVerificationTests
 {
     [RealEvalSetParserFact]

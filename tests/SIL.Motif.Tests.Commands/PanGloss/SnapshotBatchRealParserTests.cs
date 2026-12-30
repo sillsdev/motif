@@ -8,7 +8,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.PanGloss;
 
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group3)]
 [Trait("MotifTestLevel", "System")]
 public sealed class SnapshotBatchRealParserTests(PristineProjectFixture pristine)
 {

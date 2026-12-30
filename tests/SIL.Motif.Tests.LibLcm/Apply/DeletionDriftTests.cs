@@ -15,7 +15,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Apply;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDisposable
 {
     private const string Digest = "sha256:0000000000000000000000000000000000000000000000000000000000000000";

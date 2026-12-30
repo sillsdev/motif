@@ -12,7 +12,7 @@ namespace SIL.Motif.Tests.Cli;
 /// Reads whose single row is larger than the 8 KB budget (#1515), run as <c>--json</c> on the CLI: every page is still within 8 KB, each row
 /// is visited once, and what was cut from the oversized row is counted in <c>notShown</c>.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class GroupCRowCapCliTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _root = MachineScope.UniqueScratch("motif-row-cap-cli-");

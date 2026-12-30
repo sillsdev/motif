@@ -21,7 +21,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Grammar Guide decisions and edits of a section added earlier in the same Draft (#772).</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class GdrDecideStagedSectionTests(
     PristineProjectFixture pristine,
     GdrDecideStagedSectionTests.SharedGdrFixture shared)

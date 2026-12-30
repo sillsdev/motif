@@ -25,7 +25,7 @@ namespace SIL.Motif.Tests.WritingSystems;
 /// A Proposal can move characters of a writing system between word-forming and punctuation, and the Dry Run,
 /// the Trial's copy and Apply all see the changed writing system.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class WritingSystemCharacterClassTests(PristineProjectFixture pristine) : IDisposable
 {
     private const string Open = "‘";

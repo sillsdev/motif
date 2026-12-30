@@ -13,7 +13,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Cli;
 
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class ComposeEditAffixSlotTests : IDisposable
 {
     private const string ProductVersion = "0.1.0";

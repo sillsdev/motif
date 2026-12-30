@@ -11,7 +11,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Composers;
 
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class EditEnvironmentComposerTests(
     PristineProjectFixture pristine,
     EditEnvironmentComposerTests.SharedEditEnvironmentCache shared)

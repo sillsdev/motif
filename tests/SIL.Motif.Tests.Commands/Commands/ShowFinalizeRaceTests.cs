@@ -10,7 +10,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class ShowFinalizeRaceTests(PristineProjectFixture pristine)
 {
     [Theory]

@@ -17,7 +17,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>A project's corpus and word-list Sources are the corpus of every verb that takes <c>--corpus</c> when the flag is left out.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class CorpusSourceDefaultTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _root = MachineScope.Scratch("SIL.Motif.Tests.CorpusDefault", Guid.NewGuid().ToString("N"));

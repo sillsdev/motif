@@ -17,7 +17,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Mcp;
 
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class TrialReviewResourceTests
 {
     [Fact]

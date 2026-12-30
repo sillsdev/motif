@@ -19,7 +19,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>The per-affix repeat count stored as HC/AffixRules/AffixRule in ParserParameters.</summary>
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class SetAffixMaxAppsComposerTests : IClassFixture<SetAffixMaxAppsComposerTests.SharedAffixCache>
 {
     private readonly PristineProjectFixture _pristine;

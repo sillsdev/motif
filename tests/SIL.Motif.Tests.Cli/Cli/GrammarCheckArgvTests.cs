@@ -18,7 +18,7 @@ using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Cli;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class GrammarCheckArgvTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _managedRoot = MachineScope.UniqueScratch("motif-grammar-check-argv-");

@@ -16,7 +16,7 @@ using Xunit.Abstractions;
 
 namespace SIL.Motif.Tests.Samples;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class SyntheticBantuSampleTests(ITestOutputHelper output)
 {
     private const string SampleFolder = "synthetic-bantu";
@@ -415,7 +415,7 @@ public sealed class SyntheticBantuSampleTests(ITestOutputHelper output)
     };
 }
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
 [Trait("MotifTestLevel", "System")]
 public sealed class RealParserSyntheticBantuSampleTests(ITestOutputHelper output)
 {

@@ -18,7 +18,7 @@ namespace SIL.Motif.Tests.Commands;
 /// Draft: it reads, takes new changes and does not stop another Proposal's Apply.
 /// </summary>
 [Trait("MotifTestLevel", "Integration")]
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class EmptyDraftLeftoverGroupTests(PristineProjectFixture pristine, SourceApprovalTestBase.WorldTemplate template)
     : SourceApprovalTestBase(pristine, template), IClassFixture<SourceApprovalTestBase.WorldTemplate>
 {

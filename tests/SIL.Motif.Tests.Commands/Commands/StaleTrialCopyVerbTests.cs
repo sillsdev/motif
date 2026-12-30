@@ -44,7 +44,7 @@ namespace SIL.Motif.Tests.Commands;
 /// Every verb that reads a Proposal's after grammar resolves it the same way: a Trial copy that is not current for the
 /// Proposal is not read, a scratch build of the Proposal is, and the response says which.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class StaleTrialCopyVerbTests(
     PristineProjectFixture pristine,
     StaleTrialCopyVerbTests.SharedStaleTrialFixture shared)

@@ -406,7 +406,7 @@ public sealed class SourceApprovalTests(PristineProjectFixture pristine, SourceA
 
 /// <summary>More Source approval tests, split from <see cref="SourceApprovalTests"/> so they run beside it.</summary>
 [Trait("MotifTestLevel", "Integration")]
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class SourceApprovalPart2Tests(PristineProjectFixture pristine, SourceApprovalTestBase.WorldTemplate template)
     : SourceApprovalTestBase(pristine, template), IClassFixture<SourceApprovalTestBase.WorldTemplate>
 {
@@ -589,7 +589,7 @@ public sealed class SourceApprovalPart2Tests(PristineProjectFixture pristine, So
 
 /// <summary>More Source approval tests, split from <see cref="SourceApprovalTests"/> so they run beside it.</summary>
 [Trait("MotifTestLevel", "Integration")]
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class SourceApprovalPart3Tests(PristineProjectFixture pristine, SourceApprovalTestBase.WorldTemplate template)
     : SourceApprovalTestBase(pristine, template), IClassFixture<SourceApprovalTestBase.WorldTemplate>
 {
@@ -768,7 +768,7 @@ public sealed class SourceApprovalPart3Tests(PristineProjectFixture pristine, So
 
 /// <summary>More Source approval tests, split from <see cref="SourceApprovalTests"/> so they run beside it.</summary>
 [Trait("MotifTestLevel", "Integration")]
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class SourceApprovalPart4Tests(PristineProjectFixture pristine, SourceApprovalTestBase.WorldTemplate template)
     : SourceApprovalTestBase(pristine, template), IClassFixture<SourceApprovalTestBase.WorldTemplate>
 {

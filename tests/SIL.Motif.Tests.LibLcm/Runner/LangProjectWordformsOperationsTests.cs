@@ -16,7 +16,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Runner;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class LangProjectWordformsOperationsTests : IDisposable
 {
     private readonly LcmCache _cache;

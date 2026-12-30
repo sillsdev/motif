@@ -20,7 +20,7 @@ namespace SIL.Motif.Tests.Runner;
 /// <c>MoInflAffMsa.InflFeats</c> (owning/atomic) against a real project: an inflectional affix's required
 /// feature structure is created empty into an empty slot, and the slot is never replaced.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class MoInflAffMsaInflFeatsOperationsTests : IDisposable
 {
     private readonly LcmCache _cache;

@@ -12,7 +12,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class OwningFieldCapabilityTests(PristineProjectFixture pristine)
 {
     public static IEnumerable<object[]> OwningDeclarations()

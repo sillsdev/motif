@@ -10,7 +10,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Composers;
 
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class DetachEnvironmentComposerTests : IDisposable
 {
     private readonly LcmCache _cache;

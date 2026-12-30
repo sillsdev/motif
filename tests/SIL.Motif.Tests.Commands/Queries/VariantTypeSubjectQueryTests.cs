@@ -12,7 +12,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands.Queries;
 
 /// <summary><c>query objects</c> reads variant types as the <c>variant_type</c> class, with <c>slots</c> and <c>features</c> on <c>LexEntryInflType</c>.</summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class VariantTypeSubjectQueryTests(PristineProjectFixture pristine)
 {
     private const string Columns = "id,class,liblcm-class,label,abbreviation,parent,slots,features,uses";

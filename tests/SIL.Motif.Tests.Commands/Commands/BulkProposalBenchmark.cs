@@ -21,7 +21,7 @@ namespace SIL.Motif.Tests.Commands;
 /// Times compose, Dry Run and apply of a Proposal far larger than the old 1 MiB job-input cap. It runs only when
 /// <c>MOTIF_BENCH_ENTRIES</c> names the number of lexical entries to author, so the ordinary suite skips it.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class BulkProposalBenchmark(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     [Fact]

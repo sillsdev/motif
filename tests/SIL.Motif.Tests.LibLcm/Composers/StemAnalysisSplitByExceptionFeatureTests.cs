@@ -18,7 +18,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>A stem whose two analyses differ only by exception features, as LibLCM holds them.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class StemAnalysisSplitByExceptionFeatureTests(PristineProjectFixture pristine)
 {
 

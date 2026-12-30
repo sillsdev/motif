@@ -16,7 +16,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>Restricting the input of a derivational affix through its grammatical info.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class EditDerivationalAffixRestrictionComposerTests(
     PristineProjectFixture pristine,
     EditDerivationalAffixRestrictionComposerTests.SharedDerivationalRestrictionCache shared)

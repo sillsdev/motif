@@ -14,7 +14,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Parser;
 
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class GrammarHealthSingleImportTests(PristineProjectFixture pristine)
 {
     [RealParserFact]

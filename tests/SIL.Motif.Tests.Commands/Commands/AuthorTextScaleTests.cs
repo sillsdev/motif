@@ -19,7 +19,7 @@ using Xunit.Abstractions;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Opt-in corpus authoring measurement; set MOTIF_TEXT_SCALE=1 to run it.</summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class AuthorTextScaleTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     private readonly string _measurementPath = Path.Combine(AppContext.BaseDirectory,

@@ -24,7 +24,7 @@ namespace SIL.Motif.Tests.Cli.Integration;
 
 /// <summary>A capitalised gold word the real parser cannot read as written is judged through its lowercase form.</summary>
 [Trait("MotifTestLevel", "System")]
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class TrialCapitalisedGoldRealParserTests(PristineProjectFixture pristine)
 {
     private const string Word = "Tata";

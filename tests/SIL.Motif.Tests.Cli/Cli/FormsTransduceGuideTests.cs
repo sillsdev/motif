@@ -11,7 +11,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Cli;
 
 /// <summary><c>forms transduce --write</c> stages a grammar change, so an agent cites a Guide section with <c>--guide</c> there.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class FormsTransduceGuideTests : IDisposable
 {
     private readonly string _root = MachineScope.Scratch("motif-transduce-guide-tests", Guid.NewGuid().ToString("N"));

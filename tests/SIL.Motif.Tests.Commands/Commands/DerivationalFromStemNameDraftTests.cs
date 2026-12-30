@@ -20,7 +20,7 @@ namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Setting and clearing a derivational affix's From Stem Name composes on every route, for an agent too.</summary>
 [Trait("MotifTestLevel", "Integration")]
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class DerivationalFromStemNameDraftTests(PristineProjectFixture pristine)
 {
     private const string Verb = "compose-edit-derivational-affix-restriction";

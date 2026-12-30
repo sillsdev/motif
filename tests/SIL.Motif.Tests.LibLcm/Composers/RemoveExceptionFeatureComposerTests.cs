@@ -14,7 +14,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>Checks that one intent takes an exception feature off every rule branch and stem that carries it, and nothing else.</summary>
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class RemoveExceptionFeatureComposerTests(
     PristineProjectFixture pristine,
     RemoveExceptionFeatureComposerTests.SharedFeatureFixture shared)

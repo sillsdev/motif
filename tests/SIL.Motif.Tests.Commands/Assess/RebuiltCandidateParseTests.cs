@@ -28,7 +28,7 @@ namespace SIL.Motif.Tests.Assess;
 /// A candidate is rebuilt for every Trial of a Proposal that creates objects. Taking over an earlier Trial's parses
 /// relies on the rebuilt candidate having the same grammar digest and on a stored reading still naming its objects.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group1)]
 [Trait("MotifTestLevel", "System")]
 public sealed class RebuiltCandidateParseTests(PristineProjectFixture pristine) : IDisposable
 {

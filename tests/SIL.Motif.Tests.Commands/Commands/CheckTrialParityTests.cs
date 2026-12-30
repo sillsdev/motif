@@ -24,7 +24,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary><c>check</c> and a Trial over the same readings of the same words reach the same verdict.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDisposable
 {
     private const string Version = "0.1.0";

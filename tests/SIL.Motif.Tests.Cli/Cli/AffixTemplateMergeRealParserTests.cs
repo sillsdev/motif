@@ -20,7 +20,7 @@ using Xunit.Abstractions;
 namespace SIL.Motif.Tests.Cli;
 
 /// <summary>Two templates of one category become one: the Trial says when Apply will refuse, and retiring the emptied one clears it.</summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 [Trait("MotifTestLevel", "System")]
 public sealed class AffixTemplateMergeRealParserTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {

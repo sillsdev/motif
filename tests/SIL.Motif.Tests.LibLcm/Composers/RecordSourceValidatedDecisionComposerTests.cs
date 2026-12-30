@@ -15,7 +15,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Composers;
 
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class RecordSourceValidatedDecisionComposerTests : IDisposable
 {
     private const string Verb = "compose-record-source-validated-decision";

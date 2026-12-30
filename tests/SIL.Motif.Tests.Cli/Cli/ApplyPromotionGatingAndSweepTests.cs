@@ -50,7 +50,7 @@ namespace SIL.Motif.Tests.Cli;
 /// working Assessments must not take the promoted one with it. Also covers regression gating (ADR 0020
 /// decision 5), including the default refusal and an explicit forced Apply.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class ApplyPromotionGatingAndSweepTests
     : ApplyPromotionGatingFixtureBase, IClassFixture<ApplyPromotionGatingAndSweepTests.SharedApplyPromotionFixture>
 {

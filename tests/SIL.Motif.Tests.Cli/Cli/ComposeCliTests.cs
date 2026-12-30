@@ -10,7 +10,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Cli;
 
 /// <summary>Pins the <c>compose</c> verb through the in-process CLI.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
 public sealed class ComposeCliTests : IDisposable
 {
     private readonly string _root = MachineScope.UniqueScratch("motif-compose-cli-");

@@ -38,7 +38,7 @@ namespace SIL.Motif.Tests.Cli;
 
 /// <summary>The autonomous-apply cases that need a real PanGloss; they skip where none is staged. Kept apart from
 /// <see cref="ApplyPromotionGatingAndSweepTests"/> so a class never mixes parser and deterministic tests.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class ApplyPromotionGatingRealParserTests : ApplyPromotionGatingFixtureBase
 {
     public ApplyPromotionGatingRealParserTests(PristineProjectFixture pristine) : base(pristine)

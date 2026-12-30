@@ -33,7 +33,7 @@ using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Store;
 
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group0)]
 [Trait("MotifTestLevel", "System")]
 public sealed class AppliedGrammarCoverageTests(PristineProjectFixture pristine)
 {

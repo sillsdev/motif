@@ -30,7 +30,7 @@ namespace SIL.Motif.Tests.Apply;
 /// the stable Change Set GUID, which is what makes a repeat apply a no-op instead of a duplicate
 /// entry.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class ProposalApplierTests : IDisposable
 {
     private readonly string _fwDataPath;

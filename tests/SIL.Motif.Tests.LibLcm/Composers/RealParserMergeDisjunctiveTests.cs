@@ -18,7 +18,7 @@ namespace SIL.Motif.Tests.Composers;
 /// The Tamil shape on the real parser: a stem takes two suffix entries whose environments both hold. Merged into one entry the
 /// forms are disjunctive, the later reading is lost, and the Dry Run, given the parse the Baseline would have, warned first.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class RealParserMergeDisjunctiveTests(PristineProjectFixture pristine)
 {
     [RealParserFact]

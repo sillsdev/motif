@@ -18,7 +18,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>Checks with PanGloss that a stem split by exception feature yields both outcomes of two bleeding rules.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 [Trait("MotifTestLevel", "System")]
 public sealed class RealParserStemAnalysisSplitTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {

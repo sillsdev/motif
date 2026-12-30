@@ -24,7 +24,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class MiniRowReadingTests : IDisposable
 {
     private readonly PristineProjectFixture _pristine;

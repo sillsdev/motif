@@ -31,7 +31,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Ambiguity patterns: Guide items with one child item per concurrent form, staged by two operations and read by query guide.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatternFixture fixture)
     : IClassFixture<GuidePatternStorageTests.GuidePatternFixture>
 {

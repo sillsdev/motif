@@ -16,7 +16,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Samples;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class SampleProjectBuildTests
 {
     [Fact]

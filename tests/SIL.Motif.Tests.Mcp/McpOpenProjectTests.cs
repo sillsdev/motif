@@ -15,7 +15,7 @@ using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Mcp;
 
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class McpOpenProjectTests
 {
     [Fact]

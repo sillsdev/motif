@@ -19,7 +19,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands.Affected;
 
 /// <summary>Pins the marks each family of operation sends to a marked screen, and the operations that send none.</summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class AffectedMarksTests(PristineProjectFixture pristine)
 {
     private static string Id(Guid guid) => CanonicalId.FromGuid(guid).Value;

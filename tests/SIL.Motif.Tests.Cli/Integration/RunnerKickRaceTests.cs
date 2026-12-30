@@ -12,7 +12,7 @@ using SIL.Motif.Contract.Settings;
 namespace SIL.Motif.Tests.Integration;
 
 /// <summary>Covers the CLI's durable enqueue-and-kick process boundary with a competing runner owner.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class RunnerKickRaceTests : IDisposable
 {
     private readonly PristineProjectFixture _projects;

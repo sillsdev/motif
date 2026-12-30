@@ -25,7 +25,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>A query block's saved table (ADR 0005): staged only by a refresh, kept by edit and show, advice in the check, invisible to the example check.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class GdrSavedTableTests(
     PristineProjectFixture pristine,
     GdrSavedTableTests.SharedGdrSavedTableFixture shared)

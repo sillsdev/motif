@@ -26,7 +26,7 @@ using Xunit.Abstractions;
 
 namespace SIL.Motif.Tests.Composers;
 
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class RealParserSwahiliNumeralProofTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     private const string ProductVersion = "0.1.0";

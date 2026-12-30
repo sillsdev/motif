@@ -16,7 +16,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class SourceQueryTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _root = MachineScope.Scratch("SIL.Motif.Tests.SourceQuery", Guid.NewGuid().ToString("N"));

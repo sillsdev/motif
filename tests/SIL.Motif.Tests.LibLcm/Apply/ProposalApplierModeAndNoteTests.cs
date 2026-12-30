@@ -14,7 +14,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Apply;
 
 /// <summary>A Receipt records its mode and message, and an Apply with a note writes one Notebook record in the same unit of work.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class ProposalApplierModeAndNoteTests : IDisposable
 {
     private readonly LcmCache _cache;

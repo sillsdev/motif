@@ -18,7 +18,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary><c>compose-author-lexical-entry</c> with components: a derived word that has a meaning of its own.</summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class ComplexFormEntryTests(PristineProjectFixture pristine)
 {
     internal const string Verb = "compose-author-lexical-entry";
@@ -284,7 +284,7 @@ public sealed class ComplexFormEntryTests(PristineProjectFixture pristine)
 }
 
 /// <summary>What the parser makes of a derived word composed with and without <c>abstract</c>.</summary>
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class ComplexFormEntryCheckTests
 {
     // The new category has no template, so a form the parser reads parses bare and gives its word one more reading.

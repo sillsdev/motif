@@ -12,7 +12,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Runs the worked example in the Help for compose-add-morphosyntax-analysis.</summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class AddMorphoSyntaxAnalysisDraftTests(PristineProjectFixture pristine)
 {
     private const string Version = "0.1.0";

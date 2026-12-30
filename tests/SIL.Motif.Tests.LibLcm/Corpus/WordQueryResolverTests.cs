@@ -13,7 +13,7 @@ namespace SIL.Motif.Tests.Corpus;
 /// carrying a manual analysis") and <see cref="WordQueryResolver.AllWordformsQueryText"/>, plus the refusal
 /// that closes off anything else.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
 public sealed class WordQueryResolverTests : IDisposable
 {
     private readonly LcmCache _cache;

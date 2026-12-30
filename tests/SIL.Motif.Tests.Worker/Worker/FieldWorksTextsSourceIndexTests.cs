@@ -19,7 +19,7 @@ using SIL.Motif.Contract.Settings;
 namespace SIL.Motif.Tests.Worker;
 
 /// <summary>Pins the FieldWorks Texts provider: Passages are Texts, places are the Text words occurrence identities, and reads never build.</summary>
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class FieldWorksTextsSourceIndexTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _root = MachineScope.UniqueScratch("motif-fw-texts-index-");

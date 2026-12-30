@@ -19,7 +19,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Cli;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class SourceArgvTests(PristineProjectFixture pristine, SourceArgvTests.SharedFixture shared)
     : IClassFixture<SourceArgvTests.SharedFixture>, IDisposable
 {

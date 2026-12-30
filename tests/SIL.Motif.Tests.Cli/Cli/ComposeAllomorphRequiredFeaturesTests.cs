@@ -12,7 +12,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Cli;
 
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class ComposeAllomorphRequiredFeaturesTests(PristineProjectFixture pristine)
 {
     [Fact]

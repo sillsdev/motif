@@ -11,7 +11,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Mcp;
 
 /// <summary>A generated tool that queues a durable job wakes the worker and returns the job's handle.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class GeneratedJobToolTests(PristineProjectFixture pristine)
 {
     [Fact]

@@ -16,7 +16,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Composers;
 
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class EditLexicalTextComposerTests(PristineProjectFixture pristine)
 {
     public static IEnumerable<object[]> Fields() => new[] { "definition", "gloss" }

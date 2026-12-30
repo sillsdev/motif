@@ -18,7 +18,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Composers;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class SetDelReappsComposerTests(PristineProjectFixture pristine) : IDisposable
 {
     private const string Other = "<ParserParameters><XAmple><MaxRoots>2</MaxRoots></XAmple>" +

@@ -14,7 +14,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 
 namespace SIL.Motif.Tests.Composers;
 
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class UnderlyingRealizationParserTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     [RealParserFact]

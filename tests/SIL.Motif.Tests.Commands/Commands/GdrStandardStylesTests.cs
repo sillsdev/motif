@@ -25,7 +25,7 @@ namespace SIL.Motif.Tests.Commands;
 /// Issue 484: a Guide body on a project with no styles (one generated and never opened in FieldWorks) stages the FieldWorks
 /// standard styles it uses in the same Draft, instead of refusing with <c>text.style-unknown</c>.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class GdrStandardStylesTests(
     PristineProjectFixture pristine,
     GdrStandardStylesTests.SharedGdrStandardStylesFixture shared)

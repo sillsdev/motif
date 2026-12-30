@@ -10,7 +10,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Composers;
 
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class FeatureRuleComposerTests(
     FeaturedSegmentsFixture fixture,
     FeatureRuleComposerTests.MutableWorkspace workspace)

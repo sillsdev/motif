@@ -17,7 +17,7 @@ namespace SIL.Motif.Tests.Cli;
 /// The reads changed for #398 slice B, run as <c>--json</c> on the CLI: the bytes on stdout are within 8 KB on every page, and paging by
 /// <c>nextCursor</c> visits every row exactly once.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class GroupBCliSerializedOutputTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _root = MachineScope.UniqueScratch("motif-group-b-cli-");

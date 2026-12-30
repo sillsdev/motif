@@ -33,7 +33,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands.Review;
 
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
 {
     [Fact]

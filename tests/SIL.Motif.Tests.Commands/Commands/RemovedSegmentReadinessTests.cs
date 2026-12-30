@@ -12,7 +12,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class RemovedSegmentReadinessTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly LcmCache _cache = pristine.NewScratch();

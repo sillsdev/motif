@@ -20,7 +20,7 @@ using DryRunModel = SIL.Motif.Model.DryRun.DryRun;
 
 namespace SIL.Motif.Tests.Composers;
 
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class InflFeatsReviewSafetyTests(
     PristineProjectFixture pristine,
     InflFeatsReviewSafetyTests.Templates templates)

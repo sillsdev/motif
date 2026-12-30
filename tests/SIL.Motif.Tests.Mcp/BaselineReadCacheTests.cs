@@ -14,7 +14,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Mcp;
 
 /// <summary>One reader session reuses one open Baseline and replaces or releases it safely.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class BaselineReadCacheTests : IDisposable
 {
     private readonly PristineProjectFixture _pristine;

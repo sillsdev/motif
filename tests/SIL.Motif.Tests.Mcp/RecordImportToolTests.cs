@@ -18,7 +18,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Mcp;
 
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class RecordImportToolTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _folder = MachineScope.UniqueScratch("motif-import-mcp-");

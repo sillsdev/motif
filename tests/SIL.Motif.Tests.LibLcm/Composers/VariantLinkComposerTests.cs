@@ -11,7 +11,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Runner;
 
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class VariantLinkComposerTests : IDisposable
 {
     private readonly LcmCache _cache;

@@ -14,7 +14,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands.Queries;
 
 /// <summary><c>query objects</c> reads the project's compound rules as the <c>compound_rule</c> class.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class CompoundRuleSubjectQueryTests(PristineProjectFixture pristine)
 {
     private const string Columns = "id,label,kind,left-category,left-class,right-category,right-class,result-category,result-class,headedness,disabled,stratum,inflect-before-compounding,derive-before-compounding,max-apps,max-roots,+link,+guid";

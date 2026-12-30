@@ -6,7 +6,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>The feature-edit membership report reaches the compose response, including for ids made earlier in the same batch.</summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class FeatureClassMembershipComposeTests(PristineProjectFixture pristine)
 {
     private const string Version = "0.1.0";

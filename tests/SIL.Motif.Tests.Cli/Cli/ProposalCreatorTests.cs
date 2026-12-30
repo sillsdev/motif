@@ -13,7 +13,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Cli;
 
 /// <summary>An MCP caller may discard, reject, defer or supersede only what it created; the CLI is a person's and may touch any.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class ProposalCreatorTests : IDisposable
 {
     private const string Version = "1.0";

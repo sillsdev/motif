@@ -13,7 +13,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Stages the Help examples of compose-add-sense and compose-set-sense-msa in a Draft.</summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class AddSenseDraftTests(PristineProjectFixture pristine)
 {
     private const string Version = "0.1.0";

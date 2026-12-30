@@ -19,7 +19,7 @@ namespace SIL.Motif.Tests.Cli;
 /// reference-set and Publish In families: a dry run, a paged listing, a staged Draft read back with <c>show</c>, and a
 /// file whose only change is refused.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class ImportFamiliesCliTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _root = MachineScope.UniqueScratch("motif-import-families-cli-");

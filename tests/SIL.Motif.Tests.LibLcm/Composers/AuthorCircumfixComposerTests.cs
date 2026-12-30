@@ -11,7 +11,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>A circumfix is authored as FieldWorks holds it: a circumfix lexeme form and a prefix and a suffix form.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class AuthorCircumfixComposerTests : IDisposable
 {
     private readonly LcmCache _cache;

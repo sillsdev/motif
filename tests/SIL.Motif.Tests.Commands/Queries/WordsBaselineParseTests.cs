@@ -16,7 +16,7 @@ using Xunit.Abstractions;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>A parse column read at the Baseline is built when no parse was measured, and a null cell means only that the word has no analysis.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class WordsBaselineParseTests(PristineProjectFixture pristine, ITestOutputHelper output)
     : IDisposable
 {

@@ -12,7 +12,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands.Queries;
 
 /// <summary>The redundant, redundant-of, redundancy and bases columns of the entries subject: a stem that is another stem plus a derivational affix.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class RedundantStemQueryTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _file = pristine.CopyProjectFile();

@@ -21,7 +21,7 @@ using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class ProcessRunnerLauncherTests(PristineProjectFixture pristine)
 {
     private static readonly string[] RunnerVariables =

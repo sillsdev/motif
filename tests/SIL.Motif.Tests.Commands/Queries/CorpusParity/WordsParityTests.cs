@@ -466,7 +466,7 @@ public sealed class WordsParityTests
         Assert.Equal("vs.inCorpus", SIL.Motif.Contract.Query.Subjects.WordsAnswer.EngineColumn("vs.in-corpus"));
     }
 
-    [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+    [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
     public sealed class TextsSource(PristineProjectFixture pristine)
     {
         [Fact]

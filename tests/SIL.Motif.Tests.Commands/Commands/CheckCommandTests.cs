@@ -26,7 +26,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>The refusals of <c>check</c>, a failed parser among them.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class CheckCommandTests(PristineProjectFixture pristine) : IDisposable
 {
     private const string Version = "0.1.0";

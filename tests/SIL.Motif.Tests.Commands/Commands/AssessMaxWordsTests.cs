@@ -19,7 +19,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class AssessMaxWordsTests : IClassFixture<DeterministicAssessCommandTests.SeededTemplate>, IDisposable
 {
     private readonly DeterministicAssessCommandTests.SeededTemplate _template;

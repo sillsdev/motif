@@ -31,7 +31,7 @@ namespace SIL.Motif.Tests.Commands;
 /// a new object a random guid or behaves nondeterministically fails determinism. Every registered operation kind is
 /// covered here with zero exemptions, and a coverage guard fails if any new kind lacks a sample.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class OperationParityTests(
     PristineProjectFixture pristine,
     OperationParityTests.SharedParityFixture shared)

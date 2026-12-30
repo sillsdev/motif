@@ -27,7 +27,7 @@ namespace SIL.Motif.Tests.Commands;
 /// a character-styled run, staged in the pending-changes Draft and applied to a project built at run time (ADR 0002),
 /// then read back from the reopened project.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
 public sealed class RichTextFinishApplyTests(PristineProjectFixture pristine)
 {
     private static readonly string[] NotebookSections =

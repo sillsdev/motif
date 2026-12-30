@@ -17,7 +17,7 @@ namespace SIL.Motif.Tests.Projection;
 /// features, its allomorphs' environments exactly as FieldWorks stores them, a stem's timing key, and a rule's
 /// kind and home tool. The grammar is a SYNTHETIC EXAMPLE modelled loosely on Swahili.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class ObjectFactsReaderTests : IDisposable
 {
     private const string ProjectName = "Sample";

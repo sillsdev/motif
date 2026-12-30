@@ -15,7 +15,7 @@ namespace SIL.Motif.Tests.Composers;
 /// Two suffix entries with one spelling and different inflection classes, merged, still parse as before: each stem
 /// class reads the suffix, and each of three classes reads its own form.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class RealParserMergedSuffixClassesTests(PristineProjectFixture pristine)
 {
     [RealParserFact]

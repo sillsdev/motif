@@ -19,7 +19,7 @@ namespace SIL.Motif.Tests.Cli;
 /// Proposal's address was the working directory a command happened to run from rather than the
 /// project it was about. These pin that the paired database is derived from <c>--project</c> alone.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class StoreDerivedFromProjectTests : IDisposable
 {
     private readonly string _projectDir =

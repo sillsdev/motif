@@ -17,7 +17,7 @@ namespace SIL.Motif.Tests.Composers;
 /// words vanish (the loss round 7 saw), and that putting the solid form in its own entry does not. The language is
 /// synthetic; C is the consonant class and V the vowel class, and the restricted form matches CVC stems only.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class RealParserReduplicationBlockingTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     private static readonly string[] Letters = ["p", "l", "k", "n", "a", "u", "o", "-"];

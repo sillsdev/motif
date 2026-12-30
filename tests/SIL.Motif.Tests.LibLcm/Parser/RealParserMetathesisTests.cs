@@ -9,7 +9,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 
 namespace SIL.Motif.Tests.Parser;
 
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class RealParserMetathesisTests(PristineProjectFixture pristine)
 {
     [RealParserFact]

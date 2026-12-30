@@ -26,7 +26,7 @@ namespace SIL.Motif.Tests.Cli;
 /// The rest mostly refuse on this fixture, so for them equal digests prove only that a refusal writes nothing.
 /// A Read verb that opens a store for writing fails by name (ReadVerbStoreAccess), so a refusal here is not a write.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class ReadVerbsLeaveStoresUnchangedTests(
     ReadVerbsLeaveStoresUnchangedTests.Fixture fixture, Xunit.Abstractions.ITestOutputHelper output)
     : IClassFixture<ReadVerbsLeaveStoresUnchangedTests.Fixture>

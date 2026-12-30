@@ -30,7 +30,7 @@ namespace SIL.Motif.Tests.Cli;
 /// shared read budget (<see cref="ReadBudget.Bytes"/>), as text and as <c>--json</c>. A capped verb keeps its answer
 /// shape and names the cursor, <c>--limit</c> and <c>--out</c> that read the rest.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class ReadOutputBudgetTests(
     ReadOutputBudgetTests.PreparedProjectFixture prepared,
     PristineProjectFixture pristine,

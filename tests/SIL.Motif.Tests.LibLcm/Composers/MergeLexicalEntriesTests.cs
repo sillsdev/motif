@@ -13,7 +13,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>Entry merge: what moves onto the surviving entry, what is repointed, and what is refused.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class MergeLexicalEntriesTests : IDisposable
 {
     private readonly LcmCache _cache;

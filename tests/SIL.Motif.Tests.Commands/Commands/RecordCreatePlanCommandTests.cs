@@ -19,7 +19,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>A record file with no base and a GUID the project lacks is planned as a create, shown in a dry run, and never staged.</summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _folder = MachineScope.UniqueScratch("motif-create-");

@@ -28,7 +28,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Retirement;
 
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class RetireRedundantZeroAffixComposerTests(PristineProjectFixture pristine)
 {
     [Fact]
@@ -467,7 +467,7 @@ public sealed class RetireRedundantZeroAffixComposerTests(PristineProjectFixture
     internal sealed record ZeroAffixProject(LcmCache Cache, AffixFixture Fixture);
 }
 
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class RetireRedundantZeroAffixParserAcceptanceTests(PristineProjectFixture pristine)
 {
     [RealParserFact]

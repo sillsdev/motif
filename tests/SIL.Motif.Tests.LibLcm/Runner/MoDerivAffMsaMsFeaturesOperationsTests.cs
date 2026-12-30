@@ -22,7 +22,7 @@ namespace SIL.Motif.Tests.Runner;
 /// <c>MoDerivAffMsa.FromMsFeatures</c> and <c>ToMsFeatures</c> (owning/atomic) against a real project: each is created
 /// empty into an empty slot and never replaces an occupant.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class MoDerivAffMsaMsFeaturesOperationsTests(
     PristineProjectFixture pristine,
     MoDerivAffMsaMsFeaturesOperationsTests.SharedDerivFeaturesCache shared)

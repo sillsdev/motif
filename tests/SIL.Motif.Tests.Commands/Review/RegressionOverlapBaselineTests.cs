@@ -10,7 +10,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands.Review;
 
 /// <summary>Follows real Proposal operations through a real Baseline copy to the entry of a lost Reading.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class RegressionOverlapBaselineTests(PristineProjectFixture pristine)
 {
     private static OperationEnvelope Operation(string kind, Guid? target = null, Guid? after = null, string? owner = null) =>

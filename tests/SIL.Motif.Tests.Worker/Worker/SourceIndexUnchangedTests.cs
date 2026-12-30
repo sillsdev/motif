@@ -25,7 +25,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Worker;
 
 /// <summary>A refresh rebuilds only when something the Source index reads changed, and never ends in other rows.</summary>
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class SourceIndexUnchangedTests : IDisposable
 {
     private readonly string _root = MachineScope.UniqueScratch("motif-source-unchanged-");

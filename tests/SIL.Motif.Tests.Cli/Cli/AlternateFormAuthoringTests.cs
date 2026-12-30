@@ -11,7 +11,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Cli;
 
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class AlternateFormAuthoringTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _workerRoot = CreateWorkerRoot();

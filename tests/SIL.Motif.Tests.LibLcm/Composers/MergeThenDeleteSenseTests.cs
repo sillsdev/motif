@@ -15,7 +15,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>One Proposal whose later intent names an object an earlier intent of the same Proposal moved.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class MergeThenDeleteSenseTests : IDisposable
 {
     private readonly LcmCache _cache;

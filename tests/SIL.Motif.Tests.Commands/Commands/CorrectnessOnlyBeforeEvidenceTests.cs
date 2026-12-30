@@ -33,7 +33,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed partial class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly IDisposable? _parser = FakeParser.WhenNonePinned();

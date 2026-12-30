@@ -16,7 +16,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class DraftEditRaceTests(PristineProjectFixture pristine)
 {
     private static string Version => MotifProductVersion.CurrentText;

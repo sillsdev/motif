@@ -23,7 +23,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class ChangeFitPreflightEvidenceSetTests : IDisposable
 {
     private readonly string _path;

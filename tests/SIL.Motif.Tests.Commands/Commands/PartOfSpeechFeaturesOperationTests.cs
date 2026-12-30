@@ -20,7 +20,7 @@ namespace SIL.Motif.Tests.Commands;
 /// A part of speech's Inflectable Features are a typed operation only: add and remove apply and read back after reopen,
 /// refuse a feature of another system, and have no record-file authoring.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class PartOfSpeechFeaturesOperationTests(PristineProjectFixture pristine)
 {
     private const string AddKind = "grammar/partOfSpeech/addRefInflectableFeats";

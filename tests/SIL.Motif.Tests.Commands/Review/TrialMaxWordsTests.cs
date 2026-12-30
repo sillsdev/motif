@@ -27,7 +27,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands.Review;
 
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class TrialMaxWordsTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly IDisposable? _parser = FakeParser.WhenNonePinned();

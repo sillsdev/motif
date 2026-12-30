@@ -13,7 +13,7 @@ using Xunit.Abstractions;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class RecordCatalogCoverageTests(ITestOutputHelper output) : IDisposable
 {
     private const string GoldenName = "record-catalog-coverage.tsv";

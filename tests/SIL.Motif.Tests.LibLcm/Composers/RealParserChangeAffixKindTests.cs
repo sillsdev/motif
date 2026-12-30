@@ -14,7 +14,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>Checks with PanGloss that changing an affix's kind in place changes how it parses and flips back.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 [Trait("MotifTestLevel", "System")]
 public sealed class RealParserChangeAffixKindTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {

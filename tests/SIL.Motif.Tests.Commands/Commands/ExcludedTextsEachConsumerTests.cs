@@ -22,7 +22,7 @@ namespace SIL.Motif.Tests.Commands;
 /// Each reader that takes its words from the default Selection drops an excluded Text's word in its own output (#1332):
 /// Parsimony, timing, review capture, the grammar check, and a Trial's declared words stay measured.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class ExcludedTextsEachConsumerTests : IDisposable
 {
     private const string ExtraForm = "mobilesandy";

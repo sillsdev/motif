@@ -19,7 +19,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands.Affected;
 
 /// <summary>The marked screen run for real on a conformance grammar, on a grammar that ships with root guessing on.</summary>
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class MarkedScreenSourceRealParserTests(PristineProjectFixture pristine)
 {
     [RealParserFact]

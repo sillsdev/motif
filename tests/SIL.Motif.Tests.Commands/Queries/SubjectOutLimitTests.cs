@@ -10,7 +10,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands.Queries;
 
 /// <summary><c>query &lt;subject&gt; --out</c> keeps the rows <c>--limit</c> and <c>--cursor</c> name, as stdout does, and every row when neither is given.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class SubjectOutLimitTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _file = pristine.CopyProjectFile();

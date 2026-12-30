@@ -24,7 +24,7 @@ using ContractIntentDigest = SIL.Motif.Contract.Canonicalization.IntentDigest;
 
 namespace SIL.Motif.Tests.Runner;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class WfiAnalysisOperationsTests : IDisposable
 {
     private readonly LcmCache _cache;
@@ -836,7 +836,7 @@ public sealed class WfiAnalysisPayloadTests
     }
 }
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class WfiAnalysisSeededProjectTests(PristineProjectFixture pristine)
 {
     [Fact]

@@ -18,7 +18,7 @@ using Xunit.Abstractions;
 
 namespace SIL.Motif.Tests.Runner;
 
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class ComplexFormRefCreateBatchTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     private const string CreateKind = ComplexFormRefCreateOperationKinds.Create;

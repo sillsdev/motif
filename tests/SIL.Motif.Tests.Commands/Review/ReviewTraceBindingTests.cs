@@ -121,7 +121,7 @@ public sealed class ReviewTraceBindingTests : IDisposable
     }
 }
 
-[Collection(SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
 [Trait("MotifTestLevel", "System")]
 public sealed class ReviewTraceRealParserTests(SIL.Motif.Tests.TestFixtures.PristineProjectFixture pristine)
 {

@@ -20,7 +20,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Alpha variables in a regular rule's formula text become the rule's feature constraints: found or made once per feature, moved between contexts, and collected only when nothing refers to them.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class PhonologicalRuleAlphaImportTests(PhonologicalRuleAlphaImportTests.ProjectTemplates templates)
     : IClassFixture<PhonologicalRuleAlphaImportTests.ProjectTemplates>
 {

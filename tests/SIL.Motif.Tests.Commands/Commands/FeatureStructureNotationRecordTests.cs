@@ -17,7 +17,7 @@ namespace SIL.Motif.Tests.Commands;
 /// Feature structures of an entry's stem and inflectional analyses as record-file text over a synthetic feature system:
 /// the text round-trips, an edited file stages operations, Apply writes them, and the reopened project reads back.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class FeatureStructureNotationRecordTests(PristineProjectFixture pristine)
 {
     private const string Version = "0.1.0";

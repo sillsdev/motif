@@ -13,7 +13,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>The Cebuano h/C case: a stem dahma surfaces as damha once h and a following consonant trade places.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class RealParserMetathesisRuleTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     [RealParserFact]

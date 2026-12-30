@@ -12,7 +12,7 @@ namespace SIL.Motif.Tests.Commands;
 /// The Evaluate verbs ask the parser about a captured Baseline and record nothing: the project store file is the same
 /// bytes after each one, so they can open it read-only.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class EvaluateVerbsLeaveTheStoreUnchangedTests : IDisposable
 {
     private const string Word = "sagd";

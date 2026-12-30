@@ -15,7 +15,7 @@ using static SIL.Motif.Tests.Composers.RealParserReadings;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>HermitCrab applies a restriction to a parent class to its subclasses, and a default class rescues unclassed stems.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class InflectionClassParentParserTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     private static readonly string[] Letters = ["m", "a", "t", "k", "i", "n"];

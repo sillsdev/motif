@@ -32,7 +32,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Pins how grammar-health report diagnostics become Motif findings.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class GrammarCheckQueryTests : IClassFixture<GrammarCheckQueryTests.Snapshots>, IDisposable
 {
     public sealed class Snapshots : IDisposable

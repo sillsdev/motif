@@ -8,7 +8,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Scripture;
 
 [Trait("MotifTestLevel", "Integration")]
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class SourceListTests(PristineProjectFixture pristine)
 {
     private static readonly SeededSourceList.Item Web = new("WEB", "World English Bible", "GEN-ROM; 1CO 13-15", "Paratext", "English");

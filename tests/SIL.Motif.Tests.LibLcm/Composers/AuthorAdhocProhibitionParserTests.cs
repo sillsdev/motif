@@ -16,7 +16,7 @@ namespace SIL.Motif.Tests.Composers;
 
 /// <summary>A morpheme prohibition between a prefix and a stem removes the parse that uses both, as FieldWorks'
 /// HermitCrab loader reads MoMorphAdhocProhib; an allomorph prohibition does the same for the two forms.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class AuthorAdhocProhibitionParserTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly LcmCache _cache = pristine.NewScratch();

@@ -18,7 +18,7 @@ namespace SIL.Motif.Tests.Mcp;
 /// The reads changed for #398 slice C, called through the server's own result path: the text a model receives, envelope and next step
 /// included, is within 8 KB on every page, and paging by <c>nextCursor</c> visits every row exactly once.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class GroupCMcpSerializedOutputTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _root = MachineScope.UniqueScratch("motif-group-c-mcp-");

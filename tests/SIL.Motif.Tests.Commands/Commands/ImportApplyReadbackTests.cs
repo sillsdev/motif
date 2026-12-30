@@ -30,7 +30,7 @@ namespace SIL.Motif.Tests.Commands;
 /// the kind list comes from the Runner's registry, so a new kind with no case fails
 /// <see cref="EveryCatalogKindOfTheFamiliesHasExactlyOneCase"/>.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class ImportApplyReadbackTests(ImportApplyReadbackTests.SeedTemplate template)
     : IClassFixture<ImportApplyReadbackTests.SeedTemplate>
 {

@@ -17,7 +17,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Composers;
 
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class SoundSystemComposerTests(
     PristineProjectFixture pristine,
     SoundSystemComposerTests.SharedSoundSystemCache shared)

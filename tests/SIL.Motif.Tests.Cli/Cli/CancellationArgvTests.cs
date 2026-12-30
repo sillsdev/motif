@@ -10,7 +10,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Cli;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class CancellationArgvTests : IDisposable
 {
     private readonly string _root = MachineScope.UniqueScratch("motif-cli-cancellation-");

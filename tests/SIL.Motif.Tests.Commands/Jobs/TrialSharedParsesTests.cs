@@ -16,7 +16,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Jobs;
 
 /// <summary>A whole Trial with a declared set that repeats the text's words parses each spelling once per side.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class TrialSharedParsesTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _managedRoot = MachineScope.UniqueScratch("motif-trial-shared-");

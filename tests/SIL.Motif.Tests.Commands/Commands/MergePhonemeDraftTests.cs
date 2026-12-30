@@ -12,7 +12,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class MergePhonemeDraftTests(PristineProjectFixture pristine)
 {
     private const string Version = "0.1.0";

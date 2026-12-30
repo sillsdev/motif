@@ -13,7 +13,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Jobs;
 
 /// <summary>A Trial is queued with one spelling of each word, the spelling an Assess and a Selection store.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class TrialQueuedWordsTests
 {
     private const string Composed = "பொன்";

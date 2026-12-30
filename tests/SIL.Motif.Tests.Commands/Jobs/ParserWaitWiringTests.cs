@@ -24,7 +24,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Jobs;
 
 /// <summary>What the runner's loop and a Trial's enqueue do about a parser wait.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class ParserWaitWiringTests(PristineProjectFixture pristine)
 {
     [Fact]

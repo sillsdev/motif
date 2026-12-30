@@ -9,7 +9,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Cli;
 
 /// <summary>The CLI enters the agent scope itself, so an --autonomous call cannot approve through any verb.</summary>
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class AgentApprovalCliTests : IDisposable
 {
     private readonly string _root = MachineScope.UniqueScratch("motif-agent-approval-");

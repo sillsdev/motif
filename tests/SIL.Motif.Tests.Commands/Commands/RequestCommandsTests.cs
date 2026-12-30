@@ -9,7 +9,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class RequestCommandsTests(PristineProjectFixture pristine)
 {
     private string NewProject()

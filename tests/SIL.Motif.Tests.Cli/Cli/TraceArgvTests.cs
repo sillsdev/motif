@@ -16,7 +16,7 @@ namespace SIL.Motif.Tests.Cli;
 /// Pins <c>motif trace</c>: a live trace of a seeded word prints the record Try a Word reads, whole, and a saved trace
 /// read with <c>--load</c> prints the same reading the window builds from that file.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class TraceArgvTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _managedRoot = MachineScope.UniqueScratch("motif-trace-argv-");

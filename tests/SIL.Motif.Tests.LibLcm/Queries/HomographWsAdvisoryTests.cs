@@ -13,7 +13,7 @@ namespace SIL.Motif.Tests.Queries;
 /// <summary>
 /// Advisory check for <c>LanguageProject.HomographWs</c> in <c>grammar check</c>.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class HomographWsAdvisoryTests(PristineProjectFixture pristine)
 {
     [Fact]

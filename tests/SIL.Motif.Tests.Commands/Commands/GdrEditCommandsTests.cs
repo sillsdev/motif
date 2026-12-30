@@ -28,7 +28,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Grammar Guide authoring by Markdown: staged in a Draft, previewed with as-of, then applied.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class GdrEditCommandsTests(
     PristineProjectFixture pristine,
     GdrEditCommandsTests.SharedGdrFixture shared)

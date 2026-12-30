@@ -18,7 +18,7 @@ namespace SIL.Motif.Tests.Composers;
 /// readings. The prefix's InflFeats is a requirement, so the number it carries must be visible on the reading
 /// without ever filtering a stem that lacks a number.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class RealParserNounNumberRouteTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     [RealParserFact]

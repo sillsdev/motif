@@ -15,7 +15,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands.Queries;
 
 /// <summary>FieldWorks custom fields of entries and senses read as <c>custom:&lt;name&gt;</c> columns.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class CustomFieldColumnTests(PristineProjectFixture pristine)
 {
     private readonly string _file = pristine.CopyProjectFile();

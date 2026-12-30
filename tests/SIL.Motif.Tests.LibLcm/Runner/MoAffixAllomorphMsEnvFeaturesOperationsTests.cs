@@ -21,7 +21,7 @@ namespace SIL.Motif.Tests.Runner;
 /// <c>MoAffixAllomorph.MsEnvFeatures</c> (owning/atomic) against a real project: an allomorph's required
 /// feature structure is created empty into an empty slot, and the slot is never replaced.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class MoAffixAllomorphMsEnvFeaturesOperationsTests(
     PristineProjectFixture pristine,
     MoAffixAllomorphMsEnvFeaturesOperationsTests.SharedMsEnvCache shared)

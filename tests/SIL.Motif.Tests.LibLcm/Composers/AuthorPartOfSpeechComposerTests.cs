@@ -16,7 +16,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Composers;
 
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class AuthorPartOfSpeechComposerTests : IDisposable
 {
     private readonly LcmCache _cache;

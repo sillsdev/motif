@@ -14,7 +14,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>A disjunctive-allomorph stop names both allomorphs, their environments and the blocker's order.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class AllomorphBlockEvidenceTests(PristineProjectFixture pristine)
 {
     private static string Payload(string blockedForm, string blockerForm) => $$"""

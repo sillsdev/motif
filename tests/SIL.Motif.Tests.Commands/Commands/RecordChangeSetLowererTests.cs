@@ -24,7 +24,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class RecordChangeSetLowererTests
     : IClassFixture<RecordChangeSetLowererTests.CacheTemplate>
 {

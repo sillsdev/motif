@@ -26,7 +26,7 @@ using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Cli;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
 public sealed partial class PendingTrialArgvTests(
     PristineProjectFixture pristine,
     PendingTrialArgvTests.SharedPendingTrialFixture shared)

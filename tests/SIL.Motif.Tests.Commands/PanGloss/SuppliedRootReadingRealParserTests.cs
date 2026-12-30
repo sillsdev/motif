@@ -23,7 +23,7 @@ namespace SIL.Motif.Tests.PanGloss;
 /// A <c>serve</c> session with an added stem answers readings on it, with no form or MSA. The answers here are the pinned
 /// parser's own: Motif's readers accept them and count none as a reading of the grammar.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class SuppliedRootReadingRealParserTests(PristineProjectFixture pristine)
 {
     [RealParserFact]

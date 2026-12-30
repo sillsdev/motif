@@ -17,7 +17,7 @@ namespace SIL.Motif.Tests.Composers;
 /// Whether two entries for one word, once merged, parse as one entry: the surviving entry reads both spellings,
 /// its senses are both kept, and a word of an entry the merge did not touch reads as before. Synthetic language.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class RealParserMergedEntryTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     private static readonly string[] Letters = ["t", "n", "d", "k", "g", "b", "l", "m", "i", "o", "u", "a"];

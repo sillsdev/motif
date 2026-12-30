@@ -17,7 +17,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Cli;
 
 [Trait("MotifTestLevel", "Unit")]
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class GdrEditBatchCliTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly List<string> _roots = [];

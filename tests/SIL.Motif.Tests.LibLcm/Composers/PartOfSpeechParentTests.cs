@@ -16,7 +16,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>Moving a part of speech under another, as FieldWorks' Categories list does by dragging it.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class PartOfSpeechParentTests(PristineProjectFixture pristine)
 {
     private static IPartOfSpeech Sub(LcmCache cache, IPartOfSpeech parent, string name)

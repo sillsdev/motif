@@ -23,7 +23,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Jobs;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
 public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimitsTests.WalkthroughTemplate>, IDisposable
 {
     private const string ProductVersion = "1.0";

@@ -13,7 +13,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>Deleting a stem name and editing its name and regions: what is refused, what is staged and what Apply re-checks.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class StemNameDeleteEditTests : IDisposable
 {
     private readonly LcmCache _cache;

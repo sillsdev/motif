@@ -19,7 +19,7 @@ namespace SIL.Motif.Tests.Commands;
 /// the code FieldWorks's Restore calls.
 /// </summary>
 [Trait("MotifTestLevel", "Integration")]
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class ProjectExportBackupTests(PristineProjectFixture pristine)
 {
     private static string NewOutFolder() =>

@@ -8,7 +8,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands.Queries;
 
 /// <summary><c>query &lt;subject&gt;</c> pages as every other read does: no <c>--limit</c> fills the size budget, and <c>--limit N</c> returns exactly N rows.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class SubjectLimitPagingTests(PristineProjectFixture pristine)
 {
     private readonly string _file = pristine.CopyProjectFile();

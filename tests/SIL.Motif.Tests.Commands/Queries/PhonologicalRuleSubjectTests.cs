@@ -11,7 +11,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands.Queries;
 
 /// <summary>The objects subject over phonological rules: paging, and every right-hand side written out.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class PhonologicalRuleSubjectTests(PristineProjectFixture pristine)
 {
     private const int Rules = 40;

@@ -26,7 +26,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Which stored parse rows <c>guide check</c> judges the Guide's example words by.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class GdrExampleCheckEvidenceTests(PristineProjectFixture pristine)
 {
     private const string Kept = "zzevkept";

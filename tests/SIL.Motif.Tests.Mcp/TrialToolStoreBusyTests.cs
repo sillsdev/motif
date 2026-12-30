@@ -21,7 +21,7 @@ using SIL.Motif.Contract.Settings;
 namespace SIL.Motif.Tests.Mcp;
 
 /// <summary>A runner still holding the store's write lock when a Trial ends must not fail the MCP tool's report read.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class TrialToolStoreBusyTests(PristineProjectFixture pristine)
 {
     [Fact]

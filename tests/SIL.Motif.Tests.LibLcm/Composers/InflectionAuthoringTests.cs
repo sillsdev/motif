@@ -20,7 +20,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Composers;
 
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class InflectionAuthoringTests(PristineProjectFixture pristine, InflectionAuthoringTests.SharedCache shared)
     : IClassFixture<InflectionAuthoringTests.SharedCache>
 {

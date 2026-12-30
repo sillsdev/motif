@@ -14,7 +14,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>A second meaning goes onto the entry under an analysis it has, and the refusals name the next command.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class AddSenseComposerTests : IClassFixture<AddSenseComposerTests.SharedCache>
 {
     /// <summary>One initialized project cache with Particle added once and reset in memory between tests.</summary>

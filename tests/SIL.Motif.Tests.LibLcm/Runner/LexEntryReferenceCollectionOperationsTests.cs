@@ -23,7 +23,7 @@ namespace SIL.Motif.Tests.Runner;
 /// need a dispose/reload dance between DryRun and Apply (ADR 0017), because no DryRun touches the
 /// live cache at all.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class LexEntryReferenceCollectionOperationsTests : IDisposable
 {
     private const string MemberKey = "member";

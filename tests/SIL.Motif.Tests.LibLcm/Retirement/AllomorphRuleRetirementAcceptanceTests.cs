@@ -53,7 +53,7 @@ using Xunit.Abstractions;
 
 namespace SIL.Motif.Tests.Retirement;
 
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group1)]
 [Trait("MotifTestLevel", "System")]
 public sealed partial class AllomorphRuleRetirementAcceptanceTests(
     PristineProjectFixture pristine, AllomorphRuleRetirementAcceptanceTests.SharedFixture shared,

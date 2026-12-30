@@ -12,7 +12,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Cli;
 
 /// <summary>A word named in the script vernacular whose wordform has no default spelling is refused by name, not dropped.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class UnresolvedScriptWordsCliTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _root = MachineScope.UniqueScratch("motif-unresolved-words-");

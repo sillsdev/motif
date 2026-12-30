@@ -10,7 +10,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>Checks that one call tags many stems and keeps whatever each already carries.</summary>
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class AddExceptionFeaturesComposerTests(PristineProjectFixture pristine)
 {
     private static CanonicalId NewFeature(LcmCache cache, string name) =>

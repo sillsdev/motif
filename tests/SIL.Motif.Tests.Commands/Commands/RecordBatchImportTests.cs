@@ -22,7 +22,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>A folder of new-record files that refer to each other is staged as one Proposal, applied by a person, and reads back as the files.</summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class RecordBatchImportTests(
     PristineProjectFixture pristine,
     RecordBatchImportTests.SharedRecordBatchImportFixture shared)

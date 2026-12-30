@@ -15,7 +15,7 @@ namespace SIL.Motif.Tests.Composers;
 
 /// <summary>PanGloss, like FieldWorks' HermitCrab loader, reads a variant reference only for an entry with no senses
 /// and only when the main entry has a stem analysis, so a variant with senses parses exactly as before.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class MakeVariantOfParserTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly LcmCache _cache = pristine.NewScratch();

@@ -17,7 +17,7 @@ using Xunit;
 namespace SIL.Motif.Tests.WritingSystems;
 
 /// <summary>Environments hold one string, so the rewrite is phoneme-driven: literals change, notation stays, nothing is guessed.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class RewriteEnvironmentsTests(
     PristineProjectFixture pristine,
     RewriteEnvironmentsTests.SharedRewriteEnvironmentsCache shared)

@@ -30,7 +30,7 @@ namespace SIL.Motif.Tests.Runner;
 /// those derived caches, so each round-trip had to dispose and reload the project between DryRun and
 /// Apply. The DryRun now runs on a throwaway copy, so it does not — see ADR 0017.
 /// </remarks>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
 public sealed class LexEntryLexemeFormOperationsTests : IDisposable
 {
     private readonly FwDataProjectLoader _loader = new();

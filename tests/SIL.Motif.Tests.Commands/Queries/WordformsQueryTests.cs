@@ -20,7 +20,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Issue 675: the wordforms source reads each wordform's current SpellingStatus from the Baseline, with Motif's evidence beside it.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class WordformsQueryTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _root = MachineScope.Scratch("SIL.Motif.WordformsQueryTests", Guid.NewGuid().ToString("N"));

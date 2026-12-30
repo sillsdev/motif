@@ -22,7 +22,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Cli;
 
 /// <summary>The Source verbs that stage into the pending changes, as the command line runs them.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class SourceStageArgvTests(SourceStageArgvTests.SharedFixture shared)
     : IClassFixture<SourceStageArgvTests.SharedFixture>, IDisposable
 {

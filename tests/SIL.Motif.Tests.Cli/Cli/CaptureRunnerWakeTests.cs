@@ -15,7 +15,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Cli;
 
 /// <summary>Pins when <c>baseline capture</c> wakes the job runner.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class CaptureRunnerWakeTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _workerRoot =

@@ -26,7 +26,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Cli;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class PendingChangesTests : IClassFixture<PendingChangesTests.SharedPendingChangesFixture>, IDisposable
 {
     private readonly IDisposable? _parser = FakeParser.WhenNonePinned();

@@ -18,7 +18,7 @@ namespace SIL.Motif.Tests.Composers;
 /// carries each affix's InflFeats requirement onto the word, so a mismatch has no analysis. Removing a requirement
 /// takes the agreement away again.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class RealParserFeatureAgreementTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     private static readonly string[] Letters = ["m", "a", "p", "i", "k", "e", "l", "o", "t", "u", "n"];

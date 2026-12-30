@@ -10,7 +10,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>Editing the inflection classes of an inflectional reduplication, which is an affix process.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class EditAffixInflectionClassesProcessTests : IDisposable
 {
     private readonly LcmCache _cache;

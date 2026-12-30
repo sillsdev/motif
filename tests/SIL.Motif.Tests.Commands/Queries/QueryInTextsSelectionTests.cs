@@ -24,7 +24,7 @@ namespace SIL.Motif.Tests.Commands.Queries;
 /// <c>query words --in texts</c> reads the Texts the default Selection measures (#1357), the set Assess composes from, and
 /// <c>--in texts:&lt;guids&gt;</c> reads exactly the Texts it names. Three Texts: A (alpha), B (beta), C (gamma, alpha).
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class QueryInTextsSelectionTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _root = MachineScope.Scratch("motif-query-in-texts", Guid.NewGuid().ToString("N"));

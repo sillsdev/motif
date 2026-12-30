@@ -12,7 +12,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Composers;
 
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class LexiconOwningSnapshotTests(PristineProjectFixture pristine)
 {
     [Fact]

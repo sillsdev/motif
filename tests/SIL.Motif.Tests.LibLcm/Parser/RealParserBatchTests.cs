@@ -16,7 +16,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Parser;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class RealParserBatchTests(PristineProjectFixture pristine)
 {
     [RealParserFact]

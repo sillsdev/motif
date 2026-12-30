@@ -33,7 +33,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands.SelectionReading;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class SelectionReaderTests(
     PristineProjectFixture pristine,
     SelectionReaderTests.SharedSelectionProjectFixture shared)

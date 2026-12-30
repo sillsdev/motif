@@ -12,7 +12,7 @@ using Xunit.Abstractions;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>What PanGloss does with a stored negated feature value, which FieldWorks' own loader cannot read.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class RealParserNegatedFeatureValueTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     [RealParserFact]

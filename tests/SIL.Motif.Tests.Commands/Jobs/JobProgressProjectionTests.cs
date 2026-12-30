@@ -20,7 +20,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class JobProgressProjectionTests(PristineProjectFixture pristine)
 {
     [Fact]

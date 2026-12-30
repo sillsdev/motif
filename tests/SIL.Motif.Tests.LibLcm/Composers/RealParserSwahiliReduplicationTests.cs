@@ -17,7 +17,7 @@ namespace SIL.Motif.Tests.Composers;
 /// subject and tense prefixes surround the reduplicated stem and the copy must be exact. The language is synthetic
 /// and Swahili-shaped (a-li-pikapika).
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class RealParserSwahiliReduplicationTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     private static readonly string[] Letters = ["p", "i", "k", "a", "s", "o", "m", "l", "u"];

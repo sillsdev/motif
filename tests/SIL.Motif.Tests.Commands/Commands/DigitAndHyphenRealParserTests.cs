@@ -20,7 +20,7 @@ namespace SIL.Motif.Tests.Commands;
 /// spelling) and what a hyphenated spelling of an affix process needs (a second process that inserts the hyphen), and the
 /// real parser reads the resulting words. Entries are named by form and gloss with <c>lookup:</c>, never by id.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group1)]
 [Trait("MotifTestLevel", "System")]
 public sealed class DigitAndHyphenRealParserTests(PristineProjectFixture pristine, Xunit.Abstractions.ITestOutputHelper output)
 {

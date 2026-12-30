@@ -14,7 +14,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>Checks with PanGloss that a null suffix is a real morph of the bare word.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class RealParserNullAllomorphTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     [RealParserFact]
