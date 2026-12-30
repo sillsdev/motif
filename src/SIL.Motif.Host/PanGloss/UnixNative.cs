@@ -297,9 +297,17 @@ internal sealed class UnixFileLock : IDisposable
     private static int OpenFile(string path, bool machineWide, string description)
     {
         if (HostPlatform.IsWindows) throw new PlatformNotSupportedException();
-        MachineScope.PrepareLockFolder(Path.GetDirectoryName(path)!);
+        var folder = Path.GetDirectoryName(path)!;
         var mode = machineWide ? (UnixFileMode)0x1b6 : (UnixFileMode)0x180;
-        CreateIfMissing(path, mode);
+        try
+        {
+            MachineScope.PrepareLockFolder(folder);
+            CreateIfMissing(path, mode);
+        }
+        catch (Exception exception) when (LockFolderUnwritableException.Means(exception))
+        {
+            throw new LockFolderUnwritableException(folder, exception);
+        }
         var nativePath = UnixNative.Utf8(path);
         try
         {
@@ -308,6 +316,9 @@ internal sealed class UnixFileLock : IDisposable
 
             var error = UnixNative.LastError;
             if (error == NotFound) return -1;
+            // Another user's lock file is that file's problem, and the message below names it.
+            if (LockFolderUnwritableException.Means(error) && !(error == AccessDenied && File.Exists(path)))
+                throw new LockFolderUnwritableException(folder);
             var errorName = error == AccessDenied ? " (EACCES)" : string.Empty;
             var recovery = error == AccessDenied
                 ? " Check the file's owner and read/write permissions; remove it only if it is stale."

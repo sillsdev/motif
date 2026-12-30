@@ -284,6 +284,13 @@ private static int HandleCliException(
                 error.Write(CliRefusalRenderer.FormatThreeLine(refusal.Code + ": ", refusal));
             return FailureEnvelope.ExitCodeFor(refusal.Reason);
         }
+        case LockFolderUnwritableException unwritable:
+        {
+            CliCallNote.Current?.Refused(unwritable.Refusal);
+            var rendered = CliRefusalRenderer.Render(unwritable.Refusal, asJson);
+            error.Write(rendered.Output);
+            return rendered.ExitCode;
+        }
         case OperationCanceledException canceled:
         {
             var message = string.IsNullOrWhiteSpace(canceled.Message) ? "The CLI operation was cancelled." : canceled.Message;
