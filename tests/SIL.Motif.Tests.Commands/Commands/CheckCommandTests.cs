@@ -311,6 +311,93 @@ public sealed class CheckCommandTests(PristineProjectFixture pristine) : IDispos
         Assert.Equal("root + ending + ending", text);
     }
 
+    [Fact]
+    public void CheckResolvesAReopenedWithdrawnProposalDraftNamedReviewSlashId()
+    {
+        var path = pristine.CopyProjectFile();
+        Assert.True(ProposalCommands.New(new(path, Version, "to-withdraw", "Gloss tweak"), TestActors.Person).Succeeded);
+        Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, Version, "to-withdraw",
+            CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, "en", "reopened"), TestActors.Person).Succeeded);
+        DraftRationale.Author(path, "to-withdraw", "Gloss tweak", "Checks reopened review draft.");
+        var finalized = ProposalCommands.Finalize(new(path, Version, "to-withdraw"), TestActors.Person);
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        var proposalId = finalized.Value!.ProposalId;
+        var withdrawn = SIL.Motif.Commands.Catalog.ProposalLifecycleCommand.Withdraw(
+            new WithdrawProposalRequest(path, proposalId), TestActors.Person);
+        Assert.True(withdrawn.Succeeded, withdrawn.Refusal?.Message);
+        var reopened = SIL.Motif.Commands.Catalog.ProposalLifecycleCommand.Reopen(
+            new ReopenProposalRequest(path, proposalId), TestActors.Person);
+        Assert.True(reopened.Succeeded, reopened.Refusal?.Message);
+        Assert.Equal("review/" + proposalId, reopened.Value!.DraftName);
+
+        var parser = FakeParser.CopyReportingVersion(Path.Combine(_root, "review-draft-check"), "0.50.0");
+        FakeParser.BehaveBesideExecutable(parser, new { words = Array.Empty<object>() });
+        using var queue = new MachinePanGlossQueue(["MotifCheckReviewDraftTest-" + Guid.NewGuid().ToString("N")]);
+        using var invoker = new PanGlossInvoker(parser, queue);
+
+        var outcome = CheckCommand.Run(new CheckRequest(path, "review/" + proposalId, ["sag"]), "pangloss",
+            CancellationToken.None, invoker);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
+        Assert.Equal("review/" + proposalId, outcome.Value!.Draft);
+        Assert.Equal(TrialGateState.Green, outcome.Value.Verdict);
+    }
+
+    [Fact]
+    public void CheckFlagsGainedWordInDeclaredNegativeReviewWordSetWithLossVerdict()
+    {
+        var path = pristine.CopyProjectFile();
+        var dir = Path.GetDirectoryName(path)!;
+        var project = new SIL.Motif.Contract.Projects.ProjectLocator(path, Path.GetFileNameWithoutExtension(path));
+        var wordNfc = "caf\u00e9";
+        var wordNfd = wordNfc.Normalize(System.Text.NormalizationForm.FormD);
+        var manifestPath = Path.Combine(dir, "never.jsonl");
+        File.WriteAllText(manifestPath,
+            "{\"schema\":\"motif.review-word-set\",\"schemaVersion\":1}\n" +
+            "{\"caseId\":\"neg-1\",\"word\":\"" + wordNfc + "\",\"writingSystemId\":\"qaa\",\"source\":{\"citation\":\"negative list\"},\"expectationRefs\":[]}\n");
+        File.WriteAllText(SIL.Motif.Host.Config.ProjectConfigurationReader.PathFor(project),
+            "[gate]\nword-sets = [\"bad-forms\"]\n" +
+            "[[review-word-set]]\nid = \"bad-forms\"\nname = \"Bad forms\"\nrole = \"negative\"\nmanifest = \"never.jsonl\"\n");
+        Assert.True(ProposalCommands.New(new(path, Version, "gained-neg", "Nothing"), TestActors.Person).Succeeded);
+        var calls = 0;
+        var invoker = new FakeInvoker
+        {
+            Respond = request =>
+            {
+                var batch = (PanGlossRequest.Batch)request;
+                var dirWork = batch.WorkDirectory!;
+                Directory.CreateDirectory(dirWork);
+                var afterPass = ++calls > 1;
+                var tsv = new System.Text.StringBuilder("idx\tword\telapsed_ms\tstatus\tsignature\twork_steps\n");
+                var jsonl = new System.Text.StringBuilder();
+                for (var i = 0; i < batch.Words.Count; i++)
+                {
+                    var w = batch.Words[i];
+                    var parses = afterPass && w == wordNfd;
+                    tsv.Append(i).Append('\t').Append(w).Append("\t1\tok\t")
+                        .Append(parses ? "r1" : "-").Append("\t10\n");
+                    var row = new ParseWordEvidence(ParseMorphEvidence.Schema, i, w, 1, false, false, false,
+                        parses ? [new ParseAnalysis([new ParseMorph("11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222", null, null)])] : [],
+                        []) { SchemaVersion = ParseMorphEvidence.SchemaVersion };
+                    jsonl.Append(JsonSerializer.Serialize(row, ParseMorphEvidence.JsonOptions)).Append('\n');
+                }
+                File.WriteAllText(Path.Combine(dirWork, "out.tsv"), tsv.ToString());
+                File.WriteAllText(Path.Combine(dirWork, "analyses.jsonl"), jsonl.ToString());
+                return new PanGlossOutcome.Completed("", "", TimeSpan.Zero);
+            },
+        };
+
+        var outcome = CheckCommand.Run(new CheckRequest(path, "gained-neg", [wordNfc]), "pangloss",
+            CancellationToken.None, invoker);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
+        Assert.Equal(2, calls);
+        var conflict = Assert.Single(outcome.Value!.NegativeSetConflicts!.Rows);
+        Assert.Equal(wordNfd, conflict.Word);
+        Assert.Equal(["bad-forms"], conflict.SetIds);
+        Assert.Equal(TrialGateState.Loss, outcome.Value.Verdict);
+    }
+
     // Every file of the project folder and its length and time; SQLite's own index files come and go with any read.
     internal static IReadOnlyList<string> Snapshot(string folder) => Directory
         .EnumerateFiles(folder, "*", SearchOption.AllDirectories)

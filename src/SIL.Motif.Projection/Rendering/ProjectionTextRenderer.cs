@@ -519,6 +519,8 @@ public static class ProjectionTextRenderer
         if (projection.MaxWords is { } maxWords)
             sb.AppendLine($"Parser max-words ([parser] max-words): {maxWords.ToArgument()}");
         sb.AppendLine($"Agents may remove unknown-author pending changes ([agents] may-remove-unknown-author): {(projection.MayRemoveUnknownAuthor ? "on" : "off")}");
+        if (projection.UnlistedWordSets is { Count: > 0 } unlisted)
+            sb.AppendLine($"Warning: review word set(s) omitted from [gate] word-sets (skipped by Trials): {string.Join(", ", unlisted)}");
         sb.AppendLine($"Scopes ({projection.Scopes.Count}):");
         foreach (var scope in projection.Scopes)
         {

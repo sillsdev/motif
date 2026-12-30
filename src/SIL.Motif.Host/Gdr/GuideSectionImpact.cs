@@ -133,12 +133,20 @@ public static class GuideSectionImpact
                 var (item, inside) = Resolve(id.ToGuid());
                 if (inside is { } created) Hit(created, Created, id.Value, operation.OperationId, isCreate: false);
                 if (item is null) continue;
-                foreach (var linked in index.SectionsFor(item)) Hit(linked.Id, Linked, id.Value, operation.OperationId, isCreate);
+                var isGuideSection = false;
                 for (var at = item; at is not null; at = at.Owner)
                 {
-                    if (index.ById(at.Guid) is { } edited) Hit(edited.Id, Edited, id.Value, operation.OperationId, isCreate: false);
+                    if (index.ById(at.Guid) is { } edited)
+                    {
+                        isGuideSection = true;
+                        Hit(edited.Id, Edited, id.Value, operation.OperationId, isCreate: false);
+                    }
                     if (at is ICmPossibilityList or ILangProject) break;
                 }
+                // Cross-references between Guide sections do not describe grammar/lexicon objects (#2568).
+                if (!isGuideSection)
+                    foreach (var linked in index.SectionsFor(item))
+                        Hit(linked.Id, Linked, id.Value, operation.OperationId, isCreate);
             }
         }
         var found = index.Sections.Where(section => hits.ContainsKey(section.Id))

@@ -11,6 +11,10 @@ public sealed record ProjectConfigurationProjection(
     /// <summary>Required word sets for Autonomous Apply; null means no declared gate.</summary>
     public IReadOnlyList<string>? GateWordSets { get; init; }
 
+    /// <summary>Registered <c>[[review-word-set]]</c> ids omitted from <c>[gate] word-sets</c>, sorted ordinally; omitted when empty.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? UnlistedWordSets { get; init; }
+
     /// <summary>Parsimony measure ids the project blocks on (<c>[parsimony] block-on</c>); empty means advisory.</summary>
     public IReadOnlyList<string> ParsimonyBlockOn { get; init; } = [];
 

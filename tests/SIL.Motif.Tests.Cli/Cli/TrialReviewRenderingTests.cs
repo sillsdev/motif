@@ -290,6 +290,23 @@ public sealed class TrialReviewRenderingTests
             withChanges, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void RendersUnlistedWordSetsWarningOnlyWhenPresent()
+    {
+        var report = (ReportView)Create(typeof(ReportView));
+        var plainGate = new TrialGate(TrialGateState.Green, null, 0, [], [], []);
+        var plain = TrialReviewTextRenderer.Render(new AvailableTrialResult(report with { Gate = plainGate }));
+        Assert.DoesNotContain("omitted from [gate] word-sets", plain, StringComparison.Ordinal);
+
+        var withUnlisted = TrialReviewTextRenderer.Render(new AvailableTrialResult(report with
+        {
+            Gate = plainGate with { UnlistedWordSets = ["alpha-set", "zeta-set"] },
+        }));
+        Assert.Contains("Gate: green", withUnlisted, StringComparison.Ordinal);
+        Assert.Contains("Warning: review word set(s) omitted from [gate] word-sets (skipped by this Trial): alpha-set, zeta-set",
+            withUnlisted, StringComparison.Ordinal);
+    }
+
     private static object Create(Type type)
     {
         if (type == typeof(BaselineToken)) return new BaselineToken("project", "sha256:" + new string('a', 64), "v1",

@@ -171,6 +171,10 @@ public sealed record FrozenReviewInputs(
     /// <summary>The Parsimony measures the project opted in to blocking on, frozen with the Trial; null means none.</summary>
     public IReadOnlyList<string>? ParsimonyBlockOn { get; init; }
 
+    /// <summary>Registered <c>[[review-word-set]]</c> ids omitted from <c>[gate] word-sets</c> at capture, sorted ordinally; null when none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? UnlistedWordSets { get; init; }
+
     /// <summary>
     /// Lexeme forms, by canonical id suffix, of the entries and senses the Proposal's variant links name, read from the
     /// Baseline at capture so the rule-attempt check needs no project access; null means none were captured.

@@ -44,6 +44,7 @@ public static class ConfigCommands
                 (long)scope.PerWordLimit.TotalMilliseconds, scope.PerWordParserWorkLimit))
             .ToArray()) {
             GateWordSets = configuration.GateWordSets,
+            UnlistedWordSets = configuration.UnlistedWordSets is { Count: > 0 } unlisted ? unlisted : null,
             ParsimonyBlockOn = configuration.ParsimonyBlockOn,
             ParsimonyFold = configuration.ParsimonyFold,
             ParserWorkLimit = configuration.ParserWorkLimit,

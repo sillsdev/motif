@@ -719,6 +719,10 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
             Assert.Equal(1, captured.Value.Affected!.GateWords);
             Assert.Equal("listed", Assert.Single(captured.Value.ReviewSnapshot!.Sets).Id);
             Assert.Empty(captured.Value.ReviewSnapshot.OmittedSetIds);
+            Assert.Equal(["unlisted"], captured.Value.ReviewSnapshot.UnlistedWordSets);
+            using var database = MotifDatabase.OpenOwned(ProjectDatabaseCatalog.DatabasePathFor(project), project,
+                MotifSchema.CurrentSchema, new Version(1, 0));
+            Assert.Equal(["unlisted"], ReviewInputArtifacts.Read(database, captured.Value.ReviewInputs!).Inputs.UnlistedWordSets);
         }
         finally { Directory.Delete(root, recursive: true); }
     }

@@ -4315,7 +4315,8 @@
         "stoppedWordsTotal": { "type": "integer", "minimum": 0 },
         "omittedWords": { "type": "integer", "minimum": 0, "maximum": 9007199254740991, "description": "Words the three lists leave out because the read bounded them; lostWords is the whole count." },
         "holds": { "type": "array", "items": { "$ref": "#/$defs/TrialHold" }, "description": "Every kind of hold; empty for a green gate and absent on a report saved without typed holds." },
-        "reasonEndsWithRemedy": { "type": "boolean" }
+        "reasonEndsWithRemedy": { "type": "boolean" },
+        "unlistedWordSets": { "type": "array", "items": { "type": "string" }, "description": "Registered review word sets omitted from [gate] word-sets; advisory only, does not hold the gate." }
       },
       "required": ["state", "reason", "lostWords", "expectedLosses", "unexpectedLosses", "stoppedWords"],
       "additionalProperties": false

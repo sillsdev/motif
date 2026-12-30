@@ -407,6 +407,9 @@ public static class ReviewInputArtifacts
         public IReadOnlyList<string>? ParsimonyBlockOn { get; init; }
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<string>? UnlistedWordSets { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyDictionary<string, string>? VariantForms { get; init; }
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -607,6 +610,7 @@ public static class ReviewInputArtifacts
             GainGate = inputs.GainGate,
             RecordImport = inputs.RecordImport,
             ParsimonyBlockOn = inputs.ParsimonyBlockOn,
+            UnlistedWordSets = inputs.UnlistedWordSets,
             VariantForms = inputs.VariantForms,
             AttestedBits = attestedBits,
             Memberships = EncodeSparse(memberships),
@@ -714,6 +718,7 @@ public static class ReviewInputArtifacts
             GainGate = compact.GainGate,
             RecordImport = compact.RecordImport,
             ParsimonyBlockOn = compact.ParsimonyBlockOn,
+            UnlistedWordSets = compact.UnlistedWordSets,
             VariantForms = compact.VariantForms,
         };
         return new ReviewInputArtifact(frozen, new Dictionary<string, byte[]>(compact.Sources, StringComparer.Ordinal))

@@ -428,6 +428,27 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
         AssertMatchesSchema(JsonSerializer.Serialize(report, ReviewJson.Options), "ReportView", "doubledWords");
     }
 
+    [Fact]
+    public void UnlistedWordSetsAppearOnTrialGateAndCompactSummaryWithoutHoldingTheGate()
+    {
+        var result = ReportOf([Word("kept", [1], [1])], inputs => inputs with
+        {
+            UnlistedWordSets = ["alpha-set", "zeta-set"],
+        });
+
+        Assert.Equal(TrialGateState.Green, result.Report.Gate!.State);
+        Assert.Null(result.Report.Gate.Reason);
+        Assert.Equal(["alpha-set", "zeta-set"], result.Report.Gate.UnlistedWordSets);
+        AssertMatchesSchema(JsonSerializer.Serialize(result.Report, ReviewJson.Options), "ReportView", "gate");
+
+        var compact = SIL.Motif.Commands.Review.ProposalTrialReads.SummaryJson(result, ProposalTrialRequest.DefaultLimit);
+        Assert.Null(compact.Refusal);
+        using var document = JsonDocument.Parse(compact.Json!);
+        var unlisted = document.RootElement.GetProperty("gate").GetProperty("unlistedWordSets")
+            .EnumerateArray().Select(node => node.GetString()!).ToArray();
+        Assert.Equal(["alpha-set", "zeta-set"], unlisted);
+    }
+
     [Theory]
     [InlineData(new[] { 1, 2 }, new[] { 1, 2 })]
     [InlineData(new[] { 1 }, new[] { 2 })]

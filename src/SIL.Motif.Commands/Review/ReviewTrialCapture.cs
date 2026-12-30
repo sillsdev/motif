@@ -103,6 +103,7 @@ internal static class ReviewTrialCapture
                     {
                         GainGate = configuration.GainGate,
                         ParsimonyBlockOn = configuration.ParsimonyBlockOn.Count == 0 ? null : configuration.ParsimonyBlockOn,
+                        UnlistedWordSets = configuration.UnlistedWordSets is { Count: > 0 } unlisted ? unlisted : null,
                         VariantForms = VariantFormCapture.Read(cache, request.ReviewProposal),
                         RecordImport = request.ReviewProposal is { } stored &&
                             RecordImportProvenance.WritesEveryOperation(ProposalJsonParser.Parse(JobCommands.CanonicalProposalJson(stored))),
