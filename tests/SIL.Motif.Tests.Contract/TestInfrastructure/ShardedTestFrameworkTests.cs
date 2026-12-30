@@ -45,6 +45,46 @@ public sealed class ShardedTestFrameworkTests
     }
 
     [Fact]
+    public void CacheCollectionsAreBalancedByRecordedSeconds()
+    {
+        var weights = new Dictionary<string, double>();
+        var (heavy, otherHeavy, small, elsewhere) = (typeof(int), typeof(long), typeof(byte), typeof(char));
+        weights[heavy.FullName!] = 100;
+        weights[otherHeavy.FullName!] = 90;
+        Assert.All(
+            [LcmCacheParallelCollections.Group0, LcmCacheParallelCollections.Group1,
+                LcmCacheParallelCollections.Group2, LcmCacheParallelCollections.Group3],
+            name => Assert.StartsWith(ShardedTestFramework.InterchangeableCollectionPrefix, name, StringComparison.Ordinal));
+        IXunitTestCase[] cases =
+        [
+            .. Cases(LcmCacheParallelCollections.Group0, heavy, otherHeavy),
+            .. Cases(LcmCacheParallelCollections.Group1, small),
+            .. Cases("Other", elsewhere),
+        ];
+
+        ShardedTestFramework.BalanceCacheCollections(cases, weights);
+
+        string[] ClassesIn(string name) => cases
+            .Where(testCase => testCase.TestMethod.TestClass.TestCollection.DisplayName == name)
+            .Select(testCase => testCase.TestMethod.TestClass.Class.Name).Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal([heavy.FullName!], ClassesIn(LcmCacheParallelCollections.Group0));
+        Assert.Equal(new[] { otherHeavy.FullName!, small.FullName! }.Order(StringComparer.Ordinal),
+            ClassesIn(LcmCacheParallelCollections.Group1));
+        Assert.Equal([elsewhere.FullName!], ClassesIn("Other"));
+    }
+
+    private static IEnumerable<IXunitTestCase> Cases(string collectionName, params Type[] types)
+    {
+        var assembly = new TestAssembly(Reflector.Wrap(typeof(ShardedTestFrameworkTests).Assembly));
+        var collection = new TestCollection(assembly, null, collectionName);
+        return types.Select(type => (IXunitTestCase)new ShardedTestFrameworkLeakTests.ProbeTestCase(
+            new Xunit.Sdk.NullMessageSink(),
+            new TestMethod(new TestClass(collection, Reflector.Wrap(type)),
+                Reflector.Wrap(typeof(object).GetMethod(nameof(ToString))!)),
+            [])).ToList();
+    }
+
+    [Fact]
     public void WithoutWeightsAClassKeepsItsHashedShard() =>
         Assert.Equal(ShardedTestFramework.ShardOf("SIL.Motif.Tests.Cli.PendingApplyArgvTests", 4),
             ShardedTestFramework.Assign(["SIL.Motif.Tests.Cli.PendingApplyArgvTests"], 4, null)
@@ -211,7 +251,7 @@ public sealed class ShardedTestFrameworkLeakTests
         }
     }
 
-    private sealed class ProbeTestCase : XunitTestCase
+    internal sealed class ProbeTestCase : XunitTestCase
     {
         [Obsolete("Required by IXunitSerializable.", error: false)]
         public ProbeTestCase() { }

@@ -31,6 +31,12 @@ namespace SIL.Motif.Tests.TestFixtures;
 /// same classes, so they agree on the deal. A class the file does not know weighs <see cref="UnknownWeight"/>
 /// seconds, so a stale file costs balance, never a test. Pinned by <c>WeightsDealTheHeaviestClassesApart</c>.
 /// </para>
+/// <para>
+/// Inside a process the classes of one collection run one at a time, so a process lasts at least as long as its
+/// heaviest collection. With weights, the classes of the interchangeable cache collections are therefore dealt
+/// among those collections again, by the same rule, whatever collection their attribute names. Pinned by
+/// <c>CacheCollectionsAreBalancedByRecordedSeconds</c>.
+/// </para>
 /// </remarks>
 public sealed class ShardedTestFramework(IMessageSink messageSink) : XunitTestFramework(messageSink)
 {
@@ -44,6 +50,12 @@ public sealed class ShardedTestFramework(IMessageSink messageSink) : XunitTestFr
 
     /// <summary>The seconds a class missing from the weights file is assumed to take.</summary>
     public const double UnknownWeight = 1.0;
+
+    /// <summary>
+    /// How the names of the interchangeable collections begin (<c>LcmCacheParallelCollections</c>): they share one
+    /// fixture type, and only spread cache-using classes across threads.
+    /// </summary>
+    public const string InterchangeableCollectionPrefix = "LcmCache parallel ";
 
     /// <inheritdoc />
     protected override ITestFrameworkExecutor CreateExecutor(AssemblyName assemblyName) =>
@@ -100,6 +112,29 @@ public sealed class ShardedTestFramework(IMessageSink messageSink) : XunitTestFr
         return assignment;
     }
 
+    /// <summary>
+    /// Deals the classes of the interchangeable collections among those of them <paramref name="testCases"/> use,
+    /// by <paramref name="weights"/>, moving each case's class to the collection it is dealt.
+    /// </summary>
+    public static void BalanceCacheCollections(
+        IReadOnlyList<IXunitTestCase> testCases, IReadOnlyDictionary<string, double> weights)
+    {
+        var cases = testCases.Where(testCase => CollectionOf(testCase).DisplayName
+            .StartsWith(InterchangeableCollectionPrefix, StringComparison.Ordinal)).ToArray();
+        var shared = cases.Select(CollectionOf)
+            .DistinctBy(collection => collection.DisplayName)
+            .OrderBy(collection => collection.DisplayName, StringComparer.Ordinal)
+            .ToArray();
+        if (shared.Length < 2) return;
+        var assignment = Assign(cases.Select(ClassOf), shared.Length, weights);
+        foreach (var testCase in cases)
+            ((TestClass)testCase.TestMethod.TestClass).TestCollection = shared[assignment[ClassOf(testCase)]];
+    }
+
+    private static ITestCollection CollectionOf(IXunitTestCase testCase) => testCase.TestMethod.TestClass.TestCollection;
+
+    private static string ClassOf(IXunitTestCase testCase) => testCase.TestMethod.TestClass.Class.Name;
+
     /// <summary>Reads the file <see cref="WeightsVariable"/> names, or returns <see langword="null"/> when it is unset.</summary>
     public static IReadOnlyDictionary<string, double>? CurrentWeights()
     {
@@ -133,18 +168,19 @@ public sealed class ShardedTestFramework(IMessageSink messageSink) : XunitTestFr
             if (TestFailureLog.FromEnvironment() is { } failures) executionMessageSink = failures.Wrap(executionMessageSink);
 
             var shard = CurrentShard();
+            var weights = CurrentWeights();
             if (shard is { } s)
             {
-                var assignment = Assign(cases.Select(ClassOf), s.Count, CurrentWeights());
+                var assignment = Assign(cases.Select(ClassOf), s.Count, weights);
                 cases = cases.Where(testCase => assignment[ClassOf(testCase)] == s.Index).ToArray();
             }
+            if (weights is not null) BalanceCacheCollections(cases, weights);
             RunWithLeakCheck(cases, executionMessageSink, executionOptions);
         }
 
         // Matches the base async void handoff while keeping synchronous selection throws intact.
         private async void RunWithLeakCheck(
-            IEnumerable<IXunitTestCase> testCases, IMessageSink executionMessageSink,
-            ITestFrameworkExecutionOptions executionOptions)
+            IEnumerable<IXunitTestCase> testCases, IMessageSink executionMessageSink, ITestFrameworkExecutionOptions executionOptions)
         {
             using var assemblyRunner = new LeakCheckingAssemblyRunner(
                 TestAssembly, testCases, DiagnosticMessageSink, executionMessageSink, executionOptions);
@@ -173,7 +209,5 @@ public sealed class ShardedTestFramework(IMessageSink messageSink) : XunitTestFr
                 FailOnLeftoverTemporaryDirectories(Aggregator);
             }
         }
-
-        private static string ClassOf(IXunitTestCase testCase) => testCase.TestMethod.TestClass.Class.Name;
     }
 }

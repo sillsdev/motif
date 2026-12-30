@@ -159,4 +159,44 @@ function Assert-MotifRunPartition {
     }
 }
 
-Export-ModuleMember -Function Get-MotifTestArtifactRequirements, Get-MotifTestProcessConcurrency, Get-MotifTestThreadCount, Get-MotifShardCount, Get-MotifRunPartition, Assert-MotifRunPartition
+<#
+  .SYNOPSIS
+  Deals test classes into the in-project shards of one project: a hashtable of class name to shard index.
+
+  .DESCRIPTION
+  The same rule as ShardedTestFramework.Assign, which each test process applies: classes sort by seconds
+  descending then by ordinal name, each goes to the lightest shard so far (lowest index on a tie), and a class
+  the weights do not know counts 1 s. Both are pinned by the same cases.
+#>
+function Get-MotifClassDeal {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string[]] $ClassName,
+        [Parameter(Mandatory)][ValidateRange(1, 64)][int] $Count,
+        [Parameter(Mandatory)][System.Collections.IDictionary] $Weight
+    )
+
+    $names = [Collections.Generic.HashSet[string]]::new($ClassName, [StringComparer]::Ordinal)
+    $ordered = [Collections.Generic.List[object]]::new()
+    foreach ($name in $names) {
+        $seconds = if ($Weight.Contains($name)) { [double] $Weight[$name] } else { 1.0 }
+        $ordered.Add([pscustomobject]@{ Name = $name; Seconds = $seconds })
+    }
+    $ordered.Sort([Comparison[object]] {
+        param($a, $b)
+        $bySeconds = $b.Seconds.CompareTo($a.Seconds)
+        if ($bySeconds -ne 0) { return $bySeconds }
+        return [string]::CompareOrdinal($a.Name, $b.Name)
+    })
+    $load = [double[]]::new($Count)
+    $deal = [Collections.Generic.Dictionary[string, int]]::new([StringComparer]::Ordinal)
+    foreach ($item in $ordered) {
+        $lightest = 0
+        for ($i = 1; $i -lt $Count; $i++) { if ($load[$i] -lt $load[$lightest]) { $lightest = $i } }
+        $load[$lightest] += $item.Seconds
+        $deal[$item.Name] = $lightest
+    }
+    return $deal
+}
+
+Export-ModuleMember -Function Get-MotifTestArtifactRequirements, Get-MotifTestProcessConcurrency, Get-MotifTestThreadCount, Get-MotifShardCount, Get-MotifRunPartition, Assert-MotifRunPartition, Get-MotifClassDeal

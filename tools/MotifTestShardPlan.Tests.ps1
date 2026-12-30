@@ -29,6 +29,12 @@ foreach ($count in 1..$runs.Count) {
     Assert-True ((($partition | ForEach-Object { $_ -join ',' }) -join '|') -ceq (($again | ForEach-Object { $_ -join ',' }) -join '|')) "The partition for $count shards depends on input order."
 }
 
+# The in-project deal is ShardedTestFramework.Assign's: these cases are also its C# tests.
+$deal = Get-MotifClassDeal -ClassName 'D', 'C', 'B', 'A', 'E' -Count 2 -Weight @{ A = 100; B = 90; C = 20; D = 10 }
+Assert-True ((($deal.Keys | Sort-Object | ForEach-Object { "$_=$($deal[$_])" }) -join ' ') -ceq 'A=0 B=1 C=1 D=0 E=0') 'The class deal differs from the test framework.'
+$tied = Get-MotifClassDeal -ClassName 'a', 'B' -Count 2 -Weight @{}
+Assert-True ($tied['B'] -eq 0 -and $tied['a'] -eq 1) 'Equal seconds must sort by ordinal name, as the test framework does.'
+
 # Balanced: the heaviest of four shards is within 15% of the mean.
 $partition = Get-MotifRunPartition -Run $runs -Count 4
 $loads = @($partition | ForEach-Object { $shard = $_; ($runs | Where-Object { $_.Label -in $shard } | Measure-Object Weight -Sum).Sum })

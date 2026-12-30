@@ -583,7 +583,7 @@ if ($PlanShards -gt 0 -or $RunShard) {
     # A run is worth its seconds in tests/test-run-seconds.json, else its project's share.
     $runsPerProject = @{}
     foreach ($run in $testRuns) { $runsPerProject[$run.Project] = 1 + [int] $runsPerProject[$run.Project] }
-    # The file holds each run's seconds from a CI shard run.
+    # Class seconds per run, written by tools/Update-TestShardWeights.ps1.
     $runSeconds = @{}
     $runSecondsPath = Join-Path $repoRoot 'tests/test-run-seconds.json'
     if (Test-Path -LiteralPath $runSecondsPath) {

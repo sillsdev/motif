@@ -88,6 +88,33 @@ try {
     $scaled = Read-Weights $target
     Assert-Equal $scaled['This.Project.Old'] 2.0 'a run at twice the processors is halved'
     Assert-Equal $scaled['Other.Project.Kept'] 7.5 'normalisation leaves the kept entries alone'
+
+    # Several runs: a class takes its median, and the newest run's deal gives the run lines.
+    Set-Content -LiteralPath (Join-Path $root 'tests/T.A/T.A.csproj') -Value '<Project><PropertyGroup><IsTestProject>true</IsTestProject><MotifTestShards>2</MotifTestShards></PropertyGroup></Project>'
+    $runs = @(
+        @{ Slow = 100.0; Mid = 40.0; Small = 30.0; Gone = 9.0 },
+        @{ Slow = 10.0; Mid = 50.0; Small = 35.0 },
+        @{ Slow = 90.0; Mid = 90.0; Small = 40.0 },
+        @{ Slow = 80.0; Mid = 60.0; Small = 20.0 })
+    $folders = @(for ($i = 0; $i -lt $runs.Count; $i++) {
+        Write-Trx 'T.A' $runs[$i]
+        $folder = Join-Path $root "history/$i"
+        New-Item -ItemType Directory -Force -Path (Join-Path $folder 'shard-results-0/T.A.shard1') | Out-Null
+        Move-Item -LiteralPath (Join-Path $root 'results/T.A.shard0/one.trx') -Destination (Join-Path $folder 'shard-results-0/T.A.shard1/T.A.shard1.trx')
+        $folder
+    })
+    $median = Join-Path $root 'median-weights.json'
+    $runTarget = Join-Path $root 'test-run-seconds.json'
+    Set-Content -LiteralPath $runTarget -Value '{ "T.A": 500, "T.B": 7 }'
+    & $tool -RepoRoot $root -ResultsDirectory $folders -Target $median | Out-Null
+    $weights = Read-Weights $median
+    Assert-Equal $weights['Slow'] 85.0 'the median of four runs'
+    Assert-Equal $weights['Mid'] 55.0 'the median of the middle two'
+    Assert-Equal $weights['Gone'] 9.0 'a class in one run keeps that run'
+    $lines = Read-Weights $runTarget
+    Assert-Equal (($lines.Keys | Sort-Object) -join ',') 'T.A.shard0,T.A.shard1,T.B' 'run lines, the other project kept'
+    Assert-Equal $lines['T.A.shard0'] 85.0 'the heaviest class alone'
+    Assert-Equal $lines['T.A.shard1'] 88.0 'the other two, without the class the newest run dropped'
 }
 finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
 
