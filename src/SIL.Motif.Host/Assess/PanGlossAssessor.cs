@@ -198,6 +198,7 @@ public sealed class PanGlossAssessor : IAssessor
                 : wp with { Completed = newlyTaken + wp.Completed, Total = newlyTaken + wp.Total })
             : onProgress;
         // An empty list still runs its own batch; only a list wholly answered earlier runs none.
+        var firstResumedWords = 0;
         if (toParse.Length > 0 || held.Count == 0)
             parsed = await ParseAsync(wordsScope, toParse, sources[0], parseProgress, onAdmissionWait, importedSnapshot,
                 onPartial, onDispatched, cancellationToken).ConfigureAwait(false);
@@ -221,6 +222,7 @@ public sealed class PanGlossAssessor : IAssessor
                 stored.Return(takenFirst.Intersect(dropped, StringComparer.Ordinal));
                 foreach (var word in dropped) held.Remove(word);
                 // The sample's fresh answers stand, so only the dropped words and those never parsed are left.
+                firstResumedWords = parsed.Evidence.ResumedWords;
                 var earlierRows = parsed.Rows.ToArray();
                 for (var index = 0; index < toParse.Length; index++)
                     held[toParse[index]] = new(earlierRows[index], parsed.Evidence);
@@ -232,6 +234,11 @@ public sealed class PanGlossAssessor : IAssessor
                         : wp => onProgress(wp.SecondPass ? wp
                             : wp with { Completed = answered + wp.Completed, Total = answered + wp.Total }),
                     onAdmissionWait, importedSnapshot, onPartial, onDispatched, cancellationToken).ConfigureAwait(false);
+                if (firstResumedWords > 0)
+                    parsed = parsed with
+                    {
+                        Evidence = parsed.Evidence with { ResumedWords = parsed.Evidence.ResumedWords + firstResumedWords },
+                    };
             }
         }
         var takenOver = taken.Where(held.ContainsKey).Distinct(StringComparer.Ordinal).ToArray();
@@ -242,7 +249,7 @@ public sealed class PanGlossAssessor : IAssessor
         try
         {
             // With nothing left to parse, this list stands on the earlier batch under an invocation of its own.
-            var evidence = parsed?.Evidence ?? shared!.Evidence! with { InvocationId = Guid.NewGuid().ToString("N") };
+            var evidence = parsed?.Evidence ?? shared!.Evidence! with { InvocationId = Guid.NewGuid().ToString("N"), ResumedWords = 0 };
             var fresh = 0;
             var rows = new WordAnalysis[requestedWords.Length];
             for (var i = 0; i < rows.Length; i++)

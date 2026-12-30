@@ -610,7 +610,15 @@ public static class ProposalTrialReads
                 reasonValue.TryGetValue<string>(out var reason) && !string.IsNullOrWhiteSpace(reason))
             {
                 var single = reason.ReplaceLineEndings(" ").Trim();
-                brief["reuseRefusedReason"] = single.Length > 200 ? single[..197] + "..." : single;
+                if (single.Length > 200)
+                {
+                    var cut = char.IsHighSurrogate(single[196]) ? 196 : 197;
+                    brief["reuseRefusedReason"] = single[..cut] + "...";
+                }
+                else
+                {
+                    brief["reuseRefusedReason"] = single;
+                }
             }
             return brief;
         }

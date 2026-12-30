@@ -27,7 +27,8 @@ public sealed class PanGlossAssessorSharedParsesTests : IDisposable
         _candidate = Path.Combine(_root, "candidate");
         Directory.CreateDirectory(_candidate);
         File.WriteAllText(Path.Combine(_candidate, "project.fwdata"), "fake grammar bytes");
-        _paths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "worker")));
+        _paths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "worker")),
+            Path.Combine(_root, "project.motif.db"));
         _parser = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "parser"));
         FakeParser.BehaveBesideExecutable(_parser, new
         {
@@ -117,5 +118,97 @@ public sealed class PanGlossAssessorSharedParsesTests : IDisposable
 
         Assert.Equal(["balay"], BatchInvocationEvidence.ReadVerifiedWords(second.Evidence));
         Assert.Equal(0, shared.SharedWords);
+    }
+
+    [Fact]
+    public async Task ASharedOnlySecondPartitionDoesNotDoubleCountResumedWords()
+    {
+        // Seed a parse-resume row for "balay" so partition 1 resumes 1 word.
+        var fwPath = Path.Combine(_candidate, "project.fwdata");
+        var sourceSha = BatchInvocationEvidence.DigestFile(fwPath);
+        var execSha = BatchInvocationEvidence.DigestFile(_parser);
+        var resumeKey = ParseResumeStore.Key(sourceSha, execSha,
+            new PanGlossRequest.Batch(fwPath, ["balay"], TimeSpan.FromMilliseconds(700), new SIL.Motif.Contract.Assess.ParserWorkLimit(123))
+            { ScreenFirst = true });
+        var scratchDir = Path.Combine(_root, "resume-seed");
+        Directory.CreateDirectory(scratchDir);
+        var analysis = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            schema = "pangloss.parse-analysis",
+            schemaVersion = 1,
+            index = 0,
+            word = "balay",
+            elapsedMs = 3,
+            capped = false,
+            timedOut = false,
+            invalidShape = false,
+            analyses = Array.Empty<object>(),
+            unavailable = Array.Empty<string>(),
+        });
+        File.WriteAllText(Path.Combine(scratchDir, "out.tsv"), "0\tbalay\t3\tok\t-\t42\n");
+        File.WriteAllText(Path.Combine(scratchDir, "analyses.jsonl"), analysis + "\n");
+        ParseResumeStore.Keep(_paths.ParseResumeDirectory!, resumeKey, scratchDir, ["balay"],
+            preferExisting: true, executableVersion: "fake", executablePath: _parser, warningsKnown: true);
+
+        using var shared = SharedParses.Begin();
+        var first = await RunAsync(123, "balay", "dula");
+        Assert.Equal(1, first.Evidence.ResumedWords);
+
+        var second = await RunAsync(123, "balay", "dula");
+        Assert.NotEqual(first.Evidence.InvocationId, second.Evidence.InvocationId);
+        Assert.Equal(0, second.Evidence.ResumedWords);
+    }
+
+    [Fact]
+    public async Task ResumedWordsFromFirstPassSurviveStoredSampleRejectionSecondPass()
+    {
+        var fwPath = Path.Combine(_candidate, "project.fwdata");
+        var sourceSha = BatchInvocationEvidence.DigestFile(fwPath);
+        var execSha = BatchInvocationEvidence.DigestFile(_parser);
+        var resumeKey = ParseResumeStore.Key(sourceSha, execSha,
+            new PanGlossRequest.Batch(fwPath, ["balay", "dula"], TimeSpan.FromMilliseconds(700), new SIL.Motif.Contract.Assess.ParserWorkLimit(123))
+            { ScreenFirst = true });
+        var scratchDir = Path.Combine(_root, "resume-seed-rej");
+        Directory.CreateDirectory(scratchDir);
+        var analysis = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            schema = "pangloss.parse-analysis",
+            schemaVersion = 1,
+            index = 0,
+            word = "balay",
+            elapsedMs = 3,
+            capped = false,
+            timedOut = false,
+            invalidShape = false,
+            analyses = Array.Empty<object>(),
+            unavailable = Array.Empty<string>(),
+        });
+        File.WriteAllText(Path.Combine(scratchDir, "out.tsv"), "0\tbalay\t3\tok\t-\t42\n");
+        File.WriteAllText(Path.Combine(scratchDir, "analyses.jsonl"), analysis + "\n");
+        ParseResumeStore.Keep(_paths.ParseResumeDirectory!, resumeKey, scratchDir, ["balay"],
+            executableVersion: "fake", executablePath: _parser, warningsKnown: true);
+
+        // Offer "dula" and "kaon" from a prior Trial whose reading for "dula" disagrees with the fresh parse.
+        var badMorph = new SIL.Motif.Contract.Responses.ParseWordEvidence(
+            "pangloss.parse-analysis", 1, "dula", 3, false, false, false, [], []);
+        var priorRun = new BatchInvocationEvidence("prior", fwPath, sourceSha, execSha,
+            fwPath, sourceSha, fwPath, sourceSha, fwPath, sourceSha, 700,
+            new SIL.Motif.Contract.Assess.ParserWorkLimit(123), 1)
+        { GrammarExportFormat = GrammarExportFormats.ForPath(fwPath), ExecutableVersion = "fake" };
+        var stored = new StoredParses("digest", "job/prior",
+        [
+            (new AssessedWord("dula", "no-analysis", []) { Morphology = badMorph, ParserWork = 10 }, priorRun),
+            (new AssessedWord("kaon", "no-analysis", []) { Morphology = badMorph with { Word = "kaon" }, ParserWork = 10 }, priorRun),
+        ]);
+
+        var assessor = new PanGlossAssessor(_paths, _invoker, BatchInvocationEvidence.DigestFile, (_, _) => _casing);
+        var produced = await assessor.ProduceAsync(new AssessmentScope.Words(["balay", "dula", "kaon"], [AssessmentKind.Coverage],
+            TimeSpan.FromMilliseconds(700), 123), _candidate, null, null, CancellationToken.None,
+            null, null, null, stored);
+        var coverage = produced.Single(item => item.Kind == AssessmentKind.Coverage);
+        coverage.ArtifactLease?.Dispose();
+
+        Assert.True(stored.Rejected);
+        Assert.Equal(1, coverage.Invocation!.ResumedWords);
     }
 }
