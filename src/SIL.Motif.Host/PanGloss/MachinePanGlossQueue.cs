@@ -141,6 +141,19 @@ public sealed class MachinePanGlossQueue : IDisposable
     internal bool AnotherRunWaits() => _batchLane.Line?.Ahead(null, out _) > 0;
 
     /// <summary>
+    /// How long this async flow's lease scope has parsed since it got the slots it holds, and the last grammar load
+    /// measured in that time; null when it holds none.
+    /// </summary>
+    internal (TimeSpan Parsed, TimeSpan Load)? HeldTurn() =>
+        AmbientBatchLease.Value is { } held && ReferenceEquals(held.Queue, this) ? held.Turn : null;
+
+    /// <summary>Adds one parser run to the turn of the slots this async flow's lease scope holds.</summary>
+    internal void CountTurn(TimeSpan parsed, TimeSpan? load)
+    {
+        if (AmbientBatchLease.Value is { } held && ReferenceEquals(held.Queue, this)) held.Count(parsed, load);
+    }
+
+    /// <summary>
     /// Frees the slots held by this async flow's lease scope, which stays open: its next batch job queues for them again.
     /// </summary>
     internal ValueTask YieldHeldBatchLeaseAsync() =>
@@ -785,6 +798,22 @@ public sealed class MachinePanGlossQueue : IDisposable
         public bool IsDisposed { get { lock (Gate) return Disposed; } }
         public bool HasActiveLease { get { lock (Gate) return !Disposed && Lease is not null; } }
         private object? _output;
+        private TimeSpan _parsed;
+        private TimeSpan _load;
+
+        public (TimeSpan Parsed, TimeSpan Load)? Turn
+        {
+            get { lock (Gate) return Disposed || Lease is null ? null : (_parsed, _load); }
+        }
+
+        public void Count(TimeSpan parsed, TimeSpan? load)
+        {
+            lock (Gate)
+            {
+                _parsed += parsed;
+                _load = load ?? _load;
+            }
+        }
 
         public bool TryAttach(MachineSlotLease lease, object? output)
         {
@@ -820,6 +849,7 @@ public sealed class MachinePanGlossQueue : IDisposable
                     lease = Lease;
                     output = _output;
                     Lease = null;
+                    _parsed = TimeSpan.Zero;
                 }
             }
             finally

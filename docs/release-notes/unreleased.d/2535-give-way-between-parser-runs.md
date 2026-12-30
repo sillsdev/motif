@@ -1,0 +1,1 @@
+- A Trial that keeps the parser slot from one parser run to the next now gives it up before the next run when its turn is over and another run waits (#2535).

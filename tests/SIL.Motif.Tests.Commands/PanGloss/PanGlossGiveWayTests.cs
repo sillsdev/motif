@@ -370,6 +370,28 @@ public sealed class PanGlossGiveWayTests : IDisposable
     }
 
     [Fact]
+    public async Task ASlotHeldAcrossParserRunsIsGivenUpBeforeTheNextRunOnceItsTurnIsOver()
+    {
+        _perWord = TimeSpan.FromHours(1);
+        Release(0, 1, 2);
+        using var batch = new Batch(this, "first", holdSlot: true);
+        await batch.ThreeWordsFinished;
+        PassOneTurn();
+        Release(3);
+        await batch.FinishAsync();
+        using var other = new Other(_slots);
+        await other.Waiting;
+
+        var next = batch.RunAgain("second");
+        await Wait.Bound(other.Started, "the waiting run got the slot before the next parser run");
+        Assert.Single(File.ReadAllLines(_words));
+        other.Finish();
+
+        Assert.IsType<PanGlossOutcome.Completed>(await Wait.Bound(next, "the next run finished"));
+        Assert.Contains(batch.Notices, notice => notice.Contains("before its next parser run"));
+    }
+
+    [Fact]
     public async Task ASecondPassGivesWayToAWaitingRunAndGoesOnWithItsFinishedWordsKept()
     {
         var candidate = Path.Combine(_root, "candidate");
@@ -553,7 +575,7 @@ public sealed class PanGlossGiveWayTests : IDisposable
         private readonly TaskCompletionSource _waiting = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         internal Batch(PanGlossGiveWayTests test, string name, CancellationToken cancel = default,
-            Func<string>? freshArtifactDirectory = null)
+            Func<string>? freshArtifactDirectory = null, bool holdSlot = false)
         {
             _test = test;
             _resume = Path.Combine(test._root, name + "-resume");
@@ -579,8 +601,15 @@ public sealed class PanGlossGiveWayTests : IDisposable
                     lock (_listings) _listings.Add(stopped);
                 },
             };
+            // As a Trial does, so that the slot stays held from one parser run to the next.
+            if (holdSlot) _held = Invoker.BeginBatchLeaseScope();
             Running = Invoker.RunAsync(_request, name, cancel);
         }
+
+        private readonly IAsyncDisposable? _held;
+
+        internal Task<PanGlossOutcome> RunAgain(string name) => Invoker.RunAsync(
+            _request with { ArtifactDirectory = Path.Combine(_test._root, name) }, name, CancellationToken.None);
 
         internal string ArtifactDirectory { get; }
         internal PanGlossInvoker Invoker { get; }
@@ -613,6 +642,7 @@ public sealed class PanGlossGiveWayTests : IDisposable
 
         public void Dispose()
         {
+            _held?.DisposeAsync().AsTask().GetAwaiter().GetResult();
             Invoker.Dispose();
             _queue.Dispose();
             _output.Dispose();

@@ -811,6 +811,7 @@ internal sealed class TrialJobHandler
                         long? parserStarted = null;
                         double? waitBeforeDispatch = null;
                         var stoodAside = TimeSpan.Zero;
+                        var asideBeforeDispatch = TimeSpan.Zero;
                         long asideSinceTicks = 0;
                         var partitionWait = new SlotWaitTimer(() => Interlocked.Read(ref asideSinceTicks) != 0);
                         using var observePartitionWait = PanGlossSlotWait.ObserveAdmissionWaits(partitionWait.Observe);
@@ -843,6 +844,7 @@ internal sealed class TrialJobHandler
                                     if (parserStarted is null)
                                     {
                                         waitBeforeDispatch = partitionWait.ElapsedSeconds;
+                                        asideBeforeDispatch = stoodAside;
                                         parserStarted = Stopwatch.GetTimestamp();
                                     }
                                     progress.ParserStarted();
@@ -857,9 +859,9 @@ internal sealed class TrialJobHandler
                         var parseAfterWait = parserStarted is not null ? Math.Max(0, totalWait - exportWait) : totalWait;
                         // Work phases exclude slot waits and stand-aside time.
                         phases.Add(TrialPhaseNames.Export, parserStarted is { } started
-                            ? Math.Max(0, Stopwatch.GetElapsedTime(produceStarted, started).TotalSeconds - exportWait) : 0);
+                            ? Math.Max(0, Stopwatch.GetElapsedTime(produceStarted, started).TotalSeconds - exportWait - asideBeforeDispatch.TotalSeconds) : 0);
                         phases.Add(TrialPhaseNames.ParseAfter,
-                            Math.Max(0, (Stopwatch.GetElapsedTime(parserStarted ?? produceStarted, produceEnded) - stoodAside).TotalSeconds - parseAfterWait));
+                            Math.Max(0, (Stopwatch.GetElapsedTime(parserStarted ?? produceStarted, produceEnded) - (stoodAside - asideBeforeDispatch)).TotalSeconds - parseAfterWait));
                         if (totalWait > 0)
                             phases.Add(TrialPhaseNames.ParserSlotWait, totalWait);
                         if (stoodAside > TimeSpan.Zero)
