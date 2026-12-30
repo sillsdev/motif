@@ -24,9 +24,7 @@ public sealed partial class CorrectnessOnlyBeforeEvidenceTests
     [Fact]
     public async Task ApplyBindsEveryAfterRunSoTheNextBeforeSideParsesNoWords()
     {
-        var parser = NewParser();
-        var (path, pending, _) = await RunTriedProposalAsync(ListedWord, parser, ["Coverage", "Correctness"],
-            UnlistedWord);
+        var (path, pending, _, parser) = await RunTriedProposalAsync(["Coverage", "Correctness"], UnlistedWord);
         var runs = TrialRuns(path, pending);
         Assert.Equal(2, runs.Count);
 
@@ -43,9 +41,7 @@ public sealed partial class CorrectnessOnlyBeforeEvidenceTests
     [Fact]
     public async Task ARunThatFailsItsCheckIsNamedAndTheOtherRunIsStillBound()
     {
-        var parser = NewParser();
-        var (path, pending, _) = await RunTriedProposalAsync(ListedWord, parser, ["Coverage", "Correctness"],
-            UnlistedWord);
+        var (path, pending, _, parser) = await RunTriedProposalAsync(["Coverage", "Correctness"], UnlistedWord);
         var failing = TrialRuns(path, pending).Single(run => run.Selection.Words.Contains(ListedWord));
         using (var database = ProjectMotifDatabase.Open(path))
         {

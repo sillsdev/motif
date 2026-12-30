@@ -1,0 +1,1 @@
+- The Trial take-over and correctness-only Before-evidence tests now share one project per class, restored before each test, so CI spends less time preparing the same Trial repeatedly (#2100, #2098).

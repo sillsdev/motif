@@ -29,14 +29,14 @@ namespace SIL.Motif.Tests.Jobs;
 
 /// <summary>A Trial takes settled words from its Before side or an earlier Trial only while nothing they rest on changed.</summary>
 [Collection(LcmCacheParallelCollections.Group0)]
-public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : TrialTakeOverTestBase(pristine)
+public sealed class TrialTakeOverTests(TrialTakeOverProject shared)
+    : TrialTakeOverTestBase(shared), IClassFixture<TrialTakeOverProject>
 {
-
     [Fact]
     public async Task ATrialRepeatedAfterASaveThatKeptTheGrammarParsesNoWordAndAnswersTheSame()
     {
         Prepare();
-        var first = await TrialAsync(Words);
+        var first = await FirstTrialAsync(Words);
         var parsed = Batches();
         SaveAWordformAndCaptureAgain();
 
@@ -52,7 +52,7 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : TrialT
     public async Task ASampleOfTheTakenWordsIsParsedWithTheOthers()
     {
         Prepare();
-        var first = await TrialAsync(Words[..2]);
+        var first = await FirstTrialAsync(Words[..2]);
         var parsed = Batches().Count;
 
         var second = await TrialAsync(Words);
@@ -66,7 +66,7 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : TrialT
     public async Task ASampledWordThatAnswersDifferentlyDropsTheWholeTakeOver()
     {
         Prepare();
-        var first = await TrialAsync(Words[..2]);
+        var first = await FirstTrialAsync(Words[..2]);
         // Listing any word replaces the fake's own answer for the first form, so it is listed again.
         Behave(new
         {
@@ -88,7 +88,7 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : TrialT
     public async Task ASourceWithADamagedRowGivesNothingAndEveryWordIsParsed()
     {
         Prepare();
-        var first = await TrialAsync(Words);
+        var first = await FirstTrialAsync(Words);
         var parsed = Batches().Count;
         DamageTheWordRowsOf(first.JobId);
 
@@ -107,7 +107,7 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : TrialT
         string[] words = [.. stored, "extra"];
         var sample = new StoredParses("sha256:" + CandidateDigest, "", []).Sample(stored);
         var odd = sample[0];
-        var first = await TrialAsync(stored);
+        var first = await FirstTrialAsync(stored);
         var parsed = Batches().Count;
         Behave(new { words = new object[] { new { word = odd, outcome = "capped" } } });
 
@@ -130,7 +130,7 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : TrialT
     public async Task NothingIsTakenOnceTheGrammarTheLimitOrTheParserChanged(string change)
     {
         Prepare();
-        await TrialAsync(Words);
+        await FirstTrialAsync(Words);
         var parsed = Batches().Count;
         TrialLimits? limits = null;
         if (change == "grammar") ChangesTheGrammar(new string('b', 64));
@@ -154,7 +154,7 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : TrialT
     {
         Prepare(keepsGrammar: true);
 
-        var trial = await TrialAsync(Words);
+        var trial = await FirstTrialAsync(Words);
 
         Assert.True(Names(Assert.Single(Batches()), Words));
         var takenOver = trial.Result.GetProperty("takenOver");
@@ -171,7 +171,7 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : TrialT
     {
         Prepare();
 
-        var trial = await TrialAsync(Words);
+        var trial = await FirstTrialAsync(Words);
 
         Assert.Equal(2, Batches().Count(batch => Names(batch, Words)));
         Assert.Null(trial.TakenOver);
@@ -204,7 +204,7 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : TrialT
         bool served)
     {
         Prepare(keepsGrammar: true);
-        var first = await TrialAsync(Words, new TrialLimits(
+        var first = await FirstTrialAsync(Words, new TrialLimits(
             stored is { } time ? TimeSpan.FromSeconds(time) : null, new ParserWorkLimit(123_456)));
         NewProposal("take-over-other-limits");
         var parsed = Batches().Count;
@@ -220,7 +220,7 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : TrialT
     public async Task AStoredRowIsOfferedWithoutTheSignatureItsOwnProjectGaveIt()
     {
         Prepare(keepsGrammar: true);
-        var first = await TrialAsync(Words);
+        var first = await FirstTrialAsync(Words);
         BatchInvocationEvidence run;
         using (var database = ProjectMotifDatabase.Open(_project.FwDataPath))
             run = new AssessmentRepository(database).GetHeader(BeforeAssessmentsOf(first.JobId)[0])!.Invocation!;
@@ -269,19 +269,17 @@ public sealed class TrialTakeOverTests(PristineProjectFixture pristine) : TrialT
     }
 }
 
-public abstract class TrialTakeOverTestBase(PristineProjectFixture pristine) : IDisposable
+public abstract class TrialTakeOverTestBase(TrialTakeOverProject shared)
 {
     protected static readonly string Digest = new('a', 64);
     protected static readonly string CandidateDigest = new('c', 64);
     protected static readonly string[] Words = [SeededProject.FirstForm, "kappa", "delta"];
-    protected readonly WalkthroughProject _project = new(pristine);
+    protected readonly WalkthroughProject _project = shared.Project;
     protected string? _parser;
     protected string? _proposalId;
 
     protected string Parser => _parser!;
     protected string BatchLog => Path.Combine(_project.ManagedRoot, "batch-words.log");
-
-    public void Dispose() => _project.Dispose();
 
     protected IReadOnlyList<string> BeforeAssessmentsOf(string jobId)
     {
@@ -305,7 +303,17 @@ public abstract class TrialTakeOverTestBase(PristineProjectFixture pristine) : I
     protected static bool Names(string batch, string[] words) =>
         batch.Split(',').Order(StringComparer.Ordinal).SequenceEqual(words.Order(StringComparer.Ordinal));
 
+    private bool _keepsGrammar;
+
+    /// <summary>Puts the class's project back to a captured Baseline and one new Proposal.</summary>
     protected void Prepare(bool keepsGrammar = false)
+    {
+        _keepsGrammar = keepsGrammar;
+        _proposalId = shared.Restore("prepared " + keepsGrammar, () => PrepareAfresh(keepsGrammar));
+        _parser = Path.Combine(_project.ManagedRoot, "parser", FakeParser.ExecutableFileName);
+    }
+
+    private string PrepareAfresh(bool keepsGrammar)
     {
         _parser = FakeParser.CopyRecordingInvocations(Path.Combine(_project.ManagedRoot, "parser"));
         FakeParser.WriteGrammarDigest(Parser, Digest);
@@ -314,6 +322,14 @@ public abstract class TrialTakeOverTestBase(PristineProjectFixture pristine) : I
         Assert.True(BaselineCaptureCommand.Capture(
             new BaselineCaptureRequest(_project.FwDataPath), _project.ManagedRoot).Succeeded);
         NewProposal("take-over");
+        return _proposalId!;
+    }
+
+    /// <summary>The first Trial after <see cref="Prepare"/>, run once for each grammar, word list and limits.</summary>
+    protected async Task<TrialRead> FirstTrialAsync(string[] words, TrialLimits? limits = null)
+    {
+        var key = $"tried {_keepsGrammar} {limits} {string.Join(',', words)}";
+        return await shared.ContinueAsync(key, () => TrialAsync(words, limits));
     }
 
     protected void NewProposal(string name)
@@ -360,8 +376,7 @@ public abstract class TrialTakeOverTestBase(PristineProjectFixture pristine) : I
     // Both sides' batches, so a test counts from after the first Trial.
     protected IReadOnlyList<string> Batches() => File.Exists(BatchLog) ? File.ReadAllLines(BatchLog) : [];
 
-    protected async Task<(string JobId, TrialTakenOver? TakenOver, IReadOnlyList<string> Answers, JsonElement Result)>
-        TrialAsync(
+    protected async Task<TrialRead> TrialAsync(
         string[] words, TrialLimits? limits = null, IReadOnlyList<string>? before = null,
         Action<string>? onQueued = null, IReadOnlyList<string>? gain = null)
     {
@@ -391,7 +406,7 @@ public abstract class TrialTakeOverTestBase(PristineProjectFixture pristine) : I
         var assessments = new AssessmentRepository(database);
         var coverage = result.RootElement.GetProperty("assessmentIds").EnumerateArray()
             .Select(id => assessments.Get(id.GetString()!)).First(record => record.Kind == "Coverage");
-        return (job.JobId, takenOver,
+        return new TrialRead(job.JobId, takenOver,
             coverage.Words!.Select(word => word.Word + " " + word.Outcome).Order(StringComparer.Ordinal).ToArray(),
             result.RootElement.Clone());
     }

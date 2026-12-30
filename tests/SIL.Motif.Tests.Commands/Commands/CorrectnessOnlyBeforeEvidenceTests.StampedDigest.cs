@@ -12,9 +12,7 @@ public sealed partial class CorrectnessOnlyBeforeEvidenceTests
     [Fact]
     public async Task ARunStampedWithADigestThatListsEveryWordIsStillBoundAndReused()
     {
-        var parser = NewParser();
-        var (path, pending, _) = await RunTriedProposalAsync(ListedWord, parser, ["Coverage", "Correctness"],
-            UnlistedWord);
+        var (path, pending, _, parser) = await RunTriedProposalAsync(["Coverage", "Correctness"], UnlistedWord);
         var listed = TrialRuns(path, pending).Single(run => run.Selection.Words.Contains(ListedWord));
         // The form that also lists a wordform with no approved reading, spelled out for the one listed word.
         var listsEveryWord = "sha256:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(

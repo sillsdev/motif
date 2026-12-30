@@ -34,8 +34,44 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
-public sealed partial class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFixture pristine) : IDisposable
+public sealed partial class CorrectnessOnlyBeforeEvidenceTests(
+    PristineProjectFixture pristine, CorrectnessOnlyBeforeEvidenceTests.TriedProject shared)
+    : IDisposable, IClassFixture<CorrectnessOnlyBeforeEvidenceTests.TriedProject>
 {
+    /// <summary>The class's one project and parser; each test starts from the state after its kind of Trial.</summary>
+    public sealed class TriedProject : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("motif-correctness-only-shared-");
+        private readonly SavedStates _states;
+
+        public TriedProject(PristineProjectFixture pristine)
+        {
+            using (var cache = pristine.NewScratch())
+            {
+                new FwDataProjectLoader().SavePrivate(cache);
+                ProjectPath = cache.ProjectId.Path;
+            }
+            ParserFolder = Path.Combine(_root, "parser");
+            Directory.CreateDirectory(ParserFolder);
+            _states = new SavedStates(Path.GetDirectoryName(ProjectPath)!, ParserFolder);
+        }
+
+        internal string ProjectPath { get; }
+
+        internal string ParserFolder { get; }
+
+        internal Task<T> RestoreAsync<T>(string name, Func<Task<T>> build) where T : notnull =>
+            _states.RestoreAsync(name, build);
+
+        public void Dispose()
+        {
+            _states.Dispose();
+            try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
     private readonly IDisposable? _parser = FakeParser.WhenNonePinned();
     private readonly string _root = MachineScope.UniqueScratch("motif-correctness-only-");
     private static readonly TimeSpan StepBound = TimeSpan.FromMinutes(5);
@@ -43,10 +79,9 @@ public sealed partial class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFi
     [Fact]
     public async Task CorrectnessOnlyTrialIsBoundOnApplyAndReusedByNextTrialWithoutReparsing()
     {
-        const string word = "only-correctness-word";
+        const string word = ListedWord;
         const string extraWord = "only-correctness-extra";
-        var parser = NewParser();
-        var (path, pending, trialJobId) = await RunTriedProposalAsync(word, parser, ["Correctness"]);
+        var (path, pending, trialJobId, parser) = await RunTriedProposalAsync(["Correctness"]);
 
         string trialCorrectnessId;
         using (var database = ProjectMotifDatabase.Open(path))
@@ -115,9 +150,8 @@ public sealed partial class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFi
     [Fact]
     public async Task CorrectnessOnlyBoundEvidenceIsNeverReusedForCoverageOrCombinedCollect()
     {
-        const string word = "cross-collect-word";
-        var parser = NewParser();
-        var (path, pending, _) = await RunTriedProposalAsync(word, parser, ["Correctness"]);
+        const string word = ListedWord;
+        var (path, pending, _, parser) = await RunTriedProposalAsync(["Correctness"]);
         var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
             new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: parser)),
             "Apply to finish", StepBound);
@@ -159,9 +193,8 @@ public sealed partial class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFi
     [Fact]
     public async Task CombinedCollectEvidenceIsNeverReusedForCorrectnessOnlyCollect()
     {
-        const string word = "combined-not-correctness";
-        var parser = NewParser();
-        var (path, pending, _) = await RunTriedProposalAsync(word, parser, ["Coverage", "Correctness"]);
+        const string word = ListedWord;
+        var (path, pending, _, parser) = await RunTriedProposalAsync(["Coverage", "Correctness"]);
         var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
             new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: parser)),
             "Apply to finish", StepBound);
@@ -186,9 +219,7 @@ public sealed partial class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFi
     [Fact]
     public async Task UnsupportedScopeCollectReportsNeitherCoverageNorCorrectness()
     {
-        const string word = "missing-correctness-words";
-        var parser = NewParser();
-        var (path, pending, _) = await RunTriedProposalAsync(word, parser, ["Correctness"]);
+        var (path, pending, _, parser) = await RunTriedProposalAsync(["Correctness"]);
         Assert.True(DraftRationale.Finalize(new FinalizeRequest(path, ProductVersion,
             PendingChanges.DraftName, pending.Revision)).Succeeded);
         Assert.True(DryRunJobRunner.Run(path, ProductVersion, pending.DraftId!).Succeeded);
@@ -222,9 +253,7 @@ public sealed partial class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFi
     [Fact]
     public async Task MissingCoverageSiblingInCombinedTrialStillReportsCoverageNotFound()
     {
-        const string word = "missing-coverage-sibling";
-        var parser = NewParser();
-        var (path, pending, _) = await RunTriedProposalAsync(word, parser, ["Coverage", "Correctness"]);
+        var (path, pending, _, parser) = await RunTriedProposalAsync(["Coverage", "Correctness"]);
         Assert.True(DraftRationale.Finalize(new FinalizeRequest(path, ProductVersion,
             PendingChanges.DraftName, pending.Revision)).Succeeded);
         Assert.True(DryRunJobRunner.Run(path, ProductVersion, pending.DraftId!).Succeeded);
@@ -254,9 +283,7 @@ public sealed partial class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFi
     [Fact]
     public async Task CorrectnessOnlyTrialWithNoStoredCorrectnessRecordReportsAccurateReason()
     {
-        const string word = "missing-correctness-record";
-        var parser = NewParser();
-        var (path, pending, _) = await RunTriedProposalAsync(word, parser, ["Correctness"]);
+        var (path, pending, _, parser) = await RunTriedProposalAsync(["Correctness"]);
         Assert.True(DraftRationale.Finalize(new FinalizeRequest(path, ProductVersion,
             PendingChanges.DraftName, pending.Revision)).Succeeded);
         Assert.True(DryRunJobRunner.Run(path, ProductVersion, pending.DraftId!).Succeeded);
@@ -288,11 +315,10 @@ public sealed partial class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFi
     [Fact]
     public async Task ResolveTrialLimitsAdoptsBoundCorrectnessOnlySafetyNetAndIgnoresOtherCollectSets()
     {
-        const string word = "adopt-safety-net-word";
+        const string word = ListedWord;
         const int boundTimeoutMs = 123_456;
         const int incompatibleTimeoutMs = 999_999;
-        var parser = NewParser();
-        var (path, pending, _) = await RunTriedProposalAsync(word, parser, ["Correctness"]);
+        var (path, pending, _, parser) = await RunTriedProposalAsync(["Correctness"]);
         string trialCorrectnessId;
         using (var database = ProjectMotifDatabase.Open(path))
         {
@@ -363,10 +389,9 @@ public sealed partial class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFi
     [Fact]
     public async Task FindPartialPrefersPartialApplyBoundRecordOverFullNonBoundRun()
     {
-        const string wordA = "partial-bound-a";
+        const string wordA = ListedWord;
         const string wordB = "partial-bound-b";
-        var parser = NewParser();
-        var (path, pending, _) = await RunTriedProposalAsync(wordA, parser, ["Correctness"]);
+        var (path, pending, _, parser) = await RunTriedProposalAsync(["Correctness"]);
         var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
             new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: parser)),
             "Apply to bind partial Correctness-only evidence", StepBound);
@@ -460,9 +485,7 @@ public sealed partial class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFi
     [Fact]
     public async Task ReusedBeforeCorrectnessStillRefusesCoverageWithoutCorrectnessSibling()
     {
-        const string word = "cov-no-correctness";
-        var parser = NewParser();
-        var (path, pending, trialJobId) = await RunTriedProposalAsync(word, parser, ["Coverage", "Correctness"]);
+        var (path, pending, trialJobId, parser) = await RunTriedProposalAsync(["Coverage", "Correctness"]);
         using var database = ProjectMotifDatabase.Open(path);
         var assessments = new AssessmentRepository(database);
         var job = new JobRepository(database).Get(trialJobId)!;
@@ -505,9 +528,8 @@ public sealed partial class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFi
     [Fact]
     public async Task ApplyBindsBeforeEvidenceWhileEveryParserSlotIsHeld()
     {
-        const string word = "held-slots-word";
-        var parser = NewParser();
-        var (path, pending, _) = await RunTriedProposalAsync(word, parser, ["Correctness"]);
+        const string word = ListedWord;
+        var (path, pending, _, parser) = await RunTriedProposalAsync(["Correctness"]);
 
         TrialLimits limits;
         CommandOutcome<ApplyPendingResult> applied;
@@ -559,8 +581,7 @@ public sealed partial class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFi
     [Fact]
     public async Task AFailedDigestReadLeavesTheApplySucceededAndItsEvidenceUnbound()
     {
-        var parser = NewParser();
-        var (path, pending, _) = await RunTriedProposalAsync("failed-digest-word", parser, ["Correctness"]);
+        var (path, pending, _, parser) = await RunTriedProposalAsync(["Correctness"]);
         FakeParser.BehaveBesideExecutable(parser,
             new { subcommands = new { import = new { mode = "fail", standardError = "the digest was refused" } } });
 
@@ -576,8 +597,7 @@ public sealed partial class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFi
     [Fact]
     public async Task CancellingTheDigestReadAfterTheCommitLeavesTheApplySucceeded()
     {
-        var parser = NewParser();
-        var (path, pending, _) = await RunTriedProposalAsync("cancelled-digest-word", parser, ["Correctness"]);
+        var (path, pending, _, parser) = await RunTriedProposalAsync(["Correctness"]);
         var heartbeat = Path.Combine(_root, "digest-heartbeat");
         FakeParser.BehaveBesideExecutable(parser,
             new { subcommands = new { import = new { heartbeatPath = heartbeat } } });
@@ -617,16 +637,27 @@ public sealed partial class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFi
         return parser;
     }
 
-    private async Task<(string Path, PendingChangesSnapshot Pending, string TrialJobId)> RunTriedProposalAsync(
-        string word, string parser, IReadOnlyList<string> collect, params string[] unlistedWords)
+    // The project after a Trial of one pending change, run once for each collect list and word list.
+    private Task<TriedRead> RunTriedProposalAsync(IReadOnlyList<string> collect, params string[] unlistedWords)
     {
-        using var scratch = pristine.NewScratch();
-        var path = scratch.ProjectId.Path;
+        Directory.CreateDirectory(_root);
+        return shared.RestoreAsync(string.Join(',', collect) + " " + string.Join(',', unlistedWords),
+            () => TryProposalAsync(collect, unlistedWords));
+    }
+
+    private async Task<TriedRead> TryProposalAsync(IReadOnlyList<string> collect, string[] unlistedWords)
+    {
+        var parser = FakeParser.Copy(shared.ParserFolder);
+        FakeParser.WriteGrammarDigest(parser, new string('b', 64));
+        var path = shared.ProjectPath;
         Guid wordformId = Guid.Empty;
-        NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
-            wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                .Create(TsStringUtils.MakeString(word, scratch.DefaultVernWs)).Guid);
-        new FwDataProjectLoader().SavePrivate(scratch);
+        using (var scratch = new FwDataProjectLoader().LoadPrivateCache(path))
+        {
+            NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
+                wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
+                    .Create(TsStringUtils.MakeString(ListedWord, scratch.DefaultVernWs)).Guid);
+            new FwDataProjectLoader().SavePrivate(scratch);
+        }
 
         var locator = new ProjectLocator(path, Path.GetFileNameWithoutExtension(path));
         var configPath = ProjectConfigurationReader.PathFor(locator);
@@ -647,15 +678,16 @@ public sealed partial class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFi
         var pending = PendingChanges.Put(new PutPendingChangeRequest(path, ProductVersion,
             PendingChanges.Load(new PendingChangesRequest(path, ProductVersion)).Value!.Revision,
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling", CanonicalId.FromGuid(wordformId).Value,
-                word, OriginPage: "Texts")), TestActors.Person).Value!;
+                ListedWord, OriginPage: "Texts")), TestActors.Person).Value!;
 
         string trialJobId;
         await using (var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(root, parser)))
         {
-            trialJobId = await DraftTrials.RunAsync(path, pending.DraftId!, [word, .. unlistedWords], runner);
+            trialJobId = await DraftTrials.RunAsync(path, pending.DraftId!, [ListedWord, .. unlistedWords], runner);
             await Wait.Bound(runner.WhenIdleAsync(), "the in-process runner to go idle after Trial", StepBound);
         }
-        return (path, PendingChanges.Load(new PendingChangesRequest(path, ProductVersion)).Value!, trialJobId);
+        return new TriedRead(path, PendingChanges.Load(new PendingChangesRequest(path, ProductVersion)).Value!,
+            trialJobId, parser);
     }
 
     private static string RootFor(string projectPath)
@@ -664,6 +696,9 @@ public sealed partial class CorrectnessOnlyBeforeEvidenceTests(PristineProjectFi
         Directory.CreateDirectory(root);
         return root;
     }
+
+    private sealed record TriedRead(
+        string Path, PendingChangesSnapshot Pending, string TrialJobId, string Parser);
 
     private static string ProductVersion => MotifProductVersion.CurrentText;
 
