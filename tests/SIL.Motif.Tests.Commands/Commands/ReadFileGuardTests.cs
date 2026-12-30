@@ -194,6 +194,19 @@ public sealed class ReadFileGuardTests : IDisposable
     }
 
     [Fact]
+    public void RecordImportRefuseOutsideAgentRootsReturnsRefusalOnInvalidProjectOrWorkingDirectory()
+    {
+        using var _ = PushEnv();
+        var badProject = RecordImportCommand.RefuseOutsideAgentRoots("bad\0project.fwdata", "entry.fw.md", _cwd);
+        Assert.NotNull(badProject);
+        Assert.Equal(RefusalCodes.RecordImportFileUnreadable, badProject.Code);
+
+        var badCwd = RecordImportCommand.RefuseOutsideAgentRoots(_projectPath, "entry.fw.md", "bad\0cwd");
+        Assert.NotNull(badCwd);
+        Assert.Equal(RefusalCodes.RecordImportFileUnreadable, badCwd.Code);
+    }
+
+    [Fact]
     public void CoverageExplainDispositionActivityAndSourceRefuseWithoutQuotingContents()
     {
         using var _ = PushEnv();

@@ -462,7 +462,13 @@ public static partial class RecordImportCommand
 
     private static Refusal Unreadable(string projectPath, string filePath, string workingDirectory)
     {
-        var roots = ReadFileGuard.AllowedRoots(projectPath, workingDirectory);
+        IReadOnlyList<string> roots;
+        try { roots = ReadFileGuard.AllowedRoots(projectPath, workingDirectory); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
+            or NotSupportedException)
+        {
+            roots = [];
+        }
         var rootsText = roots.Count == 0 ? "(none)" : string.Join(", ", roots);
         return new(
             RefusalCodes.RecordImportFileUnreadable,
@@ -470,9 +476,15 @@ public static partial class RecordImportCommand
             $"An agent may read a record file only under the project's folder, the working directory, the allowed --out folders, or MOTIF_ALLOWED_READ_ROOTS: {rootsText}. Move the file under one of them or add its folder to MOTIF_ALLOWED_READ_ROOTS.",
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["file"] = Path.GetFileName(filePath),
+                ["file"] = SafeFileName(filePath),
                 ["allowedRoots"] = string.Join(";", roots),
             });
+    }
+
+    private static string SafeFileName(string path)
+    {
+        try { return Path.GetFileName(path); }
+        catch (ArgumentException) { return ""; }
     }
 
     private static string? Clip(string? text, int length)
