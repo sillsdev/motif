@@ -190,7 +190,7 @@ public static class TrialGateEvaluation
 
     /// <summary>The hold for parser work above the limit.</summary>
     public static TrialHold WorkHold() => new(TrialHoldKind.ParserWork, 1, [],
-        "Change the rule, or declare the rise: `" + RefreshReport + " --expect-work \"<reason>\"`.", "--expect-work");
+        "Use an equally good form of the rule that costs less, or keep the rule and declare the rise: `" + RefreshReport + " --expect-work \"<reason>\"`.", "--expect-work");
 
     // Every hold the report has, in the order the reason lists them.
     private static IEnumerable<Found> Find(AvailableTrialResult result, GateWords words, TrialGate gate)
