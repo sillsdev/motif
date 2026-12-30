@@ -53,7 +53,7 @@ internal sealed class EditAnalysisDecisionDefinition : ComposerDefinition<EditAn
                 Descriptions: new Dictionary<string, string>
                     {
                         ["draft"] = "The draft name from motif_start_proposal.",
-                        ["morphs.sense"] = "Id of the lexical sense to attach to the morph bundle.",
+                        ["morphs/sense"] = "Id of the lexical sense to attach to the morph bundle.",
                     }));
 
     /// <inheritdoc />

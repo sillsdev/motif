@@ -120,7 +120,7 @@ internal static class ComposerTools
     // A step into an array continues in its items.
     private static JsonObject Property(JsonObject properties, string path)
     {
-        var names = path.Split('.');
+        var names = path.Split('/');
         var node = properties[names[0]]!.AsObject();
         foreach (var name in names.Skip(1))
             node = (node["items"] ?? node)["properties"]![name]!.AsObject();

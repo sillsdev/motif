@@ -41,7 +41,7 @@ internal sealed record ComposerExposure(
 /// </param>
 /// <param name="Next">The next step a successful call names, from the number of operations in the Draft.</param>
 /// <param name="Notes">The argument notes that end the tool's description.</param>
-/// <param name="Descriptions">Argument descriptions that differ from Help, by dotted schema property path.</param>
+/// <param name="Descriptions">Argument descriptions that differ from Help, by schema property path, nested names joined with "/".</param>
 /// <param name="UnlistedChoices">Arguments whose choices the tool's schema does not list.</param>
 /// <param name="LastArguments">Arguments the tool lists after the others, in this order, instead of in shape order.</param>
 internal sealed record ComposerToolText(
