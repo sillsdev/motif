@@ -200,6 +200,12 @@ public static partial class ProposalCommands
             "compose-set-catalog-source-id" => new(ComposeAdvisoryCodes.NothingStaged,
                 $"Intent {index}: that object already holds that catalog source id, counting this Draft's " +
                 "earlier writes, so nothing was staged.", [index]),
+            "compose-set-text-occurrence-analysis" => new(ComposeAdvisoryCodes.NothingStaged,
+                $"Intent {index}: that text occurrence already holds that analysis, counting this Draft's " +
+                "earlier writes, so nothing was staged.", [index]),
+            "compose-set-morph-bundle-sense" => new(ComposeAdvisoryCodes.NothingStaged,
+                $"Intent {index}: that morph bundle already holds that sense, counting this Draft's " +
+                "earlier writes, so nothing was staged.", [index]),
             _ => null,
         };
 

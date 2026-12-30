@@ -25,12 +25,18 @@ public static class AnalysisFieldSnapshots
                 analysis => CanonicalId.FromGuid(analysis.Guid).Value,
                 analysis => JsonSerializer.Serialize(new
                 {
-                    morphs = analysis.MorphBundlesOS.Select(bundle => new
+                    morphs = analysis.MorphBundlesOS.Select(bundle =>
                     {
-                        form = bundle.MorphRA is null ? null : CanonicalId.FromGuid(bundle.MorphRA.Guid).Value,
-                        msa = bundle.MsaRA is null ? null : CanonicalId.FromGuid(bundle.MsaRA.Guid).Value,
-                        inflType = bundle.InflTypeRA is null ? null : CanonicalId.FromGuid(bundle.InflTypeRA.Guid).Value,
-                        formText = bundle.Form.VernacularDefaultWritingSystem?.Text,
+                        var fields = new Dictionary<string, string?>
+                        {
+                            ["form"] = bundle.MorphRA is null ? null : CanonicalId.FromGuid(bundle.MorphRA.Guid).Value,
+                            ["msa"] = bundle.MsaRA is null ? null : CanonicalId.FromGuid(bundle.MsaRA.Guid).Value,
+                            ["inflType"] = bundle.InflTypeRA is null ? null : CanonicalId.FromGuid(bundle.InflTypeRA.Guid).Value,
+                            ["formText"] = bundle.Form.VernacularDefaultWritingSystem?.Text,
+                        };
+                        if (bundle.SenseRA is not null)
+                            fields["sense"] = CanonicalId.FromGuid(bundle.SenseRA.Guid).Value;
+                        return fields;
                     }).ToArray(),
                     evaluations = ReferenceCollectionFieldSnapshotting.ReadAlternatives(analysis.EvaluationsRC)
                         .Keys.OrderBy(id => id, StringComparer.Ordinal).ToArray(),

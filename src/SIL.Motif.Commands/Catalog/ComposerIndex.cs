@@ -119,6 +119,8 @@ internal static class ComposerIndex
         new("compose-set-max-roots"),
         new("compose-set-del-reapps"),
         new("compose-set-catalog-source-id"),
+        new("compose-set-text-occurrence-analysis"),
+        new("compose-set-morph-bundle-sense"),
         new("compose-set-active-parser"),
         new("compose-set-affix-max-apps"),
         new("compose-set-not-on-clitics"),

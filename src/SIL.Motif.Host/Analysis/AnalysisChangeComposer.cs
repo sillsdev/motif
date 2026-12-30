@@ -23,10 +23,12 @@ namespace SIL.Motif.Host.Analysis;
 /// Says whether an id names an object outside the live project: a Draft id, or one an applied Proposal created and later
 /// deleted. A new analysis never takes such an id. Inside a compose scope its predicate applies too.
 /// </param>
+/// <param name="MorphSenses">Optional lexical sense id per morph in <paramref name="Reading"/>, aligned by index.</param>
 public sealed record AnalysisChangeIntent(string Kind, CanonicalId WordformId, ParseAnalysis? Reading,
     CanonicalId? StoredAnalysisId = null, string? ChangeId = null,
     IReadOnlyDictionary<CanonicalId, CanonicalId>? CreatedInProposal = null,
-    Func<CanonicalId, bool>? IsTaken = null);
+    Func<CanonicalId, bool>? IsTaken = null,
+    IReadOnlyList<CanonicalId?>? MorphSenses = null);
 
 /// <summary>Actions that a collected word change can request.</summary>
 public static class AnalysisChangeKinds
@@ -123,19 +125,32 @@ public static class AnalysisChangeComposer
         {
             var prerequisites = creator is { } wordformCreate
                 ? new List<OperationDependency> { new(wordformCreate) } : [];
-            foreach (var morph in reading!.Morphs)
+            for (var index = 0; index < reading!.Morphs.Count; index++)
             {
-                if (morph.Form is { } form && !Created(FromGuid(form)))
-                    Resolve<IMoForm>(cache, FromGuid(form));
-                if (morph.Msa is { } msa && !Created(FromGuid(msa)))
-                    Resolve<IMoMorphSynAnalysis>(cache, FromGuid(msa));
+                var morph = reading.Morphs[index];
+                var formId = morph.Form is { } form ? FromGuid(form) : (CanonicalId?)null;
+                var msaId = morph.Msa is { } msa ? FromGuid(msa) : (CanonicalId?)null;
+                var formCreated = formId is { } fid && Created(fid);
+                var msaCreated = msaId is { } mid && Created(mid);
+                if (formId is { } checkForm && !formCreated)
+                    Resolve<IMoForm>(cache, checkForm);
+                if (msaId is { } checkMsa && !msaCreated)
+                    Resolve<IMoMorphSynAnalysis>(cache, checkMsa);
                 if (morph.InflType is { } infl && !Created(FromGuid(infl)))
                     Resolve<ILexEntryInflType>(cache, FromGuid(infl));
+                if (intent.MorphSenses is { } senses && index < senses.Count && senses[index] is { } senseId &&
+                    !Created(senseId))
+                {
+                    MorphBundleSenseValidation.ValidateEntryMatch(
+                        cache, senseId, formId, msaId, !formCreated, !msaCreated,
+                        nameof(AnalysisChangeComposer));
+                }
             }
             creationId = DerivedId(intent, "creation-operation", intent.WordformId);
             analysisId = FreshAnalysisId(cache, intent);
             operations.Add(new OperationEnvelope(creationId.Value, WfiAnalysisOperationKinds.CreateAnalysis,
-                entityId: analysisId, target: intent.WordformId, after: MorphPayload(reading!),
+                entityId: analysisId, target: intent.WordformId,
+                after: MorphPayload(reading!, intent.MorphSenses),
                 dependsOn: prerequisites, extensions: ChangeExtension(intent.ChangeId)));
 
             bool Created(CanonicalId id)
@@ -173,7 +188,8 @@ public static class AnalysisChangeComposer
             JsonSerializer.Serialize(new
             {
                 intent.Kind, wordform = intent.WordformId.Value, stored = intent.StoredAnalysisId?.Value,
-                intent.ChangeId, morphs = intent.Reading is null ? null : MorphPayload(intent.Reading).GetRawText(),
+                intent.ChangeId,
+                morphs = intent.Reading is null ? null : MorphPayload(intent.Reading, intent.MorphSenses).GetRawText(),
             }), subject.Value);
 
     // The derived id, salted while the project, the Draft or applied history already holds that id.
@@ -226,14 +242,16 @@ public static class AnalysisChangeComposer
 
     private static CanonicalId FromGuid(string value) => CanonicalId.FromGuid(Guid.Parse(value));
 
-    private static JsonElement MorphPayload(ParseAnalysis reading)
+    private static JsonElement MorphPayload(ParseAnalysis reading, IReadOnlyList<CanonicalId?>? morphSenses = null)
     {
-        var morphs = reading.Morphs.Select(morph =>
+        var morphs = reading.Morphs.Select((morph, index) =>
         {
             var fields = new Dictionary<string, string>();
             if (morph.Form is { } form) fields["form"] = FromGuid(form).Value;
             if (morph.Msa is { } msa) fields["msa"] = FromGuid(msa).Value;
             if (morph.InflType is { } infl) fields["inflType"] = FromGuid(infl).Value;
+            if (morphSenses is not null && index < morphSenses.Count && morphSenses[index] is { } sense)
+                fields["sense"] = sense.Value;
             if (morph.GuessedString is { } guessed) fields["guessedString"] = guessed;
             return fields;
         }).ToArray();

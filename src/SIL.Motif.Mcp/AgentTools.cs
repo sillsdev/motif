@@ -802,6 +802,7 @@ internal static class AgentTools
                         ("form", Schema.String("Id of the allomorph."), false),
                         ("msa", Schema.String("Id of the morphosyntactic analysis."), false),
                         ("inflType", Schema.String("Id of the inflectional type."), false),
+                        ("sense", Schema.String("Id of the lexical sense to attach to the morph bundle."), false),
                         ("guessedString", Schema.String("Surface text of a guessed morph with no allomorph."), false))), false)),
             false,
             false,
