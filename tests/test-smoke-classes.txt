@@ -1,18 +1,32 @@
-# Always run, by every pull request in CI and by -Changed: one project load, one Trial, one Apply, one query and the CLI's
-# start, about 63 recorded test-seconds together; then the fast cross-cutting guards over the whole product surface
-# (refusal codes, help and Golden/commands/ parity, MCP tools/exposure/arguments, Apply admission, stored record shapes,
-# catalog coverage, proposal lifecycle, operation slot coverage, compatibility targets, wire contracts), about 11 more,
-# which break from edits no name match finds. Keep the set short.
+# Always run, by every draft pull request in CI and by -Changed: one project load, one Trial, one Apply, one query and the CLI's
+# start, about 63 recorded test-seconds together; then the cross-cutting guards over the whole product surface
+# (refusal codes/defaults, help and Golden/commands/ parity, CLI options/names/text rendering/release surface, MCP
+# tools/exposure/arguments/batch verbs/agent guidance/plugin skills, composer registry, human-only list, Apply admission,
+# stored record shapes, catalog coverage, proposal lifecycle, operation slot coverage, compatibility targets, wire contracts,
+# read budgets, review readiness parity), about 120 more, which break from edits no name match finds. Keep the set short.
 SIL.Motif.Tests.Host.BaselineScratchFactoryTests
 SIL.Motif.Tests.Jobs.TrialAtomicCompletionProjectionTests
 SIL.Motif.Tests.Commands.ApplyProposalTests
 SIL.Motif.Tests.Commands.Queries.SubjectQueryTests
 SIL.Motif.Tests.Cli.WarningsArgvTests
 SIL.Motif.Tests.Commands.RefusalCodeRegistryTests
+SIL.Motif.Tests.Commands.RefusalDefaultReasonTests
 SIL.Motif.Tests.Cli.HelpCatalogTests
 SIL.Motif.Tests.Cli.HelpCommandTests
+SIL.Motif.Tests.Cli.ReleaseSurfaceTests
+SIL.Motif.Tests.Cli.CliOptionParserTests
+SIL.Motif.Tests.Cli.CommandResponseTextRenderingCoverageTests
+SIL.Motif.Tests.Cli.CliCommandNamesTests
+SIL.Motif.Tests.Cli.ReadOutputBudgetTests
 SIL.Motif.Tests.Mcp.ToolSurfaceTests
 SIL.Motif.Tests.Mcp.ExposurePolicyTests
+SIL.Motif.Tests.Mcp.ArgumentConventionTests
+SIL.Motif.Tests.Mcp.ComposeBatchEveryVerbTests
+SIL.Motif.Tests.Mcp.AgentGuidanceCommandsResolveTests
+SIL.Motif.Tests.Mcp.AgentPluginSkillTests
+SIL.Motif.Tests.Mcp.ReadToolByteBudgetTests
+SIL.Motif.Tests.Commands.ComposerRegistryTests
+SIL.Motif.Tests.Commands.HumanOnlyListTests
 SIL.Motif.Tests.Commands.ApplyAdmissionArchitectureTests
 SIL.Motif.Tests.Commands.StoredRecordShapeCorpusTests
 SIL.Motif.Tests.Commands.StoredShapeHygieneTests
@@ -20,7 +34,7 @@ SIL.Motif.Tests.Commands.RecordCatalogCoverageTests
 SIL.Motif.Tests.Commands.ProposalLifecycleSourceTests
 SIL.Motif.Tests.Commands.CommandCatalogParityTests
 SIL.Motif.Tests.Commands.OperationSlotCoverageTests
+SIL.Motif.Tests.Commands.ReviewReadinessParityTests
 SIL.Motif.Tests.Contract.CompatibilityTargetTests
 SIL.Motif.Tests.Contract.GdrContractTests
 SIL.Motif.Tests.Contract.SourceContractTests
-SIL.Motif.Tests.Mcp.ArgumentConventionTests
