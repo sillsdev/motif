@@ -1,0 +1,1 @@
+- Real-parser theories run under a plain `dotnet test`: the test support code finds the staged parser before discovery, instead of failing with a parameter-count error.

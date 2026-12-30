@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Parser;
@@ -14,7 +15,7 @@ namespace SIL.Motif.Tests.Parser;
 public sealed class RealServeParityTests
 {
     /// <summary>A built pangloss with serve; the warm-versus-cold check skips without it.</summary>
-    private const string ServeExecutableVariable = "MOTIF_PANGLOSS_SERVE_EXE";
+    private const string ServeExecutableVariable = StagedParser.ServeVariable;
 
     private static readonly string[] WallClockFields = ["elapsedNs", "timedNs", "timingOverrunNs", "unattributedNs"];
 
@@ -61,6 +62,7 @@ public sealed class RealServeParityTests
     {
         public ServeExecutableTheoryAttribute()
         {
+            StagedParser.Adopt();
             var executable = Environment.GetEnvironmentVariable(ServeExecutableVariable);
             if (string.IsNullOrEmpty(executable) || !File.Exists(executable))
                 Skip = $"{ServeExecutableVariable} is not set to a built pangloss with `serve`.";
