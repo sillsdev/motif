@@ -433,6 +433,10 @@
     "why": "This link would create a cycle. Choose a main entry or sense outside the variant chain.",
     "source": "Hand-written from the Motif MCP refusal advice."
   },
+  "variant.unlink-leaves-senseless": {
+    "why": "Removing this variant link would leave its entry with no sense and no remaining variant or complex-form link. Add a sense first, delete the entry with compose-delete-lexical-entry, or pass allowSenseless: true to keep the bare entry.",
+    "source": "Hand-written from the Motif MCP refusal advice."
+  },
   "adhoc-prohibition.invalid-morpheme": {
     "why": "Choose morphemes that exist: the grammatical analysis (MSA) of an entry in the project or created earlier in this Draft.",
     "source": "Hand-written from the Motif MCP refusal advice."

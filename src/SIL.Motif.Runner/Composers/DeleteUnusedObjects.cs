@@ -49,6 +49,14 @@ public sealed record DeleteInflectionClassIntent(CanonicalId InflectionClass, st
 /// <param name="ExpectedText">The Note's current text, in any writing system.</param>
 public sealed record DeleteTextSegmentNoteIntent(CanonicalId Note, string ExpectedText);
 
+/// <summary>
+/// Deletes one closed morphosyntactic inflection feature (and its symbolic values) that nothing uses. FieldWorks path:
+/// Grammar, Features, select the feature, Delete (<c>MsFeatureSystem.FeaturesOC</c>, LibLCM <c>ICmObject.Delete</c>).
+/// </summary>
+/// <param name="Feature">Canonical id of the closed inflection feature.</param>
+/// <param name="ExpectedName">The name the feature must still carry, in any writing system.</param>
+public sealed record DeleteInflectionFeatureIntent(CanonicalId Feature, string ExpectedName);
+
 /// <summary>Parses the closed JSON intents for the unused-object deletions.</summary>
 public static class DeleteUnusedObjectsIntentParser
 {
@@ -86,6 +94,13 @@ public static class DeleteUnusedObjectsIntentParser
     {
         SoundSystemIntentParsing.Object(authored, "DeleteTextSegmentNote", "note", "expectedText");
         return new(SoundSystemIntentParsing.Id(authored, "note"), SoundSystemIntentParsing.Text(authored, "expectedText"));
+    }
+
+    /// <summary>Reads <c>{ "feature", "expectedName" }</c>.</summary>
+    public static DeleteInflectionFeatureIntent ParseInflectionFeature(JsonElement authored)
+    {
+        SoundSystemIntentParsing.Object(authored, "DeleteInflectionFeature", "feature", "expectedName");
+        return new(SoundSystemIntentParsing.Id(authored, "feature"), SoundSystemIntentParsing.Text(authored, "expectedName"));
     }
 }
 
@@ -170,5 +185,17 @@ public static class DeleteUnusedObjectsComposer
         UnusedObjects.RequireSegmentNote(note, intent.Note, construct);
         RequireMatch(construct, intent.Note, intent.ExpectedText, Alternatives(note.Content), "the text");
         return [Delete(UnusedObjectDeleteOperationKinds.DeleteTextSegmentNote, intent.Note, construct)];
+    }
+
+    /// <summary>Returns the deletion, or throws on a stale name or an inflection feature (or value) something still uses.</summary>
+    public static IReadOnlyList<OperationEnvelope> BuildInflectionFeature(LcmCache cache, DeleteInflectionFeatureIntent intent)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        ArgumentNullException.ThrowIfNull(intent);
+        const string construct = "DeleteInflectionFeature";
+        var feature = ReferenceFieldLowering.Resolve<IFsClosedFeature>(cache, intent.Feature, construct);
+        RequireMatch(construct, intent.Feature, intent.ExpectedName, Alternatives(feature.Name), "the name");
+        UnusedObjects.RequireUnusedInflectionFeature(cache, feature, intent.Feature, construct);
+        return [Delete(UnusedObjectDeleteOperationKinds.DeleteInflectionFeature, intent.Feature, construct)];
     }
 }

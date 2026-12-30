@@ -140,6 +140,7 @@ public sealed class ToolSurfaceTests
         "compose-delete-environment",
         "compose-delete-exception-feature",
         "compose-delete-inflection-class",
+        "compose-delete-inflection-feature",
         "compose-delete-lexical-entry",
         "compose-delete-natural-class",
         "compose-delete-sense",
@@ -217,6 +218,7 @@ public sealed class ToolSurfaceTests
             "compose-delete-environment",
             "compose-delete-exception-feature",
             "compose-delete-inflection-class",
+            "compose-delete-inflection-feature",
             "compose-delete-lexical-entry",
             "compose-delete-natural-class",
             "compose-delete-sense",
@@ -265,11 +267,11 @@ public sealed class ToolSurfaceTests
                 "compose-retire-boundary-marker" or "compose-retire-affix-slot" or "compose-retire-affix-template" or "compose-add-exception-features" or
                 "compose-merge-boundary-markers" or "compose-edit-text-notes" or
                 "compose-delete-environment" or "compose-detach-environment" or "compose-edit-environment" or "compose-delete-exception-feature" or
-                "compose-delete-natural-class" or "compose-delete-text-segment-note" or "compose-delete-text" or "compose-delete-inflection-class" or
+                "compose-delete-natural-class" or "compose-delete-text-segment-note" or "compose-delete-text" or "compose-delete-inflection-class" or "compose-delete-inflection-feature" or
                 "compose-tag-stems-by-query" or "compose-remove-exception-feature" or "compose-author-wordform" or
                 "compose-delete-compound-rule" or "compose-edit-affix-part-of-speech" or
                 "compose-edit-part-of-speech-parent" or "compose-set-stem-part-of-speech-by-query").ToArray();
-        Assert.Equal(34, numeralEditors.Length);
+        Assert.Equal(35, numeralEditors.Length);
         Assert.All(numeralEditors, command =>
         {
             Assert.Equal(CommandSurface.Released, command.Surface);

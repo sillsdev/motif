@@ -1514,6 +1514,7 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	grammar/fsFeatureSpecification/clearFeature	FsFeatureSpecification	Feature	Clear	Forbidden	-		Unspecified	False
 # Handler	grammar/fsFeatureSpecification/setFeature	FsFeatureSpecification	Feature	Set	Forbidden	-		Unspecified	False
 # Handler	grammar/fsFeatureSystem/createFeatures	FsFeatureSystem	Features	AddObject	Forbidden	-	FsClosedFeature	Unspecified	False
+# Handler	grammar/fsFeatureSystem/deleteFeatures	(no direct field edit)
 # Handler	grammar/fsSymFeatVal/clearAbbreviation	FsSymFeatVal	Abbreviation	ClearAlternative	Forbidden	-		Unspecified	False
 # Handler	grammar/fsSymFeatVal/clearName	FsSymFeatVal	Name	ClearAlternative	Forbidden	-		Unspecified	False
 # Handler	grammar/fsSymFeatVal/setAbbreviation	FsSymFeatVal	Abbreviation	SetAlternative	Forbidden	-		Unspecified	False
@@ -1775,6 +1776,7 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	lexical/lexEntry/deleteLexemeForm	LexEntry	LexemeForm	RemoveObject	Forbidden	-	MoAffixAllomorph,MoStemAllomorph	Unspecified	False
 # Handler	lexical/lexEntry/deleteMorphoSyntaxAnalyses	LexEntry	MorphoSyntaxAnalyses	RemoveObject	Forbidden	-		Unspecified	False
 # Handler	lexical/lexEntry/deleteRedundantZeroAffixGraph	(no direct field edit)
+# Handler	lexical/lexEntry/deleteVariantRef	(no direct field edit)
 # Handler	lexical/lexEntry/merge	(no direct field edit)
 # Handler	lexical/lexEntry/moveAlternateForms	LexEntry	AlternateForms	MoveObject	Required	-		Unspecified	False
 # Handler	lexical/lexEntry/moveSenses	LexEntry	Senses	MoveObject	Required	-		Unspecified	False
@@ -1803,6 +1805,7 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	lexical/lexEntryRef/addRefVariantEntryTypes	LexEntryRef	VariantEntryTypes	AddReference	Forbidden	-		Unspecified	False
 # Handler	lexical/lexEntryRef/removeRefComponentLexemes	LexEntryRef	ComponentLexemes	RemoveReference	Forbidden	-		Unspecified	False
 # Handler	lexical/lexEntryRef/removeRefVariantEntryTypes	LexEntryRef	VariantEntryTypes	RemoveReference	Forbidden	-		Unspecified	False
+# Handler	lexical/lexEntryRef/removeVariantComponent	(no direct field edit)
 # Handler	lexical/lexEntryRef/setVariantLink	(no direct field edit)
 # Handler	lexical/lexEtymology/addRefLanguage	LexEtymology	Language	AddReference	Forbidden	-		Unspecified	False
 # Handler	lexical/lexEtymology/clearForm	LexEtymology	Form	ClearRich	Forbidden	-		Unspecified	True

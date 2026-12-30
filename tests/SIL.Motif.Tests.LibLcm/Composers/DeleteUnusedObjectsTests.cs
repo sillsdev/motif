@@ -252,4 +252,171 @@ public sealed class DeleteUnusedObjectsTests(PristineProjectFixture pristine)
         Assert.ThrowsAny<Exception>(() => DeleteUnusedObjectsComposer.BuildInflectionClass(cache,
             new(CanonicalId.Mint(), "G8")));
     }
+
+    private static (CanonicalId Feature, CanonicalId Sg, CanonicalId Pl) NewClosedFeature(LcmCache cache, string name)
+    {
+        IFsClosedFeature feature = null!;
+        IFsSymFeatVal sg = null!, pl = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var system = cache.LangProject.MsFeatureSystemOA;
+            feature = cache.ServiceLocator.GetInstance<IFsClosedFeatureFactory>().Create();
+            system.FeaturesOC.Add(feature);
+            feature.Name.set_String(cache.DefaultAnalWs, name);
+            sg = cache.ServiceLocator.GetInstance<IFsSymFeatValFactory>().Create();
+            feature.ValuesOC.Add(sg);
+            sg.Name.set_String(cache.DefaultAnalWs, "singular");
+            pl = cache.ServiceLocator.GetInstance<IFsSymFeatValFactory>().Create();
+            feature.ValuesOC.Add(pl);
+            pl.Name.set_String(cache.DefaultAnalWs, "plural");
+        });
+        return (Id(feature), Id(sg), Id(pl));
+    }
+
+    [Fact]
+    public void AnUnusedClosedInflectionFeatureAndItsValuesAreDeletedAndTheDryRunReportsTheEffect()
+    {
+        using var cache = pristine.NewScratch();
+        var (feature, sg, pl) = NewClosedFeature(cache, "Number");
+        var parsed = DeleteUnusedObjectsIntentParser.ParseInflectionFeature(System.Text.Json.JsonDocument.Parse(
+            $"{{\"feature\":\"{feature.Value}\",\"expectedName\":\"Number\"}}").RootElement);
+        var operations = DeleteUnusedObjectsComposer.BuildInflectionFeature(cache, parsed);
+        var operation = Assert.Single(operations);
+        Assert.Equal(UnusedObjectDeleteOperationKinds.DeleteInflectionFeature, operation.Kind);
+        var dry = ScratchDryRun.Of(cache, Proposal(operations));
+        Assert.Equal(feature, Assert.Single(dry.ExpectedEffects).CanonicalId);
+        Assert.True(Exists(cache, feature));
+        Assert.True(Exists(cache, sg));
+        Assert.True(Exists(cache, pl));
+        ApplyOps(cache, operations);
+        Assert.False(Exists(cache, feature));
+        Assert.False(Exists(cache, sg));
+        Assert.False(Exists(cache, pl));
+    }
+
+    [Fact]
+    public void AnInflectionFeatureWithStaleNameOrOutsideMsFeatureSystemIsRefused()
+    {
+        using var cache = pristine.NewScratch();
+        var (feature, _, _) = NewClosedFeature(cache, "Gender");
+        Assert.Contains("not 'Number'", Refusal(() =>
+            DeleteUnusedObjectsComposer.BuildInflectionFeature(cache, new(feature, "Number"))));
+
+        IFsClosedFeature phFeature = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            phFeature = cache.ServiceLocator.GetInstance<IFsClosedFeatureFactory>().Create();
+            cache.LangProject.PhonologicalDataOA.FeatConstraintsOS.Add(
+                cache.ServiceLocator.GetInstance<IPhFeatureConstraintFactory>().Create());
+            cache.LangProject.PhFeatureSystemOA.FeaturesOC.Add(phFeature);
+            phFeature.Name.set_String(cache.DefaultAnalWs, "Voice");
+        });
+        Assert.Contains("morphosyntactic feature system", Refusal(() =>
+            DeleteUnusedObjectsComposer.BuildInflectionFeature(cache, new(Id(phFeature), "Voice"))));
+    }
+
+    [Fact]
+    public void AnInflectionFeatureReferencedByMsaAllomorphTemplateSlotStemNameOrCategoryIsRefused()
+    {
+        using var cache = pristine.NewScratch();
+        var noun = AddCategory(cache, "Noun");
+        var stem = AddStem(cache, "mesa", noun);
+        var prefix = AddInflectionalPrefix(cache, "lo", noun);
+        var (byMsa, msaVal, _) = NewClosedFeature(cache, "NumMsa");
+        var (byAllo, alloVal, _) = NewClosedFeature(cache, "NumAllo");
+        var (bySlot, slotVal, _) = NewClosedFeature(cache, "NumSlot");
+        var (byStemName, snVal, _) = NewClosedFeature(cache, "NumStemName");
+        var (byCategory, _, _) = NewClosedFeature(cache, "NumCat");
+        var (byValueOnly, valOnly, _) = NewClosedFeature(cache, "NumValOnly");
+
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            static void Attach(IFsFeatStruc fs, LcmCache c, CanonicalId? feat, CanonicalId? val)
+            {
+                var spec = c.ServiceLocator.GetInstance<IFsClosedValueFactory>().Create();
+                fs.FeatureSpecsOC.Add(spec);
+                if (feat is { } f) spec.FeatureRA = Get<IFsClosedFeature>(c, f);
+                if (val is { } v) spec.ValueRA = Get<IFsSymFeatVal>(c, v);
+            }
+
+            var stemMsa = Get<IMoStemMsa>(cache, stem.Msa);
+            stemMsa.MsFeaturesOA = cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create();
+            Attach(stemMsa.MsFeaturesOA, cache, byMsa, msaVal);
+
+            var allo = Get<IMoAffixAllomorph>(cache, prefix.Form);
+            allo.MsEnvFeaturesOA = cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create();
+            Attach(allo.MsEnvFeaturesOA, cache, byAllo, alloVal);
+
+            var template = cache.ServiceLocator.GetInstance<IMoInflAffixTemplateFactory>().Create();
+            Get<IPartOfSpeech>(cache, noun).AffixTemplatesOS.Add(template);
+            var slot = cache.ServiceLocator.GetInstance<IMoInflAffixSlotFactory>().Create();
+            Get<IPartOfSpeech>(cache, noun).AffixSlotsOC.Add(slot);
+            slot.Name.set_String(cache.DefaultAnalWs, "NumberSlot");
+            template.PrefixSlotsRS.Add(slot);
+            var inflMsa = Get<IMoInflAffMsa>(cache, prefix.Msa);
+            inflMsa.SlotsRC.Add(slot);
+            inflMsa.InflFeatsOA = cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create();
+            Attach(inflMsa.InflFeatsOA, cache, bySlot, slotVal);
+
+            var stemName = cache.ServiceLocator.GetInstance<IMoStemNameFactory>().Create();
+            Get<IPartOfSpeech>(cache, noun).StemNamesOC.Add(stemName);
+            stemName.Name.set_String(cache.DefaultAnalWs, "PluralStem");
+            var region = cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create();
+            stemName.RegionsOC.Add(region);
+            Attach(region, cache, byStemName, snVal);
+
+            Get<IPartOfSpeech>(cache, noun).InflectableFeatsRC.Add(Get<IFsClosedFeature>(cache, byCategory));
+
+            var valOnlyFs = cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create();
+            var valOnlySn = cache.ServiceLocator.GetInstance<IMoStemNameFactory>().Create();
+            Get<IPartOfSpeech>(cache, noun).StemNamesOC.Add(valOnlySn);
+            valOnlySn.Name.set_String(cache.DefaultAnalWs, "ValOnlyStem");
+            valOnlySn.RegionsOC.Add(valOnlyFs);
+            Attach(valOnlyFs, cache, null, valOnly);
+        });
+
+        var msaMsg = Refusal(() => DeleteUnusedObjectsComposer.BuildInflectionFeature(cache, new(byMsa, "NumMsa")));
+        Assert.Contains("MoStemMsa", msaMsg);
+        Assert.Contains("mesa", msaMsg);
+
+        var alloMsg = Refusal(() => DeleteUnusedObjectsComposer.BuildInflectionFeature(cache, new(byAllo, "NumAllo")));
+        Assert.Contains("MoAffixAllomorph", alloMsg);
+        Assert.Contains("lo", alloMsg);
+
+        var slotMsg = Refusal(() => DeleteUnusedObjectsComposer.BuildInflectionFeature(cache, new(bySlot, "NumSlot")));
+        Assert.Contains("MoInflAffMsa", slotMsg);
+        Assert.Contains("lo", slotMsg);
+
+        var snMsg = Refusal(() => DeleteUnusedObjectsComposer.BuildInflectionFeature(cache, new(byStemName, "NumStemName")));
+        Assert.Contains("MoStemName", snMsg);
+        Assert.Contains("PluralStem", snMsg);
+
+        var catMsg = Refusal(() => DeleteUnusedObjectsComposer.BuildInflectionFeature(cache, new(byCategory, "NumCat")));
+        Assert.Contains("PartOfSpeech", catMsg);
+        Assert.Contains("Noun", catMsg);
+
+        var valOnlyMsg = Refusal(() => DeleteUnusedObjectsComposer.BuildInflectionFeature(cache, new(byValueOnly, "NumValOnly")));
+        Assert.Contains("ValOnlyStem", valOnlyMsg);
+    }
+
+    [Fact]
+    public void AnInflectionFeatureReferencedByAnInflectionClassVariantTypeIsRefused()
+    {
+        using var cache = pristine.NewScratch();
+        var (feature, val, _) = NewClosedFeature(cache, "Tense");
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var inflType = cache.ServiceLocator.GetInstance<ILexEntryInflTypeFactory>().Create();
+            cache.LangProject.LexDbOA.VariantEntryTypesOA.PossibilitiesOS.Add(inflType);
+            inflType.Name.set_String(cache.DefaultAnalWs, "PastIrreg");
+            inflType.InflFeatsOA = cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create();
+            var spec = cache.ServiceLocator.GetInstance<IFsClosedValueFactory>().Create();
+            inflType.InflFeatsOA.FeatureSpecsOC.Add(spec);
+            spec.FeatureRA = Get<IFsClosedFeature>(cache, feature);
+            spec.ValueRA = Get<IFsSymFeatVal>(cache, val);
+        });
+        var message = Refusal(() => DeleteUnusedObjectsComposer.BuildInflectionFeature(cache, new(feature, "Tense")));
+        Assert.Contains("LexEntryInflType", message);
+        Assert.Contains("PastIrreg", message);
+    }
 }
