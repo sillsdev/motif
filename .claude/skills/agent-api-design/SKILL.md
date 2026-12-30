@@ -30,6 +30,7 @@ One CommandCatalog renders the CLI, the window and MCP ([ADR 0018](../../../docs
    A verb never copies a source into the store to make reading easier.
 7. **A claim about FieldWorks or the engine needs grounding** ([ADR 0037](../../../docs/adr/0037-fieldworks-already-has-the-answer.md) D5).
 8. **A write path proves the agent check covers it**, with a test per route.
+9. **A new composer or changed `Exposure` regenerates the composer index:** `MOTIF_UPDATE_GOLDEN=1 pwsh -File test.ps1 -Project SIL.Motif.Tests.Cli -Filter FullyQualifiedName~ComposerIndexTests`.
 
 ## Pick the branch
 

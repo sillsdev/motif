@@ -27,6 +27,7 @@ SIL.Motif.Tests.Cli.HelpCommandTests
 SIL.Motif.Tests.Cli.CliOptionParserTests
 SIL.Motif.Tests.Cli.CommandResponseTextRenderingCoverageTests
 SIL.Motif.Tests.Cli.CliCommandNamesTests
+SIL.Motif.Tests.Cli.ComposerIndexTests
 SIL.Motif.Tests.Mcp.ExposurePolicyTests
 SIL.Motif.Tests.Mcp.ArgumentConventionTests
 SIL.Motif.Tests.Mcp.AgentGuidanceCommandsResolveTests

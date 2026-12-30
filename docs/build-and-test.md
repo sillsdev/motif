@@ -33,7 +33,7 @@ A `-All` run also leaves out `PortableWorkerPackageTests`, which needs a complet
 
 **DONE requires green CI on the final source:** the pull request's checks and, for landed work, the merge queue's full run. CI runs the suite in Release with the PanGloss pinned in `pangloss-release.json`. Report the tested commit, its CI run, the skipped test categories, and any Windows-only or macOS-only follow-up, because those two run nightly.
 
-**Golden updates and quarantine traits:** after an intended CLI command/option change or MCP tool/schema change, regenerate `tests/SIL.Motif.Tests.Cli/Golden/commands/*.txt` or `tests/SIL.Motif.Tests.Mcp/Golden/tools/<profile>/*.json` by running the matching tests with `MOTIF_UPDATE_GOLDEN=1`. Tag known flakes with `[Trait("Quarantine", "#NNN")]`, or `[Trait("QuarantineOffLinux", "#NNN")]` when a test fails only on Windows and macOS so Linux continues gating on it; drop the trait when the issue closes.
+**Golden updates and quarantine traits:** after an intended CLI command/option change or MCP tool/schema change, regenerate `tests/SIL.Motif.Tests.Cli/Golden/commands/*.txt` or `tests/SIL.Motif.Tests.Mcp/Golden/tools/<profile>/*.json` by running the matching tests with `MOTIF_UPDATE_GOLDEN=1`. Tag known flakes with `[Trait("Quarantine", "#NNN")]`, or `[Trait("QuarantineOffLinux", "#NNN")]` when a test fails only on Windows and macOS so Linux continues gating on it; drop the trait when the issue closes. After adding a composer or changing its `Exposure`, regenerate the composer index with `MOTIF_UPDATE_GOLDEN=1 pwsh -File test.ps1 -Project SIL.Motif.Tests.Cli -Filter FullyQualifiedName~ComposerIndexTests`.
 
 ## Batch landing and rebasing
 

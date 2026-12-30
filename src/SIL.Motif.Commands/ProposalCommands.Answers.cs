@@ -77,16 +77,27 @@ public static partial class ProposalCommands
     /// A HumanOnly command, run by an agent, is refused from the catalog's own classification. Apply is the named
     /// exception: an agent may apply, except a Proposal holding a person's approvals.
     /// </summary>
-    public static Refusal? AgentHumanOnlyRefusal(SIL.Motif.Commands.Catalog.CommandDescriptor command, Actor actor)
+    public static Refusal? AgentHumanOnlyRefusal(SIL.Motif.Commands.Catalog.CommandDescriptor command, Actor actor) =>
+        AgentHumanOnlyRefusal(command, actor, DeclaredComposerAgent);
+
+    // Either the definition or the catalog makes a composer person-only, whatever a stale index says.
+    internal static Refusal? AgentHumanOnlyRefusal(SIL.Motif.Commands.Catalog.CommandDescriptor command, Actor actor,
+        Func<string, SIL.Motif.Commands.Catalog.AgentClass?> declaredByDefinition)
     {
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(actor);
-        if (command.Agent != SIL.Motif.Commands.Catalog.AgentClass.HumanOnly || !actor.IsAgent ||
-            command.Name is "apply --proposal" or "apply --all-pending") return null;
+        if (!actor.IsAgent || command.Name is "apply --proposal" or "apply --all-pending") return null;
+        if (command.Agent != SIL.Motif.Commands.Catalog.AgentClass.HumanOnly &&
+            declaredByDefinition(command.Name) != SIL.Motif.Commands.Catalog.AgentClass.HumanOnly) return null;
         return new Refusal(RefusalCodes.AgentHumanOnly, FailureReason.Refused,
             "'" + command.Name + "' is person-only: an agent (MCP, MOTIF_AUTONOMOUS or --autonomous) never runs it. " +
             "Ask the person to run it without --autonomous.");
     }
+
+    internal static SIL.Motif.Commands.Catalog.AgentClass? DeclaredComposerAgent(string verb) =>
+        SIL.Motif.Commands.Catalog.ComposerIndex.ByVerb.ContainsKey(verb)
+            ? DraftComposers.GetValueOrDefault(verb)?.Exposure?.Agent
+            : null;
 
     private static void RefuseAgentApprovals(IReadOnlyList<OperationEnvelope> operations)
     {

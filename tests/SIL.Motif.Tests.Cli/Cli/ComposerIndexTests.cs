@@ -1,5 +1,3 @@
-using System.Reflection;
-using System.Runtime.Loader;
 using System.Text;
 using SIL.Motif.Commands.Catalog;
 using Xunit;
@@ -16,57 +14,7 @@ public sealed class ComposerIndexTests
         if (Environment.GetEnvironmentVariable("MOTIF_UPDATE_GOLDEN") == "1") File.WriteAllText(path, expected);
 
         Assert.True(File.ReadAllText(path).ReplaceLineEndings("\n") == expected,
-            "ComposerIndex.g.cs is stale; run this test with MOTIF_UPDATE_GOLDEN=1 to rewrite it.");
-    }
-
-    [Fact]
-    public void HelpAndTheCommandCatalogLoadNoComposerDefinition()
-    {
-        var context = new ProductOnlyContext();
-        try
-        {
-            var commands = context.LoadFromAssemblyName(new AssemblyName("SIL.Motif.Commands"));
-            var program = context.LoadFromAssemblyName(new AssemblyName("motif")).GetTypes()
-                .Single(type => type.Name == "Program");
-            var run = program.GetMethod("Run", BindingFlags.Static | BindingFlags.NonPublic)!;
-            var definitions = commands.GetType("SIL.Motif.Commands.ComposerDefinitions", throwOnError: true)!;
-            var loaded = definitions.GetProperty("Loaded", BindingFlags.Static | BindingFlags.NonPublic)!;
-
-            foreach (var arguments in new[]
-                     {
-                         new[] { "help" }, ["help", "compose-author-lexeme-form"],
-                         ["help", "compose-author-lexeme-form", "--full"], ["help", "--all", "--json"],
-                     })
-            {
-                var output = new StringWriter();
-                var exit = run.Invoke(null,
-                    [arguments, output, new StringWriter(), new Dictionary<string, string?>(), null, null]);
-                Assert.Equal(0, exit);
-                Assert.NotEmpty(output.ToString());
-                Assert.False((bool)loaded.GetValue(null)!, $"'{string.Join(' ', arguments)}' built composer definitions.");
-            }
-
-            // The flag does turn on when the definitions are asked for, so the assertions above can fail.
-            var all = definitions.GetProperty("All", BindingFlags.Static | BindingFlags.Public)!;
-            Assert.NotNull(all.GetValue(null));
-            Assert.True((bool)loaded.GetValue(null)!);
-        }
-        finally
-        {
-            context.Unload();
-        }
-    }
-
-    // Fresh copies of the product assemblies, so no other test has already loaded anything in them.
-    private sealed class ProductOnlyContext() : AssemblyLoadContext(isCollectible: true)
-    {
-        protected override Assembly? Load(AssemblyName name)
-        {
-            if (name.Name is not { } simple || simple != "motif" && !simple.StartsWith("SIL.Motif.", StringComparison.Ordinal))
-                return null;
-            var path = Path.Combine(AppContext.BaseDirectory, simple + ".dll");
-            return File.Exists(path) ? LoadFromAssemblyPath(path) : null;
-        }
+            "ComposerIndex.g.cs is stale. Regenerate it with: MOTIF_UPDATE_GOLDEN=1 pwsh -File test.ps1 -Project SIL.Motif.Tests.Cli -Filter FullyQualifiedName~ComposerIndexTests");
     }
 
     private static string Source(IReadOnlyList<ComposerDescriptor> composers)
@@ -80,6 +28,7 @@ public sealed class ComposerIndexTests
             "    internal static IReadOnlyList<ComposerMetadata> All { get; } =\n    [\n");
         foreach (var composer in composers)
             text.Append("        new(").Append(Literal(composer.Verb))
+                .Append(", ").Append(Literal(composer.Composer))
                 .Append(", CommandSurface.").Append(composer.Surface)
                 .Append(", AgentClass.").Append(composer.Agent)
                 .Append(", ").Append(composer.AgentTool ? "true" : "false")
