@@ -489,24 +489,6 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     }
 
     [Fact]
-    public void WordsThatCompletedUnderALargerLimitAreNotReusedUnderASmallerOne()
-    {
-        var parser = SharedBalayCompleteParser();
-        using var seeded = RestoreBalaySnapshot("balay-3s", parser,
-            new TrialLimits(TimeSpan.FromSeconds(3), ParserWorkLimit.Default), out var root, out var first);
-        var request = new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["balay"], false, null));
-        var id = first.Measurements.Single(item => item.Kind == "Coverage").AssessmentId;
-
-        var second = AssessCommand.AssessWithLimits(request, root, parser, null, CancellationToken.None,
-            new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default), reuseBefore: true);
-
-        Assert.DoesNotContain(id, second.Value!.AssessmentIds);
-        Assert.Equal(0, second.Value.ParseReuse!.ReusedWords);
-        Assert.Equal(1, second.Value.ParseReuse.ParsedWords);
-        Assert.Contains("per-word time limit", second.Value.ParseReuse.Refusal);
-    }
-
-    [Fact]
     public void ATimedOutWordUnderASmallerLimitIsParsedAgainUnderALargerOne()
     {
         using var seeded = NewSeededScratch();
@@ -547,8 +529,14 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
         var afterRecord = repository.GetSelected(after.Value!.Measurements.Single(item => item.Kind == "Coverage").AssessmentId);
 
         Assert.True(SIL.Motif.Commands.TrialWorkComparison.AreCompatible(beforeRecord, afterRecord, sameBaseline: true));
-        Assert.False(SIL.Motif.Commands.TrialWorkComparison.AreCompatible(afterRecord, beforeRecord, sameBaseline: true));
+        Assert.True(SIL.Motif.Commands.TrialWorkComparison.AreCompatible(afterRecord, beforeRecord, sameBaseline: true));
         Assert.NotNull(SIL.Motif.Commands.TrialWorkComparison.Compare(beforeRecord, afterRecord, sameBaseline: true).BaselineWork);
+        var slowParser = _template.SharedParser("balay-slow-work-100",
+            new { words = new[] { new { word = "balay", outcome = "complete", parserWork = 100L, elapsedMs = 2000 } } });
+        var slow = AssessCommand.AssessWithLimits(request, root, slowParser, null, CancellationToken.None,
+            new TrialLimits(TimeSpan.FromSeconds(3), ParserWorkLimit.Default), reuseBefore: false);
+        var slowRecord = repository.GetSelected(slow.Value!.Measurements.Single(item => item.Kind == "Coverage").AssessmentId);
+        Assert.False(SIL.Motif.Commands.TrialWorkComparison.AreCompatible(slowRecord, beforeRecord, sameBaseline: true));
     }
 
     [Fact]
@@ -671,7 +659,6 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     [InlineData("grammar")]
     [InlineData("parser")]
     [InlineData("work limit")]
-    [InlineData("time limit")]
     public void AnotherSaveNeverCarriesAParseMadeUnderAnotherGrammarParserOrLimit(string changed)
     {
         var limits = new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default);
@@ -695,7 +682,6 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
         var next = changed switch
         {
             "work limit" => limits with { PerWordLimit = TimeSpan.FromSeconds(3), PerWordParserWorkLimit = 123_456 },
-            "time limit" => limits,
             _ => limits with { PerWordLimit = TimeSpan.FromSeconds(3) },
         };
 
@@ -1011,7 +997,7 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     }
 
     [Fact]
-    public void ALongerWordListUnderASmallerTimeLimitReusesNothing()
+    public void ALongerWordListUnderASmallerTimeLimitTakesTheWordsThatFitIt()
     {
         using var seeded = NewSeededScratch();
         var (parser, root, limits) = PartialFixture("ba-balay", "balay", "ba");
@@ -1019,8 +1005,8 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
 
         var second = AssessWords(seeded, parser, root, limits, "balay", "ba");
 
-        Assert.Equal(0, second.ParseReuse!.ReusedWords);
-        Assert.Contains("per-word time limit", second.ParseReuse.Refusal);
+        Assert.Equal(new ParseReuseReport(1, 1, null), second.ParseReuse);
+        Assert.Equal(["ba"], ParsedWordsOf(seeded, second));
     }
 
     [Theory]
@@ -1076,8 +1062,8 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
         Bind(AssessWords(seeded, parser, root, shorter, "ba"));
 
         var underShorter = AssessWords(seeded, parser, root, shorter, "balay", "ba");
-        Assert.Equal(new ParseReuseReport(1, 1, null), underShorter.ParseReuse);
-        Assert.Equal(["balay"], ParsedWordsOf(seeded, underShorter));
+        // The longer run's word finished within the shorter limit, so it serves there too.
+        Assert.Equal(new ParseReuseReport(2, 0, null), underShorter.ParseReuse);
 
         var underLonger = AssessWords(seeded, parser, root, limits, "balay", "ba");
         Assert.Equal(new ParseReuseReport(2, 0, null), underLonger.ParseReuse);

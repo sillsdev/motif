@@ -120,4 +120,16 @@ public sealed class TrialReviewLimitRuleTests : IDisposable
         try { Directory.Delete(_root, true); }
         catch (DirectoryNotFoundException) { }
     }
+
+    [Theory]
+    [InlineData(3000, 1000, 1000, true)]
+    [InlineData(3000, 1000, 1001, false)]
+    [InlineData(3000, 1000, null, false)]
+    [InlineData(null, 1000, 1000, true)]
+    [InlineData(null, 1000, 1001, false)]
+    [InlineData(1000, 3000, null, true)]
+    [InlineData(3000, 3000, null, true)]
+    public void AShorterLimitTakesAWordWhoseOwnTimeFitsIt(int? storedMs, int? currentMs, int? elapsedMs, bool expected) =>
+        Assert.Equal(expected, ParserTimeLimitRule.WordFits(storedMs, currentMs, elapsedMs));
+
 }

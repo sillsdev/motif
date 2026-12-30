@@ -35,12 +35,17 @@ public static class TrialWorkComparison
             !string.IsNullOrWhiteSpace(before.ExecutableBytesSha256) &&
             before.ExecutableBytesSha256 == after.ExecutableBytesSha256 &&
             before.PerWordParserWorkLimit == after.PerWordParserWorkLimit &&
-            ParserTimeLimitRule.StoredServes(before.PerWordTimeoutMs, after.PerWordTimeoutMs,
-                baseline.Words ?? []) &&
+            TimeLimitsAgree(before.PerWordTimeoutMs, after.PerWordTimeoutMs, baseline.Words ?? []) &&
             baseline.TokeniserName == trial.TokeniserName && baseline.TokeniserVersion == trial.TokeniserVersion &&
             trial.Selection.Words.ToHashSet(StringComparer.Ordinal)
                 .SetEquals((trial.Words ?? []).Select(word => word.Word));
     }
+
+    private static bool TimeLimitsAgree(int? before, int? after, IReadOnlyList<AssessedWord> beforeWords) =>
+        ParserTimeLimitRule.Shortens(before, after)
+            ? beforeWords.All(word => !ParseEnding.Of(word.Outcome, word.Morphology).Stopped &&
+                ParserTimeLimitRule.WordFits(before, after, word.ElapsedMs))
+            : ParserTimeLimitRule.StoredServes(before, after, beforeWords);
 
     /// <summary>Returns unknown totals if any requested word lacks complete, comparable evidence.</summary>
     /// <remarks><paramref name="trialRunMs"/> is the Trial run's stored total, for a Trial that did not keep every word's time.</remarks>
