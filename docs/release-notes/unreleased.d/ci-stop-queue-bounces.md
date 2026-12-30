@@ -1,0 +1,2 @@
+- Draft PRs keep the fast changed-files guard set (now expanded with 13 cross-cutting contract, surface, parity, and budget test classes in `tests/test-smoke-classes.txt`), while ready-for-review PRs run the full 6-shard Linux suite (including on `ready_for_review` events) so cross-shard failures are caught before entering the merge queue.
+- Replaced hardcoded `138` composer counts in `ComposerRegistryTests` and `ComposeBatchEveryVerbTests` with non-empty and cross-registry parity assertions.

@@ -52,12 +52,15 @@ When `CI` lifts this it says so. These still run:
 
 ## What a pull request runs
 
-CI plans a pull request with `test.ps1 -PullRequestBase <base sha>`: the selection above, uncapped. It takes one shard, or
+CI plans a draft pull request with `test.ps1 -PullRequestBase <base sha>`: the selection above, uncapped. It takes one shard, or
 two for a large selection, one process per test project. High-blast-radius changes (`Get-MotifFullSuiteReason` in
 `tools/MotifChangedTests.psm1`: `Directory.Build.*`, `pangloss-release.json`, `tests/SIL.Motif.Tests.Support/`, store
 schema/carry files, and paths containing `SchemaVersion` or `StoreMigrations`) escalate to the full suite automatically.
 The label `full-tests` also asks for the full suite; a label added after the push takes effect on the next push or
 "Re-run all jobs".
+
+Ready-for-review (non-draft) pull requests run the full 6-shard Linux suite instead, and marking a draft pull request ready
+(`ready_for_review`) re-triggers CI so cross-shard failures are caught before entering the merge queue.
 
 When a merge-queue shard fails a class the pull-request set leaves out, the shard's step summary has one line,
 `Pull-request selection miss: <classes> ...`, so the miss rate can be counted.
