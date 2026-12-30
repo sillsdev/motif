@@ -89,22 +89,21 @@ public static class StoreCompaction
             using (SqliteConnections.TemporaryBusyTimeout(connection, SqliteConnections.NoWaitBusyTimeoutMilliseconds))
             {
                 var first = TryCheckpoint(connection);
+                if (!first || !IsIncrementalVacuum(connection) || FreelistCount(connection) <= 0)
+                    return first;
                 var vacuumed = true;
-                if (first && IsIncrementalVacuum(connection) && FreelistCount(connection) > 0)
+                try
                 {
-                    try
-                    {
-                        using var vacuum = connection.CreateCommand();
-                        vacuum.CommandText = "PRAGMA incremental_vacuum;";
-                        vacuum.ExecuteNonQuery();
-                    }
-                    catch (SqliteException exception) when (IsBusyOrFull(exception))
-                    {
-                        vacuumed = false;
-                    }
+                    using var vacuum = connection.CreateCommand();
+                    vacuum.CommandText = "PRAGMA incremental_vacuum;";
+                    vacuum.ExecuteNonQuery();
+                }
+                catch (SqliteException exception) when (IsBusyOrFull(exception))
+                {
+                    vacuumed = false;
                 }
                 var last = TryCheckpoint(connection);
-                return first && vacuumed && last;
+                return vacuumed && last;
             }
         }
         catch (SqliteException exception) when (IsBusyOrFull(exception))
