@@ -242,8 +242,14 @@ public static class MotifMcpServer
             var toolArgs = new ToolArgs(args, tool.Tool.ArgumentNames, tool.Tool.Name);
             ValidateDetailAndLimit(tool, args);
             if (tool.Tool.ArgumentNames.Contains("project"))
-                context = context.ForProject(ProjectResolver.Resolve(toolArgs.Required("project"),
-                    SIL.Motif.Worker.RunnerOptions.ResolveRoot()));
+            {
+                if (tool.Tool.NeedsProject)
+                    context = context.ForProject(ProjectResolver.Resolve(toolArgs.Required("project"),
+                        SIL.Motif.Worker.RunnerOptions.ResolveRoot()));
+                else if (toolArgs.Optional("project") is { } optionalProject)
+                    context = context.ForProject(ProjectResolver.Resolve(optionalProject,
+                        SIL.Motif.Worker.RunnerOptions.ResolveRoot()));
+            }
             if (gated) await context.ProjectGate.WaitAsync(cancellation);
             using var readVerbStores = tool.Tool.Class == AgentClass.Read
                 ? SIL.Motif.Host.Store.ReadVerbStoreAccess.BeginRead(tool.Name)

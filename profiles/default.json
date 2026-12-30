@@ -7,6 +7,12 @@
       "tool": "motif_overview"
     },
     {
+      "tool": "motif_status"
+    },
+    {
+      "tool": "motif_report_problem"
+    },
+    {
       "tool": "motif_start_proposal"
     },
     {

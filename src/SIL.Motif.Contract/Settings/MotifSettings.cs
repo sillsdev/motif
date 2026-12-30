@@ -115,6 +115,9 @@ public static class MotifSettings
     public static readonly Setting RunnerMaxJobs = Operator("MOTIF_RUNNER_MAX_JOBS",
         "How many jobs one runner works at once; raise it only on a machine with room, lower it to 1 to run one at a time.");
 
+    public static readonly Setting HookCapture = Operator("MOTIF_HOOK_CAPTURE",
+        "Set to 1 or true to opt in to local redacted post-tool hook capture inside .motif/hook-trace.jsonl.");
+
     /// <summary>Every registered setting, in declaration order.</summary>
     public static IReadOnlyList<Setting> All => Registered;
 

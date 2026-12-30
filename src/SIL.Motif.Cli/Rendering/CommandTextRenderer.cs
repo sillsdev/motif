@@ -179,6 +179,8 @@ public static class CommandTextRenderer
             ProgressResponse r => AssessmentTextRenderer.RenderProgress(r),
             SourceProgressResponse r => AssessmentTextRenderer.RenderSourceProgress(r),
             OverviewResponse r => AssessmentTextRenderer.RenderOverview(r),
+            StatusResponse r => StoreAndProjectTextRenderer.RenderStatus(r),
+            ReportProblemResponse r => StoreAndProjectTextRenderer.RenderReportProblem(r),
             ActivitySummary r => AssessmentTextRenderer.RenderActivity(r),
 
             // Diagnostics, forms queries, phonology examples, traces, warnings, grammar checks, and inspection

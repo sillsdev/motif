@@ -3596,6 +3596,11 @@
     "description": "Lists the report kinds accepted by report --kind. Run it first when you need to choose a report for stored evidence.",
     "source": "Hand-written from docs/cli-api.md and command behavior."
   },
+  "report-problem": {
+    "title": "Build diagnostic bundle",
+    "description": "Builds a local redacted diagnostic bundle without sending anything externally. Strips vernacular words, glosses, Scripture text, speaker names, OS usernames, and local absolute paths.",
+    "source": "Hand-written from the diagnostic bundle contract."
+  },
   "request ask-again": {
     "title": "Ask again after a decline",
     "description": "Makes a new open Request from the Request a declined Proposal answered, with the same target and note, so an assistant can try again.",
@@ -3733,6 +3738,11 @@
     "title": "Place a chapter in the Sources",
     "description": "Says whether a chapter is in each Source's Context, is the Current chapter, or comes later.",
     "source": "Hand-written from the SourceQuery behavior."
+  },
+  "status": {
+    "title": "Read project status",
+    "description": "Reads live project state: whether FieldWorks holds the lock, external edits since the last capture or apply, disposable SQLite cache health, active job progress, latest saved change, and pending undo count. Clears stale Trial locks only and never clears an interrupted Apply marker.",
+    "source": "Hand-written from the status contract."
   },
   "store backup": {
     "title": "Back up a Motif store",
