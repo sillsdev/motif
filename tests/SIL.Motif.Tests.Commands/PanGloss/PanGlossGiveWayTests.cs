@@ -371,8 +371,10 @@ public sealed class PanGlossGiveWayTests : IDisposable
         other.Finish();
     }
 
-    [Fact]
-    public async Task ASlotHeldAcrossParserRunsIsGivenUpBeforeTheNextRunOnceItsTurnIsOver()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ASlotHeldAcrossParserRunsIsGivenUpBeforeTheNextRunOnceItsTurnIsOver(bool smallNext)
     {
         HoldWordsUntilReleased();
         using var batch = HeldSlotRun();
@@ -381,7 +383,7 @@ public sealed class PanGlossGiveWayTests : IDisposable
         using var other = SteppedOther(polls);
         await other.Waiting;
 
-        var next = batch.RunAgain("second");
+        var next = batch.RunAgain("second", smallNext);
         await UntilStarted(other, polls);
         Assert.Single(File.ReadAllLines(_words));
         other.Finish();
@@ -390,21 +392,23 @@ public sealed class PanGlossGiveWayTests : IDisposable
         Assert.Contains(batch.Notices, notice => notice.Contains("before its next parser run"));
     }
 
-    [Fact]
-    public async Task ShortRunsOnAKeptSlotAddUpToATurn()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ShortRunsOnAKeptSlotAddUpToATurn(bool smallLater)
     {
         HoldWordsUntilReleased();
         using var batch = HeldSlotRun();
         var most = PanGlossInvoker.MinimumTurn * 0.6;
         await RunFor(most, batch.ThreeWordsFinished, batch.Running);
         File.Delete(_release + ".3");
-        var second = batch.RunAgain("second");
+        var second = batch.RunAgain("second", smallLater);
         await RunFor(most, second.ThreeWordsFinished, second.Running);
         using var polls = new SteppedLane(DateTimeOffset.UnixEpoch);
         using var other = SteppedOther(polls);
         await other.Waiting;
 
-        var third = batch.RunAgain("third");
+        var third = batch.RunAgain("third", smallLater);
         await UntilStarted(other, polls);
         Assert.Equal(2, File.ReadAllLines(_words).Length);
         other.Finish();
@@ -427,6 +431,51 @@ public sealed class PanGlossGiveWayTests : IDisposable
 
         Assert.IsType<PanGlossOutcome.Completed>(await Wait.Bound(next.Running, "the next run kept the slot"));
         Assert.DoesNotContain(batch.Notices, notice => notice.Contains("gives way"));
+    }
+
+    [Fact]
+    public async Task TheTurnAlreadyCountedOnAKeptSlotShortensTheNextRunsOwnTurn()
+    {
+        HoldWordsUntilReleased();
+        using var batch = HeldSlotRun();
+        var most = PanGlossInvoker.MinimumTurn * 0.6;
+        await RunFor(most, batch.ThreeWordsFinished, batch.Running);
+        File.Delete(_release + ".3");
+        using var polls = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var other = SteppedOther(polls);
+        await other.Waiting;
+
+        var next = batch.RunAgain("second");
+        await next.ThreeWordsFinished;
+        _turns.Advance(TimeSpan.FromSeconds(1));
+        _turns.Advance(most);
+        // Released either way, so a run that kept its slot ends and the test fails instead of hanging.
+        try { await UntilStarted(other, polls); }
+        finally { Release(3); }
+        other.Finish();
+
+        Assert.IsType<PanGlossOutcome.Completed>(await Wait.Bound(next.Running, "the next run finished"));
+        Assert.Equal(["one,two,three,four", "one,two,three,four", "four"], File.ReadAllLines(_words));
+    }
+
+    [Fact]
+    public async Task ABusySlotLineIsLookedAtAgainBeforeTheNextRun()
+    {
+        HoldWordsUntilReleased();
+        using var batch = HeldSlotRun();
+        await RunFor(2 * PanGlossInvoker.MinimumTurn, batch.ThreeWordsFinished, batch.Running);
+        using var polls = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var other = SteppedOther(polls);
+        await other.Waiting;
+        using var line = new WorkerMutexOwner(_slots[0] + ".line", machineWide: true, deleteLockFile: true);
+        await Wait.UntilAsync(line.TryAcquire, "the slot line was free to take");
+        batch.Queue.LineFoundBusy = line.Release;
+
+        var next = batch.RunAgain("second");
+        await UntilStarted(other, polls);
+        other.Finish();
+
+        Assert.IsType<PanGlossOutcome.Completed>(await Wait.Bound(next.Running, "the next run finished"));
     }
 
     // The fake's own hold limit is far past every wait here, so only those waits decide that a run is stuck.
@@ -462,8 +511,10 @@ public sealed class PanGlossGiveWayTests : IDisposable
     private static Task UntilStarted(Other other, SteppedLane polls) => Wait.UntilAsync(() => other.Started.IsCompleted,
         "the waiting run got the slot", between: () => polls.Advance(TimeSpan.FromMilliseconds(10)));
 
-    [Fact]
-    public async Task ASecondPassGivesWayToAWaitingRunAndGoesOnWithItsFinishedWordsKept()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ASecondPassGivesWayToAWaitingRunAndGoesOnWithItsFinishedWordsKept(bool smallSecondPass)
     {
         var candidate = Path.Combine(_root, "candidate");
         Directory.CreateDirectory(candidate);
@@ -482,7 +533,9 @@ public sealed class PanGlossGiveWayTests : IDisposable
         var assessor = new PanGlossAssessor(store, invoker);
         // Long enough that the run queues as whole-corpus work.
         var scope = new AssessmentScope.Words(FourWords, [AssessmentKind.Coverage], TimeSpan.FromHours(1), 500)
-        { SecondPass = new TrialLimits(TimeSpan.FromHours(1), new ParserWorkLimit(5000)) };
+        { SecondPass = new TrialLimits(TimeSpan.FromMinutes(smallSecondPass ? 10 : 60), new ParserWorkLimit(5000)) };
+        // A Trial records admissions, which lets a second pass this short queue as small work.
+        using var admissions = PanGlossSlotWait.Collect();
         var twoDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var run = assessor.ProduceAsync(scope, candidate, progress =>
@@ -679,12 +732,17 @@ public sealed class PanGlossGiveWayTests : IDisposable
 
         private readonly IAsyncDisposable? _held;
 
-        internal (Task<PanGlossOutcome> Running, Task ThreeWordsFinished) RunAgain(string name)
+        internal MachinePanGlossQueue Queue => _queue;
+
+        // A small run is one a Trial's second pass would queue in the small lane.
+        internal (Task<PanGlossOutcome> Running, Task ThreeWordsFinished) RunAgain(string name, bool small = false)
         {
+            using var admissions = small ? PanGlossSlotWait.Collect() : null;
             var three = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var running = Invoker.RunAsync(_request with
             {
                 ArtifactDirectory = Path.Combine(_test._root, name),
+                PerWordLimit = small ? TimeSpan.FromMinutes(1) : _request.PerWordLimit,
                 OnProgress = progress => { if (progress.Completed >= 3) three.TrySetResult(); },
             }, name, CancellationToken.None);
             return (running, Wait.Bound(three.Task, "three words of the next run finished"));

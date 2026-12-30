@@ -55,8 +55,9 @@ public sealed partial class PanGlossInvoker
         var away = false;
         var parsed = TimeSpan.Zero;
         var artifactDirectory = batch.ArtifactDirectory;
-        // Runs that can give way add up to one turn on a kept slot; small-lane batches and screens do not count.
-        if (_queue.HeldTurn() is { } turn && turn.Parsed >= TurnAfter(turn.Load, leastTurn) && _queue.AnotherRunWaits())
+        // Runs that can give way add up to one turn on a kept slot; screens and other parser reads do not count.
+        if (_queue.HeldTurn() is { } turn && turn.Parsed >= TurnAfter(turn.Load, leastTurn) &&
+            await _queue.AnotherRunWaitsSoonAsync().ConfigureAwait(false))
         {
             Tell("motif: another parse is waiting, so this one gives way to it before its next parser run.");
             await GiveWayAsync().ConfigureAwait(false);
@@ -73,6 +74,7 @@ public sealed partial class PanGlossInvoker
             artifactDirectory = finished is null
                 ? batch.ArtifactDirectory
                 : NextArtifactDirectory(batch with { ArtifactDirectory = artifactDirectory });
+            var counted = _queue.HeldTurn()?.Parsed ?? TimeSpan.Zero;
             var attempt = batch with
             {
                 ArtifactDirectory = artifactDirectory,
@@ -138,7 +140,7 @@ public sealed partial class PanGlossInvoker
                     if (parsingSince is not { } since || !HasText(Path.Combine(folder, "out.tsv"))) return true;
                     var elapsed = clock.GetElapsedTime(since);
                     load ??= elapsed;
-                    if (elapsed < TurnAfter(load.Value, leastTurn) || !_queue.AnotherRunWaits()) return true;
+                    if (counted + elapsed < TurnAfter(load.Value, leastTurn) || !_queue.AnotherRunWaits()) return true;
                     // With every word's row written the run is about to end, so it is left to.
                     var done = FinishedWords(folder);
                     if (done == 0 || done >= remaining.Length) return true;
