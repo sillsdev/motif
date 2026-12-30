@@ -31,6 +31,7 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
     {
         ["analysis/wfiAnalysis/removeAgentEvaluations"] = "takes an agent's opinion off the analysis and deletes no object",
         ["guide/pattern/retire"] = "marks the pattern retired and keeps it",
+        [VariantLinkOperationKinds.RemoveComponent] = "removes one component reference from a multi-component variant link and keeps the variant reference",
     };
 
     private sealed record Probe(ILexEntry Entry, ILexEntry Other, IMoMorphSynAnalysis Msa, IFsFeatStruc Features,
@@ -84,8 +85,10 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         [UnusedObjectDeleteOperationKinds.DeleteEnvironment] = Named(),
         [UnusedObjectDeleteOperationKinds.DeleteExceptionFeature] = Named(),
         [UnusedObjectDeleteOperationKinds.DeleteInflectionClass] = Named(),
+        [UnusedObjectDeleteOperationKinds.DeleteInflectionFeature] = Named(),
         [UnusedObjectDeleteOperationKinds.DeleteNaturalClass] = Named(),
         [UnusedObjectDeleteOperationKinds.DeleteTextSegmentNote] = Named(),
+        [VariantLinkOperationKinds.Delete] = Named(),
         [WfiAnalysisOperationKinds.DeleteAnalysis] = Named(),
         [LangProjectTextsDeleteOperationKinds.Delete] = new(p => p.Text, _ => new { }, p => p.Text),
     };
