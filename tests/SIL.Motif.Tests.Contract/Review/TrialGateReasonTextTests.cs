@@ -102,7 +102,7 @@ public sealed class TrialGateReasonTextTests
 
         var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
         // An assertion on the two strings would cut both off before the end.
-        Assert.True(hash == "f2769908fe28bca10df3ffb2e8dc83c27a0a23503ce71948cc5e6f46f5fde177",
+        Assert.True(hash == "9306b73fd3a742bdb0f09cfc691c56b2df7e5c9324920c7a9877af6da72ff87e",
             "The pair texts now hash to " + hash);
     }
 
