@@ -480,4 +480,146 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
         Assert.Equal("Frame", finding.Section);
         Assert.Equal(["Frame"], finding.Subjects);
     }
+
+    [Fact]
+    public void ExampleNotParsingAdviceNamesFalseParsesAndDoesNotParseHeadings()
+    {
+        using var cache = pristine.NewScratch();
+        AddRecord(cache, "GDR-1", "Examples check", Heading("Examples"), [Word("geldime")]);
+
+        var result = GdrSyncChecker.Check(cache, new Rows(("geldime", NoParse)));
+
+        var finding = Assert.Single(result.Findings, item => item.Code == GdrSyncCodes.ExampleNotParsing);
+        Assert.Contains("False parses", finding.Message, StringComparison.Ordinal);
+        Assert.Contains("Does not parse", finding.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AdhocRuleLinkWhoseVisibleTextNamesNoneOfItsMembersWarnsAdvisoriesOnly()
+    {
+        using var cache = pristine.NewScratch();
+        IMoAlloAdhocProhib alloRule = null!;
+        IMoMorphAdhocProhib morphRule = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            var diEntry = services.GetInstance<ILexEntryFactory>().Create();
+            var diForm = services.GetInstance<IMoAffixAllomorphFactory>().Create();
+            diEntry.LexemeFormOA = diForm;
+            diForm.Form.set_String(cache.DefaultVernWs, "-di");
+            var diMsa = services.GetInstance<IMoInflAffMsaFactory>().Create();
+            diEntry.MorphoSyntaxAnalysesOC.Add(diMsa);
+            var diSense = services.GetInstance<ILexSenseFactory>().Create();
+            diEntry.SensesOS.Add(diSense);
+            diSense.MorphoSyntaxAnalysisRA = diMsa;
+            diSense.Gloss.set_String(cache.DefaultAnalWs, "PST");
+
+            var yorEntry = services.GetInstance<ILexEntryFactory>().Create();
+            var yorForm = services.GetInstance<IMoAffixAllomorphFactory>().Create();
+            yorEntry.LexemeFormOA = yorForm;
+            yorForm.Form.set_String(cache.DefaultVernWs, "-yor");
+            var yorMsa = services.GetInstance<IMoInflAffMsaFactory>().Create();
+            yorEntry.MorphoSyntaxAnalysesOC.Add(yorMsa);
+            var yorSense = services.GetInstance<ILexSenseFactory>().Create();
+            yorEntry.SensesOS.Add(yorSense);
+            yorSense.MorphoSyntaxAnalysisRA = yorMsa;
+            yorSense.Gloss.set_String(cache.DefaultAnalWs, "PROG");
+
+            alloRule = services.GetInstance<IMoAlloAdhocProhibFactory>().Create();
+            cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC.Add(alloRule);
+            alloRule.FirstAllomorphRA = diForm;
+            alloRule.RestOfAllosRS.Add(yorForm);
+
+            morphRule = services.GetInstance<IMoMorphAdhocProhibFactory>().Create();
+            cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC.Add(morphRule);
+            morphRule.FirstMorphemeRA = diMsa;
+            morphRule.RestOfMorphsRS.Add(yorMsa);
+        });
+
+        AddRecord(cache, "GDR-7", "Sounds and spelling", Heading("Analysis"),
+            [Prose("Wrong link: "), Cite("-lar + -ma", alloRule.Guid)],
+            [Prose("Matching form link: "), Cite("-di + -yor", alloRule.Guid)],
+            [Prose("Matching gloss link: "), Cite("PST + PROG", morphRule.Guid)]);
+
+        var result = GdrSyncChecker.Check(cache, new Rows());
+
+        Assert.True(GdrSyncChecker.IsAdvisoryOnly(GdrSyncCodes.AdhocLinkMemberMismatch));
+        Assert.True(result.InSync);
+        var finding = Assert.Single(result.Findings, item => item.Code == GdrSyncCodes.AdhocLinkMemberMismatch);
+        Assert.Equal("GDR-7", finding.Gdr);
+        Assert.Equal("Analysis", finding.Section);
+        Assert.Equal(1, finding.Count);
+        Assert.Contains("-lar + -ma", finding.Subjects[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AdhocRuleLinkMatchingSingleMemberOrHyphenatedCompoundDoesNotWarn()
+    {
+        using var cache = pristine.NewScratch();
+        IMoAlloAdhocProhib alloRule = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            var diEntry = services.GetInstance<ILexEntryFactory>().Create();
+            var diForm = services.GetInstance<IMoAffixAllomorphFactory>().Create();
+            diEntry.LexemeFormOA = diForm;
+            diForm.Form.set_String(cache.DefaultVernWs, "-di");
+
+            var yorEntry = services.GetInstance<ILexEntryFactory>().Create();
+            var yorForm = services.GetInstance<IMoAffixAllomorphFactory>().Create();
+            yorEntry.LexemeFormOA = yorForm;
+            yorForm.Form.set_String(cache.DefaultVernWs, "-yor");
+
+            alloRule = services.GetInstance<IMoAlloAdhocProhibFactory>().Create();
+            cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC.Add(alloRule);
+            alloRule.FirstAllomorphRA = diForm;
+            alloRule.RestOfAllosRS.Add(yorForm);
+        });
+
+        AddRecord(cache, "GDR-7", "Sounds and spelling", Heading("Analysis"),
+            [Cite("-di-yor", alloRule.Guid)],
+            [Cite("-yor", alloRule.Guid)]);
+
+        var result = GdrSyncChecker.Check(cache, new Rows());
+
+        Assert.DoesNotContain(result.Findings, item => item.Code == GdrSyncCodes.AdhocLinkMemberMismatch);
+    }
+
+    [Fact]
+    public void AdhocRuleLinkPreservesInternalApostrophePeriodAndSlashAndMatchesCitationFormOrAllomorphOwnerGloss()
+    {
+        using var cache = pristine.NewScratch();
+        IMoAlloAdhocProhib alloRule = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            var ngalEntry = services.GetInstance<ILexEntryFactory>().Create();
+            var ngalForm = services.GetInstance<IMoStemAllomorphFactory>().Create();
+            ngalEntry.LexemeFormOA = ngalForm;
+            ngalForm.Form.set_String(cache.DefaultVernWs, "ng'al");
+            ngalEntry.CitationForm.set_String(cache.DefaultVernWs, "go/come");
+            var sense = services.GetInstance<ILexSenseFactory>().Create();
+            ngalEntry.SensesOS.Add(sense);
+            sense.Gloss.set_String(cache.DefaultAnalWs, "3.SG");
+
+            var otherEntry = services.GetInstance<ILexEntryFactory>().Create();
+            var otherForm = services.GetInstance<IMoAffixAllomorphFactory>().Create();
+            otherEntry.LexemeFormOA = otherForm;
+            otherForm.Form.set_String(cache.DefaultVernWs, "-a");
+
+            alloRule = services.GetInstance<IMoAlloAdhocProhibFactory>().Create();
+            cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC.Add(alloRule);
+            alloRule.FirstAllomorphRA = ngalForm;
+            alloRule.RestOfAllosRS.Add(otherForm);
+        });
+
+        AddRecord(cache, "GDR-8", "Sounds and spelling", Heading("Analysis"),
+            [Cite("ng'al", alloRule.Guid)],
+            [Cite("3.SG", alloRule.Guid)],
+            [Cite("go/come", alloRule.Guid)]);
+
+        var result = GdrSyncChecker.Check(cache, new Rows());
+
+        Assert.DoesNotContain(result.Findings, item => item.Code == GdrSyncCodes.AdhocLinkMemberMismatch);
+    }
 }

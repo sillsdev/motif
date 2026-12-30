@@ -233,12 +233,8 @@ public static class GdrQuery
         if (ReadPaging.Offset(request.Cursor, out _) is { } badCursor) return CommandOutcome<GdrCheckResponse>.Refused(badCursor);
         if (request.Limit is { } asked && !ResultPaging.IsValid(0, asked))
             return CommandOutcome<GdrCheckResponse>.Refused(new Refusal(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument, $"Use a limit from 1 to {ResultPaging.MaxLimit}."));
-        if (request.At is not null)
-        {
-            if (!request.Claims)
-                return CommandOutcome<GdrCheckResponse>.Refused(new Refusal(RefusalCodes.GrammarReadInvalidRequest, FailureReason.InvalidArgument, "--at goes with --claims."));
-            if (ValidateAt(request.At, out proposalId) is { } badAt) return CommandOutcome<GdrCheckResponse>.Refused(badAt);
-        }
+        if (request.At is not null && ValidateAt(request.At, out proposalId) is { } badAt)
+            return CommandOutcome<GdrCheckResponse>.Refused(badAt);
         var read = ProjectStoreCommand.ReadExisting(request.ProjectPath,
             request.ExpectedBaseline is not null ? BaselineChanged<GdrCheckResponse>() : CommandOutcome<GdrCheckResponse>.Success(new(false, true, [], [], new GdrSyncCounts(0, 0, 0, 0, 0, []))),
             (database, project) =>

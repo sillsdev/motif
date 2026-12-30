@@ -167,11 +167,15 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine, GdrQueryTests
     }
 
     [Fact]
-    public void AtNeedsClaimsAndNamesBaselineOrAProposalWithATrial()
+    public void AtWorksWithOrWithoutClaimsAndNamesBaselineOrAProposal()
     {
         var path = shared.BaselinePath;
 
-        Assert.Equal("grammar-read.invalid-request", GdrQuery.Check(new GdrCheckRequest(path, At: "baseline"), TestActors.Person).Refusal!.Code);
+        var atBaselineNoClaims = GdrQuery.Check(new GdrCheckRequest(path, At: "baseline", RunBlocks: false), TestActors.Person);
+        Assert.True(atBaselineNoClaims.Succeeded, atBaselineNoClaims.Refusal?.Message);
+        Assert.Equal("baseline", atBaselineNoClaims.Value!.At);
+        Assert.Equal("grammar-read.invalid-request", GdrQuery.Check(new GdrCheckRequest(path, At: ""), TestActors.Person).Refusal!.Code);
+        Assert.Equal("grammar-read.invalid-request", GdrQuery.Check(new GdrCheckRequest(path, At: "next-week"), TestActors.Person).Refusal!.Code);
         Assert.Equal("grammar-read.invalid-request", GdrQuery.Check(new GdrCheckRequest(path, Claims: true, At: ""), TestActors.Person).Refusal!.Code);
         Assert.Equal("grammar-read.invalid-request", GdrQuery.Check(new GdrCheckRequest(path, Claims: true, At: "next-week"), TestActors.Person).Refusal!.Code);
         var noTrial = GdrQuery.Check(new GdrCheckRequest(path, Claims: true, At: CanonicalId.FromGuid(Guid.NewGuid()).Value), TestActors.Person);
@@ -182,6 +186,45 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine, GdrQueryTests
         Assert.True(atBaseline.Succeeded, atBaseline.Refusal?.Message);
         Assert.Equal("baseline", atBaseline.Value!.At);
         Assert.Null(GdrQuery.Check(new GdrCheckRequest(path, Claims: true), TestActors.Person).Value!.At);
+    }
+
+    [Fact]
+    public void CheckAtGuideOnlyProposalWithoutClaimsCatchesInterlinearMisalignedBeforeApply()
+    {
+        var path = ProjectWithGdrs(captureBaseline: true);
+
+        var baselineCheck = GdrQuery.Check(new GdrCheckRequest(path, RunBlocks: false), TestActors.Person);
+        Assert.True(baselineCheck.Succeeded, baselineCheck.Refusal?.Message);
+        Assert.DoesNotContain(baselineCheck.Value!.Findings, finding => finding.Code == GdrSyncCodes.InterlinearMisaligned);
+
+        Assert.True(ProposalCommands.New(new NewDraftRequest(path, MotifProductVersion.CurrentText, "guide-interlinear", "Add interlinear example", null), TestActors.Person).Succeeded);
+        var markdown = "word: ki tabu\n\nmorphemes: ki tabu\n\ngloss: ki-tabu";
+        var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", markdown, "guide-interlinear"), TestActors.Person);
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+
+        var draftProposal = ProposalCommands.Show(
+            new ShowProposalRequest(path, MotifProductVersion.CurrentText, "guide-interlinear"), TestActors.Person);
+        Assert.True(draftProposal.Succeeded, draftProposal.Refusal?.Message);
+
+        var atDraft = GdrQuery.Check(new GdrCheckRequest(path, At: draftProposal.Value!.ProposalId, RunBlocks: false), TestActors.Person);
+        Assert.True(atDraft.Succeeded, atDraft.Refusal?.Message);
+        Assert.Null(atDraft.Value!.Claims);
+        Assert.Contains(draftProposal.Value.ProposalId, atDraft.Value.At, StringComparison.Ordinal);
+        Assert.Contains(atDraft.Value.Findings, finding => finding.Code == GdrSyncCodes.InterlinearMisaligned);
+
+        var black = ProposalCommands.SetBlackRecord(new SetBlackRecordRequest(path, MotifProductVersion.CurrentText,
+            "guide-interlinear", NotApplicable: "guide", Reason: "Guide-only edit"), TestActors.Person);
+        Assert.True(black.Succeeded, black.Refusal?.Message);
+        Assert.True(ProposalTexts.SetRationale(new SetRationaleRequest(path, MotifProductVersion.CurrentText,
+            draftProposal.Value.ProposalId, "Add interlinear example.")).Succeeded);
+        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, MotifProductVersion.CurrentText, "guide-interlinear"), TestActors.Person);
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+
+        var atFinalized = GdrQuery.Check(new GdrCheckRequest(path, At: finalized.Value!.ProposalId, RunBlocks: false), TestActors.Person);
+        Assert.True(atFinalized.Succeeded, atFinalized.Refusal?.Message);
+        Assert.Null(atFinalized.Value!.Claims);
+        Assert.Contains(finalized.Value.ProposalId, atFinalized.Value.At, StringComparison.Ordinal);
+        Assert.Contains(atFinalized.Value.Findings, finding => finding.Code == GdrSyncCodes.InterlinearMisaligned);
     }
 
     [Fact]

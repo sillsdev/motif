@@ -38,9 +38,9 @@ public sealed class AutonomousAudienceArgvTests : IDisposable
     }
 
     [Theory]
-    [InlineData("guide check --project x.fwdata --at baseline")]
+    [InlineData("guide check --project x.fwdata --at")]
     [InlineData("guide check --project x.fwdata --claims --at")]
-    public void GuideCheckAtNeedsClaimsAndAValue(string command)
+    public void GuideCheckAtNeedsAValue(string command)
     {
         var result = Run(command, developer: false, autonomousEnvironment: "1");
 
