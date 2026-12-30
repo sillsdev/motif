@@ -994,21 +994,23 @@ public sealed class GdrEditCommandsTests(
     {
         var guide = CanonicalId.Mint();
         var other = CanonicalId.Mint();
-        var sections = new HashSet<string> { guide.Value };
+        var sections = new Lazy<IReadOnlyList<GdrSummary>>(() => [new GdrSummary(guide.Value, "GDR-1", "Title", "")]);
+        bool Exempt(params OperationEnvelope[] operations) => OperationParseImpact.IsExempt(
+            new SIL.Motif.Contract.Projects.ProjectLocator("/none/project.fwdata", "project"), operations, gdrSummaries: sections);
         OperationEnvelope Op(string kind, CanonicalId target) => new(CanonicalId.Mint(), kind, target: target,
             after: System.Text.Json.JsonSerializer.SerializeToElement(new { }));
 
-        Assert.NotNull(GuideNotesOnlyProposal.ExemptionFor([Op(TextParagraphsOperationKinds.Set, guide), Op(CmPossibilityNameOperationKinds.SetName, guide)], sections));
-        Assert.NotNull(GuideNotesOnlyProposal.ExemptionFor([Op(EditTextNotesOperationKinds.Set, other)], sections));
-        Assert.Null(GuideNotesOnlyProposal.ExemptionFor([Op(TextParagraphsOperationKinds.Set, other)], sections));
-        Assert.Null(GuideNotesOnlyProposal.ExemptionFor([Op(TextParagraphsOperationKinds.Set, guide), Op(CmPossibilityAbbreviationOperationKinds.SetAbbreviation, guide)], sections));
-        Assert.Null(GuideNotesOnlyProposal.ExemptionFor([], sections));
+        Assert.True(Exempt(Op(TextParagraphsOperationKinds.Set, guide), Op(CmPossibilityNameOperationKinds.SetName, guide)));
+        Assert.True(Exempt(Op(EditTextNotesOperationKinds.Set, other)));
+        Assert.False(Exempt(Op(TextParagraphsOperationKinds.Set, other)));
+        Assert.False(Exempt(Op(TextParagraphsOperationKinds.Set, guide), Op(CmPossibilityAbbreviationOperationKinds.SetAbbreviation, guide)));
+        Assert.False(Exempt());
 
         // A source create targets the project, not a section: it only writes the Guide's list of sources.
         var source = Op(GuideSourceOperationKinds.Create, other);
-        Assert.NotNull(GuideNotesOnlyProposal.ExemptionFor([source], sections));
-        Assert.NotNull(GuideNotesOnlyProposal.ExemptionFor([source, Op(TextParagraphsOperationKinds.Set, guide)], sections));
-        Assert.Null(GuideNotesOnlyProposal.ExemptionFor([source, Op(PhPhonDataNaturalClassesOperationKinds.Create, other)], sections));
+        Assert.True(Exempt(source));
+        Assert.True(Exempt(source, Op(TextParagraphsOperationKinds.Set, guide)));
+        Assert.False(Exempt(source, Op(PhPhonDataNaturalClassesOperationKinds.Create, other)));
     }
 
     [Fact]
@@ -1108,8 +1110,12 @@ public sealed class GdrEditCommandsTests(
         Assert.False(AutonomousTrialGate.IsExemptWithoutProject([Op(PhNaturalClassAbbreviationOperationKinds.SetAbbreviation)]));
         Assert.False(AutonomousTrialGate.IsExemptWithoutProject([Op(PhNaturalClassAbbreviationOperationKinds.ClearAbbreviation)]));
 
-        var inflDescription = Op(TextRichStringOperationKinds.Set, new { field = "MoInflClass.Description" });
-        var otherRichString = Op(TextRichStringOperationKinds.Set, new { field = "LexEntry.CitationForm" });
+        var inflPayload = new TextRichStringPayload("MoInflClass.Description", "en",
+            [new TextRun("note", "en")], new("", SIL.Motif.Contract.Responses.TextRunsDigest.Of([])));
+        var inflDescription = Op(TextRichStringOperationKinds.Set, inflPayload.ToJson());
+        var otherPayload = new TextRichStringPayload("LexEntry.CitationForm", "en",
+            [new TextRun("form", "en")], new("", SIL.Motif.Contract.Responses.TextRunsDigest.Of([])));
+        var otherRichString = Op(TextRichStringOperationKinds.Set, otherPayload.ToJson());
         Assert.True(AutonomousTrialGate.IsExemptWithoutProject([inflDescription]));
         Assert.True(AutonomousTrialGate.IsExemptWithoutProject(
             [Op(CatalogSourceIdOperationKinds.Set), Op(LexicalSenseOperationKinds.SetGloss),

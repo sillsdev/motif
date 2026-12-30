@@ -198,8 +198,8 @@ public sealed class ActiveParserTests(PristineProjectFixture pristine) : IDispos
             })],
         };
 
-        Assert.Equal(noTrial, ActiveParserOnlyProposal.Matches(operations));
-        Assert.False(ActiveParserOnlyProposal.Matches([SetParser("HC"), SetParser("XAmple")]));
+        Assert.Equal(noTrial, OperationParseImpact.IsExemptWithoutProject(operations));
+        Assert.False(OperationParseImpact.IsExemptWithoutProject([SetParser("HC"), SetParser("XAmple")]));
         Assert.Equal(!withGrammar, BlackRecords.FirstViolation(record, draft) is null);
     }
 

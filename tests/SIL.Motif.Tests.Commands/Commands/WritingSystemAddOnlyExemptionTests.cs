@@ -9,15 +9,17 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-public sealed class WritingSystemAddOnlyReadinessTests
+public sealed class WritingSystemAddOnlyExemptionTests
 {
+    private static readonly CanonicalId LangProjectId = CanonicalId.FromGuid(Guid.NewGuid());
+
     private static OperationEnvelope Operation(string kind, string tag) => new(CanonicalId.Mint(), kind,
-        target: CanonicalId.FromGuid(Guid.NewGuid()), after: JsonSerializer.SerializeToElement(new { ws = tag }));
+        target: LangProjectId, after: JsonSerializer.SerializeToElement(new { ws = tag }));
 
     private static Proposal Of(params OperationEnvelope[] operations) =>
         new(new Dictionary<string, string> { ["writingSystems"] = "1.0" }, CanonicalId.Mint(), [], operations);
 
-    private static ExpectedEffect Effect(int position = 1) => new(CanonicalId.FromGuid(Guid.NewGuid()),
+    private static ExpectedEffect Effect(int position = 1) => new(LangProjectId,
         SnapshotFields.LangProjectWritingSystemVernacular, new Dictionary<string, string>(),
         new Dictionary<string, string> { ["ta-Latn"] = $"current@{position}" });
 
@@ -26,8 +28,8 @@ public sealed class WritingSystemAddOnlyReadinessTests
     {
         var proposal = Of(Operation(LangProjectVernacularWritingSystemOperationKinds.AddVernacular, "ta-Latn"));
 
-        Assert.Equal(WritingSystemAddOnlyReadiness.ExemptionReason,
-            WritingSystemAddOnlyReadiness.ExemptionFor(proposal, [Effect()]));
+        Assert.Equal(OperationParseImpact.WritingSystemAddExemptionReason,
+            OperationParseImpact.ExemptionReasonFor(proposal, [Effect()]));
     }
 
     [Fact]
@@ -36,7 +38,7 @@ public sealed class WritingSystemAddOnlyReadinessTests
         var proposal = Of(Operation(LangProjectVernacularWritingSystemOperationKinds.AddVernacular, "ta-Latn"),
             Operation(LangProjectVernacularWritingSystemOperationKinds.SetDefaultVernacular, "ta-Latn"));
 
-        Assert.Null(WritingSystemAddOnlyReadiness.ExemptionFor(proposal, [Effect(), Effect()]));
+        Assert.Null(OperationParseImpact.ExemptionReasonFor(proposal, [Effect(), Effect()]));
     }
 
     [Fact]
@@ -44,8 +46,8 @@ public sealed class WritingSystemAddOnlyReadinessTests
     {
         var proposal = Of(Operation(LangProjectVernacularWritingSystemOperationKinds.AddVernacular, "ta-Latn"));
 
-        Assert.Null(WritingSystemAddOnlyReadiness.ExemptionFor(proposal, [Effect(0)]));
-        Assert.Null(WritingSystemAddOnlyReadiness.ExemptionFor(proposal, [Effect(1), Effect(0)]));
+        Assert.Null(OperationParseImpact.ExemptionReasonFor(proposal, [Effect(0)]));
+        Assert.Null(OperationParseImpact.ExemptionReasonFor(proposal, [Effect(1), Effect(0)]));
     }
 
     [Fact]
@@ -54,9 +56,9 @@ public sealed class WritingSystemAddOnlyReadinessTests
         var add = Operation(LangProjectVernacularWritingSystemOperationKinds.AddVernacular, "ta-Latn");
         var setDefault = Operation(LangProjectVernacularWritingSystemOperationKinds.SetDefaultVernacular, "ta-Latn");
 
-        Assert.True(WritingSystemAddOnlyReadiness.OnlyAddsWritingSystems([add, add]));
-        Assert.False(WritingSystemAddOnlyReadiness.OnlyAddsWritingSystems([add, setDefault]));
-        Assert.False(WritingSystemAddOnlyReadiness.OnlyAddsWritingSystems([]));
+        Assert.True(OperationParseImpact.NeedsProjectRead([add, add]));
+        Assert.False(OperationParseImpact.NeedsProjectRead([add, setDefault]));
+        Assert.False(OperationParseImpact.NeedsProjectRead([]));
     }
 
     [Fact]
@@ -64,7 +66,7 @@ public sealed class WritingSystemAddOnlyReadinessTests
     {
         var add = Of(Operation(LangProjectVernacularWritingSystemOperationKinds.AddVernacular, "ta-Latn"));
 
-        Assert.Null(WritingSystemAddOnlyReadiness.ExemptionFor(Of(), [Effect()]));
-        Assert.Null(WritingSystemAddOnlyReadiness.ExemptionFor(add, []));
+        Assert.Null(OperationParseImpact.ExemptionReasonFor(Of(), [Effect()]));
+        Assert.Null(OperationParseImpact.ExemptionReasonFor(add, []));
     }
 }

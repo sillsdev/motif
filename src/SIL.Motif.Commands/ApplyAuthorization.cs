@@ -18,6 +18,7 @@ using SIL.Motif.Host.Config;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Gdr;
 using SIL.Motif.Projection.Store;
+using SIL.Motif.Runner.Operations;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
@@ -239,15 +240,16 @@ internal static class ApplyAuthorization
             ? GdrReader.List(live)
             : ProjectReadCache.ReadSaved(project, (_, cache) => GdrReader.List(cache)));
         var gdrTitles = new Lazy<HashSet<string>>(() =>
-            gdrSummaries.Value.Select(item => item.Id).ToHashSet(StringComparer.Ordinal));
+            gdrSummaries.Value.Select(item => OperationSlotRegistry.ByGuid(CanonicalId.Parse(item.Id)).Value)
+                .ToHashSet(StringComparer.Ordinal));
         var exemptionReason = boundDryRun.DryRun is null
             ? null
-            : ProposalReadinessExemption.For(content, boundDryRun.DryRun.ExpectedEffects, operation =>
-                operation.Target is { } target && gdrTitles.Value.Contains(target.Value));
+            : OperationParseImpact.ExemptionReasonFor(content, boundDryRun.DryRun.ExpectedEffects, operation =>
+                operation.Target is { } target && gdrTitles.Value.Contains(OperationSlotRegistry.ByGuid(target).Value));
         var changedWords = ProposalCommands.ChangedWords(content);
         // apply --all-pending has no Trial, so its door passes no gate to judge for a person.
         var exemptProposal = judgeGate && record.Status != ManifestStatus.Applied && configuration.GateWordSets is not null
-            && AutonomousTrialGate.ExemptProposal(project, record, live, gdrSummaries);
+            && OperationParseImpact.IsExemptProposal(project, record, live, gdrSummaries);
         var gateJudges = judgeGate && record.Status != ManifestStatus.Applied && configuration.GateWordSets is not null &&
             !exemptProposal;
         var gatesApply = gateJudges && (actor.IsAgent || exemptionReason is null);

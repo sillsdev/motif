@@ -55,6 +55,8 @@ public static class MarkRules
 
     private const string Alphabet = "alphabet: a change to the sound inventory or a writing system changes how every word segments";
 
+    private const string StratumName = "stratum name: FieldWorks places a rule or affix template in a stratum by its name";
+
     private static readonly IReadOnlyDictionary<string, ClassRule> Classes = new Dictionary<string, ClassRule>(StringComparer.Ordinal)
     {
         // Lexicon. HC reads lexeme forms and grammatical info, not citation forms, glosses, notes or examples.
@@ -94,7 +96,7 @@ public static class MarkRules
         ["grammar/moEndoCompound"] = Follow(),
         ["grammar/moInflClass"] = Follow("name", "abbreviation"),
         ["grammar/moInflAffixSlot"] = Follow("name"),
-        ["grammar/moInflAffixTemplate"] = Follow("name"),
+        ["grammar/moInflAffixTemplate"] = Follow(),
         ["grammar/moStemName"] = Follow("name", "abbreviation"),
         ["grammar/moMorphData"] = Follow(),
         ["grammar/partOfSpeech"] = Follow("name", "abbreviation", "inflectableFeats"),
@@ -106,7 +108,7 @@ public static class MarkRules
         ["grammar/phNaturalClass"] = Follow("name"),
         ["grammar/phNCSegments"] = Follow(),
         ["grammar/phNCFeatures"] = Follow(),
-        ["grammar/phSegmentRule"] = Follow("name"),
+        ["grammar/phSegmentRule"] = Follow(),
         ["grammar/phRegularRule"] = Follow(),
         ["grammar/phMetathesisRule"] = Follow(),
         ["grammar/phSegRuleRHS"] = Follow(),
@@ -194,6 +196,10 @@ public static class MarkRules
             "homograph writing system and homograph numbers are read by no parse"),
         ["lexical/lexEntry/moveSenses"] = new(MarkFamily.Inert, "sense order changes display only, not parsing"),
         ["grammar/partOfSpeech/moveAffixTemplates"] = new(MarkFamily.Inert, "template list order is read by no parse"),
+        ["grammar/moInflAffixTemplate/setName"] = new(MarkFamily.Unmarkable, StratumName),
+        ["grammar/moInflAffixTemplate/clearName"] = new(MarkFamily.Unmarkable, StratumName),
+        ["grammar/phSegmentRule/setName"] = new(MarkFamily.Unmarkable, StratumName),
+        ["grammar/phSegmentRule/clearName"] = new(MarkFamily.Unmarkable, StratumName),
         ["grammar/phPhonData/movePhonRules"] = new(MarkFamily.RuleOrder),
         ["grammar/phPhonData/createPhonemeSets"] = new(MarkFamily.Unmarkable, Alphabet),
         [LangProjectTextsAppendOperationKinds.Append] = new(MarkFamily.AppendedText),

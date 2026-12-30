@@ -173,14 +173,19 @@ public static class BlackRecords
         MoInflClassNameOperationKinds.SetName, MoInflClassNameOperationKinds.ClearName,
         MoInflClassAbbreviationOperationKinds.SetAbbreviation, MoInflClassAbbreviationOperationKinds.ClearAbbreviation,
         MoInflAffixSlotNameOperationKinds.SetName, MoInflAffixSlotNameOperationKinds.ClearName,
-        MoInflAffixTemplateNameOperationKinds.SetName, MoInflAffixTemplateNameOperationKinds.ClearName,
         MoStemNameNameOperationKinds.SetName, MoStemNameNameOperationKinds.ClearName,
         MoStemNameAbbreviationOperationKinds.SetAbbreviation, MoStemNameAbbreviationOperationKinds.ClearAbbreviation,
-        PhSegmentRuleNameOperationKinds.SetName, PhSegmentRuleNameOperationKinds.ClearName,
         PhEnvironmentNameOperationKinds.SetName, PhEnvironmentNameOperationKinds.ClearName,
         PhNaturalClassNameOperationKinds.SetName, PhNaturalClassNameOperationKinds.ClearName,
         FsFeatDefnNameOperationKinds.SetName, FsFeatDefnNameOperationKinds.ClearName,
         FsSymFeatValNameOperationKinds.SetName, FsSymFeatValNameOperationKinds.ClearName,
+    };
+
+    // A cleanup or guide record may rename these, but their names place them in strata, so they need a Trial.
+    private static readonly HashSet<string> StratumNamedLabelKinds = new(StringComparer.Ordinal)
+    {
+        MoInflAffixTemplateNameOperationKinds.SetName, MoInflAffixTemplateNameOperationKinds.ClearName,
+        PhSegmentRuleNameOperationKinds.SetName, PhSegmentRuleNameOperationKinds.ClearName,
     };
 
     /// <summary>The kind that creates a lexical entry; what an entry owns is created under it.</summary>
@@ -347,8 +352,9 @@ public static class BlackRecords
             // CatalogSourceId is glossing/export metadata read by no parse.
             if (record.Category is Glosses or Guide &&
                 operation.Kind is CatalogSourceIdOperationKinds.Set or CatalogSourceIdOperationKinds.Clear) continue;
-            // Grammar display-only labels are read by no parse (all Inert in MarkRules).
-            if (record.Category is Cleanup or Guide && ParseNeutralGrammarLabelKinds.Contains(operation.Kind)) continue;
+            if (record.Category is Cleanup or Guide && (ParseNeutralGrammarLabelKinds.Contains(operation.Kind) ||
+                    StratumNamedLabelKinds.Contains(operation.Kind)))
+                continue;
             if (record.Category == BugFix)
             {
                 if (CreatesGrammarObject(operation, inGrammarList, inOtherList, lists))
