@@ -1434,7 +1434,8 @@ public sealed class ProposalRepository : IProposalRepository
     /// <exception cref="ProposalRetainedByExampleSetException">A phonology Example Set cites the Draft.</exception>
     /// <exception cref="ProposalEvidenceRetainedException">A result of the Draft is pinned or retained.</exception>
     internal bool DiscardDraft(string draftName, string? expectedJson,
-        Action<SqliteConnection, SqliteTransaction, CanonicalId>? beforeEvidenceRemoved, CanonicalId? emptyDraftId = null)
+        Action<SqliteConnection, SqliteTransaction, CanonicalId>? beforeEvidenceRemoved, CanonicalId? emptyDraftId = null,
+        ProgressEvent? progress = null)
     {
         if (string.IsNullOrWhiteSpace(draftName)) throw new ArgumentException("A draft name is required.", nameof(draftName));
         using var connection = _database.OpenConnection();
@@ -1489,6 +1490,8 @@ public sealed class ProposalRepository : IProposalRepository
         command.ExecuteNonQuery();
         // The reopened Proposal is decided again, so what was revised while it was open is history to drop.
         if (wasReopened) ProposalDiscussionRepository.ClearRationaleHistoryIfDecided(connection, transaction, proposalId.Value);
+        if (progress is not null)
+            ProgressEventStore.TryAppend(connection, transaction, progress, _clock.GetUtcNow(), CleanupFailed);
         transaction.Commit();
         TrialScratchRetention.DeleteProposal(_database, proposalId);
         return wasReopened;

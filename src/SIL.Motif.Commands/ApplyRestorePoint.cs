@@ -458,7 +458,9 @@ public static class ApplyRestorePoint
                         $"({Undoable(column)} AND s.\"{column}\" IS NOT a.\"{column}\")")) + ");";
                 rows = update.ExecuteNonQuery();
             }
-            Run(connection, transaction, "DELETE FROM main.Receipts WHERE ProposalId = $id;", ("$id", proposalId));
+            // Only a restore that takes a Receipt back is an event, so a re-run after a kill adds none.
+            if (Run(connection, transaction, "DELETE FROM main.Receipts WHERE ProposalId = $id;", ("$id", proposalId)) > 0)
+                RecordRevert(connection, transaction, proposalId);
             Run(connection, transaction, "INSERT INTO main.Receipts (ReceiptId, ProposalId, IntentDigest, ReceiptJson, RecordedUtc) " +
                 "SELECT ReceiptId, ProposalId, IntentDigest, ReceiptJson, RecordedUtc FROM rp.Receipts;");
             Run(connection, transaction, "UPDATE main.ProgressState SET PendingReceiptId = (SELECT PendingReceiptId FROM rp.ProgressState s " +
@@ -474,14 +476,27 @@ public static class ApplyRestorePoint
         }
     }
 
-    private static void Run(SqliteConnection connection, SqliteTransaction transaction, string sql,
+    private static void RecordRevert(SqliteConnection connection, SqliteTransaction transaction, string proposalId)
+    {
+        ProgressEvent? applied = null;
+        try { applied = ProgressEventStore.LastApplied(connection, transaction, proposalId); }
+        catch (Exception exception) when (exception is SqliteException or JsonException)
+        {
+            System.Diagnostics.Trace.TraceWarning("The recorded Apply of '{0}' could not be read: {1}", proposalId, exception.Message);
+        }
+        ProgressEventStore.TryAppend(connection, transaction, ProgressEventFacts.ForRevert(proposalId, applied),
+            DateTimeOffset.UtcNow, exception => System.Diagnostics.Trace.TraceWarning(
+                "The undo of '{0}' could not be recorded: {1}", proposalId, exception.Message));
+    }
+
+    private static int Run(SqliteConnection connection, SqliteTransaction transaction, string sql,
         params (string Name, string Value)[] parameters)
     {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = sql;
         foreach (var (name, value) in parameters) command.Parameters.AddWithValue(name, value);
-        command.ExecuteNonQuery();
+        return command.ExecuteNonQuery();
     }
 
     // Copies the changed rows into a new file; returns the store schema.

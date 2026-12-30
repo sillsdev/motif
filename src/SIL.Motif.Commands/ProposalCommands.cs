@@ -684,8 +684,11 @@ public static partial class ProposalCommands
                     DraftRevision.Compute(draft.ProposalJson) != request.ExpectedRevision)
                     return CommandOutcome<DraftDiscardedResponse>.Refused(DraftRevisionConflict(request.DraftName));
                 var removedTrials = new List<string>();
+                // Read before the discard removes the Trial jobs; the internal removal of an empty Draft is no event.
+                var progress = emptyDraftId is not null ? null : ProgressEventFacts.ForClosing(database, project,
+                    draft.ProposalId, ProgressOutcome.Discarded, DraftOperationCount(draft.ProposalJson));
                 var wasReopened = repository.DiscardDraft(request.DraftName, draft.ProposalJson,
-                    DraftDiscardTrials.Remover(database, project, removedTrials), emptyDraftId);
+                    DraftDiscardTrials.Remover(database, project, removedTrials), emptyDraftId, progress);
                 if (!wasReopened) Review.ReviewMarks.ClearAll(database, draft.ProposalId.Value);
                 TrialScratchRetention.DeleteJobs(removedTrials, ProjectWorkspaceKey.Compute(project));
 
@@ -936,6 +939,19 @@ public static partial class ProposalCommands
     }
 
     /// <summary>Moves a Proposal to a new status, refusing if its current status is not an allowed origin.</summary>
+    // Null when the content cannot be read; the event then says so.
+    private static int? DraftOperationCount(string? draftJson)
+    {
+        try { return draftJson is null ? null : DeserializeDraft(draftJson).Operations.Count; }
+        catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException)) { return null; }
+    }
+
+    private static int? FinalizedOperationCount(ProposalRepository repository, CanonicalId id)
+    {
+        try { return repository.GetFinalized(id).Envelope.Operations.Count; }
+        catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException)) { return null; }
+    }
+
     private static CommandOutcome<ProposalStatusChangedResponse> TransitionStatus(
         string fwDataPath, string productVersion, string proposalId, string newStatus, string[] allowedFrom,
         string? relatedProposalId, Func<ProposalRepository, CanonicalId, Func<string, string>, StatusTransitionOutcome> persist,
@@ -970,9 +986,24 @@ public static partial class ProposalCommands
                     return CommandOutcome<ProposalStatusChangedResponse>.Refused(notYours);
                 if (Array.IndexOf(allowedFrom, record.Status) < 0) return InvalidStatus(record.Status);
 
+                var closed = newStatus switch
+                {
+                    ManifestStatus.Withdrawn => ProgressOutcome.Withdrawn,
+                    ManifestStatus.Rejected => ProgressOutcome.Rejected,
+                    ManifestStatus.Superseded => ProgressOutcome.Superseded,
+                    _ => null,
+                };
+                var progress = closed is null ? null : ProgressEventFacts.ForClosing(database, project, canonicalId,
+                    closed, FinalizedOperationCount(repository, canonicalId));
+
                 // The write re-checks status in its own transaction; an Apply may commit after the read.
                 var outcome = persist(repository, canonicalId, text => ProposalTexts.Check(database, project, text).Text);
                 if (!outcome.Moved) return InvalidStatus(outcome.Status);
+                if (progress is not null)
+                    ProgressEventStore.TryAppend(database.OpenConnection, progress, DateTimeOffset.UtcNow,
+                        exception => ProjectDiagnosticLog.Append(project.FullFwDataPath,
+                            "A Proposal's status changed, but its progress event could not be written.", exception));
+
                 return CommandOutcome<ProposalStatusChangedResponse>.Success(
                     new ProposalStatusChangedResponse(id, newStatus, relatedProposalId));
             }
