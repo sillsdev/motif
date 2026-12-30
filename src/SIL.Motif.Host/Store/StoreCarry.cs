@@ -17,6 +17,8 @@ internal static class StoreCarry
         "BacklogItems", "BacklogLabels", "BacklogOwnerLabels", "BacklogLinks",
         "CorpusWordOpinions", "ReviewMarks", "WordTypeDispositions", "Requests", "StoreRelocations",
         "NamedSelections", "DefaultSelection", "ParsimonySelection",
+        // What each Proposal event took; effort that was not recorded cannot be found again.
+        "ProgressEvents",
         "PhonologyExampleSets", "PhonologyExampleSetRevisions", "PhonologyExamples",
         "Corpora", "CorpusDocuments",
         "ReadOccurrences",

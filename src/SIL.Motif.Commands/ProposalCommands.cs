@@ -973,7 +973,6 @@ public static partial class ProposalCommands
                 // The write re-checks status in its own transaction; an Apply may commit after the read.
                 var outcome = persist(repository, canonicalId, text => ProposalTexts.Check(database, project, text).Text);
                 if (!outcome.Moved) return InvalidStatus(outcome.Status);
-
                 return CommandOutcome<ProposalStatusChangedResponse>.Success(
                     new ProposalStatusChangedResponse(id, newStatus, relatedProposalId));
             }
@@ -1431,6 +1430,7 @@ public static partial class ProposalCommands
     public static CommandOutcome<ApplyProjection> Apply(ApplyRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        using var timed = ProgressEventFacts.TimeApply();
         if (ApplyAttributionCheck.Refusal(request.Actor, request.Attribution, request.Force) is { } refusal)
             return CommandOutcome<ApplyProjection>.Refused(refusal);
         // A missing project stops here, so no Apply runs without its lease.
@@ -1777,7 +1777,9 @@ public static partial class ProposalCommands
         if (ProposalApplier.FindAlreadyApplied(cache, envelope) is not { } found) return null;
         // The Apply that saved the project recorded nothing, so whether it was forced is not known.
         var receipt = found with { Forced = new AppliedForce([]) { NotRecorded = true } };
-        try { repository.RecordAppliedReceipt(WithFirstTrial(database, project, CanonicalId.Parse(id), receipt)); }
+        var progress = ProgressEventFacts.ForApply(database, project, CanonicalId.Parse(id), envelope.Operations.Count,
+            before: null, after: null, gateJobId: null, recovered: true);
+        try { repository.RecordAppliedReceipt(WithFirstTrial(database, project, CanonicalId.Parse(id), receipt), progress); }
         catch (Exception ex)
         {
             throw new NeedsReconciliationException(
@@ -2742,10 +2744,12 @@ public static partial class ProposalCommands
                         liveStop ?? authorization.GateStop, cache) : null;
                 // The anchored Dry Run's list stays what was reviewed after the Baseline moves.
                 var reviewed = authorization.BoundDryRun ?? FindAnchoredDryRun(database, project, manifest);
+                var countsBefore = CostTally.Time("progress-event", () => ProgressEventFacts.Count(cache));
                 var receipt = CostTally.Time("apply-ops", () => ProposalApplier.Apply(cache, envelope, manifest.Anchor, string.Empty, description,
                     ApplyModes.Of(actor), note, reviewed?.ExpectedEffects,
                     checkAfterState: after => ApplyStaleLinks.Verify(id, patternsBefore, after)));
                 if (receipt.AlreadyApplied) { restorePoint?.Discard(); restorePoint = null; }
+                var countsAfter = CostTally.Time("progress-event", () => ProgressEventFacts.Count(cache));
 
                 // The core never saves; the host does, only after the unit of work has closed.
                 if (!receipt.AlreadyApplied)
@@ -2785,7 +2789,10 @@ public static partial class ProposalCommands
                         throw new IOException("Injected receipt write failure.", unchecked((int)0x80070020));
                     if (IsTestTarget(TestPoints.BusyReceiptWriteFor, project.FullFwDataPath))
                         throw new Microsoft.Data.Sqlite.SqliteException("database is locked", 5);
-                    CostTally.Time("receipt-write", () => repository.RecordAppliedReceipt(WithFirstTrial(database, project, canonicalId, WithComposers(WithRecordFiles(gateWaiver is null ? receipt : receipt with { TrialGateWaiver = gateWaiver }, envelope, cache), envelope)) with { Trial = trialAtApply, Forced = forced }));
+                    // A Receipt for content already in the project did not change the counts this Apply saw.
+                    var progressFacts = CostTally.Time("progress-event", () => ProgressEventFacts.ForApply(database, project, canonicalId, envelope.Operations.Count,
+                        receipt.AlreadyApplied ? null : countsBefore, countsAfter, trialAtApply?.JobId));
+                    CostTally.Time("receipt-write", () => repository.RecordAppliedReceipt(WithFirstTrial(database, project, canonicalId, WithComposers(WithRecordFiles(gateWaiver is null ? receipt : receipt with { TrialGateWaiver = gateWaiver }, envelope, cache), envelope)) with { Trial = trialAtApply, Forced = forced }, progressFacts));
                 }
                 catch (Exception ex)
                 {

@@ -135,6 +135,7 @@ public sealed class StoredRecordShapeCorpusTests
         new("NamedSelections.WordListJson", J<SelectionWordList>(Motif)),
         new("NamedSelections.ExcludedTextIdsJson", J<Guid[]>(Plain)),
         new("ParserRefusals.RefusalJson", J<Refusal>(Plain)),
+        new("ProgressEvents.EventJson", J<ProgressEvent>(Web)),
         new("ProgressState.ExcludedJson", J<Dictionary<string, int>>(Motif)),
         new("ProgressState.SourceIdentityJson", Named("Baselines.ProgressSourceIdentity", Plain)),
         new("ProgressState.TotalsJson", Named("Worker.Baselines.ProgressCounts", Motif)),
@@ -208,7 +209,7 @@ public sealed class StoredRecordShapeCorpusTests
         "PendingChangeFits.FitSummaryJson", "PhonologyAssessmentBindings.HeaderJson", "PhonologyAssessmentRows.EvidenceJson",
         "PhonologyAssessmentRows.SummaryJson", "PhonologyExamples.ExpectedJson", "PhonologyExamples.ContextJson",
         "PhonologyExamples.CitationJson",
-        "ReviewReports.ProvenanceJson",
+        "ReviewReports.ProvenanceJson", "ProgressEvents.EventJson",
         "Corpora.ProvenanceJson", "CorpusDocuments.CapabilitiesJson", "CorpusDocuments.AttributesJson",
         "CorpusScreenSummaries.SummaryJson", "IndexedCorpusGenerations.BindingJson", "IndexedCorpusGenerations.InventoryJson",
     ];

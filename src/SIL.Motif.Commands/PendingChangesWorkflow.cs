@@ -137,6 +137,7 @@ public static class PendingChangesWorkflow
         if (ApplyAttributionCheck.Refusal(target.Actor, target.Attribution, target.Force) is { } attributionRefusal)
             return CommandOutcome<ApplyPendingResult>.Refused(attributionRefusal);
         var applyStarted = Stopwatch.GetTimestamp();
+        using var timed = ProgressEventFacts.TimeApply();
         using var applyCost = CostTally.Start(mergeIntoOuter: true);
         using var fileDigestMemo = FileDigestMemo.Start();
         // Let the project loader report a missing project without leaving a sidecar lease behind.

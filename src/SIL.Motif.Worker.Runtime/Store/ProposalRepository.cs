@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Projection.Store;
 using System.Globalization;
 using System.Text;
@@ -1186,7 +1187,13 @@ public sealed class ProposalRepository : IProposalRepository
     internal Action<TimeSpan> RetryPause { get; init; } = Thread.Sleep;
 
     /// <inheritdoc />
-    public void RecordAppliedReceipt(Receipt receipt)
+    public void RecordAppliedReceipt(Receipt receipt) => RecordAppliedReceipt(receipt, progress: null);
+
+    /// <summary>
+    /// <see cref="RecordAppliedReceipt(Receipt)"/>, writing the Apply's progress event with a new Receipt, so a retry adds
+    /// none. Without facts the event says they were not seen.
+    /// </summary>
+    public void RecordAppliedReceipt(Receipt receipt, ProgressEvent? progress)
     {
         ArgumentNullException.ThrowIfNull(receipt);
         // The project is saved, so busy is retried on a fresh connection; recording is idempotent.
@@ -1197,7 +1204,7 @@ public sealed class ProposalRepository : IProposalRepository
             AttemptStarted?.Invoke(attempt);
             try
             {
-                CommitAppliedReceipt(receipt);
+                CommitAppliedReceipt(receipt, progress);
                 break;
             }
             catch (SqliteException failure) when (SqliteConnections.IsBusy(failure) &&
@@ -1252,7 +1259,7 @@ public sealed class ProposalRepository : IProposalRepository
     }
 
     // BEGIN IMMEDIATE takes the write lock first, so the busy handler applies.
-    private void CommitAppliedReceipt(Receipt receipt)
+    private void CommitAppliedReceipt(Receipt receipt, ProgressEvent? facts)
     {
         using var connection = _database.OpenConnection();
         // Cap the driver's busy-retry timeout to one attempt without raising a shorter timeout.
@@ -1297,6 +1304,12 @@ public sealed class ProposalRepository : IProposalRepository
             progress.Parameters.AddWithValue("$id", receipt.ProposalId.Value);
             progress.ExecuteNonQuery();
             SIL.Motif.Host.Sources.SourceIndexRepository.MarkAllPending(connection, transaction);
+            ProgressEventStore.TryAppend(connection, transaction,
+                (facts ?? new ProgressEvent()) with
+                {
+                    ProposalId = receipt.ProposalId.Value,
+                    Outcome = ProgressOutcome.Applied,
+                }, _clock.GetUtcNow(), CleanupFailed);
         }
         using var command = connection.CreateCommand();
         command.Transaction = transaction;

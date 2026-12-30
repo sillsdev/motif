@@ -1,0 +1,106 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.Data.Sqlite;
+using SIL.Motif.Contract.Responses;
+
+namespace SIL.Motif.Worker.Store;
+
+/// <summary>
+/// The rows of <c>ProgressEvents</c>. No clean-up deletes them and a store upgrade carries them; they name a Proposal
+/// but hold no key to it, so they outlive a deleted Draft.
+/// </summary>
+public static class ProgressEventStore
+{
+    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    // Lets a test make the write fail; tests set it, nothing else does.
+    internal static readonly AsyncLocal<Action?> FaultForTest = new();
+
+    /// <summary>
+    /// Writes one event inside the caller's transaction. A failure rolls back to before the row and is reported to
+    /// <paramref name="failed"/>, so recording never fails the change it records.
+    /// </summary>
+    public static void TryAppend(SqliteConnection connection, SqliteTransaction transaction, ProgressEvent facts,
+        DateTimeOffset now, Action<Exception>? failed = null)
+    {
+        const string savepoint = "progressEvent";
+        try
+        {
+            transaction.Save(savepoint);
+            try
+            {
+                Append(connection, transaction, facts, now);
+                transaction.Release(savepoint);
+            }
+            catch
+            {
+                transaction.Rollback(savepoint);
+                throw;
+            }
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            failed?.Invoke(exception);
+        }
+    }
+
+    /// <summary>Writes one event in a transaction of its own; a failure is reported and swallowed.</summary>
+    public static void TryAppend(Func<SqliteConnection> open, ProgressEvent facts, DateTimeOffset now,
+        Action<Exception>? failed = null)
+    {
+        try
+        {
+            using var connection = open();
+            using var transaction = connection.BeginTransaction(deferred: false);
+            TryAppend(connection, transaction, facts, now, failed);
+            transaction.Commit();
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            failed?.Invoke(exception);
+        }
+    }
+
+    private static void Append(SqliteConnection connection, SqliteTransaction transaction, ProgressEvent facts,
+        DateTimeOffset now)
+    {
+        FaultForTest.Value?.Invoke();
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.Parameters.AddWithValue("$id", facts.ProposalId);
+        command.CommandText = "SELECT COALESCE((SELECT ProposalNumber FROM ProgressEvents WHERE ProposalId = $id LIMIT 1), " +
+            "(SELECT COALESCE(MAX(ProposalNumber), 0) + 1 FROM ProgressEvents));";
+        var number = Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+        var backtrackOf = facts.BacktrackOf;
+        if (backtrackOf is null && facts.Outcome == ProgressOutcome.Applied)
+        {
+            command.CommandText = "SELECT COALESCE((SELECT ProposalId FROM Proposals WHERE SupersededBy = $id LIMIT 1), " +
+                "(SELECT ProposalId FROM ProgressEvents WHERE ProposalId = $id AND Outcome = 'reverted' LIMIT 1));";
+            backtrackOf = command.ExecuteScalar() as string;
+        }
+        var ts = now.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
+        var row = facts with { ProposalNumber = number, Ts = ts, BacktrackOf = backtrackOf };
+        command.CommandText = "INSERT INTO ProgressEvents (ProposalNumber, ProposalId, Outcome, RecordedUtc, EventJson) " +
+            "VALUES ($number, $id, $outcome, $ts, $json);";
+        command.Parameters.AddWithValue("$number", number);
+        command.Parameters.AddWithValue("$outcome", row.Outcome);
+        command.Parameters.AddWithValue("$ts", ts);
+        command.Parameters.AddWithValue("$json", JsonSerializer.Serialize(row, Options));
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>The newest recorded Apply of a Proposal, or null.</summary>
+    public static ProgressEvent? LastApplied(SqliteConnection connection, SqliteTransaction transaction, string proposalId)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT EventJson FROM ProgressEvents WHERE ProposalId = $id AND Outcome = 'applied' " +
+            "ORDER BY EventId DESC LIMIT 1;";
+        command.Parameters.AddWithValue("$id", proposalId);
+        return command.ExecuteScalar() is string json ? JsonSerializer.Deserialize<ProgressEvent>(json, Options) : null;
+    }
+}
