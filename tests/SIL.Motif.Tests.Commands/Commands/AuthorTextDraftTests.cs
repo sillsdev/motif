@@ -3,6 +3,7 @@ using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
@@ -26,7 +27,7 @@ public sealed class AuthorTextDraftTests(PristineProjectFixture pristine)
         const string draft = "authored-text";
         Assert.True(ProposalCommands.New(new(path, Version, draft, "Synthetic fixture text"), TestActors.Person).Succeeded);
 
-        var first = ProposalCommands.ComposeAuthorText(new(path, Version, draft, JsonSerializer.Serialize(new
+        var first = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, draft, "compose-author-text", JsonSerializer.Serialize(new
         {
             title = "Hadithi", ws,
             paragraphs = new[] { new { segments = new[] { new[] { "sita", "kitu" } } } },
@@ -36,7 +37,7 @@ public sealed class AuthorTextDraftTests(PristineProjectFixture pristine)
             first.Value!.CreatedObjects.Select(created => created.Kind));
         var kitu = first.Value.CreatedObjects[0].Id;
 
-        var second = ProposalCommands.ComposeAuthorText(new(path, Version, draft, JsonSerializer.Serialize(new
+        var second = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, draft, "compose-author-text", JsonSerializer.Serialize(new
         {
             title = "Pili", ws,
             paragraphs = new[] { new { segments = new[] { new[] { "kitu", "sita" } } } },
@@ -100,7 +101,7 @@ public sealed class AuthorTextDraftTests(PristineProjectFixture pristine)
         var (path, ws, _, _) = Prepare();
         const string draft = "translation-prose";
         Assert.True(ProposalCommands.New(new(path, Version, draft, "Translation prose"), TestActors.Person).Succeeded);
-        var result = ProposalCommands.ComposeAuthorText(new(path, Version, draft, JsonSerializer.Serialize(new
+        var result = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, draft, "compose-author-text", JsonSerializer.Serialize(new
         {
             title = "T", ws, paragraphs = new[] { new { segments = new[]
             {
@@ -122,8 +123,8 @@ public sealed class AuthorTextDraftTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new(path, Version, draft, "Synthetic refused text"), TestActors.Person).Succeeded);
         var before = ReadDraft(path, draft).Operations.Count;
 
-        var unknownProperty = ProposalCommands.ComposeAuthorText(new(path, Version, draft,
-            $$"""{"title":"T","ws":"{{ws}}","paragraphs":[{"segments":[["a"]]}],"extra":1}"""), TestActors.Person);
+        var unknownProperty = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, draft,
+            "compose-author-text", $$"""{"title":"T","ws":"{{ws}}","paragraphs":[{"segments":[["a"]]}],"extra":1}"""), TestActors.Person);
         var badDecision = ProposalCommands.ComposeEditAnalysisDecision(new(path, Version, draft,
             """{"decision":"approve"}"""), TestActors.Person);
 

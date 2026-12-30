@@ -863,14 +863,8 @@ public sealed class HelpCatalogTests
     }
 
     [Fact]
-    public void ComposerIndexMatchesComposerDefinitions()
+    public void ComposerCatalogRoutesMatchComposerDefinitions()
     {
-        var expected = ComposerCatalog.Descriptors.Select(descriptor => new ComposerMetadata(
-            descriptor.Verb, descriptor.Surface, descriptor.Agent, descriptor.AgentTool,
-            descriptor.CliRoute, descriptor.CliUsage)).ToArray();
-
-        Assert.Equal(expected, ComposerIndex.All);
-        Assert.Equal(expected.Length, ComposerIndex.ByVerb.Count);
         foreach (var descriptor in ComposerCatalog.Descriptors)
             Assert.Equal(descriptor.CliRoute, ComposerCatalog.CliRouteOf(descriptor.Verb));
     }

@@ -28,7 +28,8 @@ internal sealed class EditNaturalClassDefinition : ComposerDefinition<EditNatura
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.Released, AgentClass.Draft, HandWrittenTool: true);
+        new(CommandSurface.Released, AgentClass.Draft,
+            ToolText: new(25, count => $"Draft now has {count} member changes. Review RelatedObjects before Finalize; nothing touches the live project until Apply."));
 
     /// <inheritdoc />
     public override ReplacementRule? Replaces { get; } = ReplacementRule.SameTarget(

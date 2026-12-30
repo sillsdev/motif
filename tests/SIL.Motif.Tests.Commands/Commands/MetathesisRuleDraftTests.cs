@@ -1,5 +1,6 @@
 using System.Text.Json;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
@@ -25,15 +26,15 @@ public sealed class MetathesisRuleDraftTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new(path, version, draft, "Switch h and a consonant"), TestActors.Person).Succeeded);
         string Phoneme(string letter)
         {
-            var composed = ProposalCommands.ComposeAuthorPhoneme(new(path, version, draft,
-                JsonSerializer.Serialize(new { name = letter, representations = new[] { letter } })), TestActors.Person);
+            var composed = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+                "compose-author-phoneme", JsonSerializer.Serialize(new { name = letter, representations = new[] { letter } })), TestActors.Person);
             Assert.True(composed.Succeeded, composed.Refusal?.Message);
             return Assert.Single(composed.Value!.Operations, o => o.Kind == PhPhonemeSetPhonemesOperationKinds.Create).EntityId!;
         }
         var h = Phoneme("h");
         var m = Phoneme("m");
-        var composedRule = ProposalCommands.ComposeAuthorMetathesisRule(new(path, version, draft,
-            JsonSerializer.Serialize(new
+        var composedRule = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-metathesis-rule", JsonSerializer.Serialize(new
             {
                 name = "h and m switch", direction = "simultaneous", leftSwitch = new { phoneme = h },
                 rightSwitch = new { phoneme = m },

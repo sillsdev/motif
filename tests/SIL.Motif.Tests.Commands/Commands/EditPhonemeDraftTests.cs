@@ -1,5 +1,6 @@
 using System.Text.Json;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Requests;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -17,8 +18,8 @@ public sealed class EditPhonemeDraftTests(PristineProjectFixture pristine)
         var path = cache.ProjectId.Path;
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(path, Version, "sounds", "Digraphs"), TestActors.Person).Succeeded);
-        var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, Version, "sounds",
-            JsonSerializer.Serialize(new { name = "n", representations = new[] { "n" } })), TestActors.Person);
+        var phoneme = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, "sounds",
+            "compose-author-phoneme", JsonSerializer.Serialize(new { name = "n", representations = new[] { "n" } })), TestActors.Person);
         Assert.True(phoneme.Succeeded, phoneme.Refusal?.Message);
         var id = Assert.Single(phoneme.Value!.Operations, o => o.Kind.EndsWith("/createPhonemes", StringComparison.Ordinal)).EntityId!;
 
@@ -36,8 +37,8 @@ public sealed class EditPhonemeDraftTests(PristineProjectFixture pristine)
         var path = cache.ProjectId.Path;
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(path, Version, "dup", "Digraphs"), TestActors.Person).Succeeded);
-        var first = ProposalCommands.ComposeAuthorPhoneme(new(path, Version, "dup",
-            JsonSerializer.Serialize(new { name = "n", representations = new[] { "n" } })), TestActors.Person);
+        var first = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, "dup",
+            "compose-author-phoneme", JsonSerializer.Serialize(new { name = "n", representations = new[] { "n" } })), TestActors.Person);
         var id = Assert.Single(first.Value!.Operations, o => o.Kind.EndsWith("/createPhonemes", StringComparison.Ordinal)).EntityId!;
 
         var refused = ProposalCommands.ComposeIntent(new(path, Version, "dup", "compose-edit-phoneme",
@@ -54,11 +55,11 @@ public sealed class EditPhonemeDraftTests(PristineProjectFixture pristine)
         var path = cache.ProjectId.Path;
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(path, Version, "owner", "Digraphs"), TestActors.Person).Succeeded);
-        var owner = ProposalCommands.ComposeAuthorPhoneme(new(path, Version, "owner",
-            JsonSerializer.Serialize(new { name = "ng-digraph", representations = new[] { "ng", "NG" } })), TestActors.Person);
+        var owner = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, "owner",
+            "compose-author-phoneme", JsonSerializer.Serialize(new { name = "ng-digraph", representations = new[] { "ng", "NG" } })), TestActors.Person);
         var ownerId = Assert.Single(owner.Value!.Operations, o => o.Kind.EndsWith("/createPhonemes", StringComparison.Ordinal)).EntityId!;
-        var other = ProposalCommands.ComposeAuthorPhoneme(new(path, Version, "owner",
-            JsonSerializer.Serialize(new { name = "eng", representations = new[] { "\u014B" } })), TestActors.Person);
+        var other = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, "owner",
+            "compose-author-phoneme", JsonSerializer.Serialize(new { name = "eng", representations = new[] { "\u014B" } })), TestActors.Person);
         var otherId = Assert.Single(other.Value!.Operations, o => o.Kind.EndsWith("/createPhonemes", StringComparison.Ordinal)).EntityId!;
 
         var refused = ProposalCommands.ComposeIntent(new(path, Version, "owner", "compose-edit-phoneme",

@@ -1,0 +1,3 @@
+- Generated 25 MCP composer tools directly from their typed `ComposerDefinition` shapes instead of hand-written adapters in `AgentTools.cs`, keeping `motif_retire_allomorph` and `motif_retire_redundant_zero_affix` hand-written because they take `intent_json` strings (Part of #2710).
+- Removed 24 pure forwarding composer wrappers (`ComposeAuthor*`, `ComposeEdit*`, `ComposeOrderAllomorphs`) and their unused request records in favor of `ProposalCommands.ComposeIntent` with `ComposeIntentRequest`; `ComposeEditAnalysisDecision` remains for `--changes-tsv` input (Part of #2710).
+- Removed the manual `ComposerIndex` mirror table so `CommandCatalog` and `ComposerCatalog` read directly from `ComposerDefinitions.All` (Part of #2710).

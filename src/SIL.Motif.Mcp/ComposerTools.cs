@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Commands.Requests;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Help;
 
@@ -34,9 +35,15 @@ internal static class ComposerTools
         return entry.Title + ". " + (entry.McpCallout is { } line ? line + " " : string.Empty) + entry.Description + "\nCommand: " + verb + ". " + "Agent class: " + composer.Agent + ".";
     }
 
-    /// <summary>One tool for each typed definition an agent may use and that has no hand-written tool.</summary>
+    /// <summary>The generated tools that declare no place in the tool list, which therefore follow it.</summary>
     internal static IReadOnlyList<AgentTool> Build() => ProposalCommands.ComposerDescriptors
-        .Where(composer => composer.HasGeneratedTool).Select(composer => CatalogTools.Prepare(Create(composer))).ToArray();
+        .Where(composer => composer.HasGeneratedTool && composer.ToolPosition is null)
+        .Select(composer => CatalogTools.Prepare(Create(composer))).ToArray();
+
+    /// <summary>The generated tools whose declared place is from <paramref name="first"/> to before <paramref name="end"/>.</summary>
+    internal static IEnumerable<AgentTool> Placed(int first, int end) => ProposalCommands.ComposerDescriptors
+        .Where(composer => composer.HasGeneratedTool && composer.ToolPosition >= first && composer.ToolPosition < end)
+        .OrderBy(composer => composer.ToolPosition).Select(Create);
 
     /// <summary>The closed schema of one batch entry's <c>intent</c> for a typed definition.</summary>
     internal static (string Verb, JsonObject Schema) BatchIntentSchema(ComposerDescriptor composer)
@@ -65,6 +72,12 @@ internal static class ComposerTools
             [DraftArgument] = Schema.String(FieldText(composer, entry, DraftArgument)),
         };
         foreach (var (name, schema) in Described(composer, shape, snake: true)) properties[name] = schema?.DeepClone();
+        foreach (var name in composer.ToolLastArguments)
+        {
+            var schema = properties[name];
+            properties.Remove(name);
+            properties[name] = schema;
+        }
         var required = new JsonArray { DraftArgument };
         if (shape["required"] is JsonArray fields)
             foreach (var field in fields) required.Add(field!.DeepClone());
@@ -72,19 +85,55 @@ internal static class ComposerTools
             ["additionalProperties"] = false };
         if (shape["allOf"] is JsonArray constraints) inputSchema["allOf"] = constraints.DeepClone();
         if (shape["oneOf"] is JsonArray oneOf) inputSchema["oneOf"] = oneOf.DeepClone();
-        var description = Describe(composer.Verb);
+        foreach (var (path, text) in composer.ToolDescriptions) Property(properties, path)["description"] = text;
+        foreach (var name in composer.ToolUnlistedChoices) Property(properties, name).Remove("enum");
+        if (composer.ToolPosition is not null) DescribeFirst(inputSchema);
+        var description = Describe(composer.Verb) + composer.ToolNotes;
         var verb = composer.Verb;
         var names = composer.FieldNames;
+        var intent = ComposerIntentArguments.ByVerb.GetValueOrDefault(verb) ??
+            (args => args.IntentJson([.. names]));
         return new AgentTool(composer.ToolName, description, composer.Agent, inputSchema, false, false,
             false, true,
             (context, args, cancellation) => Task.FromResult(SourceAiGuard.Check(args.Required(DraftArgument), verb) is { } needsProposal
                 ? ToolOutcome.Refused(needsProposal)
-                : ToolOutcome.From(
-                ProposalCommands.ComposeIntent(new ComposeIntentRequest(context.ProjectPath, context.ProductVersion,
-                    args.Required(DraftArgument), verb, args.IntentJson([.. names]), null, Autonomous: true), context.Actor),
-                result => "Use createdObjects[].id values in later composer calls; Dry Run and Trial the Draft, then Finalize.")))
+                : ToolOutcome.From(Compose(context, args.Required(DraftArgument), verb, intent(args)),
+                    result => composer.ToolNextStep?.Invoke(result.OperationCount) ??
+                        "Use createdObjects[].id values in later composer calls; Dry Run and Trial the Draft, then Finalize.")))
         { ComposerVerb = verb };
     }
+
+    // A placed tool states each value's meaning before its limits and choices, as Schema's builders do.
+    private static void DescribeFirst(JsonNode? node)
+    {
+        if (node is JsonArray array)
+            foreach (var item in array) DescribeFirst(item);
+        if (node is not JsonObject value) return;
+        foreach (var (_, child) in value) DescribeFirst(child);
+        if (value["type"] is not JsonValue type || type.GetValue<string>() == "object" ||
+            !value.ContainsKey("description")) return;
+        var description = value["description"]!.DeepClone();
+        value.Remove("description");
+        value.Insert(value.IndexOf(value.ContainsKey("items") ? "items" : "type") + 1, "description", description);
+    }
+
+    // A step into an array continues in its items.
+    private static JsonObject Property(JsonObject properties, string path)
+    {
+        var names = path.Split('/');
+        var node = properties[names[0]]!.AsObject();
+        foreach (var name in names.Skip(1))
+            node = (node["items"] ?? node)["properties"]![name]!.AsObject();
+        return node;
+    }
+
+    // A decision's intent may answer a Trial change, which only its own command turns into refusal codes.
+    private static CommandOutcome<ComposedOperationsResponse> Compose(ServerContext context, string draft, string verb,
+        string intentJson) => verb == "compose-edit-analysis-decision"
+            ? ProposalCommands.ComposeEditAnalysisDecision(new ComposeEditAnalysisDecisionRequest(context.ProjectPath,
+                context.ProductVersion, draft, intentJson, Autonomous: true), context.Actor)
+            : ProposalCommands.ComposeIntent(new ComposeIntentRequest(context.ProjectPath, context.ProductVersion,
+                draft, verb, intentJson, null, Autonomous: true), context.Actor);
 
     /// <summary>The intent shape with top-level names in snake_case; nested names stay camelCase.</summary>
     internal static JsonObject SnakeCaseNames(JsonObject shape)

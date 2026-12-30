@@ -2,6 +2,7 @@ using SIL.LCModel;
 using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.LcmUtils;
@@ -366,9 +367,8 @@ public sealed class ComposeAdvisoryTests(PristineProjectFixture pristine)
         }
         Assert.True(ProposalCommands.New(new(path, Version, "empty-slots", "advisories"), TestActors.Person).Succeeded);
 
-        var emptied = ProposalCommands.ComposeEditInflectionalAffix(
-            new(path, Version, "empty-slots",
-                $$$"""{"target":"{{{affixMsa}}}","expectedSlots":["{{{slotId}}}"],"slots":[]}"""),
+        var emptied = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, "empty-slots",
+                "compose-edit-inflectional-affix", $$$"""{"target":"{{{affixMsa}}}","expectedSlots":["{{{slotId}}}"],"slots":[]}"""),
             TestActors.Person);
         Assert.True(emptied.Succeeded, emptied.Refusal?.Message);
         var advisory = Assert.Single(emptied.Value!.Advisories!,
@@ -378,9 +378,8 @@ public sealed class ComposeAdvisoryTests(PristineProjectFixture pristine)
         Assert.Contains("compose-delete-lexical-entry", advisory.Message, StringComparison.Ordinal);
 
         Assert.True(ProposalCommands.New(new(path, Version, "kept-slots", "advisories"), TestActors.Person).Succeeded);
-        var kept = ProposalCommands.ComposeEditInflectionalAffix(
-            new(path, Version, "kept-slots",
-                $$$"""{"target":"{{{affixMsa}}}","expectedSlots":["{{{slotId}}}"],"slots":["{{{slotId}}}"]}"""),
+        var kept = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, "kept-slots",
+                "compose-edit-inflectional-affix", $$$"""{"target":"{{{affixMsa}}}","expectedSlots":["{{{slotId}}}"],"slots":["{{{slotId}}}"]}"""),
             TestActors.Person);
         Assert.True(kept.Succeeded, kept.Refusal?.Message);
         Assert.DoesNotContain(kept.Value!.Advisories ?? [],
@@ -472,8 +471,7 @@ public sealed class ComposeAdvisoryTests(PristineProjectFixture pristine)
         var p = NewAffixFreeVariationProject("fv-warn");
         var intent = $$$"""{"entry":"{{{p.Entry}}}","form":"-na","formWs":"{{{p.Vernacular}}}","morphType":"{{{p.MorphType}}}","inflectionClasses":["{{{p.Class2}}}"]}""";
 
-        var single = ProposalCommands.ComposeAuthorAlternateForm(
-            new(p.Path, Version, "fv-warn", intent), TestActors.Person);
+        var single = ProposalCommands.ComposeIntent(new ComposeIntentRequest(p.Path, Version, "fv-warn", "compose-author-alternate-form", intent), TestActors.Person);
         Assert.True(single.Succeeded, single.Refusal?.Message);
         var advisory = Assert.Single(single.Value!.Advisories!,
             item => item.Code == ComposeAdvisoryCodes.AlternateFormBreaksFreeVariation);
@@ -495,8 +493,7 @@ public sealed class ComposeAdvisoryTests(PristineProjectFixture pristine)
         var p = NewAffixFreeVariationProject("fv-empty", bothEmpty: true);
         var intent = $$$"""{"entry":"{{{p.Entry}}}","form":"-na","formWs":"{{{p.Vernacular}}}","morphType":"{{{p.MorphType}}}","inflectionClasses":["{{{p.Class2}}}"]}""";
 
-        var single = ProposalCommands.ComposeAuthorAlternateForm(
-            new(p.Path, Version, "fv-empty", intent), TestActors.Person);
+        var single = ProposalCommands.ComposeIntent(new ComposeIntentRequest(p.Path, Version, "fv-empty", "compose-author-alternate-form", intent), TestActors.Person);
         Assert.True(single.Succeeded, single.Refusal?.Message);
         Assert.DoesNotContain(single.Value!.Advisories ?? [],
             item => item.Code == ComposeAdvisoryCodes.AlternateFormBreaksFreeVariation);
@@ -516,8 +513,7 @@ public sealed class ComposeAdvisoryTests(PristineProjectFixture pristine)
             : "";
         var intent = $$$"""{"entry":"{{{p.Entry}}}","form":"-na","formWs":"{{{p.Vernacular}}}","morphType":"{{{p.MorphType}}}","inflectionClasses":["{{{p.Class2}}}"]{{{placement}}}}""";
 
-        var single = ProposalCommands.ComposeAuthorAlternateForm(
-            new(p.Path, Version, "fv-" + scenario, intent), TestActors.Person);
+        var single = ProposalCommands.ComposeIntent(new ComposeIntentRequest(p.Path, Version, "fv-" + scenario, "compose-author-alternate-form", intent), TestActors.Person);
         Assert.True(single.Succeeded, single.Refusal?.Message);
         Assert.DoesNotContain(single.Value!.Advisories ?? [],
             item => item.Code == ComposeAdvisoryCodes.AlternateFormBreaksFreeVariation);
@@ -529,8 +525,7 @@ public sealed class ComposeAdvisoryTests(PristineProjectFixture pristine)
         var p = NewAffixFreeVariationProject("fv-three-way");
         var intent = $$$"""{"entry":"{{{p.Entry}}}","form":"-na","formWs":"{{{p.Vernacular}}}","morphType":"{{{p.MorphType}}}","inflectionClasses":["{{{p.Class1}}}"]}""";
 
-        var single = ProposalCommands.ComposeAuthorAlternateForm(
-            new(p.Path, Version, "fv-three-way", intent), TestActors.Person);
+        var single = ProposalCommands.ComposeIntent(new ComposeIntentRequest(p.Path, Version, "fv-three-way", "compose-author-alternate-form", intent), TestActors.Person);
         Assert.True(single.Succeeded, single.Refusal?.Message);
         Assert.DoesNotContain(single.Value!.Advisories ?? [],
             item => item.Code == ComposeAdvisoryCodes.AlternateFormBreaksFreeVariation);
@@ -583,8 +578,7 @@ public sealed class ComposeAdvisoryTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new(path, Version, "fv-stem-name", "free-var"), TestActors.Person).Succeeded);
         var intent = $$$"""{"entry":"{{{entryId}}}","form":"kato","formWs":"{{{ws}}}","morphType":"{{{morphType}}}"}""";
 
-        var single = ProposalCommands.ComposeAuthorAlternateForm(
-            new(path, Version, "fv-stem-name", intent), TestActors.Person);
+        var single = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, "fv-stem-name", "compose-author-alternate-form", intent), TestActors.Person);
         Assert.True(single.Succeeded, single.Refusal?.Message);
         Assert.DoesNotContain(single.Value!.Advisories ?? [],
             item => item.Code == ComposeAdvisoryCodes.AlternateFormBreaksFreeVariation);

@@ -35,8 +35,8 @@ public sealed class ComposeCommandTests(PristineProjectFixture pristine)
         foreach (var draft in new[] { "by-intent", "by-compose" })
         {
             Assert.True(ProposalCommands.New(new(setup.Path, Version, draft, "one step"), TestActors.Person).Succeeded);
-            var structure = ProposalCommands.ComposeAuthorFeatureStructure(new(setup.Path, Version, draft,
-                JsonSerializer.Serialize(new { msa = setup.StemMsa })), TestActors.Person);
+            var structure = ProposalCommands.ComposeIntent(new ComposeIntentRequest(setup.Path, Version, draft,
+                "compose-author-feature-structure", JsonSerializer.Serialize(new { msa = setup.StemMsa })), TestActors.Person);
             Assert.True(structure.Succeeded, structure.Refusal?.Message);
             structures.Add(structure.Value!.CreatedObjects.Single().Id);
         }
@@ -90,8 +90,8 @@ public sealed class ComposeCommandTests(PristineProjectFixture pristine)
     public void RemovalAndNewStepsHappenTogetherOrNotAtAll()
     {
         var (path, _) = StartDraft("atomic");
-        var extra = ProposalCommands.ComposeAuthorPhoneme(new(path, Version, "atomic",
-            JsonSerializer.Serialize(new { name = "z", representations = new[] { "z" } })), TestActors.Person);
+        var extra = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, "atomic",
+            "compose-author-phoneme", JsonSerializer.Serialize(new { name = "z", representations = new[] { "z" } })), TestActors.Person);
         Assert.True(extra.Succeeded, extra.Refusal?.Message);
         var removable = extra.Value!.Operations.Select(operation => operation.OperationId).ToArray();
         var before = ReadDraft(path, "atomic").Operations.Select(operation => operation.OperationId).ToArray();
@@ -185,8 +185,8 @@ public sealed class ComposeCommandTests(PristineProjectFixture pristine)
     public void RemovedOperationsLeaveNoComposerProvenanceBehind()
     {
         var (path, _) = StartDraft("provenance");
-        var extra = ProposalCommands.ComposeAuthorPhoneme(new(path, Version, "provenance",
-            JsonSerializer.Serialize(new { name = "z", representations = new[] { "z" } })), TestActors.Person);
+        var extra = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, "provenance",
+            "compose-author-phoneme", JsonSerializer.Serialize(new { name = "z", representations = new[] { "z" } })), TestActors.Person);
         Assert.True(extra.Succeeded, extra.Refusal?.Message);
         var removable = extra.Value!.Operations.Select(operation => operation.OperationId).ToArray();
         Assert.Equal(2, ReadDraft(path, "provenance").ComposerProvenance.Count);
@@ -206,8 +206,8 @@ public sealed class ComposeCommandTests(PristineProjectFixture pristine)
     {
         var (first, _) = StartDraft("stable");
         var (second, _) = StartDraft("stable");
-        var again = ProposalCommands.ComposeAuthorPhoneme(new(first, Version, "stable",
-            JsonSerializer.Serialize(new { name = "b", representations = new[] { "b" } })), TestActors.Person);
+        var again = ProposalCommands.ComposeIntent(new ComposeIntentRequest(first, Version, "stable",
+            "compose-author-phoneme", JsonSerializer.Serialize(new { name = "b", representations = new[] { "b" } })), TestActors.Person);
         Assert.True(again.Succeeded, again.Refusal?.Message);
 
         Assert.Equal([0], Replay(second));
@@ -302,8 +302,8 @@ public sealed class ComposeCommandTests(PristineProjectFixture pristine)
         var path = cache.ProjectId.Path;
         cache.Dispose();
         Assert.True(ProposalCommands.New(new(path, Version, draft, "Compose"), TestActors.Person).Succeeded);
-        var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, Version, draft,
-            JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })), TestActors.Person);
+        var phoneme = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, draft,
+            "compose-author-phoneme", JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })), TestActors.Person);
         Assert.True(phoneme.Succeeded, phoneme.Refusal?.Message);
         return (path, phoneme.Value!.Operations.Single(operation =>
             operation.Kind.EndsWith("/createPhonemes", StringComparison.Ordinal)).EntityId!);

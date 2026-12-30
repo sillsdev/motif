@@ -402,9 +402,9 @@ public sealed class ProposalWorkflowTests : IDisposable
         var newDraft = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName,
             "A visible Draft"), TestActors.Person);
         Assert.True(newDraft.Succeeded, newDraft.Refusal?.Message);
-        var created = ProposalCommands.ComposeAuthorPhoneme(new ComposeAuthorPhonemeRequest(
+        var created = ProposalCommands.ComposeIntent(new ComposeIntentRequest(
             _fwDataPath, ProductVersion, draftName,
-            JsonSerializer.Serialize(new { name = "x", representations = new[] { "x" } })), TestActors.Person);
+            "compose-author-phoneme", JsonSerializer.Serialize(new { name = "x", representations = new[] { "x" } })), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(DraftRationale.Write(_fwDataPath, ProductVersion, draftName,
             "Inspect this before Finalize.").Succeeded);

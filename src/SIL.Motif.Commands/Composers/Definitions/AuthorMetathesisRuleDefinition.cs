@@ -35,7 +35,8 @@ internal sealed class AuthorMetathesisRuleDefinition : ComposerDefinition<Author
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_add_metathesis_rule", HandWrittenTool: true);
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_add_metathesis_rule",
+            ToolText: new(45, count => $"Draft now has {count} operations. Run motif_dry_run and motif_trial, revise, then Finalize."));
 
     /// <inheritdoc />
     public override AuthorMetathesisRuleIntent Parse(JsonElement authored) =>

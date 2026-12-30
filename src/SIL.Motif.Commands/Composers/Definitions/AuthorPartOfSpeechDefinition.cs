@@ -27,7 +27,8 @@ internal sealed class AuthorPartOfSpeechDefinition : ComposerDefinition<AuthorPa
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.Released, AgentClass.Draft, HandWrittenTool: true);
+        new(CommandSurface.Released, AgentClass.Draft,
+            ToolText: new(80, count => $"Draft now has {count} changes. Use a createdObjects[].id as the category of new entries, slots and affixes; Dry Run, then Finalize; nothing touches the live project until Apply."));
 
     /// <inheritdoc />
     public override AuthorPartOfSpeechIntent Parse(JsonElement authored) =>

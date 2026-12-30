@@ -511,8 +511,8 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
 
     private static CommandOutcome<ComposedOperationsResponse> ComposeCondition(string path, string draft,
         string target, IReadOnlyList<string> expected, IReadOnlyList<string> environments) =>
-        ProposalCommands.ComposeEditAllomorphCondition(new ComposeEditAllomorphConditionRequest(path,
-            ProductVersion, draft, JsonSerializer.Serialize(new
+        ProposalCommands.ComposeIntent(new ComposeIntentRequest(path,
+            ProductVersion, draft, "compose-edit-allomorph-condition", JsonSerializer.Serialize(new
             {
                 target,
                 field = "phoneEnv",
@@ -522,14 +522,14 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
 
     private static CommandOutcome<ComposedOperationsResponse> ComposeOrder(string path, string draft,
         string target, IReadOnlyList<string> expected, IReadOnlyList<string> alternates) =>
-        ProposalCommands.ComposeOrderAllomorphs(new ComposeOrderAllomorphsRequest(path, ProductVersion, draft,
-            JsonSerializer.Serialize(new { target, expectedAlternates = expected, alternates })), TestActors.Person);
+        ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, ProductVersion, draft,
+            "order-allomorphs", JsonSerializer.Serialize(new { target, expectedAlternates = expected, alternates })), TestActors.Person);
 
     private static CommandOutcome<ComposedOperationsResponse> ComposeNarrowEnvironment(string path, string draft,
         BroadEnvironmentFixture fixture)
     {
-        var authored = ProposalCommands.ComposeAuthorEnvironment(new ComposeAuthorEnvironmentRequest(path,
-            ProductVersion, draft, JsonSerializer.Serialize(new
+        var authored = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path,
+            ProductVersion, draft, "compose-author-environment", JsonSerializer.Serialize(new
             {
                 name = "Labial left context",
                 left = new[] { new { naturalClass = fixture.LabialClass } },

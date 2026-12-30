@@ -438,21 +438,18 @@ public sealed class GuideCiteRequiredTests(
         var world = NewWorld();
 
         var agentDraft = NewDraft(world, TestActors.Agent);
-        var refused = ProposalCommands.ComposeAuthorAlternateForm(
-            new(world.Path, Version, agentDraft, world.Intent), TestActors.Agent);
+        var refused = ProposalCommands.ComposeIntent(new ComposeIntentRequest(world.Path, Version, agentDraft, "compose-author-alternate-form", world.Intent), TestActors.Agent);
         Assert.Equal(RefusalCodes.GuideCiteRequired, refused.Refusal!.Code);
 
         using (GuideCitation.Enter(["GDR-1"]))
         {
-            var staged = ProposalCommands.ComposeAuthorAlternateForm(
-                new(world.Path, Version, agentDraft, world.Intent), TestActors.Agent);
+            var staged = ProposalCommands.ComposeIntent(new ComposeIntentRequest(world.Path, Version, agentDraft, "compose-author-alternate-form", world.Intent), TestActors.Agent);
             Assert.True(staged.Succeeded, staged.Refusal?.Message);
         }
         Assert.All(Refs(Read(world.Path, agentDraft)), r => Assert.Equal(OperationGuideRefs.Agent, r!.By));
 
         var personDraft = NewDraft(world, TestActors.Person);
-        var personStaged = ProposalCommands.ComposeAuthorAlternateForm(
-            new(world.Path, Version, personDraft, world.Intent), TestActors.Person);
+        var personStaged = ProposalCommands.ComposeIntent(new ComposeIntentRequest(world.Path, Version, personDraft, "compose-author-alternate-form", world.Intent), TestActors.Person);
         Assert.True(personStaged.Succeeded, personStaged.Refusal?.Message);
         Assert.All(Refs(Read(world.Path, personDraft)), Assert.Null);
     }

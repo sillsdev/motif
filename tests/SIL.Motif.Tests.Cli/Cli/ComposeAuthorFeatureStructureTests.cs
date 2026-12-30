@@ -47,8 +47,7 @@ public sealed class ComposeAuthorFeatureStructureTests
 
     private CommandOutcome<ComposedOperationsResponse> ComposeAuthorFeatureStructure(
         string fwDataPath, string productVersion, string draftName, string intentJson) =>
-        ProposalCommands.ComposeAuthorFeatureStructure(
-            new ComposeAuthorFeatureStructureRequest(fwDataPath, productVersion, draftName, intentJson), TestActors.Person);
+        ProposalCommands.ComposeIntent(new ComposeIntentRequest(fwDataPath, productVersion, draftName, "compose-author-feature-structure", intentJson), TestActors.Person);
 
     private CommandOutcome<ProposalDetailProjection> ShowProposal(
         string fwDataPath, string productVersion, string proposalId) =>

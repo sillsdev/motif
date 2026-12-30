@@ -34,7 +34,8 @@ internal sealed class RelinkNaturalClassDefinition : ComposerDefinition<RelinkNa
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_relink_natural_class", HandWrittenTool: true);
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_relink_natural_class",
+            ToolText: new(30, count => $"Draft now has {count} relinks. Review RelatedObjects against the declared scope; nothing touches the live project until Apply."));
 
     /// <inheritdoc />
     public override RelinkNaturalClassIntent Parse(JsonElement authored) => RelinkNaturalClassIntentParser.Parse(authored);

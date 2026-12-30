@@ -78,7 +78,7 @@ public sealed class WordTraceProposalAfterTests(PristineProjectFixture pristine)
             title = "After", ws,
             paragraphs = new[] { new { segments = new[] { new { text = Marker + ".", freeTranslation = "t", notes = Array.Empty<string>() } } } },
         });
-        var staged = ProposalCommands.ComposeAuthorText(new(path, Version, draft, input), TestActors.Person);
+        var staged = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, draft, "compose-author-text", input), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.True(DraftRationale.Write(path, Version, draft, "A text that adds a wordform.").Succeeded);
         var finalized = DraftRationale.Finalize(new(path, Version, draft));

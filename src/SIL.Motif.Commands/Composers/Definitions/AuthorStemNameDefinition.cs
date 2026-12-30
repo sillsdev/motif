@@ -31,7 +31,9 @@ internal sealed class AuthorStemNameDefinition : ComposerDefinition<AuthorStemNa
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_add_stem_name", HandWrittenTool: true);
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_add_stem_name",
+            ToolText: new(65, _ => "Attaching the created stem name to an allomorph is separate; Dry Run and Trial before Finalize.",
+                Notes: "\nDraftName: The Draft to append the authored operations to.\nIntentJson: The closed stem name input, resolved against the prepared Draft."));
 
     /// <inheritdoc />
     public override AuthorStemNameIntent Parse(JsonElement authored) =>

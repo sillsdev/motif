@@ -25,7 +25,8 @@ internal sealed class AuthorPhonemeDefinition : ComposerDefinition<AuthorPhoneme
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.Released, AgentClass.Draft, HandWrittenTool: true);
+        new(CommandSurface.Released, AgentClass.Draft,
+            ToolText: new(15, _ => "Use a createdObjects[].id from this response in motif_add_natural_class or motif_add_environment."));
 
     /// <inheritdoc />
     public override AuthorPhonemeIntent Parse(JsonElement authored) =>

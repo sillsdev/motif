@@ -2,6 +2,7 @@ using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
@@ -33,16 +34,16 @@ public sealed class FeatureAuthoringDraftTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new(setup.Path, Version, draft, "Synthetic grammatical selection"), TestActors.Person).Succeeded);
         var msa = stagedMsa ? StageMsa(setup, draft, inflectional) : inflectional ? setup.InflMsa : setup.StemMsa;
         var bytes = File.ReadAllBytes(setup.Path);
-        var structure = ProposalCommands.ComposeAuthorFeatureStructure(new(setup.Path, Version, draft,
-            JsonSerializer.Serialize(new { msa })), TestActors.Person);
+        var structure = ProposalCommands.ComposeIntent(new ComposeIntentRequest(setup.Path, Version, draft,
+            "compose-author-feature-structure", JsonSerializer.Serialize(new { msa })), TestActors.Person);
         Assert.True(structure.Succeeded, structure.Refusal?.Message);
         var created = Assert.Single(structure.Value!.CreatedObjects);
         Assert.Equal(StructureKind(inflectional), created.Kind);
         Assert.Equal(created.Id, Assert.Single(structure.Value.Operations).EntityId);
         Assert.Equal(msa, ReadDraft(setup.Path, draft).Operations.Single(operation => operation.EntityId == created.Id).Target);
         var before = ReadDraft(setup.Path, draft).Operations.Select(operation => operation.OperationId).ToArray();
-        var occupied = ProposalCommands.ComposeAuthorFeatureStructure(new(setup.Path, Version, draft,
-            JsonSerializer.Serialize(new { msa })), TestActors.Person);
+        var occupied = ProposalCommands.ComposeIntent(new ComposeIntentRequest(setup.Path, Version, draft,
+            "compose-author-feature-structure", JsonSerializer.Serialize(new { msa })), TestActors.Person);
         Assert.False(occupied.Succeeded);
         Assert.Contains("already has a feature structure", occupied.Refusal!.Message);
         Assert.Equal(before, ReadDraft(setup.Path, draft).Operations.Select(operation => operation.OperationId));
@@ -131,8 +132,8 @@ public sealed class FeatureAuthoringDraftTests(PristineProjectFixture pristine)
         var form = setup.Allomorph;
         if (staged)
         {
-            var entry = ProposalCommands.ComposeAuthorLexicalEntry(new(setup.Path, Version, draft,
-                JsonSerializer.Serialize(new
+            var entry = ProposalCommands.ComposeIntent(new ComposeIntentRequest(setup.Path, Version, draft,
+                "compose-author-lexical-entry", JsonSerializer.Serialize(new
                 {
                     form = "ka", formWs = setup.Vern,
                     morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphPrefix).Value,
@@ -203,8 +204,8 @@ public sealed class FeatureAuthoringDraftTests(PristineProjectFixture pristine)
 
     private static string StageMsa(Fixture setup, string draft, bool inflectional)
     {
-        var authored = ProposalCommands.ComposeAuthorLexicalEntry(new(setup.Path, Version, draft,
-            JsonSerializer.Serialize(new
+        var authored = ProposalCommands.ComposeIntent(new ComposeIntentRequest(setup.Path, Version, draft,
+            "compose-author-lexical-entry", JsonSerializer.Serialize(new
             {
                 form = inflectional ? "ki" : "root",
                 formWs = setup.Vern,

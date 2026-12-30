@@ -4,6 +4,7 @@ using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
@@ -28,17 +29,17 @@ public sealed class StemLinkEditorDraftTests(PristineProjectFixture pristine)
         var (path, vernacular, analysis, category) = Open();
         const string draft = "stem-name-link";
         Assert.True(ProposalCommands.New(new(path, Version, draft, "Attach a stem name"), TestActors.Person).Succeeded);
-        var feature = Compose(ProposalCommands.ComposeAuthorInflectionFeature(new(path, Version, draft,
-            Json(new { name = "Tam", ws = analysis, values = new[] { new { name = "Tense", abbreviation = "tense" } } })), TestActors.Person));
+        var feature = Compose(ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, draft,
+            "compose-author-inflection-feature", Json(new { name = "Tam", ws = analysis, values = new[] { new { name = "Tense", abbreviation = "tense" } } })), TestActors.Person));
         var featureId = feature.Operations.Single(op => op.Kind == "grammar/fsFeatureSystem/createFeatures").EntityId!;
         var valueId = feature.Operations.Single(op => op.Kind == "grammar/fsClosedFeature/createValues").EntityId!;
-        var name = Compose(ProposalCommands.ComposeAuthorStemName(new(path, Version, draft, Json(new
+        var name = Compose(ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, draft, "compose-author-stem-name", Json(new
         {
             category, name = "KU", ws = analysis,
             regions = new[] { new[] { new { feature = featureId, value = valueId } } },
         })), TestActors.Person));
         var nameCreate = name.Operations.Single(op => op.Kind == PartOfSpeechStemNamesOperationKinds.Create);
-        var entry = Compose(ProposalCommands.ComposeAuthorLexicalEntry(new(path, Version, draft, Json(new
+        var entry = Compose(ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, draft, "compose-author-lexical-entry", Json(new
         {
             form = "kul", formWs = vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
             gloss = "eat", analysisWs = analysis, msa = new { kind = "stem", category },
@@ -53,10 +54,10 @@ public sealed class StemLinkEditorDraftTests(PristineProjectFixture pristine)
         Assert.Contains("differs from the expected stem name", mismatch.Refusal!.Message, StringComparison.Ordinal);
         Assert.Equal(before, DraftBytes(path, draft));
 
-        var foreignCategory = Compose(ProposalCommands.ComposeAuthorPartOfSpeech(new(path, Version, draft,
-            Json(new { name = "Other", ws = analysis })), TestActors.Person));
+        var foreignCategory = Compose(ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, draft,
+            "compose-author-part-of-speech", Json(new { name = "Other", ws = analysis })), TestActors.Person));
         var foreignId = foreignCategory.Operations.Single(op => op.EntityId is not null).EntityId!;
-        var foreignName = Compose(ProposalCommands.ComposeAuthorStemName(new(path, Version, draft, Json(new
+        var foreignName = Compose(ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, draft, "compose-author-stem-name", Json(new
         {
             category = foreignId, name = "ELSEWHERE", ws = analysis,
             regions = new[] { new[] { new { feature = featureId, value = valueId } } },
@@ -104,10 +105,10 @@ public sealed class StemLinkEditorDraftTests(PristineProjectFixture pristine)
         var (path, vernacular, analysis, category) = Open();
         const string draft = "stem-class-link";
         Assert.True(ProposalCommands.New(new(path, Version, draft, "Attach a class"), TestActors.Person).Succeeded);
-        var cls = Compose(ProposalCommands.ComposeAuthorInflectionClass(new(path, Version, draft,
-            Json(new { category, name = "Class Seven", ws = analysis })), TestActors.Person));
+        var cls = Compose(ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, draft,
+            "compose-author-inflection-class", Json(new { category, name = "Class Seven", ws = analysis })), TestActors.Person));
         var classCreate = cls.Operations.Single(op => op.Kind == PartOfSpeechInflectionClassesOperationKinds.Create);
-        var entry = Compose(ProposalCommands.ComposeAuthorLexicalEntry(new(path, Version, draft, Json(new
+        var entry = Compose(ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, draft, "compose-author-lexical-entry", Json(new
         {
             form = "tabu", formWs = vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
             gloss = "book", analysisWs = analysis, msa = new { kind = "stem", category },
@@ -121,11 +122,11 @@ public sealed class StemLinkEditorDraftTests(PristineProjectFixture pristine)
         Assert.Contains("differs from the expected inflection class", mismatch.Refusal!.Message, StringComparison.Ordinal);
         Assert.Equal(before, DraftBytes(path, draft));
 
-        var foreignCategory = Compose(ProposalCommands.ComposeAuthorPartOfSpeech(new(path, Version, draft,
-            Json(new { name = "Other", ws = analysis })), TestActors.Person));
+        var foreignCategory = Compose(ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, draft,
+            "compose-author-part-of-speech", Json(new { name = "Other", ws = analysis })), TestActors.Person));
         var foreignId = foreignCategory.Operations.Single(op => op.EntityId is not null).EntityId!;
-        var foreignClass = Compose(ProposalCommands.ComposeAuthorInflectionClass(new(path, Version, draft,
-            Json(new { category = foreignId, name = "Elsewhere", ws = analysis })), TestActors.Person));
+        var foreignClass = Compose(ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, draft,
+            "compose-author-inflection-class", Json(new { category = foreignId, name = "Elsewhere", ws = analysis })), TestActors.Person));
         var foreignClassId = foreignClass.Operations.Single(op => op.EntityId is not null).EntityId!;
         var beforeForeign = DraftBytes(path, draft);
         var foreign = ProposalCommands.ComposeIntent(new(path, Version, draft, "compose-edit-stem-inflection-class",
@@ -168,13 +169,13 @@ public sealed class StemLinkEditorDraftTests(PristineProjectFixture pristine)
         var (path, vernacular, analysis, category) = Open();
         const string draft = "stem-class-twice";
         Assert.True(ProposalCommands.New(new(path, Version, draft, "Attach a class twice"), TestActors.Person).Succeeded);
-        var first = Compose(ProposalCommands.ComposeAuthorInflectionClass(new(path, Version, draft,
-            Json(new { category, name = "Class One", ws = analysis })), TestActors.Person));
+        var first = Compose(ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, draft,
+            "compose-author-inflection-class", Json(new { category, name = "Class One", ws = analysis })), TestActors.Person));
         var firstId = first.Operations.Single(op => op.Kind == PartOfSpeechInflectionClassesOperationKinds.Create).EntityId!;
-        var second = Compose(ProposalCommands.ComposeAuthorInflectionClass(new(path, Version, draft,
-            Json(new { category, name = "Class Two", ws = analysis })), TestActors.Person));
+        var second = Compose(ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, draft,
+            "compose-author-inflection-class", Json(new { category, name = "Class Two", ws = analysis })), TestActors.Person));
         var secondId = second.Operations.Single(op => op.Kind == PartOfSpeechInflectionClassesOperationKinds.Create).EntityId!;
-        var entry = Compose(ProposalCommands.ComposeAuthorLexicalEntry(new(path, Version, draft, Json(new
+        var entry = Compose(ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, draft, "compose-author-lexical-entry", Json(new
         {
             form = "tabu", formWs = vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
             gloss = "book", analysisWs = analysis, msa = new { kind = "stem", category },

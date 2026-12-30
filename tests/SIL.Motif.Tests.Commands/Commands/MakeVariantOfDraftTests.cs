@@ -89,7 +89,7 @@ public sealed class MakeVariantOfDraftTests(PristineProjectFixture pristine)
 
     private OperationSummary Author(string path, string draft, string form, string vernacular, string analysis)
     {
-        var authored = ProposalCommands.ComposeAuthorLexicalEntry(new(path, Version, draft, Json(new
+        var authored = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, draft, "compose-author-lexical-entry", Json(new
         {
             form, formWs = vernacular, morphType = Id(MoMorphTypeTags.kguidMorphStem),
             gloss = "meaning " + form, analysisWs = analysis,

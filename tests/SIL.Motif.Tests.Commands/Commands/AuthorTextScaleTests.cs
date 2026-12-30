@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Host;
@@ -52,7 +53,7 @@ public sealed class AuthorTextScaleTests(PristineProjectFixture pristine, ITestO
         });
         const string draftName = "corpus-scale";
         Assert.True(ProposalCommands.New(new(path, "0.1.0", draftName, "Synthetic corpus measurement"), TestActors.Person).Succeeded);
-        var staged = Measure("Draft", () => ProposalCommands.ComposeAuthorText(new(path, "0.1.0", draftName, input), TestActors.Person));
+        var staged = Measure("Draft", () => ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, "0.1.0", draftName, "compose-author-text", input), TestActors.Person));
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         string proposalJson;
         using (var database = ProjectMotifDatabase.Open(path))

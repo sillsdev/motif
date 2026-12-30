@@ -26,7 +26,8 @@ internal sealed class OrderAllomorphsDefinition : ComposerDefinition<OrderAllomo
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
-        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_order_allomorphs", HandWrittenTool: true);
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_order_allomorphs",
+            ToolText: new(130, count => $"Draft now has {count} moves. Run motif_dry_run and motif_trial, revise, then Finalize; nothing touches the live project until Apply."));
 
     /// <inheritdoc />
     public override ReplacementRule? Replaces { get; } = ReplacementRule.SameTarget(

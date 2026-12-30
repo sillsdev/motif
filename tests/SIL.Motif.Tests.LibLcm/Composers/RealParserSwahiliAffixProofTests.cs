@@ -85,8 +85,8 @@ public sealed class RealParserSwahiliAffixProofTests(PristineProjectFixture pris
         const string draftName = "swahili-m-and-mw";
         Assert.True(ProposalCommands.New(new NewDraftRequest(projectPath, productVersion, draftName,
             "Add conditioned Swahili noun prefixes."), TestActors.Person).Succeeded);
-        var entryComposition = ProposalCommands.ComposeAuthorLexicalEntry(new ComposeAuthorLexicalEntryRequest(
-            projectPath, productVersion, draftName, JsonSerializer.Serialize(new
+        var entryComposition = ProposalCommands.ComposeIntent(new ComposeIntentRequest(
+            projectPath, productVersion, draftName, "compose-author-lexical-entry", JsonSerializer.Serialize(new
             {
                 form = "m",
                 formWs = vernacularWs,
@@ -111,8 +111,8 @@ public sealed class RealParserSwahiliAffixProofTests(PristineProjectFixture pris
             Msa: CanonicalId.Parse(Assert.Single(entryOperations,
                 operation => operation.Kind == LexEntryMorphoSyntaxAnalysesOperationKinds.Create).EntityId!));
 
-        var alternateComposition = ProposalCommands.ComposeAuthorAlternateForm(new ComposeAuthorAlternateFormRequest(
-            projectPath, productVersion, draftName, JsonSerializer.Serialize(new
+        var alternateComposition = ProposalCommands.ComposeIntent(new ComposeIntentRequest(
+            projectPath, productVersion, draftName, "compose-author-alternate-form", JsonSerializer.Serialize(new
             {
                 entry = mPrefix.Entry.Value,
                 form = "mw",

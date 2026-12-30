@@ -21,8 +21,8 @@ public sealed class MergePhonemeDraftTests(PristineProjectFixture pristine)
 
     private static string StagePhoneme(string path, string draft, string name, params string[] representations)
     {
-        var staged = ProposalCommands.ComposeAuthorPhoneme(new(path, Version, draft,
-            Intent(new { name, representations })), TestActors.Person);
+        var staged = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, draft,
+            "compose-author-phoneme", Intent(new { name, representations })), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         return Assert.Single(staged.Value!.Operations, o => o.Kind.EndsWith("/createPhonemes", StringComparison.Ordinal)).EntityId!;
     }

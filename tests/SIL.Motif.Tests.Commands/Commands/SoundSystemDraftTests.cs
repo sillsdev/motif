@@ -70,8 +70,8 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         const string draft = "chosen-value";
         const string version = "0.1.0";
         Assert.True(ProposalCommands.New(new(path, version, draft, "Choose a feature value"), TestActors.Person).Succeeded);
-        var structure = ProposalCommands.ComposeAuthorFeatureStructure(new(path, version, draft,
-            JsonSerializer.Serialize(new { msa = msaId })), TestActors.Person);
+        var structure = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-feature-structure", JsonSerializer.Serialize(new { msa = msaId })), TestActors.Person);
         Assert.True(structure.Succeeded, structure.Refusal?.Message);
         AssertCreatedObjectsMatch(structure.Value!);
         var created = structure.Value!.Operations.Single(o => o.EntityId is not null);
@@ -96,26 +96,26 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         const string draft = "sound-system";
         Assert.True(ProposalCommands.New(new(path, version, draft, "Author sound system"), TestActors.Person).Succeeded);
         Assert.True(DraftRationale.Write(path, version, draft, "Synthetic vowel context.").Succeeded);
-        var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, version, draft,
-            JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })), TestActors.Person);
+        var phoneme = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-phoneme", JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })), TestActors.Person);
         Assert.True(phoneme.Succeeded, phoneme.Refusal?.Message);
         AssertCreatedObjectsMatch(phoneme.Value!);
         var createdPhoneme = phoneme.Value!.Operations.Single(o => o.Kind.EndsWith("/createPhonemes", StringComparison.Ordinal));
-        var second = ProposalCommands.ComposeAuthorPhoneme(new(path, version, draft,
-            JsonSerializer.Serialize(new { name = "i", representations = new[] { "i" } })), TestActors.Person);
+        var second = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-phoneme", JsonSerializer.Serialize(new { name = "i", representations = new[] { "i" } })), TestActors.Person);
         Assert.True(second.Succeeded, second.Refusal?.Message);
         AssertCreatedObjectsMatch(second.Value!);
-        var naturalClass = ProposalCommands.ComposeAuthorNaturalClass(new(path, version, draft,
-            JsonSerializer.Serialize(new { name = "vowels", abbreviation = "V", members = new[] { createdPhoneme.EntityId } })), TestActors.Person);
+        var naturalClass = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-natural-class", JsonSerializer.Serialize(new { name = "vowels", abbreviation = "V", members = new[] { createdPhoneme.EntityId } })), TestActors.Person);
         Assert.True(naturalClass.Succeeded, naturalClass.Refusal?.Message);
         AssertCreatedObjectsMatch(naturalClass.Value!);
         var createdClass = naturalClass.Value!.Operations.Single(o => o.Kind.EndsWith("/createNaturalClasses", StringComparison.Ordinal));
-        var environment = ProposalCommands.ComposeAuthorEnvironment(new(path, version, draft,
-            JsonSerializer.Serialize(new { name = "after a vowel", left = new[] { new { naturalClass = createdClass.EntityId } }, right = Array.Empty<object>() })), TestActors.Person);
+        var environment = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-environment", JsonSerializer.Serialize(new { name = "after a vowel", left = new[] { new { naturalClass = createdClass.EntityId } }, right = Array.Empty<object>() })), TestActors.Person);
         Assert.True(environment.Succeeded, environment.Refusal?.Message);
         AssertCreatedObjectsMatch(environment.Value!);
-        var bad = ProposalCommands.ComposeAuthorNaturalClass(new(path, version, draft,
-            JsonSerializer.Serialize(new { name = "duplicate", abbreviation = "V", members = new[] { createdPhoneme.EntityId } })), TestActors.Person);
+        var bad = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-natural-class", JsonSerializer.Serialize(new { name = "duplicate", abbreviation = "V", members = new[] { createdPhoneme.EntityId } })), TestActors.Person);
         Assert.False(bad.Succeeded);
         Assert.Contains("already exists", bad.Refusal!.Message);
         var finalized = DraftRationale.Finalize(new(path, version, draft));
@@ -147,13 +147,13 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         const string version = "0.1.0";
         const string draft = "named-environment-class";
         Assert.True(ProposalCommands.New(new(path, version, draft, "Use a named natural class"), TestActors.Person).Succeeded);
-        var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, version, draft,
-            JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })), TestActors.Person);
+        var phoneme = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-phoneme", JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })), TestActors.Person);
         Assert.True(phoneme.Succeeded, phoneme.Refusal?.Message);
         var phonemeCreate = Assert.Single(phoneme.Value!.Operations,
             operation => operation.Kind == PhPhonemeSetPhonemesOperationKinds.Create);
-        var naturalClass = ProposalCommands.ComposeAuthorNaturalClass(new(path, version, draft,
-            JsonSerializer.Serialize(new
+        var naturalClass = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-natural-class", JsonSerializer.Serialize(new
             {
                 name = "vowels",
                 abbreviation = "V",
@@ -163,8 +163,8 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         var classCreate = Assert.Single(naturalClass.Value!.Operations,
             operation => operation.Kind == PhPhonDataNaturalClassesOperationKinds.Create);
 
-        var environment = ProposalCommands.ComposeAuthorEnvironment(new(path, version, draft,
-            JsonSerializer.Serialize(new
+        var environment = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-environment", JsonSerializer.Serialize(new
             {
                 name = "after a vowel",
                 left = new[] { new { naturalClass = "vowels" } },
@@ -199,16 +199,16 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         const string draft = "edit-created-class";
         const string version = "0.1.0";
         Assert.True(ProposalCommands.New(new(path, version, draft, "Correct a staged class"), TestActors.Person).Succeeded);
-        var creation = ProposalCommands.ComposeAuthorNaturalClass(new(path, version, draft,
-            JsonSerializer.Serialize(new { name = "vowels", abbreviation = "V", members = new[] { a.Value, b.Value } })), TestActors.Person);
+        var creation = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-natural-class", JsonSerializer.Serialize(new { name = "vowels", abbreviation = "V", members = new[] { a.Value, b.Value } })), TestActors.Person);
         Assert.True(creation.Succeeded, creation.Refusal?.Message);
         var classCreate = Assert.Single(creation.Value!.Operations,
             operation => operation.Kind == PhPhonDataNaturalClassesOperationKinds.Create);
         var before = ReadDraftProposal(path, draft);
         var target = canonicalTarget ? classCreate.EntityId! : "vowels";
         CommandOutcome<ComposedOperationsResponse> Edit(string[] expectedMembers, string[] members) =>
-            ProposalCommands.ComposeEditNaturalClass(new(path, version, draft,
-                JsonSerializer.Serialize(new { target, expectedMembers, members })), TestActors.Person);
+            ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+                "compose-edit-natural-class", JsonSerializer.Serialize(new { target, expectedMembers, members })), TestActors.Person);
         void AssertReadBack(params CanonicalId[] expected)
         {
             var current = ReadDraftProposal(path, draft);
@@ -264,7 +264,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         var replaceAgain = Edit([b.Value], [a.Value]);
         Assert.True(replaceAgain.Succeeded, replaceAgain.Refusal?.Message);
         AssertReadBack(a);
-        var environment = ProposalCommands.ComposeAuthorEnvironment(new(path, version, draft, JsonSerializer.Serialize(new
+        var environment = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft, "compose-author-environment", JsonSerializer.Serialize(new
         {
             name = "after vowels", left = new[] { new { naturalClass = "vowels" } }, right = Array.Empty<object>(),
         })), TestActors.Person);
@@ -310,8 +310,8 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         const string version = "0.1.0";
         const string draft = "named-natural-class-edit";
         Assert.True(ProposalCommands.New(new(path, version, draft, "Use named sound objects"), TestActors.Person).Succeeded);
-        var edit = ProposalCommands.ComposeEditNaturalClass(new(path, version, draft,
-            JsonSerializer.Serialize(new
+        var edit = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-edit-natural-class", JsonSerializer.Serialize(new
             {
                 target = "vowels",
                 expectedMembers = new[] { aId.Value, bId.Value },
@@ -319,8 +319,8 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
             })), TestActors.Person);
         Assert.True(edit.Succeeded, edit.Refusal?.Message);
 
-        var repeated = ProposalCommands.ComposeEditNaturalClass(new(path, version, draft,
-            JsonSerializer.Serialize(new
+        var repeated = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-edit-natural-class", JsonSerializer.Serialize(new
             {
                 target = "v", expectedMembers = new[] { aId.Value, bId.Value }, members = new[] { bId.Value },
             })), TestActors.Person);
@@ -328,8 +328,8 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         Assert.Single(ReadDraftProposal(path, draft).Operations,
             operation => operation.Kind == PhNCSegmentsSegmentsOperationKinds.RemoveRefSegments);
         var beforeRefusal = JsonSerializer.Serialize(ReadDraftProposal(path, draft));
-        var stale = ProposalCommands.ComposeEditNaturalClass(new(path, version, draft,
-            JsonSerializer.Serialize(new { target = "vowels", expectedMembers = new[] { aId.Value }, members = new[] { bId.Value } })), TestActors.Person);
+        var stale = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-edit-natural-class", JsonSerializer.Serialize(new { target = "vowels", expectedMembers = new[] { aId.Value }, members = new[] { bId.Value } })), TestActors.Person);
         Assert.Equal("draft.invalid", stale.Refusal?.Code);
         Assert.Contains("expected member list", stale.Refusal!.Message);
         Assert.Equal(beforeRefusal, JsonSerializer.Serialize(ReadDraftProposal(path, draft)));
@@ -344,8 +344,8 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         Assert.Contains("already edits the same target", duplicate.Refusal!.Message);
         Assert.Equal(beforeRefusal, JsonSerializer.Serialize(ReadDraftProposal(path, draft)));
 
-        var replacement = ProposalCommands.ComposeAuthorNaturalClass(new(path, version, draft,
-            JsonSerializer.Serialize(new
+        var replacement = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-natural-class", JsonSerializer.Serialize(new
             {
                 name = "front vowels",
                 abbreviation = "F",
@@ -354,8 +354,8 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         Assert.True(replacement.Succeeded, replacement.Refusal?.Message);
         var replacementCreate = Assert.Single(replacement.Value!.Operations,
             operation => operation.Kind == PhPhonDataNaturalClassesOperationKinds.Create);
-        var relink = ProposalCommands.ComposeRelinkNaturalClass(new(path, version, draft,
-            JsonSerializer.Serialize(new
+        var relink = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-relink-natural-class", JsonSerializer.Serialize(new
             {
                 source = "vowels",
                 replacement = "front vowels",
@@ -386,8 +386,8 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
             relinked.Target!.Value.Value);
 
         var beforeDependentRefusal = JsonSerializer.Serialize(ReadDraftProposal(path, draft));
-        var dependent = ProposalCommands.ComposeEditNaturalClass(new(path, version, draft,
-            JsonSerializer.Serialize(new
+        var dependent = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-edit-natural-class", JsonSerializer.Serialize(new
             {
                 target = "vowels", expectedMembers = new[] { aId.Value, bId.Value }, members = new[] { aId.Value },
             })), TestActors.Person);
@@ -433,8 +433,8 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         const string draft = "ambiguous-natural-class-name";
         Assert.True(ProposalCommands.New(new(path, version, draft, "Refuse uncertain names"), TestActors.Person).Succeeded);
         CommandOutcome<ComposedOperationsResponse> Compose(string naturalClass) =>
-            ProposalCommands.ComposeAuthorEnvironment(new(path, version, draft,
-                JsonSerializer.Serialize(new
+            ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+                "compose-author-environment", JsonSerializer.Serialize(new
                 {
                     name = "after a vowel",
                     left = new[] { new { naturalClass } },
@@ -451,12 +451,12 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         var substring = Compose("vow");
         Assert.Equal("draft.invalid", substring.Refusal?.Code);
         Assert.Contains("was not found", substring.Refusal!.Message);
-        var duplicateProperty = ProposalCommands.ComposeAuthorEnvironment(new(path, version, draft,
-            """{"name":"one","name":"two","left":[{"naturalClass":"V1"}],"right":[]}"""), TestActors.Person);
+        var duplicateProperty = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-environment", """{"name":"one","name":"two","left":[{"naturalClass":"V1"}],"right":[]}"""), TestActors.Person);
         Assert.Equal("draft.invalid", duplicateProperty.Refusal?.Code);
         Assert.Contains("duplicate property 'name'", duplicateProperty.Refusal!.Message);
-        var unknown = ProposalCommands.ComposeAuthorEnvironment(new(path, version, draft,
-            JsonSerializer.Serialize(new { name = "closed", left = new[] { new { naturalClass = "V1", extra = true } },
+        var unknown = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-environment", JsonSerializer.Serialize(new { name = "closed", left = new[] { new { naturalClass = "V1", extra = true } },
                 right = Array.Empty<object>() })), TestActors.Person);
         Assert.Equal("draft.invalid", unknown.Refusal?.Code);
 
@@ -467,8 +467,8 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         Assert.Contains("vowels", missing.Refusal.Message);
         Assert.Contains(firstId.Value, missing.Refusal.Message);
 
-        var replacement = ProposalCommands.ComposeAuthorNaturalClass(new(path, version, draft,
-            JsonSerializer.Serialize(new
+        var replacement = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-natural-class", JsonSerializer.Serialize(new
             {
                 name = "replacement vowels",
                 abbreviation = "R",
@@ -478,8 +478,8 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         var replacementCreate = Assert.Single(replacement.Value!.Operations,
             operation => operation.Kind == PhPhonDataNaturalClassesOperationKinds.Create);
         CommandOutcome<ComposedOperationsResponse> Relink(string environment) =>
-            ProposalCommands.ComposeRelinkNaturalClass(new(path, version, draft,
-                JsonSerializer.Serialize(new
+            ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+                "compose-relink-natural-class", JsonSerializer.Serialize(new
                 {
                     source = firstId.Value,
                     replacement = replacementCreate.EntityId!,
@@ -523,8 +523,8 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         const string draft = "named-shared-compose";
         const string version = "0.1.0";
         Assert.True(ProposalCommands.New(new(path, version, draft, "Build named contexts"), TestActors.Person).Succeeded);
-        var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, version, draft,
-            JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })), TestActors.Person);
+        var phoneme = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-phoneme", JsonSerializer.Serialize(new { name = "a", representations = new[] { "a" } })), TestActors.Person);
         Assert.True(phoneme.Succeeded, phoneme.Refusal?.Message);
         var phonemeId = Assert.Single(phoneme.Value!.Operations,
             operation => operation.Kind == PhPhonemeSetPhonemesOperationKinds.Create).EntityId!;
@@ -597,15 +597,15 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new(path, version, draft, "Restrict one stem allomorph"), TestActors.Person).Succeeded);
         Assert.True(DraftRationale.Write(path, version, draft,
             "The new typed environment narrows this allomorph without changing its shared users.").Succeeded);
-        var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, version, draft,
-            JsonSerializer.Serialize(new { name = "a\u0301", representations = new[] { "á" } })), TestActors.Person);
+        var phoneme = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-phoneme", JsonSerializer.Serialize(new { name = "a\u0301", representations = new[] { "á" } })), TestActors.Person);
         Assert.True(phoneme.Succeeded, phoneme.Refusal?.Message);
         AssertCreatedObjectsMatch(phoneme.Value!);
         var phonemeCreate = Assert.Single(phoneme.Value!.Operations,
             operation => operation.Kind.EndsWith("/createPhonemes", StringComparison.Ordinal));
 
-        var environment = ProposalCommands.ComposeAuthorEnvironment(new(path, version, draft,
-            JsonSerializer.Serialize(new
+        var environment = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-environment", JsonSerializer.Serialize(new
             {
                 name = "after a\u0301",
                 left = new[] { new { phoneme = phonemeCreate.EntityId! } },
@@ -616,8 +616,8 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         var environmentCreate = Assert.Single(environment.Value!.Operations,
             operation => operation.Kind.EndsWith("/createEnvironments", StringComparison.Ordinal));
 
-        var condition = ProposalCommands.ComposeEditAllomorphCondition(new(path, version, draft,
-            JsonSerializer.Serialize(new
+        var condition = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-edit-allomorph-condition", JsonSerializer.Serialize(new
             {
                 target,
                 field = "phoneEnv",
@@ -702,8 +702,8 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         Assert.True(DraftRationale.Write(path, version, draft,
             "Keep the remaining environment meaning and verify the membership edit in Dry Run.").Succeeded);
 
-        var edit = ProposalCommands.ComposeEditNaturalClass(new(path, version, draft,
-            JsonSerializer.Serialize(new
+        var edit = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-edit-natural-class", JsonSerializer.Serialize(new
             {
                 target = classId.Value,
                 expectedMembers = new[] { aId.Value, bId.Value },
@@ -774,15 +774,15 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.Label(new(path, version, draft, "Keep shared meanings distinct")).Succeeded);
         Assert.True(DraftRationale.Write(path, version, draft,
             "Move only the selected rule context and environment to the corrected class.").Succeeded);
-        var replacement = ProposalCommands.ComposeAuthorNaturalClass(new(path, version, draft,
-            JsonSerializer.Serialize(new { name = "corrected class", abbreviation = "NEW", members = new[] { aId.Value } })), TestActors.Person);
+        var replacement = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-natural-class", JsonSerializer.Serialize(new { name = "corrected class", abbreviation = "NEW", members = new[] { aId.Value } })), TestActors.Person);
         Assert.True(replacement.Succeeded, replacement.Refusal?.Message);
         AssertCreatedObjectsMatch(replacement.Value!);
         var replacementCreate = replacement.Value!.Operations.Single(operation =>
             operation.Kind == PhPhonDataNaturalClassesOperationKinds.Create);
 
-        var relink = ProposalCommands.ComposeRelinkNaturalClass(new(path, version, draft,
-            JsonSerializer.Serialize(new
+        var relink = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-relink-natural-class", JsonSerializer.Serialize(new
             {
                 source = sourceId.Value,
                 replacement = replacementCreate.EntityId!,
@@ -845,8 +845,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
             ws = "en",
             optional = false,
         });
-        var composed = ProposalCommands.ComposeAuthorAffixSlot(
-            new ComposeAuthorAffixSlotRequest(path, version, draft, intent), TestActors.Person);
+        var composed = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft, "compose-author-affix-slot", intent), TestActors.Person);
 
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         AssertCreatedObjectsMatch(composed.Value!);
@@ -867,14 +866,14 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new(path, version, draft, "Extend a template"), TestActors.Person).Succeeded);
         string Slot(string name)
         {
-            var result = ProposalCommands.ComposeAuthorAffixSlot(new(path, version, draft,
-                JsonSerializer.Serialize(new { category = categoryId, name, ws = "en", optional = false })), TestActors.Person);
+            var result = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+                "compose-author-affix-slot", JsonSerializer.Serialize(new { category = categoryId, name, ws = "en", optional = false })), TestActors.Person);
             Assert.True(result.Succeeded, result.Refusal?.Message);
             return result.Value!.Operations.Single(op => op.Kind.EndsWith("/createAffixSlots", StringComparison.Ordinal))
                 .EntityId!;
         }
-        var template = ProposalCommands.ComposeAuthorAffixTemplate(new(path, version, draft,
-            JsonSerializer.Serialize(new
+        var template = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-affix-template", JsonSerializer.Serialize(new
             {
                 category = categoryId, name = "indicative", ws = "en", prefixSlots = Array.Empty<string>(),
                 suffixSlots = Array.Empty<string>(), final = false,
@@ -884,8 +883,8 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
             .Single(op => op.Kind.EndsWith("/createAffixTemplates", StringComparison.Ordinal)).EntityId!;
         var second = Slot("POST");
 
-        var edit = ProposalCommands.ComposeEditAffixTemplate(new(path, version, draft,
-            JsonSerializer.Serialize(new
+        var edit = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-edit-affix-template", JsonSerializer.Serialize(new
             {
                 target = templateId, expectedPrefixSlots = Array.Empty<string>(), prefixSlots = Array.Empty<string>(),
                 expectedSuffixSlots = Array.Empty<string>(), suffixSlots = new[] { second },
@@ -906,8 +905,8 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         const string version = "0.1.0";
         const string draft = "new-affix-template";
         Assert.True(ProposalCommands.New(new(path, version, draft, "Add an alternative affix template"), TestActors.Person).Succeeded);
-        var slot = ProposalCommands.ComposeAuthorAffixSlot(new(path, version, draft,
-            JsonSerializer.Serialize(new
+        var slot = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-affix-slot", JsonSerializer.Serialize(new
             {
                 category = categoryId,
                 name = "plural suffix",
@@ -919,8 +918,8 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         var slotCreate = slot.Value!.Operations.Single(operation =>
             operation.Kind.EndsWith("/createAffixSlots", StringComparison.Ordinal));
 
-        var template = ProposalCommands.ComposeAuthorAffixTemplate(new(path, version, draft,
-            JsonSerializer.Serialize(new
+        var template = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-affix-template", JsonSerializer.Serialize(new
             {
                 category = categoryId,
                 name = "plural branch",
@@ -979,16 +978,16 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new(path, version, draft, "Edit a template twice"), TestActors.Person).Succeeded);
         string Slot(string name)
         {
-            var result = ProposalCommands.ComposeAuthorAffixSlot(new(path, version, draft,
-                JsonSerializer.Serialize(new { category = categoryId, name, ws = "en", optional = false })), TestActors.Person);
+            var result = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+                "compose-author-affix-slot", JsonSerializer.Serialize(new { category = categoryId, name, ws = "en", optional = false })), TestActors.Person);
             Assert.True(result.Succeeded, result.Refusal?.Message);
             return result.Value!.Operations.Single(op => op.Kind.EndsWith("/createAffixSlots", StringComparison.Ordinal))
                 .EntityId!;
         }
         var first = Slot("PRE");
         var second = Slot("POST");
-        var template = ProposalCommands.ComposeAuthorAffixTemplate(new(path, version, draft,
-            JsonSerializer.Serialize(new
+        var template = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-affix-template", JsonSerializer.Serialize(new
             {
                 category = categoryId, name = "indicative", ws = "en", prefixSlots = Array.Empty<string>(),
                 suffixSlots = new[] { first }, final = false,
@@ -999,8 +998,8 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         var initialSlotAdd = template.Value!.Operations
             .Single(op => op.Kind == MoInflAffixTemplateSuffixSlotsOperationKinds.AddRefSuffixSlots);
 
-        var wrongExpected = ProposalCommands.ComposeEditAffixTemplate(new(path, version, draft,
-            JsonSerializer.Serialize(new
+        var wrongExpected = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-edit-affix-template", JsonSerializer.Serialize(new
             {
                 target = templateId, expectedPrefixSlots = Array.Empty<string>(), prefixSlots = Array.Empty<string>(),
                 expectedSuffixSlots = Array.Empty<string>(), suffixSlots = new[] { second },
@@ -1008,8 +1007,8 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         Assert.False(wrongExpected.Succeeded);
         Assert.Contains("suffix slots differ from the expected order", wrongExpected.Refusal!.Message);
 
-        var validEdit = ProposalCommands.ComposeEditAffixTemplate(new(path, version, draft,
-            JsonSerializer.Serialize(new
+        var validEdit = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-edit-affix-template", JsonSerializer.Serialize(new
             {
                 target = templateId, expectedPrefixSlots = Array.Empty<string>(), prefixSlots = Array.Empty<string>(),
                 expectedSuffixSlots = new[] { first }, suffixSlots = new[] { first, second },
@@ -1041,16 +1040,16 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.New(new(path, version, draft, "Rename and edit a template"), TestActors.Person).Succeeded);
         string Slot(string name)
         {
-            var result = ProposalCommands.ComposeAuthorAffixSlot(new(path, version, draft,
-                JsonSerializer.Serialize(new { category = categoryId, name, ws = "en", optional = false })), TestActors.Person);
+            var result = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+                "compose-author-affix-slot", JsonSerializer.Serialize(new { category = categoryId, name, ws = "en", optional = false })), TestActors.Person);
             Assert.True(result.Succeeded, result.Refusal?.Message);
             return result.Value!.Operations.Single(op => op.Kind.EndsWith("/createAffixSlots", StringComparison.Ordinal))
                 .EntityId!;
         }
         var first = Slot("PRE");
         var second = Slot("POST");
-        var template = ProposalCommands.ComposeAuthorAffixTemplate(new(path, version, draft,
-            JsonSerializer.Serialize(new
+        var template = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-affix-template", JsonSerializer.Serialize(new
             {
                 category = categoryId, name = "indicative", ws = "en", prefixSlots = Array.Empty<string>(),
                 suffixSlots = new[] { first }, final = false,
@@ -1061,16 +1060,16 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         var initialName = template.Value!.Operations
             .Single(op => op.Kind == MoInflAffixTemplateNameOperationKinds.SetName);
 
-        var wrongName = ProposalCommands.ComposeEditAffixTemplate(new(path, version, draft,
-            JsonSerializer.Serialize(new
+        var wrongName = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-edit-affix-template", JsonSerializer.Serialize(new
             {
                 target = templateId, writingSystem = "en", expectedName = "other", name = "subjunctive",
             })), TestActors.Person);
         Assert.False(wrongName.Succeeded);
         Assert.Contains("expected 'other'", wrongName.Refusal!.Message, StringComparison.Ordinal);
 
-        var rename = ProposalCommands.ComposeEditAffixTemplate(new(path, version, draft,
-            JsonSerializer.Serialize(new
+        var rename = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-edit-affix-template", JsonSerializer.Serialize(new
             {
                 target = templateId, writingSystem = "en", expectedName = "indicative", name = "subjunctive",
             })), TestActors.Person);
@@ -1079,8 +1078,8 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         Assert.Equal(initialName.OperationId, replacedName.OperationId);
         Assert.Equal(MoInflAffixTemplateNameOperationKinds.SetName, replacedName.Kind);
 
-        var slotEdit = ProposalCommands.ComposeEditAffixTemplate(new(path, version, draft,
-            JsonSerializer.Serialize(new
+        var slotEdit = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-edit-affix-template", JsonSerializer.Serialize(new
             {
                 target = templateId, expectedPrefixSlots = Array.Empty<string>(), prefixSlots = Array.Empty<string>(),
                 expectedSuffixSlots = new[] { first }, suffixSlots = new[] { first, second },
@@ -1124,14 +1123,14 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         const string version = "0.1.0";
         const string draft = "edit-condition-twice";
         Assert.True(ProposalCommands.New(new(path, version, draft, "Edit a condition twice"), TestActors.Person).Succeeded);
-        var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, version, draft,
-            JsonSerializer.Serialize(new { name = "u\u0301", representations = new[] { "ú" } })), TestActors.Person);
+        var phoneme = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-phoneme", JsonSerializer.Serialize(new { name = "u\u0301", representations = new[] { "ú" } })), TestActors.Person);
         Assert.True(phoneme.Succeeded, phoneme.Refusal?.Message);
         var phonemeId = phoneme.Value!.Operations.Single(op => op.Kind.EndsWith("/createPhonemes", StringComparison.Ordinal)).EntityId!;
         string Env(string name, bool left)
         {
-            var env = ProposalCommands.ComposeAuthorEnvironment(new(path, version, draft,
-                JsonSerializer.Serialize(new
+            var env = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+                "compose-author-environment", JsonSerializer.Serialize(new
                 {
                     name,
                     left = left ? new[] { new { phoneme = phonemeId } } : Array.Empty<object>(),
@@ -1143,8 +1142,8 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         var envA = Env("after u", left: true);
         var envB = Env("before u", left: false);
 
-        var firstEdit = ProposalCommands.ComposeEditAllomorphCondition(new(path, version, draft,
-            JsonSerializer.Serialize(new
+        var firstEdit = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-edit-allomorph-condition", JsonSerializer.Serialize(new
             {
                 target, field = "phoneEnv", expectedEnvironments = Array.Empty<string>(), environments = new[] { envA },
             })), TestActors.Person);
@@ -1153,16 +1152,16 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         var firstAdd = Assert.Single(firstEdit.Value!.Operations,
             op => op.Kind == MoStemAllomorphPhoneEnvOperationKinds.AddRefPhoneEnv);
 
-        var wrongExpected = ProposalCommands.ComposeEditAllomorphCondition(new(path, version, draft,
-            JsonSerializer.Serialize(new
+        var wrongExpected = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-edit-allomorph-condition", JsonSerializer.Serialize(new
             {
                 target, field = "phoneEnv", expectedEnvironments = Array.Empty<string>(), environments = new[] { envB },
             })), TestActors.Person);
         Assert.False(wrongExpected.Succeeded);
         Assert.Contains("condition references differ from the expected list", wrongExpected.Refusal!.Message);
 
-        var secondEdit = ProposalCommands.ComposeEditAllomorphCondition(new(path, version, draft,
-            JsonSerializer.Serialize(new
+        var secondEdit = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-edit-allomorph-condition", JsonSerializer.Serialize(new
             {
                 target, field = "phoneEnv", expectedEnvironments = new[] { envA }, environments = new[] { envB },
             })), TestActors.Person);
@@ -1203,16 +1202,16 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         const string draft = "edit-nc-by-name-twice";
         Assert.True(ProposalCommands.New(new(path, version, draft, "Edit natural class by name twice"), TestActors.Person).Succeeded);
 
-        var firstEdit = ProposalCommands.ComposeEditNaturalClass(new(path, version, draft,
-            JsonSerializer.Serialize(new { target = "stops", expectedMembers = new[] { id1.Value, id2.Value }, members = new[] { id1.Value } })),
+        var firstEdit = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-edit-natural-class", JsonSerializer.Serialize(new { target = "stops", expectedMembers = new[] { id1.Value, id2.Value }, members = new[] { id1.Value } })),
             TestActors.Person);
         Assert.True(firstEdit.Succeeded, firstEdit.Refusal?.Message);
         var firstRemove = Assert.Single(firstEdit.Value!.Operations,
             op => op.Kind == PhNCSegmentsSegmentsOperationKinds.RemoveRefSegments);
 
         // Matches NaturalClassComposersResolveClassAndEnvironmentNames: named edits check retained state.
-        var secondEdit = ProposalCommands.ComposeEditNaturalClass(new(path, version, draft,
-            JsonSerializer.Serialize(new { target = "ST", expectedMembers = new[] { id1.Value, id2.Value }, members = new[] { id1.Value, id3.Value } })),
+        var secondEdit = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-edit-natural-class", JsonSerializer.Serialize(new { target = "ST", expectedMembers = new[] { id1.Value, id2.Value }, members = new[] { id1.Value, id3.Value } })),
             TestActors.Person);
         Assert.True(secondEdit.Succeeded, secondEdit.Refusal?.Message);
         Assert.Contains(secondEdit.Value!.ReplacedOperations!, op => op.OperationId == firstRemove.OperationId);
@@ -1236,13 +1235,13 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         const string version = "0.1.0";
         const string draft = "batch-edit-template-label";
         Assert.True(ProposalCommands.New(new(path, version, draft, "Batch edit with label"), TestActors.Person).Succeeded);
-        var slot1 = ProposalCommands.ComposeAuthorAffixSlot(new(path, version, draft,
-            JsonSerializer.Serialize(new { category = categoryId, name = "S1", ws = "en", optional = false })),
+        var slot1 = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-affix-slot", JsonSerializer.Serialize(new { category = categoryId, name = "S1", ws = "en", optional = false })),
             TestActors.Person);
         Assert.True(slot1.Succeeded, slot1.Refusal?.Message);
         var slot1Id = slot1.Value!.Operations.Single(op => op.Kind.EndsWith("/createAffixSlots", StringComparison.Ordinal)).EntityId!;
-        var template = ProposalCommands.ComposeAuthorAffixTemplate(new(path, version, draft,
-            JsonSerializer.Serialize(new
+        var template = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-author-affix-template", JsonSerializer.Serialize(new
             {
                 category = categoryId, name = "tmpl", ws = "en", prefixSlots = Array.Empty<string>(),
                 suffixSlots = new[] { slot1Id }, final = false,

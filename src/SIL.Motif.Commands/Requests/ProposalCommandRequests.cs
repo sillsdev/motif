@@ -44,26 +44,6 @@ public sealed record AddSetGlossRequest(
 public sealed record AddDeleteLexemeFormRequest(
     string FwDataPath, string ProductVersion, string DraftName, string Target);
 
-/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-/// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
-/// <param name="DraftName">The name of the Draft being authored.</param>
-/// <param name="IntentJson">The closed semantic intent JSON accepted by this composer.</param>
-public sealed record ComposeAuthorLexemeFormRequest(
-    string FwDataPath, string ProductVersion, string DraftName, string IntentJson);
-
-/// <summary>Requests an empty feature structure on an existing or earlier-staged stem, inflectional affix or derivational affix MSA.</summary>
-/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-/// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
-/// <param name="DraftName">The name of the Draft being authored.</param>
-/// <param name="IntentJson">
-/// Closed <c>{msa, side?}</c> input naming the exact canonical MSA identity; <c>side</c> (<c>from</c> or <c>to</c>)
-/// is required for a derivational affix and refused otherwise. Its MsFeatures, InflFeats, FromMsFeatures or
-/// ToMsFeatures owning slot must be unoccupied; a present structure is refused even with no selections. Inflectional affix features
-/// are word requirements. Use the returned structure identity for selections.
-/// </param>
-public sealed record ComposeAuthorFeatureStructureRequest(
-    string FwDataPath, string ProductVersion, string DraftName, string IntentJson);
-
 /// <summary>Requests one composing verb's intent be composed into a Draft.</summary>
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
@@ -75,144 +55,6 @@ public sealed record ComposeAuthorFeatureStructureRequest(
 public sealed record ComposeIntentRequest(
     string FwDataPath, string ProductVersion, string DraftName, string Verb, string IntentJson,
     SIL.Motif.Contract.Model.OperationCitation? Citation = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Always)] bool Autonomous = false);
-
-/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-/// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
-/// <param name="DraftName">The name of the Draft being authored.</param>
-/// <param name="IntentJson">The closed semantic intent JSON accepted by this composer.</param>
-public sealed record ComposeAuthorPhonemeRequest(
-    string FwDataPath, string ProductVersion, string DraftName, string IntentJson);
-
-/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-/// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
-/// <param name="DraftName">The name of the Draft being authored.</param>
-/// <param name="IntentJson">The closed semantic intent JSON accepted by this composer.</param>
-public sealed record ComposeAuthorNaturalClassRequest(
-    string FwDataPath, string ProductVersion, string DraftName, string IntentJson);
-
-/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-/// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
-/// <param name="DraftName">The name of the Draft being authored.</param>
-/// <param name="IntentJson">The closed semantic intent JSON accepted by this composer.</param>
-public sealed record ComposeEditNaturalClassRequest(
-    string FwDataPath, string ProductVersion, string DraftName, string IntentJson);
-
-/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-/// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
-/// <param name="DraftName">The name of the Draft being authored.</param>
-/// <param name="IntentJson">The closed semantic intent JSON accepted by this composer.</param>
-public sealed record ComposeRelinkNaturalClassRequest(
-    string FwDataPath, string ProductVersion, string DraftName, string IntentJson);
-
-/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-/// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
-/// <param name="DraftName">The name of the Draft being authored.</param>
-/// <param name="IntentJson">The closed semantic intent JSON accepted by this composer.</param>
-public sealed record ComposeAuthorEnvironmentRequest(
-    string FwDataPath, string ProductVersion, string DraftName, string IntentJson);
-
-/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-/// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
-/// <param name="DraftName">The name of the Draft being authored.</param>
-/// <param name="IntentJson">The closed semantic intent JSON accepted by this composer.</param>
-public sealed record ComposeAuthorPhonologicalRuleRequest(
-    string FwDataPath, string ProductVersion, string DraftName, string IntentJson);
-
-/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-/// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
-/// <param name="DraftName">The name of the Draft being authored.</param>
-/// <param name="IntentJson">The closed semantic intent JSON accepted by this composer.</param>
-public sealed record ComposeAuthorMetathesisRuleRequest(
-    string FwDataPath, string ProductVersion, string DraftName, string IntentJson);
-
-/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-/// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
-/// <param name="DraftName">The name of the Draft being authored.</param>
-/// <param name="IntentJson">The closed semantic intent JSON accepted by this composer.</param>
-public sealed record ComposeAuthorAffixSlotRequest(
-    string FwDataPath, string ProductVersion, string DraftName, string IntentJson);
-
-/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-/// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
-/// <param name="DraftName">The name of the Draft being authored.</param>
-/// <param name="IntentJson">The closed semantic intent JSON accepted by this composer.</param>
-public sealed record ComposeAuthorPartOfSpeechRequest(
-    string FwDataPath, string ProductVersion, string DraftName, string IntentJson);
-
-/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-/// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
-/// <param name="DraftName">The name of the Draft being authored.</param>
-/// <param name="IntentJson">The closed semantic intent JSON accepted by this composer.</param>
-public sealed record ComposeAuthorLexicalEntryRequest(
-    string FwDataPath, string ProductVersion, string DraftName, string IntentJson);
-
-/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-/// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
-/// <param name="DraftName">The name of the Draft being authored.</param>
-/// <param name="IntentJson">The closed semantic intent JSON accepted by this composer.</param>
-public sealed record ComposeAuthorAlternateFormRequest(
-    string FwDataPath, string ProductVersion, string DraftName, string IntentJson);
-
-/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-/// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
-/// <param name="DraftName">The name of the Draft being authored.</param>
-/// <param name="IntentJson">The closed semantic intent JSON accepted by this composer.</param>
-public sealed record ComposeAuthorAffixTemplateRequest(
-    string FwDataPath, string ProductVersion, string DraftName, string IntentJson);
-
-/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-/// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
-/// <param name="DraftName">The name of the Draft being authored.</param>
-/// <param name="IntentJson">The closed semantic intent JSON accepted by this composer.</param>
-public sealed record ComposeEditAdhocProhibitionRequest(
-    string FwDataPath, string ProductVersion, string DraftName, string IntentJson);
-
-/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-/// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
-/// <param name="DraftName">The name of the Draft being authored.</param>
-/// <param name="IntentJson">The closed semantic intent JSON accepted by this composer.</param>
-public sealed record ComposeEditAffixSlotRequest(
-    string FwDataPath, string ProductVersion, string DraftName, string IntentJson);
-
-/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-/// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
-/// <param name="DraftName">The name of the Draft being authored.</param>
-/// <param name="IntentJson">The closed semantic intent JSON accepted by this composer.</param>
-public sealed record ComposeEditAffixTemplateRequest(
-    string FwDataPath, string ProductVersion, string DraftName, string IntentJson);
-
-/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-/// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
-/// <param name="DraftName">The name of the Draft being authored.</param>
-/// <param name="IntentJson">The closed semantic intent JSON accepted by this composer.</param>
-public sealed record ComposeEditInflectionalAffixRequest(
-    string FwDataPath, string ProductVersion, string DraftName, string IntentJson);
-
-/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-/// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
-/// <param name="DraftName">The name of the Draft being authored.</param>
-/// <param name="IntentJson">The closed semantic intent JSON accepted by this composer.</param>
-public sealed record ComposeEditAllomorphConditionRequest(
-    string FwDataPath, string ProductVersion, string DraftName, string IntentJson);
-
-/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-/// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
-/// <param name="DraftName">The name of the Draft being authored.</param>
-/// <param name="IntentJson">The closed semantic intent JSON accepted by this composer.</param>
-public sealed record ComposeOrderAllomorphsRequest(
-    string FwDataPath, string ProductVersion, string DraftName, string IntentJson);
-
-/// <summary>Requests a Text with FieldWorks segmentation, wordforms and optional segment annotations in a Draft.</summary>
-/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-/// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
-/// <param name="DraftName">The name of the Draft being authored.</param>
-/// <param name="IntentJson">
-/// Closed input has title, ws, optional analysisWs and paragraphs of segments. Each segment is a legacy token array
-/// or an object with text and optional freeTranslation, literalTranslation and notes. LibLCM determines boundaries;
-/// annotations must align with one segment and use the analysis writing system. All authored strings use NFD.
-/// </param>
-public sealed record ComposeAuthorTextRequest(
-    string FwDataPath, string ProductVersion, string DraftName, string IntentJson);
 
 /// <summary>Requests one human decision about an existing analysis or wordform, staged in a Draft.</summary>
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
@@ -560,30 +402,6 @@ public sealed record PreflightRequest(string FwDataPath, string ProductVersion, 
 /// <param name="NextStep">Builds the command that reads the page after this one from its cursor.</param>
 public sealed record LogRequest(string FwDataPath, int? Limit = null, string? Cursor = null, string? Out = null, bool Force = false,
     [property: System.Text.Json.Serialization.JsonIgnore] Func<string, string>? NextStep = null);
-
-/// <summary>Authors a new inflection feature in a Draft through its closed intent.</summary>
-/// <param name="FwDataPath">The saved project this Draft belongs to.</param>
-/// <param name="ProductVersion">The Motif version opening the paired store.</param>
-/// <param name="DraftName">The Draft to append the authored operations to.</param>
-/// <param name="IntentJson">The closed inflection feature input, resolved against the prepared Draft.</param>
-public sealed record ComposeAuthorInflectionFeatureRequest(string FwDataPath, string ProductVersion,
-    string DraftName, string IntentJson);
-
-/// <summary>Authors a new inflection class in a Draft through its closed intent.</summary>
-/// <param name="FwDataPath">The saved project this Draft belongs to.</param>
-/// <param name="ProductVersion">The Motif version opening the paired store.</param>
-/// <param name="DraftName">The Draft to append the authored operations to.</param>
-/// <param name="IntentJson">The closed inflection class input, resolved against the prepared Draft.</param>
-public sealed record ComposeAuthorInflectionClassRequest(string FwDataPath, string ProductVersion,
-    string DraftName, string IntentJson);
-
-/// <summary>Authors a new stem name in a Draft through its closed intent.</summary>
-/// <param name="FwDataPath">The saved project this Draft belongs to.</param>
-/// <param name="ProductVersion">The Motif version opening the paired store.</param>
-/// <param name="DraftName">The Draft to append the authored operations to.</param>
-/// <param name="IntentJson">The closed stem name input, resolved against the prepared Draft.</param>
-public sealed record ComposeAuthorStemNameRequest(string FwDataPath, string ProductVersion,
-    string DraftName, string IntentJson);
 
 /// <summary>Reads the decision evidence staged for one wordform or analysis.</summary>
 /// <param name="FwDataPath">The FieldWorks project.</param>
