@@ -36,14 +36,38 @@ internal static class ComposerTools
     }
 
     /// <summary>The generated tools that declare no place in the tool list, which therefore follow it.</summary>
-    internal static IReadOnlyList<AgentTool> Build() => ProposalCommands.ComposerDescriptors
-        .Where(composer => composer.HasGeneratedTool && composer.ToolPosition is null)
-        .Select(composer => CatalogTools.Prepare(Create(composer))).ToArray();
+    internal static IReadOnlyList<AgentTool> Build()
+    {
+        CheckReaders(ComposerIntentArguments.ByVerb.Keys);
+        return ProposalCommands.ComposerDescriptors
+            .Where(composer => composer.HasGeneratedTool && composer.ToolPosition is null)
+            .Select(composer => CatalogTools.Prepare(Create(composer))).ToArray();
+    }
+
+    /// <summary>Throws when an argument reader names a verb that has no generated tool.</summary>
+    internal static void CheckReaders(IEnumerable<string> verbs)
+    {
+        var served = ProposalCommands.ComposerDescriptors.Where(composer => composer.HasGeneratedTool)
+            .Select(composer => composer.Verb).ToHashSet(StringComparer.Ordinal);
+        if (verbs.FirstOrDefault(verb => !served.Contains(verb)) is { } unknown)
+            throw new InvalidOperationException($"An argument reader names '{unknown}', which has no generated tool.");
+    }
 
     /// <summary>The generated tools whose declared place is from <paramref name="first"/> to before <paramref name="end"/>.</summary>
-    internal static IEnumerable<AgentTool> Placed(int first, int end) => ProposalCommands.ComposerDescriptors
-        .Where(composer => composer.HasGeneratedTool && composer.ToolPosition >= first && composer.ToolPosition < end)
-        .OrderBy(composer => composer.ToolPosition).Select(Create);
+    internal static IEnumerable<AgentTool> Placed(int first, int end) => InPlaceOrder(ProposalCommands.ComposerDescriptors
+        .Where(composer => composer.HasGeneratedTool && composer.ToolPosition >= first && composer.ToolPosition < end))
+        .Select(Create);
+
+    /// <summary>The composers by their declared tool position, refusing two that declare the same one.</summary>
+    internal static IReadOnlyList<ComposerDescriptor> InPlaceOrder(IEnumerable<ComposerDescriptor> composers)
+    {
+        var ordered = composers.OrderBy(composer => composer.ToolPosition).ToArray();
+        for (var index = 1; index < ordered.Length; index++)
+            if (ordered[index].ToolPosition == ordered[index - 1].ToolPosition)
+                throw new InvalidOperationException($"'{ordered[index - 1].Verb}' and '{ordered[index].Verb}' " +
+                    $"both declare tool position {ordered[index].ToolPosition}.");
+        return ordered;
+    }
 
     /// <summary>The closed schema of one batch entry's <c>intent</c> for a typed definition.</summary>
     internal static (string Verb, JsonObject Schema) BatchIntentSchema(ComposerDescriptor composer)
@@ -72,12 +96,7 @@ internal static class ComposerTools
             [DraftArgument] = Schema.String(FieldText(composer, entry, DraftArgument)),
         };
         foreach (var (name, schema) in Described(composer, shape, snake: true)) properties[name] = schema?.DeepClone();
-        foreach (var name in composer.ToolLastArguments)
-        {
-            var schema = properties[name];
-            properties.Remove(name);
-            properties[name] = schema;
-        }
+        MoveLast(properties, composer.ToolLastArguments, composer.Verb);
         var required = new JsonArray { DraftArgument };
         if (shape["required"] is JsonArray fields)
             foreach (var field in fields) required.Add(field!.DeepClone());
@@ -115,6 +134,18 @@ internal static class ComposerTools
         var description = value["description"]!.DeepClone();
         value.Remove("description");
         value.Insert(value.IndexOf(value.ContainsKey("items") ? "items" : "type") + 1, "description", description);
+    }
+
+    /// <summary>Moves the named properties after the others, in the order named; every name must be a property.</summary>
+    internal static void MoveLast(JsonObject properties, IReadOnlyList<string> names, string verb)
+    {
+        foreach (var name in names)
+        {
+            if (!properties.TryGetPropertyValue(name, out var schema))
+                throw new InvalidOperationException($"'{verb}' lists the unknown argument '{name}' last.");
+            properties.Remove(name);
+            properties[name] = schema;
+        }
     }
 
     // A step into an array continues in its items.

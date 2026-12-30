@@ -841,7 +841,7 @@ try
     if (hasCitationFlag)
     {
         var citationSupported = verb is "add-set-gloss" or "add-delete-lexeme-form" or "promote-gloss" ||
-                                ProposalCommands.DraftComposers.ContainsKey(verb);
+                                ComposerIndex.ByVerb.ContainsKey(verb);
         if (!citationSupported)
             return Usage("--cite-source and --cite-locator are available on Draft-authoring commands.", asJson);
         if (!TryReadCitation(flags, out commandCitation, out var citationError))
@@ -858,7 +858,7 @@ try
 
     switch (verb)
     {
-        case var typedVerb when ProposalCommands.ComposerDescriptors.Any(composer => composer.Verb == typedVerb && composer.CliVerb):
+        case var typedVerb when ComposerIndex.ByVerb.TryGetValue(typedVerb, out var typed) && typed.CliVerb:
             if (typedVerb == "compose-edit-text-notes" && flags.TryGetValue("notes-tsv", out var notesTsv))
             {
                 if (flags.ContainsKey("intent"))

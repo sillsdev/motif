@@ -65,20 +65,41 @@ function Get-WarmOutputFolders {
     @($folders | Where-Object { Test-Path -LiteralPath (Join-Path $Root $_) -PathType Container })
 }
 
+# The marker, held exclusively while a copy is made, so its lock ends with the process. 'copying' until the first rename.
+function Set-WarmState {
+    param([Parameter(Mandatory)][IO.FileStream] $Marker, [Parameter(Mandatory)][ValidateSet('copying', 'publishing')][string] $State)
+    $bytes = [Text.Encoding]::ASCII.GetBytes($State)
+    $Marker.SetLength(0)
+    $Marker.Write($bytes, 0, $bytes.Length)
+    $Marker.Flush($true)
+}
+
 <#
   .SYNOPSIS
-  Removes what a copy that did not finish left behind. Returns a line when there was one.
+  Removes what a copy that did not finish left behind. Returns a line when there was one; throws while it still runs.
+
+  .DESCRIPTION
+  Until the first rename nothing of the copy is in place, so any output there is a build's own and stays. After it, some
+  folders are the donor's and others are not, so every output folder is removed.
 #>
 function Clear-MotifIncompleteWarmCopy {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string] $RepoRoot)
     $marker = Join-Path $RepoRoot $script:IncompleteMarker
     if (-not [IO.File]::Exists($marker)) { return $null }
+    try { $held = [IO.File]::Open($marker, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::None) }
+    catch [IO.IOException] { throw "A warm copy is still being made in $RepoRoot; run again when it ends." }
+    try { $state = [IO.StreamReader]::new($held).ReadToEnd() }
+    finally { $held.Dispose() }
     $stage = Join-Path $RepoRoot $script:Stage
     if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
-    foreach ($folder in Get-WarmOutputFolders $RepoRoot) { Remove-Item -LiteralPath (Join-Path $RepoRoot $folder) -Recurse -Force }
+    $line = 'warm copy: removed an unfinished copy that never reached the build output'
+    if ($state -cne 'copying') {
+        foreach ($folder in Get-WarmOutputFolders $RepoRoot) { Remove-Item -LiteralPath (Join-Path $RepoRoot $folder) -Recurse -Force }
+        $line = 'warm copy: removed a partly placed copy; this worktree builds cold'
+    }
     [IO.File]::Delete($marker)
-    return 'warm copy: removed an unfinished copy; this worktree builds cold'
+    return $line
 }
 
 <#
@@ -230,22 +251,23 @@ function Invoke-WarmCopyCommand {
   .PARAMETER Reflink
   The copy command's reflink switch. A donor it cannot clone from is passed over, and with none the worktree stays cold.
 
-  .PARAMETER BeforePublish
-  Runs when the copy is ready and not yet in place; tests look at the worktree as a killed copy would leave it.
+  .PARAMETER BeforeRename
+  Runs with each folder's index before it is renamed into place; tests stop or inspect the copy there.
 #>
 function Copy-MotifWarmBuild {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string] $RepoRoot, [string] $Reflink = $(if ($IsMacOS) { '-c' } else { '--reflink=always' }),
-        [scriptblock] $BeforePublish)
+        [scriptblock] $BeforeRename)
 
     if ($env:MOTIF_NO_WARM_COPY -eq '1') { return 'warm copy: off (MOTIF_NO_WARM_COPY=1)' }
     if ($IsWindows) { return 'warm copy: skipped (not on Windows)' }
     $clock = [Diagnostics.Stopwatch]::StartNew()
-    $copying = $false
+    $held = $null
     try {
         $RepoRoot = [IO.Path]::GetFullPath("$(Invoke-WarmGit $RepoRoot @('rev-parse', '--show-toplevel'))")
         $cleaned = Clear-MotifIncompleteWarmCopy -RepoRoot $RepoRoot
         if ($cleaned) { return $cleaned }
+        if (Test-WarmBuildRunning $RepoRoot) { return 'warm copy: skipped (a build is running in this worktree)' }
         if (Test-Path -LiteralPath (Join-Path $RepoRoot 'bin/Debug')) { return 'warm copy: skipped (this worktree already has a build)' }
         $donors = @(Find-MotifWarmDonor -RepoRoot $RepoRoot)
         if ($donors.Count -eq 0) { return 'warm copy: skipped (no other worktree has a usable build)' }
@@ -263,8 +285,8 @@ function Copy-MotifWarmBuild {
         $donorRoot = $donor.Root
         $folders = @(Get-WarmOutputFolders $donorRoot)
 
-        [IO.File]::WriteAllText($marker, "$donorRoot`n")
-        $copying = $true
+        $held = [IO.File]::Open($marker, [IO.FileMode]::Create, [IO.FileAccess]::Write, [IO.FileShare]::None)
+        Set-WarmState -Marker $held -State copying
         $since = [DateTime]::UtcNow
         $stage = Join-Path $RepoRoot $script:Stage
         foreach ($folder in $folders) {
@@ -279,20 +301,26 @@ function Copy-MotifWarmBuild {
         Update-WarmRoot -RepoRoot $RepoRoot -Donor $donorRoot -Stage $stage -Folder $folders
         Save-WarmCompileInputs -RepoRoot $stage -Donor $donorRoot -Folder $folders
         $deleted = Set-WarmSourceTimes -RepoRoot $RepoRoot -Donor $donorRoot
-        if ($BeforePublish) { & $BeforePublish }
-        foreach ($folder in $folders) {
+        for ($index = 0; $index -lt $folders.Count; $index++) {
+            $folder = $folders[$index]
+            if ($BeforeRename) { & $BeforeRename $index }
+            if ($index -eq 0) { Set-WarmState -Marker $held -State publishing }
             $target = Join-Path $RepoRoot $folder
             $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $target))
             [IO.Directory]::Move((Join-Path $stage $folder), $target)
         }
         Remove-Item -LiteralPath $stage -Recurse -Force
+        $held.Dispose()
         [IO.File]::Delete($marker)
         return ('warm copy: from {0} ({1} files differ, {2} project(s) lost a file) in {3:N0} s' -f
             (Split-Path -Leaf $donorRoot), $donor.Distance, $deleted, $clock.Elapsed.TotalSeconds)
     }
     catch {
         $reason = $_.Exception.Message
-        if ($copying) { $null = Clear-MotifIncompleteWarmCopy -RepoRoot $RepoRoot }
+        if ($held) {
+            $held.Dispose()
+            $null = Clear-MotifIncompleteWarmCopy -RepoRoot $RepoRoot
+        }
         return "warm copy: failed, this worktree builds cold ($reason)"
     }
 }

@@ -1,0 +1,1 @@
+- `motif help`, `motif jobs list` and other non-composer commands no longer build any composer definition at startup, and a composer command builds only its own, which saves CPU on each call (#2710).

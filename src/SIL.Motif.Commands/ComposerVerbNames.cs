@@ -12,8 +12,8 @@ internal static class ComposerVerbNames
 {
     private static Dictionary<string, string> Build()
     {
-        var map = ProposalCommands.DraftComposers.Values
-            .ToDictionary(definition => definition.Composer, definition => definition.Verb, StringComparer.Ordinal);
+        var map = ComposerIndex.All
+            .ToDictionary(composer => composer.Composer, composer => composer.Verb, StringComparer.Ordinal);
         map[RecordImportProvenance.ComposerName] = RecordImportVerb;
         foreach (var (composer, verb) in StagingPathVerbs) map[composer] = verb;
         return map;
