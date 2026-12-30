@@ -1600,8 +1600,9 @@ internal static class AgentTools
         var intent = new JsonObject { ["target"] = args.Required("target") };
         if (args.OptionalBoolean("expected_optional") is { } expectedOptional) intent["expectedOptional"] = expectedOptional;
         if (args.OptionalBoolean("optional") is { } optional) intent["optional"] = optional;
-        foreach (var field in new[] { "writingSystem", "expectedName", "name" })
+        foreach (var field in new[] { "writingSystem", "name" })
             if (args.Optional(Schema.Snake(field)) is { } text) intent[field] = text;
+        if (args.OptionalExact("expected_name") is { } expectedName) intent["expectedName"] = expectedName;
         return intent.ToJsonString();
     }
 
@@ -1614,8 +1615,9 @@ internal static class AgentTools
             if (args.Has(snake))
                 intent[field] = new JsonArray(args.List(snake).Select(value => (JsonNode)value).ToArray());
         }
-        foreach (var field in new[] { "writingSystem", "expectedName", "name" })
+        foreach (var field in new[] { "writingSystem", "name" })
             if (args.Optional(Schema.Snake(field)) is { } text) intent[field] = text;
+        if (args.OptionalExact("expected_name") is { } expectedName) intent["expectedName"] = expectedName;
         return intent.ToJsonString();
     }
 

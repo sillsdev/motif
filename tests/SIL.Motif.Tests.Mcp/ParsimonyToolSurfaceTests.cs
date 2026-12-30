@@ -164,6 +164,21 @@ public sealed class ParsimonyToolSurfaceTests
         Assert.DoesNotContain(tools, tool => tool.Name.Contains("apply", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void OptionalExactPreservesEmptyAndWhitespaceExpectedName()
+    {
+        var empty = new ToolArgs(new JsonObject { ["expected_name"] = "" }, ["expected_name"]);
+        Assert.Null(empty.Optional("expected_name"));
+        Assert.Equal("", empty.OptionalExact("expected_name"));
+
+        var spaces = new ToolArgs(new JsonObject { ["expected_name"] = "  " }, ["expected_name"]);
+        Assert.Null(spaces.Optional("expected_name"));
+        Assert.Equal("  ", spaces.OptionalExact("expected_name"));
+
+        var missing = new ToolArgs(new JsonObject(), ["expected_name"]);
+        Assert.Null(missing.OptionalExact("expected_name"));
+    }
+
     private static string ShippedProfile(string name) =>
         Path.Combine(AppContext.BaseDirectory, "profiles", name + ".json");
 }

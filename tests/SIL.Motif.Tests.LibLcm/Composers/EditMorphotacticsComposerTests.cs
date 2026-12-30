@@ -312,6 +312,44 @@ public sealed class EditMorphotacticsComposerTests : IDisposable
         var dryRun = ScratchDryRun.Of(_cache, proposal);
         ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "motif-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
         Assert.Equal("Noun template", template.Name.get_String(wsHandle).Text);
+
+        // Renaming an unnamed template with expectedName: "" succeeds.
+        var unnamed = CreateTemplate(_category, [first], []);
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            unnamed.Name.set_String(wsHandle, string.Empty));
+        using var unnamedRenameJson = JsonDocument.Parse(JsonSerializer.Serialize(new
+        {
+            target = Id(unnamed).Value,
+            writingSystem = ws,
+            expectedName = "",
+            name = "Fresh name",
+        }));
+        var unnamedOp = Assert.Single(EditAffixTemplateComposer.Build(_cache,
+            EditAffixTemplateIntentParser.Parse(unnamedRenameJson.RootElement)));
+        Assert.Equal(MoInflAffixTemplateNameOperationKinds.SetName, unnamedOp.Kind);
+
+        // Neither group supplied -> refused.
+        using var neitherJson = JsonDocument.Parse(JsonSerializer.Serialize(new { target = Id(template).Value }));
+        Assert.Throws<SIL.Motif.Contract.Parsing.ContractParseException>(
+            () => EditAffixTemplateIntentParser.Parse(neitherJson.RootElement));
+
+        // Partial slot group -> refused.
+        using var partialSlotJson = JsonDocument.Parse(JsonSerializer.Serialize(new
+        {
+            target = Id(template).Value,
+            expectedPrefixSlots = new[] { Id(first).Value },
+        }));
+        Assert.Throws<SIL.Motif.Contract.Parsing.ContractParseException>(
+            () => EditAffixTemplateIntentParser.Parse(partialSlotJson.RootElement));
+
+        // Partial rename group -> refused.
+        using var partialRenameJson = JsonDocument.Parse(JsonSerializer.Serialize(new
+        {
+            target = Id(template).Value,
+            name = "Only name",
+        }));
+        Assert.Throws<SIL.Motif.Contract.Parsing.ContractParseException>(
+            () => EditAffixTemplateIntentParser.Parse(partialRenameJson.RootElement));
     }
 
     private IMoInflAffixSlot CreateSlot(IPartOfSpeech category, string name, bool optional = false)
