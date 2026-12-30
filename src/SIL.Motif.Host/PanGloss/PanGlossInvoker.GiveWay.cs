@@ -55,6 +55,13 @@ public sealed partial class PanGlossInvoker
         var away = false;
         var parsed = TimeSpan.Zero;
         var artifactDirectory = batch.ArtifactDirectory;
+        // Runs that can give way add up to one turn on a kept slot; screens and other parser reads do not count.
+        if (_queue.HeldTurn() is { } turn && turn.Parsed >= TurnAfter(turn.Load, leastTurn) &&
+            await _queue.AnotherRunWaitsSoonAsync().ConfigureAwait(false))
+        {
+            Tell("motif: another parse is waiting, so this one gives way to it before its next parser run.");
+            await GiveWayAsync().ConfigureAwait(false);
+        }
         while (true)
         {
             using var stop = new CancellationTokenSource();
@@ -67,6 +74,7 @@ public sealed partial class PanGlossInvoker
             artifactDirectory = finished is null
                 ? batch.ArtifactDirectory
                 : NextArtifactDirectory(batch with { ArtifactDirectory = artifactDirectory });
+            var counted = _queue.HeldTurn()?.Parsed ?? TimeSpan.Zero;
             var attempt = batch with
             {
                 ArtifactDirectory = artifactDirectory,
@@ -132,7 +140,7 @@ public sealed partial class PanGlossInvoker
                     if (parsingSince is not { } since || !HasText(Path.Combine(folder, "out.tsv"))) return true;
                     var elapsed = clock.GetElapsedTime(since);
                     load ??= elapsed;
-                    if (elapsed < TurnAfter(load.Value, leastTurn) || !_queue.AnotherRunWaits()) return true;
+                    if (counted + elapsed < TurnAfter(load.Value, leastTurn) || !_queue.AnotherRunWaits()) return true;
                     // With every word's row written the run is about to end, so it is left to.
                     var done = FinishedWords(folder);
                     if (done == 0 || done >= remaining.Length) return true;
@@ -148,6 +156,12 @@ public sealed partial class PanGlossInvoker
             using (away ? PanGlossSlotWait.Rejoin() : null)
                 outcome = await AdmitAsync(attempt, label, left, PanGlossJobClass.Batch, cancellationToken)
                     .ConfigureAwait(false);
+            if (parsingSince is { } began)
+            {
+                var ran = clock.GetElapsedTime(began);
+                parsed += ran;
+                _queue.CountTurn(ran, load);
+            }
             if (finished is null) return outcome;
             if (outcome is not PanGlossOutcome.Cancelled || !stop.IsCancellationRequested ||
                 cancellationToken.IsCancellationRequested)
@@ -159,7 +173,6 @@ public sealed partial class PanGlossInvoker
                 return outcome;
             }
 
-            if (parsingSince is { } began) parsed += clock.GetElapsedTime(began);
             finished.Stopped = [.. stoppedBefore, .. stoppedNow];
             remaining = [.. Enumerable.Range(0, whole.Words.Count).Where(index => !finished.Has(index))];
             if (remaining.Length == 0)
@@ -179,6 +192,11 @@ public sealed partial class PanGlossInvoker
             }
             Tell(string.Create(CultureInfo.InvariantCulture,
                 $"motif: another parse is waiting, so this one gives way to it: {finished.Count} words finished and saved, {remaining.Length} to parse."));
+            await GiveWayAsync().ConfigureAwait(false);
+        }
+
+        async ValueTask GiveWayAsync()
+        {
             told?.Invoke(true);
             GivingWay?.Invoke();
             away = true;

@@ -142,10 +142,11 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
         var early = Prepare(ref request, label, wallClockCap, out var cap);
         if (early is not null) return early;
         var jobClass = JobClassFor(request);
-        if (jobClass == PanGlossJobClass.Small && request is PanGlossRequest.Batch batch)
-            return await RunSmallBatchAsync(batch, label, cap, wallClockCap, cancellationToken).ConfigureAwait(false);
-        if (request is PanGlossRequest.Batch corpus && jobClass == PanGlossJobClass.Batch)
-            return await AdmitBatchAsync(corpus, label, cap, cancellationToken).ConfigureAwait(false);
+        // A small batch on a kept slot runs as a whole-corpus one does, so it counts toward the turn and gives way.
+        if (request is PanGlossRequest.Batch batch)
+            return jobClass == PanGlossJobClass.Small && _queue.HeldTurn() is null
+                ? await RunSmallBatchAsync(batch, label, cap, wallClockCap, cancellationToken).ConfigureAwait(false)
+                : await AdmitBatchAsync(batch, label, cap, cancellationToken).ConfigureAwait(false);
         var ran = false;
         var outcome = await AdmitAsync(request, label, cap, jobClass, cancellationToken, onParserRan: () => ran = true)
             .ConfigureAwait(false);

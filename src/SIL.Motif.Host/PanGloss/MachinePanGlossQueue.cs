@@ -137,8 +137,49 @@ public sealed class MachinePanGlossQueue : IDisposable
         return held;
     }
 
-    /// <summary>Whether a run is in the line for a whole-corpus slot now.</summary>
+    /// <summary>Runs when a look at the line finds another process holding it. Set only by tests.</summary>
+    internal Action? LineFoundBusy { get; set; }
+
+    /// <summary>Whether a run is in the line for a whole-corpus slot now; no while another process has the line.</summary>
     internal bool AnotherRunWaits() => _batchLane.Line?.Ahead(null, out _) > 0;
+
+    /// <summary><see cref="AnotherRunWaits"/>, looking again for a short while when another process has the line.</summary>
+    internal async Task<bool> AnotherRunWaitsSoonAsync()
+    {
+        if (_batchLane.Line is not { } line) return false;
+        var lane = TimingLanes.Current;
+        var began = lane.Clock.GetTimestamp();
+        var waits = false;
+        await lane.Watch("slotline", LineBusyRetry, () =>
+        {
+            if (line.Ahead(null, out var failed) is { } ahead)
+            {
+                waits = ahead > 0;
+                return false;
+            }
+            if (failed || lane.Clock.GetElapsedTime(began) >= LineBusyBound) return false;
+            LineFoundBusy?.Invoke();
+            return true;
+        }, CancellationToken.None).ConfigureAwait(false);
+        return waits;
+    }
+
+    // A waiter has the line for a moment at each poll, so the look is repeated well inside its poll interval.
+    private static readonly TimeSpan LineBusyRetry = TimeSpan.FromMilliseconds(5);
+    private static readonly TimeSpan LineBusyBound = TimeSpan.FromMilliseconds(750);
+
+    /// <summary>
+    /// How long the parser runs counted with <see cref="CountTurn"/> have parsed on the slots this async flow's lease
+    /// scope holds, and the last grammar load measured in them; null when it holds none.
+    /// </summary>
+    internal (TimeSpan Parsed, TimeSpan Load)? HeldTurn() =>
+        AmbientBatchLease.Value is { } held && ReferenceEquals(held.Queue, this) ? held.Turn : null;
+
+    /// <summary>Adds one parser run to the turn of the slots this async flow's lease scope holds.</summary>
+    internal void CountTurn(TimeSpan parsed, TimeSpan? load)
+    {
+        if (AmbientBatchLease.Value is { } held && ReferenceEquals(held.Queue, this)) held.Count(parsed, load);
+    }
 
     /// <summary>
     /// Frees the slots held by this async flow's lease scope, which stays open: its next batch job queues for them again.
@@ -785,6 +826,22 @@ public sealed class MachinePanGlossQueue : IDisposable
         public bool IsDisposed { get { lock (Gate) return Disposed; } }
         public bool HasActiveLease { get { lock (Gate) return !Disposed && Lease is not null; } }
         private object? _output;
+        private TimeSpan _parsed;
+        private TimeSpan _load;
+
+        public (TimeSpan Parsed, TimeSpan Load)? Turn
+        {
+            get { lock (Gate) return Disposed || Lease is null ? null : (_parsed, _load); }
+        }
+
+        public void Count(TimeSpan parsed, TimeSpan? load)
+        {
+            lock (Gate)
+            {
+                _parsed += parsed;
+                _load = load ?? _load;
+            }
+        }
 
         public bool TryAttach(MachineSlotLease lease, object? output)
         {
@@ -820,6 +877,7 @@ public sealed class MachinePanGlossQueue : IDisposable
                     lease = Lease;
                     output = _output;
                     Lease = null;
+                    _parsed = TimeSpan.Zero;
                 }
             }
             finally
