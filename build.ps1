@@ -36,6 +36,10 @@
   Run the grammar-data guard and the four hygiene gates, then stop before restore and compile. CI's linux-checks job
   runs this beside the build. Cannot be combined with -SkipHygiene, -Project or -PrePush.
 
+.PARAMETER CompileTouched
+  Answers whether the changed projects compile: builds the git-touched projects and the test projects that reference
+  one directly, printing errors only. No hygiene, staging or tests. Combines with no other switch but -Configuration.
+
 .PARAMETER PrePush
   Run -HygieneOnly and then build only git-touched .csproj projects with MOTIF_ANALYZERS=1 so Roslyn, xUnit and
   platform analyzers run locally before push. Cannot be combined with -HygieneOnly, -SkipHygiene or -Project.
@@ -86,6 +90,7 @@ param(
     [switch] $SkipHygiene,
     [switch] $HygieneOnly,
     [switch] $PrePush,
+    [switch] $CompileTouched,
     [switch] $FullGrammarScan,
     [switch] $NoProcessSweep,
     [switch] $Force
@@ -101,6 +106,9 @@ $script:buildSeconds = 0.0
 # Exit here so the receipt records the code; an exception leaves it null (recorded as 1).
 function Exit-Run { param([int] $Code) $script:runExit = $Code; exit $Code }
 if ($HygieneOnly -and ($SkipHygiene -or $Project)) { throw '-HygieneOnly cannot be combined with -SkipHygiene or -Project.' }
+if ($CompileTouched -and ($PrePush -or $HygieneOnly -or $SkipHygiene -or $Project -or $FullGrammarScan -or $Force)) {
+    throw '-CompileTouched cannot be combined with another switch but -Configuration.'
+}
 if ($PrePush -and ($HygieneOnly -or $SkipHygiene -or $Project)) { throw '-PrePush cannot be combined with -HygieneOnly, -SkipHygiene or -Project.' }
 $solution = Join-Path $repoRoot 'Motif.sln'
 # pwsh -File hands -Project A,B over as one string, so a comma-separated list is split here.
@@ -141,18 +149,22 @@ Import-Module (Join-Path $repoRoot 'tools/MotifParallelSteps.psm1') -Force
 $callerSharedCompilation = $env:UseSharedCompilation
 $callerCompilationId = $env:SharedCompilationId
 Set-MotifBuildProcessPolicy
-if ($PrePush) {
+if ($PrePush -or $CompileTouched) {
     Import-Module (Join-Path $repoRoot 'tools/MotifPrePush.psm1') -Force
+    $mode = if ($PrePush) { 'pre-push' } else { 'compile-touched' }
     $prePushExit = 1
     try {
-        $prePushExit = Invoke-MotifPrePush -RepoRoot $repoRoot -Configuration $Configuration `
-            -FullGrammarScan:$FullGrammarScan -NoProcessSweep:$NoProcessSweep -Force:$Force
+        $prePushExit = if ($PrePush) {
+            Invoke-MotifPrePush -RepoRoot $repoRoot -Configuration $Configuration `
+                -FullGrammarScan:$FullGrammarScan -NoProcessSweep:$NoProcessSweep -Force:$Force
+        }
+        else { Invoke-MotifCompileTouched -RepoRoot $repoRoot -Configuration $Configuration }
     }
     finally {
         $env:UseSharedCompilation = $callerSharedCompilation
         $env:SharedCompilationId = $callerCompilationId
         Add-MotifReceipt -RepoRoot $repoRoot -Log runs -Value ([ordered]@{
-            mode = 'pre-push'; target = 'touched-projects'; worktree = $repoRoot; head = (Get-MotifHeadSha -RepoRoot $repoRoot)
+            mode = $mode; target = 'touched-projects'; worktree = $repoRoot; head = (Get-MotifHeadSha -RepoRoot $repoRoot)
             buildSeconds = 0.0; totalSeconds = [Math]::Round($runClock.Elapsed.TotalSeconds, 1); exitCode = $prePushExit })
     }
     Exit-Run $prePushExit

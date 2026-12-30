@@ -68,6 +68,17 @@ try {
     ))
     Assert-Equal 'src/Alpha/Alpha.csproj,tests/Alpha.Tests/Alpha.Tests.csproj,tools/Helper/Helper.csproj' ($projects -join ',') 'Touched projects must resolve owning csproj files and skip docs/textediting.'
 
+    # A compile check adds referencing test projects, or every one for shared test code.
+    New-Item -ItemType Directory -Force -Path (Join-Path $root 'tests/SIL.Motif.Tests.Other'), (Join-Path $root 'tests/Shared') | Out-Null
+    $reference = '<Project><ItemGroup><ProjectReference Include="..\..\src\Alpha\Alpha.csproj" /></ItemGroup></Project>'
+    Set-Content -LiteralPath (Join-Path $root 'tests/Alpha.Tests/Alpha.Tests.csproj') -Value $reference
+    Set-Content -LiteralPath (Join-Path $root 'tests/SIL.Motif.Tests.Other/SIL.Motif.Tests.Other.csproj') -Value '<Project />'
+    $compile = @(Get-MotifCompileTargets -RepoRoot $root -ChangedPaths @('src/Alpha/Sub/One.cs'))
+    Assert-Equal 'src/Alpha/Alpha.csproj,tests/Alpha.Tests/Alpha.Tests.csproj' ($compile -join ',') 'A compile check covers referencing test projects.'
+    $compile = @(Get-MotifCompileTargets -RepoRoot $root -ChangedPaths @('tests/Shared/Helper.cs'))
+    Assert-Equal 'tests/SIL.Motif.Tests.Other/SIL.Motif.Tests.Other.csproj' ($compile -join ',') 'Shared test code selects the test projects.'
+    Assert-Equal 0 @(Get-MotifCompileTargets -RepoRoot $root -ChangedPaths @('docs/readme.md')).Count 'Docs compile nothing.'
+
     # Only docs changed -> zero touched projects.
     $docsOnly = @(Get-MotifTouchedProjects -RepoRoot $root -ChangedPaths @('docs/readme.md'))
     Assert-Equal 0 $docsOnly.Count 'Docs-only changes must produce zero touched projects.'
