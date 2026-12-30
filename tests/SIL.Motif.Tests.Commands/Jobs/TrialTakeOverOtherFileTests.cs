@@ -19,7 +19,8 @@ namespace SIL.Motif.Tests.Jobs;
 
 /// <summary>A Trial takes Before rows from another file only once a sample of them agrees.</summary>
 [Collection(LcmCacheParallelCollections.Group0)]
-public sealed class TrialTakeOverOtherFileTests(PristineProjectFixture pristine) : TrialTakeOverTestBase(pristine)
+public sealed class TrialTakeOverOtherFileTests(TrialTakeOverProject shared)
+    : TrialTakeOverTestBase(shared), IClassFixture<TrialTakeOverProject>
 {
     private static readonly string[] Many = Enumerable.Range(0, 450).Select(index => $"word{index:000}").ToArray();
 
@@ -27,7 +28,7 @@ public sealed class TrialTakeOverOtherFileTests(PristineProjectFixture pristine)
     public async Task FewerBeforeWordsFromAnotherFileThanASampleIsWorthAreAllParsed()
     {
         Prepare(keepsGrammar: true);
-        await TrialAsync(Words);
+        await FirstTrialAsync(Words);
         SaveAWordformAndCaptureAgain();
         NewProposal("take-over-after-save");
         var parsed = Batches().Count;
@@ -43,7 +44,7 @@ public sealed class TrialTakeOverOtherFileTests(PristineProjectFixture pristine)
     public async Task ABeforeSideFromAnotherFileGivesItsWordsOnceASampleAgrees()
     {
         Prepare(keepsGrammar: true);
-        await TrialAsync(Many);
+        await FirstTrialAsync(Many);
         SaveAWordformAndCaptureAgain();
         NewProposal("take-over-sampled");
         var parsed = Batches().Count;
@@ -63,7 +64,7 @@ public sealed class TrialTakeOverOtherFileTests(PristineProjectFixture pristine)
     public async Task AWrongBoundRowIsWarnedAboutOnceAndTheNextTrialParsesItsRunsWordsAgain()
     {
         Prepare(keepsGrammar: true);
-        var first = await TrialAsync(Many);
+        var first = await FirstTrialAsync(Many);
         SaveWordformsAndCaptureAgain(Many);
         Bind(BeforeAssessmentsOf(first.JobId));
         NewProposal("take-over-wrong-row");
@@ -110,7 +111,7 @@ public sealed class TrialTakeOverOtherFileTests(PristineProjectFixture pristine)
     public async Task AMeasurementOfThisBaselineServesItsWordsAheadOfBoundRows()
     {
         Prepare(keepsGrammar: true);
-        var first = await TrialAsync(Many);
+        var first = await FirstTrialAsync(Many);
         SaveWordformsAndCaptureAgain(Many);
         Bind(BeforeAssessmentsOf(first.JobId));
         // One word stops in the measurement, so its bound row is the only finished one.
@@ -137,7 +138,7 @@ public sealed class TrialTakeOverOtherFileTests(PristineProjectFixture pristine)
     {
         Prepare(keepsGrammar: true);
         var capitalised = Enumerable.Range(0, 250).Select(index => $"Word{index:000}").ToArray();
-        var first = await TrialAsync(capitalised);
+        var first = await FirstTrialAsync(capitalised);
         SaveWordformsAndCaptureAgain(capitalised);
         Bind(BeforeAssessmentsOf(first.JobId));
         NewProposal("take-over-wrong-lowercase");
@@ -161,7 +162,7 @@ public sealed class TrialTakeOverOtherFileTests(PristineProjectFixture pristine)
         Prepare(keepsGrammar: true);
         var larger = Many[..400];
         var smaller = Enumerable.Range(0, 60).Select(index => $"other{index:00}").ToArray();
-        var first = await TrialAsync(larger);
+        var first = await FirstTrialAsync(larger);
         NewProposal("take-over-second-run");
         var other = await TrialAsync(smaller);
         SaveWordformsAndCaptureAgain([.. larger, .. smaller]);
@@ -187,7 +188,7 @@ public sealed class TrialTakeOverOtherFileTests(PristineProjectFixture pristine)
     public async Task ASampleThatComparesTooFewWordsParsesEveryWord()
     {
         Prepare(keepsGrammar: true);
-        await TrialAsync(Many);
+        await FirstTrialAsync(Many);
         SaveAWordformAndCaptureAgain();
         NewProposal("take-over-stopped-sample");
         var parsed = Batches().Count;
@@ -207,7 +208,7 @@ public sealed class TrialTakeOverOtherFileTests(PristineProjectFixture pristine)
     public async Task AChangedGrammarParsesEveryWordOfABeforeSideFromAnotherFile()
     {
         Prepare();
-        await TrialAsync(Many);
+        await FirstTrialAsync(Many);
         SaveAWordformAndCaptureAgain();
         NewProposal("take-over-changed-grammar");
         var parsed = Batches().Count;
