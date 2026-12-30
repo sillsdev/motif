@@ -18,24 +18,63 @@ namespace SIL.Motif.Tests.Jobs;
 /// that set, an excluded Text's words are on neither side, and a later change to the default moves neither (#1332).
 /// </summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
-public sealed class TrialExcludedTextsTests : IDisposable
+public sealed class TrialExcludedTextsTests : IClassFixture<TrialExcludedTextsTests.ExcludingProject>
 {
     private const string ExtraForm = "mobilesandy";
     private static readonly SelectionParsingLimits Limits = new(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null);
+    private readonly ExcludingProject _shared;
     private readonly WalkthroughProject _project;
     private readonly string _parser;
     private readonly Guid _extraText;
 
-    public TrialExcludedTextsTests(PristineProjectFixture pristine)
+    public TrialExcludedTextsTests(ExcludingProject shared)
     {
-        var extra = Guid.Empty;
-        _project = new WalkthroughProject(pristine,
-            configure: (cache, _, _) => extra = SeededProject.SeedExtraText(cache, "Extra Text", ExtraForm));
-        _extraText = extra;
-        _parser = FakeParser.CopyRecordingInvocations(Path.Combine(_project.ManagedRoot, "parser"));
+        _shared = shared;
+        _project = shared.Project;
+        _extraText = shared.ExtraText;
+        _parser = shared.Restore();
     }
 
-    public void Dispose() => _project.Dispose();
+    /// <summary>
+    /// One project whose default Selection excludes a Text, with a current Baseline. Each test starts from the saved
+    /// project folder and managed root; process memory and other files carry over.
+    /// </summary>
+    public sealed class ExcludingProject : IDisposable
+    {
+        private readonly SavedStates _states;
+
+        public ExcludingProject(PristineProjectFixture pristine)
+        {
+            var extra = Guid.Empty;
+            Project = new WalkthroughProject(pristine,
+                configure: (cache, _, _) => extra = SeededProject.SeedExtraText(cache, "Extra Text", ExtraForm));
+            ExtraText = extra;
+            _states = new SavedStates(Path.GetDirectoryName(Project.FwDataPath)!, Project.ManagedRoot);
+        }
+
+        internal WalkthroughProject Project { get; }
+
+        internal Guid ExtraText { get; }
+
+        internal string Restore() => _states.Restore("excluding", Exclude);
+
+        private string Exclude()
+        {
+            var parser = FakeParser.CopyRecordingInvocations(Path.Combine(Project.ManagedRoot, "parser"));
+            var saved = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(Project.FwDataPath, "Default", [], [],
+                SelectionLimitPolicy.Estimated(ParserWorkLimit.Default), null) { ExcludedTextIds = [ExtraText] });
+            Assert.True(saved.Succeeded, saved.Refusal?.Message);
+            Assert.True(TrialBaselines.EnsureCurrentBaseline(
+                new EnqueueTrialRequest(Project.FwDataPath, "1.0", "proposal/unused"), Project.ManagedRoot).Succeeded);
+            return parser;
+        }
+
+        public void Dispose()
+        {
+            _states.Dispose();
+            Project.Dispose();
+        }
+    }
 
     private string QueueTrial(out List<string> beforeWords, out string proposalId,
         Func<EnqueueTrialRequest, EnqueueTrialRequest>? shape = null)
@@ -64,9 +103,6 @@ public sealed class TrialExcludedTextsTests : IDisposable
     [Fact]
     public void BothSidesMeasureTheFrozenWordsAndTheExcludedTextsWordIsOnNeither()
     {
-        var saved = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(_project.FwDataPath, "Default", [], [],
-            SelectionLimitPolicy.Estimated(ParserWorkLimit.Default), null) { ExcludedTextIds = [_extraText] });
-        Assert.True(saved.Succeeded, saved.Refusal?.Message);
         var jobId = QueueTrial(out var beforeWords, out _);
 
         using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
@@ -86,8 +122,7 @@ public sealed class TrialExcludedTextsTests : IDisposable
     [Fact]
     public void ChangingTheDefaultAfterQueueingMovesNeitherTheWordsNorThePopulation()
     {
-        var first = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(_project.FwDataPath, "Default", [], [],
-            SelectionLimitPolicy.Estimated(ParserWorkLimit.Default), null) { ExcludedTextIds = [_extraText] });
+        var first = SelectionCommands.ReadDefault(new ReadDefaultSelectionRequest(_project.FwDataPath));
         Assert.True(first.Succeeded, first.Refusal?.Message);
         var jobId = QueueTrial(out _, out var proposalId);
         var project = new ProjectLocator(Path.GetFullPath(_project.FwDataPath),
@@ -110,9 +145,6 @@ public sealed class TrialExcludedTextsTests : IDisposable
     [Fact]
     public void ADeclaredWordThatOccursOnlyInAnExcludedTextIsStillMeasured()
     {
-        var saved = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(_project.FwDataPath, "Default", [], [],
-            SelectionLimitPolicy.Estimated(ParserWorkLimit.Default), null) { ExcludedTextIds = [_extraText] });
-        Assert.True(saved.Succeeded, saved.Refusal?.Message);
 
         var jobId = QueueTrial(out _, out _, request => request with { ExpectedLosses = [ExtraForm] });
 
@@ -128,9 +160,6 @@ public sealed class TrialExcludedTextsTests : IDisposable
     [Fact]
     public void WithoutCurrentEvidenceATrialOfADefaultThatExcludesTextsIsRefusedInsteadOfMeasuringThem()
     {
-        var saved = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(_project.FwDataPath, "Default", [], [],
-            SelectionLimitPolicy.Estimated(ParserWorkLimit.Default), null) { ExcludedTextIds = [_extraText] });
-        Assert.True(saved.Succeeded, saved.Refusal?.Message);
         var created = ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, "1.0", "excluded-no-evidence", null), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         var request = new EnqueueTrialRequest(_project.FwDataPath, "1.0", created.Value!.ProposalId);
