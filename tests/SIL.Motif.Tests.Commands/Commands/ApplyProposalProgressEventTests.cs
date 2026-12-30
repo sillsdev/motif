@@ -55,12 +55,12 @@ public sealed partial class ApplyProposalTests
         Assert.Equal((1, pending.DraftId, ProgressOutcome.Applied), (row.ProposalNumber, row.ProposalId, row.Outcome));
         Assert.Equal(1, applied.Value!.Timings!.ProjectLoads);
         Assert.Equal(1, row.OperationCount);
-        Assert.Equal(1, row.TrialsBeforeApply);
+        Assert.Equal(1, row.TrialsAtLeast);
         Assert.Equal(new ProgressGrammarCounts(0, 0, 0, 0), row.Delta);
         Assert.NotNull(row.LexicalEntries);
         Assert.NotNull(row.ApplySeconds);
-        Assert.NotNull(row.TrialSeconds);
-        Assert.Equal(row.ApplySeconds!.Value + row.TrialSeconds!.Value, row.WallSeconds!.Value, 2);
+        Assert.NotNull(row.TrialSecondsAtLeast);
+        Assert.Equal(row.ApplySeconds!.Value + row.TrialSecondsAtLeast!.Value, row.WallSecondsAtLeast!.Value, 2);
         Assert.Null(row.TokenCoverage);
         Assert.Contains("tokenCoverage", row.Unavailable![ProgressUnavailable.NoCorpusParse]);
         Assert.Contains("inputTokens", row.Unavailable[ProgressUnavailable.NotSupplied]);
@@ -96,7 +96,7 @@ public sealed partial class ApplyProposalTests
 
         var (row, _) = Assert.Single(ProgressRows(path));
         Assert.Equal((1.25, 2), (row.ParserWorkRatio, row.WordsAtWorkCap));
-        Assert.True(row.MsPerWord > 0, row.MsPerWord.ToString());
+        Assert.NotNull(row.WordsReused);
     }
 
     private static void SetReportNumbers(string path, double ratio, int wordsAtLimit, int wordsCompared)

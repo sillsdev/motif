@@ -1,7 +1,10 @@
 using System.Diagnostics;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Canonicalization;
+using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
@@ -63,11 +66,23 @@ internal static class ProgressEventFacts
         }
     }
 
+    /// <summary>The revision a Trial must name for its figures to describe this Proposal, or null when unreadable.</summary>
+    internal static string? RevisionOf(Func<ProposalRecord> read)
+    {
+        try { return IntentDigest.Compute(ProposalJsonParser.Parse(JobCommands.CanonicalProposalJson(read()))); }
+        catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
+        {
+            Trace.TraceWarning("A Proposal's revision could not be read: {0}", exception.Message);
+            return null;
+        }
+    }
+
     /// <summary>The facts of one Apply, taken before the Receipt releases the Trial jobs.</summary>
     internal static ProgressEvent ForApply(MotifDatabase database, ProjectLocator project, CanonicalId proposal,
-        int operations, ProgressGrammarCounts? before, ProgressGrammarCounts? after, string? gateJobId, bool recovered = false)
+        int operations, ProgressGrammarCounts? before, ProgressGrammarCounts? after, string? gateJobId, string? revision,
+        bool alreadyApplied = false, bool recovered = false)
     {
-        var trial = ReadTrial(database, project, proposal, gateJobId);
+        var trial = ReadTrial(database, project, proposal, gateJobId, revision);
         double? applySeconds = !recovered && ApplyStarted.Value is { } started
             ? Math.Round(Stopwatch.GetElapsedTime(started).TotalSeconds, 3) : null;
         var facts = trial.Facts with
@@ -76,33 +91,34 @@ internal static class ProgressEventFacts
             Outcome = ProgressOutcome.Applied,
             OperationCount = operations,
             ApplySeconds = applySeconds,
-            WallSeconds = applySeconds is { } apply && (trial.Facts.TrialSeconds is not null || trial.Facts.TrialsBeforeApply == 0)
-                ? Math.Round(apply + (trial.Facts.TrialSeconds ?? 0), 3) : null,
+            WallSecondsAtLeast = applySeconds is { } apply && trial.Facts.TrialSecondsAtLeast is { } tried
+                ? Math.Round(apply + tried, 3) : null,
             LexicalEntries = after?.Entries,
             PhonologicalRules = after?.PhonRules,
             MorphologicalRules = after?.MorphRules,
-            Delta = before is null || after is null ? null : new ProgressGrammarCounts(after.Entries - before.Entries,
-                after.PhonRules - before.PhonRules, after.MorphRules - before.MorphRules,
-                after.Allomorphs - before.Allomorphs),
+            Delta = alreadyApplied || before is null || after is null ? null : new ProgressGrammarCounts(
+                after.Entries - before.Entries, after.PhonRules - before.PhonRules,
+                after.MorphRules - before.MorphRules, after.Allomorphs - before.Allomorphs),
         };
-        var countsReason = recovered ? ProgressUnavailable.Recovered : ProgressUnavailable.ReadFailed;
-        return Seal(facts, countsReason, trial.Missing,
-            recovered ? ProgressUnavailable.Recovered : ProgressUnavailable.ReadFailed);
+        var unseen = recovered ? ProgressUnavailable.Recovered : ProgressUnavailable.ReadFailed;
+        return Seal(facts, new Reasons(unseen, alreadyApplied ? ProgressUnavailable.AlreadyApplied : unseen, unseen,
+            ProgressUnavailable.ReadFailed, trial.Totals, trial.Figures, trial.Parse));
     }
 
     /// <summary>The facts of a discard or a status change, which open no project.</summary>
     internal static ProgressEvent ForClosing(MotifDatabase database, ProjectLocator project, CanonicalId proposal,
-        string outcome, int? operations)
+        string outcome, int? operations, string? revision)
     {
-        var trial = ReadTrial(database, project, proposal, gateJobId: null);
+        var trial = ReadTrial(database, project, proposal, gateJobId: null, revision);
         var facts = trial.Facts with
         {
             ProposalId = proposal.Value,
             Outcome = outcome,
             OperationCount = operations,
-            WallSeconds = trial.Facts.TrialSeconds,
+            WallSecondsAtLeast = trial.Facts.TrialSecondsAtLeast,
         };
-        return Seal(facts, ProgressUnavailable.ProjectNotOpen, trial.Missing, ProgressUnavailable.NotAnApply);
+        return Seal(facts, new Reasons(ProgressUnavailable.ProjectNotOpen, ProgressUnavailable.ProjectNotOpen,
+            ProgressUnavailable.NotAnApply, ProgressUnavailable.ReadFailed, trial.Totals, trial.Figures, trial.Parse));
     }
 
     /// <summary>
@@ -124,12 +140,17 @@ internal static class ProgressEventFacts
             PhonologicalRules = applied?.PhonologicalRules - delta?.PhonRules,
             MorphologicalRules = applied?.MorphologicalRules - delta?.MorphRules,
         };
-        return Seal(facts, ProgressUnavailable.ProjectNotOpen, ProgressUnavailable.NotAnApply,
-            ProgressUnavailable.NotAnApply);
+        const string none = ProgressUnavailable.NoRecordedApply;
+        return Seal(facts, new Reasons(none, none, ProgressUnavailable.NotAnApply, none, ProgressUnavailable.NotAnApply,
+            ProgressUnavailable.NotAnApply, ProgressUnavailable.NotAnApply));
     }
 
+    // Why each group of values is absent, when it is.
+    private sealed record Reasons(string Counts, string Delta, string Apply, string Operations, string Totals,
+        string Figures, string Parse);
+
     // Names every value the event lacks under its reason, so no reader takes an absent one for zero.
-    internal static ProgressEvent Seal(ProgressEvent facts, string countsReason, string trialReason, string applyReason)
+    private static ProgressEvent Seal(ProgressEvent facts, Reasons why)
     {
         var missing = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
         void Lacks(object? value, string field, string reason)
@@ -138,19 +159,21 @@ internal static class ProgressEventFacts
             if (!missing.TryGetValue(reason, out var fields)) missing[reason] = fields = [];
             fields.Add(field);
         }
-        Lacks(facts.ApplySeconds, "applySeconds", applyReason);
-        Lacks(facts.TrialSeconds, "trialSeconds", trialReason);
-        Lacks(facts.WallSeconds, "wallSeconds",
-            facts.Outcome == ProgressOutcome.Applied && facts.ApplySeconds is null ? applyReason : trialReason);
-        Lacks(facts.TrialsBeforeApply, "trialsBeforeApply", trialReason);
-        Lacks(facts.OperationCount, "operationCount", ProgressUnavailable.ReadFailed);
-        Lacks(facts.Delta, "delta", countsReason);
-        Lacks(facts.LexicalEntries, "lexicalEntries", countsReason);
-        Lacks(facts.PhonologicalRules, "phonologicalRules", countsReason);
-        Lacks(facts.MorphologicalRules, "morphologicalRules", countsReason);
-        Lacks(facts.MsPerWord, "msPerWord", trialReason);
-        Lacks(facts.ParserWorkRatio, "parserWorkRatio", trialReason);
-        Lacks(facts.WordsAtWorkCap, "wordsAtWorkCap", trialReason);
+        Lacks(facts.ApplySeconds, "applySeconds", why.Apply);
+        Lacks(facts.TrialSecondsAtLeast, "trialSecondsAtLeast", why.Totals);
+        Lacks(facts.WallSecondsAtLeast, "wallSecondsAtLeast",
+            facts.Outcome == ProgressOutcome.Applied && facts.ApplySeconds is null ? why.Apply : why.Totals);
+        Lacks(facts.TrialsAtLeast, "trialsAtLeast", why.Totals);
+        Lacks(facts.OperationCount, "operationCount", why.Operations);
+        Lacks(facts.Delta, "delta", why.Delta);
+        Lacks(facts.LexicalEntries, "lexicalEntries", why.Counts);
+        Lacks(facts.PhonologicalRules, "phonologicalRules", why.Counts);
+        Lacks(facts.MorphologicalRules, "morphologicalRules", why.Counts);
+        Lacks(facts.MsPerWord, "msPerWord", why.Parse);
+        Lacks(facts.WordsParsed, "wordsParsed", why.Figures);
+        Lacks(facts.WordsReused, "wordsReused", why.Figures);
+        Lacks(facts.ParserWorkRatio, "parserWorkRatio", why.Figures);
+        Lacks(facts.WordsAtWorkCap, "wordsAtWorkCap", why.Figures);
         Lacks(facts.TokenCoverage, "tokenCoverage", ProgressUnavailable.NoCorpusParse);
         Lacks(facts.TypeCoverage, "typeCoverage", ProgressUnavailable.NoCorpusParse);
         Lacks(facts.GrammarCompleteness, "grammarCompleteness", ProgressUnavailable.NoMeasure);
@@ -166,53 +189,96 @@ internal static class ProgressEventFacts
         };
     }
 
-    private static (ProgressEvent Facts, string Missing) ReadTrial(MotifDatabase database, ProjectLocator project,
-        CanonicalId proposal, string? gateJobId)
+    private sealed record TrialFacts(ProgressEvent Facts, string Totals, string Figures, string Parse)
+    {
+        internal static TrialFacts Missing(ProgressEvent facts, string reason) => new(facts, reason, reason, reason);
+    }
+
+    // The totals count every revision's Trials; the figures come only from a Trial of this one.
+    private static TrialFacts ReadTrial(MotifDatabase database, ProjectLocator project, CanonicalId proposal,
+        string? gateJobId, string? revision)
     {
         try
         {
             var listings = Trials.OrderedListingsFor(database, ProjectWorkspaceKey.Compute(project));
             var jobs = Trials.ReadJobsFor(database, listings, proposal.Value);
-            if (jobs.Count == 0) return (new ProgressEvent { TrialsBeforeApply = 0 }, ProgressUnavailable.NoTrial);
-            var completed = jobs.Where(job => job.Status == JobStatus.Completed).ToArray();
-            var times = completed.Select(TrialTimes.Of).ToArray();
-            var gate = jobs.FirstOrDefault(job => job.JobId == gateJobId)
-                ?? completed.FirstOrDefault(job => !TrialSampleKind.IsWorkingSet(TrialJobInput.Parse(job.InputJson).Sample));
-            var parsed = gate is null ? null : TrialTimes.Of(gate)?.Phases
-                .FirstOrDefault(phase => phase.Name == TrialPhaseNames.ParseAfter && phase.Seconds > 0);
-            var (ratio, atCap, compared) = gate is null ? (null, null, null) : ReadReport(database, proposal.Value, gate.JobId);
-            return (new ProgressEvent
+            // None held is not none run: a store upgrade, a purge and an eviction all remove Trial jobs.
+            if (jobs.Count == 0) return TrialFacts.Missing(new ProgressEvent(), ProgressUnavailable.NoTrialHeld);
+            var times = jobs.Where(job => job.Status == JobStatus.Completed).Select(TrialTimes.Of).ToArray();
+            var totals = new ProgressEvent
             {
-                TrialsBeforeApply = jobs.Count,
-                TrialSeconds = times.Length == 0 || times.Any(time => time is null)
+                TrialsAtLeast = jobs.Count,
+                TrialSecondsAtLeast = times.Length == 0 || times.Any(time => time is null)
                     ? null : Math.Round(times.Sum(time => time!.TotalSeconds), 3),
-                MsPerWord = parsed is null || compared is not > 0 ? null
-                    : Math.Round(parsed.Seconds * 1000 / compared.Value, 3),
+            };
+            var ofRevision = jobs.Where(job => job.Status == JobStatus.Completed && Measures(job, revision)).ToArray();
+            var gate = ofRevision.FirstOrDefault(job => job.JobId == gateJobId) ?? ofRevision.FirstOrDefault();
+            if (gate is null)
+            {
+                return new TrialFacts(totals, ProgressUnavailable.NotInTrial, ProgressUnavailable.NoTrialOfRevision,
+                    ProgressUnavailable.NoTrialOfRevision);
+            }
+            var (ratio, atCap) = ReadReport(database, proposal.Value, gate.JobId);
+            var parse = ReadParse(gate);
+            return new TrialFacts(totals with
+            {
+                MsPerWord = parse.MsPerWord,
+                WordsParsed = parse.Parsed,
+                WordsReused = parse.Reused,
                 ParserWorkRatio = ratio is null ? null : Math.Round(ratio.Value, 3),
                 WordsAtWorkCap = atCap,
-            }, ProgressUnavailable.NotInTrial);
+            }, ProgressUnavailable.NotInTrial, ProgressUnavailable.NotInTrial, parse.Missing);
         }
         catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
         {
             Trace.TraceWarning("The Trials of Proposal '{0}' could not be read: {1}", proposal.Value, exception.Message);
-            return (new ProgressEvent(), ProgressUnavailable.ReadFailed);
+            return TrialFacts.Missing(new ProgressEvent(), ProgressUnavailable.ReadFailed);
         }
     }
 
-    // Three numbers read in place, so the saved report is never loaded.
-    private static (double? Ratio, int? WordsAtCap, int? WordsCompared) ReadReport(MotifDatabase database, string proposalId, string jobId)
+    // A word-list Trial measures only its chosen words, so it never stands for the revision.
+    private static bool Measures(JobRecord job, string? revision)
+    {
+        if (revision is null) return false;
+        try
+        {
+            var input = TrialJobInput.Parse(job.InputJson);
+            return !TrialSampleKind.IsWorkingSet(input.Sample) && input.Proposal?.IntentDigest == revision;
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidDataException or ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    // Parse-after seconds over the words that pass parsed; the reused words cost it no parse time.
+    private static (double? MsPerWord, int? Parsed, int? Reused, string Missing) ReadParse(JobRecord job)
+    {
+        var phase = TrialTimes.Of(job)?.Phases.FirstOrDefault(item => item.Name == TrialPhaseNames.ParseAfter);
+        using var result = JsonDocument.Parse(job.ResultJson!);
+        if (!result.RootElement.TryGetProperty("reviewAfterReuse", out var reuse) ||
+            !reuse.TryGetProperty("reusedWords", out var reusedWords) ||
+            !reuse.TryGetProperty("parsedWords", out var parsedWords))
+            return (null, null, null, ProgressUnavailable.NotInTrial);
+        int parsed = parsedWords.GetInt32(), reused = reusedWords.GetInt32();
+        // A wholly reused pass still logs its overhead, which is no parse time.
+        if (parsed == 0 && reused > 0) return (null, parsed, reused, ProgressUnavailable.ReusedParses);
+        return (phase is { Seconds: > 0 } && parsed > 0 ? Math.Round(phase.Seconds * 1000 / parsed, 3) : null,
+            parsed, reused, ProgressUnavailable.NotInTrial);
+    }
+
+    // Two numbers read in place, so the saved report is never loaded.
+    private static (double? Ratio, int? WordsAtCap) ReadReport(MotifDatabase database, string proposalId, string jobId)
     {
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT json_extract(SummaryJson, '$.summary.parserWork.ratio'), " +
-            "json_extract(SummaryJson, '$.summary.parseCost.wordsAtLimit'), " +
-            "json_extract(SummaryJson, '$.summary.parserWork.wordsCompared') FROM ReviewReports " +
+            "json_extract(SummaryJson, '$.summary.parseCost.wordsAtLimit') FROM ReviewReports " +
             "WHERE ProposalId = $proposal AND TrialJobId = $job ORDER BY CreatedUtc DESC LIMIT 1;";
         command.Parameters.AddWithValue("$proposal", proposalId);
         command.Parameters.AddWithValue("$job", jobId);
         using var reader = command.ExecuteReader();
-        if (!reader.Read()) return (null, null, null);
-        return (reader.IsDBNull(0) ? null : reader.GetDouble(0), reader.IsDBNull(1) ? null : reader.GetInt32(1),
-            reader.IsDBNull(2) ? null : reader.GetInt32(2));
+        if (!reader.Read()) return (null, null);
+        return (reader.IsDBNull(0) ? null : reader.GetDouble(0), reader.IsDBNull(1) ? null : reader.GetInt32(1));
     }
 }

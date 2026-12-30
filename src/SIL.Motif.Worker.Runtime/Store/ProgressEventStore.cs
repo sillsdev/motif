@@ -93,14 +93,16 @@ public static class ProgressEventStore
         command.ExecuteNonQuery();
     }
 
-    /// <summary>The newest recorded Apply of a Proposal, or null.</summary>
+    /// <summary>The Proposal's recorded Apply that still stands: null when none, or when an undo came after it.</summary>
     public static ProgressEvent? LastApplied(SqliteConnection connection, SqliteTransaction transaction, string proposalId)
     {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = "SELECT EventJson FROM ProgressEvents WHERE ProposalId = $id AND Outcome = 'applied' " +
-            "ORDER BY EventId DESC LIMIT 1;";
+        command.CommandText = "SELECT EventJson FROM ProgressEvents WHERE ProposalId = $id " +
+            "AND Outcome IN ('applied', 'reverted') ORDER BY EventId DESC LIMIT 1;";
         command.Parameters.AddWithValue("$id", proposalId);
-        return command.ExecuteScalar() is string json ? JsonSerializer.Deserialize<ProgressEvent>(json, Options) : null;
+        var newest = command.ExecuteScalar() is string json
+            ? JsonSerializer.Deserialize<ProgressEvent>(json, Options) : null;
+        return newest?.Outcome == ProgressOutcome.Applied ? newest : null;
     }
 }

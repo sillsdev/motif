@@ -64,8 +64,8 @@ public sealed class ProgressEventRecordingTests(PristineProjectFixture pristine,
         Assert.Equal(new ProgressGrammarCounts(-1, 0, 0, -1), undo.Delta);
         Assert.Equal(apply.LexicalEntries - 1, undo.LexicalEntries);
         Assert.Equal((apply.ProposalNumber, proposalId, proposalId), (undo.ProposalNumber, undo.ProposalId, undo.BacktrackOf));
-        Assert.Null(undo.WallSeconds);
-        Assert.Contains("wallSeconds", undo.Unavailable![ProgressUnavailable.NotAnApply]);
+        Assert.Null(undo.WallSecondsAtLeast);
+        Assert.Contains("wallSecondsAtLeast", undo.Unavailable![ProgressUnavailable.NotAnApply]);
     }
 
     [Fact]
@@ -94,8 +94,47 @@ public sealed class ProgressEventRecordingTests(PristineProjectFixture pristine,
         Assert.Equal(1, events[0].OperationCount);
         Assert.Equal(proposalId, events[1].ProposalId);
         Assert.Equal(2, events[1].OperationCount);
+        // Neither Proposal had a Trial the store holds, which is not the same as none having run.
+        Assert.All(events, e =>
+        {
+            Assert.Null(e.TrialsAtLeast);
+            Assert.Contains("trialsAtLeast", e.Unavailable![ProgressUnavailable.NoTrialHeld]);
+        });
         Assert.DoesNotContain("secret words", JsonSerializer.Serialize(events), StringComparison.Ordinal);
         Assert.Contains("applySeconds", events[0].Unavailable![ProgressUnavailable.NotAnApply]);
         Assert.Contains("lexicalEntries", events[0].Unavailable![ProgressUnavailable.ProjectNotOpen]);
+    }
+
+    [Fact]
+    public void RejectAndSupersedeEachRecordOneEvent()
+    {
+        var declined = FinalizeAndTrial("declined", "declined gloss");
+        var replaced = FinalizeAndTrial("replaced", "replaced gloss");
+        var replacement = FinalizeAndTrial("replacement", "replacement gloss");
+
+        var rejected = ProposalCommands.Reject(new RejectRequest(_fwDataPath, ProductVersion, declined), TestActors.Person);
+        Assert.True(rejected.Succeeded, rejected.Refusal?.Message);
+        var superseded = ProposalCommands.Supersede(
+            new SupersedeRequest(_fwDataPath, ProductVersion, replaced, replacement), TestActors.Person);
+        Assert.True(superseded.Succeeded, superseded.Refusal?.Message);
+
+        var events = Events();
+        Assert.Equal([ProgressOutcome.Rejected, ProgressOutcome.Superseded], events.Select(e => e.Outcome));
+        Assert.Equal([declined, replaced], events.Select(e => e.ProposalId));
+        Assert.All(events, e => Assert.Equal(2, e.OperationCount));
+    }
+
+    [Fact]
+    public void AnUndoNeverTakesItsCountsFromAnApplyThatWasAlreadyUndone()
+    {
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath)).Succeeded);
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        using var connection = database.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        foreach (var outcome in new[] { ProgressOutcome.Applied, ProgressOutcome.Reverted })
+            ProgressEventStore.TryAppend(connection, transaction,
+                new ProgressEvent { ProposalId = "p", Outcome = outcome }, DateTimeOffset.UtcNow);
+
+        Assert.Null(ProgressEventStore.LastApplied(connection, transaction, "p"));
     }
 }

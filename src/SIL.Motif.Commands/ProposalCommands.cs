@@ -676,7 +676,7 @@ public static partial class ProposalCommands
         {
             try
             {
-                var repository = new ProposalRepository(database);
+                var repository = new ProposalRepository(database) { ProgressFailed = ProgressFailure(project) };
                 var draft = repository.GetDraft(request.DraftName);
                 if (RefusalIfNotYours(repository, draft.ProposalId, request.DraftName, actor) is { } notYours)
                     return CommandOutcome<DraftDiscardedResponse>.Refused(notYours);
@@ -686,7 +686,8 @@ public static partial class ProposalCommands
                 var removedTrials = new List<string>();
                 // Read before the discard removes the Trial jobs; the internal removal of an empty Draft is no event.
                 var progress = emptyDraftId is not null ? null : ProgressEventFacts.ForClosing(database, project,
-                    draft.ProposalId, ProgressOutcome.Discarded, DraftOperationCount(draft.ProposalJson));
+                    draft.ProposalId, ProgressOutcome.Discarded, DraftOperationCount(draft.ProposalJson),
+                    ProgressEventFacts.RevisionOf(() => draft));
                 var wasReopened = repository.DiscardDraft(request.DraftName, draft.ProposalJson,
                     DraftDiscardTrials.Remover(database, project, removedTrials), emptyDraftId, progress);
                 if (!wasReopened) Review.ReviewMarks.ClearAll(database, draft.ProposalId.Value);
@@ -938,7 +939,6 @@ public static partial class ProposalCommands
             }, actor, ownOnly: true);
     }
 
-    /// <summary>Moves a Proposal to a new status, refusing if its current status is not an allowed origin.</summary>
     // Null when the content cannot be read; the event then says so.
     private static int? DraftOperationCount(string? draftJson)
     {
@@ -952,6 +952,7 @@ public static partial class ProposalCommands
         catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException)) { return null; }
     }
 
+    /// <summary>Moves a Proposal to a new status, refusing if its current status is not an allowed origin.</summary>
     private static CommandOutcome<ProposalStatusChangedResponse> TransitionStatus(
         string fwDataPath, string productVersion, string proposalId, string newStatus, string[] allowedFrom,
         string? relatedProposalId, Func<ProposalRepository, CanonicalId, Func<string, string>, StatusTransitionOutcome> persist,
@@ -994,15 +995,15 @@ public static partial class ProposalCommands
                     _ => null,
                 };
                 var progress = closed is null ? null : ProgressEventFacts.ForClosing(database, project, canonicalId,
-                    closed, FinalizedOperationCount(repository, canonicalId));
+                    closed, FinalizedOperationCount(repository, canonicalId),
+                    ProgressEventFacts.RevisionOf(() => repository.Get(canonicalId)));
 
                 // The write re-checks status in its own transaction; an Apply may commit after the read.
                 var outcome = persist(repository, canonicalId, text => ProposalTexts.Check(database, project, text).Text);
                 if (!outcome.Moved) return InvalidStatus(outcome.Status);
                 if (progress is not null)
                     ProgressEventStore.TryAppend(database.OpenConnection, progress, DateTimeOffset.UtcNow,
-                        exception => ProjectDiagnosticLog.Append(project.FullFwDataPath,
-                            "A Proposal's status changed, but its progress event could not be written.", exception));
+                        ProgressFailure(project));
 
                 return CommandOutcome<ProposalStatusChangedResponse>.Success(
                     new ProposalStatusChangedResponse(id, newStatus, relatedProposalId));
@@ -1581,7 +1582,12 @@ public static partial class ProposalCommands
         {
             CleanupFailed = exception => ProjectDiagnosticLog.Append(project.FullFwDataPath,
                 "A Receipt was recorded, but tidying after it failed.", exception),
+            ProgressFailed = ProgressFailure(project),
         };
+
+    private static Action<Exception> ProgressFailure(ProjectLocator project) => exception =>
+        ProjectDiagnosticLog.Append(project.FullFwDataPath,
+            "The change was made, but its progress event could not be written.", exception);
 
     private static (string? Cause, string? SqliteCode) DescribeCause(Exception? exception)
     {
@@ -1809,7 +1815,8 @@ public static partial class ProposalCommands
         // The Apply that saved the project recorded nothing, so whether it was forced is not known.
         var receipt = found with { Forced = new AppliedForce([]) { NotRecorded = true } };
         var progress = ProgressEventFacts.ForApply(database, project, CanonicalId.Parse(id), envelope.Operations.Count,
-            before: null, after: null, gateJobId: null, recovered: true);
+            before: null, after: null, gateJobId: null,
+            IntentDigest.Compute(envelope), recovered: true);
         try { repository.RecordAppliedReceipt(WithFirstTrial(database, project, CanonicalId.Parse(id), receipt), progress); }
         catch (Exception ex)
         {
@@ -2820,9 +2827,8 @@ public static partial class ProposalCommands
                         throw new IOException("Injected receipt write failure.", unchecked((int)0x80070020));
                     if (IsTestTarget(TestPoints.BusyReceiptWriteFor, project.FullFwDataPath))
                         throw new Microsoft.Data.Sqlite.SqliteException("database is locked", 5);
-                    // A Receipt for content already in the project did not change the counts this Apply saw.
                     var progressFacts = CostTally.Time("progress-event", () => ProgressEventFacts.ForApply(database, project, canonicalId, envelope.Operations.Count,
-                        receipt.AlreadyApplied ? null : countsBefore, countsAfter, trialAtApply?.JobId));
+                        countsBefore, countsAfter, trialAtApply?.JobId, IntentDigest.Compute(envelope), receipt.AlreadyApplied));
                     CostTally.Time("receipt-write", () => repository.RecordAppliedReceipt(WithFirstTrial(database, project, canonicalId, WithComposers(WithRecordFiles(gateWaiver is null ? receipt : receipt with { TrialGateWaiver = gateWaiver }, envelope, cache), envelope)) with { Trial = trialAtApply, Forced = forced }, progressFacts));
                 }
                 catch (Exception ex)

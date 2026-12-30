@@ -1174,6 +1174,9 @@ public sealed class ProposalRepository : IProposalRepository
     /// <summary>Told when tidying after a committed Receipt fails; the Receipt itself is recorded.</summary>
     internal Action<Exception>? CleanupFailed { get; init; }
 
+    // Told when a progress event could not be written; the change it would record still stands.
+    internal Action<Exception>? ProgressFailed { get; init; }
+
     /// <summary>Replaces the tidying after a committed Receipt; a test uses it to make that step fail.</summary>
     internal Action<Receipt>? CleanupStep { get; init; }
 
@@ -1309,7 +1312,7 @@ public sealed class ProposalRepository : IProposalRepository
                 {
                     ProposalId = receipt.ProposalId.Value,
                     Outcome = ProgressOutcome.Applied,
-                }, _clock.GetUtcNow(), CleanupFailed);
+                }, _clock.GetUtcNow(), ProgressFailed);
         }
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
@@ -1491,7 +1494,7 @@ public sealed class ProposalRepository : IProposalRepository
         // The reopened Proposal is decided again, so what was revised while it was open is history to drop.
         if (wasReopened) ProposalDiscussionRepository.ClearRationaleHistoryIfDecided(connection, transaction, proposalId.Value);
         if (progress is not null)
-            ProgressEventStore.TryAppend(connection, transaction, progress, _clock.GetUtcNow(), CleanupFailed);
+            ProgressEventStore.TryAppend(connection, transaction, progress, _clock.GetUtcNow(), ProgressFailed);
         transaction.Commit();
         TrialScratchRetention.DeleteProposal(_database, proposalId);
         return wasReopened;
