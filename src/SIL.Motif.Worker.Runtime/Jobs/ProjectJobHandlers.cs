@@ -145,10 +145,17 @@ public static class ProjectJobHandlers
 
         var interruptedLedgers = new System.Collections.Concurrent.ConcurrentDictionary<string, TrialReviewLedger>(StringComparer.Ordinal);
         var publishOomJobs = new System.Collections.Concurrent.ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
+        var resolvedChecks = defaultChecks ?? FileDefaultProposalChecksStore.ForInstallation();
         if (TryBuildTrialHandler(database, baselines, proposals, lanes, project, options, invoker,
-                defaultChecks ?? FileDefaultProposalChecksStore.ForInstallation()) is { } trial)
+                resolvedChecks) is { } trial)
         {
-            trial.Parsimony = new TrialParsimonyRun(invoker, options.ParserPath!);
+            trial.Parsimony = new TrialParsimonyRun(invoker, options.ParserPath!,
+                new SIL.Motif.Host.Parsimony.ParsimonySummaryCache(Path.Combine(options.Root, "parsimony-summary-cache")));
+            trial.GrammarHealthWithSnapshotAndFacts =
+                (grammarPath, projectName, snapshotPath, factsContextJson, onAdmissionWait, cancellationToken) =>
+                    TrialGrammarCheck.RunWithFactsAsync(invoker, "trial-grammar:" + ProjectWorkspaceKey.Compute(project),
+                        resolvedChecks.StoredAnalyses,
+                        grammarPath, projectName, snapshotPath, factsContextJson, cancellationToken, onAdmissionWait);
             if (inCommand is not null) trial.TakeHeldParseLease = inCommand.TakeParseLease;
             trial.AfterInterrupted = ledger => interruptedLedgers[ledger.JobId] = ledger;
             trial.AfterPublishFailed = (jobId, exception) =>

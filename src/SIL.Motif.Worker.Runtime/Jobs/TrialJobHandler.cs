@@ -281,6 +281,10 @@ internal sealed class TrialJobHandler
     /// <summary>Compares the candidate's Parsimony with the Baseline's; null compares nothing.</summary>
     internal TrialParsimonyRun? Parsimony { get; set; }
 
+    /// <summary>Runs candidate grammar health with both snapshot and light grammar facts in one invocation.</summary>
+    internal Func<string, string, string, string, Action<bool>?, CancellationToken,
+        Task<TrialGrammarCheckResult>>? GrammarHealthWithSnapshotAndFacts { get; set; }
+
     /// <summary>Called when a Trial stops early with an in-memory review ledger before the job is marked terminal.</summary>
     internal Action<TrialReviewLedger>? AfterInterrupted { get; set; }
 
@@ -599,6 +603,15 @@ internal sealed class TrialJobHandler
             PanGlossImportedSnapshot? importedSnapshot = null;
             string? ephemeralSnapshotPath = null;
             DroppedGrammar droppedGrammar;
+            Host.Parsimony.PrefetchedParsimonyFacts? prefetchedCandidateFacts = null;
+            AssessmentArtifactLease? prefetchedCandidateFactsLease = null;
+            var skipCandidateFacts = candidate.GrammarUnchanged && candidate.Rulings is { Unreadable: null } &&
+                TrialParsimonyRun.SameRulings(candidate.Rulings.Saved, candidate.Rulings.Candidate);
+            var wantCandidateFacts = Parsimony is not null && candidate.Rulings is { Unreadable: null } &&
+                !skipCandidateFacts && GrammarHealthWithSnapshotAndFacts is not null;
+            TrialParsimonyResult? parsimony = null;
+            try
+            {
             if (_grammarHealth is not null)
             {
                 var grammarPhase = new JobStageProgress("grammar-health", 1, 2, "grammar-health");
@@ -645,6 +658,20 @@ internal sealed class TrialJobHandler
                     GrammarCheckResponse? response;
                     if (_grammarHealthWithSnapshot is null || path != candidate.GrammarPath || assessor is not PanGlossAssessor)
                         response = await _grammarHealth(path, name, wait, token).ConfigureAwait(false);
+                    else if (wantCandidateFacts)
+                    {
+                        var fused = await GrammarHealthWithSnapshotAndFacts!(path, name, snapshotPath,
+                            Host.Parsimony.ParsimonyFactsContext.ForBaseline(baseline.Token), wait, token)
+                            .ConfigureAwait(false);
+                        response = fused.Response;
+                        prefetchedCandidateFactsLease?.Dispose();
+                        prefetchedCandidateFactsLease = fused.FactsLease;
+                        prefetchedCandidateFacts = fused.Facts is { } facts
+                            ? new Host.Parsimony.PrefetchedParsimonyFacts(facts, fused.ReadInPart)
+                            : null;
+                        if (response is not null) importedSnapshot = PanGlossImportedSnapshot.Capture(path, snapshotPath)
+                            with { TransferOwnership = false, Ephemeral = true };
+                    }
                     else
                     {
                         response = await _grammarHealthWithSnapshot(path, name, snapshotPath, wait, token).ConfigureAwait(false);
@@ -687,7 +714,6 @@ internal sealed class TrialJobHandler
                 grammarCheckWarning = string.Join(" ", new[] { grammarCheckWarning, NoSnapshotWarning }
                     .Where(text => !string.IsNullOrEmpty(text)));
             }
-            TrialParsimonyResult? parsimony = null;
             if (candidate.Rulings is { } rulings)
             {
                 var parsimonyStarted = Stopwatch.GetTimestamp();
@@ -695,8 +721,15 @@ internal sealed class TrialJobHandler
                     ? new TrialParsimonyResult(TrialParsimonyRun.NotAvailable(unreadable), null)
                     : await Parsimony!.RunAsync(claim.JobId, new TrialParsimonySides(baseline.FwDataPath,
                         baseline.Token, rulings.Saved!, candidate.GrammarPath, rulings.Candidate!),
-                        baseline.SourceLastWriteUtc.UtcTicks, cancellationToken).ConfigureAwait(false);
+                        baseline.SourceLastWriteUtc.UtcTicks, cancellationToken,
+                        prefetchedCandidateFacts: prefetchedCandidateFacts,
+                        candidateGrammarUnchanged: skipCandidateFacts).ConfigureAwait(false);
                 phases.Add(TrialPhaseNames.Parsimony, TrialPhaseLog.Since(parsimonyStarted));
+            }
+            }
+            finally
+            {
+                prefetchedCandidateFactsLease?.Dispose();
             }
             var limitMs = candidate.Scope.PerWordLimit is { } limit ? (int?)limit.TotalMilliseconds : null;
             var totalWords = progress.Total;
@@ -1206,7 +1239,33 @@ internal sealed class TrialJobHandler
         string ExportedDirectory, string GrammarPath, IReadOnlyDictionary<string, string> ProjectStandings,
         IReadOnlyList<CandidatePartition> Partitions, GdrSyncPlan? GuidePlan = null, double PrepareSeconds = 0,
         IReadOnlyList<GdrClaimScope>? GdrClaimScopes = null, CandidateRulings? Rulings = null,
-        BorrowableCandidateScratch? Scratch = null);
+        BorrowableCandidateScratch? Scratch = null, bool GrammarUnchanged = false);
+
+    // True only with no prerequisites and every Dry Run effect outside PanGloss's Snapshot.
+    internal static bool IsGrammarUnchanged(DryRunModel dryRun, LcmCache? cache, bool hasPrerequisites)
+    {
+        if (hasPrerequisites) return false;
+        foreach (var effect in dryRun.ExpectedEffects)
+        {
+            if (effect.Field == SIL.Motif.Model.Effects.ExpectedEffect.WarningField) continue;
+            if (effect.Field.StartsWith("system/rnGenericRec/", StringComparison.Ordinal) ||
+                effect.Field.StartsWith("system/rnResearchNbk/", StringComparison.Ordinal))
+                continue;
+            if (cache is not null &&
+                effect.Field is SIL.Motif.Model.Snapshot.SnapshotFields.StTextParagraphs
+                    or SIL.Motif.Model.Snapshot.SnapshotFields.StTextRightToLeft
+                    or SIL.Motif.Model.Snapshot.SnapshotFields.StTxtParaContents &&
+                cache.ServiceLocator.ObjectRepository.TryGetObject(effect.CanonicalId.ToGuid(), out var obj))
+            {
+                var inNotebook = false;
+                for (var current = obj; current is not null; current = current.Owner)
+                    if (current is IRnGenericRec or IRnResearchNbk) { inNotebook = true; break; }
+                if (inNotebook) continue;
+            }
+            return false;
+        }
+        return true;
+    }
 
     private sealed record CandidateRulings(HumanJudgmentLineageProjection? Saved,
         HumanJudgmentLineageProjection? Candidate, string? Unreadable)
@@ -1307,7 +1366,8 @@ internal sealed class TrialJobHandler
                     exportedDirectory, grammarPath,
                     projectStandings, partitions, ReadGuidePlan(claim.JobId, claim.Database, cache),
                     GdrClaimScopes: GdrClaimScopesAdvisory(claim.JobId, cache), Rulings: rulings,
-                    Scratch: heldScratch);
+                    Scratch: heldScratch,
+                    GrammarUnchanged: IsGrammarUnchanged(dryRun, cache, hasPrerequisites: plan.Prerequisites.Count > 0));
                 candidate = candidate with { PrepareSeconds = TrialPhaseLog.Since(prepareStarted) };
             }
             finally

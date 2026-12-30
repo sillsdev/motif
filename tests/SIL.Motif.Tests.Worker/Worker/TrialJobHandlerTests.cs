@@ -1061,8 +1061,8 @@ public sealed partial class TrialJobHandlerTests : IDisposable
         await loop.RunUntilIdleAsync(CancellationToken.None);
 
         Assert.Equal(JobStatus.Completed, _jobs.Get(job.JobId)!.Status);
-        // Baseline and candidate facts each request another check with stored analyses off.
-        Assert.Equal(["off", "off", "off", "off"], FakeParser.StoredAnalysesRequested(parserPath));
+        // Candidate fuses light facts into its grammar check; baseline check and facts run separately.
+        Assert.Equal(["off", "off", "off"], FakeParser.StoredAnalysesRequested(parserPath));
         Assert.Contains("grammar-health", FakeParser.Invocations(parserPath));
     }
 
@@ -3574,6 +3574,62 @@ public sealed partial class TrialJobHandlerTests : IDisposable
         using var connection = _database.OpenConnection();
         using var read = connection.BeginTransaction();
         Assert.Equal(trial.JobId, QuerySnapshotStore.ReadIdentity(connection, read)?.TrialId);
+    }
+
+    [Fact]
+    public void ATrialWithPanGlossAssessorFusesCandidateGrammarHealthAndFactsIntoOneCall()
+    {
+        var parserPath = FakeParser.ExecutablePath;
+        using var inner = new PanGlossInvoker(parserPath);
+        var healthCalls = new List<PanGlossRequest.GrammarHealth>();
+        var recording = new RecordingGrammarInvoker(inner, healthCalls);
+        var workerRoot = Path.Combine(_root, "fused-worker");
+        var paths = new AssessmentRunStore(WorkspaceOwnership.Bootstrap(workerRoot), _database.FullPath);
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        var handler = BuildHandler(lanes, new PanGlossAssessor(paths, inner, retainArtifacts: false),
+            grammarHealth: (path, name, wait, token) => TrialGrammarCheck.RunAsync(recording, "fused-baseline",
+                StoredAnalysisComparison.Off, path, name, token, wait),
+            grammarHealthWithSnapshot: (path, name, snapshot, wait, token) => TrialGrammarCheck.RunAsync(recording,
+                "fused-candidate", StoredAnalysisComparison.Off, path, name, token, wait, snapshot),
+            workerRoot: workerRoot);
+        var summaryCache = new ParsimonySummaryCache(Path.Combine(workerRoot, "parsimony-summary-cache"));
+        handler.Parsimony = new TrialParsimonyRun(recording, parserPath, summaryCache);
+        handler.GrammarHealthWithSnapshotAndFacts = (path, name, snapshot, contextJson, wait, token) =>
+            TrialGrammarCheck.RunWithFactsAsync(recording, "fused-candidate", StoredAnalysisComparison.Off,
+                path, name, snapshot, contextJson, token, wait);
+
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "fused parsimony text");
+        SaveCommittedProposal(proposalId, proposalJson);
+
+        var trial = RunAndFinish(handler, CreateTrialJob(proposalJson));
+
+        Assert.Equal(JobStatus.Completed, trial.Status);
+        var compared = StoredParsimony(trial)!;
+        Assert.Null(compared.NotAvailableReason);
+        Assert.Equal(ParsimonyWarningLimits.Defaults.Keys, compared.Checks.Select(check => check.MeasureId));
+        // Exactly one candidate grammar-health invocation ran, carrying both snapshot and light facts.
+        var fused = Assert.Single(healthCalls, call => call.SnapshotPath is not null);
+        Assert.NotNull(fused.FactsContextJson);
+        Assert.True(fused.FactsLight);
+        // No separate candidate-only facts invocation ran.
+        Assert.DoesNotContain(healthCalls, call => call.SnapshotPath is null && call.FactsContextJson is not null &&
+            call.GrammarPath != _baselines.GetCurrentPublished(ProjectWorkspaceKey.Compute(_project))!.FwDataPath);
+        using var connection = _database.OpenConnection();
+        using var read = connection.BeginTransaction();
+        Assert.Equal(trial.JobId, QuerySnapshotStore.ReadIdentity(connection, read)?.TrialId);
+    }
+
+    private sealed class RecordingGrammarInvoker(IPanGlossInvoker inner,
+        List<PanGlossRequest.GrammarHealth> healthCalls) : IPanGlossInvoker
+    {
+        public Task<PanGlossOutcome> RunAsync(PanGlossRequest request, string label,
+            CancellationToken cancellationToken, TimeSpan? wallClockCap = null)
+        {
+            if (request is PanGlossRequest.GrammarHealth health)
+                lock (healthCalls) healthCalls.Add(health);
+            return inner.RunAsync(request, label, cancellationToken, wallClockCap);
+        }
     }
 
     [Fact]

@@ -42,7 +42,9 @@ public static class BaselineParsimonyFile
         using var lease = AssessmentRunLock.AcquireForBaseline(request.FwDataPath, cancellationToken);
         if (Read(request.FwDataPath, request.BaselineToken, parserPath) is { } kept)
             return new ParsimonySummaryResult(kept, null);
-        var result = await ParsimonySummaryRunner.RunAsync(invoker, request, cancellationToken).ConfigureAwait(false);
+        var result = await ParsimonySummaryRunner.RunAsync(invoker,
+            request.ParserPath is null ? request with { ParserPath = parserPath } : request,
+            cancellationToken).ConfigureAwait(false);
         if (result.Summary is { } summary)
         {
             try
