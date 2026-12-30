@@ -19,7 +19,7 @@ using Store = SIL.Motif.RecordStore.RecordStore;
 
 namespace SIL.Motif.Tests.RecordStore.HandAnalyses;
 
-[Collection(LcmCacheTestCollection.Name)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class HandAnalysisSeededTests : IDisposable
 {
     private readonly string root = MachineScope.UniqueScratch("motif-hand-seeded-");

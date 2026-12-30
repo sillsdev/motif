@@ -1,8 +1,10 @@
+using System.Globalization;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Runner.Apply;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.Execution;
@@ -15,14 +17,56 @@ namespace SIL.Motif.Tests.Composers;
 
 /// <summary>Template retirement: what goes, what stays and when it is refused, without the parser.</summary>
 [Collection(LcmCacheParallelCollections.Group3)]
-public sealed class AffixTemplateRetireComposerTests(PristineProjectFixture pristine)
+public sealed class AffixTemplateRetireComposerTests(AffixTemplateRetireComposerTests.ProjectWithTemplate prepared)
+    : IClassFixture<AffixTemplateRetireComposerTests.ProjectWithTemplate>
 {
+    /// <summary>
+    /// A project holding a verb, one slot and one template, built and saved once. Each test opens its own copy of the
+    /// saved files, so nothing a test changes reaches another.
+    /// </summary>
+    public sealed class ProjectWithTemplate : IDisposable
+    {
+        private readonly TestTempDirectory _temp = TestTempDirectory.Create("affix-template-retire-");
+        private readonly string _saved;
+        private int _copies;
+
+        public ProjectWithTemplate(PristineProjectFixture pristine)
+        {
+            using var cache = pristine.NewScratch();
+            (Verb, Slot) = VerbAndSlot(cache);
+            Template = TemplateId(cache, Verb, "PREPARED", Slot);
+            new FwDataProjectLoader().SavePrivate(cache);
+            _saved = cache.ProjectId.Path;
+        }
+
+        internal CanonicalId Verb { get; }
+
+        internal CanonicalId Slot { get; }
+
+        internal CanonicalId Template { get; }
+
+        internal LcmCache Open()
+        {
+            var source = Path.GetDirectoryName(_saved)!;
+            var copy = Path.Combine(_temp.FullName, (++_copies).ToString(CultureInfo.InvariantCulture),
+                Path.GetFileName(source));
+            Directory.CreateDirectory(copy);
+            foreach (var folder in Directory.EnumerateDirectories(source, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(copy, Path.GetRelativePath(source, folder)));
+            foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+                if (!file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase))
+                    File.Copy(file, Path.Combine(copy, Path.GetRelativePath(source, file)));
+            return new FwDataProjectLoader().LoadPrivateCache(Path.Combine(copy, Path.GetFileName(_saved)));
+        }
+
+        public void Dispose() => _temp.Dispose();
+    }
+
     [Fact]
     public void RetiringATemplateKeepsItsSlotsWhetherItStillListsThemOrWasEmptiedFirst()
     {
-        using var cache = pristine.NewScratch();
-        var (verb, slot) = VerbAndSlot(cache);
-        var kept = TemplateId(cache, verb, "KEPT", slot);
+        using var cache = prepared.Open();
+        var (verb, slot, kept) = (prepared.Verb, prepared.Slot, prepared.Template);
         var emptied = TemplateId(cache, verb, "EMPTIED", slot);
         ApplyOps(cache, EditAffixTemplateComposer.Build(cache,
             new EditAffixTemplateIntent(emptied, [], [], [slot], [])));
@@ -40,9 +84,8 @@ public sealed class AffixTemplateRetireComposerTests(PristineProjectFixture pris
     [Fact]
     public void ATemplateAStoredAnalysisRefersToIsRefusedAndLeftInPlace()
     {
-        using var cache = pristine.NewScratch();
-        var (verb, slot) = VerbAndSlot(cache);
-        var template = TemplateId(cache, verb, "USED", slot);
+        using var cache = prepared.Open();
+        var template = prepared.Template;
         var staged = RetireAffixTemplateComposer.Build(cache, new RetireAffixTemplateIntent(template));
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
@@ -69,11 +112,10 @@ public sealed class AffixTemplateRetireComposerTests(PristineProjectFixture pris
     [InlineData("disabled")]
     public void ATemplateChangedAfterTheDryRunIsDriftAndStaysAsChanged(string change)
     {
-        using var cache = pristine.NewScratch();
-        var (verb, slot) = VerbAndSlot(cache);
+        using var cache = prepared.Open();
+        var (verb, slot, template) = (prepared.Verb, prepared.Slot, prepared.Template);
         var other = Created(ApplyOps(cache, AuthorAffixSlotComposer.Build(cache,
             new AuthorAffixSlotIntent(verb, "OTHER", Anal(cache), false))), PartOfSpeechAffixSlotsOperationKinds.Create);
-        var template = TemplateId(cache, verb, "CHANGED", slot);
         if (change == "slot order")
             ApplyOps(cache, EditAffixTemplateComposer.Build(cache,
                 new EditAffixTemplateIntent(template, [], [], [slot], [slot, other])));
@@ -108,9 +150,8 @@ public sealed class AffixTemplateRetireComposerTests(PristineProjectFixture pris
     [Fact]
     public void ATemplateEditedAndRetiredInOneProposalApplies()
     {
-        using var cache = pristine.NewScratch();
-        var (verb, slot) = VerbAndSlot(cache);
-        var template = TemplateId(cache, verb, "MERGED", slot);
+        using var cache = prepared.Open();
+        var (slot, template) = (prepared.Slot, prepared.Template);
 
         ApplyOps(cache, [.. EditAffixTemplateComposer.Build(cache, new EditAffixTemplateIntent(template, [], [], [slot], [])),
             .. RetireAffixTemplateComposer.Build(cache, new RetireAffixTemplateIntent(template))]);
@@ -121,8 +162,8 @@ public sealed class AffixTemplateRetireComposerTests(PristineProjectFixture pris
     [Fact]
     public void TheIntentIsClosedAndNamesATemplate()
     {
-        using var cache = pristine.NewScratch();
-        var (_, slot) = VerbAndSlot(cache);
+        using var cache = prepared.Open();
+        var slot = prepared.Slot;
         Assert.ThrowsAny<Exception>(() => RetireAffixTemplateIntentParser.Parse(Json("{}")));
         Assert.ThrowsAny<Exception>(() => RetireAffixTemplateIntentParser.Parse(Json("""{"slot":"x-1"}""")));
         Assert.ThrowsAny<Exception>(() => RetireAffixTemplateComposer.Build(cache, new RetireAffixTemplateIntent(slot)));

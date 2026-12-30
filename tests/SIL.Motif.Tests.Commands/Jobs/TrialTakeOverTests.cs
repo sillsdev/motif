@@ -123,6 +123,15 @@ public sealed class TrialTakeOverTests(TrialTakeOverProject shared)
             .Order(StringComparer.Ordinal), second.Answers);
     }
 
+    [Fact]
+    public async Task ACachedFirstTrialIsRefusedOnceTheTestHasChangedTheProject()
+    {
+        Prepare();
+        Behave(new { });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => FirstTrialAsync(Words));
+    }
+
     [Theory]
     [InlineData("grammar")]
     [InlineData("work-limit")]

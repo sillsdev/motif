@@ -38,7 +38,10 @@ public sealed partial class CorrectnessOnlyBeforeEvidenceTests(
     PristineProjectFixture pristine, CorrectnessOnlyBeforeEvidenceTests.TriedProject shared)
     : IDisposable, IClassFixture<CorrectnessOnlyBeforeEvidenceTests.TriedProject>
 {
-    /// <summary>The class's one project and parser; each test starts from the state after its kind of Trial.</summary>
+    /// <summary>
+    /// The class's one project and parser. A test that asks for a Trial starts from the saved project folder, parser
+    /// folder and Trial copy left by that kind of Trial; process memory and other files carry over.
+    /// </summary>
     public sealed class TriedProject : IDisposable
     {
         private readonly string _root = MachineScope.UniqueScratch("motif-correctness-only-shared-");
@@ -629,6 +632,18 @@ public sealed partial class CorrectnessOnlyBeforeEvidenceTests(
             new ProposalRepository(database).Get(CanonicalId.Parse(pending.DraftId!)).Status);
     }
 
+    [Fact]
+    public async Task ARestoredTrialStateHasItsTrialCopy()
+    {
+        var first = await RunTriedProposalAsync(["Correctness"]);
+        var folder = TrialScratchPath.ForJob(first.TrialJobId);
+        Directory.Delete(folder, recursive: true);
+
+        var restored = await RunTriedProposalAsync(["Correctness"]);
+
+        Assert.NotNull(TrialScratchPath.ProjectFile(TrialScratchPath.ForJob(restored.TrialJobId)));
+    }
+
     private string NewParser()
     {
         Directory.CreateDirectory(_root);
@@ -698,7 +713,10 @@ public sealed partial class CorrectnessOnlyBeforeEvidenceTests(
     }
 
     private sealed record TriedRead(
-        string Path, PendingChangesSnapshot Pending, string TrialJobId, string Parser);
+        string Path, PendingChangesSnapshot Pending, string TrialJobId, string Parser) : IKeepsFolders
+    {
+        public IReadOnlyList<string> Folders => [TrialScratchPath.ForJob(TrialJobId)];
+    }
 
     private static string ProductVersion => MotifProductVersion.CurrentText;
 

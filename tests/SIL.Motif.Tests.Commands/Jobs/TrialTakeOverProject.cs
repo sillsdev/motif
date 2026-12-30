@@ -1,17 +1,22 @@
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Jobs;
 using System.Text.Json;
 
 namespace SIL.Motif.Tests.Jobs;
 
 /// <summary>What a test reads from one finished Trial; it holds no reference into the project.</summary>
 public sealed record TrialRead(
-    string JobId, TrialTakenOver? TakenOver, IReadOnlyList<string> Answers, JsonElement Result);
+    string JobId, TrialTakenOver? TakenOver, IReadOnlyList<string> Answers, JsonElement Result) : IKeepsFolders
+{
+    IReadOnlyList<string> IKeepsFolders.Folders => [TrialScratchPath.ForJob(JobId)];
+}
 
 /// <summary>
-/// One project for a test class. Each test starts from a copy of a saved state of it, put back at the same
-/// paths, so nothing a test writes reaches the next one and no test depends on which ran before it.
+/// One project for a test class. Each test starts from a saved state of its project folder and managed root, and
+/// of the first Trial's project copy, put back at the same paths. Process memory, and the copies later Trials
+/// leave, are not put back.
 /// </summary>
 public sealed class TrialTakeOverProject : IDisposable
 {

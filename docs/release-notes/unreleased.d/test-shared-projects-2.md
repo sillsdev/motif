@@ -1,0 +1,1 @@
+- The Trial, Baseline row repair, excluded-Texts and affix template retirement tests now reuse prepared projects, and RecordStore test classes run in parallel collections, so CI finishes sooner (#2100, #2098).

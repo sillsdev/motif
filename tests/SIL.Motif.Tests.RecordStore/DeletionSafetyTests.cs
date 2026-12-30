@@ -14,7 +14,7 @@ using Store = SIL.Motif.RecordStore.RecordStore;
 
 namespace SIL.Motif.Tests.RecordStore;
 
-[Collection(LcmCacheTestCollection.Name)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed partial class DeletionSafetyTests(DeletionSafetyTests.SeededStoreFixture seeded)
     : IDisposable, IClassFixture<DeletionSafetyTests.SeededStoreFixture>
 {

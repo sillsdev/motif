@@ -16,7 +16,7 @@ using Store = SIL.Motif.RecordStore.RecordStore;
 
 namespace SIL.Motif.Tests.RecordStore;
 
-[Collection(LcmCacheTestCollection.Name)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class BuiltInLayoutTests : IDisposable
 {
     private readonly string root = MachineScope.UniqueScratch("motif-record-layout-");

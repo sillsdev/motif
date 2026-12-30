@@ -11,7 +11,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.RecordStore;
 
-[Collection(LcmCacheTestCollection.Name)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class NativeReviewRegressionTests : IDisposable
 {
     private readonly string root = MachineScope.UniqueScratch("motif-record-native-review-");
