@@ -132,13 +132,20 @@ public sealed class ProjectExportBackupTests(PristineProjectFixture pristine)
     public void AnAgentMayNotWriteOutsideTheAllowedRoots()
     {
         var project = NewProject();
-        var path = Path.Combine(NewOutFolder(), "x.fwbackup");
+        var folder = NewOutFolder();
+        var path = Path.Combine(folder, "x.fwbackup");
 
         var result = ProjectExportCommand.ExportBackup(new ProjectExportRequest(project, path), TestActors.McpAs("lane/agent/session"));
 
         Assert.False(result.Succeeded);
         Assert.StartsWith("read.out", result.Refusal!.Code);
         Assert.False(File.Exists(path));
+
+        var folderResult = ProjectExportCommand.ExportBackup(new ProjectExportRequest(project, folder), TestActors.McpAs("lane/agent/session"));
+
+        Assert.False(folderResult.Succeeded);
+        Assert.StartsWith("read.out", folderResult.Refusal!.Code);
+        Assert.StartsWith("--out ", folderResult.Refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]
