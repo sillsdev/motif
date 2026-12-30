@@ -46,16 +46,15 @@ internal static class AutonomousTrialGate
     };
 
     /// <summary>
-    /// Operations touching only parse-neutral metadata, glosses, bibliography tags, or display-only
-    /// inflection class labels (all <c>Inert</c> in <c>MarkRules</c>). Needs no Trial when unmixed.
+    /// Operations touching only parse-neutral metadata, glosses, or bibliography tags (all <c>Inert</c> in
+    /// <c>MarkRules</c>). Display-only grammar labels live in <see cref="BlackRecords.ParseNeutralGrammarLabelKinds"/>.
+    /// Needs no Trial when unmixed.
     /// </summary>
     internal static readonly IReadOnlySet<string> ParseNeutralMetadataKinds = new HashSet<string>(StringComparer.Ordinal)
     {
         AttributionOperationKinds.AppendToBibliography,
         CatalogSourceIdOperationKinds.Set, CatalogSourceIdOperationKinds.Clear,
         LexicalSenseOperationKinds.SetGloss, LexicalSenseOperationKinds.ClearGloss,
-        MoInflClassNameOperationKinds.SetName, MoInflClassNameOperationKinds.ClearName,
-        MoInflClassAbbreviationOperationKinds.SetAbbreviation, MoInflClassAbbreviationOperationKinds.ClearAbbreviation,
     };
 
     private static bool IsInflClassDescription(OperationEnvelope operation) =>
@@ -67,6 +66,7 @@ internal static class AutonomousTrialGate
     private static bool IsExemptMetadataOperation(OperationEnvelope operation) =>
         ParseNeutralSourceKinds.Contains(operation.Kind) ||
         ParseNeutralMetadataKinds.Contains(operation.Kind) ||
+        BlackRecords.ParseNeutralGrammarLabelKinds.Contains(operation.Kind) ||
         IsInflClassDescription(operation);
 
     /// <summary>True when these operations are exempt from the Trial gate without reading the project.</summary>
