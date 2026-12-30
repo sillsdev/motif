@@ -36,6 +36,15 @@ public static class ProgressUnavailable
     /// <summary>The store holds no completed Trial of the revision that was applied or closed.</summary>
     public const string NoTrialOfRevision = "no-trial-of-this-revision";
 
+    /// <summary>No Trial of the Proposal that the store holds has completed.</summary>
+    public const string NoCompletedTrial = "no-completed-trial";
+
+    /// <summary>The only completed Trials of the revision measured a chosen word list.</summary>
+    public const string WordListTrialOnly = "word-list-trial-only";
+
+    /// <summary>The Trial had no word to parse, so it has no parse time per word.</summary>
+    public const string NothingToParse = "no-words-to-parse";
+
     /// <summary>The Trial took every word from stored parses, so it has no parse time per word.</summary>
     public const string ReusedParses = "reused-parses";
 

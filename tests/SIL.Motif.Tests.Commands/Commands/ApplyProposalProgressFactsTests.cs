@@ -144,6 +144,49 @@ public sealed partial class ApplyProposalTests
         Assert.Equal(183, row.TrialSecondsAtLeast);
     }
 
+    [Fact]
+    public async Task ATrialThatHasNotCompletedSaysSoRatherThanNotRecorded()
+    {
+        var (path, pending) = await TriedPendingChange("progress-uncompleted");
+        using var database = ProjectMotifDatabase.Open(path);
+        Execute(database, "UPDATE Jobs SET Status = 'running', ArchivedUtc = NULL, ResultJson = NULL " +
+            "WHERE Kind = 'trial';");
+
+        var row = ProgressEventFacts.ForClosing(database, database.Project, CanonicalId.Parse(pending.DraftId!),
+            ProgressOutcome.Discarded, 1, "sha256:any");
+
+        Assert.Contains("trialSecondsAtLeast", row.Unavailable![ProgressUnavailable.NoCompletedTrial]);
+        Assert.Contains("msPerWord", row.Unavailable![ProgressUnavailable.NoCompletedTrial]);
+    }
+
+    [Fact]
+    public async Task AWordListTrialOfTheRevisionIsNamedAsSuch()
+    {
+        var (path, pending) = await TriedPendingChange("progress-word-list");
+        using var database = ProjectMotifDatabase.Open(path);
+        Execute(database, "UPDATE JobPayloads SET InputJson = json_set(InputJson, '$.sample', 'working-set') " +
+            "WHERE JobId IN (SELECT JobId FROM Jobs WHERE Kind = 'trial');");
+        var id = CanonicalId.Parse(pending.DraftId!);
+        var revision = ProgressEventFacts.RevisionOf(() => new ProposalRepository(database).Get(id));
+
+        var row = ProgressEventFacts.ForClosing(database, database.Project, id, ProgressOutcome.Discarded, 1, revision);
+
+        Assert.Contains("msPerWord", row.Unavailable![ProgressUnavailable.WordListTrialOnly]);
+    }
+
+    [Fact]
+    public async Task ATrialWithNoWordToParseSaysSo()
+    {
+        var (path, pending) = await TriedPendingChange("progress-no-words");
+        SetTrialParse(path, parseAfterSeconds: 0.004, reusedWords: 0, parsedWords: 0);
+
+        var applied = ApplyTried(path, pending);
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+
+        var (row, _) = Assert.Single(ProgressRows(path));
+        Assert.Contains("msPerWord", row.Unavailable![ProgressUnavailable.NothingToParse]);
+    }
+
     private static void Execute(MotifDatabase database, string sql, params (string Name, object Value)[] parameters)
     {
         using var connection = database.OpenConnection();

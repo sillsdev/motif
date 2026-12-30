@@ -126,6 +126,33 @@ public sealed class ProgressEventRecordingTests(PristineProjectFixture pristine,
     }
 
     [Fact]
+    public void AnUndoWhoseApplyCannotBeReadSaysTheReadFailed()
+    {
+        var proposalId = FinalizeAndTrial("unreadable", "unreadable gloss");
+        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        var applied = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person));
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        using (var database = ProjectMotifDatabase.Open(_fwDataPath))
+        using (var connection = database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "UPDATE ProgressEvents SET EventJson = '{' WHERE Outcome = 'applied';";
+            Assert.Equal(1, command.ExecuteNonQuery());
+        }
+
+        var restored = ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath));
+        Assert.True(restored.Succeeded, restored.Refusal?.Message);
+
+        using var reopened = ProjectMotifDatabase.Open(_fwDataPath);
+        using var read = reopened.OpenConnection();
+        using var last = read.CreateCommand();
+        last.CommandText = "SELECT EventJson FROM ProgressEvents WHERE Outcome = 'reverted';";
+        var undo = JsonSerializer.Deserialize<ProgressEvent>((string)last.ExecuteScalar()!,
+            new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        Assert.Contains("lexicalEntries", undo.Unavailable![ProgressUnavailable.ReadFailed]);
+    }
+
+    [Fact]
     public void AnUndoNeverTakesItsCountsFromAnApplyThatWasAlreadyUndone()
     {
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath)).Succeeded);

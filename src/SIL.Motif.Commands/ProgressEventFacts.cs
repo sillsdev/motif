@@ -128,7 +128,7 @@ internal static class ProgressEventFacts
     /// The facts of an undo. The project is put back from a copy and not opened, so its counts are the recorded Apply's
     /// taken back; without that record they are unknown.
     /// </summary>
-    internal static ProgressEvent ForRevert(string proposalId, ProgressEvent? applied)
+    internal static ProgressEvent ForRevert(string proposalId, ProgressEvent? applied, bool unread = false)
     {
         var delta = applied?.Delta;
         var facts = new ProgressEvent
@@ -143,7 +143,7 @@ internal static class ProgressEventFacts
             PhonologicalRules = applied?.PhonologicalRules - delta?.PhonRules,
             MorphologicalRules = applied?.MorphologicalRules - delta?.MorphRules,
         };
-        const string none = ProgressUnavailable.NoRecordedApply;
+        var none = unread ? ProgressUnavailable.ReadFailed : ProgressUnavailable.NoRecordedApply;
         return Seal(facts, new Reasons(none, none, ProgressUnavailable.NotAnApply, none, ProgressUnavailable.NotAnApply,
             ProgressUnavailable.NotAnApply, ProgressUnavailable.NotAnApply));
     }
@@ -207,18 +207,24 @@ internal static class ProgressEventFacts
             var jobs = Trials.ReadJobsFor(database, listings, proposal.Value);
             // None held is not none run: a store upgrade, a purge and an eviction all remove Trial jobs.
             if (jobs.Count == 0) return TrialFacts.Missing(new ProgressEvent(), ProgressUnavailable.NoTrialHeld);
+            var completed = jobs.Where(job => job.Status == JobStatus.Completed).ToArray();
             var underway = TrialTimes.SecondsUnderway(jobs, until);
             var totals = new ProgressEvent
             {
                 TrialsAtLeast = jobs.Count,
                 TrialSecondsAtLeast = underway is { } seconds ? Math.Round(seconds, 3) : null,
             };
-            var ofRevision = jobs.Where(job => job.Status == JobStatus.Completed && Measures(job, revision)).ToArray();
+            var untimed = completed.Length == 0 ? ProgressUnavailable.NoCompletedTrial : ProgressUnavailable.NotInTrial;
+            var ofRevision = completed.Where(job => Measures(job, revision) == Measured.Revision).ToArray();
             var gate = ofRevision.FirstOrDefault(job => job.JobId == gateJobId) ?? ofRevision.FirstOrDefault();
             if (gate is null)
             {
-                return new TrialFacts(totals, ProgressUnavailable.NotInTrial, ProgressUnavailable.NoTrialOfRevision,
-                    ProgressUnavailable.NoTrialOfRevision);
+                var none = completed.Length == 0 ? ProgressUnavailable.NoCompletedTrial
+                    : revision is null ? ProgressUnavailable.ReadFailed
+                    : completed.Any(job => Measures(job, revision) == Measured.WordList)
+                        ? ProgressUnavailable.WordListTrialOnly
+                    : ProgressUnavailable.NoTrialOfRevision;
+                return new TrialFacts(totals, untimed, none, none);
             }
             var (ratio, atCap) = ReadReport(database, proposal.Value, gate.JobId);
             var parse = ReadParse(gate);
@@ -229,7 +235,7 @@ internal static class ProgressEventFacts
                 WordsReused = parse.Reused,
                 ParserWorkRatio = ratio is null ? null : Math.Round(ratio.Value, 3),
                 WordsAtWorkCap = atCap,
-            }, ProgressUnavailable.NotInTrial, ProgressUnavailable.NotInTrial, parse.Missing);
+            }, untimed, ProgressUnavailable.NotInTrial, parse.Missing);
         }
         catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
         {
@@ -238,18 +244,21 @@ internal static class ProgressEventFacts
         }
     }
 
+    private enum Measured { Other, WordList, Revision }
+
     // A word-list Trial measures only its chosen words, so it never stands for the revision.
-    private static bool Measures(JobRecord job, string? revision)
+    private static Measured Measures(JobRecord job, string? revision)
     {
-        if (revision is null) return false;
+        if (revision is null) return Measured.Other;
         try
         {
             var input = TrialJobInput.Parse(job.InputJson);
-            return !TrialSampleKind.IsWorkingSet(input.Sample) && input.Proposal?.IntentDigest == revision;
+            if (input.Proposal?.IntentDigest != revision) return Measured.Other;
+            return TrialSampleKind.IsWorkingSet(input.Sample) ? Measured.WordList : Measured.Revision;
         }
         catch (Exception exception) when (exception is JsonException or InvalidDataException or ArgumentException)
         {
-            return false;
+            return Measured.Other;
         }
     }
 
@@ -266,7 +275,7 @@ internal static class ProgressEventFacts
         // A wholly reused pass still logs its overhead, which is no parse time.
         if (parsed == 0 && reused > 0) return (null, parsed, reused, ProgressUnavailable.ReusedParses);
         return (phase is { Seconds: > 0 } && parsed > 0 ? Math.Round(phase.Seconds * 1000 / parsed, 3) : null,
-            parsed, reused, ProgressUnavailable.NotInTrial);
+            parsed, reused, parsed == 0 ? ProgressUnavailable.NothingToParse : ProgressUnavailable.NotInTrial);
     }
 
     // Two numbers read in place, so the saved report is never loaded.
