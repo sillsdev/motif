@@ -9,6 +9,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Gdr;
@@ -61,6 +62,65 @@ public sealed class GdrEditDraftPreparationTests(PristineProjectFixture pristine
 
         Assert.Single(selected);
         Assert.Throws<ContractParseException>(() => OperationExecutionOrder.Sort(selected));
+    }
+
+    [Fact]
+    public void SelectForPreparationPreservesWritingSystemAndTargetAbbreviationOperations()
+    {
+        var targetSection = CanonicalId.Mint("g/");
+        var otherSection = CanonicalId.Mint("g/");
+        var addWs = Op(LangProjectVernacularWritingSystemOperationKinds.AddVernacular, CanonicalId.Mint("lp/"));
+        var targetAbbrev = new OperationEnvelope(CanonicalId.Mint("op/"),
+            CmPossibilityAbbreviationOperationKinds.SetAbbreviation, target: targetSection, after: Empty);
+        var otherAbbrev = new OperationEnvelope(CanonicalId.Mint("op/"),
+            CmPossibilityAbbreviationOperationKinds.SetAbbreviation, target: otherSection, after: Empty);
+        var targetClearAbbrev = new OperationEnvelope(CanonicalId.Mint("op/"),
+            CmPossibilityAbbreviationOperationKinds.ClearAbbreviation, target: targetSection, after: Empty);
+        var unrelated = Op("grammar/moMorphData/createAdhocProhibition", CanonicalId.Mint("a/"));
+        var targets = new HashSet<Guid> { targetSection.ToGuid() };
+
+        var selected = ProposalCommands.SelectForPreparation(
+            [unrelated, addWs, targetAbbrev, otherAbbrev, targetClearAbbrev],
+            op => ProposalCommands.AffectsGdrPreparation(op, targets));
+
+        Assert.Equal([addWs.OperationId, targetAbbrev.OperationId, targetClearAbbrev.OperationId],
+            selected.Select(op => op.OperationId).ToArray());
+    }
+
+    [Fact]
+    public void EditingGuideSectionOnDraftWithWritingSystemOpReplaysItAndSkipsUnrelatedOperations()
+    {
+        const string draftName = "ws-plus-unrelated-draft";
+        const int unrelatedCount = 50;
+        var path = SeedProject();
+        Assert.True(ProposalCommands.New(new(path, MotifProductVersion.CurrentText, draftName, "WS + unrelated ops"), TestActors.Person).Succeeded);
+        var lpId = ReadLangProjectId(path);
+        var wsOpId = AppendAddVernacularOperation(path, draftName, lpId, "qaa-Latn");
+        var unrelatedIds = AppendUnrelatedOperations(path, draftName, unrelatedCount);
+
+        var shown = GdrQuery.ShowMarkdown(new GdrShowRequest(path, "GDR-1"),
+            Path.GetFileNameWithoutExtension(path), TestActors.Person);
+        Assert.True(shown.Succeeded, shown.Refusal?.Message);
+        var updated = AppendToDiscussion(shown.Value!, "Note alongside new vernacular WS.");
+
+        var preparedCounts = new List<int>();
+        ProposalCommands.OnPreparedOperations.Value = preparedCounts.Add;
+        try
+        {
+            var edited = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", updated, draftName), TestActors.Person);
+            Assert.True(edited.Succeeded, edited.Refusal?.Message);
+            Assert.NotEmpty(preparedCounts);
+            // The writing-system op is replayed; the 50 unrelated ops are skipped.
+            Assert.All(preparedCounts, count => Assert.Equal(1, count));
+        }
+        finally
+        {
+            ProposalCommands.OnPreparedOperations.Value = null;
+        }
+
+        var remaining = ReadDraftOperationIds(path, draftName);
+        Assert.Contains(wsOpId, remaining);
+        Assert.All(unrelatedIds, id => Assert.Contains(id, remaining));
     }
 
     [Fact]
@@ -170,6 +230,38 @@ public sealed class GdrEditDraftPreparationTests(PristineProjectFixture pristine
         Directory.CreateDirectory(root);
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
         return path;
+    }
+
+    private static string ReadLangProjectId(string projectPath)
+    {
+        var locator = new ProjectLocator(projectPath, Path.GetFileNameWithoutExtension(projectPath));
+        return ProjectReadCache.ReadSaved(locator, (_, cache) => CanonicalId.FromGuid(cache.LangProject.Guid).Value);
+    }
+
+    private static string AppendAddVernacularOperation(string projectPath, string draftName, string langProjectId, string wsTag)
+    {
+        var opId = CanonicalId.Mint().Value;
+        var outcome = ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, _) =>
+        {
+            var repository = new ProposalRepository(database);
+            var loaded = repository.GetDraft(draftName).ProposalJson!;
+            var draft = ProposalCommands.DeserializeDraft(loaded);
+            draft.ContractVersions.TryAdd("writingSystems", "1.0");
+            draft.Operations.Add(new DraftOperation
+            {
+                OperationId = opId,
+                Kind = LangProjectVernacularWritingSystemOperationKinds.AddVernacular,
+                Target = langProjectId,
+                After = new Dictionary<string, JsonElement>
+                {
+                    ["ws"] = JsonSerializer.SerializeToElement(wsTag),
+                },
+            });
+            Assert.True(repository.TrySaveDraft(draftName, loaded, ProposalCommands.SerializeDraft(draft)));
+            return CommandOutcome<string>.Success("ok");
+        });
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        return opId;
     }
 
     private static List<string> AppendUnrelatedOperations(string projectPath, string draftName, int count)

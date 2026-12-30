@@ -87,13 +87,15 @@ public static partial class ProposalCommands
     /// <summary>
     /// Whether <paramref name="operation"/> can affect reading or validating Guide section(s) in
     /// <paramref name="targetSectionIds"/> during scratch replay: Guide section creates/moves, style creates,
-    /// and field edits targeting those sections. Unrelated Draft operations are skipped during replay while
-    /// still participating in slot, dependency, replacement, and revision checks.
+    /// writing-system operations, and field edits targeting those sections. Unrelated Draft operations are
+    /// skipped during replay while still participating in slot, dependency, replacement, and revision checks.
     /// </summary>
     internal static bool AffectsGdrPreparation(OperationEnvelope operation, IReadOnlySet<Guid> targetSectionIds) =>
         operation.Kind is GdrSectionOperationKinds.Create or GdrSectionOperationKinds.Move
             or StyleCreateOperationKinds.Create
+        || operation.Kind.StartsWith("writingSystems/", StringComparison.Ordinal)
         || (operation.Kind is CmPossibilityNameOperationKinds.SetName or CmPossibilityNameOperationKinds.ClearName
+                or CmPossibilityAbbreviationOperationKinds.SetAbbreviation or CmPossibilityAbbreviationOperationKinds.ClearAbbreviation
                 or TextRichStringOperationKinds.Set or TextParagraphsOperationKinds.Set
             && operation.Target is { } target && targetSectionIds.Contains(target.ToGuid()));
 
