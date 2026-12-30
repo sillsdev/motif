@@ -223,7 +223,7 @@ public static class GdrEditCommands
                 $"line {item.Row} {item.Abbreviation ?? item.Section}: {item.Status}" +
                 (item.Reason is null ? "" : $" ({item.Reason})")));
             return CommandOutcome<GdrEditBatchResponse>.Refused(new Refusal(
-                RefusalCodes.GdrMarkdownInvalid, FailureReason.Refused,
+                RefusalCodes.GdrMarkdownInvalid, FailureReason.InvalidArgument,
                 $"{refusedCount} of {results.Count} section(s) were refused, so nothing was staged. {lines}",
                 new Dictionary<string, string>
                 {
