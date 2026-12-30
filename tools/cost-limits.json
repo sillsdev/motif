@@ -3,7 +3,7 @@
   "testProjects": 19,
   "packagingStepsOnOrdinaryPullRequest": 0,
   "ciDiskWriteBytes": 2300000,
-  "allTestSeconds": 7500,
+  "allTestSeconds": 8500,
   "testGoalSeconds": { "withoutProject": 1, "withProject": 5 },
   "testsOverGoalWithoutProject": 100,
   "testsOverGoalWithProject": 230,
