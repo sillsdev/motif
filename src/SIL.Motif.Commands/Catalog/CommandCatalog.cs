@@ -1280,7 +1280,7 @@ public static class CommandCatalog
         },
         new CommandDescriptor("guide check", typeof(GdrCheckRequest), typeof(GdrCheckResponse), CommandSurface.Released, AgentClass.Read)
         {
-            Cli = new CliCommandMetadata("Project", "guide", new[] { "guide check --project <fwdata> [--no-run | --build] [--claims [--approved <file.jsonl>] [--at <baseline|proposal-id>] [--limit <n>] [--cursor <cursor>] [--out <file> [--force]]] [--timeout <seconds>] [--json]",
+            Cli = new CliCommandMetadata("Project", "guide", new[] { "guide check --project <fwdata> [--no-run | --build] [--at <baseline|proposal-id>] [--claims [--approved <file.jsonl>] [--limit <n>] [--cursor <cursor>] [--out <file> [--force]]] [--timeout <seconds>] [--json]",
                 "guide check --project <fwdata> --wording [--file <markdown file>] [--allow <term,...>] [--json]" })
             {
                 Syntax = new CliCommandSyntax("guide check",
@@ -1289,10 +1289,10 @@ public static class CommandCatalog
                     CliCommandSyntax.OneOf(required: false,
                         new CliOptionSpec("no-run", CliOptionKind.Flag),
                         new CliOptionSpec("build", CliOptionKind.Flag)),
+                    CliCommandSyntax.Opt("at", "<baseline|proposal-id>"),
                     CliCommandSyntax.Nested(false,
                         new CliOptionSpec("claims", CliOptionKind.Flag),
                         new CliOptionSpec("approved", CliOptionKind.Value, Placeholder: "<file.jsonl>"),
-                        new CliOptionSpec("at", CliOptionKind.Value, Placeholder: "<baseline|proposal-id>"),
                         new CliOptionSpec("limit", CliOptionKind.Value, Placeholder: "<n>"),
                         new CliOptionSpec("cursor", CliOptionKind.Value, Placeholder: "<cursor>"),
                         new CliOptionSpec("out", CliOptionKind.Value, Placeholder: "<file>"),

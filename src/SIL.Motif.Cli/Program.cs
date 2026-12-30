@@ -2714,7 +2714,6 @@ try
                     gdrParsed.HasOption("force") && !gdrParsed.HasOption("out") ||
                     gdrParsed.GetValue("cursor") == "true" || gdrParsed.GetValue("out") == "true" ||
                     gdrParsed.HasOption("approved") && !gdrParsed.GetFlag("claims") ||
-                    gdrParsed.HasOption("at") && !gdrParsed.GetFlag("claims") ||
                     gdrParsed.GetValue("approved") == "true" || gdrParsed.GetValue("at") == "true" ||
                     gdrParsed.GetFlag("no-run") && gdrParsed.GetFlag("build") ||
                     gdrParsed.TryGetValue("timeout", out var gdrTimeoutText) &&

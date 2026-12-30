@@ -167,6 +167,7 @@ internal static class TranslationReadinessSweep
         foreach (var entry in entries)
         {
             if (entry.LexemeFormOA is not IMoStemAllomorph) continue;
+            if (IsSenselessMsalessVariant(entry)) continue;
             total++;
             var hasEnglish = entry.AllSenses.Any(sense =>
                 HasEnglishText(sense.Gloss, englishHandles) || HasEnglishText(sense.Definition, englishHandles));
@@ -182,6 +183,13 @@ internal static class TranslationReadinessSweep
             total, missingGlossOrDef, missingPosCatalog,
             Percent(withEnglish, total), Percent(withPosCatalog, total));
     }
+
+    // RefType=0 (krtVariant) entries without senses or MSAs inherit gloss and POS from ComponentLexemesRS.
+    private static bool IsSenselessMsalessVariant(ILexEntry entry) =>
+        entry.SensesOS.Count == 0 &&
+        entry.MorphoSyntaxAnalysesOC.Count == 0 &&
+        entry.EntryRefsOS.Any(reference =>
+            reference.RefType == LexEntryRefTags.krtVariant && reference.ComponentLexemesRS.Count > 0);
 
     private static IReadOnlyList<int> EnglishAnalysisHandles(LcmCache cache)
     {

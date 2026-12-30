@@ -262,6 +262,47 @@ public sealed class TranslationReadinessSweepTests(PristineProjectFixture pristi
         Assert.Empty(report.DerivationalTransitions.Flagged);
     }
 
+    [Fact]
+    public void SenselessMsalessVariantEntriesAreExcludedFromStemCounts()
+    {
+        using var cache = pristine.NewScratch();
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            ClearEntriesAndFeatures(cache);
+            var en = cache.DefaultAnalWs;
+            var vern = cache.DefaultVernWs;
+
+            var noun = AddPos(cache, "Noun", "Noun");
+            var customPos = AddPos(cache, "CustomPos", catalogSourceId: null);
+
+            var mainStem = AddStem(cache, "ng'al", "shine", null, noun, en, vern);
+
+            // RefType=0 (krtVariant) variant entry with no senses and no MSAs -> inherits from mainStem; excluded.
+            var variant = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+            var variantForm = cache.ServiceLocator.GetInstance<IMoStemAllomorphFactory>().Create();
+            variant.LexemeFormOA = variantForm;
+            variantForm.Form.set_String(vern, "ng'ar");
+            var entryRef = cache.ServiceLocator.GetInstance<ILexEntryRefFactory>().Create();
+            variant.EntryRefsOS.Add(entryRef);
+            entryRef.RefType = LexEntryRefTags.krtVariant;
+            entryRef.ComponentLexemesRS.Add(mainStem);
+
+            // Real stem missing English gloss/definition -> still flagged.
+            AddStem(cache, "maji", null, null, noun, en, vern);
+
+            // Real stem missing POS CatalogSourceId -> still flagged.
+            AddStem(cache, "kitu", "thing", null, customPos, en, vern);
+        });
+
+        var report = TranslationReadinessSweep.Run(cache);
+
+        Assert.Equal(3, report.Stems.Total);
+        Assert.Equal(1, report.Stems.MissingEnglishGlossOrDefinition);
+        Assert.Equal(1, report.Stems.MissingStandardPosCatalogSourceId);
+        Assert.Equal(66.7, report.Stems.EnglishGlossCoveragePercent);
+        Assert.Equal(66.7, report.Stems.PosCatalogSourceIdCoveragePercent);
+    }
+
     private static void ClearEntriesAndFeatures(LcmCache cache)
     {
         foreach (var entry in cache.LangProject.LexDbOA.Entries.ToArray())

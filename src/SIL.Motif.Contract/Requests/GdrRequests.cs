@@ -116,7 +116,7 @@ public sealed record GdrLinkToPathRequest(string ProjectPath, string Path, Basel
 /// <param name="BuildIndex">Whether to build the corpus parse index a block needs when it is missing or stale (once per distinct shape); the timeout then bounds the query, not the build.</param>
 /// <param name="Claims">Whether to check the Guide's <c>motif-claim</c> blocks and sort each claim's words into fits, fits unverified, does not fit, unknown predicted and unknown.</param>
 /// <param name="Approved">A JSONL file of approved readings (the <c>--approved</c> file of <c>query words</c>) that settles which words fit; without it the approved analyses the project already holds settle it.</param>
-/// <param name="At"><c>baseline</c> or a Proposal id: with <paramref name="Claims"/>, check the claims against the stored Baseline copy, or the Guide and grammar of that Proposal's latest Trial copy; null reads the current Baseline and each block's own grammar.</param>
+/// <param name="At"><c>baseline</c> or a Proposal id: check the Guide (and claims, with <paramref name="Claims"/>) against the stored Baseline copy, or the Guide and grammar after that Proposal (its latest Trial copy while current, else a scratch build); null reads the current Baseline and each block's own grammar.</param>
 /// <param name="Limit">With <c>claims</c>: the most Guide sections one page holds, 1 to 200; with none, as many as fit the read budget. A page carries the sections' claims and query blocks.</param>
 /// <param name="Cursor">With <c>claims</c>: the nextCursor of the page before.</param>
 /// <param name="Out">With <c>claims</c>: a file to write every section to, or the page when limit or cursor is given; the answer carries its receipt.</param>

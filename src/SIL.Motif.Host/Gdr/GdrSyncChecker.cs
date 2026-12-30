@@ -165,7 +165,7 @@ public static class GdrSyncChecker
     public static bool IsAdvisoryOnly(string code) =>
         code is GdrSyncCodes.FrameMissing or GdrSyncCodes.FrameSlotConflict
             or GdrSyncCodes.SoundRuleNoSource or GdrSyncCodes.SoundsPartNotFirst
-            or GdrSyncCodes.SectionStale;
+            or GdrSyncCodes.SectionStale or GdrSyncCodes.AdhocLinkMemberMismatch;
 
     /// <summary>Checks the records of <paramref name="cache"/>.</summary>
     public static GdrCheckResponse Check(LcmCache cache, IGdrExampleEvidence evidence)
@@ -275,6 +275,7 @@ public static class GdrSyncChecker
 
         AddSoundRuleSourceAdvice(findings, cache, records);
         AddSoundsPartOrderAdvice(findings, cache);
+        AddAdhocLinkMemberAdvice(findings, sections, cache);
 
         return new GdrSyncPlan(casing, forms, groups, findings, beforeExamples, coverage, records.Count,
             sections.Count(section => section.Title.Length > 0), linkCount);
@@ -324,6 +325,158 @@ public static class GdrSyncChecker
         findings.Add(new GdrSyncFinding(GdrSyncCodes.SoundsPartNotFirst,
             $"The first Guide part is '{firstPart}', not the sounds part ('Sounds and spelling'). Move Sounds and spelling first.",
             null, firstPart, null, 1, [firstPart]));
+    }
+
+    private static readonly char[] LinkTokenSeparators =
+        [' ', '\t', '\r', '\n', '\u00A0', '\uFFFC', '+', '/', '\\', ',', ';', ':', '(', ')', '[', ']', '{', '}', '"', '\'', '‘', '’', '“', '”', '—', '–', '|', '<', '>', '…', '.', '!', '?'];
+
+    private static void AddAdhocLinkMemberAdvice(List<GdrSyncFinding> findings, List<Section> sections, LcmCache cache)
+    {
+        var repository = cache.ServiceLocator.ObjectRepository;
+        var memberCache = new Dictionary<Guid, (HashSet<string> Names, string[] Labels)>();
+        foreach (var group in sections.GroupBy(section => (section.Gdr, section.Title)))
+        {
+            var section = group.Key.Title.Length == 0 ? null : group.Key.Title;
+            var mismatches = new List<string>();
+            foreach (var item in group)
+                foreach (var paragraph in item.Paragraphs)
+                    foreach (var link in paragraph.LinkRefs)
+                    {
+                        if (!repository.TryGetObject(link.Guid, out var obj) || obj is not IMoAdhocProhib prohibition)
+                            continue;
+                        var text = link.Text.Trim();
+                        if (text.Length == 0 || text.All(ch => ch == '\uFFFC' || char.IsWhiteSpace(ch))) continue;
+                        if (!memberCache.TryGetValue(prohibition.Guid, out var members))
+                            memberCache[prohibition.Guid] = members = AdhocMemberNames(cache, prohibition);
+                        if (members.Names.Count == 0 || LinkNamesAnyMember(text, members.Names)) continue;
+                        var memberList = string.Join(", ", members.Labels.Take(5)) + (members.Labels.Length > 5 ? ", ..." : "");
+                        var entry = $"{text} (members: {memberList})";
+                        if (!mismatches.Contains(entry, StringComparer.Ordinal)) mismatches.Add(entry);
+                    }
+            if (mismatches.Count == 0) continue;
+            var shown = mismatches.Take(SubjectCap).ToArray();
+            var preview = string.Join("; ", shown);
+            findings.Add(new GdrSyncFinding(
+                GdrSyncCodes.AdhocLinkMemberMismatch,
+                $"{Place(group.Key.Gdr, section)}: {mismatches.Count} link(s) to ad hoc rule(s) name none of the rule's members ({preview}). " +
+                "Check that each link opens the ad hoc rule described.",
+                group.Key.Gdr, section, "Ad hoc rule", mismatches.Count, shown));
+        }
+    }
+
+    private static (HashSet<string> Names, string[] Labels) AdhocMemberNames(LcmCache cache, IMoAdhocProhib prohibition)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        var labels = new List<string>();
+        void CollectMembers(IMoAdhocProhib current)
+        {
+            switch (current)
+            {
+                case IMoAlloAdhocProhib allomorphs:
+                    if (allomorphs.FirstAllomorphRA is { } firstAllo) AddMember(firstAllo, isFormMember: true);
+                    foreach (var allo in allomorphs.RestOfAllosRS) AddMember(allo, isFormMember: true);
+                    break;
+                case IMoMorphAdhocProhib morphemes:
+                    if (morphemes.FirstMorphemeRA is { } firstMorph) AddMember(firstMorph, isFormMember: false);
+                    foreach (var morph in morphemes.RestOfMorphsRS) AddMember(morph, isFormMember: false);
+                    break;
+                case IMoAdhocProhibGr group:
+                    foreach (var nested in group.MembersOC) CollectMembers(nested);
+                    break;
+            }
+        }
+        void AddName(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return;
+            var normalized = NormalizeMemberToken(raw);
+            if (normalized.Length > 0) names.Add(normalized);
+        }
+        void AddAllWs(IMultiAccessorBase? field)
+        {
+            if (field is null) return;
+            foreach (var ws in field.AvailableWritingSystemIds)
+                AddName(field.get_String(ws).Text);
+        }
+        void AddMember(ICmObject member, bool isFormMember)
+        {
+            string? label = null;
+            switch (member)
+            {
+                case IMoForm form:
+                    AddAllWs(form.Form);
+                    label = Name(cache, form.Form, form.Owner is ILexEntry e ? e.HeadWord?.Text ?? "" : "");
+                    if (!isFormMember && form.Owner is ILexEntry formOwner)
+                    {
+                        AddName(formOwner.HeadWord?.Text);
+                        foreach (var sense in formOwner.AllSenses) AddAllWs(sense.Gloss);
+                    }
+                    break;
+                case IMoMorphSynAnalysis msa:
+                    if (msa.Owner is ILexEntry msaOwner)
+                    {
+                        AddName(msaOwner.HeadWord?.Text);
+                        AddAllWs(msaOwner.LexemeFormOA?.Form);
+                        foreach (var alt in msaOwner.AlternateFormsOS) AddAllWs(alt.Form);
+                        var linkedSenses = msaOwner.AllSenses.Where(sense => sense.MorphoSyntaxAnalysisRA?.Guid == msa.Guid).ToArray();
+                        foreach (var sense in linkedSenses.Length > 0 ? (IEnumerable<ILexSense>)linkedSenses : msaOwner.AllSenses) AddAllWs(sense.Gloss);
+                        label = msaOwner.HeadWord?.Text ?? Name(cache, msaOwner.LexemeFormOA?.Form ?? msaOwner.CitationForm, "");
+                    }
+                    break;
+                case ILexEntry entry:
+                    AddName(entry.HeadWord?.Text);
+                    AddAllWs(entry.LexemeFormOA?.Form);
+                    foreach (var alt in entry.AlternateFormsOS) AddAllWs(alt.Form);
+                    foreach (var sense in entry.AllSenses) AddAllWs(sense.Gloss);
+                    label = entry.HeadWord?.Text;
+                    break;
+            }
+            if (!string.IsNullOrWhiteSpace(label) && !labels.Contains(label, StringComparer.Ordinal))
+                labels.Add(label);
+        }
+        CollectMembers(prohibition);
+        return (names, [.. labels]);
+    }
+
+    private static string NormalizeMemberToken(string text) =>
+        TextNormalizer.Normalize(text.Trim(), NormalizationForm.FormC)
+            .Trim('-', '=', '~', '*', ' ')
+            .Trim(TrimmedPunctuation)
+            .Trim('-', '=', '~', '*', ' ')
+            .ToLowerInvariant();
+
+    private static bool LinkNamesAnyMember(string linkText, HashSet<string> memberNames)
+    {
+        var normalized = TextNormalizer.Normalize(linkText, NormalizationForm.FormC).ToLowerInvariant();
+        var tokens = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var raw in normalized.Split(LinkTokenSeparators, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var token = raw.Trim('-', '=', '~', '*');
+            if (token.Length == 0) continue;
+            tokens.Add(token);
+            foreach (var piece in token.Split(['-', '=', '~'], StringSplitOptions.RemoveEmptyEntries))
+                if (piece.Length > 0) tokens.Add(piece);
+        }
+        foreach (var member in memberNames)
+        {
+            if (tokens.Contains(member)) return true;
+            if (member.Contains(' ', StringComparison.Ordinal) && ContainsPhrase(normalized, member))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool ContainsPhrase(string haystack, string phrase)
+    {
+        var index = 0;
+        while ((index = haystack.IndexOf(phrase, index, StringComparison.Ordinal)) >= 0)
+        {
+            var startOk = index == 0 || !char.IsLetterOrDigit(haystack[index - 1]);
+            var end = index + phrase.Length;
+            var endOk = end == haystack.Length || !char.IsLetterOrDigit(haystack[end]);
+            if (startOk && endOk) return true;
+            index += 1;
+        }
+        return false;
     }
 
     private static bool IsSoundsPart(string title) =>
@@ -445,7 +598,9 @@ public static class GdrSyncChecker
     private sealed record Section(string Gdr, string Title, Expectation Expectation, IReadOnlyList<Paragraph> Paragraphs,
         IReadOnlyList<string> Texts);
 
-    private sealed record Paragraph(IReadOnlyList<Guid> Links, IReadOnlyList<ExampleWord> Words);
+    private sealed record LinkRef(Guid Guid, string Text);
+
+    private sealed record Paragraph(IReadOnlyList<Guid> Links, IReadOnlyList<LinkRef> LinkRefs, IReadOnlyList<ExampleWord> Words);
 
     private sealed record ExampleWord(string Text, string WritingSystem);
 
@@ -496,19 +651,41 @@ public static class GdrSyncChecker
     private static Paragraph Read(ITsString contents, Dictionary<int, string> vernacular, bool wantWords)
     {
         var links = new List<Guid>();
+        var linkRefs = new List<LinkRef>();
         var words = new List<ExampleWord>();
+        Guid? activeLink = null;
+        StringBuilder? activeText = null;
+        void FlushLink()
+        {
+            if (activeLink is { } guid && activeText is not null)
+                linkRefs.Add(new LinkRef(guid, activeText.ToString()));
+            activeLink = null;
+            activeText = null;
+        }
         for (var run = 0; run < contents.RunCount; run++)
         {
             var props = contents.get_Properties(run);
             var data = props.GetStrPropValue((int)FwTextPropType.ktptObjData);
+            var runText = contents.get_RunText(run) ?? "";
             if (!string.IsNullOrEmpty(data) && DefaultObjectMapper.Instance.Describe(data) is { Guid: { } guid } link &&
                 link.Kind != MarkdownObjectKind.Picture)
+            {
                 links.Add(guid);
+                if (activeLink == guid && activeText is not null) activeText.Append(runText);
+                else
+                {
+                    FlushLink();
+                    activeLink = guid;
+                    activeText = new StringBuilder(runText);
+                }
+            }
+            else FlushLink();
             if (!wantWords) continue;
             if (!vernacular.TryGetValue(props.GetIntPropValues((int)FwTextPropType.ktptWs, out _), out var system)) continue;
-            words.AddRange(Tokens(contents.get_RunText(run)).Select(word => new ExampleWord(word, system)));
+            words.AddRange(Tokens(runText).Select(word => new ExampleWord(word, system)));
         }
-        return new Paragraph(links, words);
+        FlushLink();
+        return new Paragraph(links, linkRefs, words);
     }
 
     private static IEnumerable<string> Tokens(string text)
