@@ -159,7 +159,7 @@ public sealed record CheckResponse(string Draft, string Revision, string Compare
                 var unjudged = Never.Named - Never.Judged;
                 issues.Add($"{unjudged} {(unjudged == 1 ? "never-form" : "never-forms")} not judged");
             }
-            if (Hold is not null) issues.Add($"held ({Hold})");
+            if (Hold is not null) issues.Add("held");
             if (Doubled.Total > 0) issues.Add($"{Doubled.Total} with a further reading a Trial would hold");
             if (NegativeSetConflicts is { Total: > 0 } conflicts)
                 issues.Add($"{conflicts.Total} negative-set {(conflicts.Total == 1 ? "conflict" : "conflicts")}");
@@ -168,9 +168,11 @@ public sealed record CheckResponse(string Draft, string Revision, string Compare
             if (NoReading.Total > 0)
                 issues.Add($"{NoReading.Total} of {Words} {(Words == 1 ? "word" : "words")} you gave {(NoReading.Total == 1 ? "has" : "have")} no reading before or after");
             if (issues.Count == 0)
-                return Words == 1
-                    ? "All 1 word has a reading and nothing is lost."
-                    : $"All {Words} words have a reading and nothing is lost.";
+                return Words == 0
+                    ? "No words were checked."
+                    : Words == 1
+                        ? "All 1 word has a reading and nothing is lost."
+                        : $"All {Words} words have a reading and nothing is lost.";
             var joined = string.Join("; ", issues) + ".";
             return char.ToUpperInvariant(joined[0]) + joined[1..];
         }

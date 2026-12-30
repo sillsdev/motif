@@ -114,6 +114,7 @@ public sealed class CheckArgvTests
     }
 
     [Theory]
+    [InlineData(0, "No words were checked.")]
     [InlineData(1, "All 1 word has a reading and nothing is lost.")]
     [InlineData(850, "All 850 words have a reading and nothing is lost.")]
     public void AllGoodSummaryAppearsInTextAndJson(int count, string expected)
@@ -174,7 +175,8 @@ public sealed class CheckArgvTests
         Assert.Contains("1 lost an approved reading", summary, StringComparison.Ordinal);
         Assert.Contains("1 lost other reading", summary, StringComparison.Ordinal);
         Assert.Contains("1 never-form not judged", summary, StringComparison.Ordinal);
-        Assert.Contains("held (doubled)", summary, StringComparison.Ordinal);
+        Assert.Contains("held", summary, StringComparison.Ordinal);
+        Assert.DoesNotContain("doubled", summary, StringComparison.Ordinal);
         Assert.Contains("1 negative-set conflict", summary, StringComparison.Ordinal);
         Assert.Contains("1 unknown", summary, StringComparison.Ordinal);
         Assert.Contains("1 open", summary, StringComparison.Ordinal);
