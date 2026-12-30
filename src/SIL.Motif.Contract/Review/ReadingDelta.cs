@@ -365,9 +365,14 @@ public static class ReadingDeltaBuilder
         return pairs;
     }
 
-    // Each sense the before side resolves or lists is still resolved or listed after.
-    internal static bool SensesKept(ReadingSignature before, ReadingSignature after)
+    /// <summary>
+    /// True when both readings share the same sense-free identity and every sense resolved or listed in
+    /// <paramref name="before"/> is still resolved or listed in <paramref name="after"/>.
+    /// </summary>
+    public static bool SensesKept(ReadingSignature before, ReadingSignature after)
     {
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(after);
         if (before.SenseFree() != after.SenseFree()) return false;
         for (var index = 0; index < before.Morphemes.Length; index++)
         {

@@ -504,4 +504,60 @@ public sealed class TrialGateEvidenceTests
 
         Assert.Empty(lost.Causes);
     }
+
+    [Fact]
+    public void ASecondSenseOnAnApprovedStemIsKeptAndNotHeldOrLost()
+    {
+        var evidence = Gathered(Case("a", true, "reference",
+            Affixed(Side.Before, 10, approved: true),
+            Affixed(Side.After, 10, [10, 11], approved: true)));
+
+        Assert.Empty(evidence.HeldWords);
+        Assert.Empty(evidence.DoubledWords);
+        Assert.Empty(evidence.LostCauses([]).Causes);
+        Assert.False(evidence.HoldIdentityUnavailable);
+    }
+
+    [Fact]
+    public void ASecondSensePlusANewStemIsDoubledNotLostOrUnidentified()
+    {
+        var gold = Gathered(Case("gold-word", true, "reference",
+            Affixed(Side.Before, 10, approved: true),
+            Affixed(Side.After, 10, [10, 11], approved: true),
+            Affixed(Side.After, 20)));
+
+        Assert.Equal(["gold-word"], gold.HeldWords);
+        Assert.Empty(gold.LostCauses([]).Causes);
+        Assert.False(gold.HoldIdentityUnavailable);
+
+        var unapprovedGold = Gathered(Case("gold-unapproved", false, "reference",
+            Affixed(Side.Before, 10),
+            Affixed(Side.After, 10, [10, 11]),
+            Affixed(Side.After, 20)));
+
+        Assert.Equal(["gold-unapproved"], unapprovedGold.HeldWords);
+        Assert.Empty(unapprovedGold.LostCauses([]).Causes);
+        Assert.False(unapprovedGold.HoldIdentityUnavailable);
+
+        var corpus = Gathered(Case("corpus-word", false, role: null,
+            Affixed(Side.Before, 10),
+            Affixed(Side.After, 10, [10, 11]),
+            Affixed(Side.After, 20)));
+
+        Assert.Empty(corpus.HeldWords);
+        Assert.Equal(["corpus-word"], corpus.DoubledWords);
+        Assert.Empty(corpus.LostCauses([]).Causes);
+        Assert.False(corpus.HoldIdentityUnavailable);
+    }
+
+    [Fact]
+    public void AReplacedSenseThatDropsTheOldSenseIsStillReportedAsLost()
+    {
+        var lost = Gathered(Case("a", false, "reference",
+            Affixed(Side.Before, 10),
+            Affixed(Side.After, 10, [11])))
+            .LostCauses([]);
+
+        Assert.Equal(["a"], lost.Held);
+    }
 }

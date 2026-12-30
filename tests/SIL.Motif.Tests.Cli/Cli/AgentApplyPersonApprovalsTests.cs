@@ -439,6 +439,22 @@ public sealed class AgentApplyPersonApprovalsTests : ApplyPromotionGatingFixture
         var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, draftName,
             CanonicalId.FromGuid(_seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "pending gloss"), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
+        // Pair with a non-exempt op so the Draft remains subject to the Trial gate.
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        var repository = new ProposalRepository(database);
+        var doc = ProposalCommands.DeserializeDraft(repository.GetDraft(draftName).ProposalJson!);
+        doc.Operations.Add(new DraftOperation
+        {
+            OperationId = CanonicalId.Mint("operation/").Value,
+            Kind = LexEntryCitationFormOperationKinds.SetCitationForm,
+            Target = CanonicalId.FromGuid(_seed.FirstEntryId).Value,
+            After = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["ws"] = JsonSerializer.SerializeToElement(NewLangProjFixture.VernacularTag),
+                ["text"] = JsonSerializer.SerializeToElement("pending citation"),
+            },
+        });
+        repository.SaveDraft(draftName, ProposalCommands.SerializeDraft(doc));
     }
 
     [Fact]

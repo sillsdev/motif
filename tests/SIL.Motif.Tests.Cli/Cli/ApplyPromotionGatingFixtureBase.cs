@@ -88,6 +88,22 @@ public abstract class ApplyPromotionGatingFixtureBase
         var canonicalId = CanonicalId.FromGuid(_seed.FirstSenseId);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(
             _fwDataPath, ProductVersion, draft, canonicalId.Value, NewLangProjFixture.AnalysisTag, newGloss), TestActors.Person).Succeeded);
+        // Pair with a non-exempt op so the Proposal remains subject to the Trial gate.
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        var repository = new ProposalRepository(database);
+        var doc = ProposalCommands.DeserializeDraft(repository.GetDraft(draft).ProposalJson!);
+        doc.Operations.Add(new DraftOperation
+        {
+            OperationId = CanonicalId.Mint("operation/").Value,
+            Kind = LexEntryCitationFormOperationKinds.SetCitationForm,
+            Target = CanonicalId.FromGuid(_seed.FirstEntryId).Value,
+            After = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["ws"] = JsonSerializer.SerializeToElement(NewLangProjFixture.VernacularTag),
+                ["text"] = JsonSerializer.SerializeToElement(newGloss),
+            },
+        });
+        repository.SaveDraft(draft, ProposalCommands.SerializeDraft(doc));
     });
 
     protected string FinalizeAndTrial(string draftName, Action<string> compose)

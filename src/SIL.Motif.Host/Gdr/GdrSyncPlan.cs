@@ -34,6 +34,11 @@ public sealed class GdrSyncPlan
     /// <summary>The writing system a parse of no stated writing system was made in.</summary>
     public string DefaultWritingSystem => _casing.WritingSystemId ?? "";
 
+    /// <summary>Appends extra findings and coverage after the example-word findings.</summary>
+    internal GdrSyncPlan WithExtras(IReadOnlyList<GdrSyncFinding> findings, IReadOnlyList<GdrCoverageKind> coverage) =>
+        new(_casing, _spellings, _groups, [.. _findings, .. findings], _examplesAt,
+            [.. _coverage, .. coverage], _records, _sections, _links);
+
     /// <summary>
     /// The check, with each example word judged by <paramref name="evidence"/>. A Trial passes its candidate's results
     /// there and its Baseline's as <paramref name="before"/>, so a word the change breaks is told apart from one that

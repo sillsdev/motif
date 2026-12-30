@@ -324,6 +324,14 @@ public static class BlackRecords
             var group = operation.Kind.Split('/')[0];
             // Which parser FieldWorks runs is a setting: it changes no parse Motif makes.
             if (record.Category == Guide && operation.Kind == MoMorphDataActiveParserOperationKinds.Set) continue;
+            // CatalogSourceId is glossing/export metadata read by no parse.
+            if (record.Category is Glosses or Guide &&
+                operation.Kind is CatalogSourceIdOperationKinds.Set or CatalogSourceIdOperationKinds.Clear) continue;
+            // Inflection class names and abbreviations are display-only labels read by no parse.
+            if (record.Category is Cleanup or Guide &&
+                operation.Kind is MoInflClassNameOperationKinds.SetName or MoInflClassNameOperationKinds.ClearName
+                    or MoInflClassAbbreviationOperationKinds.SetAbbreviation
+                    or MoInflClassAbbreviationOperationKinds.ClearAbbreviation) continue;
             if (record.Category == BugFix)
             {
                 if (CreatesGrammarObject(operation, inGrammarList, inOtherList, lists))

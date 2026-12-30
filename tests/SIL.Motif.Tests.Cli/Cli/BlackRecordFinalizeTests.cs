@@ -798,4 +798,37 @@ public sealed class BlackRecordFinalizeTests : IDisposable
         Assert.Equal("issue.number-taken",
             IssueCommands.Add(new AddIssueRequest(Project, V, "Kept plan", Number: 7), TestActors.Person).Refusal!.Code);
     }
+
+    [Fact]
+    public void CatalogSourceIdEditsAreAllowedUnderGlossesAndGuideButNotLexicon()
+    {
+        GlossDraft("cat-src");
+        InjectOperation("cat-src", "grammar/catalogSourceId/set");
+        InjectOperation("cat-src", "grammar/catalogSourceId/clear");
+
+        Assert.True(Black("cat-src", notApplicable: "glosses", reason: "Sets PanGloss catalog source metadata").Succeeded);
+        Assert.True(Black("cat-src", notApplicable: "guide", reason: "Sets catalog source metadata").Succeeded);
+        var refused = Black("cat-src", notApplicable: "lexicon", reason: "Not a lexicon edit");
+        Assert.False(refused.Succeeded);
+        Assert.Equal("proposal.black-exemption-violated", refused.Refusal!.Code);
+        Assert.Equal("grammar/catalogSourceId/set", refused.Refusal.Facts!["operationKind"]);
+    }
+
+    [Fact]
+    public void InflectionClassDisplayLabelsAreAllowedUnderCleanupAndGuideButNotLexicon()
+    {
+        Assert.True(ProposalCommands.New(new NewDraftRequest(Project, V, "infl-label", "Rename class"),
+            TestActors.Person).Succeeded);
+        InjectOperation("infl-label", "grammar/moInflClass/setName");
+        InjectOperation("infl-label", "grammar/moInflClass/clearName");
+        InjectOperation("infl-label", "grammar/moInflClass/setAbbreviation");
+        InjectOperation("infl-label", "grammar/moInflClass/clearAbbreviation");
+
+        Assert.True(Black("infl-label", notApplicable: "cleanup", reason: "Renames inflection class labels").Succeeded);
+        Assert.True(Black("infl-label", notApplicable: "guide", reason: "Updates inflection class labels").Succeeded);
+        var refused = Black("infl-label", notApplicable: "lexicon", reason: "Not a lexicon edit");
+        Assert.False(refused.Succeeded);
+        Assert.Equal("proposal.black-exemption-violated", refused.Refusal!.Code);
+        Assert.Equal("grammar/moInflClass/setName", refused.Refusal.Facts!["operationKind"]);
+    }
 }

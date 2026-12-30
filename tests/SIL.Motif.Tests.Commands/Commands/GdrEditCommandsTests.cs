@@ -1080,6 +1080,44 @@ public sealed class GdrEditCommandsTests(
     }
 
     [Fact]
+    public void ParseNeutralMetadataAndDisplayLabelProposalsAreExemptFromTheAutonomousTrialGate()
+    {
+        var path = ProjectWithGdrs();
+        var project = new SIL.Motif.Contract.Projects.ProjectLocator(path, Path.GetFileNameWithoutExtension(path));
+        var target = CanonicalId.Mint();
+        OperationEnvelope Op(string kind, object? after = null) => new(CanonicalId.Mint(), kind, target: target,
+            after: System.Text.Json.JsonSerializer.SerializeToElement(after ?? new { }));
+
+        string[] exemptKinds =
+        [
+            CatalogSourceIdOperationKinds.Set,
+            CatalogSourceIdOperationKinds.Clear,
+            LexicalSenseOperationKinds.SetGloss,
+            LexicalSenseOperationKinds.ClearGloss,
+            MoInflClassNameOperationKinds.SetName,
+            MoInflClassNameOperationKinds.ClearName,
+            MoInflClassAbbreviationOperationKinds.SetAbbreviation,
+            MoInflClassAbbreviationOperationKinds.ClearAbbreviation,
+        ];
+        foreach (var kind in exemptKinds)
+        {
+            Assert.True(AutonomousTrialGate.IsExemptWithoutProject([Op(kind)]), kind);
+            Assert.True(AutonomousTrialGate.ExemptOperations(project, [Op(kind)]), kind);
+            Assert.False(AutonomousTrialGate.ExemptOperations(project,
+                [Op(kind), Op(LexEntryCitationFormOperationKinds.SetCitationForm)]), kind);
+        }
+
+        var inflDescription = Op(TextRichStringOperationKinds.Set, new { field = "MoInflClass.Description" });
+        var otherRichString = Op(TextRichStringOperationKinds.Set, new { field = "LexEntry.CitationForm" });
+        Assert.True(AutonomousTrialGate.IsExemptWithoutProject([inflDescription]));
+        Assert.True(AutonomousTrialGate.IsExemptWithoutProject(
+            [Op(CatalogSourceIdOperationKinds.Set), Op(LexicalSenseOperationKinds.SetGloss),
+                Op(MoInflClassNameOperationKinds.SetName), inflDescription]));
+        Assert.False(AutonomousTrialGate.IsExemptWithoutProject([otherRichString]));
+        Assert.False(AutonomousTrialGate.IsExemptWithoutProject([inflDescription, otherRichString]));
+    }
+
+    [Fact]
     public void GuideEditOfALaterSectionSucceedsAfterGuideAddAfterInTheSameDraft()
     {
         var path = ProjectWithGdrs();
