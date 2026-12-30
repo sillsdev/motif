@@ -98,7 +98,7 @@ public sealed class GrammarSizeDeltaCounterTests
             Create("grammar/partOfSpeech/createAffixSlots", Id()),
             Create("grammar/partOfSpeech/createAffixTemplates", Id()),
             Create("grammar/moMorphData/createCompoundRule", Id()),
-            Create("custom/something/createWidget", Id()),
+            Create("lexical/lexEntryInflType/create", Id()),
             Create("grammar/phPhonData/createPhonRules", rule),
             Child("grammar/phRegularRule/createRightHandSides", rule)]);
         Assert.Equal(2, delta.AdhocProhibitions);
@@ -131,6 +131,26 @@ public sealed class GrammarSizeDeltaCounterTests
             Assert.Equal(1, doc.RootElement.GetProperty("templates").GetInt64());
         }
         Assert.Equal(nonZero, JsonSerializer.Deserialize<GrammarSizeDelta>(nonZeroJson, ReviewJson.Options));
+    }
+
+    [Fact]
+    public void NonGrammarCreateOperationsAreIgnored()
+    {
+        var delta = GrammarSizeDeltaCounter.Count([
+            Create("guide/section/create", Id()),
+            Create("guide/source/create", Id()),
+            Create("guide/pattern/create", Id()),
+            Create("styles/style/create", Id()),
+            Create("scripture/source/create", Id()),
+            Create("texts/langProject/createTexts", Id()),
+            Create("analysis/langProject/createWordforms", Id()),
+            Create("analysis/wfiWordform/createAnalyses", Id()),
+            Create("system/rnResearchNbk/createRecords", Id()),
+            Create("system/stText/createParagraphs", Id()),
+            Create("custom/something/createWidget", Id())]);
+        Assert.Equal(0, delta.OtherObjects);
+        Assert.Equal(0, delta.ObjectsAdded);
+        Assert.Equal(GrammarSizeDelta.None, delta);
     }
 
     [Fact]

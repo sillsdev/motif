@@ -64,7 +64,7 @@ public static class GrammarSizeDeltaCounter
                 case CreatePossibilities when featureOps.Contains(item.OperationId): featureCount++; break;
                 case CreatePossibilities: other++; break;
                 default:
-                    if (item.EntityId is not null && IsCreate(item.Kind) &&
+                    if (item.EntityId is not null && IsGrammarOrLexicalCreate(item.Kind) &&
                         !(item.Target is { } parent && createdIds.Contains(parent.Value)))
                         other++;
                     break;
@@ -74,8 +74,11 @@ public static class GrammarSizeDeltaCounter
             featureCount, featureHosts, other, adhocProhibitions, slots, templates);
     }
 
-    private static bool IsCreate(string kind)
+    private static bool IsGrammarOrLexicalCreate(string kind)
     {
+        if (!kind.StartsWith("grammar/", StringComparison.Ordinal) &&
+            !kind.StartsWith("lexical/", StringComparison.Ordinal))
+            return false;
         var last = kind[(kind.LastIndexOf('/') + 1)..];
         return last.StartsWith("create", StringComparison.Ordinal);
     }
