@@ -233,8 +233,8 @@ internal sealed class CorpusStates : IDisposable
             }
         }
         if (baseline is null)
-            return Fail(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
-                BaselineAdvice.Missing("The project has no current Baseline.", project.FullFwDataPath)));
+            return Fail(BaselineAdvice.Unavailable(database, project,
+                RefusalCodes.QueryStateUnavailable, "The project has no current Baseline."));
         switch (state.Kind)
         {
             case QueryStateKind.Draft:

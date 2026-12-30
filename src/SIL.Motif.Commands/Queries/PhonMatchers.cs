@@ -171,8 +171,8 @@ internal static class PhonMatchers
         if (executable is null) return Missing();
         var baseline = new SIL.Motif.Worker.Baselines.BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
         if (baseline is null)
-            return CommandOutcome<IPhonMatcher>.Refused(new Refusal(RefusalCodes.WordTraceNoBaseline, FailureReason.Refused,
-                BaselineAdvice.Missing("The project has no Baseline yet, so a phon or env query cannot run.", project.FullFwDataPath)));
+            return CommandOutcome<IPhonMatcher>.Refused(BaselineAdvice.Unavailable(database, project,
+                RefusalCodes.WordTraceNoBaseline, "The project has no Baseline yet, so a phon or env query cannot run."));
         var (version, versionWarning) = ParserVersionNote.Read(executable);
         return CommandOutcome<IPhonMatcher>.Success(Resolving(new ResidentPhonMatcher(TryWordSessions.PoolFor(executable), projectKey,
             TryWordSessions.TokenText(baseline.Token), baseline.FwDataPath, version, versionWarning)));

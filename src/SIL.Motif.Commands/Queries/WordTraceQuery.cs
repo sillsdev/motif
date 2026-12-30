@@ -141,9 +141,8 @@ public static class WordTraceQuery
             using var afterOwner = after;
             if (baseline is null)
             {
-                return CommandOutcome<WordTraceResponse>.Refused(new Refusal(
-                    "wordtrace.no-baseline", FailureReason.Refused,
-                    BaselineAdvice.Missing("The project has no Baseline yet, so a word cannot be traced.", project.FullFwDataPath)));
+                return CommandOutcome<WordTraceResponse>.Refused(BaselineAdvice.Unavailable(database, project,
+                    "wordtrace.no-baseline", "The project has no Baseline yet, so a word cannot be traced."));
             }
 
             using var scriptCopy = ScriptSpellingLookup.OpenIfNeeded(database, project, baseline.FwDataPath);

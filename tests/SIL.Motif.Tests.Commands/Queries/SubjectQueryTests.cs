@@ -245,6 +245,41 @@ public sealed class SubjectQueryTests(PristineProjectFixture pristine) : IDispos
         Assert.Equal("senses", lines[2]["result"]!["subject"]!.GetValue<string>());
     }
 
+    [Fact]
+    public void QuerySensesReportsActiveBaselineRefreshAsRetrySafeInsteadOfMissingBaseline()
+    {
+        using var database = SIL.Motif.Tests.TestFixtures.ProjectMotifDatabase.Open(_file);
+        var workspaceKey = SIL.Motif.Worker.Projects.ProjectWorkspaceKey.Compute(database.Project);
+        var idle = SubjectQueryCommand.Run(new SubjectQueryRequest(_file, "senses", "baseline"), TestActors.Person);
+        Assert.False(idle.Succeeded);
+        Assert.Equal("query.state-unavailable", idle.Refusal!.Code);
+        Assert.False(SIL.Motif.Contract.Responses.FailureEnvelope.IsRetrySafe(idle.Refusal.Reason));
+        Assert.Contains("no Baseline yet", idle.Refusal.Message, StringComparison.Ordinal);
+
+        var jobs = new SIL.Motif.Worker.Jobs.JobRepository(database);
+        var created = jobs.Create("job-refresh-queued", workspaceKey, SIL.Motif.Commands.JobCommands.BaselineRefreshKind, "{}",
+            SIL.Motif.Worker.Jobs.JobTimestamp.FormatUtc(DateTimeOffset.UtcNow));
+
+        var queued = SubjectQueryCommand.Run(new SubjectQueryRequest(_file, "senses", "baseline"), TestActors.Person);
+        Assert.False(queued.Succeeded);
+        Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.BaselineBusy, queued.Refusal!.Code);
+        Assert.True(SIL.Motif.Contract.Responses.FailureEnvelope.IsRetrySafe(queued.Refusal.Reason));
+        Assert.Contains("job-refresh-queued", queued.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("queued", queued.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("no Baseline yet", queued.Refusal.Message, StringComparison.Ordinal);
+
+        jobs.Transition(created, SIL.Motif.Contract.Jobs.JobStatus.Running);
+
+        var running = SubjectQueryCommand.Run(new SubjectQueryRequest(_file, "senses", "baseline"), TestActors.Person);
+        Assert.False(running.Succeeded);
+        Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.BaselineBusy, running.Refusal!.Code);
+        Assert.True(SIL.Motif.Contract.Responses.FailureEnvelope.IsRetrySafe(running.Refusal.Reason));
+        Assert.Contains("job-refresh-queued", running.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("running", running.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("no Baseline yet", running.Refusal.Message, StringComparison.Ordinal);
+        Assert.Equal("job-refresh-queued", running.Refusal.Facts["jobId"]);
+    }
+
     [Theory]
     [InlineData("entries", "nope is x")]
     [InlineData("senses", "gloss ~ (")]

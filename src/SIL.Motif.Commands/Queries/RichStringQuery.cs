@@ -21,11 +21,12 @@ public static class RichStringQuery
         {
             var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project));
             if (baseline is null)
-                return CommandOutcome<SenseDefinitionsResponse>.Refused(new Refusal(RefusalCodes.ChangeBaselineMissing, FailureReason.Refused,
-                    BaselineAdvice.Missing("This project has no Baseline yet, so its senses cannot be read.", projectPath)));
+                return CommandOutcome<SenseDefinitionsResponse>.Refused(BaselineAdvice.Unavailable(database, project,
+                    RefusalCodes.ChangeBaselineMissing, "This project has no Baseline yet, so its senses cannot be read."));
             if (!File.Exists(baseline.FwDataPath))
-                return CommandOutcome<SenseDefinitionsResponse>.Refused(new Refusal(RefusalCodes.ChangeBaselineMissing,
-                    FailureReason.Refused, "The exact Baseline file is unavailable. Capture a new Baseline to read its senses."));
+                return CommandOutcome<SenseDefinitionsResponse>.Refused(BaselineAdvice.BusyIfCapturing(database, project)
+                    ?? new Refusal(RefusalCodes.ChangeBaselineMissing,
+                        FailureReason.Refused, "The exact Baseline file is unavailable. Capture a new Baseline to read its senses."));
             using var reader = BaselineReadCache.Open(baseline.FwDataPath);
             return CommandOutcome<SenseDefinitionsResponse>.Success(SenseDefinitionReader.Read(reader.Cache) with { Baseline = baseline.Token });
         });
