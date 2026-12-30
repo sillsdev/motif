@@ -619,7 +619,9 @@ public static partial class ProposalCommands
                         request.ProductVersion, actor);
                 return CommandOutcome<ProposalFinalizedResponse>.Success(new ProposalFinalizedResponse(
                     request.DraftName, draft.ProposalId, intentDigest, envelope.Operations.Count,
-                    finalization == DraftFinalizationResult.Amended, tracked.ItemId, tracked.Filed, tracked.Problem));
+                    finalization == DraftFinalizationResult.Amended, tracked.ItemId, tracked.Filed, tracked.Problem,
+                    SIL.Motif.Runner.Operations.UnattributedImportWarnings.Read(envelope.Operations) is { } untagged
+                        ? [untagged] : null));
             }
             catch (Exception ex) when (SqliteConnections.IsBusy(ex))
             {
