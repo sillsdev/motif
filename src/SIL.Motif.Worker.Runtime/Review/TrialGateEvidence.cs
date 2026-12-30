@@ -214,9 +214,9 @@ internal sealed class TrialGateEvidence
         var mostBefore = unapprovedBefore + novelUnsignedBefore.Count(Unapproved);
         var mostAfter = unapprovedAfter + novelUnsignedAfter.Count(Unapproved);
         var morePossible = exactAfter.Length + novelUnsignedAfter.Length > exactBefore.Length + novelUnsignedBefore.Length;
-        // Doubled: parsed before and keeps every Reading.
+        // Doubled: parsed before and keeps every Reading (including pure sense-only widenings).
         var keepsAll = before.Length > 0 && novelUnsignedBefore.Length == 0 &&
-            exactBefore.All(old => exactAfter.Any(now => now.IdentityDigest == old.IdentityDigest));
+            exactBefore.All(old => exactAfter.Any(now => ReadingKept(old, now)));
         if (outside)
         {
             if (keepsAll && morePossible && CompetingParse.Gains(mostBefore, mostAfter)) Hold(_doubled);
@@ -321,6 +321,17 @@ internal sealed class TrialGateEvidence
             Guid.Parse(pair.First.MsaId!) == Guid.Parse(pair.Second.MsaId!) &&
             pair.First.InflTypeIds.Select(Guid.Parse).SequenceEqual(pair.Second.InflTypeIds.Select(Guid.Parse)));
 
+    private static bool ReadingKept(ReadingRow old, ReadingRow now) =>
+        now.IdentityDigest == old.IdentityDigest ||
+        (old.Signature is { } before && now.Signature is { } after &&
+            ReadingDeltaBuilder.SensesKept(before, after));
+
+    private static bool MorphemeSensesKept(ReadingMorpheme before, ReadingMorpheme after)
+    {
+        var listed = before.SenseId is { } sense ? [sense] : before.SenseCandidates;
+        return listed.All(item => after.SenseId == item || after.SenseCandidates.Contains(item, StringComparer.Ordinal));
+    }
+
     private static bool SameMorphemesIgnoringFeatures(ReadingRow left, ReadingRow right)
     {
         if (left.Signature is not { } a || right.Signature is not { } b) return false;
@@ -329,8 +340,7 @@ internal sealed class TrialGateEvidence
         {
             var lm = a.Morphemes[i];
             var rm = b.Morphemes[i];
-            if (lm.EntryId != rm.EntryId || lm.SenseId != rm.SenseId || lm.SenseStatus != rm.SenseStatus ||
-                !lm.SenseCandidates.SequenceEqual(rm.SenseCandidates, StringComparer.Ordinal) ||
+            if (lm.EntryId != rm.EntryId || !MorphemeSensesKept(lm, rm) ||
                 lm.MsaId != rm.MsaId || lm.AllomorphId != rm.AllomorphId ||
                 lm.InflectionTypeId != rm.InflectionTypeId || lm.IsStem != rm.IsStem ||
                 lm.Derivation != rm.Derivation)

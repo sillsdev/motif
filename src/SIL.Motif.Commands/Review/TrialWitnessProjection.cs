@@ -320,15 +320,34 @@ internal sealed class TrialWitnessReader
         return new(row.Outcome, true, false, status, reason, causes, readings);
     }
 
-    private static string[] Lost(IReadOnlyList<TrialWitnessReading> before, IReadOnlyList<TrialWitnessReading> after)
+    internal static string[] Lost(IReadOnlyList<TrialWitnessReading> before, IReadOnlyList<TrialWitnessReading> after)
     {
         var counts = after.CountBy(item => item.Id, StringComparer.Ordinal).ToDictionary(StringComparer.Ordinal);
-        var lost = new List<string>();
+        var unmatchedBefore = new List<TrialWitnessReading>();
         foreach (var item in before)
         {
             var count = counts.GetValueOrDefault(item.Id);
-            if (count == 0) lost.Add(item.Id);
+            if (count == 0) unmatchedBefore.Add(item);
             else counts[item.Id] = count - 1;
+        }
+        if (unmatchedBefore.Count == 0) return [];
+        var unmatchedAfter = new List<TrialWitnessReading>();
+        foreach (var item in after)
+        {
+            var count = counts.GetValueOrDefault(item.Id);
+            if (count > 0)
+            {
+                unmatchedAfter.Add(item);
+                counts[item.Id] = count - 1;
+            }
+        }
+        var lost = new List<string>();
+        foreach (var item in unmatchedBefore)
+        {
+            var at = unmatchedAfter.FindIndex(candidate =>
+                ReadingDeltaBuilder.SensesKept(item.Signature, candidate.Signature));
+            if (at < 0) lost.Add(item.Id);
+            else unmatchedAfter.RemoveAt(at);
         }
         return lost.ToArray();
     }
