@@ -71,12 +71,7 @@ internal sealed class SavedStates : IDisposable
     /// </summary>
     public async Task<T> ContinueAsync<T>(string name, Func<Task<T>> build) where T : notnull
     {
-        var changed = Files().Except(_asSaved).Select(file => file.Key)
-            .Concat(_asSaved.Keys.Except(Files().Keys)).Distinct().ToArray();
-        if (changed.Length > 0)
-            throw new InvalidOperationException($"Cannot use the cached state '{name}': the test changed the project " +
-                "since it was restored. Ask for it before changing anything, or build the result without the cache. " +
-                "Changed: " + string.Join(", ", changed));
+        ThrowIfChanged(name);
         if (_states.TryGetValue(name, out var state))
         {
             CopyBack(state);
@@ -85,6 +80,30 @@ internal sealed class SavedStates : IDisposable
         var value = await build();
         _states.Add(name, Save(value));
         return value;
+    }
+
+    /// <summary>As <see cref="ContinueAsync{T}"/>, for a build that is not awaited.</summary>
+    public T Continue<T>(string name, Func<T> build) where T : notnull
+    {
+        ThrowIfChanged(name);
+        if (_states.TryGetValue(name, out var state))
+        {
+            CopyBack(state);
+            return (T)state.Value!;
+        }
+        var value = build();
+        _states.Add(name, Save(value));
+        return value;
+    }
+
+    private void ThrowIfChanged(string name)
+    {
+        var changed = Files().Except(_asSaved).Select(file => file.Key)
+            .Concat(_asSaved.Keys.Except(Files().Keys)).Distinct().ToArray();
+        if (changed.Length > 0)
+            throw new InvalidOperationException($"Cannot use the cached state '{name}': the test changed the project " +
+                "since it was restored. Ask for it before changing anything, or build the result without the cache. " +
+                "Changed: " + string.Join(", ", changed));
     }
 
     private State Save(object? value)

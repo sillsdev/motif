@@ -30,47 +30,90 @@ namespace SIL.Motif.Tests.Jobs;
 
 /// <summary>A Trial measures the words whose saved Baseline parses are gone, and never passes with any left unmeasured.</summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
-public sealed partial class TrialBaselineRowRepairTests : IDisposable
+public sealed partial class TrialBaselineRowRepairTests
+    : IDisposable, IClassFixture<TrialBaselineRowRepairTests.SeededCorpus>
 {
+    private readonly SeededCorpus _shared;
     private readonly string _fwDataPath;
-    private readonly string _managedRoot = MachineScope.UniqueScratch("motif-row-repair-");
+    private readonly string _managedRoot;
     private readonly string _parser;
     private readonly SeededProject _seed;
     private readonly IDisposable _screen;
 
-    public TrialBaselineRowRepairTests(PristineProjectFixture pristine)
+    public TrialBaselineRowRepairTests(SeededCorpus shared)
     {
-        Guid textId;
-        using (var cache = pristine.NewScratch())
-        {
-            _seed = pristine.Seed;
-            textId = SeededProject.SeedText(cache, _seed).TextId;
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-            {
-                foreach (var form in new[] { "gamma", "delta", "kappa" })
-                    cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(
-                        TsStringUtils.MakeString(form, cache.DefaultVernWs));
-            });
-            // A Trial needs a registered corpus; a word the Texts already hold leaves the universe as it was.
-            SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(cache, cache.ProjectId.Path, "gamma");
-            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(cache);
-            _fwDataPath = cache.ProjectId.Path;
-        }
-        File.WriteAllText(Path.ChangeExtension(_fwDataPath, ".motif.toml"), "[trial]\ncanary = 0\n");
-        var saved = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(_fwDataPath, "Default", [textId], [],
-            SelectionLimitPolicy.Estimated(ParserWorkLimit.Default), null));
-        Assert.True(saved.Succeeded, saved.Refusal?.Message);
-        _parser = FakeParser.CopyRecordingInvocations(Path.Combine(_managedRoot, "parser"));
+        _shared = shared;
+        shared.Restore();
+        (_fwDataPath, _managedRoot, _parser, _seed) = (shared.FwDataPath, shared.ManagedRoot, shared.Parser, shared.Seed);
         _screen = AffectedSubject.Source.Set(() => new AllNoSource());
     }
 
-    public void Dispose()
+    public void Dispose() => _screen.Dispose();
+
+    /// <summary>
+    /// One seeded project, its default Selection and a fake parser. Each test starts from the saved project folder and
+    /// managed root; process memory and other files carry over.
+    /// </summary>
+    public sealed class SeededCorpus : IDisposable
     {
-        _screen.Dispose();
-        try { if (Directory.Exists(_managedRoot)) Directory.Delete(_managedRoot, recursive: true); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        private readonly SavedStates _states;
+
+        public SeededCorpus(PristineProjectFixture pristine)
+        {
+            Guid textId;
+            using (var cache = pristine.NewScratch())
+            {
+                Seed = pristine.Seed;
+                textId = SeededProject.SeedText(cache, Seed).TextId;
+                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                {
+                    foreach (var form in new[] { "gamma", "delta", "kappa" })
+                        cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(
+                            TsStringUtils.MakeString(form, cache.DefaultVernWs));
+                });
+                // A Trial needs a registered corpus; a word the Texts already hold leaves the universe as it was.
+                SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(cache, cache.ProjectId.Path, "gamma");
+                new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(cache);
+                FwDataPath = cache.ProjectId.Path;
+            }
+            File.WriteAllText(Path.ChangeExtension(FwDataPath, ".motif.toml"), "[trial]\ncanary = 0\n");
+            var saved = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(FwDataPath, "Default", [textId], [],
+                SelectionLimitPolicy.Estimated(ParserWorkLimit.Default), null));
+            Assert.True(saved.Succeeded, saved.Refusal?.Message);
+            Parser = FakeParser.CopyRecordingInvocations(Path.Combine(ManagedRoot, "parser"));
+            _states = new SavedStates(Path.GetDirectoryName(FwDataPath)!, ManagedRoot);
+        }
+
+        internal string FwDataPath { get; }
+
+        internal string ManagedRoot { get; } = MachineScope.UniqueScratch("motif-row-repair-");
+
+        internal string Parser { get; }
+
+        internal SeededProject Seed { get; }
+
+        /// <summary>Puts the project and managed root back as they were seeded.</summary>
+        internal void Restore() => _states.Restore("seeded", () => true);
+
+        /// <summary>The state <paramref name="build"/> leaves when run straight after <see cref="Restore"/>.</summary>
+        internal T Continue<T>(string name, Func<T> build) where T : notnull => _states.Continue(name, build);
+
+        public void Dispose()
+        {
+            _states.Dispose();
+            try { if (Directory.Exists(ManagedRoot)) Directory.Delete(ManagedRoot, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
     }
+
+    // The words of the project, with a Baseline captured and only the first of them parsed on it.
+    private IReadOnlyList<string> AssessedFirstWord() => _shared.Continue("first word assessed", () =>
+    {
+        var universe = Universe();
+        AssessWords([universe[0]]);
+        return universe;
+    });
 
     private sealed class AllNoSource(params string[] maybe) : IMarkedScreenSource
     {
@@ -82,8 +125,7 @@ public sealed partial class TrialBaselineRowRepairTests : IDisposable
     [Fact]
     public void ATrialParsesTheWordsWhoseBaselineRowsAreGoneAndTheNextTrialFindsThem()
     {
-        var universe = Universe();
-        AssessWords([universe[0]]);
+        var universe = AssessedFirstWord();
 
         var firstProposal = NewProposal("first");
         Assert.Equal(universe.Count - 1, QueriedNoBaselineRow(firstProposal));
@@ -122,8 +164,7 @@ public sealed partial class TrialBaselineRowRepairTests : IDisposable
     [Fact]
     public async Task ARepairThatFailsLeavesApplyRefusingWhateverNewerTrialDidNotMeasureTheCorpus()
     {
-        var universe = Universe();
-        AssessWords([universe[0]]);
+        var universe = AssessedFirstWord();
         var proposalId = NewProposal("broken");
         using var failing = SIL.Motif.Commands.Review.TrialAffectedFreeze.RepairOverride.Set(_ => FailedRepair);
         var version = MotifProductVersion.CurrentText;
@@ -185,8 +226,7 @@ public sealed partial class TrialBaselineRowRepairTests : IDisposable
     [Fact]
     public void AProjectSavedDuringTheScreenIsNotParsedOnItsNewBaseline()
     {
-        var universe = Universe();
-        AssessWords([universe[0]]);
+        var universe = AssessedFirstWord();
         var request = new EnqueueTrialRequest(_fwDataPath, MotifProductVersion.CurrentText, NewProposal("saved"));
         var (screenedToken, _) = CurrentBaseline();
 
@@ -214,10 +254,14 @@ public sealed partial class TrialBaselineRowRepairTests : IDisposable
     public void APartlySuccessfulRepairCountsTheWordStillUnmeasured(bool fails)
     {
         const string word = "\u015fana";
-        AddWordform(word);
-        var universe = Universe();
         var dropped = AffectedSet.Normalize(word);
-        AssessWords([universe.First(other => other != dropped)]);
+        var universe = _shared.Continue("added word, one other assessed", () =>
+        {
+            AddWordform(word);
+            var words = Universe();
+            AssessWords([words.First(other => other != dropped)]);
+            return words;
+        });
         var passes = 0;
         using var partial = SIL.Motif.Commands.Review.TrialAffectedFreeze.RepairOverride.Set(repair => (words, limits, screened) =>
         {
@@ -244,8 +288,7 @@ public sealed partial class TrialBaselineRowRepairTests : IDisposable
     [Fact]
     public void ACancelledRepairQueuesNoTrial()
     {
-        var universe = Universe();
-        AssessWords([universe[0]]);
+        var universe = AssessedFirstWord();
         var proposalId = NewProposal("cancelled");
         using var cancelling = SIL.Motif.Commands.Review.TrialAffectedFreeze.RepairOverride.Set(_ => (_, _, _) =>
             CommandOutcome<AssessCommandResponse>.Refused(new Refusal(
@@ -387,8 +430,7 @@ public sealed partial class TrialBaselineRowRepairTests : IDisposable
     [Fact]
     public async Task AStoppedBaselineRowRepairResumes()
     {
-        var universe = Universe();
-        AssessWords([universe[0]]);
+        var universe = AssessedFirstWord();
         var missing = universe.Skip(1).ToArray();
         Assert.True(missing.Length >= 2, "Need at least two missing words to stop partway.");
 
