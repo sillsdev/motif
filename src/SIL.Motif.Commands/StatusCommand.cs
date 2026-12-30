@@ -38,7 +38,7 @@ public static class StatusCommand
 
     /// <summary>
     /// Reads the project status snapshot without modifying <c>.fwdata</c>, <c>Project.motif.db</c>,
-    /// or lock files. When <see cref="StatusRequest.Repair"/> is true, delegates to explicit recovery.
+    /// or lock files.
     /// </summary>
     public static CommandOutcome<StatusResponse> Read(StatusRequest request)
     {
@@ -46,9 +46,18 @@ public static class StatusCommand
         var located = ProjectStoreCommand.LocateProject(request.ProjectPath);
         if (!located.Succeeded) return CommandOutcome<StatusResponse>.Refused(located.Refusal!);
 
-        return request.Repair
-            ? RepairProject(located.Value!)
-            : InspectReadOnly(located.Value!, staleLocksCleared: 0, repaired: false, repairSummary: null, rebuiltStore: false, out _);
+        return InspectReadOnly(located.Value!, staleLocksCleared: 0, repaired: false, repairSummary: null, rebuiltStore: false, out _);
+    }
+
+    /// <summary>
+    /// Explicitly clears stale Trial locks, recovers or upgrades an older Motif store, and verifies SQLite integrity.
+    /// </summary>
+    public static CommandOutcome<StatusResponse> Repair(string projectPath)
+    {
+        var located = ProjectStoreCommand.LocateProject(projectPath);
+        if (!located.Succeeded) return CommandOutcome<StatusResponse>.Refused(located.Refusal!);
+
+        return RepairProject(located.Value!);
     }
 
     /// <summary>

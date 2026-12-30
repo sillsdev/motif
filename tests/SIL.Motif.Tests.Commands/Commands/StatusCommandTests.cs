@@ -185,7 +185,7 @@ public sealed class StatusCommandTests : IDisposable
         Assert.True(File.Exists(staleNamedTrial));
 
         // Explicit --repair clears stale Trial locks only and verifies SQLite integrity.
-        var repaired = StatusCommand.Read(new StatusRequest(fwData, Repair: true));
+        var repaired = StatusCommand.Repair(fwData);
         Assert.True(repaired.Succeeded, repaired.Refusal?.Message);
         var status = repaired.Value!;
         Assert.True(status.Repaired);
@@ -259,7 +259,7 @@ public sealed class StatusCommandTests : IDisposable
         Assert.Contains("newer Motif", read.Value.NextCommand, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("--repair", read.Value.NextCommand, StringComparison.Ordinal);
 
-        var repair = StatusCommand.Read(new StatusRequest(fwData, Repair: true));
+        var repair = StatusCommand.Repair(fwData);
         Assert.True(repair.Succeeded, repair.Refusal?.Message);
         Assert.Equal("needs-resync", repair.Value!.CacheState);
         Assert.False(repair.Value.Repaired);
@@ -279,7 +279,7 @@ public sealed class StatusCommandTests : IDisposable
         Assert.Equal("needs-resync", read.Value!.CacheState);
         Assert.Contains("--repair", read.Value.NextCommand, StringComparison.Ordinal);
 
-        var repair = StatusCommand.Read(new StatusRequest(fwData, Repair: true));
+        var repair = StatusCommand.Repair(fwData);
         Assert.True(repair.Succeeded, repair.Refusal?.Message);
         Assert.Equal("needs-resync", repair.Value!.CacheState);
         Assert.False(repair.Value.Repaired);

@@ -2101,9 +2101,9 @@ try
             var projectStatusParsed = CliOptionParser.Parse(SyntaxFor("status"), rest);
             if (!projectStatusParsed.Ok)
                 return Usage(UsageLineFor("status"), asJson);
-            result = RenderCommand(StatusCommand.Read(new StatusRequest(
-                projectStatusParsed.GetValue("project")!,
-                projectStatusParsed.GetFlag("repair"))));
+            result = RenderCommand(projectStatusParsed.GetFlag("repair")
+                ? StatusCommand.Repair(projectStatusParsed.GetValue("project")!)
+                : StatusCommand.Read(new StatusRequest(projectStatusParsed.GetValue("project")!)));
             break;
 
         case "undo":
