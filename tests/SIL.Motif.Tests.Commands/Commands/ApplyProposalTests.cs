@@ -767,6 +767,115 @@ public sealed class ApplyProposalTests(
         Assert.Equal([newestId], fetched);
     }
 
+    [Fact]
+    public async Task FindNewestDryRunSkipsUnrelatedJobsWithoutReadingOrValidatingTheirSources()
+    {
+        var (path, pending) = await TriedPendingChange("dry-run-skip-unrelated");
+        Assert.True(DraftRationale.Finalize(new FinalizeRequest(path, ProductVersion,
+            PendingChanges.DraftName, pending.Revision)).Succeeded);
+        Assert.True(DryRunJobRunner.Run(path, ProductVersion, pending.DraftId!).Succeeded);
+
+        using var database = ProjectMotifDatabase.Open(path);
+        var record = new ProposalRepository(database).Get(CanonicalId.Parse(pending.DraftId!));
+        var project = new ProjectLocator(path, Path.GetFileNameWithoutExtension(path));
+        var key = SIL.Motif.Worker.Projects.ProjectWorkspaceKey.Compute(project);
+        var jobs = new SIL.Motif.Worker.Jobs.JobRepository(database);
+        var matchingId = jobs.ListHeadersByProjectAndKind(key, JobCommands.DryRunKind).Single().JobId;
+        var baseline = new SIL.Motif.Worker.Baselines.BaselineRepository(database).GetCurrent(key)!;
+        var projectDir = Path.GetDirectoryName(path)!;
+        var missingPath = Path.Combine(projectDir, "does-not-exist.fwdata");
+        var unrelatedId = "job/unrelated-dry-run-newer";
+        var futureUtc = "2099-01-01T00:00:00.0000000Z";
+        var unrelatedInput = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            schemaVersion = 2,
+            proposal = new
+            {
+                proposalId = "prop/other",
+                intentDigest = "sha256:other",
+                contentSha256 = "sha256:other-content",
+            },
+            prerequisites = Array.Empty<object>(),
+            sourceBaseline = new
+            {
+                Token = baseline.Token,
+                RootDirectory = projectDir,
+                FwDataPath = missingPath,
+                SourceSha256 = "sha256:deadbeef",
+                SourceFiles = new Dictionary<string, string>(),
+            },
+        });
+        using (var connection = database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, Attempt, LineageId, ResultJson, ProgressJson,
+                    CancellationRequested, CreatedUtc, UpdatedUtc, Version, DryRunPublished, FailureCategory,
+                    NotBeforeUtc, ArchivedUtc)
+                VALUES ($id, $project, 'dry-run', 'completed-dry-run-only', 1, $id, '{}', NULL,
+                    0, $utc, $utc, 1, 1, 'none', NULL, $utc);
+                INSERT INTO JobPayloads (JobId, InputJson, DryRunJson)
+                VALUES ($id, $input, '{}');
+                """;
+            command.Parameters.AddWithValue("$id", unrelatedId);
+            command.Parameters.AddWithValue("$project", key);
+            command.Parameters.AddWithValue("$utc", futureUtc);
+            command.Parameters.AddWithValue("$input", unrelatedInput);
+            command.ExecuteNonQuery();
+        }
+
+        var unreadable = new List<string>();
+        var fetched = new List<string>();
+        using var scope = SIL.Motif.Worker.Store.RepositoryReadCounters.BeginScope();
+        var found = ProposalCommands.FindNewestDryRun(database, project, record.ProposalId.Value,
+            record.IntentDigest!, record.ProposalJson, boundAnchor: null, out _, unreadable,
+            readDryRunJson: id =>
+            {
+                fetched.Add(id);
+                return jobs.GetDryRunJson(id);
+            });
+        var payloadReads = scope.Snapshot().JobPayloads;
+
+        Assert.NotNull(found);
+        Assert.Equal([matchingId], fetched);
+        Assert.Empty(unreadable);
+        // Only the matching job's payload (GetWithoutDryRun) and DryRunJson (via delegate) are read.
+        Assert.Equal(2, payloadReads);
+    }
+
+    [Fact]
+    public async Task FindNewestDryRunRefusesMatchingDryRunWhoseSourceBaselineChanged()
+    {
+        var (path, pending) = await TriedPendingChange("dry-run-tampered-source");
+        Assert.True(DraftRationale.Finalize(new FinalizeRequest(path, ProductVersion,
+            PendingChanges.DraftName, pending.Revision)).Succeeded);
+        Assert.True(DryRunJobRunner.Run(path, ProductVersion, pending.DraftId!).Succeeded);
+
+        using var database = ProjectMotifDatabase.Open(path);
+        var record = new ProposalRepository(database).Get(CanonicalId.Parse(pending.DraftId!));
+        var project = new ProjectLocator(path, Path.GetFileNameWithoutExtension(path));
+        var key = SIL.Motif.Worker.Projects.ProjectWorkspaceKey.Compute(project);
+        var jobs = new SIL.Motif.Worker.Jobs.JobRepository(database);
+        var matchingId = jobs.ListHeadersByProjectAndKind(key, JobCommands.DryRunKind).Single().JobId;
+        var input = SIL.Motif.Worker.Jobs.DryRunJobInput.ParseWithoutSourceCheck(
+            jobs.GetWithoutDryRun(matchingId)!.InputJson);
+        File.AppendAllText(input.SourceBaseline!.FwDataPath, "<!-- tampered -->");
+
+        var unreadable = new List<string>();
+        var fetched = new List<string>();
+        var found = ProposalCommands.FindNewestDryRun(database, project, record.ProposalId.Value,
+            record.IntentDigest!, record.ProposalJson, boundAnchor: null, out _, unreadable,
+            readDryRunJson: id =>
+            {
+                fetched.Add(id);
+                return jobs.GetDryRunJson(id);
+            });
+
+        Assert.Null(found);
+        Assert.Equal([matchingId], unreadable);
+        Assert.Empty(fetched);
+    }
+
     private static string? AnchorOf(string path, string proposalId)
     {
         using var database = ProjectMotifDatabase.Open(path);

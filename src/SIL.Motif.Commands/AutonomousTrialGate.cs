@@ -396,8 +396,9 @@ internal static class AutonomousTrialGate
                     var baseline = available.Report.Pins.BaselineToken;
                     var input = TrialJobInput.Parse(new JobRepository(database).GetWithoutDryRun(job.JobId)!.InputJson);
                     var captured = input.ReviewInputs is { } reference ? ReviewInputArtifacts.Read(database, reference) : null;
-                    if (!Host.CostTally.Time("live-matches-baseline", () => LiveMatchesBaseline(live, baseline)) ||
-                        captured?.Baseline != baseline || captured.BaselineSidecarDigest is not { } measuredSidecars ||
+                    if (captured?.Baseline != baseline ||
+                        captured.BaselineSidecarDigest is not { } measuredSidecars ||
+                        !Host.CostTally.Time("live-matches-baseline", () => LiveMatchesBaseline(live, baseline)) ||
                         ProgressSourceIdentity.CaptureSidecars(project.FullFwDataPath) is not { } liveSidecars ||
                         measuredSidecars != liveSidecars.Digest)
                         return Refuse("The loaded live project's semantic state or writing-system files differ from the Trial Baseline.");

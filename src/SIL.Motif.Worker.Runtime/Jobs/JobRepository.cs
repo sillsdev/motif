@@ -429,6 +429,51 @@ public sealed class JobRepository
     }
 
     /// <summary>
+    /// Lists completed, published Dry Run job ids newest-first that match the given Proposal revision
+    /// (plus any row with unreadable or non-object InputJson so callers still record it as unreadable),
+    /// filtering inside SQLite without transferring non-matching payloads.
+    /// </summary>
+    internal IReadOnlyList<string> ListDryRunCandidateJobIds(
+        string projectKey, string proposalId, string intentDigest, string? contentSha256)
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT j.JobId
+            FROM Jobs j
+            JOIN JobPayloads jp USING (JobId)
+            WHERE j.ProjectKey = $project
+              AND j.Kind = $kind
+              AND j.Status = 'completed-dry-run-only'
+              AND j.DryRunPublished = 1
+              AND j.ResultJson IS NOT NULL
+              AND (
+                  NOT json_valid(jp.InputJson)
+                  OR json_type(jp.InputJson) != 'object'
+                  OR (
+                      json_type(jp.InputJson, '$.schemaVersion') = 'integer'
+                      AND json_extract(jp.InputJson, '$.schemaVersion') = $schemaVersion
+                      AND json_extract(jp.InputJson, '$.proposal.proposalId') = $proposalId
+                      AND json_extract(jp.InputJson, '$.proposal.intentDigest') = $intentDigest
+                      AND ($contentSha256 IS NULL OR json_extract(jp.InputJson, '$.proposal.contentSha256') = $contentSha256)
+                  )
+              )
+            ORDER BY j.CreatedUtc DESC, j.JobId DESC;
+            """;
+        command.Parameters.AddWithValue("$project", projectKey);
+        command.Parameters.AddWithValue("$kind", ProjectJobHandlers.DryRunKind);
+        command.Parameters.AddWithValue("$schemaVersion", DryRunJobInput.CurrentSchemaVersion);
+        command.Parameters.AddWithValue("$proposalId", proposalId);
+        command.Parameters.AddWithValue("$intentDigest", intentDigest);
+        command.Parameters.AddWithValue("$contentSha256", (object?)contentSha256 ?? DBNull.Value);
+        RepositoryReadCounters.QueryExecuted();
+        using var reader = command.ExecuteReader();
+        var ids = new List<string>();
+        while (reader.Read()) ids.Add(reader.GetString(0));
+        return ids;
+    }
+
+    /// <summary>
     /// Lists every Trial job of one project, oldest first, with the two facts a Trial read selects by: the Proposal the
     /// Trial measured and its sample kind. Both are columns of the job row, so no input or Dry Run text, which for a
     /// large Proposal is hundreds of megabytes a row, is read.

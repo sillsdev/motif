@@ -75,7 +75,9 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
             Trials.SelectGateJob(listings!, request.ProposalId) is { } gateJob) job = gateJob;
         // A killed command leaves its row running; reading it says so and writes nothing.
         var status = job is null ? default
-            : new JobRepository(_database).Get(job.JobId) is { } row && SIL.Motif.Worker.Jobs.InCommandClaim.IsAbandoned(_database, row)
+            : !JobStateMachine.IsTerminal(job.Status) &&
+              new JobRepository(_database).GetWithoutDryRun(job.JobId) is { } row &&
+              SIL.Motif.Worker.Jobs.InCommandClaim.IsAbandoned(_database, row)
                 ? JobStatus.Interrupted : job.Status;
         if (request.ReportId is null && job is null)
         {

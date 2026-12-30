@@ -2128,21 +2128,18 @@ public static partial class ProposalCommands
             : FrozenProposalRevision.Digest(Encoding.UTF8.GetBytes(proposalJson));
         var jobs = new JobRepository(database);
         var readDryRun = readDryRunJson ?? jobs.GetDryRunJson;
-        // Sort newest-first and inspect metadata before fetching DryRunJson blobs.
-        var headers = jobs.ListHeadersByProjectAndKind(workspaceKey, JobCommands.DryRunKind)
-            .Where(header => header.Status == JobStatus.CompletedDryRunOnly && header.DryRunPublished &&
-                header.HasDryRun && header.HasResult)
-            .OrderByDescending(header => header.CreatedUtc, StringComparer.Ordinal)
-            .ThenByDescending(header => header.JobId, StringComparer.Ordinal);
-        foreach (var header in headers)
+        // Filter in SQLite newest-first so non-matching jobs skip payload reads and source hashing.
+        var candidateJobIds = jobs.ListDryRunCandidateJobIds(workspaceKey, proposalId, currentIntentDigest,
+            expectedContentDigest);
+        foreach (var jobId in candidateJobIds)
         {
             try
             {
-                if (jobs.GetWithoutDryRun(header.JobId) is not { ResultJson: { } resultJson } job) continue;
+                if (jobs.GetWithoutDryRun(jobId) is not { ResultJson: { } resultJson } job) continue;
                 if (!DryRunInputNames(job.InputJson, expectedContentDigest))
                     continue;
 
-                var input = DryRunJobInput.Parse(job.InputJson);
+                var input = DryRunJobInput.ParseWithoutSourceCheck(job.InputJson);
                 if (!string.Equals(input.Proposal.ProposalId, proposalId, StringComparison.Ordinal) ||
                     !string.Equals(input.Proposal.IntentDigest, currentIntentDigest, StringComparison.Ordinal))
                     continue;
@@ -2156,7 +2153,9 @@ public static partial class ProposalCommands
                     !baselines.IsCurrentEvidence(workspaceKey, completion.BaselineToken))
                     continue;
 
-                if (readDryRun(header.JobId) is not { } dryRunJson)
+                input.SourceBaseline?.Validate();
+
+                if (readDryRun(jobId) is not { } dryRunJson)
                     continue;
 
                 var dryRun = SIL.Motif.Model.DryRun.PublishedDryRunCodec.ReadPublished(dryRunJson);
@@ -2178,7 +2177,7 @@ public static partial class ProposalCommands
                                                InvalidDataException or IOException or UnauthorizedAccessException or
                                                NotSupportedException)
             {
-                unreadable?.Add(header.JobId);
+                unreadable?.Add(jobId);
             }
         }
 
@@ -2582,10 +2581,19 @@ public static partial class ProposalCommands
 
             SIL.Motif.Model.Receipts.TrialGateWaiver? gateWaiver = null;
             (string JobId, string Gate)? checkedTrial = null;
+            AutonomousTrialGate.GateStop? admittedGateStop = null;
+            var gateAlreadyCheckedOnOpenedCache = false;
             var admissionStarted = Stopwatch.GetTimestamp();
             if (ApplyAdmission.Check(new ApplyAdmissionContext(database, project, record.ProposalId,
                     () => envelope.Operations, actor, record.IsPendingChanges, record.Status == ManifestStatus.Applied,
-                    record, envelope, attribution, Cache: opened?.Cache), ApplyAdmissionPhase.All) is { } admissionRefusal)
+                    record, envelope, attribution, Cache: opened?.Cache,
+                    OnTrialGateChecked: (waived, trial, stop) =>
+                    {
+                        gateWaiver = waived;
+                        checkedTrial = trial;
+                        admittedGateStop = stop;
+                        gateAlreadyCheckedOnOpenedCache = opened?.Cache is not null;
+                    }), ApplyAdmissionPhase.All) is { } admissionRefusal)
                 return CommandOutcome<ApplyProjection>.Refused(admissionRefusal);
 
             var manifest = ProposalRecordMapping.ToManifest(record);
@@ -2684,8 +2692,23 @@ public static partial class ProposalCommands
                 Refusal? liveGateRefusal = null;
                 AutonomousTrialGate.GateStop? liveStop = null;
                 if ((actor.IsAgent || authorization.GatesApply) && record.Status != ManifestStatus.Applied)
-                    liveGateRefusal = AutonomousTrialGate.Check(database, project, record, out gateWaiver, out checkedTrial,
-                        cache, forPerson: !actor.IsAgent, onStop: stop => liveStop = stop);
+                {
+                    if (opened is not null && gateAlreadyCheckedOnOpenedCache)
+                    {
+                        liveStop = admittedGateStop;
+                    }
+                    else if (opened is not null && !actor.IsAgent && authorization.GatesApply)
+                    {
+                        gateWaiver = authorization.GateWaiver;
+                        checkedTrial = authorization.CheckedTrial;
+                        liveStop = authorization.GateStop;
+                    }
+                    else
+                    {
+                        liveGateRefusal = AutonomousTrialGate.Check(database, project, record, out gateWaiver, out checkedTrial,
+                            cache, forPerson: !actor.IsAgent, onStop: stop => liveStop = stop);
+                    }
+                }
                 if (liveGateRefusal is not null && (!force || liveStop is { Unmeasured: true }))
                     return CommandOutcome<ApplyProjection>.Refused(liveGateRefusal);
                 if (loadedSidecars?.Current(project.FullFwDataPath) != true) loadedSidecars = null;

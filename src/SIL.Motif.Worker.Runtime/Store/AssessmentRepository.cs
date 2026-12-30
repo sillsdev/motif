@@ -951,6 +951,25 @@ public sealed class AssessmentRepository : IAssessmentRepository
 
     /// <inheritdoc />
     public AssessmentRecord? FindLatestBaselineAssessment(
+        string kind, string baselineToken, string selectionSha256, IReadOnlyList<string> selectionWords) =>
+        FindLatestBaselineAssessment(kind, baselineToken, selectionSha256, selectionWords, WordProjection.Full);
+
+    internal AssessmentRecord? FindLatestBaselineAssessment(
+        string kind, string baselineToken, string selectionSha256, IReadOnlyList<string> selectionWords,
+        WordProjection projection)
+    {
+        if (kind.IsStoredKind(AssessmentKind.PhonologyExamples))
+            throw new ArgumentException("This read requires a Words Assessment kind.");
+        ArgumentException.ThrowIfNullOrWhiteSpace(kind);
+        ArgumentException.ThrowIfNullOrWhiteSpace(baselineToken);
+        ArgumentException.ThrowIfNullOrWhiteSpace(selectionSha256);
+        ArgumentNullException.ThrowIfNull(selectionWords);
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: true);
+        return FindLatestBaselineAssessment(connection, transaction, kind, baselineToken, selectionSha256, selectionWords, projection);
+    }
+
+    internal AssessmentRecord? FindLatestBaselineAssessmentHeader(
         string kind, string baselineToken, string selectionSha256, IReadOnlyList<string> selectionWords)
     {
         if (kind.IsStoredKind(AssessmentKind.PhonologyExamples))
@@ -961,7 +980,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
         ArgumentNullException.ThrowIfNull(selectionWords);
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction(deferred: true);
-        return FindLatestBaselineAssessment(connection, transaction, kind, baselineToken, selectionSha256, selectionWords);
+        return FindLatestBaselineAssessmentHeader(connection, transaction, kind, baselineToken, selectionSha256, selectionWords);
     }
 
     internal AssessmentRecord? FindLatestBaselineAssessment(SqliteConnection connection, SqliteTransaction transaction,
@@ -1205,6 +1224,24 @@ public sealed class AssessmentRepository : IAssessmentRepository
     {
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction(deferred: true);
+        var header = ReadCurrentHeader(connection, transaction);
+        if (header is null) return null;
+        return header with
+        {
+            Details = LoadWordDetails(connection, header, WordReader.Read(connection, transaction, header.AssessmentId, null), transaction)
+        };
+    }
+
+    /// <summary>Gets the project's current Assessment header without loading its words, or <c>null</c> when none is set.</summary>
+    internal AssessmentRecord? GetCurrentHeader()
+    {
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: true);
+        return ReadCurrentHeader(connection, transaction);
+    }
+
+    private static AssessmentRecord? ReadCurrentHeader(SqliteConnection connection, SqliteTransaction transaction)
+    {
         string? currentId;
         using (var command = connection.CreateCommand())
         {
@@ -1219,10 +1256,17 @@ public sealed class AssessmentRepository : IAssessmentRepository
             $"MotifMetadata points at current Assessment '{currentId}', which is not recorded " +
             "(store inconsistency).");
         header.RequireWords();
-        return header with
-        {
-            Details = LoadWordDetails(connection, header, WordReader.Read(connection, transaction, currentId, null), transaction)
-        };
+        return header;
+    }
+
+    /// <summary>Reads every distinct word form stored in an Assessment's chain without decoding morphs or judgements.</summary>
+    internal List<string> ReadWordForms(string assessmentId)
+    {
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: true);
+        return WordReader.LayerOf(connection, transaction, assessmentId) is { } layer
+            ? WordLayers.AllWords(connection, transaction, layer)
+            : [];
     }
 
     /// <inheritdoc />

@@ -474,6 +474,43 @@ public sealed class ReadinessTests
         Assert.Contains(decision.Reasons, reason => reason.Contains("\"beta\"") && reason.Contains("memory limit"));
     }
 
+    [Fact]
+    public void GateJudgesWordsStillRefusesDuplicateNfdJoinKeysWithWordsOnly()
+    {
+        var candidate = Build("candidate", ("alpha", true));
+        var duplicateBefore = new[] { "caf\u00e9", "cafe\u0301" };
+
+        var refused = Readiness.Evaluate(candidate, null, "same", "same", gateOnRegression: true,
+            gateJudgesWords: true, currentJoinCheckOnly: ("pangloss", duplicateBefore));
+        var distinct = Readiness.Evaluate(candidate, null, "same", "same", gateOnRegression: true,
+            gateJudgesWords: true, currentJoinCheckOnly: ("pangloss", ["alpha", "beta"]));
+        var otherAssessor = Readiness.Evaluate(candidate, null, "same", "same", gateOnRegression: true,
+            gateJudgesWords: true, currentJoinCheckOnly: ("other-assessor", duplicateBefore));
+
+        Assert.Contains(refused.Reasons, reason => reason.Contains("regression check could not run"));
+        Assert.Empty(distinct.Reasons);
+        Assert.Empty(otherAssessor.Reasons);
+    }
+
+    [Fact]
+    public void GateJudgesWordsStillRefusesDuplicateNfdJoinKeysAndSkipsRegressionFinding()
+    {
+        var candidate = Build("candidate", ("alpha", false));
+        var duplicateCurrent = Build("current", ("caf\u00e9", true), ("cafe\u0301", true));
+        var regressedCurrent = Build("current-regressed", ("alpha", true));
+
+        var ambiguous = Readiness.Evaluate(candidate, duplicateCurrent, "same", "same", gateOnRegression: true,
+            gateJudgesWords: true);
+        var gateSkipsRegression = Readiness.Evaluate(candidate, regressedCurrent, "same", "same", gateOnRegression: true,
+            gateJudgesWords: true);
+        var nonGateReportsRegression = Readiness.Evaluate(candidate, regressedCurrent, "same", "same", gateOnRegression: true,
+            gateJudgesWords: false);
+
+        Assert.Contains(ambiguous.Reasons, reason => reason.Contains("regression check could not run"));
+        Assert.Empty(gateSkipsRegression.Reasons);
+        Assert.True(nonGateReportsRegression.IsRegression);
+    }
+
     private static CorrectnessAssessment Build(string assessmentId, params (string Word, bool Analysed)[] words)
     {
         var selection = Selection.Create("test", words.Select(w => w.Word));

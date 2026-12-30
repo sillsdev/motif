@@ -62,6 +62,12 @@ internal sealed record ApplyAuthorizationDecision(
     /// <summary>What the gate stopped the Apply for.</summary>
     public AutonomousTrialGate.GateStop? GateStop { get; init; }
 
+    /// <summary>The waiver produced when this evaluation checked the gate against the live cache.</summary>
+    public SIL.Motif.Model.Receipts.TrialGateWaiver? GateWaiver { get; init; }
+
+    /// <summary>The exact Trial job id and gate verdict produced when this evaluation checked the gate against the live cache.</summary>
+    public (string JobId, string Gate)? CheckedTrial { get; init; }
+
     /// <summary>How many Assessments of the candidate's Trial were judged together.</summary>
     public int JudgedTogether { get; init; } = 1;
 
@@ -246,8 +252,10 @@ internal static class ApplyAuthorization
             !exemptProposal;
         var gatesApply = gateJudges && (actor.IsAgent || exemptionReason is null);
         AutonomousTrialGate.GateStop? gateStop = null;
+        SIL.Motif.Model.Receipts.TrialGateWaiver? gateWaiver = null;
+        (string JobId, string Gate)? checkedTrial = null;
         var gateRefusal = gatesApply && !gateAlreadyAdmitted
-            ? AutonomousTrialGate.Check(database, project, record, out _, live: live, forPerson: !actor.IsAgent,
+            ? AutonomousTrialGate.Check(database, project, record, out gateWaiver, out checkedTrial, live: live, forPerson: !actor.IsAgent,
                 onStop: stop => gateStop = stop, configuration: configuration, exempt: exemptProposal,
                 trialListings: trialListings.Value, gdrSummaries: gdrSummaries)
             : null;
@@ -256,11 +264,15 @@ internal static class ApplyAuthorization
             .Select(word => word.Normalize(System.Text.NormalizationForm.FormD)).ToHashSet(StringComparer.Ordinal);
 
         // The current Assessment and whether it sits on the current Baseline do not depend on the candidate.
-        var currentAssessment = assessments.GetCurrent();
-        var currentBaselineToken = baseline is null ? currentAssessment?.BaselineToken
+        var currentHeader = assessments.GetCurrentHeader();
+        var currentBaselineToken = baseline is null ? currentHeader?.BaselineToken
             : JsonSerializer.Serialize(baseline.Token, MotifJson.CreateOptions());
         var currentIsStale = baseline is not null &&
-            !ProposalCommands.AssessmentUsesCurrentBaseline(baselines, projectKey, currentAssessment);
+            !ProposalCommands.AssessmentUsesCurrentBaseline(baselines, projectKey, currentHeader);
+        var currentLoaded = new Lazy<AssessmentRecord?>(() =>
+            currentHeader is null || currentIsStale ? null : assessments.GetForCorrectness(currentHeader.AssessmentId));
+        var currentWordForms = new Lazy<List<string>>(() =>
+            currentHeader is null || currentIsStale ? [] : assessments.ReadWordForms(currentHeader.AssessmentId));
 
         var droppedByAssessment = new Lazy<IReadOnlyDictionary<string, DroppedGrammar>>(() =>
             Trials.DroppedGrammarByAssessment(proposalTrialJobs.Value));
@@ -282,31 +294,72 @@ internal static class ApplyAuthorization
 
         Readiness.Decision EvaluateFor(AssessmentRecord? candidate, IReadOnlyCollection<string> demanded)
         {
-            var current = currentAssessment;
             string? beforeIncomplete = null;
             var trial = candidate is null ? null : trialByAssessment.Value.GetValueOrDefault(candidate.AssessmentId);
             var severalWritingSystems = trial is { SeveralWritingSystems: true };
             var beforeQueued = false;
-            // The promoted current measures one writing system, so it cannot stand before the others.
-            if (currentIsStale || severalWritingSystems)
+            var expectedCappedWords = trial is null ? null
+                : ExpectedCappedWordsForTrial(database, projectKey, record.ProposalId.Value,
+                    manifest.CurrentIntentDigest, trial.JobId);
+            var knownTrialJob = trial is not null && proposalTrialJobs.IsValueCreated
+                ? trialJobsById.Value.GetValueOrDefault(trial.JobId)
+                : null;
+            var writingSystemId = trial?.Partitions?.FirstOrDefault(partition =>
+                candidate is not null && partition.AssessmentIds.Contains(candidate.AssessmentId, StringComparer.Ordinal))
+                ?.WritingSystemId;
+            var needsBeforeWords = !gateJudges ||
+                expectedCappedWords is { Count: > 0 } ||
+                (candidate?.Words?.Any(word =>
+                    word.Morphology is { InvalidShape: true } or { Capped: true } or { TimedOut: true } ||
+                    word.Outcome == "memory-capped") == true);
+
+            AssessmentRecord? current = null;
+            (string Assessor, IReadOnlyList<string> Words)? currentJoinCheckOnly = null;
+            if (!needsBeforeWords && candidate is not null && configuration.GateOnRegression &&
+                string.Equals(candidate.Kind, RegressionChecker.RequiredKind, StringComparison.Ordinal))
             {
-                current = null;
-                if (candidate is not null && trial is not null)
-                    (current, beforeIncomplete, beforeQueued) = ReusedBeforeCorrectness(database, trial.JobId,
-                        assessments, candidate, trial.Partitions?.FirstOrDefault(partition =>
-                            partition.AssessmentIds.Contains(candidate.AssessmentId, StringComparer.Ordinal))
-                            ?.WritingSystemId);
-                if (current is null && candidate is not null && baseline is not null)
+                if (!currentIsStale && !severalWritingSystems)
                 {
-                    current = assessments.FindLatestBaselineAssessment(
-                        RegressionChecker.RequiredKind, currentBaselineToken!, candidate.Selection.Sha256,
-                        candidate.Selection.Words);
-                    if (current is not null) beforeIncomplete = null;
+                    if (currentHeader is not null &&
+                        string.Equals(currentHeader.Kind, RegressionChecker.RequiredKind, StringComparison.Ordinal) &&
+                        string.Equals(currentHeader.Assessor, candidate.Assessor, StringComparison.Ordinal))
+                        currentJoinCheckOnly = (currentHeader.Assessor, currentWordForms.Value);
+                }
+                else
+                {
+                    if (trial is not null)
+                        currentJoinCheckOnly = ReusedBeforeJoinKeys(database, trial.JobId, assessments,
+                            candidate, writingSystemId, knownTrialJob);
+                    if (currentJoinCheckOnly is null && baseline is not null &&
+                        assessments.FindLatestBaselineAssessmentHeader(
+                            RegressionChecker.RequiredKind, currentBaselineToken!, candidate.Selection.Sha256,
+                            candidate.Selection.Words) is { } latestHeader &&
+                        string.Equals(latestHeader.Assessor, candidate.Assessor, StringComparison.Ordinal))
+                        currentJoinCheckOnly = (latestHeader.Assessor, assessments.ReadWordForms(latestHeader.AssessmentId));
+                }
+            }
+            else if (needsBeforeWords)
+            {
+                current = currentLoaded.Value;
+                // The promoted current measures one writing system, so it cannot stand before the others.
+                if (currentIsStale || severalWritingSystems)
+                {
+                    current = null;
+                    if (candidate is not null && trial is not null)
+                        (current, beforeIncomplete, beforeQueued) = ReusedBeforeCorrectness(database, trial.JobId,
+                            assessments, candidate, writingSystemId, knownTrialJob);
+                    if (current is null && candidate is not null && baseline is not null)
+                    {
+                        current = assessments.FindLatestBaselineAssessment(
+                            RegressionChecker.RequiredKind, currentBaselineToken!, candidate.Selection.Sha256,
+                            candidate.Selection.Words, AssessmentRepository.WordProjection.CorrectnessOnly);
+                        if (current is not null) beforeIncomplete = null;
+                    }
                 }
             }
             var missingBefore = configuration.GateOnRegression && current is null &&
                 string.Equals(candidate?.Kind, RegressionChecker.RequiredKind, System.StringComparison.Ordinal) &&
-                (currentAssessment is not null || beforeQueued || severalWritingSystems);
+                (currentHeader is not null || beforeQueued || severalWritingSystems);
             var candidateBaselineToken = candidate?.BaselineToken ?? "";
             if (baseline is not null && candidate is not null)
                 candidateBaselineToken = ProposalCommands.AssessmentUsesCurrentBaseline(baselines, projectKey, candidate)
@@ -318,14 +371,11 @@ internal static class ApplyAuthorization
             // Judged for the Trial that produced this Assessment; with that Trial gone nothing was checked.
             var dropped = candidate is null ? null : droppedByAssessment.Value.GetValueOrDefault(candidate.AssessmentId)
                 ?? DroppedGrammar.NotChecked("The Trial that made this Assessment is no longer stored.");
-            var expectedCappedWords = trial is null ? null
-                : ExpectedCappedWordsForTrial(database, projectKey, record.ProposalId.Value,
-                    manifest.CurrentIntentDigest, trial.JobId);
             var decision = Host.Assess.Readiness.Evaluate(
                 candidate?.ToCorrectness(), currentCorrectness, currentBaselineToken,
                 candidateBaselineToken, configuration.GateOnRegression, demanded, exemptionReason, dropped,
                 word => (lowercasePass?.Value ?? SIL.Motif.Host.Parser.LowercasePass.ForProjectIfNeeded(project.FullFwDataPath, [word])).LowercaseOf(word),
-                retargets.Value, expectedCappedWords, gateJudges, gateHeldWords);
+                retargets.Value, expectedCappedWords, gateJudges, gateHeldWords, currentJoinCheckOnly);
             if (!decision.CorrectnessAssessmentRequired || gateJudges)
                 return decision;
             if (beforeIncomplete is not null)
@@ -342,7 +392,7 @@ internal static class ApplyAuthorization
             : ProposalCommands.GroupByTrial(candidateIds, recordedTrials.Value,
                 headers.Select(header => header.AssessmentId).ToHashSet(StringComparer.Ordinal));
         var choice = Host.CostTally.Time("choose-candidate",
-            () => ProposalCommands.ChooseCandidate(candidateTrials, assessments.Get, EvaluateFor, changedWords));
+            () => ProposalCommands.ChooseCandidate(candidateTrials, id => assessments.GetForCorrectness(id), EvaluateFor, changedWords));
         var candidate = choice.Candidate;
         var readiness = choice.Decision;
         if (boundDryRun.DryRun is null && digestStale)
@@ -374,6 +424,7 @@ internal static class ApplyAuthorization
             BuildRefusal = buildRefusal,
             GatesApply = gatesApply,
             GateRefusal = gateRefusal, GateStop = gateStop,
+            GateWaiver = gateWaiver, CheckedTrial = checkedTrial,
             JudgedTogether = choice.JudgedTogether,
             CountsTrials = choice.CountsTrials,
         };
@@ -499,9 +550,9 @@ internal static class ApplyAuthorization
     // The Trial's own before runs; a word or run missing from them is named.
     internal static (AssessmentRecord? Record, string? Incomplete, bool Queued) ReusedBeforeCorrectness(
         MotifDatabase database, string jobId, AssessmentRepository assessments, AssessmentRecord candidate,
-        string? writingSystemId)
+        string? writingSystemId, JobRecord? knownJob = null)
     {
-        var job = new JobRepository(database).Get(jobId);
+        var job = knownJob ?? new JobRepository(database).GetWithoutDryRun(jobId);
         if (job is null) return (null, "a Trial that used the before run is no longer stored", true);
         var parseIds = WritingSystemEvidence.BeforeRunIds(TrialJobInput.Parse(job.InputJson), writingSystemId);
         var queued = parseIds.Count > 0;
@@ -522,13 +573,13 @@ internal static class ApplyAuthorization
                 var sibling = assessments.ListByInvocationAndKind(parse.Invocation.InvocationId, AssessmentKinds.Correctness)
                     .FirstOrDefault(item => item.Selection.Sha256 == parse.Selection.Sha256);
                 if (sibling is null) { lost ??= "a before run the Trial used has no correctness measurement"; continue; }
-                parts.Add(assessments.Get(sibling.AssessmentId));
+                parts.Add(assessments.GetForCorrectness(sibling.AssessmentId));
             }
             else if (parse.Kind == AssessmentKinds.Correctness)
             {
                 if (!seenInvocations.Add((parse.Invocation.InvocationId, parse.Selection.Sha256))) continue;
                 runs++;
-                parts.Add(assessments.Get(parse.AssessmentId));
+                parts.Add(assessments.GetForCorrectness(parse.AssessmentId));
             }
         }
         if (runs == 0) return (null, lost, queued);
@@ -541,5 +592,53 @@ internal static class ApplyAuthorization
         var incomplete = lost ?? (uncovered > 0
             ? $"its before-parse holds no result for {uncovered} of the Trial's words" : null);
         return (merged, incomplete, queued);
+    }
+
+    // Word-form-only equivalent when a declared gate checks join-key ambiguity.
+    private static (string Assessor, IReadOnlyList<string> Words)? ReusedBeforeJoinKeys(
+        MotifDatabase database, string jobId, AssessmentRepository assessments, AssessmentRecord candidate,
+        string? writingSystemId, JobRecord? knownJob)
+    {
+        var job = knownJob ?? new JobRepository(database).GetWithoutDryRun(jobId);
+        if (job is null) return null;
+        var parseIds = WritingSystemEvidence.BeforeRunIds(TrialJobInput.Parse(job.InputJson), writingSystemId);
+        var partHeaders = new List<AssessmentRecord>();
+        var seenInvocations = new HashSet<(string InvocationId, string SelectionSha256)>();
+        var runs = 0;
+        foreach (var parseId in parseIds)
+        {
+            var parse = assessments.GetHeader(parseId);
+            if (parse is null) continue;
+            if (parse.Invocation is null ||
+                !Assess.BeforeAssessmentReuse.MatchesBaseline(database, parse, candidate)) continue;
+            if (parse.Kind == AssessmentKinds.Coverage)
+            {
+                if (!seenInvocations.Add((parse.Invocation.InvocationId, parse.Selection.Sha256))) continue;
+                runs++;
+                var sibling = assessments.ListByInvocationAndKind(parse.Invocation.InvocationId, AssessmentKinds.Correctness)
+                    .FirstOrDefault(item => item.Selection.Sha256 == parse.Selection.Sha256);
+                if (sibling is not null) partHeaders.Add(sibling);
+            }
+            else if (parse.Kind == AssessmentKinds.Correctness)
+            {
+                if (!seenInvocations.Add((parse.Invocation.InvocationId, parse.Selection.Sha256))) continue;
+                runs++;
+                partHeaders.Add(parse);
+            }
+        }
+        if (runs == 0 || partHeaders.Count == 0) return null;
+        var first = partHeaders[0];
+        if (!string.Equals(first.Assessor, candidate.Assessor, StringComparison.Ordinal)) return null;
+        if (runs == 1 && partHeaders.Count == 1 &&
+            first.Selection.Sha256 == candidate.Selection.Sha256 &&
+            first.Selection.Words.SequenceEqual(candidate.Selection.Words, StringComparer.Ordinal))
+            return (first.Assessor, assessments.ReadWordForms(first.AssessmentId));
+        var needed = (candidate.Words ?? []).Select(word => word.Word).ToHashSet(StringComparer.Ordinal);
+        var union = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var header in partHeaders)
+            foreach (var word in assessments.ReadWordForms(header.AssessmentId))
+                if (needed.Contains(word))
+                    union.Add(word);
+        return (first.Assessor, union.ToArray());
     }
 }

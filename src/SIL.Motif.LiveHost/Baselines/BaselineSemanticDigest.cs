@@ -90,6 +90,12 @@ public static class BaselineSemanticDigest
                 notebookRecTypes.Abbreviation.StringCount == 0 &&
                 notebookRecTypes.PossibilitiesOS.All(item => item.Guid == MotifIssueSchema.RecordTypeGuid);
             var guideLists = GdrSectionSupport.AllGuideLists(cache).Select(list => list.Guid).ToHashSet();
+            var issueRecords = issueNumberField is null
+                ? null
+                : new Dictionary<ICmObject, bool>(ReferenceEqualityComparer.Instance);
+            var guideProse = guideLists.Count == 0
+                ? null
+                : new Dictionary<ICmObject, bool>(ReferenceEqualityComparer.Instance);
 
             var projected = new List<(CanonicalId Id, ICmObject Value, SnapshotInvoker[] Invokers)>();
             foreach (var value in cache.ServiceLocator.GetInstance<ICmObjectRepository>().AllInstances())
@@ -97,8 +103,8 @@ public static class BaselineSemanticDigest
                 cancellationToken.ThrowIfCancellationRequested();
                 var invokers = InvokersFor(value.GetType());
                 if (invokers.Length == 0) continue;
-                if (IsIssueData(cache, value, issueNumberField, notebookRecTypes, emptyIssueRecTypesList)) continue;
-                if (IsGuideProse(value, guideLists)) continue;
+                if (IsIssueData(cache, value, issueNumberField, notebookRecTypes, emptyIssueRecTypesList, issueRecords)) continue;
+                if (guideProse is not null && IsGuideProse(value, guideLists, guideProse)) continue;
                 projected.Add((CanonicalId.FromGuid(value.Guid), value, invokers));
             }
             projected.Sort(static (left, right) => StringComparer.Ordinal.Compare(left.Id.Value, right.Id.Value));
@@ -151,28 +157,34 @@ public static class BaselineSemanticDigest
 
     // Issues live in the Notebook but are work tracking, so they must not move stored Trials and Assessments.
     private static bool IsIssueData(LcmCache cache, ICmObject value, int? numberField,
-        ICmPossibilityList? notebookRecTypes, bool emptyIssueRecTypesList)
+        ICmPossibilityList? notebookRecTypes, bool emptyIssueRecTypesList, Dictionary<ICmObject, bool>? issueRecords)
     {
         if (value.Guid == MotifIssueSchema.RecordTypeGuid) return true;
         if (emptyIssueRecTypesList && ReferenceEquals(value, notebookRecTypes)) return true;
+        if (issueRecords is null) return false;
         for (var current = value; current is not null; current = current.Owner)
-            if (current is IRnGenericRec record && MotifIssueSchema.IsIssueRecord(cache, record, numberField))
-                return true;
+        {
+            if (current is not IRnGenericRec record) continue;
+            if (!issueRecords.TryGetValue(record, out var isIssue))
+            {
+                isIssue = MotifIssueSchema.IsIssueRecord(cache, record, numberField);
+                issueRecords[record] = isIssue;
+            }
+            if (isIssue) return true;
+        }
         return false;
     }
 
     // Guide prose does not affect parsing; Ambiguity Patterns stay hashed so waivers invalidate on edits.
-    private static bool IsGuideProse(ICmObject value, HashSet<Guid> guideLists)
+    private static bool IsGuideProse(ICmObject value, HashSet<Guid> guideLists, Dictionary<ICmObject, bool> memo)
     {
-        if (guideLists.Count == 0) return false;
-        for (var current = value; current is not null; current = current.Owner)
-        {
-            if (current is ICmPossibility possibility && GdrSectionSupport.IsGuideData(possibility))
-                return false;
-            if (current is ICmPossibilityList list && guideLists.Contains(list.Guid))
-                return true;
-        }
-        return false;
+        if (memo.TryGetValue(value, out var cached)) return cached;
+        if (value is ICmPossibility possibility && GdrSectionSupport.IsGuideData(possibility))
+            return memo[value] = false;
+        if (value is ICmPossibilityList list && guideLists.Contains(list.Guid))
+            return memo[value] = true;
+        var owner = value.Owner;
+        return memo[value] = owner is not null && IsGuideProse(owner, guideLists, memo);
     }
 
     private static ObjectSnapshot ProjectObject(
@@ -182,6 +194,22 @@ public static class BaselineSemanticDigest
         SnapshotInvoker[] invokers,
         CancellationToken cancellationToken)
     {
+        if (invokers.Length == 1)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var single = invokers[0].Invoke(cache, value);
+            if (single.CanonicalId != canonicalId)
+                throw new InvalidOperationException("A generated snapshotter changed the object's canonical identity.");
+            if (!single.AlternativesFields.ContainsKey(SnapshotFields.LexEntryBibliography))
+                return single;
+            var filtered = new Dictionary<string, IReadOnlyDictionary<string, string>>(
+                single.AlternativesFields.Count - 1, StringComparer.Ordinal);
+            foreach (var field in single.AlternativesFields)
+                if (field.Key != SnapshotFields.LexEntryBibliography)
+                    filtered.Add(field.Key, field.Value);
+            return new ObjectSnapshot(canonicalId, filtered);
+        }
+
         var fields = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
         foreach (var invoker in invokers)
         {

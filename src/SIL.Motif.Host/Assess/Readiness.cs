@@ -79,7 +79,8 @@ public static class Readiness
         DeclaredRetargets? retargets = null,
         IReadOnlySet<string>? expectedCappedWords = null,
         bool gateJudgesWords = false,
-        IReadOnlySet<string>? gateHeldWords = null)
+        IReadOnlySet<string>? gateHeldWords = null,
+        (string Assessor, IReadOnlyList<string> Words)? currentJoinCheckOnly = null)
     {
         if (!string.IsNullOrWhiteSpace(correctnessAssessmentExemptionReason))
             return new Decision([], false, false, correctnessAssessmentExemptionReason);
@@ -167,16 +168,27 @@ public static class Readiness
         }
 
         var isRegression = false;
-        if (!unavailable && gateOnRegression && current is not null)
+        if (!unavailable && gateOnRegression && (current is not null || currentJoinCheckOnly is not null))
         {
             try
             {
-                var finding = RegressionChecker.Check(current, candidate, retargets, excusedCapped);
-                // A declared gate judges lost readings itself; a check that cannot run is still a reason.
-                if (!gateJudgesWords && finding is { IsRegression: true })
+                if (gateJudgesWords)
                 {
-                    reasons.Add($"it would be a regression: {finding.Describe()}");
-                    isRegression = true;
+                    // A declared gate judges lost readings itself; a check that cannot run is still a reason.
+                    if (current is not null)
+                        RegressionChecker.CheckAmbiguity(current, candidate);
+                    else
+                        RegressionChecker.CheckAmbiguity(currentJoinCheckOnly!.Value.Assessor,
+                            currentJoinCheckOnly.Value.Words, candidate);
+                }
+                else
+                {
+                    var finding = RegressionChecker.Check(current, candidate, retargets, excusedCapped);
+                    if (finding is { IsRegression: true })
+                    {
+                        reasons.Add($"it would be a regression: {finding.Describe()}");
+                        isRegression = true;
+                    }
                 }
             }
             catch (AmbiguousWordCasesException exception)
