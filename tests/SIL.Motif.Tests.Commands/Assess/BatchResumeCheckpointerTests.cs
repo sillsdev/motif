@@ -66,6 +66,38 @@ public sealed class BatchResumeCheckpointerTests : IDisposable
     }
 
     [Fact]
+    public void ACheckpointAndKeepPreserveParserWorkWhenHeaderNamesNonDefaultColumn()
+    {
+        Directory.CreateDirectory(RunDirectory);
+        var clock = new ManualClock();
+        var key = HexKey('e');
+        var tsvPath = Path.Combine(RunDirectory, "out.tsv");
+        var analysesPath = Path.Combine(RunDirectory, "analyses.jsonl");
+        AppendUtf8(tsvPath, "idx\tword\telapsed_ms\tstatus\tsignature\textra\twork_steps\n");
+        AppendUtf8(tsvPath, "0\talpha\t5\tok\t-\tignored\t7777\n");
+        AppendUtf8(analysesPath, AnalysisLine(0, "alpha"));
+
+        var checkpointer = new BatchResumeCheckpointer(clock, ResumeFolder, key, RunDirectory, ["alpha", "beta"],
+            minNewRows: 1, interval: TimeSpan.FromSeconds(30));
+        Assert.True(checkpointer.Check());
+
+        // Write a second row after the first flush so Check uses the header column remembered from flush 1.
+        AppendUtf8(tsvPath, "1\tbeta\t6\tok\t-\tignored\t8888\n");
+        AppendUtf8(analysesPath, AnalysisLine(1, "beta", 6));
+        Assert.True(checkpointer.Check());
+
+        var loaded = ParseResumeStore.TryLoad(ResumeFolder, key, ["alpha", "beta"]).Rows;
+        Assert.Equal(7777L, loaded["alpha"].Row.ParserWork);
+        Assert.Equal(8888L, loaded["beta"].Row.ParserWork);
+
+        var keepKey = HexKey('9');
+        ParseResumeStore.Keep(ResumeFolder, keepKey, RunDirectory, ["alpha", "beta"]);
+        var kept = ParseResumeStore.TryLoad(ResumeFolder, keepKey, ["alpha", "beta"]).Rows;
+        Assert.Equal(7777L, kept["alpha"].Row.ParserWork);
+        Assert.Equal(8888L, kept["beta"].Row.ParserWork);
+    }
+
+    [Fact]
     public void CheckpointsPersistCompletedRowsAndAppendSubsequentChunks()
     {
         Directory.CreateDirectory(RunDirectory);

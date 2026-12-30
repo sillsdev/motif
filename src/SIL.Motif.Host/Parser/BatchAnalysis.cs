@@ -148,45 +148,56 @@ public static class BatchTsvParser
         foreach (var row in ReadLines(EnumerateReaderLines(reader))) yield return row;
     }
 
-    private static IEnumerable<WordAnalysis> ReadLines(IEnumerable<string> lines)
+    /// <summary>Reads one TSV line at a time while preserving the header's <c>work_steps</c> column.</summary>
+    internal sealed class HeaderAwareParser
     {
-        int? parserWorkColumn = null;
-        var hasHeader = false;
+        private bool _hasHeader;
+        private int? _parserWorkColumn;
 
-        foreach (var raw in lines)
+        internal WordAnalysis? ParseLine(string raw)
         {
             var line = raw.TrimEnd('\r');
-            if (line.Length == 0) continue;
-
+            if (line.Length == 0) return null;
             var columns = line.Split('\t');
             if (IsHeader(columns))
             {
-                // A header names its columns; the optional headerless layout appends the parser work last.
-                hasHeader = true;
-                parserWorkColumn = Array.IndexOf(columns, "work_steps") is var work and >= 0 ? work : null;
-                continue;
+                _hasHeader = true;
+                _parserWorkColumn = Array.IndexOf(columns, "work_steps") is var work and >= 0 ? work : null;
+                return null;
             }
-            if (columns.Length < 5) continue; // the STARTED progress marker
-
-            // The STARTED marker reuses the row shape with a non-numeric elapsed column.
-            if (!int.TryParse(columns[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out var elapsedMs))
-                continue;
-
-            if (!int.TryParse(columns[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var index))
-                continue;
-
-            var status = columns[3];
-            yield return new WordAnalysis(
-                Index: index,
-                Word: columns[1],
-                ElapsedMs: elapsedMs,
-                Outcome: ToOutcome(status, columns[4]),
-                Signature: columns[4])
-            {
-                ParserWork = ReadCounter(columns, parserWorkColumn ?? (!hasHeader && columns.Length is 6 ? 5 : null)),
-                Screened = status == "SCREENED",
-            };
+            return ParseRow(columns, _hasHeader, _parserWorkColumn);
         }
+    }
+
+    private static IEnumerable<WordAnalysis> ReadLines(IEnumerable<string> lines)
+    {
+        var parser = new HeaderAwareParser();
+        foreach (var raw in lines)
+            if (parser.ParseLine(raw) is { } row) yield return row;
+    }
+
+    private static WordAnalysis? ParseRow(string[] columns, bool hasHeader, int? parserWorkColumn)
+    {
+        if (columns.Length < 5) return null; // the STARTED progress marker
+
+        // The STARTED marker reuses the row shape with a non-numeric elapsed column.
+        if (!int.TryParse(columns[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out var elapsedMs))
+            return null;
+
+        if (!int.TryParse(columns[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var index))
+            return null;
+
+        var status = columns[3];
+        return new WordAnalysis(
+            Index: index,
+            Word: columns[1],
+            ElapsedMs: elapsedMs,
+            Outcome: ToOutcome(status, columns[4]),
+            Signature: columns[4])
+        {
+            ParserWork = ReadCounter(columns, parserWorkColumn ?? (!hasHeader && columns.Length is 6 ? 5 : null)),
+            Screened = status == "SCREENED",
+        };
     }
 
     private static IEnumerable<string> ReadStringLines(string tsv)
