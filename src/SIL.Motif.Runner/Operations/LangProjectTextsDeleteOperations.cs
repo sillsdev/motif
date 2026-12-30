@@ -127,7 +127,10 @@ internal sealed class DeleteTextHandler : IOperationHandler
         var gone = deletion.Removed.Select(TextDeletion.Form)
             .Concat(deletion.Kept.Where(word => word.InNoText).Select(word => TextDeletion.Form(word.Word)))
             .OrderBy(form => form, StringComparer.Ordinal).ToArray();
-        var summary = $"Only a person may Apply this deletion. {deletion.Describe()} " +
+        var lead = deletion.CanAgentDelete
+            ? "Motif-owned corpus Text with no human-approved words or person work; an agent may Apply this deletion."
+            : "Only a person may Apply this deletion.";
+        var summary = $"{lead} {deletion.Describe()} " +
             $"Delete the Text: {(deletion.Work.Count == 0 ? "no work of a person" : deletion.WorkCounts)}; " +
             $"{deletion.Removed.Count} wordforms removed, {deletion.Kept.Count} kept; " +
             $"{deletion.Links.Count + deletion.Hyperlinks.Count} links cleared. " +

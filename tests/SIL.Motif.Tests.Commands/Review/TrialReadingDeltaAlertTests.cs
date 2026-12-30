@@ -10,6 +10,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Dispositions;
 using SIL.Motif.Contract.Gdr;
 using SIL.Motif.Contract.HandAnalysis;
+using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host;
@@ -635,5 +636,178 @@ public sealed partial class TrialReadingDeltaTests
         Assert.Contains(ReadingAlertKinds.ApprovedLost, kinds);
         Assert.Contains(ReadingAlertKinds.CanaryChanged, kinds);
         Assert.True(result.Alerts.Summary.Regressions >= 1);
+    }
+
+    private static ReadingSignature SigWithFeatures(
+        string entryId,
+        string msaId,
+        string allomorphId,
+        params (string FeatureId, string ValueId)[] features)
+    {
+        var values = features
+            .Select(f => new ReadingFeatureValue(ReadingFeatureRole.Inflection, [f.FeatureId], [f.ValueId]))
+            .ToImmutableArray();
+        return new([new ReadingMorpheme(entryId, null, [], ReadingSenseStatus.Unresolved, msaId, allomorphId, null, false, null, values)]);
+    }
+
+    [Fact]
+    public void FeatureChangesGroupsSortsNamesAndOmitsWhenEmpty()
+    {
+        var none = Alerts([Input("plain", [1], [2])], 1);
+        Assert.Null(none.Alerts.Summary.FeatureChanges);
+
+        var entry = CanonicalId.FromGuid(Guid.Parse("11111111-1111-1111-1111-111111111111")).Value;
+        var msa = CanonicalId.FromGuid(Guid.Parse("22222222-2222-2222-2222-222222222222")).Value;
+        var allo = CanonicalId.FromGuid(Guid.Parse("33333333-3333-3333-3333-333333333333")).Value;
+        var featPast = CanonicalId.FromGuid(Guid.Parse("44444444-4444-4444-4444-444444444444")).Value;
+        var featPass = CanonicalId.FromGuid(Guid.Parse("55555555-5555-5555-5555-555555555555")).Value;
+        var valNone = CanonicalId.FromGuid(Guid.Parse("66666666-6666-6666-6666-666666666666")).Value;
+        var valYes = CanonicalId.FromGuid(Guid.Parse("77777777-7777-7777-7777-777777777777")).Value;
+
+        var beforeBoth = SigWithFeatures(entry, msa, allo, (featPast, valNone));
+        var afterBoth = SigWithFeatures(entry, msa, allo, (featPass, valYes));
+        var beforeOnlyPast = SigWithFeatures(entry, msa, allo, (featPast, valNone));
+        var afterEmpty = SigWithFeatures(entry, msa, allo);
+
+        ReadingDeltaForm Swap(string word, ReadingSignature before, ReadingSignature after) =>
+            new(word, word, 1, 1, [(before, 1)], [(after, 1)], new HashSet<string> { ReadingDeltaClasses.Changed })
+            {
+                AfterReadings = [after],
+            };
+
+        var result = ReadingAlertTable.Evaluate(
+            [Swap("zeta", beforeBoth, afterBoth), Swap("alpha", beforeOnlyPast, afterEmpty)],
+            2, _ => WordOpinions.None, _ => false);
+
+        var raw = result.Alerts.Summary.FeatureChanges;
+        Assert.NotNull(raw);
+        Assert.Equal(2, raw.Count);
+        Assert.Equal(new FeatureChangeGroup(entry, featPast, valNone, "removed", 2, "alpha"), raw[0]);
+        Assert.Equal(new FeatureChangeGroup(entry, featPass, valYes, "added", 1, "zeta"), raw[1]);
+
+        var named = ReadingAlertTable.NameFeatureChanges(
+            raw,
+            id => id == entry ? "-di (past)" : id,
+            id => id == featPast ? "copular past" : id == featPass ? "open to passive" : id,
+            id => id == valNone ? "none" : id == valYes ? "yes" : id);
+        Assert.Equal(new FeatureChangeGroup("-di (past)", "copular past", "none", "removed", 2, "alpha"), named[0]);
+        Assert.Equal(new FeatureChangeGroup("-di (past)", "open to passive", "yes", "added", 1, "zeta"), named[1]);
+
+        var serialized = System.Text.Json.JsonSerializer.Serialize(none.Alerts.Summary);
+        Assert.DoesNotContain("featureChanges", serialized, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void FeatureChangesPreservesRoleMovesAndSplitsRolePrefix()
+    {
+        var entry = CanonicalId.FromGuid(Guid.Parse("11111111-1111-1111-1111-111111111111")).Value;
+        var msa = CanonicalId.FromGuid(Guid.Parse("22222222-2222-2222-2222-222222222222")).Value;
+        var allo = CanonicalId.FromGuid(Guid.Parse("33333333-3333-3333-3333-333333333333")).Value;
+        var feat = CanonicalId.FromGuid(Guid.Parse("44444444-4444-4444-4444-444444444444")).Value;
+        var val = CanonicalId.FromGuid(Guid.Parse("66666666-6666-6666-6666-666666666666")).Value;
+
+        ReadingSignature WithRole(ReadingFeatureRole role) => new([
+            new ReadingMorpheme(entry, null, [], ReadingSenseStatus.Unresolved, msa, allo, null, false, null,
+                [new ReadingFeatureValue(role, [feat], [val])])
+        ]);
+
+        var before = WithRole(ReadingFeatureRole.DerivationInput);
+        var after = WithRole(ReadingFeatureRole.DerivationOutput);
+        var swap = new ReadingDeltaForm("moved", "moved", 1, 1, [(before, 1)], [(after, 1)],
+            new HashSet<string> { ReadingDeltaClasses.Changed })
+        {
+            AfterReadings = [after],
+        };
+
+        var result = ReadingAlertTable.Evaluate([swap], 1, _ => WordOpinions.None, _ => false);
+
+        var changes = result.Alerts.Summary.FeatureChanges;
+        Assert.NotNull(changes);
+        Assert.Equal(2, changes.Count);
+        Assert.Contains(new FeatureChangeGroup(entry, $"derivation-input:{feat}", val, "removed", 1, "moved"), changes);
+        Assert.Contains(new FeatureChangeGroup(entry, $"derivation-output:{feat}", val, "added", 1, "moved"), changes);
+        Assert.Equal(("derivation-input:", feat), ReadingAlertTable.SplitFeatureRole($"derivation-input:{feat}"));
+        Assert.Equal(("", feat), ReadingAlertTable.SplitFeatureRole(feat));
+    }
+
+    [Fact]
+    public void FeatureChangesSkipsUnalertedRetiredReadingsAndSlopSuppressedDoubling()
+    {
+        var entry = CanonicalId.FromGuid(Guid.Parse("11111111-1111-1111-1111-111111111111")).Value;
+        var msa = CanonicalId.FromGuid(Guid.Parse("22222222-2222-2222-2222-222222222222")).Value;
+        var allo = CanonicalId.FromGuid(Guid.Parse("33333333-3333-3333-3333-333333333333")).Value;
+        var feat = CanonicalId.FromGuid(Guid.Parse("44444444-4444-4444-4444-444444444444")).Value;
+        var valA = CanonicalId.FromGuid(Guid.Parse("66666666-6666-6666-6666-666666666666")).Value;
+        var valB = CanonicalId.FromGuid(Guid.Parse("77777777-7777-7777-7777-777777777777")).Value;
+
+        var before = SigWithFeatures(entry, msa, allo, (feat, valA));
+        var after = SigWithFeatures(entry, msa, allo, (feat, valB));
+
+        // Rejected + Doubled under slop: retired raises nothing, added NewlyDoubled is suppressed.
+        var rejectedDoubled = new ReadingDeltaForm("suppressed", "suppressed", 1, 2, [(before, 1)], [(after, 1)],
+            new HashSet<string> { ReadingDeltaClasses.Rejected, ReadingDeltaClasses.Doubled })
+        {
+            AfterReadings = [after],
+        };
+        var suppressedResult = ReadingAlertTable.Evaluate([rejectedDoubled], 1000, _ => WordOpinions.None, _ => false, slop: 0.01);
+        Assert.Empty(suppressedResult.Alerts.Rows);
+        Assert.Null(suppressedResult.Alerts.Summary.FeatureChanges);
+
+        // Rejected retired + DisapprovedGained added: added raises an alert, retired does not.
+        var rejectedWithOtherAlert = new ReadingDeltaForm("other", "other", 1, 1, [(before, 1)], [(after, 1)],
+            new HashSet<string> { ReadingDeltaClasses.Rejected })
+        {
+            AfterReadings = [after],
+        };
+        var disapproved = new WordOpinions([], [after], [], [], false);
+        var otherResult = ReadingAlertTable.Evaluate([rejectedWithOtherAlert], 1, _ => disapproved, _ => false);
+        Assert.Equal([ReadingAlertKinds.DisapprovedGained], otherResult.Alerts.Rows.Select(row => row.Kind));
+        Assert.Null(otherResult.Alerts.Summary.FeatureChanges);
+    }
+
+    [Fact]
+    public void SummaryCapsFeatureChangesToStayWithinTheHeaderBudgetWhileFullReadKeepsAll()
+    {
+        var fixture = sharedAcceptance.Restore();
+        var msa = CanonicalId.FromGuid(Guid.Parse("22222222-2222-2222-2222-222222222222")).Value;
+        var allo = CanonicalId.FromGuid(Guid.Parse("33333333-3333-3333-3333-333333333333")).Value;
+        var sense = CanonicalId.FromGuid(Guid.Parse("88888888-8888-8888-8888-888888888888")).Value;
+        var valA = CanonicalId.FromGuid(Guid.Parse("66666666-6666-6666-6666-666666666666")).Value;
+        var valB = CanonicalId.FromGuid(Guid.Parse("77777777-7777-7777-7777-777777777777")).Value;
+
+        ReadingSignature CompleteWithFeature(string entryId, string featId, string valId) => new([
+            new ReadingMorpheme(entryId, sense, [], ReadingSenseStatus.Resolved, msa, allo, null, true, null,
+                [new ReadingFeatureValue(ReadingFeatureRole.Inflection, [featId], [valId])])
+        ]);
+
+        var forms = Enumerable.Range(1, 50).Select(index =>
+        {
+            var entry = CanonicalId.FromGuid(new Guid(index, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1)).Value;
+            var feat = CanonicalId.FromGuid(new Guid(index, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2)).Value;
+            return Change("featword" + index, [CompleteWithFeature(entry, feat, valA)],
+                [CompleteWithFeature(entry, feat, valB)]);
+        }).ToArray();
+
+        var published = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, _) =>
+        {
+            ProposalCompareExports.PublishExport(database, "job/acceptance", fixture.Proposal, forms);
+            return CommandOutcome<string>.Success("");
+        });
+        Assert.True(published.Succeeded, published.Refusal?.Message);
+
+        var answer = ProposalTrialReads.Run(new ProposalTrialRequest(fixture.Project, fixture.Proposal, ReportId: fixture.Report), TestActors.Person);
+
+        Assert.True(answer.Succeeded, answer.Refusal?.Message);
+        var summary = JsonNode.Parse(answer.Value!.Json)!.AsObject();
+        var alerts = summary["alerts"]!.AsObject();
+        Assert.True(alerts["featureChanges"] is JsonArray, alerts.ToJsonString());
+        Assert.Equal(10, alerts["featureChanges"]!.AsArray().Count);
+        Assert.Equal(90, (int)alerts["featureChangesOmitted"]!);
+        alerts.Remove("rows");
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(summary.ToJsonString()) <= ProposalTrialRequest.BudgetBytes);
+
+        var full = TrialReadingDelta.ReadAlerts(fixture.Project, "job/acceptance");
+        Assert.True(full.Succeeded, full.Refusal?.Message);
+        Assert.Equal(100, full.Value!.Result!.Alerts.Summary.FeatureChanges!.Count);
     }
 }

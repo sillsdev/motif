@@ -26,6 +26,7 @@ public static class TrialReviewTextRenderer
         TrialJobResult job => $"Trial {job.JobId}: {JobStatusJson.ToWire(job.JobStatus)}" +
             (job.ReportId is null ? "\n" : $", report {job.ReportId} ({job.ReportDigest})\n"),
         AvailableTrialResult available => RenderReport(available.Report) +
+            RenderFeatureChanges(available.Alerts) +
             (available is { TotalSeconds: { } total, Phases: { } phases }
                 ? SIL.Motif.Commands.TrialTimes.Line(total, phases, available.BeforeParsedAgain) + "\n" : "") +
             (available.LatestWorkingSetTrial is { } wordList ? $"Newer word-list Trial {wordList} (does not gate).\n" : ""),
@@ -36,6 +37,29 @@ public static class TrialReviewTextRenderer
     {
         var text = new StringBuilder();
         AppendSameShapes(text, shapes);
+        return text.ToString();
+    }
+
+    private static string RenderFeatureChanges(System.Text.Json.Nodes.JsonObject? alerts)
+    {
+        if (alerts?["featureChanges"] is not System.Text.Json.Nodes.JsonArray { Count: > 0 } changes)
+            return "";
+        var text = new StringBuilder();
+        text.AppendLine("Feature changes:");
+        foreach (var node in changes)
+        {
+            if (node is not System.Text.Json.Nodes.JsonObject item) continue;
+            var morpheme = item["morpheme"]?.GetValue<string>() ?? "";
+            var feature = item["feature"]?.GetValue<string>() ?? "";
+            var value = item["value"]?.GetValue<string>() ?? "";
+            var change = item["change"]?.GetValue<string>() ?? "";
+            var count = item["count"] is System.Text.Json.Nodes.JsonValue countNode
+                ? (countNode.TryGetValue<long>(out var l) ? l : countNode.TryGetValue<int>(out var n) ? n : 0L)
+                : 0L;
+            var example = item["exampleWord"]?.GetValue<string>() ?? "";
+            var noun = count == 1 ? "reading" : "readings";
+            text.AppendLine($"  {morpheme}: {feature} = {value} {change} ({Count(count)} {noun}, e.g. {example})");
+        }
         return text.ToString();
     }
 
@@ -169,6 +193,12 @@ public static class TrialReviewTextRenderer
                 ? $"{Count(declaredOnly.AfterParsed)} parsed"
                 : $"{Count(declaredOnly.BeforeParsed)} before, {Count(declaredOnly.AfterParsed)} after parsed";
             text.AppendLine($"{Count(declaredOnly.Count)} more {noun} only this Trial's declarations name, {parsed}.");
+        }
+        if (report.Summary.Wordforms.UntrackedDeclaredWords is { Count: > 0 } untracked)
+        {
+            var noun = untracked.Count == 1 ? "word is" : "words are";
+            text.AppendLine($"Warning: {Count(untracked.Count)} declared {noun} in no kept word set and will " +
+                $"drop out of later Trials: {Capped(untracked)}");
         }
         text.AppendLine("Sampled tokens: " + Coverage(report.Summary.SampledTokens.Before) + " before; " + Coverage(report.Summary.SampledTokens.After) + " after");
         text.AppendLine("Paradigm cells: " + Coverage(report.Summary.ParadigmCells.Before) + " before; " + Coverage(report.Summary.ParadigmCells.After) + " after");

@@ -340,4 +340,114 @@ public sealed class DeleteTextTests(PristineProjectFixture pristine)
 
         Assert.Contains("word decision", refusal.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void CanAgentDeleteRequiresMotifCorpusMarkerAndZeroPersonWorkOrApprovedWords()
+    {
+        using var cache = pristine.NewScratch();
+        IText unmarked = null!, ownedClean = null!, ownedWithNote = null!, ownedWithApprovedWord = null!, motifInternal = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var lists = cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>();
+            var possibilities = cache.ServiceLocator.GetInstance<ICmPossibilityFactory>();
+            cache.LangProject.GenreListOA ??= lists.Create();
+            var corpusGenre = possibilities.Create(MotifCorpusGenre.Id, cache.LangProject.GenreListOA);
+            var internalGenre = possibilities.Create(MotifGenre.Id, cache.LangProject.GenreListOA);
+
+            unmarked = NewText(cache, "unmarked", Word(cache, "zzunmarked"));
+            ownedClean = NewText(cache, "owned-clean", Word(cache, "zzclean"));
+            ownedClean.GenresRC.Add(corpusGenre);
+
+            ownedWithNote = NewText(cache, "owned-note", Word(cache, "zznote"));
+            ownedWithNote.GenresRC.Add(corpusGenre);
+            var seg = ownedWithNote.ContentsOA!.ParagraphsOS.OfType<IStTxtPara>().Single().SegmentsOS[0];
+            seg.NotesOS.Add(cache.ServiceLocator.GetInstance<INoteFactory>().Create());
+
+            var approved = Word(cache, "zzjudged");
+            var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+            approved.AnalysesOC.Add(analysis);
+            cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions.approves);
+            ownedWithApprovedWord = NewText(cache, "owned-approved", approved);
+            ownedWithApprovedWord.GenresRC.Add(corpusGenre);
+
+            motifInternal = NewText(cache, "internal", Word(cache, "zzinternal"));
+            motifInternal.GenresRC.Add(internalGenre);
+        });
+
+        Assert.False(TextDeletion.Of(cache, unmarked).CanAgentDelete);
+        Assert.True(TextDeletion.Of(cache, ownedClean).CanAgentDelete);
+        Assert.False(TextDeletion.Of(cache, ownedWithNote).CanAgentDelete);
+        Assert.False(TextDeletion.Of(cache, ownedWithApprovedWord).CanAgentDelete);
+        Assert.False(TextDeletion.Of(cache, motifInternal).CanAgentDelete);
+
+        var dry = ScratchDryRun.Of(cache, Proposal([Delete(ownedClean)]));
+        var warning = Assert.Single(dry.ExpectedEffects, item => item.Field == ExpectedEffect.WarningField &&
+            item.After["warning"].StartsWith("dry-run.text-delete", StringComparison.Ordinal));
+        Assert.Contains("an agent may Apply this deletion", warning.After["warning"], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CanAgentDeleteRefusesSecondHumanAgentMediaSpeakerTimeAlignmentAndIncomingHyperlink()
+    {
+        using var cache = pristine.NewScratch();
+        IText withOtherHuman = null!, withMedia = null!, withSpeaker = null!, withAlignment = null!, withHyperlink = null!;
+        IWfiWordform otherHumanWord = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            cache.LangProject.GenreListOA ??= services.GetInstance<ICmPossibilityListFactory>().Create();
+            var corpusGenre = services.GetInstance<ICmPossibilityFactory>().Create(MotifCorpusGenre.Id, cache.LangProject.GenreListOA);
+
+            var secondHuman = services.GetInstance<ICmAgentFactory>().Create();
+            cache.LangProject.AnalyzingAgentsOC.Add(secondHuman);
+            secondHuman.Human = true;
+            otherHumanWord = Word(cache, "zzotherhuman");
+            var analysis = services.GetInstance<IWfiAnalysisFactory>().Create();
+            otherHumanWord.AnalysesOC.Add(analysis);
+            secondHuman.SetEvaluation(analysis, Opinions.approves);
+            withOtherHuman = NewText(cache, "owned-other-human", otherHumanWord);
+            withOtherHuman.GenresRC.Add(corpusGenre);
+
+            withMedia = NewText(cache, "owned-media", Word(cache, "zzmedia"));
+            withMedia.GenresRC.Add(corpusGenre);
+            withMedia.MediaFilesOA = services.GetInstance<ICmMediaContainerFactory>().Create();
+            var media = services.GetInstance<ICmMediaURIFactory>().Create();
+            withMedia.MediaFilesOA.MediaURIsOC.Add(media);
+            media.MediaURI = "file://owned.wav";
+
+            withSpeaker = NewText(cache, "owned-speaker", Word(cache, "zzspeaker"));
+            withSpeaker.GenresRC.Add(corpusGenre);
+            cache.LangProject.PeopleOA ??= services.GetInstance<ICmPossibilityListFactory>().Create();
+            var speaker = services.GetInstance<ICmPersonFactory>().Create();
+            cache.LangProject.PeopleOA.PossibilitiesOS.Add(speaker);
+            withSpeaker.ContentsOA!.ParagraphsOS.OfType<IStTxtPara>().Single().SegmentsOS[0].SpeakerRA = speaker;
+
+            withAlignment = NewText(cache, "owned-aligned", Word(cache, "zzaligned"));
+            withAlignment.GenresRC.Add(corpusGenre);
+            var seg = withAlignment.ContentsOA!.ParagraphsOS.OfType<IStTxtPara>().Single().SegmentsOS[0];
+            seg.BeginTimeOffset = "100";
+            seg.EndTimeOffset = "200";
+
+            withHyperlink = NewText(cache, "owned-linked", Word(cache, "zzlinked"));
+            withHyperlink.GenresRC.Add(corpusGenre);
+            var record = services.GetInstance<IRnGenericRecFactory>().Create();
+            cache.LangProject.ResearchNotebookOA.RecordsOC.Add(record);
+            record.DiscussionOA = services.GetInstance<IStTextFactory>().Create();
+            var linking = services.GetInstance<IStTxtParaFactory>().Create();
+            record.DiscussionOA.ParagraphsOS.Add(linking);
+            var builder = TsStringUtils.MakeString("link", cache.DefaultAnalWs).GetBldr();
+            builder.SetStrPropValue(0, 4, (int)FwTextPropType.ktptObjData,
+                (char)FwObjDataTypes.kodtExternalPathName + "silfw://localhost/link?guid=" + withHyperlink.Guid);
+            linking.Contents = builder.GetString();
+        });
+
+        var otherHumanPlan = TextDeletion.Of(cache, withOtherHuman);
+        Assert.True(otherHumanPlan.HasHumanApprovedWords);
+        Assert.False(otherHumanPlan.CanAgentDelete);
+        Assert.Contains(otherHumanPlan.Kept, item => item.Word.Guid == otherHumanWord.Guid);
+        Assert.False(TextDeletion.Of(cache, withMedia).CanAgentDelete);
+        Assert.False(TextDeletion.Of(cache, withSpeaker).CanAgentDelete);
+        Assert.False(TextDeletion.Of(cache, withAlignment).CanAgentDelete);
+        Assert.False(TextDeletion.Of(cache, withHyperlink).CanAgentDelete);
+    }
 }

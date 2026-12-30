@@ -419,6 +419,13 @@ public static class ProposalTrialReads
                 ["declaredUtc"] = item["declaredUtc"]?.DeepClone(), ["words"] = (item["lines"] as JsonArray)?.Count ?? 0,
                 ["notMeasured"] = (item["notMeasured"] as JsonArray)?.Count ?? 0,
             }).ToArray());
+        // Counted and sampled here; the report lists all declared words that sit outside every kept word set.
+        if (report["summary"]?["wordforms"]?["untrackedDeclaredWords"] is JsonArray { Count: > 0 } untrackedDeclared)
+            summary["untrackedDeclaredWords"] = new JsonObject
+            {
+                ["count"] = untrackedDeclared.Count,
+                ["first"] = new JsonArray(untrackedDeclared.Take(10).Select(word => word?.DeepClone()).ToArray()),
+            };
         var gate = report["gate"] as JsonObject;
         foreach (var name in (string[])["totalSeconds", "phases", "parserWaitSeconds", "beforeParsedAgain"])
             if (whole[name] is { } times) summary[name] = times.DeepClone();
@@ -456,7 +463,7 @@ public static class ProposalTrialReads
             }
         }
         JsonArray? alertRows = null;
-        summary = WithAlertsFirst(summary, AlertsOf(alerts ?? new AlertRead(null, "The Alerts are not raised for this answer; read them with proposal trial."), out alertRows));
+        summary = WithAlertsFirst(summary, AlertsOf(alerts ?? new AlertRead(null, "The Alerts are not raised for this answer; read them with proposal trial."), out alertRows, MaxSummaryFeatureChanges));
         var header = summary.ToJsonString();
         var headerBytes = System.Text.Encoding.UTF8.GetByteCount(header);
         if (headerBytes > ProposalTrialRequest.BudgetBytes)
@@ -505,6 +512,9 @@ public static class ProposalTrialReads
 
     /// <summary>The most declared word sets a summary names; the report names them all.</summary>
     private const int NamedSets = 5;
+
+    /// <summary>The most feature changes a summary lists; the full review lists all.</summary>
+    private const int MaxSummaryFeatureChanges = 10;
 
     // A project can declare many word sets, so the summary keeps digests compact and names the first few sets.
     private static JsonObject FirstSetsOf(JsonObject declaredGate)
@@ -592,7 +602,7 @@ public static class ProposalTrialReads
     }
 
     // The summary's alerts block with the rows held apart, so the budget need not count them.
-    private static JsonObject AlertsOf(AlertRead read, out JsonArray? rows)
+    private static JsonObject AlertsOf(AlertRead read, out JsonArray? rows, int? featureChangesLimit = null)
     {
         rows = null;
         if (read.Result is not { } result) return new JsonObject { ["status"] = "unavailable", ["reason"] = read.Unavailable };
@@ -603,7 +613,7 @@ public static class ProposalTrialReads
             if (alert.Mechanism is not null) row["mechanism"] = alert.Mechanism;
             return (JsonNode)row;
         })]);
-        return new JsonObject
+        var alerts = new JsonObject
         {
             ["status"] = "available",
             ["regressions"] = summary.Regressions,
@@ -615,6 +625,22 @@ public static class ProposalTrialReads
                 ["share"] = summary.DoubledShare, ["slop"] = summary.Slop,
             },
         };
+        if (summary.FeatureChanges is { Count: > 0 } featureChanges)
+        {
+            var shown = featureChangesLimit is { } cap ? featureChanges.Take(cap) : featureChanges;
+            alerts["featureChanges"] = new JsonArray([.. shown.Select(item => (JsonNode)new JsonObject
+            {
+                ["morpheme"] = item.Morpheme,
+                ["feature"] = item.Feature,
+                ["value"] = item.Value,
+                ["change"] = item.Change,
+                ["count"] = item.Count,
+                ["exampleWord"] = item.ExampleWord,
+            })]);
+            if (featureChangesLimit is { } max && featureChanges.Count > max)
+                alerts["featureChangesOmitted"] = featureChanges.Count - max;
+        }
+        return alerts;
     }
 
     private static long TotalOf(string list, int listed, DeltaFacts? facts, long? stoppedTotal) => list switch

@@ -1282,6 +1282,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             new WordformSummary(facts.Words, facts.WordBefore, facts.WordAfter, facts.NewNoParseWords, facts.NewApprovedLossWords)
             {
                 DeclaredOnly = facts.DeclaredOnly,
+                UntrackedDeclaredWords = facts.UntrackedDeclaredWords,
             },
             new ApprovedSummary(facts.ApprovedExpected, facts.ApprovedBeforeMatched, facts.ApprovedAfterMatched,
                 facts.ApprovedNewlyLost, facts.ApprovedAfterUnknown),

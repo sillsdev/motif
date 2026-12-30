@@ -238,6 +238,58 @@ public sealed class TrialReviewRenderingTests
         Assert.DoesNotContain("Still-accepted negatives", quietText, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void RendersFeatureChangesAndUntrackedDeclaredWordsOnlyWhenPresent()
+    {
+        var report = (ReportView)Create(typeof(ReportView));
+        var plain = TrialReviewTextRenderer.Render(new AvailableTrialResult(report));
+        Assert.DoesNotContain("Feature changes:", plain, StringComparison.Ordinal);
+        Assert.DoesNotContain("in no kept word set", plain, StringComparison.Ordinal);
+
+        var alerts = new System.Text.Json.Nodes.JsonObject
+        {
+            ["status"] = "available",
+            ["featureChanges"] = new System.Text.Json.Nodes.JsonArray(
+                new System.Text.Json.Nodes.JsonObject
+                {
+                    ["morpheme"] = "-di (past)",
+                    ["feature"] = "copular past",
+                    ["value"] = "none",
+                    ["change"] = "removed",
+                    ["count"] = 2,
+                    ["exampleWord"] = "gittin",
+                },
+                new System.Text.Json.Nodes.JsonObject
+                {
+                    ["morpheme"] = "-l (passive)",
+                    ["feature"] = "open to passive",
+                    ["value"] = "yes",
+                    ["change"] = "added",
+                    ["count"] = 1,
+                    ["exampleWord"] = "yapildi",
+                }),
+        };
+        var withChanges = TrialReviewTextRenderer.Render(new AvailableTrialResult(report with
+        {
+            Summary = report.Summary with
+            {
+                Flags = [],
+                Wordforms = report.Summary.Wordforms with
+                {
+                    DeclaredOnly = new DeclaredOnlySummary(2, 2, 2),
+                    UntrackedDeclaredWords = ["alpha", "beta"],
+                },
+            },
+        })
+        { Alerts = alerts });
+
+        Assert.Contains("Feature changes:", withChanges, StringComparison.Ordinal);
+        Assert.Contains("  -di (past): copular past = none removed (2 readings, e.g. gittin)", withChanges, StringComparison.Ordinal);
+        Assert.Contains("  -l (passive): open to passive = yes added (1 reading, e.g. yapildi)", withChanges, StringComparison.Ordinal);
+        Assert.Contains("Warning: 2 declared words are in no kept word set and will drop out of later Trials: alpha, beta",
+            withChanges, StringComparison.Ordinal);
+    }
+
     private static object Create(Type type)
     {
         if (type == typeof(BaselineToken)) return new BaselineToken("project", "sha256:" + new string('a', 64), "v1",

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using SIL.LCModel;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Requests;
@@ -204,6 +205,71 @@ public sealed class ApplyAdmissionOrderTests : ApplyPromotionGatingFixtureBase
         var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Mcp, new ApplyAttribution("Apply")));
 
         Assert.Equal(RefusalCodes.ApplyTextDeleteNeedsPerson, result.Refusal?.Code);
+    }
+
+    [Fact]
+    public void AnAgentPassesAdmissionForACleanMotifOwnedCorpusTextAndIsRefusedWhenJudgedOrInternal()
+    {
+        Guid cleanId = Guid.Empty, notedId = Guid.Empty, approvedId = Guid.Empty, internalId = Guid.Empty;
+        using (var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!)
+        {
+            using var cache = new FwDataProjectLoader().LoadCacheForWrite(_fwDataPath, cacheLease);
+            SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var lists = cache.ServiceLocator.GetInstance<SIL.LCModel.ICmPossibilityListFactory>();
+                var possibilities = cache.ServiceLocator.GetInstance<SIL.LCModel.ICmPossibilityFactory>();
+                cache.LangProject.GenreListOA ??= lists.Create();
+                var corpusGenre = possibilities.Create(SIL.Motif.Runner.Operations.MotifCorpusGenre.Id, cache.LangProject.GenreListOA);
+                var internalGenre = possibilities.Create(SIL.Motif.Runner.Operations.MotifGenre.Id, cache.LangProject.GenreListOA);
+
+                SIL.LCModel.IText Add(string title, string form, SIL.LCModel.ICmPossibility genre, bool approve = false, bool note = false)
+                {
+                    var text = cache.ServiceLocator.GetInstance<SIL.LCModel.ITextFactory>().Create();
+                    text.Name.set_String(cache.DefaultAnalWs, title);
+                    text.GenresRC.Add(genre);
+                    var contents = cache.ServiceLocator.GetInstance<SIL.LCModel.IStTextFactory>().Create();
+                    text.ContentsOA = contents;
+                    var para = cache.ServiceLocator.GetInstance<SIL.LCModel.IStTxtParaFactory>().Create();
+                    contents.ParagraphsOS.Add(para);
+                    para.Contents = SIL.LCModel.Core.Text.TsStringUtils.MakeString(form, cache.DefaultVernWs);
+                    var seg = para.SegmentsOS.Count > 0 ? para.SegmentsOS[0]
+                        : cache.ServiceLocator.GetInstance<SIL.LCModel.ISegmentFactory>().Create(para, 0, cache, Guid.NewGuid());
+                    var wf = cache.ServiceLocator.GetInstance<SIL.LCModel.IWfiWordformFactory>()
+                        .Create(SIL.LCModel.Core.Text.TsStringUtils.MakeString(form, cache.DefaultVernWs));
+                    if (approve)
+                    {
+                        var analysis = cache.ServiceLocator.GetInstance<SIL.LCModel.IWfiAnalysisFactory>().Create();
+                        wf.AnalysesOC.Add(analysis);
+                        cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, SIL.LCModel.Opinions.approves);
+                    }
+                    seg.AnalysesRS.Add(wf);
+                    if (note) seg.NotesOS.Add(cache.ServiceLocator.GetInstance<SIL.LCModel.INoteFactory>().Create());
+                    return text;
+                }
+
+                cleanId = Add("Clean Motif Corpus", "zzagentclean", corpusGenre).Guid;
+                notedId = Add("Noted Motif Corpus", "zzagentnoted", corpusGenre, note: true).Guid;
+                approvedId = Add("Approved Motif Corpus", "zzagentapproved", corpusGenre, approve: true).Guid;
+                internalId = Add("Internal Motif Text", "zzagentinternal", internalGenre).Guid;
+            });
+            new FwDataProjectLoader().Save(cache);
+        }
+
+        Refusal? Check(Guid textId)
+        {
+            var proposalId = ProposalDeletingText(textId);
+            using var database = ProjectMotifDatabase.Open(_fwDataPath);
+            var repo = new ProposalRepository(database);
+            var envelope = ProposalJsonParser.Parse(repo.Get(CanonicalId.Parse(proposalId)).ProposalJson!);
+            return ApplyAdmission.Check(new ApplyAdmissionContext(database,
+                new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath)),
+                CanonicalId.Parse(proposalId), () => envelope.Operations, TestActors.Mcp), ApplyAdmissionPhase.Content);
+        }
+
+        Assert.Null(Check(cleanId));
+        Assert.Equal(RefusalCodes.ApplyTextDeleteNeedsPerson, Check(notedId)?.Code);
+        Assert.Equal(RefusalCodes.ApplyTextDeleteNeedsPerson, Check(approvedId)?.Code);
+        Assert.Equal(RefusalCodes.TextDeleteMotifWritten, Check(internalId)?.Code);
     }
 
     [Fact]

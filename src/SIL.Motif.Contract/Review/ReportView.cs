@@ -681,6 +681,12 @@ public sealed record WordformSummary(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DeclaredOnlySummary? DeclaredOnly { get; init; }
 
+    /// <summary>
+    /// Sorted words (NFC) only this Trial's declarations name, in no kept word set or project wordform.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? UntrackedDeclaredWords { get; init; }
+
     void IJsonOnDeserialized.OnDeserialized() => Validate();
     void IJsonOnSerializing.OnSerializing() => Validate();
 

@@ -76,7 +76,7 @@ internal static class ApplyAdmission
         new("pending-changes", ApplyAdmissionPhase.Standing, false, OtherPendingChanges),
         new("person-approvals", ApplyAdmissionPhase.Content, true, PersonApprovals),
         new("text-selected", ApplyAdmissionPhase.Content, true, TextSelected),
-        new("text-delete-person", ApplyAdmissionPhase.Content, true, TextDeletePerson),
+        new("text-delete-person", ApplyAdmissionPhase.Content, true, TextDeletePerson, ReadsProject: true),
         new("uncited", ApplyAdmissionPhase.Content, true, Uncited),
         new("retire-approved", ApplyAdmissionPhase.Content, true, RetireApproved, ReadsProject: true),
         new("missing-guide", ApplyAdmissionPhase.Content, true, MissingGuide, ReadsProject: true),
@@ -101,7 +101,8 @@ internal static class ApplyAdmission
 
     /// <summary>True when a content rule deferred by <see cref="ApplyAdmissionContext.DeferProjectReads"/> would read the project.</summary>
     internal static bool NeedsProjectReads(IReadOnlyList<OperationEnvelope> operations, Actor actor) =>
-        (actor.IsAgent && RetiredPatternTargets(operations).Length > 0) ||
+        (actor.IsAgent && (RetiredPatternTargets(operations).Length > 0 ||
+            TextDeletionSelections.Targets(operations).Count > 0)) ||
         CitedGuideSections(operations).Length > 0;
 
     /// <summary>Runs the content rules that read the saved project against the caller's already-loaded cache.</summary>
@@ -197,14 +198,43 @@ internal static class ApplyAdmission
     private static Refusal? TextSelected(ApplyAdmissionContext context) =>
         TextDeletionSelections.Refusal(context.Database, context.Operations());
 
-    // Motif cannot tell whether a person typed a Text, so whatever it holds only a person deletes it.
+    // Agents may delete only clean Motif-owned corpus Texts; internal storage stays text.delete-motif-written.
     private static Refusal? TextDeletePerson(ApplyAdmissionContext context)
     {
         if (!context.Actor.IsAgent) return null;
         var targets = TextDeletionSelections.Targets(context.Operations());
         if (targets.Count == 0) return null;
+        var (motifWritten, needsPerson) = context.ReadSavedProject(cache =>
+        {
+            var repository = cache.ServiceLocator.ObjectRepository;
+            var all = targets.ToHashSet();
+            var blocked = new List<Guid>();
+            foreach (var target in targets)
+            {
+                if (!repository.TryGetObject(target, out var found) || found is not SIL.LCModel.IText text)
+                {
+                    blocked.Add(target);
+                    continue;
+                }
+                if (MotifGenre.Holds(text) || MotifGenre.Lost(text))
+                    return (MotifWritten: (Guid?)target, NeedsPerson: Array.Empty<Guid>());
+                var others = all.Where(other => other != target).ToHashSet();
+                if (!TextDeletion.Of(cache, text, others).CanAgentDelete)
+                    blocked.Add(target);
+            }
+            return (MotifWritten: (Guid?)null, NeedsPerson: blocked.ToArray());
+        });
+        if (motifWritten is { } written)
+        {
+            var textId = CanonicalId.FromGuid(written).Value;
+            return new Refusal(RefusalCodes.TextDeleteMotifWritten, FailureReason.Refused,
+                $"Motif wrote Text {textId}; withdraw what it records through a word decision " +
+                "(`word-decision import`, a `withdrawn` row) instead of deleting it. Nothing was applied.",
+                new Dictionary<string, string> { ["text"] = textId });
+        }
+        if (needsPerson.Length == 0) return null;
         var id = ProposalCommands.NormalizeId(context.ProposalId.Value);
-        var texts = string.Join(",", targets.Select(text => text.ToString("D")));
+        var texts = string.Join(",", needsPerson.Select(text => text.ToString("D")));
         return new Refusal(RefusalCodes.ApplyTextDeleteNeedsPerson, FailureReason.Refused,
             $"Proposal {id} deletes Text {texts}, which only a person applies. Ask the person to run: " +
             (context.IsPendingChanges ? "motif apply --all-pending --project <fwdata>."
