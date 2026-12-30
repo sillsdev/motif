@@ -1,4 +1,6 @@
 using SIL.Motif.Commands;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json.Nodes;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
@@ -150,6 +152,64 @@ public sealed class TrialNothingAffectedTests : IDisposable
             TestActors.Person, new ApplyAttribution("Drop the extra Text."), NoBackground: true), parserPath: _parser);
 
         Assert.Equal("apply.trial-stale", applied.Refusal?.Code);
+    }
+
+    // Nothing else is changed, so only the set not being worked out empty can make the Trial stale.
+    [Theory]
+    [InlineData("unknown")]
+    [InlineData("failed")]
+    [InlineData("missing rows")]
+    public async Task ATrialWithNoBeforeRunIsStaleUnlessItsSetWasWorkedOutEmpty(string otherReason)
+    {
+        var (proposalId, jobId, _) = await Trial(wholeCorpus: false);
+        RewriteAffected(jobId, otherReason);
+
+        var applied = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_project.FwDataPath, proposalId, null,
+            TestActors.Person, new ApplyAttribution("Drop the extra Text."), NoBackground: true), parserPath: _parser);
+
+        Assert.Equal("apply.trial-stale", applied.Refusal?.Code);
+    }
+
+    [Fact]
+    public async Task ABeforePinThatNamesTheParserStaysCurrentWithoutAssessmentIds()
+    {
+        var (proposalId, jobId, _) = await Trial(wholeCorpus: false);
+        // Without a worked-out empty set, only the pin's parser can keep this Trial current.
+        RewriteAffected(jobId, "unknown");
+        NameTheParserOnTheBeforePin();
+
+        var applied = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_project.FwDataPath, proposalId, null,
+            TestActors.Person, new ApplyAttribution("Drop the extra Text."), NoBackground: true), parserPath: _parser);
+
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+    }
+
+    private void NameTheParserOnTheBeforePin()
+    {
+        using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
+        using var connection = database.OpenConnection();
+        using var select = connection.CreateCommand();
+        select.CommandText = "SELECT ReportId, SummaryJson FROM ReviewReports;";
+        string reportId;
+        JsonNode summary;
+        using (var row = select.ExecuteReader())
+        {
+            Assert.True(row.Read());
+            (reportId, summary) = (row.GetString(0), JsonNode.Parse(row.GetString(1))!);
+            Assert.False(row.Read());
+        }
+        var pins = summary["pins"]!["checkpoints"]!.AsArray();
+        Assert.Empty(pins[0]!["assessmentIds"]!.AsArray());
+        Assert.Null(pins[0]!["parserDigest"]);
+        pins[0]!["parserDigest"] = pins[1]!["parserDigest"]!.GetValue<string>();
+        var json = summary.ToJsonString();
+        using var update = connection.CreateCommand();
+        update.CommandText = "UPDATE ReviewReports SET SummaryJson = $json, SummaryDigest = $digest WHERE ReportId = $id;";
+        update.Parameters.AddWithValue("$json", json);
+        update.Parameters.AddWithValue("$digest",
+            Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json))));
+        update.Parameters.AddWithValue("$id", reportId);
+        Assert.Equal(1, update.ExecuteNonQuery());
     }
 
     private void ChangeCompounding(string draft)

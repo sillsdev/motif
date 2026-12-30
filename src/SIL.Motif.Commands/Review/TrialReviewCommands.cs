@@ -519,7 +519,8 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
             reasons.Add("parser-changed");
         // A parser that cannot be launched is its own reason, with the paths probed and the fix, not a bare unknown.
         var parserUnavailable = parser is null;
-        static bool NoBeforeRun(CheckpointPin pin) => pin is { Side: Side.Before, AssessmentIds.Count: 0 };
+        static bool NoBeforeRun(CheckpointPin pin) =>
+            pin is { Side: Side.Before, AssessmentIds.Count: 0 } && string.IsNullOrWhiteSpace(pin.ParserDigest);
         if (parserUnavailable ||
             pins.Checkpoints.Any(pin => string.IsNullOrWhiteSpace(pin.ParserDigest) && !NoBeforeRun(pin)) ||
             !pins.Checkpoints.Any(pin => pin.Side == Side.Before) || !pins.Checkpoints.Any(pin => pin.Side == Side.After))
