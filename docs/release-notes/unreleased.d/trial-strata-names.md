@@ -1,0 +1,1 @@
+- A Trial now picks its words by what FieldWorks does with names in the parser's Strata setting. Without Strata, renaming a phonological rule or an affix template marks no words. With Strata, an edit that changes which entry, rule or affix template a listed name finds (including a new headword or homograph number) measures the whole corpus instead of too few words.

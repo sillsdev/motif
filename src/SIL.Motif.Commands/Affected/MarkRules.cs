@@ -55,7 +55,7 @@ public static class MarkRules
 
     private const string Alphabet = "alphabet: a change to the sound inventory or a writing system changes how every word segments";
 
-    private const string StratumName = "stratum name: FieldWorks places a rule or affix template in a stratum by its name";
+    private const string UnlistedName = "a name is read by a parse only through Strata, which is checked for the whole Proposal";
 
     private static readonly IReadOnlyDictionary<string, ClassRule> Classes = new Dictionary<string, ClassRule>(StringComparer.Ordinal)
     {
@@ -196,10 +196,10 @@ public static class MarkRules
             "homograph writing system and homograph numbers are read by no parse"),
         ["lexical/lexEntry/moveSenses"] = new(MarkFamily.Inert, "sense order changes display only, not parsing"),
         ["grammar/partOfSpeech/moveAffixTemplates"] = new(MarkFamily.Inert, "template list order is read by no parse"),
-        ["grammar/moInflAffixTemplate/setName"] = new(MarkFamily.Unmarkable, StratumName),
-        ["grammar/moInflAffixTemplate/clearName"] = new(MarkFamily.Unmarkable, StratumName),
-        ["grammar/phSegmentRule/setName"] = new(MarkFamily.Unmarkable, StratumName),
-        ["grammar/phSegmentRule/clearName"] = new(MarkFamily.Unmarkable, StratumName),
+        ["grammar/moInflAffixTemplate/setName"] = new(MarkFamily.Inert, UnlistedName),
+        ["grammar/moInflAffixTemplate/clearName"] = new(MarkFamily.Inert, UnlistedName),
+        ["grammar/phSegmentRule/setName"] = new(MarkFamily.Inert, UnlistedName),
+        ["grammar/phSegmentRule/clearName"] = new(MarkFamily.Inert, UnlistedName),
         ["grammar/phPhonData/movePhonRules"] = new(MarkFamily.RuleOrder),
         ["grammar/phPhonData/createPhonemeSets"] = new(MarkFamily.Unmarkable, Alphabet),
         [LangProjectTextsAppendOperationKinds.Append] = new(MarkFamily.AppendedText),
