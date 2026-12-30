@@ -1,0 +1,1 @@
+- A parse's temporary folder is now held by a lock for as long as it is used, so a Motif process that cannot see the owner's process number no longer deletes it. Parse folders left in the temporary folder by earlier builds are no longer swept.
