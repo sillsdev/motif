@@ -64,7 +64,7 @@ public sealed class GdrEditBatchCliTests(PristineProjectFixture pristine) : IDis
     {
         var syntax = CommandCatalog.Find("guide edit")!.Cli!.Syntax!;
         var parsed = CliOptionParser.Parse(syntax, ["edit", "--project", "p.fwdata", "--batch", "edits.jsonl"],
-            commandWordCount: 1, enforceGroups: false);
+            commandWordCount: 1, enforceRequired: false, enforceGroups: false);
         Assert.True(parsed.Ok, parsed.Error);
         Assert.Equal("edits.jsonl", parsed.GetValue("batch"));
         Assert.Empty(parsed.Positionals);

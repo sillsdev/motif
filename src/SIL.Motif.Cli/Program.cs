@@ -2555,13 +2555,14 @@ try
             }
             if (positionals is ["edit"] && flags.ContainsKey("batch"))
             {
-                var gdrEditBatchParsed = CliOptionParser.Parse(SyntaxFor("guide edit"), rest, commandWordCount: 1, enforceGroups: false);
+                var gdrEditBatchParsed = CliOptionParser.Parse(SyntaxFor("guide edit"), rest, commandWordCount: 1, enforceRequired: false, enforceGroups: false);
                 if (!gdrEditBatchParsed.Ok || gdrEditBatchParsed.Positionals.Count != 0 ||
+                    !gdrEditBatchParsed.TryGetValue("project", out var gdrEditBatchProject) ||
                     !gdrEditBatchParsed.TryGetValue("batch", out var gdrEditBatchPath) ||
                     gdrEditBatchParsed.HasOption("from-file") ||
+                    gdrEditBatchProject == "true" || string.IsNullOrWhiteSpace(gdrEditBatchProject) ||
                     gdrEditBatchPath == "true" || gdrEditBatchParsed.GetValue("draft") == "true")
                     return Usage(string.Join(" OR ", CommandCatalog.Find("guide edit")!.Cli!.UsageLines), asJson);
-                var gdrEditBatchProject = gdrEditBatchParsed.GetValue("project")!;
                 if (GuardInputRead(gdrEditBatchPath, gdrEditBatchProject, "batch", allowStdin: true) is { } gdrEditBatchRefused)
                 {
                     result = RenderCommand(CommandOutcome<object>.Refused(gdrEditBatchRefused));

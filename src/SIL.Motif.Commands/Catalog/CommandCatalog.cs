@@ -1316,10 +1316,10 @@ public static class CommandCatalog
                 Syntax = new CliCommandSyntax("guide edit",
                 [
                     CliCommandSyntax.Opt("project", "<fwdata>", required: true),
-                    CliCommandSyntax.Pos("<section-id>", required: false),
-                    CliCommandSyntax.Opt("from-file", "<file.md | ->"),
-                    CliCommandSyntax.Opt("batch", "<file.jsonl | ->"),
+                    CliCommandSyntax.Pos("<section-id>", required: true),
+                    CliCommandSyntax.Opt("from-file", "<file.md | ->", required: true),
                     CliCommandSyntax.Opt("draft", "<name>"),
+                    new CliSyntaxItem.Option(new CliOptionSpec("batch", CliOptionKind.Value, Placeholder: "<file.jsonl | ->", OmitFromUsage: true)),
                 ]),
             },
         },
