@@ -118,6 +118,48 @@ public sealed class TrialNothingAffectedTests : IDisposable
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
     }
 
+    [Theory]
+    [InlineData("parser")]
+    [InlineData("another Proposal applied")]
+    [InlineData("Proposal")]
+    public async Task ATrialWithNoBeforeWordIsStaleAfterAChange(string changed)
+    {
+        var (proposalId, _, _) = await Trial(wholeCorpus: false);
+        var (path, version) = (_project.FwDataPath, MotifProductVersion.CurrentText);
+        if (changed == "parser")
+            File.AppendAllText(_parser, " ");
+        else if (changed == "Proposal")
+            ChangeCompounding("drop-text");
+        else
+        {
+            var other = ProposalCommands.New(new NewDraftRequest(path, version, "other", "other"), TestActors.Person);
+            Assert.True(other.Succeeded, other.Refusal?.Message);
+            ChangeCompounding("other");
+            DraftRationale.Author(path, "other", "Allow default compounding", "It is wanted.");
+            var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, version, "other"), TestActors.Person);
+            Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+            var dried = InCommandJobs.DryRun(new EnqueueDryRunRequest(path, version, other.Value!.ProposalId),
+                new InCommandRun(_project.ManagedRoot, null), CancellationToken.None);
+            Assert.True(dried.Succeeded, dried.Refusal?.Message);
+            var forced = ProposalCommands.Apply(new ApplyRequest(path, version, other.Value.ProposalId,
+                TestActors.Person, Force: true));
+            Assert.True(forced.Succeeded, forced.Refusal?.Message);
+        }
+
+        var applied = PendingChangesWorkflow.Apply(new ApplyProposalRequest(path, proposalId, null,
+            TestActors.Person, new ApplyAttribution("Drop the extra Text."), NoBackground: true), parserPath: _parser);
+
+        Assert.Equal("apply.trial-stale", applied.Refusal?.Code);
+    }
+
+    private void ChangeCompounding(string draft)
+    {
+        var composed = ProposalCommands.ComposeIntent(new(_project.FwDataPath, MotifProductVersion.CurrentText, draft,
+            "compose-set-no-default-compounding",
+            "{\"expectedNoDefaultCompounding\":true,\"noDefaultCompounding\":false}"), TestActors.Person);
+        Assert.True(composed.Succeeded, composed.Refusal?.Message);
+    }
+
     private void MakeTheCurrentAssessmentStale()
     {
         var assessed = AssessCommand.Assess(new AssessRequest(_project.FwDataPath,
