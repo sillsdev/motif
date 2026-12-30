@@ -27,7 +27,9 @@ public enum LexicalEntryMsaKind
 /// <summary>The grammatical info (FieldWorks' morphosyntactic analysis) of a new entry.</summary>
 /// <param name="Kind">Stem, inflectional, derivational, or unclassified.</param>
 /// <param name="Category">The part of speech; for a derivational affix, the category it attaches to.</param>
-/// <param name="ToCategory">For a derivational affix only, the category of the word it makes.</param>
+/// <param name="ToCategory">
+/// For a derivational affix only, the category of the word it makes; null leaves it empty, so the word keeps the base's.
+/// </param>
 /// <param name="Slots">For an inflectional affix only, the existing slots it fills.</param>
 /// <param name="InflectionClass">For a stem only, its inflection class, such as a noun class.</param>
 /// <param name="ExceptionFeatures">
@@ -199,8 +201,9 @@ public static class AuthorLexicalEntryIntentParser
             throw new ContractParseException($"'{constructName}': only a stem msa takes 'exceptionFeatures'.");
         if (toCategory is not null && kind != LexicalEntryMsaKind.Derivational)
             throw new ContractParseException($"'{constructName}': only a derivational msa takes 'toCategory'.");
-        if (kind == LexicalEntryMsaKind.Derivational && toCategory is null)
-            throw new ContractParseException($"'{constructName}': a derivational msa needs 'toCategory'.");
+        if (kind == LexicalEntryMsaKind.Derivational && !msa.TryGetProperty("toCategory", out _))
+            throw new ContractParseException($"'{constructName}': a derivational msa needs 'toCategory' " +
+                "(a part of speech, or null to make none).");
         if (slots is not null && kind != LexicalEntryMsaKind.Inflectional)
             throw new ContractParseException($"'{constructName}': only an inflectional msa takes 'slots'.");
         if (inflectionClass is not null && kind != LexicalEntryMsaKind.Stem)
@@ -577,8 +580,8 @@ public static class AuthorLexicalEntryComposer
             case LexicalEntryMsaKind.Derivational:
                 yield return (MoDerivAffMsaFromPartOfSpeechOperationKinds.SetFromPartOfSpeech,
                     new { @ref = msa.Category.Value });
-                yield return (MoDerivAffMsaToPartOfSpeechOperationKinds.SetToPartOfSpeech,
-                    new { @ref = msa.ToCategory!.Value.Value });
+                if (msa.ToCategory is { } made)
+                    yield return (MoDerivAffMsaToPartOfSpeechOperationKinds.SetToPartOfSpeech, new { @ref = made.Value });
                 break;
             case LexicalEntryMsaKind.Unclassified:
                 yield return (MoUnclassifiedAffixMsaPartOfSpeechOperationKinds.SetPartOfSpeech,
@@ -593,8 +596,6 @@ public static class AuthorLexicalEntryComposer
             throw new InvalidOperationException($"'{construct}': unknown msa kind '{msa.Kind}'.");
         if (msa.ToCategory is not null && msa.Kind != LexicalEntryMsaKind.Derivational)
             throw new InvalidOperationException($"'{construct}': only a derivational msa takes 'toCategory'.");
-        if (msa.Kind == LexicalEntryMsaKind.Derivational && msa.ToCategory is null)
-            throw new InvalidOperationException($"'{construct}': a derivational msa needs 'toCategory'.");
         if (msa.Slots is not null && msa.Kind != LexicalEntryMsaKind.Inflectional)
             throw new InvalidOperationException($"'{construct}': only an inflectional msa takes 'slots'.");
         if (msa.InflectionClass is not null && msa.Kind != LexicalEntryMsaKind.Stem)

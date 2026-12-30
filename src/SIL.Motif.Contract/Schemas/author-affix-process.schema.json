@@ -72,7 +72,14 @@
               "$ref": "#/$defs/CanonicalId"
             },
             "toCategory": {
-              "$ref": "#/$defs/CanonicalId"
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CanonicalId"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           }
         },

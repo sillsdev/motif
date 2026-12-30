@@ -47,7 +47,11 @@ internal static class DerivationalFeedWarnings
     private static void AppendToCategoryWarning(LcmCache cache, IMoDerivAffMsa msa,
         IReadOnlyList<IMoDerivAffMsa> derivations, List<ExpectedEffect> effects)
     {
-        if (msa.ToPartOfSpeechRA is not { } to) return;
+        if (msa.ToPartOfSpeechRA is not { } to)
+        {
+            AppendEmptyToCategoryWarning(msa, effects);
+            return;
+        }
         bool Related(IPartOfSpeech? category) => category is not null &&
             (LexicalFormAuthoring.InCategoryOrAncestor(to, category) || LexicalFormAuthoring.InCategoryOrAncestor(category, to));
         if (derivations.Any(other => other.Guid != msa.Guid && Related(other.FromPartOfSpeechRA))) return;
@@ -61,6 +65,28 @@ internal static class DerivationalFeedWarnings
         var warning = $"This derivational affix ({fromName} -> {toName}) makes {toName}, but nothing in the project takes " +
             $"{toName} (or a subcategory) as input: no affix attaches to it and no template or inflectional affix is on it, " +
             "so its words can take nothing further. If the categories are the wrong way round, swap them.";
+        effects.Add(new(CanonicalId.FromGuid(msa.Guid), ExpectedEffect.WarningField, new Dictionary<string, string>(),
+            new Dictionary<string, string> { ["warning"] = warning },
+            System.Text.Json.JsonSerializer.SerializeToElement(new { warning })));
+    }
+
+    private static void AppendEmptyToCategoryWarning(IMoDerivAffMsa msa, List<ExpectedEffect> effects)
+    {
+        var fromName = msa.FromPartOfSpeechRA is { } from ? Name(from) : DerivationDirection.NoCategory;
+        var held = new List<string>();
+        if (msa.ToInflectionClassRA is not null)
+            held.Add("an inflection class (clear it with compose-edit-derivational-affix-restriction and clearToInflectionClass)");
+        if (msa.ToMsFeaturesOA is { IsEmpty: false } features)
+            held.Add("inflection features (remove each with compose-remove-feature-value on feature structure " +
+                $"{CanonicalId.FromGuid(features.Guid).Value})");
+        if (msa.ToProdRestrictRC.Count > 0)
+            held.Add("exception features (clear them with compose-edit-derivational-affix-restriction and an empty " +
+                "toExceptionFeatures list)");
+        var warning = $"This derivational affix ({fromName} -> {DerivationDirection.NoCategory}) makes no category of its own: " +
+            "the parser keeps the category of the word it attaches to, and FieldWorks shows its To category as unknown. " +
+            (held.Count == 0 ? "" : $"It still holds, for the word it makes, {string.Join("; ", held)}. " +
+                "Remove what no longer applies. ") +
+            "Run a Trial on words that use it.";
         effects.Add(new(CanonicalId.FromGuid(msa.Guid), ExpectedEffect.WarningField, new Dictionary<string, string>(),
             new Dictionary<string, string> { ["warning"] = warning },
             System.Text.Json.JsonSerializer.SerializeToElement(new { warning })));

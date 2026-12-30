@@ -23,8 +23,9 @@ public static class DerivationDirection
     {
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(msa);
-        if (msa.Kind != LexicalEntryMsaKind.Derivational || msa.ToCategory is not { } to) return [];
-        return [new ComposedRelatedObject(Kind, msa.Category.Value, $"{NameOf(cache, msa.Category)} -> {NameOf(cache, to)}")];
+        if (msa.Kind != LexicalEntryMsaKind.Derivational) return [];
+        var made = msa.ToCategory is { } to ? NameOf(cache, to) : NoCategory;
+        return [new ComposedRelatedObject(Kind, msa.Category.Value, $"{NameOf(cache, msa.Category)} -> {made}")];
     }
 
     /// <summary>The category's best analysis name, or its id when the category is unknown or unnamed.</summary>

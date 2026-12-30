@@ -110,7 +110,7 @@
     "fields": {
       "draft": "Draft name.",
       "entry": "Id of the existing or earlier-staged entry that gains the analysis.",
-      "msa": "The new grammatical info: kind stem, inflectional, derivational or unclassified to suit the entry's form, its category, for derivational also toCategory, for inflectional also slots, for a stem also inflectionClass and exceptionFeatures (existing exception feature ids).",
+      "msa": "The new grammatical info: kind stem, inflectional, derivational or unclassified to suit the entry's form, its category, for derivational also toCategory (null for none), for inflectional also slots, for a stem also inflectionClass and exceptionFeatures (existing exception feature ids).",
       "senses": "Optional ids of senses of this entry that should point at the new analysis instead of the one they have.",
       "gloss": "Optional gloss for a new sense that points at the new analysis; goes with analysisWs.",
       "analysisWs": "Analysis writing system tag of the new sense's gloss and definition.",
@@ -245,7 +245,7 @@
       "definition": "Optional definition of the sense.",
       "form": "Optional headword shown for the entry, in the vernacular writing system formWs, without the hyphens FieldWorks shows on affixes (for example in for the infix -in-). Give it with formWs.",
       "formWs": "Vernacular writing system tag for form.",
-      "msa": "Affix grammatical info: kind inflectional, derivational or unclassified, its category, and for derivational toCategory, for inflectional slots.",
+      "msa": "Affix grammatical info: kind inflectional, derivational or unclassified, its category, and for derivational toCategory (null for none), for inflectional slots.",
       "input": "Ordered pattern parts, each with a name and one of phoneme, naturalClass, boundaryMarker or remaining true; a remaining-stem part may stand in any position; the output must copy each one and cannot modify it.",
       "output": "Ordered realization, each item exactly one of: copy of a named input part; insert of phoneme or boundary marker ids; insertClass, the id of a natural class one of whose segments is inserted (a class of several segments leaves the choice of member to the parser); modify, the name of an input part (a phoneme, a natural class or the remaining stem), with features, the id of a feature natural class laid over the copied part. An input part left out of the output is deleted."
     },
@@ -387,7 +387,7 @@
       "gloss": "The sense's gloss.",
       "analysisWs": "Analysis writing system tag for the gloss and definition.",
       "definition": "Optional definition of the sense.",
-      "msa": "Affix grammatical info: kind inflectional, derivational or unclassified, its category, for derivational also toCategory, and for inflectional also slots.",
+      "msa": "Affix grammatical info: kind inflectional, derivational or unclassified, its category, for derivational also toCategory (null for none), and for inflectional also slots.",
       "prefixEnvironments": "Optional ids of environments the prefix part occurs in; absent means any. Any environment on a circumfix part is unreliable, because it is tested against both parts; leave the part unconditioned.",
       "suffixEnvironments": "Optional ids of environments the suffix part occurs in; absent means any. Any environment on a circumfix part is unreliable, because it is tested against both parts; leave the part unconditioned or model the short form as its own entry.",
       "inflectionClasses": "Optional ids of inflection classes both parts attach to; inflectional and unclassified affixes only."
@@ -628,7 +628,7 @@
       "environments": "Canonical ids of the phonological environments this form occurs in; omit for any.",
       "msa.kind": "Grammatical info (MSA) kind; must match the morph type.",
       "msa.category": "Canonical id of the part of speech; for a derivational affix, the one it attaches to.",
-      "msa.toCategory": "Derivational only: canonical id of the part of speech it makes.",
+      "msa.toCategory": "Derivational only: canonical id of the part of speech it makes, or null when it makes none.",
       "msa.slots": "Inflectional only: canonical ids of existing slots the affix fills.",
       "msa.inflectionClass": "Stem only: canonical id of its inflection class, such as a noun class.",
       "msa.exceptionFeatures": "Stem only: canonical ids of existing exception features the analysis carries.",
@@ -1029,7 +1029,7 @@
       "draft": "Draft name.",
       "msa": "Id of the affix’s current grammatical info.",
       "kind": "New kind: inflectional, derivational or unclassified.",
-      "toCategory": "For derivational only: id of the category of the word it makes; the attaching category when absent.",
+      "toCategory": "For derivational only: id of the category of the word it makes; the attaching category when absent; null to make none.",
       "slots": "For inflectional only: ids of the existing slots it fills."
     },
     "goals": [
@@ -1376,7 +1376,7 @@
       "draft": "Draft name.",
       "target": "Id of the affix analysis whose part of speech changes.",
       "expectedPartOfSpeech": "Id of the part of speech the analysis has now, or null when it has none.",
-      "partOfSpeech": "Id of the part of speech to set.",
+      "partOfSpeech": "Id of the part of speech to set; null, with side to, leaves a derivational affix's To category empty.",
       "side": "For a derivational analysis only: from (the category it attaches to) or to (the category it makes)."
     },
     "goals": [

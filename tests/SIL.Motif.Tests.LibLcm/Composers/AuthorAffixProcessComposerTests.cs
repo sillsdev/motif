@@ -969,6 +969,39 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
         Assert.Contains(missing.Value, refusal.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void AnAffixProcessMayHaveNoToCategoryHoweverItGetsThere()
+    {
+        var operations = AuthorAffixProcessComposer.Build(_cache, Intent() with
+        {
+            Msa = new(LexicalEntryMsaKind.Derivational, Id(_category)),
+        });
+        var authored = AffixTestSupport.ApplyOps(_cache, operations);
+        var entry = (ILexEntry)Process(authored).Owner;
+        var made = Assert.Single(entry.MorphoSyntaxAnalysesOC.OfType<IMoDerivAffMsa>());
+        Assert.Null(made.ToPartOfSpeechRA);
+
+        AffixTestSupport.ApplyOps(_cache, AddMorphoSyntaxAnalysisComposer.Build(_cache,
+            new(Id(entry), new LexicalEntryMsa(LexicalEntryMsaKind.Derivational, Id(_category), Id(_category)),
+                Gloss: "COPY2", AnalysisWritingSystem: Intent().AnalysisWritingSystem)));
+        var second = entry.MorphoSyntaxAnalysesOC.OfType<IMoDerivAffMsa>().Single(msa => msa.Guid != made.Guid);
+        AffixTestSupport.ApplyOps(_cache, EditAffixPartOfSpeechComposer.Build(_cache,
+            new(Id(second), Id(_category), null, "to")));
+        Assert.Null(second.ToPartOfSpeechRA);
+        // A second From category, so the third analysis is not a duplicate of the two with an empty To.
+        IPartOfSpeech other = null!;
+        Setup(() =>
+        {
+            other = _cache.ServiceLocator.GetInstance<IPartOfSpeechFactory>().Create();
+            _cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(other);
+            other.Name.set_String(_cache.DefaultAnalWs, "Other category");
+        });
+        AffixTestSupport.ApplyOps(_cache, AddMorphoSyntaxAnalysisComposer.Build(_cache,
+            new(Id(entry), new LexicalEntryMsa(LexicalEntryMsaKind.Derivational, Id(other)),
+                Gloss: "COPY3", AnalysisWritingSystem: Intent().AnalysisWritingSystem)));
+        Assert.Equal(3, entry.MorphoSyntaxAnalysesOC.OfType<IMoDerivAffMsa>().Count());
+    }
+
     private AuthorAffixProcessIntent Intent() => new(CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphInfix), "COPY",
         _cache.WritingSystemFactory.GetStrFromWs(_cache.DefaultAnalWs), new(LexicalEntryMsaKind.Unclassified, Id(_category)),
         [new("c", NaturalClass: Id(_class)), new("v", Phoneme: Id(_vowel)), new("rest", Remaining: true)],

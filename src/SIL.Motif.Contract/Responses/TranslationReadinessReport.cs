@@ -25,16 +25,15 @@ public sealed record InflectionFeatureReadiness(
 /// <summary>One unmapped custom feature-value tag and how many feature values use it.</summary>
 public sealed record UnmappedFeatureTag(string Tag, int Count);
 
-/// <summary>Derivational affix MSAs checked for From/To POS endpoints and an English sense gloss.</summary>
+/// <summary>Derivational affix MSAs checked for a From POS and an English sense gloss.</summary>
 public sealed record DerivationalTransitionReadiness(
     int Total,
     int Complete,
     int MissingFromPos,
-    int MissingToPos,
     int MissingEnglishGloss,
     IReadOnlyList<DerivationalTransitionGap> Flagged);
 
-/// <summary>One <c>MoDerivAffMsa</c> missing part-of-speech endpoints or an English sense gloss.</summary>
+/// <summary>One <c>MoDerivAffMsa</c> missing its From part of speech or an English sense gloss.</summary>
 public sealed record DerivationalTransitionGap(string Id, string Label, IReadOnlyList<string> Missing);
 
 /// <summary>Coverage of stem entries by English gloss/definition and standard POS CatalogSourceId.</summary>

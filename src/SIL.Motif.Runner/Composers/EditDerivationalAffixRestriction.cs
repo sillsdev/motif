@@ -132,7 +132,7 @@ public static class EditDerivationalAffixRestrictionComposer
                 $"'{ConstructName}': '{msaId.Value}' belongs to an entry whose lexeme form is not an affix form.");
         var wantsFrom = intent.FromInflectionClass is not null || intent.FromExceptionFeatures is not null
             || intent.FromStemName is not null;
-        if (intent.ToExceptionFeatures is not null && derivational.ToPartOfSpeechRA is null)
+        if (intent.ToExceptionFeatures is { Count: > 0 } && derivational.ToPartOfSpeechRA is null)
             throw new InvalidOperationException(
                 $"'{ConstructName}': the derivational grammatical info has no To category, so there is no category " +
                 "to take To Exception Features from.");

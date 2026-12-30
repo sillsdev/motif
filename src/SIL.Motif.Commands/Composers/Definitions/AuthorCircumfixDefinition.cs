@@ -30,7 +30,7 @@ internal sealed class AuthorCircumfixDefinition : ComposerDefinition<AuthorCircu
         Field.Nested("msa", IntentShape.Of(
             Field.Choice("kind", ["inflectional", "derivational", "unclassified"], required: true),
             Field.Id("category", IdRole.Reference, required: true),
-            Field.Id("toCategory", IdRole.Reference),
+            Field.Id("toCategory", IdRole.Reference, nullable: true),
             Field.Ids("slots", IdRole.Reference)), required: true),
         Field.Ids("prefixEnvironments", IdRole.Reference),
         Field.Ids("suffixEnvironments", IdRole.Reference),

@@ -104,8 +104,11 @@
             "description": "Canonical id of the part of speech; for a derivational affix, the one it attaches to."
           },
           "toCategory": {
-            "type": "string",
-            "description": "Derivational only: canonical id of the part of speech it makes."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Derivational only: canonical id of the part of speech it makes, or null when it makes none."
           },
           "slots": {
             "type": "array",

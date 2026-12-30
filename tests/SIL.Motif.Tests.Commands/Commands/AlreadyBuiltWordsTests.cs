@@ -59,6 +59,10 @@ public sealed class AlreadyBuiltWordsTests
     }
 
     [Fact]
+    public void ADerivationalAffixWithNoToCategoryKeepsTheBasesCategory() =>
+        Assert.Equal(Judgement.Built, Judge([A, B], Noun, Stem(A, Noun), Affix(B, Role.Derivational)));
+
+    [Fact]
     public void AParentOrSubcategoryIsToldAsRelatedNotPassed() =>
         Assert.Equal(Judgement.RelatedCategory,
             AlreadyBuiltWords.Judge(New, [A], Noun, [Stem(A, Verb)], (_, _) => true));

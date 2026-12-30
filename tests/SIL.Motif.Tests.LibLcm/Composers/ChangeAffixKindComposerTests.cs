@@ -84,6 +84,21 @@ public sealed class ChangeAffixKindComposerTests : IDisposable
     }
 
     [Fact]
+    public void ANullToCategoryMakesADerivationalAffixThatKeepsTheBasesCategory()
+    {
+        var (_, msa) = InflectionalPrefix("ti");
+        var intent = ChangeAffixKindIntentParser.Parse(JsonDocument.Parse(
+            $$"""{"msa":"{{msa.Value}}","kind":"derivational","toCategory":null}""").RootElement);
+
+        Assert.DoesNotContain(ChangeAffixKindComposer.ReadWarnings(_cache, intent),
+            warning => warning.Name.Contains("no To category could be set", StringComparison.Ordinal));
+        var derivational = Created(ApplyOps(_cache, ChangeAffixKindComposer.Build(_cache, intent)),
+            LexEntryMorphoSyntaxAnalysesOperationKinds.Create);
+
+        Assert.Null(Get<IMoDerivAffMsa>(_cache, derivational).ToPartOfSpeechRA);
+    }
+
+    [Fact]
     public void ADerivationalAffixCanTakeAnotherOutputCategoryAndLosesItWithAWarningWhenItStopsBeingDerivational()
     {
         var adjective = AddCategory(_cache, "Adjective");
