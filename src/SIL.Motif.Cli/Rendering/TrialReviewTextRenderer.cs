@@ -84,6 +84,8 @@ public static class TrialReviewTextRenderer
         if (report.Gate is { } gate)
         {
             text.AppendLine("Gate: " + gate.State.Name() + (gate.Reason is null ? "" : "; " + gate.Reason));
+            if (gate.UnlistedWordSets is { Count: > 0 } unlistedSets)
+                text.AppendLine($"Warning: review word set(s) omitted from [gate] word-sets (skipped by this Trial): {string.Join(", ", unlistedSets)}");
             if (gate.ExpectedLosses.Count > 0) text.AppendLine("Expected losses: " + Capped(gate.ExpectedLosses));
             if (gate.UnexpectedLosses.Count > 0) text.AppendLine("Unexpected losses: " + Capped(gate.UnexpectedLosses));
             if (report.StoppedUnheldLine() is { } unheld) text.AppendLine(unheld);

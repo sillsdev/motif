@@ -352,6 +352,55 @@ public sealed class GdrStaleSectionAdviceTests(PristineProjectFixture pristine) 
         Assert.Equal(postApply.Value.Coverage, trialView.Coverage);
     }
 
+    [Fact]
+    public void EditingASectionDoesNotMarkCrossReferencingSectionStaleWhileLinkedRuleStillDoes()
+    {
+        var (cache, sectionA, rule, db) = Seed();
+        using var owned = cache;
+        using var ownedDb = db;
+        ICmPossibility? sectionB = null;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            sectionB = cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create();
+            SeededGdrs.Records(cache).PossibilitiesOS.Add(sectionB);
+            sectionB.Abbreviation.set_String(cache.DefaultAnalWs, "GDR-2");
+            sectionB.Name.set_String(cache.DefaultAnalWs, "Outline");
+            sectionB.DiscussionOA = cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+            var para = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+            sectionB.DiscussionOA.ParagraphsOS.Add(para);
+            var bldr = para.Contents.GetBldr();
+            bldr.Replace(0, 0, "see GDR-1", null);
+            var link = new MarkdownObject
+            {
+                Kind = MarkdownObjectKind.InternalLink,
+                Guid = sectionA.Guid,
+                Url = FieldWorksLinks.ForTarget("proj", new FieldWorksLinkTarget("CmPossibility", sectionA.Guid)),
+            };
+            Assert.True(DefaultObjectMapper.Instance.TryCreateObjData(link, out var objData, out _));
+            bldr.SetStrPropValue(0, 9, (int)FwTextPropType.ktptObjData, objData);
+            para.Contents = bldr.GetString();
+        });
+
+        var t = new DateTimeOffset(2026, 12, 6, 10, 0, 0, TimeSpan.Zero);
+        var editA = ParagraphEdit(sectionA.Guid, ("Normal", "Revised text in section A."));
+        RecordReceipt(db, CanonicalId.Mint().Value, t, editA);
+
+        // Editing section A must neither flag section B stale nor report B as links-changed-object.
+        Assert.Empty(GdrStaleSectionAdvice.Findings(cache, db));
+        var hits = GuideSectionImpact.Compute(GuideLinkIndex.Build(cache), cache, [editA]);
+        var hit = Assert.Single(hits);
+        Assert.Equal("GDR-1", hit.Number);
+        Assert.Equal(GuideSectionImpact.Edited, hit.Reason);
+
+        // Editing a grammar/lexicon object linked by section A must still flag section A stale.
+        var ruleEdit = CanonicalId.Mint().Value;
+        RecordReceipt(db, ruleEdit, t.AddHours(1),
+            Op("grammar/phSegmentRule/setDisabled", target: rule.Guid, after: new { disabled = false }));
+        var stale = Assert.Single(GdrStaleSectionAdvice.Findings(cache, db));
+        Assert.Equal("GDR-1", stale.Gdr);
+        Assert.Equal([ruleEdit], stale.Subjects);
+    }
+
     public void Dispose()
     {
         try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }

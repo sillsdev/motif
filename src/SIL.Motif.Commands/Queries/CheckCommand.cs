@@ -78,7 +78,11 @@ public static class CheckCommand
             ProposalRecord record;
             if (CanonicalId.TryParse(draft, out var id, out _))
             {
-                record = repository.Get(id);
+                try { record = repository.Get(id); }
+                catch (KeyNotFoundException) when (repository.DraftNameExists(draft))
+                {
+                    record = repository.GetDraft(draft);
+                }
                 if (record.DraftName is null) (record, _) = repository.GetFinalized(id);
             }
             else record = repository.GetDraft(draft);
@@ -130,7 +134,7 @@ public static class CheckCommand
             foreach (var (form, answer) in stored) before[form] = answer;
 
             // A Trial judges against the Baseline's approvals and gold sets, so they are read before the Draft goes in.
-            var (cases, unreadSets) = Cases(database, project, configuration, proposed.Cache, proposal, words,
+            var (cases, unreadSets, negativeSetsByWord) = Cases(database, project, configuration, proposed.Cache, proposal, words,
                 baseline is not null);
             var retargets = ProposalRetargets.Read(proposed.Cache, proposal);
 
@@ -156,7 +160,7 @@ public static class CheckCommand
             var (built, notTold) = AlreadyBuilt(proposed.Cache, casing, Added(), after);
             var declaredSets = (configuration.GateWordSets ?? []).ToHashSet(StringComparer.Ordinal);
             var compared = Compare(words, never, casing, before, after, cases, declaredSets, retargets, merges,
-                new PatternExcuses(database, ProjectWorkspaceKey.Compute(project)));
+                new PatternExcuses(database, ProjectWorkspaceKey.Compute(project)), negativeSetsByWord);
             var response = compared with
             {
                 Draft = draft,
@@ -224,7 +228,8 @@ public static class CheckCommand
     }
 
     // The frozen cases a Trial of these words would judge: identities, approvals and gold-set memberships.
-    private static (IReadOnlyList<ReviewPlannedCase> Cases, string[] UnreadSets) Cases(MotifDatabase database,
+    private static (IReadOnlyList<ReviewPlannedCase> Cases, string[] UnreadSets,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> NegativeSetsByWord) Cases(MotifDatabase database,
         ProjectLocator project, ProjectConfiguration configuration, LcmCache cache, Contract.Model.Proposal proposal,
         IReadOnlyList<string> words, bool published)
     {
@@ -235,24 +240,75 @@ public static class CheckCommand
         var unread = published ? [] : declared.Where(id => configuration.ReviewWordSets
             .Any(set => set.Id == id && set.Manifest is null)).ToArray();
         declared = declared.Except(unread).ToArray();
-        if (declared.Length > 0)
+        ProjectSummarySnapshot? summary = null;
+        if (published && (declared.Length > 0 ||
+            configuration.ReviewWordSets.Any(set => set.Role == "negative" && set.Manifest is null)))
         {
-            ProjectSummarySnapshot? summary = null;
-            if (published)
+            var evidence = CurrentEvidenceQuery.ReadCurrentEvidence(database, project,
+                includeResolvedReadings: false, includeWordContext: false);
+            if (!evidence.Succeeded)
             {
-                var evidence = CurrentEvidenceQuery.ReadCurrentEvidence(database, project,
-                    includeResolvedReadings: false, includeWordContext: false);
-                if (!evidence.Succeeded) throw new InvalidOperationException(evidence.Refusal!.Message);
-                summary = evidence.Value!.ProjectSummary;
+                if (declared.Length > 0) throw new InvalidOperationException(evidence.Refusal!.Message);
             }
+            else summary = evidence.Value!.ProjectSummary;
+        }
+        if (declared.Length > 0)
             ReviewTrialCapture.ReadGateSets(database, project, configuration, summary, expectations, sets, [], [], [],
                 declared);
-        }
+        var negativeSetsByWord = NegativeSetsByWord(database, project, configuration, sets, summary, published);
         var named = words.ToHashSet(StringComparer.Ordinal);
         var inputs = ReviewInputCapture.CaptureAsync(ProjectWorkspaceKey.Compute(project), proposal.ProposalId.Value,
             null, sets, declared, words, expectations.Identities, expectations.Assertions, expectations.Negatives)
             .GetAwaiter().GetResult();
-        return (inputs.Cases.Where(item => named.Contains(item.Word)).ToArray(), unread);
+        return (inputs.Cases.Where(item => named.Contains(item.Word)).ToArray(), unread, negativeSetsByWord);
+    }
+
+    private static IReadOnlyDictionary<string, IReadOnlyList<string>> NegativeSetsByWord(
+        MotifDatabase database, ProjectLocator project, ProjectConfiguration configuration,
+        IReadOnlyList<ReviewCaptureSet> capturedSets, ProjectSummarySnapshot? summary, bool published)
+    {
+        var configured = configuration.ReviewWordSets.Where(set => set.Role == "negative").ToArray();
+        if (configured.Length == 0)
+            return new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        var byWord = new Dictionary<string, SortedSet<string>>(StringComparer.Ordinal);
+        void Add(string word, string setId)
+        {
+            var key = word.Trim().Normalize(NormalizationForm.FormD);
+            if (key.Length == 0) return;
+            if (!byWord.TryGetValue(key, out var ids)) byWord[key] = ids = new SortedSet<string>(StringComparer.Ordinal);
+            ids.Add(setId);
+        }
+        var alreadyRead = capturedSets.Where(set => set.Role == "negative").ToDictionary(set => set.Id, StringComparer.Ordinal);
+        var configurationPath = ProjectConfigurationReader.PathFor(project);
+        foreach (var set in configured)
+        {
+            if (alreadyRead.TryGetValue(set.Id, out var captured))
+            {
+                foreach (var member in captured.Members) Add(member.Word, set.Id);
+                continue;
+            }
+            if (set.Manifest is not null)
+            {
+                // Skip unreadable or malformed unlisted negative manifests, matching missing Selections below.
+                try
+                {
+                    var manifest = ReviewWordSetManifestReader.Read(set.ResolveManifestPath(configurationPath)!, set.Role);
+                    foreach (var member in manifest.Members) Add(member.Word, set.Id);
+                }
+                catch (Exception ex) when (ex is ProjectConfigurationException or IOException or InvalidDataException
+                    or UnauthorizedAccessException or InvalidOperationException)
+                {
+                }
+                continue;
+            }
+            if (!published || summary is null) continue;
+            var selection = new NamedSelectionRepository(database).Get(set.Selection!);
+            if (selection is null) continue;
+            var resolved = CurrentEvidenceQuery.ResolveSelection(summary, selection);
+            if (!resolved.Succeeded) continue;
+            foreach (var word in resolved.Value!.Selection.Words) Add(word, set.Id);
+        }
+        return byWord.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<string>)pair.Value.ToArray(), StringComparer.Ordinal);
     }
 
     // Shape names what a reading is made of (entry, sense and category), whatever its morphemes are spelled like.
@@ -428,7 +484,8 @@ public static class CheckCommand
     internal static CheckResponse Compare(IReadOnlyList<string> words, IReadOnlyList<string> never, LowercasePass casing,
         IReadOnlyDictionary<string, Answer> before, IReadOnlyDictionary<string, Answer> after,
         IReadOnlyList<ReviewPlannedCase>? cases = null, IReadOnlySet<string>? declaredSets = null,
-        DeclaredRetargets? retargets = null, EntryMergeMap? merges = null, PatternExcuses? excuses = null)
+        DeclaredRetargets? retargets = null, EntryMergeMap? merges = null, PatternExcuses? excuses = null,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? negativeSetIdsByWord = null)
     {
         merges ??= EntryMergeMap.Empty;
         // A word FieldWorks cannot parse as written is tried lowercased, and takes that row's answer.
@@ -601,6 +658,15 @@ public static class CheckCommand
         var sum = ParserWorkSum.Of(casing.Expand(words).Words
             .Select(form => (form, SideOf(before, form), SideOf(after, form))));
 
+        var negativeConflicts = negativeSetIdsByWord is { Count: > 0 }
+            ? gained
+                .Select(row => negativeSetIdsByWord.TryGetValue(row.Word, out var setIds) && setIds.Count > 0
+                    ? new CheckNegativeConflict(row.Word, setIds, row.Readings)
+                    : null)
+                .OfType<CheckNegativeConflict>()
+                .ToArray()
+            : [];
+
         return new CheckResponse("", "", "", words.Count, 0, Rows(gained), Rows(lost), sameText, Rows(doubled),
             new CheckNever(never.Count, judged, parsing, neverUnknown), Rows(unknown), Rows(silent),
             before.Values.Concat(after.Values).SelectMany(answer => answer.Warnings).Distinct(StringComparer.Ordinal)
@@ -612,6 +678,7 @@ public static class CheckCommand
             SameReading = Rows(same),
             OpenWords = Rows(open),
             Hold = HoldsOf(gate, sum),
+            NegativeSetConflicts = negativeConflicts.Length == 0 ? null : Rows(negativeConflicts),
             PatternsNotRead = excuses?.Unavailable == true
                 ? "The Baseline's ambiguity patterns or the project's opinions could not be read, so every double is listed."
                 : null,

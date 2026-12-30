@@ -428,6 +428,44 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
         AssertMatchesSchema(JsonSerializer.Serialize(report, ReviewJson.Options), "ReportView", "doubledWords");
     }
 
+    [Fact]
+    public void UnlistedWordSetsAppearOnTrialGateAndCompactSummaryWithoutHoldingTheGate()
+    {
+        var result = ReportOf([Word("kept", [1], [1])], inputs => inputs with
+        {
+            UnlistedWordSets = ["alpha-set", "zeta-set"],
+        });
+
+        Assert.Equal(TrialGateState.Green, result.Report.Gate!.State);
+        Assert.Null(result.Report.Gate.Reason);
+        Assert.Equal(["alpha-set", "zeta-set"], result.Report.Gate.UnlistedWordSets);
+        AssertMatchesSchema(JsonSerializer.Serialize(result.Report, ReviewJson.Options), "ReportView", "gate");
+
+        var compact = SIL.Motif.Commands.Review.ProposalTrialReads.SummaryJson(result, ProposalTrialRequest.DefaultLimit);
+        Assert.Null(compact.Refusal);
+        using var document = JsonDocument.Parse(compact.Json!);
+        var gate = document.RootElement.GetProperty("gate");
+        Assert.Equal(2, gate.GetProperty("unlistedWordSetsCount").GetInt32());
+        Assert.False(gate.TryGetProperty("unlistedWordSetsOmitted", out _));
+        var unlisted = gate.GetProperty("unlistedWordSets")
+            .EnumerateArray().Select(node => node.GetString()!).ToArray();
+        Assert.Equal(["alpha-set", "zeta-set"], unlisted);
+
+        var many = Enumerable.Range(1, 22).Select(i => $"unlisted-review-word-set-{i:00}").ToArray();
+        var manyResult = ReportOf([Word("kept", [1], [1])], inputs => inputs with { UnlistedWordSets = many });
+        Assert.Equal(TrialGateState.Green, manyResult.Report.Gate!.State);
+        Assert.Equal(many, manyResult.Report.Gate.UnlistedWordSets);
+        var manyCompact = SIL.Motif.Commands.Review.ProposalTrialReads.SummaryJson(manyResult, ProposalTrialRequest.DefaultLimit);
+        Assert.Null(manyCompact.Refusal);
+        Assert.True(Encoding.UTF8.GetByteCount(manyCompact.Json!) <= 8192);
+        using var manyDoc = JsonDocument.Parse(manyCompact.Json!);
+        var manyGate = manyDoc.RootElement.GetProperty("gate");
+        Assert.Equal(22, manyGate.GetProperty("unlistedWordSetsCount").GetInt32());
+        Assert.Equal(17, manyGate.GetProperty("unlistedWordSetsOmitted").GetInt32());
+        Assert.Equal(many.Take(5).ToArray(),
+            manyGate.GetProperty("unlistedWordSets").EnumerateArray().Select(node => node.GetString()!).ToArray());
+    }
+
     [Theory]
     [InlineData(new[] { 1, 2 }, new[] { 1, 2 })]
     [InlineData(new[] { 1 }, new[] { 2 })]

@@ -93,6 +93,29 @@ public sealed class ConfigCommandArgvTests : IDisposable
         Assert.Contains("sweep-drafts", envelope.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ShowWarnsAboutRegisteredReviewWordSetsOmittedFromGateWordSets()
+    {
+        File.WriteAllText(
+            Path.Combine(_root, "project.motif.toml"),
+            "[gate]\nword-sets = [\"gold\"]\n" +
+            "[[review-word-set]]\nid = \"gold\"\nname = \"Gold\"\nrole = \"regression\"\nselection = \"Gold\"\n" +
+            "[[review-word-set]]\nid = \"z-extra\"\nname = \"Z Extra\"\nrole = \"regression\"\nselection = \"ZExtra\"\n" +
+            "[[review-word-set]]\nid = \"a-extra\"\nname = \"A Extra\"\nrole = \"negative\"\nmanifest = \"a-extra.jsonl\"\n");
+
+        var jsonResult = Run($"config show --project \"{Project}\" --json");
+        Assert.Equal(0, jsonResult.ExitCode);
+        using var document = JsonDocument.Parse(jsonResult.Output);
+        var unlisted = document.RootElement.GetProperty("unlistedWordSets")
+            .EnumerateArray().Select(item => item.GetString()!).ToArray();
+        Assert.Equal(["a-extra", "z-extra"], unlisted);
+
+        var textResult = Run($"config show --project \"{Project}\"");
+        Assert.Equal(0, textResult.ExitCode);
+        Assert.Contains("Warning: review word set(s) omitted from [gate] word-sets (skipped by Trials): a-extra, z-extra",
+            textResult.Output, StringComparison.Ordinal);
+    }
+
     private static FailureEnvelope Envelope(string stderr) =>
         ProjectionJson.Deserialize<FailureEnvelope>(stderr)!;
 

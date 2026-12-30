@@ -757,12 +757,15 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 judged.Refused.Order(StringComparer.Ordinal).ToArray(),
                 later.Where(item => item.Kind == TrialDeclarationKinds.Loss).Min(item => item.DeclaredUtc)!),
             LaterDeclarations = later.Count == 0 ? null : later };
-        report = report with { Gate = TrialGateEvaluation.GateOf(new AvailableTrialResult(report), expectedLosses,
+        var gate = TrialGateEvaluation.GateOf(new AvailableTrialResult(report), expectedLosses,
             new TrialGateEvaluation.GateWords(losses.Words, named.BlockingStoppedWords) { ChangedCanaryWords = [.. changedCanary], UncomparableCanaryWords = [.. uncomparableCanary],
                 UnjudgedOpenWords = [.. unjudgedOpen], LostReadingWords = lostReadings.Held,
                 DeclaredReadingWords = [.. lostReadings.Covered.Except(losses.NewNoParseWords, StringComparer.Ordinal)],
                 PolicyReason = DeclaredTrialGateEvaluation.Reason(inputs, summary, requiredIncomplete, unmeasuredForms, accepted,
-                    provingSets, parsimony) }) };
+                    provingSets, parsimony) });
+        if (inputs.UnlistedWordSets is { Count: > 0 } unlistedSets)
+            gate = gate with { UnlistedWordSets = unlistedSets };
+        report = report with { Gate = gate };
         var references = (input.BaselineAssessmentIds ?? []).Concat(input.ReviewBaselines?.SelectMany(part => part.AssessmentIds) ?? [])
             .Concat(AfterAssessments(job.ResultJson)).Concat(["sha256:" + reference.Sha256])
             .Concat(input.ReviewBeforePartial is { } partial ? ["review-before:" + partial] : [])

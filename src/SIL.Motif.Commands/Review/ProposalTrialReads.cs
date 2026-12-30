@@ -351,6 +351,8 @@ public static class ProposalTrialReads
             yield return "motif compose-retire-affix-template --project <fwdata> --draft <draft> --intent '{\"template\":\"<id>\"}'";
     }
 
+    internal static (string? Json, Refusal? Refusal) SummaryJson(TrialReviewResult result, int limit) => SummaryOf(result, limit);
+
     private static (string? Json, Refusal? Refusal) SummaryOf(TrialReviewResult result, int limit, DeltaFacts? facts = null, AlertRead? alerts = null)
     {
         var whole = JsonNode.Parse(JsonSerializer.Serialize(result, ReviewJson.Options))!.AsObject();
@@ -372,8 +374,20 @@ public static class ProposalTrialReads
                 ["baselineSemanticDigest"] = pins?["baselineToken"]?["semanticSnapshotDigest"]?.DeepClone(),
             },
             ["freshness"] = report["freshness"]?.DeepClone(),
-            ["gate"] = new JsonObject { ["state"] = report["gate"]?["state"]?.DeepClone(), ["reason"] = report["gate"]?["reason"]?.DeepClone() },
+            ["gate"] = GateSummaryOf(report["gate"] as JsonObject),
         };
+
+        static JsonObject GateSummaryOf(JsonObject? gate)
+        {
+            var node = new JsonObject { ["state"] = gate?["state"]?.DeepClone(), ["reason"] = gate?["reason"]?.DeepClone() };
+            if (gate?["unlistedWordSets"] is JsonArray { Count: > 0 } unlistedSets)
+            {
+                node["unlistedWordSetsCount"] = unlistedSets.Count;
+                node["unlistedWordSets"] = new JsonArray([.. unlistedSets.Take(NamedSets).Select(item => item?.DeepClone())]);
+                if (unlistedSets.Count > NamedSets) node["unlistedWordSetsOmitted"] = unlistedSets.Count - NamedSets;
+            }
+            return node;
+        }
         foreach (var key in new[] { "jobStatus", "exportPath", "exportSha256", "latestWorkingSetTrial" })
             if (whole[key] is { } value) summary[key] = value.DeepClone();
         if (((AvailableTrialResult)result).Report.StoppedUnheldLine() is { } unheld) summary["applyWillRefuse"] = unheld;

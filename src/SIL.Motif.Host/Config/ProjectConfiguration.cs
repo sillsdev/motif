@@ -179,6 +179,14 @@ public sealed record ProjectConfiguration
     /// <summary>Named sets included in review Trials.</summary>
     public IReadOnlyList<ReviewWordSetConfiguration> ReviewWordSets { get; }
 
+    /// <summary>Registered <c>[[review-word-set]]</c> ids omitted from <c>[gate] word-sets</c>, sorted ordinally.</summary>
+    public IReadOnlyList<string> UnlistedWordSets =>
+        ReviewWordSets
+            .Select(set => set.Id)
+            .Where(id => GateWordSets is null || !GateWordSets.Contains(id, StringComparer.Ordinal))
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
     /// <summary>The gain gate over attested gains per grammar object added; advisory by default.</summary>
     public GainGatePolicy GainGate { get; }
 

@@ -53,6 +53,10 @@ public sealed record TrialGate(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? ReasonEndsWithRemedy { get; init; }
 
+    /// <summary>Registered <c>[[review-word-set]]</c> ids omitted from <c>[gate] word-sets</c> at capture, sorted ordinally; absent when none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? UnlistedWordSets { get; init; }
+
     void IJsonOnDeserialized.OnDeserialized() => Validate();
     void IJsonOnSerializing.OnSerializing() => Validate();
 
@@ -61,7 +65,8 @@ public sealed record TrialGate(
         if (!Enum.IsDefined(State) || LostWords is < 0 or > 9007199254740991L ||
             ExpectedLosses is null || ExpectedLosses.Any(item => item is null) ||
             UnexpectedLosses is null || UnexpectedLosses.Any(item => item is null) ||
-            StoppedWords is null || StoppedWords.Any(item => item is null) || Holds?.Any(item => item is null) == true)
+            StoppedWords is null || StoppedWords.Any(item => item is null) || Holds?.Any(item => item is null) == true ||
+            UnlistedWordSets?.Any(item => item is null) == true)
             throw new JsonException("Invalid TrialGate.");
     }
 }

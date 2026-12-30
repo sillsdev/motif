@@ -91,4 +91,25 @@ public sealed class CheckArgvTests
 
         Assert.Equal(code, global::SIL.Motif.Cli.Program.CheckExitCode(check));
     }
+
+    [Fact]
+    public void GainedWordInDeclaredNegativeSetRendersSetIdAndExitsWithCode6()
+    {
+        var check = new CheckResponse("d", "r", "baseline", 1, 0,
+            new CheckRows<CheckGained>(1, [new CheckGained("bad", ["a:one"], 0, 1)]),
+            new CheckRows<CheckReadings>(0, []), 0,
+            new CheckRows<CheckDoubled>(0, []), new CheckNever(0, 0, [], []), new CheckRows<CheckUnknown>(0, []),
+            new CheckRows<string>(0, []), [],
+            new CheckParserWork(0, 0, 0, new(0, 0, 0, 0, 0, 0), false), 0, null)
+        {
+            NegativeSetConflicts = new CheckRows<CheckNegativeConflict>(1,
+                [new CheckNegativeConflict("bad", ["bad-forms"], ["a:one"])]),
+        };
+
+        var text = global::SIL.Motif.Cli.Rendering.CheckText.Render(check);
+
+        Assert.Contains("Gained words in declared negative review word sets: 1", text, StringComparison.Ordinal);
+        Assert.Contains("bad (set: bad-forms): a:one", text, StringComparison.Ordinal);
+        Assert.Equal(6, global::SIL.Motif.Cli.Program.CheckExitCode(check));
+    }
 }

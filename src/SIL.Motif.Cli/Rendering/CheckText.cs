@@ -34,6 +34,9 @@ internal static class CheckText
         Rows("Same reading, other form", check.SameReading, row => $"{row.Word}: {row.Before} -> {row.After}");
         Rows("Words that gained other readings", check.Gained,
             row => $"{row.Word} ({row.Before} -> {row.After}{(row.Note is null ? "" : $"; {row.Note}")}): " + string.Join(" | ", row.Readings));
+        if (check.NegativeSetConflicts is { Total: > 0 } conflicts)
+            Rows("Gained words in declared negative review word sets", conflicts,
+                row => $"{row.Word} (set: {string.Join(", ", row.SetIds)}): " + string.Join(" | ", row.Readings));
         Rows("Words that lost other readings", check.Lost, Readings);
         if (check.SameTextOtherObjects > 0)
             Line($"Words with readings that read the same but name other objects: {check.SameTextOtherObjects}");

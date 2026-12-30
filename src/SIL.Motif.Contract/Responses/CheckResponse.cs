@@ -17,6 +17,12 @@ public sealed record CheckGained(string Word, IReadOnlyList<string> Readings, in
     public string? Note { get; init; }
 }
 
+/// <summary>A gained word that belongs to one or more declared negative review word sets.</summary>
+/// <param name="Word">The word that gained readings.</param>
+/// <param name="SetIds">The declared negative review word set id(s) containing the word, sorted ordinally.</param>
+/// <param name="Readings">The readings the word gained.</param>
+public sealed record CheckNegativeConflict(string Word, IReadOnlyList<string> SetIds, IReadOnlyList<string> Readings);
+
 /// <summary>A word a Trial would hold for <c>--expect-gold-doubled</c>, with its reading counts.</summary>
 public sealed record CheckDoubled(string Word, int Before, int After);
 
@@ -112,6 +118,12 @@ public sealed record CheckResponse(string Draft, string Revision, string Compare
     /// <summary>Such complex forms that could not be judged, each with why.</summary>
     public CheckRows<CheckUnknown> AlreadyBuiltNotTold { get; init; } = new(0, []);
 
+    /// <summary>
+    /// Gained words that belong to a declared negative review word set in <c>.motif.toml</c>, each naming its set id(s).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public CheckRows<CheckNegativeConflict>? NegativeSetConflicts { get; init; }
+
     /// <summary>Says that ambiguity patterns could not be read, so a double one covers is listed; null when nothing was missed.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? PatternsNotRead { get; init; }
@@ -126,7 +138,8 @@ public sealed record CheckResponse(string Draft, string Revision, string Compare
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public TrialGateState Verdict =>
-        StoppedParsing.Total > 0 || LostApproved.Total > 0 || Never.Parsing.Count > 0 ? TrialGateState.Loss
+        StoppedParsing.Total > 0 || LostApproved.Total > 0 || Never.Parsing.Count > 0 || NegativeSetConflicts is { Total: > 0 }
+            ? TrialGateState.Loss
         : Hold is not null || Unknown.Total > 0 || Never.Judged < Never.Named ? TrialGateState.Unmeasured
         : TrialGateState.Green;
 
