@@ -13,7 +13,7 @@ namespace SIL.Motif.Runner.Operations;
 /// <summary>Binds deletion to the complete live owned graph and every native or custom incoming reference.</summary>
 public static class OwnedGraphGuard
 {
-    public static ICmObject[] Members(ICmObject root) => root.AllOwnedObjects.Prepend(root).OrderBy(item => item.Guid).ToArray();
+    public static ICmObject[] Members(ICmObject root) => root.AllOwnedObjects.Prepend(root).DistinctBy(item => item.Guid).OrderBy(item => item.Guid).ToArray();
 
     public static string Digest(LcmCache cache, ICmObject root) => Digest(cache, Members(root), savedOnly: false);
 

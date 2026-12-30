@@ -149,3 +149,32 @@ internal sealed class DeleteTextSegmentNoteDefinition : ComposerDefinition<Delet
     public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, DeleteTextSegmentNoteIntent intent) =>
         DeleteUnusedObjectsComposer.BuildTextSegmentNote(context.Cache, intent);
 }
+
+/// <summary>Deletes a closed morphosyntactic inflection feature (and its symbolic values) that nothing uses.</summary>
+internal sealed class DeleteInflectionFeatureDefinition : ComposerDefinition<DeleteInflectionFeatureIntent>
+{
+    /// <inheritdoc />
+    public override string Verb => "compose-delete-inflection-feature";
+
+    /// <inheritdoc />
+    public override string Composer => "DeleteInflectionFeature";
+
+    /// <inheritdoc />
+    public override IReadOnlyList<string> Subjects { get; } = ["inflection-features"];
+
+    /// <inheritdoc />
+    public override IntentShape Shape { get; } = IntentShape.Of(
+        Field.Id("feature", IdRole.Target, required: true),
+        Field.Text("expectedName", required: true));
+
+    /// <inheritdoc />
+    public override ComposerExposure Exposure { get; } =
+        new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_delete_inflection_feature", AgentTool: false);
+
+    /// <inheritdoc />
+    public override DeleteInflectionFeatureIntent Parse(JsonElement authored) => DeleteUnusedObjectsIntentParser.ParseInflectionFeature(authored);
+
+    /// <inheritdoc />
+    public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, DeleteInflectionFeatureIntent intent) =>
+        DeleteUnusedObjectsComposer.BuildInflectionFeature(context.Cache, intent);
+}

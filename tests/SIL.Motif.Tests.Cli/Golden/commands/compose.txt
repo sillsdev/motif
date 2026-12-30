@@ -28,6 +28,7 @@ compose-split-phoneme: motif compose-split-phoneme --draft <name> --project <fwd
 compose-strip-variant-senses: motif compose-strip-variant-senses --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json] [--guide <section-id>[,<section-id>...]] [--cite-source <text> [--cite-locator <text>]]
 compose-tag-stems-by-query: motif compose-tag-stems-by-query --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json] [--guide <section-id>[,<section-id>...]] [--cite-source <text> [--cite-locator <text>]]
 compose-transduce-forms: motif forms transduce --from <ws> --to <ws> (--converter <icu-id> | --converter-rules <file>) [--kinds lexeme,allomorph,phoneme-code,wordform] --project <fwdata> [--overwrite] [--write --draft <name> [--guide <section-id>[,<section-id>...]]] [--json]
+compose-unlink-variant: motif compose-unlink-variant --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json] [--guide <section-id>[,<section-id>...]] [--cite-source <text> [--cite-locator <text>]]
 compose: motif compose --draft <name> --project <fwdata> --steps '<json array>' [--remove <id>[,<id>...]] [--json] [--guide <section-id>[,<section-id>...]]
 order-allomorphs: motif order-allomorphs --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json] [--guide <section-id>[,<section-id>...]] [--cite-source <text> [--cite-locator <text>]]
 remove-operations: motif remove-operations --project <fwdata> --draft <name> <operationId> [<operationId>...] [--force] [--json]

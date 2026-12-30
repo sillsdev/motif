@@ -20,6 +20,8 @@ public static partial class RefusalCodes
     public const string VariantAlreadyLinked = "variant.already-linked";
     /// <summary>The variant reference changed after the link was composed.</summary>
     public const string VariantStaleReference = "variant.stale-reference";
+    /// <summary>Removing the variant link would leave the entry with no sense and no remaining variant or complex-form link.</summary>
+    public const string VariantUnlinkLeavesSenseless = "variant.unlink-leaves-senseless";
 }
 
 public static partial class RefusalCatalog
@@ -34,5 +36,6 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.VariantSelfLink, FailureReason.Refused),
         Spec(RefusalCodes.VariantCycle, FailureReason.Refused),
         Spec(RefusalCodes.VariantStaleReference, FailureReason.Refused),
+        Spec(RefusalCodes.VariantUnlinkLeavesSenseless, FailureReason.Refused),
     ];
 }

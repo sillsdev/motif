@@ -13,10 +13,12 @@ using SIL.Motif.Runner.Snapshotting;
 
 namespace SIL.Motif.Runner.Operations;
 
-/// <summary>Names the semantic replacement of a variant reference's target and type.</summary>
+/// <summary>Names the semantic edit, component removal, and deletion of a variant reference.</summary>
 public static class VariantLinkOperationKinds
 {
     public const string Set = "lexical/lexEntryRef/setVariantLink";
+    public const string Delete = "lexical/lexEntry/deleteVariantRef";
+    public const string RemoveComponent = "lexical/lexEntryRef/removeVariantComponent";
 
 #pragma warning disable CA2255
     [ModuleInitializer]
@@ -29,6 +31,17 @@ public static class VariantLinkOperationKinds
             new(OperationSlotRegistry.Target(operation), SnapshotFields.LexEntryRefComponentLexemes, WholeField: true),
             new(OperationSlotRegistry.Target(operation), SnapshotFields.LexEntryRefVariantEntryTypes, WholeField: true),
         ]);
+
+        OperationKindRegistry.Register(Delete);
+        OperationHandlerRegistry.Register(Delete, VariantLinkDeleteHandler.Instance);
+        OperationSlotRegistry.RegisterEntityDeletion(Delete);
+
+        OperationKindRegistry.Register(RemoveComponent);
+        OperationHandlerRegistry.Register(RemoveComponent, VariantLinkRemoveComponentHandler.Instance);
+        OperationSlotRegistry.RegisterMany(RemoveComponent, operation =>
+        [
+            new(OperationSlotRegistry.Target(operation), SnapshotFields.LexEntryRefComponentLexemes, WholeField: true),
+        ]);
     }
 #pragma warning restore CA2255
 }
@@ -36,15 +49,50 @@ public static class VariantLinkOperationKinds
 /// <summary>Checks a variant link against the current project, including the reachable variant graph.</summary>
 public static class VariantLinkSafety
 {
-    public static (ILexEntryRef Reference, ICmObject Component, ILexEntryType Type) Resolve(
-        LcmCache cache, CanonicalId referenceId, CanonicalId componentId, CanonicalId typeId)
+    public static (ILexEntryRef Reference, ILexEntry Source) ResolveReference(LcmCache cache, CanonicalId referenceId)
     {
         var reference = ResolveObject<ILexEntryRef>(cache, referenceId, RefusalCodes.VariantInvalidReference,
             "The target must be a variant reference owned by an entry.");
         if (reference.RefType != LexEntryRefTags.krtVariant || reference.Owner is not ILexEntry source)
             throw Refuse(RefusalCodes.VariantInvalidReference, "The target must be a variant reference owned by an entry.");
+        return (reference, source);
+    }
+
+    public static (ILexEntryRef Reference, ICmObject Component, ILexEntryType Type) Resolve(
+        LcmCache cache, CanonicalId referenceId, CanonicalId componentId, CanonicalId typeId)
+    {
+        var (reference, source) = ResolveReference(cache, referenceId);
         var (component, type) = CheckLink(cache, source, componentId, typeId);
         return (reference, component, type);
+    }
+
+    /// <summary>Throws <see cref="RefusalCodes.VariantStaleReference"/> when the reference's components or types changed.</summary>
+    public static void RequireExpected(ILexEntryRef reference,
+        IReadOnlyList<CanonicalId> expectedComponents, IReadOnlyList<CanonicalId>? expectedTypes = null)
+    {
+        if (!reference.ComponentLexemesRS.Select(x => x.Guid).SequenceEqual(expectedComponents.Select(x => x.ToGuid())))
+        {
+            var actual = reference.ComponentLexemesRS.Select(x => CanonicalId.FromGuid(x.Guid).Value).ToArray();
+            var wanted = expectedComponents.Select(x => x.Value).ToArray();
+            throw Refuse(RefusalCodes.VariantStaleReference,
+                $"The variant reference's components are [{string.Join(", ", actual)}], not expected [{string.Join(", ", wanted)}]; compose the change again.");
+        }
+        if (expectedTypes is not null &&
+            !reference.VariantEntryTypesRS.Select(x => x.Guid).SequenceEqual(expectedTypes.Select(x => x.ToGuid())))
+            throw Refuse(RefusalCodes.VariantStaleReference,
+                "The variant reference has changed; compose the link again.");
+    }
+
+    /// <summary>Throws <see cref="RefusalCodes.VariantUnlinkLeavesSenseless"/> when removing a variant reference leaves the entry with no sense and no other entry ref.</summary>
+    public static void RequireUnlinkKeepsMeaning(ILexEntry source, ILexEntryRef reference, bool allowSenseless)
+    {
+        if (allowSenseless) return;
+        if (source.SensesOS.Count > 0) return;
+        if (source.EntryRefsOS.Any(other => other.Guid != reference.Guid)) return;
+        throw Refuse(RefusalCodes.VariantUnlinkLeavesSenseless,
+            $"Removing variant reference '{CanonicalId.FromGuid(reference.Guid).Value}' would leave " +
+            $"{SenseRemoval.Describe(source)} with no sense and no remaining variant or complex-form link. " +
+            "Add a sense first, delete the entry with compose-delete-lexical-entry, or pass allowSenseless: true.");
     }
 
 
@@ -193,10 +241,7 @@ internal sealed class VariantLinkHandler : ICompoundOperationHandler
         var expectedTypes = RetargetPayloadParsing.Ids(after, "expectedTypes", Kind, allowEmpty: true);
         var id = OperationSlotRegistry.Target(operation);
         var (reference, target, variantType) = VariantLinkSafety.Resolve(cache, id, component, type);
-        if (!reference.ComponentLexemesRS.Select(x => x.Guid).SequenceEqual(expectedComponents.Select(x => x.ToGuid())) ||
-            !reference.VariantEntryTypesRS.Select(x => x.Guid).SequenceEqual(expectedTypes.Select(x => x.ToGuid())))
-            throw VariantLinkSafety.Refuse(RefusalCodes.VariantStaleReference,
-                "The variant reference has changed; compose the link again.");
+        VariantLinkSafety.RequireExpected(reference, expectedComponents, expectedTypes);
         return (id, reference, target, variantType,
             ReferenceSequenceFieldSnapshotting.ReadAlternatives(reference.ComponentLexemesRS),
             ReferenceSequenceFieldSnapshotting.ReadAlternatives(reference.VariantEntryTypesRS));
@@ -210,6 +255,77 @@ internal sealed class VariantLinkHandler : ICompoundOperationHandler
         new(id, SnapshotFields.LexEntryRefVariantEntryTypes, types,
             ReferenceSequenceFieldSnapshotting.ReadAlternatives(reference.VariantEntryTypesRS)),
     ];
+}
+
+internal sealed class VariantLinkDeleteHandler : IOperationHandler
+{
+    internal static readonly VariantLinkDeleteHandler Instance = new();
+    private const string Kind = VariantLinkOperationKinds.Delete;
+
+    public ExpectedEffect ApplyAndCaptureEffect(LcmCache cache, OperationEnvelope operation, List<CanonicalId> touchedTargets)
+    {
+        var after = OperationSlotRegistry.After(operation);
+        ClosedPayloadParsing.RequireObject(after, Kind);
+        ClosedPayloadParsing.RejectUnknownProperties(after, ["expectedComponents", "expectedTypes", "allowSenseless"], Kind);
+        var expectedComponents = RetargetPayloadParsing.Ids(after, "expectedComponents", Kind, allowEmpty: true);
+        var expectedTypes = RetargetPayloadParsing.Ids(after, "expectedTypes", Kind, allowEmpty: true);
+        var allowSenseless = false;
+        if (after.TryGetProperty("allowSenseless", out var flag))
+            allowSenseless = flag.ValueKind is JsonValueKind.True or JsonValueKind.False ? flag.GetBoolean()
+                : throw new ContractParseException($"'{Kind}' operation 'after.allowSenseless' must be true or false.");
+        var id = OperationSlotRegistry.Target(operation);
+        var (reference, source) = VariantLinkSafety.ResolveReference(cache, id);
+        VariantLinkSafety.RequireExpected(reference, expectedComponents, expectedTypes);
+        VariantLinkSafety.RequireUnlinkKeepsMeaning(source, reference, allowSenseless);
+        touchedTargets.Add(id);
+        var before = ReferenceFieldAlternatives.ToAlternatives(id);
+        source.EntryRefsOS.Remove(reference);
+        return new ExpectedEffect(id, SnapshotFields.LexEntryEntryRefs, before, ReferenceFieldAlternatives.ToAlternatives(null));
+    }
+
+    public ExpectedEffect ReadCurrentFootprint(LcmCache cache, OperationEnvelope operation)
+    {
+        var (id, _) = TargetResolution.Resolve<ILexEntryRef>(cache, operation, Kind);
+        var current = ReferenceFieldAlternatives.ToAlternatives(id);
+        return new ExpectedEffect(id, SnapshotFields.LexEntryEntryRefs, current, current);
+    }
+}
+
+internal sealed class VariantLinkRemoveComponentHandler : IOperationHandler
+{
+    internal static readonly VariantLinkRemoveComponentHandler Instance = new();
+    private const string Kind = VariantLinkOperationKinds.RemoveComponent;
+
+    public ExpectedEffect ApplyAndCaptureEffect(LcmCache cache, OperationEnvelope operation, List<CanonicalId> touchedTargets)
+    {
+        var after = OperationSlotRegistry.After(operation);
+        ClosedPayloadParsing.RequireObject(after, Kind);
+        ClosedPayloadParsing.RejectUnknownProperties(after, ["component", "expectedComponents", "expectedTypes"], Kind);
+        var componentId = ClosedPayloadParsing.GetRequiredCanonicalId(after, "component", Kind);
+        var expectedComponents = RetargetPayloadParsing.Ids(after, "expectedComponents", Kind, allowEmpty: true);
+        var expectedTypes = RetargetPayloadParsing.Ids(after, "expectedTypes", Kind, allowEmpty: true);
+        var id = OperationSlotRegistry.Target(operation);
+        var (reference, _) = VariantLinkSafety.ResolveReference(cache, id);
+        VariantLinkSafety.RequireExpected(reference, expectedComponents, expectedTypes);
+        var component = reference.ComponentLexemesRS.FirstOrDefault(x => x.Guid == componentId.ToGuid())
+            ?? throw VariantLinkSafety.Refuse(RefusalCodes.VariantStaleReference,
+                $"Component '{componentId.Value}' is not on variant reference '{id.Value}'; compose the unlink again.");
+        if (reference.ComponentLexemesRS.Count <= 1)
+            throw VariantLinkSafety.Refuse(RefusalCodes.VariantStaleReference,
+                $"Variant reference '{id.Value}' has only one component left; delete the reference instead.");
+        touchedTargets.Add(id);
+        var before = ReferenceSequenceFieldSnapshotting.ReadAlternatives(reference.ComponentLexemesRS);
+        reference.ComponentLexemesRS.Remove(component);
+        return new ExpectedEffect(id, SnapshotFields.LexEntryRefComponentLexemes, before,
+            ReferenceSequenceFieldSnapshotting.ReadAlternatives(reference.ComponentLexemesRS));
+    }
+
+    public ExpectedEffect ReadCurrentFootprint(LcmCache cache, OperationEnvelope operation)
+    {
+        var (id, reference) = TargetResolution.Resolve<ILexEntryRef>(cache, operation, Kind);
+        var current = ReferenceSequenceFieldSnapshotting.ReadAlternatives(reference.ComponentLexemesRS);
+        return new ExpectedEffect(id, SnapshotFields.LexEntryRefComponentLexemes, current, current);
+    }
 }
 
 internal sealed class VariantLinkRefusalException : ProposalRefusalException

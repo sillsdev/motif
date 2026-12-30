@@ -1161,6 +1161,21 @@
     ],
     "redirect": "Use only if nothing uses the class; otherwise take it off each user first with compose-edit-affix-inflection-classes, compose-edit-stem-inflection-class or compose-edit-part-of-speech-inflection-class-default. Delete subclasses first."
   },
+  "compose-delete-inflection-feature": {
+    "title": "Delete an inflection feature",
+    "description": "Deletes a closed morphosyntactic inflection feature (and its symbolic values) that nothing refers to any more. It refuses while any MSA, allomorph, template slot, stem name, inflection class, or category still refers to the feature or any of its values, naming each user. Motif stages a Draft for a person to review and Apply.",
+    "source": "Hand-written from the closed intent and composer contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "feature": "Id of the closed inflection feature to delete.",
+      "expectedName": "The feature's current name, in any writing system."
+    },
+    "goals": [
+      "Delete an unused closed inflection feature",
+      "Clean up a duplicate feature after removing its uses"
+    ],
+    "redirect": "Use only if nothing refers to the feature or its symbolic values; otherwise clear those uses first with compose-remove-feature-value or the relevant editor."
+  },
   "compose-delete-lexical-entry": {
     "title": "Delete an entry",
     "description": "Deletes one whole dictionary entry, with its forms, senses and grammatical info, because the entry is redundant; Motif stages a Draft for a person to review and Apply. It refuses an entry that a variant, relation, parser analysis or prohibition still refers to.",
@@ -3000,6 +3015,24 @@
       "ask-the-linguist"
     ],
     "redirect": "Use only when forms are wanted in a second writing system converted from the first; otherwise leave them, and read the counts with forms transduce first (guide workflow)."
+  },
+  "compose-unlink-variant": {
+    "title": "Unlink a variant",
+    "description": "Removes a variant reference from an entry (including empty variant references with no components), or removes one component from a multi-component variant reference. Refuses when removing the link would leave the entry with no sense and no remaining variant or complex-form link unless allowSenseless is true; Motif stages a Draft for a person to review and Apply.",
+    "source": "Hand-written from the closed intent and composer contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "target": "Id of the existing variant reference.",
+      "component": "Optional id of a component to remove from a multi-component variant reference (or verify before deleting a single-component reference).",
+      "expectedComponents": "Optional list of component ids the reference must currently hold, in order (use [] to assert an empty variant reference).",
+      "allowSenseless": "Set true to allow removing a variant reference that leaves the entry with no sense and no other variant or complex-form link."
+    },
+    "goals": [
+      "Remove an empty variant reference",
+      "Unlink a variant from a wrong main entry or sense",
+      "Remove one target from a multi-component variant reference"
+    ],
+    "redirect": "Use only when removing a variant reference or dropping one of its components; otherwise repoint an existing reference to another main entry or sense with compose-link-variant."
   },
   "config show": {
     "title": "Show project settings",

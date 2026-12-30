@@ -203,6 +203,7 @@ public sealed class RefusalDefaultReasonTests
         ["variant.invalid-type"] = "reason not determinable statically: the variant link helper carries Refused for each code",
         ["variant.stale-reference"] = "reason not determinable statically: the variant link helper carries Refused for each code",
         ["variant.self-link"] = "reason not determinable statically: the variant link helper carries Refused for each code",
+        ["variant.unlink-leaves-senseless"] = "reason not determinable statically: the variant link helper carries Refused for each code",
         ["inflection.affix-outside-stem-name"] = "reason not determinable statically: InflectionReferenceRefusal carries Refused for each code",
         ["inflection.affix-conflicts-with-stem"] = "reason not determinable statically: InflectionReferenceRefusal carries Refused for each code",
         ["inflection.allomorph-without-entry"] = "reason not determinable statically: InflectionReferenceRefusal carries Refused for each code",

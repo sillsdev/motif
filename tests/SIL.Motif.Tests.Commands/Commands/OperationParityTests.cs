@@ -1566,6 +1566,64 @@ public sealed class OperationParityTests(
                     expectedTypes = new[] { Id(r.VariantEntryTypesRS[0]).Value },
                 })];
             }));
+        add(VariantLinkOperationKinds.Delete, new(VariantLinkOperationKinds.Delete,
+            cache => InUnitOfWork(cache, () =>
+            {
+                var m1 = CreateEntry(cache, form: "udm1");
+                var v = CreateEntry(cache, form: "udv", withSense: true);
+                var r = cache.ServiceLocator.GetInstance<ILexEntryRefFactory>().Create();
+                v.EntryRefsOS.Add(r);
+                r.RefType = LexEntryRefTags.krtVariant;
+                r.ComponentLexemesRS.Add(m1);
+                r.VariantEntryTypesRS.Add(cache.LangProject.LexDbOA.VariantEntryTypesOA.PossibilitiesOS.OfType<ILexEntryType>().First());
+                return r.Guid;
+            }),
+            (cache, refGuid) =>
+            {
+                var r = cache.ServiceLocator.GetInstance<ILexEntryRefRepository>().GetObject(refGuid);
+                return [Op(VariantLinkOperationKinds.Delete, CanonicalId.FromGuid(refGuid), after: new
+                {
+                    expectedComponents = r.ComponentLexemesRS.Select(x => Id(x).Value).ToArray(),
+                    expectedTypes = r.VariantEntryTypesRS.Select(x => Id(x).Value).ToArray(),
+                })];
+            }));
+        add(VariantLinkOperationKinds.RemoveComponent, new(VariantLinkOperationKinds.RemoveComponent,
+            cache => InUnitOfWork(cache, () =>
+            {
+                var m1 = CreateEntry(cache, form: "urm1");
+                var m2 = CreateEntry(cache, form: "urm2");
+                var v = CreateEntry(cache, form: "urv", withSense: true);
+                var r = cache.ServiceLocator.GetInstance<ILexEntryRefFactory>().Create();
+                v.EntryRefsOS.Add(r);
+                r.RefType = LexEntryRefTags.krtVariant;
+                r.ComponentLexemesRS.Add(m1);
+                r.ComponentLexemesRS.Add(m2);
+                r.VariantEntryTypesRS.Add(cache.LangProject.LexDbOA.VariantEntryTypesOA.PossibilitiesOS.OfType<ILexEntryType>().First());
+                return r.Guid;
+            }),
+            (cache, refGuid) =>
+            {
+                var r = cache.ServiceLocator.GetInstance<ILexEntryRefRepository>().GetObject(refGuid);
+                return [Op(VariantLinkOperationKinds.RemoveComponent, CanonicalId.FromGuid(refGuid), after: new
+                {
+                    component = Id(r.ComponentLexemesRS[0]).Value,
+                    expectedComponents = r.ComponentLexemesRS.Select(x => Id(x).Value).ToArray(),
+                    expectedTypes = r.VariantEntryTypesRS.Select(x => Id(x).Value).ToArray(),
+                })];
+            }));
+        add(UnusedObjectDeleteOperationKinds.DeleteInflectionFeature, new(UnusedObjectDeleteOperationKinds.DeleteInflectionFeature,
+            cache => InUnitOfWork(cache, () =>
+            {
+                var feature = cache.ServiceLocator.GetInstance<IFsClosedFeatureFactory>().Create();
+                cache.LangProject.MsFeatureSystemOA.FeaturesOC.Add(feature);
+                feature.Name.set_String(cache.DefaultAnalWs, "unused-feat");
+                var value = cache.ServiceLocator.GetInstance<IFsSymFeatValFactory>().Create();
+                feature.ValuesOC.Add(value);
+                value.Name.set_String(cache.DefaultAnalWs, "unused-val");
+                return feature.Guid;
+            }),
+            (_, featureGuid) => [Op(UnusedObjectDeleteOperationKinds.DeleteInflectionFeature,
+                CanonicalId.FromGuid(featureGuid), after: new { })]));
         add(LexExampleOperationKinds.Move, new(LexExampleOperationKinds.Move,
             cache => InUnitOfWork(cache, () =>
             {

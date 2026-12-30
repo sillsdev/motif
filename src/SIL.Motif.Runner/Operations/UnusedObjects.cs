@@ -139,6 +139,81 @@ public static class UnusedObjects
             throw new InvalidOperationException($"'{kind}': '{id.Value}' is not a Note of a Text Segment.");
     }
 
+    /// <summary>
+    /// Requires a closed feature of the morphosyntactic feature system that nothing refers to, including any reference
+    /// to one of its symbolic values (from MSAs, allomorphs, template slots, stem names, inflection classes, or categories).
+    /// </summary>
+    public static void RequireUnusedInflectionFeature(LcmCache cache, IFsClosedFeature feature, CanonicalId id, string kind)
+    {
+        var system = cache.LangProject.MsFeatureSystemOA;
+        if (system is null || feature.Owner?.Guid != system.Guid || !system.FeaturesOC.Contains(feature))
+            throw new InvalidOperationException(
+                $"'{kind}': '{id.Value}' is not a closed feature of the morphosyntactic feature system.");
+        var users = InflectionFeatureReferrers(feature);
+        if (users.Count == 0) return;
+        throw new InvalidOperationException(
+            $"'{kind}': inflection feature '{id.Value}' is still used by {users.Count} object{(users.Count == 1 ? string.Empty : "s")}: " +
+            string.Join("; ", users.Take(10).Select(DescribeFeatureUser)) +
+            (users.Count > 10 ? $"; and {users.Count - 10} more" : string.Empty) +
+            ". Remove the feature and its values from each referencing MSA, allomorph, template slot, stem name, inflection class, or category first.");
+    }
+
+    private static IReadOnlyList<ICmObject> InflectionFeatureReferrers(IFsClosedFeature feature)
+    {
+        var users = new Dictionary<Guid, ICmObject>();
+        foreach (var user in Referrers(feature))
+            users.TryAdd(user.Guid, user);
+        foreach (var value in feature.ValuesOC)
+            foreach (var user in Referrers(value))
+                users.TryAdd(user.Guid, user);
+        return users.Values.OrderBy(user => user.ClassName, StringComparer.Ordinal)
+            .ThenBy(user => user.Guid).ToArray();
+    }
+
+    private static string DescribeFeatureUser(ICmObject value)
+    {
+        var parts = new List<string>();
+        for (var current = value; current is not null; current = current.Owner)
+        {
+            if (current is ILexEntry entry)
+            {
+                parts.Add($"entry '{entry.HeadWord.Text}'");
+                break;
+            }
+            if (!ReferenceEquals(current, value) && current is
+                IMoStemMsa or IMoInflAffMsa or IMoDerivAffMsa or
+                IMoAffixAllomorph or IMoStemAllomorph or
+                IMoInflAffixSlot or IMoStemName or IMoInflClass or
+                IPartOfSpeech or ILexEntryInflType)
+            {
+                var label = FeatureHolderLabel(current);
+                parts.Add(label is null
+                    ? $"{current.ClassName} ({current.Guid:D})"
+                    : $"{current.ClassName} '{label}' ({current.Guid:D})");
+            }
+        }
+        var selfLabel = value is IPartOfSpeech or IMoInflClass or IMoStemName or IMoInflAffixSlot or ILexEntryInflType
+            ? FeatureHolderLabel(value) : null;
+        var head = selfLabel is null
+            ? $"a {value.ClassName} ({value.Guid:D})"
+            : $"a {value.ClassName} '{selfLabel}' ({value.Guid:D})";
+        return parts.Count == 0 ? head : $"{head} of {string.Join(" of ", parts)}";
+    }
+
+    private static string? FeatureHolderLabel(ICmObject item)
+    {
+        var name = item switch
+        {
+            IMoStemName stemName => stemName.Name.BestAnalysisAlternative.Text,
+            IMoInflClass inflClass => inflClass.Name.BestAnalysisAlternative.Text,
+            IMoInflAffixSlot slot => slot.Name.BestAnalysisAlternative.Text,
+            IPartOfSpeech pos => pos.Name.BestAnalysisAlternative.Text,
+            ILexEntryInflType inflType => inflType.Name.BestAnalysisAlternative.Text,
+            _ => null,
+        };
+        return string.IsNullOrWhiteSpace(name) || name == "***" ? null : name;
+    }
+
     private static bool IsOwnedBy(ICmObject value, ICmObject owner)
     {
         for (var current = value.Owner; current is not null; current = current.Owner)

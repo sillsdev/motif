@@ -181,6 +181,8 @@ public static class ChangeVocabulary
             ["SetPhonologicalRuleDisabled"] = ("Turn rule off or on", "Disable or enable a phonological rule"),
             ["DeletePhonologicalRule"] = ("Delete rule", "Delete a phonological rule"),
             ["DeleteExceptionFeature"] = ("Delete exception feature", "Delete an unused exception feature"),
+            ["DeleteInflectionFeature"] = ("Delete inflection feature", "Delete an unused closed inflection feature"),
+            ["UnlinkVariant"] = ("Unlink variant", "Remove a variant link or one of its targets"),
             ["DeleteEnvironment"] = ("Delete environment", "Delete an unused phonological environment"),
             ["EditEnvironment"] = ("Edit environment", "Edit an environment's contexts in place"),
             ["DetachEnvironment"] = ("Detach environment", "Take an environment off every allomorph that holds it"),
