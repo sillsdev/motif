@@ -362,7 +362,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             var meantToParse = TrialGateEvidence.MeantToParse(item);
             var retargeted = Retargeted(retargets, merges, item.Assertions);
             ReviewCaseSideFacts Of(ReviewCaseSideFacts side, TrialReviewObservation? own,
-                IReadOnlyList<TrialReviewObservation?> lowercase)
+                IReadOnlyList<TrialReviewObservation?> lowercase,
+                IReadOnlyDictionary<string, ApprovedMorphology>? sideRetargeted)
             {
                 if (meantToParse && LostReadingSides.StopOf(own, lowercase) is { } stopped)
                     return side with
@@ -379,13 +380,13 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                     {
                         var observed = ReviewCaseClassifier.Observe(chosen.Judged, chosen.Word);
                         return ReviewCaseClassifier.SideFacts(chosen.Judged, chosen.Outcome, observed,
-                            item.Assertions, false, retargeted);
+                            item.Assertions, false, sideRetargeted);
                     }
                 }
                 return side;
             }
-            var nextBefore = Of(item.Before, before.GetValueOrDefault(item.CaseKey), Lowercased(item, extraBeforeWords, before));
-            var nextAfter = Of(item.After, after.GetValueOrDefault(item.CaseKey), Lowercased(item, extraAfterWords, after));
+            var nextBefore = Of(item.Before, before.GetValueOrDefault(item.CaseKey), Lowercased(item, extraBeforeWords, before), null);
+            var nextAfter = Of(item.After, after.GetValueOrDefault(item.CaseKey), Lowercased(item, extraAfterWords, after), retargeted);
             if (ReferenceEquals(nextBefore, item.Before) && ReferenceEquals(nextAfter, item.After)) return item;
             var limitations = item.Limitations;
             if (nextBefore.Completion == Completion.Complete || nextAfter.Completion == Completion.Complete)

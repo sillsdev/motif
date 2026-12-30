@@ -371,22 +371,30 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
     /// <summary>How many converted words are held now.</summary>
     internal int CachedWords => _cache.Count;
 
+    // Uses the lowercase parse when raw is unsegmentable or empty-Ok.
+    private (string Word, IndexedWord? Indexed) Resolve(string word, RealizesParseIndex? fallbackIndex = null)
+    {
+        var atWord = IndexKey?.Invoke(word) ?? word;
+        var indexed = Index.Get(atWord) ?? fallbackIndex?.Get(atWord);
+        if (indexed is { Status: IndexedStatus.Unsegmentable } or { Status: IndexedStatus.Ok, Analyses.Count: 0 } &&
+            LowercaseOf?.Invoke(atWord) is { } lower &&
+            (Index.Get(lower) ?? fallbackIndex?.Get(lower)) is { } lowerIndexed &&
+            (indexed.Status == IndexedStatus.Unsegmentable
+                ? lowerIndexed.Status != IndexedStatus.Unsegmentable
+                : lowerIndexed.Status != IndexedStatus.Unsegmentable &&
+                  (lowerIndexed.Status != IndexedStatus.Ok || lowerIndexed.Analyses.Count > 0)))
+        {
+            return (lower, lowerIndexed);
+        }
+        return (atWord, indexed);
+    }
+
     public WordReadings? Get(string word)
     {
         if (IsNotParsed(word)) return NotParsedReadings;
         if (!_cache.TryGetValue(word, out var cached))
         {
-            var atWord = IndexKey?.Invoke(word) ?? word;
-            var indexed = Index.Get(atWord);
-            if (indexed is { Status: IndexedStatus.Unsegmentable } or { Status: IndexedStatus.Ok, Analyses.Count: 0 } &&
-                LowercaseOf?.Invoke(atWord) is { } lower && Index.Get(lower) is { } lowerIndexed &&
-                (indexed.Status == IndexedStatus.Unsegmentable
-                    ? lowerIndexed.Status != IndexedStatus.Unsegmentable
-                    : lowerIndexed.Status == IndexedStatus.Ok && lowerIndexed.Analyses.Count > 0))
-            {
-                atWord = lower;
-                indexed = lowerIndexed;
-            }
+            var (atWord, indexed) = Resolve(word);
             cached = indexed is not null ? Convert(atWord, indexed) : null;
             if (_cache.TryAdd(word, cached))
             {
@@ -484,8 +492,7 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
         {
             types++;
             if (IsNotParsed(word)) { notParsed++; continue; }
-            var atWord = IndexKey?.Invoke(word) ?? word;
-            var indexed = Index.Get(atWord) ?? Extra?.Index.Get(atWord);
+            var (_, indexed) = Resolve(word, Extra?.Index);
             if (indexed is null) { failed++; continue; }
             if (catalog is not null)
                 foreach (var analysis in indexed.Analyses)

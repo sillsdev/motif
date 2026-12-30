@@ -1,13 +1,20 @@
 using System.Text.Json;
 using SIL.Motif.Commands.Assess;
+using SIL.Motif.Commands.Baselines;
+using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.HandAnalysis;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Assess;
+using SIL.Motif.Host.Corpus;
+using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Baselines;
+using SIL.Motif.Worker.Projects;
+using SIL.Motif.Worker.Store;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands.Commands;
@@ -128,5 +135,76 @@ public sealed class RepeatedMorphAssessTests
         Assert.Equal(4, reading1913.Signature!.Morphemes.Length);
         Assert.Equal(3, reading193.Morphs.Count);
         Assert.NotEqual(reading193.Signature!.Id, reading1913.Signature!.Id);
+    }
+
+    [Fact]
+    public void DistinctAllomorphRepeatedMsaExpandsAndUpdatesAllomorphId()
+    {
+        var root = new ParseMorph(RepeatedSuffixRecording.RootForm, RepeatedSuffixRecording.Root, null, null);
+        var da = new ParseMorph(RepeatedSuffixRecording.Da, RepeatedSuffixRecording.Suffix, null, null);
+        var t = new ParseMorph(RepeatedSuffixRecording.T, RepeatedSuffixRecording.Suffix, null, null);
+        var mRoot = Morpheme(Entry1, Sense1, RepeatedSuffixRecording.Root, RepeatedSuffixRecording.RootForm, isStem: true);
+        var mDa = Morpheme(Entry9, Sense9, RepeatedSuffixRecording.Suffix, RepeatedSuffixRecording.Da, isStem: false);
+        var mT = mDa with { AllomorphId = Id(RepeatedSuffixRecording.T) };
+
+        var row = AssessmentWordRows.FromRecorded(new AssessedWord("tatdat", "analysed", [], 5)
+        {
+            Morphology = Evidence("tatdat", [root, da], [root, da, t], [mRoot, mDa],
+                [ReadingAcceptance.LexiconBacked, ReadingAcceptance.Unresolved]),
+        });
+        var analysis = Assert.Single(row.Morphology!.Analyses);
+
+        Assert.Equal([root, da, t], analysis.Morphs);
+        Assert.Equal(new ReadingSignature([mRoot, mDa, mT]), analysis.Signature);
+        Assert.Equal([ReadingAcceptance.LexiconBacked, ReadingAcceptance.Unresolved, ReadingAcceptance.Unresolved],
+            analysis.MorphemeAcceptance);
+        Assert.NotEqual(new ReadingSignature([mRoot, mDa, mDa]).Id, analysis.Signature!.Id);
+        Assert.NotEqual(new ReadingSignature([mRoot, mDa]).Id, analysis.Signature!.Id);
+    }
+
+    [Fact]
+    public void CurrentEvidenceFromStoredKeepsExpandedReadingsInSyncWithMorphology()
+    {
+        using var fixture = new PristineProjectFixture();
+        using var cache = fixture.NewScratch();
+        new FwDataProjectLoader().SavePrivate(cache);
+        var fwDataPath = cache.ProjectId.Path;
+        var root = Path.Combine(Path.GetDirectoryName(fwDataPath)!, "store-root");
+        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), root);
+        Assert.True(captured.Succeeded, captured.Refusal?.Message);
+
+        var d1 = new ParseMorph(Form1, Msa1, null, null);
+        var d9 = new ParseMorph(Form9, Msa9, null, null);
+        var d3 = new ParseMorph(Form3, Msa3, null, null);
+        var m1 = Morpheme(Entry1, Sense1, Msa1, Form1, isStem: false);
+        var m9 = Morpheme(Entry9, Sense9, Msa9, Form9, isStem: false);
+        var m3 = Morpheme(Entry3, Sense3, Msa3, Form3, isStem: true);
+        var word = new AssessedWord("1913", "analysed", [], 5)
+        {
+            Morphology = Evidence("1913", [d1, d9, d3], [d1, d9, d1, d3], [m1, m9, m3],
+                [ReadingAcceptance.LexiconBacked, ReadingAcceptance.LexiconBacked, ReadingAcceptance.LexiconBacked]),
+        };
+        var sha = "sha256:" + new string('0', 64);
+        var baseline = new BaselineRecord("project-key", captured.Value!.Token, root, captured.Value.FwDataPath,
+            captured.Value.SourceLastWriteUtc, DateTimeOffset.UtcNow);
+        var selection = Selection.Create("default", ["1913"]);
+        var assessment = new AssessmentRecord(
+            "assess-1", null, null, "test", "Coverage", "{}", sha,
+            new AssessmentSubject.Words(selection, "none", "1"),
+            captured.Value.Token.BundleDigest, sha, sha, sha, null, null, 0,
+            "2026-01-01T00:00:00Z", new AssessmentRecordDetails.Words([word]));
+        var snapshot = new CurrentEvidenceSnapshot("test", DateTimeOffset.UtcNow, null,
+            EvidenceFreshness.Current, baseline, null, null, null, assessment);
+
+        var read = CurrentEvidenceQuery.ReadWordContext(snapshot, fwDataPath);
+        Assert.True(read.Succeeded, read.Refusal?.Message);
+        var stored = AssessmentWordRows.FromStored(read.Value!)!;
+        var row = Assert.Single(stored.Words);
+        var analysis = Assert.Single(row.Morphology!.Analyses);
+        var reading = Assert.Single(row.Readings!);
+
+        Assert.Equal(4, analysis.Morphs.Count);
+        Assert.Equal(4, reading.Morphs.Count);
+        Assert.Equal(analysis.Signature!.Id, reading.Signature!.Id);
     }
 }

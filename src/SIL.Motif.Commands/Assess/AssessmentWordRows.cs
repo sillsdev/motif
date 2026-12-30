@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.HandAnalysis;
+using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Parser;
 
@@ -119,23 +120,33 @@ internal static class AssessmentWordRows
         if (ShownMorphs.Repeated(analysis.Morphs.Select(morph => morph.Msa), [ordered.Select(morph => morph.Msa)]).Count == 0)
             return null;
         var indexByMorph = new Dictionary<(string? Form, string? Msa, string? InflType, string? GuessedString), int>();
+        var indexByMsa = new Dictionary<(string? Msa, string? InflType, string? GuessedString), int>();
         for (var j = 0; j < analysis.Morphs.Count; j++)
         {
             var morph = analysis.Morphs[j];
             indexByMorph.TryAdd((morph.Form, morph.Msa, morph.InflType, morph.GuessedString), j);
+            indexByMsa.TryAdd((morph.Msa, morph.InflType, morph.GuessedString), j);
         }
         var mapped = new int[ordered.Count];
+        var differentForm = new string?[ordered.Count];
         for (var j = 0; j < ordered.Count; j++)
         {
             var morph = ordered[j];
-            if (!indexByMorph.TryGetValue((morph.Form, morph.Msa, morph.InflType, morph.GuessedString), out mapped[j]))
+            if (indexByMorph.TryGetValue((morph.Form, morph.Msa, morph.InflType, morph.GuessedString), out mapped[j]))
+                continue;
+            if (!indexByMsa.TryGetValue((morph.Msa, morph.InflType, morph.GuessedString), out mapped[j]))
                 return null;
+            if (!Guid.TryParse(morph.Form, out var formGuid) || formGuid == Guid.Empty)
+                return null;
+            differentForm[j] = CanonicalId.FromGuid(formGuid).Value;
         }
         var acceptance = analysis.MorphemeAcceptance is { } existingAcceptance && existingAcceptance.Count == analysis.Morphs.Count
             ? mapped.Select(index => existingAcceptance[index]).ToArray()
             : analysis.MorphemeAcceptance;
         var signature = analysis.Signature is { } existingSignature && existingSignature.Morphemes.Length == analysis.Morphs.Count
-            ? new ReadingSignature([.. mapped.Select(index => existingSignature.Morphemes[index])])
+            ? new ReadingSignature([.. mapped.Select((index, pos) => differentForm[pos] is { } allomorphId
+                ? existingSignature.Morphemes[index] with { AllomorphId = allomorphId }
+                : existingSignature.Morphemes[index])])
             : analysis.Signature;
         return analysis with
         {

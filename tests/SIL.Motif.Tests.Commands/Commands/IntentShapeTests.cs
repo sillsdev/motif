@@ -253,16 +253,23 @@ public sealed class IntentShapeTests
         var nested = IntentShape.Of(Field.Choice("side", ["Left", "Right"], required: true));
         var shape = IntentShape.Of(
             Field.Choice("status", ["Active", "Removed"], required: true),
+            Field.Nested("single", nested),
             Field.Nested("steps", nested, many: true),
+            Field.NestedGroups("groups", nested),
             Field.StringArrayOrNested("items", nested));
 
         var normalized = shape.NormalizeChoices(JsonDocument.Parse(
-            """{"status":"removed","steps":[{"side":"left"},{"side":"RIGHT"}],"items":[["a"],{"side":"right"}]}""").RootElement);
+            """{"status":"removed","single":{"side":"left"},"steps":[{"side":"left"},{"side":"RIGHT"}],"groups":[[{"side":"LEFT"}]],"items":[["a"],{"side":"right"}]}""").RootElement);
 
         Assert.Equal("Removed", normalized.GetProperty("status").GetString());
+        Assert.Equal("Left", normalized.GetProperty("single").GetProperty("side").GetString());
         Assert.Equal("Left", normalized.GetProperty("steps")[0].GetProperty("side").GetString());
         Assert.Equal("Right", normalized.GetProperty("steps")[1].GetProperty("side").GetString());
+        Assert.Equal("Left", normalized.GetProperty("groups")[0][0].GetProperty("side").GetString());
         Assert.Equal("Right", normalized.GetProperty("items")[1].GetProperty("side").GetString());
+
+        var withNull = JsonDocument.Parse("""{"status":null}""").RootElement;
+        Assert.Equal(JsonValueKind.Null, shape.NormalizeChoices(withNull).GetProperty("status").ValueKind);
 
         var unchanged = JsonDocument.Parse("""{"status":"Removed"}""").RootElement;
         Assert.Equal("Removed", shape.NormalizeChoices(unchanged).GetProperty("status").GetString());

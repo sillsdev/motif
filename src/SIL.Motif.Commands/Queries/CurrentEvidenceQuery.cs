@@ -199,7 +199,9 @@ public static class CurrentEvidenceQuery
                 ? snapshot.EffectiveWords.Where(word => word.Morphology is not null).ToDictionary(
                     word => word.Word,
                     word => (IReadOnlyList<ParserReading>)ParserReadingReader.Read(
-                        reader.Cache, string.Empty, word.Morphology!, navigation.LinkFor, closedCategories),
+                        reader.Cache, string.Empty,
+                        AssessmentWordRows.ExpandRepeatedMorphs(word.Morphology)!,
+                        navigation.LinkFor, closedCategories),
                     StringComparer.Ordinal)
                 : new Dictionary<string, IReadOnlyList<ParserReading>>(StringComparer.Ordinal);
             return CommandOutcome<CurrentEvidenceSnapshot>.Success(snapshot with

@@ -491,7 +491,7 @@ public static class CorpusQueryCommand
                 catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
                 Phase(built.Built ? "index-build" : "index-load", indexStart);
                 listKey = RealizesParseIndexCache.ListKey(request.GrammarPath!, atParseWords, catalogUsed?.VernacularWritingSystem, request.ProjectPath);
-                markStates.AddRange(PageMark.States("at", built.GrammarDigest, atWords, built.Index));
+                markStates.AddRange(PageMark.States("at", built.GrammarDigest, atParseWords, built.Index));
                 var budgetNotParsed = budgetSelection.IsLimited ? budgetSelection.NotParsed : null;
                 var atNotParsed = budgetNotParsed?
                     .Where(word => built.Index.Get(pairing is null ? word : pairing.AtForm(word)) is null)
@@ -568,7 +568,7 @@ public static class CorpusQueryCommand
                             storedOnly: laterPage);
                     }
                     catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed("The baseline grammar: " + failed.Message); }
-                    markStates.AddRange(PageMark.States("vs", before.GrammarDigest, vsWords, before.Index));
+                    markStates.AddRange(PageMark.States("vs", before.GrammarDigest, vsParseWords, before.Index));
                     var vsNotParsed = budgetNotParsed?
                         .Where(word => before.Index.Get(pairing is null ? word : pairing.VsForm(word)) is null)
                         .ToHashSet(StringComparer.Ordinal);
@@ -899,12 +899,14 @@ public static class CorpusQueryCommand
             try
             {
                 // Their own folder, so a run of twin batches never evicts the corpus index.
-                var built = RealizesParseIndexCache.GetOrBuild(Path.Combine(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, RealizesParseIndexCache.TwinsFolder), grammarPath, absent,
+                var twinCasing = CasingFor(grammarPath, catalog?.VernacularWritingSystem, absent);
+                var absentParseWords = twinCasing.Expand(absent).Words;
+                var built = RealizesParseIndexCache.GetOrBuild(Path.Combine(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, RealizesParseIndexCache.TwinsFolder), grammarPath, absentParseWords,
                     indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, limits), notice ?? (_ => { }), cancellationToken,
                     waiting: noWait ? BuildWaiting.Default with { NoWait = true } : null,
                     vernacularWritingSystem: catalog?.VernacularWritingSystem, storedOnly: storedOnly);
-                markStates.AddRange(PageMark.States("twin", built.GrammarDigest, absent, built.Index));
-                extra = new ParsedReadings(built.Index, catalog, foldCase: foldCase) { Note = built.Note };
+                markStates.AddRange(PageMark.States("twin", built.GrammarDigest, absentParseWords, built.Index));
+                extra = new ParsedReadings(built.Index, catalog, foldCase: foldCase) { Note = built.Note, LowercaseOf = twinCasing.LowercaseOf };
             }
             catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
         }
