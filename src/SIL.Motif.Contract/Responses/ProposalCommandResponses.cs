@@ -198,6 +198,12 @@ public static class ComposeAdvisoryCodes
     /// or sets it Removed.
     /// </summary>
     public const string SourcePathNeeded = "compose.source-path-needed";
+
+    /// <summary>
+    /// A <c>compose-edit-inflectional-affix</c> intent leaves an inflectional affix in no slot (<c>"slots": []</c>),
+    /// so it attaches freely outside templates. Advisory only.
+    /// </summary>
+    public const string UnslottedInflectionalAffix = "compose.unslotted-inflectional-affix";
 }
 
 /// <summary>

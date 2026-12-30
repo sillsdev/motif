@@ -187,6 +187,29 @@ public static partial class ProposalCommands
         return advisories;
     }
 
+    // Warns when compose-edit-inflectional-affix sets "slots": [] (unslotted affix).
+    private static List<ComposeAdvisory> UnslottedInflectionalAffixAdvisories(
+        IReadOnlyList<ComposeStep> steps,
+        IReadOnlyList<(JsonElement Input, OperationEnvelope[] Added)> results)
+    {
+        var advisories = new List<ComposeAdvisory>();
+        for (var index = 0; index < steps.Count && index < results.Count; index++)
+        {
+            if (steps[index].Verb != "compose-edit-inflectional-affix") continue;
+            var input = results[index].Input;
+            if (input.ValueKind != JsonValueKind.Object ||
+                !input.TryGetProperty("slots", out var slots) ||
+                slots.ValueKind != JsonValueKind.Array ||
+                slots.GetArrayLength() != 0)
+                continue;
+            advisories.Add(new ComposeAdvisory(ComposeAdvisoryCodes.UnslottedInflectionalAffix,
+                $"Intent {index}: this inflectional affix is in no slot and will attach without a template; " +
+                "to turn it off, delete the affix entry with compose-delete-lexical-entry (or retire it with retire-allomorph) instead.",
+                [index]));
+        }
+        return advisories;
+    }
+
     // A composer that stages nothing answers like a success, so the reply says why the Draft did not change.
     private static ComposeAdvisory? NothingStagedAdvisory(int index, string? verb, IReadOnlyList<OperationEnvelope> added) =>
         added.Count != 0 ? null : verb switch

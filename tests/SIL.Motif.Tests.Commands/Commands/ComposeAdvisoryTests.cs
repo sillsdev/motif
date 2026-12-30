@@ -337,6 +337,57 @@ public sealed class ComposeAdvisoryTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void EditInflectionalAffixWithEmptySlotsWarnsAndNonEmptySlotsDoesNot()
+    {
+        string path, affixMsa, slotId;
+        using (var cache = pristine.NewScratch())
+        {
+            IMoInflAffMsa msa = null!;
+            IMoInflAffixSlot slot = null!;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var services = cache.ServiceLocator;
+                var category = services.GetInstance<IPartOfSpeechRepository>().AllInstances().First();
+                slot = services.GetInstance<IMoInflAffixSlotFactory>().Create();
+                category.AffixSlotsOC.Add(slot);
+                slot.Name.set_String(cache.DefaultAnalWs, "Number");
+                var entry = services.GetInstance<ILexEntryFactory>().Create(
+                    services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphSuffix),
+                    SIL.LCModel.Core.Text.TsStringUtils.MakeString("-s", cache.DefaultVernWs), "PL",
+                    new SandboxGenericMSA { MsaType = MsaType.kInfl });
+                msa = entry.MorphoSyntaxAnalysesOC.OfType<IMoInflAffMsa>().Single();
+                msa.PartOfSpeechRA = category;
+                msa.SlotsRC.Add(slot);
+            });
+            path = cache.ProjectId.Path;
+            affixMsa = CanonicalId.FromGuid(msa.Guid).Value;
+            slotId = CanonicalId.FromGuid(slot.Guid).Value;
+            new FwDataProjectLoader().Save(cache);
+        }
+        Assert.True(ProposalCommands.New(new(path, Version, "empty-slots", "advisories"), TestActors.Person).Succeeded);
+
+        var emptied = ProposalCommands.ComposeEditInflectionalAffix(
+            new(path, Version, "empty-slots",
+                $$$"""{"target":"{{{affixMsa}}}","expectedSlots":["{{{slotId}}}"],"slots":[]}"""),
+            TestActors.Person);
+        Assert.True(emptied.Succeeded, emptied.Refusal?.Message);
+        var advisory = Assert.Single(emptied.Value!.Advisories!,
+            item => item.Code == ComposeAdvisoryCodes.UnslottedInflectionalAffix);
+        Assert.Contains("no slot", advisory.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("template", advisory.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("compose-delete-lexical-entry", advisory.Message, StringComparison.Ordinal);
+
+        Assert.True(ProposalCommands.New(new(path, Version, "kept-slots", "advisories"), TestActors.Person).Succeeded);
+        var kept = ProposalCommands.ComposeEditInflectionalAffix(
+            new(path, Version, "kept-slots",
+                $$$"""{"target":"{{{affixMsa}}}","expectedSlots":["{{{slotId}}}"],"slots":["{{{slotId}}}"]}"""),
+            TestActors.Person);
+        Assert.True(kept.Succeeded, kept.Refusal?.Message);
+        Assert.DoesNotContain(kept.Value!.Advisories ?? [],
+            item => item.Code == ComposeAdvisoryCodes.UnslottedInflectionalAffix);
+    }
+
+    [Fact]
     public void AClassWithTwoStemsCarriesNoAdvisory()
     {
         var project = NewProject("pair", withClass: true);
