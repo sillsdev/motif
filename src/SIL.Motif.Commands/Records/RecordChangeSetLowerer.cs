@@ -297,10 +297,11 @@ public sealed partial class RecordChangeSetLowerer(ProjectRecordSchemaResult sch
                     RecordFieldKind.Integer when int.TryParse(text, System.Globalization.NumberStyles.Integer,
                         System.Globalization.CultureInfo.InvariantCulture, out var number) => new { value = number },
                     RecordFieldKind.Reference when reference is { } to => new { @ref = CanonicalId.FromGuid(to).Value },
+                    RecordFieldKind.Text when text is not null => new { value = text },
                     _ => throw Refuse(RefusalCodes.RecordImportShapeUnsupported, change,
                         $"A {field?.Kind.ToString() ?? "missing"} value has no payload shape for {kind}."),
                 };
-            else if (field?.Kind is not (RecordFieldKind.Boolean or RecordFieldKind.Integer or RecordFieldKind.Reference))
+            else if (field?.Kind is not (RecordFieldKind.Boolean or RecordFieldKind.Integer or RecordFieldKind.Reference or RecordFieldKind.Text))
                 throw Refuse(RefusalCodes.RecordImportShapeUnsupported, change,
                     $"A {field?.Kind.ToString() ?? "missing"} value has no payload shape for {kind}.");
             _pending.Add(Operation(Id(role + ":" + kind), kind, target, Named(type, key, after)));

@@ -197,6 +197,8 @@ public static class ChangeVocabulary
             ["SetActiveParser"] = ("Change active parser", "Choose whether FieldWorks runs XAmple or HermitCrab"),
             ["SetNoDefaultCompounding"] = ("Change default compounding", "Turn default compounding off or on"),
             ["SetMaxRoots"] = ("Change stems per word", "Set how many stems one word may hold"),
+            ["SetDelReapps"] = ("Change deletion reapps", "Set how many extra times a deletion rule may reapply"),
+            ["SetCatalogSourceId"] = ("Set catalog source id", "Set or clear the catalog source id on a category or feature"),
             ["SetAffixMaxApps"] = ("Change affix repeat count", "Let one affix apply more than once in a word"),
             ["SetNotOnClitics"] = ("Change rules on clitics", "Choose whether sound rules also apply to a word with its clitic"),
             ["SetCharacterClass"] = ("Change character class", "Make characters of a writing system word-forming or punctuation"),

@@ -455,6 +455,8 @@ Covered	PartOfSpeech	abbreviation	CmPossibility.Abbreviation	ClearAlternative	li
 Covered	PartOfSpeech	affix-slots	PartOfSpeech.AffixSlots	AddObject	grammar/partOfSpeech/createAffixSlots	-	-
 Covered	PartOfSpeech	affix-templates	PartOfSpeech.AffixTemplates	AddObject	grammar/partOfSpeech/createAffixTemplates	-	-
 Covered	PartOfSpeech	affix-templates	PartOfSpeech.AffixTemplates	MoveObject	grammar/partOfSpeech/moveAffixTemplates	-	-
+Covered	PartOfSpeech	catalog-source-id	PartOfSpeech.CatalogSourceId	Set	grammar/catalogSourceId/set	-	-
+Covered	PartOfSpeech	catalog-source-id	PartOfSpeech.CatalogSourceId	Clear	grammar/catalogSourceId/clear	-	-
 Covered	PartOfSpeech	default-inflection-class	PartOfSpeech.DefaultInflectionClass	Set	grammar/partOfSpeech/setDefaultInflectionClass	-	-
 Covered	PartOfSpeech	default-inflection-class	PartOfSpeech.DefaultInflectionClass	Clear	grammar/partOfSpeech/clearDefaultInflectionClass	-	-
 Covered	PartOfSpeech	description	CmPossibility.Description	SetPlainRich	text/setRichString	-	-
@@ -1213,8 +1215,6 @@ OtherFields	PartOfSpeech	back-color	CmPossibility.BackColor	Set	none	NoOperation
 OtherFields	PartOfSpeech	back-color	CmPossibility.BackColor	Clear	none	NoOperationKind	-
 OtherFields	PartOfSpeech	bearable-features	PartOfSpeech.BearableFeatures	AddReference	none	NoOperationKind	-
 OtherFields	PartOfSpeech	bearable-features	PartOfSpeech.BearableFeatures	RemoveReference	none	NoOperationKind	-
-OtherFields	PartOfSpeech	catalog-source-id	PartOfSpeech.CatalogSourceId	Set	none	NoOperationKind	-
-OtherFields	PartOfSpeech	catalog-source-id	PartOfSpeech.CatalogSourceId	Clear	none	NoOperationKind	-
 OtherFields	PartOfSpeech	confidence	CmPossibility.Confidence	Set	none	NoOperationKind	-
 OtherFields	PartOfSpeech	confidence	CmPossibility.Confidence	Clear	none	NoOperationKind	-
 OtherFields	PartOfSpeech	default-features	PartOfSpeech.DefaultFeatures	AddObject	none	NoOperationKind	-
@@ -1489,6 +1489,14 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	customField/setInteger	CustomField	Integer	Set	Forbidden	-		Unspecified	False
 # Handler	customField/setReference	CustomField	ReferenceAtomic	Set	Forbidden	-		Unspecified	False
 # Handler	customField/setString	CustomField	String	SetPlainRich	Forbidden	-		Unspecified	False
+# Handler	grammar/catalogSourceId/clear	FsFeatDefn	CatalogSourceId	Clear	Forbidden	-		Unspecified	False
+# Handler	grammar/catalogSourceId/clear	FsFeatStrucType	CatalogSourceId	Clear	Forbidden	-		Unspecified	False
+# Handler	grammar/catalogSourceId/clear	FsSymFeatVal	CatalogSourceId	Clear	Forbidden	-		Unspecified	False
+# Handler	grammar/catalogSourceId/clear	PartOfSpeech	CatalogSourceId	Clear	Forbidden	-		Unspecified	False
+# Handler	grammar/catalogSourceId/set	FsFeatDefn	CatalogSourceId	Set	Forbidden	-		Unspecified	False
+# Handler	grammar/catalogSourceId/set	FsFeatStrucType	CatalogSourceId	Set	Forbidden	-		Unspecified	False
+# Handler	grammar/catalogSourceId/set	FsSymFeatVal	CatalogSourceId	Set	Forbidden	-		Unspecified	False
+# Handler	grammar/catalogSourceId/set	PartOfSpeech	CatalogSourceId	Set	Forbidden	-		Unspecified	False
 # Handler	grammar/fsClosedFeature/createValues	FsClosedFeature	Values	AddObject	Forbidden	-	FsSymFeatVal	Unspecified	False
 # Handler	grammar/fsClosedValue/clearValue	FsClosedValue	Value	Clear	Forbidden	-		Unspecified	False
 # Handler	grammar/fsClosedValue/setValue	FsClosedValue	Value	Set	Forbidden	-		Unspecified	False
@@ -1615,6 +1623,7 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	grammar/moMorphData/setCompoundRuleDeriveBeforeCompounding	MoMorphData	CompoundRuleDeriveBeforeCompounding	Set	Forbidden	-		Unspecified	False
 # Handler	grammar/moMorphData/setCompoundRuleInflectBeforeCompounding	MoMorphData	CompoundRuleInflectBeforeCompounding	Set	Forbidden	-		Unspecified	False
 # Handler	grammar/moMorphData/setCompoundRuleMaxApps	MoMorphData	CompoundRuleMaxApps	Set	Forbidden	-		Unspecified	False
+# Handler	grammar/moMorphData/setDelReapps	MoMorphData	DelReapps	Set	Forbidden	-		Unspecified	False
 # Handler	grammar/moMorphData/setMaxRoots	MoMorphData	MaxRoots	Set	Forbidden	-		Unspecified	False
 # Handler	grammar/moMorphData/setNoDefaultCompounding	MoMorphData	NoDefaultCompounding	Set	Forbidden	-		Unspecified	False
 # Handler	grammar/moMorphData/setNotOnClitics	MoMorphData	NotOnClitics	Set	Forbidden	-		Unspecified	False

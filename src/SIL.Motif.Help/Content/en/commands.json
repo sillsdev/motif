@@ -2503,6 +2503,24 @@
     ],
     "redirect": "Use only if the language repeats this one affix within a word; otherwise leave it at one. HermitCrab tries a form once per word, so Trial repeated forms and ask the linguist (guide workflow)."
   },
+  "compose-set-catalog-source-id": {
+    "title": "Set catalog source id",
+    "description": "Stages one explicit change to CatalogSourceId on a PartOfSpeech, FsComplexFeature, FsClosedFeature, FsFeatStrucType, or FsSymFeatVal in a Draft. Pass a string to set it, or null/empty string to clear it; nothing touches the live project until Apply.",
+    "source": "Hand-written from the closed intent and composer contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "target": "Id of the PartOfSpeech, FsComplexFeature, FsClosedFeature, FsFeatStrucType, or FsSymFeatVal.",
+      "catalogSourceId": "Catalog source identifier to set, or null/empty string to clear it."
+    },
+    "goals": [
+      "Tag a part of speech or feature with its CatalogSourceId",
+      "Clear a CatalogSourceId from a category or feature"
+    ],
+    "guides": [
+      "workflow"
+    ],
+    "redirect": "Use only when a category, feature, feature structure type, or feature value needs its catalog identifier recorded (for example, to enable word-level glossing or export mapping); otherwise leave CatalogSourceId unset."
+  },
   "compose-set-character-class": {
     "title": "Set a character's class",
     "description": "Stages one change that makes named characters of a project writing system part of a word or punctuation, such as making the curly quotes punctuation so they stop being part of a word. The Trial re-reads the Texts with the changed writing system; nothing touches the live project until Apply.",
@@ -2541,6 +2559,24 @@
       "ask-the-linguist"
     ],
     "redirect": "Use only when a phonemic writing system is filled and should be the one the parser reads; otherwise keep the default (guide workflow)."
+  },
+  "compose-set-del-reapps": {
+    "title": "Set deletion reapplications",
+    "description": "Stages one explicit change to how many extra times HermitCrab allows a deletion rule to reapply (HC/DelReapps) in a Draft. The parser defaults to 0 when absent; the expected value guards against stale evidence; nothing touches the live project until Apply.",
+    "source": "Hand-written from the closed intent and composer contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "expectedDelReapps": "Optional staging guard: the number the project holds now, or null when it sets none; omit it to skip the check.",
+      "delReapps": "How many extra times a deletion rule may reapply, 0 to 10."
+    },
+    "goals": [
+      "Allow a deletion rule to apply more than once",
+      "Raise the parser's DelReapps"
+    ],
+    "guides": [
+      "workflow"
+    ],
+    "redirect": "Use only when a deletion rule must reapply to delete multiple matching segments in one word; otherwise leave DelReapps at its default of 0. Trial affected words first (guide workflow)."
   },
   "compose-set-entry-attribution": {
     "title": "Tag entries with their source",
