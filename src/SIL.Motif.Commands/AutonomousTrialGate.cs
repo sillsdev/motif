@@ -49,6 +49,13 @@ internal static class AutonomousTrialGate
         (operations.Count > 0 && operations.All(operation => operation.Kind == AttributionOperationKinds.AppendToBibliography)) ||
         ActiveParserOnlyProposal.Matches(operations);
 
+    /// <summary>True when deciding whether these operations are exempt from the Trial gate requires reading the project.</summary>
+    internal static bool NeedsProjectReadForExemption(IReadOnlyList<OperationEnvelope> operations) =>
+        !IsExemptWithoutProject(operations) &&
+        (WritingSystemAddOnlyReadiness.OnlyAddsWritingSystems(operations) ||
+         (operations.Any(operation => operation.Kind == EditTextNotesOperationKinds.Set || operation.Target is not null) &&
+          operations.All(GuideNotesOnlyProposal.MayBeExempt)));
+
     internal static bool ExemptOperations(ProjectLocator project, IReadOnlyList<OperationEnvelope> operations,
         LcmCache? live = null)
     {

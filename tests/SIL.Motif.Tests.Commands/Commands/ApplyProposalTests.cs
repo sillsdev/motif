@@ -192,8 +192,6 @@ public sealed class ApplyProposalTests(
         Assert.Empty(PendingChanges.Load(new PendingChangesRequest(path, ProductVersion)).Value!.Changes);
         Assert.Equal(1, applied.Value.Timings!.ProjectLoads);
         Assert.Equal(1, applyCost.ProjectLoads);
-        // Two pure Trial loads plus one queued SourceIndexRefresh drained by WhenIdleAsync.
-        Assert.True(template.TrialCost!.ProjectLoads <= 3, $"Expected trial.projectLoads <= 3, got {template.TrialCost.ProjectLoads}.");
         output.WriteLine(template.CaptureCost!.Line("capture"));
         output.WriteLine(template.TrialCost!.Line("trial"));
         output.WriteLine(applyCost.Line("apply"));

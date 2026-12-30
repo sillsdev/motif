@@ -198,6 +198,15 @@ public static class PendingChangesWorkflow
         try
         {
             var canReuseOpen = identity.AlreadyApplied || !ProjectReconciliationMarker.Exists(target.ProjectPath);
+            // Refuse a missing or stale Trial without opening .fwdata when no rule or exemption reads it.
+            if (!identity.AlreadyApplied &&
+                canReuseOpen &&
+                identity.PendingTrialRefusal is { } earlyTrialRefusal &&
+                identity.Content is { } earlyContent &&
+                !ApplyAdmission.NeedsProjectReads(earlyContent.Operations, target.Actor) &&
+                !AutonomousTrialGate.IsExemptWithoutProject(earlyContent.Operations) &&
+                !AutonomousTrialGate.NeedsProjectReadForExemption(earlyContent.Operations))
+                return CommandOutcome<ApplyPendingResult>.Refused(earlyTrialRefusal);
             var released = CostTally.Time("live-read-check", () => ProjectStoreCommand.Run(target.ProjectPath, version, (database, project) =>
             {
                 CommandOutcome<ApplyIdentity> CheckLive(SIL.LCModel.LcmCache cache)
@@ -230,16 +239,7 @@ public static class PendingChangesWorkflow
                 using var readCache = new FwDataProjectLoader().LoadLiveReadCache(project.FullFwDataPath);
                 return CheckLive(readCache);
             }));
-            if (!released.Succeeded)
-            {
-                if (released.Refusal!.Code == RefusalCodes.ProjectUnloadable &&
-                    identity.PendingTrialRefusal is { } trialRefusal &&
-                    identity.Content is { } loadedContent &&
-                    !ApplyAdmission.NeedsProjectReads(loadedContent.Operations, target.Actor) &&
-                    !AutonomousTrialGate.IsExemptWithoutProject(loadedContent.Operations))
-                    return CommandOutcome<ApplyPendingResult>.Refused(trialRefusal);
-                return CommandOutcome<ApplyPendingResult>.Refused(released.Refusal!);
-            }
+            if (!released.Succeeded) return CommandOutcome<ApplyPendingResult>.Refused(released.Refusal!);
             if (released.Value!.AlreadyInAppliedLog || released.Value.AlreadyApplied)
             {
                 var retry = ApplyLeased(new ApplyRequest(target.ProjectPath, version,
