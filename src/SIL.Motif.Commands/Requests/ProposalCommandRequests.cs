@@ -310,8 +310,10 @@ public sealed record FinalizeRequest(
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
 /// <param name="DraftName">The name of the Draft being authored.</param>
 /// <param name="ExpectedRevision">The Draft revision the caller read, or null to discard whatever it holds.</param>
+/// <param name="InputTokens">Model input tokens the caller spent on the Proposal, kept in its progress event.</param>
+/// <param name="OutputTokens">Model output tokens the caller spent on the Proposal, kept in its progress event.</param>
 public sealed record DiscardDraftRequest(string FwDataPath, string ProductVersion, string DraftName,
-    string? ExpectedRevision = null);
+    string? ExpectedRevision = null, long? InputTokens = null, long? OutputTokens = null);
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>

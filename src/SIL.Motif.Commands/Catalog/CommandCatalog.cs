@@ -363,6 +363,8 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("lock-wait-timeout-ms", "<ms>"),
                     CliCommandSyntax.Flag("no-background"),
                     CliCommandSyntax.Flag("effects"),
+                    CliCommandSyntax.Opt("input-tokens", "<n>"),
+                    CliCommandSyntax.Opt("output-tokens", "<n>"),
                 ])),
         },
         new CommandDescriptor("find-composer", typeof(FindComposerRequest), typeof(FindComposerResponse),
@@ -465,6 +467,8 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("project", "<fwdata>", required: true),
                     CliCommandSyntax.Opt("draft", "<name>", required: true),
                     CliCommandSyntax.Opt("revision", "<r>"),
+                    CliCommandSyntax.Opt("input-tokens", "<n>"),
+                    CliCommandSyntax.Opt("output-tokens", "<n>"),
                 ])),
         },
         new CommandDescriptor(
@@ -1714,6 +1718,7 @@ public static class CommandCatalog
                 "grammar progress",
                 [
                     CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Opt("since", "<date|proposalId>"),
                     CliCommandSyntax.Opt("limit", "<n>"),
                     CliCommandSyntax.Opt("cursor", "<cursor>"),
                     CliCommandSyntax.Nested(required: false,
@@ -2558,6 +2563,8 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("lock-wait-timeout-ms", "<ms>"),
                     CliCommandSyntax.Flag("no-background"),
                     CliCommandSyntax.Flag("effects"),
+                    CliCommandSyntax.Opt("input-tokens", "<n>"),
+                    CliCommandSyntax.Opt("output-tokens", "<n>"),
                 ])),
         },
     };

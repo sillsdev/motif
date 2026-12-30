@@ -10,9 +10,11 @@ namespace SIL.Motif.Contract.Requests;
 /// <param name="Attribution">The message and note choice; <see langword="null"/> is no message.</param>
 /// <param name="NoBackground">True applies in the foreground only: no Source index job is queued, so nothing commits after the command returns; the Source index is built before it returns, and reads as pending only if that build failed, until a later default-mode command refreshes it.</param>
 /// <param name="LockWait">How long Apply waits for another Apply to release the project; <see langword="null"/> does not wait.</param>
+/// <param name="InputTokens">Model input tokens the caller spent on the Proposal, kept in its progress event.</param>
+/// <param name="OutputTokens">Model output tokens the caller spent on the Proposal, kept in its progress event.</param>
 public sealed record ApplyPendingRequest(
     string ProjectPath, string? DraftId, string? Revision, [property: JsonIgnore(Condition = JsonIgnoreCondition.Always)] Actor Actor, ApplyAttribution? Attribution = null,
-    bool NoBackground = false, TimeSpan? LockWait = null);
+    bool NoBackground = false, TimeSpan? LockWait = null, long? InputTokens = null, long? OutputTokens = null);
 
 /// <summary>Applies one Proposal from its current Trial, or with Force from its bound Dry Run; a Draft is finalized first.</summary>
 /// <param name="ProjectPath">The FieldWorks project the Proposal will be applied to.</param>
@@ -26,7 +28,9 @@ public sealed record ApplyPendingRequest(
 /// <param name="Force">True applies the Dry Run bound by <c>dryrun</c> instead of the latest Trial's and skips the Readiness reasons; it is not valid in Autonomous mode.</param>
 /// <param name="NoTrial">True applies the Dry Run bound by <c>dryrun</c> with Readiness checked and no Trial; it does not go with <paramref name="Force"/>.</param>
 /// <param name="LockWait">How long Apply waits for another Apply to release the project; <see langword="null"/> does not wait.</param>
+/// <param name="InputTokens">Model input tokens the caller spent on the Proposal, kept in its progress event.</param>
+/// <param name="OutputTokens">Model output tokens the caller spent on the Proposal, kept in its progress event.</param>
 public sealed record ApplyProposalRequest(
     string ProjectPath, string ProposalId, string? ExpectedRevision, [property: JsonIgnore(Condition = JsonIgnoreCondition.Always)] Actor Actor, ApplyAttribution? Attribution = null,
     bool NoBackground = false, bool Force = false,
-    bool NoTrial = false, TimeSpan? LockWait = null);
+    bool NoTrial = false, TimeSpan? LockWait = null, long? InputTokens = null, long? OutputTokens = null);

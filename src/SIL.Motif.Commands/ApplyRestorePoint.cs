@@ -479,12 +479,14 @@ public static class ApplyRestorePoint
     private static void RecordRevert(SqliteConnection connection, SqliteTransaction transaction, string proposalId)
     {
         ProgressEvent? applied = null;
+        var unread = false;
         try { applied = ProgressEventStore.LastApplied(connection, transaction, proposalId); }
         catch (Exception exception) when (exception is SqliteException or JsonException)
         {
+            unread = true;
             System.Diagnostics.Trace.TraceWarning("The recorded Apply of '{0}' could not be read: {1}", proposalId, exception.Message);
         }
-        ProgressEventStore.TryAppend(connection, transaction, ProgressEventFacts.ForRevert(proposalId, applied),
+        ProgressEventStore.TryAppend(connection, transaction, ProgressEventFacts.ForRevert(proposalId, applied, unread),
             DateTimeOffset.UtcNow, exception => System.Diagnostics.Trace.TraceWarning(
                 "The undo of '{0}' could not be recorded: {1}", proposalId, exception.Message));
     }

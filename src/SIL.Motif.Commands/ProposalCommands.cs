@@ -672,6 +672,7 @@ public static partial class ProposalCommands
 
     private static CommandOutcome<DraftDiscardedResponse> DiscardDraft(DiscardDraftRequest request, CanonicalId? emptyDraftId, Actor actor)
     {
+        using var tokens = ProgressEventFacts.WithTokens(request.InputTokens, request.OutputTokens);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
             try

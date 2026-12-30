@@ -77,6 +77,14 @@ public sealed record GrammarProgressResponse(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? MeasuresTotal { get; init; }
 
+    /// <summary>The recorded Proposal events, oldest first; present only for a read since a point.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ProgressEvent>? Events { get; init; }
+
+    /// <summary>How many events the read found, across every page.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? EventsTotal { get; init; }
+
     /// <summary>The cursor that starts the next page of measures; null at the end or when this is not a page.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? NextCursor { get; init; }
@@ -96,6 +104,15 @@ public sealed record GrammarProgressResponse(
     /// <summary>One page of the measures; the total still says how many the report holds.</summary>
     public GrammarProgressResponse Window(int offset, int limit)
     {
+        if (Events is { } events)
+        {
+            var rows = ResultPaging.Window(events, offset, limit);
+            return this with
+            {
+                Events = rows, EventsTotal = events.Count,
+                NextCursor = ResultPaging.NextCursor(offset, rows.Count, events.Count),
+            };
+        }
         var page = ResultPaging.Window(Measures, offset, limit);
         return this with
         {

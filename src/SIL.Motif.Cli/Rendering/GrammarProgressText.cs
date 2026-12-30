@@ -10,6 +10,7 @@ internal static class GrammarProgressText
 {
     internal static string Render(GrammarProgressResponse report)
     {
+        if (report.Events is { } events) return RenderEvents(report, events);
         var text = new StringBuilder();
         text.Append(CultureInfo.InvariantCulture, $"Grammar progress of {report.Project} ({report.Schema})\n");
         foreach (var measure in report.Measures)
@@ -26,6 +27,28 @@ internal static class GrammarProgressText
             text.Append(CultureInfo.InvariantCulture, $"\nWrote {written.Rows} measures to {written.Path} ({written.Sha256}).\n");
         if (report.MeasuresTotal is { } total && report.NextCursor is not null)
             text.Append(CultureInfo.InvariantCulture, $"\nShowing {report.Measures.Count} of {total} measures. Next: {report.NextStep}\n");
+        return text.ToString().TrimEnd('\n');
+    }
+
+    // One line per event; the JSON holds every figure and why one is missing.
+    private static string RenderEvents(GrammarProgressResponse report, IReadOnlyList<ProgressEvent> events)
+    {
+        var text = new StringBuilder();
+        text.Append(CultureInfo.InvariantCulture, $"Proposal events of {report.Project} ({report.Schema})\n");
+        if (events.Count == 0) text.Append("No event is recorded from there on.\n");
+        foreach (var row in events)
+        {
+            text.Append(CultureInfo.InvariantCulture, $"{row.Ts}  #{row.ProposalNumber} {row.Outcome} {row.ProposalId}");
+            if (row.OperationCount is { } operations) text.Append(CultureInfo.InvariantCulture, $"  operations {operations}");
+            if (row.TrialSecondsAtLeast is { } tried) text.Append(CultureInfo.InvariantCulture, $"  trials at least {tried:0.#} s");
+            if (row.ApplySeconds is { } apply) text.Append(CultureInfo.InvariantCulture, $"  apply {apply:0.#} s");
+            text.Append('\n');
+        }
+        if (report.Out is { } written)
+            text.Append(CultureInfo.InvariantCulture, $"\nWrote {written.Rows} events to {written.Path} ({written.Sha256}).\n");
+        if (report.NextCursor is not null)
+            text.Append(CultureInfo.InvariantCulture,
+                $"\nShowing {events.Count} of {report.EventsTotal} events. Next: {report.NextStep}\n");
         return text.ToString().TrimEnd('\n');
     }
 
