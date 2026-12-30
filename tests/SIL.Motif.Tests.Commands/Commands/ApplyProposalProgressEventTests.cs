@@ -61,7 +61,8 @@ public sealed partial class ApplyProposalTests
         Assert.NotNull(row.LexicalEntries);
         Assert.NotNull(row.ApplySeconds);
         Assert.NotNull(row.TrialSecondsAtLeast);
-        Assert.Equal(row.ApplySeconds!.Value + row.TrialSecondsAtLeast!.Value, row.WallSecondsAtLeast!.Value, 2);
+        // Each figure is rounded to hundredths by itself, so the sum may differ by a hundredth or two.
+        Assert.Equal(row.ApplySeconds!.Value + row.TrialSecondsAtLeast!.Value, row.WallSecondsAtLeast!.Value, tolerance: 0.02);
         Assert.Null(row.TokenCoverage);
         Assert.Contains("tokenCoverage", row.Unavailable![ProgressUnavailable.NoCorpusParse]);
         Assert.Contains("inputTokens", row.Unavailable[ProgressUnavailable.NotSupplied]);
