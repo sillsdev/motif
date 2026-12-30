@@ -1343,12 +1343,40 @@ try
             break;
 
         case "trial":
-            const string TrialUsage = "Usage: motif trial --project <fwdata> <proposalId> [--scope auto|affected|all] [--max-words <N|all>] [--max-seconds <seconds>] [--wait-timeout-ms <ms>] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--expect-open <file>] [--expect-work <reason>] [--expect-lost-reading <file>] [--cost-top <n>] [--verbose] [--json]";
+            const string TrialUsage = "Usage: motif trial --project <fwdata> <proposalId> [--scope auto|affected|all] [--max-words <N|all>] [--max-seconds <seconds>] [--wait-timeout-ms <ms>] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--expect-open <file>] [--expect-work <reason>] [--expect-lost-reading <file>] [--refresh-report] [--cost-top <n>] [--verbose] [--json]";
             var trialParsed = CliOptionParser.Parse(SyntaxFor("trial"), rest, enforceGroups: false);
             if (!trialParsed.Ok)
                 return Usage(TrialUsage, asJson);
             var trialProject = trialParsed.GetValue("project")!;
             var trialProposalId = trialParsed.Positionals[0];
+            if (trialParsed.GetFlag("refresh-report"))
+            {
+                string[] runOnly = ["scope", "max-words", "max-seconds", "wait-timeout-ms", "expect-gain", "cost-top", "verbose"];
+                if (runOnly.FirstOrDefault(flag => trialParsed.HasOption(flag) || trialParsed.GetFlag(flag)) is { } badFlag)
+                    return Usage($"--{badFlag} cannot be used with --refresh-report; drop it or run a fresh Trial without --refresh-report. " + TrialUsage, asJson);
+                var refreshRequest = new ProposalTrialRequest(
+                    trialProject, trialProposalId, JobId: null, ReportId: null, Latest: false, Limit: null,
+                    Out: null, Select: null, RefreshReport: true,
+                    ExpectLoss: trialParsed.GetValue("expect-loss"), ExpectDeclaredSets: null,
+                    ExpectGoldDoubled: trialParsed.GetValue("expect-gold-doubled"), Force: false,
+                    ExpectCapped: trialParsed.GetValue("expect-capped"),
+                    ExpectOpen: trialParsed.GetValue("expect-open"),
+                    ExpectWork: trialParsed.GetValue("expect-work"),
+                    ExpectLostReading: trialParsed.GetValue("expect-lost-reading"));
+                if (ProposalTrialReads.Validate(refreshRequest, actor) is { } refreshInvalid)
+                {
+                    if (refreshInvalid.Code == RefusalCodes.ReadInputOutsideAllowedRoots)
+                    {
+                        result = RenderCommand(CommandOutcome<ProposalTrialAnswer>.Refused(refreshInvalid));
+                        alreadyRendered = true;
+                        break;
+                    }
+                    return Usage(refreshInvalid.Message + " " + TrialUsage, asJson);
+                }
+                result = RenderCommand(ProposalTrialReads.Run(refreshRequest, actor, JobRunnerLaunchOptions.ResolveParserPath()));
+                alreadyRendered = true;
+                break;
+            }
             if (trialParsed.TryGetValue("scope", out var trialScope) && !SIL.Motif.Contract.Responses.TrialUniverse.Scopes.Contains(trialScope))
                 return Usage("--scope takes 'auto' (the default: screen for the words the Proposal can change when that pays), " +
                     "'affected' (always screen) or 'all' (every word of the Texts and the corpus). " + TrialUsage, asJson);
