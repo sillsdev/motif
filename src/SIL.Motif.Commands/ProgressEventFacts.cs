@@ -83,9 +83,11 @@ internal static class ProgressEventFacts
         int operations, ProgressGrammarCounts? before, ProgressGrammarCounts? after, string? gateJobId, string? revision,
         bool alreadyApplied = false, bool recovered = false)
     {
-        var trial = ReadTrial(database, project, proposal, gateJobId, revision);
         double? applySeconds = !recovered && ApplyStarted.Value is { } started
             ? Math.Round(Stopwatch.GetElapsedTime(started).TotalSeconds, 3) : null;
+        // A Trial still running while this Apply ran must not count the same moments twice.
+        var trial = ReadTrial(database, project, proposal, gateJobId, revision,
+            DateTimeOffset.UtcNow.AddSeconds(-(applySeconds ?? 0)));
         var facts = trial.Facts with
         {
             ProposalId = proposal.Value,
@@ -110,7 +112,7 @@ internal static class ProgressEventFacts
     internal static ProgressEvent ForClosing(MotifDatabase database, ProjectLocator project, CanonicalId proposal,
         string outcome, int? operations, string? revision)
     {
-        var trial = ReadTrial(database, project, proposal, gateJobId: null, revision);
+        var trial = ReadTrial(database, project, proposal, gateJobId: null, revision, DateTimeOffset.UtcNow);
         var facts = trial.Facts with
         {
             ProposalId = proposal.Value,
@@ -197,7 +199,7 @@ internal static class ProgressEventFacts
 
     // The totals count every revision's Trials; the figures come only from a Trial of this one.
     private static TrialFacts ReadTrial(MotifDatabase database, ProjectLocator project, CanonicalId proposal,
-        string? gateJobId, string? revision)
+        string? gateJobId, string? revision, DateTimeOffset until)
     {
         try
         {
@@ -205,12 +207,11 @@ internal static class ProgressEventFacts
             var jobs = Trials.ReadJobsFor(database, listings, proposal.Value);
             // None held is not none run: a store upgrade, a purge and an eviction all remove Trial jobs.
             if (jobs.Count == 0) return TrialFacts.Missing(new ProgressEvent(), ProgressUnavailable.NoTrialHeld);
-            var times = jobs.Where(job => job.Status == JobStatus.Completed).Select(TrialTimes.Of).ToArray();
+            var underway = TrialTimes.SecondsUnderway(jobs, until);
             var totals = new ProgressEvent
             {
                 TrialsAtLeast = jobs.Count,
-                TrialSecondsAtLeast = times.Length == 0 || times.Any(time => time is null)
-                    ? null : Math.Round(times.Sum(time => time!.TotalSeconds), 3),
+                TrialSecondsAtLeast = underway is { } seconds ? Math.Round(seconds, 3) : null,
             };
             var ofRevision = jobs.Where(job => job.Status == JobStatus.Completed && Measures(job, revision)).ToArray();
             var gate = ofRevision.FirstOrDefault(job => job.JobId == gateJobId) ?? ofRevision.FirstOrDefault();

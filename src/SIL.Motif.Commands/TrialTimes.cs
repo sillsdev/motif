@@ -45,6 +45,42 @@ public static class TrialTimes
         return Totalled(shown, total, stored.FirstOrDefault(phase => phase.Reason is not null)?.Reason);
     }
 
+    /// <summary>
+    /// The seconds during which a completed Trial among these attempts was underway, each moment counted once and none
+    /// after <paramref name="until"/>. Null when none completed, or when a completed one stored no times.
+    /// </summary>
+    internal static double? SecondsUnderway(IReadOnlyList<JobRecord> attempts, DateTimeOffset until)
+    {
+        var spans = new List<(DateTimeOffset From, DateTimeOffset To)>();
+        var lineages = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var job in attempts.Where(job => job.Status == JobStatus.Completed))
+        {
+            if (Of(job) is not { } times) return null;
+            var created = Time(job.CreatedUtc);
+            var held = Math.Max(0, (Time(job.UpdatedUtc) - created).TotalSeconds);
+            var cli = BeforeSlotWaitOf(job.InputJson) + times.Phases
+                .Where(phase => phase.Name is TrialPhaseNames.CliPrequeue or TrialPhaseNames.ParseBefore)
+                .Sum(phase => phase.Seconds);
+            spans.Add((created, created.AddSeconds(held + Math.Max(0, times.TotalSeconds - cli - held))));
+            // A requeue copies the first attempt's CLI phases; that work ran once, before the first attempt was queued.
+            if (lineages.Add(job.LogicalJobId) && attempts.FirstOrDefault(attempt =>
+                    attempt.LogicalJobId == job.LogicalJobId && attempt.Attempt == 1) is { } first)
+                spans.Add((Time(first.CreatedUtc).AddSeconds(-cli), Time(first.CreatedUtc)));
+        }
+        if (spans.Count == 0) return null;
+        var total = TimeSpan.Zero;
+        var covered = DateTimeOffset.MinValue;
+        foreach (var (from, to) in spans.OrderBy(span => span.From))
+        {
+            var start = from > covered ? from : covered;
+            var end = to < until ? to : until;
+            if (end <= start) continue;
+            total += end - start;
+            covered = end;
+        }
+        return total.TotalSeconds;
+    }
+
     /// <summary>The same phases under a total the running command measured itself.</summary>
     public static TrialTiming Totalled(IReadOnlyList<TrialPhase> phases, double totalSeconds, string? parsedAgain)
     {

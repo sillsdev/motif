@@ -95,8 +95,8 @@ public sealed record ProgressEvent
     public double? ApplySeconds { get; init; }
 
     /// <summary>
-    /// Seconds of the Proposal's completed Trials, of any revision, that the store still held. A lower bound: Trials
-    /// removed by a store upgrade, a purge or an eviction are not in it.
+    /// Seconds during which a completed Trial of the Proposal, of any revision, that the store still held was underway,
+    /// each moment counted once. A lower bound: Trials removed by a store upgrade, a purge or an eviction are not in it.
     /// </summary>
     public double? TrialSecondsAtLeast { get; init; }
 
