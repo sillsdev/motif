@@ -71,7 +71,7 @@ public sealed class ComposerDescriptor
     /// <summary>The AI tool's place in the tool list; null follows the whole list. Below 100 precedes compose-batch.</summary>
     public int? ToolPosition { get; }
 
-    /// <summary>Argument descriptions of the AI tool that differ from Help, by dotted schema property path.</summary>
+    /// <summary>Argument descriptions of the AI tool that differ from Help, by schema property path, nested names joined with "/".</summary>
     public IReadOnlyDictionary<string, string> ToolDescriptions { get; }
 
     /// <summary>Arguments whose choices the AI tool's schema does not list.</summary>

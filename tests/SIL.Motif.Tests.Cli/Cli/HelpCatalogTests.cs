@@ -863,10 +863,12 @@ public sealed class HelpCatalogTests
     }
 
     [Fact]
-    public void ComposerCatalogRoutesMatchComposerDefinitions()
+    public void EveryComposerRouteStartsWithACliCommand()
     {
-        foreach (var descriptor in ComposerCatalog.Descriptors)
-            Assert.Equal(descriptor.CliRoute, ComposerCatalog.CliRouteOf(descriptor.Verb));
+        var routed = ComposerCatalog.Descriptors.Where(descriptor => descriptor.CliRoute is not null).ToArray();
+        Assert.NotEmpty(routed);
+        Assert.All(routed, descriptor => Assert.Contains(CommandCatalog.CliCommands,
+            command => (descriptor.CliRoute + " ").StartsWith(command.Cli!.Verb + " ", StringComparison.Ordinal)));
     }
 
     [Fact]
