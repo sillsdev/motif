@@ -270,14 +270,8 @@ public static class GdrQuery
             try
             {
                 clock.Restart();
-                var checkedResponse = GdrSyncChecker.Check(reader.Cache, new GdrExampleEvidenceRepository(database, baseline.Token));
-                var frame = GuideFrameCheck.Check(reader.Cache);
-                var stale = proposalId is null ? GdrStaleSectionAdvice.Findings(reader.Cache, database) : [];
-                checkedResponse = checkedResponse with
-                {
-                    Findings = [.. checkedResponse.Findings, .. frame.Findings, .. stale],
-                    Coverage = [.. checkedResponse.Coverage, .. frame.Coverage],
-                };
+                var checkedResponse = GdrSyncChecker.ReadFull(reader.Cache, proposalId is null ? database : null)
+                    .Judge(new GdrExampleEvidenceRepository(database, baseline.Token));
                 sources = GdrSyncChecker.ReadQueryBlocks(reader.Cache);
                 savedTables = GdrSavedTableReader.Read(reader.Cache);
                 if (request.Claims)

@@ -175,6 +175,21 @@ public static class GdrSyncChecker
     }
 
     /// <summary>
+    /// Reads the complete Guide check (links, coverage, interlinear, examples, Frame, and stale-section
+    /// advice) shared by <c>guide check --no-run</c> and Trial <c>gdrSync</c>. Given a database,
+    /// stale sections include applied Receipts plus any <paramref name="pending"/> Trial Proposals.
+    /// </summary>
+    public static GdrSyncPlan ReadFull(LcmCache cache, Store.MotifDatabase? database = null,
+        IReadOnlyList<GdrStaleSectionAdvice.PendingProposal>? pending = null)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        var plan = Read(cache);
+        var frame = GuideFrameCheck.Check(cache);
+        var stale = database is null ? [] : GdrStaleSectionAdvice.Findings(cache, database, pending);
+        return plan.WithExtras([.. frame.Findings, .. stale], frame.Coverage);
+    }
+
+    /// <summary>
     /// Everything the check takes from the project, so the example words can be judged after it is closed: by the
     /// candidate parse of a Trial, which starts once the scratch project is gone.
     /// </summary>

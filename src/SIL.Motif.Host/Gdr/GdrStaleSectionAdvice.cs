@@ -4,34 +4,50 @@ using SIL.LCModel;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Responses;
-using SIL.Motif.Host.Gdr;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Runner.Operations;
 
-namespace SIL.Motif.Commands.Queries;
+namespace SIL.Motif.Host.Gdr;
 
 /// <summary>
-/// Advisory findings for Grammar Guide sections whose linked objects (or siblings under the same parent on a create)
-/// were changed by an applied Receipt newer than the section's last recorded text change. Appending a decision record
-/// under a section's <c>Decisions</c> heading does not count as a text change; reaffirming a pattern owned by the
-/// section does.
+/// Advisory findings for Guide sections whose linked objects (or siblings under the same parent on create)
+/// changed in an applied Receipt (or pending Trial Proposal) newer than the section's last text change.
+/// Appending a decision under <c>Decisions</c> does not refresh it; reaffirming an owned pattern does.
 /// </summary>
-internal static class GdrStaleSectionAdvice
+public static class GdrStaleSectionAdvice
 {
+    /// <summary>A Proposal being evaluated in a Trial before its Receipt exists in the store.</summary>
+    public sealed record PendingProposal(string ProposalId, IReadOnlyList<OperationEnvelope> Operations);
+
     private const int SubjectCap = 10;
     private const string DiscussionField = "CmPossibility.Discussion";
     private static readonly UTF8Encoding Utf8NoBom = new(false, true);
 
     private sealed record AppliedProposal(string ProposalId, DateTimeOffset AppliedUtc, IReadOnlyList<OperationEnvelope> Operations);
 
-    /// <summary>Returns one advisory <see cref="GdrSyncCodes.SectionStale"/> finding per stale section, in outline order.</summary>
-    public static IReadOnlyList<GdrSyncFinding> Findings(LcmCache cache, MotifDatabase database)
+    /// <summary>
+    /// Returns one advisory <c>guide.section-stale</c> finding per stale section, in outline order.
+    /// </summary>
+    public static IReadOnlyList<GdrSyncFinding> Findings(LcmCache cache, MotifDatabase database,
+        IReadOnlyList<PendingProposal>? pending = null)
     {
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(database);
         var index = GuideLinkIndex.Build(cache);
         if (index.Sections.Count == 0) return [];
-        var applied = ReadReceipts(database);
+        var applied = ReadReceipts(database).ToList();
+        if (pending is { Count: > 0 })
+        {
+            var nextUtc = applied.Count == 0
+                ? DateTimeOffset.UtcNow
+                : applied.Max(item => item.AppliedUtc).AddTicks(1);
+            if (DateTimeOffset.UtcNow > nextUtc) nextUtc = DateTimeOffset.UtcNow;
+            foreach (var item in pending)
+            {
+                applied.Add(new AppliedProposal(item.ProposalId, nextUtc, item.Operations));
+                nextUtc = nextUtc.AddTicks(1);
+            }
+        }
         if (applied.Count == 0) return [];
 
         var lastTextChange = new Dictionary<Guid, DateTimeOffset>();
@@ -44,7 +60,7 @@ internal static class GdrStaleSectionAdvice
 
         foreach (var receipt in applied)
         {
-            // Drop decision-only paragraph appends so they neither refresh lastTextChange nor hide linked-object edits.
+            // Drop decision-only paragraph appends so they neither refresh lastTextChange nor hide edits.
             var substantive = receipt.Operations.Where(operation => !IsDecisionOnlyParagraphEdit(operation)).ToArray();
             if (substantive.Length == 0) continue;
 
@@ -53,9 +69,9 @@ internal static class GdrStaleSectionAdvice
                     if (!lastTextChange.TryGetValue(sectionId, out var prev) || receipt.AppliedUtc > prev)
                         lastTextChange[sectionId] = receipt.AppliedUtc;
 
-            foreach (var hit in ProposalGuideSections.Compute(index, cache, substantive))
+            foreach (var hit in GuideSectionImpact.Compute(index, cache, substantive))
             {
-                if (hit.Reason != ProposalGuideSections.Linked) continue;
+                if (hit.Reason != GuideSectionImpact.Linked) continue;
                 if (!sectionById.TryGetValue(hit.Id, out var sectionId)) continue;
                 if (!linkedChanges.TryGetValue(sectionId, out var list)) linkedChanges[sectionId] = list = [];
                 list.Add((receipt.AppliedUtc, receipt.ProposalId));
@@ -106,8 +122,10 @@ internal static class GdrStaleSectionAdvice
         }
     }
 
-    /// <summary>True when a <c>text/setParagraphs</c> operation only appends blank lines, a Decisions heading, or decision bullets.</summary>
-    internal static bool IsDecisionOnlyParagraphEdit(OperationEnvelope operation)
+    /// <summary>
+    /// True when <c>text/setParagraphs</c> appends only blank lines, Decisions headings, or decision bullets.
+    /// </summary>
+    public static bool IsDecisionOnlyParagraphEdit(OperationEnvelope operation)
     {
         if (operation.Kind != TextParagraphsOperationKinds.Set || operation.After is not { } after) return false;
         TextParagraphsPayload payload;

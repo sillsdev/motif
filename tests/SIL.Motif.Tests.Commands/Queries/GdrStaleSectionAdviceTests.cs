@@ -284,6 +284,74 @@ public sealed class GdrStaleSectionAdviceTests(PristineProjectFixture pristine) 
         Assert.DoesNotContain(atProposal.Value!.Findings, f => f.Code == GdrSyncCodes.SectionStale);
     }
 
+    private sealed class EmptyExamples : IGdrExampleEvidence
+    {
+        public IReadOnlyDictionary<string, GdrExampleReading> Read(IReadOnlyCollection<string> words, string writingSystem) =>
+            new Dictionary<string, GdrExampleReading>(StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public void TrialReadFullMatchesPostApplyGuideCheckNoRunForUnnamedFrameObjectAndStaleSection()
+    {
+        var (cache, _, rule, db) = Seed();
+        var project = cache.ProjectId.Path;
+        db.Dispose();
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var frame = cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create();
+            SeededGdrs.Records(cache).PossibilitiesOS.Add(frame);
+            frame.Name.set_String(cache.DefaultAnalWs, GdrTemplate.FramePartTitle);
+            frame.DiscussionOA = cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+            var para = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+            frame.DiscussionOA.ParagraphsOS.Add(para);
+            para.Contents = SIL.LCModel.Core.Text.TsStringUtils.MakeString(
+                string.Join("\n", GuideFrameCheck.FrameObjects(cache).Select(item => $"- {item.Name} ({item.Kind})")),
+                cache.DefaultAnalWs);
+
+            // Simulate the candidate Proposal having been applied: adds an unnamed word class.
+            var added = cache.ServiceLocator.GetInstance<IPartOfSpeechFactory>().Create();
+            cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(added);
+            added.Name.set_String(cache.DefaultAnalWs, "NewClass");
+        });
+        new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().SavePrivate(cache);
+
+        var proposalId = CanonicalId.Mint().Value;
+        OperationEnvelope[] operations = [Op("grammar/phSegmentRule/setDisabled", target: rule.Guid, after: new { disabled = false })];
+
+        var dbPath = SIL.Motif.Worker.Store.ProjectDatabaseCatalog.DatabasePathFor(
+            new ProjectLocator(Path.GetFullPath(project), Path.GetFileNameWithoutExtension(project)));
+        GdrCheckResponse trialView;
+        using (var store = MotifDatabase.OpenOwned(dbPath,
+            new ProjectLocator(Path.GetFullPath(project), Path.GetFileNameWithoutExtension(project)),
+            MotifSchema.CurrentSchema, new Version(1, 0)))
+        {
+            trialView = GdrSyncChecker.ReadFull(cache, store,
+                [new GdrStaleSectionAdvice.PendingProposal(proposalId, operations)]).Judge(new EmptyExamples());
+        }
+        cache.Dispose();
+
+        Assert.True(SIL.Motif.Commands.Baselines.BaselineCaptureCommand.Capture(
+            new SIL.Motif.Commands.Baselines.BaselineCaptureRequest(project), _root).Succeeded);
+        using (var store = MotifDatabase.OpenOwned(dbPath,
+            new ProjectLocator(Path.GetFullPath(project), Path.GetFileNameWithoutExtension(project)),
+            MotifSchema.CurrentSchema, new Version(1, 0)))
+        {
+            RecordReceipt(store, proposalId, new DateTimeOffset(2026, 12, 5, 10, 0, 0, TimeSpan.Zero), operations);
+        }
+
+        var postApply = GdrQuery.Check(new GdrCheckRequest(project, RunBlocks: false), TestActors.Person);
+        Assert.True(postApply.Succeeded, postApply.Refusal?.Message);
+
+        Assert.False(trialView.InSync);
+        Assert.Equal(postApply.Value!.InSync, trialView.InSync);
+        Assert.Contains(trialView.Findings, f => f.Code == GdrSyncCodes.FrameObjectUnnamed && f.Subjects.Contains("NewClass"));
+        Assert.Contains(trialView.Findings, f => f.Code == GdrSyncCodes.SectionStale && f.Subjects.Contains(proposalId));
+        Assert.Equal(
+            postApply.Value.Findings.Select(f => (f.Code, f.Gdr, f.Kind, f.Count, string.Join("|", f.Subjects))),
+            trialView.Findings.Select(f => (f.Code, f.Gdr, f.Kind, f.Count, string.Join("|", f.Subjects))));
+        Assert.Equal(postApply.Value.Coverage, trialView.Coverage);
+    }
+
     public void Dispose()
     {
         try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }

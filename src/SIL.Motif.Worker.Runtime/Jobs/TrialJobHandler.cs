@@ -1364,7 +1364,7 @@ internal sealed class TrialJobHandler
                 if (heldScratch is not null) transferred = true;
                 candidate = new CandidateRun(dryRun, scope, Selection.Create(scopeConfiguration.Name, words),
                     exportedDirectory, grammarPath,
-                    projectStandings, partitions, ReadGuidePlan(claim.JobId, claim.Database, cache),
+                    projectStandings, partitions, ReadGuidePlan(claim.JobId, claim.Database, cache, plan),
                     GdrClaimScopes: GdrClaimScopesAdvisory(claim.JobId, cache), Rulings: rulings,
                     Scratch: heldScratch,
                     GrammarUnchanged: IsGrammarUnchanged(dryRun, cache, hasPrerequisites: plan.Prerequisites.Count > 0));
@@ -1399,12 +1399,16 @@ internal sealed class TrialJobHandler
     }
 
     // Read while the candidate project is open; its examples are judged once the candidate is parsed.
-    private static GdrSyncPlan? ReadGuidePlan(string jobId, MotifDatabase database, LcmCache? cache)
+    private static GdrSyncPlan? ReadGuidePlan(string jobId, MotifDatabase database, LcmCache? cache,
+        PrerequisiteExecutionPlan plan)
     {
         if (cache is null) return null;
         try
         {
-            return GdrSyncChecker.Read(cache);
+            var pending = plan.Prerequisites.Append(plan.Requested)
+                .Select(item => new GdrStaleSectionAdvice.PendingProposal(item.ProposalId.Value, item.Operations))
+                .ToArray();
+            return GdrSyncChecker.ReadFull(cache, database, pending);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
