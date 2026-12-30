@@ -275,6 +275,7 @@ private static int HandleCliException(
         {
             // A setup problem the message explains, never an unexpected failure, even outside a project-store command.
             var refusal = ProjectStoreCommand.WritingSystemRefusal(writingSystems, namedProject);
+            CliCallNote.Current?.Refused(refusal);
             if (asJson)
                 error.WriteLine(ProjectionJson.Serialize(
                     CliNext.Envelope(refusal.Reason, refusal.Message, refusal.Facts, refusal.Code,
@@ -286,6 +287,7 @@ private static int HandleCliException(
         case OperationCanceledException canceled:
         {
             var message = string.IsNullOrWhiteSpace(canceled.Message) ? "The CLI operation was cancelled." : canceled.Message;
+            CliCallNote.Current?.Refused(new Refusal(HostRefusalCodes.CliCancelled, FailureReason.Cancelled, message));
             if (asJson)
                 error.WriteLine(ProjectionJson.Serialize(
                     CliNext.Envelope(FailureReason.Cancelled, message, code: "cli.cancelled")));
@@ -299,6 +301,7 @@ private static int HandleCliException(
         {
             // A memory shortage says nothing about the store, so it is a refusal, not the "something broke" bucket.
             var message = MemoryBudget.Refusal(outOfMemory);
+            CliCallNote.Current?.Refused(new Refusal(HostRefusalCodes.CliOutOfMemory, FailureReason.Refused, message));
             if (asJson)
                 error.WriteLine(ProjectionJson.Serialize(
                     CliNext.Envelope(FailureReason.Refused, message, code: HostRefusalCodes.CliOutOfMemory)));
@@ -312,6 +315,7 @@ private static int HandleCliException(
         {
             // Another process held a store lock past the busy timeout. Nothing is damaged; the same call can be repeated.
             const string message = "Motif's store is locked by another process. Wait a few seconds and repeat the same call.";
+            CliCallNote.Current?.Refused(new Refusal(HostRefusalCodes.CliStoreBusy, FailureReason.Busy, message));
             if (asJson)
                 error.WriteLine(ProjectionJson.Serialize(
                     CliNext.Envelope(FailureReason.Busy, message, code: HostRefusalCodes.CliStoreBusy)));
@@ -326,6 +330,7 @@ private static int HandleCliException(
             // Nothing decided this; it escaped. That is a bug, not a refusal, and it gets its own code.
             var reason = SIL.Motif.Host.Store.UnexpectedFailure.ReasonFor(ex);
             var message = SIL.Motif.Host.Store.UnexpectedFailure.MessageFor(ex);
+            CliCallNote.Current?.Refused(new Refusal(HostRefusalCodes.CliUnexpected, reason, message), ex);
             if (asJson)
                 error.WriteLine(ProjectionJson.Serialize(CliNext.Envelope(reason, message, code: "cli.unexpected")));
             else

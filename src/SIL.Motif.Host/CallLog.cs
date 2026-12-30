@@ -21,7 +21,7 @@ public sealed record CallRecord(
     string Surface, string Tool, string? Profile, IReadOnlyDictionary<string, string> Args, FailureReason? Reason,
     string? Code, bool Unhandled, int? Exit, long DurationMs, int? ResultBytes, string? JobId,
     string? NextNamed = null, bool? FollowedPrev = null, string[]? Composers = null,
-    System.Text.Json.Nodes.JsonObject? FindComposer = null, string? Outcome = null);
+    System.Text.Json.Nodes.JsonObject? FindComposer = null, string? Outcome = null, string? ErrorType = null);
 
 /// <summary>
 /// The daily append-only JSON Lines call log, one file per UTC day and process (<c>calls-YYYY-MM-DD-&lt;pid&gt;.jsonl</c>, so processes never overwrite each other) under <c>&lt;root&gt;/calls</c>, so a week of
@@ -197,7 +197,7 @@ public sealed class CallLog
             record.Outcome ?? Classify(record.Reason, record.Code, record.Unhandled, record.Exit), record.Code,
             record.Reason?.ToString(), record.Exit, record.DurationMs, record.ResultBytes, record.JobId,
             ProposalId(record.Args), record.NextNamed, record.FollowedPrev,
-            record.Composers is { Length: > 0 } ? record.Composers : null, record.FindComposer);
+            record.Composers is { Length: > 0 } ? record.Composers : null, record.FindComposer, record.ErrorType);
         return Encoding.UTF8.GetBytes(JsonSerializer.Serialize(line, Options) + "\n");
     }
 
@@ -275,5 +275,5 @@ public sealed class CallLog
         string Tool, string? Profile, string[] ArgKeys, Dictionary<string, int> ArgSizes, string ArgHash,
         IReadOnlyDictionary<string, string>? Args, string Outcome, string? Code, string? Reason, int? Exit,
         long DurMs, int? ResultBytes, string? JobId, string? ProposalId, string? NextNamed, bool? FollowedPrev,
-        string[]? Composers, System.Text.Json.Nodes.JsonObject? FindComposer);
+        string[]? Composers, System.Text.Json.Nodes.JsonObject? FindComposer, string? ErrorType);
 }

@@ -292,6 +292,41 @@ public sealed class ProgramUnexpectedFailureTests(PristineProjectFixture pristin
     }
 
     // A job no runner has taken: showing it starts one, and waiting on it never ends by itself.
+    [Theory]
+    [InlineData("unexpected", "cli.unexpected", "InternalError", "InvalidOperationException")]
+    [InlineData("cancelled", "cli.cancelled", "Cancelled", null)]
+    [InlineData("memory", "cli.out-of-memory", "Refused", null)]
+    [InlineData("busy", "cli.store-busy", "Busy", null)]
+    public void AnEscapedExceptionIsLoggedWithItsCodeAndNeverItsMessage(
+        string kind, string code, string reason, string? errorType)
+    {
+        var (path, proposalId) = CreateProposal();
+        const string Private = "private-word in /private/path";
+        Exception failure = kind switch
+        {
+            "cancelled" => new OperationCanceledException(Private),
+            "memory" => new OutOfMemoryException(Private),
+            "busy" => new IOException(Private, new Microsoft.Data.Sqlite.SqliteException("database is locked", 5)),
+            _ => new InvalidOperationException(Private),
+        };
+        var log = MachineScope.UniqueScratch("motif-cli-failure-log-");
+        try
+        {
+            Run(path, proposalId, asJson: true, failure, log);
+
+            var line = System.Text.Json.Nodes.JsonNode.Parse(
+                File.ReadAllLines(Directory.GetFiles(log, "calls-*.jsonl").Single()).Single())!;
+            Assert.Equal(code, (string?)line["code"]);
+            Assert.Equal(reason, (string?)line["reason"]);
+            Assert.Equal(errorType, (string?)line["errorType"]);
+            Assert.DoesNotContain("private-word", line.ToJsonString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (Directory.Exists(log)) Directory.Delete(log, recursive: true);
+        }
+    }
+
     private static string QueueDryRun(string path, string proposalId)
     {
         var queued = JobCommands.EnqueueDryRun(new EnqueueDryRunRequest(path, MotifProductVersion.CurrentText, proposalId));
@@ -319,7 +354,7 @@ public sealed class ProgramUnexpectedFailureTests(PristineProjectFixture pristin
         return (path, finalized.Value!.ProposalId);
     }
 
-    private static CliProcessResult Run(string path, string proposalId, bool asJson, Exception failure)
+    private static CliProcessResult Run(string path, string proposalId, bool asJson, Exception failure, string? log = null)
     {
         var workerRoot = MachineScope.UniqueScratch("motif-cli-unexpected-");
         Directory.CreateDirectory(workerRoot);
@@ -330,14 +365,15 @@ public sealed class ProgramUnexpectedFailureTests(PristineProjectFixture pristin
         using var output = new StringWriter();
         using var error = new StringWriter();
         var jobId = QueueDryRun(path, proposalId);
+        if (log is not null) environment[MotifSettings.CallLog] = log;
 
         try
         {
             var arguments = asJson
                 ? new[] { "jobs", "show", jobId, "--project", path, "--json" }
                 : new[] { "jobs", "show", jobId, "--project", path };
-            var exitCode = global::SIL.Motif.Cli.Program.Run(arguments, output, error, environment,
-                (_, _) => throw failure);
+            var exitCode = CliCallNote.Run(environment, arguments, () => global::SIL.Motif.Cli.Program.Run(
+                arguments, output, error, environment, (_, _) => throw failure));
             return new CliProcessResult(exitCode, output.ToString(), error.ToString());
         }
         finally
