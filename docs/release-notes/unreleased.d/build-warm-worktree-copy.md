@@ -1,0 +1,1 @@
+- On Linux and macOS a new worktree starts from a copy of the closest built worktree's output, so its first build compiles only what differs; `MOTIF_NO_WARM_COPY=1` turns this off.

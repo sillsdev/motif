@@ -181,6 +181,9 @@ $startCompilerServer = {
     if ($script:compilerPipe) { Start-MotifCompilerServer -PipeName $script:compilerPipe }
 }
 $processLock = Enter-MotifWorktreeLock -RepoRoot $repoRoot -Context 'Motif build'
+Import-Module (Join-Path $repoRoot 'tools/MotifWarmCopy.psm1') -Force
+$unfinishedCopy = Clear-MotifIncompleteWarmCopy -RepoRoot $repoRoot
+if ($unfinishedCopy) { Write-Host $unfinishedCopy -ForegroundColor Yellow }
 
 try {
     New-Item -ItemType Directory -Force -Path $env:NUGET_PACKAGES | Out-Null
@@ -327,6 +330,7 @@ function Invoke-StampedRestore {
 }
 
 $buildClock = [Diagnostics.Stopwatch]::StartNew()
+Start-MotifBuildMarker -RepoRoot $repoRoot
 foreach ($buildTarget in $buildTargets) {
     $targetName = if ($Project) { [IO.Path]::GetFileNameWithoutExtension($buildTarget) } else { 'Motif.sln' }
     Invoke-StampedRestore -Target $buildTarget -Label $targetName -FailureText 'Restore failed.'
@@ -341,6 +345,7 @@ Invoke-MotifStampedCompile -RepoRoot $repoRoot -Configuration $Configuration -Ta
     -Force:$Force -BuildArgument $nodeArguments -OnSkip { param($label) Write-GateSkipped "dotnet build $label" } `
     -OnStart { param($labels) Write-Step "dotnet build $labels ($Configuration, $nodeText)"; . $startCompilerServer }
 if ($LASTEXITCODE -ne 0) { Exit-Run 1 }
+Stop-MotifBuildMarker -RepoRoot $repoRoot
 
 $script:buildSeconds = [Math]::Round($buildClock.Elapsed.TotalSeconds, 1)
 if (-not $IsWindows) {

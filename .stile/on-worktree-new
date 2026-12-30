@@ -1,6 +1,13 @@
 #!/bin/sh
-# Run by `stile worktree new` in the new worktree: copies the pinned test inputs into it (evals/Get-PinnedInputs.ps1).
-# It never fails the hook and ends within about 20 s: what is still missing is printed last.
+# Run by `stile worktree new` in the new worktree: copies the build of the closest built worktree
+# (tools/MotifWarmCopy.psm1; MOTIF_NO_WARM_COPY=1 turns it off), then the pinned test inputs (evals/Get-PinnedInputs.ps1).
+# It never fails the hook and ends within about 90 s; what is still missing is printed last.
+if command -v pwsh >/dev/null 2>&1 && [ -f tools/MotifWarmCopy.psm1 ]; then
+    bound=""
+    command -v timeout >/dev/null 2>&1 && bound="timeout 60"
+    # A killed copy leaves its marker, and the next build.ps1 removes what it copied.
+    $bound pwsh -NoProfile -Command 'Import-Module ./tools/MotifWarmCopy.psm1; Copy-MotifWarmBuild -RepoRoot .' 2>&1 | tail -n 1
+fi
 if command -v pwsh >/dev/null 2>&1 && [ -f evals/Get-PinnedInputs.ps1 ]; then
     # stile kills a slow hook and fails the worktree, so `timeout`, where there is one, backs up the script's budget.
     bound=""

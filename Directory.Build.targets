@@ -1,0 +1,33 @@
+<Project>
+
+  <!--
+    The first build of a worktree whose outputs were copied (tools/MotifWarmCopy.psm1). CoreCompile's input hash
+    holds full paths, so a new root alone rewrites it and everything recompiles. Where the hash under the donor's
+    root is the donor's own, nothing else changed, and the file takes back the donor's time.
+  -->
+  <Target Name="MotifKeepCopiedCompileInputs" AfterTargets="_GenerateCompileDependencyCache"
+          Condition="Exists('$(IntermediateOutputPath)$(MSBuildProjectFile).CoreCompileInputs.cache.warm-donor')">
+    <PropertyGroup>
+      <_MotifCache>$(IntermediateOutputPath)$(MSBuildProjectFile).CoreCompileInputs.cache</_MotifCache>
+    </PropertyGroup>
+    <ReadLinesFromFile File="$(_MotifCache).warm-donor">
+      <Output TaskParameter="Lines" ItemName="_MotifDonorLine" />
+    </ReadLinesFromFile>
+    <PropertyGroup>
+      <_MotifDonorFacts>@(_MotifDonorLine, '|')</_MotifDonorFacts>
+      <_MotifDonorRoot>$(_MotifDonorFacts.Split('|')[0])</_MotifDonorRoot>
+      <_MotifDonorHash>$(_MotifDonorFacts.Split('|')[1])</_MotifDonorHash>
+      <_MotifDonorTime>$(_MotifDonorFacts.Split('|')[2])</_MotifDonorTime>
+      <_MotifRoot>$(MSBuildThisFileDirectory.TrimEnd('/'))</_MotifRoot>
+    </PropertyGroup>
+    <ItemGroup>
+      <_MotifDonorCache Include="@(CoreCompileCache->Replace('$(_MotifRoot)/', '$(_MotifDonorRoot)/'))" />
+    </ItemGroup>
+    <Hash ItemsToHash="@(_MotifDonorCache)" IgnoreCase="$([MSBuild]::ValueOrDefault(`$(CoreCompileCacheIgnoreCase)`, `true`))">
+      <Output TaskParameter="HashResult" PropertyName="_MotifHashAsDonor" />
+    </Hash>
+    <Touch Files="$(_MotifCache)" Time="$(_MotifDonorTime)" Condition="'$(_MotifHashAsDonor)' == '$(_MotifDonorHash)'" />
+    <Delete Files="$(_MotifCache).warm-donor" />
+  </Target>
+
+</Project>

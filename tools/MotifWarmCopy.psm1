@@ -1,0 +1,264 @@
+Set-StrictMode -Version Latest
+
+<#
+  .SYNOPSIS
+  Starts a new worktree from the build output of the closest built one, copied with reflinks.
+
+  .DESCRIPTION
+  bin/Debug and every project's obj folder are copied, then the copy is made to stand where the donor's stood: the
+  donor's root is rewritten in the text files, and each source file whose content equals the donor's takes the
+  donor file's time. MSBuild therefore decides what to compile exactly as it would in the donor after a switch to
+  this commit: a file that differs, and a file the donor itself changed after building, is newer than the outputs.
+  A project that lost a file is touched through its project file. Nothing is linked to the donor or written there.
+#>
+
+$script:IncompleteMarker = 'bin/.warm-copy-incomplete'
+$script:BuildMarker = 'bin/.cache/build-incomplete'
+$script:ExtraOutput = 'textediting/bin', 'textediting/obj'
+
+function Invoke-WarmGit {
+    param([Parameter(Mandatory)][string] $Root, [Parameter(Mandatory)][string[]] $Arguments)
+    # --no-optional-locks keeps a status in another worktree from rewriting its index.
+    $output = @(& git -C $Root --no-optional-locks -c core.quotePath=false @Arguments 2>$null)
+    if ($LASTEXITCODE -ne 0) { throw "git $($Arguments -join ' ') failed in $Root" }
+    $output
+}
+
+<#
+  .SYNOPSIS
+  Marks a worktree's build output as being written, so no other worktree copies it; Stop removes the mark.
+#>
+function Start-MotifBuildMarker {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string] $RepoRoot)
+    $marker = Join-Path $RepoRoot $script:BuildMarker
+    $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $marker))
+    [IO.File]::WriteAllText($marker, "$PID`n")
+}
+
+function Stop-MotifBuildMarker {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string] $RepoRoot)
+    [IO.File]::Delete((Join-Path $RepoRoot $script:BuildMarker))
+}
+
+# True while a build.ps1 or test.ps1 holds the worktree's lock. Opens what exists and writes nothing.
+function Test-WarmBuildRunning {
+    param([Parameter(Mandatory)][string] $Root)
+    $lock = Join-Path $Root 'bin/.cache/run.lock'
+    if (-not [IO.File]::Exists($lock)) { return $false }
+    try { [IO.File]::Open($lock, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::None).Dispose(); return $false }
+    catch [IO.IOException] { return $true }
+}
+
+function Get-WarmOutputFolders {
+    param([Parameter(Mandatory)][string] $Root)
+    $folders = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
+    [void] $folders.Add('bin/Debug')
+    foreach ($project in Invoke-WarmGit $Root @('ls-files', '--', '*.csproj')) {
+        $directory = [IO.Path]::GetDirectoryName($project)
+        [void] $folders.Add($(if ($directory) { "$($directory.Replace('\', '/'))/obj" } else { 'obj' }))
+    }
+    foreach ($extra in $script:ExtraOutput) { [void] $folders.Add($extra) }
+    @($folders | Where-Object { Test-Path -LiteralPath (Join-Path $Root $_) -PathType Container })
+}
+
+<#
+  .SYNOPSIS
+  Removes what a copy that did not finish left behind. Returns a line when there was one.
+#>
+function Clear-MotifIncompleteWarmCopy {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string] $RepoRoot)
+    $marker = Join-Path $RepoRoot $script:IncompleteMarker
+    if (-not [IO.File]::Exists($marker)) { return $null }
+    foreach ($folder in Get-WarmOutputFolders $RepoRoot) { Remove-Item -LiteralPath (Join-Path $RepoRoot $folder) -Recurse -Force }
+    [IO.File]::Delete($marker)
+    return 'warm copy: removed an unfinished copy; this worktree builds cold'
+}
+
+<#
+  .SYNOPSIS
+  The usable donors among this repository's other worktrees, the closest first.
+
+  .DESCRIPTION
+  A donor has a built product, no unfinished build or copy, and no build running. Closest means the fewest files
+  that differ between its checkout and RepoRoot's commit.
+#>
+function Find-MotifWarmDonor {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string] $RepoRoot)
+
+    $head = "$(Invoke-WarmGit $RepoRoot @('rev-parse', 'HEAD'))"
+    $self = [IO.Path]::GetFullPath("$(Invoke-WarmGit $RepoRoot @('rev-parse', '--show-toplevel'))")
+    $donors = foreach ($line in Invoke-WarmGit $RepoRoot @('worktree', 'list', '--porcelain')) {
+        if (-not $line.StartsWith('worktree ')) { continue }
+        $root = [IO.Path]::GetFullPath($line.Substring(9))
+        if ($root -ceq $self -or -not [IO.File]::Exists((Join-Path $root 'bin/Debug/motif.dll'))) { continue }
+        if ([IO.File]::Exists((Join-Path $root $script:BuildMarker)) -or [IO.File]::Exists((Join-Path $root $script:IncompleteMarker))) { continue }
+        if (Test-WarmBuildRunning $root) { continue }
+        try {
+            $distance = @(Invoke-WarmGit $root @('diff', '--name-only', '--no-renames', $head)).Count
+            [pscustomobject]@{ Root = $root; Distance = $distance; Built = [IO.File]::GetLastWriteTimeUtc((Join-Path $root 'bin/Debug/motif.dll')) }
+        }
+        catch { continue }
+    }
+    @($donors | Sort-Object Distance, @{ Expression = 'Built'; Descending = $true })
+}
+
+# Path to blob id, for every file the checkout's index holds.
+function Get-WarmIndex {
+    param([Parameter(Mandatory)][string] $Root)
+    $index = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
+    foreach ($line in Invoke-WarmGit $Root @('ls-files', '-s')) {
+        $tab = $line.IndexOf("`t")
+        $index[$line.Substring($tab + 1)] = $line.Substring(0, $tab)
+    }
+    return , $index
+}
+
+# Gives each unchanged source the donor's time and touches the project of each file the donor had and this checkout lacks.
+function Set-WarmSourceTimes {
+    param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)][string] $Donor)
+
+    $mine = Get-WarmIndex $RepoRoot
+    $theirs = Get-WarmIndex $Donor
+    $edited = [Collections.Generic.HashSet[string]]::new([string[]] @(Invoke-WarmGit $Donor @('diff', '--name-only', '--no-renames')), [StringComparer]::Ordinal)
+    foreach ($entry in $mine.GetEnumerator()) {
+        $blob = $null
+        if ($edited.Contains($entry.Key) -or -not $theirs.TryGetValue($entry.Key, [ref] $blob) -or $blob -cne $entry.Value) { continue }
+        $source = [IO.Path]::Combine($Donor, $entry.Key)
+        if ([IO.File]::Exists($source)) {
+            [IO.File]::SetLastWriteTimeUtc([IO.Path]::Combine($RepoRoot, $entry.Key), [IO.File]::GetLastWriteTimeUtc($source))
+        }
+    }
+
+    # A deleted file leaves nothing newer behind, so its project is made to look changed.
+    $untracked = @(Invoke-WarmGit $Donor @('ls-files', '--others', '--exclude-standard'))
+    $projects = @{}
+    foreach ($name in $mine.Keys) { if ($name.EndsWith('.csproj')) { $projects[[IO.Path]::GetDirectoryName($name).Replace('\', '/')] = $name } }
+    $touched = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($name in @($theirs.Keys) + $untracked) {
+        if ([IO.File]::Exists([IO.Path]::Combine($RepoRoot, $name))) { continue }
+        $directory = $name
+        do {
+            $directory = ([IO.Path]::GetDirectoryName($directory) ?? '').Replace('\', '/')
+            if ($projects.ContainsKey($directory)) { [void] $touched.Add($projects[$directory]); break }
+        } while ($directory)
+    }
+    foreach ($project in $touched) { [IO.File]::SetLastWriteTimeUtc([IO.Path]::Combine($RepoRoot, $project), [DateTime]::UtcNow) }
+    return $touched.Count
+}
+
+# Rewrites the donor's root where it is a whole path prefix, in the text files that hold it, keeping their times.
+function Update-WarmRoot {
+    param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)][string] $Donor, [Parameter(Mandatory)][string[]] $Folder)
+
+    $paths = @($Folder | ForEach-Object { Join-Path $RepoRoot $_ })
+    foreach ($item in Get-ChildItem -LiteralPath $paths -Recurse -Force) {
+        # A link into the donor would share its files, and a binary reference cache holds paths that cannot be edited.
+        if (($item.LinkType -eq 'SymbolicLink' -and "$($item.LinkTarget)".StartsWith("$Donor/")) -or
+            (-not $item.PSIsContainer -and $item.Name.EndsWith('.AssemblyReference.cache'))) { Remove-Item -LiteralPath $item.FullName -Force }
+    }
+    $pattern = [regex]::new([regex]::Escape($Donor) + '(?![A-Za-z0-9._-])')
+    $utf8 = [Text.UTF8Encoding]::new($false)
+    $text = @(& grep -rlIF -e $Donor -- @paths 2>$null)
+    if ($LASTEXITCODE -gt 1) { throw "the search for the donor's path failed (grep exit $LASTEXITCODE)" }
+    foreach ($file in $text) {
+        $stamp = [IO.File]::GetLastWriteTimeUtc($file)
+        $content = $utf8.GetString([IO.File]::ReadAllBytes($file))
+        [IO.File]::WriteAllBytes($file, $utf8.GetBytes($pattern.Replace($content, $RepoRoot.Replace('$', '$$'))))
+        [IO.File]::SetLastWriteTimeUtc($file, $stamp)
+    }
+    $global:LASTEXITCODE = 0
+}
+
+# Records what each compile input hash was under the donor's root, for Directory.Build.targets; an unused record is kept.
+function Save-WarmCompileInputs {
+    param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)][string] $Donor, [Parameter(Mandatory)][string[]] $Folder)
+    $options = [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; AttributesToSkip = [IO.FileAttributes]::None }
+    foreach ($name in $Folder) {
+        foreach ($cache in [IO.DirectoryInfo]::new((Join-Path $RepoRoot $name)).EnumerateFiles('*.CoreCompileInputs.cache', $options)) {
+            $record = "$($cache.FullName).warm-donor"
+            if ([IO.File]::Exists($record)) { continue }
+            [IO.File]::WriteAllText($record, "$Donor`n$([IO.File]::ReadAllText($cache.FullName).Trim())`n$($cache.LastWriteTime.ToString('o'))`n")
+        }
+    }
+}
+
+# A donor that built while it was being copied leaves a lock held, a marker, or an output newer than the copy's start.
+function Test-WarmDonorMoved {
+    param([Parameter(Mandatory)][string] $Donor, [Parameter(Mandatory)][string[]] $Folder, [Parameter(Mandatory)][DateTime] $Since)
+    if ((Test-WarmBuildRunning $Donor) -or [IO.File]::Exists((Join-Path $Donor $script:BuildMarker))) { return $true }
+    $options = [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; AttributesToSkip = [IO.FileAttributes]::None }
+    foreach ($name in $Folder) {
+        foreach ($file in [IO.DirectoryInfo]::new((Join-Path $Donor $name)).EnumerateFiles('*', $options)) {
+            if ($file.LastWriteTimeUtc -gt $Since -and $file.FullName -notmatch '[\\/]test-results') { return $true }
+        }
+    }
+    return $false
+}
+
+<#
+  .SYNOPSIS
+  Copies the closest donor's build output into RepoRoot. Returns one line saying what happened; a failure removes
+  what it copied and says so, since a cold worktree is a slower build and nothing worse.
+
+  .PARAMETER Reflink
+  The copy command's reflink switch. A filesystem that cannot clone makes the copy fail, and the worktree stays cold.
+#>
+function Copy-MotifWarmBuild {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string] $RepoRoot, [string] $Reflink = $(if ($IsMacOS) { '-c' } else { '--reflink=always' }))
+
+    if ($env:MOTIF_NO_WARM_COPY -eq '1') { return 'warm copy: off (MOTIF_NO_WARM_COPY=1)' }
+    if ($IsWindows) { return 'warm copy: skipped (not on Windows)' }
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $copying = $false
+    try {
+        $RepoRoot = [IO.Path]::GetFullPath("$(Invoke-WarmGit $RepoRoot @('rev-parse', '--show-toplevel'))")
+        $cleaned = Clear-MotifIncompleteWarmCopy -RepoRoot $RepoRoot
+        if ($cleaned) { return $cleaned }
+        if (Test-Path -LiteralPath (Join-Path $RepoRoot 'bin/Debug')) { return 'warm copy: skipped (this worktree already has a build)' }
+        $donor = Find-MotifWarmDonor -RepoRoot $RepoRoot | Select-Object -First 1
+        if (-not $donor) { return 'warm copy: skipped (no other worktree has a usable build)' }
+        $donorRoot = $donor.Root
+        $folders = @(Get-WarmOutputFolders $donorRoot)
+
+        $marker = Join-Path $RepoRoot $script:IncompleteMarker
+        $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $marker))
+        $probe = Join-Path (Split-Path -Parent $marker) '.reflink-probe'
+        $output = @(& cp $Reflink -- (Join-Path $donorRoot 'bin/Debug/motif.dll') $probe 2>&1)
+        $code = $LASTEXITCODE
+        [IO.File]::Delete($probe)
+        $global:LASTEXITCODE = 0
+        if ($code -ne 0) { return "warm copy: skipped (no reflink from $donorRoot; a full copy is never made)" }
+
+        [IO.File]::WriteAllText($marker, "$donorRoot`n")
+        $copying = $true
+        $since = [DateTime]::UtcNow
+        foreach ($folder in $folders) {
+            $target = Join-Path $RepoRoot $folder
+            $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $target))
+            $output = @(& cp -a $Reflink -- (Join-Path $donorRoot $folder) $target 2>&1)
+            if ($LASTEXITCODE -ne 0) { throw "copying $folder failed: $($output | Select-Object -First 1)" }
+        }
+        Get-ChildItem -LiteralPath (Join-Path $RepoRoot 'bin/Debug') -Directory -Filter 'test-results*' |
+            Remove-Item -Recurse -Force
+        if (Test-WarmDonorMoved -Donor $donorRoot -Folder $folders -Since $since) { throw "$donorRoot built during the copy" }
+        Update-WarmRoot -RepoRoot $RepoRoot -Donor $donorRoot -Folder $folders
+        Save-WarmCompileInputs -RepoRoot $RepoRoot -Donor $donorRoot -Folder $folders
+        $deleted = Set-WarmSourceTimes -RepoRoot $RepoRoot -Donor $donorRoot
+        [IO.File]::Delete($marker)
+        return ('warm copy: from {0} ({1} files differ, {2} project(s) lost a file) in {3:N0} s' -f
+            (Split-Path -Leaf $donorRoot), $donor.Distance, $deleted, $clock.Elapsed.TotalSeconds)
+    }
+    catch {
+        $reason = $_.Exception.Message
+        if ($copying) { $null = Clear-MotifIncompleteWarmCopy -RepoRoot $RepoRoot }
+        return "warm copy: failed, this worktree builds cold ($reason)"
+    }
+}
+
+Export-ModuleMember -Function Copy-MotifWarmBuild, Find-MotifWarmDonor, Clear-MotifIncompleteWarmCopy, Start-MotifBuildMarker,
+    Stop-MotifBuildMarker

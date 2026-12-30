@@ -1,0 +1,158 @@
+# A copied worktree must build what a from-scratch one would, and leave its donor alone.
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+Import-Module (Join-Path $PSScriptRoot 'MotifWarmCopy.psm1') -Force
+
+function Assert-True {
+    param([bool] $Condition, [string] $Message)
+    if (-not $Condition) { throw $Message }
+}
+function Assert-Match {
+    param([string] $Text, [string] $Pattern, [string] $Message)
+    if ($Text -notmatch $Pattern) { throw "$Message Got '$Text'." }
+}
+function Invoke-Git {
+    param([string] $Root, [string[]] $Arguments)
+    & git -C $Root -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c core.hooksPath=/dev/null @Arguments | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "git $($Arguments -join ' ') failed" }
+}
+function Invoke-FixtureBuild {
+    param([string] $Root)
+    $output = & dotnet build (Join-Path $Root 'app/App.csproj') -nodeReuse:false -p:UseSharedCompilation=false -v:q -nologo 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "fixture build failed in $Root`n$($output -join "`n")" }
+}
+# What the built program prints, and the library's public types.
+function Get-Behaviour {
+    param([string] $Root)
+    $printed = & dotnet (Join-Path $Root 'bin/Debug/motif.dll')
+    $library = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $Root 'bin/Debug/Lib.dll')))
+    "$printed|$(($library.GetExportedTypes().FullName | Sort-Object) -join ',')"
+}
+function Get-TreeState {
+    param([string] $Root)
+    (Get-ChildItem -LiteralPath $Root -Recurse -File -Force | Sort-Object FullName |
+        ForEach-Object { "$($_.FullName)|$($_.Length)|$($_.LastWriteTimeUtc.Ticks)" }) -join "`n"
+}
+function New-Worktree {
+    param([string] $Name, [string] $Commit)
+    $path = Join-Path $root $Name
+    Invoke-Git $main @('worktree', 'add', '--detach', $path, $Commit)
+    $path
+}
+
+if ($IsWindows) { Write-Host 'Warm copy is off on Windows; nothing to test.'; return }
+
+# RAM where possible: no disk writes, and it cannot reflink, so behaviour cases copy plainly.
+$base = if (Test-Path -LiteralPath '/dev/shm' -PathType Container) { '/dev/shm' } else { [IO.Path]::GetTempPath() }
+$copy = if ($IsMacOS) { '-c' } else { '--reflink=auto' }
+$root = Join-Path $base ('motif-warm-test-' + [guid]::NewGuid().ToString('N'))
+$previousOff = $env:MOTIF_NO_WARM_COPY
+try {
+    $env:MOTIF_NO_WARM_COPY = $null
+    $main = Join-Path $root 'main'
+    New-Item -ItemType Directory -Force -Path (Join-Path $main 'lib'), (Join-Path $main 'app') | Out-Null
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../Directory.Build.targets') -Destination $main
+    Set-Content (Join-Path $main '.gitignore') "bin/`nobj/"
+    # As in this repository: a commit's sha in the assembly info would recompile every project at every commit.
+    Set-Content (Join-Path $main 'Directory.Build.props') '<Project><PropertyGroup><EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries></PropertyGroup></Project>'
+    Set-Content (Join-Path $main 'lib/Lib.csproj') @'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputPath>../bin/Debug/</OutputPath><AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath></PropertyGroup>
+</Project>
+'@
+    Set-Content (Join-Path $main 'app/App.csproj') @'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><AssemblyName>motif</AssemblyName><TargetFramework>net10.0</TargetFramework><OutputPath>../bin/Debug/</OutputPath><AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../lib/Lib.csproj" /></ItemGroup>
+</Project>
+'@
+    Set-Content (Join-Path $main 'lib/Value.cs') 'namespace Lib; public static class Value { public static string Get() => "old"; }'
+    Set-Content (Join-Path $main 'lib/Gone.cs') 'namespace Lib; public sealed class Gone { }'
+    Set-Content (Join-Path $main 'app/Program.cs') 'System.Console.WriteLine(Lib.Value.Get());'
+    Invoke-Git $main @('init', '--quiet')
+    Invoke-Git $main @('add', '-A')
+    Invoke-Git $main @('commit', '--quiet', '-m', 'old')
+    $old = "$(& git -C $main rev-parse HEAD)"
+    Set-Content (Join-Path $main 'lib/Value.cs') 'namespace Lib; public static class Value { public static string Get() => "new"; }'
+    Invoke-Git $main @('commit', '--quiet', '-a', '-m', 'changed')
+    $changed = "$(& git -C $main rev-parse HEAD)"
+    Remove-Item (Join-Path $main 'lib/Gone.cs')
+    Invoke-Git $main @('commit', '--quiet', '-a', '-m', 'removed')
+    $removed = "$(& git -C $main rev-parse HEAD)"
+
+    $donor = New-Worktree 'donor' $old
+    Invoke-FixtureBuild $donor
+    $donorState = Get-TreeState $donor
+
+    # A filesystem that cannot clone, and the off switch, leave the worktree cold.
+    $cold = New-Worktree 'cold' $old
+    if ($base -eq '/dev/shm') {
+        Assert-Match (Copy-MotifWarmBuild -RepoRoot $cold) 'skipped \(no reflink' 'A filesystem without reflinks must be skipped.'
+        Assert-True (-not (Test-Path (Join-Path $cold 'bin/Debug'))) 'A skipped copy must leave no output.'
+    }
+    $env:MOTIF_NO_WARM_COPY = '1'
+    Assert-Match (Copy-MotifWarmBuild -RepoRoot $cold -Reflink $copy) 'off' 'MOTIF_NO_WARM_COPY=1 must turn the copy off.'
+    $env:MOTIF_NO_WARM_COPY = $null
+
+    # A donor with a build running or unfinished is not used.
+    New-Item -ItemType Directory -Force -Path (Join-Path $donor 'bin/.cache') | Out-Null
+    $lock = [IO.File]::Open((Join-Path $donor 'bin/.cache/run.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+    try { Assert-Match (Copy-MotifWarmBuild -RepoRoot $cold -Reflink $copy) 'no other worktree' 'A donor mid-build must not be used.' }
+    finally { $lock.Dispose() }
+    Start-MotifBuildMarker -RepoRoot $donor
+    Assert-Match (Copy-MotifWarmBuild -RepoRoot $cold -Reflink $copy) 'no other worktree' 'A donor with an unfinished build must not be used.'
+    Stop-MotifBuildMarker -RepoRoot $donor
+    Remove-Item (Join-Path $donor 'bin/.cache') -Recurse -Force
+
+    # At the donor's commit nothing is compiled again, and the copy is independent of the donor.
+    $same = New-Worktree 'same' $old
+    Assert-Match (Copy-MotifWarmBuild -RepoRoot $same -Reflink $copy) 'from donor \(0 files differ' 'The copy must come from the donor.'
+    $text = @(& grep -rlIF --exclude=*.warm-donor -e $donor -- $same)
+    Assert-True ($text.Count -eq 0) "No donor path may be left in copied text files: $($text -join ', ')"
+    $global:LASTEXITCODE = 0
+    $compiled = 'bin/Debug/Lib.dll', 'bin/Debug/motif.dll'
+    $before = $compiled | ForEach-Object { [IO.File]::GetLastWriteTimeUtc((Join-Path $same $_)).Ticks }
+    Invoke-FixtureBuild $same
+    $after = $compiled | ForEach-Object { [IO.File]::GetLastWriteTimeUtc((Join-Path $same $_)).Ticks }
+    Assert-True (("$before") -eq ("$after")) 'A copy at the donor''s own commit must compile nothing.'
+    Assert-True ((Get-TreeState $donor) -ceq $donorState) 'Copying and building must leave the donor unchanged.'
+
+    # At another commit, changed source is recompiled and a deleted file's type is gone, as from scratch.
+    foreach ($case in @(
+            @{ Name = 'changed'; Commit = $changed; Seen = '1 files differ, 0 project'; Behaviour = 'new|Lib.Gone,Lib.Value' },
+            @{ Name = 'removed'; Commit = $removed; Seen = '2 files differ, 1 project'; Behaviour = 'new|Lib.Value' })) {
+        $moved = New-Worktree $case.Name $case.Commit
+        # The copies above are usable donors too; this case must come from the one built at the old commit.
+        foreach ($other in 'same', 'changed') { if ($other -ne $case.Name -and (Test-Path (Join-Path $root "$other/bin"))) { Remove-Item (Join-Path $root "$other/bin") -Recurse -Force } }
+        Assert-Match (Copy-MotifWarmBuild -RepoRoot $moved -Reflink $copy) "from donor \($($case.Seen)" "The copy for '$($case.Name)' must see the change."
+        Invoke-FixtureBuild $moved
+        $scratch = New-Worktree "$($case.Name)-scratch" $case.Commit
+        Invoke-FixtureBuild $scratch
+        $expected = Get-Behaviour $scratch
+        Assert-True ($expected -ceq $case.Behaviour) "Unexpected from-scratch behaviour '$expected'."
+        Assert-True ((Get-Behaviour $moved) -ceq $expected) "A copied build must behave as a from-scratch one: '$(Get-Behaviour $moved)'."
+        Add-Content -LiteralPath (Join-Path $moved 'bin/Debug/Lib.dll') -Value 'x'
+        Assert-True ((Get-TreeState $donor) -ceq $donorState) 'Writing in the copy must leave the donor unchanged.'
+        Remove-Item (Join-Path $moved 'bin'), (Join-Path $scratch 'bin') -Recurse -Force
+    }
+
+    # A source the donor edited after building is compiled again in the copy.
+    Set-Content (Join-Path $donor 'lib/Value.cs') 'namespace Lib; public static class Value { public static string Get() => "unbuilt"; }'
+    $edited = New-Worktree 'edited' $old
+    $null = Copy-MotifWarmBuild -RepoRoot $edited -Reflink $copy
+    Invoke-FixtureBuild $edited
+    Assert-True ((Get-Behaviour $edited) -ceq 'old|Lib.Gone,Lib.Value') "A donor's edit must not reach the copy: '$(Get-Behaviour $edited)'."
+
+    # A copy that stopped half way is removed.
+    $half = New-Worktree 'half' $old
+    New-Item -ItemType Directory -Force -Path (Join-Path $half 'bin/Debug'), (Join-Path $half 'lib/obj') | Out-Null
+    Set-Content (Join-Path $half 'bin/.warm-copy-incomplete') $donor
+    Assert-Match (Clear-MotifIncompleteWarmCopy -RepoRoot $half) 'unfinished' 'An unfinished copy must be reported.'
+    Assert-True (-not (Test-Path (Join-Path $half 'bin/Debug')) -and -not (Test-Path (Join-Path $half 'lib/obj'))) 'An unfinished copy must be removed.'
+    Write-Host 'Warm copy tests passed.'
+}
+finally {
+    $env:MOTIF_NO_WARM_COPY = $previousOff
+    Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+}

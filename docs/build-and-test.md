@@ -53,7 +53,9 @@ A `-All` run also leaves out `PortableWorkerPackageTests`, which needs a complet
 
 A local Debug build carries no commit SHA in its version (a new HEAD would otherwise recompile every project); Release builds and CI keep it, and `MOTIF_DEBUG_SOURCE_SHA=1` restores it for a Debug build.
 
-Work in a few long-lived worktrees and switch branches: a switch recompiles only what differs. A new worktree builds cold once.
+Switching a long-lived worktree's branch recompiles only what differs, and reusing worktrees saves disk.
+
+On Linux and macOS a new worktree starts from another one's build (`tools/MotifWarmCopy.psm1`, run by `.stile/on-worktree-new`): `bin/Debug` and every `obj` folder of the built worktree whose files differ least, copied with reflinks, never `bin/.cache`. Its source files keep the donor's time where their content is the donor's, so MSBuild compiles what a switch in the donor would; `Directory.Build.targets` keeps a new root alone from recompiling every project. A worktree with a build running, or whose last `build.ps1` compile did not finish, is no donor, and a filesystem that cannot reflink is never copied to. `MOTIF_NO_WARM_COPY=1` turns it off; the hook's first lines say what happened. PDBs and unchanged DLLs keep the donor's source paths, so a stack trace from one names the donor's folder.
 
 A test project's `SIL.Motif.Tests.Support` reference builds the `motif` and `SIL.Motif.Worker` apphosts; a project that starts another apphost by path needs its own `ProjectReference` to it.
 
