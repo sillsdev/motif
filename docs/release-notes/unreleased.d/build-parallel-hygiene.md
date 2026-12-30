@@ -1,0 +1,1 @@
+- A local build runs the grammar-data guard and the comment, documentation and test hygiene checks at the same time, and reports every one that fails instead of stopping at the first.

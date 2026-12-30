@@ -137,6 +137,7 @@ Initialize-MotifToolEnvironment -RepoRoot $repoRoot
 if (-not $IsWindows -and -not $HygieneOnly -and -not $PrePush) { Assert-MotifStagedIcu -RepoRoot $repoRoot }
 Import-Module (Join-Path $repoRoot 'tools/MotifProcessHygiene.psm1') -Force
 Import-Module (Join-Path $repoRoot 'tools/MotifBuildReceipts.psm1') -Force
+Import-Module (Join-Path $repoRoot 'tools/MotifParallelSteps.psm1') -Force
 $callerSharedCompilation = $env:UseSharedCompilation
 $callerCompilationId = $env:SharedCompilationId
 Set-MotifBuildProcessPolicy
@@ -228,70 +229,51 @@ elseif ($env:LOCAL_NUGET_REPO) {
     Write-Host "==> LOCAL_NUGET_REPO is set but '$env:LOCAL_NUGET_REPO' does not exist -- ignoring" -ForegroundColor Yellow
 }
 
-if ($SkipHygiene) { Write-Step 'grammar-data worktree guard -- SKIPPED (-SkipHygiene)' }
-else {
-$grammarGate = Get-MotifGrammarGuardGate -RepoRoot $repoRoot -Snapshot $treeSnapshot -FullScan:$FullGrammarScan -Force:$Force
-if ($grammarGate.Skip) { Write-GateSkipped 'grammar-data worktree guard' }
-else {
-    Write-Step 'grammar-data worktree guard'
-    $grammarGuardArguments = @('-Mode', 'Worktree', '-RepositoryRoot', $repoRoot)
-    if (-not $FullGrammarScan) { $grammarGuardArguments += '-Changed' }
-    & pwsh -NoProfile -File (Join-Path $repoRoot 'tools/Check-GrammarData.ps1') @grammarGuardArguments
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host 'Grammar-data worktree guard failed.' -ForegroundColor Red
-        Exit-Run $LASTEXITCODE
-    }
-    Complete-MotifGate $grammarGate
-}
-}
-
 if ($SkipHygiene) {
+    Write-Step 'grammar-data worktree guard -- SKIPPED (-SkipHygiene)'
     Write-Step 'comment, documentation, test hygiene -- SKIPPED (-SkipHygiene)'
 }
 else {
-    $commentGate = Start-MotifGate -RepoRoot $repoRoot -Name 'comment-hygiene' -Key (Get-HygieneKey 'comment-hygiene') -Force:$Force -Snapshot $treeSnapshot -Inputs (Get-MotifHygieneInputs 'comment-hygiene')
-    if ($commentGate.Skip) { Write-GateSkipped 'comment hygiene' }
+    $checks = [System.Collections.Generic.List[hashtable]]::new()
+    $grammarGate = Get-MotifGrammarGuardGate -RepoRoot $repoRoot -Snapshot $treeSnapshot -FullScan:$FullGrammarScan -Force:$Force
+    if ($grammarGate.Skip) { Write-GateSkipped 'grammar-data worktree guard' }
     else {
-        Write-Step 'comment hygiene'
-        Push-Location $repoRoot
-        try { & dotnet run --file tools/CommentHygiene/comment-hygiene.cs --artifacts-path (Get-MotifToolArtifactsPath $repoRoot 'comment-hygiene') }
-        finally { Pop-Location }
-        if ($LASTEXITCODE -ne 0) {
-            Write-Host ''
-            Write-Host 'Comment hygiene failed. Run: dotnet run tools/CommentHygiene/comment-hygiene.cs -- -List' -ForegroundColor Red
-            Exit-Run 1
-        }
-        Complete-MotifGate $commentGate
+        $grammarGuardArguments = @('-NoProfile', '-File', (Join-Path $repoRoot 'tools/Check-GrammarData.ps1'),
+            '-Mode', 'Worktree', '-RepositoryRoot', $repoRoot)
+        if (-not $FullGrammarScan) { $grammarGuardArguments += '-Changed' }
+        $checks.Add(@{ Name = 'grammar-data worktree guard'; Gate = $grammarGate; File = 'pwsh'
+            Arguments = $grammarGuardArguments; Advice = 'Grammar-data worktree guard failed.' })
     }
-
-    $docsGate = Start-MotifGate -RepoRoot $repoRoot -Name 'docs-hygiene' -Key (Get-HygieneKey 'docs-hygiene') -Force:$Force -Snapshot $treeSnapshot -Inputs (Get-MotifHygieneInputs 'docs-hygiene')
-    if ($docsGate.Skip) { Write-GateSkipped 'documentation hygiene' }
-    else {
-        Write-Step 'documentation hygiene'
-        & (Join-Path $repoRoot 'tools/DocsHygiene/Check-Docs.ps1') -Root $repoRoot
-        if ($LASTEXITCODE -ne 0) { Exit-Run 1 }
-        Complete-MotifGate $docsGate
+    function Add-HygieneCheck([string] $Name, [string] $Gate, [string] $File, [string[]] $Arguments, [string] $Advice) {
+        $stamp = Start-MotifGate -RepoRoot $repoRoot -Name $Gate -Key (Get-HygieneKey $Gate) -Force:$Force -Snapshot $treeSnapshot -Inputs (Get-MotifHygieneInputs $Gate)
+        if ($stamp.Skip) { Write-GateSkipped $Name; return }
+        $checks.Add(@{ Name = $Name; Gate = $stamp; File = $File; Arguments = $Arguments; Advice = $Advice })
     }
+    Add-HygieneCheck 'comment hygiene' 'comment-hygiene' 'dotnet' @('run', '--file', 'tools/CommentHygiene/comment-hygiene.cs',
+        '--artifacts-path', (Get-MotifToolArtifactsPath $repoRoot 'comment-hygiene')) `
+        'Comment hygiene failed. Run: dotnet run tools/CommentHygiene/comment-hygiene.cs -- -List'
+    Add-HygieneCheck 'documentation hygiene' 'docs-hygiene' 'pwsh' @('-NoProfile', '-File',
+        (Join-Path $repoRoot 'tools/DocsHygiene/Check-Docs.ps1'), '-Root', $repoRoot) 'Documentation hygiene failed.'
+    Add-HygieneCheck 'test hygiene' 'test-hygiene' 'dotnet' @('run', '--file', 'tools/TestHygiene/test-hygiene.cs',
+        '--artifacts-path', (Get-MotifToolArtifactsPath $repoRoot 'test-hygiene')) `
+        'Test hygiene failed. Run: dotnet run --file tools/TestHygiene/test-hygiene.cs -- -List'
+    # Under a second, so it is not stamped. It warns only and never fails the build (ADR 0050).
+    $checks.Add(@{ Name = 'source cost limits'; Gate = $null; File = 'pwsh';
+        Arguments = @('-NoProfile', '-File', (Join-Path $repoRoot 'tools/Report-Costs.ps1'), '-RepositoryRoot', $repoRoot) })
+    foreach ($check in $checks) { $check.WorkingDirectory = $repoRoot }
 
-    $testGate = Start-MotifGate -RepoRoot $repoRoot -Name 'test-hygiene' -Key (Get-HygieneKey 'test-hygiene') -Force:$Force -Snapshot $treeSnapshot -Inputs (Get-MotifHygieneInputs 'test-hygiene')
-    if ($testGate.Skip) { Write-GateSkipped 'test hygiene' }
-    else {
-        Write-Step 'test hygiene'
-        Push-Location $repoRoot
-        try { & dotnet run --file tools/TestHygiene/test-hygiene.cs --artifacts-path (Get-MotifToolArtifactsPath $repoRoot 'test-hygiene') }
-        finally { Pop-Location }
-        if ($LASTEXITCODE -ne 0) {
-            Write-Host ''
-            Write-Host 'Test hygiene failed. Run: dotnet run --file tools/TestHygiene/test-hygiene.cs -- -List' -ForegroundColor Red
-            Exit-Run 1
-        }
-        Complete-MotifGate $testGate
+    Write-Step 'hygiene checks, run together'
+    $results = @(Invoke-MotifParallelSteps -Step $checks.ToArray())
+    $failed = @()
+    for ($i = 0; $i -lt $results.Count; $i++) {
+        if ($results[$i].ExitCode -eq 0) { if ($checks[$i].Gate) { Complete-MotifGate $checks[$i].Gate } }
+        elseif ($checks[$i].Gate) { $failed += [pscustomobject]@{ ExitCode = $results[$i].ExitCode; Advice = $checks[$i].Advice } }
     }
-
-    # Under a second, so it is not stamped.
-    Write-Step 'source cost limits'
-    # Warns only; it never fails the build (ADR 0050).
-    & pwsh -NoProfile -File (Join-Path $repoRoot 'tools/Report-Costs.ps1') -RepositoryRoot $repoRoot
+    if ($failed) {
+        Write-Host ''
+        foreach ($failure in $failed) { Write-Host $failure.Advice -ForegroundColor Red }
+        Exit-Run $failed[0].ExitCode
+    }
 }
 
 if ($HygieneOnly) {
