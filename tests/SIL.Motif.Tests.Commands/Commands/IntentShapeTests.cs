@@ -246,6 +246,27 @@ public sealed class IntentShapeTests
         Assert.Throws<ContractParseException>(() =>
             shape.RequireClosed(JsonDocument.Parse("""{"segments":[{"text":"c","extra":1}]}""").RootElement, "T"));
     }
+
+    [Fact]
+    public void NormalizeChoicesRewritesMatchedValuesToTheirDeclaredSpellingAtEveryDepth()
+    {
+        var nested = IntentShape.Of(Field.Choice("side", ["Left", "Right"], required: true));
+        var shape = IntentShape.Of(
+            Field.Choice("status", ["Active", "Removed"], required: true),
+            Field.Nested("steps", nested, many: true),
+            Field.StringArrayOrNested("items", nested));
+
+        var normalized = shape.NormalizeChoices(JsonDocument.Parse(
+            """{"status":"removed","steps":[{"side":"left"},{"side":"RIGHT"}],"items":[["a"],{"side":"right"}]}""").RootElement);
+
+        Assert.Equal("Removed", normalized.GetProperty("status").GetString());
+        Assert.Equal("Left", normalized.GetProperty("steps")[0].GetProperty("side").GetString());
+        Assert.Equal("Right", normalized.GetProperty("steps")[1].GetProperty("side").GetString());
+        Assert.Equal("Right", normalized.GetProperty("items")[1].GetProperty("side").GetString());
+
+        var unchanged = JsonDocument.Parse("""{"status":"Removed"}""").RootElement;
+        Assert.Equal("Removed", shape.NormalizeChoices(unchanged).GetProperty("status").GetString());
+    }
 }
 
 [Trait("MotifTestLevel", "Unit")]
