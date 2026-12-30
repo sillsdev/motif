@@ -120,9 +120,15 @@ try {
 
     # At the donor's commit nothing is compiled again, and the copy is independent of the donor.
     $same = New-Worktree 'same' $old
-    $unpublished = { $script:early = @('bin/Debug', 'lib/obj', 'app/obj' | Where-Object { Test-Path (Join-Path $same $_) }) }
-    Assert-Match (Copy-MotifWarmBuild -RepoRoot $same -Reflink $copy -BeforePublish $unpublished) 'from donor \(0 files differ' 'The copy must come from the donor.'
+    $unpublished = {
+        param($index)
+        if ($index -ne 0) { return }
+        $script:early = @('bin/Debug', 'lib/obj', 'app/obj' | Where-Object { Test-Path (Join-Path $same $_) })
+        $script:refused = try { $null = Clear-MotifIncompleteWarmCopy -RepoRoot $same; '' } catch { "$_" }
+    }
+    Assert-Match (Copy-MotifWarmBuild -RepoRoot $same -Reflink $copy -BeforeRename $unpublished) 'from donor \(0 files differ' 'The copy must come from the donor.'
     Assert-True ($early.Count -eq 0) "Nothing may be in place before the copy is ready: $($early -join ', ')"
+    Assert-Match $refused 'still being made' 'A copy that is running must not be cleared.'
     $text = @(& grep -rlIF --exclude=*.warm-donor -e $donor -- $same)
     Assert-True ($text.Count -eq 0) "No donor path may be left in copied text files: $($text -join ', ')"
     $global:LASTEXITCODE = 0
@@ -177,12 +183,22 @@ try {
     # Nothing is left in the staging folder once the copy is in place.
     Assert-True (-not (Test-Path (Join-Path $lf 'bin/.warm-copy-stage'))) 'A finished copy leaves no staging folder.'
 
-    # A copy that stopped half way is removed.
-    $half = New-Worktree 'half' $old
-    New-Item -ItemType Directory -Force -Path (Join-Path $half 'bin/Debug'), (Join-Path $half 'lib/obj') | Out-Null
-    Set-Content (Join-Path $half 'bin/.warm-copy-incomplete') $donor
-    Assert-Match (Clear-MotifIncompleteWarmCopy -RepoRoot $half) 'unfinished' 'An unfinished copy must be reported.'
-    Assert-True (-not (Test-Path (Join-Path $half 'bin/Debug')) -and -not (Test-Path (Join-Path $half 'lib/obj'))) 'An unfinished copy must be removed.'
+    # Killed before the first rename, a plain build stays; killed between renames, none of it does.
+    foreach ($case in @(@{ At = 0; Kept = $true; Seen = 'never reached' }, @{ At = 1; Kept = $false; Seen = 'partly placed' })) {
+        $killed = New-Worktree "killed-$($case.At)" $old
+        $script = "Import-Module '$PSScriptRoot/MotifWarmCopy.psm1'; " +
+            "Copy-MotifWarmBuild -RepoRoot '$killed' -Reflink '$copy' -BeforeRename { param(`$i) if (`$i -eq $($case.At)) { [Environment]::Exit(9) } }"
+        & pwsh -NoProfile -Command $script
+        Assert-True ($LASTEXITCODE -eq 9) "The copy must have been stopped at rename $($case.At), not exit $LASTEXITCODE."
+        $global:LASTEXITCODE = 0
+        Assert-True (Test-Path (Join-Path $killed 'bin/.warm-copy-incomplete')) 'A killed copy leaves its marker.'
+        Invoke-FixtureBuild $killed
+        Assert-True ((Get-Behaviour $killed) -ceq 'old|Lib.Gone,Lib.Value') "A plain build after a kill must be right: '$(Get-Behaviour $killed)'."
+        Assert-Match (Clear-MotifIncompleteWarmCopy -RepoRoot $killed) $case.Seen "Clearing after a kill at rename $($case.At)."
+        Assert-True ((Test-Path (Join-Path $killed 'bin/Debug/motif.dll')) -eq $case.Kept) "Output kept must be $($case.Kept) at rename $($case.At)."
+        Assert-True (-not (Test-Path (Join-Path $killed 'bin/.warm-copy-stage')) -and
+            -not (Test-Path (Join-Path $killed 'bin/.warm-copy-incomplete'))) 'Clearing removes the staged copy and the marker.'
+    }
     Write-Host 'Warm copy tests passed.'
 }
 finally {
