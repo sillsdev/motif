@@ -64,8 +64,8 @@ Keep the worktree lock and process policy but skip stale-process cleanup.
   compiler and CPU priority, started only by a run that compiles, which exits after ten idle minutes. Its GC conserves memory (DOTNET_GCConserveMemory=9, and
   workstation GC: DOTNET_gcServer=0, which compiles slower by the clock and uses less CPU and memory). CI, a Release
   build, and a machine with under 6 GiB available and no such server use one server per build, on a pipe named for the
-  worktree and the build, stopped when the build ends. Setting UseSharedCompilation or SharedCompilationId replaces
-  all of this. The server lives under the memory cap of the run that started it and ends when that run is stopped.
+  worktree and the build, stopped when the build ends. MOTIF_NO_COMPILER_SERVER=1 compiles without one, and a
+  caller-set SharedCompilationId replaces all of this; an inherited UseSharedCompilation does neither. The server lives under the memory cap of the run that started it and ends when that run is stopped.
 
   Build processes run with tiered PGO off (DOTNET_TieredPGO=0): they end before instrumented code pays for
   itself. A caller-set DOTNET_TieredPGO wins.
@@ -157,9 +157,9 @@ if ($PrePush) {
     Exit-Run $prePushExit
 }
 $compilerPipe = $null
-# Only a run that compiles starts a server, which keeps that run's memory cap. A caller's own choice stands.
+# Only a run that compiles starts a server, which keeps that run's memory cap. A caller's own pipe stands.
 $startCompilerServer = {
-    if ($callerSharedCompilation -or $callerCompilationId) { return }
+    if ($callerCompilationId) { return }
     $env:UseSharedCompilation = $env:SharedCompilationId = $null
     $script:compilerPipe = Set-MotifCompilerServerPolicy -RepoRoot $repoRoot -Configuration $Configuration
     if ($script:compilerPipe) { Start-MotifCompilerServer -PipeName $script:compilerPipe }

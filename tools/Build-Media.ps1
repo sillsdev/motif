@@ -65,6 +65,7 @@ function Invoke-MediaStep {
         'build' {
             $env:MSBUILDDISABLENODEREUSE = '1'
             $env:UseSharedCompilation = 'false'
+            $env:MOTIF_NO_COMPILER_SERVER = '1'
             & (Join-Path $repositoryRoot 'build.ps1') -Configuration $Configuration
             if (-not $? -or $LASTEXITCODE -ne 0) {
                 throw "./build.ps1 failed for $Configuration."

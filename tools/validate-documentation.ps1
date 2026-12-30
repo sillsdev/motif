@@ -26,6 +26,7 @@ Import-Module (Join-Path $PSScriptRoot 'MotifChangedTests.psm1') -Force
 if (-not (Confirm-MotifFullRun -All -AllHere $AllHere -CI (Test-MotifCiRun))) { exit 1 }
 $env:MSBUILDDISABLENODEREUSE = '1'
 $env:UseSharedCompilation = 'false'
+$env:MOTIF_NO_COMPILER_SERVER = '1'
 $runRoot = Join-Path $repoRoot ('bin/Release/documentation-validation/' + [Guid]::NewGuid().ToString('N'))
 
 $pinModule = Join-Path $PSScriptRoot 'PanGlossRelease.psm1'

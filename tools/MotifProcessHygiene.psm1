@@ -70,8 +70,9 @@ function Set-MotifCompilerServerPolicy {
     param([Parameter(Mandatory)][string] $RepoRoot, [string] $Configuration = 'Debug',
         [long] $AvailableMemoryBytes = (Get-MotifAvailableMemoryBytes),
         [string] $SchedulingClass = (Get-MotifSchedulingClass))
-    if (-not [string]::IsNullOrWhiteSpace($env:UseSharedCompilation) -or
-        -not [string]::IsNullOrWhiteSpace($env:SharedCompilationId)) { return $null }
+    # An inherited UseSharedCompilation is not a choice: stile build-env sets it false for every repository.
+    if ($env:MOTIF_NO_COMPILER_SERVER -eq '1') { $env:UseSharedCompilation = 'false'; return $null }
+    if (-not [string]::IsNullOrWhiteSpace($env:SharedCompilationId)) { return $null }
     $pipe = $null
     if ($env:CI -notmatch '^(?i:true|1|yes)$' -and $Configuration -ne 'Release') {
         $compiler = Get-MotifCompilerPath

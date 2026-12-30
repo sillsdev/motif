@@ -167,7 +167,7 @@ function Invoke-MotifPrePush {
         }
 
         $env:MOTIF_ANALYZERS = '1'
-        if (-not $callerSharedCompilation -and -not $callerCompilationId) {
+        if (-not $callerCompilationId) {
             $env:UseSharedCompilation = $env:SharedCompilationId = $null
             $compilerPipe = Set-MotifCompilerServerPolicy -RepoRoot $RepoRoot -Configuration $Configuration
             if ($compilerPipe) { $null = Start-MotifCompilerServer -PipeName $compilerPipe }

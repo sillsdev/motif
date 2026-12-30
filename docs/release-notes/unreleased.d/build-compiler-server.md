@@ -1,0 +1,1 @@
+- A local build now uses Motif's compiler server even when the machine sets `UseSharedCompilation=false`; `MOTIF_NO_COMPILER_SERVER=1` turns it off.
