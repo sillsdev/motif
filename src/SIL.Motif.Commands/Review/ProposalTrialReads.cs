@@ -400,6 +400,7 @@ public static class ProposalTrialReads
         foreach (var step in DroppedGrammarSteps(((AvailableTrialResult)result).Report).Reverse())
             steps.Insert(0, JsonValue.Create(step));
         if (report["summary"]?["wordsInNoText"] is { } inNoText) summary["wordsInNoText"] = inNoText.DeepClone();
+        if (report["summary"]?["parseReuse"] is JsonObject parseReuse) summary["parseReuse"] = BriefParseReuse(parseReuse);
         if (report["affected"] is { } affected) summary["affected"] = affected.DeepClone();
         if (report["canary"] is { } canary) summary["canary"] = canary.DeepClone();
         if (report["build"] is { } build) summary["build"] = build.DeepClone();
@@ -594,6 +595,29 @@ public static class ProposalTrialReads
             brief[omitted] = all.Count - NamedSets;
         }
         return brief;
+    }
+
+    private static JsonObject BriefParseReuse(JsonObject parseReuse)
+    {
+        static JsonObject Side(JsonObject side)
+        {
+            var brief = new JsonObject
+            {
+                ["reusedWords"] = side["reusedWords"]?.DeepClone(),
+                ["parsedWords"] = side["parsedWords"]?.DeepClone(),
+            };
+            if (side["reuseRefusedReason"] is JsonValue reasonValue &&
+                reasonValue.TryGetValue<string>(out var reason) && !string.IsNullOrWhiteSpace(reason))
+            {
+                var single = reason.ReplaceLineEndings(" ").Trim();
+                brief["reuseRefusedReason"] = single.Length > 200 ? single[..197] + "..." : single;
+            }
+            return brief;
+        }
+        var result = new JsonObject();
+        if (parseReuse["before"] is JsonObject before) result["before"] = Side(before);
+        if (parseReuse["after"] is JsonObject after) result["after"] = Side(after);
+        return result;
     }
 
     private static JsonNode? ShortDigest(JsonNode? node)

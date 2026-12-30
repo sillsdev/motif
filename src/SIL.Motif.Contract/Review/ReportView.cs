@@ -616,6 +616,10 @@ public sealed record ReviewSummary(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ParseCostSummary? ParseCost { get; init; }
 
+    /// <summary>Reused versus parsed word counts for Before and After (plus any reuse-refused reason); absent from older reports.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ParseReuseSummary? ParseReuse { get; init; }
+
     /// <summary>The same-shape groups among the variants the Proposal adds; absent from older reports.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     [JsonPropertyName("ruleAttempts")]

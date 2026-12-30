@@ -347,6 +347,10 @@ public static class TrialBaselines
                 { Note = allReused ? TrialPhaseNames.Reused : null, Detail = BeforeParseDetail(request.AdoptedNetDetail,
                     reported ? new ParseReuseReport(reusedWords, parsedWords, refusal) : null),
                     Reason = parsedAgain },
+            BeforeReuse = reported
+                ? new SIL.Motif.Contract.Review.SideReuseCounts(reusedWords, parsedWords)
+                    { ReuseRefusedReason = parsedAgain }
+                : null,
             BeforeSecondPassPhase = secondPassWords == 0 ? null
                 : new TrialPhase(TrialPhaseNames.SecondPassBefore, Math.Round(secondPassSeconds, 3)) { Words = secondPassWords },
             BeforeSlotWaitSeconds = beforeWaitSeconds > 0 ? Math.Round(beforeWaitSeconds, 3) : null,

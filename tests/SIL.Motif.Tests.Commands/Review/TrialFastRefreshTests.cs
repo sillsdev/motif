@@ -362,6 +362,96 @@ public sealed class TrialFastRefreshTests
         Assert.DoesNotContain("rejects every word", refDoc.RootElement.GetProperty("gate").GetProperty("reason").GetString() ?? "", StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ParseReuseCountsAndRefusalReasonSurviveFastAndFullRefreshWithinSummaryBudget()
+    {
+        using var fixture = new SqliteProjectFixture();
+        var proposal = SetupTrial(fixture.Project, out _);
+        var beforeReuse = new SideReuseCounts(12, 8) { ReuseRefusedReason = "parser version changed" };
+        var afterReuse = new SideReuseCounts(15, 5) { ReuseRefusedReason = "only 1 sampled word finished" };
+
+        ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, _) =>
+        {
+            using var connection = database.OpenConnection();
+            using var read = connection.CreateCommand();
+            read.CommandText = "SELECT j.JobId, p.InputJson, j.ResultJson FROM Jobs j JOIN JobPayloads p ON p.JobId = j.JobId WHERE j.Kind = 'trial' LIMIT 1;";
+            using var reader = read.ExecuteReader();
+            Assert.True(reader.Read());
+            var jobId = reader.GetString(0);
+            var inputJson = System.Text.Json.Nodes.JsonNode.Parse(reader.GetString(1))!.AsObject();
+            inputJson["reviewBeforeReuse"] = System.Text.Json.JsonSerializer.SerializeToNode(beforeReuse, ReviewJson.Options);
+            var resultJson = System.Text.Json.Nodes.JsonNode.Parse(reader.GetString(2))!.AsObject();
+            resultJson["reviewAfterReuse"] = System.Text.Json.JsonSerializer.SerializeToNode(afterReuse, ReviewJson.Options);
+            reader.Close();
+
+            using var updateInput = connection.CreateCommand();
+            updateInput.CommandText = "UPDATE JobPayloads SET InputJson = $in WHERE JobId = $id;";
+            updateInput.Parameters.AddWithValue("$in", inputJson.ToJsonString());
+            updateInput.Parameters.AddWithValue("$id", jobId);
+            updateInput.ExecuteNonQuery();
+
+            using var updateResult = connection.CreateCommand();
+            updateResult.CommandText = "UPDATE Jobs SET ResultJson = $out WHERE JobId = $id;";
+            updateResult.Parameters.AddWithValue("$out", resultJson.ToJsonString());
+            updateResult.Parameters.AddWithValue("$id", jobId);
+            updateResult.ExecuteNonQuery();
+            return CommandOutcome<string>.Success("");
+        });
+
+        static void AssertReuse(string json)
+        {
+            Assert.True(System.Text.Encoding.UTF8.GetByteCount(json) <= 8192,
+                $"Compact summary exceeded 8 KB budget ({System.Text.Encoding.UTF8.GetByteCount(json)} bytes).");
+            using var doc = JsonDocument.Parse(json);
+            var reuse = doc.RootElement.GetProperty("parseReuse");
+            Assert.Equal(12, reuse.GetProperty("before").GetProperty("reusedWords").GetInt32());
+            Assert.Equal(8, reuse.GetProperty("before").GetProperty("parsedWords").GetInt32());
+            Assert.Equal("parser version changed", reuse.GetProperty("before").GetProperty("reuseRefusedReason").GetString());
+            Assert.Equal(15, reuse.GetProperty("after").GetProperty("reusedWords").GetInt32());
+            Assert.Equal(5, reuse.GetProperty("after").GetProperty("parsedWords").GetInt32());
+            Assert.Equal("only 1 sampled word finished", reuse.GetProperty("after").GetProperty("reuseRefusedReason").GetString());
+        }
+
+        // Initial publish (forces rebuild since we mutated job rows after SetupTrial).
+        var previousDisable = TrialReviewPublisher.DisableFastRefreshForTests.Value;
+        TrialReviewPublisher.DisableFastRefreshForTests.Value = true;
+        try
+        {
+            var initial = ProposalTrialReads.Run(new ProposalTrialRequest(fixture.Project, proposal, RefreshReport: true),
+                TestActors.Person);
+            Assert.True(initial.Succeeded, initial.Refusal?.Message);
+            AssertReuse(initial.Value!.Json);
+        }
+        finally
+        {
+            TrialReviewPublisher.DisableFastRefreshForTests.Value = previousDisable;
+        }
+
+        // Fast refresh with an expectation declaration preserves parseReuse.
+        var openFile = Path.Combine(fixture.Root, "open-reuse.txt");
+        File.WriteAllLines(openFile, ["openword\tknown open word"]);
+        var fastRefreshed = ProposalTrialReads.Run(
+            new ProposalTrialRequest(fixture.Project, proposal, RefreshReport: true, ExpectOpen: openFile),
+            TestActors.Person);
+        Assert.True(fastRefreshed.Succeeded, fastRefreshed.Refusal?.Message);
+        AssertReuse(fastRefreshed.Value!.Json);
+
+        // Full refresh also preserves parseReuse from the persisted job records.
+        TrialReviewPublisher.DisableFastRefreshForTests.Value = true;
+        try
+        {
+            var fullRefreshed = ProposalTrialReads.Run(
+                new ProposalTrialRequest(fixture.Project, proposal, RefreshReport: true, ExpectOpen: openFile),
+                TestActors.Person);
+            Assert.True(fullRefreshed.Succeeded, fullRefreshed.Refusal?.Message);
+            AssertReuse(fullRefreshed.Value!.Json);
+        }
+        finally
+        {
+            TrialReviewPublisher.DisableFastRefreshForTests.Value = previousDisable;
+        }
+    }
+
     private static async IAsyncEnumerable<ReviewCaseDelta> EmptyCases()
     {
         await Task.CompletedTask;

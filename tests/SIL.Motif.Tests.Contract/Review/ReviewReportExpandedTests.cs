@@ -79,6 +79,32 @@ public sealed class ReviewReportExpandedTests
     }
 
     [Fact]
+    public void ParseReuseSummaryRoundTripsStrictlyAndMatchesTheSchema()
+    {
+        var bare = new ParseReuseSummary();
+        var bareJson = JsonSerializer.Serialize(bare, ReviewJson.Options);
+        Assert.Equal("{}", bareJson);
+        AssertSchema(bareJson, "ParseReuseSummary");
+
+        var summary = new ParseReuseSummary(
+            Before: new SideReuseCounts(120, 30) { ReuseRefusedReason = "parser version changed" },
+            After: new SideReuseCounts(90, 60));
+        var json = JsonSerializer.Serialize(summary, ReviewJson.Options);
+        AssertSchema(json, "ParseReuseSummary");
+        var back = JsonSerializer.Deserialize<ParseReuseSummary>(json, ReviewJson.Options)!;
+        Assert.Equal(120, back.Before!.ReusedWords);
+        Assert.Equal(30, back.Before.ParsedWords);
+        Assert.Equal("parser version changed", back.Before.ReuseRefusedReason);
+        Assert.Equal(90, back.After!.ReusedWords);
+        Assert.Equal(60, back.After.ParsedWords);
+        Assert.Null(back.After.ReuseRefusedReason);
+
+        var extra = JsonNode.Parse(json)!.AsObject();
+        extra["before"]!["extra"] = 1;
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ParseReuseSummary>(extra.ToJsonString(), ReviewJson.Options));
+    }
+
+    [Fact]
     public void RetirementRowCountsRequireASignatureAndRejectInvalidValues()
     {
         var signature = new SIL.Motif.Contract.HandAnalysis.ReadingSignature(
@@ -292,7 +318,7 @@ public sealed class ReviewReportExpandedTests
         var expected = new Dictionary<string, string>
         {
             ["ReportView"] = "schema schemaVersion reportId reportDigest detail pins freshness summary flagEvidence limitations detailAvailability sections page word trace links stoppedWords stoppedWordsTotal stoppedRefusedWords stoppedDeclarableWords gate losses regressions heldWords declaredGate lossDeclarations laterDeclarations judgedUtc droppedGrammar guideSections reaffirmations sample sampleWords wordListDigest affected canary build heldWaivedWords doubledWords patternExcused patternExcusedTotal openWords openWaivedWords declaredOpenButRead expectedCappedWords expectedWorkReason unusedWorkReason declaredCappedButParsed gainTargets",
-            ["ReviewSummary"] = "notice flags incomplete wordforms approved sampledTokens paradigmCells controls negatives parserWork parseCost warnings parsimony effects sectionCounts gains ruleAttempts",
+            ["ReviewSummary"] = "notice flags incomplete wordforms approved sampledTokens paradigmCells controls negatives parserWork parseCost parseReuse warnings parsimony effects sectionCounts gains ruleAttempts",
             ["FlagFact"] = "id text wordCount readingCount evidenceState sectionIds sampleEventIds facts",
             ["ParserWorkChange"] = "kind wordsCompared wordsWithIncrease workBefore workAfter ratio limitRatio overLimit leftOut grammarLoadedInPart largestIncreases",
             ["WordRow"] = "rowKind caseKey wordKey word writingSystemId before after flagIds causes setIds membershipsTotal expectationsTotal attribution links samplePositions samplePositionsTotal otherCases",

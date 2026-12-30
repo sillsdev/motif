@@ -643,9 +643,13 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 parsimony?.Pins ?? [], inputs.EvidenceManifestDigest, algorithm);
             var parseCost = ParseCostBuilder.Build(work!, workPairs!,
                 ParserWorkSum.WorkCap(repository, partitionsBefore), ParserWorkSum.WorkCap(repository, partitionsAfter));
+            var parseReuse = input.ReviewBeforeReuse is not null || completion?.ReviewAfterReuse is not null
+                ? new ParseReuseSummary(input.ReviewBeforeReuse, completion?.ReviewAfterReuse)
+                : priorManifest?.Summary.Summary.ParseReuse;
             summary = BuildSummary(facts!, inputs, ledger, overlappingLosses.Count, negativeSets.Order(StringComparer.Ordinal).ToArray(), hasWarnings, warningRows)
                 with { Gains = BuildGains(facts!, inputs, proposal.Operations, unmeasuredCases), SameShapes = BuildSameShapes(inputs, proposal.Operations), GdrSync = ClaimsTouched(ledger, changedWords, proposal.ProposalId.Value), ShadowedAlternates = ledger.ShadowedAlternates,
-                    ParseCost = parseCost.PairedWords == 0 && parseCost.Rows.Count == 0 ? null : parseCost };
+                    ParseCost = parseCost.PairedWords == 0 && parseCost.Rows.Count == 0 ? null : parseCost,
+                    ParseReuse = parseReuse };
             if (dryRun.Found is { } found)
                 summary = summary with
                 {
