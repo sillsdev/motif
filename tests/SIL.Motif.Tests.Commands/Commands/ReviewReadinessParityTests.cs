@@ -633,8 +633,8 @@ public sealed class ReviewReadinessParityTests : IDisposable
                 new DraftOperation
                 {
                     OperationId = CanonicalId.Mint("operation/").Value,
-                    Kind = "lexical/lexSense/setGloss",
-                    Target = CanonicalId.Mint("lexSense/").Value,
+                    Kind = "lexical/lexEntry/setCitationForm",
+                    Target = CanonicalId.Mint("lexEntry/").Value,
                     After = after.RootElement.EnumerateObject()
                         .ToDictionary(property => property.Name, property => property.Value.Clone(),
                             StringComparer.Ordinal),

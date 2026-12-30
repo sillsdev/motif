@@ -43,10 +43,33 @@ internal static class AutonomousTrialGate
         ScriptureSourceOperationKinds.SetPath,
     };
 
+    /// <summary>
+    /// Operations touching only parse-neutral metadata, glosses, bibliography tags, or display-only
+    /// inflection class labels (all <c>Inert</c> in <c>MarkRules</c>). Needs no Trial when unmixed.
+    /// </summary>
+    internal static readonly IReadOnlySet<string> ParseNeutralMetadataKinds = new HashSet<string>(StringComparer.Ordinal)
+    {
+        AttributionOperationKinds.AppendToBibliography,
+        CatalogSourceIdOperationKinds.Set, CatalogSourceIdOperationKinds.Clear,
+        LexicalSenseOperationKinds.SetGloss, LexicalSenseOperationKinds.ClearGloss,
+        MoInflClassNameOperationKinds.SetName, MoInflClassNameOperationKinds.ClearName,
+        MoInflClassAbbreviationOperationKinds.SetAbbreviation, MoInflClassAbbreviationOperationKinds.ClearAbbreviation,
+    };
+
+    private static bool IsInflClassDescription(OperationEnvelope operation) =>
+        operation.Kind == TextRichStringOperationKinds.Set &&
+        operation.After is { ValueKind: JsonValueKind.Object } after &&
+        after.TryGetProperty("field", out var field) && field.ValueKind == JsonValueKind.String &&
+        field.GetString() == "MoInflClass.Description";
+
+    private static bool IsExemptMetadataOperation(OperationEnvelope operation) =>
+        ParseNeutralSourceKinds.Contains(operation.Kind) ||
+        ParseNeutralMetadataKinds.Contains(operation.Kind) ||
+        IsInflClassDescription(operation);
+
     /// <summary>True when these operations are exempt from the Trial gate without reading the project.</summary>
     internal static bool IsExemptWithoutProject(IReadOnlyList<OperationEnvelope> operations) =>
-        (operations.Count > 0 && operations.All(operation => ParseNeutralSourceKinds.Contains(operation.Kind))) ||
-        (operations.Count > 0 && operations.All(operation => operation.Kind == AttributionOperationKinds.AppendToBibliography)) ||
+        (operations.Count > 0 && operations.All(IsExemptMetadataOperation)) ||
         ActiveParserOnlyProposal.Matches(operations);
 
     /// <summary>True when deciding whether these operations are exempt from the Trial gate requires reading the project.</summary>
