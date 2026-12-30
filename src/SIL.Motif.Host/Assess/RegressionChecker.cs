@@ -69,6 +69,33 @@ public static class RegressionChecker
     public static readonly string RequiredKind = AssessmentKind.Correctness.ToStoredKind();
 
     /// <summary>
+    /// Validates that <paramref name="previous"/> and <paramref name="candidate"/> can be joined without duplicate
+    /// NFD word keys, skipping reading serialization, lost-reading comparison, and coverage computation.
+    /// </summary>
+    /// <exception cref="AmbiguousWordCasesException">An Assessment holds one word twice after NFD normalization.</exception>
+    internal static void CheckAmbiguity(CorrectnessAssessment? previous, CorrectnessAssessment candidate)
+    {
+        ArgumentNullException.ThrowIfNull(candidate);
+        if (previous is null) return;
+        if (!string.Equals(previous.Assessor, candidate.Assessor, StringComparison.Ordinal)) return;
+        AssessmentComparer.EnsureDistinctJoinKeys(previous.Words.Select(word => word.Word));
+        AssessmentComparer.EnsureDistinctJoinKeys(candidate.Words.Select(word => word.Word));
+    }
+
+    /// <summary>
+    /// Validates that <paramref name="previousWords"/> and <paramref name="candidate"/> can be joined without duplicate
+    /// NFD word keys, without loading <paramref name="previousWords"/>'s full word payloads.
+    /// </summary>
+    /// <exception cref="AmbiguousWordCasesException">An Assessment holds one word twice after NFD normalization.</exception>
+    internal static void CheckAmbiguity(string previousAssessor, IEnumerable<string> previousWords, CorrectnessAssessment candidate)
+    {
+        ArgumentNullException.ThrowIfNull(candidate);
+        if (!string.Equals(previousAssessor, candidate.Assessor, StringComparison.Ordinal)) return;
+        AssessmentComparer.EnsureDistinctJoinKeys(previousWords);
+        AssessmentComparer.EnsureDistinctJoinKeys(candidate.Words.Select(word => word.Word));
+    }
+
+    /// <summary>
     /// <c>null</c> when there is nothing to regress against yet (no previous Assessment), or when the two
     /// are not comparable at all — not <c>Correctness</c>-kind, or made by different Assessors (ADR 0020
     /// decision 1) — since neither case is a regression finding one way or the other.
@@ -82,17 +109,17 @@ public static class RegressionChecker
     {
         ArgumentNullException.ThrowIfNull(candidate);
         if (previous is null) return null;
-        AssessmentComparison comparison;
+        string[] sharedWords;
         try
         {
-            comparison = AssessmentComparer.Compare(previous.ToComparable(), candidate.ToComparable());
+            sharedWords = AssessmentComparer.SharedWords(previous.ToComparable(), candidate.ToComparable());
         }
         catch (ComparisonRefusalException exception) when (exception is not AmbiguousWordCasesException)
         {
             // Different Assessors: ADR 0020 decision 1 says these were never comparable in the first place.
             return null;
         }
-        var shared = comparison.SharedWords.ToHashSet(StringComparer.Ordinal);
+        var shared = sharedWords.ToHashSet(StringComparer.Ordinal);
         if (expectedCappedWords is { Count: > 0 })
         {
             var excused = expectedCappedWords.Select(Readiness.Nfd).ToHashSet(StringComparer.Ordinal);

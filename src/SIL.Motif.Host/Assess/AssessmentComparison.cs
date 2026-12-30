@@ -148,11 +148,8 @@ public static class AssessmentComparer
             : null;
 
         // Joins on NFD, because an Assessment stored before its words were normalized may hold them composed.
-        if (from.Words.DistinctBy(JoinKey).Count() != from.Words.Count ||
-            to.Words.DistinctBy(JoinKey).Count() != to.Words.Count)
-            throw new AmbiguousWordCasesException();
-        var fromByWord = from.Words.ToDictionary(JoinKey, StringComparer.Ordinal);
-        var toByWord = to.Words.ToDictionary(JoinKey, StringComparer.Ordinal);
+        var fromByWord = IndexByJoinKey(from.Words);
+        var toByWord = IndexByJoinKey(to.Words);
         var sharedWords = fromByWord.Keys.Where(toByWord.ContainsKey)
             .OrderBy(word => word, StringComparer.Ordinal).ToArray();
 
@@ -185,6 +182,47 @@ public static class AssessmentComparer
             ParserMismatch = parserMismatch,
             ParserWarning = parserWarning,
         };
+    }
+
+    /// <summary>Returns sorted shared NFD keys without serializing analysis readings.</summary>
+    internal static string[] SharedWords(ComparableAssessment from, ComparableAssessment to)
+    {
+        ArgumentNullException.ThrowIfNull(from);
+        ArgumentNullException.ThrowIfNull(to);
+        if (!string.Equals(from.Assessor, to.Assessor, StringComparison.Ordinal))
+            throw new ComparisonRefusalException(
+                $"'{from.AssessmentId}' was made by '{from.Assessor}' and '{to.AssessmentId}' by " +
+                $"'{to.Assessor}'; two Assessments compare only when they share an Assessor.");
+        if (!string.Equals(from.Kind, to.Kind, StringComparison.Ordinal))
+            throw new ComparisonRefusalException(
+                $"'{from.AssessmentId}' is a '{from.Kind}' measurement and '{to.AssessmentId}' is a " +
+                $"'{to.Kind}' measurement; a comparison joins on kind as well as on word.");
+        var fromByWord = IndexByJoinKey(from.Words);
+        var toByWord = IndexByJoinKey(to.Words);
+        var sharedWords = fromByWord.Keys.Where(toByWord.ContainsKey)
+            .OrderBy(word => word, StringComparer.Ordinal).ToArray();
+        foreach (var word in sharedWords)
+            if ((fromByWord[word].Morphology is null) != (toByWord[word].Morphology is null))
+                throw new ComparisonRefusalException("Both Assessments must retain the shared parse morphology format.");
+        return sharedWords;
+    }
+
+    internal static Dictionary<string, AssessedWord> IndexByJoinKey(IReadOnlyList<AssessedWord> words)
+    {
+        var index = new Dictionary<string, AssessedWord>(words.Count, StringComparer.Ordinal);
+        foreach (var word in words)
+            if (!index.TryAdd(JoinKey(word), word))
+                throw new AmbiguousWordCasesException();
+        return index;
+    }
+
+    /// <summary>Throws <see cref="AmbiguousWordCasesException"/> if any word form repeats after NFD normalization.</summary>
+    internal static void EnsureDistinctJoinKeys(IEnumerable<string> words)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var word in words)
+            if (!seen.Add(word.Normalize(NormalizationForm.FormD)))
+                throw new AmbiguousWordCasesException();
     }
 
     /// <summary>The key two Assessments join a word on: its NFD form, whichever spelling each side stored.</summary>

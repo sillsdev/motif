@@ -21,10 +21,11 @@ namespace SIL.Motif.Commands;
 /// </summary>
 internal static class LoadedProjectDigest
 {
-    private sealed class Loaded(string path, string hash, BaselineRecord? baseline)
+    private sealed class Loaded(string path, string hash, long? length, BaselineRecord? baseline)
     {
         public string Path { get; } = path;
         public string Hash { get; } = hash;
+        public long? Length { get; } = length;
         public BaselineRecord? Baseline { get; } = baseline;
         public string? Digest { get; set; }
     }
@@ -35,12 +36,13 @@ internal static class LoadedProjectDigest
     public static LcmCache Load(string path, BaselineRecord? baseline, Func<LcmCache> load)
     {
         var before = ProgressSourceIdentity.Metadata(path);
+        var projectLength = before.FirstOrDefault(stamp => stamp.Name == "project")?.Length;
         var hash = Hash(path);
         var cache = load();
         try
         {
             // A file written while it was read says nothing about the model.
-            if (hash is not null && Stamped(path, before)) Models.AddOrUpdate(cache, new Loaded(path, hash, baseline));
+            if (hash is not null && Stamped(path, before)) Models.AddOrUpdate(cache, new Loaded(path, hash, projectLength, baseline));
         }
         catch
         {
@@ -56,10 +58,19 @@ internal static class LoadedProjectDigest
         if (!Models.TryGetValue(live, out var loaded) || !FwDataProjectLoader.HasNoPendingChange(live) || Hash(loaded.Path) != loaded.Hash)
             return BaselineSemanticDigest.Compute(live) == token.SemanticSnapshotDigest;
         if (loaded.Baseline is { } baseline && baseline.Token.BundleDigest == token.BundleDigest &&
-            baseline.Token.SemanticSnapshotDigest == token.SemanticSnapshotDigest && Hash(baseline.FwDataPath) == loaded.Hash &&
+            baseline.Token.SemanticSnapshotDigest == token.SemanticSnapshotDigest &&
+            SameLength(baseline.FwDataPath, loaded.Length) &&
+            Hash(baseline.FwDataPath) == loaded.Hash &&
             IsIntact(baseline))
             return true;
         return (loaded.Digest ??= BaselineSemanticDigest.Compute(live)) == token.SemanticSnapshotDigest;
+    }
+
+    private static bool SameLength(string path, long? expected)
+    {
+        if (expected is not { } length) return true;
+        try { return new FileInfo(path).Length == length; }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return false; }
     }
 
     // The Baseline's file stands for its digest only while it is the file the digest was computed from.

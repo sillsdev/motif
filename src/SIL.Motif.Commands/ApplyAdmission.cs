@@ -48,10 +48,12 @@ internal enum ApplyAdmissionPhase
 /// <param name="Saved">The saved project a door already holds open, so the rules do not load it again.</param>
 /// <param name="Cache">An already-loaded cache held by the caller, so the rules do not load the project again.</param>
 /// <param name="DeferProjectReads">Skips rules that read the project when the caller reruns them right after opening it.</param>
+/// <param name="OnTrialGateChecked">Receives the waiver, Trial verdict, and gate stop when the autonomous Trial gate runs.</param>
 internal sealed record ApplyAdmissionContext(MotifDatabase Database, ProjectLocator Project, CanonicalId ProposalId,
     Func<IReadOnlyList<OperationEnvelope>> Operations, Actor Actor, bool IsPendingChanges = false, bool Applied = false,
     ProposalRecord? Record = null, Proposal? Envelope = null, ApplyAttribution? Attribution = null,
-    SavedProjectRead? Saved = null, SIL.LCModel.LcmCache? Cache = null, bool DeferProjectReads = false)
+    SavedProjectRead? Saved = null, SIL.LCModel.LcmCache? Cache = null, bool DeferProjectReads = false,
+    Action<SIL.Motif.Model.Receipts.TrialGateWaiver?, (string JobId, string Gate)?, AutonomousTrialGate.GateStop?>? OnTrialGateChecked = null)
 {
     // A door that holds the saved project open for other reads shares it; otherwise a rule loads its own copy.
     internal T ReadSavedProject<T>(Func<SIL.LCModel.LcmCache, T> read)
@@ -128,8 +130,12 @@ internal static class ApplyAdmission
     private static Refusal? AutonomousTrialGreen(ApplyAdmissionContext context)
     {
         var (_, record) = Attributed(context);
-        return context.Actor.IsAgent
-            ? AutonomousTrialGate.Check(context.Database, context.Project, record, out _, live: context.Cache) : null;
+        if (!context.Actor.IsAgent) return null;
+        AutonomousTrialGate.GateStop? stop = null;
+        var refusal = AutonomousTrialGate.Check(context.Database, context.Project, record, out var waived,
+            out var checkedTrial, live: context.Cache, onStop: value => stop = value);
+        context.OnTrialGateChecked?.Invoke(waived, checkedTrial, stop);
+        return refusal;
     }
 
     private static Refusal? OtherPendingChanges(ApplyAdmissionContext context)
