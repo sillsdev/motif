@@ -5,6 +5,7 @@ using SIL.Motif.Contract;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
@@ -280,7 +281,8 @@ public sealed class TwoWritingSystemReadinessTests : IDisposable
         });
         PromoteCurrent();
         _proposal = _fixture.SaveWritingSystemAddProposal();
-        _effects = [new ExpectedEffect(CanonicalId.FromGuid(Guid.NewGuid()), SnapshotFields.LangProjectWritingSystemVernacular,
+        var target = ProposalJsonParser.Parse(_proposal.Json).Operations[0].Target!.Value;
+        _effects = [new ExpectedEffect(target, SnapshotFields.LangProjectWritingSystemVernacular,
             new Dictionary<string, string>(), new Dictionary<string, string> { ["ta-Latn"] = "current@1" })];
         var parserKey = ParserIdentity.KeyOf(FakeParser.ExecutablePath)!;
         string Pinned(TrialsTests.SavedProposal? proposal, string word) => Record(proposal, RegressionChecker.RequiredKind,

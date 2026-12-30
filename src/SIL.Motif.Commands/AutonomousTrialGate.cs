@@ -28,80 +28,22 @@ namespace SIL.Motif.Commands;
 /// <summary>Requires the newest Trial's current green gate for Autonomous Apply (ADR 0017 and ADR 0021).</summary>
 internal static class AutonomousTrialGate
 {
-    // Proposals that can lose no word, such as Guide-only or HC-setting-only ones: no Trial gates them.
+    // Proposals that can lose no word (Guide, metadata, HC-setting, etc.): no Trial gates them.
     internal static bool ExemptProposal(ProjectLocator project, ProposalRecord proposal, LcmCache? live = null,
         Lazy<IReadOnlyList<GdrSummary>>? gdrSummaries = null) =>
-        proposal.ProposalJson is { } json &&
-        ExemptOperations(project, ProposalJsonParser.Parse(json).Operations, live, gdrSummaries);
-
-    /// <summary>
-    /// The operations that only register or edit a Source (Motif's own "Motif Sources" list): they reach neither the grammar,
-    /// the lexicon nor a parse. A Source's Occurrence approvals are analysis changes, not these, so they stay gated.
-    /// </summary>
-    internal static readonly IReadOnlySet<string> ParseNeutralSourceKinds = new HashSet<string>(StringComparer.Ordinal)
-    {
-        ScriptureSourceOperationKinds.Create, ScriptureSourceOperationKinds.SetName, ScriptureSourceOperationKinds.SetContext,
-        ScriptureSourceOperationKinds.SetVersification, ScriptureSourceOperationKinds.SetStatus,
-        ScriptureSourceOperationKinds.SetPath,
-    };
-
-    /// <summary>
-    /// Operations touching only parse-neutral metadata, glosses, or bibliography tags (all <c>Inert</c> in
-    /// <c>MarkRules</c>). Display-only grammar labels live in <see cref="BlackRecords.ParseNeutralGrammarLabelKinds"/>.
-    /// Needs no Trial when unmixed.
-    /// </summary>
-    internal static readonly IReadOnlySet<string> ParseNeutralMetadataKinds = new HashSet<string>(StringComparer.Ordinal)
-    {
-        AttributionOperationKinds.AppendToBibliography,
-        CatalogSourceIdOperationKinds.Set, CatalogSourceIdOperationKinds.Clear,
-        LexicalSenseOperationKinds.SetGloss, LexicalSenseOperationKinds.ClearGloss,
-    };
-
-    private static bool IsInflClassDescription(OperationEnvelope operation) =>
-        operation.Kind == TextRichStringOperationKinds.Set &&
-        operation.After is { ValueKind: JsonValueKind.Object } after &&
-        after.TryGetProperty("field", out var field) && field.ValueKind == JsonValueKind.String &&
-        field.GetString() == "MoInflClass.Description";
-
-    private static bool IsExemptMetadataOperation(OperationEnvelope operation) =>
-        ParseNeutralSourceKinds.Contains(operation.Kind) ||
-        ParseNeutralMetadataKinds.Contains(operation.Kind) ||
-        BlackRecords.ParseNeutralGrammarLabelKinds.Contains(operation.Kind) ||
-        IsInflClassDescription(operation);
+        OperationParseImpact.IsExemptProposal(project, proposal, live, gdrSummaries);
 
     /// <summary>True when these operations are exempt from the Trial gate without reading the project.</summary>
     internal static bool IsExemptWithoutProject(IReadOnlyList<OperationEnvelope> operations) =>
-        (operations.Count > 0 && operations.All(IsExemptMetadataOperation)) ||
-        ActiveParserOnlyProposal.Matches(operations);
+        OperationParseImpact.IsExemptWithoutProject(operations);
 
     /// <summary>True when deciding whether these operations are exempt from the Trial gate requires reading the project.</summary>
     internal static bool NeedsProjectReadForExemption(IReadOnlyList<OperationEnvelope> operations) =>
-        !IsExemptWithoutProject(operations) &&
-        (WritingSystemAddOnlyReadiness.OnlyAddsWritingSystems(operations) ||
-         (operations.Any(operation => operation.Kind == EditTextNotesOperationKinds.Set || operation.Target is not null) &&
-          operations.All(GuideNotesOnlyProposal.MayBeExempt)));
+        OperationParseImpact.NeedsProjectRead(operations);
 
     internal static bool ExemptOperations(ProjectLocator project, IReadOnlyList<OperationEnvelope> operations,
-        LcmCache? live = null, Lazy<IReadOnlyList<GdrSummary>>? gdrSummaries = null)
-    {
-        if (IsExemptWithoutProject(operations)) return true;
-        if (WritingSystemAddOnlyReadiness.OnlyAddsWritingSystems(operations))
-            return WritingSystemAddOnlyReadiness.LandsAfterAnExistingVernacular(project, live);
-        if (operations.All(operation => operation.Kind != EditTextNotesOperationKinds.Set) &&
-            operations.All(operation => operation.Target is null)) return false;
-        static HashSet<string> ToSectionSet(IReadOnlyList<GdrSummary> items) => items
-            .Select(item => SIL.Motif.Runner.Operations.OperationSlotRegistry.ByGuid(SIL.Motif.Contract.Ids.CanonicalId.Parse(item.Id)).Value)
-            .ToHashSet(StringComparer.Ordinal);
-        var sections = gdrSummaries is not null
-            ? ToSectionSet(gdrSummaries.Value)
-            : live is not null
-                ? ToSectionSet(GdrReader.List(live))
-                : ProjectReadCache.ReadSaved(project, (_, cache) => ToSectionSet(GdrReader.List(cache)));
-        // A section the Proposal creates is a Guide section for its own later edits.
-        foreach (var created in operations.Where(operation => operation.Kind == GdrSectionOperationKinds.Create && operation.EntityId is not null))
-            sections.Add(SIL.Motif.Runner.Operations.OperationSlotRegistry.ByGuid(created.EntityId!.Value).Value);
-        return GuideNotesOnlyProposal.ExemptionFor(operations, sections) is not null;
-    }
+        LcmCache? live = null, Lazy<IReadOnlyList<GdrSummary>>? gdrSummaries = null) =>
+        OperationParseImpact.IsExempt(project, operations, live, gdrSummaries);
 
     /// <summary>Adds to a gate refusal of an Apply that asked for no Trial that asking does not lift the gate.</summary>
     internal static Refusal ExplainNoTrial(Refusal refusal, Actor actor) => refusal.Code != RefusalCodes.ApplyTrialGate

@@ -51,7 +51,7 @@ public sealed class RemovedSegmentReadinessTests(PristineProjectFixture pristine
         var (proposal, effects) = DryRun(operation);
 
         Assert.Contains(effects, effect => effect.Field == "analysis/stTxtPara/removedSegments");
-        Assert.NotNull(ProposalReadinessExemption.For(proposal, effects));
+        Assert.NotNull(OperationParseImpact.ExemptionReasonFor(proposal, effects));
     }
 
     [Fact]
@@ -75,7 +75,7 @@ public sealed class RemovedSegmentReadinessTests(PristineProjectFixture pristine
         var (proposal, effects) = DryRun(operation);
 
         Assert.Contains(effects, effect => effect.Field == "analysis/stTxtPara/removedSegments");
-        Assert.Null(ProposalReadinessExemption.For(proposal, effects));
+        Assert.Null(OperationParseImpact.ExemptionReasonFor(proposal, effects));
     }
 
     private (Proposal, IReadOnlyList<ExpectedEffect>) DryRun(OperationEnvelope operation)

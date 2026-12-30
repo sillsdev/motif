@@ -56,7 +56,7 @@ Only the two kinds above may create or change a pattern item or a form. Every ot
 
 There is no list or show verb (#1275 D8). `query guide` gains `pattern-count`, `pattern` (the ids), `pattern-state` (filter with `has stale` or `has dangling`) and the `patterns` preset: each pattern with its forms, narrowing, stamps, retirement, state and problems. The preset pages by pattern inside the row: it shows patterns until about 5 KB of cells, then ends the list with `{omitted, next}`, where `next` is the call for the patterns left (`--where 'id is <section> and pattern has <ids>'`, which limits `+patterns` to those ids). A section with any number of patterns never reaches `guide.row-over-budget`. It reads the current Baseline's Guide, so a pattern staged in a Draft shows after Apply and a new Baseline.
 
-`guide pattern add` and `guide pattern retire` are Draft-class: an agent may stage them and a person applies them. An agent must cite a section: add names it; retire cites the pattern's owning section, which exists by construction. A section that does not resolve is refused as `guide.cite-required`. The recorded `class` and `by` come from the caller identity, never an argument. A pattern approves no word. Both operations are Guide-section prose for Apply readiness (`ProseOnlyProposalReadiness`) and inert for the parse (`MarkRules`). Add accepts the forms as `msa+msa` or as the `entry/msa` tokens the ambiguity read prints, so discovery to staging is one copy.
+`guide pattern add` and `guide pattern retire` are Draft-class: an agent may stage them and a person applies them. An agent must cite a section: add names it; retire cites the pattern's owning section, which exists by construction. A section that does not resolve is refused as `guide.cite-required`. The recorded `class` and `by` come from the caller identity, never an argument. A pattern approves no word. Both operations are Guide-section prose for Apply readiness (`OperationParseImpact`) and inert for the parse (`MarkRules`). Add accepts the forms as `msa+msa` or as the `entry/msa` tokens the ambiguity read prints, so discovery to staging is one copy.
 
 The two verbs are new, and no existing verb folds them in: `wordform expect` takes words and its evidence is per word, while a pattern is per morpheme sequence and stored beside the section, so it follows `guide source add` (a Guide-owned item, staged under `guide`).
 
@@ -88,7 +88,7 @@ Staging a pattern, source or reaffirmation is Draft-class: an agent may call it 
 
 ### D12. Guide-note Apply readiness
 
-`guide/pattern/*` and the other Guide-note kinds are listed in `ProseOnlyProposalReadiness` (mapped to the Guide-sections field), so a person can Apply them without a Trial Assessment. No other kind gains the exemption, and an agent's Apply stays governed by the Trial gate (ADR 0021 D16).
+`guide/pattern/*` and the other Guide-note kinds are listed in `OperationParseImpact` (mapped to the Guide-sections field), so a person can Apply them without a Trial Assessment. No other kind gains the exemption, and an agent's Apply stays governed by the Trial gate (ADR 0021 D16).
 
 ### D13. Every agent grammar change cites a Guide section
 

@@ -334,8 +334,8 @@ public sealed class TextRichStringApplyTests(
         var proposal = new Proposal(new Dictionary<string, string> { ["lists"] = "1.0" }, CanonicalId.Mint(), [], [operation]);
         var effect = new ExpectedEffect(target, SnapshotFields.CmPossibilityName,
             new Dictionary<string, string>(), new Dictionary<string, string> { ["en"] = "name" });
-        Assert.Null(ProseOnlyProposalReadiness.ExemptionFor(proposal, [effect], _ => false));
-        Assert.NotNull(ProseOnlyProposalReadiness.ExemptionFor(proposal, [effect], _ => true));
+        Assert.Null(OperationParseImpact.ExemptionReasonFor(proposal, [effect], _ => false));
+        Assert.NotNull(OperationParseImpact.ExemptionReasonFor(proposal, [effect], _ => true));
     }
 
     [Fact]

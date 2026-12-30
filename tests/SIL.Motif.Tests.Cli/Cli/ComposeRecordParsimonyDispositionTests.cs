@@ -745,7 +745,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
     }
 
     [Fact]
-    public async Task JudgmentOnlyProposalReadinessAndDryRunGuardsWorkOnOneBoundDryRun()
+    public async Task JudgmentOnlyExemptionAndDryRunGuardsWorkOnOneBoundDryRun()
     {
         _fixture.RestoreBase();
         var proposal = CreateFinalizedDispositionProposal("judgment-readiness");
@@ -781,8 +781,8 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         Assert.Equal(ReadFinalizedIntentDigest(proposal.ProposalId), boundAnchor.IntentDigest);
         Assert.Equal(boundAnchor.EffectDigest, publishedDryRun.EffectDigest);
         Assert.Equal(ExpectedEffectSetDigest.Compute(publishedDryRun.ExpectedEffects), publishedDryRun.EffectDigest);
-        Assert.Equal(JudgmentOnlyProposalReadiness.ExemptionReason,
-            JudgmentOnlyProposalReadiness.ExemptionFor(proposal, publishedDryRun.ExpectedEffects));
+        Assert.Equal(OperationParseImpact.JudgmentExemptionReason,
+            OperationParseImpact.ExemptionReasonFor(proposal, publishedDryRun.ExpectedEffects));
 
         // UnexpectedGrammarEffectInBoundDryRunDisablesJudgmentExemption
         var originalDryRunJson = job.DryRunJson!;

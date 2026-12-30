@@ -10,8 +10,11 @@ using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Queries;
+using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
@@ -509,6 +512,39 @@ public sealed class SourceApprovalPart2Tests(PristineProjectFixture pristine, So
         Applied(world.Path);
         Assert.Equal(5, Approvals(world).Count(approval => approval.State == ApprovalState.Approved));
         Assert.Equal(0, Stage(world, "MAT 1:2#2", cafe, bulk: true).Approved);
+    }
+
+    [Fact]
+    public void ARealDryRunOfApprovalsWithTheirChosenAnalysisNeedsNoAssessment()
+    {
+        var world = World_(analyses: false);
+        var staged = ProposalCommands.StageSourceApprove(new SourceApproveRequest(world.Path, "WEB", "MAT 1:1#2",
+            Wordform: world.LampWordform.Value, Reading: Reading(world.Path)), TestActors.Person);
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        string json;
+        using (var database = ProjectMotifDatabase.Open(world.Path))
+        {
+            json = ProposalCommands.BuildProposalJson(JsonSerializer.Deserialize<DraftDocument>(
+                new ProposalRepository(database).GetDraft(PendingChanges.DraftName).ProposalJson!,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!);
+        }
+        // The pending changes get their Proposal id only when they are finalized.
+        var content = JsonNode.Parse(json)!;
+        content["proposalId"] = CanonicalId.Mint("proposal/").Value;
+        var proposal = ProposalJsonParser.Parse(content.ToJsonString());
+        Assert.Contains(proposal.Operations, operation => operation.Kind == WfiAnalysisOperationKinds.CreateAnalysis);
+
+        using var store = ProjectMotifDatabase.Open(world.Path);
+        var digest = IntentDigest.Compute(proposal);
+        new ProposalRepository(store).SaveRevision(new ProposalRevisionRecord(proposal.ProposalId, digest,
+            content.ToJsonString(), "proposed", null, null, null), TestActors.Person.Identity);
+        var run = DryRunJobRunner.Run(world.Path, "1.0.0", proposal.ProposalId.Value, rebaseline: true);
+        Assert.True(run.Succeeded, run.Refusal?.Message);
+        var locator = new ProjectLocator(world.Path, Path.GetFileNameWithoutExtension(world.Path));
+        var effects = ProposalCommands.FindNewestDryRun(store, locator, proposal.ProposalId.Value, digest,
+            null, null, out _)!.ExpectedEffects;
+
+        Assert.Equal(OperationParseImpact.SourceApprovalReason, OperationParseImpact.ExemptionReasonFor(proposal, effects));
     }
 
     [Fact]
