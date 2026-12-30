@@ -861,6 +861,18 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
     }
 
     [Fact]
+    public void AGoldWordRejectedAsWrittenWhoseLowercaseFormFinishesIsNotStoppedAsInvalidEvidence()
+    {
+        var report = ReportOf([Word("wanaGeita", [], []) with
+        {
+            BeforeRejected = true, AfterRejected = true, Lowercase = ([], [1]),
+        }], Gold("wanaGeita"));
+
+        Assert.DoesNotContain(report.Report.StoppedWords ?? [], word => word.Word == "wanaGeita");
+        Assert.Equal(TrialGateState.Green, report.Report.Gate!.State);
+    }
+
+    [Fact]
     public void AParseThatHitItsLimitStaysUnknownWhateverTheLowercaseFormGives()
     {
         var report = ReportOf([Word("Alpha", [], []) with
