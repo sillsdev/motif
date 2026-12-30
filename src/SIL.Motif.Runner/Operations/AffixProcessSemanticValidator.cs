@@ -173,7 +173,7 @@ internal static class AffixProcessSemanticValidator
                 throw new InvalidOperationException("A stem variable of the input must survive at least once; omitting it deletes the stem.");
         if (copies.Values.All(count => count == 0))
             throw new InvalidOperationException("An output that copies no input deletes the whole stem.");
-        if (!inserted && copies.Values.All(count => count == 1))
+        if (!inserted && IsIdentityOrder(process))
             throw new InvalidOperationException("An identity-only realization is not an affix process.");
         if (entry.MorphoSyntaxAnalysesOC.Count == 0 || entry.SensesOS.Count == 0)
             throw new InvalidOperationException("A process entry needs affix grammatical info and a sense.");
@@ -207,6 +207,12 @@ internal static class AffixProcessSemanticValidator
             if (sense.MorphoSyntaxAnalysisRA is not { } msa || !entry.MorphoSyntaxAnalysesOC.Contains(msa))
                 throw new InvalidOperationException("A process sense must reference grammatical info of its own entry.");
     }
+
+    private static bool IsIdentityOrder(IMoAffixProcess process) =>
+        process.OutputOS.Count == process.InputOS.Count &&
+        Enumerable.Range(0, process.InputOS.Count).All(index =>
+            process.OutputOS[index] is IMoCopyFromInput copy &&
+            copy.ContentRA?.Guid == process.InputOS[index].Guid);
 
     private static void RequireSimpleInput(LcmCache cache, IPhSimpleContext context)
     {
