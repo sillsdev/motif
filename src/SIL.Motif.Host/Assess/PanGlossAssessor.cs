@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Security.Cryptography;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Output;
@@ -125,7 +126,8 @@ public sealed class PanGlossAssessor : IAssessor
         AssessmentScope scope, string exportedCandidate, Action<TrialWordProgress>? onProgress,
         Action<bool>? onAdmissionWait, CancellationToken cancellationToken, PanGlossImportedSnapshot? importedSnapshot,
         Action<IReadOnlyList<SIL.Motif.Contract.Responses.ParseWordEvidence>>? onPartial = null,
-        Action<IReadOnlyList<string>, string?>? onDispatched = null, StoredParses? stored = null)
+        Action<IReadOnlyList<string>, string?>? onDispatched = null, StoredParses? stored = null,
+        Func<string, (SIL.LCModel.LcmCache Cache, IDisposable? Release)?>? borrowSourceCache = null)
     {
         ArgumentNullException.ThrowIfNull(scope);
         if (scope is AssessmentScope.PhonologyExamples examples)
@@ -266,8 +268,19 @@ public sealed class PanGlossAssessor : IAssessor
                 var collectCorrectness = wanted.Contains(AssessmentKind.Correctness);
                 if (collectCorrectness || rows.Any(row => row.Morphology!.Analyses.Count > 0))
                 {
-                    using var sourceScratch = AssessmentSourceScratch.Create(evidence.SourcePath!, evidence.SourceBytesSha256);
-                    using var cache = new FwDataProjectLoader().LoadScratchCache(sourceScratch.Copy);
+                    var originalSource = sources[0];
+                    var candidateBorrow = borrowSourceCache?.Invoke(originalSource);
+                    using var candidateRelease = candidateBorrow?.Release;
+                    using var borrowed = candidateBorrow is null
+                        ? BaselineReadScope.TryBorrowActive(originalSource)
+                        : null;
+                    using var sourceScratch = candidateBorrow is null && borrowed is null
+                        ? AssessmentSourceScratch.Create(evidence.SourcePath!, evidence.SourceBytesSha256)
+                        : null;
+                    using var loadedCache = candidateBorrow is null && borrowed is null
+                        ? new FwDataProjectLoader().LoadScratchCache(sourceScratch!.Copy)
+                        : null;
+                    var cache = candidateBorrow?.Cache ?? borrowed?.Cache ?? loadedCache!;
                     var signatures = new ReadingSignatureReader(cache);
                     var expected = collectCorrectness
                         ? ApprovedMorphologyReader.Read(cache, ApprovedMorphologyReader.FormsOf(rows.Select(row => row.Word)))

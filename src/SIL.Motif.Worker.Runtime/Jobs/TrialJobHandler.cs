@@ -531,11 +531,12 @@ internal sealed class TrialJobHandler
         while (!scratchLease.TryAcquire())
             await Task.Delay(50, cancellationToken).ConfigureAwait(false);
         AllocateScratchRoot(claim.Job.JobId, workspaceKey);
+        CandidateRun? created = null;
         CandidateRun candidate;
         try
         {
             var words = input.WordList is { } list ? JobWordLists.Read(claim.Database, list) : input.Words;
-            candidate = await RunCandidateAsync(claim, lane, proposal, content.Prerequisites,
+            candidate = created = await RunCandidateAsync(claim, lane, proposal, content.Prerequisites,
                 scopeConfiguration, words, input.AllWords, input.Limits, baseline.Token, baseline.FwDataPath,
                 input.BaselineAssessmentIds, scratchRoot,
                 reviewArtifact is null ? null : ReviewInputPartitions.Create(reviewArtifact.Inputs),
@@ -559,6 +560,7 @@ internal sealed class TrialJobHandler
                 review.FreezeReadings();
                 AfterInterrupted?.Invoke(review.Ledger);
             }
+            created?.Scratch?.Release();
             TryDeleteDirectory(scratchRoot);
             var detail = JobFailureDetail.Serialize(exception, trial: true);
             // A successful terminal status may not carry a failure category, so only Failed gets one here.
@@ -570,6 +572,7 @@ internal sealed class TrialJobHandler
         }
         catch (OperationCanceledException)
         {
+            created?.Scratch?.Release();
             TryDeleteDirectory(scratchRoot);
             throw;
         }
@@ -577,13 +580,11 @@ internal sealed class TrialJobHandler
         // The run already happened; cancellation now must still stop it from becoming durable further.
         if (cancellationToken.IsCancellationRequested)
         {
+            candidate.Scratch?.Release();
             TryDeleteDirectory(scratchRoot);
             cancellationToken.ThrowIfCancellationRequested();
         }
 
-        // Parser rows, case variants included: the unit progress counts done words in.
-        progress.Total = candidate.Partitions.SelectMany(partition => partition.Scope.ParsedWords)
-            .Distinct(StringComparer.Ordinal).Count();
         var committed = false;
         long cleanupStarted = 0;
         var cleanupExcluded = 0.0;
@@ -591,6 +592,9 @@ internal sealed class TrialJobHandler
         RamScratch.Snapshot? ramSnapshot = null;
         try
         {
+            // Parser rows, case variants included: the unit progress counts done words in.
+            progress.Total = candidate.Partitions.SelectMany(partition => partition.Scope.ParsedWords)
+                .Distinct(StringComparer.Ordinal).Count();
             string? grammarCheckWarning = null;
             PanGlossImportedSnapshot? importedSnapshot = null;
             string? ephemeralSnapshotPath = null;
@@ -604,6 +608,7 @@ internal sealed class TrialJobHandler
                 ParserWaitProgress? grammarWait = null;
                 void ObserveGrammarWait(bool waiting)
                 {
+                    if (waiting) candidate.Scratch?.Release();
                     grammarBudgetWait.Observe(waiting);
                     if (waiting) grammarWait = claim.ObserveParserWait(grammarPhase);
                     grammarWait?.Observe(waiting);
@@ -772,6 +777,7 @@ internal sealed class TrialJobHandler
                         using var batchBudgetWait = budget.CreateWaitScope();
                         void ObserveBatchWait(bool waiting)
                         {
+                            if (waiting) candidate.Scratch?.Release();
                             partitionWait.Observe(waiting);
                             batchBudgetWait.Observe(waiting);
                             batchWait.Observe(waiting);
@@ -800,7 +806,8 @@ internal sealed class TrialJobHandler
                                         parserStarted = Stopwatch.GetTimestamp();
                                     }
                                     progress.ParserStarted();
-                                }, stored)
+                                }, stored,
+                                candidate.Scratch is null ? null : candidate.Scratch.TryBorrow)
                                 .ConfigureAwait(false)
                             : await assessor.ProduceAsync(partition.Scope, candidate.ExportedDirectory, WordProgress,
                                 ObserveBatchWait, cancellationToken).ConfigureAwait(false);
@@ -861,6 +868,7 @@ internal sealed class TrialJobHandler
                 }
                 finally
                 {
+                    candidate?.Scratch?.Release();
                     if (ephemeralSnapshotPath is not null) TryDeleteFile(ephemeralSnapshotPath);
                     ramSnapshot?.Dispose();
                     importedSnapshot = null;
@@ -1112,6 +1120,7 @@ internal sealed class TrialJobHandler
         }
         finally
         {
+            created?.Scratch?.Release();
             ramSnapshot?.Dispose();
             if (TrialScratchRetention.IsMarkedForDeletion(scratchRoot)) TryDeleteDirectory(scratchRoot);
             scratchLease.Release();
@@ -1133,10 +1142,71 @@ internal sealed class TrialJobHandler
     private sealed record CandidatePartition(string? WritingSystemId, IReadOnlyList<string> CaseKeys,
         AssessmentScope.Words Scope, Selection Selection);
 
+    private sealed class BorrowableCandidateScratch(DryRunScratch scratch, string grammarPath)
+    {
+        private readonly object _gate = new();
+        private DryRunScratch? _scratch = scratch;
+        private int _borrows;
+        private bool _releasePending;
+
+        public (LcmCache Cache, IDisposable? Release)? TryBorrow(string sourcePath)
+        {
+            if (string.IsNullOrWhiteSpace(sourcePath)) return null;
+            var full = MachineScope.FullPath(sourcePath);
+            if (!string.Equals(full, grammarPath, SIL.Motif.Host.Platform.HostPaths.Comparison)) return null;
+            lock (_gate)
+            {
+                if (_scratch is null || _releasePending) return null;
+                _borrows++;
+                return (_scratch.PeekCache(), new BorrowRelease(this));
+            }
+        }
+
+        public void Release()
+        {
+            DryRunScratch? toDispose = null;
+            lock (_gate)
+            {
+                _releasePending = true;
+                if (_borrows == 0 && _scratch is not null)
+                {
+                    toDispose = _scratch;
+                    _scratch = null;
+                }
+            }
+            toDispose?.Dispose();
+        }
+
+        private void ReturnBorrow()
+        {
+            DryRunScratch? toDispose = null;
+            lock (_gate)
+            {
+                _borrows--;
+                if (_borrows == 0 && _releasePending && _scratch is not null)
+                {
+                    toDispose = _scratch;
+                    _scratch = null;
+                }
+            }
+            toDispose?.Dispose();
+        }
+
+        private sealed class BorrowRelease(BorrowableCandidateScratch owner) : IDisposable
+        {
+            private int _disposed;
+            public void Dispose()
+            {
+                if (Interlocked.Exchange(ref _disposed, 1) == 0) owner.ReturnBorrow();
+            }
+        }
+    }
+
     private sealed record CandidateRun(DryRunModel DryRun, AssessmentScope.Words Scope, Selection Selection,
         string ExportedDirectory, string GrammarPath, IReadOnlyDictionary<string, string> ProjectStandings,
         IReadOnlyList<CandidatePartition> Partitions, GdrSyncPlan? GuidePlan = null, double PrepareSeconds = 0,
-        IReadOnlyList<GdrClaimScope>? GdrClaimScopes = null, CandidateRulings? Rulings = null);
+        IReadOnlyList<GdrClaimScope>? GdrClaimScopes = null, CandidateRulings? Rulings = null,
+        BorrowableCandidateScratch? Scratch = null);
 
     private sealed record CandidateRulings(HumanJudgmentLineageProjection? Saved,
         HumanJudgmentLineageProjection? Candidate, string? Unreadable)
@@ -1187,6 +1257,7 @@ internal sealed class TrialJobHandler
             var prepareStarted = Stopwatch.GetTimestamp();
             var (appliedProposalIds, scratch) = await _openScratch(baselineFwDataPath, scratchRoot, laneToken)
                 .ConfigureAwait(false);
+            var transferred = false;
             try
             {
                 var plan = PrerequisiteExecutionPlan.CreateFromFrozen(proposal,
@@ -1228,16 +1299,20 @@ internal sealed class TrialJobHandler
                 var projectStandings = ReadProjectStandings(cache,
                     partitions.SelectMany(partition => partition.Scope.ParsedWords).Distinct(StringComparer.Ordinal).ToArray());
                 var exportedDirectory = await _prepareForAssessment(cache, laneToken).ConfigureAwait(false);
+                var grammarPath = MachineScope.FullPath(cache?.ProjectId.Path
+                    ?? throw new InvalidOperationException("A Trial requires a scratch project for grammar health."));
+                var heldScratch = scratch is not null ? new BorrowableCandidateScratch(scratch, grammarPath) : null;
+                if (heldScratch is not null) transferred = true;
                 candidate = new CandidateRun(dryRun, scope, Selection.Create(scopeConfiguration.Name, words),
-                    exportedDirectory, MachineScope.FullPath(cache?.ProjectId.Path
-                        ?? throw new InvalidOperationException("A Trial requires a scratch project for grammar health.")),
+                    exportedDirectory, grammarPath,
                     projectStandings, partitions, ReadGuidePlan(claim.JobId, claim.Database, cache),
-                    GdrClaimScopes: GdrClaimScopesAdvisory(claim.JobId, cache), Rulings: rulings);
+                    GdrClaimScopes: GdrClaimScopesAdvisory(claim.JobId, cache), Rulings: rulings,
+                    Scratch: heldScratch);
                 candidate = candidate with { PrepareSeconds = TrialPhaseLog.Since(prepareStarted) };
             }
             finally
             {
-                scratch?.Dispose();
+                if (!transferred) scratch?.Dispose();
             }
         }), cancellationToken).ConfigureAwait(false);
 

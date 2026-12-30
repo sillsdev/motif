@@ -63,6 +63,10 @@ internal static class AffixAuthoringPrerequisites
         var minted = proposal.Operations.Where(operation => operation.EntityId is not null)
             .Select(operation => operation.EntityId!.Value.ToGuid()).ToHashSet();
         var stagedReads = new HashSet<Guid>();
+        var includedEntryMembers = new HashSet<Guid>();
+        var includedFormEntries = new HashSet<Guid>();
+        var includedForms = new HashSet<Guid>();
+        var includedMsas = new HashSet<Guid>();
         var soundScopeRead = false;
         var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
         var snapshots = new Dictionary<Guid, ObjectSnapshot>();
@@ -87,28 +91,27 @@ internal static class AffixAuthoringPrerequisites
                 var owner = repository.GetObject(target.ToGuid());
                 if (owner is ILexEntry entry)
                 {
-                    IncludeForm(entry.LexemeFormOA);
-                    foreach (var form in entry.AlternateFormsOS) IncludeForm(form);
-                    foreach (var msa in entry.MorphoSyntaxAnalysesOC) IncludeMsa(msa);
+                    IncludeEntryMembers(entry);
                 }
                 else if (owner is IMoAffixForm form && form.Owner is ILexEntry formEntry)
                 {
-                    Include(formEntry.Guid);
-                    var entryFields = snapshots.TryGetValue(formEntry.Guid, out var entrySnapshot)
-                        ? entrySnapshot.AlternativesFields.ToDictionary(field => field.Key, field => field.Value)
-                        : new Dictionary<string, IReadOnlyDictionary<string, string>>();
-                    var membership = LexiconOwningSnapshots.Snapshot(cache, formEntry);
-                    entryFields[SnapshotFields.LexEntryMorphoSyntaxAnalyses] =
-                        membership.AlternativesFields.GetValueOrDefault(
-                            SnapshotFields.LexEntryMorphoSyntaxAnalyses, new Dictionary<string, string>());
-                    entryFields[SnapshotFields.LexEntryLexemeForm] = ReferenceFieldSnapshotting.ReadAlternatives(formEntry.LexemeFormOA);
-                    entryFields[SnapshotFields.LexEntryAlternateForms] =
-                        LexEntryAlternateFormsSnapshotter.Snapshot(cache, formEntry).AlternativesFields
-                            .GetValueOrDefault(SnapshotFields.LexEntryAlternateForms, new Dictionary<string, string>());
-                    snapshots[formEntry.Guid] = new(CanonicalId.FromGuid(formEntry.Guid), entryFields);
-                    IncludeForm(formEntry.LexemeFormOA);
-                    foreach (var alternate in formEntry.AlternateFormsOS) IncludeForm(alternate);
-                    foreach (var msa in formEntry.MorphoSyntaxAnalysesOC) IncludeMsa(msa);
+                    if (includedFormEntries.Add(formEntry.Guid))
+                    {
+                        Include(formEntry.Guid);
+                        var entryFields = snapshots.TryGetValue(formEntry.Guid, out var entrySnapshot)
+                            ? entrySnapshot.AlternativesFields.ToDictionary(field => field.Key, field => field.Value)
+                            : new Dictionary<string, IReadOnlyDictionary<string, string>>();
+                        var membership = LexiconOwningSnapshots.Snapshot(cache, formEntry);
+                        entryFields[SnapshotFields.LexEntryMorphoSyntaxAnalyses] =
+                            membership.AlternativesFields.GetValueOrDefault(
+                                SnapshotFields.LexEntryMorphoSyntaxAnalyses, new Dictionary<string, string>());
+                        entryFields[SnapshotFields.LexEntryLexemeForm] = ReferenceFieldSnapshotting.ReadAlternatives(formEntry.LexemeFormOA);
+                        entryFields[SnapshotFields.LexEntryAlternateForms] =
+                            LexEntryAlternateFormsSnapshotter.Snapshot(cache, formEntry).AlternativesFields
+                                .GetValueOrDefault(SnapshotFields.LexEntryAlternateForms, new Dictionary<string, string>());
+                        snapshots[formEntry.Guid] = new(CanonicalId.FromGuid(formEntry.Guid), entryFields);
+                    }
+                    IncludeEntryMembers(formEntry);
                 }
                 else if (owner is IMoInflAffMsa msa) IncludeMsa(msa);
                 else if (owner is IPartOfSpeech category) Include(category.Guid);
@@ -354,9 +357,17 @@ internal static class AffixAuthoringPrerequisites
             }
         }
 
+        void IncludeEntryMembers(ILexEntry entry)
+        {
+            if (!includedEntryMembers.Add(entry.Guid)) return;
+            IncludeForm(entry.LexemeFormOA);
+            foreach (var form in entry.AlternateFormsOS) IncludeForm(form);
+            foreach (var msa in entry.MorphoSyntaxAnalysesOC) IncludeMsa(msa);
+        }
+
         void IncludeForm(IMoForm? form)
         {
-            if (form is null || minted.Contains(form.Guid)) return;
+            if (form is null || minted.Contains(form.Guid) || !includedForms.Add(form.Guid)) return;
             var parts = new List<ObjectSnapshot> { MoFormSnapshotter.Snapshot(cache, form), MoFormRelationsSnapshotter.Snapshot(cache, form) };
             if (form is IMoAffixForm affix) parts.Add(MoAffixFormRelationsSnapshotter.Snapshot(cache, affix));
             if (form is IMoAffixAllomorph ordinary) parts.Add(MoAffixAllomorphRelationsSnapshotter.Snapshot(cache, ordinary));
@@ -375,7 +386,7 @@ internal static class AffixAuthoringPrerequisites
 
         void IncludeMsa(IMoMorphSynAnalysis msa)
         {
-            if (minted.Contains(msa.Guid)) return;
+            if (minted.Contains(msa.Guid) || !includedMsas.Add(msa.Guid)) return;
             var category = msa switch
             {
                 IMoInflAffMsa inflectional => inflectional.PartOfSpeechRA,

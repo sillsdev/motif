@@ -47,6 +47,9 @@ internal sealed class ProposedProject : IDisposable
     /// <summary>The folder holding <see cref="FwDataPath"/>.</summary>
     internal string RootDirectory => Path.GetDirectoryName(FwDataPath)!;
 
+    /// <summary>Whether the scratch cache is currently open in memory.</summary>
+    internal bool IsOpen => _scratch is not null;
+
     /// <summary>
     /// The opened copy, loaded again from its saved file after <see cref="Close"/>. Objects read before the close
     /// belong to the closed load and must be read again.

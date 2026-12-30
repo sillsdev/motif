@@ -144,7 +144,7 @@ public static class JobCommands
         string? parserPath = null)
     {
         if (InvalidTrialWords(request) is { } invalid) return CommandOutcome<JobEnqueuedResponse>.Refused(invalid);
-        using var prequeueCost = CostTally.Start();
+        using var prequeueCost = CostTally.Start(mergeIntoOuter: true);
         return WithReviewInputLease(request.WithPrequeueClock(), (leased, onPinned) => EnqueueTrialCaptured(leased, parserPath, null, onPinned));
     }
 

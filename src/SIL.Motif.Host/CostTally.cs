@@ -11,22 +11,28 @@ internal sealed class CostTally : IDisposable
 {
     private static readonly AsyncLocal<CostTally?> Ambient = new();
     private readonly CostTally? _previous;
+    private readonly bool _mergeIntoOuter;
     private readonly object _gate = new();
     private readonly Dictionary<string, long> _stageTicks = new(StringComparer.Ordinal);
     private readonly List<string> _stageOrder = [];
     private int _projectLoads;
     private int _grammarExports;
+    private int _disposed;
 
-    private CostTally(CostTally? previous) => _previous = previous;
+    private CostTally(CostTally? previous, bool mergeIntoOuter)
+    {
+        _previous = previous;
+        _mergeIntoOuter = mergeIntoOuter;
+    }
 
     internal static CostTally? Current => Ambient.Value;
 
     internal int ProjectLoads => Volatile.Read(ref _projectLoads);
     internal int GrammarExports => Volatile.Read(ref _grammarExports);
 
-    internal static CostTally Start()
+    internal static CostTally Start(bool mergeIntoOuter = false)
     {
-        var tally = new CostTally(Ambient.Value);
+        var tally = new CostTally(Ambient.Value, mergeIntoOuter);
         Ambient.Value = tally;
         return tally;
     }
@@ -96,5 +102,16 @@ internal sealed class CostTally : IDisposable
 
     internal static void CountGrammarExport() { if (Ambient.Value is { } tally) Interlocked.Increment(ref tally._grammarExports); }
 
-    public void Dispose() => Ambient.Value = _previous;
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        Ambient.Value = _previous;
+        if (_mergeIntoOuter && _previous is not null)
+        {
+            var loads = Volatile.Read(ref _projectLoads);
+            var exports = Volatile.Read(ref _grammarExports);
+            if (loads != 0) Interlocked.Add(ref _previous._projectLoads, loads);
+            if (exports != 0) Interlocked.Add(ref _previous._grammarExports, exports);
+        }
+    }
 }

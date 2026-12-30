@@ -29,8 +29,8 @@ namespace SIL.Motif.Commands;
 internal static class AutonomousTrialGate
 {
     // Proposals that can lose no word, such as Guide-only or HC-setting-only ones: no Trial gates them.
-    internal static bool ExemptProposal(ProjectLocator project, ProposalRecord proposal) =>
-        proposal.ProposalJson is { } json && ExemptOperations(project, ProposalJsonParser.Parse(json).Operations);
+    internal static bool ExemptProposal(ProjectLocator project, ProposalRecord proposal, LcmCache? live = null) =>
+        proposal.ProposalJson is { } json && ExemptOperations(project, ProposalJsonParser.Parse(json).Operations, live);
 
     /// <summary>
     /// The operations that only register or edit a Source (Motif's own "Motif Sources" list): they reach neither the grammar,
@@ -43,18 +43,31 @@ internal static class AutonomousTrialGate
         ScriptureSourceOperationKinds.SetPath,
     };
 
-    internal static bool ExemptOperations(ProjectLocator project, IReadOnlyList<OperationEnvelope> operations)
+    /// <summary>True when these operations are exempt from the Trial gate without reading the project.</summary>
+    internal static bool IsExemptWithoutProject(IReadOnlyList<OperationEnvelope> operations) =>
+        (operations.Count > 0 && operations.All(operation => ParseNeutralSourceKinds.Contains(operation.Kind))) ||
+        (operations.Count > 0 && operations.All(operation => operation.Kind == AttributionOperationKinds.AppendToBibliography)) ||
+        ActiveParserOnlyProposal.Matches(operations);
+
+    /// <summary>True when deciding whether these operations are exempt from the Trial gate requires reading the project.</summary>
+    internal static bool NeedsProjectReadForExemption(IReadOnlyList<OperationEnvelope> operations) =>
+        !IsExemptWithoutProject(operations) &&
+        (WritingSystemAddOnlyReadiness.OnlyAddsWritingSystems(operations) ||
+         (operations.Any(operation => operation.Kind == EditTextNotesOperationKinds.Set || operation.Target is not null) &&
+          operations.All(GuideNotesOnlyProposal.MayBeExempt)));
+
+    internal static bool ExemptOperations(ProjectLocator project, IReadOnlyList<OperationEnvelope> operations,
+        LcmCache? live = null)
     {
-        if (operations.Count > 0 && operations.All(operation => ParseNeutralSourceKinds.Contains(operation.Kind))) return true;
-        if (operations.Count > 0 && operations.All(operation => operation.Kind == AttributionOperationKinds.AppendToBibliography)) return true;
-        if (ActiveParserOnlyProposal.Matches(operations)) return true;
+        if (IsExemptWithoutProject(operations)) return true;
         if (WritingSystemAddOnlyReadiness.OnlyAddsWritingSystems(operations))
-            return WritingSystemAddOnlyReadiness.LandsAfterAnExistingVernacular(project);
+            return WritingSystemAddOnlyReadiness.LandsAfterAnExistingVernacular(project, live);
         if (operations.All(operation => operation.Kind != EditTextNotesOperationKinds.Set) &&
             operations.All(operation => operation.Target is null)) return false;
-        var sections = ProjectReadCache.ReadSaved(project, (_, cache) => GdrReader.List(cache)
+        HashSet<string> Sections(LcmCache cache) => GdrReader.List(cache)
             .Select(item => SIL.Motif.Runner.Operations.OperationSlotRegistry.ByGuid(SIL.Motif.Contract.Ids.CanonicalId.Parse(item.Id)).Value)
-            .ToHashSet(StringComparer.Ordinal));
+            .ToHashSet(StringComparer.Ordinal);
+        var sections = live is not null ? Sections(live) : ProjectReadCache.ReadSaved(project, (_, cache) => Sections(cache));
         // A section the Proposal creates is a Guide section for its own later edits.
         foreach (var created in operations.Where(operation => operation.Kind == GdrSectionOperationKinds.Create && operation.EntityId is not null))
             sections.Add(SIL.Motif.Runner.Operations.OperationSlotRegistry.ByGuid(created.EntityId!.Value).Value);
@@ -287,7 +300,7 @@ internal static class AutonomousTrialGate
         }
         try
         {
-            if (ExemptProposal(project, proposal)) return null;
+            if (ExemptProposal(project, proposal, live)) return null;
             var configuration = new ProjectConfigurationReader().Read(project);
             if (configuration.GateWordSets is null)
             {

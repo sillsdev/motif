@@ -126,4 +126,47 @@ public sealed class DeclareDependenciesIndexTests
         var unscoped = Assert.Single(ProposalCommands.DeclareDependencies(batchInput, [editRefA], index));
         Assert.Equal(2, unscoped.DependsOn.Count);
     }
+
+    [Fact]
+    public void ClearingDependenciesForDeletedAffixProcessMatchAFullScanInStagedOrder()
+    {
+        var entryA = CanonicalId.Mint();
+        var entryB = CanonicalId.Mint();
+        var memberOne = CanonicalId.Mint();
+        var memberTwo = CanonicalId.Mint();
+        var unrelated = CanonicalId.Mint();
+        var priorRefOne = new OperationEnvelope(CanonicalId.Mint(), LexicalSenseOperationKinds.SetGloss,
+            target: unrelated, after: JsonSerializer.SerializeToElement(new { ws = "en", form = memberOne.Value }));
+        var priorDeleteSameEntry = new OperationEnvelope(CanonicalId.Mint(), AffixProcessDeleteOperationKinds.Delete,
+            target: entryA, after: JsonSerializer.SerializeToElement(new { entry = entryA.Value, members = new[] { unrelated.Value } }));
+        var priorRefTwo = new OperationEnvelope(CanonicalId.Mint(), LexicalSenseOperationKinds.SetGloss,
+            target: unrelated, after: JsonSerializer.SerializeToElement(new { ws = "en", form = memberTwo.Value }));
+        var priorOtherEntry = new OperationEnvelope(CanonicalId.Mint(), AffixProcessDeleteOperationKinds.Delete,
+            target: entryB, after: JsonSerializer.SerializeToElement(new { entry = entryB.Value, members = new[] { unrelated.Value } }));
+        var index = new ProposalCommands.StagedDependencyIndex([priorRefOne, priorDeleteSameEntry]);
+        index.Add([priorRefTwo, priorOtherEntry]);
+
+        var delete = new OperationEnvelope(CanonicalId.Mint(), AffixProcessDeleteOperationKinds.Delete,
+            target: entryA, after: JsonSerializer.SerializeToElement(new
+            {
+                entry = entryA.Value,
+                members = new[] { memberOne.Value, memberTwo.Value },
+            }));
+        var declared = Assert.Single(ProposalCommands.DeclareDependencies(JsonSerializer.SerializeToElement(new { }),
+            [delete], index));
+
+        Assert.Equal(
+            [priorRefOne.OperationId, priorDeleteSameEntry.OperationId, priorRefTwo.OperationId],
+            declared.DependsOn.Select(dependency => dependency.OperationId).ToArray());
+
+        // A second delete added incrementally must also observe the earlier delete of the same entry.
+        index.Add([declared]);
+        var followUp = new OperationEnvelope(CanonicalId.Mint(), AffixProcessDeleteOperationKinds.Delete,
+            target: entryA, after: JsonSerializer.SerializeToElement(new { entry = entryA.Value, members = Array.Empty<string>() }));
+        var declaredFollowUp = Assert.Single(ProposalCommands.DeclareDependencies(JsonSerializer.SerializeToElement(new { }),
+            [followUp], index));
+        Assert.Equal(
+            [priorDeleteSameEntry.OperationId, declared.OperationId],
+            declaredFollowUp.DependsOn.Select(dependency => dependency.OperationId).ToArray());
+    }
 }

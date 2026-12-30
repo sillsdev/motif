@@ -427,15 +427,23 @@ public static class RetirementExpectationTranslator
         FrozenExpectationSet original, BaselineToken sourceBaseline, Proposal proposal, DryRun dryRun)
     {
         var candidates = ReadStagedJudgments(sourceBaseline, proposal, dryRun);
+        var byReplaced = new Dictionary<(string RevisionId, string ContentDigest), List<StagedJudgment>>();
+        foreach (var candidate in candidates)
+            foreach (var parent in candidate.Judgment.Replaces)
+            {
+                var key = (parent.RevisionId, parent.ContentDigest);
+                if (!byReplaced.TryGetValue(key, out var list)) byReplaced[key] = list = [];
+                if (!list.Contains(candidate)) list.Add(candidate);
+            }
         var result = original.ReviewedNegatives.ToDictionary(item => item.CaseId, StringComparer.Ordinal);
         foreach (var negative in original.ReviewedNegatives)
         {
-            var revisions = candidates.Where(item => item.Judgment.Replaces.Any(parent =>
-                parent.RevisionId == negative.Revision && parent.ContentDigest == negative.ContentDigest)).ToArray();
-            if (revisions.Length > 1)
+            if (!byReplaced.TryGetValue((negative.Revision, negative.ContentDigest), out var revisions) ||
+                revisions.Count == 0)
+                continue;
+            if (revisions.Count > 1)
                 Refuse(RetirementExpectationTranslationRefusalKind.JudgmentRevisionMismatch,
                     $"Reviewed negative '{negative.CaseId}' has multiple staged replacement revisions.");
-            if (revisions.Length == 0) continue;
             var revision = revisions[0];
             if (revision.Judgment.Actor?.Kind != JudgmentActorKind.Human)
                 Refuse(RetirementExpectationTranslationRefusalKind.JudgmentRevisionMismatch,
@@ -457,6 +465,8 @@ public static class RetirementExpectationTranslator
         BaselineToken sourceBaseline, Proposal proposal, DryRun dryRun)
     {
         var result = new List<StagedJudgment>();
+        JudgmentRecordOperations.StagedParagraphIndex? paragraphs = null;
+        Dictionary<CanonicalId, List<ExpectedEffect>>? effectsByTarget = null;
         foreach (var operation in proposal.Operations.Where(item => item.Kind == HumanJudgmentCustomFieldOperationKinds.Set))
         {
             var target = operation.Target ?? throw Refusal(
@@ -469,10 +479,20 @@ public static class RetirementExpectationTranslator
                 textValue.ValueKind != JsonValueKind.String)
                 throw Refusal(RetirementExpectationTranslationRefusalKind.JudgmentRevisionMismatch,
                     "A staged Notebook judgment operation has no exact record and text.");
-            var expected = dryRun.ExpectedEffects.Where(item => item.CanonicalId == target &&
-                item.Field == SnapshotFields.RnGenericRecMotifHumanJudgment).ToArray();
+            if (effectsByTarget is null)
+            {
+                effectsByTarget = new Dictionary<CanonicalId, List<ExpectedEffect>>();
+                foreach (var effect in dryRun.ExpectedEffects)
+                {
+                    if (effect.Field != SnapshotFields.RnGenericRecMotifHumanJudgment) continue;
+                    if (!effectsByTarget.TryGetValue(effect.CanonicalId, out var list))
+                        effectsByTarget[effect.CanonicalId] = list = [];
+                    list.Add(effect);
+                }
+            }
+            var expected = effectsByTarget.GetValueOrDefault(target);
             var value = textValue.GetString()!;
-            if (expected.Length != 1 || expected[0].Before.Count != 0 ||
+            if (expected is not { Count: 1 } || expected[0].Before.Count != 0 ||
                 !expected[0].After.TryGetValue("text", out var afterText) || afterText != value)
                 Refuse(RetirementExpectationTranslationRefusalKind.JudgmentRevisionMismatch,
                     $"Notebook judgment record '{target.Value}' is not an exact new-record Dry Run effect.");
@@ -480,11 +500,12 @@ public static class RetirementExpectationTranslator
                 Refuse(RetirementExpectationTranslationRefusalKind.BindingMismatch,
                     "A staged Notebook revision requires the source Baseline's exact project identity.");
             var projectId = CanonicalId.FromGuid(projectGuid).Value;
+            paragraphs ??= new JudgmentRecordOperations.StagedParagraphIndex(proposal.Operations);
             HumanJudgment judgment;
             try
             {
                 judgment = HumanJudgmentCodec.Read(value, null,
-                    JudgmentRecordOperations.StagedParagraphs(proposal.Operations, target),
+                    paragraphs.StagedParagraphs(target),
                     projectId, target.Value).Judgment;
             }
             catch (FormatException error)

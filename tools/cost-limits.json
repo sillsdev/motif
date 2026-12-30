@@ -11,8 +11,8 @@
   "duplicateLibraryBytes": 160000000,
   "commands": {
     "capture": { "projectLoads": 1, "grammarExports": 0, "keptBytes": 1080000 },
-    "trial": { "projectLoads": 6, "grammarExports": 0, "keptBytes": 1300000 },
-    "apply": { "projectLoads": 3, "grammarExports": 0, "keptBytes": 1250000 },
+    "trial": { "projectLoads": 4, "grammarExports": 0, "keptBytes": 1300000 },
+    "apply": { "projectLoads": 1, "grammarExports": 0, "keptBytes": 1250000 },
     "firstQuery": { "projectLoads": 1, "grammarExports": 0, "keptBytes": 1120000 }
   }
 }

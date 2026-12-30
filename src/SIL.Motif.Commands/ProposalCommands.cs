@@ -1511,11 +1511,67 @@ public static partial class ProposalCommands
             "`motif baseline capture --project \"" + fwDataPath + "\"`." };
     }
 
+    internal sealed class OpenedApplyProject(
+        LcmCache cache,
+        FwDataProjectLoader loader,
+        string? recordedSource,
+        ProgressSourceIdentity? originalIdentity,
+        ProgressSidecarIdentity? loadedSidecars,
+        SIL.Motif.Contract.Baselines.BaselineToken? currentBaseline) : IDisposable
+    {
+        private LcmCache? _cache = cache;
+
+        public LcmCache Cache => _cache ?? throw new ObjectDisposedException(nameof(OpenedApplyProject));
+        public FwDataProjectLoader Loader { get; } = loader;
+        public string? RecordedSource { get; } = recordedSource;
+        public ProgressSourceIdentity? OriginalIdentity { get; } = originalIdentity;
+        public ProgressSidecarIdentity? LoadedSidecars { get; } = loadedSidecars;
+        public SIL.Motif.Contract.Baselines.BaselineToken? CurrentBaseline { get; } = currentBaseline;
+
+        public LcmCache TakeCache()
+        {
+            var taken = Cache;
+            _cache = null;
+            return taken;
+        }
+
+        public void Dispose()
+        {
+            var cache = _cache;
+            _cache = null;
+            cache?.Dispose();
+        }
+    }
+
+    internal static CommandOutcome<OpenedApplyProject> OpenApplyCache(
+        MotifDatabase database, ProjectLocator project, ProjectApplyLease? lease)
+    {
+        var loader = ApplyLoaderFactory();
+        if (IsTestTarget(TestPoints.FailLiveApplyWritingSystemFor, project.FullFwDataPath))
+            throw ProjectWritingSystemsUnavailableException.MissingStore(project.FullFwDataPath);
+        var recordedSource = ProgressRepository.ReadSourceIdentity(database);
+        var originalIdentity = ProgressSourceIdentity.Parse(recordedSource);
+        var loadedSidecars = ProgressSourceIdentity.CaptureSidecars(project.FullFwDataPath);
+        var published = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
+        LcmCache cache;
+        try
+        {
+            cache = LoadedProjectDigest.Load(project.FullFwDataPath, published, () => lease is null
+                ? loader.LoadCache(project.FullFwDataPath) : loader.LoadCacheForWrite(project.FullFwDataPath, lease));
+        }
+        catch (ProjectModelOlderException exception)
+        {
+            return CommandOutcome<OpenedApplyProject>.Refused(ProjectLeaseRefusal.OlderModel(project.FullFwDataPath, exception));
+        }
+        return CommandOutcome<OpenedApplyProject>.Success(new OpenedApplyProject(
+            cache, loader, recordedSource, originalIdentity, loadedSidecars, published?.Token));
+    }
+
     internal static CommandOutcome<ApplyProjection> ApplyWithinLease(ApplyRequest request, ProjectApplyLease? lease,
-        CancellationToken cancellationToken = default, bool gatesPerson = true) =>
+        CancellationToken cancellationToken = default, bool gatesPerson = true, OpenedApplyProject? opened = null) =>
         ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
             BuildApplyProjection(database, project, request.ProposalId, request.Actor, lease, request.Force, request.Attribution,
-                request.NoBackground, cancellationToken, gatesPerson));
+                request.NoBackground, cancellationToken, gatesPerson, opened));
 
     /// <summary>Lets a test give the calling flow its own loader to control the save; other flows are unaffected.</summary>
     internal static AsyncLocal<Func<FwDataProjectLoader>?> ApplyLoaderOverride { get; } = new();
@@ -1639,12 +1695,12 @@ public static partial class ProposalCommands
     // What --force went past, for the Receipt; read before the project changes, or the Trial would read as stale.
     private static AppliedForce ForcedPast(MotifDatabase database, ProjectLocator project, CanonicalId proposal,
         SIL.Motif.Contract.Model.Proposal envelope, ApplyAuthorizationDecision authorization,
-        AutonomousTrialGate.GateStop? gateStop)
+        AutonomousTrialGate.GateStop? gateStop, LcmCache? live = null)
     {
         var refusals = new List<Refusal?>();
         try
         {
-            if (!AutonomousTrialGate.ExemptOperations(project, envelope.Operations))
+            if (!AutonomousTrialGate.ExemptOperations(project, envelope.Operations, live))
                 refusals.Add(PendingChangesWorkflow.CheckTrial(database, project, proposal, parserPath: null));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -2434,7 +2490,7 @@ public static partial class ProposalCommands
     internal static CommandOutcome<ApplyProjection> BuildApplyProjection(
         MotifDatabase database, ProjectLocator project, string proposalId, Actor actor, ProjectApplyLease? lease,
         bool force = false, ApplyAttribution? attribution = null, bool noBackground = false,
-        CancellationToken cancellationToken = default, bool gatesPerson = true)
+        CancellationToken cancellationToken = default, bool gatesPerson = true, OpenedApplyProject? opened = null)
     {
         LcmCache? cache = null;
         var receiptRecorded = false;
@@ -2490,7 +2546,7 @@ public static partial class ProposalCommands
             (string JobId, string Gate)? checkedTrial = null;
             if (ApplyAdmission.Check(new ApplyAdmissionContext(database, project, record.ProposalId,
                     () => envelope.Operations, actor, record.IsPendingChanges, record.Status == ManifestStatus.Applied,
-                    record, envelope, attribution), ApplyAdmissionPhase.All) is { } admissionRefusal)
+                    record, envelope, attribution, Cache: opened?.Cache), ApplyAdmissionPhase.All) is { } admissionRefusal)
                 return CommandOutcome<ApplyProjection>.Refused(admissionRefusal);
 
             var manifest = ProposalRecordMapping.ToManifest(record);
@@ -2510,7 +2566,7 @@ public static partial class ProposalCommands
 
             // Checked before loading the project; an agent's gate was already judged by the admission rules above.
             var authorization = ApplyAuthorization.Evaluate(database, project, record, envelope, manifest, actor, null, null,
-                judgeGate: gatesPerson || actor.IsAgent, gateAlreadyAdmitted: actor.IsAgent);
+                judgeGate: gatesPerson || actor.IsAgent, gateAlreadyAdmitted: actor.IsAgent, live: opened?.Cache);
             if (authorization.PendingRefusal is { } authorizationRefusal)
                 return CommandOutcome<ApplyProjection>.Refused(authorizationRefusal);
             if (!force && authorization.BuildRefusal is { } buildRefusal)
@@ -2542,21 +2598,27 @@ public static partial class ProposalCommands
                         : Fact(("proposalId", id), ("assessmentId", candidate?.AssessmentId))));
             }
 
-            var loader = ApplyLoaderFactory();
-            if (IsTestTarget(TestPoints.FailLiveApplyWritingSystemFor, project.FullFwDataPath))
-                throw ProjectWritingSystemsUnavailableException.MissingStore(project.FullFwDataPath);
-            var recordedSource = ProgressRepository.ReadSourceIdentity(database);
-            var originalIdentity = ProgressSourceIdentity.Parse(recordedSource);
-            var loadedSidecars = ProgressSourceIdentity.CaptureSidecars(project.FullFwDataPath);
-            try
+            FwDataProjectLoader loader;
+            string? recordedSource;
+            ProgressSourceIdentity? originalIdentity;
+            ProgressSidecarIdentity? loadedSidecars;
+            if (opened is not null)
             {
-                var published = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
-                cache = LoadedProjectDigest.Load(project.FullFwDataPath, published, () => lease is null
-                    ? loader.LoadCache(project.FullFwDataPath) : loader.LoadCacheForWrite(project.FullFwDataPath, lease));
+                loader = opened.Loader;
+                recordedSource = opened.RecordedSource;
+                originalIdentity = opened.OriginalIdentity;
+                loadedSidecars = opened.LoadedSidecars;
+                cache = opened.TakeCache();
             }
-            catch (ProjectModelOlderException exception)
+            else
             {
-                return CommandOutcome<ApplyProjection>.Refused(ProjectLeaseRefusal.OlderModel(project.FullFwDataPath, exception));
+                var openedNow = OpenApplyCache(database, project, lease);
+                if (!openedNow.Succeeded) return CommandOutcome<ApplyProjection>.Refused(openedNow.Refusal!);
+                loader = openedNow.Value!.Loader;
+                recordedSource = openedNow.Value.RecordedSource;
+                originalIdentity = openedNow.Value.OriginalIdentity;
+                loadedSidecars = openedNow.Value.LoadedSidecars;
+                cache = openedNow.Value.TakeCache();
             }
             try
             {
@@ -2622,7 +2684,7 @@ public static partial class ProposalCommands
                     ? new ApplyNote(manifest.Label ?? "Motif change", record.Rationale)
                     : null;
                 if (ApplyAdmission.Check(new ApplyAdmissionContext(database, project, canonicalId,
-                        () => envelope.Operations, actor), ApplyAdmissionPhase.Standing) is { } beforeMutationRefusal)
+                        () => envelope.Operations, actor, Cache: cache), ApplyAdmissionPhase.Standing) is { } beforeMutationRefusal)
                     return CommandOutcome<ApplyProjection>.Refused(beforeMutationRefusal);
                 if (record.Status != ManifestStatus.Applied)
                 {
@@ -2641,7 +2703,7 @@ public static partial class ProposalCommands
                 var trialAtApply = record.Status == ManifestStatus.Applied ? null : TrialAtApply(database, project, canonicalId, checkedTrial);
                 var forced = force && record.Status != ManifestStatus.Applied
                     ? ForcedPast(database, project, canonicalId, envelope, authorization,
-                        liveStop ?? authorization.GateStop) : null;
+                        liveStop ?? authorization.GateStop, cache) : null;
                 // The anchored Dry Run's list stays what was reviewed after the Baseline moves.
                 var reviewed = authorization.BoundDryRun ?? FindAnchoredDryRun(database, project, manifest);
                 var receipt = CostTally.Time("apply-ops", () => ProposalApplier.Apply(cache, envelope, manifest.Anchor, string.Empty, description,

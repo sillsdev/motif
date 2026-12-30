@@ -35,9 +35,12 @@ internal static class WritingSystemAddOnlyReadiness
     /// For the Trial gate, which has no Dry Run: whether the project already has a current vernacular writing system,
     /// so an add cannot become the first one.
     /// </summary>
-    public static bool LandsAfterAnExistingVernacular(SIL.Motif.Contract.Projects.ProjectLocator project) =>
-        ProjectReadCache.ReadSaved(project, (_, cache) =>
-            cache.ServiceLocator.WritingSystems.CurrentVernacularWritingSystems.Any());
+    public static bool LandsAfterAnExistingVernacular(SIL.Motif.Contract.Projects.ProjectLocator project,
+        SIL.LCModel.LcmCache? live = null) =>
+        live is not null
+            ? live.ServiceLocator.WritingSystems.CurrentVernacularWritingSystems.Any()
+            : ProjectReadCache.ReadSaved(project, (_, cache) =>
+                cache.ServiceLocator.WritingSystems.CurrentVernacularWritingSystems.Any());
 
     /// <summary>Whether there is at least one operation and every one adds a vernacular writing system.</summary>
     public static bool OnlyAddsWritingSystems(IReadOnlyList<OperationEnvelope> operations) =>

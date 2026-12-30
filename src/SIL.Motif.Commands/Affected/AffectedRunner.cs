@@ -101,7 +101,7 @@ internal static class AffectedRunner
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
         CommandOutcome<ProposalAfterGrammar> resolved;
-        try { resolved = ProposalAfterGrammar.Resolve(database, project, baseline, proposalId, linked.Token); }
+        try { resolved = ProposalAfterGrammar.Resolve(database, project, baseline, proposalId, linked.Token, keepOpen: true); }
         catch (OperationCanceledException) when (budget.Token.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
             return CommandOutcome<AffectedRun>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
@@ -110,6 +110,7 @@ internal static class AffectedRunner
         if (!resolved.Succeeded) return CommandOutcome<AffectedRun>.Refused(resolved.Refusal!);
         using var after = resolved.Value!;
         var read = ReadWordsAndMarks(database, baseline, proposalId, corpus, after);
+        after.Close();
         if (!read.Succeeded) return CommandOutcome<AffectedRun>.Refused(read.Refusal!);
         var (marks, universe, lowered) = read.Value!;
         // The waits below have no known end, so no loaded project may outlive the read above.
@@ -188,12 +189,13 @@ internal static class AffectedRunner
     private static CommandOutcome<WordsAndMarks> ReadWordsAndMarks(MotifDatabase database, BaselineRecord baseline,
         string proposalId, IReadOnlyList<SourceWords> corpus, ProposalAfterGrammar after)
     {
-        using var before = BaselineReadCache.Open(baseline.FwDataPath);
-        using var afterCache = after.OpenRead();
+        using var before = BaselineReadScope.Open(baseline.FwDataPath);
+        var (afterCache, afterOwnership) = after.BorrowRead();
+        using var disposeAfter = afterOwnership;
         var operations = OperationsOf(database, proposalId, before.Cache);
         if (!operations.Succeeded)
             return CommandOutcome<WordsAndMarks>.Refused(operations.Refusal!);
-        var marks = AffectedMarks.Compute(operations.Value!, before.Cache, afterCache.Cache);
+        var marks = AffectedMarks.Compute(operations.Value!, before.Cache, afterCache);
         var universe = AffectedSet.UniverseOf(LcmWordformCorpus.ExtractForms(before.Cache), corpus);
         return CommandOutcome<WordsAndMarks>.Success(
             new(marks, universe, LowercasedForms(universe, LowercasePass.ForCache(before.Cache))));

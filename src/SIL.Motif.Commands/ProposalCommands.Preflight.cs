@@ -32,33 +32,8 @@ public static partial class ProposalCommands
                 var currentBaseline = new BaselineRepository(database)
                     .GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
                 return ProjectReadCache.ReadCurrent(project, currentBaseline,
-                    File.GetLastWriteTimeUtc(project.FullFwDataPath).Ticks, (cache, _) =>
-                    {
-                        // Same drift code as Apply, pinned by `PreflightRefusesWhenTheJudgmentFieldWasRenamedOrDeleted`.
-                        if (proposal.Operations.Any(operation => operation.Kind == HumanJudgmentCustomFieldOperationKinds.Set))
-                        {
-                            try { HumanJudgmentCustomFieldOperationKinds.RequireCompatibleField(cache); }
-                            catch (InvalidOperationException ex)
-                            {
-                                return CommandOutcome<PreflightResponse>.Refused(new Refusal(
-                                    "apply.drift", FailureReason.StoreInconsistent, ex.Message,
-                                    Fact(("proposalId", request.ProposalId))));
-                            }
-                        }
-                        // The Source fields are checked the same way, before Apply adds or writes them.
-                        if (proposal.Operations.Any(operation => operation.Kind.StartsWith("scripture/source/", StringComparison.Ordinal)))
-                        {
-                            try { ScriptureSourceOperationKinds.RequireCompatibleFields(cache); }
-                            catch (InvalidOperationException ex)
-                            {
-                                return CommandOutcome<PreflightResponse>.Refused(new Refusal(
-                                    "apply.drift", FailureReason.StoreInconsistent, ex.Message,
-                                    Fact(("proposalId", request.ProposalId))));
-                            }
-                        }
-                        return CommandOutcome<PreflightResponse>.Success(new PreflightResponse(id,
-                            ChangeFitPreflight.Check(cache, proposal, currentBaseline?.Token)));
-                    });
+                    File.GetLastWriteTimeUtc(project.FullFwDataPath).Ticks,
+                    (cache, _) => PreflightOnCache(cache, id, request.ProposalId, proposal, currentBaseline?.Token));
             }
             // A save interrupted while copying remains retryable at the store boundary.
             catch (Exception ex) when (ex is not (ProjectWritingSystemsUnavailableException or LcmFileLockedException or ProjectSavingException
@@ -69,5 +44,44 @@ public static partial class ProposalCommands
                     Fact(("proposalId", request.ProposalId))));
             }
         });
+    }
+
+    internal static CommandOutcome<PreflightResponse> PreflightOnCache(LcmCache cache, string id, string rawProposalId,
+        SIL.Motif.Contract.Model.Proposal proposal, SIL.Motif.Contract.Baselines.BaselineToken? currentBaseline)
+    {
+        try
+        {
+            // Same drift code as Apply, pinned by `PreflightRefusesWhenTheJudgmentFieldWasRenamedOrDeleted`.
+            if (proposal.Operations.Any(operation => operation.Kind == HumanJudgmentCustomFieldOperationKinds.Set))
+            {
+                try { HumanJudgmentCustomFieldOperationKinds.RequireCompatibleField(cache); }
+                catch (InvalidOperationException ex)
+                {
+                    return CommandOutcome<PreflightResponse>.Refused(new Refusal(
+                        "apply.drift", FailureReason.StoreInconsistent, ex.Message,
+                        Fact(("proposalId", rawProposalId))));
+                }
+            }
+            // The Source fields are checked the same way, before Apply adds or writes them.
+            if (proposal.Operations.Any(operation => operation.Kind.StartsWith("scripture/source/", StringComparison.Ordinal)))
+            {
+                try { ScriptureSourceOperationKinds.RequireCompatibleFields(cache); }
+                catch (InvalidOperationException ex)
+                {
+                    return CommandOutcome<PreflightResponse>.Refused(new Refusal(
+                        "apply.drift", FailureReason.StoreInconsistent, ex.Message,
+                        Fact(("proposalId", rawProposalId))));
+                }
+            }
+            return CommandOutcome<PreflightResponse>.Success(new PreflightResponse(id,
+                ChangeFitPreflight.Check(cache, proposal, currentBaseline)));
+        }
+        catch (Exception ex) when (ex is not (ProjectWritingSystemsUnavailableException or LcmFileLockedException or ProjectSavingException
+            or ProjectBaselineBusyException))
+        {
+            return CommandOutcome<PreflightResponse>.Refused(new Refusal(
+                "preflight.unavailable", FailureReason.Refused, ex.Message,
+                Fact(("proposalId", rawProposalId))));
+        }
     }
 }

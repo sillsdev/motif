@@ -37,21 +37,33 @@ internal static class ParsimonyDecisionIdentity
     }
 
     /// <summary>Whether a Draft already stages a disposition with the same key.</summary>
-    internal static bool IsStaged(IEnumerable<OperationEnvelope> operations, string projectId, string key) =>
-        operations.Where(operation => operation.Kind == HumanJudgmentCustomFieldOperationKinds.Set &&
-                operation.Target is { } && operation.After is { } after &&
-                after.TryGetProperty("text", out var text) && text.ValueKind == JsonValueKind.String)
-            .Any(operation => IsSameStagedDecision(operations, operation, projectId, key));
+    internal static bool IsStaged(IEnumerable<OperationEnvelope> operations, string projectId, string key)
+    {
+        var all = operations as IReadOnlyList<OperationEnvelope> ?? operations.ToArray();
+        JudgmentRecordOperations.StagedParagraphIndex? paragraphs = null;
+        foreach (var operation in all)
+        {
+            if (operation.Kind != HumanJudgmentCustomFieldOperationKinds.Set ||
+                operation.Target is null ||
+                operation.After is not { } after ||
+                !after.TryGetProperty("text", out var text) ||
+                text.ValueKind != JsonValueKind.String)
+                continue;
+            paragraphs ??= new JudgmentRecordOperations.StagedParagraphIndex(all);
+            if (IsSameStagedDecision(paragraphs, operation, text.GetString()!, projectId, key))
+                return true;
+        }
+        return false;
+    }
 
     private static bool IsSameStagedDecision(
-        IEnumerable<OperationEnvelope> operations, OperationEnvelope operation, string projectId, string key)
+        JudgmentRecordOperations.StagedParagraphIndex paragraphs, OperationEnvelope operation, string text,
+        string projectId, string key)
     {
         try
         {
-            var text = operation.After!.Value.GetProperty("text").GetString()!;
-            var all = operations.ToArray();
             var judgment = HumanJudgmentCodec.Read(text, null,
-                JudgmentRecordOperations.StagedParagraphs(all, operation.Target!.Value),
+                paragraphs.StagedParagraphs(operation.Target!.Value),
                 projectId, operation.Target!.Value.Value).Judgment;
             return judgment.Body is DispositionJudgment && KeyOf(judgment) == key;
         }

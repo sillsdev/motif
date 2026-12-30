@@ -1,3 +1,4 @@
+using SIL.LCModel;
 using SIL.Motif.Host;
 using SIL.Motif.Projection;
 using SIL.Motif.Contract.Baselines;
@@ -58,6 +59,17 @@ internal sealed class ProposalAfterGrammar : IDisposable
     internal BaselineReadCache OpenRead() => BaselineReadCache.OpenFinished(FwDataPath,
         _copy?.LinkStagingRoot ?? BaselineScratchFactory.StagingRootFor(RootDirectory));
 
+    /// <summary>Borrows the still-open scratch cache when available, avoiding a second load of the after grammar.</summary>
+    internal (LcmCache Cache, IDisposable? Ownership) BorrowRead()
+    {
+        if (_copy is { IsOpen: true } open) return (open.Cache, null);
+        var reader = OpenRead();
+        return (reader.Cache, reader);
+    }
+
+    /// <summary>Releases any still-open scratch cache while keeping its saved project file on disk.</summary>
+    internal void Close() => _copy?.Close();
+
     /// <summary>Whether this is a Trial's own copy rather than a scratch build.</summary>
     internal bool IsTrialCopy => _copy is null;
 
@@ -103,13 +115,14 @@ internal sealed class ProposalAfterGrammar : IDisposable
 
     /// <summary>Resolves the after grammar: a Trial copy that is current, else a scratch build.</summary>
     internal static CommandOutcome<ProposalAfterGrammar> Resolve(MotifDatabase database, ProjectLocator project,
-        BaselineRecord? current, string proposalId, CancellationToken cancellationToken, Action<string>? notice = null) =>
+        BaselineRecord? current, string proposalId, CancellationToken cancellationToken, Action<string>? notice = null,
+        bool keepOpen = false) =>
         Resolve(database, current, project, proposalId, ReadLookup(database, project, proposalId), cancellationToken,
-            notice);
+            notice, keepOpen);
 
     internal static CommandOutcome<ProposalAfterGrammar> Resolve(MotifDatabase database, BaselineRecord? current,
         ProjectLocator project, string proposalId, TrialCopyLookup lookup, CancellationToken cancellationToken,
-        Action<string>? notice = null)
+        Action<string>? notice = null, bool keepOpen = false)
     {
         var progress = notice ?? (_ => { });
         if (current is null) return TracedGrammar.NoBaseline<ProposalAfterGrammar>(project.FullFwDataPath);
@@ -151,7 +164,7 @@ internal sealed class ProposalAfterGrammar : IDisposable
             using (Host.PanGloss.AssessmentRunLock.AcquireForBaseline(current.FwDataPath))
                 copy = ProposedProject.Open(current.FwDataPath, cancellationToken);
             copy.Apply(proposal, prerequisites, cancellationToken);
-            copy.Close();
+            if (!keepOpen) copy.Close();
             progress($"Proposal {proposalId}: after grammar built in {clock.Elapsed.TotalSeconds:0.#} s.");
             return CommandOutcome<ProposalAfterGrammar>.Success(new ProposalAfterGrammar(copy.FwDataPath,
                 copy.RootDirectory, current.Token, label,

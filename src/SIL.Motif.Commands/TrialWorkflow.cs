@@ -73,9 +73,10 @@ public static class TrialWorkflow
     {
         if (TrialAffectedFreeze.ScopeOf(request) is { Succeeded: false } badScope)
             return CommandOutcome<TrialEnqueued>.Refused(badScope.Refusal!);
-        using var prequeueCost = CostTally.Start();
+        using var prequeueCost = CostTally.Start(mergeIntoOuter: true);
         return EnqueueWithUpdateGate(() => TrialBaselines.WithAdmission(request = request.WithPrequeueClock(), (admission, waitedMs) =>
         {
+            using var sharedBaselineRead = SIL.Motif.Host.Baselines.BaselineReadScope.Begin();
             // Located once: limits resolved without the parser cannot follow an earlier run's time limit.
             var parser = parserPath ?? SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate();
             if (request.BaselineAssessmentIds is null)

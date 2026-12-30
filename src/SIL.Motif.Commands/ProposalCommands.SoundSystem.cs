@@ -1200,10 +1200,7 @@ public static partial class ProposalCommands
             var editors = staged.EditorsMatching(operation, references)
                 .Select(position => staged.Operations[position].OperationId).Except(creatorSet).ToArray();
             var clearing = operation.Kind == AffixProcessDeleteOperationKinds.Delete
-                ? staged.Operations.Where(prior => prior.After is { } priorAfter && (ReferencesDeletedGraph(priorAfter, operation) ||
-                        prior.Kind == AffixProcessDeleteOperationKinds.Delete &&
-                        priorAfter.GetProperty("entry").GetString() == operation.After!.Value.GetProperty("entry").GetString()))
-                    .Select(prior => prior.OperationId)
+                ? staged.ClearingPositions(operation).Select(position => staged.Operations[position].OperationId)
                 : Enumerable.Empty<CanonicalId>();
             var dependencies = operation.DependsOn.Select(dependency => dependency.OperationId)
                 .Concat(clearing)
@@ -1216,15 +1213,6 @@ public static partial class ProposalCommands
         }).ToArray();
     }
 
-    private static bool ReferencesDeletedGraph(JsonElement prior, OperationEnvelope deletion)
-    {
-        var deleted = new HashSet<Guid>();
-        CollectIds(deletion.After!.Value.GetProperty("members"), deleted, reference: true);
-        var references = new HashSet<Guid>();
-        CollectIds(prior, references);
-        return deleted.Overlaps(references);
-    }
-
     /// <summary>Staged operations and their lookups, kept across steps.</summary>
     internal sealed class StagedDependencyIndex
     {
@@ -1235,6 +1223,9 @@ public static partial class ProposalCommands
 
         // Approvals at different Occurrences of one Source commute, so they wait on the Source's other edits only.
         private readonly Dictionary<Guid, List<int>> _approvalsByTarget = new();
+        private Dictionary<Guid, List<int>>? _byAfterReference;
+        private Dictionary<string, List<int>>? _deletesByEntry;
+        private int _clearingIndexedCount;
 
         public StagedDependencyIndex(IEnumerable<OperationEnvelope> retained) => Add(retained);
 
@@ -1249,6 +1240,48 @@ public static partial class ProposalCommands
                 if (operation.Target is { } modified)
                     Index(IsApproval(operation) ? _approvalsByTarget : ByTarget, modified.ToGuid(), position);
             }
+        }
+
+        /// <summary>The positions, in staged order, of prior operations touching a deleted affix process graph or entry.</summary>
+        public IReadOnlyList<int> ClearingPositions(OperationEnvelope deletion)
+        {
+            EnsureClearingIndex();
+            var deleted = new HashSet<Guid>();
+            CollectIds(deletion.After!.Value.GetProperty("members"), deleted, reference: true);
+            var found = new HashSet<int>();
+            foreach (var guid in deleted)
+                if (_byAfterReference!.TryGetValue(guid, out var positions))
+                    foreach (var position in positions) found.Add(position);
+            var entry = deletion.After!.Value.GetProperty("entry").GetString();
+            if (entry is not null && _deletesByEntry!.TryGetValue(entry, out var sameEntry))
+                foreach (var position in sameEntry) found.Add(position);
+            if (found.Count == 0) return Array.Empty<int>();
+            var ordered = found.ToArray();
+            Array.Sort(ordered);
+            return ordered;
+        }
+
+        private void EnsureClearingIndex()
+        {
+            _byAfterReference ??= new Dictionary<Guid, List<int>>();
+            _deletesByEntry ??= new Dictionary<string, List<int>>(StringComparer.Ordinal);
+            if (_clearingIndexedCount == Operations.Count) return;
+            var references = new HashSet<Guid>();
+            for (var position = _clearingIndexedCount; position < Operations.Count; position++)
+            {
+                var prior = Operations[position];
+                if (prior.After is not { } priorAfter) continue;
+                references.Clear();
+                CollectIds(priorAfter, references);
+                foreach (var guid in references) Index(_byAfterReference, guid, position);
+                if (prior.Kind == AffixProcessDeleteOperationKinds.Delete &&
+                    priorAfter.GetProperty("entry").GetString() is { } entry)
+                {
+                    if (!_deletesByEntry.TryGetValue(entry, out var list)) _deletesByEntry[entry] = list = [];
+                    list.Add(position);
+                }
+            }
+            _clearingIndexedCount = Operations.Count;
         }
 
         /// <summary>The positions, in staged order, of the earlier edits of a referenced object the operation waits on.</summary>

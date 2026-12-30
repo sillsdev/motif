@@ -20,6 +20,15 @@ internal static class GuideNotesOnlyProposal
         return operations.All(operation => IsNote(operation) || IsGuideEdit(operation, guideSectionGuids)) ? ExemptionReason : null;
     }
 
+    /// <summary>True when <see cref="ExemptionFor"/> could accept this operation given the project's Guide sections.</summary>
+    internal static bool MayBeExempt(OperationEnvelope operation) =>
+        IsNote(operation) ||
+        operation.Kind is GdrSectionOperationKinds.Create or StyleCreateOperationKinds.Create or GdrSectionOperationKinds.Move
+            or GuideSourceOperationKinds.Create ||
+        (operation.Kind is CmPossibilityNameOperationKinds.SetName or CmPossibilityNameOperationKinds.ClearName or
+            TextRichStringOperationKinds.Set or TextParagraphsOperationKinds.Set &&
+         operation.Target is not null);
+
     private static bool IsNote(OperationEnvelope operation) => operation.Kind == EditTextNotesOperationKinds.Set;
 
     private static bool IsGuideEdit(OperationEnvelope operation, ISet<string> guideSectionGuids) =>
