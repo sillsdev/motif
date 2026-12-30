@@ -95,8 +95,9 @@ public static class SetTextOccurrenceAnalysisComposer
     public static string? ReplacementKey(JsonElement authored) =>
         authored.ValueKind == JsonValueKind.Object &&
         authored.TryGetProperty("segment", out var segment) && segment.ValueKind == JsonValueKind.String &&
+        ObjectId.TryParse(segment.GetString(), out var segmentId) &&
         authored.TryGetProperty("index", out var index) && index.ValueKind == JsonValueKind.Number &&
         index.TryGetInt32(out var value) && value >= 0
-            ? segment.GetString()!.Trim() + "|" + value.ToString(CultureInfo.InvariantCulture)
+            ? segmentId.Value + "|" + value.ToString(CultureInfo.InvariantCulture)
             : null;
 }

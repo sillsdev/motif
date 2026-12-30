@@ -102,8 +102,9 @@ public static class SetMorphBundleSenseComposer
     public static string? ReplacementKey(JsonElement authored) =>
         authored.ValueKind == JsonValueKind.Object &&
         authored.TryGetProperty("analysis", out var analysis) && analysis.ValueKind == JsonValueKind.String &&
+        ObjectId.TryParse(analysis.GetString(), out var analysisId) &&
         authored.TryGetProperty("index", out var index) && index.ValueKind == JsonValueKind.Number &&
         index.TryGetInt32(out var value) && value >= 0
-            ? analysis.GetString()!.Trim() + "|" + value.ToString(CultureInfo.InvariantCulture)
+            ? analysisId.Value + "|" + value.ToString(CultureInfo.InvariantCulture)
             : null;
 }

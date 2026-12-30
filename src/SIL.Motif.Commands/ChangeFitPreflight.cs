@@ -164,6 +164,7 @@ public static class ChangeFitPreflight
                         (Id: morph.Form, Type: typeof(IMoForm)),
                         (Id: morph.Msa, Type: typeof(IMoMorphSynAnalysis)),
                         (Id: morph.InflType, Type: typeof(ILexEntryInflType)),
+                        (Id: morph.Sense, Type: typeof(ILexSense)),
                     })
                     .FirstOrDefault(reference => reference.Id is { } id &&
                         (!objects.TryGetObject(id.ToGuid(), out var value) ||

@@ -268,5 +268,49 @@ public sealed class SetTextOccurrenceAnalysisComposerTests(PristineProjectFixtur
         using var extra = JsonDocument.Parse(
             $"{{\"segment\":\"{seg}\",\"index\":0,\"analysis\":null,\"extra\":true}}");
         Assert.Throws<ContractParseException>(() => SetTextOccurrenceAnalysisIntentParser.Parse(extra.RootElement));
+
+        var guid = CanonicalId.Parse(seg).ToGuid();
+        foreach (var spelling in new[] { seg, guid.ToString("D"), $" {guid.ToString("B").ToUpperInvariant()} " })
+        {
+            using var doc = JsonDocument.Parse($"{{\"segment\":\"{spelling}\",\"index\":0,\"analysis\":null}}");
+            Assert.Equal($"{seg}|0", SetTextOccurrenceAnalysisComposer.ReplacementKey(doc.RootElement));
+        }
+        using var invalidId = JsonDocument.Parse("{\"segment\":\"not-an-id\",\"index\":0,\"analysis\":null}");
+        Assert.Null(SetTextOccurrenceAnalysisComposer.ReplacementKey(invalidId.RootElement));
+    }
+
+    [Fact]
+    public void RefusesScriptureSegmentEvenWhenTextParameterIsOmitted()
+    {
+        var f = SeedText();
+        ISegment scrSeg = null!;
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var scripture = _cache.LangProject.TranslatedScriptureOA ??=
+                _cache.ServiceLocator.GetInstance<IScriptureFactory>().Create();
+            var book = _cache.ServiceLocator.GetInstance<IScrBookFactory>().Create(1);
+            var section = _cache.ServiceLocator.GetInstance<IScrSectionFactory>().CreateEmptySection(book, 0);
+            var para = _cache.ServiceLocator.GetInstance<IScrTxtParaFactory>().CreateWithStyle(section.ContentOA, "Paragraph");
+            para.Contents = TsStringUtils.MakeString("kala", _cache.DefaultVernWs);
+            scrSeg = _cache.ServiceLocator.GetInstance<ISegmentFactory>().Create(para, 0, _cache, Guid.NewGuid());
+            scrSeg.AnalysesRS.Add(f.Word1);
+        });
+
+        var scrSegId = CanonicalId.FromGuid(scrSeg.Guid);
+        var a1Id = CanonicalId.FromGuid(f.Analysis1.Guid);
+        var w1Id = CanonicalId.FromGuid(f.Word1.Guid);
+
+        var ex = Assert.Throws<TextOccurrenceRefusal>(() =>
+            SetTextOccurrenceAnalysisComposer.Build(_cache, new(scrSegId, 0, a1Id)));
+        Assert.Equal(RefusalCodes.TextOccurrenceInvalidTarget, ex.Code);
+
+        var rawOp = new OperationEnvelope(
+            CanonicalId.Mint(),
+            TextOccurrenceAnalysisOperationKinds.Set,
+            target: scrSegId,
+            after: JsonSerializer.SerializeToElement(new { index = 0, analysis = a1Id.Value, wordform = w1Id.Value }));
+        var handlerEx = Assert.Throws<TextOccurrenceRefusal>(() =>
+            TextOccurrenceAnalysisHandler.Instance.ApplyAndCaptureEffect(_cache, rawOp, []));
+        Assert.Equal(RefusalCodes.TextOccurrenceInvalidTarget, handlerEx.Code);
     }
 }

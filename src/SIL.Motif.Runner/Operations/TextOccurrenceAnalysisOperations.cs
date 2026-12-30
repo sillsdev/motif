@@ -91,6 +91,8 @@ public static class TextOccurrenceValidation
                 new Dictionary<string, string> { ["segment"] = segmentId.Value });
         }
 
+        var owningText = RequireOwningText(segment, constructName);
+
         if (paragraphId is { } pid)
         {
             if (!repo.TryGetObject(pid.ToGuid(), out var foundPara) ||
@@ -123,7 +125,7 @@ public static class TextOccurrenceValidation
                     $"'{constructName}': text '{tid.Value}' does not exist in this project.",
                     new Dictionary<string, string> { ["text"] = tid.Value });
             }
-            if (segment.OwnerOfClass<IText>()?.Guid != text.Guid)
+            if (owningText.Guid != text.Guid)
             {
                 throw new TextOccurrenceRefusal(
                     RefusalCodes.TextOccurrenceInvalidTarget,
@@ -135,6 +137,14 @@ public static class TextOccurrenceValidation
 
         return segment;
     }
+
+    /// <summary>Ensures the segment is owned by a project <see cref="IText"/> rather than Scripture or another owner.</summary>
+    public static IText RequireOwningText(ISegment segment, string constructName) =>
+        segment.OwnerOfClass<IText>() ?? throw new TextOccurrenceRefusal(
+            RefusalCodes.TextOccurrenceInvalidTarget,
+            FailureReason.InvalidArgument,
+            $"'{constructName}': segment '{CanonicalId.FromGuid(segment.Guid).Value}' does not belong to a project Text.",
+            new Dictionary<string, string> { ["segment"] = CanonicalId.FromGuid(segment.Guid).Value });
 
     /// <summary>Validates that <paramref name="index"/> is a word and returns its wordform.</summary>
     public static (IAnalysis Current, IWfiWordform Wordform) ResolveOccurrence(
@@ -246,6 +256,7 @@ internal sealed class TextOccurrenceAnalysisHandler : IOperationHandler
         var payload = TextOccurrenceAnalysisPayload.Parse(operation.After ?? throw new ContractParseException(
             $"'{Kind}' operation requires 'after'."));
         var (id, segment) = TargetResolution.Resolve<ISegment>(cache, operation, Kind);
+        TextOccurrenceValidation.RequireOwningText(segment, Kind);
         var (current, wordform) = TextOccurrenceValidation.ResolveOccurrence(
             segment, payload.Index, Kind, stale: true);
         if (wordform.Guid != payload.Wordform.ToGuid())

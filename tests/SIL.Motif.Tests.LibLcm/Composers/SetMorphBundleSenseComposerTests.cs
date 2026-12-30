@@ -120,6 +120,8 @@ public sealed class SetMorphBundleSenseComposerTests(PristineProjectFixture pris
         Assert.Empty(SetMorphBundleSenseComposer.Build(_cache, new(anId, 0, null)));
 
         // Set top-level sense on bundle 0 and sub-sense on MSA-only bundle 1.
+        var beforeAnalysesJson = AnalysisFieldSnapshots.Read(f.Wordform)
+            .AlternativesFields[SnapshotFields.WfiWordformAnalyses][anId.Value];
         var op0 = Assert.Single(SetMorphBundleSenseComposer.Build(_cache, new(anId, 0, s1Id)));
         var op1 = Assert.Single(SetMorphBundleSenseComposer.Build(_cache, new(anId, 1, sub1Id)));
         Assert.Equal(WfiMorphBundleSenseOperationKinds.Set, op0.Kind);
@@ -128,6 +130,11 @@ public sealed class SetMorphBundleSenseComposerTests(PristineProjectFixture pris
         var dryRun = ScratchDryRun.Of(_cache, batch);
         Assert.Equal(2, dryRun.ExpectedEffects.Count);
         Assert.All(dryRun.ExpectedEffects, e => Assert.Equal(SnapshotFields.WfiMorphBundleSense, e.Field));
+        Assert.Contains(dryRun.ExpectedEffects, e =>
+            e.CanonicalId == CanonicalId.FromGuid(f.StoredBundle.Guid) &&
+            e.Before.Count == 0 &&
+            e.After.TryGetValue(ReferenceFieldAlternatives.Key, out var refId) &&
+            refId == s1Id.Value);
 
         ProposalApplier.Apply(_cache, batch, dryRun.Anchor, "motif-tests", "", ApplyModes.Person);
         Assert.Equal(f.Sense1.Guid, f.StoredBundle.SenseRA.Guid);
@@ -137,10 +144,11 @@ public sealed class SetMorphBundleSenseComposerTests(PristineProjectFixture pris
         // Idempotent when already set.
         Assert.Empty(SetMorphBundleSenseComposer.Build(_cache, new(anId, 0, s1Id)));
 
-        // Snapshot includes sense only when set.
-        var snapJson = AnalysisFieldSnapshots.Read(f.Wordform)
+        // WfiWordformAnalyses snapshot stays byte-identical even when SenseRA is set (no ProjectionVersion bump).
+        var afterAnalysesJson = AnalysisFieldSnapshots.Read(f.Wordform)
             .AlternativesFields[SnapshotFields.WfiWordformAnalyses][anId.Value];
-        Assert.Contains(s1Id.Value, snapJson);
+        Assert.Equal(beforeAnalysesJson, afterAnalysesJson);
+        Assert.DoesNotContain(s1Id.Value, afterAnalysesJson);
 
         // Save and reopen to verify LibLCM round-trip persistence.
         var path = _cache.ProjectId.Path;
@@ -280,5 +288,94 @@ public sealed class SetMorphBundleSenseComposerTests(PristineProjectFixture pris
         using var extra = JsonDocument.Parse(
             $"{{\"analysis\":\"{an}\",\"index\":0,\"sense\":null,\"extra\":1}}");
         Assert.Throws<ContractParseException>(() => SetMorphBundleSenseIntentParser.Parse(extra.RootElement));
+
+        var guid = CanonicalId.Parse(an).ToGuid();
+        foreach (var spelling in new[] { an, guid.ToString("D"), $" {guid.ToString("B").ToUpperInvariant()} " })
+        {
+            using var doc = JsonDocument.Parse($"{{\"analysis\":\"{spelling}\",\"index\":0,\"sense\":null}}");
+            Assert.Equal($"{an}|0", SetMorphBundleSenseComposer.ReplacementKey(doc.RootElement));
+        }
+        using var invalidId = JsonDocument.Parse("{\"analysis\":\"not-an-id\",\"index\":0,\"sense\":null}");
+        Assert.Null(SetMorphBundleSenseComposer.ReplacementKey(invalidId.RootElement));
+    }
+
+    [Fact]
+    public void AddReadingAndSetMorphBundleSenseInSameProposalApplyOnFreshCacheAndPersist()
+    {
+        var f = SeedLexicon();
+        var wfId = CanonicalId.FromGuid(f.Wordform.Guid).Value;
+        var f1Id = CanonicalId.FromGuid(f.Form1.Guid).Value;
+        var m1Id = CanonicalId.FromGuid(f.Msa1.Guid).Value;
+        var f2Id = CanonicalId.FromGuid(f.Form2.Guid).Value;
+        var m2Id = CanonicalId.FromGuid(f.Msa2.Guid).Value;
+        var s2Id = CanonicalId.FromGuid(f.Sense2.Guid);
+
+        var loader = new FwDataProjectLoader();
+        var path = _cache.ProjectId.Path;
+        loader.Save(_cache);
+        _cache.Dispose();
+
+        // Compose on a disposable scratch copy (simulating Draft scratch lowering).
+        Proposal proposal;
+        CanonicalId newAnalysisId;
+        CanonicalId expectedBundle1Id;
+        using (var scratch = loader.LoadCache(path))
+        {
+            using var addDoc = JsonDocument.Parse(
+                $"{{\"decision\":\"add-reading\",\"wordform\":\"{wfId}\"," +
+                $"\"morphs\":[{{\"form\":\"{f1Id}\",\"msa\":\"{m1Id}\"}},{{\"form\":\"{f2Id}\",\"msa\":\"{m2Id}\"}}]}}");
+            var addOp = Assert.Single(EditAnalysisDecisionComposer.Build(
+                scratch, EditAnalysisDecisionIntentParser.Parse(addDoc.RootElement)));
+            newAnalysisId = addOp.EntityId!.Value;
+
+            var addProposal = Wrap([addOp]);
+            ProposalApplier.Apply(scratch, addProposal, ScratchDryRun.Of(scratch, addProposal).Anchor,
+                "motif-tests", "", ApplyModes.Person);
+
+            var senseOp = Assert.Single(SetMorphBundleSenseComposer.Build(scratch, new(newAnalysisId, 1, s2Id)));
+            expectedBundle1Id = senseOp.Target!.Value;
+            var linkedSenseOp = new OperationEnvelope(
+                senseOp.OperationId,
+                senseOp.Kind,
+                target: senseOp.Target,
+                after: senseOp.After,
+                rationale: senseOp.Rationale,
+                dependsOn: [new OperationDependency(addOp.OperationId)]);
+            proposal = Wrap([addOp, linkedSenseOp]);
+        }
+
+        // Dry Run and Apply on a fresh cache copy (never saw the scratch copy's GUIDs).
+        using (var fresh = loader.LoadCache(path))
+        {
+            var dryRun = ScratchDryRun.Of(fresh, proposal);
+            ProposalApplier.Apply(fresh, proposal, dryRun.Anchor, "motif-tests", "", ApplyModes.Person);
+            var applied = fresh.ServiceLocator.GetInstance<IWfiAnalysisRepository>().GetObject(newAnalysisId.ToGuid());
+            Assert.Equal(expectedBundle1Id.ToGuid(), applied.MorphBundlesOS[1].Guid);
+            Assert.Equal(f.Sense2.Guid, applied.MorphBundlesOS[1].SenseRA.Guid);
+            loader.Save(fresh);
+        }
+
+        using var reopened = loader.LoadCache(path);
+        var reAn = reopened.ServiceLocator.GetInstance<IWfiAnalysisRepository>().GetObject(newAnalysisId.ToGuid());
+        Assert.Equal(2, reAn.MorphBundlesOS.Count);
+        Assert.Equal(expectedBundle1Id.ToGuid(), reAn.MorphBundlesOS[1].Guid);
+        Assert.Null(reAn.MorphBundlesOS[0].SenseRA);
+        Assert.Equal(f.Sense2.Guid, reAn.MorphBundlesOS[1].SenseRA.Guid);
+    }
+
+    [Fact]
+    public void AddReadingRejectsSenseOnlyMorphAtComposeTime()
+    {
+        var wfId = CanonicalId.Mint().Value;
+        var msaId = CanonicalId.Mint().Value;
+        var senseId = CanonicalId.Mint().Value;
+
+        using var senseOnly = JsonDocument.Parse(
+            $"{{\"decision\":\"add-reading\",\"wordform\":\"{wfId}\",\"morphs\":[{{\"sense\":\"{senseId}\"}}]}}");
+        Assert.Throws<ContractParseException>(() => EditAnalysisDecisionIntentParser.Parse(senseOnly.RootElement));
+
+        using var senseAndMsa = JsonDocument.Parse(
+            $"{{\"decision\":\"add-reading\",\"wordform\":\"{wfId}\",\"morphs\":[{{\"msa\":\"{msaId}\",\"sense\":\"{senseId}\"}}]}}");
+        Assert.Throws<ContractParseException>(() => EditAnalysisDecisionIntentParser.Parse(senseAndMsa.RootElement));
     }
 }

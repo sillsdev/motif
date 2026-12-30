@@ -366,8 +366,6 @@ internal static class TestHygiene
             "a temporary marker analysis the merge reads back and deletes within one run, so no run keeps it"),
         new("src/SIL.Motif.Runner/Operations/LexEntryMergeIdRecorder.cs", "GetInstance<IWfiMorphBundleFactory>().Create();",
             "a temporary marker bundle the merge reads back and deletes within one run, so no run keeps it"),
-        new("src/SIL.Motif.Runner/Operations/WfiAnalysisOperations.cs", "GetInstance<IWfiMorphBundleFactory>().Create();",
-            "a created analysis's bundles take random guids, but analyses and bundles are outside the parity projection (no snapshotter) and equal digests were measured (#1804)"),
         new("src/SIL.Motif.Host/MachineScope.cs", "Directory.GetCurrentDirectory()",
             "the module's own read of the process working directory, which every other read goes through"),
         new("tests/SIL.Motif.Tests.LibLcm/Corpus/CorpusBundleTests.cs", "Directory.SetCurrentDirectory(",

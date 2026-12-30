@@ -274,9 +274,11 @@ internal sealed class CreateAnalysisHandler : IOperationHandler
         var before = Read(wordform);
         var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create(entityId.ToGuid());
         wordform.AnalysesOC.Add(analysis);
-        foreach (var morph in resolved)
+        for (var index = 0; index < resolved.Length; index++)
         {
-            var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
+            var morph = resolved[index];
+            var bundleGuid = FootprintPlan.DeriveMorphBundleId(entityId, index).ToGuid();
+            var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create(bundleGuid);
             analysis.MorphBundlesOS.Add(bundle);
             bundle.MorphRA = morph.Form;
             bundle.MsaRA = morph.Msa;

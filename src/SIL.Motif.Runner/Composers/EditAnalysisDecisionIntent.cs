@@ -123,6 +123,8 @@ public static class EditAnalysisDecisionIntentParser
             var result = new ReadingMorph(Optional("form"), Optional("msa"), Optional("inflType"), guessed, Optional("sense"));
             if (result.Form is null && result.Msa is null && result.InflType is null && result.Sense is null && guessed is null)
                 throw new ContractParseException($"'{ConstructName}': each morph names at least one property.");
+            if (result.Sense is not null && result.Form is null && string.IsNullOrEmpty(guessed))
+                throw new ContractParseException($"'{ConstructName}': a morph with 'sense' must also name 'form' or 'guessedString'.");
             return result;
         }).ToArray();
         return morphs.Length > 0 ? morphs
