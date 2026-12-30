@@ -118,14 +118,10 @@ public sealed class OperationParseImpactTests
             (MoInflClassAbbreviationOperationKinds.ClearAbbreviation, SnapshotFields.MoInflClassAbbreviation),
             (MoInflAffixSlotNameOperationKinds.SetName, SnapshotFields.MoInflAffixSlotName),
             (MoInflAffixSlotNameOperationKinds.ClearName, SnapshotFields.MoInflAffixSlotName),
-            (MoInflAffixTemplateNameOperationKinds.SetName, SnapshotFields.MoInflAffixTemplateName),
-            (MoInflAffixTemplateNameOperationKinds.ClearName, SnapshotFields.MoInflAffixTemplateName),
             (MoStemNameNameOperationKinds.SetName, SnapshotFields.MoStemNameName),
             (MoStemNameNameOperationKinds.ClearName, SnapshotFields.MoStemNameName),
             (MoStemNameAbbreviationOperationKinds.SetAbbreviation, SnapshotFields.MoStemNameAbbreviation),
             (MoStemNameAbbreviationOperationKinds.ClearAbbreviation, SnapshotFields.MoStemNameAbbreviation),
-            (PhSegmentRuleNameOperationKinds.SetName, SnapshotFields.PhSegmentRuleName),
-            (PhSegmentRuleNameOperationKinds.ClearName, SnapshotFields.PhSegmentRuleName),
             (PhEnvironmentNameOperationKinds.SetName, SnapshotFields.PhEnvironmentName),
             (PhEnvironmentNameOperationKinds.ClearName, SnapshotFields.PhEnvironmentName),
             (PhNaturalClassNameOperationKinds.SetName, SnapshotFields.PhNaturalClassName),
@@ -314,10 +310,10 @@ public sealed class OperationParseImpactTests
         var sectionTarget = CanonicalId.Mint();
         var sectionId = CanonicalId.Mint();
         var glossTarget = CanonicalId.Mint();
-        var templateTarget = CanonicalId.Mint();
+        var slotTarget = CanonicalId.Mint();
         var gdrCreate = Op(GdrSectionOperationKinds.Create, sectionTarget, entityId: sectionId);
         var setGloss = Op(LexicalSenseOperationKinds.SetGloss, glossTarget);
-        var renameTemplate = Op(MoInflAffixTemplateNameOperationKinds.SetName, templateTarget);
+        var renameSlot = Op(MoInflAffixSlotNameOperationKinds.SetName, slotTarget);
         var renameCreatedSection = Op(CmPossibilityNameOperationKinds.SetName, sectionId, new { ws = "en", text = "Title" });
         var guideNote = Op(EditTextNotesOperationKinds.Set);
         var bib = Op(AttributionOperationKinds.AppendToBibliography);
@@ -326,13 +322,13 @@ public sealed class OperationParseImpactTests
 
         OperationEnvelope[] ops =
         [
-            gdrCreate, setGloss, renameTemplate, renameCreatedSection, guideNote, bib, hc, .. judgmentOps,
+            gdrCreate, setGloss, renameSlot, renameCreatedSection, guideNote, bib, hc, .. judgmentOps,
         ];
         ExpectedEffect[] effects =
         [
             Effect(sectionTarget, SnapshotFields.GuideSections),
             Effect(glossTarget, SnapshotFields.LexSenseGloss),
-            Effect(templateTarget, SnapshotFields.MoInflAffixTemplateName),
+            Effect(slotTarget, SnapshotFields.MoInflAffixSlotName),
             Effect(sectionId, SnapshotFields.CmPossibilityName),
             Effect(guideNote.Target!.Value, SnapshotFields.TextSegmentNotes),
             Effect(bib.Target!.Value, SnapshotFields.LexEntryBibliography),
@@ -356,18 +352,18 @@ public sealed class OperationParseImpactTests
     public void MixedProposalWithOneParseAffectingOpStillRequiresTrialAndAssessment()
     {
         var gloss = Op(LexicalSenseOperationKinds.SetGloss);
-        var templateRename = Op(MoInflAffixTemplateNameOperationKinds.SetName);
+        var slotRename = Op(MoInflAffixSlotNameOperationKinds.SetName);
         var natClassAbbr = Op(PhNaturalClassAbbreviationOperationKinds.SetAbbreviation);
         var citationForm = Op(LexEntryCitationFormOperationKinds.SetCitationForm);
 
-        Assert.False(OperationParseImpact.IsExemptWithoutProject([gloss, templateRename, natClassAbbr]));
-        Assert.False(OperationParseImpact.NeedsProjectRead([gloss, templateRename, natClassAbbr]));
-        Assert.False(AutonomousTrialGate.ExemptOperations(UnusedProject, [gloss, templateRename, natClassAbbr]));
+        Assert.False(OperationParseImpact.IsExemptWithoutProject([gloss, slotRename, natClassAbbr]));
+        Assert.False(OperationParseImpact.NeedsProjectRead([gloss, slotRename, natClassAbbr]));
+        Assert.False(AutonomousTrialGate.ExemptOperations(UnusedProject, [gloss, slotRename, natClassAbbr]));
         Assert.Null(OperationParseImpact.ExemptionReasonFor(
-            Of(gloss, templateRename, natClassAbbr),
+            Of(gloss, slotRename, natClassAbbr),
             [
                 Effect(gloss.Target!.Value, SnapshotFields.LexSenseGloss),
-                Effect(templateRename.Target!.Value, SnapshotFields.MoInflAffixTemplateName),
+                Effect(slotRename.Target!.Value, SnapshotFields.MoInflAffixSlotName),
                 Effect(natClassAbbr.Target!.Value, "grammar/phNaturalClass/abbreviation"),
             ]));
 
@@ -389,11 +385,62 @@ public sealed class OperationParseImpactTests
         Assert.Null(OperationParseImpact.ExemptionReasonFor(Of(), []));
     }
 
+    // FieldWorks places a rule or affix template in a stratum by its name, so renaming one can change parses.
+    [Theory]
+    [InlineData(PhSegmentRuleNameOperationKinds.SetName, SnapshotFields.PhSegmentRuleName)]
+    [InlineData(PhSegmentRuleNameOperationKinds.ClearName, SnapshotFields.PhSegmentRuleName)]
+    [InlineData(MoInflAffixTemplateNameOperationKinds.SetName, SnapshotFields.MoInflAffixTemplateName)]
+    [InlineData(MoInflAffixTemplateNameOperationKinds.ClearName, SnapshotFields.MoInflAffixTemplateName)]
+    public void AnAgentsRuleOrTemplateRenameIsStoppedByTheGateWithoutATrial(string kind, string effectField)
+    {
+        var root = MachineScope.UniqueScratch("opi-gate-");
+        try
+        {
+            using var fixture = new TrialsTests.ProjectFixture(root);
+            var proposalId = CanonicalId.Mint("proposal/");
+            var target = CanonicalId.Mint();
+            var op = Op(kind, target);
+            var proposalJson = JsonSerializer.Serialize(new
+            {
+                contractVersions = new Dictionary<string, string> { ["grammar"] = "1.0" },
+                proposalId = proposalId.Value,
+                operations = new[]
+                {
+                    new { operationId = op.OperationId.Value, kind, target = target.Value, after = new { } },
+                },
+            });
+            var content = ProposalJsonParser.Parse(proposalJson);
+            var digest = IntentDigest.Compute(content);
+            var proposals = new ProposalRepository(fixture.Database);
+            proposals.SaveRevision(new ProposalRevisionRecord(proposalId, digest, proposalJson,
+                "proposed", null, null, null), TestActors.Person.Identity);
+            proposals.SetAnchor(proposalId, PublishedDryRunCodec.WriteAnchor(new BoundDryRunAnchor(
+                digest, "sha256:" + new string('3', 64), "sha256:" + new string('2', 64),
+                "1.0.0", "11.0.0", "projection-v1", "2026-09-24T11:00:00Z")));
+            var record = proposals.Get(proposalId);
+            var config = new ProjectConfiguration(
+                [new AssessmentScopeConfiguration("default", "all wordforms", "pangloss", [], TimeSpan.FromSeconds(1))], false,
+                reviewWordSets: [new("gold", "Gold", "regression", null, "gold.jsonl")], gateWordSets: ["gold"]);
+
+            var decision = ApplyAuthorization.Evaluate(fixture.Database, fixture.Project, record, content,
+                ProposalRecordMapping.ToManifest(record), TestActors.Agent, FakeParser.ExecutablePath, null,
+                configuration: config);
+
+            Assert.True(decision.GatesApply);
+            Assert.NotNull(decision.GateRefusal);
+            Assert.Null(OperationParseImpact.ExemptionReasonFor(content, [Effect(target, effectField)]));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData(LexicalSenseOperationKinds.SetGloss, SnapshotFields.LexSenseGloss)]
     [InlineData(AttributionOperationKinds.AppendToBibliography, SnapshotFields.LexEntryBibliography)]
     [InlineData(CatalogSourceIdOperationKinds.Set, SnapshotFields.CatalogSourceId)]
-    [InlineData(MoInflAffixTemplateNameOperationKinds.SetName, SnapshotFields.MoInflAffixTemplateName)]
+    [InlineData(MoInflAffixSlotNameOperationKinds.SetName, SnapshotFields.MoInflAffixSlotName)]
     [InlineData(EditTextNotesOperationKinds.Set, SnapshotFields.TextSegmentNotes)]
     public void ApplyAuthorizationExemptsMetadataLabelRenameAndEditTextNotesWithoutATrial(string kind, string effectField)
     {

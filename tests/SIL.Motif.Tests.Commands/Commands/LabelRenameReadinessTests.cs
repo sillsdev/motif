@@ -87,7 +87,7 @@ public sealed class LabelRenameReadinessTests(PristineProjectFixture pristine)
             context.FeatureStructureRA = naturalClass;
             context.PlusConstrRS.Add(constraint);
             Keep("rule", first);
-            Keep("otherRule", Rule("Other"));
+            Rule("Other");
         });
         return new Grammar(cache, services.WritingSystemManager.GetStrFromWs(cache.DefaultAnalWs), ids);
     }
@@ -110,10 +110,8 @@ public sealed class LabelRenameReadinessTests(PristineProjectFixture pristine)
     [InlineData(MoInflClassNameOperationKinds.SetName, MoInflClassNameOperationKinds.ClearName, "inflectionClass")]
     [InlineData(MoInflClassAbbreviationOperationKinds.SetAbbreviation, MoInflClassAbbreviationOperationKinds.ClearAbbreviation, "inflectionClass")]
     [InlineData(MoInflAffixSlotNameOperationKinds.SetName, MoInflAffixSlotNameOperationKinds.ClearName, "slot")]
-    [InlineData(MoInflAffixTemplateNameOperationKinds.SetName, MoInflAffixTemplateNameOperationKinds.ClearName, "template")]
     [InlineData(MoStemNameNameOperationKinds.SetName, MoStemNameNameOperationKinds.ClearName, "stemName")]
     [InlineData(MoStemNameAbbreviationOperationKinds.SetAbbreviation, MoStemNameAbbreviationOperationKinds.ClearAbbreviation, "stemName")]
-    [InlineData(PhSegmentRuleNameOperationKinds.SetName, PhSegmentRuleNameOperationKinds.ClearName, "rule")]
     [InlineData(PhEnvironmentNameOperationKinds.SetName, PhEnvironmentNameOperationKinds.ClearName, "environment")]
     [InlineData(PhNaturalClassNameOperationKinds.SetName, PhNaturalClassNameOperationKinds.ClearName, "naturalClass")]
     [InlineData(FsFeatDefnNameOperationKinds.SetName, FsFeatDefnNameOperationKinds.ClearName, "feature")]
@@ -139,7 +137,6 @@ public sealed class LabelRenameReadinessTests(PristineProjectFixture pristine)
         var grammar = Build();
         using var cache = grammar.Cache;
         var proposal = Of(
-            Set(grammar, PhSegmentRuleNameOperationKinds.SetName, "rule", "Renamed"),
             Set(grammar, PhNaturalClassNameOperationKinds.SetName, "naturalClass", "Nasals"),
             Set(grammar, FsFeatDefnNameOperationKinds.SetName, "feature", "back"));
         var effects = DryRun(grammar, proposal);
@@ -154,13 +151,19 @@ public sealed class LabelRenameReadinessTests(PristineProjectFixture pristine)
 
         var rewritten = new Dictionary<string, string>(notation.After) { ["notation"] = notation.After["notation"] + " x" };
         Refused(new(notation.CanonicalId, notation.Field, notation.Before, rewritten));
-        Refused(new(grammar.Ids["otherRule"], notation.Field, notation.Before, notation.After));
         Refused(notation, notation);
+        var renamed = new Dictionary<string, string>(notation.After) { ["name"] = "Renamed" };
+        Refused(new(notation.CanonicalId, notation.Field, notation.Before, renamed));
         Refused(new(notation.CanonicalId, notation.Field, new Dictionary<string, string>(), notation.After));
 
+        // A rule's own rename is never exempt, since it can move the rule to another stratum.
+        var ruleRename = Of([.. proposal.Operations,
+            Set(grammar, PhSegmentRuleNameOperationKinds.SetName, "rule", "Renamed")]);
+        Assert.Null(OperationParseImpact.ExemptionReasonFor(ruleRename, DryRun(grammar, ruleRename)));
+
         // The same notation change without the natural class rename has no cause the Proposal names.
-        var ruleOnly = Of(proposal.Operations[0]);
-        Assert.Null(OperationParseImpact.ExemptionReasonFor(ruleOnly,
-            [.. DryRun(grammar, ruleOnly).Where(effect => effect.Field != PhonologicalRuleTextEffects.Field), notation]));
+        var featureOnly = Of(proposal.Operations[1]);
+        Assert.Null(OperationParseImpact.ExemptionReasonFor(featureOnly,
+            [.. DryRun(grammar, featureOnly).Where(effect => effect.Field != PhonologicalRuleTextEffects.Field), notation]));
     }
 }

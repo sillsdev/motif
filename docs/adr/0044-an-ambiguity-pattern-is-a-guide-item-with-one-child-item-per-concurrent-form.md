@@ -88,7 +88,7 @@ Staging a pattern, source or reaffirmation is Draft-class: an agent may call it 
 
 ### D12. Guide-note Apply readiness
 
-`guide/pattern/*` and the other Guide-note kinds are listed in `OperationParseImpact` (mapped to the Guide-sections field), so a person can Apply them without a Trial Assessment. No other kind gains the exemption, and an agent's Apply stays governed by the Trial gate (ADR 0021 D16).
+`guide/pattern/*` and the other Guide-note kinds are listed in `OperationParseImpact` (mapped to the Guide-sections field), so a person can Apply them without a Trial Assessment. This decision adds no other kind, and an agent's Apply stays governed by the Trial gate (ADR 0021 D16).
 
 ### D13. Every agent grammar change cites a Guide section
 

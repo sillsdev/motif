@@ -112,21 +112,17 @@ internal static class OperationParseImpact
             [LexicalSenseOperationKinds.SetGloss] = new(SnapshotFields.LexSenseGloss, Family.Metadata),
             [LexicalSenseOperationKinds.ClearGloss] = new(SnapshotFields.LexSenseGloss, Family.Metadata),
 
-            // Display-only grammar labels (BlackRecords.ParseNeutralGrammarLabelKinds; all Inert in MarkRules)
+            // Grammar labels, without rule and affix template names: FieldWorks places those in strata by name.
             [MoInflClassNameOperationKinds.SetName] = new(SnapshotFields.MoInflClassName, Family.Metadata),
             [MoInflClassNameOperationKinds.ClearName] = new(SnapshotFields.MoInflClassName, Family.Metadata),
             [MoInflClassAbbreviationOperationKinds.SetAbbreviation] = new(SnapshotFields.MoInflClassAbbreviation, Family.Metadata),
             [MoInflClassAbbreviationOperationKinds.ClearAbbreviation] = new(SnapshotFields.MoInflClassAbbreviation, Family.Metadata),
             [MoInflAffixSlotNameOperationKinds.SetName] = new(SnapshotFields.MoInflAffixSlotName, Family.Metadata),
             [MoInflAffixSlotNameOperationKinds.ClearName] = new(SnapshotFields.MoInflAffixSlotName, Family.Metadata),
-            [MoInflAffixTemplateNameOperationKinds.SetName] = new(SnapshotFields.MoInflAffixTemplateName, Family.Metadata),
-            [MoInflAffixTemplateNameOperationKinds.ClearName] = new(SnapshotFields.MoInflAffixTemplateName, Family.Metadata),
             [MoStemNameNameOperationKinds.SetName] = new(SnapshotFields.MoStemNameName, Family.Metadata),
             [MoStemNameNameOperationKinds.ClearName] = new(SnapshotFields.MoStemNameName, Family.Metadata),
             [MoStemNameAbbreviationOperationKinds.SetAbbreviation] = new(SnapshotFields.MoStemNameAbbreviation, Family.Metadata),
             [MoStemNameAbbreviationOperationKinds.ClearAbbreviation] = new(SnapshotFields.MoStemNameAbbreviation, Family.Metadata),
-            [PhSegmentRuleNameOperationKinds.SetName] = new(SnapshotFields.PhSegmentRuleName, Family.Metadata),
-            [PhSegmentRuleNameOperationKinds.ClearName] = new(SnapshotFields.PhSegmentRuleName, Family.Metadata),
             [PhEnvironmentNameOperationKinds.SetName] = new(SnapshotFields.PhEnvironmentName, Family.Metadata),
             [PhEnvironmentNameOperationKinds.ClearName] = new(SnapshotFields.PhEnvironmentName, Family.Metadata),
             [PhNaturalClassNameOperationKinds.SetName] = new(SnapshotFields.PhNaturalClassName, Family.Metadata),
@@ -324,13 +320,11 @@ internal static class OperationParseImpact
     private static ExpectedEffect[] WithoutRenameNotation(IReadOnlyList<OperationEnvelope> operations,
         ExpectedEffect[] effects)
     {
-        var renamedRules = RenamedTargets(operations,
-            PhSegmentRuleNameOperationKinds.SetName, PhSegmentRuleNameOperationKinds.ClearName);
         var classes = RenamedTargets(operations,
             PhNaturalClassNameOperationKinds.SetName, PhNaturalClassNameOperationKinds.ClearName);
         var features = RenamedTargets(operations,
             FsFeatDefnNameOperationKinds.SetName, FsFeatDefnNameOperationKinds.ClearName);
-        if (renamedRules.Count + classes.Count + features.Count == 0) return effects;
+        if (classes.Count + features.Count == 0) return effects;
 
         var explained = new HashSet<string>(StringComparer.Ordinal);
         return effects.Where(effect =>
@@ -339,7 +333,7 @@ internal static class OperationParseImpact
             var rule = OperationSlotRegistry.ByGuid(effect.CanonicalId).Value;
             if (!effect.Before.TryGetValue("name", out var oldName) || !effect.After.TryGetValue("name", out var newName) ||
                 !effect.Before.TryGetValue("notation", out var oldText) || !effect.After.TryGetValue("notation", out var newText) ||
-                oldName != newName && !renamedRules.Contains(rule))
+                oldName != newName)
                 return true;
             foreach (var target in classes)
                 MaskLabels(ref oldText, ref newText, effects, target, SnapshotFields.PhNaturalClassName, "[", "]");
