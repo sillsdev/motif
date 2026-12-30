@@ -513,7 +513,7 @@ public static class ProposalTrialReads
     /// <summary>The most declared word sets a summary names; the report names them all.</summary>
     private const int NamedSets = 5;
 
-    /// <summary>The most grouped feature changes the compact summary lists; the full review lists them all.</summary>
+    /// <summary>The most feature changes a summary lists; the full review lists all.</summary>
     private const int MaxSummaryFeatureChanges = 10;
 
     // A project can declare many word sets, so the summary keeps digests compact and names the first few sets.
