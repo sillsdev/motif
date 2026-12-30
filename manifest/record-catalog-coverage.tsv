@@ -1473,6 +1473,7 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	analysis/wfiAnalysis/removeRefEvaluations	(no direct field edit)
 # Handler	analysis/wfiMorphBundle/setMorph	WfiMorphBundle	Morph	Set	Forbidden	-		Unspecified	False
 # Handler	analysis/wfiMorphBundle/setMsa	WfiMorphBundle	Msa	Set	Forbidden	-		Unspecified	False
+# Handler	analysis/wfiMorphBundle/setSense	(no direct field edit)
 # Handler	analysis/wfiWordform/clearSpellingStatus	WfiWordform	SpellingStatus	Clear	Forbidden	-		Unspecified	False
 # Handler	analysis/wfiWordform/createAnalyses	WfiWordform	Analyses	AddObject	Forbidden	-	WfiAnalysis	Unspecified	False
 # Handler	analysis/wfiWordform/setForm	WfiWordform	Form	SetAlternative	Forbidden	-		Unspecified	False
@@ -2086,6 +2087,7 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	texts/langProject/createTexts	(no direct field edit)
 # Handler	texts/segment/deleteNotes	(no direct field edit)
 # Handler	texts/segment/setNotes	(no direct field edit)
+# Handler	texts/segment/setOccurrenceAnalysis	(no direct field edit)
 # Handler	texts/text/addTags	(no direct field edit)
 # Handler	texts/text/appendParagraphs	(no direct field edit)
 # Handler	texts/text/delete	(no direct field edit)
