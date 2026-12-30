@@ -229,56 +229,10 @@ public sealed class UserDataSweep
         ReleaseNamed(root, MotifDataPaths.BaselinesFolder, storePath, baselineDigests, cancellationToken, out deferred);
 
     /// <summary>
-    /// Releases aged unreferenced entries in <c>assessment-sources/</c> (both directories and regular files such as
-    /// <c>&lt;sha256&gt;.json</c>) older than <paramref name="minimumAge"/>, reading the machine store read-only
-    /// without upgrading it, touching other families, or forgetting missing projects. Returns how many entries went.
-    /// </summary>
-    internal static int ReleaseAgedSources(string root, string? storePath, TimeSpan minimumAge,
-        CancellationToken cancellationToken)
-    {
-        var fullRoot = MachineScope.FullPath(root);
-        var sources = MotifDataPaths.AssessmentSources(fullRoot);
-        if (!Directory.Exists(sources)) return 0;
-        MachineDatabase machine;
-        try { machine = MachineDatabase.OpenExistingReadOnly(root); }
-        catch (Exception exception) when (exception is IOException or InvalidDataException or NotSupportedException
-            or SqliteException)
-        {
-            return 0;
-        }
-        using var open = machine;
-        var sweep = new UserDataSweep(root, new KnownProjectRegistry(machine),
-            alsoLive: storePath is null ? [] : [storePath]);
-        var now = sweep._clock.GetUtcNow().UtcDateTime;
-        var touchFailed = new HashSet<string>(
-            Host.Assess.AssessmentSourceFolders.TakeTouchFailures().Select(path => MachineScope.FullPath(path)), PathComparer);
-        var candidates = new List<string>();
-        foreach (var path in Directory.EnumerateFileSystemEntries(sources))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (IsSidecar(path) || IsTransient(path) || TryCheckReparsePoint(path)) continue;
-            if (touchFailed.Contains(MachineScope.FullPath(path))) continue;
-            try
-            {
-                var attributes = File.GetAttributes(path);
-                if ((attributes & FileAttributes.ReparsePoint) != 0) continue;
-                var lastWrite = (attributes & FileAttributes.Directory) != 0
-                    ? DirectoryNewestWriteTimeUtc(path)
-                    : File.GetLastWriteTimeUtc(path);
-                if (lastWrite > now) lastWrite = now;
-                if (now - lastWrite >= minimumAge) candidates.Add(path);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
-        }
-        return candidates.Count == 0 ? 0
-            : sweep.ReleaseCandidates(MotifDataPaths.AssessmentSourcesFolder, candidates, cancellationToken, out _);
-    }
-
-    /// <summary>
     /// Releases both the named retained source digests and any aged unreferenced entries in
-    /// <c>assessment-sources/</c> in a single machine-wide token accounting pass. Named digests are
-    /// not filtered by <c>minimumAge</c> or touch failures; aged entries follow the same rules as
-    /// <see cref="ReleaseAgedSources"/>.
+    /// <c>assessment-sources/</c> older than <paramref name="minimumAge"/> in a single machine-wide token accounting
+    /// pass. Named digests are not filtered by <c>minimumAge</c> or touch failures; aged entries skip sidecars,
+    /// transient paths, reparse points, and touch-failed entries.
     /// </summary>
     internal static int ReleaseSourcesAndAged(string root, string? storePath,
         IReadOnlyCollection<string> sourceDigests, TimeSpan minimumAge, CancellationToken cancellationToken)
