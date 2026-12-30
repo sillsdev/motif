@@ -246,8 +246,11 @@ public static class CheckCommand
         {
             var evidence = CurrentEvidenceQuery.ReadCurrentEvidence(database, project,
                 includeResolvedReadings: false, includeWordContext: false);
-            if (!evidence.Succeeded) throw new InvalidOperationException(evidence.Refusal!.Message);
-            summary = evidence.Value!.ProjectSummary;
+            if (!evidence.Succeeded)
+            {
+                if (declared.Length > 0) throw new InvalidOperationException(evidence.Refusal!.Message);
+            }
+            else summary = evidence.Value!.ProjectSummary;
         }
         if (declared.Length > 0)
             ReviewTrialCapture.ReadGateSets(database, project, configuration, summary, expectations, sets, [], [], [],
@@ -286,8 +289,16 @@ public static class CheckCommand
             }
             if (set.Manifest is not null)
             {
-                var manifest = ReviewWordSetManifestReader.Read(set.ResolveManifestPath(configurationPath)!, set.Role);
-                foreach (var member in manifest.Members) Add(member.Word, set.Id);
+                // Skip unreadable or malformed unlisted negative manifests, matching missing Selections below.
+                try
+                {
+                    var manifest = ReviewWordSetManifestReader.Read(set.ResolveManifestPath(configurationPath)!, set.Role);
+                    foreach (var member in manifest.Members) Add(member.Word, set.Id);
+                }
+                catch (Exception ex) when (ex is ProjectConfigurationException or IOException or InvalidDataException
+                    or UnauthorizedAccessException or InvalidOperationException)
+                {
+                }
                 continue;
             }
             if (!published || summary is null) continue;

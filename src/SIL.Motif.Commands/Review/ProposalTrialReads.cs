@@ -381,7 +381,11 @@ public static class ProposalTrialReads
         {
             var node = new JsonObject { ["state"] = gate?["state"]?.DeepClone(), ["reason"] = gate?["reason"]?.DeepClone() };
             if (gate?["unlistedWordSets"] is JsonArray { Count: > 0 } unlistedSets)
-                node["unlistedWordSets"] = unlistedSets.DeepClone();
+            {
+                node["unlistedWordSetsCount"] = unlistedSets.Count;
+                node["unlistedWordSets"] = new JsonArray([.. unlistedSets.Take(NamedSets).Select(item => item?.DeepClone())]);
+                if (unlistedSets.Count > NamedSets) node["unlistedWordSetsOmitted"] = unlistedSets.Count - NamedSets;
+            }
             return node;
         }
         foreach (var key in new[] { "jobStatus", "exportPath", "exportSha256", "latestWorkingSetTrial" })

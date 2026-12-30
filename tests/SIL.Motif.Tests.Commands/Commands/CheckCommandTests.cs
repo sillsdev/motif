@@ -398,6 +398,30 @@ public sealed class CheckCommandTests(PristineProjectFixture pristine) : IDispos
         Assert.Equal(TrialGateState.Loss, outcome.Value.Verdict);
     }
 
+    [Fact]
+    public void CheckSkipsMissingAndMalformedUnlistedNegativeManifests()
+    {
+        var path = pristine.CopyProjectFile();
+        var dir = Path.GetDirectoryName(path)!;
+        var project = new SIL.Motif.Contract.Projects.ProjectLocator(path, Path.GetFileNameWithoutExtension(path));
+        File.WriteAllText(Path.Combine(dir, "broken.jsonl"), "not valid json\n");
+        File.WriteAllText(SIL.Motif.Host.Config.ProjectConfigurationReader.PathFor(project),
+            "[[review-word-set]]\nid = \"missing-neg\"\nname = \"Missing\"\nrole = \"negative\"\nmanifest = \"missing.jsonl\"\n" +
+            "[[review-word-set]]\nid = \"broken-neg\"\nname = \"Broken\"\nrole = \"negative\"\nmanifest = \"broken.jsonl\"\n");
+        Assert.True(ProposalCommands.New(new(path, Version, "skip-bad-neg", "Nothing"), TestActors.Person).Succeeded);
+        var parser = FakeParser.CopyReportingVersion(Path.Combine(_root, "skip-bad-neg-check"), "0.50.0");
+        FakeParser.BehaveBesideExecutable(parser, new { words = Array.Empty<object>() });
+        using var queue = new MachinePanGlossQueue(["MotifCheckSkipBadNegTest-" + Guid.NewGuid().ToString("N")]);
+        using var invoker = new PanGlossInvoker(parser, queue);
+
+        var outcome = CheckCommand.Run(new CheckRequest(path, "skip-bad-neg", ["sag"]), "pangloss",
+            CancellationToken.None, invoker);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
+        Assert.Null(outcome.Value!.NegativeSetConflicts);
+        Assert.Equal(TrialGateState.Green, outcome.Value.Verdict);
+    }
+
     // Every file of the project folder and its length and time; SQLite's own index files come and go with any read.
     internal static IReadOnlyList<string> Snapshot(string folder) => Directory
         .EnumerateFiles(folder, "*", SearchOption.AllDirectories)
