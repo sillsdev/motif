@@ -6,13 +6,15 @@ Set-StrictMode -Version Latest
 
   .DESCRIPTION
   bin/Debug and every project's obj folder are copied, then the copy is made to stand where the donor's stood: the
-  donor's root is rewritten in the text files, and each source file whose content equals the donor's takes the
+  donor's root is rewritten in the text files, and each source file whose bytes equal the donor's takes the
   donor file's time. MSBuild therefore decides what to compile exactly as it would in the donor after a switch to
   this commit: a file that differs, and a file the donor itself changed after building, is newer than the outputs.
   A project that lost a file is touched through its project file. Nothing is linked to the donor or written there.
 #>
 
 $script:IncompleteMarker = 'bin/.warm-copy-incomplete'
+# Output is built here and renamed into place, so a killed copy leaves nothing a plain `dotnet build` reads.
+$script:Stage = 'bin/.warm-copy-stage'
 $script:BuildMarker = 'bin/.cache/build-incomplete'
 $script:ExtraOutput = 'textediting/bin', 'textediting/obj'
 
@@ -72,6 +74,8 @@ function Clear-MotifIncompleteWarmCopy {
     param([Parameter(Mandatory)][string] $RepoRoot)
     $marker = Join-Path $RepoRoot $script:IncompleteMarker
     if (-not [IO.File]::Exists($marker)) { return $null }
+    $stage = Join-Path $RepoRoot $script:Stage
+    if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
     foreach ($folder in Get-WarmOutputFolders $RepoRoot) { Remove-Item -LiteralPath (Join-Path $RepoRoot $folder) -Recurse -Force }
     [IO.File]::Delete($marker)
     return 'warm copy: removed an unfinished copy; this worktree builds cold'
@@ -119,19 +123,19 @@ function Get-WarmIndex {
     return , $index
 }
 
-# Gives each unchanged source the donor's time and touches the project of each file the donor had and this checkout lacks.
+# Gives each source whose bytes equal the donor's the donor's time, and touches the project of each file this checkout lacks.
 function Set-WarmSourceTimes {
     param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)][string] $Donor)
 
     $mine = Get-WarmIndex $RepoRoot
     $theirs = Get-WarmIndex $Donor
-    $edited = [Collections.Generic.HashSet[string]]::new([string[]] @(Invoke-WarmGit $Donor @('diff', '--name-only', '--no-renames')), [StringComparer]::Ordinal)
-    foreach ($entry in $mine.GetEnumerator()) {
-        $blob = $null
-        if ($edited.Contains($entry.Key) -or -not $theirs.TryGetValue($entry.Key, [ref] $blob) -or $blob -cne $entry.Value) { continue }
-        $source = [IO.Path]::Combine($Donor, $entry.Key)
-        if ([IO.File]::Exists($source)) {
-            [IO.File]::SetLastWriteTimeUtc([IO.Path]::Combine($RepoRoot, $entry.Key), [IO.File]::GetLastWriteTimeUtc($source))
+    # Bytes, not blobs: Git calls a CRLF working copy of an LF file unchanged, and the donor's build embedded its bytes.
+    foreach ($name in $mine.Keys) {
+        $source = [IO.FileInfo]::new([IO.Path]::Combine($Donor, $name))
+        $target = [IO.FileInfo]::new([IO.Path]::Combine($RepoRoot, $name))
+        if (-not $source.Exists -or -not $target.Exists -or $source.Length -ne $target.Length) { continue }
+        if ([Linq.Enumerable]::SequenceEqual[byte]([IO.File]::ReadAllBytes($source.FullName), [IO.File]::ReadAllBytes($target.FullName))) {
+            $target.LastWriteTimeUtc = $source.LastWriteTimeUtc
         }
     }
 
@@ -154,9 +158,10 @@ function Set-WarmSourceTimes {
 
 # Rewrites the donor's root where it is a whole path prefix, in the text files that hold it, keeping their times.
 function Update-WarmRoot {
-    param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)][string] $Donor, [Parameter(Mandatory)][string[]] $Folder)
+    param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)][string] $Donor, [Parameter(Mandatory)][string] $Stage,
+        [Parameter(Mandatory)][string[]] $Folder)
 
-    $paths = @($Folder | ForEach-Object { Join-Path $RepoRoot $_ })
+    $paths = @($Folder | ForEach-Object { Join-Path $Stage $_ })
     foreach ($item in Get-ChildItem -LiteralPath $paths -Recurse -Force) {
         # A link into the donor would share its files, and a binary reference cache holds paths that cannot be edited.
         if (($item.LinkType -eq 'SymbolicLink' -and "$($item.LinkTarget)".StartsWith("$Donor/")) -or
@@ -201,17 +206,37 @@ function Test-WarmDonorMoved {
     return $false
 }
 
+# Runs cp, stopping it when the time left runs out. Returns its first error line, or nothing on success.
+function Invoke-WarmCopyCommand {
+    param([Parameter(Mandatory)][string[]] $Arguments, [Parameter(Mandatory)][Diagnostics.Stopwatch] $Clock, [int] $LimitSeconds = 45)
+    $start = [Diagnostics.ProcessStartInfo]::new('cp')
+    foreach ($argument in $Arguments) { $start.ArgumentList.Add($argument) }
+    $start.RedirectStandardError = $true
+    $process = [Diagnostics.Process]::Start($start)
+    try {
+        $errorText = $process.StandardError.ReadToEndAsync()
+        $left = [Math]::Max(0, $LimitSeconds * 1000 - $Clock.ElapsedMilliseconds)
+        if (-not $process.WaitForExit([int] $left)) { $process.Kill($true); throw "the copy took over $LimitSeconds s" }
+        if ($process.ExitCode -ne 0) { return @($errorText.Result -split "`n")[0] }
+    }
+    finally { $process.Dispose() }
+}
+
 <#
   .SYNOPSIS
   Copies the closest donor's build output into RepoRoot. Returns one line saying what happened; a failure removes
   what it copied and says so, since a cold worktree is a slower build and nothing worse.
 
   .PARAMETER Reflink
-  The copy command's reflink switch. A filesystem that cannot clone makes the copy fail, and the worktree stays cold.
+  The copy command's reflink switch. A donor it cannot clone from is passed over, and with none the worktree stays cold.
+
+  .PARAMETER BeforePublish
+  Runs when the copy is ready and not yet in place; tests look at the worktree as a killed copy would leave it.
 #>
 function Copy-MotifWarmBuild {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string] $RepoRoot, [string] $Reflink = $(if ($IsMacOS) { '-c' } else { '--reflink=always' }))
+    param([Parameter(Mandatory)][string] $RepoRoot, [string] $Reflink = $(if ($IsMacOS) { '-c' } else { '--reflink=always' }),
+        [scriptblock] $BeforePublish)
 
     if ($env:MOTIF_NO_WARM_COPY -eq '1') { return 'warm copy: off (MOTIF_NO_WARM_COPY=1)' }
     if ($IsWindows) { return 'warm copy: skipped (not on Windows)' }
@@ -222,35 +247,45 @@ function Copy-MotifWarmBuild {
         $cleaned = Clear-MotifIncompleteWarmCopy -RepoRoot $RepoRoot
         if ($cleaned) { return $cleaned }
         if (Test-Path -LiteralPath (Join-Path $RepoRoot 'bin/Debug')) { return 'warm copy: skipped (this worktree already has a build)' }
-        $donor = Find-MotifWarmDonor -RepoRoot $RepoRoot | Select-Object -First 1
-        if (-not $donor) { return 'warm copy: skipped (no other worktree has a usable build)' }
-        $donorRoot = $donor.Root
-        $folders = @(Get-WarmOutputFolders $donorRoot)
+        $donors = @(Find-MotifWarmDonor -RepoRoot $RepoRoot)
+        if ($donors.Count -eq 0) { return 'warm copy: skipped (no other worktree has a usable build)' }
 
         $marker = Join-Path $RepoRoot $script:IncompleteMarker
         $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $marker))
         $probe = Join-Path (Split-Path -Parent $marker) '.reflink-probe'
-        $output = @(& cp $Reflink -- (Join-Path $donorRoot 'bin/Debug/motif.dll') $probe 2>&1)
-        $code = $LASTEXITCODE
-        [IO.File]::Delete($probe)
-        $global:LASTEXITCODE = 0
-        if ($code -ne 0) { return "warm copy: skipped (no reflink from $donorRoot; a full copy is never made)" }
+        $donor = $null
+        foreach ($candidate in $donors) {
+            $refused = Invoke-WarmCopyCommand -Arguments $Reflink, '--', (Join-Path $candidate.Root 'bin/Debug/motif.dll'), $probe -Clock $clock
+            [IO.File]::Delete($probe)
+            if (-not $refused) { $donor = $candidate; break }
+        }
+        if (-not $donor) { return "warm copy: skipped (no reflink from $($donors[0].Root); a full copy is never made)" }
+        $donorRoot = $donor.Root
+        $folders = @(Get-WarmOutputFolders $donorRoot)
 
         [IO.File]::WriteAllText($marker, "$donorRoot`n")
         $copying = $true
         $since = [DateTime]::UtcNow
+        $stage = Join-Path $RepoRoot $script:Stage
+        foreach ($folder in $folders) {
+            $target = Join-Path $stage $folder
+            $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $target))
+            $refused = Invoke-WarmCopyCommand -Arguments '-a', $Reflink, '--', (Join-Path $donorRoot $folder), $target -Clock $clock
+            if ($refused) { throw "copying $folder failed: $refused" }
+        }
+        Get-ChildItem -LiteralPath (Join-Path $stage 'bin/Debug') -Directory -Filter 'test-results*' |
+            Remove-Item -Recurse -Force
+        if (Test-WarmDonorMoved -Donor $donorRoot -Folder $folders -Since $since) { throw "$donorRoot built during the copy" }
+        Update-WarmRoot -RepoRoot $RepoRoot -Donor $donorRoot -Stage $stage -Folder $folders
+        Save-WarmCompileInputs -RepoRoot $stage -Donor $donorRoot -Folder $folders
+        $deleted = Set-WarmSourceTimes -RepoRoot $RepoRoot -Donor $donorRoot
+        if ($BeforePublish) { & $BeforePublish }
         foreach ($folder in $folders) {
             $target = Join-Path $RepoRoot $folder
             $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $target))
-            $output = @(& cp -a $Reflink -- (Join-Path $donorRoot $folder) $target 2>&1)
-            if ($LASTEXITCODE -ne 0) { throw "copying $folder failed: $($output | Select-Object -First 1)" }
+            [IO.Directory]::Move((Join-Path $stage $folder), $target)
         }
-        Get-ChildItem -LiteralPath (Join-Path $RepoRoot 'bin/Debug') -Directory -Filter 'test-results*' |
-            Remove-Item -Recurse -Force
-        if (Test-WarmDonorMoved -Donor $donorRoot -Folder $folders -Since $since) { throw "$donorRoot built during the copy" }
-        Update-WarmRoot -RepoRoot $RepoRoot -Donor $donorRoot -Folder $folders
-        Save-WarmCompileInputs -RepoRoot $RepoRoot -Donor $donorRoot -Folder $folders
-        $deleted = Set-WarmSourceTimes -RepoRoot $RepoRoot -Donor $donorRoot
+        Remove-Item -LiteralPath $stage -Recurse -Force
         [IO.File]::Delete($marker)
         return ('warm copy: from {0} ({1} files differ, {2} project(s) lost a file) in {3:N0} s' -f
             (Split-Path -Leaf $donorRoot), $donor.Distance, $deleted, $clock.Elapsed.TotalSeconds)

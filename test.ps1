@@ -260,6 +260,9 @@ $stoppedByError = $false
 # Exit here so the receipt records the code; an exception leaves it null (recorded as 1).
 function Exit-Run { param([int] $Code) $script:runExit = $Code; exit $Code }
 $processLock = Enter-MotifWorktreeLock -RepoRoot $repoRoot -Context 'Motif tests'
+Import-Module (Join-Path $repoRoot 'tools/MotifWarmCopy.psm1') -Force
+$unfinishedCopy = Clear-MotifIncompleteWarmCopy -RepoRoot $repoRoot
+if ($unfinishedCopy) { Write-Host $unfinishedCopy -ForegroundColor Yellow }
 $testSlot = $null
 $callerResultsRoot = $env:MOTIF_TEST_RESULTS_ROOT
 $callerPreparedRoot = $env:MOTIF_TEST_PREPARED_ROOT

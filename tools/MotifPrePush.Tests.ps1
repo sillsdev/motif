@@ -155,6 +155,18 @@ try {
     Set-MotifHooksPath -RepoRoot $root
     Assert-Equal 'chosen' "$(& git -C $root config --get core.hooksPath)" 'A chosen hooks path is never overridden.'
 
+    # Real project files: a NuGet cache include must not make a project read everything.
+    $real = Split-Path -Parent $PSScriptRoot
+    Assert-Equal 0 @((Get-MotifCompilePlan -RepoRoot $real -ChangedPaths @('docs/build-and-test.md')).Targets).Count 'Docs compile nothing here.'
+    $plan = Get-MotifCompilePlan -RepoRoot $real -ChangedPaths @('tools/CommentHygiene/comment-hygiene.cs')
+    Assert-Equal '' ($plan.Targets -join ',') 'No project compiles the comment hygiene script.'
+    Assert-Equal 'tools/CommentHygiene/comment-hygiene.cs' ($plan.Unchecked -join ',') 'It is reported as unchecked.'
+    $compile = @((Get-MotifCompilePlan -RepoRoot $real -ChangedPaths @('tools/TestHygiene/test-hygiene.cs')).Targets)
+    Assert-Equal 'tests/SIL.Motif.Tests.Contract/SIL.Motif.Tests.Contract.csproj' ($compile -join ',') 'A linked hygiene source selects its consumer.'
+    foreach ($path in '.editorconfig', 'Directory.Build.rsp') {
+        Assert-Equal 'Motif.sln' (Get-MotifCompilePlan -RepoRoot $real -ChangedPaths @($path)).Targets[0] "$path is build configuration."
+    }
+
     # Only docs changed -> zero touched projects.
     $docsOnly = @(Get-MotifTouchedProjects -RepoRoot $root -ChangedPaths @('docs/readme.md'))
     Assert-Equal 0 $docsOnly.Count 'Docs-only changes must produce zero touched projects.'

@@ -108,7 +108,8 @@ function Get-MotifProjectInputPatterns {
     foreach ($item in $document.SelectNodes("//*[local-name()='Compile' or local-name()='EmbeddedResource'][@Include]")) {
         foreach ($include in $item.Include.Split(';')) {
             $path = ($include.Trim() -replace '\$\(MSBuild(ThisFile|Project)Directory\)', "$directory/").Replace('\', '/')
-            if (-not $path) { continue }
+            # The NuGet cache is outside the repository, so no changed path can be in it.
+            if (-not $path -or $path -match '^\$\((NuGetPackageRoot|NuGetPackageFolders|Pkg\w+)\)') { continue }
             # An unresolvable property could name any file, so the project is taken to read every one.
             if ($path.Contains('$(')) { '.*'; continue }
             $relative = [IO.Path]::GetRelativePath($RepoRoot, [IO.Path]::GetFullPath($path, $directory)).Replace('\', '/')
@@ -121,7 +122,7 @@ function Get-MotifProjectInputPatterns {
 # Root build configuration reaches projects no changed source names.
 function Test-MotifBuildConfiguration {
     param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)][string] $Path)
-    if ($Path -match '(?i)(^|/)(global\.json|nuget\.config)$|^Motif\.sln$|\.(props|targets)$') { return $true }
+    if ($Path -match '(?i)(^|/)(global\.json|nuget\.config)$|^(Motif\.sln|\.editorconfig|\.globalconfig)$|\.(props|targets|rsp)$') { return $true }
     return $Path -match '\.csproj$' -and -not (Test-Path -LiteralPath (Join-Path $RepoRoot $Path))
 }
 
@@ -225,6 +226,9 @@ function Invoke-MotifTargetBuild {
     $callerCompilationId = $env:SharedCompilationId
     $compilerPipe = $null
     try {
+        Import-Module (Join-Path $RepoRoot 'tools/MotifWarmCopy.psm1') -Force
+        $unfinishedCopy = Clear-MotifIncompleteWarmCopy -RepoRoot $RepoRoot
+        if ($unfinishedCopy) { Write-Host $unfinishedCopy -ForegroundColor Yellow }
         New-Item -ItemType Directory -Force -Path $env:NUGET_PACKAGES | Out-Null
         $nodes = Get-MotifBuildNodeLimit -Filtered:$true
         $nodeArgs = @(if ($nodes -gt 0) { "-m:$nodes" }) + $BuildArgument

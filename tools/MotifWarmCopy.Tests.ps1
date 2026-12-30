@@ -70,6 +70,10 @@ try {
     Set-Content (Join-Path $main 'lib/Value.cs') 'namespace Lib; public static class Value { public static string Get() => "old"; }'
     Set-Content (Join-Path $main 'lib/Gone.cs') 'namespace Lib; public sealed class Gone { }'
     Set-Content (Join-Path $main 'app/Program.cs') 'System.Console.WriteLine(Lib.Value.Get());'
+    Set-Content (Join-Path $main '.gitattributes') '* text=auto eol=lf'
+    [IO.File]::WriteAllText((Join-Path $main 'lib/rules.json'), "{`n}`n")
+    $project = Join-Path $main 'lib/Lib.csproj'
+    Set-Content $project ((Get-Content $project -Raw) -replace '</Project>', '<ItemGroup><EmbeddedResource Include="rules.json" LogicalName="rules.json" /></ItemGroup></Project>')
     Invoke-Git $main @('init', '--quiet')
     Invoke-Git $main @('add', '-A')
     Invoke-Git $main @('commit', '--quiet', '-m', 'old')
@@ -116,7 +120,9 @@ try {
 
     # At the donor's commit nothing is compiled again, and the copy is independent of the donor.
     $same = New-Worktree 'same' $old
-    Assert-Match (Copy-MotifWarmBuild -RepoRoot $same -Reflink $copy) 'from donor \(0 files differ' 'The copy must come from the donor.'
+    $unpublished = { $script:early = @('bin/Debug', 'lib/obj', 'app/obj' | Where-Object { Test-Path (Join-Path $same $_) }) }
+    Assert-Match (Copy-MotifWarmBuild -RepoRoot $same -Reflink $copy -BeforePublish $unpublished) 'from donor \(0 files differ' 'The copy must come from the donor.'
+    Assert-True ($early.Count -eq 0) "Nothing may be in place before the copy is ready: $($early -join ', ')"
     $text = @(& grep -rlIF --exclude=*.warm-donor -e $donor -- $same)
     Assert-True ($text.Count -eq 0) "No donor path may be left in copied text files: $($text -join ', ')"
     $global:LASTEXITCODE = 0
@@ -152,6 +158,24 @@ try {
     $null = Copy-MotifWarmBuild -RepoRoot $edited -Reflink $copy
     Invoke-FixtureBuild $edited
     Assert-True ((Get-Behaviour $edited) -ceq 'old|Lib.Gone,Lib.Value') "A donor's edit must not reach the copy: '$(Get-Behaviour $edited)'."
+
+    # Git calls a CRLF copy of an LF file unchanged, yet the donor's build embeds its bytes.
+    $crlfDonor = New-Worktree 'crlf-donor' $changed
+    [IO.File]::WriteAllText((Join-Path $crlfDonor 'lib/rules.json'), "{`r`n}`r`n")
+    Invoke-FixtureBuild $crlfDonor
+    Assert-True (-not (& git -C $crlfDonor diff --name-only)) 'Git must see no change in the CRLF donor.'
+    foreach ($other in Get-ChildItem -LiteralPath $root -Directory) {
+        if ($other.Name -ne 'crlf-donor') { Remove-Item (Join-Path $other.FullName 'bin') -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    $lf = New-Worktree 'lf' $changed
+    Assert-Match (Copy-MotifWarmBuild -RepoRoot $lf -Reflink $copy) 'from crlf-donor' 'The CRLF donor must be the one used.'
+    Invoke-FixtureBuild $lf
+    $library = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Join-Path $lf 'bin/Debug/Lib.dll')))
+    $embedded = [IO.StreamReader]::new($library.GetManifestResourceStream('rules.json')).ReadToEnd()
+    Assert-True ($embedded -ceq "{`n}`n") "The copy must embed this worktree's bytes, not the donor's."
+
+    # Nothing is left in the staging folder once the copy is in place.
+    Assert-True (-not (Test-Path (Join-Path $lf 'bin/.warm-copy-stage'))) 'A finished copy leaves no staging folder.'
 
     # A copy that stopped half way is removed.
     $half = New-Worktree 'half' $old
