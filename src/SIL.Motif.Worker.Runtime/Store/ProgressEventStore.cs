@@ -76,7 +76,7 @@ public static class ProgressEventStore
             "(SELECT COALESCE(MAX(ProposalNumber), 0) + 1 FROM ProgressEvents));";
         var number = Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
         var backtrackOf = facts.BacktrackOf;
-        if (backtrackOf is null && facts.Outcome == ProgressOutcome.Applied)
+        if (backtrackOf is null && facts.Outcome == ProposalLifecycle.ToWire(ProposalStatus.Applied))
         {
             command.CommandText = "SELECT COALESCE((SELECT ProposalId FROM Proposals WHERE SupersededBy = $id LIMIT 1), " +
                 "(SELECT ProposalId FROM ProgressEvents WHERE ProposalId = $id AND Outcome = 'reverted' LIMIT 1));";
@@ -103,6 +103,6 @@ public static class ProgressEventStore
         command.Parameters.AddWithValue("$id", proposalId);
         var newest = command.ExecuteScalar() is string json
             ? JsonSerializer.Deserialize<ProgressEvent>(json, Options) : null;
-        return newest?.Outcome == ProgressOutcome.Applied ? newest : null;
+        return newest?.Outcome == ProposalLifecycle.ToWire(ProposalStatus.Applied) ? newest : null;
     }
 }

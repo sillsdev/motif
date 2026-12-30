@@ -1311,7 +1311,7 @@ public sealed class ProposalRepository : IProposalRepository
                 (facts ?? new ProgressEvent()) with
                 {
                     ProposalId = receipt.ProposalId.Value,
-                    Outcome = ProgressOutcome.Applied,
+                    Outcome = ProposalLifecycle.ToWire(ProposalStatus.Applied),
                 }, _clock.GetUtcNow(), ProgressFailed);
         }
         using var command = connection.CreateCommand();

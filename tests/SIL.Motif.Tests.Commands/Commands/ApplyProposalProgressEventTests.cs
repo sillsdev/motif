@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using SIL.Motif.Projection.Store;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
@@ -52,7 +53,7 @@ public sealed partial class ApplyProposalTests
             $"receipt-write {JsonSerializer.Serialize(stages["receipt-write"])}");
         output.WriteLine($"row bytes {bytes}: {JsonSerializer.Serialize(row)}");
         Assert.True(bytes < 1024, bytes.ToString());
-        Assert.Equal((1, pending.DraftId, ProgressOutcome.Applied), (row.ProposalNumber, row.ProposalId, row.Outcome));
+        Assert.Equal((1, pending.DraftId, ManifestStatus.Applied), (row.ProposalNumber, row.ProposalId, row.Outcome));
         Assert.Equal(1, applied.Value!.Timings!.ProjectLoads);
         Assert.Equal(1, row.OperationCount);
         Assert.Equal(1, row.TrialsAtLeast);

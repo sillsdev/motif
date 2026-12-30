@@ -9,6 +9,7 @@ using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Projection.Store;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
@@ -88,7 +89,7 @@ internal static class ProgressEventFacts
         var facts = trial.Facts with
         {
             ProposalId = proposal.Value,
-            Outcome = ProgressOutcome.Applied,
+            Outcome = ManifestStatus.Applied,
             OperationCount = operations,
             ApplySeconds = applySeconds,
             WallSecondsAtLeast = applySeconds is { } apply && trial.Facts.TrialSecondsAtLeast is { } tried
@@ -162,7 +163,7 @@ internal static class ProgressEventFacts
         Lacks(facts.ApplySeconds, "applySeconds", why.Apply);
         Lacks(facts.TrialSecondsAtLeast, "trialSecondsAtLeast", why.Totals);
         Lacks(facts.WallSecondsAtLeast, "wallSecondsAtLeast",
-            facts.Outcome == ProgressOutcome.Applied && facts.ApplySeconds is null ? why.Apply : why.Totals);
+            facts.Outcome == ManifestStatus.Applied && facts.ApplySeconds is null ? why.Apply : why.Totals);
         Lacks(facts.TrialsAtLeast, "trialsAtLeast", why.Totals);
         Lacks(facts.OperationCount, "operationCount", why.Operations);
         Lacks(facts.Delta, "delta", why.Delta);

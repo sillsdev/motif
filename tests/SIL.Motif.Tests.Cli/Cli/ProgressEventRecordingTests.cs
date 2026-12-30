@@ -1,5 +1,6 @@
 using System.Text.Json;
 using SIL.LCModel;
+using SIL.Motif.Projection.Store;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Ids;
@@ -58,7 +59,7 @@ public sealed class ProgressEventRecordingTests(PristineProjectFixture pristine,
         Assert.True(restored.Succeeded, restored.Refusal?.Message);
 
         var events = Events();
-        Assert.Equal([ProgressOutcome.Applied, ProgressOutcome.Reverted], events.Select(e => e.Outcome));
+        Assert.Equal([ManifestStatus.Applied, ProgressOutcome.Reverted], events.Select(e => e.Outcome));
         var (apply, undo) = (events[0], events[1]);
         Assert.Equal(new ProgressGrammarCounts(1, 0, 0, 1), apply.Delta);
         Assert.Equal(new ProgressGrammarCounts(-1, 0, 0, -1), undo.Delta);
@@ -89,7 +90,7 @@ public sealed class ProgressEventRecordingTests(PristineProjectFixture pristine,
         Assert.False(ProposalCommands.Withdraw(request, TestActors.Person).Succeeded);
 
         var events = Events();
-        Assert.Equal([ProgressOutcome.Discarded, ProgressOutcome.Withdrawn], events.Select(e => e.Outcome));
+        Assert.Equal([ProgressOutcome.Discarded, ManifestStatus.Withdrawn], events.Select(e => e.Outcome));
         Assert.Equal([1, 2], events.Select(e => e.ProposalNumber));
         Assert.Equal(1, events[0].OperationCount);
         Assert.Equal(proposalId, events[1].ProposalId);
@@ -119,7 +120,7 @@ public sealed class ProgressEventRecordingTests(PristineProjectFixture pristine,
         Assert.True(superseded.Succeeded, superseded.Refusal?.Message);
 
         var events = Events();
-        Assert.Equal([ProgressOutcome.Rejected, ProgressOutcome.Superseded], events.Select(e => e.Outcome));
+        Assert.Equal([ManifestStatus.Rejected, ManifestStatus.Superseded], events.Select(e => e.Outcome));
         Assert.Equal([declined, replaced], events.Select(e => e.ProposalId));
         Assert.All(events, e => Assert.Equal(2, e.OperationCount));
     }
@@ -131,7 +132,7 @@ public sealed class ProgressEventRecordingTests(PristineProjectFixture pristine,
         using var database = ProjectMotifDatabase.Open(_fwDataPath);
         using var connection = database.OpenConnection();
         using var transaction = connection.BeginTransaction();
-        foreach (var outcome in new[] { ProgressOutcome.Applied, ProgressOutcome.Reverted })
+        foreach (var outcome in new[] { ManifestStatus.Applied, ProgressOutcome.Reverted })
             ProgressEventStore.TryAppend(connection, transaction,
                 new ProgressEvent { ProposalId = "p", Outcome = outcome }, DateTimeOffset.UtcNow);
 

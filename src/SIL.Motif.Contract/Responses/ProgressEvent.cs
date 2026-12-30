@@ -2,23 +2,14 @@ using System.Text.Json.Serialization;
 
 namespace SIL.Motif.Contract.Responses;
 
-/// <summary>What happened to a Proposal in a <see cref="ProgressEvent"/>.</summary>
+/// <summary>
+/// The outcomes of a <see cref="ProgressEvent"/> that are no Proposal status. An Apply or a status change records the
+/// name of the status the Proposal moved to, as the Proposal lifecycle spells it.
+/// </summary>
 public static class ProgressOutcome
 {
-    /// <summary>The Proposal was applied to the project.</summary>
-    public const string Applied = "applied";
-
     /// <summary>A Draft was discarded.</summary>
     public const string Discarded = "discarded";
-
-    /// <summary>Its author took an open Proposal back.</summary>
-    public const string Withdrawn = "withdrawn";
-
-    /// <summary>A Proposal was declined.</summary>
-    public const string Rejected = "rejected";
-
-    /// <summary>A Proposal was replaced by another.</summary>
-    public const string Superseded = "superseded";
 
     /// <summary>An applied Proposal was undone from the restore point.</summary>
     public const string Reverted = "reverted";
@@ -94,7 +85,7 @@ public sealed record ProgressEvent
     /// <summary>When the event was recorded, UTC.</summary>
     public string Ts { get; init; } = "";
 
-    /// <summary>One of <see cref="ProgressOutcome"/>.</summary>
+    /// <summary>The status an Apply or a status change moved the Proposal to, or one of <see cref="ProgressOutcome"/>.</summary>
     public string Outcome { get; init; } = "";
 
     /// <summary>The Proposal this one redoes: what it superseded, or itself after an undo.</summary>

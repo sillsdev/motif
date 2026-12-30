@@ -987,13 +987,8 @@ public static partial class ProposalCommands
                     return CommandOutcome<ProposalStatusChangedResponse>.Refused(notYours);
                 if (Array.IndexOf(allowedFrom, record.Status) < 0) return InvalidStatus(record.Status);
 
-                var closed = newStatus switch
-                {
-                    ManifestStatus.Withdrawn => ProgressOutcome.Withdrawn,
-                    ManifestStatus.Rejected => ProgressOutcome.Rejected,
-                    ManifestStatus.Superseded => ProgressOutcome.Superseded,
-                    _ => null,
-                };
+                var closed = newStatus is ManifestStatus.Withdrawn or ManifestStatus.Rejected or ManifestStatus.Superseded
+                    ? newStatus : null;
                 var progress = closed is null ? null : ProgressEventFacts.ForClosing(database, project, canonicalId,
                     closed, FinalizedOperationCount(repository, canonicalId),
                     ProgressEventFacts.RevisionOf(() => repository.Get(canonicalId)));
