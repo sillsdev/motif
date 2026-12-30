@@ -23,7 +23,7 @@ namespace SIL.Motif.Tests.Commands;
 
 /// <summary>An agent's compose call never stages the default user's evaluation or a Source occurrence approval, whichever verb makes it.</summary>
 [Trait("MotifTestLevel", "Integration")]
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class AgentApprovalTests : SourceApprovalTestBase,
     IClassFixture<SourceApprovalTestBase.WorldTemplate>,
     IClassFixture<AgentApprovalTests.SharedAgentApprovalFixture>

@@ -7,7 +7,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Cli.Integration;
 
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class TrialReviewReportAcceptanceTests
 {
     [Theory]

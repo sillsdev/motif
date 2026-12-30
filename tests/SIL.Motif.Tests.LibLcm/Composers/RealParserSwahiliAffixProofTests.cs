@@ -23,7 +23,7 @@ using Xunit.Abstractions;
 
 namespace SIL.Motif.Tests.Composers;
 
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class RealParserSwahiliAffixProofTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     [RealParserFact]

@@ -14,7 +14,7 @@ namespace SIL.Motif.Tests.Commands;
 /// A Draft step that cannot get the project database's write lock has saved nothing, so it is a Busy to retry,
 /// never a malformed Draft carrying SQLite's own text.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class StoreBusyBeforeSaveTests(PristineProjectFixture pristine)
 {
     [Fact]

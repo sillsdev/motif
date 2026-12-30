@@ -11,7 +11,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class EditMorphTypeDraftTests(PristineProjectFixture pristine)
 {
     [Fact]

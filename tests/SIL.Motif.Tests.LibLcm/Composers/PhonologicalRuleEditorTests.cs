@@ -13,7 +13,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>Checks the rule editor: optional items, editing in place, order, disabling and deletion.</summary>
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class PhonologicalRuleEditorTests(PristineProjectFixture pristine)
 {
     private static readonly string[] Letters = ["p", "t", "k", "m", "n", "a", "u", "N"];

@@ -8,7 +8,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class RemoveOperationsContractGroupTests(PristineProjectFixture pristine)
 {
     private const string Version = "1.0";

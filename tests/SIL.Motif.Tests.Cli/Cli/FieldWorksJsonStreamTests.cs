@@ -18,7 +18,7 @@ namespace SIL.Motif.Tests.Cli;
 /// the JSON of <c>apply --all-pending --json</c>: success on standard output, a refusal as a FailureEnvelope on
 /// standard error with standard output empty.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 [Trait("MotifTestLevel", "System")]
 public sealed class FieldWorksJsonStreamTests(PristineProjectFixture pristine)
 {

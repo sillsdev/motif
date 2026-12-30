@@ -37,7 +37,7 @@ namespace SIL.Motif.Tests.Commands;
 /// idempotent recapture of unchanged bytes, a genuinely new capture after a save, the lock-file
 /// observation, and both renderings of the typed response.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class BaselineCaptureCommandTests : IClassFixture<BaselineCaptureCommandTests.SharedBaselineFixture>, IDisposable
 {
     public sealed class SharedBaselineFixture : IDisposable

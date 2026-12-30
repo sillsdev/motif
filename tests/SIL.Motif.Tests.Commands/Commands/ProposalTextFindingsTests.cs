@@ -20,7 +20,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Rationales and Comments are checked as FieldWorks Markdown against the project's Baseline (ADR 0006).</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) : IDisposable
 {
     private const string Clean = "Glosses [entry-1](/lexicon/entry-1){.name} as the corpus does.";

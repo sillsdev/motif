@@ -16,7 +16,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>Verifies <see cref="SimultaneousFocusOverlap.ScreenRefuses"/> against the real PanGloss screen.</summary>
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class SimultaneousFocusOverlapRealParserTests(PristineProjectFixture pristine)
 {
     [RealParserFact]

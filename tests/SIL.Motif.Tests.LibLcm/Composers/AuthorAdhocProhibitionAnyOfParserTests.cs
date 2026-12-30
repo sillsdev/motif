@@ -15,7 +15,7 @@ namespace SIL.Motif.Tests.Composers;
 
 /// <summary>One prohibition over a set of alternatives bans the first from each member and from no one else, which a
 /// single prohibition whose rest holds the same morphemes does not, because the rest is one sequence that must all be present.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class AuthorAdhocProhibitionAnyOfParserTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly LcmCache _cache = pristine.NewScratch();

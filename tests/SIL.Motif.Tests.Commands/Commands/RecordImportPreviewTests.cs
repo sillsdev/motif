@@ -16,7 +16,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Tests that the import dry run turns away each doomed change and that staging matches the preview.</summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _folder = MachineScope.UniqueScratch("motif-import-preview-");

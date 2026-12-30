@@ -14,7 +14,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Worker;
 
 /// <summary>A dangling reference inside a Text's analysis warns without stopping the Source index rebuild.</summary>
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class FieldWorksTextsDanglingRefTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _root = MachineScope.UniqueScratch("motif-texts-dangling-");

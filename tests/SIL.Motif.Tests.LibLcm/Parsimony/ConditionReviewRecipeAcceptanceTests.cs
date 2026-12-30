@@ -42,7 +42,7 @@ using Xunit.Abstractions;
 
 namespace SIL.Motif.Tests.Parsimony;
 
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group0)]
 [Trait("MotifTestLevel", "System")]
 public sealed partial class ConditionReviewRecipeAcceptanceTests(
     PristineProjectFixture pristine, ConditionReviewRecipeAcceptanceTests.SharedFixture shared,

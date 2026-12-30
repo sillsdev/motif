@@ -15,7 +15,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Projection;
 
 /// <summary>Text Coverage counts the vernacular words of a Text, once per occurrence, and counts the rest apart.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class TextCoverageWordsTests(PristineProjectFixture pristine)
 {
     [Fact]

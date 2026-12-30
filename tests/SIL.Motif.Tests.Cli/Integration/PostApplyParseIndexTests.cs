@@ -17,7 +17,7 @@ namespace SIL.Motif.Tests.Integration;
 /// index that <c>--at &lt;Proposal&gt;</c> built from its scratch copy, so the first Baseline query after Apply is no cold build.
 /// </summary>
 [Trait("MotifTestLevel", "System")]
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class PostApplyParseIndexTests(ITestOutputHelper output)
 {
     private delegate Task<(int ExitCode, string Output, string Error)> Cli(params string[] arguments);

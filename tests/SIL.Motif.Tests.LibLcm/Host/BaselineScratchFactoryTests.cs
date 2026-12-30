@@ -20,7 +20,7 @@ namespace SIL.Motif.Tests.Host;
 /// Baseline directory from a private staging directory that disposal removes, so that directory survives any
 /// number of Dry Runs byte-for-byte unchanged, including a Dry Run that adds a writing system.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class BaselineScratchFactoryTests : IDisposable
 {
     private readonly string _root =

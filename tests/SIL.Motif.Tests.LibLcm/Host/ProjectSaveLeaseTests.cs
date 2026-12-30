@@ -11,7 +11,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Host;
 
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class ProjectSaveLeaseTests(PristineProjectFixture pristine)
 {
     [Fact]

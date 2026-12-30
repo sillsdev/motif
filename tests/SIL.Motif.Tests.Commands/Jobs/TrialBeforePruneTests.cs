@@ -16,7 +16,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Jobs;
 
 /// <summary>A Trial measures its Before side once per writing-system partition; a later partition's prune must not delete an earlier one's.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class TrialBeforePruneTests : IClassFixture<TrialBeforePruneTests.SharedFixture>
 {
     public sealed class SharedFixture : IDisposable

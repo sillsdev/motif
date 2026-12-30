@@ -9,7 +9,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary><c>realizes(M, attested)</c> over a real saved project and a corpus word list, and the pure compiler under it.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class RealizesQueryTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("realizes-query").FullName;

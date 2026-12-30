@@ -17,7 +17,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Mcp;
 
 /// <summary>The guide subject and the guide column answer the same rows through motif_query as through the CLI's command.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class GuideLinksQueryParityTests(PristineProjectFixture pristine)
 {
     [Fact]

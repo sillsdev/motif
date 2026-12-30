@@ -26,7 +26,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Grammar Guide authoring of new sections: staged in a Draft, applied, and read back.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class GdrAddCommandsTests(
     PristineProjectFixture pristine,
     GdrAddCommandsTests.SharedGdrAddFixture shared)

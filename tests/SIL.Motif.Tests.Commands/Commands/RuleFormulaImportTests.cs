@@ -21,7 +21,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>An affix process's Input and Output are one rule-formula key each; an import of the text writes the objects FieldWorks's affix editor makes.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class RuleFormulaImportTests(PristineProjectFixture pristine, RuleFormulaImportTests.Template template)
     : IClassFixture<RuleFormulaImportTests.Template>
 {

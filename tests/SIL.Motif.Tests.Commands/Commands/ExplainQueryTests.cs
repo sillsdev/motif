@@ -200,7 +200,7 @@ public sealed class ExplainOutputTests
     }
 }
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
 public sealed class ExplainQueueTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly WalkthroughProject _project = new(pristine);

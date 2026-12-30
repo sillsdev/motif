@@ -21,7 +21,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>A compose-batch intent with forEach expands to one intent per target inside one Draft.</summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class ComposeBatchForEachTests(PristineProjectFixture pristine)
 {
     private const string Version = "0.1.0";

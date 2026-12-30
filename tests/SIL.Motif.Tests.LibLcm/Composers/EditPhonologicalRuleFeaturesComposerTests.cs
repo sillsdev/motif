@@ -13,7 +13,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>Checks that a rule's required and excluded features are set exactly through rule feature items.</summary>
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class EditPhonologicalRuleFeaturesComposerTests(PristineProjectFixture pristine)
 {
     private static CanonicalId Phoneme(LcmCache cache, string text) =>

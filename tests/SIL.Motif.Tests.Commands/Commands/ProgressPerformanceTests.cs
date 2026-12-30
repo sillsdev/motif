@@ -12,7 +12,7 @@ using Xunit.Abstractions;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class ProgressTrialCostTests(PristineProjectFixture pristine, ITestOutputHelper output) : IDisposable
 {
     private readonly string _root = MachineScope.Scratch("motif-progress-trial-cost", Guid.NewGuid().ToString("N"));

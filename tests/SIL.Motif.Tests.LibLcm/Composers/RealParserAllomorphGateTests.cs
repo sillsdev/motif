@@ -19,7 +19,7 @@ namespace SIL.Motif.Tests.Composers;
 /// authored through Motif for required features; the language is synthetic and
 /// Swahili-shaped (one derivational prefix whose two forms go with transitive and intransitive stems).
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class RealParserAllomorphGateTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     private static readonly string[] Letters = ["p", "a", "g", "k", "u", "n", "l", "i", "t"];

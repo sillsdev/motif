@@ -33,7 +33,7 @@ namespace SIL.Motif.Tests.Cli;
 /// Uses a live scratch project so staged gloss and lexeme-form-delete targets resolve against real
 /// project objects, matching the target validation enforced by <see cref="ProposalCommands"/>.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class SelectiveEditingTests : IDisposable
 {
     private const string ProductVersion = "1.0";

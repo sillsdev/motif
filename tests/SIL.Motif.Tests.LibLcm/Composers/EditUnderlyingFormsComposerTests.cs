@@ -15,7 +15,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 
 namespace SIL.Motif.Tests.Composers;
 
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class EditUnderlyingFormsComposerTests(
     PristineProjectFixture pristine,
     EditUnderlyingFormsComposerTests.SharedEditUnderlyingFormsCache shared)

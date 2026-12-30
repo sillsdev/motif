@@ -14,7 +14,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>Reordering an entry's top-level senses and placing new senses directly before or after an existing one.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class ReorderSensesComposerTests : IDisposable
 {
     private readonly LcmCache _cache;

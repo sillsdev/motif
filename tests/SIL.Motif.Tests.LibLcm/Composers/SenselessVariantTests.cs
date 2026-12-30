@@ -11,7 +11,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>Sense-less variants: the narrowed last-sense refusal and the strip and author composers.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class SenselessVariantTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly LcmCache _cache = pristine.NewScratch();

@@ -17,7 +17,7 @@ namespace SIL.Motif.Tests.Commands;
 
 /// <summary>The five Motif Sources operations write the list as <see cref="SourceListFormat"/> reads it.</summary>
 [Trait("MotifTestLevel", "Integration")]
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class SourceOperationTests(PristineProjectFixture pristine)
 {
     private static OperationEnvelope Create(LcmCache cache, CanonicalId item, string id, string name = "World English Bible",

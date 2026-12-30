@@ -16,7 +16,7 @@ namespace SIL.Motif.Tests.Composers;
 /// naming the noun stem removes only the stored-stem reading; a second one naming the verb stem and the suffix
 /// analysis together removes the derived reading, because a derivational suffix is a morpheme a prohibition can name.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class RealParserDerivedStemProhibitionTests(PristineProjectFixture pristine)
 {
     [RealParserFact]

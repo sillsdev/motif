@@ -16,7 +16,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Atomic multi-section Grammar Guide edits in a single project load.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class GdrEditBatchTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly List<string> _roots = [];

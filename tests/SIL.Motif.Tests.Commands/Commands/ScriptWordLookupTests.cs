@@ -29,7 +29,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Single-word answers resolve a script word through the one pasted-word rule and open a project copy only when they must.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class ScriptWordLookupTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _root = MachineScope.UniqueScratch("motif-script-lookup-");

@@ -17,7 +17,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>An interlinear block survives guide show, guide edit and guide show again (ADR 0005).</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class GdrInterlinearRoundTripTests(PristineProjectFixture pristine)
 {
     public static TheoryData<string, string> Examples => new()

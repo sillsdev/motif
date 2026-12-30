@@ -24,7 +24,7 @@ namespace SIL.Motif.Tests.Integration;
 /// finding out after shipping.
 /// </remarks>
 [Trait("MotifTestLevel", "Integration")]
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
 public sealed class RunnerSpineTests : IDisposable
 {
     private readonly PristineProjectFixture _projects;

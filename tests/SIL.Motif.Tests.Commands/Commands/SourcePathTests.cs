@@ -20,7 +20,7 @@ namespace SIL.Motif.Tests.Commands;
 /// the saved project file, and a read of a Source without one says what to do.
 /// </summary>
 [Trait("MotifTestLevel", "Integration")]
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class SourcePathTests(PristineProjectFixture pristine)
 {
     private static readonly string OldPath = MachineScope.Scratch("old-machine-folder", "private-words.tsv");

@@ -20,7 +20,7 @@ namespace SIL.Motif.Tests.Composers;
 /// Whether stem names restrict which stem allomorph a tense prefix may combine with. An allomorph with a stem
 /// name is eligible only when an applied affix's required features fit one of the name's regions.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class RealParserSwahiliKuStemNameTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     private static readonly string[] Words = ["nilila", "ninanywa", "ninakula", "ninakunywa", "nila", "nikula"];

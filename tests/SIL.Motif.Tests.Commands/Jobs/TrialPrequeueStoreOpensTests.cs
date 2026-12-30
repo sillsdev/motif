@@ -11,7 +11,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Jobs;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class TrialPrequeueStoreOpensTests : IDisposable
 {
     private static readonly string ProductVersion = MotifProductVersion.CurrentText;

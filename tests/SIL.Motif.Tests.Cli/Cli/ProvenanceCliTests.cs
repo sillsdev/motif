@@ -12,7 +12,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Cli;
 
 /// <summary>Every path that stages an operation records its composer, and the entries subject names the Proposal that made each entry.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
 public sealed class ProvenanceCliTests : IDisposable
 {
     private readonly string _root = MachineScope.UniqueScratch("motif-provenance-");

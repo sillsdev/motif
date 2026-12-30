@@ -23,7 +23,7 @@ namespace SIL.Motif.Tests.Commands;
 /// A rule that names a phoneme the parser skips still loads in the pinned parser, which reports the dropped
 /// rule part, and Motif lists that report as dropped grammar.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class DanglingPhonemeRealParserTests(ITestOutputHelper output) : IDisposable
 {
     private readonly string _root = MachineScope.Scratch(

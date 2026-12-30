@@ -16,7 +16,7 @@ namespace SIL.Motif.Tests.Composers;
 
 /// <summary>With default compounding off, a word of two noun stems has no analysis until a compound rule joins
 /// the two categories, as FieldWorks' HermitCrab loader reads MoEndoCompound and MoExoCompound.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class AuthorCompoundRuleParserTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly LcmCache _cache = pristine.NewScratch();

@@ -13,7 +13,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands.Queries;
 
 /// <summary>Entries with a word source count, per allomorph, the words whose parse uses it (#977).</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class AllomorphAttestedTests(PristineProjectFixture pristine)
 {
     private readonly string _file = pristine.CopyProjectFile();

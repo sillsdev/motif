@@ -15,7 +15,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Every route that reads a parser outcome answers a busy parser with the slots-busy refusal.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class SlotsBusyRouteTests(PristineProjectFixture pristine) : IDisposable
 {
     private const string Told = "The slots stayed busy.";

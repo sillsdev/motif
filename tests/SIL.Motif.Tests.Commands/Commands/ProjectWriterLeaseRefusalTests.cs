@@ -13,7 +13,7 @@ namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Each command that writes a project takes its lease before it opens, so a held lease turns it away before any byte changes.</summary>
 [Trait("MotifTestLevel", "Integration")]
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class ProjectWriterLeaseRefusalTests(PristineProjectFixture pristine)
 {
     public static TheoryData<string> Writers => ["initialize", "word-forming", "export"];

@@ -19,7 +19,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Composers;
 
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class AuthorAffixTemplateParserTests(PristineProjectFixture pristine)
 {
     [RealParserFact]

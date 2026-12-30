@@ -13,7 +13,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands.Queries;
 
 /// <summary>The subjects over a project with slots, classes, a derivation, a variant and alternate forms.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class RichSubjectQueryTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _file = pristine.CopyProjectFile();

@@ -15,7 +15,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class AssessmentSavedBoundaryTests(PristineProjectFixture pristine)
 {
     [Fact]

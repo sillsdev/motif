@@ -22,7 +22,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary><c>word-decision import</c> and <c>export</c> on a real project.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class WordDecisionCommandTests
 {
     private const string Version = "0.1.0";

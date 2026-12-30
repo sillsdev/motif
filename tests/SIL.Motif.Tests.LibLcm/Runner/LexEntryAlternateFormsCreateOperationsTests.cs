@@ -22,7 +22,7 @@ namespace SIL.Motif.Tests.Runner;
 /// class follows the morph type, the authored identity is kept, and the ordered sequence needs placement
 /// once it is occupied.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class LexEntryAlternateFormsCreateOperationsTests(
     PristineProjectFixture pristine,
     LexEntryAlternateFormsCreateOperationsTests.SharedAlternateFormsCache shared)

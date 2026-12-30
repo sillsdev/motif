@@ -18,7 +18,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Cli;
 
 /// <summary><c>guide decide --from</c> through the real CLI: its file and stdin forms, flag checks, dry run and refusal envelope.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class GuideDecideBatchCliTests(PristineProjectFixture pristine) : IDisposable
 {
     private const string Row = "{\"section\":\"GDR-2\",\"choosing\":\"a\",\"over\":\"b\",\"because\":\"c\"}\n";

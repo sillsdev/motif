@@ -16,7 +16,7 @@ using Xunit.Abstractions;
 
 namespace SIL.Motif.Tests.PanGloss;
 
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group3)]
 [Trait("MotifTestLevel", "System")]
 public sealed class RealCompileDiagnosticTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {

@@ -19,7 +19,7 @@ using SIL.Motif.Host.PanGloss;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Pins <c>query forms --at</c> and <c>--vs</c> over every state kind, each read through the same resolver and parse index corpus forms uses.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class FormsQuerySidesTests(
     PristineProjectFixture pristine,
     FormsQuerySidesTests.SharedFormsQueryFixture shared)

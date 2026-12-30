@@ -21,7 +21,7 @@ namespace SIL.Motif.Tests.Commands;
 /// budget by construction and page by cursor to every row; a limit given is exact (part of #398). Each seeds far more rows than one
 /// 8 KB page can hold, so a fixed row count cannot pass.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class GroupBReadsFillTheReadBudgetTests(PristineProjectFixture pristine)
 {
     private const int Rows = 150;

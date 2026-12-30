@@ -14,7 +14,7 @@ namespace SIL.Motif.Tests.Commands.Affected;
 /// set must fall back to the whole corpus. The screen is a stand-in that answers maybe for a word when a marked object of a
 /// side is among the objects that side's parse of the word passes through.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class AffectedSixKindsTests(PristineProjectFixture pristine)
 {
     private static string Id(Guid guid) => CanonicalId.FromGuid(guid).Value;

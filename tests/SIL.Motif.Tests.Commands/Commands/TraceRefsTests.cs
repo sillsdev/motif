@@ -26,7 +26,7 @@ namespace SIL.Motif.Tests.Commands;
 /// that identity can be trusted, a FieldWorks destination only when the trace's Baseline is this project's, and the
 /// key PanGloss's statistics time it under.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class TraceRefsTests : IDisposable
 {
     private readonly PristineProjectFixture _pristine;

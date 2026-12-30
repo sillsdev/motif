@@ -15,7 +15,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>The streaming reader of the project file gives the catalog and the form lookup LibLCM gives; LibLCM is the oracle here only.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
 {
     // Set to a folder of read-only copies of lane projects to check them too.

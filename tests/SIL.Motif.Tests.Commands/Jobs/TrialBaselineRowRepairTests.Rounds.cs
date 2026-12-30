@@ -38,7 +38,8 @@ public sealed partial class TrialBaselineRowRepairTests
     {
         foreach (var form in new[] { "lambda", "sigma" }) AddWordform(form);
         var affectsWords = scope == "auto";
-        int[] limits = [80_000, 740_000, 290_000, 740_000, 290_000];
+        // Initial, raise, then lower: covers moving the estimated limit in both directions.
+        int[] limits = [80_000, 740_000, 290_000];
         // A gloss change marks no word, so the "auto" rounds each delete the lexeme form of an entry of their own.
         var doomed = affectsWords ? AddStemEntries(limits.Length) : [];
         var universe = Universe();

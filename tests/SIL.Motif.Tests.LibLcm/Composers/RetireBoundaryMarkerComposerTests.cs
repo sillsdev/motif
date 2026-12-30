@@ -9,7 +9,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Composers;
 
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class RetireBoundaryMarkerComposerTests(PristineProjectFixture pristine)
 {
     private static IPhPhonemeSet FirstSet(LcmCache cache)

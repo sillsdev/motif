@@ -15,7 +15,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 [Trait("MotifTestLevel", "System")]
 public sealed class EditPhonemeRealParserTests(PristineProjectFixture pristine)
 {

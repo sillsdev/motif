@@ -15,7 +15,7 @@ namespace SIL.Motif.Tests.PanGloss;
 /// Pins where a FieldWorks link lands for each kind of object the window can name, and the name of the
 /// FieldWorks tool it opens, so a link can say where it goes before anyone clicks it.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class FieldWorksLinksTests : IDisposable
 {
     private readonly LcmCache _cache;

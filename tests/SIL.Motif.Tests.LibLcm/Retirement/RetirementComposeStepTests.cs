@@ -13,7 +13,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Retirement;
 
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class RetirementComposeStepTests(PristineProjectFixture pristine)
 {
     private const string Version = "0.1.0";

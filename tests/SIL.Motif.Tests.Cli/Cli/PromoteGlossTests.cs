@@ -27,7 +27,7 @@ namespace SIL.Motif.Tests.Cli;
 /// licence obligation (e.g. CC-BY-SA attribution) is never lost between the evidence and the entry it
 /// justified.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
 public sealed class PromoteGlossTests : IDisposable
 {
     private const string ProductVersion = "1.0";

@@ -22,7 +22,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class ProjectInitializationRecoveryTests : IClassFixture<ProjectInitializationRecoveryTests.SharedInitializationFixture>, IDisposable
 {
     public sealed class SharedInitializationFixture : IDisposable

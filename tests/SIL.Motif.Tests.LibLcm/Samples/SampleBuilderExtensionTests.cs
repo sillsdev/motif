@@ -9,7 +9,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Samples;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class SampleBuilderExtensionTests
 {
     [Fact]
@@ -311,7 +311,7 @@ public sealed class SampleBuilderExtensionTests
         RuntimeSampleSpec Sample, RuntimeSampleTokens Tokens);
 }
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 [Trait("MotifTestLevel", "System")]
 public sealed class RealParserSampleBuilderExtensionTests
 {

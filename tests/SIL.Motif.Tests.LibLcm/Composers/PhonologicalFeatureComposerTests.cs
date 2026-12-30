@@ -10,7 +10,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Composers;
 
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class PhonologicalFeatureComposerTests(PristineProjectFixture pristine)
 {
     private static PhonologicalFeatureValue[] DefineBinary(LcmCache cache, string name, out CanonicalId feature)

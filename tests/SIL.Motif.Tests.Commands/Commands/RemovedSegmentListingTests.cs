@@ -17,7 +17,7 @@ using ProjectionText = SIL.Motif.Projection.Rendering.ProjectionTextRenderer;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>A Dry Run names every segment an edit of paragraph text removes, and the work that goes with it.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class RemovedSegmentListingTests(PristineProjectFixture pristine) : IDisposable
 {
     private const string Field = "analysis/stTxtPara/removedSegments";

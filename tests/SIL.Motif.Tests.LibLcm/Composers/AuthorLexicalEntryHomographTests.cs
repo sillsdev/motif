@@ -15,7 +15,7 @@ namespace SIL.Motif.Tests.Composers;
 /// when an entry gets a lexeme form; these tests pin that Motif's operation order reaches it, and that the Dry Run
 /// shows the numbers.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class AuthorLexicalEntryHomographTests(PristineProjectFixture pristine)
 {
     private static int Number(LcmCache cache, CanonicalId entry) => Get<ILexEntry>(cache, entry).HomographNumber;

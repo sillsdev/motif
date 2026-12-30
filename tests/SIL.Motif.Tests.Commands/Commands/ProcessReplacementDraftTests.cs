@@ -32,7 +32,7 @@ public sealed class ProcessReplacementDraftTests(PristineProjectFixture pristine
         await new ProcessReplacementProof(pristine, output).Run(false);
 }
 
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class ProcessReplacementParserTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     [RealParserFact]

@@ -18,7 +18,7 @@ namespace SIL.Motif.Tests.Composers;
 /// One compose-author-stem-name-paradigm call over a stem with plain and oblique allomorphs and three case suffixes
 /// that already existed with no case: the oblique stem then parses only with a case suffix.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class RealParserStemNameParadigmTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     private static readonly string[] Words = ["he", "hen", "heku", "obn", "obku", "obt", "ob", "oben"];

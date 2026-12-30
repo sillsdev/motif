@@ -16,7 +16,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Composers;
 
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class SetEntryAttributionComposerTests(PristineProjectFixture pristine) : IDisposable
 {
     private const string Tag = "lang-sme@9ba7be7 GPL-3.0";

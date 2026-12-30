@@ -10,7 +10,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>The two stamps stored in an ambiguity pattern's block: their algorithm is project data, so these tests pin it.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class GuideStampTests(PristineProjectFixture pristine)
 {
     [Fact]

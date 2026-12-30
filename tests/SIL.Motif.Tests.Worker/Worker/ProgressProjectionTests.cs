@@ -76,7 +76,7 @@ public sealed class ProgressProjectionTests
         new(id, id.ToString(), [new TextWordsProjectedLine(1, "", tokens, Guid.NewGuid(), Guid.NewGuid(), true)], []);
 }
 
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class ProgressDeltaTests(PristineProjectFixture pristine)
 {
     [Fact]

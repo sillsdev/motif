@@ -17,7 +17,7 @@ namespace SIL.Motif.Tests.Composers;
 /// restricted to verb inflection classes, and an alternate noun stem confined to the position before a case suffix.
 /// Forms are romanised; the routes are script-agnostic.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class RealParserTamilClassAndObliqueTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     [RealParserFact]

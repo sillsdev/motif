@@ -28,7 +28,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Which parser a project names after initialization, and the warning when it is not HC.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class ActiveParserTests(PristineProjectFixture pristine) : IDisposable
 {
     private const string Version = "0.1.0";

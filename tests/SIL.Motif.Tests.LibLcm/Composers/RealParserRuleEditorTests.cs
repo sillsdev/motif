@@ -24,7 +24,7 @@ namespace SIL.Motif.Tests.Composers;
 /// multi-item rules, insertion and optional context items. The sounds are synthetic; N is the archiphoneme and x
 /// the velar nasal.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 [Trait("MotifTestLevel", "System")]
 public sealed class RealParserRuleEditorTests(
     RealParserRuleEditorTests.Templates templates,

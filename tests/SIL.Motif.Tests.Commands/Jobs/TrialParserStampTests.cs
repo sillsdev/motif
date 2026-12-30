@@ -22,7 +22,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Jobs;
 
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class TrialParserStampTests(PristineProjectFixture pristine)
 {
     [Fact]

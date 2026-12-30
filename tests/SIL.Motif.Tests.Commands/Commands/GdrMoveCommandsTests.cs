@@ -22,7 +22,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Moving a Guide section with its subtree under another parent, keeping its number and id.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class GdrMoveCommandsTests(
     PristineProjectFixture pristine,
     GdrMoveCommandsTests.SharedGdrMoveFixture shared)

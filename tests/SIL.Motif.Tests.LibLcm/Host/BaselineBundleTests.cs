@@ -21,7 +21,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Host;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class BaselineBundleTests : IDisposable
 {
     private readonly string _root = MachineScope.Scratch("SIL.Motif.BaselineBundleTests", Guid.NewGuid().ToString("N"));

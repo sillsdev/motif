@@ -17,7 +17,7 @@ namespace SIL.Motif.Tests.Runner;
 /// assert <b>behaviour</b> and say nothing about cost at real scale. A regression in either strategy fails
 /// the suite.
 /// </remarks>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public class ScratchCacheEquivalenceTests : IDisposable
 {
     private readonly ITestOutputHelper _output;

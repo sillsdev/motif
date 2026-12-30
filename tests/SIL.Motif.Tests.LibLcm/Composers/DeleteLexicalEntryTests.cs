@@ -12,7 +12,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>Whole-entry deletion: what goes, what is kept, and every reference that blocks it.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class DeleteLexicalEntryTests : IDisposable
 {
     private readonly LcmCache _cache;

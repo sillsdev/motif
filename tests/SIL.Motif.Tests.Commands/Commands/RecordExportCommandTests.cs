@@ -15,7 +15,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class RecordExportCommandTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _folder = MachineScope.UniqueScratch("motif-export-");

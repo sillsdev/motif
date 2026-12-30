@@ -11,7 +11,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Composers;
 
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class MoveSenseToEntryParserTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly LcmCache _cache = pristine.NewScratch();

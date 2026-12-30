@@ -21,7 +21,7 @@ namespace SIL.Motif.Tests.Commands;
 /// The pinned parser's own grammar-health report is read beside Motif's check for a form whose environment is
 /// unreadable, so the record shows what each side says about the same stored environment.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
 public sealed class IgnoredEnvironmentRealParserTests(ITestOutputHelper output) : IDisposable
 {
     private readonly string _root = MachineScope.Scratch(

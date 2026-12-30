@@ -13,7 +13,7 @@ namespace SIL.Motif.Tests.Composers;
 /// is in the class. The report names each rule using such a class with the members before and after and warns on growth into
 /// another class, the same entries a phoneme merge produces.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class FeatureClassMembershipChangesTests(
     FeatureClassMembershipChangesTests.SharedFeatureClassCache shared)
     : IClassFixture<FeatureClassMembershipChangesTests.SharedFeatureClassCache>

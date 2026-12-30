@@ -41,7 +41,7 @@ namespace SIL.Motif.Tests.Commands;
 /// recording Assessments, a second run reusing that Baseline, cancellation recording nothing, an empty
 /// Selection's refusal, and the reported progress stages.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
 public sealed class DeterministicAssessCommandTests : IClassFixture<DeterministicAssessCommandTests.SeededTemplate>, IDisposable
 {
     private static readonly SelectionRequest AllWordforms = new(true, [], [], false, null);

@@ -20,7 +20,7 @@ using Xunit.Abstractions;
 
 namespace SIL.Motif.Tests.Samples;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class SampleProjectSpikeTests(ITestOutputHelper output)
 {
     [Fact]
@@ -800,7 +800,7 @@ public sealed class SampleProjectSpikeTests(ITestOutputHelper output)
     };
 }
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class SyntheticSampleWordsTests(ITestOutputHelper output)
 {
     [RealParserFact]
@@ -808,7 +808,7 @@ public sealed class SyntheticSampleWordsTests(ITestOutputHelper output)
         new SampleProjectSpikeTests(output).SyntheticSampleWordsParseThroughMotifAssess();
 }
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
 public sealed class SyntheticTurkicBugVariantsTests(ITestOutputHelper output)
 {
     [RealParserFact]
@@ -816,7 +816,7 @@ public sealed class SyntheticTurkicBugVariantsTests(ITestOutputHelper output)
         new SampleProjectSpikeTests(output).SyntheticTurkicBugVariantsMatchDeclaredSymptomsAndPinParserWork();
 }
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class DuplicateOptionalPluralSlotsTests(ITestOutputHelper output)
 {
     [RealParserFact]

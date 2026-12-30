@@ -13,7 +13,7 @@ namespace SIL.Motif.Tests.PanGloss;
 /// Pins that a word's readings come out in an order the project's lexicon decides, whatever order the parser
 /// emitted them in, and that ordering never adds, drops or changes a reading.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class ReadingOrderTests : IDisposable
 {
     private readonly LcmCache _cache;

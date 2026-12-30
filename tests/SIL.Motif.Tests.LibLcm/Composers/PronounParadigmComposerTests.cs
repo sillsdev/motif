@@ -16,7 +16,7 @@ namespace SIL.Motif.Tests.Composers;
 /// The three fields a case paradigm needs on existing composers: a feature's categories, an alternate form's stem
 /// name and an inflectional affix's inflection features.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class PronounParadigmComposerTests : IDisposable
 {
     private readonly LcmCache _cache;

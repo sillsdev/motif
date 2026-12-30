@@ -23,7 +23,7 @@ namespace SIL.Motif.Tests.Commands;
 /// What LibLCM keeps of a person's word choices, text tags and chart cells when a parsed paragraph's text changes.
 /// A Dry Run lists from this behaviour, so a LibLCM that changes it fails here first.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class ParagraphChangeRemovalTests(PristineProjectFixture pristine) : IDisposable
 {
     private const string Two = "aa bb cc. dd ee ff.";

@@ -14,7 +14,7 @@ using Xunit.Abstractions;
 
 namespace SIL.Motif.Tests.Host;
 
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class ProjectPathIsolationTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     [Theory]

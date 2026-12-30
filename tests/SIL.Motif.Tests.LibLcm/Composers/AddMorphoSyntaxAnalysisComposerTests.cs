@@ -14,7 +14,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>An entry gains a second grammatical info, and its senses can point at either one.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class AddMorphoSyntaxAnalysisComposerTests : IClassFixture<AddMorphoSyntaxAnalysisComposerTests.SharedCache>
 {
     /// <summary>One initialized project cache reset in memory between tests.</summary>

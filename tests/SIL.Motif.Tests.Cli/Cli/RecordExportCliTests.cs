@@ -17,7 +17,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Cli;
 
 /// <summary>The <c>record export</c> verb through the in-process CLI, and the file it writes read back by <c>import</c>.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
 public sealed class RecordExportCliTests : IDisposable
 {
     private readonly string _root = MachineScope.UniqueScratch("motif-export-cli-");

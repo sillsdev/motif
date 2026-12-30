@@ -19,7 +19,7 @@ using Xunit.Abstractions;
 
 namespace SIL.Motif.Tests.Worker;
 
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class ProgressCapacityTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     [Fact]

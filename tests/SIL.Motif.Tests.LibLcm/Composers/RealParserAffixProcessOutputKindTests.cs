@@ -19,7 +19,7 @@ namespace SIL.Motif.Tests.Composers;
 /// insert-by-class (MoInsertNC), authored through the composer and applied as a Proposal, are the processes the
 /// real parser runs. The sounds are synthetic: p and t are voiceless, b and d voiced, p and b labial, t and d coronal.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class RealParserAffixProcessOutputKindTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     [RealParserFact]

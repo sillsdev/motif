@@ -22,7 +22,7 @@ using Xunit;
 namespace SIL.Motif.Tests.WritingSystems;
 
 /// <summary>Transduction fills a second writing system from the first once, counts what it did, and never overwrites by default.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class TransduceFormsTests(
     PristineProjectFixture pristine,
     TransduceFormsTests.SharedFixture shared)

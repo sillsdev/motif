@@ -18,7 +18,7 @@ namespace SIL.Motif.Tests.Composers;
 /// composer, is parsed by the real parser the way a linguist reads it. The language is synthetic and
 /// Cebuano-shaped; the stems are chosen so the substituted and unsubstituted shapes can be told apart.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class RealParserAffixProcessAllomorphTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     private static readonly string[] Letters = ["p", "b", "t", "d", "s", "k", "g", "m", "n", "ng", "a", "i", "u"];

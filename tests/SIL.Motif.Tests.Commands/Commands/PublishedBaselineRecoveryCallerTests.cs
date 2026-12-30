@@ -24,7 +24,7 @@ using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class PublishedBaselineRecoveryCallerTests : IDisposable
 {
     private readonly PristineProjectFixture _pristine;

@@ -28,7 +28,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Cli;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class AgentChangesArgvTests : IDisposable
 {
     private readonly string _root = MachineScope.UniqueScratch("motif-agent-changes-");

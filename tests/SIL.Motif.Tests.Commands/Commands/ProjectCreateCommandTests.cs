@@ -15,7 +15,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class ProjectCreateCommandTests : IDisposable
 {
     private readonly string _root = MachineScope.UniqueScratch("motif-project-create-");

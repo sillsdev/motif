@@ -16,7 +16,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>Retargeting a compound member or an affix's part of speech, and deleting a compound rule, each list what they change.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class CompoundAndMsaRetargetTests : IClassFixture<CompoundAndMsaRetargetTests.SharedCompoundAndMsaCache>
 {
     private readonly LcmCache _cache;

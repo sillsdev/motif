@@ -15,7 +15,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Pins reverse references in a SYNTHETIC EXAMPLE noun grammar, without parser inference.</summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class WarningReachReaderTests(PristineProjectFixture pristine)
 {
     [Fact]

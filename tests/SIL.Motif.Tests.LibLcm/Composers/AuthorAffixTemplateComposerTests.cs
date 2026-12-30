@@ -17,7 +17,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Composers;
 
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class AuthorAffixTemplateComposerTests : IDisposable
 {
     private readonly LcmCache _cache;

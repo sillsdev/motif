@@ -12,7 +12,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>Sense merge: true duplicates merge through LibLCM, anything else is refused by field, and an entry merge can bring its duplicates along.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class MergeSensesTests : IDisposable
 {
     private readonly LcmCache _cache;

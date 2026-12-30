@@ -30,7 +30,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Pins <c>trace --proposal</c>: the word is traced on the grammar after the Proposal, and says so.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class WordTraceProposalAfterTests(PristineProjectFixture pristine) : IDisposable
 {
     private const string Marker = "zyxqword";
@@ -306,7 +306,7 @@ public sealed class WordTraceProposalAfterTests(PristineProjectFixture pristine)
 }
 
 /// <summary>Pins <c>trace --proposal</c> against the real parser: a Proposal that adds a form changes the reading.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class WordTraceProposalAfterParserTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _root = MachineScope.Scratch("SIL.Motif.WordTraceProposalAfterParserTests", Guid.NewGuid().ToString("N"));

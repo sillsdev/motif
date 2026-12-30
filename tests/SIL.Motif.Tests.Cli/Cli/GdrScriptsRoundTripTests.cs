@@ -67,7 +67,7 @@ public sealed class GdrScriptsRoundTripTests(PristineProjectFixture pristine) : 
 }
 
 /// <summary>More of the Grammar Guide script round trips, split from <see cref="GdrScriptsRoundTripTests"/> so they run beside it.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class GdrScriptsRoundTripPart2Tests(PristineProjectFixture pristine) : GdrScriptsRoundTripBase(pristine)
 {
     [Fact]

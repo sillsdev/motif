@@ -12,7 +12,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands.Queries;
 
 /// <summary>Covers inflection class matching for affix forms on <c>entries</c> and class columns on <c>objects</c>.</summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class InflectionClassSubjectQueryTests(PristineProjectFixture pristine)
 {
     private static string Id(Guid guid) => CanonicalId.FromGuid(guid).Value;

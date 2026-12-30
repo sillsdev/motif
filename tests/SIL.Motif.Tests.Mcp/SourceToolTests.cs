@@ -19,7 +19,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Mcp;
 
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class SourceToolTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _root = MachineScope.Scratch("SIL.Motif.Tests.SourceTool", Guid.NewGuid().ToString("N"));

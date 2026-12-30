@@ -16,7 +16,7 @@ namespace SIL.Motif.Tests.Composers;
 /// A synthetic grammar authored only through the phonological-feature composers: an archiphoneme N, a rule
 /// N -> m before a class defined by place features, and two stems that begin with N.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class PhonologicalFeatureRealParserTests(PristineProjectFixture pristine)
 {
     [RealParserFact]

@@ -558,7 +558,7 @@ public sealed class SourceIndexRefreshTests : IDisposable
     }
 }
 
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class SourceIndexRunTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _root = MachineScope.UniqueScratch("motif-source-run-");

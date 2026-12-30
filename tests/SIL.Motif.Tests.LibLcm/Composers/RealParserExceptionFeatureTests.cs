@@ -14,7 +14,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>Checks with PanGloss that exception features restrict inflectional and derivational affixes.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class RealParserExceptionFeatureTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     private static readonly string[] Letters = ["p", "a", "g", "k", "u", "n", "l", "i", "t"];

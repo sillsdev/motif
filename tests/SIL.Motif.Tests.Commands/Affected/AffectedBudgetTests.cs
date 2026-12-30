@@ -11,7 +11,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands.Affected;
 
 /// <summary>Pins that one budget ends every affected screen in a set or a labelled whole-corpus fallback, with no real parser and no long wait.</summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class AffectedBudgetTests(PristineProjectFixture pristine)
 {
     private static readonly string[] Words = ["alpha", "beta"];

@@ -11,7 +11,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Composed batches carry advisories for patterns that usually belong in a different model; never refusals.</summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class ComposeAdvisoryTests(PristineProjectFixture pristine)
 {
     private const string Version = "0.1.0";

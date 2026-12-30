@@ -11,7 +11,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands.Queries;
 
 /// <summary>The subjects read the seeded project at a grammar file and answer the pinned row shapes.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class SubjectQueryTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _file = pristine.CopyProjectFile();

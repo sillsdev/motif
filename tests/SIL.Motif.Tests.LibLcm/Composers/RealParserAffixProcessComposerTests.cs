@@ -18,7 +18,7 @@ namespace SIL.Motif.Tests.Composers;
 /// an infix process, natural-class and explicit-segment partial copy, and whole-stem copy with a separator.
 /// The stems are synthetic; this is a parser example, not a description of Tagalog.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class RealParserAffixProcessComposerTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     private static readonly string[] Letters =

@@ -31,7 +31,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class PendingChangeOccurrenceTests(
     PristineProjectFixture pristine,
     PendingChangeOccurrenceTests.SharedOccurrenceFixture shared)

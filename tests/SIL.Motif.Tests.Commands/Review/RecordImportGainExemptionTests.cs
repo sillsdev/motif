@@ -21,7 +21,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands.Review;
 
 /// <summary>Only a Proposal that Motif's own record import wrote whole is captured as exempt from the attested-gain gate.</summary>
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class RecordImportGainExemptionTests(PristineProjectFixture pristine) : IDisposable
 {
     private const string Version = "0.1.0";

@@ -15,7 +15,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>A record file for a new notebook record is staged, applied by a person, and the reopened project exports the same record.</summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class RecordCreateNotebookTests(PristineProjectFixture pristine) : IDisposable
 {
     private const string Version = "0.1.0";

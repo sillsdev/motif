@@ -18,7 +18,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Composers;
 
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class EditAllomorphConditionComposerTests : IDisposable
 {
     private readonly LcmCache _cache;

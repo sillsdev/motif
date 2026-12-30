@@ -16,7 +16,7 @@ namespace SIL.Motif.Tests.Cli;
 /// <c>query words --select +analyses,+positions</c> answers what the retired <c>word-context</c> verb and <c>motif_word</c> tool answered,
 /// and the approved half of <c>analyses</c>, from the Baseline's stored analyses.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
 public sealed class StoredAnalysesWordsTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _root = MachineScope.UniqueScratch("motif-stored-analyses-");

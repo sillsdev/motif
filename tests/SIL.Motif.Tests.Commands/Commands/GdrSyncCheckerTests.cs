@@ -14,7 +14,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
 {
     private sealed class Rows(params (string Word, GdrExampleReading Reading)[] rows) : IGdrExampleEvidence

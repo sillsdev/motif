@@ -32,7 +32,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>The sentence <c>word-decision export</c> picks from the project's Sources.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class WordDecisionSentenceTests
 {
     private readonly string _project;

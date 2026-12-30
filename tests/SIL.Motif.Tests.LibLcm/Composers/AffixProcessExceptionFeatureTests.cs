@@ -16,7 +16,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>An affix process (an infix or reduplication) keeps its exception features on its grammatical info, so the ordinary composers set them.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class AffixProcessExceptionFeatureTests(PristineProjectFixture pristine)
 {
     [Fact]

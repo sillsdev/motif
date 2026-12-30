@@ -7,7 +7,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.HandAnalysis;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class ReadingIdentityResolverTests : IDisposable
 {
     private readonly LcmCache _cache;

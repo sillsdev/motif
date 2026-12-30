@@ -9,7 +9,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Host;
 
 /// <summary>A notice LibLCM raises from its own background write thread reaches the invocation that opened the cache.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class HeadlessLcmUiScopeTests(PristineProjectFixture pristine)
 {
     [Fact]

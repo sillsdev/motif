@@ -15,7 +15,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands.Affected;
 
 /// <summary>Pins how two marked-screen runs are merged into one answer per word, and what each refusal does to the set.</summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class MarkedScreenSourceTests(PristineProjectFixture pristine)
 {
     private static readonly string[] Words = ["maybe", "gone", "no", "unsure", "silent"];

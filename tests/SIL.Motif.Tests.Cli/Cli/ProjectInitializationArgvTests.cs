@@ -7,7 +7,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Cli;
 
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class ProjectInitializationArgvTests : IDisposable
 {
     private const string Confirmation = "Initialize this project to work with Motif Proposals, setting its parser to HermitCrab if it names none?";

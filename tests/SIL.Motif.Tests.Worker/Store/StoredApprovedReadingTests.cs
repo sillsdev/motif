@@ -13,7 +13,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Store;
 
 /// <summary>A reading of a project with an approved analysis keeps its identity, and its approval, through the store.</summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 [Trait("MotifTestLevel", "System")]
 public sealed class StoredApprovedReadingTests(PristineProjectFixture pristine)
 {

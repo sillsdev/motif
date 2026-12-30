@@ -18,7 +18,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>Process allomorphs added to an entry whose lexeme form is already an affix process.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class AuthorAffixProcessAllomorphComposerTests(
     PristineProjectFixture pristine,
     AuthorAffixProcessAllomorphComposerTests.SharedProcessAllomorphCache shared)

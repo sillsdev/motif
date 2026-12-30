@@ -15,7 +15,7 @@ namespace SIL.Motif.Tests.Composers;
 /// Entry merge collapses two forms of one entry only when they are true duplicates; equal text with a different
 /// inflection class or environment keeps both forms, and the Dry Run names each pair it kept apart.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class MergeKeepsDistinctFormsTests : IDisposable
 {
     private readonly LcmCache _cache;

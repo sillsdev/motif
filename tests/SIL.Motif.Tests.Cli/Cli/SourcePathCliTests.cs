@@ -6,7 +6,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Cli;
 
 /// <summary>An empty <c>path</c>, which clears a Source's path, arrives through the command line's own intent argument.</summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class SourcePathCliTests(PristineProjectFixture pristine)
 {
     [Fact]

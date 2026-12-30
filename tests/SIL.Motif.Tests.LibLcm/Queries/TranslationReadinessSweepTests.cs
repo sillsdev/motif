@@ -10,7 +10,7 @@ namespace SIL.Motif.Tests.Queries;
 /// <summary>
 /// Advisory translation-readiness coverage checks run by <c>grammar check</c>.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class TranslationReadinessSweepTests(PristineProjectFixture pristine)
 {
     [Fact]

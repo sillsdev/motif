@@ -14,7 +14,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>What Undo, retiring an allomorph and deleting a sense do to a stem split by exception features.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class StemAnalysisSplitLifecycleTests(PristineProjectFixture pristine)
 {
     [Fact]

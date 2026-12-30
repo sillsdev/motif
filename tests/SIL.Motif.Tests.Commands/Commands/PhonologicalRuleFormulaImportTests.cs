@@ -19,7 +19,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>A regular rule's structural description, change and contexts import as rule-formula text, position by position, keeping the objects whose kind is unchanged.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class PhonologicalRuleFormulaImportTests(
     PristineProjectFixture pristine,
     PhonologicalRuleFormulaImportTests.SharedPhonologicalRuleFixture fixture)

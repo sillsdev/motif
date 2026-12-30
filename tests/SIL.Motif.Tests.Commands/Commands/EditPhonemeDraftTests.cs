@@ -5,7 +5,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class EditPhonemeDraftTests(PristineProjectFixture pristine)
 {
     private const string Version = "0.1.0";

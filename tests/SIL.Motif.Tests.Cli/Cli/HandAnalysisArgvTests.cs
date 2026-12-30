@@ -7,7 +7,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Cli;
 
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class HandAnalysisArgvTests(PristineProjectFixture pristine)
 {
     [Fact]

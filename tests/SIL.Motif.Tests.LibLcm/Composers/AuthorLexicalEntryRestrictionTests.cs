@@ -18,7 +18,7 @@ namespace SIL.Motif.Tests.Composers;
 /// An affix entry authored through <see cref="AuthorLexicalEntryComposer"/> can be restricted to inflection
 /// classes and environments, and every refusal leaves the project untouched.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class AuthorLexicalEntryRestrictionTests(
     PristineProjectFixture pristine,
     AuthorLexicalEntryRestrictionTests.SharedRestrictionCache shared)

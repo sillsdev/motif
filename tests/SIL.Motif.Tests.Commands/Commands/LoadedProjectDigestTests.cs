@@ -19,7 +19,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Pins when a loaded project is taken to be its Baseline without computing the semantic digest.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class LoadedProjectDigestTests : IDisposable
 {
     // A digest no model has: matching it proves that nothing was computed.

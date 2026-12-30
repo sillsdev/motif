@@ -9,7 +9,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class ProjectWordFormingCommandTests : IDisposable
 {
     private readonly string _root = MachineScope.UniqueScratch("motif-word-forming-");

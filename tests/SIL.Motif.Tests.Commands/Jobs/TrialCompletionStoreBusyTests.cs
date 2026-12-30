@@ -23,7 +23,7 @@ using SIL.Motif.Contract.Settings;
 namespace SIL.Motif.Tests.Jobs;
 
 /// <summary>A runner that still holds the store's write lock when a Trial ends must not fail the waiting command's final read.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class TrialCompletionStoreBusyTests(PristineProjectFixture pristine)
 {
     [Fact]

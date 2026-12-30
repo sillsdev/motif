@@ -13,7 +13,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class GuideFrameCheckTests(PristineProjectFixture pristine)
 {
     private static GuideFrameObject E(string kind, string name) => new(kind, name);

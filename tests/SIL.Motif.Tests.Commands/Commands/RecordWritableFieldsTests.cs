@@ -8,7 +8,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class RecordWritableFieldsTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("motif-record-writable-").FullName;

@@ -18,7 +18,7 @@ namespace SIL.Motif.Tests.Composers;
 /// Verifies against the pinned PanGloss parser that a Motif-authored <c>LexEntryInflType</c> exempts an irregular
 /// variant from an obligatory template slot when and only when <c>SlotsRC</c> lists that slot.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class RealParserVariantTypeSlotsTests(PristineProjectFixture pristine, ITestOutputHelper output) : IDisposable
 {
     private static readonly string[] Letters = ["p", "a", "l", "i", "t", "k", "u", "n", "m", "e", "o"];

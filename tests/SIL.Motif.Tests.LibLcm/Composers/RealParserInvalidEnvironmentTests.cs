@@ -19,7 +19,7 @@ namespace SIL.Motif.Tests.Composers;
 /// unconstrained, while a readable environment on a sister form restricts it. This is the behaviour the
 /// allomorph-environment-ignored-by-parser warning describes.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class RealParserInvalidEnvironmentTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     private static readonly string[] Letters = ["t", "u", "n", "l", "o", "k", "a"];

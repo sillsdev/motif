@@ -6,7 +6,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Cli;
 
-[Collection(LcmCacheParallelCollections.Group0)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class ProjectCopyArgvTests : IDisposable
 {
     private readonly string _root = MachineScope.UniqueScratch("motif-project-copy-cli-");

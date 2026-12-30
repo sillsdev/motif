@@ -16,7 +16,7 @@ using System.Runtime.Versioning;
 
 namespace SIL.Motif.Tests.HandAnalysis;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class FwHandAnalysisIndexTests : IDisposable, IHandAnalysisProjectSources
 {
     private static readonly Guid ProjectId = Guid.Parse("11111111-2222-3333-4444-555555555555");

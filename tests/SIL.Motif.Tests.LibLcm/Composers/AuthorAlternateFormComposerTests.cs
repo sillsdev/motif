@@ -20,7 +20,7 @@ namespace SIL.Motif.Tests.Composers;
 /// Alternate forms authored with <see cref="AuthorAlternateFormComposer"/>: each carries its own conditions,
 /// and malformed intents leave the project as it was.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class AuthorAlternateFormComposerTests : IDisposable
 {
     private readonly LcmCache _cache;

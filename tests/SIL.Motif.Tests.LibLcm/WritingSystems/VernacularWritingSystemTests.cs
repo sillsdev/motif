@@ -21,7 +21,7 @@ using Xunit;
 namespace SIL.Motif.Tests.WritingSystems;
 
 /// <summary>A Proposal can add a vernacular writing system and make a current one the default (ADR 0014).</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
 public sealed class VernacularWritingSystemTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly List<LcmCache> _caches = [];

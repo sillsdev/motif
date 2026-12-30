@@ -19,7 +19,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Cli;
 
 /// <summary>Apply keeps one restore point beside the project, and <c>store restore-point</c> puts the project and its Proposal rows back.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : ApplyPromotionGatingFixtureBase(pristine)
 {
     [Fact]

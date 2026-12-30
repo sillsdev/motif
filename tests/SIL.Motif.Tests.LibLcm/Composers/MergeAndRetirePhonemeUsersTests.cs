@@ -20,7 +20,7 @@ namespace SIL.Motif.Tests.Composers;
 /// environments that write the codes. Merging the sign into the vowel keeps every one of those valid; retiring a phoneme needs
 /// that nothing uses it.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class MergeAndRetirePhonemeUsersTests(MergeAndRetirePhonemeUsersTests.SharedMergeAndRetireCache shared)
     : IClassFixture<MergeAndRetirePhonemeUsersTests.SharedMergeAndRetireCache>
 {

@@ -27,7 +27,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class PendingChangesProposalTargetTests(
     PristineProjectFixture pristine,
     PendingChangesProposalTargetTests.SharedTargetFixture shared)

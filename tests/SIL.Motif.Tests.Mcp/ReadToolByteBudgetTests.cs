@@ -16,7 +16,7 @@ using Xunit.Abstractions;
 namespace SIL.Motif.Tests.Mcp;
 
 /// <summary>Every read-only MCP tool in the full profile answers within one byte budget, whatever the project's size.</summary>
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
 {
     private const int BudgetBytes = 8192;

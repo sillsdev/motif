@@ -12,7 +12,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>Correcting an affix's morph type in place, for an ordinary affix form and for an affix process.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class EditAffixMorphTypeTests : IDisposable
 {
     private readonly LcmCache _cache;

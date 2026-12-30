@@ -20,7 +20,7 @@ using Xunit.Abstractions;
 
 namespace SIL.Motif.Tests.Cli;
 
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group2)]
 [Trait("MotifTestLevel", "System")]
 public sealed class TraceFailureProjectTests(PristineProjectFixture pristine, ITestOutputHelper output) : IDisposable
 {

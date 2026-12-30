@@ -15,7 +15,7 @@ namespace SIL.Motif.Tests.Commands;
 /// The deletions a Proposal makes by name apply through the commands, with a Dry Run that lists nothing beside them,
 /// which is also the form of a Dry Run stored before removals were listed.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class RemovalApplyTests(PristineProjectFixture pristine)
 {
     private const string Version = "0.1.0";

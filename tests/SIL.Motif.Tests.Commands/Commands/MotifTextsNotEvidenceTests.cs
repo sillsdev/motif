@@ -24,7 +24,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>A Text of the Genre "Motif" is in no count, and is still listed and read when named.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class MotifTextsNotEvidenceTests(PristineProjectFixture pristine)
 {
     private const string OnlyInTheNewText = "motifonlyhere";

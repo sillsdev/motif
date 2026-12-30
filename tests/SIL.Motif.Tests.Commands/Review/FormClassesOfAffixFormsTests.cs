@@ -8,7 +8,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands.Review;
 
 /// <summary>Pins that form classes read from every affix form, so an affix process is not an unknown form (#977).</summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class FormClassesOfAffixFormsTests(PristineProjectFixture pristine)
 {
     [Fact]

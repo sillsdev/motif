@@ -24,7 +24,7 @@ namespace SIL.Motif.Tests.Composers;
 /// "All classes except X" in FieldWorks terms: X stays top-level, the other classes become subclasses of one parent, an
 /// affix is restricted to the parent, and a default class under the parent keeps unclassed stems.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class InflectionClassParentTests(InflectionClassParentTests.SharedCache shared)
     : IClassFixture<InflectionClassParentTests.SharedCache>
 {

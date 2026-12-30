@@ -17,7 +17,7 @@ namespace SIL.Motif.Tests.Composers;
 /// A stem's MsFeatures value survives derivation unless the derivational affix names a different value of the same
 /// feature in its ToMsFeatures: the pinned parser overlays ToMsFeatures on the stem's features with priority.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class RealParserDerivedStemFeatureTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     private static readonly string[] Letters = ["p", "a", "g", "k", "u", "n", "l", "i", "t"];

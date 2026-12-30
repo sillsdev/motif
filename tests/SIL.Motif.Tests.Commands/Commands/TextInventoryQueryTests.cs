@@ -19,7 +19,7 @@ namespace SIL.Motif.Tests.Commands;
 /// before any Baseline exists, the seeded Text's identity and title once one has been captured, and that
 /// a later change to the live project never leaks into an already-captured Baseline's inventory.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class TextInventoryQueryTests : IDisposable
 {
     private readonly PristineProjectFixture _pristine;

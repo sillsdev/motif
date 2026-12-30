@@ -25,7 +25,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary><c>check</c> against the parser: its copy in memory answers as a saved copy does, and nothing outlives it.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class CheckRealParserTests : IDisposable
 {
     private const string Version = "0.1.0";

@@ -17,7 +17,7 @@ namespace SIL.Motif.Tests.Composers;
 /// The template and slot editor against the pinned PanGloss: each edit changes the parse the way a linguist expects.
 /// The forms are synthetic and stand for no language.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class RealParserTemplateSlotEditorTests(PristineProjectFixture pristine)
 {
     [RealParserFact]

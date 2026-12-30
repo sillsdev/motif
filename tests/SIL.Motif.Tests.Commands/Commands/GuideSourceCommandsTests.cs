@@ -30,7 +30,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Typed sources (#1280): staged as Proposal operations, written to the "Guide Sources" list in FieldWorks, cited by a linked line.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class GuideSourceCommandsTests(
     PristineProjectFixture pristine,
     GuideSourceCommandsTests.SharedGuideSourceFixture shared)

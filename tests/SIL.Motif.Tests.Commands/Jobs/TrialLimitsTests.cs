@@ -13,7 +13,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Jobs;
 
 /// <summary>A Trial stops a word at the same deterministic cap Assess does; time is only a safety net.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
 public sealed class TrialLimitsTests
 {
     private const string ProductVersion = "1.0";

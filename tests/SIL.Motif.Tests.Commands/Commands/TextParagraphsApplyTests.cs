@@ -31,7 +31,7 @@ namespace SIL.Motif.Tests.Commands;
 /// A person's paragraph edit of a rich-text field, staged in the pending-changes Draft and applied to a project
 /// built at run time from <see cref="SeededGdrs"/> (ADR 0002), then read back through <c>guide show</c>.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class TextParagraphsApplyTests(
     PristineProjectFixture pristine,
     TextParagraphsApplyTests.ProjectTemplate template)

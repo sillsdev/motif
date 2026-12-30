@@ -137,7 +137,7 @@ public abstract class PhonologyCheckEndToEndBase : IDisposable
     }
 }
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
 public sealed class PhonologyCheckUnavailableTests : PhonologyCheckEndToEndBase
 {
     [Fact]
@@ -155,7 +155,7 @@ public sealed class PhonologyCheckUnavailableTests : PhonologyCheckEndToEndBase
     }
 }
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class PhonologyCheckRealParserTests : PhonologyCheckEndToEndBase
 {
     [RealParserFact]

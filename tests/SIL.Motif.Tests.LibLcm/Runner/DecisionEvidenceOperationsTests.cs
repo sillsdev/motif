@@ -13,7 +13,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Runner;
 
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class DecisionEvidenceOperationsTests : IDisposable
 {
     private const string Evidence =

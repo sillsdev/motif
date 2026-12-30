@@ -18,7 +18,7 @@ namespace SIL.Motif.Tests.Cli;
 /// A Proposal is not finalized without a Black record, a stated exemption is
 /// checked against its operations, and every finalized Proposal is tracked by an issue in the project.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class BlackRecordFinalizeTests : IDisposable
 {
     private const string V = "1.0";

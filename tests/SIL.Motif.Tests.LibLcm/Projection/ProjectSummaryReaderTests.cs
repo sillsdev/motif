@@ -13,7 +13,7 @@ namespace SIL.Motif.Tests.Projection;
 /// reads <c>ILexEntryRepository</c> directly, so it is proved against a real seeded project rather
 /// than a hand-built record like the other surfaces in <see cref="ProjectionRenderingTests"/>.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class ProjectSummaryReaderTests
 {
     private readonly PristineProjectFixture _pristine;

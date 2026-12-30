@@ -18,7 +18,7 @@ namespace SIL.Motif.Tests.Composers;
 /// segment keeps its own value for every feature the members differ on (fieldworks-parser-conformance#38). With d
 /// [-lat] and the Output {r,l}, ara parses and ala does not.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class RealParserMultiMemberOutputRuleTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     [RealParserFact]

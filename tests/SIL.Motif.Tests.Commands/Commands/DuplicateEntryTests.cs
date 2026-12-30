@@ -15,7 +15,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class DuplicateEntryTests(PristineProjectFixture pristine)
 {
     private const string Verb = "compose-author-lexical-entry";

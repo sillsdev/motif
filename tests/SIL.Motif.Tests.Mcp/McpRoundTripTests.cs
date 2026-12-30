@@ -41,7 +41,7 @@ using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Mcp;
 
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class McpRoundTripTests(
     PristineProjectFixture pristine, McpRoundTripTests.SeededWalkthroughFixture seeded)
     : IClassFixture<McpRoundTripTests.SeededWalkthroughFixture>

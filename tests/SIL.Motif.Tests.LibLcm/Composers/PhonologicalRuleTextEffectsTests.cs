@@ -11,7 +11,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>A Dry Run of a rule edit names the rule and gives its before and after text.</summary>
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class PhonologicalRuleTextEffectsTests(PristineProjectFixture pristine)
 {
     private LcmCache Project()

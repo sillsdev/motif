@@ -19,7 +19,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Cli;
 
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class ParsimonyArgvTests : IDisposable, IClassFixture<ParsimonyArgvTests.SharedFixture>
 {
     public sealed class SharedFixture : IDisposable

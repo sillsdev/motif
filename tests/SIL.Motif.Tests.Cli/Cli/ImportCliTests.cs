@@ -21,7 +21,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Cli;
 
 /// <summary>The <c>import</c> verb through the in-process CLI: dry run, <c>--draft</c>, a refused file and bad arguments.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class ImportCliTests : IDisposable
 {
     private readonly string _root = MachineScope.UniqueScratch("motif-import-cli-");

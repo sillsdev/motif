@@ -12,7 +12,7 @@ namespace SIL.Motif.Tests.Commands;
 /// <c>list requests</c> and <c>disposition list</c> with no limit answer a page that fills the 8 KB read budget
 /// by construction, count the rows they leave out in <c>total</c>, and page by cursor to every row; a limit given is exact (part of #398).
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class ListReadsFillTheReadBudgetTests : IDisposable
 {
     private const int Rows = 60;

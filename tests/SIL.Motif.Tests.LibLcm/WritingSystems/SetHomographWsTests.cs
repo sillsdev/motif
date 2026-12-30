@@ -17,7 +17,7 @@ namespace SIL.Motif.Tests.WritingSystems;
 /// previews changed homograph numbers in Dry Run, clears spurious numbers while keeping genuine homographs,
 /// and removes the <c>grammar check</c> advisory.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class SetHomographWsTests(PristineProjectFixture pristine)
 {
     [Fact]

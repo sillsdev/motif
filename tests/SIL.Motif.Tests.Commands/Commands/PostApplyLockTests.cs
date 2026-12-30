@@ -16,7 +16,7 @@ using SIL.Motif.Contract.Settings;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>A real second connection holding the store's write lock, against the post-apply retry and the Before Assessment binding.</summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class PostApplyLockTests(PristineProjectFixture pristine)
 {
     private static SqliteConnection HoldWriteLock(MotifDatabase database)

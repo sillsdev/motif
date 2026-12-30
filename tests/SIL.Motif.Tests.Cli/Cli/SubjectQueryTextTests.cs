@@ -6,7 +6,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Cli;
 
 /// <summary>Text output of a subject read prints every nested item in full, one indented line each.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class SubjectQueryTextTests(PristineProjectFixture pristine)
 {
     private string Text(RichGrammar rich, string file, string select)

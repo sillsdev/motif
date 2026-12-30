@@ -14,7 +14,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Cli;
 
 /// <summary>An agent switches a project to HC by running exactly the commands the warning prints.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class ActiveParserSwitchCliTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _root = MachineScope.UniqueScratch("motif-parser-switch-");

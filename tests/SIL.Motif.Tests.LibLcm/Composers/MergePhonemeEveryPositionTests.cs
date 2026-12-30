@@ -17,7 +17,7 @@ namespace SIL.Motif.Tests.Composers;
 /// part) and an inserted-phonemes step (<c>MoInsertPhones.Content</c>, an ordered sequence). A merge repoints every one, whichever
 /// place or position in a step the source holds.
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group2)]
 public sealed class MergePhonemeEveryPositionTests(MergePhonemeEveryPositionTests.SharedMergeCache shared)
     : IClassFixture<MergePhonemeEveryPositionTests.SharedMergeCache>
 {

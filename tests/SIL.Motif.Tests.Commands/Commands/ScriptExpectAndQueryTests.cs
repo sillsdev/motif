@@ -51,7 +51,7 @@ namespace SIL.Motif.Tests.Commands;
 /// Expectation lists and query word filters resolve non-default vernacular spellings through the Baseline's
 /// script word index and refuse unresolved or ambiguous ones as <c>selection.words-unresolved</c>.
 /// </summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) : IDisposable
 {
     private const string DefaultWord = "koba";

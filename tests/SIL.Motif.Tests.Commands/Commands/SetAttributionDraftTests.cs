@@ -11,7 +11,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class SetAttributionDraftTests(PristineProjectFixture pristine)
 {
     private const string Tag = "lang-sme@9ba7be7 GPL-3.0";

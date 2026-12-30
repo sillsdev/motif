@@ -6,7 +6,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Evals;
 
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group0)]
 public sealed class EmptyGrammarStartTests
 {
     [EvalSetFact]

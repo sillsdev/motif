@@ -17,7 +17,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands.Review;
 
 /// <summary>Pins the canary a Trial draws from outside its Affected Set and the one knob that picks the universe.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class TrialAffectedFreezeTests(PristineProjectFixture pristine)
 {
     private static readonly BaselineToken Baseline = new("p", "sha256:" + new string('a', 64), "1", "2026-12-04T00:00:00Z", "sha256:" + new string('a', 64));

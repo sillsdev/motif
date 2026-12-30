@@ -12,7 +12,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>A read of the saved project uses the Baseline only while the two have the same bytes.</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class SavedProjectReaderTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _root = MachineScope.Scratch("SIL.Motif.SavedProjectReaderTests", Guid.NewGuid().ToString("N"));

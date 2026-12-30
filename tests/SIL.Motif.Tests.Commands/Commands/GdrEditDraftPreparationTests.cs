@@ -23,7 +23,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Guide edit and decide skip unrelated Draft operations during scratch replay (#2613).</summary>
-[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class GdrEditDraftPreparationTests(PristineProjectFixture pristine)
 {
     private static readonly JsonElement Empty = JsonDocument.Parse("{}").RootElement.Clone();

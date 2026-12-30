@@ -14,7 +14,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Cli;
 
 /// <summary>A SYNTHETIC EXAMPLE feature distinguishes category defaults from phoneme and lexical evidence.</summary>
-[Collection(LcmCacheParallelCollections.Group2)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class FeatureOwnerWarningTests(PristineProjectFixture pristine)
 {
     [Theory]

@@ -17,7 +17,7 @@ namespace SIL.Motif.Tests.Composers;
 /// stem analysis does not (HermitCrab and PanGloss read a clitic's exception features as features the clitic carries,
 /// never as a requirement on the host). The language is synthetic and Swahili-shaped (kinship enclitics).
 /// </summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class RealParserCliticHostTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     private static readonly string[] Letters = ["m", "a", "t", "k", "i", "s", "u"];

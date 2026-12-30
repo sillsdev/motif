@@ -17,7 +17,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 /// <summary>Renaming and describing an exception feature in place while keeping its id and uses intact.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
+[Collection(LcmCacheParallelCollections.Group1)]
 public sealed class EditExceptionFeatureComposerTests : IDisposable
 {
     private readonly LcmCache _cache;

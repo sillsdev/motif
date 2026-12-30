@@ -13,7 +13,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Retirement;
 
-[Collection(LcmCacheParallelCollections.Group1)]
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class StemAlternateRetirementTests : IDisposable
 {
     private readonly LcmCache _cache;
