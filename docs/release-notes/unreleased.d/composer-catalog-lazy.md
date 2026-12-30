@@ -1,0 +1,1 @@
+- `motif help` and other commands that only read the command catalog no longer build every composer definition and intent shape at startup, which saves CPU on each call (#2710).

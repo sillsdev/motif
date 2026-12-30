@@ -47,7 +47,7 @@ public static class CommandCatalog
     private static readonly string[] NoUsage = Array.Empty<string>();
 
     public static IReadOnlyList<CommandDescriptor> All { get; } = AddCitationOptions(
-        HandWritten().Concat(ComposerCatalog.Descriptors.Select(composer =>
+        HandWritten().Concat(ComposerIndex.All.Select(composer =>
             new CommandDescriptor(composer.Verb, typeof(ComposeIntentRequest), typeof(ComposedOperationsResponse),
                 composer.Surface, composer.Agent)
             {
@@ -69,7 +69,7 @@ public static class CommandCatalog
 
     /// <summary>The usage text every typed composer verb shares, before the citation options.</summary>
     public static string ComposerUsage(string verb) =>
-        ComposerCatalog.DescriptorOf(verb)?.CliUsage is { } usage
+        ComposerIndex.ByVerb.GetValueOrDefault(verb)?.CliUsage is { } usage
         ? usage
         : verb == "compose-set-entry-attribution"
         ? verb + " --draft <name> --project <fwdata> --intent '<closed intent JSON>', or --entries-file <file> --tag '<source>@<revision> <licence>' [--analysis-ws <tag>] in place of --intent [--json]"

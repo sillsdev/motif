@@ -4,7 +4,11 @@ namespace SIL.Motif.Commands;
 internal static class ComposerDefinitions
 {
     /// <summary>One instance of every typed definition.</summary>
-    public static IReadOnlyList<IComposerDefinition> All { get; } = 
+    public static IReadOnlyList<IComposerDefinition> All => Definitions.Value;
+
+    internal static bool Loaded => Definitions.IsValueCreated;
+
+    private static readonly Lazy<IReadOnlyList<IComposerDefinition>> Definitions = new(() =>
     [
         new AuthorTextDefinition(),
         new EditAnalysisDecisionDefinition(),
@@ -151,7 +155,7 @@ internal static class ComposerDefinitions
         new SetSourceStatusDefinition(),
         new SetSourcePathDefinition(),
         new SetOccurrenceApprovalDefinition(),
-    ];
+    ]);
 }
 
 /// <summary>Builds the verb-keyed table of typed composer definitions the engine reads.</summary>
