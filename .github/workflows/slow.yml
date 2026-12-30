@@ -21,7 +21,6 @@ jobs:
     timeout-minutes: 90
     env:
       MSBUILDDISABLENODEREUSE: '1'
-      UseSharedCompilation: 'false'
       ICU_RID: linux-x64
       MOTIF_SLOW_SCALE: '1'
       # In RAM, and kept past test.ps1 so each selection's results can be collected.

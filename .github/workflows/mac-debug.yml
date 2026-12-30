@@ -18,7 +18,6 @@ jobs:
     timeout-minutes: 60
     env:
       MSBUILDDISABLENODEREUSE: '1'
-      UseSharedCompilation: 'false'
       ICU_RID: ${{ matrix.runner == 'macos-15' && 'osx-arm64' || 'osx-x64' }}
       MOTIF_DEVELOPER_COMMANDS: '1'
     steps:

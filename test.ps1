@@ -260,6 +260,9 @@ $stoppedByError = $false
 # Exit here so the receipt records the code; an exception leaves it null (recorded as 1).
 function Exit-Run { param([int] $Code) $script:runExit = $Code; exit $Code }
 $processLock = Enter-MotifWorktreeLock -RepoRoot $repoRoot -Context 'Motif tests'
+Import-Module (Join-Path $repoRoot 'tools/MotifWarmCopy.psm1') -Force
+$unfinishedCopy = Clear-MotifIncompleteWarmCopy -RepoRoot $repoRoot
+if ($unfinishedCopy) { Write-Host $unfinishedCopy -ForegroundColor Yellow }
 $testSlot = $null
 $callerResultsRoot = $env:MOTIF_TEST_RESULTS_ROOT
 $callerPreparedRoot = $env:MOTIF_TEST_PREPARED_ROOT
@@ -485,6 +488,7 @@ if ($runTooling) {
         @{ Name = 'failure classifier regression'; Title = 'failed-test classification regression'; Script = 'MotifFailureClassifier.Tests.ps1' }
         @{ Name = 'receipts regression'; Title = 'run receipt, failure report and exit code regression'; Script = 'MotifBuildReceipts.Tests.ps1' }
         @{ Name = 'parallel steps regression'; Title = 'concurrent hygiene check regression'; Script = 'MotifParallelSteps.Tests.ps1' }
+        @{ Name = 'warm copy regression'; Title = 'copied worktree build regression'; Script = 'MotifWarmCopy.Tests.ps1' }
         @{ Name = 'gate stamp regression'; Title = 'gate stamp and idle class regression'; Script = 'MotifGateStamp.Tests.ps1' }
         @{ Name = 'build gate regression'; Title = 'unchanged-build skip regression'; Script = 'MotifBuildGate.Tests.ps1' }
         @{ Name = 'filtered build regression'; Title = 'one-run filtered build regression'; Script = 'MotifFilteredBuild.Tests.ps1' }

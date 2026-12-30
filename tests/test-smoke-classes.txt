@@ -15,11 +15,11 @@ SIL.Motif.Tests.Mcp.ToolSurfaceTests
 SIL.Motif.Tests.Mcp.ComposeBatchEveryVerbTests
 SIL.Motif.Tests.Mcp.ReadToolByteBudgetTests
 SIL.Motif.Tests.Commands.StoredRecordShapeCorpusTests
-SIL.Motif.Tests.Commands.RecordCatalogCoverageTests
 SIL.Motif.Tests.Commands.ReviewReadinessParityTests
 #
 # pre-push guards: build.ps1 -PrePush also runs every class below this line. They scan source, compare registries or
-# check goldens, and need no parser, project or store.
+# check goldens, and need no parser.
+SIL.Motif.Tests.Commands.RecordCatalogCoverageTests
 SIL.Motif.Tests.Commands.RefusalCodeRegistryTests
 SIL.Motif.Tests.Commands.RefusalDefaultReasonTests
 SIL.Motif.Tests.Cli.HelpCatalogTests
