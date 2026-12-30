@@ -114,6 +114,39 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
         var summary = JsonNode.Parse(answer.Value.Json)!;
         Assert.Equal(5, summary["declaredGate"]!["declaredSets"]!["sets"]!.AsArray().Count);
         Assert.Equal(25, summary["declaredGate"]!["declaredSets"]!["setsOmitted"]!.GetValue<int>());
+        Assert.Equal(30, summary["declaredGate"]!["declaredSets"]!["setCount"]!.GetValue<int>());
+        Assert.Equal(30, summary["declaredGate"]!["wordSetCount"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void ASummaryBoundsLossDeclarationsAndCompactsDeclaredGateInsideItsBudget()
+    {
+        using var fixture = new SqliteProjectFixture();
+        DeclareSets(fixture.Project, 5);
+        var words = Enumerable.Range(0, 125).Select(index => $"openword-{index:D3}").ToArray();
+        var proposal = Publish(fixture.Project, [Word("same", [1], [1])], freeze: true);
+        var lossFile = Path.Combine(Path.GetDirectoryName(fixture.Project)!, "expected-loss.tsv");
+        File.WriteAllLines(lossFile, words.Select(word => $"{word}\t\tintended loss reason for {word}"));
+        var refreshed = ProposalTrialReads.Run(new ProposalTrialRequest(
+            fixture.Project, proposal, RefreshReport: true, ExpectLoss: lossFile), TestActors.Person);
+
+        Assert.True(refreshed.Succeeded, refreshed.Refusal?.Message);
+        var bytes = Encoding.UTF8.GetByteCount(refreshed.Value!.Json);
+        Assert.True(bytes <= ProposalTrialRequest.BudgetBytes, $"Summary was {bytes} bytes (budget {ProposalTrialRequest.BudgetBytes}).");
+        var summary = JsonNode.Parse(refreshed.Value.Json)!;
+        var lossDecl = summary["lossDeclarations"]!.AsObject();
+        Assert.Equal(0, lossDecl["startTime"]!.GetValue<int>());
+        Assert.Equal(125, lossDecl["afterTrial"]!.GetValue<int>());
+        Assert.Equal(125, lossDecl["afterTrialRefused"]!.GetValue<int>());
+        Assert.Equal(0, lossDecl["afterTrialExcused"]!.GetValue<int>());
+        Assert.False(string.IsNullOrEmpty(lossDecl["declaredUtc"]!.GetValue<string>()));
+        var declared = summary["declaredGate"]!.AsObject();
+        Assert.Equal(5, declared["wordSetCount"]!.GetValue<int>());
+        Assert.All(declared["wordSets"]!.AsArray(), item => Assert.Single(item!.AsObject()));
+        Assert.Equal(5, declared["declaredSets"]!["setCount"]!.GetValue<int>());
+        Assert.Equal(5, declared["declaredSets"]!["sets"]!.AsArray().Count);
+        Assert.StartsWith("sha256:", declared["declaredSets"]!["digest"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal(71, declared["declaredSets"]!["digest"]!.GetValue<string>().Length);
     }
 
     [Fact]
@@ -449,7 +482,7 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
     }
 
     [Fact]
-    public void RefreshingAFinishedTrialWithOverBudgetLossDeclarationsAndOutWritesTheReportAndReturnsTheReceipt()
+    public void RefreshingAFinishedTrialWithManyLossDeclarationsStaysInsideBudgetAndWritesFullArraysToOut()
     {
         using var fixture = new SqliteProjectFixture();
         var proposal = Publish(fixture.Project, [Word("kept", [1], [1])], memberships: inputs => inputs);
@@ -459,18 +492,19 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
 
         var withoutOut = ProposalTrialReads.Run(
             new ProposalTrialRequest(fixture.Project, proposal, RefreshReport: true, ExpectLoss: lossFile), TestActors.Person);
-        Assert.False(withoutOut.Succeeded);
-        Assert.Equal(RefusalCodes.TrialSummaryOverBudget, withoutOut.Refusal!.Code);
+        Assert.True(withoutOut.Succeeded, withoutOut.Refusal?.Message);
+        Assert.True(Encoding.UTF8.GetByteCount(withoutOut.Value!.Json) <= ProposalTrialRequest.BudgetBytes);
+        var summary = JsonNode.Parse(withoutOut.Value.Json)!;
+        Assert.Equal(200, summary["lossDeclarations"]!["afterTrial"]!.GetValue<int>());
 
         var withOut = ProposalTrialReads.Run(
             new ProposalTrialRequest(fixture.Project, proposal, RefreshReport: true, ExpectLoss: lossFile,
                 Out: outFile, Select: "report", Force: true), TestActors.Person);
         Assert.True(withOut.Succeeded, withOut.Refusal?.Message);
         Assert.True(File.Exists(outFile));
-        var receipt = JsonNode.Parse(withOut.Value!.Json)!;
-        Assert.True(receipt["path"] is not null, "Expected receipt with 'path', got: " + withOut.Value.Json);
-        Assert.Equal(outFile, receipt["path"]!.GetValue<string>());
-        Assert.Equal("report", receipt["written"]!.GetValue<string>());
+        Assert.True(Encoding.UTF8.GetByteCount(withOut.Value!.Json) <= ProposalTrialRequest.BudgetBytes);
+        var line1 = JsonNode.Parse(File.ReadLines(outFile).First())!;
+        Assert.Equal(200, line1["row"]!["report"]!["lossDeclarations"]!["afterTrial"]!.AsArray().Count);
     }
 
     [Theory]

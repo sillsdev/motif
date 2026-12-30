@@ -1,0 +1,4 @@
+- Added `compose-edit-inflection-class` (`motif_edit_inflection_class`) to edit an existing inflection class's name, abbreviation, and description in place with `expectedName` concurrency checking (#2465).
+- Updated `guide.section-stale` advice to point at `motif guide edit <section-id> --from-file <file.md>` instead of suggesting `motif guide reaffirm` (#2717).
+- Bounded `lossDeclarations` and `retirementAttestation` lists and compacted `declaredGate` digests in `proposal trial` summaries so multi-set projects with large declaration lists stay inside the 8,192-byte budget (#2720).
+- Added `motif guide edit --batch <file.jsonl | ->` to stage multiple Grammar Guide section edits in one project load and one atomic Draft save, reporting `changed`, `unchanged`, or `refused` per row (#2523).

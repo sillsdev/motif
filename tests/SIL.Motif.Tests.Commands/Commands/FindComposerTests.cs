@@ -374,4 +374,14 @@ public sealed class FindComposerTests
         foreach (var id in ComposerSubjects.All.Concat(ComposerSubjects.Reserved))
             Assert.InRange(help.Subjects.Single(subject => subject.Id == id).Terms!.Count, 3, 12);
     }
+
+    [Theory]
+    [InlineData("rename inflection class")]
+    [InlineData("edit the description of an inflection class")]
+    public void InflectionClassTextEditGoalsFindEditInflectionClassFirst(string goal)
+    {
+        var results = Run(goal, null).Results;
+        Assert.NotEmpty(results);
+        Assert.Equal("compose-edit-inflection-class", results[0].Verb);
+    }
 }

@@ -107,6 +107,7 @@ internal static class ComposerIndex
         new("compose-delete-compound-rule", AgentTool: false),
         new("compose-edit-affix-part-of-speech", AgentTool: false),
         new("compose-edit-part-of-speech-inflection-class-default", AgentTool: false),
+        new("compose-edit-inflection-class"),
         new("compose-edit-inflection-class-parent", AgentTool: false),
         new("compose-edit-part-of-speech-parent", AgentTool: false),
         new("compose-edit-stem-allomorph-stem-name", AgentTool: false),

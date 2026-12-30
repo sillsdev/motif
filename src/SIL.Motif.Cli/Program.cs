@@ -2573,13 +2573,60 @@ try
                     : RenderCommand(CommandOutcome<GdrDecideBatchResponse>.Refused(gdrRows.Refusal!));
                 break;
             }
+            if (positionals is ["edit"] && flags.ContainsKey("batch"))
+            {
+                var gdrEditBatchParsed = CliOptionParser.Parse(SyntaxFor("guide edit"), rest, commandWordCount: 1, enforceRequired: false, enforceGroups: false);
+                if (!gdrEditBatchParsed.Ok || gdrEditBatchParsed.Positionals.Count != 0 ||
+                    !gdrEditBatchParsed.TryGetValue("project", out var gdrEditBatchProject) ||
+                    !gdrEditBatchParsed.TryGetValue("batch", out var gdrEditBatchPath) ||
+                    gdrEditBatchParsed.HasOption("from-file") ||
+                    gdrEditBatchProject == "true" || string.IsNullOrWhiteSpace(gdrEditBatchProject) ||
+                    gdrEditBatchPath == "true" || gdrEditBatchParsed.GetValue("draft") == "true")
+                    return Usage(string.Join(" OR ", CommandCatalog.Find("guide edit")!.Cli!.UsageLines), asJson);
+                if (GuardInputRead(gdrEditBatchPath, gdrEditBatchProject, "batch", allowStdin: true) is { } gdrEditBatchRefused)
+                {
+                    result = RenderCommand(CommandOutcome<object>.Refused(gdrEditBatchRefused));
+                    break;
+                }
+                string gdrEditBatchText;
+                try
+                {
+                    gdrEditBatchText = gdrEditBatchPath == "-"
+                        ? InvocationInput.ReadAllStdin()
+                        : File.ReadAllText(gdrEditBatchPath);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+                {
+                    return Usage($"The --batch '{gdrEditBatchPath}' cannot be read: {exception.Message}", asJson);
+                }
+                var batchBaseDir = gdrEditBatchPath == "-" ? null : Path.GetDirectoryName(MachineScope.FullPath(gdrEditBatchPath));
+                var gdrEditRows = GdrEditCommands.ParseEditBatch(gdrEditBatchText, path =>
+                {
+                    var resolvedPath = batchBaseDir is not null && !Path.IsPathRooted(path)
+                        ? Path.Combine(batchBaseDir, path) : path;
+                    if (GuardInputRead(resolvedPath, gdrEditBatchProject, "file") is { } fileRefused)
+                        return (null, fileRefused.Message);
+                    try { return (File.ReadAllText(resolvedPath), null); }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+                    {
+                        return (null, $"The file '{path}' cannot be read: {exception.Message}");
+                    }
+                });
+                result = gdrEditRows.Succeeded
+                    ? RenderCommand(GdrEditCommands.EditBatch(new GdrEditBatchRequest(
+                        gdrEditBatchProject, gdrEditRows.Value!, gdrEditBatchParsed.GetValue("draft")), actor))
+                    : RenderCommand(CommandOutcome<GdrEditBatchResponse>.Refused(gdrEditRows.Refusal!));
+                break;
+            }
             if (positionals is ["edit", _])
             {
-                var gdrEditParsed = CliOptionParser.Parse(SyntaxFor("guide edit"), rest, commandWordCount: 1);
-                if (!gdrEditParsed.Ok)
-                    return Usage(UsageLineFor("guide edit"), asJson);
+                var gdrEditParsed = CliOptionParser.Parse(SyntaxFor("guide edit"), rest, commandWordCount: 1, enforceGroups: false);
+                if (!gdrEditParsed.Ok || gdrEditParsed.Positionals.Count != 1 ||
+                    !gdrEditParsed.TryGetValue("from-file", out var gdrFile) ||
+                    gdrEditParsed.HasOption("batch") ||
+                    gdrFile == "true" || gdrEditParsed.GetValue("draft") == "true")
+                    return Usage(string.Join(" OR ", CommandCatalog.Find("guide edit")!.Cli!.UsageLines), asJson);
                 var gdrEditProject = gdrEditParsed.GetValue("project")!;
-                var gdrFile = gdrEditParsed.GetValue("from-file")!;
                 if (GuardInputRead(gdrFile, gdrEditProject, "from-file", allowStdin: true) is { } gdrFileRefused)
                 {
                     result = RenderCommand(CommandOutcome<object>.Refused(gdrFileRefused));

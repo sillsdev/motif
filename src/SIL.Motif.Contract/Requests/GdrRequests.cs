@@ -34,6 +34,22 @@ public sealed record GdrShowRequest(string ProjectPath, string Id, BaselineToken
 /// <param name="Draft">The name of an existing Draft to stage into; null stages into the pending changes.</param>
 public sealed record GdrEditRequest(string ProjectPath, string Id, string Markdown, string? Draft = null);
 
+/// <summary>One section edit of a batch, with the line of the JSONL file it came from.</summary>
+/// <param name="Row">The one-based line of the JSONL file, so refusals name the line to fix.</param>
+/// <param name="Section">The Grammar Guide section, such as <c>GDR-4</c> or its canonical id.</param>
+/// <param name="Markdown">The whole record or Discussion body Markdown; empty when <paramref name="ReadError"/> is set.</param>
+/// <param name="SourcePath">The file path when read from a <c>file</c> entry, or null for inline <c>text</c>.</param>
+/// <param name="ReadError">A read or confinement error for this row's <c>file</c>, or null when read cleanly.</param>
+public sealed record GdrEditBatchRowInput(int Row, string Section, string Markdown, string? SourcePath = null, string? ReadError = null);
+
+/// <summary>
+/// Stages many Grammar Guide section edits together in a single project load and Draft save.
+/// </summary>
+/// <param name="ProjectPath">The recorded project path.</param>
+/// <param name="Rows">The section edits in file order.</param>
+/// <param name="Draft">The name of an existing Draft to stage into; null stages into the pending changes.</param>
+public sealed record GdrEditBatchRequest(string ProjectPath, IReadOnlyList<GdrEditBatchRowInput> Rows, string? Draft = null);
+
 /// <summary>Stages a new Grammar Guide section or part, with an optional body, in a Draft (ADR 0005).</summary>
 /// <param name="ProjectPath">The recorded project path.</param>
 /// <param name="Title">The new item's title, plain text.</param>
