@@ -1,7 +1,11 @@
 using System.Text;
+using SIL.LCModel;
+using SIL.LCModel.Core.Text;
+using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -21,7 +25,7 @@ public sealed class WordsScreenAnswerTests(PristineProjectFixture pristine) : ID
         try { Directory.Delete(_cache, true); } catch (IOException) { }
     }
 
-    // kaonan and bahaan parse, baha has no reading, lisan hits the work limit, Lisan cannot be segmented.
+    // kaonan/bahaan parse, baha has none, lisan caps, Lisan inherits lisan's cap (#2619), unseg is unsegmentable.
     private sealed class RecordedBuilder : IRealizesIndexBuilder
     {
         public string Identity => "recorded-parser-build-0001";
@@ -31,7 +35,7 @@ public sealed class WordsScreenAnswerTests(PristineProjectFixture pristine) : ID
             var lines = new StringBuilder();
             foreach (var word in words)
             {
-                var flags = word switch { "lisan" => ",\"capped\":true", "Lisan" => ",\"invalidShape\":true", _ => "" };
+                var flags = word switch { "lisan" => ",\"capped\":true", "Lisan" or "unseg" => ",\"invalidShape\":true", _ => "" };
                 var analyses = word is "kaonan" or "bahaan" or "lisan" ? "[{\"morphs\":[{\"form\":\"f\",\"msa\":\"m\"}]}]" : "[]";
                 lines.Append($"{{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"word\":\"{word}\"{flags},\"analyses\":{analyses}}}\n");
             }
@@ -39,6 +43,24 @@ public sealed class WordsScreenAnswerTests(PristineProjectFixture pristine) : ID
             File.WriteAllText(path, lines.ToString());
             return path;
         }
+    }
+
+    // Adds a word with no lowercase twin so the unsegmentable bucket stays distinct from capped lisan (#2619).
+    private static string WithUnsegmentableWord(string project)
+    {
+        var loader = new FwDataProjectLoader();
+        using var lease = ProjectApplyLease.TryAcquire(project)!;
+        using var cache = loader.LoadCacheForWrite(project, lease);
+        var services = cache.ServiceLocator;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var segment = services.GetInstance<ISegmentRepository>().AllInstances().First();
+            var wordform = services.GetInstance<IWfiWordformFactory>().Create(
+                TsStringUtils.MakeString("unseg", cache.DefaultVernWs));
+            segment.AnalysesRS.Add(wordform);
+        });
+        loader.Save(cache);
+        return project;
     }
 
     private System.Text.Json.Nodes.JsonObject Read(string project, string? select, string? group)
@@ -55,11 +77,11 @@ public sealed class WordsScreenAnswerTests(PristineProjectFixture pristine) : ID
     [Fact]
     public void GroupingTheTextsByParseStateCountsTypesAndTokensAsTheScreenDid()
     {
-        var answer = Read(GroupCorpusFixture.Create(pristine), null, "parse.state");
+        var answer = Read(WithUnsegmentableWord(GroupCorpusFixture.Create(pristine)), null, "parse.state");
         var groups = answer["groups"]!.AsArray().ToDictionary(group => (string)group!["parseState"]!, group => (Count(group!["types"]), Count(group["tokens"])));
         Assert.Equal((2L, 5L), groups["parsed"]);
         Assert.Equal((1L, 1L), groups["none"]);
-        Assert.Equal((1L, 1L), groups["capped"]);
+        Assert.Equal((2L, 2L), groups["capped"]);
         Assert.Equal((1L, 1L), groups["unsegmentable"]);
         Assert.Equal(4, groups.Count);
     }
@@ -67,11 +89,12 @@ public sealed class WordsScreenAnswerTests(PristineProjectFixture pristine) : ID
     [Fact]
     public void EachWordKeepsTheStateTheScreenGaveIt()
     {
-        var answer = Read(GroupCorpusFixture.Create(pristine), "form,tokens,parse.state", null);
+        var answer = Read(WithUnsegmentableWord(GroupCorpusFixture.Create(pristine)), "form,tokens,parse.state", null);
         var states = answer["rows"]!.AsArray().ToDictionary(row => (string)row!["form"]!, row => (string)row!["parseState"]!);
         Assert.Equal(new Dictionary<string, string>
         {
-            ["kaonan"] = "parsed", ["bahaan"] = "parsed", ["baha"] = "none", ["lisan"] = "capped", ["Lisan"] = "unsegmentable",
+            ["kaonan"] = "parsed", ["bahaan"] = "parsed", ["baha"] = "none",
+            ["lisan"] = "capped", ["Lisan"] = "capped", ["unseg"] = "unsegmentable",
         }, states);
     }
 }

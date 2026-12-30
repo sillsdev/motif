@@ -74,9 +74,11 @@ internal sealed class TrialGateEvidence
     /// <param name="declaredSets">The word sets the gate names.</param>
     /// <param name="lost">What each side gives to judge lost readings by (<see cref="LostReadingSides"/>); null judges the case's own readings.</param>
     /// <param name="pattern">Asked only about a word that would be held as doubled; an accepting pattern excuses it.</param>
+    /// <param name="beforeRejected">True when the word as written was rejected by the phoneme inventory before the change; a full loss is then named by its lowercase form.</param>
     internal void Add(ReviewCaseDelta item, IReadOnlySet<string>? declaredSets,
         (IReadOnlyList<ReadingRow>? Before, IReadOnlyList<ReadingRow>? After)? lost = null,
-        Func<ReadingPatternCover?>? pattern = null)
+        Func<ReadingPatternCover?>? pattern = null,
+        bool beforeRejected = false)
     {
         if (item.Before.Completion == Completion.Complete && item.After.Completion == Completion.Complete &&
             item.Readings is { } readings)
@@ -87,7 +89,7 @@ internal sealed class TrialGateEvidence
             var now = rows.Where(row => row.Side == Side.After).ToArray();
             lost = (rows.Where(row => row.Side == Side.Before).ToArray(), now.Length > 0 ? now : null);
         }
-        if (lost is ({ Count: > 0 } before, { } after)) NoteLostSides(item, before, after);
+        if (lost is ({ Count: > 0 } before, { } after)) NoteLostSides(item, before, after, beforeRejected);
         if (item.NewNoParse) _noParse.Add(item.Word);
         if (item.NewApprovedLoss) _approved.Add(item.Word);
         foreach (var reading in item.ReadingLosses)
@@ -176,13 +178,14 @@ internal sealed class TrialGateEvidence
             .Select(assertion => assertion.Id).ToHashSet(StringComparer.Ordinal);
 
     // A lost reading holds for every approved or gold word, whether or not the gate names its set.
-    private void NoteLostSides(ReviewCaseDelta item, IReadOnlyList<ReadingRow> before, IReadOnlyList<ReadingRow> after)
+    private void NoteLostSides(ReviewCaseDelta item, IReadOnlyList<ReadingRow> before, IReadOnlyList<ReadingRow> after,
+        bool beforeRejected)
     {
         var approved = ApprovedIds(item);
         if (approved.Count == 0 && !item.Memberships.Any(member => CompetingParse.IsGoldRole(member.Role))) return;
         // No reading left is a lost word, declared by --expect-loss; a rejected word is named by its lowercase form.
         if (after.Count > 0) NoteLostReadings(item.Word, [.. before], [.. after], approved);
-        else if (item.Before.Completion == Completion.Complete) _noParse.Add(item.Word);
+        else if (!beforeRejected && item.Before.Completion == Completion.Complete) _noParse.Add(item.Word);
     }
 
     private void AddSecondReadingEvidence(ReviewCaseDelta item, IReadOnlyList<ReadingRow> readings, IReadOnlySet<string>? declaredSets,

@@ -508,8 +508,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                     item.Memberships.Any(m => required is null ? m.Role == "regression" : required.Contains(m.SetId)))
                     goldParsedBeforeCount++;
             }
+            var beforeRejected = Rejected(beforeObs);
             named.Add(item, required, sameCompleteNonEmpty ? null : LostSides(item),
-                () => excuses.For(item.Word, item.CaseKey, afterObs?.Morphology));
+                () => excuses.For(item.Word, item.CaseKey, afterObs?.Morphology), beforeRejected: beforeRejected);
             // A word meant to parse that has no reading in either spelling; a lost reading is judged as a loss.
             var meantToParse = TrialGateEvidence.MeantToParse(item);
             var declaredAsOpen = declaredOpen.ContainsKey(item.Word.Normalize(System.Text.NormalizationForm.FormC));
@@ -538,7 +539,6 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             var afterMorph = afterObs?.Judged;
             retirement.Add(item, beforeMorph, afterMorph);
             if (!sameCompleteNonEmpty) partialLosses.Add(item, beforeMorph, afterMorph);
-            var beforeRejected = Rejected(beforeObs);
             var afterRejected = Rejected(afterObs);
             var rejectedBoth = beforeRejected && afterRejected;
             var negative = item.Memberships.Any(member => member.Role == "negative");
