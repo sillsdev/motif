@@ -1,3 +1,4 @@
+using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
@@ -13,6 +14,7 @@ using SIL.Motif.Host;
 using SIL.Motif.Host.Gdr;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
 using Xunit;
@@ -40,7 +42,7 @@ public sealed class GuideCiteRequiredApplyTests : ApplyPromotionGatingFixtureBas
 
     public enum Defect { None, Uncited, SectionDeleted }
 
-    // An agent stages a cited gloss into the Draft, then the Draft is changed to hold the defect.
+    // Stages a cited gloss with a citation-form edit (so the Trial gate applies), then applies the defect.
     private void StageAsAgent(string draftName, Defect defect)
     {
         using (GuideCitation.Enter(["GDR-1"]))
@@ -48,6 +50,24 @@ public sealed class GuideCiteRequiredApplyTests : ApplyPromotionGatingFixtureBas
             var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, draftName,
                 CanonicalId.FromGuid(_seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "agent gloss " + draftName), TestActors.Mcp);
             Assert.True(added.Succeeded, added.Refusal?.Message);
+        }
+        using (var database = ProjectMotifDatabase.Open(_fwDataPath))
+        {
+            var repository = new ProposalRepository(database);
+            var draft = ProposalCommands.DeserializeDraft(repository.GetDraft(draftName).ProposalJson!);
+            draft.Operations.Add(new DraftOperation
+            {
+                OperationId = CanonicalId.Mint("operation/").Value,
+                Kind = LexEntryCitationFormOperationKinds.SetCitationForm,
+                Target = CanonicalId.FromGuid(_seed.FirstEntryId).Value,
+                After = new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+                {
+                    ["ws"] = JsonSerializer.SerializeToElement(NewLangProjFixture.VernacularTag),
+                    ["text"] = JsonSerializer.SerializeToElement("agent citation " + draftName),
+                },
+                Provenance = draft.Operations[0].Provenance.ToList(),
+            });
+            repository.SaveDraft(draftName, ProposalCommands.SerializeDraft(draft));
         }
         if (defect == Defect.Uncited) ReplaceRefs(draftName, new OperationGuideRefs(OperationGuideRefs.Agent, []));
     }
