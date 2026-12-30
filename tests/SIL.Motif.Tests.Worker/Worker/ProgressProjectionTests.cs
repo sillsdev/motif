@@ -135,4 +135,35 @@ public sealed class ProgressDeltaTests(PristineProjectFixture pristine)
         Assert.Equal(1, totals.Tokens.Misspelled);
         Assert.Equal(1, totals.Tokens.Unmeasured);
     }
+
+    [Fact]
+    public void NonCorpusOperationsKeepOriginalProgressProjection()
+    {
+        using var cache = pristine.NewScratch();
+        var seeded = SeededProject.SeedText(cache, pristine.Seed);
+        var ws = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.First();
+        ws.CharacterSets.Clear();
+        var main = new CharacterSetDefinition("main");
+        foreach (var character in "abcdefghijklmnopqrstuvwxyz") main.Characters.Add(character.ToString());
+        ws.CharacterSets.Add(main);
+        var original = ProgressProjectionBuilder.Build(TextWordsProjectionBuilder.Build(cache, CancellationToken.None,
+            includeCoverage: true));
+
+        var kept = ProgressDeltaBuilder.Apply(cache, original,
+        [
+            new OperationEnvelope(CanonicalId.Mint(), "grammar/phSegRule/set"),
+            new OperationEnvelope(CanonicalId.Mint(), "lexical/lexEntry/create"),
+            new OperationEnvelope(CanonicalId.Mint(), "guide/pattern/create"),
+            new OperationEnvelope(CanonicalId.Mint(), "styles/stStyle/set"),
+        ]);
+        Assert.Same(original, kept);
+
+        // An unknown/corpus operation kind still returns null to trigger a full rebuild.
+        var fallback = ProgressDeltaBuilder.Apply(cache, original,
+        [
+            new OperationEnvelope(CanonicalId.Mint(), "text/paragraphs/set",
+                target: CanonicalId.FromGuid(seeded.AnalysedWordformId)),
+        ]);
+        Assert.Null(fallback);
+    }
 }

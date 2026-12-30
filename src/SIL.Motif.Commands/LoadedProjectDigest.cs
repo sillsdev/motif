@@ -86,8 +86,8 @@ internal static class LoadedProjectDigest
     {
         try
         {
-            using var stream = LinkedFiles.OpenRead(path, FileShare.ReadWrite | FileShare.Delete);
-            return Convert.ToHexString(SHA256.HashData(stream));
+            return Convert.ToHexString(FileDigestMemo.HashFileBytes(path, FileShare.ReadWrite | FileShare.Delete,
+                128 * 1024, FileOptions.SequentialScan));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

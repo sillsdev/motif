@@ -171,11 +171,8 @@ public sealed record BatchInvocationEvidence(
         warnings.Count == 0 || row.InvalidShape ? row : row with { Unavailable = row.Unavailable.Concat(warnings).ToArray() };
 
     /// <summary>Hashes a file's bytes, independently of parser semantic identities.</summary>
-    public static string DigestFile(string path)
-    {
-        using var stream = LinkedFiles.OpenRead(path);
-        return "sha256:" + Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
-    }
+    public static string DigestFile(string path) =>
+        "sha256:" + Convert.ToHexStringLower(FileDigestMemo.HashFileBytes(path, FileShare.Read, 128 * 1024, FileOptions.SequentialScan));
 
     /// <summary>
     /// The identity of a project source: its <c>.fwdata</c> bytes, then each sibling <c>WritingSystemStore/*.ldml</c>
@@ -183,29 +180,34 @@ public sealed record BatchInvocationEvidence(
     /// sources that differ in one exemplar character have different identities. A source with no LDML file has the
     /// same identity as <see cref="DigestFile"/> of its <c>.fwdata</c>.
     /// </summary>
-    public static string DigestSource(string fwDataPath)
+    public static string DigestSource(string fwDataPath) => FileDigestMemo.GetOrComputeSourceDigest(fwDataPath, () =>
     {
+        var store = Path.Combine(Path.GetDirectoryName(MachineScope.FullPath(fwDataPath))!, "WritingSystemStore");
+        var ldmlFiles = Directory.Exists(store)
+            ? Directory.EnumerateFiles(store, "*.ldml", SearchOption.TopDirectoryOnly)
+                .OrderBy(path => Path.GetFileName(path), StringComparer.Ordinal).ToArray()
+            : [];
+        if (ldmlFiles.Length == 0)
+            return "sha256:" + Convert.ToHexStringLower(
+                FileDigestMemo.HashFileBytes(fwDataPath, FileShare.ReadWrite | FileShare.Delete, 128 * 1024, FileOptions.SequentialScan));
         using var hash = SHA256.Create();
         using (var crypto = new CryptoStream(Stream.Null, hash, CryptoStreamMode.Write))
         {
             using (var fwData = OpenWithoutBlockingWriters(fwDataPath)) fwData.CopyTo(crypto);
-            var store = Path.Combine(Path.GetDirectoryName(MachineScope.FullPath(fwDataPath))!, "WritingSystemStore");
-            if (Directory.Exists(store))
-                foreach (var file in Directory.EnumerateFiles(store, "*.ldml", SearchOption.TopDirectoryOnly)
-                             .OrderBy(path => Path.GetFileName(path), StringComparer.Ordinal))
-                {
-                    var name = System.Text.Encoding.UTF8.GetBytes(Path.GetFileName(file));
-                    using var content = new MemoryStream();
-                    using (var stream = OpenWithoutBlockingWriters(file)) stream.CopyTo(content);
-                    var bytes = content.ToArray();
-                    crypto.Write(BitConverter.GetBytes((long)name.Length));
-                    crypto.Write(name);
-                    crypto.Write(BitConverter.GetBytes((long)bytes.Length));
-                    crypto.Write(bytes);
-                }
+            foreach (var file in ldmlFiles)
+            {
+                var name = System.Text.Encoding.UTF8.GetBytes(Path.GetFileName(file));
+                using var content = new MemoryStream();
+                using (var stream = OpenWithoutBlockingWriters(file)) stream.CopyTo(content);
+                var bytes = content.ToArray();
+                crypto.Write(BitConverter.GetBytes((long)name.Length));
+                crypto.Write(name);
+                crypto.Write(BitConverter.GetBytes((long)bytes.Length));
+                crypto.Write(bytes);
+            }
         }
-        return "sha256:" + Convert.ToHexString(hash.Hash!).ToLowerInvariant();
-    }
+        return "sha256:" + Convert.ToHexStringLower(hash.Hash!);
+    });
 
     // On Windows any narrower share makes FieldWorks' save of the live project fail while it is being hashed.
     private static FileStream OpenWithoutBlockingWriters(string path) =>

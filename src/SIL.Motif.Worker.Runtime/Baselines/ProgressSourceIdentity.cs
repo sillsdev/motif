@@ -100,10 +100,9 @@ internal sealed record ProgressSourceIdentity(string Digest, ProgressFileStamp[]
             hash.AppendData(name);
             var path = file.Name == "project" ? projectPath : Path.Combine(Path.GetDirectoryName(projectPath)!,
                 file.Name.Replace('/', Path.DirectorySeparatorChar));
-            using var stream = LinkedFiles.OpenRead(path, FileShare.Read | FileShare.Delete,
-                128 * 1024, FileOptions.SequentialScan);
-            if (file.Name == "project") projectFileOpened?.Invoke();
-            var content = SHA256.HashData(stream);
+            var content = FileDigestMemo.HashFileBytes(path, FileShare.Read | FileShare.Delete,
+                128 * 1024, FileOptions.SequentialScan,
+                file.Name == "project" ? projectFileOpened : null);
             hash.AppendData(content);
             if (file.Name != "project")
                 WritingSystemProfileDigest.Append(sidecars, file.Name, content);

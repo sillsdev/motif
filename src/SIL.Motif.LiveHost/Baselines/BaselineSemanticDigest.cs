@@ -1,10 +1,14 @@
 using System;
+using System.Buffers;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using SIL.LCModel;
 using SIL.Motif.Contract.Canonicalization;
@@ -23,19 +27,45 @@ public static class BaselineSemanticDigest
     /// <summary>The shape version shared with the generated semantic snapshot projection.</summary>
     public const string ProjectionVersion = SnapshotFields.ProjectionVersion;
 
-    private static readonly IReadOnlyList<MethodInfo> SnapshotMethods = typeof(LexEntrySnapshotter).Assembly
-        .GetTypes()
-        .Where(type => type.IsClass && type.IsAbstract && type.IsSealed &&
-            type.Namespace == typeof(LexEntrySnapshotter).Namespace)
-        .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Static))
-        .Where(method => method.Name == "Snapshot" && method.ReturnType == typeof(ObjectSnapshot))
-        .Where(method =>
+    private sealed record SnapshotInvoker(Type TargetType, Func<LcmCache, ICmObject, ObjectSnapshot> Invoke);
+
+    private static readonly SnapshotInvoker[] SnapshotInvokers = BuildSnapshotInvokers();
+    private static readonly ConcurrentDictionary<Type, SnapshotInvoker[]> InvokersByType = new();
+
+    private static SnapshotInvoker[] BuildSnapshotInvokers()
+    {
+        var cacheParam = Expression.Parameter(typeof(LcmCache), "cache");
+        var objectParam = Expression.Parameter(typeof(ICmObject), "value");
+        return typeof(LexEntrySnapshotter).Assembly
+            .GetTypes()
+            .Where(type => type.IsClass && type.IsAbstract && type.IsSealed &&
+                type.Namespace == typeof(LexEntrySnapshotter).Namespace)
+            .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Static))
+            .Where(method => method.Name == "Snapshot" && method.ReturnType == typeof(ObjectSnapshot))
+            .Select(method => (Method: method, Parameters: method.GetParameters()))
+            .Where(item => item.Parameters.Length == 2 && item.Parameters[0].ParameterType == typeof(LcmCache))
+            .OrderBy(item => item.Method.DeclaringType!.FullName, StringComparer.Ordinal)
+            .Select(item =>
+            {
+                var targetType = item.Parameters[1].ParameterType;
+                var call = Expression.Call(item.Method, cacheParam, Expression.Convert(objectParam, targetType));
+                var compiled = Expression.Lambda<Func<LcmCache, ICmObject, ObjectSnapshot>>(call, cacheParam, objectParam).Compile();
+                return new SnapshotInvoker(targetType, compiled);
+            })
+            .ToArray();
+    }
+
+    private static SnapshotInvoker[] InvokersFor(Type runtimeType) =>
+        InvokersByType.GetOrAdd(runtimeType, static type =>
         {
-            var parameters = method.GetParameters();
-            return parameters.Length == 2 && parameters[0].ParameterType == typeof(LcmCache);
-        })
-        .OrderBy(method => method.DeclaringType!.FullName, StringComparer.Ordinal)
-        .ToArray();
+            List<SnapshotInvoker>? matched = null;
+            foreach (var invoker in SnapshotInvokers)
+            {
+                if (!invoker.TargetType.IsAssignableFrom(type)) continue;
+                (matched ??= []).Add(invoker);
+            }
+            return matched is null ? [] : matched.ToArray();
+        });
 
     /// <summary>Computes canonical SHA-256 over all populated fields exposed by generated snapshotters.</summary>
     public static string Compute(LcmCache cache, CancellationToken cancellationToken = default) =>
@@ -55,23 +85,39 @@ public static class BaselineSemanticDigest
         {
             crypto.WriteByte((byte)'{');
             var issueNumberField = MotifIssueSchema.TryResolveNumberField(cache);
+            var notebookRecTypes = cache.LangProject.ResearchNotebookOA?.RecTypesOA;
+            var emptyIssueRecTypesList = notebookRecTypes is not null &&
+                notebookRecTypes.Abbreviation.StringCount == 0 &&
+                notebookRecTypes.PossibilitiesOS.All(item => item.Guid == MotifIssueSchema.RecordTypeGuid);
             var guideLists = GdrSectionSupport.AllGuideLists(cache).Select(list => list.Guid).ToHashSet();
-            var objects = cache.ServiceLocator.GetInstance<ICmObjectRepository>().AllInstances()
-                .Where(value => !IsIssueData(cache, value, issueNumberField) &&
-                    !IsGuideProse(value, guideLists) &&
-                    IsProjected(value, cancellationToken))
-                .OrderBy(value => CanonicalId.FromGuid(value.Guid).Value, StringComparer.Ordinal);
-            var index = 0;
-            foreach (var value in objects)
+
+            var projected = new List<(CanonicalId Id, ICmObject Value, SnapshotInvoker[] Invokers)>();
+            foreach (var value in cache.ServiceLocator.GetInstance<ICmObjectRepository>().AllInstances())
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var snapshot = ProjectObject(cache, value, cancellationToken);
-                objectProjected?.Invoke(snapshot);
-                index++;
+                var invokers = InvokersFor(value.GetType());
+                if (invokers.Length == 0) continue;
+                if (IsIssueData(cache, value, issueNumberField, notebookRecTypes, emptyIssueRecTypesList)) continue;
+                if (IsGuideProse(value, guideLists)) continue;
+                projected.Add((CanonicalId.FromGuid(value.Guid), value, invokers));
+            }
+            projected.Sort(static (left, right) => StringComparer.Ordinal.Compare(left.Id.Value, right.Id.Value));
+
+            var buffer = new ArrayBufferWriter<byte>(512);
+            using var writer = new Utf8JsonWriter(buffer);
+            for (var index = 0; index < projected.Count; index++)
+            {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (index > 1) crypto.WriteByte((byte)',');
-                var fragment = CanonicalJson.CanonicalizeToUtf8(
-                    ObjectSnapshotJsonWriter.WriteJson(new[] { snapshot }));
+                var (canonicalId, value, invokers) = projected[index];
+                var snapshot = ProjectObject(cache, canonicalId, value, invokers, cancellationToken);
+                objectProjected?.Invoke(snapshot);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (index > 0) crypto.WriteByte((byte)',');
+                buffer.Clear();
+                writer.Reset(buffer);
+                WriteSingleSnapshotJson(writer, snapshot);
+                writer.Flush();
+                var fragment = CanonicalJson.CanonicalizeToUtf8(Encoding.UTF8.GetString(buffer.WrittenSpan));
                 crypto.Write(fragment, 1, fragment.Length - 2);
             }
             crypto.WriteByte((byte)'}');
@@ -87,14 +133,28 @@ public static class BaselineSemanticDigest
         return FormatDigest(SHA256.HashData(combined));
     }
 
+    private static void WriteSingleSnapshotJson(Utf8JsonWriter writer, ObjectSnapshot snapshot)
+    {
+        writer.WriteStartObject();
+        writer.WritePropertyName(snapshot.CanonicalId.Value);
+        writer.WriteStartObject();
+        foreach (var field in snapshot.AlternativesFields)
+        {
+            writer.WriteStartObject(field.Key);
+            foreach (var alternative in field.Value)
+                writer.WriteString(alternative.Key, alternative.Value);
+            writer.WriteEndObject();
+        }
+        writer.WriteEndObject();
+        writer.WriteEndObject();
+    }
+
     // Issues live in the Notebook but are work tracking, so they must not move stored Trials and Assessments.
-    private static bool IsIssueData(LcmCache cache, ICmObject value, int? numberField)
+    private static bool IsIssueData(LcmCache cache, ICmObject value, int? numberField,
+        ICmPossibilityList? notebookRecTypes, bool emptyIssueRecTypesList)
     {
         if (value.Guid == MotifIssueSchema.RecordTypeGuid) return true;
-        if (value is ICmPossibilityList list && list == cache.LangProject.ResearchNotebookOA?.RecTypesOA &&
-            list.Abbreviation.StringCount == 0 &&
-            list.PossibilitiesOS.All(item => item.Guid == MotifIssueSchema.RecordTypeGuid))
-            return true;
+        if (emptyIssueRecTypesList && ReferenceEquals(value, notebookRecTypes)) return true;
         for (var current = value; current is not null; current = current.Owner)
             if (current is IRnGenericRec record && MotifIssueSchema.IsIssueRecord(cache, record, numberField))
                 return true;
@@ -115,28 +175,18 @@ public static class BaselineSemanticDigest
         return false;
     }
 
-    private static bool IsProjected(ICmObject value, CancellationToken cancellationToken)
-    {
-        foreach (var method in SnapshotMethods)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (method.GetParameters()[1].ParameterType.IsInstanceOfType(value)) return true;
-        }
-        return false;
-    }
-
     private static ObjectSnapshot ProjectObject(
         LcmCache cache,
+        CanonicalId canonicalId,
         ICmObject value,
+        SnapshotInvoker[] invokers,
         CancellationToken cancellationToken)
     {
-        var canonicalId = CanonicalId.FromGuid(value.Guid);
         var fields = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
-        foreach (var method in SnapshotMethods)
+        foreach (var invoker in invokers)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!method.GetParameters()[1].ParameterType.IsInstanceOfType(value)) continue;
-            var part = (ObjectSnapshot)method.Invoke(null, new object[] { cache, value })!;
+            var part = invoker.Invoke(cache, value);
             if (part.CanonicalId != canonicalId)
                 throw new InvalidOperationException("A generated snapshotter changed the object's canonical identity.");
 

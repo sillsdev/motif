@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Host;
+using System.Diagnostics;
 using System.Globalization;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
@@ -1511,6 +1512,8 @@ public static partial class ProposalCommands
             "`motif baseline capture --project \"" + fwDataPath + "\"`." };
     }
 
+    internal sealed record PreflightedEnvelope(string IntentDigest, SIL.Motif.Contract.Baselines.BaselineToken? BaselineToken);
+
     internal sealed class OpenedApplyProject(
         LcmCache cache,
         FwDataProjectLoader loader,
@@ -1527,6 +1530,7 @@ public static partial class ProposalCommands
         public ProgressSourceIdentity? OriginalIdentity { get; } = originalIdentity;
         public ProgressSidecarIdentity? LoadedSidecars { get; } = loadedSidecars;
         public SIL.Motif.Contract.Baselines.BaselineToken? CurrentBaseline { get; } = currentBaseline;
+        public PreflightedEnvelope? Preflighted { get; set; }
 
         public LcmCache TakeCache()
         {
@@ -1568,10 +1572,13 @@ public static partial class ProposalCommands
     }
 
     internal static CommandOutcome<ApplyProjection> ApplyWithinLease(ApplyRequest request, ProjectApplyLease? lease,
-        CancellationToken cancellationToken = default, bool gatesPerson = true, OpenedApplyProject? opened = null) =>
-        ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
+        CancellationToken cancellationToken = default, bool gatesPerson = true, OpenedApplyProject? opened = null)
+    {
+        using var fileDigestMemo = FileDigestMemo.Current is null ? FileDigestMemo.Start() : null;
+        return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
             BuildApplyProjection(database, project, request.ProposalId, request.Actor, lease, request.Force, request.Attribution,
                 request.NoBackground, cancellationToken, gatesPerson, opened));
+    }
 
     /// <summary>Lets a test give the calling flow its own loader to control the save; other flows are unaffected.</summary>
     internal static AsyncLocal<Func<FwDataProjectLoader>?> ApplyLoaderOverride { get; } = new();
@@ -2309,13 +2316,17 @@ public static partial class ProposalCommands
         var digests = new Dictionary<string, string?>(StringComparer.Ordinal);
         string? Digest(string path, string label) => digests.TryGetValue(path, out var known)
             ? known
-            : digests[path] = ReadAppliedDigest(parserPath!, path, label, cancellationToken);
+            : digests[path] = CostTally.Time("applied-grammar-digest",
+                () => ReadAppliedDigest(parserPath!, path, label, cancellationToken));
+        string? cachedSemanticDigest = null;
+        string SemanticDigest() => cachedSemanticDigest ??= CostTally.Time("baseline-semantic-digest",
+            () => BaselineSemanticDigest.Compute(current));
         return runs.Select(run =>
         {
             if (run.Record is not { } record)
                 return new BeforeRun(run.Id, null, null, "the Trial's assessment is no longer stored");
             var (verified, failure) = VerifyBeforeAssessment(assessments, proposalId, expectedIntentDigest,
-                record, current, parserPath, Digest, cancellationToken, recordFailure);
+                record, current, parserPath, Digest, SemanticDigest, cancellationToken, recordFailure);
             return new BeforeRun(run.Id, record.Selection.Words.Count, verified, failure.Reason);
         }).ToArray();
     }
@@ -2323,13 +2334,13 @@ public static partial class ProposalCommands
     private static (VerifiedBeforeBinding? Verified, BeforeEvidenceReport Failure) VerifyBeforeAssessment(
         AssessmentRepository assessments, CanonicalId proposalId, string expectedIntentDigest,
         AssessmentRecord candidate, LcmCache current, string? parserPath, Func<string, string, string?> appliedDigest,
-        CancellationToken cancellationToken, Action<Exception> recordFailure)
+        Func<string> semanticDigest, CancellationToken cancellationToken, Action<Exception> recordFailure)
     {
         // The change is already committed and receipted, so nothing here may fail the Apply.
         try
         {
             return VerifyBeforeAssessmentCore(assessments, proposalId, expectedIntentDigest,
-                candidate, current, parserPath, appliedDigest);
+                candidate, current, parserPath, appliedDigest, semanticDigest);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -2346,7 +2357,8 @@ public static partial class ProposalCommands
 
     private static (VerifiedBeforeBinding? Verified, BeforeEvidenceReport Failure) VerifyBeforeAssessmentCore(
         AssessmentRepository assessments, CanonicalId proposalId, string expectedIntentDigest,
-        AssessmentRecord candidate, LcmCache current, string? parserPath, Func<string, string, string?> appliedDigest)
+        AssessmentRecord candidate, LcmCache current, string? parserPath, Func<string, string, string?> appliedDigest,
+        Func<string> semanticDigest)
     {
         static (VerifiedBeforeBinding?, BeforeEvidenceReport) Unbound(string reason) =>
             (null, BeforeEvidenceReport.NotBound(reason));
@@ -2441,7 +2453,7 @@ public static partial class ProposalCommands
         var approved = ApprovedMorphologyReader.Read(current, ApprovedMorphologyReader.FormsOf(parsedWords));
         if (!ApprovedExpectationsDigest.Matches(invocation.ApprovedExpectationsSha256, approved))
             return Unbound("the applied project's approved expectations differ from the Trial's after-evidence");
-        var digest = BaselineSemanticDigest.Compute(current);
+        var digest = semanticDigest();
         var identity = new BaselineSemanticIdentity(baseline.ProjectIdentity, digest, baseline.ProjectionVersion);
         return (new VerifiedBeforeBinding(identity, assessmentIds,
             before.Selection.Words.Count, invocation.PerWordTimeoutMs, before.AssessmentId),
@@ -2452,9 +2464,22 @@ public static partial class ProposalCommands
     private static string? ReadAppliedDigest(string parserPath, string path, string label,
         CancellationToken cancellationToken)
     {
+        var cacheRoot = SIL.Motif.Commands.Queries.RealizesParseIndexCache.DefaultRoot;
+        string? parserDigest = null;
+        string ParserDigest() => parserDigest ??= BatchInvocationEvidence.DigestFile(parserPath);
+        var noSettings = new Dictionary<string, string>(StringComparer.Ordinal);
+        var identity = SIL.Motif.Commands.Queries.GrammarDigestMemo.IdentityOf(path, ParserDigest, noSettings);
+        if (identity is not null && SIL.Motif.Commands.Queries.GrammarDigestMemo.Read(cacheRoot, identity) is { } remembered)
+            return remembered;
+        var stamp = SIL.Motif.Commands.Queries.GrammarDigestMemo.StampOf(path);
         var (digest, whole) = SIL.Motif.Commands.Queries.PanGlossIndexBuilder.ReadGrammarDigest(
             parserPath, path, label, cancellationToken, cap: PanGlossGrammarDigest.DefaultTimeout);
-        return whole ? digest : null;
+        if (!whole) return null;
+        if (identity is not null &&
+            identity == SIL.Motif.Commands.Queries.GrammarDigestMemo.IdentityOf(path, ParserDigest, noSettings) &&
+            stamp == SIL.Motif.Commands.Queries.GrammarDigestMemo.StampOf(path))
+            SIL.Motif.Commands.Queries.GrammarDigestMemo.Write(cacheRoot, identity, digest);
+        return digest;
     }
 
     private static bool ShouldFailBindForTest(string fwDataPath) =>
@@ -2544,6 +2569,7 @@ public static partial class ProposalCommands
 
             SIL.Motif.Model.Receipts.TrialGateWaiver? gateWaiver = null;
             (string JobId, string Gate)? checkedTrial = null;
+            var admissionStarted = Stopwatch.GetTimestamp();
             if (ApplyAdmission.Check(new ApplyAdmissionContext(database, project, record.ProposalId,
                     () => envelope.Operations, actor, record.IsPendingChanges, record.Status == ManifestStatus.Applied,
                     record, envelope, attribution, Cache: opened?.Cache), ApplyAdmissionPhase.All) is { } admissionRefusal)
@@ -2567,6 +2593,7 @@ public static partial class ProposalCommands
             // Checked before loading the project; an agent's gate was already judged by the admission rules above.
             var authorization = ApplyAuthorization.Evaluate(database, project, record, envelope, manifest, actor, null, null,
                 judgeGate: gatesPerson || actor.IsAgent, gateAlreadyAdmitted: actor.IsAgent, live: opened?.Cache);
+            CostTally.RecordStage("apply-admission", Stopwatch.GetTimestamp() - admissionStarted);
             if (authorization.PendingRefusal is { } authorizationRefusal)
                 return CommandOutcome<ApplyProjection>.Refused(authorizationRefusal);
             if (!force && authorization.BuildRefusal is { } buildRefusal)
@@ -2602,12 +2629,14 @@ public static partial class ProposalCommands
             string? recordedSource;
             ProgressSourceIdentity? originalIdentity;
             ProgressSidecarIdentity? loadedSidecars;
+            PreflightedEnvelope? openedPreflighted = null;
             if (opened is not null)
             {
                 loader = opened.Loader;
                 recordedSource = opened.RecordedSource;
                 originalIdentity = opened.OriginalIdentity;
                 loadedSidecars = opened.LoadedSidecars;
+                openedPreflighted = opened.Preflighted;
                 cache = opened.TakeCache();
             }
             else
@@ -2646,13 +2675,20 @@ public static partial class ProposalCommands
                 if (liveGateRefusal is not null && (!force || liveStop is { Unmeasured: true }))
                     return CommandOutcome<ApplyProjection>.Refused(liveGateRefusal);
                 if (loadedSidecars?.Current(project.FullFwDataPath) != true) loadedSidecars = null;
-                var loadedSource = originalIdentity is null ? null : ProgressSourceIdentity.Capture(project.FullFwDataPath);
+                var loadedSource = originalIdentity is null ? null
+                    : CostTally.Time("source-identity", () => ProgressSourceIdentity.Capture(project.FullFwDataPath));
                 if (record.Status != ManifestStatus.Applied)
                 {
                     var currentBaseline = new BaselineRepository(database)
                         .GetCurrent(ProjectWorkspaceKey.Compute(project))?.Token;
-                    var nonFitting = ChangeFitPreflight.Check(cache, envelope, currentBaseline)
-                        .Where(change => !change.StillFits).ToArray();
+                    var alreadyPreflighted = openedPreflighted is not null &&
+                        openedPreflighted.BaselineToken == currentBaseline &&
+                        openedPreflighted.IntentDigest == IntentDigest.Compute(envelope) &&
+                        FwDataProjectLoader.HasNoPendingChange(cache);
+                    var nonFitting = alreadyPreflighted
+                        ? []
+                        : CostTally.Time("change-fit-preflight", () => ChangeFitPreflight.Check(cache, envelope, currentBaseline)
+                            .Where(change => !change.StillFits).ToArray());
                     if (nonFitting.Length > 0)
                     {
                         var uncertain = nonFitting
@@ -2697,8 +2733,10 @@ public static partial class ProposalCommands
                         ApplyRestorePoint.DropAll(project.FullFwDataPath);
                     }
                 }
-                var candidateMatchedBaselineBeforeApply = LiveMatchesCandidateBaseline(cache, candidate);
-                var patternsBefore = ApplyStaleLinks.Snapshot(cache);
+                var candidateMatchedBaselineBeforeApply = CostTally.Time("baseline-match",
+                    () => LiveMatchesCandidateBaseline(cache, candidate));
+                var patternsBefore = CostTally.Time("stale-links-snapshot",
+                    () => ApplyStaleLinks.Snapshot(cache));
                 // Read before the project changes, or the Trial that admitted this Apply would read as stale.
                 var trialAtApply = record.Status == ManifestStatus.Applied ? null : TrialAtApply(database, project, canonicalId, checkedTrial);
                 var forced = force && record.Status != ManifestStatus.Applied
@@ -2718,6 +2756,7 @@ public static partial class ProposalCommands
                     {
                         ApplyRestorePoint.FaultForTest.Value?.Invoke("save");
                         CostTally.Time("xml-save", () => loader.Save(cache, project.FullFwDataPath));
+                        FileDigestMemo.Invalidate(project.FullFwDataPath);
                     }
                     catch (Exception ex)
                     {
@@ -2809,7 +2848,7 @@ public static partial class ProposalCommands
                     if (noBackground) SIL.Motif.Worker.Sources.SourceIndexRefresh.MarkPending(database, sources);
                     else SIL.Motif.Worker.Sources.SourceIndexRefresh.Enqueue(database, sources);
                 });
-                TryPostApplyStep("Progress publication", refreshVerb, () =>
+                TryPostApplyStep("Progress publication", refreshVerb, () => CostTally.Time("progress-publish", () =>
                 {
                     var pending = ProgressRepository.PendingReceipt(database, canonicalId.Value);
                     if (pending is null) return;
@@ -2825,16 +2864,20 @@ public static partial class ProposalCommands
                     var contentRevision = existing.Value.State.ContentRevision;
                     if (progress is null)
                     {
-                        var textWords = TextWordsProjectionBuilder.Build(cache, CancellationToken.None, includeCoverage: true);
-                        progress = ProgressProjectionBuilder.Build(textWords);
+                        progress = CostTally.Time("progress-rebuild", () =>
+                        {
+                            var textWords = TextWordsProjectionBuilder.Build(cache, CancellationToken.None, includeCoverage: true);
+                            return ProgressProjectionBuilder.Build(textWords);
+                        });
                         contentRevision = "content/" + pending;
                     }
                     var saved = new DateTimeOffset(File.GetLastWriteTimeUtc(project.FullFwDataPath), TimeSpan.Zero);
-                    var savedSource = ProgressSourceIdentity.Capture(project.FullFwDataPath);
+                    var savedSource = CostTally.Time("source-identity",
+                        () => ProgressSourceIdentity.Capture(project.FullFwDataPath));
                     if (loadedSidecars is null || savedSource?.SidecarDigest != loadedSidecars.Digest) return;
                     ProgressRepository.PublishApplied(database, progress, pending, saved, contentRevision,
                         incremental ? existing.Value.Projection : null, savedSource.Serialize());
-                });
+                }));
 
                 TryPostApplyStep("post-receipt housekeeping", refreshVerb, () =>
                 {
@@ -2849,6 +2892,7 @@ public static partial class ProposalCommands
                     beforeEvidence = BeforeEvidenceReport.NotBound("the live project differed from the Trial's Baseline before Apply");
                 else
                 {
+                    var bindStarted = Stopwatch.GetTimestamp();
                     var expectedIntentDigest = IntentDigest.Compute(envelope);
                     var bindParserPath = PanGlossExecutable.TryLocate();
                     var runs = VerifyTrialRuns(database, project, assessments, canonicalId, expectedIntentDigest,
@@ -2878,9 +2922,11 @@ public static partial class ProposalCommands
                     if (beforeEvidence.Bound && runs[0].Verified is not null)
                         TryPostApplyStep("Assessment promotion", promoteNext, () =>
                             assessments.PromoteToCurrent(candidate.AssessmentId));
+                    CostTally.RecordStage("before-evidence-bind", Stopwatch.GetTimestamp() - bindStarted);
                 }
                 TryPostApplyStep("release of the Trial evidence and states this Apply superseded",
                     "Run `motif store prune --project " + quotedProject + "`, then repeat it with the plan id and --apply --plan, to release them.", () =>
+                    CostTally.Time("store-prune-release", () =>
                 {
                     // A busy lease leaves a marker; the project's next Assess or Trial finishes the release.
                     using var releaseLease = Contention.TryAcquireParseLease(database);
@@ -2891,8 +2937,9 @@ public static partial class ProposalCommands
                     }
                     StorePruneCommand.ReleaseSuperseded(database, project, releaseLease,
                         candidate is null ? [] : [candidate.AssessmentId]);
-                });
+                }));
 
+                var projectionStarted = Stopwatch.GetTimestamp();
                 var readinessProjection = authorization.ToProjection(force);
                 ApplyProjection projection;
                 try
@@ -2936,6 +2983,7 @@ public static partial class ProposalCommands
                 {
                     NotePostApplyFailure("Apply completed, but Motif could not close the project cleanly.", exception);
                 }
+                CostTally.RecordStage("projection-build", Stopwatch.GetTimestamp() - projectionStarted);
                 projection = projection with { BeforeEvidence = beforeEvidence, WaivedLosses = gateWaiver?.Losses.Select(loss => loss.Word).ToArray(), DeclaredSets = AutonomousTrialGate.EchoOf(gateWaiver) };
                 if (postApplyNotes.Count > 0)
                     projection = projection with { ResultNote = projection.ResultNote + " " +

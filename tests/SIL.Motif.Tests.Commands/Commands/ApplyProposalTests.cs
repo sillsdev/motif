@@ -192,6 +192,10 @@ public sealed class ApplyProposalTests(
         Assert.Empty(PendingChanges.Load(new PendingChangesRequest(path, ProductVersion)).Value!.Changes);
         Assert.Equal(1, applied.Value.Timings!.ProjectLoads);
         Assert.Equal(1, applyCost.ProjectLoads);
+        Assert.True(applied.Value.Timings.Stages.ContainsKey("apply-admission"));
+        Assert.True(applied.Value.Timings.Stages.ContainsKey("baseline-match"));
+        Assert.True(applied.Value.Timings.Stages.ContainsKey("stale-links-snapshot"));
+        Assert.True(applied.Value.Timings.Stages.ContainsKey("projection-build"));
         output.WriteLine(template.CaptureCost!.Line("capture"));
         output.WriteLine(template.TrialCost!.Line("trial"));
         output.WriteLine(applyCost.Line("apply"));
