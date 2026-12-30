@@ -141,8 +141,8 @@ public sealed class MachinePanGlossQueue : IDisposable
     internal bool AnotherRunWaits() => _batchLane.Line?.Ahead(null, out _) > 0;
 
     /// <summary>
-    /// How long this async flow's lease scope has parsed since it got the slots it holds, and the last grammar load
-    /// measured in that time; null when it holds none.
+    /// How long the parser runs counted with <see cref="CountTurn"/> have parsed on the slots this async flow's lease
+    /// scope holds, and the last grammar load measured in them; null when it holds none.
     /// </summary>
     internal (TimeSpan Parsed, TimeSpan Load)? HeldTurn() =>
         AmbientBatchLease.Value is { } held && ReferenceEquals(held.Queue, this) ? held.Turn : null;

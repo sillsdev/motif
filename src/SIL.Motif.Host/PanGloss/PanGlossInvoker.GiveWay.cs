@@ -55,7 +55,7 @@ public sealed partial class PanGlossInvoker
         var away = false;
         var parsed = TimeSpan.Zero;
         var artifactDirectory = batch.ArtifactDirectory;
-        // A slot kept from earlier parser runs may already have had its turn, however short each of them was.
+        // Runs that can give way add up to one turn on a kept slot; small-lane batches and screens do not count.
         if (_queue.HeldTurn() is { } turn && turn.Parsed >= TurnAfter(turn.Load, leastTurn) && _queue.AnotherRunWaits())
         {
             Tell("motif: another parse is waiting, so this one gives way to it before its next parser run.");
