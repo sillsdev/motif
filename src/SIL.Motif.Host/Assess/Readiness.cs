@@ -101,8 +101,13 @@ public static class Readiness
         }
         var lacking = candidate.Words.Where(Lacks).ToArray();
         // A capitalised word the parser cannot read as written is covered by its complete lowercase row (ADR 0019).
-        lacking = lacking.Where(word => !(word.Morphology is { InvalidShape: true } && lowercaseOf?.Invoke(word.Word) is { } lower &&
-            candidate.Words.Any(other => string.Equals(other.Word, lower, StringComparison.Ordinal) && !Lacks(other)))).ToArray();
+        if (lowercaseOf is not null && lacking.Any(word => word.Morphology is { InvalidShape: true }))
+        {
+            var completeWords = candidate.Words.Where(word => !Lacks(word))
+                .Select(word => word.Word).ToHashSet(StringComparer.Ordinal);
+            lacking = lacking.Where(word => !(word.Morphology is { InvalidShape: true } &&
+                lowercaseOf(word.Word) is { } lower && completeWords.Contains(lower))).ToArray();
+        }
         // A derived twin of invalid shape is left out; a twin the person typed is in the Selection and counts.
         if (lowercaseOf is not null && lacking.Any(word => word.Morphology is { InvalidShape: true }))
         {

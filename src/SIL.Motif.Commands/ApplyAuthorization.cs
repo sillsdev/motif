@@ -130,11 +130,17 @@ internal static class ApplyAuthorization
 
     // Pending, failed and chosen-word Trials say nothing about the corpus, so none of them can replace this one.
     private static (string JobId, TrialJobInput Input)? NewestCorpusTrial(MotifDatabase database, ProjectLocator project,
-        CanonicalId proposalId)
+        CanonicalId proposalId, IReadOnlyList<TrialJobListing>? listings = null,
+        IReadOnlyDictionary<string, JobRecord>? jobsById = null)
     {
-        var jobs = new JobRepository(database);
-        return Trials.CompletedGateJobs(database, ProjectWorkspaceKey.Compute(project), proposalId.Value)
-            .Select(job => (job.JobId, Input: jobs.GetWithoutDryRun(job.JobId)?.InputJson))
+        var completed = listings is not null
+            ? Trials.CompletedGateJobs(listings, proposalId.Value)
+            : Trials.CompletedGateJobs(database, ProjectWorkspaceKey.Compute(project), proposalId.Value);
+        JobRepository? jobs = null;
+        return completed
+            .Select(job => (job.JobId, Input: (jobsById is not null && jobsById.TryGetValue(job.JobId, out var known)
+                ? known.InputJson
+                : (jobs ??= new JobRepository(database)).GetWithoutDryRun(job.JobId)?.InputJson)))
             .Where(job => job.Input is not null)
             .Select(job => (job.JobId, Input: TrialJobInput.Parse(job.Input!)))
             .Where(job => job.Input.Affected is not null || job.Input.AllWords)
@@ -142,9 +148,10 @@ internal static class ApplyAuthorization
             .FirstOrDefault();
     }
 
-    private static Refusal? UnmeasuredWordsRefusal(MotifDatabase database, ProjectLocator project, CanonicalId proposalId)
+    private static Refusal? UnmeasuredWordsRefusal(MotifDatabase database, ProjectLocator project, CanonicalId proposalId,
+        IReadOnlyList<TrialJobListing>? listings = null, IReadOnlyDictionary<string, JobRecord>? jobsById = null)
     {
-        if (NewestCorpusTrial(database, project, proposalId) is not { } corpus) return null;
+        if (NewestCorpusTrial(database, project, proposalId, listings, jobsById) is not { } corpus) return null;
         if (corpus.Input.Affected is { MaxWords.Limited: true } limited)
         {
             var maxWords = limited.MaxWords!;
@@ -180,52 +187,69 @@ internal static class ApplyAuthorization
         ProposalRecord record, SIL.Motif.Contract.Model.Proposal content, ManifestDocument manifest, Actor actor,
         string? parserPath, Trials.TrialRead? gateTrial, ApplyAdmissionPhase admission = ApplyAdmissionPhase.Standing,
         SavedProjectRead? saved = null, bool judgeGate = true, bool gateAlreadyAdmitted = false,
-        SIL.LCModel.LcmCache? live = null)
+        SIL.LCModel.LcmCache? live = null, ProjectConfiguration? configuration = null,
+        bool admissionAlreadyChecked = false)
     {
-        var admitted = ApplyAdmission.Check(new ApplyAdmissionContext(database, project, record.ProposalId,
-            () => content.Operations, actor, record.IsPendingChanges,
-            record.Status == ManifestStatus.Applied, Envelope: content, Saved: saved), admission);
+        var projectKey = ProjectWorkspaceKey.Compute(project);
+        var trialListings = new Lazy<IReadOnlyList<TrialJobListing>>(() => Trials.OrderedListingsFor(database, projectKey));
+        var proposalTrialJobs = new Lazy<IReadOnlyList<JobRecord>>(() => Host.CostTally.Time("trials-read-jobs",
+            () => Trials.ReadJobsFor(database, trialListings.Value, record.ProposalId.Value)));
+        var trialJobsById = new Lazy<Dictionary<string, JobRecord>>(() =>
+            proposalTrialJobs.Value.ToDictionary(job => job.JobId, StringComparer.Ordinal));
+
+        var admitted = admissionAlreadyChecked ? null
+            : ApplyAdmission.Check(new ApplyAdmissionContext(database, project, record.ProposalId,
+                () => content.Operations, actor, record.IsPendingChanges,
+                record.Status == ManifestStatus.Applied, Envelope: content, Saved: saved), admission);
         var pendingRefusal = admitted ?? PendingCorrectionsRefusal(content) ?? OrphanedAnswersRefusal(content) ??
-            (record.Status == ManifestStatus.Applied ? null : UnmeasuredWordsRefusal(database, project, record.ProposalId));
+            (record.Status == ManifestStatus.Applied ? null
+                : UnmeasuredWordsRefusal(database, project, record.ProposalId, trialListings.Value,
+                    proposalTrialJobs.IsValueCreated ? trialJobsById.Value : null));
         if (manifest.Anchor is null)
             return new ApplyAuthorizationDecision(new Readiness.Decision([], false), null, null, false, PendingRefusal: pendingRefusal);
 
-        var configuration = new ProjectConfigurationReader().Read(project);
+        configuration ??= new ProjectConfigurationReader().Read(project);
         var assessments = new AssessmentRepository(database);
         var headers = manifest.CurrentIntentDigest is null ? [] : assessments.ListByProposal(record.ProposalId);
         var candidateIds = manifest.CurrentIntentDigest is null
             ? []
             : ProposalCommands.CandidateAssessmentIds(headers, manifest.CurrentIntentDigest);
         IReadOnlySet<string> workingSetIds = candidateIds.Count == 0
-            ? new HashSet<string>() : Trials.WorkingSetAssessmentIds(database, project, record.ProposalId);
+            ? new HashSet<string>() : Trials.WorkingSetAssessmentIds(proposalTrialJobs.Value);
         var workingSetOnly = candidateIds.Count > 0 && candidateIds.All(workingSetIds.Contains);
         candidateIds = candidateIds.Where(id => !workingSetIds.Contains(id)).ToArray();
         var baselines = new BaselineRepository(database);
-        var projectKey = ProjectWorkspaceKey.Compute(project);
         var baseline = baselines.GetCurrent(projectKey);
 
         var unreadable = new List<string>();
-        var boundDryRun = ProposalCommands.FindCurrentBoundDryRun(database, project, record.ProposalJson!, manifest,
-                content, out var digestStale, unreadable) ?? ProposalCommands.FindTrialBoundDryRun(database, project, record.ProposalId, manifest, parserPath, gateTrial);
+        var boundDryRun = Host.CostTally.Time("find-dry-run", () =>
+            ProposalCommands.FindCurrentBoundDryRun(database, project, record.ProposalJson!, manifest,
+                content, out var digestStaleLocal, unreadable) is { } currentDryRun
+                ? (DryRun: (DryRunModel?)currentDryRun, Stale: digestStaleLocal)
+                : (DryRun: ProposalCommands.FindTrialBoundDryRun(database, project, record.ProposalId, manifest, parserPath, gateTrial),
+                    Stale: digestStaleLocal));
+        var digestStale = boundDryRun.Stale;
+        var gdrSummaries = new Lazy<IReadOnlyList<GdrSummary>>(() => live is not null
+            ? GdrReader.List(live)
+            : ProjectReadCache.ReadSaved(project, (_, cache) => GdrReader.List(cache)));
         var gdrTitles = new Lazy<HashSet<string>>(() =>
-        {
-            static HashSet<string> ReadIds(SIL.LCModel.LcmCache cache) =>
-                GdrReader.List(cache).Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
-            return live is not null ? ReadIds(live) : ProjectReadCache.ReadSaved(project, (_, cache) => ReadIds(cache));
-        });
-        var exemptionReason = boundDryRun is null
+            gdrSummaries.Value.Select(item => item.Id).ToHashSet(StringComparer.Ordinal));
+        var exemptionReason = boundDryRun.DryRun is null
             ? null
-            : ProposalReadinessExemption.For(content, boundDryRun.ExpectedEffects, operation =>
+            : ProposalReadinessExemption.For(content, boundDryRun.DryRun.ExpectedEffects, operation =>
                 operation.Target is { } target && gdrTitles.Value.Contains(target.Value));
         var changedWords = ProposalCommands.ChangedWords(content);
         // apply --all-pending has no Trial, so its door passes no gate to judge for a person.
+        var exemptProposal = judgeGate && record.Status != ManifestStatus.Applied && configuration.GateWordSets is not null
+            && AutonomousTrialGate.ExemptProposal(project, record, live, gdrSummaries);
         var gateJudges = judgeGate && record.Status != ManifestStatus.Applied && configuration.GateWordSets is not null &&
-            !AutonomousTrialGate.ExemptProposal(project, record, live);
+            !exemptProposal;
         var gatesApply = gateJudges && (actor.IsAgent || exemptionReason is null);
         AutonomousTrialGate.GateStop? gateStop = null;
         var gateRefusal = gatesApply && !gateAlreadyAdmitted
             ? AutonomousTrialGate.Check(database, project, record, out _, live: live, forPerson: !actor.IsAgent,
-                onStop: stop => gateStop = stop)
+                onStop: stop => gateStop = stop, configuration: configuration, exempt: exemptProposal,
+                trialListings: trialListings.Value, gdrSummaries: gdrSummaries)
             : null;
         // Only the words the gate itself holds are left to it; Readiness still judges every other stopped word.
         var gateHeldWords = gateStop?.Holds.SelectMany(hold => hold.Words)
@@ -239,18 +263,28 @@ internal static class ApplyAuthorization
             !ProposalCommands.AssessmentUsesCurrentBaseline(baselines, projectKey, currentAssessment);
 
         var droppedByAssessment = new Lazy<IReadOnlyDictionary<string, DroppedGrammar>>(() =>
-            Trials.DroppedGrammarByAssessment(database, project, record.ProposalId));
+            Trials.DroppedGrammarByAssessment(proposalTrialJobs.Value));
 
         var recordedTrials = new Lazy<IReadOnlyList<Trials.RecordedTrial>>(() =>
-            Trials.RecordedTrials(database, project, record.ProposalId));
+            Trials.RecordedTrials(proposalTrialJobs.Value));
+        var trialByAssessment = new Lazy<Dictionary<string, Trials.RecordedTrial>>(() =>
+        {
+            var index = new Dictionary<string, Trials.RecordedTrial>(StringComparer.Ordinal);
+            foreach (var item in recordedTrials.Value)
+                foreach (var assessmentId in item.AssessmentIds)
+                    index.TryAdd(assessmentId, item);
+            return index;
+        });
         var retargets = new Lazy<DeclaredRetargets?>(() => SavedRetargets(project, content, live));
+        var lowercasePass = live is not null
+            ? new Lazy<SIL.Motif.Host.Parser.LowercasePass>(() => SIL.Motif.Host.Parser.LowercasePass.ForCache(live))
+            : null;
 
         Readiness.Decision EvaluateFor(AssessmentRecord? candidate, IReadOnlyCollection<string> demanded)
         {
             var current = currentAssessment;
             string? beforeIncomplete = null;
-            var trial = candidate is null ? null : recordedTrials.Value.FirstOrDefault(item =>
-                item.AssessmentIds.Contains(candidate.AssessmentId, StringComparer.Ordinal));
+            var trial = candidate is null ? null : trialByAssessment.Value.GetValueOrDefault(candidate.AssessmentId);
             var severalWritingSystems = trial is { SeveralWritingSystems: true };
             var beforeQueued = false;
             // The promoted current measures one writing system, so it cannot stand before the others.
@@ -290,7 +324,7 @@ internal static class ApplyAuthorization
             var decision = Host.Assess.Readiness.Evaluate(
                 candidate?.ToCorrectness(), currentCorrectness, currentBaselineToken,
                 candidateBaselineToken, configuration.GateOnRegression, demanded, exemptionReason, dropped,
-                word => SIL.Motif.Host.Parser.LowercasePass.ForProjectIfNeeded(project.FullFwDataPath, [word]).LowercaseOf(word),
+                word => (lowercasePass?.Value ?? SIL.Motif.Host.Parser.LowercasePass.ForProjectIfNeeded(project.FullFwDataPath, [word])).LowercaseOf(word),
                 retargets.Value, expectedCappedWords, gateJudges, gateHeldWords);
             if (!decision.CorrectnessAssessmentRequired || gateJudges)
                 return decision;
@@ -307,13 +341,14 @@ internal static class ApplyAuthorization
             ? []
             : ProposalCommands.GroupByTrial(candidateIds, recordedTrials.Value,
                 headers.Select(header => header.AssessmentId).ToHashSet(StringComparer.Ordinal));
-        var choice = ProposalCommands.ChooseCandidate(candidateTrials, assessments.Get, EvaluateFor, changedWords);
+        var choice = Host.CostTally.Time("choose-candidate",
+            () => ProposalCommands.ChooseCandidate(candidateTrials, assessments.Get, EvaluateFor, changedWords));
         var candidate = choice.Candidate;
         var readiness = choice.Decision;
-        if (boundDryRun is null && digestStale)
+        if (boundDryRun.DryRun is null && digestStale)
             readiness = readiness with { Reasons = [.. readiness.Reasons,
                 ApplyAuthorizationWords.StaleDryRun] };
-        if (boundDryRun is null && unreadable.Count > 0)
+        if (boundDryRun.DryRun is null && unreadable.Count > 0)
             readiness = readiness with { Reasons = [.. readiness.Reasons,
                 "the stored Dry Run of job " + string.Join(", ", unreadable.Take(3)) +
                 " could not be read and no other one was found; run a new Dry Run"] };
@@ -325,15 +360,16 @@ internal static class ApplyAuthorization
         Refusal? buildRefusal = null;
         if (readiness.CorrectnessAssessmentRequired && record.Status != ManifestStatus.Applied)
         {
-            if (NewestCorpusTrial(database, project, record.ProposalId) is { } corpus)
+            if (NewestCorpusTrial(database, project, record.ProposalId, trialListings.Value,
+                    proposalTrialJobs.IsValueCreated ? trialJobsById.Value : null) is { } corpus)
                 buildRefusal = TrialBuildCheck.RefuseJob(database, project.FullFwDataPath, record.ProposalId.Value,
                     corpus.JobId, parserPath);
-            if (buildRefusal is null && candidate is not null && Trials.TrialBehindAssessment(database, project,
-                    record.ProposalId, candidate.AssessmentId) is { } behind)
+            if (buildRefusal is null && candidate is not null &&
+                Trials.TrialBehindAssessment(proposalTrialJobs.Value, candidate.AssessmentId) is { } behind)
                 buildRefusal = TrialBuildCheck.Refuse(behind.Build, project.FullFwDataPath, record.ProposalId.Value,
                     behind.JobId, parserPath);
         }
-        return new ApplyAuthorizationDecision(readiness, candidate, boundDryRun, true, choice.Considered, choice.Unread, pendingRefusal)
+        return new ApplyAuthorizationDecision(readiness, candidate, boundDryRun.DryRun, true, choice.Considered, choice.Unread, pendingRefusal)
         {
             BuildRefusal = buildRefusal,
             GatesApply = gatesApply,

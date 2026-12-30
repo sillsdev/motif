@@ -29,13 +29,25 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
     });
 
     /// <summary>Reads frozen report facts without starting a parser or opening a live project.</summary>
-    public CommandOutcome<TrialReviewResult> Read(ReviewReadRequest request)
+    public CommandOutcome<TrialReviewResult> Read(ReviewReadRequest request) =>
+        ReadCore(request, includeRegressions: true, trialListings: null);
+
+    /// <summary>
+    /// Reads frozen report facts for gate admission without attaching user-facing regression context.
+    /// </summary>
+    internal CommandOutcome<TrialReviewResult> ReadForGate(ReviewReadRequest request,
+        IReadOnlyList<TrialJobListing>? trialListings = null) =>
+        ReadCore(request, includeRegressions: false, trialListings: trialListings);
+
+    private CommandOutcome<TrialReviewResult> ReadCore(ReviewReadRequest request, bool includeRegressions,
+        IReadOnlyList<TrialJobListing>? trialListings)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (request.Validate() is { } problem) return Invalid(problem);
         if (request.Trace)
         {
-            var read = Read(request with { Trace = false, Side = null, Cursor = null });
+            var read = ReadCore(request with { Trace = false, Side = null, Cursor = null },
+                includeRegressions, trialListings);
             if (!read.Succeeded) return read;
             if (read.Value is not AvailableTrialResult { Report.Word: { } word } available) return read;
             var trace = new ReviewTraceCommands(_database).Produce(new ReviewTraceRequest(request.ProjectKey,
@@ -55,9 +67,12 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
             return request.Latest ? BoundLatest(answer) : CommandOutcome<TrialReviewResult>.Success(answer);
         }
         // An unqualified read shows the gate Trial; --latest and an explicit job id keep the Trial they name.
-        var job = request.ReportId is null ? SelectJob(request.ProjectKey, request.ProposalId, request.JobId) : null;
+        var listings = request.ReportId is null
+            ? trialListings ?? Trials.OrderedListingsFor(_database, request.ProjectKey)
+            : null;
+        var job = listings is null ? null : Trials.SelectJob(listings, request.ProposalId, request.JobId);
         if (job is not null && request.JobId is null && !request.Latest &&
-            Trials.SelectGateJob(_database, request.ProjectKey, request.ProposalId) is { } gateJob) job = gateJob;
+            Trials.SelectGateJob(listings!, request.ProposalId) is { } gateJob) job = gateJob;
         // A killed command leaves its row running; reading it says so and writes nothing.
         var status = job is null ? default
             : new JobRepository(_database).Get(job.JobId) is { } row && SIL.Motif.Worker.Jobs.InCommandClaim.IsAbandoned(_database, row)
@@ -94,7 +109,7 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
             Detail = request.EffectiveDetail,
             Freshness = Freshness(stored.Summary.Pins, request.JobId is null && request.ReportId is null ? job : null),
         };
-        if (request.EffectiveDetail == DetailLevel.Summary)
+        if (includeRegressions && request.EffectiveDetail == DetailLevel.Summary)
             report = TrialRegressionReader.Attach(repository, report, request.ProposalId,
                 () => RegressionContext.Load(_database, request.ProjectKey, request.ProposalId));
         if (request.EffectiveDetail == DetailLevel.Failures)
@@ -164,7 +179,9 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         report = report with { Links = links, Gate = report.Gate ?? new TrialGate(TrialGateState.Unmeasured,
             "The saved report has no compact named gate evidence. Use refresh-report to rebuild from exact retained evidence, or rerun the Trial.",
             0, [], [], []) };
-        var workingSet = Trials.NewerWorkingSetJob(_database, request.ProjectKey, request.ProposalId, report.Pins.TrialJobId);
+        var workingSet = listings is not null
+            ? Trials.NewerWorkingSetJob(listings, request.ProposalId, report.Pins.TrialJobId)
+            : Trials.NewerWorkingSetJob(_database, request.ProjectKey, request.ProposalId, report.Pins.TrialJobId);
         return CommandOutcome<TrialReviewResult>.Success(new AvailableTrialResult(report)
             { Gate = report.Gate, LatestWorkingSetTrial = workingSet?.JobId });
     }

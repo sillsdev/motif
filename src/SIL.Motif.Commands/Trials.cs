@@ -220,12 +220,13 @@ public static class Trials
     /// a Review refresh does not rebuild every Trial.
     /// </summary>
     internal static IReadOnlyDictionary<string, DroppedGrammar> DroppedGrammarByAssessment(MotifDatabase database,
-        ProjectLocator project, CanonicalId proposalId)
+        ProjectLocator project, CanonicalId proposalId) =>
+        DroppedGrammarByAssessment(ReadJobs(database, ProjectWorkspaceKey.Compute(project), proposalId.Value));
+
+    internal static IReadOnlyDictionary<string, DroppedGrammar> DroppedGrammarByAssessment(IEnumerable<JobRecord> jobs)
     {
-        ArgumentNullException.ThrowIfNull(database);
-        ArgumentNullException.ThrowIfNull(project);
         var byAssessment = new Dictionary<string, DroppedGrammar>(StringComparer.Ordinal);
-        foreach (var job in ReadJobs(database, ProjectWorkspaceKey.Compute(project), proposalId.Value))
+        foreach (var job in jobs)
         {
             if (job.Status != JobStatus.Completed) continue;
             TrialCompletion? completion;
@@ -250,10 +251,13 @@ public static class Trials
 
     /// <summary>What each completed Trial of this Proposal recorded, newest first.</summary>
     internal static IReadOnlyList<RecordedTrial> RecordedTrials(MotifDatabase database, ProjectLocator project,
-        CanonicalId proposalId)
+        CanonicalId proposalId) =>
+        RecordedTrials(ReadJobs(database, ProjectWorkspaceKey.Compute(project), proposalId.Value));
+
+    internal static IReadOnlyList<RecordedTrial> RecordedTrials(IEnumerable<JobRecord> jobs)
     {
         var trials = new List<RecordedTrial>();
-        foreach (var job in ReadJobs(database, ProjectWorkspaceKey.Compute(project), proposalId.Value))
+        foreach (var job in jobs)
         {
             if (job.Status != JobStatus.Completed) continue;
             try
@@ -268,9 +272,13 @@ public static class Trials
 
     /// <summary>The completed Trial that recorded the Assessment, with the build that made it, or null when none is stored.</summary>
     internal static (string JobId, TrialBuild? Build)? TrialBehindAssessment(MotifDatabase database, ProjectLocator project,
-        CanonicalId proposalId, string assessmentId)
+        CanonicalId proposalId, string assessmentId) =>
+        TrialBehindAssessment(ReadJobs(database, ProjectWorkspaceKey.Compute(project), proposalId.Value), assessmentId);
+
+    internal static (string JobId, TrialBuild? Build)? TrialBehindAssessment(IEnumerable<JobRecord> jobs,
+        string assessmentId)
     {
-        foreach (var job in ReadJobs(database, ProjectWorkspaceKey.Compute(project), proposalId.Value))
+        foreach (var job in jobs)
         {
             if (job.Status != JobStatus.Completed) continue;
             try
@@ -307,10 +315,13 @@ public static class Trials
     /// so none of them can stand as the Proposal's evidence for Apply.
     /// </summary>
     internal static IReadOnlySet<string> WorkingSetAssessmentIds(MotifDatabase database, ProjectLocator project,
-        CanonicalId proposalId)
+        CanonicalId proposalId) =>
+        WorkingSetAssessmentIds(ReadJobs(database, ProjectWorkspaceKey.Compute(project), proposalId.Value));
+
+    internal static IReadOnlySet<string> WorkingSetAssessmentIds(IEnumerable<JobRecord> jobs)
     {
         var ids = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var job in ReadJobs(database, ProjectWorkspaceKey.Compute(project), proposalId.Value))
+        foreach (var job in jobs)
         {
             try
             {
@@ -420,9 +431,28 @@ public static class Trials
 
     internal static string ProposalOf(JobRecord job) => ReadIdentity(job.InputJson).Value;
 
+    /// <summary>The project's Trial job listings ordered newest first, read once for reuse.</summary>
+    internal static IReadOnlyList<TrialJobListing> OrderedListingsFor(MotifDatabase database, string projectKey) =>
+        OrderedListings(database, projectKey);
+
+    /// <summary>Reads one Proposal's Trial jobs without Dry Run payloads from preloaded listings.</summary>
+    internal static IReadOnlyList<JobRecord> ReadJobsFor(MotifDatabase database,
+        IReadOnlyList<TrialJobListing> listings, string proposalId)
+    {
+        var jobs = new JobRepository(database);
+        var result = new List<JobRecord>();
+        foreach (var item in IdentifyJobs(listings, proposalId))
+            if (jobs.GetWithoutDryRun(item.Listing.JobId) is { } job)
+                result.Add(job);
+        return result;
+    }
+
     /// <summary>The Trial job a read names, or the Proposal's newest when no id is given, as a payload-free listing.</summary>
     internal static TrialJobListing? SelectJob(MotifDatabase database, string projectKey, string proposalId, string? jobId = null) =>
-        IdentifyJobs(OrderedListings(database, projectKey).Where(job => jobId is null || job.JobId == jobId),
+        SelectJob(OrderedListings(database, projectKey), proposalId, jobId);
+
+    internal static TrialJobListing? SelectJob(IReadOnlyList<TrialJobListing> listings, string proposalId, string? jobId = null) =>
+        IdentifyJobs(listings.Where(job => jobId is null || job.JobId == jobId),
             proposalId, requireIdentity: true).FirstOrDefault()?.Listing;
 
     /// <summary>
@@ -431,13 +461,19 @@ public static class Trials
     /// Trial is never of this Proposal at all.
     /// </summary>
     internal static TrialJobListing? SelectGateJob(MotifDatabase database, string projectKey, string proposalId) =>
-        IdentifyJobs(OrderedListings(database, projectKey), proposalId, requireIdentity: true)
+        SelectGateJob(OrderedListings(database, projectKey), proposalId);
+
+    internal static TrialJobListing? SelectGateJob(IReadOnlyList<TrialJobListing> listings, string proposalId) =>
+        IdentifyJobs(listings, proposalId, requireIdentity: true)
             .Select(trial => trial.Listing)
             .FirstOrDefault(job => !TrialSampleKind.IsWorkingSet(job.Sample));
 
     /// <summary>The Proposal's completed Trials that are not working-set Trials, newest first.</summary>
     internal static IEnumerable<TrialJobListing> CompletedGateJobs(MotifDatabase database, string projectKey, string proposalId) =>
-        IdentifyJobs(OrderedListings(database, projectKey), proposalId, requireIdentity: true)
+        CompletedGateJobs(OrderedListings(database, projectKey), proposalId);
+
+    internal static IEnumerable<TrialJobListing> CompletedGateJobs(IReadOnlyList<TrialJobListing> listings, string proposalId) =>
+        IdentifyJobs(listings, proposalId, requireIdentity: true)
             .Select(trial => trial.Listing)
             .Where(job => job.Status == JobStatus.Completed && !TrialSampleKind.IsWorkingSet(job.Sample));
 
@@ -447,9 +483,12 @@ public static class Trials
         GateTrialReadFor(database, project, proposalId, parserPath)?.Record;
 
     /// <summary>The newest word-list Trial of the Proposal that is newer than <paramref name="jobId"/>, or null.</summary>
-    internal static TrialJobListing? NewerWorkingSetJob(MotifDatabase database, string projectKey, string proposalId, string jobId)
+    internal static TrialJobListing? NewerWorkingSetJob(MotifDatabase database, string projectKey, string proposalId, string jobId) =>
+        NewerWorkingSetJob(OrderedListings(database, projectKey), proposalId, jobId);
+
+    internal static TrialJobListing? NewerWorkingSetJob(IReadOnlyList<TrialJobListing> listings, string proposalId, string jobId)
     {
-        foreach (var trial in IdentifyJobs(OrderedListings(database, projectKey), proposalId, requireIdentity: true))
+        foreach (var trial in IdentifyJobs(listings, proposalId, requireIdentity: true))
         {
             if (trial.Listing.JobId == jobId) return null;
             if (TrialSampleKind.IsWorkingSet(trial.Listing.Sample)) return trial.Listing;

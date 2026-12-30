@@ -29,8 +29,10 @@ namespace SIL.Motif.Commands;
 internal static class AutonomousTrialGate
 {
     // Proposals that can lose no word, such as Guide-only or HC-setting-only ones: no Trial gates them.
-    internal static bool ExemptProposal(ProjectLocator project, ProposalRecord proposal, LcmCache? live = null) =>
-        proposal.ProposalJson is { } json && ExemptOperations(project, ProposalJsonParser.Parse(json).Operations, live);
+    internal static bool ExemptProposal(ProjectLocator project, ProposalRecord proposal, LcmCache? live = null,
+        Lazy<IReadOnlyList<GdrSummary>>? gdrSummaries = null) =>
+        proposal.ProposalJson is { } json &&
+        ExemptOperations(project, ProposalJsonParser.Parse(json).Operations, live, gdrSummaries);
 
     /// <summary>
     /// The operations that only register or edit a Source (Motif's own "Motif Sources" list): they reach neither the grammar,
@@ -57,17 +59,21 @@ internal static class AutonomousTrialGate
           operations.All(GuideNotesOnlyProposal.MayBeExempt)));
 
     internal static bool ExemptOperations(ProjectLocator project, IReadOnlyList<OperationEnvelope> operations,
-        LcmCache? live = null)
+        LcmCache? live = null, Lazy<IReadOnlyList<GdrSummary>>? gdrSummaries = null)
     {
         if (IsExemptWithoutProject(operations)) return true;
         if (WritingSystemAddOnlyReadiness.OnlyAddsWritingSystems(operations))
             return WritingSystemAddOnlyReadiness.LandsAfterAnExistingVernacular(project, live);
         if (operations.All(operation => operation.Kind != EditTextNotesOperationKinds.Set) &&
             operations.All(operation => operation.Target is null)) return false;
-        HashSet<string> Sections(LcmCache cache) => GdrReader.List(cache)
+        static HashSet<string> ToSectionSet(IReadOnlyList<GdrSummary> items) => items
             .Select(item => SIL.Motif.Runner.Operations.OperationSlotRegistry.ByGuid(SIL.Motif.Contract.Ids.CanonicalId.Parse(item.Id)).Value)
             .ToHashSet(StringComparer.Ordinal);
-        var sections = live is not null ? Sections(live) : ProjectReadCache.ReadSaved(project, (_, cache) => Sections(cache));
+        var sections = gdrSummaries is not null
+            ? ToSectionSet(gdrSummaries.Value)
+            : live is not null
+                ? ToSectionSet(GdrReader.List(live))
+                : ProjectReadCache.ReadSaved(project, (_, cache) => ToSectionSet(GdrReader.List(cache)));
         // A section the Proposal creates is a Guide section for its own later edits.
         foreach (var created in operations.Where(operation => operation.Kind == GdrSectionOperationKinds.Create && operation.EntityId is not null))
             sections.Add(SIL.Motif.Runner.Operations.OperationSlotRegistry.ByGuid(created.EntityId!.Value).Value);
@@ -266,16 +272,21 @@ internal static class AutonomousTrialGate
     /// the lost words that a declared expected loss excused and the report they were judged in, for the Apply to record.
     /// </summary>
     internal static Refusal? Check(MotifDatabase database, ProjectLocator project, ProposalRecord proposal,
-        out TrialGateWaiver? waived, LcmCache? live = null, bool forPerson = false, Action<GateStop>? onStop = null) =>
-        Check(database, project, proposal, out waived, out _, live, forPerson, onStop);
+        out TrialGateWaiver? waived, LcmCache? live = null, bool forPerson = false, Action<GateStop>? onStop = null,
+        ProjectConfiguration? configuration = null, bool? exempt = null,
+        IReadOnlyList<TrialJobListing>? trialListings = null, Lazy<IReadOnlyList<GdrSummary>>? gdrSummaries = null) =>
+        Check(database, project, proposal, out waived, out _, live, forPerson, onStop,
+            configuration, exempt, trialListings, gdrSummaries);
 
     /// <summary>
-    /// Same as <see cref="Check(MotifDatabase, ProjectLocator, ProposalRecord, out TrialGateWaiver?, LcmCache?, bool, Action{GateStop}?)"/>, also
-    /// returning the exact Trial job id and gate verdict that admitted the Apply so the Receipt records that Trial.
+    /// Same check as the shorter overload, also returning the exact Trial job id and gate verdict that
+    /// admitted the Apply so the Receipt records that Trial.
     /// </summary>
     internal static Refusal? Check(MotifDatabase database, ProjectLocator project, ProposalRecord proposal,
         out TrialGateWaiver? waived, out (string JobId, string Gate)? checkedTrial, LcmCache? live = null,
-        bool forPerson = false, Action<GateStop>? onStop = null)
+        bool forPerson = false, Action<GateStop>? onStop = null, ProjectConfiguration? configuration = null,
+        bool? exempt = null, IReadOnlyList<TrialJobListing>? trialListings = null,
+        Lazy<IReadOnlyList<GdrSummary>>? gdrSummaries = null)
     {
         waived = null;
         checkedTrial = null;
@@ -300,8 +311,8 @@ internal static class AutonomousTrialGate
         }
         try
         {
-            if (ExemptProposal(project, proposal, live)) return null;
-            var configuration = new ProjectConfigurationReader().Read(project);
+            if (exempt ?? ExemptProposal(project, proposal, live, gdrSummaries)) return null;
+            configuration ??= new ProjectConfigurationReader().Read(project);
             if (configuration.GateWordSets is null)
             {
                 var existing = configuration.ReviewWordSets.FirstOrDefault();
@@ -315,14 +326,16 @@ internal static class AutonomousTrialGate
                     "then run a fresh Trial. The gate reuses [gain-gate] and [parsimony] block-on. See 'motif help config show', " +
                     "section \"Declare an Autonomous Apply gate\".");
             }
-            if (Trials.SelectGateJob(database, key, proposal.ProposalId.Value) is null &&
-                Trials.SelectJob(database, key, proposal.ProposalId.Value) is { } workingSet)
+            var listings = trialListings ?? Trials.OrderedListingsFor(database, key);
+            var gateJob = Trials.SelectGateJob(listings, proposal.ProposalId.Value);
+            if (gateJob is null &&
+                Trials.SelectJob(listings, proposal.ProposalId.Value) is { } workingSet)
             {
                 jobId = workingSet.JobId;
                 return Refuse("This Proposal has only working-set Trials, which measured a chosen word list, so none can " +
                     "authorize Apply. Run a Trial (`motif trial <id>`).");
             }
-            if (Trials.SelectGateJob(database, key, proposal.ProposalId.Value) is { } job)
+            if (gateJob is { } job)
             {
                 jobId = job.JobId;
                 unmeasured = job.Status != JobStatus.Completed;
@@ -333,7 +346,9 @@ internal static class AutonomousTrialGate
                     waitFor = WaitAdvice(project.FullFwDataPath, job.JobId);
                     return Refuse(status + " " + waitFor, remedyGiven: true);
                 }
-                var read = new TrialReviewCommands(database).Read(new ReviewReadRequest(key, proposal.ProposalId.Value, JobId: job.JobId));
+                var read = Host.CostTally.Time("trial-review-read", () =>
+                    new TrialReviewCommands(database).ReadForGate(
+                        new ReviewReadRequest(key, proposal.ProposalId.Value, JobId: job.JobId), listings));
                 if (!read.Succeeded || read.Value is not AvailableTrialResult { Gate: { } gate } available)
                     return Refuse("The newest Trial has no retained gate verdict; older evidence cannot authorize this Apply.");
                 declaredSets = available.Report.DeclaredGate?.DeclaredSets.Summary();
@@ -358,7 +373,7 @@ internal static class AutonomousTrialGate
                     var baseline = available.Report.Pins.BaselineToken;
                     var input = TrialJobInput.Parse(new JobRepository(database).GetWithoutDryRun(job.JobId)!.InputJson);
                     var captured = input.ReviewInputs is { } reference ? ReviewInputArtifacts.Read(database, reference) : null;
-                    if (!LiveMatchesBaseline(live, baseline) ||
+                    if (!Host.CostTally.Time("live-matches-baseline", () => LiveMatchesBaseline(live, baseline)) ||
                         captured?.Baseline != baseline || captured.BaselineSidecarDigest is not { } measuredSidecars ||
                         ProgressSourceIdentity.CaptureSidecars(project.FullFwDataPath) is not { } liveSidecars ||
                         measuredSidecars != liveSidecars.Digest)

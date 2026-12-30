@@ -735,6 +735,38 @@ public sealed class ApplyProposalTests(
         Assert.NotNull(found);
     }
 
+    [Fact]
+    public async Task FindNewestDryRunFetchesDryRunJsonOnlyForTheMatchingNewestJob()
+    {
+        var (path, pending) = await TriedPendingChange("dry-run-lazy-fetch");
+        Assert.True(DraftRationale.Finalize(new FinalizeRequest(path, ProductVersion,
+            PendingChanges.DraftName, pending.Revision)).Succeeded);
+        for (var run = 0; run < 2; run++)
+            Assert.True(DryRunJobRunner.Run(path, ProductVersion, pending.DraftId!).Succeeded);
+
+        using var database = ProjectMotifDatabase.Open(path);
+        var record = new ProposalRepository(database).Get(CanonicalId.Parse(pending.DraftId!));
+        var jobs = new SIL.Motif.Worker.Jobs.JobRepository(database);
+        var project = new ProjectLocator(path, Path.GetFileNameWithoutExtension(path));
+        var key = SIL.Motif.Worker.Projects.ProjectWorkspaceKey.Compute(project);
+        var newestId = jobs.ListHeadersByProjectAndKind(key, JobCommands.DryRunKind)
+            .OrderByDescending(header => header.CreatedUtc, StringComparer.Ordinal)
+            .ThenByDescending(header => header.JobId, StringComparer.Ordinal)
+            .First().JobId;
+
+        var fetched = new List<string>();
+        var found = ProposalCommands.FindNewestDryRun(database, project, record.ProposalId.Value,
+            record.IntentDigest!, record.ProposalJson, boundAnchor: null, out _,
+            readDryRunJson: id =>
+            {
+                fetched.Add(id);
+                return jobs.GetDryRunJson(id);
+            });
+
+        Assert.NotNull(found);
+        Assert.Equal([newestId], fetched);
+    }
+
     private static string? AnchorOf(string path, string proposalId)
     {
         using var database = ProjectMotifDatabase.Open(path);
