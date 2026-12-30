@@ -1,0 +1,1 @@
+- The shard weight tool refuses a filtered or partial test run and records which runs the weights came from.

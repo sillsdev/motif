@@ -16,8 +16,16 @@
   The seconds of the classes in the run replace those classes' entries and every other entry stays, so a run of one
   project keeps the timings of the others. A class that no longer exists stays too until -Replace drops it.
   -Replace refuses unless the results hold a TRX file for every test project, so a run of one project cannot wipe the
-  other projects' timings. Do not run this after a -Filter, -Changed or default-level run (no -All): a class that
-  ran in part would be recorded at that part's seconds.
+  other projects' timings.
+
+  A filtered, capped, default-level or partly downloaded run is refused, because a class it ran in part, or not at
+  all, would make its project look nearly free. For each project a run covers, the newest run must hold every shard,
+  and each run must hold the classes the weights file already lists that the project still declares: all of them in
+  the newest run, and at least nine in ten in an older one, which may predate a class. A filter that keeps every
+  class but drops methods cannot be seen in a TRX file.
+
+  The names of the results folders are written beside the weights, to test-shard-weights.runs.json, as the record of
+  what the weights came from, so download each CI run into a folder named for its run id.
 
   A test's wall time grows with the machine's load, and a gate run on a busy host records that load as if it were
   the test's cost (one class measured 190 s at load 68 and 48 s at load 6). -RunLoad scales every duration by
@@ -88,6 +96,48 @@ foreach ($file in Get-ChildItem -LiteralPath (Join-Path $repoRoot 'tests') -Filt
 }
 # test.ps1 names each run's folder for its project, and its shard when the project has several.
 function Get-TrxProject([IO.FileInfo] $Trx) { $Trx.Directory.Name -replace '\.shard\d+$', '' }
+
+# The listed classes a project still declares, by namespace and name.
+function Get-ListedClasses([string] $Project, [string[]] $Listed) {
+    $folder = Join-Path $repoRoot "tests/$Project"
+    if (-not (Test-Path -LiteralPath $folder)) { return }
+    $declared = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($source in Get-ChildItem -LiteralPath $folder -Filter '*.cs' -File -Recurse) {
+        $text = [IO.File]::ReadAllText($source.FullName)
+        if ($text -notmatch '(?m)^namespace\s+([\w.]+)') { continue }
+        $namespace = $Matches[1]
+        foreach ($match in [regex]::Matches($text, '(?m)^\s*(?:public|internal)\s+(?:sealed\s+|partial\s+)*class\s+(\w+)')) {
+            [void] $declared.Add("$namespace.$($match.Groups[1].Value)")
+        }
+    }
+    $Listed | Where-Object { $declared.Contains($_) }
+}
+
+$listed = @(if (Test-Path -LiteralPath $target) { (Get-Content -LiteralPath $target -Raw | ConvertFrom-Json).PSObject.Properties.Name })
+$required = @{}
+for ($index = 0; $index -lt $runFiles.Count; $index++) {
+    foreach ($group in $runFiles[$index] | Group-Object { Get-TrxProject $_ }) {
+        $project = $group.Name
+        if (-not $projectShards.ContainsKey($project)) { continue }
+        $folders = @($group.Group | ForEach-Object { $_.Directory.Name } | Sort-Object -Unique)
+        # An older run may have been dealt into another number of shards; its classes are checked below.
+        if ($index -eq $runFiles.Count - 1 -and $folders.Count -lt $projectShards[$project]) {
+            throw "Run $($results[$index]) holds $($folders.Count) of $($projectShards[$project]) shards of $project; a partial run cannot set weights."
+        }
+        if (-not $required.ContainsKey($project)) { $required[$project] = @(Get-ListedClasses $project $listed) }
+        $ran = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($file in $group.Group) {
+            $run = [xml](Get-Content $file.FullName -Raw)
+            foreach ($test in $run.TestRun.TestDefinitions.UnitTest) { [void] $ran.Add($test.TestMethod.className) }
+        }
+        $missing = @($required[$project] | Where-Object { -not $ran.Contains($_) })
+        $allowed = if ($index -eq $runFiles.Count - 1) { 0 } else { [Math]::Floor($required[$project].Count / 10) }
+        if ($missing.Count -gt $allowed) {
+            throw ("Run $($results[$index]) lacks $($missing.Count) of the $($required[$project].Count) listed classes of $project " +
+                "(first: $($missing[0])); a filtered or partial run cannot set weights.")
+        }
+    }
+}
 
 if ($Replace) {
     $testProjects = @($projectShards.Keys)
@@ -171,3 +221,6 @@ $orderedRuns = [ordered]@{}
 foreach ($label in ($runLines.Keys | Sort-Object)) { $orderedRuns[$label] = [int] $runLines[$label] }
 ($orderedRuns | ConvertTo-Json) + "`n" | Set-Content -Path $runTarget -NoNewline -Encoding utf8
 Write-Host "Wrote $($orderedRuns.Count) run lines to $runTarget"
+
+$sources = [IO.Path]::ChangeExtension($target, '.runs.json')
+(@{ runs = @($results | ForEach-Object { Split-Path -Leaf $_ }) } | ConvertTo-Json) + "`n" | Set-Content -Path $sources -NoNewline -Encoding utf8

@@ -101,6 +101,9 @@ try {
         $folder = Join-Path $root "history/$i"
         New-Item -ItemType Directory -Force -Path (Join-Path $folder 'shard-results-0/T.A.shard1') | Out-Null
         Move-Item -LiteralPath (Join-Path $root 'results/T.A.shard0/one.trx') -Destination (Join-Path $folder 'shard-results-0/T.A.shard1/T.A.shard1.trx')
+        Write-Trx 'T.A' @{ Small = 0.0 }
+        New-Item -ItemType Directory -Force -Path (Join-Path $folder 'shard-results-1/T.A.shard0') | Out-Null
+        Move-Item -LiteralPath (Join-Path $root 'results/T.A.shard0/one.trx') -Destination (Join-Path $folder 'shard-results-1/T.A.shard0/T.A.shard0.trx')
         $folder
     })
     $median = Join-Path $root 'median-weights.json'
@@ -115,6 +118,34 @@ try {
     Assert-Equal (($lines.Keys | Sort-Object) -join ',') 'T.A.shard0,T.A.shard1,T.B' 'run lines, the other project kept'
     Assert-Equal $lines['T.A.shard0'] 85.0 'the heaviest class alone'
     Assert-Equal $lines['T.A.shard1'] 88.0 'the other two, without the class the newest run dropped'
+}
+finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
+
+# A filtered or partial run is refused and writes nothing.
+$root = Join-Path ([IO.Path]::GetTempPath()) "motif-shard-weights-$([guid]::NewGuid().ToString('N'))"
+try {
+    New-Item -ItemType Directory -Force -Path (Join-Path $root 'tests/T.A'), (Join-Path $root 'results/T.A.shard0'),
+        (Join-Path $root '123/T.A') | Out-Null
+    $project = Join-Path $root 'tests/T.A/T.A.csproj'
+    Set-Content -LiteralPath $project -Value '<Project><PropertyGroup><IsTestProject>true</IsTestProject></PropertyGroup></Project>'
+    Set-Content -LiteralPath (Join-Path $root 'tests/T.A/Tests.cs') -Value "namespace T.A;`npublic sealed class One { }`npublic class Two { }"
+    $target = Join-Path $root 'weights.json'
+    $weights = '{ "T.A.One": 100, "T.A.Two": 200, "T.A.Renamed": 5 }'
+    Set-Content -LiteralPath $target -Value $weights -NoNewline
+    function Assert-Refused([string] $pattern, [string] $what) {
+        $message = try { & $tool -RepoRoot $root -ResultsDirectory (Join-Path $root 'results') -Target $target | Out-Null; '' } catch { "$_" }
+        if ($message -notmatch $pattern) { throw "$what was not refused: '$message'" }
+        Assert-Equal (Get-Content -LiteralPath $target -Raw) $weights "$what left the weights"
+    }
+    Write-Trx 'T.A' @{ 'T.A.One' = 1.0 }
+    Assert-Refused 'lacks 1 of the 2' 'a filtered run'
+    Write-Trx 'T.A' @{ 'T.A.One' = 1.0; 'T.A.Two' = 2.0 }
+    Set-Content -LiteralPath $project -Value '<Project><PropertyGroup><IsTestProject>true</IsTestProject><MotifTestShards>2</MotifTestShards></PropertyGroup></Project>'
+    Assert-Refused 'holds 1 of 2 shards' 'a run missing a shard'
+    Set-Content -LiteralPath $project -Value '<Project><PropertyGroup><IsTestProject>true</IsTestProject></PropertyGroup></Project>'
+    Move-Item -LiteralPath (Join-Path $root 'results/T.A.shard0/one.trx') -Destination (Join-Path $root '123/T.A/one.trx')
+    & $tool -RepoRoot $root -ResultsDirectory (Join-Path $root '123') -Target $target | Out-Null
+    Assert-Equal ((Get-Content -LiteralPath (Join-Path $root 'weights.runs.json') -Raw | ConvertFrom-Json).runs -join ',') '123' 'the runs recorded'
 }
 finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
 
