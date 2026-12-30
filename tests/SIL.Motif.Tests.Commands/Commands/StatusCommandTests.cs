@@ -127,7 +127,7 @@ public sealed class StatusCommandTests : IDisposable
         Assert.Equal(MachineScope.FullPath(fwData), status.ProjectPath);
         Assert.True(status.FlexOpen);
         Assert.Equal("needs-resync", status.CacheState);
-        Assert.NotNull(status.NextCommand);
+        Assert.Equal($"motif baseline capture --project \"{MachineScope.FullPath(fwData)}\"", status.NextCommand);
         Assert.True(status.ReconciliationNeeded);
         Assert.Equal(2, status.PendingUndoCount);
         Assert.Equal(0, status.StaleLocksCleared);
@@ -230,7 +230,38 @@ public sealed class StatusCommandTests : IDisposable
         var outcome = StatusCommand.Read(new StatusRequest(fwData));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal("needs-resync", outcome.Value!.CacheState);
-        Assert.Contains("--repair", outcome.Value.NextCommand, StringComparison.Ordinal);
+        Assert.Equal($"motif baseline capture --project \"{MachineScope.FullPath(fwData)}\"", outcome.Value.NextCommand);
+    }
+
+    [Fact]
+    public void NewerStoreVersionReportsNeedsResyncWithUpgradeMotifGuidanceNotRestoreOrRepair()
+    {
+        var fwData = CreateFakeProject("NewerStore");
+        var (storePath, _) = SeedStore(fwData, withBaseline: false);
+        using (var connection = new Microsoft.Data.Sqlite.SqliteConnection(
+            new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+            {
+                DataSource = storePath, Mode = Microsoft.Data.Sqlite.SqliteOpenMode.ReadWrite, Pooling = false,
+            }.ToString()))
+        {
+            connection.Open();
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = $"PRAGMA user_version = {MotifSchema.CurrentSchema + 1};";
+            cmd.ExecuteNonQuery();
+        }
+
+        var read = StatusCommand.Read(new StatusRequest(fwData));
+        Assert.True(read.Succeeded, read.Refusal?.Message);
+        Assert.Equal("needs-resync", read.Value!.CacheState);
+        Assert.Contains("newer Motif", read.Value.NextCommand, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("--repair", read.Value.NextCommand, StringComparison.Ordinal);
+
+        var repair = StatusCommand.Read(new StatusRequest(fwData, Repair: true));
+        Assert.True(repair.Succeeded, repair.Refusal?.Message);
+        Assert.Equal("needs-resync", repair.Value!.CacheState);
+        Assert.False(repair.Value.Repaired);
+        Assert.Contains("newer Motif", repair.Value.NextCommand, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("store restore", repair.Value.NextCommand, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -473,7 +473,7 @@ internal static class StoreAndProjectTextRenderer
         text.AppendLine($"Runtime: {r.Runtime} | OS: {r.OperatingSystem}");
         text.AppendLine($"Project: {r.ProjectLabel}");
         if (r.CacheState is not null)
-            text.AppendLine($"FLEx open: {(r.FlexOpen == true ? "yes" : "no")} | External changes: {(r.ExternalChangeDetected == true ? "yes" : "no")} | Cache: {r.CacheState} | Pending undo: {r.PendingUndoCount ?? 0}");
+            text.AppendLine($"FLEx open: {(r.FlexOpen == true ? "yes" : "no")} | External changes: {(r.ExternalChangeDetected == true ? "yes" : "no")} | Store state: {r.CacheState} | Pending undo: {r.PendingUndoCount ?? 0}");
         if (r.ReconciliationNeeded == true)
             text.AppendLine("Reconciliation needed: yes");
         text.AppendLine($"Redacted categories: {string.Join(", ", r.StrippedCategories)}");

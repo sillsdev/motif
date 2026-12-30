@@ -378,16 +378,13 @@ internal static partial class HookCommand
 
         try
         {
-            var outcome = StatusCommand.Read(new SIL.Motif.Contract.Requests.StatusRequest(projectPath));
-            if (!outcome.Succeeded)
+            if (StatusCommand.ReadForHook(projectPath) is not var (status, pending))
                 return "Motif ready. Run `motif status --project <path>.fwdata --json` to inspect project state.";
 
-            var status = outcome.Value!;
             var flexOpen = status.FlexOpen ? "open" : "closed";
             var job = status.ActiveJob is { } active
                 ? $"active job {active.Id}"
                 : "idle";
-            var pending = StatusCommand.ReadPendingReceiptId(projectPath);
             var receiptNote = pending is null ? "" : $" | pending receipt: {pending}";
             var nextNote = status.NextCommand is null ? "" : $" | next: {status.NextCommand}";
             return $"Motif status: FLEx {flexOpen} | store {status.CacheState} | {job}{receiptNote}{nextNote}.";

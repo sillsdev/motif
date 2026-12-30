@@ -280,7 +280,7 @@ private static int HandleCliException(
                     CliNext.Envelope(refusal.Reason, refusal.Message, refusal.Facts, refusal.Code,
                         jobId: refusal.Facts.GetValueOrDefault("jobId"))));
             else
-                error.WriteLine($"{refusal.Code}: {refusal.Message}");
+                error.Write(CliRefusalRenderer.FormatThreeLine(refusal.Code + ": ", refusal));
             return FailureEnvelope.ExitCodeFor(refusal.Reason);
         }
         case OperationCanceledException canceled:
@@ -290,7 +290,9 @@ private static int HandleCliException(
                 error.WriteLine(ProjectionJson.Serialize(
                     CliNext.Envelope(FailureReason.Cancelled, message, code: "cli.cancelled")));
             else
-                error.WriteLine($"cli.cancelled: {message}");
+                error.Write(CliRefusalRenderer.FormatThreeLine(
+                    HostRefusalCodes.CliCancelled + ": ",
+                    new Refusal(HostRefusalCodes.CliCancelled, FailureReason.Cancelled, message)));
             return FailureEnvelope.ExitCodeFor(FailureReason.Cancelled);
         }
         case OutOfMemoryException outOfMemory:

@@ -48,7 +48,19 @@ public static class StatusCommand
 
         return request.Repair
             ? RepairProject(located.Value!)
-            : InspectReadOnly(located.Value!, staleLocksCleared: 0, repaired: false, repairSummary: null, rebuiltStore: false);
+            : InspectReadOnly(located.Value!, staleLocksCleared: 0, repaired: false, repairSummary: null, rebuiltStore: false, out _);
+    }
+
+    /// <summary>
+    /// Reads live status and <c>ProgressState.PendingReceiptId</c> in a single read-only store open for hooks.
+    /// </summary>
+    public static (StatusResponse Status, string? PendingReceiptId)? ReadForHook(string? fwDataPath)
+    {
+        if (string.IsNullOrWhiteSpace(fwDataPath)) return null;
+        var located = ProjectStoreCommand.LocateProject(fwDataPath);
+        if (!located.Succeeded) return null;
+        var outcome = InspectReadOnly(located.Value!, staleLocksCleared: 0, repaired: false, repairSummary: null, rebuiltStore: false, out var pendingReceiptId);
+        return outcome.Succeeded ? (outcome.Value!, pendingReceiptId) : null;
     }
 
     /// <summary>
@@ -87,12 +99,18 @@ public static class StatusCommand
         if (!openOutcome.Succeeded)
         {
             var refusal = openOutcome.Refusal!;
-            var nextCommand = refusal.Code == RefusalCodes.ProjectBusy
-                ? $"motif worker stop --project \"{fwDataPath}\""
-                : $"motif store restore --project \"{fwDataPath}\" <backup-dir>";
+            var nextCommand = refusal.Code switch
+            {
+                RefusalCodes.ProjectBusy => $"motif worker stop --project \"{fwDataPath}\"",
+                RefusalCodes.StoreOtherVersion when refusal.Facts.ContainsKey(RefusalFactNames.StoreNewer) =>
+                    "Install the newer Motif version that created this store (never delete or reset it).",
+                RefusalCodes.StoreOtherVersion => $"motif open \"{fwDataPath}\"",
+                RefusalCodes.StoreOtherProject => $"motif store relocate --project \"{fwDataPath}\"",
+                _ => $"motif store restore --project \"{fwDataPath}\" <backup-dir>",
+            };
             notes.Add($"store recovery failed: {refusal.Message}");
             var summary = Capitalize(string.Join("; ", notes)) + ".";
-            var failed = InspectReadOnly(project, staleLocksCleared, repaired: false, repairSummary: summary, rebuiltStore: false);
+            var failed = InspectReadOnly(project, staleLocksCleared, repaired: false, repairSummary: summary, rebuiltStore: false, out _);
             if (!failed.Succeeded) return failed;
             return CommandOutcome<StatusResponse>.Success(failed.Value! with
             {
@@ -124,7 +142,7 @@ public static class StatusCommand
             {
                 notes.Add($"store integrity check failed: {integrity.Detail}");
                 var summary = Capitalize(string.Join("; ", notes)) + ".";
-                var bad = InspectReadOnly(project, staleLocksCleared, repaired: false, repairSummary: summary, rebuiltStore: false);
+                var bad = InspectReadOnly(project, staleLocksCleared, repaired: false, repairSummary: summary, rebuiltStore: false, out _);
                 if (!bad.Succeeded) return bad;
                 return CommandOutcome<StatusResponse>.Success(bad.Value! with
                 {
@@ -142,7 +160,7 @@ public static class StatusCommand
             notes.Add("no repair was needed");
 
         var repairSummaryText = Capitalize(string.Join("; ", notes)) + ".";
-        return InspectReadOnly(project, staleLocksCleared, repaired, repairSummaryText, rebuiltStore);
+        return InspectReadOnly(project, staleLocksCleared, repaired, repairSummaryText, rebuiltStore, out _);
     }
 
     private static CommandOutcome<StatusResponse> InspectReadOnly(
@@ -150,7 +168,8 @@ public static class StatusCommand
         int staleLocksCleared,
         bool repaired,
         string? repairSummary,
-        bool rebuiltStore)
+        bool rebuiltStore,
+        out string? pendingReceiptId)
     {
         var fwDataPath = project.FullFwDataPath;
         var flexOpen = File.Exists(fwDataPath + ".lock");
@@ -165,7 +184,7 @@ public static class StatusCommand
         StatusSavedChange? lastSavedChange = null;
         DateTimeOffset? lastKnownWriteUtc = null;
         ProgressFileStamp? recordedProjectStamp = null;
-        string? pendingReceiptId = null;
+        pendingReceiptId = null;
         var hasBaseline = false;
         var storeReadable = false;
 
@@ -215,6 +234,11 @@ public static class StatusCommand
             cacheState = "needs-resync";
             nextCommand = $"motif worker stop --project \"{fwDataPath}\"";
         }
+        catch (MotifStoreVersionException ex) when (ex.Newer)
+        {
+            cacheState = "needs-resync";
+            nextCommand = "Install the newer Motif version that created this store (never delete or reset it).";
+        }
         catch (Exception ex) when (ex is SqliteException or InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException or MotifStoreVersionException)
         {
             cacheState = "needs-resync";
@@ -227,7 +251,7 @@ public static class StatusCommand
             if (pendingReceiptId is not null)
             {
                 cacheState = "needs-resync";
-                nextCommand = $"motif status --project \"{fwDataPath}\" --repair";
+                nextCommand = $"motif baseline capture --project \"{fwDataPath}\"";
             }
             else if (!hasBaseline)
             {
@@ -249,7 +273,7 @@ public static class StatusCommand
         if (reconciliationNeeded)
         {
             cacheState = "needs-resync";
-            nextCommand = $"Inspect the interrupted Apply on \"{fwDataPath}\" before retrying, then run `motif status --project \"{fwDataPath}\" --repair`";
+            nextCommand = $"motif baseline capture --project \"{fwDataPath}\"";
         }
 
         return CommandOutcome<StatusResponse>.Success(new StatusResponse(
