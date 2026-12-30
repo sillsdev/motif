@@ -11,7 +11,7 @@ Apply removes only what was reviewed. When it would remove an object that the Dr
 ## Example
 
 ```text
-motif apply --proposal <id> --project <project> [--force | --no-trial] [--autonomous] [--message <text>] [--note] [--lock-wait-timeout-ms <ms>] [--effects] [--json]
+motif apply --proposal <id> --project <project> [--force | --no-trial] [--autonomous] [--message <text>] [--note] [--lock-wait-timeout-ms <ms>] [--effects] [--input-tokens <n>] [--output-tokens <n>] [--json]
 ```
 
 ## An agent does not apply a person's approvals
@@ -55,6 +55,8 @@ A declared gate does not take over a stopped word it does not name: Apply still 
 ## `--force`
 
 `--force` applies the Dry Run already bound by `dryrun` instead of the latest Trial's, and skips the Readiness reasons, the declared gate and the Trial build check (`apply.trial-build-differs`). It does not cover removing an object the Dry Run did not list, a missing Dry Run, a Trial limited by `--max-words`, or a Correction no person has recorded. A Trial that was killed or interrupted, or left required cases unmeasured, cannot be forced; a word stopped at a limit counts as measured and can be forced. The Receipt records that the Apply was forced and which reasons it went past, a missing Trial among them (at most ten entries, the last then saying how many more there were); `show`, `proposal trial` and `issue show` say so. A Receipt rebuilt from the applied log says whether it was forced is not recorded. It does not create or change an Assessment, and it does not bypass checks that the proposed changes still fit the current project: changes that no longer fit, or whose fit is uncertain, remain refused. Without a bound Dry Run the Apply is refused with `apply.dry-run-missing`. Autonomous mode refuses `--force` with `apply.autonomous-force`. `--receipt <file>` is still checked with `--force`.
+
+`--input-tokens <n>` and `--output-tokens <n>` record the model tokens spent on the Proposal in its progress event, which [grammar progress](cmd:grammar%20progress) reads with `--since`. A number below 0 or above a million million is left out of the event and never refuses the command.
 
 ## Related commands
 

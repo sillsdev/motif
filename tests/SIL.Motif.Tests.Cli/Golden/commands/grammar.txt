@@ -3,7 +3,7 @@ find-composer: motif find-composer (--goal <text> | --subject <id>) [--detail co
 forms transduce: motif forms transduce --from <ws> --to <ws> (--converter <icu-id> | --converter-rules <file>) [--kinds lexeme,allomorph,phoneme-code,wordform] --project <fwdata> [--overwrite] [--write --draft <name> [--guide <section-id>[,<section-id>...]]] [--json]
 grammar check: motif grammar check --project <fwdata> [--stored-analyses budget|all|off] [--limit <1-200>] [--cursor <c>] [--out <file> [--force]] [--json]
 grammar duplication: motif grammar duplication --project <fwdata> [--limit <n>] [--cursor <cursor>] [--json]
-grammar progress: motif grammar progress --project <fwdata> [--limit <n>] [--cursor <cursor>] [--out <file> [--force]] [--json]
+grammar progress: motif grammar progress --project <fwdata> [--since <date|proposalId>] [--limit <n>] [--cursor <cursor>] [--out <file> [--force]] [--json]
 hand-analysis check: motif hand-analysis check --project <project> --input <file.json> [--json]
 overview: motif overview --project <fwdata> [--proposal <id>] [--json]
 phonology-examples check: motif phonology-examples check --project <fwdata> <revisionId> [--work-cap <n>] [--timeout-ms <ms>] [--wait] [--wait-timeout-ms <ms>] [--json]

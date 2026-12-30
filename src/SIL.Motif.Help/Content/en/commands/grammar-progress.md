@@ -6,6 +6,16 @@
 motif grammar progress --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --json
 ```
 
+## What happened to the Proposals
+
+`--since <date|proposalId>` reads the Proposal events instead of the measures, oldest first: one for each Apply, draft discard, withdraw, reject, supersede and undo. A date or UTC time starts at that moment; a Proposal id starts at that Proposal's first event. `measures` is empty, `events` holds the rows and `eventsTotal` counts them; a long answer pages with `--cursor`. A value Motif did not have is absent and named under `unavailable` with its reason, never 0. Trial counts and times are lower bounds.
+
+```powershell
+motif grammar progress --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --since 2026-01-01 --json
+```
+
+`apply` and `discard-draft` take `--input-tokens <n>` and `--output-tokens <n>`, which the event keeps.
+
 ## Where the corpus comes from
 
 Use it only when you want where the grammar stands as measures; otherwise read one thing with `query words`, `trial` or `overview`.

@@ -45,6 +45,9 @@ public static class ProgressUnavailable
     /// <summary>The Trial had no word to parse, so it has no parse time per word.</summary>
     public const string NothingToParse = "no-words-to-parse";
 
+    /// <summary>The caller passed a number outside the range an event holds.</summary>
+    public const string OutOfRange = "out-of-range";
+
     /// <summary>The Trial took every word from stored parses, so it has no parse time per word.</summary>
     public const string ReusedParses = "reused-parses";
 

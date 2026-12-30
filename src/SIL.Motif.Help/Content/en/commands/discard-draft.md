@@ -14,6 +14,8 @@ The pending-changes Draft is a person's own and is refused with `draft.discard-p
 
 A probe loop that leaves no Draft behind is `new`, a compose verb, read the result, then `discard-draft`.
 
+`--input-tokens <n>` and `--output-tokens <n>` record the model tokens spent on the Proposal in its progress event, which [grammar progress](cmd:grammar%20progress) reads with `--since`. A number below 0 or above a million million is left out of the event and never refuses the command.
+
 ## Related commands
 
 - [Start a Proposal](cmd:new) makes the Draft.

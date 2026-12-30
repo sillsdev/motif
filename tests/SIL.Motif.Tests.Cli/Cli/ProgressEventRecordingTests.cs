@@ -4,8 +4,11 @@ using SIL.Motif.Projection.Store;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Host;
 using SIL.Motif.Worker.Store;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Grammar;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Tests.TestFixtures;
@@ -150,6 +153,83 @@ public sealed class ProgressEventRecordingTests(PristineProjectFixture pristine,
         var undo = JsonSerializer.Deserialize<ProgressEvent>((string)last.ExecuteScalar()!,
             new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
         Assert.Contains("lexicalEntries", undo.Unavailable![ProgressUnavailable.ReadFailed]);
+    }
+
+    // Events with fixed times, so a read since a date or a Proposal has a known answer.
+    private void Record(params (string ProposalId, int Day)[] events)
+    {
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath)).Succeeded);
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        using var connection = database.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        foreach (var (proposalId, day) in events)
+            ProgressEventStore.TryAppend(connection, transaction,
+                new ProgressEvent { ProposalId = proposalId, Outcome = ProgressOutcome.Discarded },
+                new DateTimeOffset(2026, 3, day, 9, 0, 0, TimeSpan.Zero), exception => Assert.Fail(exception.ToString()));
+        transaction.Commit();
+    }
+
+    private CommandOutcome<GrammarProgressResponse> Since(string since, int? limit = null, string? cursor = null) =>
+        GrammarProgressCommand.Run(new GrammarProgressRequest(_fwDataPath, limit, cursor, Since: since),
+            TestActors.Person);
+
+    [Fact]
+    public void ProgressSinceADateOrAProposalListsTheEventsFromThereInPages()
+    {
+        var (early, middle, late) = (CanonicalId.Mint("proposal/").Value, CanonicalId.Mint("proposal/").Value,
+            CanonicalId.Mint("proposal/").Value);
+        Record((early, 1), (middle, 2), (late, 3), (early, 4));
+
+        var byDate = Since("2026-03-02").Value!;
+        var byTime = Since("2026-03-03T09:00:00Z").Value!;
+        var byProposal = Since(middle).Value!;
+        var page = Since("2026-01-01", limit: 3).Value!;
+        var rest = Since("2026-01-01", limit: 3, cursor: page.NextCursor).Value!;
+
+        Assert.Equal([middle, late, early], byDate.Events!.Select(e => e.ProposalId));
+        Assert.Empty(byDate.Measures);
+        Assert.Equal([late, early], byTime.Events!.Select(e => e.ProposalId));
+        Assert.Equal([middle, late, early], byProposal.Events!.Select(e => e.ProposalId));
+        Assert.Equal((3, 4), (page.Events!.Count, page.EventsTotal));
+        Assert.Equal([early], rest.Events!.Select(e => e.ProposalId));
+        Assert.Null(rest.NextCursor);
+    }
+
+    [Fact]
+    public void ProgressSinceRefusesWhatItCannotReadFromAndSaysSo()
+    {
+        Record((CanonicalId.Mint("proposal/").Value, 1));
+
+        Assert.Equal(RefusalCodes.ProgressSinceInvalid, Since("last week").Refusal!.Code);
+        Assert.Equal(RefusalCodes.ProgressSinceNotRecorded, Since(CanonicalId.Mint("proposal/").Value).Refusal!.Code);
+        Assert.Empty(Since("2027-01-01").Value!.Events!);
+    }
+
+    [Fact]
+    public async Task TheCommandLineReadsEventsSinceADateAndKeepsTheTokensADiscardPasses()
+    {
+        Record();
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "spent", null),
+            TestActors.Person).Succeeded);
+        var scratch = MachineScope.UniqueScratch("motif-progress-since-argv-");
+        Directory.CreateDirectory(scratch);
+
+        var discarded = await CliInProcess.RunAsync(scratch, null, false, "discard-draft", "--project", _fwDataPath,
+            "--draft", "spent", "--input-tokens", "41", "--output-tokens", "7");
+        Assert.True(discarded.ExitCode == 0, discarded.Error);
+        var read = await CliInProcess.RunAsync(scratch, null, false, "grammar", "progress", "--project", _fwDataPath,
+            "--since", "2026-01-01", "--json");
+        Assert.True(read.ExitCode == 0, read.Error);
+        var text = await CliInProcess.RunAsync(scratch, null, false, "grammar", "progress", "--project", _fwDataPath,
+            "--since", "2026-01-01");
+
+        output.WriteLine(read.Output);
+        output.WriteLine(text.Output);
+        using var document = JsonDocument.Parse(read.Output);
+        var row = document.RootElement.GetProperty("events")[0];
+        Assert.Equal((41, 7), (row.GetProperty("inputTokens").GetInt64(), row.GetProperty("outputTokens").GetInt64()));
+        Assert.Contains("discarded", text.Output, StringComparison.Ordinal);
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(read.Output) <= 8 * 1024, read.Output);
     }
 
     [Fact]

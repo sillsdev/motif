@@ -1,4 +1,12 @@
 {
+  "progress.since-invalid": {
+    "why": "The value given to read progress events from is not a date, a UTC time or a Proposal id.",
+    "source": "Hand-written from Refusals.Progress.cs."
+  },
+  "progress.since-not-recorded": {
+    "why": "No recorded progress event names that Proposal. A Proposal has one only after an Apply, discard, withdraw, reject, supersede or undo. Read from a date instead.",
+    "source": "Hand-written from Refusals.Progress.cs."
+  },
   "source.index-missing": {"why": "Set the Source folder and capture the saved project to queue indexing.", "source": "Hand-written from the Source Passage read contract."},
   "source.index-stale": {"why": "Capture the saved project and wait for Source indexing to finish.", "source": "Hand-written from the Source Passage read contract."},
   "source.generation-changed": {"why": "Start at the first page of the current generation.", "source": "Hand-written from the Source Passage read contract."},

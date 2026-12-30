@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using SIL.Motif.Commands.Assess;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Review;
@@ -35,7 +36,7 @@ namespace SIL.Motif.Commands.Grammar;
 /// The measures are the ordered <c>Rows</c> of <see cref="Run(GrammarProgressRequest, Actor)"/>;
 /// a measure added later, such as a may-parse screen over the whole corpus, is one more row there and changes no shape.
 /// </remarks>
-public static class GrammarProgressCommand
+public static partial class GrammarProgressCommand
 {
     /// <summary>How many applied Proposals the process measures look back over.</summary>
     internal const int LastApplied = 10;
@@ -47,7 +48,9 @@ public static class GrammarProgressCommand
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(actor);
-        var whole = Run(request, DateTimeOffset.UtcNow, null);
+        var whole = request.Since is { } since
+            ? EventsSince(request.ProjectPath, since)
+            : Run(request, DateTimeOffset.UtcNow, null);
         if (!whole.Succeeded) return whole;
         if (ReadPaging.Offset(request.Cursor, out var offset) is { } invalidCursor)
             return CommandOutcome<GrammarProgressResponse>.Refused(invalidCursor);
@@ -59,7 +62,8 @@ public static class GrammarProgressCommand
         {
             var written = OutFileGuard.WriteJson(path, request.Force,
                 request.Limit is null && offset == 0 ? report : report.Window(offset, request.Limit ?? int.MaxValue),
-                ReadFile.RowsWritten(report.Measures.Count, offset, request.Limit), request.ProjectPath, actor);
+                ReadFile.RowsWritten(report.Events?.Count ?? report.Measures.Count, offset, request.Limit),
+                request.ProjectPath, actor);
             if (written.Refusal is not null) return CommandOutcome<GrammarProgressResponse>.Refused(written.Refusal);
             report = report with { Out = written.Receipt };
         }
@@ -68,6 +72,38 @@ public static class GrammarProgressCommand
             ? report.Window(offset, limit)
             : ReadBudget.Fit(ResultPaging.MaxLimit, rows => report.Window(offset, rows), Step)));
     }
+
+    // A date or time starts at that moment in UTC; a Proposal id starts at its first recorded event.
+    private static CommandOutcome<GrammarProgressResponse> EventsSince(string projectPath, string since)
+    {
+        DateTimeOffset? from = SinceTime().IsMatch(since) && DateTimeOffset.TryParse(since, CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var time) ? time : null;
+        var proposal = from is null && CanonicalId.TryParse(since, out var id, out _) ? id.Value : null;
+        if (from is null && proposal is null)
+            return CommandOutcome<GrammarProgressResponse>.Refused(new Refusal(RefusalCodes.ProgressSinceInvalid,
+                FailureReason.InvalidArgument,
+                "Give --since a date such as 2026-01-31, a UTC time such as 2026-01-31T12:00:00Z, or a Proposal id."));
+        CommandOutcome<GrammarProgressResponse> Answer(string name, IReadOnlyList<ProgressEvent> events) =>
+            proposal is not null && events.Count == 0
+                ? CommandOutcome<GrammarProgressResponse>.Refused(new Refusal(RefusalCodes.ProgressSinceNotRecorded,
+                    FailureReason.NotFound, $"No progress event names Proposal '{proposal}'. Read from a date instead."))
+                : CommandOutcome<GrammarProgressResponse>.Success(
+                    new GrammarProgressResponse(GrammarProgressSchema.Id, name, [])
+                    {
+                        Events = events, EventsTotal = events.Count,
+                    });
+        return ProjectStoreCommand.ReadExisting(projectPath,
+            Answer(Path.GetFileNameWithoutExtension(projectPath), []),
+            (database, project) =>
+            {
+                using var connection = database.OpenConnection();
+                return Answer(Path.GetFileNameWithoutExtension(project.FullFwDataPath),
+                    ProgressEventStore.Read(connection, from, proposal));
+            });
+    }
+
+    [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$")]
+    private static partial Regex SinceTime();
 
     internal static CommandOutcome<GrammarProgressResponse> Run(GrammarProgressRequest request, DateTimeOffset now,
         Func<ProjectLocator, BaselineRecord?, long, StructureDebt>? structureSource,

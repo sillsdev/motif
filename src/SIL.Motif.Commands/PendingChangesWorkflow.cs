@@ -63,7 +63,8 @@ public static class PendingChangesWorkflow
         if (request.DraftId is { } expectedDraft && expectedDraft != current.DraftId)
             return RefuseApply("apply.changes-changed", ChangesChanged(isPending: true));
         return ApplyOne(new ApplyTarget(request.ProjectPath, current.DraftId, request.Revision, Force: false,
-            DryRunSource.Fresh, request.Actor, request.Attribution, request.NoBackground, LockWait: request.LockWait),
+            DryRunSource.Fresh, request.Actor, request.Attribution, request.NoBackground, LockWait: request.LockWait,
+            InputTokens: request.InputTokens, OutputTokens: request.OutputTokens),
             cancellationToken, runnerLauncher);
     }
 
@@ -89,7 +90,7 @@ public static class PendingChangesWorkflow
         });
         var outcome = ApplyOne(new ApplyTarget(request.ProjectPath, request.ProposalId, request.ExpectedRevision,
             request.Force, request.Force || request.NoTrial ? DryRunSource.Bound : DryRunSource.Trial, request.Actor, request.Attribution, request.NoBackground,
-            request.LockWait),
+            request.LockWait, request.InputTokens, request.OutputTokens),
             cancellationToken, null);
         return request.NoTrial && outcome.Refusal is { } refused
             ? CommandOutcome<ApplyPendingResult>.Refused(AutonomousTrialGate.ExplainNoTrial(refused, request.Actor))
@@ -114,7 +115,7 @@ public static class PendingChangesWorkflow
 
     private sealed record ApplyTarget(string ProjectPath, string ProposalId, string? ExpectedRevision, bool Force,
         DryRunSource DryRun, Actor Actor, ApplyAttribution? Attribution, bool NoBackground = false,
-        TimeSpan? LockWait = null);
+        TimeSpan? LockWait = null, long? InputTokens = null, long? OutputTokens = null);
 
     // Where the Dry Run Apply binds comes from; it is the only thing the front doors choose.
     private enum DryRunSource
@@ -138,6 +139,7 @@ public static class PendingChangesWorkflow
             return CommandOutcome<ApplyPendingResult>.Refused(attributionRefusal);
         var applyStarted = Stopwatch.GetTimestamp();
         using var timed = ProgressEventFacts.TimeApply();
+        using var tokens = ProgressEventFacts.WithTokens(target.InputTokens, target.OutputTokens);
         using var applyCost = CostTally.Start(mergeIntoOuter: true);
         using var fileDigestMemo = FileDigestMemo.Start();
         // Let the project loader report a missing project without leaving a sidecar lease behind.

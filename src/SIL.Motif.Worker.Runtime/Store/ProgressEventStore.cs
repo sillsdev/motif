@@ -82,7 +82,7 @@ public static class ProgressEventStore
                 "(SELECT ProposalId FROM ProgressEvents WHERE ProposalId = $id AND Outcome = 'reverted' LIMIT 1));";
             backtrackOf = command.ExecuteScalar() as string;
         }
-        var ts = now.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
+        var ts = Timestamp(now);
         var row = facts with { ProposalNumber = number, Ts = ts, BacktrackOf = backtrackOf };
         command.CommandText = "INSERT INTO ProgressEvents (ProposalNumber, ProposalId, Outcome, RecordedUtc, EventJson) " +
             "VALUES ($number, $id, $outcome, $ts, $json);";
@@ -92,6 +92,26 @@ public static class ProgressEventStore
         command.Parameters.AddWithValue("$json", JsonSerializer.Serialize(row, Options));
         command.ExecuteNonQuery();
     }
+
+    /// <summary>
+    /// The events oldest first: those recorded from <paramref name="from"/> on, or from the first event of
+    /// <paramref name="proposalId"/> on, which is none when no event names it.
+    /// </summary>
+    public static IReadOnlyList<ProgressEvent> Read(SqliteConnection connection, DateTimeOffset? from, string? proposalId)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT EventJson FROM ProgressEvents WHERE " + (from is null
+            ? "EventId >= (SELECT MIN(EventId) FROM ProgressEvents WHERE ProposalId = $from)"
+            : "RecordedUtc >= $from") + " ORDER BY EventId;";
+        command.Parameters.AddWithValue("$from", from is { } time ? Timestamp(time) : proposalId);
+        using var reader = command.ExecuteReader();
+        var events = new List<ProgressEvent>();
+        while (reader.Read()) events.Add(JsonSerializer.Deserialize<ProgressEvent>(reader.GetString(0), Options)!);
+        return events;
+    }
+
+    private static string Timestamp(DateTimeOffset time) =>
+        time.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
 
     /// <summary>The Proposal's recorded Apply that still stands: null when none, or when an undo came after it.</summary>
     public static ProgressEvent? LastApplied(SqliteConnection connection, SqliteTransaction transaction, string proposalId)

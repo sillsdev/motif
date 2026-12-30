@@ -145,6 +145,41 @@ public sealed partial class ApplyProposalTests
     }
 
     [Fact]
+    public async Task DiscardingATriedDraftTakesTheFiguresFromItsTrial()
+    {
+        var (path, pending) = await TriedPendingChange("progress-discard-figures");
+        SetReportNumbers(path, ratio: 1.25, wordsAtLimit: 2, wordsCompared: 4);
+        SetTrialParse(path, parseAfterSeconds: 2, reusedWords: 0, parsedWords: 8);
+        string draftName;
+        using (var database = ProjectMotifDatabase.Open(path))
+            draftName = new ProposalRepository(database).Get(CanonicalId.Parse(pending.DraftId!)).DraftName!;
+
+        var discarded = ProposalCommands.DiscardDraft(new(path, ProductVersion, draftName, InputTokens: 1200,
+            OutputTokens: -1), TestActors.Person);
+        Assert.True(discarded.Succeeded, discarded.Refusal?.Message);
+
+        var (row, _) = Assert.Single(ProgressRows(path));
+        Assert.Equal((250d, 1.25, 2), (row.MsPerWord, row.ParserWorkRatio, row.WordsAtWorkCap));
+        Assert.Equal(1200, row.InputTokens);
+        Assert.Null(row.OutputTokens);
+        Assert.Contains("outputTokens", row.Unavailable![ProgressUnavailable.OutOfRange]);
+    }
+
+    [Fact]
+    public async Task ApplyKeepsTheTokenCountsTheCallerPassed()
+    {
+        var (path, pending) = await TriedPendingChange("progress-tokens");
+
+        var applied = PendingChangesWorkflow.Apply(new ApplyProposalRequest(path, pending.DraftId!, pending.Revision,
+            TestActors.Person, InputTokens: 5000, OutputTokens: 700), parserPath: template.ParserPath);
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+
+        var (row, bytes) = Assert.Single(ProgressRows(path));
+        Assert.Equal((5000L, 700L), (row.InputTokens, row.OutputTokens));
+        Assert.True(bytes < 1024, bytes.ToString());
+    }
+
+    [Fact]
     public async Task ATrialThatHasNotCompletedSaysSoRatherThanNotRecorded()
     {
         var (path, pending) = await TriedPendingChange("progress-uncompleted");

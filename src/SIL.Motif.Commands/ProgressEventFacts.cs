@@ -36,6 +36,24 @@ internal static class ProgressEventFacts
         return new Restore(outer);
     }
 
+    /// <summary>The largest token count an event holds.</summary>
+    internal const long MostTokens = 1_000_000_000_000;
+
+    private static readonly AsyncLocal<(long? Input, long? Output)> CallerTokens = new();
+
+    /// <summary>Gives every event recorded before disposal the token counts this caller passed.</summary>
+    internal static IDisposable WithTokens(long? input, long? output)
+    {
+        var outer = CallerTokens.Value;
+        CallerTokens.Value = (input, output);
+        return new RestoreTokens(outer);
+    }
+
+    private sealed class RestoreTokens((long?, long?) outer) : IDisposable
+    {
+        public void Dispose() => CallerTokens.Value = outer;
+    }
+
     private sealed class Restore(long? outer) : IDisposable
     {
         public void Dispose() => ApplyStarted.Value = outer;
@@ -155,6 +173,11 @@ internal static class ProgressEventFacts
     // Names every value the event lacks under its reason, so no reader takes an absent one for zero.
     private static ProgressEvent Seal(ProgressEvent facts, Reasons why)
     {
+        static long? Held(long? tokens) => tokens is >= 0 and <= MostTokens ? tokens : null;
+        static string WhyNot(long? tokens) =>
+            tokens is null ? ProgressUnavailable.NotSupplied : ProgressUnavailable.OutOfRange;
+        var (input, output) = CallerTokens.Value;
+        facts = facts with { InputTokens = Held(input), OutputTokens = Held(output) };
         var missing = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
         void Lacks(object? value, string field, string reason)
         {
@@ -183,8 +206,8 @@ internal static class ProgressEventFacts
         Lacks(facts.LexicalCompleteness, "lexicalCompleteness", ProgressUnavailable.NoMeasure);
         Lacks(facts.DoubledStock, "doubledStock", ProgressUnavailable.NeedsScan);
         Lacks(facts.StructureDebt, "structureDebt", ProgressUnavailable.NeedsScan);
-        Lacks(facts.InputTokens, "inputTokens", ProgressUnavailable.NotSupplied);
-        Lacks(facts.OutputTokens, "outputTokens", ProgressUnavailable.NotSupplied);
+        Lacks(facts.InputTokens, "inputTokens", WhyNot(input));
+        Lacks(facts.OutputTokens, "outputTokens", WhyNot(output));
         return facts with
         {
             Unavailable = missing.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<string>)pair.Value,

@@ -1118,12 +1118,13 @@ try
 
         case "discard-draft":
             var discardParsed = CliOptionParser.Parse(SyntaxFor("discard-draft"), rest);
-            if (!discardParsed.Ok)
-                return Usage("Usage: motif discard-draft --project <fwdata> --draft <name> [--revision <r>]", asJson);
+            if (!discardParsed.Ok || !TryTokens(discardParsed, out var discardInput, out var discardOutput))
+                return Usage("Usage: motif " + UsageLineFor("discard-draft"), asJson);
             result = RenderProposal(
                 ProposalCommands.DiscardNamedDraft(
                     new DiscardDraftRequest(discardParsed.GetValue("project")!, CliProductVersion(),
-                        discardParsed.GetValue("draft")!, discardParsed.GetValue("revision")), actor));
+                        discardParsed.GetValue("draft")!, discardParsed.GetValue("revision"), discardInput,
+                        discardOutput), actor));
             break;
 
         case "reopen":
@@ -1602,16 +1603,20 @@ try
                         return Usage("--lock-wait-timeout-ms takes a whole number of milliseconds. " + UsageLineFor("apply --proposal"), asJson);
                     applyLockWait = TimeSpan.FromMilliseconds(lockWaitMs);
                 }
+                if (!TryTokens(applyParsed, out var inputTokens, out var outputTokens))
+                    return Usage("--input-tokens and --output-tokens take whole numbers. Usage: motif " + UsageLineFor("apply --proposal"), asJson);
                 if (applyAllPending)
                 {
                     if (!applyParsed.Ok || flags.ContainsKey("user"))
                         return Usage(
                             "Usage: motif apply --all-pending --project <fwdata> [--revision <r>] " +
-                            "[--autonomous] [--message <text>] [--note] [--lock-wait-timeout-ms <ms>] [--no-background] [--effects] [--json]", asJson);
+                            "[--autonomous] [--message <text>] [--note] [--lock-wait-timeout-ms <ms>] [--no-background] [--effects] " +
+                            "[--input-tokens <n>] [--output-tokens <n>] [--json]", asJson);
                     var pendingApplyProject = applyParsed.GetValue("project")!;
                     var pendingRequest = new ApplyPendingRequest(pendingApplyProject,
                         DraftId: null, Revision: applyParsed.GetValue("revision"), Actor: actor,
-                        Attribution: applyAttribution, NoBackground: applyNoBackground, LockWait: applyLockWait);
+                        Attribution: applyAttribution, NoBackground: applyNoBackground, LockWait: applyLockWait,
+                        InputTokens: inputTokens, OutputTokens: outputTokens);
                     result = RunWithConsoleCancellation(cancellationToken => RenderProposal(
                         WriteApplyEffectsArtifact(PendingChangesWorkflow.Apply(pendingRequest, cancellationToken),
                             pendingApplyProject), includeEffects: applyParsed.GetFlag("effects")));
@@ -1634,7 +1639,8 @@ try
                 var proposalApplyProject = applyParsed.GetValue("project")!;
                 var proposalRequest = new ApplyProposalRequest(proposalApplyProject, applyProposalId,
                     applyParsed.GetValue("revision"), actor, applyAttribution, applyNoBackground,
-                    Force: applyParsed.GetFlag("force"), NoTrial: applyParsed.GetFlag("no-trial"), LockWait: applyLockWait);
+                    Force: applyParsed.GetFlag("force"), NoTrial: applyParsed.GetFlag("no-trial"), LockWait: applyLockWait,
+                    InputTokens: inputTokens, OutputTokens: outputTokens);
                 result = RunWithConsoleCancellation(cancellationToken => RenderProposal(
                     WriteApplyEffectsArtifact(PendingChangesWorkflow.Apply(proposalRequest, cancellationToken),
                         proposalApplyProject), includeEffects: applyParsed.GetFlag("effects")));
@@ -3509,7 +3515,8 @@ try
                     grammarProgressParsed.GetValue("project")!, grammarProgressLimit,
                     grammarProgressParsed.GetValue("cursor"), grammarProgressParsed.GetValue("out"),
                     grammarProgressParsed.GetFlag("force"),
-                    next => PagingFlags.NextCommand("grammar progress", [], progressNextFlags, next, grammarProgressLimit)), actor));
+                    next => PagingFlags.NextCommand("grammar progress", [], progressNextFlags, next, grammarProgressLimit),
+                    grammarProgressParsed.GetValue("since")), actor));
                 break;
             }
             if (positionals.Count >= 1 && positionals[0] == "duplication")
@@ -4173,6 +4180,22 @@ try
 catch (Exception ex)
 {
     return HandleCliException(ex, asJson, namedProject, error, NoteStoreUpgrades);
+}
+
+// The token counts a caller may give an Apply or a discard; false when one is not a whole number.
+static bool TryTokens(CliParseResult parsed, out long? input, out long? output)
+{
+    bool Read(string name, out long? tokens)
+    {
+        tokens = null;
+        if (!parsed.HasOption(name)) return true;
+        if (!long.TryParse(parsed.GetValue(name), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var n))
+            return false;
+        tokens = n;
+        return true;
+    }
+    var inputRead = Read("input-tokens", out input);
+    return Read("output-tokens", out output) && inputRead;
 }
 
 static bool TryReadCitation(IReadOnlyDictionary<string, string> flags, out SIL.Motif.Contract.Model.OperationCitation? citation,
