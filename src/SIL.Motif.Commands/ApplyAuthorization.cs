@@ -604,11 +604,12 @@ internal static class ApplyAuthorization
         var parseIds = WritingSystemEvidence.BeforeRunIds(TrialJobInput.Parse(job.InputJson), writingSystemId);
         var partHeaders = new List<AssessmentRecord>();
         var seenInvocations = new HashSet<(string InvocationId, string SelectionSha256)>();
+        var lost = false;
         var runs = 0;
         foreach (var parseId in parseIds)
         {
             var parse = assessments.GetHeader(parseId);
-            if (parse is null) continue;
+            if (parse is null) { lost = true; continue; }
             if (parse.Invocation is null ||
                 !Assess.BeforeAssessmentReuse.MatchesBaseline(database, parse, candidate)) continue;
             if (parse.Kind == AssessmentKinds.Coverage)
@@ -617,7 +618,8 @@ internal static class ApplyAuthorization
                 runs++;
                 var sibling = assessments.ListByInvocationAndKind(parse.Invocation.InvocationId, AssessmentKinds.Correctness)
                     .FirstOrDefault(item => item.Selection.Sha256 == parse.Selection.Sha256);
-                if (sibling is not null) partHeaders.Add(sibling);
+                if (sibling is null) { lost = true; continue; }
+                partHeaders.Add(sibling);
             }
             else if (parse.Kind == AssessmentKinds.Correctness)
             {
@@ -628,8 +630,9 @@ internal static class ApplyAuthorization
         }
         if (runs == 0 || partHeaders.Count == 0) return null;
         var first = partHeaders[0];
-        if (!string.Equals(first.Assessor, candidate.Assessor, StringComparison.Ordinal)) return null;
-        if (runs == 1 && partHeaders.Count == 1 &&
+        if (!string.Equals(first.Assessor, candidate.Assessor, StringComparison.Ordinal))
+            return (first.Assessor, []);
+        if (runs == 1 && !lost && partHeaders.Count == 1 &&
             first.Selection.Sha256 == candidate.Selection.Sha256 &&
             first.Selection.Words.SequenceEqual(candidate.Selection.Words, StringComparer.Ordinal))
             return (first.Assessor, assessments.ReadWordForms(first.AssessmentId));

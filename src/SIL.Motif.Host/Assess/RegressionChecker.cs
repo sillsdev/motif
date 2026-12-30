@@ -69,15 +69,6 @@ public static class RegressionChecker
     public static readonly string RequiredKind = AssessmentKind.Correctness.ToStoredKind();
 
     /// <summary>
-    /// <c>null</c> when there is nothing to regress against yet (no previous Assessment), or when the two
-    /// are not comparable at all — not <c>Correctness</c>-kind, or made by different Assessors (ADR 0020
-    /// decision 1) — since neither case is a regression finding one way or the other.
-    /// </summary>
-    /// <exception cref="AmbiguousWordCasesException">
-    /// An Assessment holds one word twice, so the check could not run. That is not "no regression", and the
-    /// caller must say so (pinned by `AnAssessmentHoldingBothSpellingsOfOneWordCannotBeCheckedAndSaysSo`).
-    /// </exception>
-    /// <summary>
     /// Validates that <paramref name="previous"/> and <paramref name="candidate"/> can be joined without duplicate
     /// NFD word keys, skipping reading serialization, lost-reading comparison, and coverage computation.
     /// </summary>
@@ -104,6 +95,15 @@ public static class RegressionChecker
         AssessmentComparer.EnsureDistinctJoinKeys(candidate.Words.Select(word => word.Word));
     }
 
+    /// <summary>
+    /// <c>null</c> when there is nothing to regress against yet (no previous Assessment), or when the two
+    /// are not comparable at all — not <c>Correctness</c>-kind, or made by different Assessors (ADR 0020
+    /// decision 1) — since neither case is a regression finding one way or the other.
+    /// </summary>
+    /// <exception cref="AmbiguousWordCasesException">
+    /// An Assessment holds one word twice, so the check could not run. That is not "no regression", and the
+    /// caller must say so (pinned by `AnAssessmentHoldingBothSpellingsOfOneWordCannotBeCheckedAndSaysSo`).
+    /// </exception>
     public static RegressionFinding? Check(CorrectnessAssessment? previous, CorrectnessAssessment candidate,
         DeclaredRetargets? retargets = null, IReadOnlySet<string>? expectedCappedWords = null)
     {
