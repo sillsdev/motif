@@ -20,28 +20,41 @@ internal sealed record TrialParsimonyResult(TrialParsimony Comparison, QuerySnap
 /// Compares a Trial's candidate with the Baseline's kept summary, in process. It is advisory: whatever stops it is
 /// reported as not available, and only cancellation reaches the Trial.
 /// </summary>
-internal sealed class TrialParsimonyRun(IPanGlossInvoker invoker, string parserPath)
+internal sealed class TrialParsimonyRun(IPanGlossInvoker invoker, string parserPath,
+    ParsimonySummaryCache? summaryCache = null)
 {
     private const int NamedInWarning = 3;
 
     public async Task<TrialParsimonyResult> RunAsync(string trialJobId, TrialParsimonySides sides,
-        long sourceWriteTicks, CancellationToken cancellationToken)
+        long sourceWriteTicks, CancellationToken cancellationToken,
+        PrefetchedParsimonyFacts? prefetchedCandidateFacts = null,
+        bool candidateGrammarUnchanged = false)
     {
         QuerySnapshotStore.Stored? rows = null;
         try
         {
             var saved = await BaselineParsimonyFile.ReadOrRunAsync(invoker, parserPath, new ParsimonySummaryRequest(
-                sides.BaselineFwDataPath, sides.Baseline, sides.SavedRulings, Automatic: true), cancellationToken)
+                sides.BaselineFwDataPath, sides.Baseline, sides.SavedRulings, Automatic: true,
+                ParserPath: parserPath, Cache: summaryCache), cancellationToken)
                 .ConfigureAwait(false);
             // Whatever stopped the saved side would stop the candidate too, after the same wait.
             if (saved.Failure is { } failure) return new TrialParsimonyResult(NotAvailable(Why(failure)), null);
-            var candidate = await ParsimonySummaryRunner.RunAsync(invoker, new ParsimonySummaryRequest(
-                sides.CandidateFwDataPath, sides.Baseline, sides.CandidateRulings, Automatic: true,
-                Known: saved.Summary?.Checks.ToDictionary(check => check.MeasureId,
-                    IReadOnlySet<string> (check) => check.Findings.Select(finding => finding.FindingId)
-                        .ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal),
-                OnFacts: (facts, fingerprint) => rows = QueryRows(trialJobId, facts, fingerprint, sourceWriteTicks)),
-                cancellationToken).ConfigureAwait(false);
+            ParsimonySummaryResult candidate;
+            if (candidateGrammarUnchanged && saved.Summary is not null && SameRulings(sides.SavedRulings, sides.CandidateRulings))
+            {
+                candidate = saved;
+            }
+            else
+            {
+                candidate = await ParsimonySummaryRunner.RunAsync(invoker, new ParsimonySummaryRequest(
+                    sides.CandidateFwDataPath, sides.Baseline, sides.CandidateRulings, Automatic: true,
+                    Known: saved.Summary?.Checks.ToDictionary(check => check.MeasureId,
+                        IReadOnlySet<string> (check) => check.Findings.Select(finding => finding.FindingId)
+                            .ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal),
+                    OnFacts: (facts, fingerprint) => rows = QueryRows(trialJobId, facts, fingerprint, sourceWriteTicks),
+                    ParserPath: parserPath, Cache: summaryCache, PrefetchedFacts: prefetchedCandidateFacts),
+                    cancellationToken).ConfigureAwait(false);
+            }
             cancellationToken.ThrowIfCancellationRequested();
             var reason = (candidate.Failure is { } stopped ? Why(stopped) : null) ??
                 saved.Summary?.NotCheckedReason ?? candidate.Summary?.NotCheckedReason;
@@ -55,6 +68,14 @@ internal sealed class TrialParsimonyRun(IPanGlossInvoker invoker, string parserP
             return new TrialParsimonyResult(NotAvailable(exception.Message), rows);
         }
     }
+
+    internal static bool SameRulings(HumanJudgmentLineageProjection? saved,
+        HumanJudgmentLineageProjection? candidate) =>
+        saved is not null && candidate is not null &&
+        StringComparer.Ordinal.Equals(saved.ProjectId, candidate.ProjectId) &&
+        StringComparer.Ordinal.Equals(saved.Capability, candidate.Capability) &&
+        StringComparer.Ordinal.Equals(saved.SnapshotDigest, candidate.SnapshotDigest) &&
+        StringComparer.Ordinal.Equals(saved.Digest, candidate.Digest);
 
     private static string Why(PanGlossOutcome failure) =>
         failure is PanGlossOutcome.Unavailable { SlotsBusy: true } ? "parser busy: " + failure.Message : failure.Message;

@@ -8,6 +8,11 @@ using SIL.Motif.Projection.HumanJudgments;
 
 namespace SIL.Motif.Host.Parsimony;
 
+/// <summary>Facts already produced by an earlier <c>grammar-health</c> call over the same project state.</summary>
+/// <param name="Facts">The validated facts artifact whose lease the caller still holds.</param>
+/// <param name="ReadInPart">Whether the parser reported reading only part of the project.</param>
+public sealed record PrefetchedParsimonyFacts(PanGlossFactsArtifact Facts, bool ReadInPart);
+
 /// <summary>What one summary reads: a saved project, the rulings its owner holds, and the limits to warn at.</summary>
 /// <param name="FwDataPath">The project file the parser reads; nothing is written beside it.</param>
 /// <param name="BaselineToken">The token of the state that file holds.</param>
@@ -19,10 +24,15 @@ namespace SIL.Motif.Host.Parsimony;
 /// Reads the facts file, given its path and model fingerprint, while the run holds it. An automatic run over a very
 /// large grammar still writes the facts for this caller, and checks nothing.
 /// </param>
+/// <param name="ParserPath">The PanGloss executable used for cache keying when <paramref name="Cache"/> is set.</param>
+/// <param name="Cache">Optional bounded cache of summaries keyed on exact source, parser, version, and ruling inputs.</param>
+/// <param name="PrefetchedFacts">Optional facts already written by a fused <c>grammar-health</c> call; skips launching PanGloss.</param>
 public sealed record ParsimonySummaryRequest(string FwDataPath, BaselineToken BaselineToken,
     HumanJudgmentLineageProjection Judgments,
     IReadOnlyDictionary<string, ParsimonyWarningLimit>? Limits = null, bool Automatic = false,
-    IReadOnlyDictionary<string, IReadOnlySet<string>>? Known = null, Action<string, string>? OnFacts = null);
+    IReadOnlyDictionary<string, IReadOnlySet<string>>? Known = null, Action<string, string>? OnFacts = null,
+    string? ParserPath = null, ParsimonySummaryCache? Cache = null,
+    PrefetchedParsimonyFacts? PrefetchedFacts = null);
 
 /// <summary>One finding's identity, kept so a later run can tell which findings are new.</summary>
 public sealed record ParsimonySummaryFinding(string FindingId, string EvidenceDigest);
@@ -75,30 +85,56 @@ public static class ParsimonySummaryRunner
             : null;
         if (tooLarge is not null && request.OnFacts is null) return tooLarge;
 
-        var outcome = await invoker.RunAsync(
-            new PanGlossRequest.GrammarHealth(request.FwDataPath, Path.GetFileNameWithoutExtension(request.FwDataPath),
-                StoredAnalysisComparison.Off)
+        var cacheKey = request.Cache?.TryKey(request);
+        if (request.PrefetchedFacts is null && request.OnFacts is null && cacheKey is not null &&
+            request.Cache!.TryGet(cacheKey) is { } cached)
+            return new ParsimonySummaryResult(cached, null);
+
+        PanGlossFactsArtifact? facts;
+        bool readInPart;
+        IDisposable? lease = null;
+        if (request.PrefetchedFacts is { } prefetched)
+        {
+            facts = prefetched.Facts;
+            readInPart = prefetched.ReadInPart;
+        }
+        else
+        {
+            var outcome = await invoker.RunAsync(
+                new PanGlossRequest.GrammarHealth(request.FwDataPath, Path.GetFileNameWithoutExtension(request.FwDataPath),
+                    StoredAnalysisComparison.Off)
+                {
+                    FactsContextJson = ParsimonyFactsContext.ForBaseline(request.BaselineToken), FactsLight = true,
+                }, "parsimony-grammar-facts", cancellationToken).ConfigureAwait(false);
+            if (outcome is not PanGlossOutcome.Completed completed)
+                return new ParsimonySummaryResult(null, outcome);
+            lease = completed.FactsArtifactLease;
+            readInPart = completed.ReadInPart;
+            facts = completed.Facts;
+            if (!readInPart && facts is null)
             {
-                FactsContextJson = ParsimonyFactsContext.ForBaseline(request.BaselineToken), FactsLight = true,
-            }, "parsimony-grammar-facts", cancellationToken).ConfigureAwait(false);
-        if (outcome is not PanGlossOutcome.Completed completed)
-            return new ParsimonySummaryResult(null, outcome);
-        using var lease = completed.FactsArtifactLease;
-        if (completed is { ReadInPart: false, Facts: { } written })
+                lease?.Dispose();
+                return new ParsimonySummaryResult(null, outcome);
+            }
+        }
+        using var holdLease = lease;
+        if (!readInPart && facts is { } written)
             request.OnFacts?.Invoke(written.Path, written.ModelFingerprint);
-        if (tooLarge is not null) return tooLarge;
-        if (completed.ReadInPart)
+        if (tooLarge is not null)
+        {
+            if (cacheKey is not null) request.Cache!.Put(cacheKey, tooLarge.Summary!);
+            return tooLarge;
+        }
+        if (readInPart)
             return new ParsimonySummaryResult(new ParsimonySummary(null, ParsimonyWarningLimits.Defaults.Select(pair =>
                 new ParsimonyCheckSummary(pair.Key, ParsimonyMeasureStatus.NotAvailable, null, null,
                     (request.Limits?.GetValueOrDefault(pair.Key) ?? pair.Value).For(null), null, 0, [],
                     "The parser read only part of the project: it could not read its writing systems.",
                     "", Tier(pair.Key), [])).ToArray(),
                 unresolved), null);
-        if (completed.Facts is not { } facts)
-            return new ParsimonySummaryResult(null, outcome);
 
         // The digests a ruling matches fold in these two versions, so they stay what a stored Report used.
-        var digests = new MeasureDigestContext(facts.SchemaVersion, EvidenceSchema.Version,
+        var digests = new MeasureDigestContext(facts!.SchemaVersion, EvidenceSchema.Version,
             ParsimonyEvidenceScopeKind.ProjectApproved, null, null);
         using var session = ParsimonyQuerySession.OpenFactsOnly(facts.Path, request.BaselineToken, digests,
             cancellationToken);
@@ -109,7 +145,9 @@ public static class ParsimonySummaryRunner
             checks.Add(Summarize(session, measureId, limit, request.Judgments,
                 request.Known?.GetValueOrDefault(measureId), cancellationToken));
         }
-        return new ParsimonySummaryResult(new ParsimonySummary(null, checks.AsReadOnly(), unresolved), null);
+        var summary = new ParsimonySummary(null, checks.AsReadOnly(), unresolved);
+        if (cacheKey is not null) request.Cache!.Put(cacheKey, summary);
+        return new ParsimonySummaryResult(summary, null);
     }
 
     private static ParsimonyCheckSummary Summarize(ParsimonyQuerySession session, string measureId,
