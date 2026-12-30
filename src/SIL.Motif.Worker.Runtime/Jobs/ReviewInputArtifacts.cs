@@ -265,7 +265,7 @@ public static class ReviewInputArtifacts
                     !protectedJobs.Contains(jobId) && !nonSupersededJobs.Contains(jobId);
                 if (active || !publishedJobs.Contains(jobId) || protectedJobs.Contains(jobId) ||
                     (!supersededReleased && statuses.TryGetValue(proposalId, out var status) &&
-                     ProposalDifferenceRetention.KeepsWordDetail(status)))
+                     ProposalLifecycle.KeepsWordDetail(status)))
                 {
                     if (!reader.IsDBNull(5) && reader.GetString(5) == "text" &&
                         !reader.IsDBNull(4) && ReviewInputCatalog.IsHexDigest(reader.GetString(4)))

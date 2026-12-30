@@ -14,10 +14,7 @@ internal static class StoreCarry
     internal static readonly string[] Carried =
     [
         "Proposals", "ProposalRevisions", "ProposalRationaleRevisions", "ProposalComments", "ProposalPictures", "Receipts",
-        "ProposalDifferences", "ProposalDifferenceCases", "ProposalDifferenceOccurrences", "ProposalDifferenceBuckets",
         "BacklogItems", "BacklogLabels", "BacklogOwnerLabels", "BacklogLinks",
-        // Waiting for upgrade 98 to drop them: no command writes these three.
-        "Hypotheses", "HypothesisProposals", "HypothesisTests",
         "CorpusWordOpinions", "ReviewMarks", "WordTypeDispositions", "Requests", "StoreRelocations",
         "NamedSelections", "DefaultSelection", "ParsimonySelection",
         "PhonologyExampleSets", "PhonologyExampleSetRevisions", "PhonologyExamples",
@@ -51,8 +48,6 @@ internal static class StoreCarry
             "RetainedInvocations", "RetainedInvocationMembers"),
         Group("A Trial of a live Proposal builds its review report again; a closed Proposal's is evicted by design", "ReviewReports",
             "ReviewReportCases", "ReviewReportMemberships", "ReviewReportEvents"),
-        Group("Building the Parsimony bundles again from the Assessments", "ParsimonyBundles", "ParsimonyFrozenViews", "ParsimonyBundleReferences",
-            "ParsimonyReaderLeases", "ParsimonyBuildClaims", "CurrentParsimonyBundles"),
         Group("Rebuilding the query snapshot from the project", "query_snapshot", "query_forms", "query_stems", "query_uses", "query_objects"));
 
     /// <summary>Columns of a carried table that a fresh store no longer has and the upgrade drops on purpose, with why.</summary>

@@ -26,11 +26,10 @@ public sealed class DiscardTrialedDraftTests : IDisposable
     public DiscardTrialedDraftTests() => Directory.CreateDirectory(_root);
 
     [Fact]
-    public void ATrialedNeverFinalizedDraftIsDiscardedWithItsTrialsEvidenceAndDifference()
+    public void ATrialedNeverFinalizedDraftIsDiscardedWithItsTrialsEvidence()
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
-        var draft = Trialed(fixture, "d", "trial-1", "draft-assessment");
-        PublishDifference(fixture, draft.Id.Value);
+        Trialed(fixture, "d", "trial-1", "draft-assessment");
 
         var discarded = Discard(fixture, "d");
 
@@ -38,7 +37,6 @@ public sealed class DiscardTrialedDraftTests : IDisposable
         Assert.False(new ProposalRepository(fixture.Database).DraftNameExists("d"));
         Assert.Null(new JobRepository(fixture.Database).Get("trial-1"));
         Assert.Throws<KeyNotFoundException>(() => new AssessmentRepository(fixture.Database).Get("draft-assessment"));
-        Assert.Equal(0, Count(fixture, "SELECT COUNT(*) FROM ProposalDifferences;"));
         Assert.Equal(0, Count(fixture, "SELECT COUNT(*) FROM Proposals;"));
     }
 
@@ -145,15 +143,6 @@ public sealed class DiscardTrialedDraftTests : IDisposable
         fixture.RecordAssessment(saved, assessmentId, AssessmentKinds.Coverage);
         fixture.CreateJob(json, "2026-09-24T11:00:00Z", jobId, [assessmentId]);
         return saved;
-    }
-
-    private static void PublishDifference(TrialsTests.ProjectFixture fixture, string proposalId)
-    {
-        var pin = new ProposalDifferenceSidePin(null, null, "sha256:grammar", "Default", "sha256:selection", "whitespace", "1");
-        new ProposalDifferenceRepository(fixture.Database).Publish(new NewProposalDifference(new ProposalDifferenceSummary(
-            "difference/1", proposalId, "trial-1", "draft-assessment", "draft-assessment", "text/1", "Text", "baseline/1",
-            new ProposalDifferencePolicy(), 0, 0, 0, 0, 0, 0, [], [], "pangloss", null, pin, pin, [], 0, [],
-            "2026-10-13T00:00:00Z"), []));
     }
 
     private static void Sql(TrialsTests.ProjectFixture fixture, string sql)

@@ -206,63 +206,6 @@ public sealed class ProposalShowAppliedTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void TheEvidenceSummaryFrozenAtApplyIsReadBack()
-    {
-        var (path, id, sense) = Finalized("applied-evidence");
-        using (var database = ProjectMotifDatabase.Open(path))
-        {
-            var pin = new ProposalDifferenceSidePin(null, null, "sha256:grammar", "Default", "sha256:selection", "whitespace", "1");
-            new ProposalDifferenceRepository(database).Publish(new NewProposalDifference(new ProposalDifferenceSummary(
-                "difference/1", id, "trial-1", "before", "after", "text/1", "Genesis", "baseline/1",
-                new ProposalDifferencePolicy(), 7, 12, 0, 1, 2, 3, [], [], "pangloss", null, pin, pin, [], 0, [],
-                "2026-10-13T00:00:00Z"), []));
-        }
-        RecordApply(path, id, sense, "autonomous");
-
-        var record = ProposalCommands.Show(new ShowProposalRequest(path, Version, id), TestActors.Person).Value!.AppliedRecord!;
-
-        Assert.Equal("autonomous", record.Mode);
-        var evidence = Assert.Single(record.Evidence);
-        Assert.Equal(("Genesis", 7, 12, 3, 2), (evidence.TextTitle, evidence.Words, evidence.Occurrences,
-            evidence.ImprovedWords, evidence.CouldBeBadWords));
-    }
-
-    [Fact]
-    public void AnAppliedProposalShowsTheSameEvidenceAfterTheStoreIsUpgraded()
-    {
-        var (path, id, sense) = Finalized("applied-upgrade");
-        using (var database = ProjectMotifDatabase.Open(path))
-        {
-            var pin = new ProposalDifferenceSidePin(null, null, "sha256:grammar", "Default", "sha256:selection", "whitespace", "1");
-            new ProposalDifferenceRepository(database).Publish(new NewProposalDifference(new ProposalDifferenceSummary(
-                "difference/1", id, "trial-1", "before", "after", "text/1", "Genesis", "baseline/1",
-                new ProposalDifferencePolicy(), 7, 12, 0, 1, 2, 3, [], [], "pangloss", null, pin, pin, [], 0, [],
-                "2026-10-13T00:00:00Z"), []));
-        }
-        RecordApply(path, id, sense, "person");
-        var before = ProposalCommands.Show(new ShowProposalRequest(path, Version, id), TestActors.Person).Value!.AppliedRecord!;
-        var store = Path.ChangeExtension(path, ".motif.db");
-        StoreFiles.Quiesce(store);
-        using (var raw = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={store};Pooling=False"))
-        {
-            raw.Open();
-            using var command = raw.CreateCommand();
-            command.CommandText = $"PRAGMA user_version = {MotifSchema.CurrentSchema - 1};";
-            command.ExecuteNonQuery();
-        }
-
-        var opened = ProjectStoreCommand.OpenAndUpgradeStore(path, Version);
-        Assert.Equal(StoreOpenState.Upgraded, opened.Value!.State);
-
-        var after = ProposalCommands.Show(new ShowProposalRequest(path, Version, id), TestActors.Person).Value!.AppliedRecord!;
-        var evidence = Assert.Single(after.Evidence);
-        Assert.Equal(("Genesis", 7, 12, 3, 2), (evidence.TextTitle, evidence.Words, evidence.Occurrences,
-            evidence.ImprovedWords, evidence.CouldBeBadWords));
-        Assert.Equal(before.Evidence, after.Evidence);
-        Assert.Equal((before.AppliedUtc, before.Mode, before.Message, before.User), (after.AppliedUtc, after.Mode, after.Message, after.User));
-    }
-
-    [Fact]
     public void ALegacyReceiptWithoutModeReadsUnknownModeInShowAndAppliedLog()
     {
         var (path, id, sense) = Finalized("legacy-no-mode");

@@ -1177,12 +1177,6 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
             handler.RunAsync(Claim(job.JobId), CancellationToken.None));
 
         Assert.Contains("foreign-key violation", error.Message, StringComparison.Ordinal);
-        using (var connection = _database.OpenConnection())
-        using (var command = connection.CreateCommand())
-        {
-            command.CommandText = "SELECT COUNT(*) FROM ParsimonyBundles;";
-            Assert.Equal(0L, Convert.ToInt64(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture));
-        }
         var published = Directory.Exists(workerRoot)
             ? Directory.EnumerateFiles(workerRoot, "grammar-facts.sqlite", SearchOption.AllDirectories).ToArray()
             : [];
@@ -2846,28 +2840,8 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
             new JsonSerializerOptions(JsonSerializerDefaults.Web))!);
     }
 
-    private int BundleCount()
-    {
-        using var connection = _database.OpenConnection();
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COUNT(*) FROM ParsimonyBundles WHERE ProjectKey = $project;";
-        command.Parameters.AddWithValue("$project", _projectKey);
-        return Convert.ToInt32(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
-    }
-
     private void AssertNoBundleRowsOrFiles(string workerRoot)
     {
-        using var connection = _database.OpenConnection();
-        foreach (var table in new[]
-                 {
-                     "ParsimonyBundles", "ParsimonyBundleReferences", "ParsimonyReaderLeases",
-                     "ParsimonyBuildClaims", "CurrentParsimonyBundles",
-                 })
-        {
-            using var command = connection.CreateCommand();
-            command.CommandText = $"SELECT COUNT(*) FROM {table};";
-            Assert.Equal(0L, Convert.ToInt64(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture));
-        }
         if (Directory.Exists(workerRoot))
         {
             Assert.Empty(Directory.EnumerateFiles(workerRoot, "evidence.sqlite", SearchOption.AllDirectories));
@@ -2930,13 +2904,11 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         var other = await RunReportAsync(handler, "P-allo-alternation-family");
 
         // Ephemeral runs leave no facts or bundle, so a measure with no stored Report builds fresh.
-        Assert.Equal(0, BundleCount());
         Assert.NotEqual(first.Response.Inputs.BundleId, other.Response.Inputs.BundleId);
         Assert.Equal("P-allo-alternation-family", Assert.Single(other.Response.MeasureRuns).MeasureId);
         var invocations = FakeParser.Invocations(parserPath).Count;
         var again = await RunReportAsync(handler, "P-adhoc-duplicate");
         Assert.Equal(first.Response.Inputs.BundleId, again.Response.Inputs.BundleId);
-        Assert.Equal(0, BundleCount());
         Assert.Equal(invocations, FakeParser.Invocations(parserPath).Count);
     }
 
@@ -2987,7 +2959,6 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         // A reuse reads the self-contained Report without opening a session or hashing any file.
         Assert.Equal(1, sessions);
         Assert.Equal(1, factsChecks);
-        Assert.Equal(0, BundleCount());
         Assert.Equal(0, Hashed("evidence.sqlite"));
         Assert.Equal(0, Hashed("grammar-facts.sqlite"));
         Assert.Equal(afterFirst.GetValueOrDefault(parserName), Hashed(parserName));
@@ -3007,7 +2978,6 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         var approved = await RunReportAsync(handler, "P-adhoc-duplicate",
             new ParsimonyScopeBinding(ParsimonyEvidenceScopeKind.ProjectApproved, null));
 
-        Assert.Equal(0, BundleCount());
         Assert.NotEqual(first.Response.Inputs.BundleId, approved.Response.Inputs.BundleId);
         Assert.True(FakeParser.Invocations(parserPath).Count > invocationsAfterFirst);
     }
@@ -3027,7 +2997,6 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         var second = await RunReportAsync(handler, "P-adhoc-duplicate");
 
         Assert.NotEqual(first.Response.Inputs.BundleId, second.Response.Inputs.BundleId);
-        Assert.Equal(0, BundleCount());
     }
 
     [Fact]
@@ -3067,7 +3036,6 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         Assert.True(FakeParser.Invocations(parserPath).Count > invocationsAfterFirst);
         Assert.NotEqual(first.ReportId, second.ReportId);
         Assert.All(second.Response.Findings, finding => Assert.NotNull(finding.EvidenceObjects));
-        Assert.Equal(0, BundleCount());
     }
 
     [Theory]
@@ -3104,7 +3072,6 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         Assert.NotEqual(first.ReportId, second.ReportId);
         Assert.NotNull(second.Response.JoinQuality);
         Assert.NotNull(second.Response.Notes);
-        Assert.Equal(0, BundleCount());
     }
 
     private ParsimonyJobHandler ObservedHandler(string parserPath, SIL.Motif.Host.PanGloss.IPanGlossInvoker invoker,
@@ -3262,7 +3229,6 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => handler.RunAsync(claim, cancellation.Token));
 
         Assert.True(started.Elapsed < TimeSpan.FromSeconds(30), "cancellation took " + started.Elapsed);
-        Assert.Equal(0, BundleCount());
         Assert.Null(new ReportRepository(_database).GetLatest("parsimony"));
     }
 
@@ -3283,7 +3249,6 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
             handler.RunAsync(Claim(job.JobId), cancellation.Token));
 
         Assert.Empty(FakeParser.Invocations(parserPath));
-        Assert.Equal(0, BundleCount());
     }
 
     [Fact]
@@ -3313,7 +3278,6 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
             .Select(item => item.GetString()!).ToArray();
         Assert.Equal(supported.Count, reportIds.Length);
         Assert.Equal(1, sessions);
-        Assert.Equal(0, BundleCount());
         var stored = reportIds.Select(id => JsonSerializer.Deserialize<ParsimonyReportResponse>(
             new ReportRepository(_database).Get(id)!.ReportJson, new JsonSerializerOptions(JsonSerializerDefaults.Web))!)
             .ToArray();
@@ -3338,7 +3302,6 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         var built = await handler.RunAsync(builtClaim, CancellationToken.None);
         Assert.True(built!.Status == JobStatus.Completed, built.ResultJson);
         builtClaim.Transition(built.Status, built.Category, built.ResultJson);
-        Assert.Equal(0, BundleCount());
         invocations = FakeParser.Invocations(parserPath).Count;
         job = CreateJob(ParsimonyAdmission.AllMeasures);
 
@@ -3348,7 +3311,6 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         using var result = JsonDocument.Parse(outcome.ResultJson!);
         Assert.Equal(ParsimonyAdmission.SupportedMeasureIds().Count,
             result.RootElement.GetProperty("reportIds").GetArrayLength());
-        Assert.Equal(0, BundleCount());
         Assert.Equal(invocations, FakeParser.Invocations(parserPath).Count);
     }
 

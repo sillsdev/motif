@@ -278,7 +278,6 @@ public static class StorePruneCommand
         var closed = ClosedProposalEvidence.PlanEviction(connection, transaction, plan, roots, fullPass, cache);
         removed += closed.Assessments;
         removedInvocations = [.. removedInvocations, .. closed.RemovedInvocations];
-        plan.RecordDifferenceDrop(ProposalDifferenceRetention.ClosedWithDetail(connection, transaction));
         var kept = explain ? AssessmentRetention.ExplainKept(connection, transaction, roots, cache) : new Dictionary<string, int>();
         return new RetentionWalk(null, removed, removedInvocations, kept, closed);
     }

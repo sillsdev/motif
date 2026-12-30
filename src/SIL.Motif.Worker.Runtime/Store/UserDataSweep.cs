@@ -116,10 +116,6 @@ public sealed class UserDataSweep
         new("Baselines", "RootDirectory"),
         new("Baselines", "FwDataPath"),
         new("Baselines", "BundleDigest"),
-        new("ParsimonyBundles", "BaselineRootDirectory"),
-        new("ParsimonyBundles", "EvidenceDirectory"),
-        new("ParsimonyBundles", "BaselineDigest"),
-        new("ParsimonyBuildClaims", "BaselineRootDirectory"),
         new("JobPayloads", "InputJson", "JobPayloads JOIN Jobs ON Jobs.JobId = JobPayloads.JobId",
             "JobPayloads.InputJson IS NOT NULL AND Jobs.Status IN " + ActiveJobStatusSql),
         new("Jobs", "ResultJson", null, "ResultJson IS NOT NULL AND Status IN " + ActiveJobStatusSql),
@@ -1102,7 +1098,6 @@ public sealed class UserDataSweep
     {
         ["Assessments"] = ("Assessment", "AssessmentId"), ["AssessmentInvocations"] = ("Assessment run", "InvocationId"),
         ["RetainedInvocations"] = ("Retained run", "InvocationId"), ["Baselines"] = ("Baseline", "ProjectKey"),
-        ["ParsimonyBundles"] = ("Baseline bundle", "BundleId"), ["ParsimonyBuildClaims"] = ("Baseline build", "BundleId"),
         ["JobPayloads"] = ("Trial job", "JobId"), ["Jobs"] = ("Trial job", "JobId"), ["Reports"] = ("ReviewReport", "ReportId"),
         ["Proposals"] = ("Proposal", "ProposalId"), ["ProposalRevisions"] = ("Proposal", "ProposalId"),
     };

@@ -792,33 +792,6 @@ public sealed class AssessmentRepositoryTests : IDisposable
     }
 
     [Fact]
-    public void SweepRemovesTheAssessmentsASavedDifferenceCitesBecauseItCarriesWhatItNeedsByValue()
-    {
-        var repository = NewRepository("sweep-difference.fwdata", out var database);
-        var proposal = CanonicalId.Mint("proposal/");
-        SeedProposal(database, proposal.Value);
-        repository.Record(NewAssessment("before", proposal, "sha256:intent", "Correctness"));
-        repository.Record(NewAssessment("root", proposal, "sha256:intent", "Correctness"));
-        repository.Record(NewAssessment("middle", proposal, "sha256:intent", "Correctness"));
-        repository.Record(NewAssessment("after", proposal, "sha256:intent", "Correctness"));
-        repository.Record(NewAssessment("uncited", proposal, "sha256:intent", "Coverage"));
-        Execute(database, "UPDATE Assessments SET ReplacesAssessmentId = 'root' WHERE AssessmentId = 'middle';", proposal.Value);
-        Execute(database, "UPDATE Assessments SET ReplacesAssessmentId = 'middle' WHERE AssessmentId = 'after';", proposal.Value);
-
-        var differences = new ProposalDifferenceRepository(database);
-        differences.Publish(new NewProposalDifference(
-            DifferenceSummary("difference/1", proposal.Value, "before", "after"), []));
-
-        repository.DeleteByProposal(proposal, exceptAssessmentId: null);
-
-        foreach (var id in new[] { "before", "root", "middle", "after", "uncited" })
-            Assert.Throws<KeyNotFoundException>(() => repository.Get(id));
-        Assert.Equal(("before", "after"),
-            (differences.GetSummary("difference/1")!.BeforeAssessmentId,
-                differences.GetSummary("difference/1")!.AfterAssessmentId));
-    }
-
-    [Fact]
     public void SweepKeepsAssessmentIdsInEveryFrozenParsimonyCitationSlot()
     {
         var repository = NewRepository("sweep-parsimony.fwdata", out var database);
@@ -1093,9 +1066,6 @@ public sealed class AssessmentRepositoryTests : IDisposable
         repository.Record(NewAssessment("first", proposal, "sha256:intent", "Correctness"));
         repository.Record(NewAssessment("second", proposal, "sha256:intent", "Coverage"));
         repository.Record(NewAssessment("uncited", proposal, "sha256:intent", "Coverage"));
-        var differences = new ProposalDifferenceRepository(database);
-        differences.Publish(new NewProposalDifference(
-            DifferenceSummary("difference/rollback", proposal.Value, "first", "second"), []));
         var words = Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM WordResults;");
         Execute(database, "CREATE TRIGGER FailLateSweep BEFORE DELETE ON Assessments " +
             "BEGIN SELECT RAISE(ABORT, 'injected late failure'); END;", proposal.Value);
@@ -1105,9 +1075,6 @@ public sealed class AssessmentRepositoryTests : IDisposable
         Assert.Equal("first", repository.Get("first").AssessmentId);
         Assert.Equal("second", repository.Get("second").AssessmentId);
         Assert.Equal("uncited", repository.Get("uncited").AssessmentId);
-        Assert.Equal(("first", "second"),
-            (differences.GetSummary("difference/rollback")!.BeforeAssessmentId,
-                differences.GetSummary("difference/rollback")!.AfterAssessmentId));
         Assert.Equal(words, Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM WordResults;"));
     }
 
@@ -1189,15 +1156,6 @@ public sealed class AssessmentRepositoryTests : IDisposable
         new("bundle/1", token, "baseline", null, "model/1",
             new ParsimonyArtifactDigest(1, new string('3', 64)),
             new ParsimonyArtifactDigest(1, new string('4', 64)), null, null, assessmentIds);
-
-    private static ProposalDifferenceSummary DifferenceSummary(string differenceId, string proposalId,
-        string beforeAssessmentId, string afterAssessmentId) =>
-        new(differenceId, proposalId, "trial/1", beforeAssessmentId, afterAssessmentId, "text/1", "Text", "baseline/1",
-            new ProposalDifferencePolicy(), 0, 0, 0, 0, 0, 0, [], [], "pangloss", null, SidePin(), SidePin(), [], 0, [],
-            "2026-10-13T00:00:00Z");
-
-    private static ProposalDifferenceSidePin SidePin() =>
-        new(null, null, "sha256:grammar", "Default", "sha256:selection", "whitespace", "1");
 
     [Fact]
     public void PlanStandaloneRemovesSupersededCrossKindAssessmentWhosePascalCaseBaselineDigestIsNoLongerCurrent()

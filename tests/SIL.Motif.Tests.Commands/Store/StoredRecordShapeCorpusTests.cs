@@ -127,8 +127,6 @@ public sealed class StoredRecordShapeCorpusTests
         new("PhonologyExamples.ExpectedJson", J<string[]>(Phonology)),
         new("PhonologyExamples.ContextJson", J<PhonologyGenerationContext>(Phonology)),
         new("PhonologyExamples.CitationJson", J<CitationView>(Phonology)),
-        new("ProposalDifferences.SummaryJson", J<ProposalDifferenceSummary>(Motif)),
-        new("ProposalDifferenceCases.FactsJson", J<ProposalDifferenceCaseFacts>(Motif)),
         new("Proposals.DraftJson", J<DraftDocument>(Web)),
         new("Proposals.BlackJson", J<BlackRecordView>(Web)),
         new("ReadOccurrences.FingerprintJson", Named("ReadOccurrenceFingerprint", Web)),
@@ -137,7 +135,6 @@ public sealed class StoredRecordShapeCorpusTests
         new("NamedSelections.WordListJson", J<SelectionWordList>(Motif)),
         new("NamedSelections.ExcludedTextIdsJson", J<Guid[]>(Plain)),
         new("ParserRefusals.RefusalJson", J<Refusal>(Plain)),
-        new("ParsimonyBundles.BaselineTokenJson", J<BaselineToken>(Web)),
         new("ProgressState.ExcludedJson", J<Dictionary<string, int>>(Motif)),
         new("ProgressState.SourceIdentityJson", Named("Baselines.ProgressSourceIdentity", Plain)),
         new("ProgressState.TotalsJson", Named("Worker.Baselines.ProgressCounts", Motif)),
@@ -188,10 +185,6 @@ public sealed class StoredRecordShapeCorpusTests
     // Columns kept as JSON that no one record type reads whole; each has a reason.
     private static readonly Dictionary<string, string> NotReadWhole = new()
     {
-        ["ParsimonyFrozenViews.ResultJson"] = "Nothing writes or reads this column any more.",
-        ["Hypotheses.PredictionsJson"] = "Nothing writes or reads this column any more.",
-        ["Hypotheses.QuestionsJson"] = "Nothing writes or reads this column any more.",
-        ["HypothesisTests.ControlHitsJson"] = "Nothing writes or reads this column any more.",
         ["ReviewReportEvents.FactsJson"] = "A mix of row kinds read only through json_extract.",
         ["query_objects.RowJson"] = "Read by the query snapshot's own row parser.",
         ["query_stems.RowJson"] = "Read by the query snapshot's own row parser.",
@@ -211,7 +204,7 @@ public sealed class StoredRecordShapeCorpusTests
         "ParserRefusals.RefusalJson",
         "Morphs.MorphJson", "Judgements.JudgementJson", "WordResults.ExtraJson",
         "Assessments.SubjectJson", "Assessments.SelectionProvenanceJson",
-        "ProposalDifferences.SummaryJson", "ProposalDifferenceCases.FactsJson", "ReadOccurrences.FingerprintJson",
+        "ReadOccurrences.FingerprintJson",
         "PendingChangeFits.FitSummaryJson", "PhonologyAssessmentBindings.HeaderJson", "PhonologyAssessmentRows.EvidenceJson",
         "PhonologyAssessmentRows.SummaryJson", "PhonologyExamples.ExpectedJson", "PhonologyExamples.ContextJson",
         "PhonologyExamples.CitationJson",

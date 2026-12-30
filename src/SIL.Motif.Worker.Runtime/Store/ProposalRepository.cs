@@ -769,7 +769,7 @@ public sealed class ProposalRepository : IProposalRepository
                 thenMove.To, null, thenMove.Comment).Moved)
             return DraftFinalizationResult.MoveRefused;
         transaction.Commit();
-        if (thenMove is not null && !ProposalDifferenceRetention.KeepsWordDetail(thenMove.To))
+        if (thenMove is not null && !ProposalLifecycle.KeepsWordDetail(thenMove.To))
         {
             TrialScratchRetention.TrySweepReviewInputs(_database);
             TryCheckpointAfterRelease();
@@ -1058,7 +1058,7 @@ public sealed class ProposalRepository : IProposalRepository
         if (outcome.Moved)
         {
             transaction.Commit();
-            if (!ProposalDifferenceRetention.KeepsWordDetail(to))
+            if (!ProposalLifecycle.KeepsWordDetail(to))
             {
                 TrialScratchRetention.TrySweepReviewInputs(_database);
                 TryCheckpointAfterRelease();
@@ -1133,7 +1133,7 @@ public sealed class ProposalRepository : IProposalRepository
         DropWordDetailIfDecided(connection, transaction, proposalId.Value, status);
         ReopenRequestIfUndecided(connection, transaction, proposalId.Value, status);
         transaction.Commit();
-        if (!ProposalDifferenceRetention.KeepsWordDetail(status))
+        if (!ProposalLifecycle.KeepsWordDetail(status))
         {
             TrialScratchRetention.TrySweepReviewInputs(_database);
             TryCheckpointAfterRelease();
@@ -1157,9 +1157,8 @@ public sealed class ProposalRepository : IProposalRepository
     private void DropWordDetailIfDecided(SqliteConnection connection, SqliteTransaction transaction, string proposalId,
         string status)
     {
-        if (!ProposalDifferenceRetention.KeepsWordDetail(status))
+        if (!ProposalLifecycle.KeepsWordDetail(status))
         {
-            ProposalDifferenceRetention.DropWordDetail(connection, transaction, proposalId, Now());
             ReviewReportRetention.DropDetail(connection, transaction, proposalId, Now());
         }
         ProposalDiscussionRepository.ClearRationaleHistoryIfDecided(connection, transaction, proposalId);

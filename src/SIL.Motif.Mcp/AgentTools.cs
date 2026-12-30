@@ -1170,13 +1170,6 @@ internal static class AgentTools
         return intent.ToJsonString();
     }
 
-    private static string[] ApprovalStates =>
-    [
-        .. Enum.GetValues<SIL.Motif.Contract.Responses.HumanAgreementApprovalState>()
-            .Select(SIL.Motif.Worker.Store.ProposalDifferenceRepository.ApprovalStateName)
-            .Append("unavailable").Distinct(StringComparer.Ordinal),
-    ];
-
     private static JsonObject MetathesisRuleSchema()
     {
         JsonObject Switch(string description)

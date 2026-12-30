@@ -944,8 +944,7 @@ public sealed partial class TrialJobHandlerTests : IDisposable
         Assert.NotNull(BaselineParsimonyFile.Read(baseline.FwDataPath, baseline.Token, parserPath));
         using var connection = _database.OpenConnection();
         using var count = connection.CreateCommand();
-        count.CommandText = "SELECT (SELECT COUNT(*) FROM ParsimonyBundles) + " +
-            "(SELECT COUNT(*) FROM Jobs WHERE Kind = 'parsimony-report');";
+        count.CommandText = "SELECT COUNT(*) FROM Jobs WHERE Kind = 'parsimony-report';";
         Assert.Equal(0L, count.ExecuteScalar());
 
         var later = new BaselineToken(baseline.Token.ProjectIdentity, "sha256:" + new string('3', 64),

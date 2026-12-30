@@ -382,17 +382,6 @@ public sealed class ReviewReportRepositoryTests : IDisposable
     }
 
     [Fact]
-    public async Task BoundedDifferenceRowsRemainUnchanged()
-    {
-        using var connection = _database.OpenConnection();
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COUNT(*) FROM ProposalDifferenceCases;";
-        var before = command.ExecuteScalar();
-        await _repository.PublishAsync(Publication("independent"), Cases(Case("a")), CancellationToken.None);
-        Assert.Equal(before, command.ExecuteScalar());
-    }
-
-    [Fact]
     public async Task RemovedArchivedJobStillProtectsOpenReportScratch()
     {
         var jobs = new JobRepository(_database);

@@ -90,39 +90,6 @@ public sealed class ProposalRepositoryTests : IDisposable
         Assert.Equal(firstDigest, command.ExecuteScalar());
     }
 
-    [Fact]
-    public void RecordingTheAppliedReceiptDropsTheWordDetailOfItsDifferencesAndKeepsTheSummaryRow()
-    {
-        var project = new ProjectLocator(Path.Combine(_root, "applied-detail.fwdata"), "applied-detail");
-        using var database = MotifDatabase.OpenOwned(Path.Combine(_root, "applied-detail.motif.db"), project,
-            MotifSchema.CurrentSchema, new Version(1, 0));
-        var id = CanonicalId.Mint("proposal/");
-        var repository = new ProposalRepository(database);
-        var digest = "sha256:" + new string('a', 64);
-        repository.SaveRevision(new ProposalRevisionRecord(id, digest, "{}", "proposed", null, null, null), TestActors.Person.Identity);
-        using (var connection = database.OpenConnection())
-            foreach (var sql in new[]
-            {
-                "INSERT INTO ProposalDifferences VALUES ('difference/1', $id, 'job', 'b', 'a', 'text', 'human', 'token', '{}', 'd', 'now', NULL);",
-                "INSERT INTO ProposalDifferenceCases VALUES ('difference/1', 'w', 'w', 1, 'x', 'y', 0, '{}', 'd');",
-                "INSERT INTO ProposalDifferenceOccurrences VALUES ('difference/1', 'text', 'seg', 0, 1, 'w');",
-                "INSERT INTO ProposalDifferenceBuckets VALUES ('difference/1', 'w', 'delta.regression');",
-            })
-            {
-                using var insert = connection.CreateCommand();
-                insert.CommandText = sql;
-                insert.Parameters.AddWithValue("$id", id.Value);
-                insert.ExecuteNonQuery();
-            }
-
-        repository.RecordAppliedReceipt(ReceiptFor(id, digest));
-
-        foreach (var table in new[] { "ProposalDifferenceCases", "ProposalDifferenceOccurrences", "ProposalDifferenceBuckets" })
-            Assert.Equal("0", Scalar(database, $"SELECT CAST(COUNT(*) AS TEXT) FROM {table};"));
-        Assert.NotEqual("", Scalar(database, "SELECT IFNULL(WordDetailDroppedUtc, '') FROM ProposalDifferences;"));
-        Assert.Equal("1", Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM ProposalDifferences;"));
-    }
-
     // A deferred read that loses the race to another commit cannot upgrade, and SQLite reports BUSY at once.
     [Fact]
     public void ARecordedReceiptRidesOutAWriterThatHoldsTheStoreBriefly()
