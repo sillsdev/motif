@@ -79,6 +79,28 @@ try {
     Assert-Equal 'tests/SIL.Motif.Tests.Other/SIL.Motif.Tests.Other.csproj' ($compile -join ',') 'Shared test code selects the test projects.'
     Assert-Equal 0 @(Get-MotifCompileTargets -RepoRoot $root -ChangedPaths @('docs/readme.md')).Count 'Docs compile nothing.'
 
+    # The guards are the classes below the marker line, each found in the project that declares it.
+    Set-Content -LiteralPath (Join-Path $root 'tests/test-smoke-classes.txt') -Value @('N.SmokeOnlyTests', '# pre-push guards', 'N.OneTests')
+    $guards = @(Get-MotifGuardClasses -RepoRoot $root)
+    Assert-Equal 'N.OneTests tests/Alpha.Tests/Alpha.Tests.csproj' "$($guards.Class) $($guards.Project)" 'Guards come from below the marker.'
+    Set-Content -LiteralPath (Join-Path $root 'tests/test-smoke-classes.txt') -Value @('# pre-push guards', 'N.GoneTests')
+    $gone = try { Get-MotifGuardClasses -RepoRoot $root; '' } catch { "$_" }
+    if ($gone -notmatch 'N\.GoneTests') { throw "A missing guard class must fail: $gone" }
+    Remove-Item -LiteralPath (Join-Path $root 'tests/test-smoke-classes.txt')
+    Assert-Equal $true (Test-MotifGuardsNeeded -ChangedPaths @('src/Alpha/Sub/One.cs')) 'A source change runs the guards.'
+    Assert-Equal $false (Test-MotifGuardsNeeded -ChangedPaths @('docs/readme.md', 'tools/x.ps1')) 'A docs or tool change skips the guards.'
+
+    # Hooks: set for this worktree only, and only when nobody chose a value.
+    New-Item -ItemType Directory -Force -Path (Join-Path $root 'tools/hooks') | Out-Null
+    $sibling = Join-Path $root 'sibling-worktree'
+    & git -C $root worktree add -q --detach $sibling 2>$null
+    Set-MotifHooksPath -RepoRoot $root
+    Assert-Equal 'tools/hooks' "$(& git -C $root config --get core.hooksPath)" 'An unset hooks path is set.'
+    Assert-Equal '' "$(& git -C $sibling config --get core.hooksPath)" 'A sibling worktree is left alone.'
+    & git -C $root config --worktree core.hooksPath chosen
+    Set-MotifHooksPath -RepoRoot $root
+    Assert-Equal 'chosen' "$(& git -C $root config --get core.hooksPath)" 'A chosen hooks path is never overridden.'
+
     # Only docs changed -> zero touched projects.
     $docsOnly = @(Get-MotifTouchedProjects -RepoRoot $root -ChangedPaths @('docs/readme.md'))
     Assert-Equal 0 $docsOnly.Count 'Docs-only changes must produce zero touched projects.'

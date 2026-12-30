@@ -253,7 +253,66 @@ function Invoke-MotifCompileTouched {
 
 <#
   .SYNOPSIS
-  Runs `./build.ps1 -HygieneOnly` and then builds only git-touched .csproj projects with MOTIF_ANALYZERS=1.
+  The pre-push guards: the classes below the `# pre-push guards` line of the smoke list, each with its test project.
+#>
+function Get-MotifGuardClasses {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string] $RepoRoot)
+
+    $list = Join-Path $RepoRoot 'tests/test-smoke-classes.txt'
+    if (-not (Test-Path -LiteralPath $list -PathType Leaf)) { return @() }
+    $inGuards = $false
+    foreach ($line in Get-Content -LiteralPath $list) {
+        $text = $line.Trim()
+        if ($text.StartsWith('# pre-push guards')) { $inGuards = $true; continue }
+        if (-not $inGuards -or -not $text -or $text.StartsWith('#')) { continue }
+        $name = ($text -split '\.')[-1]
+        $files = @(Invoke-MotifPrePushGit -RepoRoot $RepoRoot -Arguments @('grep', '-l', '--untracked', '-E',
+            "class[[:space:]]+$name\b", '--', 'tests/*.cs') | Where-Object { $_ })
+        if ($files.Count -eq 0) { throw "Pre-push guard class $text is not a test class; fix $list." }
+        $folder = ($files[0] -split '/')[1]
+        [pscustomobject]@{ Class = $text; Project = "tests/$folder/$folder.csproj" }
+    }
+}
+
+# The guards scan source, the plugin and profile files, and the build's own inputs; a docs-only change skips them.
+function Test-MotifGuardsNeeded {
+    param([Parameter(Mandatory)][AllowEmptyCollection()][string[]] $ChangedPaths)
+    @($ChangedPaths | Where-Object {
+        $_ -match '^(src|tests|plugins?|profiles|manifest|evals|textediting)/|^(Motif\.sln|global\.json|AGENTS\.md|Directory\.[^/]+)$'
+    }).Count -gt 0
+}
+
+# One `dotnet test` per project over its guard classes, all at once.
+function Invoke-MotifGuardTests {
+    param(
+        [Parameter(Mandatory)][string] $RepoRoot,
+        [Parameter(Mandatory)][string] $Configuration,
+        [Parameter(Mandatory)][object[]] $Guard
+    )
+
+    Import-Module (Join-Path $RepoRoot 'tools/MotifParallelSteps.psm1') -Force
+    $steps = @(foreach ($group in $Guard | Group-Object Project) {
+        $filter = @($group.Group | ForEach-Object { "FullyQualifiedName~$($_.Class)." }) -join '|'
+        @{ Name = "guards in $([IO.Path]::GetFileNameWithoutExtension($group.Name))"; File = 'dotnet'; WorkingDirectory = $RepoRoot
+            Arguments = @('test', (Join-Path $RepoRoot $group.Name), '--configuration', $Configuration, '--no-build', '--filter', $filter) }
+    })
+    # A fresh worktree has no ICU beside its test hosts until something puts it there.
+    if (-not $IsWindows -and -not (Copy-MotifStagedIcu -RepoRoot $RepoRoot -Configuration $Configuration)) { return 1 }
+    Write-Host ''
+    Write-Host "==> pre-push guards: $($Guard.Count) test classes" -ForegroundColor Cyan
+    $results = @(Invoke-MotifParallelSteps -Step $steps)
+    if (@($results | Where-Object ExitCode -ne 0).Count -gt 0) {
+        Write-Host 'PrePush guard tests failed.' -ForegroundColor Red
+        return 1
+    }
+    return 0
+}
+
+<#
+  .SYNOPSIS
+  Runs `./build.ps1 -HygieneOnly`, builds the git-touched .csproj projects and the guards' with MOTIF_ANALYZERS=1,
+  and runs the pre-push guard classes unless only files they cannot read changed.
   Returns the process exit code (0 on success).
 #>
 function Invoke-MotifPrePush {
@@ -280,7 +339,9 @@ function Invoke-MotifPrePush {
         $_ -match '(?i)(^|/)Directory\.(Build|Packages)\.[^/]*$|(^|/)\.editorconfig$|(^|/)[^/]*\.globalconfig$'
     })
     $touchedProjects = @(Get-MotifTouchedProjects -RepoRoot $RepoRoot -ChangedPaths $changedPaths)
-    if ($touchedProjects.Count -eq 0) {
+    $guards = @(if (Test-MotifGuardsNeeded -ChangedPaths $changedPaths) { Get-MotifGuardClasses -RepoRoot $RepoRoot })
+    $buildProjects = @(@($touchedProjects) + @($guards | ForEach-Object Project) | Sort-Object -Unique)
+    if ($buildProjects.Count -eq 0) {
         Write-Host ''
         if ($rootConfigChanged.Count -gt 0) {
             Write-Host "PrePush OK: hygiene passed; root build/analyzer config changed ($($rootConfigChanged -join ', ')) with no single owning .csproj — run ./build.ps1 or let CI analyze affected projects." -ForegroundColor Yellow
@@ -295,15 +356,41 @@ function Invoke-MotifPrePush {
     }
 
     Write-Host ''
-    Write-Host "==> pre-push analyzers ($Configuration, MOTIF_ANALYZERS=1): $($touchedProjects -join ', ')" -ForegroundColor Cyan
-    $code = Invoke-MotifTargetBuild -RepoRoot $RepoRoot -Configuration $Configuration -Projects $touchedProjects `
+    Write-Host "==> pre-push analyzers ($Configuration, MOTIF_ANALYZERS=1): $($buildProjects -join ', ')" -ForegroundColor Cyan
+    $code = Invoke-MotifTargetBuild -RepoRoot $RepoRoot -Configuration $Configuration -Projects $buildProjects `
         -ChangedPaths $changedPaths -Label 'pre-push' -Analyzers '1'
+    if ($code -eq 0 -and $guards.Count -gt 0) {
+        $code = Invoke-MotifGuardTests -RepoRoot $RepoRoot -Configuration $Configuration -Guard $guards
+    }
     if ($code -eq 0) {
         Write-Host ''
-        Write-Host "PrePush OK: hygiene and analyzers passed for $($touchedProjects.Count) project(s)." -ForegroundColor Green
+        Write-Host "PrePush OK: hygiene, analyzers for $($buildProjects.Count) project(s) and $($guards.Count) guard class(es) passed." -ForegroundColor Green
     }
     return $code
 }
 
+<#
+  .SYNOPSIS
+  Points this worktree's git hooks at tools/hooks when no value is set, without touching sibling worktrees.
+#>
+function Set-MotifHooksPath {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string] $RepoRoot)
+
+    if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot 'tools/hooks') -PathType Container)) { return }
+    $configured = @(& git -C $RepoRoot config --get core.hooksPath 2>$null)
+    # 1 is git's "not set"; anything else is a value someone chose, or no repository.
+    if ($LASTEXITCODE -eq 1 -and $configured.Count -eq 0) {
+        if ((& git -C $RepoRoot config --local --bool --get extensions.worktreeConfig 2>$null) -ne 'true') {
+            $bare = & git -C $RepoRoot config --local --bool --get core.bare 2>$null
+            $elsewhere = & git -C $RepoRoot config --local --get core.worktree 2>$null
+            if ($bare -eq 'true' -or $elsewhere) { $global:LASTEXITCODE = 0; return }
+            & git -C $RepoRoot config --local extensions.worktreeConfig true 2>$null
+        }
+        & git -C $RepoRoot config --worktree core.hooksPath tools/hooks 2>$null
+    }
+    $global:LASTEXITCODE = 0
+}
+
 Export-ModuleMember -Function Get-MotifChangedPaths, Get-MotifTouchedProjects, Get-MotifCompileTargets, Invoke-MotifCompileTouched,
-    Invoke-MotifPrePush
+    Invoke-MotifPrePush, Get-MotifGuardClasses, Test-MotifGuardsNeeded, Set-MotifHooksPath

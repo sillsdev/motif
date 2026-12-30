@@ -1,0 +1,1 @@
+- A push now runs the quick source, registry and golden guard tests that CI would fail on, and every build sets up the git hooks in a worktree that has none.

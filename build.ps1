@@ -41,8 +41,9 @@
   one directly, printing errors only. No hygiene, staging or tests. Combines with no other switch but -Configuration.
 
 .PARAMETER PrePush
-  Run -HygieneOnly and then build only git-touched .csproj projects with MOTIF_ANALYZERS=1 so Roslyn, xUnit and
-  platform analyzers run locally before push. Cannot be combined with -HygieneOnly, -SkipHygiene or -Project.
+  Run -HygieneOnly, then build the git-touched .csproj projects with MOTIF_ANALYZERS=1 so Roslyn, xUnit and platform
+  analyzers run locally before push, then run the pre-push guard classes of tests/test-smoke-classes.txt unless only
+  files they cannot read changed. Cannot be combined with -HygieneOnly, -SkipHygiene or -Project.
 
 .PARAMETER FullGrammarScan
   Make the grammar-data worktree guard read every tracked file. By default, outside CI, it reads only the files that differ
@@ -149,8 +150,10 @@ Import-Module (Join-Path $repoRoot 'tools/MotifParallelSteps.psm1') -Force
 $callerSharedCompilation = $env:UseSharedCompilation
 $callerCompilationId = $env:SharedCompilationId
 Set-MotifBuildProcessPolicy
+# A worktree made before the hooks existed has neither the pre-commit guard nor pre-push; a chosen value stays.
+Import-Module (Join-Path $repoRoot 'tools/MotifPrePush.psm1') -Force
+Set-MotifHooksPath -RepoRoot $repoRoot
 if ($PrePush -or $CompileTouched) {
-    Import-Module (Join-Path $repoRoot 'tools/MotifPrePush.psm1') -Force
     $mode = if ($PrePush) { 'pre-push' } else { 'compile-touched' }
     $prePushExit = 1
     try {
