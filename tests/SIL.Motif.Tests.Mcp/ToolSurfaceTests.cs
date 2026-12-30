@@ -195,6 +195,7 @@ public sealed class ToolSurfaceTests
         "source set-folder",
         "store restore",
         "store restore-point",
+        "undo",
         "word read-state",
         "word-decision export",
         "word-decision import",
@@ -252,6 +253,7 @@ public sealed class ToolSurfaceTests
             "project tag",
             "store restore",
             "store restore-point",
+            "undo",
             // Not tools yet: the decisions file's shape is being tried on the command line first.
             "word-decision export",
             "word-decision import",
@@ -281,7 +283,7 @@ public sealed class ToolSurfaceTests
         });
 
         Assert.All(CommandCatalog.All.Except(numeralEditors).Where(command =>
-            command.Name is not ("store backup" or "store restore" or "store restore-point") &&
+            command.Name is not ("store backup" or "store restore" or "store restore-point" or "undo") &&
             command.Name is not ("project tag" or "project copy" or "project publish" or "project publish-check") &&
             command.Name is not ("word-decision import" or "word-decision export") && command.Name != "proposal trial" &&
             command.Name != "store prune" && command.Name != "store relocate" &&

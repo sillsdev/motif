@@ -19,21 +19,14 @@ using SIL.Motif.Worker.Store;
 namespace SIL.Motif.Commands;
 
 /// <summary>
-/// Reads live project status for people, assistants, and host hooks without mutating <c>.fwdata</c>.
-/// Clears stale Trial lock files only and never clears an interrupted Apply marker or lock.
+/// Reads live project status for people, assistants, and host hooks from <c>Project.motif.db</c>
+/// and fast <c>(size, mtime)</c> metadata on <c>.fwdata</c> (never hashing <c>.fwdata</c>).
+/// Strictly read-only by default; only <c>--repair</c> clears stale Trial locks or runs store recovery.
 /// </summary>
 public static class StatusCommand
 {
     private static readonly TimeSpan ExternalEditTolerance = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan UnpidStaleTrialLockAge = TimeSpan.FromHours(1);
-
-    /// <summary>Returns the <c>.motif/active-state.json</c> path beside a FieldWorks project.</summary>
-    public static string ActiveStatePathFor(string fwDataPath)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(fwDataPath);
-        var full = MachineScope.FullPath(fwDataPath);
-        return Path.Combine(Path.GetDirectoryName(full)!, ".motif", "active-state.json");
-    }
 
     /// <summary>Returns the <c>.motif</c> folder beside a FieldWorks project.</summary>
     public static string MotifDirFor(string fwDataPath)
@@ -43,45 +36,193 @@ public static class StatusCommand
         return Path.Combine(Path.GetDirectoryName(full)!, ".motif");
     }
 
-    /// <summary>Reads the project status snapshot and auto-clears stale Trial locks only.</summary>
+    /// <summary>
+    /// Reads the project status snapshot without modifying <c>.fwdata</c>, <c>Project.motif.db</c>,
+    /// or lock files.
+    /// </summary>
     public static CommandOutcome<StatusResponse> Read(StatusRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         var located = ProjectStoreCommand.LocateProject(request.ProjectPath);
         if (!located.Succeeded) return CommandOutcome<StatusResponse>.Refused(located.Refusal!);
 
-        var project = located.Value!;
+        return InspectReadOnly(located.Value!, staleLocksCleared: 0, repaired: false, repairSummary: null, rebuiltStore: false, out _);
+    }
+
+    /// <summary>
+    /// Explicitly clears stale Trial locks, recovers or upgrades an older Motif store, and verifies SQLite integrity.
+    /// </summary>
+    public static CommandOutcome<StatusResponse> Repair(string projectPath)
+    {
+        var located = ProjectStoreCommand.LocateProject(projectPath);
+        if (!located.Succeeded) return CommandOutcome<StatusResponse>.Refused(located.Refusal!);
+
+        return RepairProject(located.Value!);
+    }
+
+    /// <summary>
+    /// Reads live status and <c>ProgressState.PendingReceiptId</c> in a single read-only store open for hooks.
+    /// </summary>
+    public static (StatusResponse Status, string? PendingReceiptId)? ReadForHook(string? fwDataPath)
+    {
+        if (string.IsNullOrWhiteSpace(fwDataPath)) return null;
+        var located = ProjectStoreCommand.LocateProject(fwDataPath);
+        if (!located.Succeeded) return null;
+        var outcome = InspectReadOnly(located.Value!, staleLocksCleared: 0, repaired: false, repairSummary: null, rebuiltStore: false, out var pendingReceiptId);
+        return outcome.Succeeded ? (outcome.Value!, pendingReceiptId) : null;
+    }
+
+    /// <summary>
+    /// Reads <c>ProgressState.PendingReceiptId</c> directly from <c>Project.motif.db</c> without writing.
+    /// Returns <see langword="null"/> when no project, store, or pending receipt exists.
+    /// </summary>
+    public static string? ReadPendingReceiptId(string? fwDataPath)
+    {
+        if (string.IsNullOrWhiteSpace(fwDataPath)) return null;
+        try
+        {
+            var located = ProjectStoreCommand.LocateProject(fwDataPath);
+            if (!located.Succeeded) return null;
+            var project = located.Value!;
+            var storePath = ProjectDatabaseCatalog.DatabasePathFor(project);
+            if (!MotifDatabase.Exists(storePath, project)) return null;
+            using var database = MotifDatabase.OpenExistingReadOnly(storePath, project);
+            return ReadProgressSnapshot(database)?.PendingReceiptId;
+        }
+        catch (Exception ex) when (ex is SqliteException or InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException or MotifStoreVersionException or MotifStoreLockException)
+        {
+            return null;
+        }
+    }
+
+    private static CommandOutcome<StatusResponse> RepairProject(ProjectLocator project)
+    {
+        using var writes = ReadVerbStoreAccess.AllowWrites();
+        var fwDataPath = project.FullFwDataPath;
+        var staleLocksCleared = ClearStaleTrialLocks(fwDataPath);
+        var notes = new List<string>();
+        if (staleLocksCleared > 0)
+            notes.Add($"cleared {staleLocksCleared} stale Trial lock(s)");
+
+        var openOutcome = ProjectStoreCommand.OpenAndUpgradeStore(fwDataPath, MotifProductVersion.CurrentText);
+        if (!openOutcome.Succeeded)
+        {
+            var refusal = openOutcome.Refusal!;
+            var nextCommand = refusal.Code switch
+            {
+                RefusalCodes.ProjectBusy => $"motif worker stop --project \"{fwDataPath}\"",
+                RefusalCodes.StoreOtherVersion when refusal.Facts.ContainsKey(RefusalFactNames.StoreNewer) =>
+                    "Install the newer Motif version that created this store (never delete or reset it).",
+                RefusalCodes.StoreOtherVersion => $"motif open \"{fwDataPath}\"",
+                RefusalCodes.StoreOtherProject => $"motif store relocate --project \"{fwDataPath}\"",
+                _ => $"motif store restore --project \"{fwDataPath}\" <backup-dir>",
+            };
+            notes.Add($"store recovery failed: {refusal.Message}");
+            var summary = Capitalize(string.Join("; ", notes)) + ".";
+            var failed = InspectReadOnly(project, staleLocksCleared, repaired: false, repairSummary: summary, rebuiltStore: false, out _);
+            if (!failed.Succeeded) return failed;
+            return CommandOutcome<StatusResponse>.Success(failed.Value! with
+            {
+                CacheState = "needs-resync",
+                NextCommand = nextCommand,
+                Repaired = false,
+                RepairSummary = summary,
+            });
+        }
+
+        var openState = openOutcome.Value!;
+        var rebuiltStore = false;
+        var repaired = staleLocksCleared > 0;
+        if (openState.State == StoreOpenState.Absent)
+        {
+            notes.Add("no Motif store exists yet");
+        }
+        else
+        {
+            if (openState.State == StoreOpenState.Upgraded)
+            {
+                rebuiltStore = true;
+                repaired = true;
+                notes.Add($"upgraded Motif store from schema {openState.FromSchema} to {openState.ToSchema}");
+            }
+
+            var integrity = VerifyStoreIntegrity(project);
+            if (!integrity.Ok)
+            {
+                notes.Add($"store integrity check failed: {integrity.Detail}");
+                var summary = Capitalize(string.Join("; ", notes)) + ".";
+                var bad = InspectReadOnly(project, staleLocksCleared, repaired: false, repairSummary: summary, rebuiltStore: false, out _);
+                if (!bad.Succeeded) return bad;
+                return CommandOutcome<StatusResponse>.Success(bad.Value! with
+                {
+                    CacheState = "needs-resync",
+                    NextCommand = $"motif store restore --project \"{fwDataPath}\" <backup-dir>",
+                    Repaired = false,
+                    RepairSummary = summary,
+                });
+            }
+
+            notes.Add("verified Motif store integrity (ok)");
+        }
+
+        if (notes.Count == 1 && staleLocksCleared == 0 && openState.State == StoreOpenState.Current)
+            notes.Add("no repair was needed");
+
+        var repairSummaryText = Capitalize(string.Join("; ", notes)) + ".";
+        return InspectReadOnly(project, staleLocksCleared, repaired, repairSummaryText, rebuiltStore, out _);
+    }
+
+    private static CommandOutcome<StatusResponse> InspectReadOnly(
+        ProjectLocator project,
+        int staleLocksCleared,
+        bool repaired,
+        string? repairSummary,
+        bool rebuiltStore,
+        out string? pendingReceiptId)
+    {
         var fwDataPath = project.FullFwDataPath;
         var flexOpen = File.Exists(fwDataPath + ".lock");
         var reconciliationNeeded = ProjectReconciliationMarker.Exists(fwDataPath);
-        var staleLocksCleared = ClearStaleTrialLocks(fwDataPath);
         var pendingUndoCount = ApplyRestorePoint.ListPoints(fwDataPath).Count;
-        var fwDataLastWriteUtc = File.Exists(fwDataPath)
-            ? new DateTimeOffset(File.GetLastWriteTimeUtc(fwDataPath), TimeSpan.Zero)
-            : (DateTimeOffset?)null;
+        var fileInfo = ReadFileInfo(fwDataPath);
 
-        var activeState = ReadActiveState(fwDataPath);
-
-        var cacheState = "fresh";
+        var cacheState = "healthy";
+        string? nextCommand = null;
         var externalChangeDetected = false;
         StatusActiveJob? activeJob = null;
         StatusSavedChange? lastSavedChange = null;
         DateTimeOffset? lastKnownWriteUtc = null;
+        ProgressFileStamp? recordedProjectStamp = null;
+        pendingReceiptId = null;
+        var hasBaseline = false;
+        var storeReadable = false;
 
         var storePath = ProjectDatabaseCatalog.DatabasePathFor(project);
         try
         {
             if (!MotifDatabase.Exists(storePath, project))
             {
-                cacheState = "rebuilt";
+                cacheState = "missing-baseline";
+                nextCommand = $"motif baseline capture --project \"{fwDataPath}\"";
             }
             else
             {
                 using var database = MotifDatabase.OpenExistingReadOnly(storePath, project);
+                storeReadable = true;
                 var workspaceKey = ProjectWorkspaceKey.Compute(project);
                 var baseline = new BaselineRepository(database).GetCurrentPublished(workspaceKey);
-                if (baseline?.SourceLastWriteUtc is { } baselineUtc)
-                    lastKnownWriteUtc = baselineUtc;
+                if (baseline is not null)
+                {
+                    hasBaseline = true;
+                    lastKnownWriteUtc = baseline.SourceLastWriteUtc;
+                }
+
+                var progress = ReadProgressSnapshot(database);
+                if (progress is not null)
+                {
+                    pendingReceiptId = progress.PendingReceiptId;
+                    recordedProjectStamp = progress.ProjectStamp;
+                }
 
                 var receipt = ReadLatestReceipt(database);
                 if (receipt is not null)
@@ -97,36 +238,51 @@ public static class StatusCommand
                     activeJob = ToActiveJob(jobs[0], reconciliationNeeded || HasApplyLock(fwDataPath));
             }
         }
-        catch (Exception ex) when (ex is SqliteException or InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException or MotifStoreVersionException or MotifStoreLockException)
+        catch (MotifStoreLockException)
         {
-            cacheState = "rebuilt";
+            cacheState = "needs-resync";
+            nextCommand = $"motif worker stop --project \"{fwDataPath}\"";
+        }
+        catch (MotifStoreVersionException ex) when (ex.Newer)
+        {
+            cacheState = "needs-resync";
+            nextCommand = "Install the newer Motif version that created this store (never delete or reset it).";
+        }
+        catch (Exception ex) when (ex is SqliteException or InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException or MotifStoreVersionException)
+        {
+            cacheState = "needs-resync";
+            nextCommand = $"motif status --project \"{fwDataPath}\" --repair";
         }
 
-        if (activeState is not null)
+        if (storeReadable)
         {
-            if (lastKnownWriteUtc is null && activeState.LastCaptureOrApplyUtc is { } stateUtc)
-                lastKnownWriteUtc = stateUtc;
-            if (activeJob is null && activeState.ActiveJob is { } stateJob)
-                activeJob = reconciliationNeeded || HasApplyLock(fwDataPath)
-                    ? stateJob with { SafeToClose = false }
-                    : stateJob;
-            if (lastSavedChange is null && activeState.LastSavedChange is { } stateChange)
-                // Never claim applied: true solely from active-state.json without an atomic Receipt.
-                lastSavedChange = stateChange with { Applied = false };
+            externalChangeDetected = CheckExternalChange(fileInfo, recordedProjectStamp, lastKnownWriteUtc);
+            if (pendingReceiptId is not null)
+            {
+                cacheState = "needs-resync";
+                nextCommand = $"motif baseline capture --project \"{fwDataPath}\"";
+            }
+            else if (!hasBaseline)
+            {
+                cacheState = "missing-baseline";
+                nextCommand = $"motif baseline capture --project \"{fwDataPath}\"";
+            }
+            else if (externalChangeDetected)
+            {
+                cacheState = "stale";
+                nextCommand = $"motif baseline capture --project \"{fwDataPath}\"";
+            }
+            else
+            {
+                cacheState = rebuiltStore ? "rebuilt" : "healthy";
+                nextCommand = null;
+            }
         }
 
-        if (fwDataLastWriteUtc is { } currentWriteUtc && lastKnownWriteUtc is { } knownWriteUtc &&
-            currentWriteUtc > knownWriteUtc + ExternalEditTolerance)
+        if (reconciliationNeeded)
         {
-            externalChangeDetected = true;
-            if (cacheState == "fresh")
-                cacheState = "resynced";
-        }
-
-        if (cacheState == "fresh" && activeState?.ExternalChangeDetected == true)
-        {
-            externalChangeDetected = true;
-            cacheState = "resynced";
+            cacheState = "needs-resync";
+            nextCommand = $"Inspect {ProjectReconciliationMarker.PathFor(fwDataPath)} and run `motif proposals --project \"{fwDataPath}\"` to reconcile the unconfirmed Apply; do not retry Apply automatically.";
         }
 
         return CommandOutcome<StatusResponse>.Success(new StatusResponse(
@@ -138,7 +294,81 @@ public static class StatusCommand
             lastSavedChange,
             pendingUndoCount,
             reconciliationNeeded,
-            staleLocksCleared));
+            staleLocksCleared,
+            nextCommand,
+            repaired,
+            repairSummary));
+    }
+
+    private static (bool Ok, string Detail) VerifyStoreIntegrity(ProjectLocator project)
+    {
+        try
+        {
+            var storePath = ProjectDatabaseCatalog.DatabasePathFor(project);
+            using var database = MotifDatabase.OpenExistingReadOnly(storePath, project);
+            using var connection = database.OpenConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA quick_check;";
+            var result = command.ExecuteScalar()?.ToString()?.Trim();
+            return string.Equals(result, "ok", StringComparison.OrdinalIgnoreCase)
+                ? (true, "ok")
+                : (false, result ?? "unknown result");
+        }
+        catch (Exception ex) when (ex is SqliteException or InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException or MotifStoreVersionException or MotifStoreLockException)
+        {
+            return (false, ex.Message);
+        }
+    }
+
+    private static (long Length, DateTimeOffset LastWriteUtc)? ReadFileInfo(string fwDataPath)
+    {
+        try
+        {
+            var info = new FileInfo(fwDataPath);
+            if (!info.Exists) return null;
+            return (info.Length, new DateTimeOffset(info.LastWriteTimeUtc, TimeSpan.Zero));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static bool CheckExternalChange(
+        (long Length, DateTimeOffset LastWriteUtc)? fileInfo,
+        ProgressFileStamp? recordedProjectStamp,
+        DateTimeOffset? lastKnownWriteUtc)
+    {
+        if (fileInfo is not { } live) return false;
+        if (recordedProjectStamp is { } stamp)
+        {
+            if (live.Length != stamp.Length) return true;
+            var deltaTicks = Math.Abs(live.LastWriteUtc.UtcDateTime.Ticks - stamp.LastWriteTicks);
+            return deltaTicks > ExternalEditTolerance.Ticks;
+        }
+
+        if (lastKnownWriteUtc is { } knownWriteUtc)
+            return live.LastWriteUtc > knownWriteUtc + ExternalEditTolerance;
+
+        return false;
+    }
+
+    private sealed record ProgressSnapshot(string? PendingReceiptId, ProgressFileStamp? ProjectStamp);
+
+    private static ProgressSnapshot? ReadProgressSnapshot(MotifDatabase database)
+    {
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT PendingReceiptId, SourceIdentityJson FROM ProgressState WHERE Id = 1;";
+        using var reader = command.ExecuteReader();
+        if (!reader.Read()) return null;
+
+        var pendingReceiptId = reader.IsDBNull(0) ? null : reader.GetString(0);
+        if (string.IsNullOrWhiteSpace(pendingReceiptId)) pendingReceiptId = null;
+        var sourceIdentityJson = reader.IsDBNull(1) ? null : reader.GetString(1);
+        var identity = ProgressSourceIdentity.Parse(sourceIdentityJson);
+        var projectStamp = identity?.Files?.FirstOrDefault(file => string.Equals(file.Name, "project", StringComparison.Ordinal));
+        return new ProgressSnapshot(pendingReceiptId, projectStamp);
     }
 
     /// <summary>
@@ -350,57 +580,6 @@ public static class StatusCommand
         return (new StatusSavedChange(name, timestamp, applied), parsedTimestamp);
     }
 
-    private sealed record ActiveStateOverlay(
-        StatusActiveJob? ActiveJob,
-        StatusSavedChange? LastSavedChange,
-        DateTimeOffset? LastCaptureOrApplyUtc,
-        bool ExternalChangeDetected);
-
-    private static ActiveStateOverlay? ReadActiveState(string fwDataPath)
-    {
-        var path = ActiveStatePathFor(fwDataPath);
-        if (!File.Exists(path)) return null;
-
-        try
-        {
-            using var doc = JsonDocument.Parse(File.ReadAllText(path));
-            var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object) return null;
-
-            StatusActiveJob? activeJob = null;
-            if (root.TryGetProperty("activeJob", out var jobEl) && jobEl.ValueKind == JsonValueKind.Object)
-            {
-                var id = jobEl.TryGetProperty("id", out var idEl) ? idEl.GetString() ?? "active" : "active";
-                var step = jobEl.TryGetProperty("step", out var stepEl) && stepEl.TryGetInt32(out var s) ? s : 0;
-                var totalSteps = jobEl.TryGetProperty("totalSteps", out var totalEl) && totalEl.TryGetInt32(out var t) && t > 0 ? t : 1;
-                int? eta = jobEl.TryGetProperty("etaSeconds", out var etaEl) && etaEl.TryGetInt32(out var e) ? e : null;
-                var safe = !jobEl.TryGetProperty("safeToClose", out var safeEl) || safeEl.ValueKind != JsonValueKind.False;
-                activeJob = new StatusActiveJob(id, step, totalSteps, eta, safe);
-            }
-
-            StatusSavedChange? savedChange = null;
-            DateTimeOffset? lastUtc = null;
-            if (root.TryGetProperty("lastSavedChange", out var savedEl) && savedEl.ValueKind == JsonValueKind.Object)
-            {
-                var name = savedEl.TryGetProperty("name", out var nameEl) ? nameEl.GetString() ?? "unknown" : "unknown";
-                var ts = savedEl.TryGetProperty("timestamp", out var tsEl) ? tsEl.GetString() ?? string.Empty : string.Empty;
-                savedChange = new StatusSavedChange(name, ts, Applied: false);
-                if (DateTimeOffset.TryParse(ts, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsedTs))
-                    lastUtc = parsedTs;
-            }
-
-            if (root.TryGetProperty("lastCaptureUtc", out var capEl) && capEl.GetString() is { Length: > 0 } capStr &&
-                DateTimeOffset.TryParse(capStr, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var capUtc))
-            {
-                if (lastUtc is null || capUtc > lastUtc) lastUtc = capUtc;
-            }
-
-            var external = root.TryGetProperty("externalChangeDetected", out var extEl) && extEl.ValueKind == JsonValueKind.True;
-            return new ActiveStateOverlay(activeJob, savedChange, lastUtc, external);
-        }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
-    }
+    private static string Capitalize(string value) =>
+        string.IsNullOrEmpty(value) ? value : char.ToUpperInvariant(value[0]) + value[1..];
 }

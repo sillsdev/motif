@@ -426,9 +426,9 @@ internal static class StoreAndProjectTextRenderer
     {
         var text = new StringBuilder();
         text.AppendLine($"Project: {r.ProjectPath}");
-        text.AppendLine($"FLEx open: {(r.FlexOpen ? "yes (close FieldWorks before Apply or restore)" : "no")}");
-        text.AppendLine($"External changes: {(r.ExternalChangeDetected ? "yes (refresh or recapture before Apply)" : "no")}");
-        text.AppendLine($"Cache: {r.CacheState}");
+        text.AppendLine($"FLEx open: {(r.FlexOpen ? "yes (close FieldWorks before Apply or undo)" : "no")}");
+        text.AppendLine($"External changes: {(r.ExternalChangeDetected ? "yes (recapture baseline before Apply)" : "no")}");
+        text.AppendLine($"Store state: {r.CacheState}");
         if (r.ActiveJob is { } job)
         {
             var eta = job.EtaSeconds is { } s ? $", eta {s}s" : "";
@@ -447,6 +447,21 @@ internal static class StoreAndProjectTextRenderer
             text.AppendLine("Warning: an earlier Apply needs reconciliation; inspect the project before retrying.");
         if (r.StaleLocksCleared > 0)
             text.AppendLine($"Stale Trial locks cleared: {r.StaleLocksCleared}");
+        if (!string.IsNullOrWhiteSpace(r.RepairSummary))
+            text.AppendLine($"Repair: {r.RepairSummary}");
+        if (!string.IsNullOrWhiteSpace(r.NextCommand))
+            text.AppendLine($"Next: {r.NextCommand}");
+        return text.ToString();
+    }
+
+    internal static string RenderUndo(UndoResponse r)
+    {
+        var text = new StringBuilder();
+        text.AppendLine($"Undid Apply for Proposal {r.ProposalId} (restore point from {r.PointCreatedUtc:u}).");
+        text.AppendLine($"Restored {r.FwDataPath} and put back {r.ProposalRows} Proposal row(s). The restore point has been removed.");
+        if (r.KeptProjectFile is not null)
+            text.AppendLine($"The replaced project file was kept at {r.KeptProjectFile}.");
+        text.AppendLine($"Next: run `motif status --project \"{r.FwDataPath}\"` or `motif baseline capture --project \"{r.FwDataPath}\"`.");
         return text.ToString();
     }
 
@@ -458,7 +473,7 @@ internal static class StoreAndProjectTextRenderer
         text.AppendLine($"Runtime: {r.Runtime} | OS: {r.OperatingSystem}");
         text.AppendLine($"Project: {r.ProjectLabel}");
         if (r.CacheState is not null)
-            text.AppendLine($"FLEx open: {(r.FlexOpen == true ? "yes" : "no")} | External changes: {(r.ExternalChangeDetected == true ? "yes" : "no")} | Cache: {r.CacheState} | Pending undo: {r.PendingUndoCount ?? 0}");
+            text.AppendLine($"FLEx open: {(r.FlexOpen == true ? "yes" : "no")} | External changes: {(r.ExternalChangeDetected == true ? "yes" : "no")} | Store state: {r.CacheState} | Pending undo: {r.PendingUndoCount ?? 0}");
         if (r.ReconciliationNeeded == true)
             text.AppendLine("Reconciliation needed: yes");
         text.AppendLine($"Redacted categories: {string.Join(", ", r.StrippedCategories)}");

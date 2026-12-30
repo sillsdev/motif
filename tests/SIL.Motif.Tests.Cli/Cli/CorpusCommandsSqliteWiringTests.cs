@@ -142,9 +142,12 @@ public sealed class CorpusCommandsSqliteWiringTests : IDisposable
         Assert.Equal("No corpus 'missing' in store.", missingText.Refusal.Message);
         Assert.Equal("corpus.not-found", missingJson.Refusal!.Code);
         Assert.Equal("No corpus 'missing' in store.", missingJson.Refusal.Message);
-        Assert.Equal(
-            "No corpus 'missing' in store." + Environment.NewLine,
-            CommandTextRenderer.Render(missingText, asJson: false).Output);
+        var lines = CommandTextRenderer.Render(missingText, asJson: false).Output
+            .Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(3, lines.Length);
+        Assert.Equal("No corpus 'missing' in store.", lines[0]);
+        Assert.Equal("Why: The requested item could not be found.", lines[1]);
+        Assert.Equal("Next: Check the id or name against what the read commands return, then try again.", lines[2]);
 
         // The database lives beside the project, not in a directory the caller happened to run from.
         Assert.True(File.Exists(ProjectDatabaseCatalog.DatabasePathFor(project)));

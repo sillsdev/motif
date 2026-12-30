@@ -1629,7 +1629,13 @@ public static class CommandCatalog
         new CommandDescriptor("status", typeof(StatusRequest), typeof(StatusResponse), CommandSurface.Released, AgentClass.Read)
         {
             Cli = CliCommandMetadata.FromSyntax("Project", "status", new CliCommandSyntax(
-                "status", [CliCommandSyntax.Opt("project", "<fwdata>", required: true)])),
+                "status", [CliCommandSyntax.Opt("project", "<fwdata>", required: true), CliCommandSyntax.Flag("repair")])),
+        },
+        new CommandDescriptor("undo", typeof(UndoRequest), typeof(UndoResponse), CommandSurface.Released, AgentClass.HumanOnly)
+        {
+            ExposeAsAgentTool = false,
+            Cli = CliCommandMetadata.FromSyntax("Project", "undo", new CliCommandSyntax(
+                "undo", [CliCommandSyntax.Opt("project", "<fwdata>", required: true)])),
         },
         new CommandDescriptor("report-problem", typeof(ReportProblemRequest), typeof(ReportProblemResponse), CommandSurface.Released, AgentClass.Read)
         {

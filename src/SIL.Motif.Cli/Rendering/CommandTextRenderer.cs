@@ -180,6 +180,7 @@ public static class CommandTextRenderer
             SourceProgressResponse r => AssessmentTextRenderer.RenderSourceProgress(r),
             OverviewResponse r => AssessmentTextRenderer.RenderOverview(r),
             StatusResponse r => StoreAndProjectTextRenderer.RenderStatus(r),
+            UndoResponse r => StoreAndProjectTextRenderer.RenderUndo(r),
             ReportProblemResponse r => StoreAndProjectTextRenderer.RenderReportProblem(r),
             ActivitySummary r => AssessmentTextRenderer.RenderActivity(r),
 

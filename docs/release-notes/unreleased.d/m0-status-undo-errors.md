@@ -1,0 +1,3 @@
+- Made `motif status` strictly read-only over `Project.motif.db` and fast `(size, mtime)` metadata (`healthy`, `stale`, `needs-resync`, `missing-baseline`, plus exact `nextCommand`), retired `.motif/active-state.json`, and added explicit `motif status --repair` for real stale-lock cleanup and verified store recovery (Part of `#2707`).
+- Added human-only `motif undo --project <fwdata>` as a thin wrapper over `ApplyRestorePoint` with linguist-friendly output and no extra snapshots or MCP tool exposure (Part of `#2707`).
+- Standardized CLI refusal text output on a uniform 3-line layout (`error: <what>`, `Why: <why>`, `Next: <next>`) in `CliRefusalRenderer` without changing `--json` envelopes (Part of `#2707`).

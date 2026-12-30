@@ -97,16 +97,16 @@ internal static partial class HookCommand
         using (doc)
         {
             var root = doc?.RootElement;
-            var activeStatePath = ResolveActiveStatePath(projectArg, root);
+            var projectPath = ResolveProjectPath(projectArg, root);
             return eventName switch
             {
                 "pre-tool" => HandlePreTool(format, root, stdout, stderr),
-                "post-tool" => HandlePostTool(format, rawInput, ResolveProjectPath(projectArg, root), activeStatePath, stdout, environment),
-                "session-start" => HandleBanner(format, "SessionStart", activeStatePath, stdout),
-                "post-compact" => HandleBanner(format, "PostCompact", activeStatePath, stdout),
-                "pre-compress" => HandlePreCompress(format, activeStatePath, stdout),
-                "pre-invocation" => HandlePreInvocation(format, root, activeStatePath, stdout),
-                "stop" => HandleStop(format, root, activeStatePath, stdout, stderr),
+                "post-tool" => HandlePostTool(format, rawInput, projectPath, stdout, environment),
+                "session-start" => HandleBanner(format, "SessionStart", projectPath, stdout),
+                "post-compact" => HandleBanner(format, "PostCompact", projectPath, stdout),
+                "pre-compress" => HandlePreCompress(format, stdout),
+                "pre-invocation" => HandlePreInvocation(format, root, projectPath, stdout),
+                "stop" => HandleStop(format, root, projectPath, stdout, stderr),
                 _ => HandleNoOp(format, stdout),
             };
         }
@@ -162,13 +162,12 @@ internal static partial class HookCommand
         string format,
         string rawInput,
         string? projectArg,
-        string? activeStatePath,
         TextWriter stdout,
         IReadOnlyDictionary<string, string?>? environment)
     {
-        if (IsCaptureEnabled(activeStatePath, environment) && activeStatePath is not null)
+        if (IsCaptureEnabled(environment) && !string.IsNullOrWhiteSpace(projectArg))
         {
-            var motifDir = Path.GetDirectoryName(activeStatePath);
+            var motifDir = StatusCommand.MotifDirFor(projectArg);
             if (!string.IsNullOrEmpty(motifDir) && Directory.Exists(motifDir))
             {
                 try
@@ -193,9 +192,9 @@ internal static partial class HookCommand
         return 0;
     }
 
-    private static int HandleBanner(string format, string claudeEventName, string? activeStatePath, TextWriter stdout)
+    private static int HandleBanner(string format, string claudeEventName, string? projectPath, TextWriter stdout)
     {
-        var banner = BuildStatusBanner(activeStatePath);
+        var banner = BuildStatusBanner(projectPath);
         switch (format)
         {
             case "claude":
@@ -228,33 +227,14 @@ internal static partial class HookCommand
         }
     }
 
-    private static int HandlePreCompress(string format, string? activeStatePath, TextWriter stdout)
+    private static int HandlePreCompress(string format, TextWriter stdout)
     {
-        if (activeStatePath is not null && File.Exists(activeStatePath))
-        {
-            var tempPath = activeStatePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                var node = JsonNode.Parse(File.ReadAllText(activeStatePath)) as JsonObject;
-                if (node is not null)
-                {
-                    node["lastPreCompressUtc"] = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
-                    File.WriteAllText(tempPath, node.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-                    File.Move(tempPath, activeStatePath, overwrite: true);
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-            {
-                try { if (File.Exists(tempPath)) File.Delete(tempPath); }
-                catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException) { }
-            }
-        }
-
+        // No sidecar file is written; live state comes strictly from Project.motif.db.
         if (format != "codex") WriteJson(stdout, new JsonObject());
         return 0;
     }
 
-    private static int HandlePreInvocation(string format, JsonElement? root, string? activeStatePath, TextWriter stdout)
+    private static int HandlePreInvocation(string format, JsonElement? root, string? projectPath, TextWriter stdout)
     {
         if (format != "agy")
         {
@@ -269,7 +249,7 @@ internal static partial class HookCommand
             return 0;
         }
 
-        var banner = BuildStatusBanner(activeStatePath);
+        var banner = BuildStatusBanner(projectPath);
         WriteJson(stdout, new JsonObject
         {
             ["injectSteps"] = new JsonArray
@@ -286,9 +266,9 @@ internal static partial class HookCommand
         return 0;
     }
 
-    private static int HandleStop(string format, JsonElement? root, string? activeStatePath, TextWriter stdout, TextWriter stderr)
+    private static int HandleStop(string format, JsonElement? root, string? projectPath, TextWriter stdout, TextWriter stderr)
     {
-        var pendingReceipt = ReadPendingReceipt(activeStatePath);
+        var pendingReceipt = StatusCommand.ReadPendingReceiptId(projectPath);
 
         switch (format)
         {
@@ -391,23 +371,23 @@ internal static partial class HookCommand
             fileName.EndsWith("." + MotifDataPaths.MachineDatabaseFileName, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string BuildStatusBanner(string? activeStatePath)
+    private static string BuildStatusBanner(string? projectPath)
     {
-        if (activeStatePath is null || !File.Exists(activeStatePath))
+        if (string.IsNullOrWhiteSpace(projectPath) || !File.Exists(projectPath))
             return "Motif ready. Run `motif status --project <path>.fwdata --json` before drafting or applying changes.";
 
         try
         {
-            using var doc = JsonDocument.Parse(File.ReadAllText(activeStatePath));
-            var root = doc.RootElement;
-            var cache = TryGetString(root, "cacheState") ?? "unknown";
-            var flexOpen = TryGetBool(root, "flexOpen") == true ? "open" : "closed";
-            var job = root.TryGetProperty("activeJob", out var jobEl) && jobEl.ValueKind == JsonValueKind.Object
-                ? $"active job {TryGetString(jobEl, "id") ?? "running"}"
+            if (StatusCommand.ReadForHook(projectPath) is not var (status, pending))
+                return "Motif ready. Run `motif status --project <path>.fwdata --json` to inspect project state.";
+
+            var flexOpen = status.FlexOpen ? "open" : "closed";
+            var job = status.ActiveJob is { } active
+                ? $"active job {active.Id}"
                 : "idle";
-            var pending = ReadPendingReceipt(activeStatePath);
             var receiptNote = pending is null ? "" : $" | pending receipt: {pending}";
-            return $"Motif status: FLEx {flexOpen} | cache {cache} | {job}{receiptNote}.";
+            var nextNote = status.NextCommand is null ? "" : $" | next: {status.NextCommand}";
+            return $"Motif status: FLEx {flexOpen} | store {status.CacheState} | {job}{receiptNote}{nextNote}.";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -415,46 +395,14 @@ internal static partial class HookCommand
         }
     }
 
-    private static string? ReadPendingReceipt(string? activeStatePath)
-    {
-        if (activeStatePath is null || !File.Exists(activeStatePath)) return null;
-        try
-        {
-            using var doc = JsonDocument.Parse(File.ReadAllText(activeStatePath));
-            var root = doc.RootElement;
-            if (root.TryGetProperty("pendingReceiptId", out var idEl) && idEl.ValueKind == JsonValueKind.String &&
-                idEl.GetString() is { Length: > 0 } receiptId)
-                return receiptId;
-            if (TryGetBool(root, "pendingReceipt") == true)
-                return "pending";
-            return null;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
-            return null;
-        }
-    }
-
-    private static bool IsCaptureEnabled(string? activeStatePath, IReadOnlyDictionary<string, string?>? environment)
+    private static bool IsCaptureEnabled(IReadOnlyDictionary<string, string?>? environment)
     {
         if (environment is not null && environment.TryGetValue(CaptureEnvVar, out var provided))
         {
             return string.Equals(provided, "1", StringComparison.Ordinal) ||
                 string.Equals(provided, "true", StringComparison.OrdinalIgnoreCase);
         }
-        if (MotifSettings.IsTrue(MotifSettings.HookCapture))
-            return true;
-
-        if (activeStatePath is null || !File.Exists(activeStatePath)) return false;
-        try
-        {
-            using var doc = JsonDocument.Parse(File.ReadAllText(activeStatePath));
-            return TryGetBool(doc.RootElement, "captureEnabled") == true;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
-            return false;
-        }
+        return MotifSettings.IsTrue(MotifSettings.HookCapture);
     }
 
     private static int ReadInvocationNum(JsonElement? root)
@@ -472,25 +420,6 @@ internal static partial class HookCommand
             return projectArg;
         if (root is { ValueKind: JsonValueKind.Object } obj)
             return TryGetString(obj, "projectPath") ?? TryGetString(obj, "project_path") ?? TryGetNestedString(obj, "project", "projectPath", "project_path");
-        return null;
-    }
-
-    private static string? ResolveActiveStatePath(string? projectArg, JsonElement? root)
-    {
-        if (!string.IsNullOrWhiteSpace(projectArg))
-            return StatusCommand.ActiveStatePathFor(projectArg);
-
-        if (root is { ValueKind: JsonValueKind.Object } obj)
-        {
-            var projectPath = TryGetString(obj, "projectPath") ?? TryGetString(obj, "project_path");
-            if (!string.IsNullOrWhiteSpace(projectPath))
-                return StatusCommand.ActiveStatePathFor(projectPath);
-
-            var cwd = TryGetString(obj, "cwd");
-            if (!string.IsNullOrWhiteSpace(cwd))
-                return Path.Combine(cwd, ".motif", "active-state.json");
-        }
-
         return null;
     }
 

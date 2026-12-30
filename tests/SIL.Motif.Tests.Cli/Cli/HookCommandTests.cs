@@ -2,9 +2,13 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using SIL.Motif.Cli;
 using SIL.Motif.Cli.Rendering;
+using SIL.Motif.Commands;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Store;
+using SIL.Motif.Worker.Projects;
+using SIL.Motif.Worker.Store;
 using Xunit;
 
 namespace SIL.Motif.Tests.Cli;
@@ -35,14 +39,37 @@ public sealed class HookCommandTests : IDisposable
         return (exit, output.ToString(), error.ToString());
     }
 
-    private string CreateActiveState(object payload)
+    private string CreateProject(bool withMotifDir = false, bool seedStore = false, string? pendingReceiptId = null)
     {
         var projectDir = Path.Combine(_root, "Proj-" + Guid.NewGuid().ToString("N")[..8]);
-        var motifDir = Path.Combine(projectDir, ".motif");
-        Directory.CreateDirectory(motifDir);
+        Directory.CreateDirectory(projectDir);
+        if (withMotifDir)
+            Directory.CreateDirectory(Path.Combine(projectDir, ".motif"));
         var fwData = Path.Combine(projectDir, "Test.fwdata");
         File.WriteAllText(fwData, "<languageproject />");
-        File.WriteAllText(Path.Combine(motifDir, "active-state.json"), JsonSerializer.Serialize(payload));
+
+        if (seedStore || pendingReceiptId is not null)
+        {
+            var located = ProjectStoreCommand.LocateProject(fwData);
+            Assert.True(located.Succeeded, located.Refusal?.Message);
+            var project = located.Value!;
+            var storePath = ProjectDatabaseCatalog.DatabasePathFor(project);
+            using var database = MotifDatabase.OpenOwned(storePath, project, MotifSchema.CurrentSchema, MotifProductVersion.Current);
+            if (pendingReceiptId is not null)
+            {
+                using var connection = database.OpenConnection();
+                using var command = connection.CreateCommand();
+                command.CommandText = """
+                    INSERT INTO ProgressState (Id, Revision, ContentRevision, JudgementRevision, SourceLastWriteUtc,
+                        PendingReceiptId, TotalsJson, ExcludedJson, SourceIdentityJson)
+                    VALUES (1, 'r1', 'c1', 'j1', $now, $pending, '{}', '{}', NULL);
+                    """;
+                command.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O"));
+                command.Parameters.AddWithValue("$pending", pendingReceiptId);
+                command.ExecuteNonQuery();
+            }
+        }
+
         return fwData;
     }
 
@@ -120,9 +147,9 @@ public sealed class HookCommandTests : IDisposable
     }
 
     [Fact]
-    public void GeminiProtocolsEmitStrictJsonAndPreCompressPreservesActiveState()
+    public void GeminiProtocolsEmitStrictJsonAndPreCompressWritesNoSidecarFile()
     {
-        var fwData = CreateActiveState(new { cacheState = "fresh", flexOpen = false });
+        var fwData = CreateProject(seedStore: true);
         var denyInput = JsonSerializer.Serialize(new { tool_name = "shell", tool_input = new { command = "sqlite3 motif.db 'drop table x'" } });
         var (denyExit, denyOut, _) = RunHook(["pre-tool", "--format", "gemini"], denyInput);
         Assert.Equal(0, denyExit);
@@ -132,13 +159,12 @@ public sealed class HookCommandTests : IDisposable
 
         var (startExit, startOut, _) = RunHook(["session-start", "--format", "gemini", "--project", fwData], "{}");
         Assert.Equal(0, startExit);
-        Assert.Contains("cache fresh", JsonNode.Parse(startOut)!["systemMessage"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("store missing-baseline", JsonNode.Parse(startOut)!["systemMessage"]!.GetValue<string>(), StringComparison.Ordinal);
 
         var (compExit, compOut, _) = RunHook(["pre-compress", "--format", "gemini", "--project", fwData], "{}");
         Assert.Equal(0, compExit);
         Assert.Equal("{}", compOut.Trim());
-        var stateJson = JsonNode.Parse(File.ReadAllText(StatusCommand.ActiveStatePathFor(fwData)))!.AsObject();
-        Assert.NotNull(stateJson["lastPreCompressUtc"]);
+        Assert.False(Directory.Exists(StatusCommand.MotifDirFor(fwData)));
 
         var (stopExit, stopOut, _) = RunHook(["stop", "--format", "gemini", "--project", fwData], "{}");
         Assert.Equal(0, stopExit);
@@ -181,14 +207,14 @@ public sealed class HookCommandTests : IDisposable
     }
 
     [Fact]
-    public void AgyStopHonorsContinuationActiveAndPendingReceiptOnly()
+    public void AgyStopHonorsContinuationActiveAndPendingReceiptFromStoreOnly()
     {
-        var cleanFwData = CreateActiveState(new { cacheState = "fresh" });
+        var cleanFwData = CreateProject(seedStore: true);
         var (cleanExit, cleanOut, _) = RunHook(["stop", "--format", "agy", "--project", cleanFwData], "{\"continuationActive\":false,\"lastMessage\":\"ERROR pending apply!\"}");
         Assert.Equal(0, cleanExit);
         Assert.Equal("allow", JsonNode.Parse(cleanOut)!["decision"]!.GetValue<string>());
 
-        var pendingFwData = CreateActiveState(new { cacheState = "fresh", pendingReceiptId = "rcpt-123" });
+        var pendingFwData = CreateProject(pendingReceiptId: "rcpt-123");
         var (contExit, contOut, _) = RunHook(["stop", "--format", "agy", "--project", pendingFwData], "{\"continuationActive\":false}");
         Assert.Equal(0, contExit);
         var contJson = JsonNode.Parse(contOut)!.AsObject();
@@ -203,7 +229,7 @@ public sealed class HookCommandTests : IDisposable
     [Fact]
     public void PostToolIsOptInNoOpAndRedactsCanaryWhenEnabled()
     {
-        var fwData = CreateActiveState(new { cacheState = "fresh" });
+        var fwData = CreateProject(withMotifDir: true);
         var tracePath = Path.Combine(StatusCommand.MotifDirFor(fwData), "hook-trace.jsonl");
         var payload = JsonSerializer.Serialize(new
         {
@@ -265,16 +291,17 @@ public sealed class HookCommandTests : IDisposable
             "/proj/Koro.fwdata",
             FlexOpen: true,
             ExternalChangeDetected: false,
-            CacheState: "fresh",
+            CacheState: "healthy",
             ActiveJob: new StatusActiveJob("job-1", 1, 3, 20, true),
             LastSavedChange: new StatusSavedChange("Add plural", "2026-12-29T00:00:00Z", true),
             PendingUndoCount: 2,
             ReconciliationNeeded: false,
-            StaleLocksCleared: 1);
+            StaleLocksCleared: 0);
 
         var statusRendered = CommandTextRenderer.Render(CommandOutcome<StatusResponse>.Success(status), asJson: false);
         Assert.Equal(0, statusRendered.ExitCode);
         Assert.Contains("FLEx open: yes", statusRendered.Output, StringComparison.Ordinal);
+        Assert.Contains("Store state: healthy", statusRendered.Output, StringComparison.Ordinal);
         Assert.Contains("Active job: job-1 (step 1/3, eta 20s, safe to close: yes)", statusRendered.Output, StringComparison.Ordinal);
         Assert.Contains("Pending undo points: 2", statusRendered.Output, StringComparison.Ordinal);
 
@@ -287,7 +314,7 @@ public sealed class HookCommandTests : IDisposable
             ProjectLabel: "<project>",
             FlexOpen: false,
             ExternalChangeDetected: false,
-            CacheState: "fresh",
+            CacheState: "healthy",
             PendingUndoCount: 0,
             ReconciliationNeeded: false,
             RedactedLogLines: ["2026-12-29T00:00:00Z <redacted>"],

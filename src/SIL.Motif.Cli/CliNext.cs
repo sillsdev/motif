@@ -33,6 +33,53 @@ internal static class CliNext
         return hint;
     }
 
+    /// <summary>Splits refusal guidance into separate <c>Why</c> and <c>Next</c> lines for human terminal output.</summary>
+    internal static (string Why, string Next) Explain(Refusal refusal)
+    {
+        var fallbackNext = RefusalCatalog.ReasonHint(refusal.Reason);
+        var outcomeHelp = RefusalCatalog.WaitOutcomeHelp(refusal);
+        var helpKey = outcomeHelp ?? refusal.Code;
+        var why = Help.RefusalWhy(helpKey) ?? ReasonWhy(refusal.Reason);
+        string next;
+        if (refusal.Code == RefusalCodes.StoreRestorePointMissing)
+        {
+            next = "Apply writes a restore point each time it changes the project; restore a `motif store backup` with `motif store restore` instead.";
+        }
+        else if (RefusalCatalog.NextStepFor(refusal) is { } step)
+        {
+            next = step.Command == NextStep.AskPerson
+                ? "Ask the person to run this command (without --autonomous)."
+                : RenderStep(step, refusal).Trim() is { Length: > 0 } rendered
+                    ? rendered
+                    : fallbackNext;
+        }
+        else
+        {
+            next = fallbackNext;
+        }
+
+        foreach (var (key, value) in refusal.Facts)
+        {
+            why = why.Replace("{" + key + "}", value, StringComparison.Ordinal);
+            next = next.Replace("{" + key + "}", value, StringComparison.Ordinal);
+        }
+
+        return (why, next);
+    }
+
+    private static string ReasonWhy(FailureReason reason) => reason switch
+    {
+        FailureReason.InvalidArgument => "The command arguments or values were not valid.",
+        FailureReason.NotFound => "The requested item could not be found.",
+        FailureReason.Refused => "Motif refused to perform this action to keep the project safe.",
+        FailureReason.Cancelled => "The operation was stopped before it finished.",
+        FailureReason.StoppedByBudget => "The operation hit its configured time limit.",
+        FailureReason.Busy => "Another Motif process or FieldWorks is currently using the project.",
+        FailureReason.StoreInconsistent => "Motif's stored data for this project could not be verified.",
+        FailureReason.InternalError => "An unexpected internal error occurred inside Motif.",
+        _ => "The command could not complete as requested.",
+    };
+
     /// <summary>A failure envelope carrying the steering sentence its reason and code earn.</summary>
     public static FailureEnvelope Envelope(FailureReason reason, string message,
         IReadOnlyDictionary<string, string>? detail = null, string? code = null,

@@ -220,7 +220,11 @@ public sealed class ProgramUnexpectedFailureTests(PristineProjectFixture pristin
         }
         else
         {
-            Assert.Equal("cli.cancelled: injected cancellation" + Environment.NewLine, result.Error);
+            var lines = result.Error.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+            Assert.Equal(3, lines.Length);
+            Assert.Equal("cli.cancelled: injected cancellation", lines[0]);
+            Assert.Equal("Why: The operation was stopped before it finished.", lines[1]);
+            Assert.Equal("Next: The work was cancelled. Try again if it is still wanted.", lines[2]);
         }
     }
 

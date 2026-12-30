@@ -3879,7 +3879,7 @@
   },
   "status": {
     "title": "Read project status",
-    "description": "Reads live project state: whether FieldWorks holds the lock, external edits since the last capture or apply, disposable SQLite cache health, active job progress, latest saved change, and pending undo count. Clears stale Trial locks only and never clears an interrupted Apply marker.",
+    "description": "Reads live project state directly from Project.motif.db and fast (size, mtime) metadata on .fwdata without writing: FieldWorks lock, external edits, store state (healthy, stale, needs-resync, or missing-baseline), active job progress, latest saved change, pending undo count, and next command. Pass --repair on the CLI to clear stale Trial locks and recover or verify the store.",
     "source": "Hand-written from the status contract."
   },
   "store backup": {
@@ -3933,6 +3933,11 @@
     "fields": {
       "proposal_id": "The Deferred Proposal to bring back to Waiting."
     }
+  },
+  "undo": {
+    "title": "Undo the last Apply",
+    "description": "Reverts the project file and affected store rows to just before the most recent Apply using the existing pre-Apply restore point. A person runs it; it refuses if no restore point exists, FieldWorks is open, or the project changed after Apply.",
+    "source": "Hand-written from the Apply restore point behavior."
   },
   "warnings": {
     "title": "Read grammar warnings",

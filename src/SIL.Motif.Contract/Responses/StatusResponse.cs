@@ -18,12 +18,15 @@ public sealed record StatusSavedChange(string Name, string Timestamp, bool Appli
 /// <param name="ProjectPath">The resolved path to the FieldWorks <c>.fwdata</c> file.</param>
 /// <param name="FlexOpen">Whether FieldWorks currently holds the project's <c>.lock</c> file.</param>
 /// <param name="ExternalChangeDetected">Whether the project file changed outside Motif since the last recorded capture or apply.</param>
-/// <param name="CacheState">Health of Motif's disposable SQLite store: <c>fresh</c>, <c>resynced</c>, or <c>rebuilt</c>.</param>
+/// <param name="CacheState">Health of Motif's paired SQLite store: <c>healthy</c>, <c>stale</c>, <c>needs-resync</c>, or <c>missing-baseline</c>; <c>rebuilt</c> only after <c>--repair</c> actually upgraded and verified the store.</param>
 /// <param name="ActiveJob">The currently active job, or <see langword="null"/> when idle.</param>
 /// <param name="LastSavedChange">The latest recorded saved change, or <see langword="null"/> when none exists.</param>
 /// <param name="PendingUndoCount">Number of sequential <c>.fwdata</c> restore points available on disk.</param>
 /// <param name="ReconciliationNeeded">Whether an interrupted Apply marker requires a person to inspect the project.</param>
-/// <param name="StaleLocksCleared">Number of stale Trial lock files automatically removed during this status check.</param>
+/// <param name="StaleLocksCleared">Number of stale Trial lock files removed (always 0 during read-only status; non-zero only when <c>--repair</c> ran).</param>
+/// <param name="NextCommand">The exact next command to run when the project is not healthy, or <see langword="null"/> when no action is needed.</param>
+/// <param name="Repaired">True only when <c>--repair</c> actually performed and verified recovery.</param>
+/// <param name="RepairSummary">Plain-English summary of what <c>--repair</c> checked or recovered, or <see langword="null"/> for read-only status.</param>
 public sealed record StatusResponse(
     string ProjectPath,
     bool FlexOpen,
@@ -33,4 +36,7 @@ public sealed record StatusResponse(
     StatusSavedChange? LastSavedChange,
     int PendingUndoCount,
     bool ReconciliationNeeded = false,
-    int StaleLocksCleared = 0);
+    int StaleLocksCleared = 0,
+    string? NextCommand = null,
+    bool Repaired = false,
+    string? RepairSummary = null);
