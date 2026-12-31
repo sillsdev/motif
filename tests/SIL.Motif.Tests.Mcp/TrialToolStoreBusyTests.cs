@@ -70,7 +70,8 @@ public sealed class TrialToolStoreBusyTests(PristineProjectFixture pristine)
             var loop = ProjectJobHandlers.CreateLoop(database, baselines, workspaceKey, project,
                 new RunnerOptions { Root = Path.Combine(projectFiles.ManagedRoot, "runner"), ParserPath = parserPath },
                 invoker, "mcp-busy-runner", lanes);
-            await loop.RunUntilIdleAsync(CancellationToken.None);
+            await Wait.Bound(loop.RunUntilIdleAsync(CancellationToken.None), "the runner to finish the queued Trial",
+                TimeSpan.FromSeconds(120));
         }
 
         // The runner's write lock outlasts the store's busy timeout and is released once the read has been refused.
@@ -89,7 +90,7 @@ public sealed class TrialToolStoreBusyTests(PristineProjectFixture pristine)
             held.SetResult();
             Wait.Bound(release, "the SQLite write-lock holder to be released", TimeSpan.FromSeconds(60));
         });
-        await held.Task;
+        await Wait.Bound(held.Task, "the SQLite write lock to be taken", TimeSpan.FromSeconds(60));
         try
         {
             var outcome = await entry.Run(context, new ToolArgs(args, entry.ArgumentNames), CancellationToken.None);

@@ -1222,6 +1222,7 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
             partial.FeatureOnly.Changes.Select(change => (change.Value, change.Change, change.Count))
                 .OrderByDescending(change => change.Change));
         Assert.All(partial.FeatureOnly.Changes, change => Assert.Equal((FeatureId(1), "restated"), (change.Feature, change.ExampleWord)));
+        AssertPublishedSchema(JsonSerializer.Serialize<TrialReviewResult>(report, ReviewJson.Options));
         var summary = JsonNode.Parse(ProposalTrialReads.Run(new ProposalTrialRequest(fixture.Project, proposal), TestActors.Person)
             .Value!.Json)!["counts"]!;
         Assert.Equal(1, summary["partialLosses"]!.GetValue<long>());
@@ -1272,6 +1273,17 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
             CanonicalId.FromGuid(number.Guid).Value, CanonicalId.FromGuid(singular.Guid).Value, "removed", 2, "cats")]));
 
         Assert.Equal(("number", "sg", "removed", 2L), (named.Feature, named.Value, named.Change, named.Count));
+    }
+
+    private static void AssertPublishedSchema(string json)
+    {
+        using var stream = typeof(ReportView).Assembly.GetManifestResourceStream(
+            "SIL.Motif.Contract.Schemas.proposal-review-report.schema.json")!;
+        using var document = JsonDocument.Parse(json);
+        var result = Json.Schema.JsonSchema.FromText(new StreamReader(stream).ReadToEnd())
+            .Evaluate(document.RootElement, new Json.Schema.EvaluationOptions { OutputFormat = Json.Schema.OutputFormat.List });
+        Assert.True(result.IsValid, string.Join("; ", (result.Details ?? []).Where(detail => !detail.IsValid && detail.Errors is not null)
+            .Select(detail => detail.InstanceLocation + " " + detail.EvaluationPath + " " + string.Join(",", detail.Errors!.Values))));
     }
 
     private static string FeatureId(int number) => CanonicalId.FromGuid(new Guid(number, 7, 0, new byte[8])).Value;
