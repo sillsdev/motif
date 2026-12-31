@@ -81,6 +81,8 @@ Tools marked **full** are reached only with `--profile full`; the rest are in th
 
 ## Hard rules
 
+- A reading counts as right only when its senses and affix meanings are right, not when the word merely parses.
+  How to check one: [references/check-meaning.md](references/check-meaning.md).
 - Represent the language faithfully before making the parser fast. The few cases where speed may decide, and how to
   record an explicit exception, are in [references/mechanism-ladder.md](references/mechanism-ladder.md).
 - Before a batch of 5 or more same-shape objects, try the rule and record the attempt; `motif_parsimony_rule_attempts` (full) lists such groups.
@@ -90,5 +92,6 @@ Tools marked **full** are reached only with `--profile full`; the rest are in th
 ## Completion
 
 Finished means: a recorded verdict, an encoding that follows it (rule for PASS; list
-after FAIL or for a lexical fact; questions queued for UNDECIDED), and a Guide that matches the rules as Trial
+after FAIL or for a lexical fact; questions queued for UNDECIDED), a real meaning on every entry, sense and affix
+added or changed (or an open issue that names the gap), and a Guide that matches the rules as Trial
 left them. Briefs use [references/brief-template.md](references/brief-template.md).

@@ -1,0 +1,1 @@
+- The text the MCP server gives an agent, and the `grammar` skill, now say that a word is right only when its senses and affix meanings are right, not when it merely parses. A new page, `check-meaning`, says how to check a gloss or a sense against sources and sentences.

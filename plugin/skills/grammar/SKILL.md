@@ -40,6 +40,24 @@ costs about the same Trial, reading and Apply, whether it helps ten words or ten
 size order: count each issue's running words from saved readings, keep the number as a `size:<n>` label, and compare.
 This is guidance: a small fix may go alone when there is a reason, such as a wrong form that is already published.
 
+## A reading is right only when its meaning is right
+
+The value of a grammar is what it says about each word: the stem, its sense, and what each affix means. A word that
+parses with an empty, placeholder or wrong gloss is covered but not yet right. So with every Proposal:
+
+- **Give each new entry, sense and affix a real meaning** from a published source, aligned text or a speaker. A gloss
+  that only repeats the form (`-lI` glossed "LI", `TAM.me`) says nothing; names are the exception.
+- **Keep senses apart.** A word with two meanings has two senses, and two unrelated words with one spelling are two
+  entries, even when neither changes what parses. Check every sense of an entry, not only the first.
+- **Gloss affixes the same way throughout,** with Leipzig labels where one fits (`PL`, `PST`, `1SG`), and explain
+  your own labels in the Guide.
+- **Size meaning work like any other,** by the running words whose reading has the missing or wrong meaning.
+- **Report coverage and meaning side by side.** Count meanings filled in apart from wrong ones corrected.
+
+People reading the text need this, and so do tools that learn from it: a model that chooses among readings, or checks
+glosses, can only be as good as the senses it is given. Such a model suggests; a source or a speaker decides.
+`grammar-discovery-loop` says how to check a meaning.
+
 ## Faithful before fast
 
 Represent the language as it is, even when the parser does more work. Do not narrow, list or drop a correct rule to
