@@ -1,4 +1,3 @@
-using SIL.Motif.Commands.Queries;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Host;
 using System.Text;
@@ -39,21 +38,6 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
     public string? ParserSha256 => parserSha256;
 
     public string? ParserVersion => parserPath is null ? null : TrialBuildIdentity.Running(parserPath).PanglossVersion;
-
-    public string? GrammarDigestOf(string fwDataPath)
-    {
-        if (parserPath is null) return null;
-        try
-        {
-            using var prepared = new PanGlossIndexBuilder(parserPath, ParseReadLimits.For(fwDataPath, null, parserPath))
-                .Prepare(fwDataPath, RealizesParseIndexCache.DefaultRoot, CancellationToken.None);
-            return prepared.Digest;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or RealizesIndexException)
-        {
-            return null;
-        }
-    }
 
     private static string WriteWords(string scratch, IReadOnlyList<string> words)
     {

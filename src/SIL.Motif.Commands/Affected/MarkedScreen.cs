@@ -71,9 +71,6 @@ internal interface ICostedScreenSource : IMarkedScreenSource
 
     /// <summary>The PanGloss version as a Trial records it in its build; null when it cannot be read.</summary>
     string? ParserVersion { get; }
-
-    /// <summary>The digest of a project file's grammar, which stored parse times must match; null when unknown.</summary>
-    string? GrammarDigestOf(string fwDataPath);
 }
 
 /// <summary>The codes a whole-corpus fallback carries.</summary>

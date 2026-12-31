@@ -69,8 +69,7 @@ public sealed class LongerTimeLimitReuseTests(PristineProjectFixture pristine) :
                 BatchInvocationEvidence.DigestFile(Path.Combine(_root, "parser", Path.GetFileName(FakeParser.ExecutablePath))),
                 PanGlossInterfaceVersions.GrammarDigestSemantics)[0]).Invocation!;
             Assert.NotNull(ScreenCostRule.StoredParse(assessments, [Quick, Slow],
-                new TrialLimits(TimeSpan.FromMilliseconds(1999), ParserWorkLimit.Default), run.ExecutableBytesSha256!,
-                run.GrammarDigest).Parse);
+                new TrialLimits(TimeSpan.FromMilliseconds(1999), ParserWorkLimit.Default), run.ExecutableBytesSha256!).Parse);
         }
 
         Assert.Equal(0, assess(1999, [Quick, Slow]).ParseReuse!.ReusedWords);

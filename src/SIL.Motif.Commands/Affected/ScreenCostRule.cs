@@ -2,7 +2,6 @@ using System.Globalization;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Assess;
-using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Jobs;
@@ -51,7 +50,7 @@ internal static class ScreenCostRule
         TrialLimits? limits, CancellationToken cancellationToken, Action<string>? notice = null)
     {
         var times = source.ParserSha256 is { } sha
-            ? StoredParse(new AssessmentRepository(database), input.Words, limits, sha, source.GrammarDigestOf(input.BaselinePath))
+            ? StoredParse(new AssessmentRepository(database), input.Words, limits, sha)
             : new StoredTimes(null, NoTimes);
         return Run(source, input, times.Parse, LastScreen(database, source.ParserVersion, ClassOf(input.Marks)), cancellationToken,
             notice, times.Missing);
@@ -134,16 +133,16 @@ internal static class ScreenCostRule
     private const string NoTimes = "No screen: this project has no recorded parse times to judge its cost by.";
 
     /// <summary>
-    /// The time to parse every word once on <see cref="ScreenThreads"/> threads, from the per-word times saved for this grammar,
-    /// parser and work limit under any time limit: a finished parse took what it took, and a word the clock stopped took at
-    /// least its limit. A word with no saved time takes the mean of those with one. This estimates cost and reuses no result.
+    /// The time to parse every word once on <see cref="ScreenThreads"/> threads, from the per-word times saved for this parser
+    /// and work limit under any time limit and grammar: a finished parse took what it took, and a word the clock stopped took
+    /// at least its limit. A word with no saved time takes the mean of those with one. This estimates cost and reuses no result.
     /// </summary>
     internal static StoredTimes StoredParse(AssessmentRepository repository, IReadOnlyList<string> words, TrialLimits? limits,
-        string parserSha256, string? grammarDigest)
+        string parserSha256)
     {
         var usable = new Dictionary<string, (string SavedUtc, int? TimeoutMs)>(StringComparer.Ordinal);
         var rows = new Dictionary<string, (bool Stopped, string SavedUtc, int Ms)>(StringComparer.Ordinal);
-        bool anyRun = false, sameParser = false, sameWork = false;
+        bool anyRun = false, sameParser = false;
         repository.ForEachBaselineBudget(
             [AssessmentKind.Coverage.ToStoredKind(), AssessmentKind.Correctness.ToStoredKind()],
             headers =>
@@ -155,10 +154,7 @@ internal static class ScreenCostRule
                     if (run.ExecutableBytesSha256 != parserSha256) continue;
                     sameParser = true;
                     if (limits is not null && run.PerWordParserWorkLimit != limits.PerWordParserWorkLimit) continue;
-                    sameWork = true;
-                    if (grammarDigest is not null && run.GrammarDigest == grammarDigest &&
-                        run.GrammarDigestSemantics == PanGlossInterfaceVersions.GrammarDigestSemantics)
-                        usable[header.AssessmentId] = (header.SavedUtc, run.PerWordTimeoutMs);
+                    usable[header.AssessmentId] = (header.SavedUtc, run.PerWordTimeoutMs);
                 }
                 return usable.Count > 0;
             },
@@ -172,9 +168,9 @@ internal static class ScreenCostRule
                 var elapsed = timedOut && run.TimeoutMs is { } limit ? Math.Max(word.ElapsedMs ?? 0, limit) : word.ElapsedMs;
                 if (elapsed is not { } ms) return;
                 var key = AffectedSet.Normalize(word.Word);
-                // A finished row beats a stopped one; finished rows go by age, stopped rows by the longest bound.
+                // A finished row beats a stopped one; then the newest wins.
                 if (!rows.TryGetValue(key, out var held) || (stopped != held.Stopped ? held.Stopped
-                        : stopped ? ms > held.Ms : string.CompareOrdinal(run.SavedUtc, held.SavedUtc) > 0))
+                        : string.CompareOrdinal(run.SavedUtc, held.SavedUtc) > 0))
                     rows[key] = (stopped, run.SavedUtc, ms);
             });
         double timed = 0;
@@ -191,8 +187,7 @@ internal static class ScreenCostRule
         if (usable.Count > 0)
             return new StoredTimes(null,
                 $"No screen: recorded parse times cover {found:N0} of {words.Count:N0} words, too few to judge its cost by.");
-        var other = !sameParser ? "are for another parser build" : !sameWork ? "are for another parser work limit"
-            : grammarDigest is null ? "cannot be matched, as this grammar could not be identified" : "are for another grammar";
+        var other = !sameParser ? "are for another parser build" : "are for another parser work limit";
         return new StoredTimes(null, $"No screen: the recorded parse times {other}, so its cost cannot be judged.");
     }
 
