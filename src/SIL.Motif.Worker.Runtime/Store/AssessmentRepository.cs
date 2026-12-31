@@ -1532,6 +1532,34 @@ public sealed class AssessmentRepository : IAssessmentRepository
         return WordReader.ReadRaw(connection, transaction, assessmentId, wordForms);
     }
 
+    /// <summary>The Assessments whose parse ran on this grammar under this parser build, newest first.</summary>
+    internal IReadOnlyList<string> ListByGrammar(string grammarDigest, string parserSha256, string semantics)
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT a.AssessmentId FROM Assessments a JOIN AssessmentInvocations i " +
+            "ON i.InvocationId = a.InvocationId WHERE json_extract(i.EvidenceJson, '$.GrammarDigest') = $grammar " +
+            "AND json_extract(i.EvidenceJson, '$.GrammarDigestSemantics') = $semantics " +
+            "AND json_extract(i.EvidenceJson, '$.ExecutableBytesSha256') = $parser " +
+            "ORDER BY a.SavedUtc DESC, a.AssessmentId DESC;";
+        command.Parameters.AddWithValue("$grammar", grammarDigest);
+        command.Parameters.AddWithValue("$semantics", semantics);
+        command.Parameters.AddWithValue("$parser", parserSha256);
+        using var reader = command.ExecuteReader();
+        var ids = new List<string>();
+        while (reader.Read()) ids.Add(reader.GetString(0));
+        return ids;
+    }
+
+    /// <summary>The stored rows of <paramref name="words"/> in an Assessment, a batch at a time.</summary>
+    internal IEnumerable<IReadOnlyList<AssessedWord>> ReadWordBatches(string assessmentId, IReadOnlyList<string> words)
+    {
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: true);
+        if (WordReader.LayerOf(connection, transaction, assessmentId) is not { } layer) yield break;
+        foreach (var batch in WordLayers.ReadBatches(connection, transaction, layer, words)) yield return batch;
+    }
+
     internal OwnDeltaWords ReadOwnDeltaWords(string assessmentId)
     {
         using var connection = _database.OpenConnection();

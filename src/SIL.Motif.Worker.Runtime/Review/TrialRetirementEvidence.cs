@@ -92,15 +92,13 @@ internal sealed class TrialRetirementEvidence(IEnumerable<string> waivedWords)
 }
 
 /// <summary>
-/// Counts distinct spellings that lost at least one reading (excluding pure sense-only widenings)
+/// Counts distinct spellings that lost at least one reading (excluding pure sense-only widenings and feature-only changes)
 /// and still emitted at least one reading after the change. Advisory only; never a hold.
 /// </summary>
 internal sealed class TrialPartialLossCounter
 {
-    private readonly HashSet<string> _words = new(StringComparer.Ordinal);
+    private readonly PartialLossTally _tally = new();
     private bool _incomplete;
-
-    private static string Key(string word) => word.Normalize(NormalizationForm.FormC);
 
     internal void Add(ReviewCaseDelta item, ParseWordEvidence? before, ParseWordEvidence? after)
     {
@@ -114,16 +112,10 @@ internal sealed class TrialPartialLossCounter
             return;
         }
 
-        if (LostReadingPairing.Unpaired([.. old.Select(reading => reading.Signature!)], [.. current.Select(reading => reading.Signature!)])
-            .Count > 0)
-            _words.Add(Key(item.Word));
+        _tally.Add(item.Word, [.. old.Select(reading => reading.Signature!)],
+            [.. current.Select(reading => reading.Signature!)]);
     }
 
-    internal TrialPartialLosses? Summary(IEnumerable<string> declaredWords)
-    {
-        if (_incomplete) return null;
-        var declared = declaredWords.Select(Key).ToHashSet(StringComparer.Ordinal);
-        var undeclared = _words.Count(word => !declared.Contains(word));
-        return new TrialPartialLosses(_words.Count, undeclared);
-    }
+    internal TrialPartialLosses? Summary(IEnumerable<string> declaredWords) =>
+        _incomplete ? null : _tally.Summary(declaredWords);
 }

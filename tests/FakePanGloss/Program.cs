@@ -578,6 +578,12 @@ internal static class Program
                     if (File.Exists(whenHolding) && File.ReadAllText(whenHolding).Split('\t') is [var held, var other] &&
                         File.ReadAllText(fwDataPath).Contains(held, StringComparison.Ordinal))
                         digest = other;
+                    // Stands for a grammar that changes with every save that adds one more of the text.
+                    var counting = Path.Combine(AppContext.BaseDirectory, "_fake-pangloss-grammar-digest-count");
+                    if (File.Exists(counting))
+                        digest = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+                            System.Text.Encoding.UTF8.GetBytes(File.ReadAllText(fwDataPath)
+                                .Split(File.ReadAllText(counting)).Length.ToString(CultureInfo.InvariantCulture))));
                     Console.WriteLine(JsonSerializer.Serialize(new { grammarDigest = "sha256:" + digest,
                         grammarDigestSemantics = "snapshot-grammar-sha256-v2", complete = true }));
                     return behaviour.ExitCode;

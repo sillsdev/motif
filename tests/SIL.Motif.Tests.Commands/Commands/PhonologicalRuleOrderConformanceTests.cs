@@ -537,7 +537,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(
         }
 
         var removed = ProposalCommands.RemoveOperations(new(path, Version, DraftName,
-            [ruleCreates[2].OperationId], Force: true));
+            [ruleCreates[2].OperationId], Force: true), TestActors.Person);
         Assert.True(removed.Succeeded, removed.Refusal?.Message);
         Assert.Contains(ruleCreates[2].OperationId, removed.Value!.RemovedOperationIds);
         Assert.Contains(ruleCreates[3].OperationId,

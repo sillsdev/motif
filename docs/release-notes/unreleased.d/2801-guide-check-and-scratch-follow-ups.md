@@ -1,0 +1,1 @@
+- `guide check --no-run` no longer answers `inSync: true` for query blocks it did not run, and says how to run them. A Known project whose store is of another version no longer stops the Trial scratch cleanup for every other project.

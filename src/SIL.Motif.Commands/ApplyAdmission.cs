@@ -210,9 +210,9 @@ internal static class ApplyAdmission
                     $"--expected-revision {revision}', giving several ids at once with commas, before any other removal.";
             // Latest first, so nothing is removed while a later change still depends on it.
             if (loose.Count > 0)
-                message += " Changes with no change id, for which Motif records no author: " +
+                message += " Changes with no change id: " +
                     $"{string.Join("; ", Enumerable.Reverse(loose).Select(l => $"{l.Name} ({string.Join(' ', l.Ids)})"))}. " +
-                    $"Remove yours one at a time in this order with {removeOperations} <id>'.";
+                    $"Remove yours one at a time in this order with {removeOperations} <id>'; it refuses one an agent did not stage.";
         }
         else
         {
