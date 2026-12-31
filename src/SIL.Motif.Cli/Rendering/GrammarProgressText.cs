@@ -59,16 +59,20 @@ internal static class GrammarProgressText
         var text = new StringBuilder();
         text.Append(CultureInfo.InvariantCulture, $"Change of {report.Project} over {delta.Applies} Applies ({report.Schema})\n");
         if (delta.Undos > 0)
-            text.Append(CultureInfo.InvariantCulture, $"{delta.Undos} undo(s) in the same span: the last Apply's figures may be of a grammar since undone.\n");
+            text.Append(CultureInfo.InvariantCulture, $"{delta.Undos} undo(s) in the same span: undone Applies are left out.\n");
         if (delta.Applies == 0) text.Append("No Apply is recorded from there on.\n");
-        static string Value(double? value) => value is { } held ? held.ToString("0.###", CultureInfo.InvariantCulture) : "-";
+        static string Value(double? value) => value is { } held ? held.ToString("0.######", CultureInfo.InvariantCulture) : "not measured";
         foreach (var number in delta.Numbers.Where(number => delta.Applies > 0))
         {
-            text.Append(CultureInfo.InvariantCulture, $"{number.Name}: {Value(number.First)} -> {Value(number.Last)}");
+            // One held row that is also the newest is a value, not a move.
+            text.Append(number.Name).Append(": ").Append(number.Applies == 0 ? "not measured"
+                : number is { Applies: 1, Last: not null } ? Value(number.Last)
+                : $"{Value(number.First)} -> {Value(number.Last)}");
             if (number.Change is { } change)
-                text.Append(CultureInfo.InvariantCulture, $" ({change.ToString("+0.###;-0.###;0", CultureInfo.InvariantCulture)})");
+                text.Append(CultureInfo.InvariantCulture, $" ({change.ToString("+0.######;-0.######;0", CultureInfo.InvariantCulture)})");
             if (number.Comparability is { } comparability)
                 text.Append(CultureInfo.InvariantCulture, $"  {comparability}: {number.Reason}");
+            else if (number.Reason is { } why) text.Append("  ").Append(why);
             foreach (var (reason, count) in number.Missing ?? new Dictionary<string, int>())
                 text.Append(CultureInfo.InvariantCulture, $"  missing {count}: {reason}");
             text.Append('\n');

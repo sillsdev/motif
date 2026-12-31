@@ -72,13 +72,54 @@ public sealed class GrammarProgressDeltaTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void ARowRecordedWithoutItsWordListGivesAChangeMarkedUnverified()
+    public void ARowRecordedWithoutItsWordListGivesNoChange()
     {
         var coverage = Number(Read(Apply(0.5, list: null), Apply(0.75)), "typeCoverage");
 
         Assert.Equal(ProgressComparability.Unverified, coverage.Comparability);
-        Assert.Equal(0.25, coverage.Change);
+        Assert.Equal((0.5, 0.75, null), (coverage.First, coverage.Last, coverage.Change));
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ANumberTheNewestApplyLacksHasNoLastValueAndNoChange(bool twoHeld)
+    {
+        ProgressEvent[] rows = twoHeld ? [Apply(0.5), Apply(0.75), Apply(null)] : [Apply(0.5), Apply(null)];
+
+        var coverage = Number(Read(rows), "typeCoverage");
+
+        Assert.Equal((0.5, null, null), (coverage.First, coverage.Last, coverage.Change));
+        Assert.Equal("the latest Apply does not record it", coverage.Reason);
+    }
+
+    [Fact]
+    public void AnUndoneApplyIsNotCounted()
+    {
+        var delta = Read(Apply(0.5), Apply(0.75) with { ProposalId = "proposal/b" }, Undo("proposal/b"));
+
+        var coverage = Number(delta, "typeCoverage");
+        Assert.Equal((1, 1), (delta.Applies, delta.Undos));
+        Assert.Equal((0.5, 0.5, null), (coverage.First, coverage.Last, coverage.Change));
+    }
+
+    [Fact]
+    public void ARowMeasuredWithASinceUndoneApplyInTheGrammarGivesNoChange()
+    {
+        var delta = Read(Apply(0.5), Apply(0.75) with { ProposalId = "proposal/b", ProposalNumber = 2 },
+            Apply(0.9) with { ProposalId = "proposal/c" }, Undo("proposal/b"));
+
+        foreach (var name in new[] { "typeCoverage", "lexicalEntries" })
+        {
+            var number = Number(delta, name);
+            Assert.Equal(ProgressComparability.NotComparable, number.Comparability);
+            Assert.Contains("Apply #2", number.Reason);
+            Assert.Null(number.Change);
+        }
+    }
+
+    private static ProgressEvent Undo(string proposal) =>
+        new() { ProposalId = proposal, Outcome = ProgressOutcome.Reverted };
 
     [Fact]
     public void AnotherTimeLimitWithNoStoppedWordStillCompares() =>

@@ -3,7 +3,7 @@ using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Commands.Grammar;
 
-/// <summary>The change of each recorded number between the first and last Apply that hold it.</summary>
+/// <summary>The change of each recorded number from the first Apply that holds it to the newest Apply still standing.</summary>
 internal static class GrammarProgressDeltaRead
 {
     private sealed record Number(string Name, Func<ProgressEvent, double?> Read, string Field, bool OfWordList = false);
@@ -45,28 +45,51 @@ internal static class GrammarProgressDeltaRead
         Debt("classlessEntries", debt => debt.ClasslessEntries),
     ];
 
+    // An Apply that still stands, and the Proposal numbers of the since-undone Applies its grammar held.
+    private sealed record Standing(ProgressEvent Row, int At)
+    {
+        public List<long?> Undone { get; } = [];
+    }
+
     internal static GrammarProgressDelta Over(IReadOnlyList<ProgressEvent> events)
     {
-        // Only an Apply records what the grammar was; a discard or an undo lacks nothing.
-        var applies = events.Where(row => row.Outcome == ManifestStatus.Applied).ToArray();
-        return new GrammarProgressDelta(applies.Length, events.Count(row => row.Outcome == ProgressOutcome.Reverted),
+        // Only an Apply records what the grammar was, and an undone one no longer counts.
+        var applies = new List<Standing>();
+        for (var at = 0; at < events.Count; at++)
+        {
+            var row = events[at];
+            if (row.Outcome == ManifestStatus.Applied) applies.Add(new Standing(row, at));
+            if (row.Outcome != ProgressOutcome.Reverted) continue;
+            var taken = applies.FindLastIndex(apply => apply.Row.ProposalId == row.ProposalId);
+            if (taken < 0) continue;
+            var undone = applies[taken].Row.ProposalNumber;
+            applies.RemoveAt(taken);
+            foreach (var later in applies.Skip(taken)) later.Undone.Add(undone);
+        }
+        return new GrammarProgressDelta(applies.Count, events.Count(row => row.Outcome == ProgressOutcome.Reverted),
             [.. Numbers.Select(number => Of(number, applies))]);
     }
 
-    private static GrammarProgressChange Of(Number number, IReadOnlyList<ProgressEvent> applies)
+    private static GrammarProgressChange Of(Number number, IReadOnlyList<Standing> applies)
     {
-        var held = applies.Where(row => number.Read(row) is not null).ToArray();
-        var missing = applies.Where(row => number.Read(row) is null).GroupBy(row => Why(row, number), StringComparer.Ordinal)
+        var held = applies.Where(apply => number.Read(apply.Row) is not null).ToArray();
+        var missing = applies.Where(apply => number.Read(apply.Row) is null)
+            .GroupBy(apply => Why(apply.Row, number), StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
         var change = new GrammarProgressChange(number.Name, held.Length) { Missing = missing.Count == 0 ? null : missing };
         if (held.Length == 0) return change;
-        double first = number.Read(held[0])!.Value, last = number.Read(held[^1])!.Value;
+        var newest = applies[^1];
+        var first = number.Read(held[0].Row)!.Value;
+        var last = number.Read(newest.Row);
         change = change with { First = first, Last = last };
+        if (last is null) return change with { Reason = "the latest Apply does not record it" };
         if (held.Length < 2) return change;
-        var (comparability, reason) = number.OfWordList ? Compare(held[0].Coverage, held[^1].Coverage) : (null, null);
+        var (comparability, reason) = held[0].Undone.Concat(newest.Undone).ToArray() is [var undone, ..]
+            ? (ProgressComparability.NotComparable, $"a row was measured with Apply #{undone} in place, since undone")
+            : number.OfWordList ? Compare(held[0].Row.Coverage, newest.Row.Coverage) : (null, null);
         return change with
         {
-            Change = comparability == ProgressComparability.NotComparable ? null : last - first,
+            Change = comparability is null ? last - first : null,
             Comparability = comparability,
             Reason = reason,
         };
