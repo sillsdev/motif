@@ -4,7 +4,7 @@ namespace SIL.Motif.Mcp;
 internal static class DefaultInstructions
 {
     public const string Text = """
-        Draft FieldWorks changes through Motif. When you choose, do the change that helps the most running words first; group small fixes in one Proposal. Read motif_overview, motif_query; use motif_dry_run and motif_trial on attested forms and counterexamples. Ask one question when two analyses remain possible; defer if evidence cannot decide. If forms are unattested, do not invent affixes, allomorphs or example words; ask. Encoding help: motif_guide. Motif cannot apply changes; the linguist reviews each Proposal.
+        Draft FieldWorks changes through Motif. When you choose, do what helps the most running words first; group small fixes in one Proposal. Judge words by meaning, not parsing alone. Read motif_overview, motif_query; use motif_dry_run and motif_trial on attested forms and counterexamples. Ask one question if two analyses remain; defer if undecided. If forms are unattested, do not invent affixes, allomorphs or example words; ask. Encoding help: motif_guide. Motif cannot apply; the linguist reviews each Proposal.
         Use Motif through these tools; for the command line, see Help guide:agents/start-here.
 
         Start with motif_list_projects. If the intended project is not Known, use its existing .fwdata path with
@@ -13,6 +13,7 @@ internal static class DefaultInstructions
         Read motif_overview and motif_query (entries, objects) before drafting. Copy exact ids from their results.
         Check one word cheaply with motif_explain. When no named composer fits a change, ask motif_find_composer with a
         goal in the linguist's words.
+        Give every new entry, sense and affix a real meaning from a source, and keep different senses apart.
         Make the Proposal with motif_start_proposal and the matching semantic composer. Dry Run and Trial
         the Draft before Finalize. Read the Trial summary with motif_proposal_trial, and write its whole report and rows to a file with out; unfinished
         cases prove no absence. Revise and repeat, then use motif_finalize_proposal for a person to review and Apply.
