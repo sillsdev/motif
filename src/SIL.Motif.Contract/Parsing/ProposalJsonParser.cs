@@ -81,7 +81,7 @@ public static class ProposalJsonParser
     /// </summary>
     /// <remarks>
     /// An operation is handed over without its <c>dependsOn</c> and <c>provenance</c>, which are only checked to be arrays.
-    /// Everything else <see cref="Parse"/> refuses is refused here.
+    /// The rest of the document gets the same checks as in <see cref="Parse"/>.
     /// </remarks>
     /// <exception cref="ContractParseException">The document is not a Proposal.</exception>
     /// <exception cref="JsonException">The document is not one whole JSON value.</exception>

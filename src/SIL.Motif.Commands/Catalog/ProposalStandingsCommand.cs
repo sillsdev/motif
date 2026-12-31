@@ -409,7 +409,7 @@ public static class ProposalStandingsCommand
         return new Entry(record, kinds.Counts(), words, extensions, record.IntentDigest, record.Label);
     }
 
-    // A Draft is built whole: its digest is computed from its content, which a committed revision has in its own column.
+    // A Draft is built whole: its digest comes from its content, a committed revision has one in its own column.
     private static Entry LoadDraft(ProposalRecord record)
     {
         var draft = JsonSerializer.Deserialize<DraftDocument>(record.ProposalJson!, DraftJsonOptions) ??
