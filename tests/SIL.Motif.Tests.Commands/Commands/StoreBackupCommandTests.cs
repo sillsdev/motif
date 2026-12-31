@@ -291,6 +291,7 @@ public sealed class StoreBackupCommandTests : IDisposable
     {
         using var exclusive = new FileStream(Store + ".use.lock", FileMode.OpenOrCreate, FileAccess.Read,
             FileShare.None, 1, FileOptions.None);
+        using var impatient = TestPoints.ReadLeasePatience.Set(() => TimeSpan.Zero);
 
         var result = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1")), TestActors.Person);
 

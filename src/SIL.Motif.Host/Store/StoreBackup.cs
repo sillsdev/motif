@@ -24,7 +24,7 @@ public sealed partial class MotifDatabase
     /// <param name="path">The existing Motif store.</param>
     /// <param name="destination">The file to create; it must not exist.</param>
     /// <returns>The copied store's schema version.</returns>
-    /// <exception cref="MotifStoreLockException">Another Motif process holds the store exclusively.</exception>
+    /// <exception cref="MotifStoreLockException">Another Motif process held the store exclusively past the busy timeout.</exception>
     /// <exception cref="FileNotFoundException">The store, or its lease file, is absent.</exception>
     /// <exception cref="InvalidDataException">The file is not a Motif store, or is corrupt.</exception>
     /// <exception cref="IOException">SQLite could not read the store, as when it stays locked past the busy timeout.</exception>

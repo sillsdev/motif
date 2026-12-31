@@ -172,6 +172,28 @@ public sealed class StoreBackupSharingTests : IDisposable
         Assert.Equal(4, Count(Backup));
     }
 
+    [Fact]
+    public async Task ASecondBackupDuringTheHoldWaitsForItInsteadOfBeingRefused()
+    {
+        Add(Store, 2);
+        using var waiting = new ManualResetEventSlim();
+        Task? second = null;
+        using var clone = Cloning();
+        using var held = MotifSqliteStore.StepHook.Set(step =>
+        {
+            if (step == "read-lease-waiting") waiting.Set();
+            if (step != "backup-held" || second is not null) return;
+            second = Task.Run(() => MotifDatabase.BackUpExisting(Store, Path.Combine(_root, "second.sqlite")));
+            _ = second.ContinueWith(_ => waiting.Set(), TaskScheduler.Default);
+            Wait.Bound(waiting, "the second backup to meet the hold");
+        });
+
+        MotifDatabase.BackUpExisting(Store, Backup);
+
+        await Wait.Bound(second!, "the second backup to finish");
+        Assert.Equal(2, Count(Path.Combine(_root, "second.sqlite")));
+    }
+
     [RequiresUnixFact]
     public void AClonedBackupIsCreatedNoMoreWritableThanAPageCopy() =>
         Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead,

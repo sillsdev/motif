@@ -6,6 +6,9 @@ internal static class TestPoints
     /// <summary>The store whose connections wait 100 ms for a lock instead of the production timeout, so a test that really holds the lock sees a refusal at once.</summary>
     internal static readonly TestHook<string> ShortBusyTimeout = new();
 
+    /// <summary>How long a reader waits for a store held exclusively, in place of the busy timeout.</summary>
+    internal static readonly TestHook<Func<TimeSpan>> ReadLeasePatience = new();
+
     /// <summary>Stands in for the block-sharing clone of a store backup, so its locking runs on any disk.</summary>
     internal static readonly TestHook<Func<string, string, bool>> StoreClone = new();
 
