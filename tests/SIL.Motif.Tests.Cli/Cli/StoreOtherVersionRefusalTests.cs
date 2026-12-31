@@ -27,8 +27,7 @@ public sealed class StoreOtherVersionRefusalTests : IDisposable
         var storePath = Path.ChangeExtension(project, ".motif.db");
         Open(project);
         Execute(storePath, $"PRAGMA user_version = {MotifSchema.CurrentSchema - 1};");
-        var result = ProjectStoreCommand.Run<string>(
-            project, "1.0", (_, _) => CommandOutcome<string>.Success(string.Empty));
+        var result = ProjectStoreCommand.OpenAndUpgradeStore(project, "1.0");
 
         Assert.True(result.Succeeded);
         Assert.Equal(MotifSchema.CurrentSchema, MotifDatabase.ReadStoreFileFacts(storePath).SchemaVersion);

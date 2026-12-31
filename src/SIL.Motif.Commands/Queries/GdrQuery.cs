@@ -105,17 +105,22 @@ public static class GdrQuery
     /// <summary>Lists every record, for the callers that edit the Guide or draw it whole; with no Baseline the list is empty and says so.</summary>
     public static CommandOutcome<GdrListResponse> ListWhole(GdrListRequest request) => ReadList(request, stored: false);
 
+    private static GdrListResponse NotRead() => new(false, [])
+    {
+        Reason = BaselineAdvice.Missing("No Baseline yet, so the Grammar Guide was not read.", ""),
+    };
+
     // Only what prints reads the Baseline's stored file; what edits the Guide reads the project.
     private static CommandOutcome<GdrListResponse> ReadList(GdrListRequest request, bool stored)
     {
         ArgumentNullException.ThrowIfNull(request);
         return ProjectStoreCommand.ReadExisting(request.ProjectPath,
-            request.ExpectedBaseline is not null ? BaselineChanged<GdrListResponse>() : CommandOutcome<GdrListResponse>.Success(new(false, [])),
+            request.ExpectedBaseline is not null ? BaselineChanged<GdrListResponse>() : CommandOutcome<GdrListResponse>.Success(NotRead()),
             (database, project) =>
         {
             var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project));
             if (request.ExpectedBaseline is { } expected && expected != baseline?.Token) return BaselineChanged<GdrListResponse>();
-            if (baseline is null) return CommandOutcome<GdrListResponse>.Success(new(false, []));
+            if (baseline is null) return CommandOutcome<GdrListResponse>.Success(NotRead());
             if (!File.Exists(baseline.FwDataPath)) return BaselineUnavailable<GdrListResponse>();
             var projectName = Path.GetFileNameWithoutExtension(request.ProjectPath);
             if (stored && GuideReadFile.TryList(baseline.FwDataPath, projectName) is { } kept)
@@ -164,6 +169,11 @@ public static class GdrQuery
         finally { after?.Dispose(); }
     }
 
+    private static GdrCheckResponse NothingChecked() => new(false, null, [], [], new GdrSyncCounts(0, 0, 0, 0, 0, []))
+    {
+        NotMeasured = [new GdrNotMeasured("Nothing was checked: this project has no Baseline.", BaselineAdvice.CaptureCommand)],
+    };
+
     /// <summary>Reports the don't-use hits of every section, or of one Markdown file, and blocks nothing.</summary>
     private static CommandOutcome<GdrCheckResponse> WordingScan(GdrCheckRequest request)
     {
@@ -194,7 +204,7 @@ public static class GdrQuery
             var list = ListWhole(new GdrListRequest(request.ProjectPath));
             if (!list.Succeeded) return CommandOutcome<GdrCheckResponse>.Refused(list.Refusal!);
             if (!list.Value!.HasBaseline)
-                return CommandOutcome<GdrCheckResponse>.Success(new GdrCheckResponse(false, true, [], [], new GdrSyncCounts(0, 0, 0, 0, 0, [])));
+                return CommandOutcome<GdrCheckResponse>.Success(NothingChecked());
             var project = Path.GetFileNameWithoutExtension(request.ProjectPath);
             foreach (var record in list.Value.Records)
             {
@@ -211,7 +221,11 @@ public static class GdrQuery
                 group.First().Hit.Reason, group.First().Hit.Instead, group.First().Hit.Severity))
             .OrderBy(hit => hit.Severity == GuideWording.Refuse ? 0 : 1).ToArray();
         var wording = new GdrWordingScan(scanned, hits.Length, hits.Take(GdrWordingScan.Shown).ToArray(), Math.Max(0, hits.Length - GdrWordingScan.Shown));
-        return CommandOutcome<GdrCheckResponse>.Success(new GdrCheckResponse(true, true, [], [], new GdrSyncCounts(0, scanned, 0, 0, 0, [])) { Wording = wording });
+        return CommandOutcome<GdrCheckResponse>.Success(new GdrCheckResponse(true, null, [], [], new GdrSyncCounts(0, scanned, 0, 0, 0, []))
+        {
+            Wording = wording,
+            NotMeasured = [new GdrNotMeasured("A wording scan does not compare the Guide with the grammar.", "motif guide check --project <fwdata>")],
+        });
     }
 
     private static CommandOutcome<GdrCheckResponse> CheckAt(GdrCheckRequest request, Actor actor, string? parserPath, ProposalAfterGrammar.TrialCopyLookup? afterLookup,
@@ -236,14 +250,13 @@ public static class GdrQuery
         if (request.At is not null && ValidateAt(request.At, out proposalId) is { } badAt)
             return CommandOutcome<GdrCheckResponse>.Refused(badAt);
         var read = ProjectStoreCommand.ReadExisting(request.ProjectPath,
-            request.ExpectedBaseline is not null ? BaselineChanged<GdrCheckResponse>() : CommandOutcome<GdrCheckResponse>.Success(new(false, true, [], [], new GdrSyncCounts(0, 0, 0, 0, 0, []))),
+            request.ExpectedBaseline is not null ? BaselineChanged<GdrCheckResponse>() : CommandOutcome<GdrCheckResponse>.Success(NothingChecked()),
             (database, project) =>
         {
             var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project));
             if (request.ExpectedBaseline is { } expected && expected != baseline?.Token) return BaselineChanged<GdrCheckResponse>();
             if (baseline is null)
-                return CommandOutcome<GdrCheckResponse>.Success(new GdrCheckResponse(false, true, [], [],
-                    new GdrSyncCounts(0, 0, 0, 0, 0, [])));
+                return CommandOutcome<GdrCheckResponse>.Success(NothingChecked());
             if (!File.Exists(baseline.FwDataPath)) return BaselineUnavailable<GdrCheckResponse>();
             var clock = Stopwatch.StartNew();
             var readPath = baseline.FwDataPath;
@@ -304,7 +317,7 @@ public static class GdrQuery
         (IReadOnlyList<GdrClaimRun> Runs, IReadOnlyList<GdrSyncFinding> Findings)? claims = claimSources is null ? null : GuideClaimCheck.Check(claimSources, request.ProjectPath, request.RunBlocks,
             TimeSpan.FromSeconds(Math.Max(1, request.BlockTimeoutSeconds)), actor, parserPath, request.Approved, request.BuildIndex, projectApproved, atGrammar);
         var findings = response.Findings.Concat(blocks.Findings).Concat(advice).Concat(claims?.Findings ?? (IReadOnlyList<GdrSyncFinding>)[]).ToArray();
-        var whole = response with { Findings = findings, InSync = findings.All(finding => GdrSyncChecker.IsAdvisoryOnly(finding.Code)), QueryBlocks = blocks.Runs, Claims = claims?.Runs, At = atLabel };
+        var whole = response with { Findings = findings, InSync = GdrSyncChecker.InSync(findings), NotMeasured = GdrSyncChecker.NotMeasured(findings), QueryBlocks = blocks.Runs, Claims = claims?.Runs, At = atLabel };
         if (claims is null) return CommandOutcome<GdrCheckResponse>.Success(whole);
         var blockTimeout = TimeSpan.FromSeconds(Math.Max(1, request.BlockTimeoutSeconds));
         whole = whole with

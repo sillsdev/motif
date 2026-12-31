@@ -54,6 +54,10 @@ public sealed record GuideSourceView(string Id, string Kind, string Title, strin
 /// <param name="NextCursor">The cursor for the next page, or null at the end.</param>
 public sealed record GuideSourceListResponse(bool HasBaseline, IReadOnlyList<GuideSourceView> Items, int Total, int Limit, string? NextCursor = null)
 {
+    /// <summary>Why the list is empty when the Guide was not read; null otherwise.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Reason { get; init; }
+
     /// <summary>What Send/Receive left in the project's Guide lists: each extra "Grammar Guide" or "Guide Sources" list (its guid and how to merge it in FieldWorks) and each section number two lists hold. Every list is read; none is dropped.</summary>
     public IReadOnlyList<string> Warnings { get; init; } = [];
 }

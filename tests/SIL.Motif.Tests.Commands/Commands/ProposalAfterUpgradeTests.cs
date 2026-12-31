@@ -13,12 +13,15 @@ namespace SIL.Motif.Tests.Commands;
 /// <summary>A Proposal whose Trial an upgrade dropped still shows, and says it has no Trial.</summary>
 public sealed class ProposalAfterUpgradeTests : IDisposable
 {
+    // These tests are about what an upgrade does, so each asks for one the way `open` does.
+    private readonly IDisposable _upgrade = StoreUpgradeRequest.Allow(deleteSavedResults: true);
     private readonly string _root = MachineScope.Scratch("motif-proposal-after-upgrade", Guid.NewGuid().ToString("N"));
 
     public ProposalAfterUpgradeTests() => Directory.CreateDirectory(_root);
 
     public void Dispose()
     {
+        _upgrade.Dispose();
         try { Directory.Delete(_root, recursive: true); }
         catch (IOException) { }
     }
@@ -42,7 +45,7 @@ public sealed class ProposalAfterUpgradeTests : IDisposable
             command.ExecuteNonQuery();
         }
 
-        var opened = ProjectStoreCommand.OpenAndUpgradeStore(fixture.Project.FullFwDataPath, "1.0");
+        var opened = ProjectStoreCommand.OpenAndUpgradeStore(fixture.Project.FullFwDataPath, "1.0", deleteSavedResults: true);
         Assert.Equal(StoreOpenState.Upgraded, opened.Value!.State);
 
         var shown = ProposalCommands.Show(new ShowProposalRequest(fixture.Project.FullFwDataPath, "1.0", proposal.Id.Value), TestActors.Person);

@@ -1,5 +1,5 @@
 config show: motif config show --project <fwdata> [--json]
-open: motif open <fwdata> [--json]
+open: motif open <fwdata> [--delete-saved-results] [--json]
 project copy: motif project copy --project <fwdata> --to <new-fwdata> [--with-store] [--json]
 project export: motif project export --project <fwdata> --out <file.fwbackup|folder> [--comment <text>] [--include-configuration] [--include-linked-files] [--include-supporting-files] [--include-spell-check] [--include-send-receive] [--force] [--json]
 project initialize: motif project initialize --project <fwdata> --confirm "Initialize this project to work with Motif Proposals, setting its parser to HermitCrab if it names none?" [--add-semantic-domains] [--json]

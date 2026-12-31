@@ -26,6 +26,8 @@ namespace SIL.Motif.Tests.Store;
 
 public sealed class GrammarCoverageStoreTests : IDisposable
 {
+    // These tests are about what an upgrade does, so each asks for one the way `open` does.
+    private readonly IDisposable _upgrade = StoreUpgradeRequest.Allow(deleteSavedResults: true);
     private readonly string _root = Directory.CreateTempSubdirectory("motif-grammar-coverage-").FullName;
 
     [Fact]
@@ -806,5 +808,9 @@ public sealed class GrammarCoverageStoreTests : IDisposable
     private static ParseWordEvidence Morphology(string word, string outcome, ParseAnalysis[] paths) =>
         new("test", 0, word, 0, outcome == "capped", outcome == "timed-out", false, paths, []);
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public void Dispose()
+    {
+        _upgrade.Dispose();
+        Directory.Delete(_root, recursive: true);
+    }
 }

@@ -52,6 +52,10 @@ public sealed record SourceSummary(
 /// <summary>The Sources of the current Baseline.</summary>
 public sealed record SourceListResponse(IReadOnlyList<SourceSummary> Sources)
 {
+    /// <summary>Why the list is empty when no Baseline was read; null when the Baseline was read, even if it holds none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Reason { get; init; }
+
     public int SchemaVersion { get; init; } = SourceWire.SchemaVersion;
     public BaselineToken? Baseline { get; init; }
     /// <summary>Whether the live file has been saved since this Baseline.</summary>

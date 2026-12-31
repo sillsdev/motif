@@ -318,7 +318,7 @@ public sealed class GuideWordingTests(PristineProjectFixture pristine)
         Assert.Equal([GuideWording.Refuse, GuideWording.Warn, GuideWording.Warn], wording.Hits.Select(hit => hit.Severity));
         Assert.All(wording.Hits, hit => Assert.Equal("GDR-2", hit.Section));
         Assert.Equal(1, wording.Hits.Single(hit => hit.Text == "gate").Count);
-        Assert.True(scan.Value.InSync);
+        Assert.Null(scan.Value.InSync);
         var allowed = GdrQuery.Check(new GdrCheckRequest(path, Wording: true, Allow: ["c11"]), TestActors.Person).Value!.Wording!;
         Assert.Equal(["The gate refused", "gate"], allowed.Hits.Select(hit => hit.Text));
     }

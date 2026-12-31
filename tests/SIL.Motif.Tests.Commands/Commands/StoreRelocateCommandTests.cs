@@ -19,6 +19,8 @@ namespace SIL.Motif.Tests.Commands;
 /// </summary>
 public sealed class StoreRelocateCommandTests : IDisposable
 {
+    // These tests are about what an upgrade does, so each asks for one the way `open` does.
+    private readonly IDisposable _upgrade = StoreUpgradeRequest.Allow(deleteSavedResults: true);
     private const string ProjectGuid = "0d1f9e4a-5b3c-4a8e-9f10-2c3d4e5f6a7b";
     private const string OtherGuid = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
 
@@ -513,6 +515,7 @@ public sealed class StoreRelocateCommandTests : IDisposable
 
     public void Dispose()
     {
+        _upgrade.Dispose();
         try { Directory.Delete(_root, recursive: true); } catch (IOException) { }
     }
 }

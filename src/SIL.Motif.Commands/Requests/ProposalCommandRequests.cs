@@ -11,7 +11,8 @@ namespace SIL.Motif.Commands.Requests;
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version used to open and upgrade its paired store.</param>
-public sealed record OpenRequest(string FwDataPath, string ProductVersion);
+/// <param name="DeleteSavedResults">Whether an upgrade of an older store may delete its saved results.</param>
+public sealed record OpenRequest(string FwDataPath, string ProductVersion, bool DeleteSavedResults = false);
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>

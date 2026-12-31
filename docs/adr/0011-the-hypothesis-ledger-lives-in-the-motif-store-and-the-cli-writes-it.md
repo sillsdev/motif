@@ -12,7 +12,7 @@ the same pattern. Chronological prose cannot enforce that memory; a project-scop
 ### D1. Three tables in the paired Motif store are the ledger
 
 `Hypotheses`, `HypothesisProposals` and `HypothesisTests` are authored workflow data, introduced at schema
-70. Store upgrades retain all three. A separate `hypotheses.jsonl` would duplicate locking and indexing;
+70. Store upgrades no longer carry them: an upgrade leaves their rows in the backup of the old store. A separate `hypotheses.jsonl` would duplicate locking and indexing;
 it is not a store. An existing file is loaded record by record with `hypothesis add --file`. The one-store
 contract belongs to ADR 0023.
 

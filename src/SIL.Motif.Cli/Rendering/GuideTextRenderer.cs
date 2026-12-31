@@ -232,11 +232,17 @@ internal static class GuideTextRenderer
 
     internal static string RenderGdrCheck(GdrCheckResponse response)
     {
-        if (!response.HasBaseline) return "No Baseline yet. Capture a Baseline to check the Grammar Guide: motif baseline capture --project <fwdata>." + Environment.NewLine;
+        if (!response.HasBaseline) return "Not measured: no Baseline yet. Capture a Baseline to check the Grammar Guide: motif baseline capture --project <fwdata>." + Environment.NewLine;
         var text = new StringBuilder();
         if (response.Wording is { } wording) return RenderGuideWording(wording);
         var counts = response.Counts;
-        text.AppendLine(response.InSync ? "The Grammar Guide is in sync with the grammar." : $"{response.Findings.Count + response.FindingsOmitted} Guide warning(s). The Grammar Guide is not in sync with the grammar.");
+        text.AppendLine(response.InSync switch
+        {
+            true => "The Grammar Guide is in sync with the grammar.",
+            false => $"{response.Findings.Count + response.FindingsOmitted} Guide warning(s). The Grammar Guide is not in sync with the grammar.",
+            null => "Not measured: whether the Grammar Guide is in sync with the grammar is not known.",
+        });
+        foreach (var missing in response.NotMeasured) text.AppendLine($"  Not measured: {missing.What} Run: {missing.Command}");
         text.AppendLine($"Read {counts.Records} record(s), {counts.Sections} section(s), {counts.Links} link(s); " +
             $"{counts.ExamplesChecked} of {counts.Examples} example word(s) settled by stored Trial or Assessment rows.");
         foreach (var kind in response.Coverage) text.AppendLine($"  {kind.Kind}: {kind.Covered} of {kind.Objects} have a section");

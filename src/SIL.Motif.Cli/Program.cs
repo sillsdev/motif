@@ -233,7 +233,7 @@ private static bool TryRunOpen(
 
     var (flags, positionals, forwarded, repeated) = ParseArgs(args[1..], isQuery: false);
     if (repeated is not null || forwarded.Count > 0 || positionals.Count != 1 ||
-        flags.Keys.Any(key => key is not ("json" or "autonomous")))
+        flags.Keys.Any(key => key is not ("json" or "autonomous" or "delete-saved-results")))
         return false;
 
     var asJson = flags.ContainsKey("json");
@@ -248,7 +248,8 @@ private static bool TryRunOpen(
 
     try
     {
-        var outcome = ProjectOpenCommand.Open(new OpenRequest(projectPath, MotifProductVersion.CurrentText));
+        var outcome = ProjectOpenCommand.Open(new OpenRequest(projectPath, MotifProductVersion.CurrentText,
+            flags.ContainsKey("delete-saved-results")));
         CliCallNote.Current?.Refused(outcome.Refusal);
         var result = StoreUpgradeReport.Apply(storeUpgrades.Notices, CommandTextRenderer.Render(outcome, asJson), asJson);
         if (result.ExitCode == 0)
@@ -962,8 +963,9 @@ try
         case "open":
             var openParsed = CliOptionParser.Parse(SyntaxFor("open"), rest);
             if (!openParsed.Ok)
-                return Usage("Usage: motif open <path-to-.fwdata> [--json]", asJson);
-            result = RenderProposal(ProposalCommands.Open(new OpenRequest(openParsed.Positionals[0], CliProductVersion())));
+                return Usage("Usage: motif open <path-to-.fwdata> [--delete-saved-results] [--json]", asJson);
+            result = RenderProposal(ProposalCommands.Open(new OpenRequest(openParsed.Positionals[0], CliProductVersion(),
+                openParsed.GetFlag("delete-saved-results"))));
             break;
 
         case "new":

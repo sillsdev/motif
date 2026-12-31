@@ -26,4 +26,10 @@ public sealed class MotifStoreVersionException : NotSupportedException
 
     /// <summary>True when a newer Motif made the store, so neither an upgrade nor a reset is offered: install the newer Motif or restore a pre-upgrade backup.</summary>
     public bool Newer { get; init; }
+
+    /// <summary>What the upgrade would delete, when it was refused because nobody asked for that; otherwise null.</summary>
+    public SavedResultCounts? WouldDelete { get; init; }
+
+    /// <summary>The schema of the refused store, set with <see cref="WouldDelete"/>.</summary>
+    public int FromSchema { get; init; }
 }

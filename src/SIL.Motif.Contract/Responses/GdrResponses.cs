@@ -98,6 +98,10 @@ public sealed record GdrWritingSystem(string Tag, string Direction, string Defau
 /// <summary>The current Baseline's Grammar Guide, without opening the FieldWorks project.</summary>
 public sealed record GdrListResponse(bool HasBaseline, IReadOnlyList<GdrSummary> Records)
 {
+    /// <summary>Why the list is empty when the Guide was not read; null otherwise.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Reason { get; init; }
+
     public int SchemaVersion { get; init; } = GdrWire.SchemaVersion;
     public BaselineToken? Baseline { get; init; }
     /// <summary>Whether the live file has been saved since this Baseline; its records remain readable.</summary>

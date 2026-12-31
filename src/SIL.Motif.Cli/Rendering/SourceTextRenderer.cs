@@ -9,7 +9,7 @@ internal static class SourceTextRenderer
     internal static string RenderList(SourceListResponse response)
     {
         var text = new StringBuilder();
-        if (response.Sources.Count == 0) text.AppendLine("This project has no Sources.");
+        if (response.Sources.Count == 0) text.AppendLine(response.Reason ?? "This project has no Sources.");
         foreach (var source in response.Sources) text.AppendLine(Row(source));
         foreach (var warning in response.Warnings) text.AppendLine("warning: " + warning);
         if (SIL.Motif.Contract.Query.Subjects.ReadBudget.NotShownLine(response.NotShown) is { } cutList) text.AppendLine(cutList + (response.NextStep is null ? "" : " " + response.NextStep));

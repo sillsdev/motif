@@ -24,6 +24,10 @@ public sealed record StoreUpgradeNotice(string StorePath, int FromSchema, int To
     /// <summary>The tables copied, with their rows; empty when none was.</summary>
     public IReadOnlyDictionary<string, long> Kept => KeptCounts ?? new Dictionary<string, long>();
 
+    private string Listed(Func<string, bool> which) => string.Join(", ", DroppedCounts
+        .Where(pair => pair.Value > 0 && which(pair.Key)).OrderBy(pair => pair.Key, StringComparer.Ordinal)
+        .Select(pair => $"{pair.Key} ({pair.Value.ToString(CultureInfo.InvariantCulture)})"));
+
     /// <summary>The sentence a surface shows after an upgrade.</summary>
     public string Message
     {
@@ -36,15 +40,18 @@ public sealed record StoreUpgradeNotice(string StorePath, int FromSchema, int To
                 var others = Kept.Where(pair => pair.Key is not ("Proposals" or "Receipts") && pair.Value > 0)
                     .OrderBy(pair => pair.Key, StringComparer.Ordinal)
                     .Select(pair => $"{pair.Key} ({pair.Value.ToString(CultureInfo.InvariantCulture)})").ToArray();
-                var lost = DroppedCounts.Where(pair => pair.Value > 0).OrderBy(pair => pair.Key, StringComparer.Ordinal)
-                    .Select(pair => $"{pair.Key} ({pair.Value.ToString(CultureInfo.InvariantCulture)})").ToArray();
+                var saved = Listed(table => SavedResultCounts.Tables.Contains(table));
+                var rebuilt = Listed(table => !SavedResultCounts.Tables.Contains(table) && StoreCarry.Recomputable.ContainsKey(table));
+                var removed = Listed(table => !StoreCarry.Recomputable.ContainsKey(table));
                 return $"Motif store upgraded: kept {proposals} Proposals and {receipts} Receipts" +
                     (others.Length == 0 ? "" : ", and " + string.Join(", ", others)) +
-                    "; dropped what Motif rebuilds as needed" +
-                    (lost.Length == 0 ? "." : ": " + string.Join(", ", lost) + ".") +
+                    (saved.Length == 0 ? "" : "; deleted saved results: " + saved) +
+                    (removed.Length == 0 ? "" : "; this Motif no longer keeps: " + removed) +
+                    "; dropped what Motif rebuilds as needed" + (rebuilt.Length == 0 ? "." : ": " + rebuilt + ".") +
                     (UnreadableTrials == 0 ? "" : $" The declarations of {UnreadableTrials.ToString(CultureInfo.InvariantCulture)} " +
                         "Trial(s) could not be read; the backup keeps the old store.") +
-                    (BackupDirectory is null ? "" : $" The old store is kept at {BackupDirectory}; `motif store restore` brings it back.");
+                    (BackupDirectory is null ? "" : $" The old store is kept at {BackupDirectory}; `motif store restore` brings it back.") +
+                    (saved.Length == 0 ? "" : " Next: run `motif baseline capture --project <fwdata>`, then Trial again each Proposal you still need.");
             }
             var dropped = DroppedCounts.Where(pair => pair.Value > 0).OrderBy(pair => pair.Key, StringComparer.Ordinal)
                 .Select(pair => $"{pair.Key} ({pair.Value.ToString(CultureInfo.InvariantCulture)})").ToArray();

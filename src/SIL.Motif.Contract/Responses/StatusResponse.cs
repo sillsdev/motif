@@ -27,6 +27,7 @@ public sealed record StatusSavedChange(string Name, string Timestamp, bool Appli
 /// <param name="NextCommand">The exact next command to run when the project is not healthy, or <see langword="null"/> when no action is needed.</param>
 /// <param name="Repaired">True only when <c>--repair</c> actually performed and verified recovery.</param>
 /// <param name="RepairSummary">Plain-English summary of what <c>--repair</c> checked or recovered, or <see langword="null"/> for read-only status.</param>
+/// <param name="StoreProblem">Why the store cannot be read when it needs an upgrade or an upgrade of it stopped; otherwise <see langword="null"/>.</param>
 public sealed record StatusResponse(
     string ProjectPath,
     bool FlexOpen,
@@ -39,4 +40,5 @@ public sealed record StatusResponse(
     int StaleLocksCleared = 0,
     string? NextCommand = null,
     bool Repaired = false,
-    string? RepairSummary = null);
+    string? RepairSummary = null,
+    string? StoreProblem = null);

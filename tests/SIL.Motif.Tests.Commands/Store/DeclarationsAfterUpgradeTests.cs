@@ -13,6 +13,8 @@ namespace SIL.Motif.Tests.Commands;
 /// <summary>An upgrade deletes past Trials and writes what was declared on them onto their open Proposals.</summary>
 public sealed class DeclarationsAfterUpgradeTests : IDisposable
 {
+    // These tests are about what an upgrade does, so each asks for one the way `open` does.
+    private readonly IDisposable _upgrade = StoreUpgradeRequest.Allow(deleteSavedResults: true);
     private readonly string _root = MachineScope.Scratch("motif-declarations-upgrade", Guid.NewGuid().ToString("N"));
     private string Store => Path.Combine(_root, "project.motif.db");
     private ProjectLocator Project => new(Path.Combine(_root, "project.fwdata"), "project");
@@ -21,6 +23,7 @@ public sealed class DeclarationsAfterUpgradeTests : IDisposable
 
     public void Dispose()
     {
+        _upgrade.Dispose();
         StoreFiles.Quiesce(Store);
         try { Directory.Delete(_root, recursive: true); }
         catch (IOException) { }

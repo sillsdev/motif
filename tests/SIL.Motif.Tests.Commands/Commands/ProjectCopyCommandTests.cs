@@ -459,6 +459,7 @@ public sealed class ProjectCopyCommandTests : IClassFixture<ProjectCopyCommandTe
         Assert.Equal(before, Snapshot(project));
         Assert.Equal((long)OlderStoreFixture.Schema, Scalar(StoreOf(Destination), "PRAGMA user_version;"));
         Assert.Equal(0L, Scalar(StoreOf(Destination), "SELECT COUNT(*) FROM Baselines;"));
+        using (StoreUpgradeRequest.Allow(deleteSavedResults: true))
         using (CopyDatabase()) { }
         Assert.Equal((long)MotifSchema.CurrentSchema, Scalar(StoreOf(Destination), "PRAGMA user_version;"));
         Assert.Equal("Please look again",

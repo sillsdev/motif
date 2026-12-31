@@ -1276,7 +1276,8 @@ public sealed class SelectionReaderTests(
         StoreFiles.Quiesce(store);
         using (var db = OlderStoreFixture.Open(store))
             OlderStoreFixture.Execute(db, $"PRAGMA user_version = {MotifSchema.CurrentSchema - 1};");
-        project.Catalog.OpenOwned(project.Locator).Dispose();
+        using (StoreUpgradeRequest.Allow(deleteSavedResults: true))
+            project.Catalog.OpenOwned(project.Locator).Dispose();
 
         Assert.Contains("baseline capture", project.UnreadWithoutABaseline()?.Message);
 

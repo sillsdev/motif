@@ -464,7 +464,9 @@ public sealed class SourceArgvTests(PristineProjectFixture pristine, SourceArgvT
 
         var text = await CliInProcess.RunAsync(workerRoot, null, true, "source", "list", "--project", path);
         Assert.True(text.ExitCode == 0, text.Error);
-        Assert.Contains("This project has no Sources.", text.Output);
+        Assert.Contains("No Baseline yet", response.Reason);
+        Assert.Contains("No Baseline yet", text.Output);
+        Assert.DoesNotContain("This project has no Sources.", text.Output);
 
         var missing = await CliInProcess.RunAsync(workerRoot, null, true, "current", "get", "--project", path, "--json");
         Assert.NotEqual(0, missing.ExitCode);
