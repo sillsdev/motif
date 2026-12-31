@@ -230,12 +230,13 @@ try {
     if ($source.tree -cnotmatch '^[0-9a-f]{64}$' -or -not $source.mergeBase) { throw 'A receipt records the tree and the merge base.' }
 
     # The keyed run, against a stand-in for stile and for the check.
+    # The stand-in is Python, as stile is, so it adds LC_CTYPE where no locale is set.
     Set-File 'bin-fake/stile' @'
 #!/bin/sh
 if [ "$2" = --help ]; then cat "$(dirname "$0")/help"; exit 0; fi
 printf '%s\n' "$@" > "$(dirname "$0")/arguments"
 while [ "$1" != -- ]; do shift; done; shift
-STILE_RUN_VOID="$(dirname "$0")/void" exec "$@"
+STILE_RUN_VOID="$(dirname "$0")/void" exec /usr/bin/python3 -c 'import os, sys; os.execvp(sys.argv[1], sys.argv[1:])' "$@"
 '@ $work
     & chmod +x "$work/bin-fake/stile"
     Set-File 'build.ps1' @'
@@ -281,6 +282,10 @@ if (Get-Command Complete-MotifPrePush -ErrorAction Ignore) { Complete-MotifPrePu
     if (-not (Invoke-Keyed $unfinished) -or $code -eq 0) { throw "An earlier run's proof must not count (exit $code)." }
     $interrupt = '& /bin/kill -INT (Get-Process -Id $PID).Parent.Id; Start-Sleep -Seconds 5'
     if (-not (Invoke-Keyed $interrupt)) { throw "An interrupted keyed run must leave no pass (exit $code)." }
+    $lang = $env:LANG
+    $env:LANG = $null
+    if ((Invoke-Keyed) -or $code -ne 0) { throw "With no locale set, an undisturbed check keeps its pass (exit $code)." }
+    $env:LANG = $lang
     # -Force runs under the same key, so that stile records a failure against the earlier pass.
     Remove-Item -LiteralPath "$work/saw", "$work/during.ps1" -ErrorAction Ignore
     $null = Invoke-MotifKeyedPrePush -RepoRoot $root -Configuration Debug -Force

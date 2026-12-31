@@ -290,6 +290,9 @@ function Invoke-MotifKeyedPrePush {
         $key = Get-MotifCheckKey -RepoRoot $RepoRoot -Check pre-push -Option $switches
         if (-not $key) { return $null }
         $env:MOTIF_PREPUSH_KEY = $key
+        # stile is Python, which adds LC_CTYPE where no locale is set, and the key inside would then differ.
+        $coerce = $env:PYTHONCOERCECLOCALE
+        $env:PYTHONCOERCECLOCALE = '0'
         $reuse = @(if (-not $Force) { '--reuse-pass', '24h' })
         try {
             # sh writes the void file, so no stop of PowerShell can come before it.
@@ -297,7 +300,10 @@ function Invoke-MotifKeyedPrePush {
             & stile run --class normal --name pre-push --key $key @reuse -- sh -c $guarded sh pwsh -NoProfile -File $script -PrePush @switches | Out-Host
             return $LASTEXITCODE
         }
-        finally { Remove-Item Env:MOTIF_PREPUSH_KEY }
+        finally {
+            $env:PYTHONCOERCECLOCALE = $coerce
+            Remove-Item Env:MOTIF_PREPUSH_KEY
+        }
     }
 
     Remove-Item Env:MOTIF_PREPUSH_KEY
