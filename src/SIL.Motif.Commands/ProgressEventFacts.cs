@@ -272,9 +272,10 @@ internal static class ProgressEventFacts
         var jobs = Trials.ReadJobsFor(database,
             Trials.OrderedListingsFor(database, ProjectWorkspaceKey.Compute(project)), proposal.Value);
         var completed = jobs.Where(job => job.Status == JobStatus.Completed).ToArray();
-        // A newer Trial of chosen words must not hide one whose screen covers the rest of the list.
-        var gate = GateJob(completed.Where(GrammarCoverage.Screened).ToArray(), gateJobId, revision)
-            ?? GateJob(completed, gateJobId, revision);
+        var ofRevision = completed.Where(job => Measures(job, revision) == Measured.Revision).ToArray();
+        // A newer Trial of chosen words must not hide the corpus Trial that admitted the Apply.
+        var corpus = ofRevision.Where(job => ApplyAuthorization.StandsForCorpus(TrialJobInput.Parse(job.InputJson)));
+        var gate = GateJob(corpus.ToArray(), gateJobId, revision) ?? GateJob(ofRevision, gateJobId, revision);
         if (gate is null) return null;
         if (GrammarCoverage.TrialledOf(gate) is not { } trialled)
             return new GrammarCoverage.Outcome(ProgressUnavailable.GrammarNotTrialled,

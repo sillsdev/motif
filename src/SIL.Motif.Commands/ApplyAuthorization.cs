@@ -135,30 +135,43 @@ internal static class ApplyAuthorization
             "Remove them too, or record the Answer again.");
     }
 
-    // Pending, failed and chosen-word Trials say nothing about the corpus, so none of them can replace this one.
-    private static (string JobId, TrialJobInput Input)? NewestCorpusTrial(MotifDatabase database, ProjectLocator project,
-        CanonicalId proposalId, IReadOnlyList<TrialJobListing>? listings = null,
+    /// <summary>Whether a Trial speaks for the corpus: it screened for affected words or parsed every corpus word.</summary>
+    internal static bool StandsForCorpus(TrialJobInput input) =>
+        input.Affected is not null || input.WholeCorpus;
+
+    // Down to the newest Trial standing for the corpus; a newer uncovering all-words Trial adds refusals only.
+    private static IReadOnlyList<(string JobId, TrialJobInput Input)> CorpusTrialsToCheck(MotifDatabase database,
+        ProjectLocator project, CanonicalId proposalId, IReadOnlyList<TrialJobListing>? listings = null,
         IReadOnlyDictionary<string, JobRecord>? jobsById = null)
     {
         var completed = listings is not null
             ? Trials.CompletedGateJobs(listings, proposalId.Value)
             : Trials.CompletedGateJobs(database, ProjectWorkspaceKey.Compute(project), proposalId.Value);
         JobRepository? jobs = null;
-        return completed
-            .Select(job => (job.JobId, Input: (jobsById is not null && jobsById.TryGetValue(job.JobId, out var known)
+        var check = new List<(string JobId, TrialJobInput Input)>();
+        foreach (var job in completed)
+        {
+            var json = jobsById is not null && jobsById.TryGetValue(job.JobId, out var known)
                 ? known.InputJson
-                : (jobs ??= new JobRepository(database)).GetWithoutDryRun(job.JobId)?.InputJson)))
-            .Where(job => job.Input is not null)
-            .Select(job => (job.JobId, Input: TrialJobInput.Parse(job.Input!)))
-            .Where(job => job.Input.Affected is not null || job.Input.AllWords)
-            .Select(job => ((string JobId, TrialJobInput Input)?)job)
-            .FirstOrDefault();
+                : (jobs ??= new JobRepository(database)).GetWithoutDryRun(job.JobId)?.InputJson;
+            if (json is null) continue;
+            var input = TrialJobInput.Parse(json);
+            var stands = StandsForCorpus(input);
+            if (stands || input.AllWords) check.Add((job.JobId, input));
+            if (stands) break;
+        }
+        return check;
     }
 
     private static Refusal? UnmeasuredWordsRefusal(MotifDatabase database, ProjectLocator project, CanonicalId proposalId,
-        IReadOnlyList<TrialJobListing>? listings = null, IReadOnlyDictionary<string, JobRecord>? jobsById = null)
+        IReadOnlyList<TrialJobListing>? listings = null, IReadOnlyDictionary<string, JobRecord>? jobsById = null) =>
+        CorpusTrialsToCheck(database, project, proposalId, listings, jobsById)
+            .Select(corpus => UnmeasuredWordsOf(project, proposalId, corpus))
+            .FirstOrDefault(refusal => refusal is not null);
+
+    private static Refusal? UnmeasuredWordsOf(ProjectLocator project, CanonicalId proposalId,
+        (string JobId, TrialJobInput Input) corpus)
     {
-        if (NewestCorpusTrial(database, project, proposalId, listings, jobsById) is not { } corpus) return null;
         if (corpus.Input.Affected is { MaxWords.Limited: true } limited)
         {
             var maxWords = limited.MaxWords!;
@@ -416,10 +429,11 @@ internal static class ApplyAuthorization
         Refusal? buildRefusal = null;
         if (readiness.CorrectnessAssessmentRequired && record.Status != ManifestStatus.Applied)
         {
-            if (NewestCorpusTrial(database, project, record.ProposalId, trialListings.Value,
-                    proposalTrialJobs.IsValueCreated ? trialJobsById.Value : null) is { } corpus)
-                buildRefusal = TrialBuildCheck.RefuseJob(database, project.FullFwDataPath, record.ProposalId.Value,
-                    corpus.JobId, parserPath);
+            buildRefusal = CorpusTrialsToCheck(database, project, record.ProposalId, trialListings.Value,
+                    proposalTrialJobs.IsValueCreated ? trialJobsById.Value : null)
+                .Select(corpus => TrialBuildCheck.RefuseJob(database, project.FullFwDataPath, record.ProposalId.Value,
+                    corpus.JobId, parserPath))
+                .FirstOrDefault(refusal => refusal is not null);
             if (buildRefusal is null && candidate is not null &&
                 Trials.TrialBehindAssessment(proposalTrialJobs.Value, candidate.AssessmentId) is { } behind)
                 buildRefusal = TrialBuildCheck.Refuse(behind.Build, project.FullFwDataPath, record.ProposalId.Value,

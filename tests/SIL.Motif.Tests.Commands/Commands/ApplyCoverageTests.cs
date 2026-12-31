@@ -193,6 +193,18 @@ public sealed class ApplyCoverageTests(PristineProjectFixture pristine, ITestOut
         Assert.Null(row.TypeCoverage);
         Assert.Contains("typeCoverage", row.Unavailable![ProgressUnavailable.StoppedByClock]);
         Assert.Contains("1 word(s) stopped at a time or memory limit", lane.ApplyNote);
+        Assert.Contains("--time-limit-ms <a longer limit>", lane.ApplyNote);
+    }
+
+    [Fact]
+    public async Task AnAllWordsRetrialAfterTheParserChangedGivesTheApplyItsFigures()
+    {
+        using var lane = new Lane(pristine);
+        lane.Assess();
+
+        var row = await lane.TrialAndApply("motifa", output, ["motifa"], retrialAfter: lane.ChangeParserBuild);
+
+        Assert.Equal(ProgressCoverageSource.WholeCorpus, row.Coverage?.Basis);
     }
 
     [Fact]
@@ -368,9 +380,20 @@ public sealed class ApplyCoverageTests(PristineProjectFixture pristine, ITestOut
         public string ApplyNote { get; private set; } = "";
 
         public async Task<ProgressEvent> TrialAndApply(string word, ITestOutputHelper output,
-            IReadOnlyList<string>? affected = null, Action? beforeApply = null)
+            IReadOnlyList<string>? affected = null, Action? beforeApply = null, Action? retrialAfter = null)
         {
             var pending = Put(word);
+            await RunTrial(pending, affected);
+            if (retrialAfter is not null)
+            {
+                retrialAfter();
+                await RunTrial(pending, affected: null);
+            }
+            return ReadAndApply(pending, output, beforeApply);
+        }
+
+        private async Task RunTrial(PendingChangesSnapshot pending, IReadOnlyList<string>? affected)
+        {
             Screen(affected);
             await using (var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(Root, _parser.Executable)))
             {
@@ -386,6 +409,10 @@ public sealed class ApplyCoverageTests(PristineProjectFixture pristine, ITestOut
                 Trial = new JobRepository(database).GetWithoutDryRun(queued.Value!.Job.JobId)!;
                 await Wait.Bound(runner.WhenIdleAsync(), "the runner to go idle", StepBound);
             }
+        }
+
+        private ProgressEvent ReadAndApply(PendingChangesSnapshot pending, ITestOutputHelper output, Action? beforeApply)
+        {
             var answer = ProposalTrialReads.Run(new ProposalTrialRequest(Path, pending.DraftId!), TestActors.Person,
                 _parser.Executable);
             Assert.True(answer.Succeeded, answer.Refusal?.Message);
