@@ -267,7 +267,7 @@ if ($unfinishedCopy) { Write-Host $unfinishedCopy -ForegroundColor Yellow }
 Import-Module (Join-Path $repoRoot 'tools/MotifCheckKey.psm1') -Force
 # The tree as the run found it, for its receipt.
 $receiptSource = Get-MotifReceiptSource -RepoRoot $repoRoot
-$testFilter = $null # stays null, and out of the receipt, unless the run is one filter or a whole suite
+$testFilter = $null # stays null, and out of the receipt, unless the caller gave a filter or runs the whole suite
 $testSlot = $null
 $callerResultsRoot = $env:MOTIF_TEST_RESULTS_ROOT
 $callerPreparedRoot = $env:MOTIF_TEST_PREPARED_ROOT
@@ -368,7 +368,8 @@ if ($changedClasses) {
     if ($Explain) { Exit-Run 0 }
 }
 $classesOnly = $changedClasses -and -not $changedPlan.Tooling
-if (-not ($changedClasses -or $System -or $RunShard -or $PlanShards)) { $testFilter = [string] $runFilter }
+if ($Filter) { $testFilter = $Filter }
+elseif ($All -and -not ($Project -or $Quarantined -or $changedClasses -or $System -or $RunShard -or $PlanShards)) { $testFilter = '' }
 # A -Project run is an iteration, and a class selection skips them unless what they test changed.
 $runTooling = -not $Project -and -not $classesOnly -and ($null -eq $runShardIndex -or $runShardIndex -eq 0)
 

@@ -19,9 +19,14 @@ try {
     if ($lines.Count -gt 20 -or $lines.Count -lt 10) { throw "The log is capped, got $($lines.Count) lines." }
     Assert-Equal 25 (($lines[-1] | ConvertFrom-Json).n) 'The newest line survives the trim.'
     # A file smaller than the cap's worth of lines is not read, so short lines past the count stay for now.
-    Remove-Item -LiteralPath (Join-Path $base '.git/motif-build-receipts/runs.jsonl')
+    Remove-Item -Path (Join-Path $base '.git/motif-build-receipts/runs.jsonl*')
     for ($i = 1; $i -le 25; $i++) { Add-MotifReceipt -RepoRoot $base -Log runs -Value @{ n = $i } }
     Assert-Equal 25 @(Get-Content -LiteralPath (Join-Path $base '.git/motif-build-receipts/runs.jsonl')).Count 'A small log is not reread.'
+    # Lines added just after a trim stay past the cap, since nothing rereads them.
+    Remove-Item -Path (Join-Path $base '.git/motif-build-receipts/runs.jsonl*')
+    for ($i = 1; $i -le 21; $i++) { Add-MotifReceipt -RepoRoot $base -Log runs -Value @{ n = $i; padding = ('x' * 1000) } }
+    for ($i = 1; $i -le 15; $i++) { Add-MotifReceipt -RepoRoot $base -Log runs -Value @{ n = $i } }
+    Assert-Equal 25 @(Get-Content -LiteralPath (Join-Path $base '.git/motif-build-receipts/runs.jsonl')).Count 'An append just after a trim rereads nothing.'
 
     # Read from a written file: a test that dirtied real pages to move the counters would write to the disk.
     $io = Join-Path $base 'io'
@@ -273,10 +278,14 @@ if [ "$2" = list ]; then echo "$GH_LISTED"; exit "$GH_EXIT"; fi
         }
         $env:CI = 'true'
 
-        # A receipt names the filter, empty for a whole suite, and has none when the selection is something else.
+        # The quarantined test puts an exclusion into the run's filter, which the receipt must not record.
+        Write-CheckoutFile 'tests/P.Tests/Q.cs' "public class Q {`n    [Trait(`"Quarantine`", `"#1`")]`n    public void T() { }`n}"
         $filterCases = @(
-            @{ Arguments = @('-All', '-Project', 'P.Tests'); Filter = 'filter=' }
+            @{ Arguments = @('-All'); Filter = 'filter=' }
+            @{ Arguments = @('-All', '-Project', 'P.Tests'); Filter = 'none' }
+            @{ Arguments = @('-Project', 'P.Tests'); Filter = 'none' }
             @{ Arguments = @('-Project', 'P.Tests', '-Filter', 'Name~X'); Filter = 'filter=Name~X' }
+            @{ Arguments = @('-Quarantined'); Filter = 'none' }
             @{ Arguments = @('-Changed', '-Base', 'HEAD'); Filter = 'none' }
         )
         foreach ($case in $filterCases) {
@@ -286,6 +295,7 @@ if [ "$2" = list ]; then echo "$GH_LISTED"; exit "$GH_EXIT"; fi
             $said = if ($receipt.PSObject.Properties['filter']) { "filter=$($receipt.filter)" } else { 'none' }
             Assert-Equal $case.Filter $said "The receipt of test.ps1 $arguments"
         }
+        Remove-Item -LiteralPath (Join-Path $checkout 'tests/P.Tests/Q.cs')
 
         # A host without python3: the run goes on and says that its figure is partial.
         $tools = New-Item -ItemType Directory -Path (Join-Path $base 'tools without python')

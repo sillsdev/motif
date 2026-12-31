@@ -47,14 +47,20 @@ function Add-MotifReceipt {
         $lock = Open-MotifReceiptLock -Path "$path.lock"
         if ($null -eq $lock) { return }
         [IO.File]::AppendAllText($path, $line + "`n")
-        # About 450 bytes a line: a file under that size for the cap is not reread to count its lines.
-        if ([IO.FileInfo]::new($path).Length -gt ($script:ReceiptMaxLines * 450)) {
+        # Counting lines means reading the file, so each count records the size at which the cap is next reached at
+        # the line length it found. Before the first count, a line is taken to be 450 bytes.
+        $next = "$path.next"
+        $due = if ([IO.File]::Exists($next)) { [long] [IO.File]::ReadAllText($next) } else { $script:ReceiptMaxLines * 450 }
+        if ([IO.FileInfo]::new($path).Length -gt $due) {
             $lines = [IO.File]::ReadAllLines($path)
             if ($lines.Count -gt $script:ReceiptMaxLines) {
+                $lines = [string[]] @($lines | Select-Object -Last $script:ReceiptKeepLines)
                 $temporary = "$path.tmp"
-                [IO.File]::WriteAllLines($temporary, [string[]] @($lines | Select-Object -Last $script:ReceiptKeepLines))
+                [IO.File]::WriteAllLines($temporary, $lines)
                 [IO.File]::Move($temporary, $path, $true)
             }
+            $average = [IO.FileInfo]::new($path).Length / $lines.Count
+            [IO.File]::WriteAllText($next, "$([long] ($average * $script:ReceiptMaxLines))")
         }
     }
     catch { }
