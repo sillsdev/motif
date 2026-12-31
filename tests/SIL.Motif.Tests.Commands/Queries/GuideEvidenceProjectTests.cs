@@ -68,7 +68,7 @@ public sealed class GuideEvidenceProjectTests(PristineProjectFixture pristine) :
         Assert.True(CorpusQueryCommand.Forms(SIL.Motif.Contract.Query.Corpus.CorpusRunLine.Resolve(parsed.Corpus!, folder), TestActors.Person, null, default, builder, _cache).Succeeded);
 
         var before = Snapshot(folder);
-        var result = GuideEvidenceRunner.Evaluate(line, folder, TestActors.Person, null, default, builder, _cache);
+        var result = GuideEvidenceRunner.Evaluate(line, folder, null, TestActors.Person, null, default, builder, _cache);
         Assert.Equal(GuideEvidenceStatus.Ready, result.Status);
         Assert.Contains("project", result.Phases.Keys);
         Assert.Equal(before, Snapshot(folder));

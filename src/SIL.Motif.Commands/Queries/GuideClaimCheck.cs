@@ -153,7 +153,7 @@ public static partial class GuideClaimCheck
         if (corpus.Where is not { Length: > 0 } wordsWhere)
             return Failed(GdrQueryBlockStatus.Refused, GdrSyncCodes.ClaimInvalid, $"The query \"{claim.Words}\" needs a where expression of its own to say which words the claim speaks of.");
         var baseDirectory = GuideEvidenceRunner.BaseDirectoryOf(projectPath);
-        if (!CorpusRunLine.TryResolve(corpus, baseDirectory, out var request, out var outside))
+        if (!CorpusRunLine.TryResolve(corpus, baseDirectory, projectPath, out var request, out var outside))
             return Failed(GdrQueryBlockStatus.Refused, outside.Code, outside.Message);
         var approved = approvedPath is null ? null : MachineScope.FullPath(approvedPath);
         if (approved is not null && !File.Exists(approved))
@@ -162,8 +162,6 @@ public static partial class GuideClaimCheck
             request = request with { At = "file:" + atGrammar, ProjectPath = string.IsNullOrWhiteSpace(request.ProjectPath) ? request.ProjectPath : atGrammar };
         var held = approved is null && projectApproved is { Count: > 0 } ? projectApproved : null;
         var approvals = approved is not null ? "file" : held is not null ? "project" : "none";
-        // The claim is about this project, so its words are split as this project splits them.
-        request = request with { SplitAs = projectPath };
         // A verdict over a part of the words would be wrong either way, so a claim parses all of them.
         request = request with { Limit = WordLimit, Sum = "tokens", MaxWords = SIL.Motif.Contract.Assess.MaxWordsLimit.All.ToArgument() };
 

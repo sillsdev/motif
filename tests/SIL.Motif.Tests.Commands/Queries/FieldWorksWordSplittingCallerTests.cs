@@ -8,9 +8,11 @@ using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Contract;
 using SIL.Motif.Host;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Gdr;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.Gdr;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Projects;
 using SIL.Motif.Scripture;
@@ -126,6 +128,51 @@ public sealed class FieldWorksWordSplittingCallerTests(PristineProjectFixture pr
         Assert.True(list.Succeeded, list.Refusal?.Message);
         Assert.Equal(Words.Order(), list.Value!.Words.Order());
         Assert.Equal(CorpusWordList.FolderSplitting, list.Value.Splitting);
+    }
+
+    private const string Line = "motif query words --in corpus:texts";
+
+    [Fact]
+    public void AGuideQueryBlockSplitsAFolderAsTheProjectDoes()
+    {
+        var project = Project();
+        PutFolder(_root);
+        var query = new GuideQueryDefinition("words", "Words", Line, [], null, default!);
+
+        var checkedBlock = GuideEvidenceRunner.Evaluate(Line, _root, project, TestActors.Person);
+        var saved = GdrTableCommands.LiveTable(query, project, TestActors.Person, null, default);
+
+        foreach (var evidence in new[] { checkedBlock, saved })
+        {
+            Assert.True(evidence.Status == GuideEvidenceStatus.Ready, evidence.Message);
+            Assert.Equal(Words.Length, evidence.Table!.Types);
+        }
+    }
+
+    [Fact]
+    public void AGuideClaimAndItsRemainderSplitAFolderAsTheProjectDoes()
+    {
+        var project = Project();
+        PutFolder(_root);
+        var blocks = GuideQueryBlocks.Parse($"```motif-query\nid: words\ntitle: Words\nrun: {Line} --where 'form ~ \".\"'\n```\n\n" +
+            "```motif-claim\nid: any\nsays: Words.\nwords: words\nexpect: form ~ \".\"\n```");
+        var source = new GdrClaimSource("GDR-1", null, Assert.Single(blocks.Claims), blocks.Queries.Single(), [], [], []);
+        var read = new List<string[]>();
+        var seams = new GuideClaimCheck.Seams(Catalog: MorphCatalog.From(Array.Empty<(string, string, string)>()), Forms: (request, token) =>
+        {
+            // The words are what is under test, so all of them are listed and no grammar is asked to parse them.
+            var listed = CorpusQueryCommand.Forms(request with { Where = null, Limit = 500, ParseAllWords = false }, TestActors.Person,
+                (string?)null, token, (Action<string>?)null);
+            read.Add([.. listed.Value!.Rows.Select(row => row.Form!).Order()]);
+            return CorpusQueryCommand.Forms(request with { ParseAllWords = false }, TestActors.Person, (string?)null, token, (Action<string>?)null);
+        });
+
+        var (runs, _) = GuideClaimCheck.Check([source], project, true, TimeSpan.FromSeconds(60), TestActors.Person, null, null, false, seams, null, null);
+        var claimReads = read.Count;
+        GuideClaimCheck.Remainder([source], runs, project, TimeSpan.FromSeconds(60), TestActors.Person, null, false, null, seams);
+
+        Assert.True(claimReads > 0 && read.Count > claimReads, $"the claim read {claimReads} times and the remainder {read.Count - claimReads}");
+        Assert.All(read, forms => Assert.Equal(Words.Order(), forms));
     }
 
     private sealed class Asked : IRealizesIndexBuilder
