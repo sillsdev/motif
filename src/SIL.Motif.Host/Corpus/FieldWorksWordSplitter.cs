@@ -26,15 +26,16 @@ public static class FieldWorksWordSplitter
     public static CorpusOptions For(string? fwDataPath, CorpusOptions options)
     {
         if (string.IsNullOrWhiteSpace(fwDataPath)) return options;
-        var split = new Lazy<Func<string, IEnumerable<string>>>(() => Open(fwDataPath));
+        var opened = new Lazy<(Func<string, IEnumerable<string>> Split, string Source)>(() => Open(fwDataPath));
         return options with
         {
-            Splitter = text => split.Value(text),
-            PartsAt = mark => split.Value("a" + mark + "a").Skip(1).Any(),
+            Splitter = text => opened.Value.Split(text),
+            PartsAt = mark => opened.Value.Split("a" + mark + "a").Skip(1).Any(),
+            SplitterSource = () => opened.IsValueCreated ? opened.Value.Source : null,
         };
     }
 
-    private static Func<string, IEnumerable<string>> Open(string fwDataPath)
+    private static (Func<string, IEnumerable<string>> Split, string Source) Open(string fwDataPath)
     {
         try
         {
@@ -43,11 +44,15 @@ public static class FieldWorksWordSplitter
             if (tag is null) throw Unreadable("it names no default vernacular writing system");
             var path = Path.Combine(Path.GetDirectoryName(MachineScope.FullPath(fwDataPath))!, "WritingSystemStore", tag + ".ldml");
             FwDataProjectLoader.Init();
-            if (!File.Exists(path)) return Of(Unfiled(tag));
+            if (!File.Exists(path))
+            {
+                var (unfiled, source) = Unfiled(tag);
+                return (Of(unfiled), source);
+            }
             var definition = new CoreWritingSystemDefinition();
             using (var xml = XmlReader.Create(path, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null }))
                 new LdmlDataMapper(new WritingSystemFactory()).Read(xml, definition);
-            return Of(definition);
+            return (Of(definition), CorpusWordList.FromProject);
         }
         // SIL.WritingSystems reports XML that is not LDML as an ApplicationException.
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or XmlException
@@ -58,12 +63,17 @@ public static class FieldWorksWordSplitter
     }
 
     // As opening the project does without a file: the shared store's definition, else the standard one. Read only.
-    private static CoreWritingSystemDefinition Unfiled(string tag) => FwDataProjectLoader.Serialized(() =>
+    private static (CoreWritingSystemDefinition, string) Unfiled(string tag) => FwDataProjectLoader.Serialized(() =>
     {
         var shared = (CoreGlobalWritingSystemRepository)SingletonsContainer.Item(typeof(CoreGlobalWritingSystemRepository).FullName!)!;
-        if (!shared.TryGet(tag, out var held)) shared.WritingSystemFactory.Create(tag, out held);
+        var source = CorpusWordList.FromSharedStore;
+        if (!shared.TryGet(tag, out var held))
+        {
+            shared.WritingSystemFactory.Create(tag, out held);
+            source = CorpusWordList.FromStandardDefinition;
+        }
         // The store keeps the instance it hands out, and splitting registers the one it is given.
-        return new CoreWritingSystemDefinition(held);
+        return (new CoreWritingSystemDefinition(held), source);
     });
 
     /// <summary>The words <paramref name="writingSystem"/>'s Valid Characters make of a text, as it is registered here.</summary>

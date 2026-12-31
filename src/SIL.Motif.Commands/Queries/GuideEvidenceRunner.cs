@@ -107,6 +107,8 @@ public static class GuideEvidenceRunner
         if (line.Corpus is not { } parsed)
             return Done(GuideEvidenceStatus.Refused, null, RefusalCodes.GuideQueryRunInvalid + ": this evidence runner reads motif query words lines.", RefusalCodes.GuideQueryRunInvalid, null);
         if (!CorpusRunLine.TryResolve(parsed, baseDirectory, projectPath, out var request, out var outside)) return Done(GuideEvidenceStatus.Refused, null, Describe(outside), outside.Code, null);
+        // As the printed build command reads it: with the block's project, which also names the parse index it shares.
+        if (string.IsNullOrWhiteSpace(request.ProjectPath)) request = request with { ProjectPath = projectPath };
         if (request.GroupBy is null && request.Sum is null) request = request with { Sum = "tokens" };
         CommandOutcome<CorpusFormsResponse> outcome;
         try
@@ -123,7 +125,7 @@ public static class GuideEvidenceRunner
             var failed = outcome.Refusal;
             if (failed?.Code == RefusalCodes.QueryParseIndexCold)
             {
-                var command = BuildCommand(runLine, baseDirectory);
+                var command = BuildCommand(runLine, baseDirectory, projectPath);
                 return Done(GuideEvidenceStatus.ColdIndex, null, $"parse index not built: run {command}", failed.Code, command);
             }
             return failed is null ? Done(GuideEvidenceStatus.Refused, null, RefusalCodes.GuideQueryRunInvalid + ": the query gave no answer.", RefusalCodes.GuideQueryRunInvalid, null)
@@ -136,9 +138,13 @@ public static class GuideEvidenceRunner
     /// The line that builds the parse index: the parsed run line with every token single-quoted, run from the project's folder, so
     /// pasting it into a shell cannot run anything the Guide's text hid in a value.
     /// </summary>
-    public static string BuildCommand(string runLine, string baseDirectory)
+    public static string BuildCommand(string runLine, string baseDirectory, string? projectPath)
     {
         if (!QueryRunLine.TryTokenize(runLine, out var tokens, out _)) tokens = [];
+        // The block splits a folder by its project, so the build must too, or it warms an index of other words.
+        if (projectPath is not null && tokens.Count > 0 &&
+            !tokens.Any(token => token == "--project" || token.StartsWith("--project=", StringComparison.Ordinal)))
+            tokens = [.. tokens, "--project", MachineScope.FullPath(projectPath)];
         return "cd " + Quote(baseDirectory) + (tokens.Count == 0 ? "" : " && " + string.Join(" ", tokens.Select((token, at) => at == 0 ? token : Quote(token))));
     }
 

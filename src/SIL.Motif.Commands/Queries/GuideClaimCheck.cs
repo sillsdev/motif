@@ -286,7 +286,7 @@ public static partial class GuideClaimCheck
         if (outcome.Succeeded && outcome.Value is { } response) return response;
         var refused = outcome.Refusal;
         failure = refused?.Code == RefusalCodes.QueryParseIndexCold
-            ? new Failure(GdrQueryBlockStatus.NotBuilt, refused.Code, $"{what}: the parse index is not built; run motif guide check --claims --build")
+            ? new Failure(GdrQueryBlockStatus.NotBuilt, refused.Code, $"{what}: the parse index is not built; run {GdrQueryBlockCheck.GuideCheckBuildCommand(request.SplitAs!)} --claims")
             : new Failure(GdrQueryBlockStatus.Refused, refused?.Code, $"{what}: {refused?.Message ?? "the query gave no answer."}");
         return null;
     }

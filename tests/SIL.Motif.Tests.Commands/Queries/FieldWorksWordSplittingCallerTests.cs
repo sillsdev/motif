@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using SIL.LCModel.Core.WritingSystems;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Affected;
@@ -9,7 +10,9 @@ using SIL.Motif.Contract;
 using SIL.Motif.Host;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Gdr;
+using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Gdr;
@@ -173,6 +176,73 @@ public sealed class FieldWorksWordSplittingCallerTests(PristineProjectFixture pr
 
         Assert.True(claimReads > 0 && read.Count > claimReads, $"the claim read {claimReads} times and the remainder {read.Count - claimReads}");
         Assert.All(read, forms => Assert.Equal(Words.Order(), forms));
+
+        var cold = new GuideClaimCheck.Seams(Catalog: seams.Catalog, Forms: (_, _) =>
+            CommandOutcome<CorpusFormsResponse>.Refused(RealizesParseIndexCache.ColdRefusal("index")));
+        var (notBuilt, findings) = GuideClaimCheck.Check([source], project, true, TimeSpan.FromSeconds(60), TestActors.Person, null, null, false, cold, null, null);
+        Assert.Contains($"motif guide check --project '{project}' --build --claims",
+            Assert.Single(notBuilt).Message + string.Join(" ", findings.Select(finding => finding.Message)), StringComparison.Ordinal);
+    }
+
+    // Follows what a cold block prints: the words after the change of folder, run as the command line runs them.
+    [Fact]
+    public void TheCommandAColdGuideBlockPrintsMakesThatBlockWarm()
+    {
+        var project = Project();
+        PutFolder(_root);
+        File.WriteAllText(Path.Combine(_root, "grammar.json"), "grammar");
+        const string line = Line + " --at file:grammar.json --where 'readings > 0'";
+        var builder = new GuideEvidenceRunnerTests.Recorded(string.Join("\n", Words.Select(word =>
+            GuideEvidenceRunnerTests.Line(word, false, word))) + "\n");
+        var cache = Path.Combine(_root, "cache");
+        GuideEvidenceResult Block() => GuideEvidenceRunner.Evaluate(line, _root, project, TestActors.Person, null, default, builder, cache);
+
+        var cold = Block();
+        Assert.Equal(GuideEvidenceStatus.ColdIndex, cold.Status);
+        var printed = cold.BuildCommand![(cold.BuildCommand!.IndexOf(" && ", StringComparison.Ordinal) + 4)..];
+        Assert.True(QueryRunLine.TryParseRun(printed, out var parsed, out var refusal), refusal?.Message);
+        var run = CorpusQueryCommand.Forms(CorpusRunLine.Resolve(parsed.Corpus!, _root), TestActors.Person, null, default, builder, cache);
+        Assert.True(run.Succeeded, run.Refusal?.Message);
+        var warm = Block();
+
+        Assert.True(warm.Status == GuideEvidenceStatus.Ready, warm.Message);
+    }
+
+    [Fact]
+    public void TheAnswerNamesWhereTheWritingSystemCameFrom()
+    {
+        var project = Project();
+        var folder = PutFolder(_root);
+        CorpusSummary Read() => CorpusQueryCommand.Forms(new CorpusFormsRequest(folder, "form ~ \".\"", ProjectPath: project),
+            TestActors.Person).Value!.Corpus;
+
+        var own = Read();
+        Directory.Delete(Path.Combine(Path.GetDirectoryName(project)!, "WritingSystemStore"), true);
+        // A tag neither store holds, so only the language's standard definition is left.
+        var tag = "qaa-x-" + Guid.NewGuid().ToString("N")[..8];
+        var xml = XDocument.Load(project, LoadOptions.PreserveWhitespace);
+        foreach (var held in xml.Descendants().Where(element => element.Name.LocalName is "CurVernWss" or "VernWss"))
+            held.Elements().Single().Value = tag;
+        xml.Save(project, SaveOptions.DisableFormatting);
+        var standard = Read();
+
+        Assert.Equal(CorpusWordList.FromProject, own.WritingSystemSource);
+        Assert.DoesNotContain("standard definition", own.Splitting, StringComparison.Ordinal);
+        Assert.Equal(CorpusWordList.FromStandardDefinition, standard.WritingSystemSource);
+        Assert.Contains("another computer may hold differently", standard.Splitting, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AttestedCountsOverAFolderWithNoProjectSayTheSplitIsApproximate()
+    {
+        var folder = PutFolder(_root);
+
+        var counted = AllomorphAttestation.Collect(null, "file:" + Project(), "corpus:" + folder, ReadSubjects.Entries, TestActors.Person, default,
+            request => CorpusQueryCommand.Forms(request with { ReadParse = false, WithParse = false, At = null }, TestActors.Person,
+                (string?)null, default, (Action<string>?)null));
+
+        Assert.True(counted.Succeeded, counted.Refusal?.Message);
+        Assert.Contains(CorpusWordList.ApproximateSplitting, counted.Value!.Header["limitations"]!.AsArray().Select(note => (string?)note));
     }
 
     private sealed class Asked : IRealizesIndexBuilder

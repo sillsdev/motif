@@ -23,8 +23,9 @@ public sealed record GuideRef(string Id, string Name, string Title);
 /// <param name="SplitHyphens">Split running text at a hyphen-minus between letters; by default it stays inside the word.</param>
 /// <param name="Splitter">How a folder's running text splits into words; null splits it approximately (<see cref="CorpusWordList.Tokenize"/>).</param>
 /// <param name="PartsAt">Whether <paramref name="Splitter"/> parts a word at this character between letters, so a folder read can say how often it did.</param>
+/// <param name="SplitterSource">Where <paramref name="Splitter"/> took the writing system from, once it has split something.</param>
 public sealed record CorpusOptions(bool FoldCase = false, CorpusSegments? Segments = null, bool SplitHyphens = false,
-    Func<string, IEnumerable<string>>? Splitter = null, Func<string, bool>? PartsAt = null);
+    Func<string, IEnumerable<string>>? Splitter = null, Func<string, bool>? PartsAt = null, Func<string?>? SplitterSource = null);
 
 /// <summary>A corrupt corpus file: the message names the file and line.</summary>
 public sealed class CorpusFormatException(string message) : Exception(message);
@@ -48,6 +49,15 @@ public sealed class CorpusWordList
         "dropped, an apostrophe between letters always joins and one at a word's edge never does, a hyphen joins unless " +
         "--split-hyphens, and the writing system's Valid Characters are not read. Give --project for FieldWorks' words.";
 
+    /// <summary>The words were split by the writing system file the project holds.</summary>
+    public const string FromProject = "project";
+
+    /// <summary>The project has no file, and this computer's shared writing-system store defines it.</summary>
+    public const string FromSharedStore = "shared store";
+
+    /// <summary>Neither the project nor the shared store defines it, so the language's standard definition was used.</summary>
+    public const string FromStandardDefinition = "standard definition";
+
     private readonly Dictionary<string, CorpusEntry> _byForm;
 
     // How often the splitter parted a folder's words at each apostrophe or hyphen between letters or digits.
@@ -70,12 +80,23 @@ public sealed class CorpusWordList
     public CorpusOptions Options { get; }
 
     /// <summary>
-    /// One line for each apostrophe or hyphen that stood between letters or digits in a folder's text and parted the word there,
-    /// with how often. It changes no word.
+    /// What to know of how a folder's words were split: that no file or shared definition held the writing system, and one
+    /// line for each apostrophe or hyphen that stood between letters or digits and parted a word, with how often. It changes no word.
     /// </summary>
-    public IReadOnlyList<string> Warnings => [.. _parted.OrderBy(pair => pair.Key).Select(pair =>
+    public IReadOnlyList<string> Warnings => WritingSystemSource == FromStandardDefinition
+        ? [StandardDefinitionNotice, .. PartedWarnings]
+        : [.. PartedWarnings];
+
+    /// <summary>Where the writing system that split a folder's words came from; null when no project's did.</summary>
+    public string? WritingSystemSource { get; private init; }
+
+    private const string StandardDefinitionNotice =
+        "Neither the project nor this computer's shared writing-system store defines the writing system, so the folder's " +
+        "words are split by the language's standard definition, which another computer may hold differently.";
+
+    private IEnumerable<string> PartedWarnings => _parted.OrderBy(pair => pair.Key).Select(pair =>
         $"The folder's words are parted at U+{pair.Key:X4} ({new Rune(pair.Key)}) between letters or digits {pair.Value.ToString("N0", CultureInfo.InvariantCulture)} " +
-        (pair.Value == 1 ? "time" : "times") + ", because the project's Valid Characters do not declare it.")];
+        (pair.Value == 1 ? "time" : "times") + ", because the project's Valid Characters do not declare it.");
 
     /// <summary>The graphemes used to segment forms.</summary>
     public CorpusSegments Segments { get; }
@@ -128,7 +149,8 @@ public sealed class CorpusWordList
         return new CorpusWordList(list, options);
     }
 
-    private CorpusWordList With(IReadOnlyDictionary<int, long> parted) => new([.. Words], Options, parted) { HasCounts = HasCounts };
+    private CorpusWordList With(IReadOnlyDictionary<int, long> parted, string? source) =>
+        new([.. Words], Options, parted) { HasCounts = HasCounts, WritingSystemSource = source };
 
     /// <summary>
     /// The same corpus with each type that has a standing disposition carrying its category. <paramref name="categoryByKey"/> is keyed by
@@ -138,7 +160,7 @@ public sealed class CorpusWordList
     {
         ArgumentNullException.ThrowIfNull(categoryByKey);
         return new CorpusWordList([.. Words.Select(word => categoryByKey.TryGetValue(SIL.Motif.Contract.Dispositions.WordTypeKey.Of(word.Form), out var category)
-            ? word with { Disposition = category } : word)], Options, _parted) { HasCounts = HasCounts };
+            ? word with { Disposition = category } : word)], Options, _parted) { HasCounts = HasCounts, WritingSystemSource = WritingSystemSource };
     }
 
     /// <summary>
@@ -149,7 +171,7 @@ public sealed class CorpusWordList
     {
         ArgumentNullException.ThrowIfNull(sectionsByKey);
         return new CorpusWordList([.. Words.Select(word => sectionsByKey.TryGetValue(SIL.Motif.Contract.Dispositions.WordTypeKey.Of(word.Form), out var sections)
-            ? word with { Guide = sections } : word)], Options, _parted) { HasCounts = HasCounts };
+            ? word with { Guide = sections } : word)], Options, _parted) { HasCounts = HasCounts, WritingSystemSource = WritingSystemSource };
     }
 
     /// <summary>Reads a TSV file, a weights <c>.json</c> file or a folder of <c>.txt</c> files.</summary>
@@ -186,10 +208,12 @@ public sealed class CorpusWordList
         CorpusWordList? only = null;
         var parted = new Dictionary<int, long>();
         var counted = true;
+        string? source = null;
         foreach (var path in paths)
         {
             var list = Load(path, options);
             counted &= list.HasCounts;
+            source ??= list.WritingSystemSource;
             infos.Add(new CorpusSourceInfo(path, KindOf(path), list.TypeCount, list.TokenCount));
             all.AddRange(list.Words);
             foreach (var (mark, times) in list._parted)
@@ -198,8 +222,8 @@ public sealed class CorpusWordList
         }
         sources = infos;
         if (paths.Count == 1) return only!;
-        var merged = FromCounts(all, options).With(parted);
-        return counted ? merged : new CorpusWordList([.. merged.Words], merged.Options, parted) { HasCounts = false };
+        var merged = FromCounts(all, options).With(parted, source);
+        return counted ? merged : new CorpusWordList([.. merged.Words], merged.Options, parted) { HasCounts = false, WritingSystemSource = source };
     }
 
     /// <summary>Reads a weights file: one JSON object whose names are forms and whose values are whole-number counts.</summary>
@@ -317,7 +341,8 @@ public sealed class CorpusWordList
                 counts[token] = counts.GetValueOrDefault(token) + 1;
             if (options?.PartsAt is { } partsAt) CountParted(text, partsAt, parts, parted);
         }
-        return FromCounts(counts.Select(pair => new CorpusEntry(pair.Key, pair.Value)), options).With(parted);
+        return FromCounts(counts.Select(pair => new CorpusEntry(pair.Key, pair.Value)), options)
+            .With(parted, options?.SplitterSource?.Invoke());
     }
 
     private static void CountParted(string text, Func<string, bool> partsAt, Dictionary<int, bool> parts,

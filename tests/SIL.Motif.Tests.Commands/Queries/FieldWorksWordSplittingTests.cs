@@ -13,9 +13,16 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
+[CollectionDefinition("FieldWorks word splitting", DisableParallelization = true)]
+public sealed class FieldWorksWordSplittingCollection;
+
 /// <summary>A folder read with a project splits words as FieldWorks does for that project's Valid Characters.</summary>
+[Collection(Name)]
 public sealed class FieldWorksWordSplittingTests(PristineProjectFixture pristine) : IClassFixture<PristineProjectFixture>, IDisposable
 {
+    // A project save moves the shared store's files aside for a moment, so a test that keeps one there runs alone.
+    private const string Name = "FieldWorks word splitting";
+
     private readonly string _folder = Directory.CreateTempSubdirectory("fw-split").FullName;
 
     public void Dispose() => Directory.Delete(_folder, true);
@@ -175,6 +182,8 @@ public sealed class FieldWorksWordSplittingTests(PristineProjectFixture pristine
             var list = CorpusWordList.Load(texts, FieldWorksWordSplitter.For(project, new CorpusOptions()));
 
             Assert.Equal(["ev'de"], list.Words.Select(word => word.Form));
+            Assert.Equal(CorpusWordList.FromSharedStore, list.WritingSystemSource);
+            Assert.Empty(list.Warnings);
             Assert.Equal(stored, File.ReadAllBytes(file));
             Assert.Equal(files, Directory.GetFiles(store));
         }

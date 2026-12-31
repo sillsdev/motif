@@ -218,7 +218,7 @@ public sealed class GuideEvidenceRunnerTests : IDisposable
     [Fact]
     public void TheBuildCommandSingleQuotesEveryTokenAndEscapesQuotes()
     {
-        var command = GuideEvidenceRunner.BuildCommand("motif query words --in corpus:words.tsv --where 'it'\"'\"'s $(x)'", "/p'q");
+        var command = GuideEvidenceRunner.BuildCommand("motif query words --in corpus:words.tsv --where 'it'\"'\"'s $(x)'", "/p'q", null);
         Assert.Equal("cd '/p'\\''q' && motif 'query' 'words' '--in' 'corpus:words.tsv' '--where' 'it'\\''s $(x)'", command);
     }
 

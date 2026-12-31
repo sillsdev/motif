@@ -108,6 +108,7 @@ public sealed record AllomorphAttestation(IReadOnlyDictionary<string, AllomorphC
             if (textSet is not null) header["texts"] = textSet.Header();
             if (examplesHeader is not null) header["examples"] = examplesHeader;
             var limitations = new JsonArray();
+            if (response.Corpus.Splitting is { } splitting) limitations.Add(splitting);
             if (response.ReadingsInfo is { Complete: false } info)
                 limitations.Add(info.Note ?? "The parse is incomplete: some words were capped, timed out or got no answer, so counts may be low.");
             if (response.Rows.Any(row => row.Parse is { State: RowParse.Absent }))
