@@ -4,7 +4,8 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $saved = @{}
-foreach ($name in 'CI', 'MOTIF_ANALYZERS', 'RunAnalyzersDuringBuild', 'UseSharedCompilation', 'MSBUILDDISABLENODEREUSE', 'MOTIF_GATE_COMPILED_DIR') {
+foreach ($name in 'CI', 'MOTIF_ANALYZERS', 'RunAnalyzersDuringBuild', 'UseSharedCompilation', 'MSBUILDDISABLENODEREUSE', 'MOTIF_GATE_COMPILED_DIR',
+        'MSBUILDENABLEALLPROPERTYFUNCTIONS', 'STUB_KILL') {
     $saved[$name] = [Environment]::GetEnvironmentVariable($name)
 }
 $root = Join-Path ([IO.Path]::GetTempPath()) ('motif-incrementality-test-' + [guid]::NewGuid().ToString('N'))
@@ -70,7 +71,11 @@ public static partial class Stub { [GeneratedRegex("a+")] public static partial 
     # Only a compile without analyzers may send the next build with them back to the compiler.
     Set-StubFile 'marker/Directory.Build.props' ('<Project><Import Project="' + (Join-Path $repoRoot 'Directory.Build.Analyzers.props') + '" /></Project>')
     Set-StubFile 'marker/Directory.Build.targets' ('<Project><Import Project="' + (Join-Path $repoRoot 'Directory.Build.targets') + '" /></Project>')
-    Set-StubFile 'marker/Stub.csproj' $library
+    # STUB_KILL kills the build's own process after the compiler, before any target notes the compile.
+    $env:MSBUILDENABLEALLPROPERTYFUNCTIONS = '1'
+    Set-StubFile 'marker/Stub.csproj' ($library.Replace('</Project>', '<Target Name="StubKill" AfterTargets="CoreCompile" ' +
+        'Condition="''$(STUB_KILL)'' == ''1''"><PropertyGroup><_Killed>$([System.Diagnostics.Process]::GetCurrentProcess().Kill())' +
+        '</_Killed></PropertyGroup></Target></Project>'))
     $clean = 'public static class Stub { public static int Run() => 1; }'
     $rejected = 'public static class Stub { public static void Run() { try { } catch (System.Exception e) { throw e; } } }'
     $assembly = Join-Path $root 'marker/obj/Debug/net10.0/Stub.dll'
@@ -115,6 +120,37 @@ public static partial class Stub { [GeneratedRegex("a+")] public static partial 
     Assert-Rejected
     Assert-Rejected
 
+    # A killed build leaves an assembly that no mark describes, so the next build must compile it again.
+    function Stop-CompileOfRejected {
+        $before = [IO.File]::GetLastWriteTimeUtc($assembly).Ticks
+        Set-StubFile 'marker/Stub.cs' $rejected
+        $env:STUB_KILL = '1'
+        & dotnet build (Join-Path $root 'marker/Stub.csproj') --nologo -v q 2>&1 | Out-Null
+        $exit = $LASTEXITCODE
+        $env:STUB_KILL = $null
+        $global:LASTEXITCODE = 0
+        if ($exit -eq 0 -or [IO.File]::GetLastWriteTimeUtc($assembly).Ticks -eq $before) { throw 'The build was not killed after the compiler.' }
+    }
+    Set-StubFile 'marker/Stub.cs' $clean
+    $null = Test-Compiled -Analyzers
+    Assert-Compiled $false (Test-Compiled) 'A build without analyzers after one with them must compile nothing.'
+    Stop-CompileOfRejected
+    $null = Test-Compiled
+    Assert-Rejected
+
+    Set-StubFile 'marker/Stub.cs' $clean
+    $null = Test-Compiled -Analyzers
+    Stop-CompileOfRejected
+    Assert-Rejected
+
+    # An editor's design-time build compiles nothing, so it must leave the killed compile noted.
+    Set-StubFile 'marker/Stub.cs' $clean
+    $null = Test-Compiled -Analyzers
+    Stop-CompileOfRejected
+    & dotnet msbuild (Join-Path $root 'marker/Stub.csproj') -t:Compile -p:DesignTimeBuild=true -p:SkipCompilerExecution=true -nologo -v:q | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'The design-time build failed.' }
+    Assert-Rejected
+
     # The receipts' count: nothing edited means nothing compiled, for a second build and a second pre-push alike.
     Import-Module (Join-Path $repoRoot 'tools/MotifCompileCount.psm1') -Force
     function Get-CompiledEntry([switch] $Analyzers, [bool] $Known = $true) {
@@ -126,6 +162,8 @@ public static partial class Stub { [GeneratedRegex("a+")] public static partial 
         if (-not $Entry.Contains('compiled') -or $Entry['compiled'] -ne $Expected) { throw "$Message Got '$($Entry['compiled'])'." }
     }
     Set-StubFile 'marker/Stub.cs' ($clean + ' // counted')
+    Assert-Count 1 (Get-CompiledEntry) 'The build after a failed compile must count its project once.'
+    Set-StubFile 'marker/Stub.cs' ($clean + ' // counted again')
     Assert-Count 1 (Get-CompiledEntry) 'A build that compiles must count its project.'
     Assert-Count 0 (Get-CompiledEntry) 'A second build with no edit must compile 0 projects.'
     Assert-Count 1 (Get-CompiledEntry -Analyzers) 'The first pre-push after a build analyzes what that build compiled.'

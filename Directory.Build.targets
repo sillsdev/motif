@@ -34,7 +34,9 @@
     A build without analyzers marks each project so that the next build with them compiles it again. The SDK marks
     it even when nothing was compiled, so a skipped compile gets its earlier mark back. A compile with analyzers
     leaves an old mark, so that a missing mark stays unknown and is compiled. A compile is one that rewrote the
-    assembly.
+    assembly. A build killed between the compiler and the targets after it leaves an assembly that no mark
+    describes; the pending file is then still there, and the next build deletes that assembly to compile it again.
+    A design-time build, which runs no compiler, leaves the pending file alone.
   -->
   <Target Name="MotifNoteCompileState" BeforeTargets="CoreCompile">
     <PropertyGroup>
@@ -43,7 +45,11 @@
       <_MotifMarker>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)$(MSBuildProjectFile).BuildWithSkipAnalyzers'))</_MotifMarker>
       <_MotifMarkerTime></_MotifMarkerTime>
       <_MotifMarkerTime Condition="Exists('$(_MotifMarker)')">$([System.IO.File]::GetLastWriteTime('$(_MotifMarker)').ToString('o'))</_MotifMarkerTime>
+      <_MotifPending>$(IntermediateOutputPath)$(MSBuildProjectFile).CompilePending</_MotifPending>
+      <_MotifRunsCompiler Condition="'$(DesignTimeBuild)' != 'true' and '$(SkipCompilerExecution)' != 'true'">true</_MotifRunsCompiler>
     </PropertyGroup>
+    <Delete Files="@(IntermediateAssembly)" Condition="'$(_MotifRunsCompiler)' == 'true' and Exists('$(_MotifPending)')" />
+    <Touch Files="$(_MotifPending)" AlwaysCreate="true" Condition="'$(_MotifRunsCompiler)' == 'true'" />
   </Target>
 
   <!-- _TouchLastBuildWithSkipAnalyzers is private to the SDK; tools/MotifBuildIncrementality.Tests.ps1 names a rename. -->
@@ -55,6 +61,11 @@
   <Target Name="MotifMarkAnalyzedCompile" AfterTargets="CoreCompile"
           Condition="'$(_SkipAnalyzers)' != 'true' and !Exists('$(_MotifMarker)') and '$([System.IO.File]::GetLastWriteTime(`$(_MotifAssembly)`).Ticks)' != '$(_MotifAssemblyTime)'">
     <Touch Files="$(_MotifMarker)" AlwaysCreate="true" Time="2000-01-01T00:00:00" />
+  </Target>
+
+  <!-- After the SDK's mark and its restore above, so that a kill before either keeps the pending file. -->
+  <Target Name="MotifNoteCompileFinished" AfterTargets="_TouchLastBuildWithSkipAnalyzers">
+    <Delete Files="$(_MotifPending)" Condition="'$(_MotifRunsCompiler)' == 'true'" />
   </Target>
 
   <!-- The receipts' count of compiled projects (tools/MotifCompileCount.psm1): one file per compile that ran. -->
