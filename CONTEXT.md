@@ -431,16 +431,16 @@ _Avoid_: rejected, outvoted, other-approved, wrong
 A judgement by a person or by the Motif assistant on one analysis, in FieldWorks' words: **Approved**, **Disapproved** or **Unknown**. A person's Opinion is recorded by FieldWorks' default user. An **Attestation** is the Motif assistant agent's approving evaluation and is shown and counted apart from a person's Opinion, as FieldWorks keeps the parser's apart. Opinion alone means a person's. Shown with FieldWorks' colours (cyan, red, brown) and always with a letter and glyph too, never by colour alone. A staged change of Opinion is read "now → after Apply", never as an Opinion of its own.
 _Avoid_: rejected, grade, verdict, no opinion, status
 
-**Attestation**:
+**Attestation** (to be renamed **Agent Approval**, [ADR 0009](docs/adr/0009-assistants-reach-motif-through-one-agent-api.md) D1):
 The Motif assistant's approving evaluation of one analysis that no person has decided, recorded by the Motif assistant agent, a non-human FieldWorks agent kept apart from a person's Opinion as FieldWorks keeps the parser's apart. For a word FieldWorks does not hold, it is kept in the Motif store; once D16 of ADR 0024 is built, its record is a paragraph in the Source's Decisions Text. It is never protected as approved: losing an attested reading is an Alert, not a regression, until a person Promotes it. "Attested" names only this tier; a person's Approved analysis is an **approved** word, never an attested one.
 It is about a reading, not a place: the machine's choice at one place is a **Pick**, never an Attestation.
-_Avoid_: Assistant Opinion, agent approval, AI opinion, draft opinion
+_Avoid_: Assistant Opinion, AI opinion, draft opinion, Approved (on its own, for an agent's)
 
 **Pick**:
 The machine's answer at one Occurrence: one reading, or "none of these fits" (a place with no reading, counted on its own and listed in the Guide as a likely missing meaning; a person's own answer wins), made when no person has approved a reading there and no Ambiguity Pattern covers the word. It lives in Motif's own data and can be recomputed, is shown and counted apart from a person's approval, and a person's choice always wins. A Pick marked weak (thin evidence) is reviewed first. It is not an Opinion, an Attestation or an Objection, and it never makes a doubled word accounted for. Decided, not built ([ADR 0048](docs/adr/0048-each-place-gets-one-reading-the-machine-picks-and-dont-care-is-an-explicit-pattern.md)).
 _Avoid_: guess (the FieldWorks word for an unapproved Occurrence's shown reading), Attestation, machine approval, auto-approval
 
-**Objection**:
+**Objection** (to be renamed **Agent Disapproval**, [ADR 0009](docs/adr/0009-assistants-reach-motif-through-one-agent-api.md) D1):
 The Motif assistant's disapproving evaluation of one analysis that no person has decided, recorded by the Motif assistant agent. It is the counterpart of an **Attestation**. It is never protected as a person's Disapproved: losing an objected reading is an Alert, not a regression, until a person Promotes it. While it stands, an Ambiguity Pattern cannot excuse the word, unless a person has Approved that reading: a person's Approved overrides an Objection for excusal. The Objection stays on record, and a person can still Promote it to Disapproved.
 _Avoid_: Assistant Disapproval, agent rejection, AI veto, flag
 
@@ -779,11 +779,19 @@ a negative for that reading only, not for the whole word.
 _Avoid_: rejected word, parser failure, absence
 
 **Ruling**:
-A person's durable choice for one Parsimony recommendation: fix, keep, ask, or defer. It is tied to the
+A person's durable choice for one Parsimony recommendation: fix, keep, ask, or defer. Ruling alone means a person's; an
+agent's is an **Agent Ruling**, and a Ruling always wins over it. It is tied to the
 recommendation's exact identity and relevant evidence; new relevant evidence brings the item back for review.
 Ruling data belongs to the FieldWorks project as Notebook judgment revisions
 ([ADR 0003](docs/adr/0003-motif-writes-only-what-fieldworks-can-create.md)).
 _Avoid_: approval, Apply authorization, dismissal, disposition (now a word's final state, see **Disposition**)
+
+**Agent Ruling**:
+An agent's choice for one Parsimony recommendation, with the same four values as a **Ruling** and less weight. Keep or
+defer moves the recommendation to a visible, counted group, "set aside by an agent". It never replaces, revises or
+retracts a person's Ruling, and new relevant evidence brings the recommendation back. Decided, not built
+([ADR 0022](docs/adr/0022-parsimony-and-grammar-warnings-advise-and-blocking-is-opt-in.md) D2).
+_Avoid_: suggestion, agent disposition, Ruling (on its own, for an agent's)
 
 **Human judgment**:
 A durable choice about a Parsimony recommendation, a human-confirmed forbidden example, or a withdrawal of
@@ -798,7 +806,8 @@ not perform it implicitly.
 _Avoid_: automatic setup, migration, field repair
 
 **Suppressed set**:
-The always-inspectable Parsimony recommendations kept or deferred under their exact relevant evidence.
+The always-inspectable Parsimony recommendations kept or deferred under their exact relevant evidence. Those a person set
+aside and those an agent set aside are counted and shown apart.
 Relevant new evidence returns a recommendation to the active list with its earlier reason.
 _Avoid_: deleted findings, dismissed warnings, hidden items
 
@@ -1085,7 +1094,9 @@ _Avoid_: failed, lost, no parse, unchanged
 **Excused incomplete**:
 A word whose search stopped on a parser budget limit (work or memory), with its real stop reason preserved (including
 from an interrupted batch) or its memory-limit fact preserved (including from a partial capped row), and declared
-expected-capped via `--expect-capped`, so it does not hold the Trial on any surface
+expected-capped via `--expect-capped`, so it does not hold the Trial on any surface.
+A time limit is never excused this way, because it depends on how busy the machine is: on a gold word it needs a declared
+loss
 ([ADR 0052](docs/adr/0052-unified-trial-gate-delta-check-capped-evidence-and-text-ownership.md) D2).
 _Avoid_: skipped, ignored failure, allowed timeout
 
