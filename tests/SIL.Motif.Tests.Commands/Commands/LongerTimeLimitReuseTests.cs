@@ -64,12 +64,10 @@ public sealed class LongerTimeLimitReuseTests(PristineProjectFixture pristine) :
         var (assess, path, _) = Seed("complete", 2000);
         using (var database = ProjectMotifDatabase.Open(path))
         {
-            var assessments = new AssessmentRepository(database);
-            var run = assessments.Get(assessments.ListByGrammar("sha256:" + new string('b', 64),
-                BatchInvocationEvidence.DigestFile(Path.Combine(_root, "parser", Path.GetFileName(FakeParser.ExecutablePath))),
-                PanGlossInterfaceVersions.GrammarDigestSemantics)[0]).Invocation!;
-            Assert.NotNull(ScreenCostRule.StoredParse(assessments, [Quick, Slow],
-                new TrialLimits(TimeSpan.FromMilliseconds(1999), ParserWorkLimit.Default), run.ExecutableBytesSha256!).Parse);
+            var parser = Path.Combine(_root, "parser", Path.GetFileName(FakeParser.ExecutablePath));
+            Assert.NotNull(ScreenCostRule.StoredParse(new AssessmentRepository(database), [Quick, Slow],
+                new TrialLimits(TimeSpan.FromMilliseconds(1999), ParserWorkLimit.Default),
+                BatchInvocationEvidence.DigestFile(parser)).Parse);
         }
 
         Assert.Equal(0, assess(1999, [Quick, Slow]).ParseReuse!.ReusedWords);
