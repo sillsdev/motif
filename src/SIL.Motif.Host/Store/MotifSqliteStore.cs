@@ -1002,7 +1002,7 @@ internal sealed class MotifSqliteStore : IDisposable
         }
         catch (IOException exception) when (IsOwnershipLockContention(exception))
         {
-            throw new MotifStoreLockException("Another Motif process is resetting this database.", exception);
+            throw new MotifStoreLockException("Another Motif process holds this database exclusively, to back it up, reset it or restore it.", exception);
         }
     }
 

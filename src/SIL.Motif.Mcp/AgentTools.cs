@@ -1032,7 +1032,7 @@ internal static class AgentTools
         var wordsFile = args.Optional("words_file");
         if (wordsFile is not null && ReadFileGuard.Check(wordsFile, context.ProjectPath, context.Actor, argument: "words_file") is { } wordsRefused)
             return ToolOutcome.Refused(wordsRefused);
-        var named = WordListFile.Resolve(args.List("words"), wordsFile);
+        var named = WordListFile.Resolve(args.List("words"), wordsFile, args.WordsFileContent);
         if (!named.Succeeded) return ToolOutcome.Refused(named.Refusal!);
         if (stored is not null)
         {
@@ -1059,6 +1059,7 @@ internal static class AgentTools
         }
         var outcome = TrialResults.Assess(context, named.Value!, cancellation, args.Flag("no_background"), args.Optional("max_words"));
         if (!outcome.Succeeded) return ToolOutcome.Refused(outcome.Refusal!);
+        SIL.Motif.Host.TestPoints.AssessParsed.Value?.Invoke();
         if (outcome.Value!.InvocationId.Length == 0 && outcome.Value.AssessmentIds.FirstOrDefault() is { } reused)
         {
             var absent = CommandOutcome<JsonObject>.Refused(new Refusal("tool.not-found", FailureReason.NotFound,

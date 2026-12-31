@@ -4,6 +4,7 @@ using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host;
 using SIL.Motif.Mcp;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker;
@@ -151,6 +152,23 @@ public sealed class PageCursorFollowToolTests(PristineProjectFixture pristine)
 
         Assert.DoesNotContain("tool.failed", with, StringComparison.Ordinal);
         Assert.Equal(await Query(), with);
+    }
+
+    [Fact]
+    public async Task AWordsFileEditedDuringTheParseDoesNotTieTheCursorToTheNewList()
+    {
+        using var project = new WalkthroughProject(pristine);
+        var context = Prepare(project);
+        var file = Path.Combine(Path.GetDirectoryName(project.FwDataPath)!, "words.txt");
+        File.WriteAllLines(file, Words);
+        JsonElement first;
+        using (TestPoints.AssessParsed.Set(() => File.WriteAllLines(file, Words.Reverse())))
+            first = (await CallAsync(context, "motif_assess", ("words_file", file), ("limit", 2))).GetProperty("result");
+
+        var answer = await RefusedAsync(context, "motif_assess", ("words_file", file), ("limit", 2),
+            ("cursor", Next(first)!));
+
+        Assert.Contains("paging.invalid", answer, StringComparison.Ordinal);
     }
 
     [Theory]

@@ -39,7 +39,20 @@ public static class WordListFile
     }
 
     /// <summary>
-    /// Like <see cref="Resolve"/>, and for a file also its name, hash and the count each word was given. A count
+    /// As <see cref="Resolve(IReadOnlyList{string}?, string?)"/>, but a file's words come from
+    /// <paramref name="content"/> when the caller has already read it, so both see one version of the file.
+    /// </summary>
+    public static CommandOutcome<IReadOnlyList<string>> Resolve(IReadOnlyList<string>? words, string? wordsFile,
+        byte[]? content)
+    {
+        var contents = ResolveWithCounts(words, wordsFile, allowEmpty: false, content: content);
+        return contents.Succeeded
+            ? CommandOutcome<IReadOnlyList<string>>.Success(contents.Value!.Words)
+            : CommandOutcome<IReadOnlyList<string>>.Refused(contents.Refusal!);
+    }
+
+    /// <summary>
+    /// Like <see cref="Resolve(IReadOnlyList{string}?, string?)"/>, and for a file also its name, hash and the count each word was given. A count
     /// is the sum over a word's lines once the word is in NFD; a word given no count has none, which is not zero.
     /// </summary>
     public static CommandOutcome<WordListContents> ResolveWithCounts(IReadOnlyList<string>? words, string? wordsFile)
@@ -47,7 +60,7 @@ public static class WordListFile
 
     /// <summary>
     /// Reads an expectation list (<c>--expect-loss</c>, <c>--expect-capped</c>, <c>--expect-gain</c>) from
-    /// <paramref name="file"/>. It reads like <see cref="Resolve"/>, except that a file with no words is the empty set,
+    /// <paramref name="file"/>. It reads like <see cref="Resolve(IReadOnlyList{string}?, string?)"/>, except that a file with no words is the empty set,
     /// which means nothing is expected.
     /// </summary>
     public static CommandOutcome<IReadOnlyList<string>> ResolveExpectation(string? file)
@@ -78,7 +91,7 @@ public static class WordListFile
 
     private static CommandOutcome<WordListContents> ResolveWithCounts(
         IReadOnlyList<string>? words, string? wordsFile, bool allowEmpty, bool isExpectation = false,
-        List<ExpectationLine>? lines = null)
+        List<ExpectationLine>? lines = null, byte[]? content = null)
     {
         var inline = words ?? [];
         if (string.IsNullOrWhiteSpace(wordsFile))
@@ -94,7 +107,7 @@ public static class WordListFile
                 "Give either words or a words file, not both.", wordsFile);
         try
         {
-            using var stream = File.OpenRead(wordsFile);
+            using Stream stream = content is null ? File.OpenRead(wordsFile) : new MemoryStream(content, writable: false);
             return Read(stream, wordsFile, allowEmpty, isExpectation, lines);
         }
         catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)

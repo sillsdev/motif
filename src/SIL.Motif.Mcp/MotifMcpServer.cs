@@ -252,10 +252,14 @@ public static class MotifMcpServer
             }
             // Copied now, so what a tool later adds to its arguments is not part of the query.
             var asked = args.DeepClone().AsObject();
+            // Read once: the tool and the cursor must see the same words, whatever happens to the file during the parse.
+            var wordsFile = Given(asked["words_file"]) is { } wordsPath ? ReadWordsFile(wordsPath, context) : null;
+            if (wordsFile is not null)
+                toolArgs = new ToolArgs(args, tool.Tool.ArgumentNames, tool.Tool.Name) { WordsFileContent = wordsFile };
             var unreadableInput = false;
             var cursorKey = new Lazy<string>(() => tool.Tool.Name == "motif_assess" && Given(asked["assessment"]) is { } assessment
                 ? AgentTools.AssessmentCursorKey(assessment)
-                : CursorKey(tool.Name, asked, context, () => unreadableInput = true));
+                : CursorKey(tool.Name, asked, wordsFile, () => unreadableInput = true));
             // An input the key could not read fails the tool, whose own error then says why.
             if (!PageCursorBinding.Matches(Given(args["cursor"]), () => cursorKey.Value) && !unreadableInput)
                 return ToolOutcome.Refused(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument,
@@ -312,7 +316,7 @@ public static class MotifMcpServer
         }
     }
 
-    private static string CursorKey(string tool, JsonObject args, ServerContext context, Action unreadable)
+    private static string CursorKey(string tool, JsonObject args, byte[]? wordsFile, Action unreadable)
     {
         // No tool's boolean defaults to true, so a false one is one left out; the text "false" is a value.
         var arguments = args
@@ -320,9 +324,11 @@ public static class MotifMcpServer
                 (pair.Value.GetValueKind() != JsonValueKind.String || Given(pair.Value) is not null))
             .Select(pair => KeyValuePair.Create(pair.Key, Given(pair.Value) ?? pair.Value!.ToJsonString())).ToList();
         // A word list can change under the same file name.
-        if (Given(args["words_file"]) is { } path &&
-            (ReadWordsFile(path, context) ?? Unreadable(unreadable)) is { } content)
-            arguments.Add(new("words-file-content", content));
+        if (Given(args["words_file"]) is not null)
+        {
+            if (wordsFile is null) unreadable();
+            else arguments.Add(new("words-file-content", System.Text.Encoding.UTF8.GetString(wordsFile)));
+        }
         return PageCursorBinding.KeyOf(tool, arguments, name => SIL.Motif.Host.MachineScope.FullPath(name), unreadable);
     }
 
@@ -331,21 +337,22 @@ public static class MotifMcpServer
         node is JsonValue value && value.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text)
             ? text.Trim() : null;
 
-    private static string? Unreadable(Action unreadable)
-    {
-        unreadable();
-        return null;
-    }
-
-    // An unreadable words file is left out of the key.
-    private static string? ReadWordsFile(string path, ServerContext context)
+    // Null when refused or unreadable. Reading just past the size limit is enough for the tool to refuse it.
+    private static byte[]? ReadWordsFile(string path, ServerContext context)
     {
         try
         {
-            return SIL.Motif.Commands.ReadFileGuard.Check(path, context.ProjectPath, context.Actor, argument: "words_file") is null &&
-                File.Exists(path)
-                    ? File.ReadAllText(path)
-                    : null;
+            if (SIL.Motif.Commands.ReadFileGuard.Check(path, context.ProjectPath, context.Actor, argument: "words_file")
+                is not null || !File.Exists(path))
+                return null;
+            using var stream = File.OpenRead(path);
+            using var content = new MemoryStream();
+            var chunk = new byte[8192];
+            int read;
+            while (content.Length <= SIL.Motif.Commands.Assess.WordListFile.MaxBytes &&
+                   (read = stream.Read(chunk, 0, chunk.Length)) > 0)
+                content.Write(chunk, 0, read);
+            return content.ToArray();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
             or NotSupportedException or System.Security.SecurityException)
