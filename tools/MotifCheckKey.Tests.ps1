@@ -47,7 +47,13 @@ try {
     }
     $env:HOME = Join-Path $work 'home'
     New-Item -ItemType Directory -Force -Path $env:HOME | Out-Null
-    Set-File '.gitignore' "bin/`nobj/`nlocal/`n*.user"
+    Set-File '.gitignore' "bin/`nobj/`nlocal/`n*.user`n*.local.txt"
+    Set-File '.gitattributes' '* text=auto eol=lf'
+    # A stand-in python3 on PATH, so the toolchain can change while the environment does not.
+    Set-File 'tools/python3' "#!/bin/sh`ncat `"`$0.version`"" $work
+    Set-File 'tools/python3.version' 'Python 3.0.0' $work
+    & chmod +x "$work/tools/python3"
+    $env:PATH = "$work/tools:$env:PATH"
     Set-File 'src/Alpha/One.cs' 'class One {}'
     Set-File 'src/Alpha/Alpha.csproj' '<Project><PropertyGroup><X>$(FixtureProperty)</X></PropertyGroup></Project>'
     Set-File 'tests/fixtures/words.txt' 'one'
@@ -69,6 +75,58 @@ try {
     Assert-Changes 'a new file' { Set-File 'src/Alpha/Two.cs' 'class Two {}' } { Remove-Item "$root/src/Alpha/Two.cs" }
     Assert-Changes 'a file mode' { & chmod +x "$root/src/Alpha/One.cs" } { & chmod -x "$root/src/Alpha/One.cs" }
     Assert-Changes 'a fixture' { Set-File 'tests/fixtures/words.txt' 'two' } { Set-File 'tests/fixtures/words.txt' 'one' }
+    Assert-Changes 'an ignored file outside the source folders' { Set-File 'docs/notes.local.txt' 'x' } { Remove-Item -Recurse "$root/docs" }
+    Set-File 'docs/notes.local.txt' 'x'
+    Assert-Changes 'a changed ignored file outside the source folders' { Set-File 'docs/notes.local.txt' 'y' } {
+        Set-File 'docs/notes.local.txt' 'x' } (Get-Key)
+    Remove-Item -Recurse "$root/docs"
+    $full = Get-Key -Option @()
+    $filtered = Get-Key -Option '-Filter', 'Name~One'
+    Assert-Key $full 'A full run has a key.'
+    Assert-Key $filtered 'A filtered run has a key.'
+    if ($filtered -ceq $full) { throw 'Neither a filtered run nor a full one may stand for the other.' }
+    Assert-Changes 'the toolchain' { Set-File 'tools/python3.version' 'Python 3.0.1' $work } { Set-File 'tools/python3.version' 'Python 3.0.0' $work }
+    Assert-Changes 'a staged edit the working file no longer holds' {
+        Set-File 'src/Alpha/One.cs' 'class One { int y; }'
+        Invoke-Git add src/Alpha/One.cs
+        Set-File 'src/Alpha/One.cs' 'class One {}' } { Invoke-Git reset -q }
+
+    # An agent's session folder for its rm wrapper is one key; anything else on PATH is itself.
+    $path = $env:PATH
+    function Add-Guard([string] $Name, [string[]] $File = 'rm') {
+        foreach ($leaf in $File) { Set-File "claude/rm-guard/$Name/$leaf" 'x' $work }
+        $env:PATH = "$work/claude/rm-guard/${Name}:$path"
+        Get-Key
+    }
+    $guard = Add-Guard ('a' * 32)
+    Assert-Key $guard 'A key with a session guard.'
+    if ((Add-Guard ('b' * 32)) -cne $guard) { throw 'Two session guards must give one key.' }
+    if ((Add-Guard ('c' * 32) 'rm', 'git') -ceq $guard) { throw 'A guard folder with a second file must give another key.' }
+    if ((Add-Guard 'not-a-session') -ceq $guard) { throw 'Another folder shape must give another key.' }
+    $env:PATH = $path
+
+    # The key names package versions, not their content, which is enough only while a version names one package.
+    function Get-FloatingPackage([string] $Root) {
+        foreach ($name in & git -C $Root ls-files -- '*.csproj' '*.props' '*.targets' '*nuget.config' '*NuGet.Config') {
+            # A version taken from a property is judged where the property is set.
+            $text = [IO.File]::ReadAllText((Join-Path $Root $name)) -replace '\$\([\w.]+\)', 'property'
+            if ($name -match '(?i)nuget\.config$') {
+                [regex]::Matches($text, '<add\s[^>]*value="(?!https://)[^"]*(/|\\)[^"]*"') | ForEach-Object { "${name}: $($_.Value)" }
+            }
+            else {
+                [regex]::Matches($text, '<Package(Reference|Version)\s[^>]*Version(Override)?="[^"]*[*\[(,][^"]*"|<\w+Version>[^<]*\*') |
+                    ForEach-Object { "${name}: $($_.Value)" }
+            }
+        }
+    }
+    Set-File 'floating/A.csproj' '<Project><ItemGroup><PackageReference Include="X" Version="1.*" /></ItemGroup></Project>'
+    Set-File 'floating/nuget.config' '<configuration><packageSources><add key="local" value="../feed" /></packageSources></configuration>'
+    Invoke-Git add floating
+    if (@(Get-FloatingPackage $root).Count -ne 2) { throw 'A floating version and a local feed must be found.' }
+    Invoke-Git rm -q -r -f floating
+    $floating = @(Get-FloatingPackage (Split-Path -Parent $PSScriptRoot))
+    if ($floating.Count -gt 0) { throw "The check key needs package content hashes before this: $($floating -join '; ')" }
+
     Assert-Changes 'the parser pin' { Set-File 'pangloss-release.json' '{ "version": "1.0.1" }' } {
         Set-File 'pangloss-release.json' '{ "version": "1.0.0" }' }
     Assert-Changes 'an ignored file under a source folder' { Set-File 'src/local/notes.txt' 'x' } { Remove-Item -Recurse "$root/src/local" }

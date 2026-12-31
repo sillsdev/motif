@@ -28,7 +28,8 @@ $script:SourceFolders = '^(src|tests|tools|textediting|profiles|manifest|evals)/
 $script:OutputFolders = '(^|/)(bin|obj|node_modules|__pycache__|\.tmp)/|^evals/results/'
 
 # The ignored files a build can read: under the source folders, and per-user or Directory.* MSBuild files anywhere.
-# -Strict follows links, throws on a folder it cannot read, and adds the other build configuration files.
+# -Strict is every ignored file but build output, wherever it is (a docs link check reads outside the source folders);
+# it follows links and throws on a folder it cannot read.
 function Get-MotifIgnoredInputNames {
     param([Parameter(Mandatory)][string] $RepoRoot, [switch] $Strict)
 
@@ -37,7 +38,7 @@ function Get-MotifIgnoredInputNames {
     $global:LASTEXITCODE = 0
     $names = foreach ($entry in $listed.Split([char] 0, [StringSplitOptions]::RemoveEmptyEntries)) {
         if (-not $entry.EndsWith('/')) { $entry; continue }
-        if ($entry -match $script:OutputFolders -or $entry -notmatch $script:SourceFolders) { continue }
+        if ($entry -match $script:OutputFolders -or (-not $Strict -and $entry -notmatch $script:SourceFolders)) { continue }
         $options = [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; AttributesToSkip = [IO.FileAttributes]::ReparsePoint }
         if ($Strict) { $options.AttributesToSkip = 0; $options.IgnoreInaccessible = $false }
         foreach ($file in [IO.Directory]::EnumerateFiles([IO.Path]::Combine($RepoRoot, $entry), '*', $options)) {
@@ -46,8 +47,7 @@ function Get-MotifIgnoredInputNames {
     }
     $names | Where-Object {
         $_ -notmatch $script:OutputFolders -and
-        ($_ -match $script:SourceFolders -or $_ -match '(?i)(\.user$|(^|/)Directory\.(Build|Packages)\.[^/]*$)' -or
-            ($Strict -and $_ -match '(?i)(\.(rsp|props|targets|globalconfig)|(^|/)(global\.json|nuget\.config|\.editorconfig))$'))
+        ($Strict -or $_ -match $script:SourceFolders -or $_ -match '(?i)(\.user$|(^|/)Directory\.(Build|Packages)\.[^/]*$)')
     } | Sort-Object -Unique -CaseSensitive
 }
 
@@ -390,7 +390,7 @@ $script:MSBuildSwitches = @('CI', 'Configuration', 'Platform', 'Version', 'Versi
     'SelfContained', 'RunAnalyzers', 'RunAnalyzersDuringBuild', 'DirectoryBuildPropsPath', 'DirectoryBuildTargetsPath',
     'CustomBeforeMicrosoftCommonTargets', 'CustomAfterMicrosoftCommonTargets', 'DOTNET_ROOT', 'LOCAL_NUGET_REPO',
     'EnforceCodeStyleInBuild', 'RestoreSources', 'MSBuildSDKsPath')
-$script:RunOnlySwitches = '^MOTIF_(TEST_|WORKTREE_|GATE_|DEVELOPER_|BUILD_NODES$|IDLE_CLASS$)'
+$script:RunOnlySwitches = '^MOTIF_(TEST_|WORKTREE_|GATE_|DEVELOPER_|PREPUSH_UNKEYED$|BUILD_NODES$|IDLE_CLASS$)'
 
 # The names MSBuild can take from the environment: the usual switches and every property a project file names.
 function Get-MotifBuildPropertyNames {

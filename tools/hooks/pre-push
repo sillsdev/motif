@@ -18,7 +18,7 @@ while read -r local_ref local_oid _remote_ref _remote_oid; do
     saw_ref=1
     if [ "$local_oid" != "$zero" ]; then
         all_deletes=0
-        commit=$(git rev-parse --verify -q "$local_oid^{commit}") || commit=$local_oid
+        commit=$(git rev-parse --verify -q "$local_oid^{commit}" 2>/dev/null) || commit=$local_oid
         pushed="$pushed $(printf %.12s "$commit")"
         [ "$commit" = "$head" ] || not_head=1
     fi

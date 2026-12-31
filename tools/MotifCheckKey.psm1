@@ -59,7 +59,7 @@ function Get-MotifCheckEnvironment {
 
 function Invoke-MotifKeyGit {
     param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)][string[]] $Arguments)
-    $output = @(& git -C $RepoRoot -c core.quotePath=false @Arguments 2>&1)
+    $output = @(& git -C $RepoRoot -c core.quotePath=false -c core.safecrlf=false @Arguments 2>&1)
     $failed = $LASTEXITCODE -ne 0
     $global:LASTEXITCODE = 0
     # A folder git cannot open is only a warning, and its files are then missing from the list.
@@ -75,6 +75,16 @@ function Get-MotifKeyMergeBase {
         if ($base) { return $base }
     }
     return $null
+}
+
+# A PATH entry as the key sees it. Claude Code gives each session its own folder for an rm wrapper; the child keeps
+# it, and the key takes a folder holding only that as the same in every session.
+function Get-MotifKeyPathEntry {
+    param([Parameter(Mandatory)][string] $Entry)
+    if ($Entry -cnotmatch '/rm-guard/[0-9a-f]{32}/?$' -or -not [IO.Directory]::Exists($Entry)) { return $Entry }
+    $held = @([IO.Directory]::GetFileSystemEntries($Entry))
+    if ($held.Count -eq 1 -and [IO.File]::Exists($held[0]) -and (Split-Path -Leaf $held[0]) -ceq 'rm') { return '<rm-guard>' }
+    return $Entry
 }
 
 # "path=hash" of each file; a link is followed. A file that cannot be read throws.
@@ -185,6 +195,8 @@ function Get-MotifCheckKey {
         if ($LASTEXITCODE -gt 1) { throw 'git grep failed.' }
         $global:LASTEXITCODE = 0
         $modes = Invoke-MotifKeyGit -RepoRoot $RepoRoot -Arguments @('diff', '--raw', '--no-renames', 'HEAD')
+        # The check picks what to build from the staged changes too.
+        $staged = Invoke-MotifKeyGit -RepoRoot $RepoRoot -Arguments @('diff', '--cached', '--raw', '--no-renames', '--no-abbrev', 'HEAD')
 
         $parts = [Collections.Generic.List[string]]::new()
         $parts.Add("check=$Check")
@@ -193,9 +205,14 @@ function Get-MotifCheckKey {
         $parts.Add("tree=$($Snapshot.Hash)")
         $parts.AddRange([string[]] @(Get-MotifKeyFileLines -Path @($returns | ForEach-Object { "$RepoRoot/$_" })))
         $parts.Add("modes=$($modes -replace '^(:\d+ \d+) [^\t]*', '$1' -join ';')")
+        $parts.Add("index=$($staged -join ';')")
         $parts.Add("head=$head")
         $parts.Add("base=$base")
-        foreach ($entry in $clean.GetEnumerator()) { $parts.Add("env $($entry.Key)=$($entry.Value)") }
+        foreach ($entry in $clean.GetEnumerator()) {
+            $value = if ($entry.Key -ceq 'PATH') { @($entry.Value -split ':' | ForEach-Object { Get-MotifKeyPathEntry $_ }) -join ':' }
+                else { $entry.Value }
+            $parts.Add("env $($entry.Key)=$value")
+        }
         $parts.AddRange([string[]] @(Get-MotifKeyToolchain -RepoRoot $RepoRoot))
         $parts.AddRange([string[]] @(Get-MotifKeyFileLines -Path @($ignored | ForEach-Object { "$RepoRoot/$_" })))
         $parts.AddRange([string[]] @(Get-MotifKeyOutsideFiles -RepoRoot $RepoRoot -Clean $clean))

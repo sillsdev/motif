@@ -29,6 +29,15 @@ try {
     $one = Get-MotifTreeSnapshot -RepoRoot $root
     Assert-Equal (Get-MotifTreeSnapshot -RepoRoot $root).Hash $one.Hash 'An unchanged tree hashes the same.'
 
+    # The hook's mark is about reuse of a whole check, so the build gates behind it keep their stamps.
+    Set-Content -LiteralPath (Join-Path $root 'nuget.config') -Value '<configuration />'
+    function Get-RestoreKey { Get-MotifRestoreGateKey -Snapshot (Get-MotifTreeSnapshot -RepoRoot $root) -RelativeTarget 'Motif.sln' }
+    $without = Get-RestoreKey
+    $env:MOTIF_PREPUSH_UNKEYED = '1'
+    Assert-Equal $without (Get-RestoreKey) 'MOTIF_PREPUSH_UNKEYED keys no gate.'
+    $env:MOTIF_PREPUSH_UNKEYED = $null
+    Remove-Item -LiteralPath (Join-Path $root 'nuget.config')
+
     # A snapshot's newest source time is the listing's, and the analyzer switch is part of a compile's key.
     $held = Get-MotifTreeSnapshot -RepoRoot $root
     Assert-Equal (Get-MotifNewestSourceTicks -RepoRoot $root) (Get-MotifNewestSourceTicks -RepoRoot $root -Snapshot $held) 'One snapshot, the same newest time.'
