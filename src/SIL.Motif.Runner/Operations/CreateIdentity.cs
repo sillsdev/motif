@@ -17,21 +17,28 @@ internal static class CreateIdentity
         return new Guid(bytes);
     }
 
+    // The only removal that takes every Draft and every operation; the runner does not know the Draft's name.
+    private static string RemoveWith(CanonicalId operationId) =>
+        $"Remove it with 'remove-operations --project <fwdata> --draft <draft> {operationId.Value}' " +
+        "(add --force if it names operations that depend on it)";
+
     /// <summary>The guid staged for the paragraph this operation adds, checked unused; a Draft staged without one is refused (#1802).</summary>
-    public static Guid StagedLineGuid(LcmCache cache, System.Text.Json.JsonElement after, string kind, string stageAgain)
+    public static Guid StagedLineGuid(LcmCache cache, CanonicalId operationId, System.Text.Json.JsonElement after, string kind,
+        string stageAgain)
     {
         if (!after.TryGetProperty("lineEntity", out _))
-            throw new InvalidOperationException($"'{kind}': this change was staged before its new paragraph had a fixed identity. Remove it with 'remove-operations', then stage it again with '{stageAgain}'.");
+            throw new InvalidOperationException($"'{kind}': this change was staged before its new paragraph had a fixed identity. {RemoveWith(operationId)}, then stage it again with '{stageAgain}'.");
         var id = ClosedPayloadParsing.GetRequiredCanonicalId(after, "lineEntity", kind);
         RequireFresh(cache, id, kind, "StTxtPara");
         return id.ToGuid();
     }
 
     /// <summary>The guid staged for a list this create makes, checked unused; a Draft staged without one is refused (#1793).</summary>
-    public static Guid StagedListGuid(LcmCache cache, System.Text.Json.JsonElement after, string kind, string stageAgain)
+    public static Guid StagedListGuid(LcmCache cache, CanonicalId operationId, System.Text.Json.JsonElement after, string kind,
+        string stageAgain)
     {
         if (!after.TryGetProperty("listEntity", out _))
-            throw new InvalidOperationException($"'{kind}': this change was staged before its new list had a fixed identity. Remove it with 'remove-operations', then stage it again with '{stageAgain}'.");
+            throw new InvalidOperationException($"'{kind}': this change was staged before its new list had a fixed identity. {RemoveWith(operationId)}, then stage it again with '{stageAgain}'.");
         var id = ClosedPayloadParsing.GetRequiredCanonicalId(after, "listEntity", kind);
         RequireFresh(cache, id, kind, "CmPossibilityList");
         return id.ToGuid();

@@ -77,6 +77,22 @@ public sealed class PendingRemovalArgvTests(PristineProjectFixture pristine) : G
             await RunNamedRemovalAsync(path, refusal.Message);
         }
 
+        // The runner's refusal of an old Draft names remove-operations for these three creates.
+        foreach (var stage in new[]
+        {
+            cases[1].Stage, cases[4].Stage,
+            () => StageAsync(path, "guide", "source", "add", "--project", path, "--kind", "grammar", "--title",
+                "A Grammar", "--citation", "c"),
+        })
+        {
+            await stage();
+            await RunNamedRemovalAsync(path, "'remove-operations --project <fwdata> --draft pending-changes " +
+                string.Join(' ', PendingOperationIds(path)) + "'");
+            var pending = PendingChanges.Load(new PendingChangesRequest(path, "1.0"));
+            Assert.True(pending.Succeeded, pending.Refusal?.Message);
+            Assert.Empty(pending.Value!.Changes);
+        }
+
         await cases[0].Stage();
         await RunNamedRemovalAsync(path, Refused(path, target).Message);
         var applied = PendingChangesWorkflow.Apply(
@@ -101,10 +117,16 @@ public sealed class PendingRemovalArgvTests(PristineProjectFixture pristine) : G
             var run = await CliInProcess.RunAsync(_root, null, true, arguments);
             Assert.True(run.ExitCode == 0, command + ": " + run.Error);
         }
+        Assert.Empty(PendingOperationIds(path));
+    }
+
+    private static string[] PendingOperationIds(string path)
+    {
         using var database = ProjectMotifDatabase.Open(path);
         var draft = new ProposalRepository(database).FindPendingChangesDraft();
         using var json = System.Text.Json.JsonDocument.Parse(draft!.ProposalJson!);
-        Assert.Equal(0, json.RootElement.GetProperty("operations").GetArrayLength());
+        return json.RootElement.GetProperty("operations").EnumerateArray()
+            .Select(operation => operation.GetProperty("operationId").GetString()!).ToArray();
     }
 
     private async Task StageAsync(string path, params string[] arguments)
