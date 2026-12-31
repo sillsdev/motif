@@ -95,10 +95,20 @@ public sealed partial class MotifDatabase
         }
     }
 
+    // The mode SQLite gives the page copy; the default would leave the store's copy group-writable.
+    internal static FileStreamOptions CloneOutput()
+    {
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+        if (!HostPlatform.IsWindows)
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead |
+                UnixFileMode.OtherRead;
+        return options;
+    }
+
     private static bool TryCloneFile(string source, string destination)
     {
         using var input = LinkedFiles.OpenRead(source, FileShare.ReadWrite | FileShare.Delete);
-        using var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        using var output = new FileStream(destination, CloneOutput());
         return NativeFiles.TryShareBlocks(input.SafeFileHandle, output.SafeFileHandle);
     }
 

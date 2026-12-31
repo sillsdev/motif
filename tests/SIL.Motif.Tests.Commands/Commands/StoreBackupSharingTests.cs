@@ -172,6 +172,11 @@ public sealed class StoreBackupSharingTests : IDisposable
         Assert.Equal(4, Count(Backup));
     }
 
+    [RequiresUnixFact]
+    public void AClonedBackupIsCreatedNoMoreWritableThanAPageCopy() =>
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead,
+            MotifDatabase.CloneOutput().UnixCreateMode);
+
     [SharingDiskFact]
     public void ABackupOfAnUnchangedStoreSharesItsBlocks()
     {
