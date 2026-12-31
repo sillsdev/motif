@@ -54,6 +54,21 @@ public sealed class TrialReviewReportAcceptanceTests
         Assert.DoesNotContain("would not have held", afterCapped ? said : "", StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task TheTextAnswerIsThePageAndNotTheReport()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+
+        var (exit, output, error) = await Run(fixture, json: false);
+
+        Assert.True(exit == 0, error);
+        var lines = output.TrimEnd().Split('\n');
+        Assert.InRange(lines.Length, 2, 25);
+        Assert.Matches("^(Nothing needs you|One decision for you|\\d+ decisions for you)\\.", lines[0]);
+        Assert.Contains("What this change does:", output);
+        Assert.StartsWith("Full report: motif proposal trial", lines[^1]);
+    }
+
     private static async Task<(int Exit, string Output, string Error)> Run(ReviewAcceptanceFixture fixture, bool json, params string[] options)
     {
         var start = CliProcess.NewStart();

@@ -1,0 +1,184 @@
+using System.Text.Json.Nodes;
+using SIL.Motif.Commands.Review;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Review;
+using SIL.Motif.Host;
+using SIL.Motif.Tests.TestFixtures;
+using Xunit;
+using static SIL.Motif.Tests.Commands.Review.SyntheticTrialPublish;
+
+namespace SIL.Motif.Tests.Commands.Review;
+
+/// <summary>The short page of a Trial: decisions first, then the changes by kind, on one screen.</summary>
+public sealed class TrialPageTests
+{
+    private static readonly string NoProject = MachineScope.UniqueScratch("motif-no-project-") + ".fwdata";
+
+    private static ParseAnalysis[] Two => [Reading(1, 1), Reading(1, 2)];
+
+    private static JsonObject Page(ReportView report) => TrialPage.Of(NoProject, new AvailableTrialResult(report))!;
+
+    private static Task<Published> Mixed(int copies, int words) => RunAsync(words,
+        i => i >= 6 * copies ? [Reading(1, 1)] : (i % 6) switch
+        {
+            0 => Two,
+            1 => [Reading(2, 1), Reading(2, 1, allomorph: 1)],
+            2 => [Reading(3, 1), Reading(4, 1)],
+            3 => [Reading(5, 1)],
+            4 => [],
+            _ => [Reading(6, 1)],
+        },
+        i => i >= 6 * copies ? null : (i % 6) switch
+        {
+            0 => [Reading(1, 1)],
+            1 => [Reading(2, 1)],
+            2 => [Reading(3, 1)],
+            3 => [],
+            4 => [Reading(7, 1)],
+            _ => [Reading(6, 1), Reading(8, 1)],
+        });
+
+    [Fact]
+    public async Task EachChangedWordIsCountedOnceByWhatHappenedToItsReadings()
+    {
+        var published = await Mixed(copies: 1, words: 8);
+
+        var kinds = published.Report.ChangeFacts!.Kinds.ToDictionary(kind => kind.Kind, kind => kind.Group.Words);
+        Assert.Equal(new Dictionary<TrialChangeKind, long>
+        {
+            [TrialChangeKind.CannotBeRead] = 1, [TrialChangeKind.ReadingGone] = 1, [TrialChangeKind.AnotherMeaning] = 1,
+            [TrialChangeKind.DuplicateGone] = 1, [TrialChangeKind.SecondReadingAdded] = 1, [TrialChangeKind.NowRead] = 1,
+        }, kinds);
+        Assert.All(published.Report.ChangeFacts.Kinds, kind => Assert.Null(kind.Group.Uses));
+        Assert.Contains("lost-reading/same-parts-another-meaning", published.Causes);
+        Assert.Contains("lost-reading/duplicate-gone", published.Causes);
+        Assert.Contains("lost-reading/reading-gone", published.Causes);
+    }
+
+    [Fact]
+    public async Task ALostWordIsADecisionWithItsAnswersAndCommands()
+    {
+        var page = Page((await Mixed(copies: 1, words: 8)).Report);
+
+        Assert.Equal("2 decisions for you.", (string)page["heading"]!);
+        var decision = page["decisions"]!.AsArray()[0]!;
+        Assert.StartsWith("1 word can no longer be read,", (string)decision["ask"]!);
+        Assert.Contains("\"word3\" (uses unknown", (string)decision["ask"]!);
+        var commands = decision["answers"]!.AsArray().Select(answer => (string)answer!["command"]!).ToArray();
+        Assert.Contains("--expect-loss <file>", commands[0]);
+        Assert.StartsWith("motif reject --proposal ", commands[1]);
+        Assert.StartsWith("motif proposal comment add ", commands[2]);
+    }
+
+    [Fact]
+    public async Task AChangeThatOnlyGainsNeedsNothingAndAUnknownUseCountIsNeverZero()
+    {
+        var page = Page((await RunAsync(5, _ => [], i => i < 2 ? [Reading(7, 1)] : null)).Report);
+
+        var text = string.Join("\n", TrialPage.Lines(page));
+        Assert.StartsWith("Nothing needs you.", text);
+        Assert.Contains("2 words can now be read (uses unknown).", text);
+        Assert.DoesNotContain("0 uses", text);
+        Assert.Contains("How often the words are used is not known", text);
+    }
+
+    [Fact]
+    public async Task AReportSavedWithoutTheCountsOpensAndSaysSo()
+    {
+        var report = (await Mixed(copies: 1, words: 8)).Report with { ChangeFacts = null };
+
+        var text = string.Join("\n", TrialPage.Lines(Page(report)));
+
+        Assert.Contains("was not counted in this saved report", text);
+        Assert.Contains("1 word can no longer be read", text);
+    }
+
+    [Fact]
+    public async Task ThePageStaysOnOneScreenAndItsFactsDoNotGrowWithTheList()
+    {
+        var small = await Mixed(copies: 8, words: 100);
+        var large = await Mixed(copies: 8, words: 400);
+        var bigger = await Mixed(copies: 60, words: 400);
+
+        Assert.True(Lines(small) == Lines(large) && Lines(bigger) <= 25,
+            $"trial page: {Lines(small)} lines for 100 words, {Lines(large)} for 400, {Lines(bigger)} for 360 changed " +
+            "words; a longer list adds none and none may pass 25. Look in TrialPage.Of.");
+        Assert.True(small.Work.Rows == large.Work.Rows && small.Work.Statements == large.Work.Statements,
+            $"report-publish: {small.Work.Rows} rows and {small.Work.Statements} statements for 100 words, " +
+            $"{large.Work.Rows} and {large.Work.Statements} for 400; they must be equal.");
+        Assert.All(bigger.Report.ChangeFacts!.Kinds, kind =>
+            Assert.True(kind.Group.Top.Count <= TrialChangeFacts.WordsKept,
+                $"{kind.Kind} keeps {kind.Group.Top.Count} words. Look in TrialChangeCounter.Group."));
+
+        static int Lines(Published published) => TrialPage.Lines(Page(published.Report)).Count();
+    }
+
+    [Fact]
+    public async Task EveryQuestionIsEitherPrintedOrOneNamedCommandAway()
+    {
+        var report = (await Mixed(copies: 8, words: 100)).Report;
+        TrialHold Hold(TrialHoldKind kind) => new(kind, 2, ["a", "b"], "Run it again.", null);
+        report = report with
+        {
+            Gate = report.Gate! with
+            {
+                Holds = [.. report.Gate!.Holds!, Hold(TrialHoldKind.OpenWords), Hold(TrialHoldKind.ParserWork),
+                    Hold(TrialHoldKind.MaxWords)],
+            },
+        };
+
+        var page = Page(report);
+        var whole = TrialPage.Of(NoProject, new AvailableTrialResult(report), limit: 200)!;
+
+        var questions = whole["decisions"]!.AsArray().Count;
+        Assert.Equal(questions + " decisions for you.", (string)page["heading"]!);
+        Assert.Null(whole["moreDecisions"]);
+        Assert.StartsWith("And " + (questions - 3) + " more questions: motif proposal trial --project <fwdata> ",
+            (string)page["moreDecisions"]!);
+        Assert.EndsWith(" --limit 200", (string)page["moreDecisions"]!);
+        Assert.InRange(TrialPage.Lines(page).Count(), 1, 25);
+    }
+
+    [Fact]
+    public async Task AHeldTrialNeverSaysThatNothingNeedsYou()
+    {
+        var report = (await RunAsync(5, _ => [], i => i < 2 ? [Reading(7, 1)] : null)).Report;
+        report = report with
+        {
+            Gate = report.Gate! with { State = TrialGateState.Unmeasured, Reason = "Held for a reason.", Holds = [] },
+        };
+
+        Assert.Equal("One decision for you.", (string)Page(report)["heading"]!);
+    }
+
+    [Fact]
+    public async Task AWordAPersonApprovedIsNotOfferedAsAMisprintFirst()
+    {
+        var report = (await Mixed(copies: 1, words: 8)).Report;
+        var plain = Page(report)["decisions"]![0]!["answers"]![0]!;
+        Assert.Equal("Misprints: accept that they are no longer read", (string)plain["say"]!);
+
+        report = report with
+        {
+            Losses = report.Losses! with { NewApprovedLossWords = [.. report.Gate!.UnexpectedLosses] },
+        };
+        var approved = Page(report)["decisions"]![0]!;
+
+        Assert.Contains("A person approved a reading of 1 of them.", (string)approved["ask"]!);
+        Assert.Equal("Real words: send the change back", (string)approved["answers"]![0]!["say"]!);
+    }
+
+    [Fact]
+    public void UsesAreTheRunningWordsAndOrderTheWordsNamed()
+    {
+        var uses = new Dictionary<string, long> { ["b"] = 9, ["a"] = 2 };
+        var counter = new SIL.Motif.Worker.Runtime.Review.TrialChangeCounter(uses, EntryMergeMap.Empty);
+
+        var facts = counter.Facts([], [(TrialHoldKind.LostWords, 0, ["a", "b", "c"])]);
+
+        var group = Assert.Single(facts.Questions).Group;
+        Assert.Equal(11, group.Uses);
+        Assert.Equal(["b", "a", "c"], group.Top.Select(word => word.Word));
+        Assert.Equal(0, group.Top[2].Uses);
+    }
+}

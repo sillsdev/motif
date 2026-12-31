@@ -28,4 +28,7 @@ public sealed record ProposalTrialRequest(string ProjectPath, string ProposalId,
 
     /// <summary>The words each top list names unless a limit says otherwise.</summary>
     public const int DefaultLimit = 5;
+
+    /// <summary>The longest lists a read may ask for.</summary>
+    public const int MaxLimit = 200;
 }

@@ -1,5 +1,8 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using SIL.Motif.Commands.Review;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Jobs;
@@ -479,6 +482,15 @@ public static class TrialReviewTextRenderer
         return "; also case " + other.CaseKey + (other.SetIds.Count > 0 ? " in " + string.Join(", ", other.SetIds) : "") +
             ": " + (result == own ? "same result" : result);
     }));
+
+    /// <summary>The page of a Trial summary as text; a summary with no page is printed as its JSON.</summary>
+    public static string Summary(string json)
+    {
+        var summary = JsonNode.Parse(json)!.AsObject();
+        return summary["page"] is JsonObject page
+            ? string.Join(Environment.NewLine, TrialPage.Lines(page))
+            : summary.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+    }
 
     private static string Row(ReviewRow row) => row switch
     {

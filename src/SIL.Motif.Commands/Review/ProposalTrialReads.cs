@@ -40,7 +40,7 @@ public static class ProposalTrialReads
     public static CommandOutcome<ProposalTrialAnswer> Summarize(string projectPath, TrialReviewResult result)
     {
         var (alerts, facts) = AlertsAndFacts(projectPath, result, ProposalTrialRequest.DefaultLimit);
-        var summary = SummaryOf(result, ProposalTrialRequest.DefaultLimit, facts, alerts);
+        var summary = SummaryOf(result, ProposalTrialRequest.DefaultLimit, facts, alerts, TrialPage.Of(projectPath, result));
         return summary.Refusal is not null ? Refuse(summary.Refusal) : Answer(Noticed(projectPath, summary.Json!));
     }
 
@@ -200,7 +200,8 @@ public static class ProposalTrialReads
         if (request.Out is null)
         {
             var (alerts, facts) = Alerts();
-            var summary = SummaryOf(Timed() ?? produced.Value!, limit, facts, alerts);
+            var shown = Timed() ?? produced.Value!;
+            var summary = SummaryOf(shown, limit, facts, alerts, TrialPage.Of(request.ProjectPath, shown, limit));
             return summary.Refusal is not null ? Refuse(summary.Refusal) : Answer(Noticed(request.ProjectPath, summary.Json!));
         }
         var refreshedId = ReportIdOf(produced.Value!);
@@ -213,7 +214,8 @@ public static class ProposalTrialReads
         if (!written.Succeeded) return written;
         phases.Add(TrialPhaseNames.WriteOut, TrialPhaseLog.Since(writing));
         var (raised, changes) = Alerts();
-        var compact = SummaryOf(Timed() ?? produced.Value!, limit, changes, raised);
+        var last = Timed() ?? produced.Value!;
+        var compact = SummaryOf(last, limit, changes, raised, TrialPage.Of(request.ProjectPath, last, limit));
         return compact.Refusal is not null ? written : Answer(Noticed(request.ProjectPath, compact.Json!));
     }
 
@@ -222,7 +224,7 @@ public static class ProposalTrialReads
         var read = TrialReviewReads.ReadStoredWhole(request.ProjectPath, review, parserPath, asker: actor);
         if (!read.Succeeded) return Refuse(read.Refusal!);
         var (alerts, facts) = AlertsAndFacts(request.ProjectPath, read.Value!, limit);
-        var summary = SummaryOf(read.Value!, limit, facts, alerts);
+        var summary = SummaryOf(read.Value!, limit, facts, alerts, TrialPage.Of(request.ProjectPath, read.Value!, limit));
         return summary.Refusal is not null ? Refuse(summary.Refusal) : Answer(Noticed(request.ProjectPath, summary.Json!));
     }
 
@@ -380,7 +382,8 @@ public static class ProposalTrialReads
 
     internal static (string? Json, Refusal? Refusal) SummaryJson(TrialReviewResult result, int limit) => SummaryOf(result, limit);
 
-    private static (string? Json, Refusal? Refusal) SummaryOf(TrialReviewResult result, int limit, DeltaFacts? facts = null, AlertRead? alerts = null)
+    private static (string? Json, Refusal? Refusal) SummaryOf(TrialReviewResult result, int limit, DeltaFacts? facts = null, AlertRead? alerts = null,
+        JsonObject? page = null)
     {
         var whole = JsonNode.Parse(JsonSerializer.Serialize(result, ReviewJson.Options))!.AsObject();
         if (result is not AvailableTrialResult) return (whole.ToJsonString(), null);
@@ -403,6 +406,18 @@ public static class ProposalTrialReads
             ["freshness"] = report["freshness"]?.DeepClone(),
             ["gate"] = GateSummaryOf(report["gate"] as JsonObject),
         };
+        // Questions asked for beyond the page's own are, like Alert rows, outside the budget and never cut.
+        var moreQuestions = new List<JsonNode?>();
+        if (page is not null)
+        {
+            var decisions = page["decisions"]!.AsArray();
+            while (decisions.Count > TrialPage.DecisionsShown)
+            {
+                moreQuestions.Insert(0, decisions[^1]);
+                decisions.RemoveAt(decisions.Count - 1);
+            }
+            summary["page"] = page;
+        }
 
         static JsonObject GateSummaryOf(JsonObject? gate)
         {
@@ -552,6 +567,7 @@ public static class ProposalTrialReads
             {
                 // The Alert rows are never cut and are outside the budget; everything else fits it.
                 if (alertRows is not null) summary["alerts"]!["rows"] = alertRows;
+                foreach (var question in moreQuestions) summary["page"]!["decisions"]!.AsArray().Add(question);
                 return (summary.ToJsonString(), null);
             }
             var longest = shown.OrderByDescending(pair => pair.Value).First();

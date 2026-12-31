@@ -1,12 +1,20 @@
 # Read a Trial report
 
-`proposal trial` reads the saved report of a Proposal's Trial, with the gate's answer. It reads stored evidence, does not rerun the parser, and needs no developer setting. Every answer is JSON of at most 8 KB; a longer list is written to a file, never cut.
+`proposal trial` reads the saved report of a Proposal's Trial, with the gate's answer. It reads stored evidence, does not rerun the parser, and needs no developer setting. As text it prints one short page; with `--json` it answers at most 8 KB of JSON. A longer list is written to a file, never cut.
 
 ```powershell
 motif proposal trial --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" <proposalId> --json
 ```
 
 With no selector the command reads the gate Trial for this Proposal: the newest gating Trial. `--job <id>` or `--report <id>` picks another, and `--latest` alone reads the newest job's id, status and `reportId` without the report. A Trial that measured only a chosen word list never replaces the gate Trial; when a newer one exists the answer names it in `latestWorkingSetTrial`.
+
+## The page
+
+Without `--json`, the command prints what needs your decision, then what the change does, on at most 25 lines. The JSON carries the same page as `page` (`heading`, `decisions`, `changes`, `notes`, `fullReport`), and so does `motif_proposal_trial`.
+
+Each decision is one question about one cause, with the words it covers (the most used first), and one command per answer. With more than three questions the page names the command (`--limit 200`) that prints them all. `Not sure` records a comment on the Proposal; the Trial stays held. Accepting needs a file with the words, one per line with a reason; the whole list is in the file that `--out <file.jsonl> --select report,rows` writes.
+
+Uses are running words in the project's Texts. A figure Motif does not have is named as unknown, never shown as 0. A report saved without the counts still opens and says so; `--refresh-report` counts them. In the rows, a word that keeps a reading but lost one has the cause `lost-reading/same-parts-another-meaning`, `lost-reading/same-parts-other-grammar`, `lost-reading/duplicate-gone` or `lost-reading/reading-gone`. A duplicate has the same entries, senses and grammatical information as a reading that remains. These compare ids, so two separate entries that read alike count as a reading gone.
 
 ## Read
 
