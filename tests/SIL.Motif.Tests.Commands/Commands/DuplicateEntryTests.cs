@@ -407,4 +407,48 @@ public sealed class DuplicateEntryTests(PristineProjectFixture pristine)
         Assert.False(refused.Succeeded);
         Assert.Contains("the project", refused.Refusal!.Message + refused.Refusal.Facts.GetValueOrDefault("origin"));
     }
+
+    // The merge names its survivor only as `into`, and hands it the lexeme form it lacked.
+    [Fact]
+    public void ABatchFindsAnEntryUnderTheFormAMergeGaveAnother()
+    {
+        using var cache = pristine.NewScratch();
+        var services = cache.ServiceLocator;
+        var vern = services.WritingSystems.DefaultVernacularWritingSystem.Id;
+        Guid survivor = default, merged = default;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            Guid Make(string? form, string gloss)
+            {
+                var entry = services.GetInstance<ILexEntryFactory>().Create();
+                var allomorph = services.GetInstance<IMoStemAllomorphFactory>().Create();
+                entry.LexemeFormOA = allomorph;
+                allomorph.MorphTypeRA = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem);
+                if (form is not null) allomorph.Form.set_String(cache.DefaultVernWs, form);
+                var msa = services.GetInstance<IMoStemMsaFactory>().Create();
+                entry.MorphoSyntaxAnalysesOC.Add(msa);
+                msa.PartOfSpeechRA = services.GetInstance<IPartOfSpeechRepository>().GetObject(pristine.Seed.PartOfSpeechId);
+                var sense = services.GetInstance<ILexSenseFactory>().Create();
+                entry.SensesOS.Add(sense);
+                sense.MorphoSyntaxAnalysisRA = msa;
+                sense.Gloss.set_String(cache.DefaultAnalWs, gloss);
+                return entry.Guid;
+            }
+            survivor = Make(null, "survivor");
+            merged = Make("kaun", "eat");
+        });
+        new FwDataProjectLoader().SavePrivate(cache);
+        var path = cache.ProjectId.Path;
+        NewDraft(path, "a");
+        var merge = JsonSerializer.Serialize(new
+        {
+            entry = CanonicalId.FromGuid(merged).Value, into = CanonicalId.FromGuid(survivor).Value,
+        });
+
+        var refused = Batch(path, (Verb, Entry(vern, "once", "first")), ("compose-merge-lexical-entries", merge),
+            (Verb, Entry(vern, "kaun", "eat")));
+
+        Assert.False(refused.Succeeded);
+        Assert.Equal(RefusalCodes.AuthorLexicalEntryDuplicate, refused.Refusal!.Code);
+    }
 }

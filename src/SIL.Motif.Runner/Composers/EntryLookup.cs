@@ -7,7 +7,10 @@ using SIL.LCModel;
 namespace SIL.Motif.Runner.Composers;
 
 /// <summary>A project's entries and the pending ones by lexeme form, kept while many new entries are checked.</summary>
-/// <remarks>Whoever changes the project while keeping one reports what it changed through <see cref="Changed"/>.</remarks>
+/// <remarks>
+/// Whoever changes the project while keeping one calls <see cref="Changed"/> when every lexeme form it changed belongs to
+/// an entry it names, and <see cref="Reset"/> otherwise.
+/// </remarks>
 public sealed class EntryLookup
 {
     private readonly Dictionary<int, Dictionary<string, HashSet<ILexEntry>>> _byWritingSystem = new();
@@ -16,10 +19,22 @@ public sealed class EntryLookup
     private IReadOnlyList<PendingEntry>? _pending;
     private int _pendingRead;
 
-    /// <summary>Indexes again the entry that is, or owns, each of the changed objects.</summary>
-    public void Changed(IEnumerable<Guid> objects)
+    /// <summary>Forgets the project's entries, so the next check reads them all again.</summary>
+    public void Reset()
     {
-        if (_cache is null) return;
+        _cache = null;
+        _byWritingSystem.Clear();
+    }
+
+    /// <summary>Indexes again the entry that is, or owns, each of the changed objects.</summary>
+    public void Changed(LcmCache cache, IEnumerable<Guid> objects)
+    {
+        // Another project was checked in between, possibly one since closed.
+        if (!ReferenceEquals(_cache, cache))
+        {
+            Reset();
+            return;
+        }
         var repository = _cache.ServiceLocator.GetInstance<ICmObjectRepository>();
         foreach (var id in objects)
         {
