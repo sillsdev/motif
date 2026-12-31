@@ -109,7 +109,8 @@ public static class MoveSenseToEntryComposer
                 Slots: inflectional.SlotsRC.Select(slot => CanonicalId.FromGuid(slot.Guid)).ToArray()),
                 ["PartOfSpeech", "Slots"]),
             IMoDerivAffMsa derivational => (new(LexicalEntryMsaKind.Derivational, Id(derivational.FromPartOfSpeechRA),
-                Id(derivational.ToPartOfSpeechRA)), ["FromPartOfSpeech", "ToPartOfSpeech"]),
+                derivational.ToPartOfSpeechRA is { } made ? CanonicalId.FromGuid(made.Guid) : null),
+                ["FromPartOfSpeech", "ToPartOfSpeech"]),
             IMoUnclassifiedAffixMsa unclassified => (new(LexicalEntryMsaKind.Unclassified, Id(unclassified.PartOfSpeechRA)),
                 ["PartOfSpeech"]),
             _ => throw new InvalidOperationException(

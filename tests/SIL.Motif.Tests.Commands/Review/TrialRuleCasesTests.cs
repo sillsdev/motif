@@ -2,12 +2,18 @@ using System.Text.Json;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Canonicalization;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Model.DryRun;
 using SIL.Motif.Contract.HandAnalysis;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Contract.Settings;
+using SIL.Motif.Commands.Store;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
@@ -25,10 +31,11 @@ using WordRow = SIL.Motif.Contract.Review.WordRow;
 namespace SIL.Motif.Tests.Commands.Review;
 
 /// <summary>
-/// One list of word cases run through the two places that decide a Trial's word results: the report gate and Readiness. Each row states what each decides today, so a change of rule shows as a changed row.
+/// One list of word cases run through the report gate and through Apply's own decision over the same store. Each row states what each decides today, so a change of rule shows as a changed row.
 /// </summary>
 /// <remarks>
-/// A verdict reads <c>report gate | Readiness</c>.
+/// A verdict reads <c>report gate | Apply</c>; <c>held</c> is Apply refusing on the gate and the words after it are
+/// Readiness reasons.
 /// A side is the Reading numbers it parsed (<c>1</c>, <c>12</c>) or one letter: n no parse, c work limit, t time limit,
 /// m memory limit, k stopped with no flag, x no morphology, r rejected by the inventory, g guessed, u unresolved,
 /// - no row, f Reading 1 under other feature values. Every Trial also holds one approved word that parses the same on
@@ -60,58 +67,58 @@ public sealed class TrialRuleCasesTests
         new("same", One("1", "1", true), "green | ready"),
         new("changed-unapproved", One("1", "2"), "green | ready"),
         new("partial-loss-unapproved", One("12", "1"), "green | ready"),
-        new("lost-unapproved", One("1", "n"), "loss | ready", "report blocks, Readiness passes"),
-        new("lost-approved", One("1", "n", true), "loss | regression"),
-        new("lost-declared-at-start", One("1", "n", true), "green | regression", "D6", Loss),
-        new("lost-declared-later", One("1", "n", true), "green | regression", "D3 D6", Later: Loss),
+        new("lost-unapproved", One("1", "n"), "loss | held"),
+        new("lost-approved", One("1", "n", true), "loss | held"),
+        new("lost-declared-at-start", One("1", "n", true), "green | ready", AtStart: Loss),
+        new("lost-declared-later", One("1", "n", true), "green | ready", Later: Loss),
         new("gained", One("n", "1"), "green | ready"),
-        new("second-reading-approved", One("1", "12", true), "unmeasured | ready", "Readiness passes"),
+        new("second-reading-approved", One("1", "12", true), "unmeasured | held"),
         new("second-reading-waived-at-start", One("1", "12", true), "green | ready", AtStart: Doubled),
         new("second-reading-waived-later", One("1", "12", true), "green | ready", Later: Doubled),
-        new("capped-after-parsed-before", One("1", "c", true), "unmeasured | stopped"),
-        new("capped-after-no-parse-before", One("n", "c"), "unmeasured | stopped"),
+        new("capped-after-parsed-before", One("1", "c", true), "unmeasured | held"),
+        new("capped-after-no-parse-before", One("n", "c"), "unmeasured | held"),
         new("capped-before-only", One("c", "1"), "green | ready"),
-        new("capped-both", One("c", "c"), "green | stopped", "D4"),
-        new("timed-out-after", One("1", "t"), "unmeasured | stopped"),
+        new("capped-both", One("c", "c"), "green | stopped", "Apply refuses a word stopped on both sides"),
+        new("timed-out-after", One("1", "t"), "unmeasured | held"),
         new("timed-out-before", One("t", "1"), "green | ready"),
-        new("timed-out-both", One("t", "t"), "green | stopped", "D4"),
-        new("memory-after", One("1", "m"), "unmeasured | memory"),
-        new("memory-declared-at-start", One("1", "m", true), "green | memory", "D2 D6", Capped),
-        new("capped-declared-at-start", One("1", "c", true), "green | stopped", "D2 D6", Capped),
-        new("capped-declared-later", One("1", "c", true), "green | stopped", "D2 D6", Later: Capped),
-        new("timed-out-declared-capped", One("1", "t", true), "unmeasured | stopped", AtStart: Capped),
+        new("timed-out-both", One("t", "t"), "green | stopped", "Apply refuses a word stopped on both sides"),
+        new("memory-after", One("1", "m"), "unmeasured | held"),
+        new("memory-declared-at-start", One("1", "m", true), "green | ready", AtStart: Capped),
+        new("capped-declared-at-start", One("1", "c", true), "green | ready", AtStart: Capped),
+        new("capped-declared-later", One("1", "c", true), "green | ready", Later: Capped),
+        new("timed-out-declared-capped", One("1", "t", true), "unmeasured | held", AtStart: Capped),
         new("interrupted-neither-side", One("-", "-"), "green | ready"),
-        new("interrupted-neither-side-approved", One("-", "-", true), "unmeasured | ready", "Readiness passes"),
-        new("stopped-no-reason", One("1", "k"), "loss | ready", "report blocks as a loss, Readiness passes"),
-        new("missing-after", One("1", "-"), "unmeasured | ready", "Readiness passes"),
+        new("interrupted-neither-side-approved", One("-", "-", true), "unmeasured | held"),
+        new("stopped-no-reason", One("1", "k"), "loss | held"),
+        new("missing-after", One("1", "-"), "unmeasured | held"),
         new("missing-before", One("-", "1"), "green | ready"),
-        new("no-morphology-after", One("1", "x"), "unmeasured | no-evidence"),
+        new("no-morphology-after", One("1", "x"), "unmeasured | held+no-evidence"),
         new("rejected-both", One("r", "r"), "green | ready"),
-        new("rejected-after", One("1", "r"), "loss | invalid-shape"),
-        new("rejected-after-declared", One("1", "r", true), "unmeasured | invalid-shape", null, Loss),
+        new("rejected-after", One("1", "r"), "loss | held+invalid-shape"),
+        new("rejected-after-declared", One("1", "r", true), "unmeasured | held+invalid-shape", AtStart: Loss),
         new("gain-declared-not-gained", One("n", "n"), "green | ready", AtStart: new(Gain: ["subject"])),
         new("guessed-both", One("g", "g"), "green | ready"),
         new("unresolved-after", One("1", "u"), "green | ready"),
         new("normalisation-twins-one-lost",
             [new("1", "1", Form: "s\u00fcbject"), new("1", "n", Form: "su\u0308bject")],
-            "loss | could-not-run"),
+            "loss | held+could-not-run"),
         new("shared-spelling-same", Two("1", "1", "1", "1"), "green | ready"),
-        new("shared-spelling-first-lost", Two("1", "n", "1", "1"), "loss | ready", "report blocks, Readiness passes"),
-        new("shared-spelling-second-lost", Two("1", "1", "1", "n"), "loss | ready", "report blocks, Readiness passes"),
-        new("shared-spelling-second-lost-approved", Two("1", "1", "1", "n", true), "loss | regression"),
-        new("shared-spelling-both-lost", Two("1", "n", "1", "n"), "loss | ready", "report blocks, Readiness passes"),
+        new("shared-spelling-first-lost", Two("1", "n", "1", "1"), "loss | held"),
+        new("shared-spelling-second-lost", Two("1", "1", "1", "n"), "loss | held"),
+        new("shared-spelling-second-lost-approved", Two("1", "1", "1", "n", true), "loss | held"),
+        new("shared-spelling-both-lost", Two("1", "n", "1", "n"), "loss | held"),
         new("shared-spelling-second-changed", Two("1", "1", "1", "2"), "green | ready"),
-        new("shared-spelling-second-capped", Two("1", "1", "1", "c"), "unmeasured | stopped"),
+        new("shared-spelling-second-capped", Two("1", "1", "1", "c"), "unmeasured | held"),
         new("shared-spelling-second-absent-approved", Two("1", "1", "-", "-", true),
-            "unmeasured | ready", "Readiness passes"),
+            "unmeasured | held"),
         new("second-writing-system-capitalised-absent-approved",
             [new("1", "1", true, "cat"), new("-", "-", true, "Cat", SecondWritingSystem)],
-            "unmeasured | ready", "Readiness passes"),
+            "unmeasured | held"),
         new("shared-spelling-second-unresolved", Two("1", "1", "1", "u"), "green | ready"),
-        new("guessed-both-approved", One("g", "g", true), "unmeasured | ready", "report blocks, Readiness passes"),
+        new("guessed-both-approved", One("g", "g", true), "unmeasured | held"),
         new("unresolved-after-approved", One("1", "u", true), "green | ready"),
         new("negative-replaced", Never("3", "4"), "green | ready"),
-        new("negative-second-reading", Never("3", "34"), "unmeasured | ready", "Readiness passes"),
+        new("negative-second-reading", Never("3", "34"), "unmeasured | held"),
         new("negative-one-of-two-replaced", Never("34", "35"), "green | ready"),
         new("gold-features-changed", One("1", "f", true), "green | ready"),
         new("gold-features-changed-beside-kept", One("12", "f2", true), "green | ready"),
@@ -127,10 +134,10 @@ public sealed class TrialRuleCasesTests
         using var trial = await RecordedTrial.Run(item);
 
         var report = trial.ReportGate();
-        var ready = trial.Ready();
+        var apply = trial.Apply();
 
-        Assert.Equal(item.Verdict, $"{report} | {ready}");
-        var agree = (report == "green") == (ready == "ready");
+        Assert.Equal(item.Verdict, $"{report} | {apply}");
+        var agree = (report == "green") == (apply == "ready");
         Assert.Equal(agree, item.Differs is null);
     }
 
@@ -202,7 +209,7 @@ public sealed class TrialRuleCasesTests
                 var start = item.AtStart;
                 trial._proposal = ProposalCompareExports.AddTrial(database, project, trial._forms,
                     expectedLosses: start?.Losses, expectedGoldDoubled: start?.GoldDoubled, expectedCapped: start?.Capped,
-                    expectedGain: start?.Gain, freeze: inputs => Declare(project, inputs, words));
+                    expectedGain: start?.Gain, freeze: inputs => Declare(project, inputs, words), forApply: true);
                 ProposalCompareExports.RecordCurrentBaseline(database, project);
                 if (item.Later is not { } later) return;
                 var refreshed = await new TrialReviewCommands(database).ProduceAsync(new ReviewProduceRequest(
@@ -257,29 +264,51 @@ public sealed class TrialRuleCasesTests
                 .Select(word => word.GetString()!)];
         }
 
-        // Apply's own choice over this Trial's Assessments, one for each writing system.
-        internal string Ready()
+        // What Apply decides over the same store, for a person and for an agent.
+        internal string Apply()
         {
-            var sides = _forms.GroupBy(form => form.WritingSystemId ?? "")
-                .ToDictionary(side => side.Key, side => side.ToArray(), StringComparer.Ordinal);
-            var candidates = new ProposalCommands.CandidateTrial(
-                [.. sides.Keys.Order(StringComparer.Ordinal).Select(side => new ProposalCommands.CandidateRecord(side, side))],
-                SeveralWritingSystems: sides.Count > 1);
-            var decision = ProposalCommands.ChooseCandidate([candidates],
-                side => Record(side, sides[side].Select(form => form.Rows!.Value.After)),
-                (candidate, demanded) => Readiness.Evaluate(
-                    Assessment("after", sides[candidate!.AssessmentId].Select(form => form.Rows!.Value.After)),
-                    Assessment("before", sides[candidate.AssessmentId].Select(form => form.Rows!.Value.Before)),
-                    "token", "token", gateOnRegression: true, demanded), []).Decision;
-            if (decision.Reasons.Count == 0) return "ready";
-            if (decision.IsRegression) return "regression";
-            var reasons = string.Join(" ", decision.Reasons);
-            return reasons.Contains("could not run") ? "could-not-run"
-                : reasons.Contains("memory limit") ? "memory"
-                : reasons.Contains("work or time limit") ? "stopped"
-                : reasons.Contains("no approved-morphology evidence") ? "no-evidence"
-                : reasons.Contains("not a single parseable word") ? "invalid-shape"
-                : reasons;
+            using var parser = AmbientEnvironment.Push(new Dictionary<string, string?>
+                { [PanGlossExecutable.PathVariable] = FakeParser.ExecutablePath });
+            var answer = "";
+            Change((database, project) =>
+            {
+                var (record, _) = new ProposalRepository(database).GetFinalized(CanonicalId.Parse(_proposal));
+                var content = ProposalJsonParser.Parse(record.ProposalJson!);
+                var manifest = ProposalRecordMapping.ToManifest(record);
+                // These Proposals have no Dry Run of their own; an anchor lets Apply go on to weigh the Trial.
+                var digest = "sha256:" + new string('e', 64);
+                manifest.Anchor = new BoundDryRunAnchor(record.IntentDigest!, digest, digest, "1", "1", "1",
+                    "2026-01-01T00:00:00Z");
+                ApplyAuthorizationDecision As(Actor actor) =>
+                    ApplyAuthorization.Evaluate(database, project, record, content, manifest, actor);
+                var person = As(TestActors.Person);
+                answer = Say(person);
+                Assert.Equal(person.Authorized(force: false), As(TestActors.Agent).Authorized(force: false));
+                return Task.CompletedTask;
+            }).GetAwaiter().GetResult();
+            return answer;
+        }
+
+        private static string Say(ApplyAuthorizationDecision decision)
+        {
+            if (decision.Authorized(force: false)) return "ready";
+            var said = new List<string>();
+            if (decision.PendingRefusal is { } pending) said.Add(pending.Code);
+            if (decision.BuildRefusal is { } build) said.Add(build.Code);
+            if (decision.GateRefusal is not null) said.Add("held");
+            var reasons = string.Join(" ", decision.Readiness.Reasons);
+            (string Said, string Marks)[] known =
+            [
+                ("regression", "it would be a regression"),
+                ("could-not-run", "could not run"),
+                ("memory", "memory limit"),
+                ("stopped", "work or time limit"),
+                ("no-evidence", "no approved-morphology evidence"),
+                ("invalid-shape", "not a single parseable word"),
+                ("unavailable", "reported its result unavailable"),
+            ];
+            said.AddRange(known.Where(item => reasons.Contains(item.Marks, StringComparison.Ordinal)).Select(item => item.Said));
+            return said.Count > 0 ? string.Join("+", said) : reasons;
         }
 
         public void Dispose() => _fixture.Dispose();

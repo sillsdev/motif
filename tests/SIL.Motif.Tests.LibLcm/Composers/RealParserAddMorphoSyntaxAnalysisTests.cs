@@ -107,6 +107,39 @@ public sealed class RealParserAddMorphoSyntaxAnalysisTests(PristineProjectFixtur
     }
 
     [RealParserFact]
+    public async Task ADerivationalPrefixWithAnEmptyToCategoryLeavesTheBaseItsOwnCategory()
+    {
+        using var cache = pristine.NewScratch();
+        RealParserProject.PrepareForParsing(cache, Letters);
+        var ws = Anal(cache);
+        var nominal = AddCategory(cache, "Nominal");
+        CanonicalId Child(string name) => Created(ApplyOps(cache, AuthorPartOfSpeechComposer.Build(cache,
+            new AuthorPartOfSpeechIntent(name, ws, Parent: nominal))), CmPossibilitySubPossibilitiesOperationKinds.Create);
+        var noun = Child("Noun");
+        var adjective = Child("Adjective");
+        var slot = Created(ApplyOps(cache, AuthorAffixSlotComposer.Build(cache,
+            new AuthorAffixSlotIntent(noun, "Number", ws, true))), PartOfSpeechAffixSlotsOperationKinds.Create);
+        ApplyOps(cache, AuthorAffixTemplateComposer.Build(cache,
+            new AuthorAffixTemplateIntent(noun, "Noun template", ws, [], [slot], true)));
+        var names = new Dictionary<CanonicalId, string>(CanonicalId.ByGuid);
+        names[AddStem(cache, "kaun", noun).Form] = "kaun";
+        names[AddStem(cache, "palit", adjective).Form] = "palit";
+        void Affix(string form, Guid type, LexicalEntryMsa msa) => names[Created(ApplyOps(cache,
+            AuthorLexicalEntryComposer.Build(cache, new AuthorLexicalEntryIntent(form, Vern(cache), MorphType(type), form, ws, msa))),
+            LexEntryLexemeFormOperationKinds.CreateLexemeForm)] = form;
+        Affix("ik", MoMorphTypeTags.kguidMorphSuffix, new(LexicalEntryMsaKind.Inflectional, noun, Slots: [slot]));
+        Affix("pag", MoMorphTypeTags.kguidMorphPrefix, new(LexicalEntryMsaKind.Derivational, nominal));
+        var path = cache.ProjectId.Path;
+        new FwDataProjectLoader().SavePrivate(cache);
+        using var invoker = new PanGlossInvoker();
+        var tracer = new PanGlossTracer(invoker);
+
+        Assert.Equal(["pag+kaun+ik"], await Readings(tracer, path, "pagkaunik", names));
+        Assert.Equal(["pag+palit"], await Readings(tracer, path, "pagpalit", names));
+        Assert.Empty(await Readings(tracer, path, "pagpalitik", names));
+    }
+
+    [RealParserFact]
     public async Task OneRelativeEntryWithTwoAnalysesThatDifferOnlyByFeatureRequirementsFiresEachOnItsOwnFeatureOnly()
     {
         using var cache = pristine.NewScratch();

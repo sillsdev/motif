@@ -471,7 +471,7 @@ internal static class DiagnosticsTextRenderer
         }
         if (deriv.Total > 0)
             text.AppendLine($"  Derivational transitions: {deriv.Complete:N0}/{deriv.Total:N0} complete " +
-                $"(missing from POS: {deriv.MissingFromPos:N0}, to POS: {deriv.MissingToPos:N0}, " +
+                $"(missing from POS: {deriv.MissingFromPos:N0}, " +
                 $"English gloss: {deriv.MissingEnglishGloss:N0})");
         if (stems.Total > 0)
         {

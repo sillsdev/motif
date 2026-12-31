@@ -22,13 +22,15 @@ internal static class MsaCategoryChangeWarnings
 {
     private const int Examples = 5;
 
-    private static readonly HashSet<string> SetKinds =
+    private static readonly HashSet<string> ChangeKinds =
     [
         MoStemMsaPartOfSpeechOperationKinds.SetPartOfSpeech,
         MoInflAffMsaPartOfSpeechOperationKinds.SetPartOfSpeech,
         MoUnclassifiedAffixMsaPartOfSpeechOperationKinds.SetPartOfSpeech,
         MoDerivAffMsaFromPartOfSpeechOperationKinds.SetFromPartOfSpeech,
         MoDerivAffMsaToPartOfSpeechOperationKinds.SetToPartOfSpeech,
+        // Clearing a To category is a change too: LibLCM deletes the To inflection class with it.
+        MoDerivAffMsaToPartOfSpeechOperationKinds.ClearToPartOfSpeech,
     ];
 
     internal sealed record Held(string Kind, Guid Id, string Name);
@@ -40,7 +42,7 @@ internal static class MsaCategoryChangeWarnings
     {
         var result = new Dictionary<(Guid, string), Before>();
         var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
-        foreach (var operation in operations.Where(op => SetKinds.Contains(op.Kind)))
+        foreach (var operation in operations.Where(op => ChangeKinds.Contains(op.Kind)))
             if (operation.Target is { } target && repository.TryGetObject(target.ToGuid(), out var found) && found is IMoMorphSynAnalysis msa)
             {
                 var side = Side(operation.Kind);
@@ -54,18 +56,18 @@ internal static class MsaCategoryChangeWarnings
     {
         var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
         var done = new HashSet<(Guid, string)>();
-        foreach (var operation in operations.Where(op => SetKinds.Contains(op.Kind)))
+        foreach (var operation in operations.Where(op => ChangeKinds.Contains(op.Kind)))
         {
             if (operation.Target is not { } target || !repository.TryGetObject(target.ToGuid(), out var found) ||
                 found is not IMoMorphSynAnalysis msa) continue;
             var side = Side(operation.Kind);
             if (!before.TryGetValue((msa.Guid, side), out var was) || !done.Add((msa.Guid, side))) continue;
             var now = PartOfSpeech(msa, side);
-            if (now is null || now.Guid == was.PartOfSpeech) continue;
+            if (now?.Guid == was.PartOfSpeech) continue;
             var old = was.PartOfSpeech is { } oldGuid && repository.TryGetObject(oldGuid, out var oldFound) ? oldFound as IPartOfSpeech : null;
             var after = Items(msa, side);
             var dropped = was.Items.Where(item => after.All(kept => kept.Id != item.Id)).ToList();
-            var outside = after.Where(item => !Fits(repository, item, now)).ToList();
+            var outside = now is null ? [] : after.Where(item => !Fits(repository, item, now)).ToList();
             var senses = Senses(msa);
             var subject = Subject(msa, side);
             var notes = new List<string>();
@@ -90,7 +92,8 @@ internal static class MsaCategoryChangeWarnings
     }
 
     private static string Side(string kind) => kind == MoDerivAffMsaFromPartOfSpeechOperationKinds.SetFromPartOfSpeech ? "from"
-        : kind == MoDerivAffMsaToPartOfSpeechOperationKinds.SetToPartOfSpeech ? "to" : "";
+        : kind is MoDerivAffMsaToPartOfSpeechOperationKinds.SetToPartOfSpeech
+            or MoDerivAffMsaToPartOfSpeechOperationKinds.ClearToPartOfSpeech ? "to" : "";
 
     private static IPartOfSpeech? PartOfSpeech(IMoMorphSynAnalysis msa, string side) => msa switch
     {

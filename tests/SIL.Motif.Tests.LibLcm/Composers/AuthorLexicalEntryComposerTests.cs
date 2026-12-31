@@ -223,7 +223,6 @@ public sealed class AuthorLexicalEntryComposerTests : IDisposable
     [InlineData(1)]
     [InlineData(2)]
     [InlineData(3)]
-    [InlineData(4)]
     public void DirectIntentCannotSilentlyDiscardMsaFieldsOrAnUnknownKind(int invalidCase)
     {
         var category = Id(Category(_cache));
@@ -233,8 +232,7 @@ public sealed class AuthorLexicalEntryComposerTests : IDisposable
             0 => new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, category, ToCategory: category),
             1 => new LexicalEntryMsa(LexicalEntryMsaKind.Stem, category, Slots: []),
             2 => new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, category, InflectionClass: nounClass),
-            3 => new LexicalEntryMsa((LexicalEntryMsaKind)999, category),
-            _ => new LexicalEntryMsa(LexicalEntryMsaKind.Derivational, category),
+            _ => new LexicalEntryMsa((LexicalEntryMsaKind)999, category),
         };
         var morphType = invalidCase == 1 ? MoMorphTypeTags.kguidMorphStem : MoMorphTypeTags.kguidMorphSuffix;
         var exception = Assert.Throws<InvalidOperationException>(() => AuthorLexicalEntryComposer.Build(_cache,

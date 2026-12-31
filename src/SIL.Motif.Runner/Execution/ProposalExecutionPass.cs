@@ -120,6 +120,7 @@ internal static class ProposalExecutionPass
         StemInflectionClassFeatureWarnings.Append(cache, proposal.Operations, effects);
         MaxRootsCostWarnings.Append(proposal.Operations, effects);
         TextDeleteWarnings.Append(effects);
+        UnattributedImportWarnings.Append(proposal.Operations, effects);
 
         if (appendUnlistedRemovals)
             RemovedObjects.Append(cache, proposal, removalMark, removedByName, effects);

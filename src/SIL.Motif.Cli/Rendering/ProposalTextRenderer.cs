@@ -301,6 +301,8 @@ internal static class ProposalTextRenderer
             sb.AppendLine($"  tracked by:   {r.TrackedBy}{(r.ItemFiled ? " (filed at finalize)" : "")}");
         if (r.TrackingProblem is not null)
             sb.AppendLine($"  not tracked:  {r.TrackingProblem}");
+        foreach (var warning in r.Warnings ?? [])
+            sb.AppendLine($"  warning:      {warning}");
         return sb.ToString();
     }
 

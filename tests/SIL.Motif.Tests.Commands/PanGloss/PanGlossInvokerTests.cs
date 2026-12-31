@@ -1810,6 +1810,24 @@ public sealed class PanGlossInvokerTests : IClassFixture<PanGlossInvokerTests.Sh
     }
 
     [Fact]
+    public void PublishPartialKeepsWhichCappedWordReachedTheMemoryLimit()
+    {
+        var scratch = Path.Combine(_root, "partial-memory");
+        Directory.CreateDirectory(scratch);
+        File.WriteAllText(Path.Combine(scratch, "out.tsv"), "0\tmotifa\t1\tMEMCAP\t-\n1\tmotifb\t1\tCAP\t-\n");
+        File.WriteAllLines(Path.Combine(scratch, "analyses.jsonl"), new[] { "motifa", "motifb" }.Select((word, index) =>
+            "{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":" + index + ",\"word\":\"" + word +
+            "\",\"elapsedMs\":1,\"capped\":true,\"timedOut\":false,\"invalidShape\":false,\"analyses\":[],\"unavailable\":[]}"));
+        var published = new List<IReadOnlyList<SIL.Motif.Contract.Responses.ParseWordEvidence>>();
+        var batch = new PanGlossRequest.Batch(Project("partial-memory"), ["motifa", "motifb"], null)
+            { CollectAnalyses = true, OnPartial = published.Add };
+
+        PanGlossInvoker.PublishPartial(batch, scratch);
+
+        Assert.Equal([true, false], Assert.Single(published).Select(row => row.MemoryCapped));
+    }
+
+    [Fact]
     public void PublishPartialDropsABatchThatContainsNotParsedRows()
     {
         var scratch = Path.Combine(_root, "partial-not-parsed");
