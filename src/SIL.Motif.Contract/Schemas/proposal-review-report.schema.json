@@ -631,6 +631,7 @@
         "droppedGrammar": { "$ref": "#/$defs/DroppedGrammar" },
         "hermitCrabDrops": { "$ref": "#/$defs/HermitCrabDrops" },
         "losses": { "$ref": "#/$defs/TrialLosses" },
+        "changeFacts": { "$ref": "#/$defs/TrialChangeFacts" },
         "schema": {
           "const": "motif.proposal-review-report"
         },
@@ -4433,6 +4434,68 @@
         "causes": { "type": "array", "items": { "$ref": "#/$defs/TrialLostCause" } }
       },
       "required": ["kind", "count", "words", "remedy", "waiver"],
+      "additionalProperties": false
+    },
+    "TrialChangeKind": {
+      "description": "What happened to one word's readings. A word has at most one; where two fit, the earlier in this list.",
+      "enum": ["cannot-be-read", "cannot-be-segmented", "reading-gone", "other-grammar", "another-meaning", "not-compared", "second-reading-added", "duplicate-gone", "now-read"]
+    },
+    "TrialMorphemeIds": {
+      "description": "The entry and sense a reading's meaning is named from.",
+      "type": "object",
+      "properties": { "entryId": { "type": "string" }, "senseId": { "type": "string" } },
+      "additionalProperties": false
+    },
+    "TrialChangeWord": {
+      "description": "One word the Trial page names, with its readings before and after the change.",
+      "type": "object",
+      "properties": {
+        "word": { "type": "string" },
+        "uses": { "description": "Running words in the project's Texts; absent when Motif does not know.", "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "before": { "type": "array", "maxItems": 3, "items": { "type": "array", "items": { "$ref": "#/$defs/TrialMorphemeIds" } } },
+        "after": { "type": "array", "maxItems": 3, "items": { "type": "array", "items": { "$ref": "#/$defs/TrialMorphemeIds" } } }
+      },
+      "required": ["word", "before", "after"],
+      "additionalProperties": false
+    },
+    "TrialWordGroup": {
+      "description": "The words of one kind of change or one question, with the most used of them.",
+      "type": "object",
+      "properties": {
+        "words": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "uses": { "description": "Running words of all of them; absent when Motif does not know.", "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "top": { "type": "array", "maxItems": 5, "items": { "$ref": "#/$defs/TrialChangeWord" } }
+      },
+      "required": ["words", "top"],
+      "additionalProperties": false
+    },
+    "TrialKindCount": {
+      "description": "One kind of change and its words.",
+      "type": "object",
+      "properties": {
+        "kind": { "$ref": "#/$defs/TrialChangeKind" },
+        "group": { "$ref": "#/$defs/TrialWordGroup" },
+        "expected": { "description": "How many of them a declaration names.", "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+      },
+      "required": ["kind", "group"],
+      "additionalProperties": false
+    },
+    "TrialQuestionWords": {
+      "description": "The words one of the gate's holds asks about.",
+      "type": "object",
+      "properties": { "hold": { "$ref": "#/$defs/TrialHold/properties/kind" }, "group": { "$ref": "#/$defs/TrialWordGroup" } },
+      "required": ["hold", "group"],
+      "additionalProperties": false
+    },
+    "TrialChangeFacts": {
+      "description": "What the Trial changed, counted once when its report was published.",
+      "type": "object",
+      "properties": {
+        "kinds": { "type": "array", "items": { "$ref": "#/$defs/TrialKindCount" } },
+        "questions": { "type": "array", "items": { "$ref": "#/$defs/TrialQuestionWords" } },
+        "incomplete": { "description": "Some readings could not be compared, so these counts may be short.", "type": "boolean" }
+      },
+      "required": ["kinds", "questions"],
       "additionalProperties": false
     },
     "TrialLaterDeclaration": {
