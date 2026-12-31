@@ -20,7 +20,7 @@ internal static class CreateIdentity
     // The only removal that takes every Draft and every operation; the runner does not know the Draft's name.
     private static string RemoveWith(CanonicalId operationId) =>
         $"Remove it with 'remove-operations --project <fwdata> --draft <draft> {operationId.Value}' " +
-        "(remove the operations that depend on it first)";
+        "(remove the operations that depend on it first). If you did not stage it, ask the person who did";
 
     /// <summary>The guid staged for the paragraph this operation adds, checked unused; a Draft staged without one is refused (#1802).</summary>
     public static Guid StagedLineGuid(LcmCache cache, CanonicalId operationId, System.Text.Json.JsonElement after, string kind,

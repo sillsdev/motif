@@ -250,7 +250,7 @@ public sealed class ComplexFormEntryTests(PristineProjectFixture pristine)
         Assert.True(derived.Succeeded, derived.Refusal?.Message);
         var link = derived.Value!.Operations.Single(item => item.Kind == ComplexFormRefCreateOperationKinds.Create);
 
-        var refused = ProposalCommands.RemoveOperations(new(project.Path, "1.0", "a", [id.OperationId], Force: false));
+        var refused = ProposalCommands.RemoveOperations(new(project.Path, "1.0", "a", [id.OperationId], Force: false), TestActors.Person);
 
         Assert.Equal("operation.invalid-dependency", refused.Refusal?.Code);
         Assert.Contains(link.OperationId, refused.Refusal!.Message, StringComparison.Ordinal);

@@ -152,7 +152,7 @@ public sealed record CheckResponse(string Draft, string Revision, string Compare
             ? TrialGateState.Unmeasured
         : TrialGateState.Green;
 
-    private bool DroppedGrammarUnchecked => ComparedWith == "baseline" && DroppedGrammar is { Checked: false };
+    private bool DroppedGrammarUnchecked => ComparedWith == "baseline" && DroppedGrammar is { Checked: false, CheckNotNeeded: false };
 
     /// <summary>Concise one-line closing summary naming every concerning count above zero, or confirming all words read cleanly.</summary>
     public string Summary

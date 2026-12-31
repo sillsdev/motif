@@ -167,7 +167,7 @@ public static class CheckCommand
             var compared = Compare(words, never, casing, before, after, cases, declaredSets, retargets, merges,
                 new PatternExcuses(database, ProjectWorkspaceKey.Compute(project)), negativeSetsByWord);
             // Last, since it closes the copy: both parsers read files.
-            var dropped = grammarUnchanged ? new DroppedGrammar([], 0)
+            var dropped = grammarUnchanged ? DroppedGrammar.NotNeeded("The Draft changes nothing the parser reads.")
                 : baseline is null
                 ? DroppedGrammar.NotChecked("The project has no Baseline, so there is no unchanged grammar to compare with.")
                 : DroppedSince(database, project, baseline, proposed, proposal, invoker, parserPath, cancellationToken);

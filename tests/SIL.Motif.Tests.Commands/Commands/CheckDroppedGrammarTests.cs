@@ -88,7 +88,9 @@ public sealed class CheckDroppedGrammarTests(PristineProjectFixture pristine) : 
 
         var check = scene.Check("empty");
 
-        Assert.True(check.DroppedGrammar!.IsClean);
+        Assert.False(check.DroppedGrammar!.Checked);
+        Assert.True(check.DroppedGrammar.CheckNotNeeded);
+        Assert.DoesNotContain("dropped grammar", check.Summary, StringComparison.OrdinalIgnoreCase);
         Assert.Empty(scene.HealthRuns);
     }
 

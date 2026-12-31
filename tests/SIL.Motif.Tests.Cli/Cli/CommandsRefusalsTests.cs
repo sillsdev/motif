@@ -551,7 +551,7 @@ public sealed class CommandsRefusalsTests : IDisposable
     public void RemoveOperations_DraftNotFound_Refuses()
     {
         var result = ProposalCommands.RemoveOperations(new RemoveOperationsRequest(
-            _fwDataPath, ProductVersion, "no-such-draft", new[] { CanonicalId.Mint().Value }, Force: false));
+            _fwDataPath, ProductVersion, "no-such-draft", new[] { CanonicalId.Mint().Value }, Force: false), TestActors.Person);
 
         Assert.False(result.Succeeded);
         var refusal = result.Refusal!;
@@ -565,7 +565,7 @@ public sealed class CommandsRefusalsTests : IDisposable
         New("d", null);
 
         var result = ProposalCommands.RemoveOperations(
-            new RemoveOperationsRequest(_fwDataPath, ProductVersion, "d", Array.Empty<string>(), Force: false));
+            new RemoveOperationsRequest(_fwDataPath, ProductVersion, "d", Array.Empty<string>(), Force: false), TestActors.Person);
 
         Assert.False(result.Succeeded);
         var refusal = result.Refusal!;
@@ -580,7 +580,7 @@ public sealed class CommandsRefusalsTests : IDisposable
         New("d", null);
 
         var result = ProposalCommands.RemoveOperations(new RemoveOperationsRequest(
-            _fwDataPath, ProductVersion, "d", new[] { "not-a-canonical-id" }, Force: false));
+            _fwDataPath, ProductVersion, "d", new[] { "not-a-canonical-id" }, Force: false), TestActors.Person);
 
         Assert.False(result.Succeeded);
         var refusal = result.Refusal!;

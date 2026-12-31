@@ -48,9 +48,16 @@ public sealed record DroppedGrammar(
     /// <summary>Why the check did not run, when <see cref="Checked"/> is false.</summary>
     public string? NotCheckedReason { get; init; }
 
+    /// <summary>True when no check ran because none was needed, which holds nothing.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CheckNotNeeded { get; init; }
+
     /// <summary>A result for a check that did not run, carrying why.</summary>
     public static DroppedGrammar NotChecked(string reason) =>
         new([], 0) { Checked = false, NotCheckedReason = reason };
+
+    /// <summary>A result for a change the parser does not read, so there is nothing to check.</summary>
+    public static DroppedGrammar NotNeeded(string reason) => NotChecked(reason) with { CheckNotNeeded = true };
 
     /// <summary>The most findings a bounded answer shows.</summary>
     public const int BriefFindings = 3;

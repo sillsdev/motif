@@ -31,7 +31,8 @@ internal static class CheckText
         if (check.DroppedGrammar is { } dropped)
         {
             if (!dropped.Checked)
-                text.AppendLine("Dropped grammar was not checked: " + dropped.NotCheckedReason);
+                text.AppendLine((dropped.CheckNotNeeded ? "Dropped grammar did not need a check: "
+                    : "Dropped grammar was not checked: ") + dropped.NotCheckedReason);
             else
             {
                 Line($"Grammar the parser drops because of the Draft: {dropped.Introduced.Count + dropped.OmittedFindings}");
