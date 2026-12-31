@@ -88,7 +88,7 @@ internal static class GrammarCoverage
                 Enum.Parse<SourceStatus>(source.Status), Path: source.Path))]);
             var outcome = list is null
                 ? new Outcome(ProgressUnavailable.NoWordList, "The project names no readable word list.")
-                : Compose(database, list, trial, trial.Identity.GrammarAfter, universe: null);
+                : ForApplied(database, list, trial, trial.Identity.GrammarAfter, universe: null);
             return outcome.Reason is null ? null : Notice(outcome, project, applied: false);
         }
         catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
@@ -138,15 +138,15 @@ internal static class GrammarCoverage
         return new WordList(name, Convert.ToHexStringLower(hash.GetHashAndReset()), words, tokens, files);
     }
 
-    /// <summary>Composes the figures of <paramref name="appliedGrammar"/>.</summary>
-    internal static Outcome Compose(MotifDatabase database, WordList list, Trialled trial, string? appliedGrammar,
+    /// <summary>The figures of <paramref name="appliedGrammar"/>.</summary>
+    internal static Outcome ForApplied(MotifDatabase database, WordList list, Trialled trial, string? appliedGrammar,
         Func<IReadOnlySet<string>>? universe)
     {
-        var outcome = Composed(database, list, trial, appliedGrammar, universe);
+        var outcome = ForAppliedFigures(database, list, trial, appliedGrammar, universe);
         return outcome with { Words = list.Words.Count };
     }
 
-    private static Outcome Composed(MotifDatabase database, WordList list, Trialled trial, string? appliedGrammar,
+    private static Outcome ForAppliedFigures(MotifDatabase database, WordList list, Trialled trial, string? appliedGrammar,
         Func<IReadOnlySet<string>>? universe)
     {
         var identity = trial.Identity;

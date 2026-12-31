@@ -284,7 +284,7 @@ internal static class ProgressEventFacts
             return new GrammarCoverage.Outcome(ProgressUnavailable.NoWordList, "The project names no readable word list.");
         var applied = ProposalCommands.ReadAppliedDigest(saved.ParserPath, project.FullFwDataPath,
             "apply-coverage-digest", CancellationToken.None);
-        return GrammarCoverage.Compose(database, list, trialled, applied, () => Universe(saved.Cache));
+        return GrammarCoverage.ForApplied(database, list, trialled, applied, () => Universe(saved.Cache));
     }
 
     private static IReadOnlySet<string> Universe(LcmCache cache) =>
