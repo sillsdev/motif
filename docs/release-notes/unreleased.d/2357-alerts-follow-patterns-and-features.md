@@ -1,0 +1,1 @@
+- A Trial no longer raises `unexpected-homograph` for a second Reading of an approved word that an accepted Ambiguity Pattern covers. An approved Reading that changes only its feature values is now `approved-changed`, not `approved-lost`, so it is no longer counted as a regression.

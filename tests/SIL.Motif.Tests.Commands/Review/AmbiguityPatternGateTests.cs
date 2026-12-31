@@ -217,6 +217,21 @@ public sealed class AmbiguityPatternGateTests
         Assert.Equal(1, result.Alerts.Summary.Kinds[ReadingAlertKinds.NewlyDoubled]);
     }
 
+    [Fact]
+    public void ACoveredSecondReadingOfAnApprovedWordRaisesNoUnexpectedHomograph()
+    {
+        var pattern = Pattern(7, forms: [[10], [20, 30]]);
+        var plain = Doubled("fits", Reading(10), Reading(10), Reading(20, 30));
+        var covered = Mark([plain], [pattern]);
+        var approved = Opinions(humanApproved: [Reading(10)]);
+
+        var open = ReadingAlertTable.Evaluate([plain], 1, _ => approved, _ => false);
+        var excused = ReadingAlertTable.Evaluate(covered, 1, _ => approved, _ => false);
+
+        Assert.Equal([ReadingAlertKinds.UnexpectedHomograph], open.Alerts.Rows.Select(row => row.Kind));
+        Assert.Empty(excused.Alerts.Rows);
+    }
+
     private static SIL.Motif.Host.HandAnalysis.WordOpinions Opinions(ReadingSignature[]? humanApproved = null, ReadingSignature[]? humanDisapproved = null,
         ReadingSignature[]? assistantDisapproved = null) =>
         new([.. humanApproved ?? []], [.. humanDisapproved ?? []], [], [.. assistantDisapproved ?? []], false);
