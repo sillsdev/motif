@@ -1,5 +1,6 @@
 using System.Text.Json;
 using SIL.LCModel;
+using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
@@ -113,6 +114,178 @@ public sealed class PendingActorCheckTests(PristineProjectFixture pristine)
         var note = Assert.Single(new ProposalDiscussionRepository(database).ListComments(proposalId));
         Assert.Contains("[agents] may-remove-unknown-author = true", note.Text, StringComparison.Ordinal);
         Assert.Contains(ids[0], note.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnAgentCannotReorderOverAPersonsPendingAllomorphOrder()
+    {
+        for (var mine = 1; mine < Orders.Length; mine++)
+        {
+            var (path, entry, forms) = ProjectWithAlternates();
+            var order = OrderAllomorphs(path, entry, forms, Orders[0], Orders[mine], TestActors.Person);
+            Assert.True(order.Succeeded, order.Refusal?.Message);
+            var before = DraftJson(path);
+
+            for (var theirs = 0; theirs < Orders.Length; theirs++)
+            {
+                if (theirs == mine) continue;
+                var over = OrderAllomorphs(path, entry, forms, Orders[mine], Orders[theirs], TestActors.Agent);
+                Assert.True(over.Refusal?.Code == RefusalCodes.AgentHumanOnly, $"person {mine}, agent {theirs}");
+                Assert.Equal(before, DraftJson(path));
+            }
+            Assert.True(OrderAllomorphs(path, entry, forms, Orders[mine], Orders[mine], TestActors.Agent).Succeeded);
+        }
+    }
+
+    [Fact]
+    public void AnAgentReordersOverItsOwnPendingAllomorphOrder()
+    {
+        var (path, entry, forms) = ProjectWithAlternates();
+        Assert.True(OrderAllomorphs(path, entry, forms, Orders[0], Orders[3], TestActors.Agent).Succeeded);
+
+        var again = OrderAllomorphs(path, entry, forms, Orders[3], Orders[4], TestActors.Agent);
+
+        Assert.True(again.Succeeded, again.Refusal?.Message);
+    }
+
+    [Fact]
+    public void AnAgentCannotReorderOverAPersonsPendingTemplateOrder()
+    {
+        string[] slots = [];
+        string template = null!;
+        var path = Project(cache => NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var category = cache.ServiceLocator.GetInstance<IPartOfSpeechRepository>()
+                .GetObject(pristine.Seed.PartOfSpeechId);
+            var seeded = cache.ServiceLocator.GetInstance<IMoInflAffixTemplateFactory>().Create();
+            category.AffixTemplatesOS.Add(seeded);
+            seeded.Name.set_String(cache.DefaultAnalWs, "ordered");
+            slots = Enumerable.Range(0, 3).Select(number =>
+            {
+                var slot = cache.ServiceLocator.GetInstance<IMoInflAffixSlotFactory>().Create();
+                category.AffixSlotsOC.Add(slot);
+                slot.Name.set_String(cache.DefaultAnalWs, "slot " + number);
+                seeded.PrefixSlotsRS.Add(slot);
+                return CanonicalId.FromGuid(slot.Guid).Value;
+            }).ToArray();
+            template = CanonicalId.FromGuid(seeded.Guid).Value;
+        }));
+        CommandOutcome<ComposedOperationsResponse> Order(int[] read, int[] order, Actor actor) =>
+            Compose(path, "compose-edit-affix-template", new
+            {
+                target = template,
+                expectedPrefixSlots = read.Select(index => slots[index]).ToArray(),
+                prefixSlots = order.Select(index => slots[index]).ToArray(),
+                expectedSuffixSlots = Array.Empty<string>(),
+                suffixSlots = Array.Empty<string>(),
+            }, actor);
+
+        AssertAPersonsOrderStands(path, Order);
+    }
+
+    [Fact]
+    public void AnAgentCannotReorderOverAPersonsPendingConditionOrder()
+    {
+        string[] environments = [];
+        string affix = null!;
+        var path = Project(cache => NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
+            var allomorph = cache.ServiceLocator.GetInstance<IMoAffixAllomorphFactory>().Create();
+            entry.AlternateFormsOS.Add(allomorph);
+            allomorph.Form.set_String(cache.DefaultVernWs, "qo");
+            environments = Enumerable.Range(0, 3).Select(number =>
+            {
+                var environment = cache.ServiceLocator.GetInstance<IPhEnvironmentFactory>().Create();
+                cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Add(environment);
+                environment.Name.set_String(cache.DefaultAnalWs, "position " + number);
+                environment.StringRepresentation = TsStringUtils.MakeString("/ _ q" + number, cache.DefaultVernWs);
+                allomorph.PositionRS.Add(environment);
+                return CanonicalId.FromGuid(environment.Guid).Value;
+            }).ToArray();
+            affix = CanonicalId.FromGuid(allomorph.Guid).Value;
+        }));
+        CommandOutcome<ComposedOperationsResponse> Order(int[] read, int[] order, Actor actor) =>
+            Compose(path, "compose-edit-allomorph-condition", new
+            {
+                target = affix,
+                field = "position",
+                expectedEnvironments = read.Select(index => environments[index]).ToArray(),
+                environments = order.Select(index => environments[index]).ToArray(),
+            }, actor);
+
+        AssertAPersonsOrderStands(path, Order);
+    }
+
+    [Fact]
+    public void AnAgentCannotStackMovesOnAPersonsPendingSenseOrder()
+    {
+        string[] senses = [];
+        string entryId = null!;
+        var path = Project(cache => NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
+            while (entry.SensesOS.Count < 3)
+                entry.SensesOS.Add(cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create());
+            senses = entry.SensesOS.Select(sense => CanonicalId.FromGuid(sense.Guid).Value).ToArray();
+            entryId = CanonicalId.FromGuid(entry.Guid).Value;
+        }));
+        CommandOutcome<ComposedOperationsResponse> Order(int[] order, Actor actor) =>
+            Compose(path, "compose-reorder-senses",
+                new { entry = entryId, senses = order.Select(index => senses[index]).ToArray() }, actor);
+        Assert.True(Order([1, 0, 2], TestActors.Person).Succeeded);
+        var before = DraftJson(path);
+
+        var over = Order([2, 1, 0], TestActors.Agent);
+
+        Assert.Equal(RefusalCodes.AgentHumanOnly, over.Refusal?.Code);
+        Assert.Equal(before, DraftJson(path));
+    }
+
+    private static readonly int[][] Orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+
+    private void AssertAPersonsOrderStands(
+        string path, Func<int[], int[], Actor, CommandOutcome<ComposedOperationsResponse>> order)
+    {
+        var mine = order(Orders[0], Orders[2], TestActors.Person);
+        Assert.True(mine.Succeeded, mine.Refusal?.Message);
+        var before = DraftJson(path);
+
+        foreach (var theirs in Orders.Where(other => !other.SequenceEqual(Orders[2])))
+        {
+            var over = order(Orders[2], theirs, TestActors.Agent);
+            Assert.True(over.Refusal?.Code == RefusalCodes.AgentHumanOnly,
+                $"agent {string.Join("", theirs)}: {over.Refusal?.Code ?? "accepted"} {over.Refusal?.Message}");
+            Assert.Equal(before, DraftJson(path));
+        }
+    }
+
+    private static CommandOutcome<ComposedOperationsResponse> OrderAllomorphs(
+        string path, string entry, string[] forms, int[] read, int[] order, Actor actor) =>
+        Compose(path, "order-allomorphs", new
+        {
+            target = entry,
+            expectedAlternates = read.Select(index => forms[index]).ToArray(),
+            alternates = order.Select(index => forms[index]).ToArray(),
+        }, actor);
+
+    private (string Path, string Entry, string[] Forms) ProjectWithAlternates()
+    {
+        string[] forms = [];
+        string entryId = null!;
+        var path = Project(cache => NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
+            forms = new[] { "qa", "qe", "qi" }.Select(spelling =>
+            {
+                var form = cache.ServiceLocator.GetInstance<IMoStemAllomorphFactory>().Create();
+                entry.AlternateFormsOS.Add(form);
+                form.Form.set_String(cache.DefaultVernWs, spelling);
+                return CanonicalId.FromGuid(form.Guid).Value;
+            }).ToArray();
+            entryId = CanonicalId.FromGuid(entry.Guid).Value;
+        }));
+        return (path, entryId, forms);
     }
 
     private static T Cited<T>(Func<T> call)
