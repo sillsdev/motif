@@ -141,10 +141,13 @@ public static class CheckCommand
             var retargets = ProposalRetargets.Read(proposed.Cache, proposal);
 
             EntryMergeMap merges;
+            bool grammarUnchanged;
             try
             {
-                merges = EntryMergeMap.From(TrialReviewEvidence.EntryMergesIn(
-                    proposed.Apply(proposal, prerequisites, cancellationToken).ExpectedEffects));
+                var applied = proposed.Apply(proposal, prerequisites, cancellationToken);
+                merges = EntryMergeMap.From(TrialReviewEvidence.EntryMergesIn(applied.ExpectedEffects));
+                // The Trial's own test for a change the parser does not read.
+                grammarUnchanged = TrialJobHandler.IsGrammarUnchanged(applied, proposed.Cache, prerequisites.Count > 0);
             }
             catch (ProposalRefusalException exception)
             {
@@ -164,7 +167,8 @@ public static class CheckCommand
             var compared = Compare(words, never, casing, before, after, cases, declaredSets, retargets, merges,
                 new PatternExcuses(database, ProjectWorkspaceKey.Compute(project)), negativeSetsByWord);
             // Last, since it closes the copy: both parsers read files.
-            var dropped = baseline is null
+            var dropped = grammarUnchanged ? new DroppedGrammar([], 0)
+                : baseline is null
                 ? DroppedGrammar.NotChecked("The project has no Baseline, so there is no unchanged grammar to compare with.")
                 : DroppedSince(database, project, baseline, proposed, proposal, invoker, parserPath, cancellationToken);
             var response = compared with
@@ -222,7 +226,8 @@ public static class CheckCommand
                     (path, name, onWait, token) => TrialGrammarCheck.RunAsync(invoker, label, storedAnalyses, path, name,
                         token, onWait),
                     database, baseline.Token, baseline.FwDataPath, candidate, project.FieldWorksProjectIdentity, proposal,
-                    null, cancellationToken, identity ?? string.Empty, keepBaselineCheck: false)
+                    null, cancellationToken, identity ?? string.Empty, keepBaselineCheck: false,
+                    baselineOnlyForDrops: true, run: "check")
                 .GetAwaiter().GetResult().Result;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

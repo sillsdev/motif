@@ -68,6 +68,31 @@ public sealed class CheckDroppedGrammarTests(PristineProjectFixture pristine) : 
     }
 
     [Fact]
+    public void ACopyThatDropsNothingNeedsNoCheckOfTheBaseline()
+    {
+        using var scene = Scene("nothing-dropped", captured: true);
+        scene.Report = _ => Report([]);
+
+        var check = scene.Check();
+
+        Assert.True(check.DroppedGrammar!.IsClean);
+        Assert.DoesNotContain(scene.BaselinePath!, scene.HealthRuns);
+        Assert.Single(scene.HealthRuns);
+    }
+
+    [Fact]
+    public void ADraftThatChangesNothingTheParserReadsRunsNoGrammarCheck()
+    {
+        using var scene = Scene("unchanged", captured: true);
+        Assert.True(ProposalCommands.New(new(scene.Path, Version, "empty", "Nothing"), TestActors.Person).Succeeded);
+
+        var check = scene.Check("empty");
+
+        Assert.True(check.DroppedGrammar!.IsClean);
+        Assert.Empty(scene.HealthRuns);
+    }
+
+    [Fact]
     public void AGrammarCheckThatFailsIsSaidAndLeavesTheCheckUnmeasured()
     {
         using var scene = Scene("failing", captured: true);
@@ -202,9 +227,9 @@ public sealed class CheckDroppedGrammarTests(PristineProjectFixture pristine) : 
         public List<string> HealthRuns { get; } = [];
         public Func<string, string?> Report { get; set; } = _ => null;
 
-        public CheckResponse Check()
+        public CheckResponse Check(string? draft = null)
         {
-            var outcome = CheckCommand.Run(new CheckRequest(Path, _draft, ["sag"]), _parser, CancellationToken.None, this);
+            var outcome = CheckCommand.Run(new CheckRequest(Path, draft ?? _draft, ["sag"]), _parser, CancellationToken.None, this);
             Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
             return outcome.Value!;
         }
