@@ -1,0 +1,3 @@
+- An agent can no longer undo or overwrite a person's pending edit by composing over it, with `set-gloss`, or by changing a pending word choice: it is refused with `agent.human-only`. Adding beside the edit and stating the same value again still work.
+- An agent can take back its own `set-gloss`, `delete-lexeme-form` and `promote-gloss` steps from the pending changes, and `remove-operations` honours `[agents] may-remove-unknown-author` as `remove-pending-change` does.
+- A Trial's gate reason and the Apply refusal that quotes it name the project and Proposal in their commands, and `check` counts one lost word when both spellings of it are named.

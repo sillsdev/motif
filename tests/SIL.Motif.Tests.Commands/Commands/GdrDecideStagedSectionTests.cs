@@ -394,19 +394,20 @@ public sealed class GdrDecideStagedSectionTests(
     }
 
     [Fact]
-    public void AnAgentsEditOverAPersonsPendingEditStaysThePersonsToRemove()
+    public void AnAgentCannotRewriteAPersonsPendingEdit()
     {
         var path = ProjectWith(HeadingStyles);
         Assert.True(GdrAddCommands.Add(new GdrAddRequest(path, "Stems", Markdown: Body), TestActors.Person).Succeeded);
-        foreach (var (text, actor) in new[] { ("A person's paragraph.", TestActors.Person), ("An agent's.", TestActors.Agent) })
-        {
-            var edit = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1",
-                AsOf(path, "GDR-1", PendingChanges.DraftName) + "\n\n" + text), actor);
-            Assert.True(edit.Succeeded, edit.Refusal?.Message);
-        }
+        var person = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1",
+            AsOf(path, "GDR-1", PendingChanges.DraftName) + "\n\nA person's paragraph."), TestActors.Person);
+        Assert.True(person.Succeeded, person.Refusal?.Message);
+        var ids = PendingOperationIds(path, "GDR-1");
 
-        foreach (var id in PendingOperationIds(path, "GDR-1"))
-            Assert.False(Remove(path, [id], force: true, TestActors.Agent).Succeeded);
+        var rewrite = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1",
+            AsOf(path, "GDR-1", PendingChanges.DraftName) + "\n\nAn agent's."), TestActors.Agent);
+
+        Assert.Equal(RefusalCodes.AgentHumanOnly, rewrite.Refusal?.Code);
+        Assert.Equal(ids, PendingOperationIds(path, "GDR-1"));
     }
 
     private static string[] PendingOperationIds(string path, string section) =>

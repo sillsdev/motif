@@ -604,7 +604,12 @@ public static class CheckCommand
             after.GetValueOrDefault(lower) is { Unknown: null, Readings.Count: 0 };
         var lowercaseStopped = words.Where(word => !negativeOnly.Contains(word) && LowercaseStopped(word))
             .ToHashSet(StringComparer.Ordinal);
-        foreach (var word in lowercaseStopped) gate.AddLostForm(word);
+        // One lost word when both spellings are named: the lowercase one, as a Trial names it.
+        foreach (var word in lowercaseStopped)
+        {
+            var lower = casing.Expand([word]).Words[1];
+            gate.AddLostForm(words.Contains(lower) ? lower : word);
+        }
         var losses = gate.Losses;
         var held = gate.HeldWords.Concat(gate.DoubledWords).ToHashSet(StringComparer.Ordinal);
         var stoppedParsing = losses.NewNoParseWords.ToHashSet(StringComparer.Ordinal);
