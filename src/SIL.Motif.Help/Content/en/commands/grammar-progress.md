@@ -20,6 +20,12 @@ An Apply row also carries `tokenCoverage`, `typeCoverage`, `doubledStock` and `s
 
 The record needs one measurement of the whole list to start from. A project that has none, or whose chain was broken by a FieldWorks edit, a parser change or a store upgrade, says so in the `proposal trial` answer (`coverageNotice`) before the Apply and in the Apply's answer afterwards, with the command: `motif assess <fwdata> --words <file with every corpus word, one per line> --no-background`. Every later Trial and Apply then continues the record by itself. A Trial that measures every word starts it too, so a new grammar needs nothing special.
 
+Adding `--delta` answers how each recorded number moved instead of listing the events: `first` and `last` are the values on the first and last Apply rows that hold it, `change` their difference, `applies` how many rows hold it and `missing` how many lack it, by reason. `first` is the value after that Apply, so its own effect is not in `change`, and with one row there is no `change`. Coverage and doubled shares are `not-comparable`, with no `change`, when the two rows differ in word list, parser build or work limit, or in time limit with words stopped; they are `unverified` when a row does not record those. An absent value is never 0. `undos` counts undone Proposals in the span.
+
+```powershell
+motif grammar progress --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --since 2026-01-01 --delta
+```
+
 `apply` and `discard-draft` take `--input-tokens <n>` and `--output-tokens <n>`, which the event keeps.
 
 ## Where the corpus comes from

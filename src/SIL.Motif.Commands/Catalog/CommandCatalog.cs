@@ -1719,6 +1719,7 @@ public static class CommandCatalog
                 [
                     CliCommandSyntax.Opt("project", "<fwdata>", required: true),
                     CliCommandSyntax.Opt("since", "<date|proposalId>"),
+                    CliCommandSyntax.Flag("delta"),
                     CliCommandSyntax.Opt("limit", "<n>"),
                     CliCommandSyntax.Opt("cursor", "<cursor>"),
                     CliCommandSyntax.Nested(required: false,

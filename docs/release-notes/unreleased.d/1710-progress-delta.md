@@ -1,0 +1,1 @@
+- `grammar progress --since <date|proposalId> --delta` answers how each recorded number moved between the first and last Apply, and says when two shares were measured over different word lists, parsers or limits. Each Apply's coverage now records those.

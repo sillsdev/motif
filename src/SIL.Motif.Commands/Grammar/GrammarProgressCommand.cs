@@ -48,6 +48,10 @@ public static partial class GrammarProgressCommand
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(actor);
+        if (request.Delta && request.Since is null)
+            return CommandOutcome<GrammarProgressResponse>.Refused(new Refusal(RefusalCodes.ProgressSinceInvalid,
+                FailureReason.InvalidArgument,
+                "--delta needs --since: a date such as 2026-01-31, a UTC time or a Proposal id."));
         var whole = request.Since is { } since
             ? EventsSince(request.ProjectPath, since)
             : Run(request, DateTimeOffset.UtcNow, null);
@@ -58,11 +62,13 @@ public static partial class GrammarProgressCommand
             return CommandOutcome<GrammarProgressResponse>.Refused(new Refusal(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument,
                 $"Use a limit from 1 to {ResultPaging.MaxLimit}."));
         var report = whole.Value!;
+        if (request.Delta)
+            report = report with { Events = null, EventsTotal = null, Delta = GrammarProgressDeltaRead.Over(report.Events!) };
         if (request.Out is { } path)
         {
             var written = OutFileGuard.WriteJson(path, request.Force,
                 request.Limit is null && offset == 0 ? report : report.Window(offset, request.Limit ?? int.MaxValue),
-                ReadFile.RowsWritten(report.Events?.Count ?? report.Measures.Count, offset, request.Limit),
+                ReadFile.RowsWritten(report.Delta?.Numbers.Count ?? report.Events?.Count ?? report.Measures.Count, offset, request.Limit),
                 request.ProjectPath, actor);
             if (written.Refusal is not null) return CommandOutcome<GrammarProgressResponse>.Refused(written.Refusal);
             report = report with { Out = written.Receipt };

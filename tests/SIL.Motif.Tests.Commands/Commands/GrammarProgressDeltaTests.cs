@@ -1,0 +1,120 @@
+using SIL.Motif.Commands;
+using SIL.Motif.Commands.Grammar;
+using SIL.Motif.Contract;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
+using SIL.Motif.Projection.Store;
+using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Store;
+using Xunit;
+
+namespace SIL.Motif.Tests.Commands;
+
+/// <summary><c>--delta</c> says how the recorded numbers moved, and when two of them do not compare.</summary>
+[Collection(LcmCacheParallelCollections.Group2)]
+public sealed class GrammarProgressDeltaTests(PristineProjectFixture pristine)
+{
+    private static ProgressEvent Apply(double? share, string? list = "list", string? parser = "parser", long work = 100,
+        int time = 1000, int stopped = 0, int words = 10, int entries = 5) => new()
+    {
+        ProposalId = "proposal/a",
+        Outcome = ManifestStatus.Applied,
+        TypeCoverage = share,
+        LexicalEntries = entries,
+        Coverage = share is null ? null
+            : new ProgressCoverageFacts(ProgressCoverageSource.WholeCorpus, 0, words, words, 0, words, null, stopped, 0)
+            {
+                ListHash = list, Parser = list is null ? null : parser, WorkLimit = work, TimeLimitMs = time,
+            },
+        Unavailable = share is null
+            ? new Dictionary<string, IReadOnlyList<string>> { [ProgressUnavailable.NoBase] = ["typeCoverage"] }
+            : null,
+    };
+
+    [Fact]
+    public void TheChangeRunsFromTheFirstApplyThatHoldsANumberToTheLastAndCountsTheOthersByReason()
+    {
+        var delta = Read(Apply(null, entries: 4), Apply(0.5), new ProgressEvent { ProposalId = "proposal/b", Outcome = ProgressOutcome.Discarded },
+            Apply(0.75, entries: 9));
+
+        var coverage = Number(delta, "typeCoverage");
+        Assert.Equal((3, 0), (delta.Applies, delta.Undos));
+        Assert.Equal((0.5, 0.75, 0.25, 2), (coverage.First, coverage.Last, coverage.Change, coverage.Applies));
+        Assert.Null(coverage.Comparability);
+        Assert.Equal(1, coverage.Missing![ProgressUnavailable.NoBase]);
+        Assert.Equal((4, 9, 5), (Number(delta, "lexicalEntries").First, Number(delta, "lexicalEntries").Last,
+            Number(delta, "lexicalEntries").Change));
+        var tokens = Number(delta, "tokenCoverage");
+        Assert.Equal((null, null, null), (tokens.First, tokens.Last, tokens.Change));
+        Assert.Equal(3, tokens.Missing![ProgressUnavailable.NotRecorded]);
+    }
+
+    [Fact]
+    public void OneApplyHasNoChangeRatherThanZero() =>
+        Assert.Null(Number(Read(Apply(0.5)), "typeCoverage").Change);
+
+    [Theory]
+    [InlineData("other", "parser", 100, 1000, 0, 10, "the word list or its counts differ")]
+    [InlineData("list", "other", 100, 1000, 0, 10, "the parser build differs")]
+    [InlineData("list", "parser", 200, 1000, 0, 10, "the parser work limit differs")]
+    [InlineData("list", "parser", 100, 2000, 1, 10, "the time limit differs and words stopped at a limit")]
+    [InlineData(null, null, 100, 1000, 0, 11, "the word list differs")]
+    public void SharesMeasuredDifferentlyHaveNoChange(string? list, string? parser, long work, int time, int stopped,
+        int words, string reason)
+    {
+        var coverage = Number(Read(Apply(0.5), Apply(0.75, list, parser, work, time, stopped, words)), "typeCoverage");
+
+        Assert.Equal(ProgressComparability.NotComparable, coverage.Comparability);
+        Assert.Equal(reason, coverage.Reason);
+        Assert.Null(coverage.Change);
+    }
+
+    [Fact]
+    public void ARowRecordedWithoutItsWordListGivesAChangeMarkedUnverified()
+    {
+        var coverage = Number(Read(Apply(0.5, list: null), Apply(0.75)), "typeCoverage");
+
+        Assert.Equal(ProgressComparability.Unverified, coverage.Comparability);
+        Assert.Equal(0.25, coverage.Change);
+    }
+
+    [Fact]
+    public void AnotherTimeLimitWithNoStoppedWordStillCompares() =>
+        Assert.Null(Number(Read(Apply(0.5), Apply(0.75, time: 2000)), "typeCoverage").Comparability);
+
+    [Fact]
+    public void DeltaWithoutSinceIsRefused()
+    {
+        var read = GrammarProgressCommand.Run(new GrammarProgressRequest(pristine.CopyProjectFile(), Delta: true),
+            TestActors.Person);
+
+        Assert.Equal(RefusalCodes.ProgressSinceInvalid, read.Refusal?.Code);
+    }
+
+    private static GrammarProgressChange Number(GrammarProgressDelta delta, string name) =>
+        Assert.Single(delta.Numbers, number => number.Name == name);
+
+    private GrammarProgressDelta Read(params ProgressEvent[] rows)
+    {
+        var path = pristine.CopyProjectFile();
+        var seeded = ProjectStoreCommand.Run(path, MotifProductVersion.CurrentText, (database, _) =>
+        {
+            using var connection = database.OpenConnection();
+            using var transaction = connection.BeginTransaction();
+            for (var day = 0; day < rows.Length; day++)
+                ProgressEventStore.TryAppend(connection, transaction, rows[day],
+                    new DateTimeOffset(2026, 3, day + 1, 9, 0, 0, TimeSpan.Zero),
+                    exception => Assert.Fail(exception.ToString()));
+            transaction.Commit();
+            return CommandOutcome<string>.Success("seeded");
+        });
+        Assert.True(seeded.Succeeded, seeded.Refusal?.Message);
+        var read = GrammarProgressCommand.Run(new GrammarProgressRequest(path, Since: "2026-03-01", Delta: true),
+            TestActors.Person);
+        Assert.True(read.Succeeded, read.Refusal?.Message);
+        Assert.Null(read.Value!.Events);
+        return read.Value.Delta!;
+    }
+}
