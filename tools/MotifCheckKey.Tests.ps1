@@ -229,6 +229,52 @@ try {
 
     $source = Get-MotifReceiptSource -RepoRoot $root
     if ($source.tree -cnotmatch '^[0-9a-f]{64}$' -or -not $source.mergeBase) { throw 'A receipt records the tree and the merge base.' }
+
+    # The keyed run, against a stand-in for stile and for the check.
+    Set-File 'bin-fake/stile' @'
+#!/bin/sh
+if [ "$2" = --help ]; then cat "$(dirname "$0")/help"; exit 0; fi
+printf '%s\n' "$@" > "$(dirname "$0")/arguments"
+while [ "$1" != -- ]; do shift; done; shift
+STILE_RUN_VOID="$(dirname "$0")/void" exec "$@"
+'@ $work
+    & chmod +x "$work/bin-fake/stile"
+    Set-File 'build.ps1' @'
+param([string] $Configuration, [switch] $PrePush)
+Import-Module $env:HOME/../module.psm1
+$keyed = Invoke-MotifKeyedPrePush -RepoRoot $PSScriptRoot -Configuration $Configuration
+if ($null -ne $keyed) { exit $keyed }
+"$env:MOTIF_GATE_STAMPS$env:MOTIF_PREPUSH_REBUILD" | Set-Content $env:HOME/../saw
+$ErrorActionPreference = 'Stop'
+if (Test-Path $env:HOME/../during.ps1) { & $env:HOME/../during.ps1 }
+'@
+    Set-File 'module.psm1' "Import-Module '$PSScriptRoot/MotifCheckKey.psm1'`nExport-ModuleMember -Function Invoke-MotifKeyedPrePush" $work
+    Set-File '.gitignore' 'bin/'
+    $env:PATH = "$work/bin-fake:$env:PATH"
+    Import-Module (Join-Path $PSScriptRoot 'MotifCheckKey.psm1')
+    function Invoke-Keyed([string] $During) {
+        Remove-Item -LiteralPath "$work/bin-fake/void", "$work/saw", "$work/during.ps1" -ErrorAction Ignore
+        if ($During) { Set-File 'during.ps1' $During $work }
+        $code = Invoke-MotifKeyedPrePush -RepoRoot $root -Configuration Debug
+        if ($null -ne $code -and $code -ne 0) { throw "The keyed run exited $code." }
+        return [IO.File]::Exists("$work/bin-fake/void")
+    }
+    Set-File 'help' 'stile run --class C -- cmd' "$work/bin-fake"
+    if ($null -ne (Invoke-MotifKeyedPrePush -RepoRoot $root -Configuration Debug)) { throw 'A stile without keys must not be used.' }
+    Set-File 'help' 'stile run --class C --key K --reuse-pass 24h -- cmd' "$work/bin-fake"
+    if (Invoke-Keyed) { throw 'An undisturbed check keeps its pass.' }
+    $given = Get-Content -LiteralPath "$work/bin-fake/arguments" -Raw
+    if ($given -notmatch "--key`nmotif:pre-push:[0-9a-f]{64}`n--reuse-pass`n24h`n") { throw "stile was asked: $given" }
+    if ((Get-Content -LiteralPath "$work/saw") -cne '01') { throw 'The check must run with stamps off, built afresh.' }
+    if (-not (Invoke-Keyed "Add-Content '$root/src/Alpha/One.cs' '// more'")) { throw 'An edit during the check must void the pass.' }
+    if (-not (Invoke-Keyed "`$text = Get-Content -Raw '$root/src/Alpha/One.cs'; Set-Content '$root/src/Alpha/One.cs' 'x'; Set-Content -LiteralPath '$root/src/Alpha/One.cs' -Value `$text -NoNewline")) {
+        throw 'An edit undone during the check must void the pass.'
+    }
+    if ((Get-Content -LiteralPath "$root/src/Alpha/One.cs" -Raw) -notmatch 'class') { throw 'The edit was not undone.' }
+    $trx = "$root/bin/.cache/guard-results"
+    if (-not (Invoke-Keyed "`$null = New-Item -ItemType Directory -Force '$trx'; Set-Content '$trx/a.trx' '<r outcome=`"NotExecuted`"/>'")) {
+        throw 'A skipped guard test must void the pass.'
+    }
     Write-Host 'MotifCheckKey tests passed.'
 }
 finally {

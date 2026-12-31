@@ -248,6 +248,12 @@ function Invoke-MotifTargetBuild {
             }
         }
 
+        # A pass that may be reused is built afresh once: output copied from another worktree can pass as up to date.
+        $rebuilt = Join-Path $RepoRoot 'bin/.cache/pre-push-rebuilt'
+        $fresh = @(if (Test-Path -LiteralPath $rebuilt) { Get-Content -LiteralPath $rebuilt })
+        $stale = $env:MOTIF_PREPUSH_REBUILD -eq '1' -and @($Projects | Where-Object { $_ -cnotin $fresh }).Count -gt 0
+        if ($stale) { $nodeArgs += '--no-incremental' }
+
         if ($Analyzers) { $env:MOTIF_ANALYZERS = $Analyzers }
         if (-not $callerCompilationId) {
             $env:UseSharedCompilation = $env:SharedCompilationId = $null
@@ -289,6 +295,10 @@ function Invoke-MotifTargetBuild {
                     return 1
                 }
             }
+        }
+        if ($stale) {
+            $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $rebuilt))
+            Set-Content -LiteralPath $rebuilt -Value @($fresh + $Projects | Sort-Object -Unique)
         }
         if ($WhileLocked) { return & $WhileLocked }
         return 0

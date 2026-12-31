@@ -239,4 +239,67 @@ function Get-MotifReceiptSource {
     catch { return @{ tree = $null; mergeBase = $null } }
 }
 
-Export-ModuleMember -Function Get-MotifCheckKey, Get-MotifReceiptSource
+<#
+  .SYNOPSIS
+  Runs build.ps1 -PrePush through stile under its key, so an identical check that passed within a day is not repeated.
+  Returns the exit code, or $null when the caller runs the check itself.
+
+  .DESCRIPTION
+  Called twice: first to ask stile for the run, then inside that run, where the check runs in the cleaned environment
+  with gate stamps off and MOTIF_PREPUSH_REBUILD set. STILE_RUN_VOID's file is created when the pass must not be
+  reused: the inputs are not the key's, something was written during the check, or a test did not run.
+#>
+function Invoke-MotifKeyedPrePush {
+    param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)][string] $Configuration,
+        [switch] $FullGrammarScan, [switch] $NoProcessSweep, [switch] $Force)
+
+    $switches = @('-Configuration', $Configuration)
+    if ($FullGrammarScan) { $switches += '-FullGrammarScan' }
+    if ($NoProcessSweep) { $switches += '-NoProcessSweep' }
+    $script = Join-Path $RepoRoot 'build.ps1'
+    $expected = $env:MOTIF_PREPUSH_KEY
+    if (-not $expected) {
+        if (-not (Get-Command stile -CommandType Application -ErrorAction Ignore)) { return $null }
+        $help = "$(& stile run --help 2>&1)"
+        $global:LASTEXITCODE = 0
+        if ($help -notmatch '--key\b' -or $help -notmatch '--reuse-pass\b') { return $null }
+        $key = Get-MotifCheckKey -RepoRoot $RepoRoot -Check pre-push -Option $switches -Force:$Force
+        if (-not $key) { return $null }
+        $env:MOTIF_PREPUSH_KEY = $key
+        try {
+            & stile run --class normal --name pre-push --key $key --reuse-pass 24h -- pwsh -NoProfile -File $script -PrePush @switches | Out-Host
+            return $LASTEXITCODE
+        }
+        finally { Remove-Item Env:MOTIF_PREPUSH_KEY }
+    }
+
+    Remove-Item Env:MOTIF_PREPUSH_KEY
+    $started = [DateTime]::UtcNow
+    $environment = Get-MotifProcessEnvironment
+    $snapshot = Get-MotifTreeSnapshot -RepoRoot $RepoRoot
+    $asked = @{ RepoRoot = $RepoRoot; Check = 'pre-push'; Option = $switches; Environment = $environment }
+    $void = if ((Get-MotifCheckKey @asked -Snapshot $snapshot) -cne $expected) { 'the inputs are not the ones the key was made from' }
+    $code = $null
+    if (-not $void) {
+        $clean = Get-MotifCheckEnvironment -RepoRoot $RepoRoot -Environment $environment `
+            -PropertyNames (Get-MotifBuildPropertyNames -Snapshot $snapshot)
+        $assignments = @($clean.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" })
+        # The last one keeps the child from asking for a key again.
+        $assignments += 'MOTIF_GATE_STAMPS=0', 'MOTIF_PREPUSH_REBUILD=1', 'MOTIF_PREPUSH_UNKEYED=1'
+        & env -i @assignments "$PSHOME/pwsh" -NoProfile -File $script -PrePush @switches | Out-Host
+        $code = $LASTEXITCODE
+        $skipped = @(Get-ChildItem -Path "$RepoRoot/bin/.cache/guard-results/*.trx" -ErrorAction Ignore |
+            Where-Object { $_.LastWriteTimeUtc -ge $started } |
+            Select-String -SimpleMatch 'outcome="NotExecuted"')
+        if ($skipped.Count -gt 0) { $void = 'a guard test did not run' }
+        elseif (-not (Test-MotifSnapshotCurrent -RepoRoot $RepoRoot -Snapshot $snapshot) -or
+            (Get-MotifCheckKey @asked) -cne $expected) { $void = 'an input was written during the check' }
+    }
+    if ($void -and $env:STILE_RUN_VOID) {
+        Write-Host "pre-push: this pass is not kept for reuse, because $void."
+        [IO.File]::WriteAllText($env:STILE_RUN_VOID, "$void`n")
+    }
+    return $code
+}
+
+Export-ModuleMember -Function Get-MotifCheckKey, Get-MotifReceiptSource, Invoke-MotifKeyedPrePush

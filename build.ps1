@@ -155,6 +155,11 @@ Set-MotifBuildProcessPolicy
 Import-Module (Join-Path $repoRoot 'tools/MotifPrePush.psm1') -Force
 Set-MotifHooksPath -RepoRoot $repoRoot
 Import-Module (Join-Path $repoRoot 'tools/MotifCheckKey.psm1') -Force
+if ($PrePush) {
+    $keyed = Invoke-MotifKeyedPrePush -RepoRoot $repoRoot -Configuration $Configuration `
+        -FullGrammarScan:$FullGrammarScan -NoProcessSweep:$NoProcessSweep -Force:$Force
+    if ($null -ne $keyed) { Exit-Run $keyed }
+}
 if ($PrePush -or $CompileTouched) {
     $source = Get-MotifReceiptSource -RepoRoot $repoRoot
     $mode = if ($PrePush) { 'pre-push' } else { 'compile-touched' }

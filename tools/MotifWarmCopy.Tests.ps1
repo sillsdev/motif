@@ -120,6 +120,9 @@ try {
 
     # At the donor's commit nothing is compiled again, and the copy is independent of the donor.
     $same = New-Worktree 'same' $old
+    $rebuilt = Join-Path $same 'bin/.cache/pre-push-rebuilt'
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $rebuilt) | Out-Null
+    Set-Content -LiteralPath $rebuilt 'lib/Lib.csproj'
     $unpublished = {
         param($index)
         if ($index -ne 0) { return }
@@ -132,6 +135,7 @@ try {
     $text = @(& grep -rlIF --exclude=*.warm-donor -e $donor -- $same)
     Assert-True ($text.Count -eq 0) "No donor path may be left in copied text files: $($text -join ', ')"
     $global:LASTEXITCODE = 0
+    Assert-True (-not (Test-Path -LiteralPath $rebuilt)) 'Copied binaries must be rebuilt again by the pre-push check.'
     $compiled = 'bin/Debug/Lib.dll', 'bin/Debug/motif.dll'
     $before = $compiled | ForEach-Object { [IO.File]::GetLastWriteTimeUtc((Join-Path $same $_)).Ticks }
     Invoke-FixtureBuild $same
@@ -249,6 +253,35 @@ try {
     Assert-Match (Copy-MotifWarmBuild -RepoRoot $lacking -Reflink $copy) '2 project\(s\) lost a file' `
         'A configuration file the copy lacks must touch every project below it.'
     Remove-Item -LiteralPath (Join-Path $lateDonor '.globalconfig') -Force
+
+    # A file whose name git would quote must be seen like any other.
+    foreach ($other in Get-ChildItem -LiteralPath $root -Directory) {
+        Remove-Item (Join-Path $other.FullName 'bin') -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    $quoted = 'lib/say "hi".txt'
+    $tabbed = "lib/tab`there.txt"
+    Set-Content -LiteralPath (Join-Path $main $quoted) 'same'
+    Set-Content -LiteralPath (Join-Path $main $tabbed) 'same'
+    Invoke-Git $main @('add', '-A')
+    Invoke-Git $main @('commit', '--quiet', '-m', 'odd names')
+    $oddNames = "$(& git -C $main rev-parse HEAD)"
+    $oddDonor = New-Worktree 'odd-donor' $oddNames
+    $oddTarget = New-Worktree 'odd-target' $oddNames
+    Set-Content -LiteralPath (Join-Path $oddTarget $tabbed) 'edited'
+    Set-Content -LiteralPath (Join-Path $oddDonor 'lib/only "here".txt') 'donor only'
+    $untracked = 'lib/new "one".txt'
+    Set-Content -LiteralPath (Join-Path $oddDonor $untracked) 'same'
+    Set-Content -LiteralPath (Join-Path $oddTarget $untracked) 'same'
+    $past = [DateTime]::UtcNow.AddHours(-1)
+    foreach ($name in $quoted, $tabbed, $untracked) { [IO.File]::SetLastWriteTimeUtc((Join-Path $oddDonor $name), $past) }
+    Invoke-FixtureBuild $oddDonor
+    $started = [DateTime]::UtcNow
+    Assert-Match (Copy-MotifWarmBuild -RepoRoot $oddTarget -Reflink $copy) 'from odd-donor .*1 project\(s\) lost a file' `
+        'A file the copy lacks must touch its project, whatever its name.'
+    foreach ($name in $quoted, $untracked) {
+        Assert-True ([IO.File]::GetLastWriteTimeUtc((Join-Path $oddTarget $name)) -eq $past) "An unchanged '$name' takes the donor's time."
+    }
+    Assert-True ([IO.File]::GetLastWriteTimeUtc((Join-Path $oddTarget $tabbed)) -ge $started) "A changed '$tabbed' must be newer than the outputs."
 
     # Killed before the first rename, a plain build stays; killed between renames, none of it does.
     foreach ($case in @(@{ At = 0; Kept = $true; Seen = 'never reached' }, @{ At = 1; Kept = $false; Seen = 'partly placed' })) {
