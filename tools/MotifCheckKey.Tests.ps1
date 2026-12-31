@@ -229,7 +229,7 @@ try {
     $source = Get-MotifReceiptSource -RepoRoot $root
     if ($source.tree -cnotmatch '^[0-9a-f]{64}$' -or -not $source.mergeBase) { throw 'A receipt records the tree and the merge base.' }
 
-    # The keyed run, against a stand-in check and a stand-in stile that is Python, so it adds LC_CTYPE as stile does.
+    # The keyed run, with stand-ins; the stile one is Python, so it adds LC_CTYPE as stile does.
     Set-File 'bin-fake/stile' @'
 #!/bin/sh
 if [ "$2" = --help ]; then cat "$(dirname "$0")/help"; exit 0; fi
