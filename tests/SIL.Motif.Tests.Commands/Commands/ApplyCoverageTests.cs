@@ -90,6 +90,44 @@ public sealed class ApplyCoverageTests(PristineProjectFixture pristine, ITestOut
         Assert.NotNull(row.StructureDebt);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ProgressReadsEverySavedMeasurementOfTheSourcesWordsWhicheverRunsTookThem(bool threeSources)
+    {
+        using var lane = new Lane(pristine);
+        if (threeSources)
+        {
+            lane.AddSource("SECOND", "second.txt", Words[..2]);
+            lane.AddSource("THIRD", "third.txt", Words[2..4]);
+        }
+        // More words than the Sources hold, as a list that also takes the project's wordforms does.
+        lane.Assess([.. Words, "motifg"]);
+
+        var progress = lane.Progress(output);
+
+        var types = progress.Measures.Single(row => row.Id == "2");
+        Assert.Equal(GrammarProgressStatus.Current, types.Status);
+        Assert.Equal(Words.Length, types.Value!.Value.GetProperty("adjudicated").GetInt32());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ProgressGivesNoCoverageFromAMeasurementOfAnotherParserBuildOrWorkLimit(bool workLimit)
+    {
+        using var lane = new Lane(pristine);
+        lane.Assess();
+        if (workLimit) lane.SetWorkLimit(1234);
+        else lane.ChangeParserBuild();
+
+        var types = lane.Progress(output).Measures.Single(row => row.Id == "2");
+
+        Assert.Equal(GrammarProgressStatus.Unavailable, types.Status);
+        Assert.Contains($"{Words.Length} of {Words.Length} word(s)", types.Reason);
+        Assert.Contains($"motif assess \"{lane.Path}\"", types.Reason);
+    }
+
     [Fact]
     public async Task OneWholeListAssessStartsAChainThatEveryLaterPartialApplyContinues()
     {
@@ -516,6 +554,22 @@ public sealed class ApplyCoverageTests(PristineProjectFixture pristine, ITestOut
             output.WriteLine(JsonSerializer.Serialize(read.Value!.Measures.Where(row => row.Id is "1" or "2" or "9")));
             return read.Value!;
         }
+
+        public void AddSource(string id, string file, IReadOnlyList<string> words)
+        {
+            File.WriteAllLines(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Path)!, "corpora", file),
+                words.Select(word => word + "\t2"));
+            using (var cache = new FwDataProjectLoader().LoadCache(Path))
+            {
+                SeededSourceList.AddList(cache, new SeededSourceList.Item(id, id, "", "word-list", null, null, Path: file));
+                new FwDataProjectLoader().SavePrivate(cache);
+            }
+            var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(Path), Root);
+            Assert.True(captured.Succeeded, captured.Refusal?.Message);
+        }
+
+        public void SetWorkLimit(int limit) => File.WriteAllText(System.IO.Path.ChangeExtension(Path, ".motif.toml"),
+            $"[parser]\nwork-limit = {limit}\n");
 
         public void ChangeParserBuild()
         {
