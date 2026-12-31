@@ -82,6 +82,13 @@ public sealed class ReviewReportMovedException() : Exception(
 public sealed record ReviewSectionItem(string Section, ReviewRow Row, string? Set = null, string? Outcome = null,
     IReadOnlyList<ReviewFlagId>? Flags = null, bool Changed = false, bool Incomplete = false, string? Group = null);
 
+/// <summary>What publishing a report did: the rows it wrote and the statements it prepared to write them.</summary>
+internal sealed class ReviewReportWork
+{
+    public long Rows { get; set; }
+    public long Statements { get; set; }
+}
+
 /// <summary>The stored summary and retained input references for a report.</summary>
 public sealed record StoredReviewReport(ReportView Summary, bool DetailAvailable, IReadOnlyList<string> InputReferences)
 {
@@ -95,6 +102,9 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
     /// <summary>Review detail bytes held before older detail of a proposal is released (never the newest report): 100 MB.</summary>
     public const long DefaultDetailBudget = 100_000_000;
     private readonly long _budget = detailBudget;
+
+    /// <summary>Where the work of publishing is counted, when a caller sets one.</summary>
+    internal static readonly AsyncLocal<ReviewReportWork?> Work = new();
 
     // Says whether older detail was released, that this report is whole and the Trial result complete.
     private Limitation OverBudgetLimitation(long detailBytes, bool releasedOlder) => new(ReviewReportRetention.OverBudgetCode, [],
@@ -186,6 +196,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
         ArgumentOutOfRangeException.ThrowIfNegative(publication.EstimatedDetailBytes);
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction();
+        using var rows = new RowWriter(connection, transaction);
         if (publication.CombinedFrom is { } read)
         {
             using var newest = Command(connection, transaction,
@@ -281,7 +292,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
                 var bytes = JsonSerializer.SerializeToUtf8Bytes(row, ReviewJson.Options);
                 var (hash, payload, digest) = StoredPayload.CompressWithDigest(bytes);
                 detailBytes = checked(detailBytes + payload.Length);
-                Execute(connection, transaction,
+                rows.Execute(
                     "INSERT INTO AssessmentWordPayloads (Hash, Payload) VALUES ($hash, $payload) ON CONFLICT(Hash) DO UPDATE SET Payload = CASE WHEN Payload = excluded.Payload THEN Payload ELSE NULL END;",
                     ("$hash", hash), ("$payload", payload));
                 return (hash, digest);
@@ -311,7 +322,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
                             item.Changed ?? (item.NewNoParse || item.NewApprovedLoss || item.NewlyAcceptedNegative ||
                                 item.ReadingLosses.Count > 0 ? true : null) }, ReviewJson.Options);
                     detailBytes = checked(detailBytes + Cost(item.CaseKey, item.WordKey, item.Word, item.WritingSystemId, facts));
-                    Execute(connection, transaction, "INSERT INTO ReviewReportCases VALUES ($id,$case,$wordkey,$word,$ws,$wordSort,$wsSort,$facts);",
+                    rows.Execute("INSERT INTO ReviewReportCases VALUES ($id,$case,$wordkey,$word,$ws,$wordSort,$wsSort,$facts);",
                         ("$id", reportId.Value), ("$case", item.CaseKey), ("$wordkey", item.WordKey),
                         ("$word", item.Word), ("$ws", item.WritingSystemId),
                         ("$wordSort", Encoding.BigEndianUnicode.GetBytes(item.Word.Normalize(NormalizationForm.FormD))),
@@ -322,7 +333,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
                         cancellationToken.ThrowIfCancellationRequested();
                         var json = JsonSerializer.Serialize(membership, ReviewJson.Options);
                         detailBytes = checked(detailBytes + Cost(json));
-                        Execute(connection, transaction, "INSERT INTO ReviewReportMemberships VALUES ($id,$case,$ordinal,$set,$role,$cell,$variant,$facts);",
+                        rows.Execute("INSERT INTO ReviewReportMemberships VALUES ($id,$case,$ordinal,$set,$role,$cell,$variant,$facts);",
                             ("$id", reportId.Value), ("$case", item.CaseKey), ("$ordinal", ordinal++),
                             ("$set", membership.SetId), ("$role", membership.Role), ("$cell", membership.CellId),
                             ("$variant", membership.VariantId), ("$facts", json));
@@ -333,7 +344,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
                         cancellationToken.ThrowIfCancellationRequested();
                         var json = JsonSerializer.Serialize(reading, ReviewJson.Options);
                         detailBytes = checked(detailBytes + Cost(json));
-                        Execute(connection, transaction,
+                        rows.Execute(
                             "INSERT INTO ReviewReportEvents (ReportId,CaseKey,Ordinal,FactsJson,PayloadHash) VALUES ($id,$case,$ordinal,$facts,NULL);",
                             ("$id", reportId.Value), ("$case", item.CaseKey), ("$ordinal", ordinal++), ("$facts", json));
                     }
@@ -345,7 +356,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
                         var side = row is ReadingRow observed ? observed.Side : (Side?)null;
                         var json = JsonSerializer.Serialize(new { kind, digest, id, side }, ReviewJson.Options);
                         detailBytes = checked(detailBytes + Cost(json));
-                        Execute(connection, transaction,
+                        rows.Execute(
                             "INSERT INTO ReviewReportEvents (ReportId,CaseKey,Ordinal,FactsJson,PayloadHash) VALUES ($id,$case,$ordinal,$facts,$hash);",
                             ("$id", reportId.Value), ("$case", item.CaseKey), ("$ordinal", ordinal++), ("$facts", json), ("$hash", hash));
                     }
@@ -401,7 +412,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
                             throw new ArgumentException("Unknown or duplicate retained review section.", nameof(publication));
                         var key = ReviewReportPages.SectionKey(section);
                         detailBytes = checked(detailBytes + Cost(key));
-                        Execute(connection, transaction,
+                        rows.Execute(
                             "INSERT INTO ReviewReportEvents (ReportId,CaseKey,Ordinal,FactsJson,PayloadHash) VALUES ($id,$case,-1,$facts,NULL);",
                             ("$id", reportId.Value), ("$case", key), ("$facts", "{}"));
                     }
@@ -416,7 +427,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
                                 Flags = item.Flags ?? [], item.Changed, item.Incomplete, item.Group,
                                 Sets = item.Row is WordRow word ? word.SetIds : [] }, ReviewJson.Options);
                             detailBytes = checked(detailBytes + Cost(json));
-                            Execute(connection, transaction,
+                            rows.Execute(
                                 "INSERT INTO ReviewReportEvents (ReportId,CaseKey,Ordinal,FactsJson,PayloadHash) VALUES ($id,$case,$ordinal,$facts,$hash);",
                                 ("$id", reportId.Value), ("$case", ReviewReportPages.SectionKey(item.Section)),
                                 ("$ordinal", ordinal), ("$facts", json), ("$hash", hash));
@@ -566,10 +577,34 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
     internal static void Execute(SqliteConnection connection, SqliteTransaction transaction, string sql, params (string, object?)[] args)
     {
         using var command = Command(connection, transaction, sql, args);
-        command.ExecuteNonQuery();
+        var written = command.ExecuteNonQuery();
+        if (Work.Value is { } work) work.Rows += written;
     }
+
+    // Preparing costs more than running a one-row insert, so each statement is prepared once for all its rows.
+    private sealed class RowWriter(SqliteConnection connection, SqliteTransaction transaction) : IDisposable
+    {
+        private readonly Dictionary<string, SqliteCommand> _prepared = new(StringComparer.Ordinal);
+
+        public void Execute(string sql, params (string Name, object? Value)[] args)
+        {
+            if (!_prepared.TryGetValue(sql, out var command))
+                _prepared[sql] = command = Command(connection, transaction, sql, args);
+            else
+                foreach (var (name, value) in args) command.Parameters[name].Value = value ?? DBNull.Value;
+            var written = command.ExecuteNonQuery();
+            if (Work.Value is { } work) work.Rows += written;
+        }
+
+        public void Dispose()
+        {
+            foreach (var command in _prepared.Values) command.Dispose();
+        }
+    }
+
     private static SqliteCommand Command(SqliteConnection connection, SqliteTransaction transaction, string sql, params (string, object?)[] args)
     {
+        if (Work.Value is { } work) work.Statements++;
         var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = sql;
