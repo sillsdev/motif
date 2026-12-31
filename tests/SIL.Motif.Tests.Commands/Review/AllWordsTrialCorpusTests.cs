@@ -74,6 +74,42 @@ public sealed class AllWordsTrialCorpusTests(PristineProjectFixture pristine) : 
         Assert.True(input.WholeCorpus);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ASourceWordThatIsNoWordformIsParsedBeforeTheTrialStandsForTheCorpus(bool unmeasured)
+    {
+        using var lane = new Lane(pristine, "motifz");
+        await lane.Trial(request => request with { Scope = "all", MaxWords = unmeasured ? "all" : "1" });
+        if (unmeasured) lane.LeaveUnmeasuredWords();
+        var refusal = unmeasured ? RefusalCodes.ApplyUnmeasuredWords : RefusalCodes.ApplyTrialLimited;
+        Assert.Equal(refusal, lane.Apply().Refusal?.Code);
+
+        var input = await lane.Trial(request => request with { AllWords = true });
+
+        Assert.True(input.WholeCorpus);
+        Assert.Contains("motifz", input.Words!);
+        var applied = lane.Apply();
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WithASourceThatCannotBeReadAnAllWordsTrialDoesNotStandForTheCorpus(bool unmeasured)
+    {
+        using var lane = new Lane(pristine, "motifz");
+        await lane.Trial(request => request with { Scope = "all", MaxWords = unmeasured ? "all" : "1" });
+        if (unmeasured) lane.LeaveUnmeasuredWords();
+        lane.RemoveSourceFile();
+
+        var input = await lane.Trial(request => request with { AllWords = true });
+
+        Assert.False(input.WholeCorpus);
+        Assert.Equal(unmeasured ? RefusalCodes.ApplyUnmeasuredWords : RefusalCodes.ApplyTrialLimited,
+            lane.Apply().Refusal?.Code);
+    }
+
     [Fact]
     public void AnInputSavedWithoutTheFieldReadsAsNotTheWholeCorpus()
     {
@@ -90,7 +126,7 @@ public sealed class AllWordsTrialCorpusTests(PristineProjectFixture pristine) : 
         private readonly IDisposable _pin;
         private readonly string _draft;
 
-        public Lane(PristineProjectFixture pristine)
+        public Lane(PristineProjectFixture pristine, params string[] sourceOnly)
         {
             var wordforms = new List<Guid>();
             using var scratch = pristine.NewScratch();
@@ -101,7 +137,7 @@ public sealed class AllWordsTrialCorpusTests(PristineProjectFixture pristine) : 
                     wordforms.Add(scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
                         .Create(TsStringUtils.MakeString(word, scratch.DefaultVernWs)).Guid);
             });
-            SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(scratch, _path, Words);
+            SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(scratch, _path, [.. Words, .. sourceOnly]);
             new FwDataProjectLoader().SavePrivate(scratch);
             _root = Path.Combine(Path.GetDirectoryName(_path)!, "all-words-root");
             _parser = FakeParser.Copy(Path.Combine(_root, "parser"));
@@ -136,6 +172,20 @@ public sealed class AllWordsTrialCorpusTests(PristineProjectFixture pristine) : 
             new ApplyProposalRequest(_path, _draft,
                 PendingChanges.Load(new PendingChangesRequest(_path, ProductVersion)).Value!.Revision, TestActors.Person),
             parserPath: _parser);
+
+        public void RemoveSourceFile() =>
+            File.Delete(Path.Combine(Path.GetDirectoryName(_path)!, "corpora", "registered-words.txt"));
+
+        /// <summary>Makes the first Trial one that left a corpus word without a Baseline parse.</summary>
+        public void LeaveUnmeasuredWords()
+        {
+            using var database = ProjectMotifDatabase.Open(_path);
+            using var connection = database.OpenConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE JobPayloads SET InputJson = json_set(InputJson, '$.affected.NoBaselineRow', 1) " +
+                "WHERE json_extract(InputJson, '$.affected') IS NOT NULL;";
+            Assert.Equal(1, command.ExecuteNonQuery());
+        }
 
         public void Dispose() => _pin.Dispose();
     }

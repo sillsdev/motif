@@ -1,4 +1,5 @@
 using System.Text;
+using SIL.Motif.Commands.Affected;
 using SIL.LCModel;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Texts;
@@ -32,6 +33,9 @@ internal static class ReviewTrialCapture
         IReadOnlyList<string>? ordinaryWords, string? parserPath, Action<IDisposable>? onPinned = null)
     {
         if (request.ReviewInputs is not null) return CommandOutcome<EnqueueTrialRequest>.Success(request);
+        // Set only for an all-words Trial whose every Source can be read; only that one covers the corpus.
+        var corpusSources = request.AllWords && ordinaryWords is null &&
+            AffectedRunner.SourcesOf(request.FwDataPath) is { Succeeded: true } read ? read.Value : null;
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
             try
@@ -60,7 +64,9 @@ internal static class ReviewTrialCapture
                     manifestChecks, selectionChecks);
                 var limits = request.Limits ?? JobCommands.ResolveTrialLimits(database, project, null, null)?.Limits;
                 var scope = configuration.Scopes.FirstOrDefault(item => item.Name == AssessmentScopeConfiguration.DefaultName) ?? configuration.Scopes[0];
-                var baseOrdinary = ordinaryWords ?? (request.AllWords
+                var baseOrdinary = ordinaryWords ?? (corpusSources is not null
+                    ? AffectedRunner.CorpusWordsOf(cache, corpusSources).Select(word => word.Form).ToArray()
+                    : request.AllWords
                     ? WordQueryResolver.Resolve(WordQueryResolver.AllWordformsQueryText, cache).ToArray()
                     : evidence.Selection?.Selection.Words ?? WordQueryResolver.Resolve(scope.Query, cache).ToArray());
                 var baseWords = baseOrdinary.Select(word => word.Normalize(NormalizationForm.FormD)).ToHashSet(StringComparer.Ordinal);
@@ -171,7 +177,7 @@ internal static class ReviewTrialCapture
                 {
                     Words = inputs.Cases.Select(item => item.Word).Distinct(StringComparer.Ordinal).ToArray(),
                     AllWords = false,
-                    WholeCorpus = request.AllWords && ordinaryWords is null,
+                    WholeCorpus = corpusSources is not null,
                     Affected = affected,
                     Limits = limits,
                     ReviewInputs = reference,

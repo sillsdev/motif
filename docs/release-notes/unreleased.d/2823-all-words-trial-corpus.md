@@ -1,1 +1,1 @@
-- A `trial --all-words` run now counts as a Trial of the corpus at Apply, so it replaces an earlier `--max-words` Trial. An all-words Trial made before this change must be run again.
+- `trial --all-words` now parses the words of the project's Sources as well as its wordforms, so such a Trial can take longer. When every Source can be read it counts as a Trial of the corpus at Apply and replaces an earlier `--max-words` Trial. An all-words Trial made before this change must be run again.

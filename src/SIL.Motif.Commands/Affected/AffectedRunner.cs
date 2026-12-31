@@ -68,6 +68,10 @@ internal static class AffectedRunner
         return CommandOutcome<IReadOnlyList<SourceWords>>.Success(sourceWords);
     }
 
+    /// <summary>The corpus words: every wordform of the Texts and every word of the Sources.</summary>
+    internal static IReadOnlyList<UniverseWord> CorpusWordsOf(LcmCache cache, IReadOnlyList<SourceWords> sources) =>
+        AffectedSet.UniverseOf(LcmWordformCorpus.ExtractForms(cache), sources);
+
     /// <summary>The kinds a Baseline parse is saved under, measured against the limits a Trial runs under: the frozen ones of a Trial, never re-resolved.</summary>
     internal static IReadOnlyDictionary<string, BaselineWordBudget> BaselineBudgetOf(MotifDatabase database,
         SIL.Motif.Contract.Baselines.BaselineToken token, TrialLimits? limits)
@@ -196,7 +200,7 @@ internal static class AffectedRunner
         if (!operations.Succeeded)
             return CommandOutcome<WordsAndMarks>.Refused(operations.Refusal!);
         var marks = AffectedMarks.Compute(operations.Value!, before.Cache, afterCache);
-        var universe = AffectedSet.UniverseOf(LcmWordformCorpus.ExtractForms(before.Cache), corpus);
+        var universe = CorpusWordsOf(before.Cache, corpus);
         return CommandOutcome<WordsAndMarks>.Success(
             new(marks, universe, LowercasedForms(universe, LowercasePass.ForCache(before.Cache))));
     }

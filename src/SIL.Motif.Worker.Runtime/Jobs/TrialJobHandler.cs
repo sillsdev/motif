@@ -78,8 +78,8 @@ public sealed record TrialJobInput(
     [property: JsonPropertyName("reviewCounterSemantics")] int? ReviewCounterSemantics = null)
 {
     /// <summary>
-    /// The named words are the whole corpus list, as an all-words Trial stores it; false for chosen words and for
-    /// inputs saved without the field.
+    /// The named words hold every wordform and every word of the Sources; false for chosen words, when a Source could
+    /// not be read and for inputs saved without the field.
     /// </summary>
     [JsonPropertyName("wholeCorpus"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool WholeCorpus { get; init; }
