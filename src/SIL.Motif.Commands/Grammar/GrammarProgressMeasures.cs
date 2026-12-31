@@ -81,7 +81,8 @@ internal static class GrammarProgressMeasures
         {
             WordOutcome.Analysed => Readings(word) >= 2 ? CoverageWord.Doubled : CoverageWord.Parsed,
             WordOutcome.NoAnalysis => CoverageWord.Unparsed,
-            WordOutcome.TimedOut or WordOutcome.Capped or WordOutcome.MemoryCapped => CoverageWord.Stopped,
+            WordOutcome.Capped => CoverageWord.Stopped,
+            WordOutcome.TimedOut or WordOutcome.MemoryCapped => CoverageWord.StoppedByClock,
             _ => CoverageWord.Skipped,
         };
     }
@@ -94,6 +95,7 @@ internal static class GrammarProgressMeasures
             CoverageWord.Parsed or CoverageWord.Doubled => WordOutcome.Analysed,
             CoverageWord.Unparsed => WordOutcome.NoAnalysis,
             CoverageWord.Stopped => WordOutcome.Capped,
+            CoverageWord.StoppedByClock => WordOutcome.TimedOut,
             _ => WordOutcome.Skipped,
         };
         var readings = standing == CoverageWord.Doubled ? 2 : standing == CoverageWord.Parsed ? 1 : 0;

@@ -87,6 +87,12 @@ public static class ProgressUnavailable
     /// <summary>A canary word changed, or the canary could not be compared, so unaffected words cannot be carried over.</summary>
     public const string CanaryChanged = "canary-changed";
 
+    /// <summary>A figure carried from an earlier parse would include a word that stopped at a time or memory limit.</summary>
+    public const string StoppedByClock = "stopped-at-time-or-memory";
+
+    /// <summary>No word of the list parsed, so there is no doubled share to take.</summary>
+    public const string NoParsedWord = "no-parsed-word";
+
     /// <summary>The version of Motif that recorded the row did not count these.</summary>
     public const string NotRecorded = "not-recorded-by-that-version";
 

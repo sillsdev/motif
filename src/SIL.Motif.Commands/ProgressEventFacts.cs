@@ -188,6 +188,7 @@ internal static class ProgressEventFacts
         {
             Coverage = coverage?.Reason ?? (recovered ? ProgressUnavailable.Recovered : trial.Figures),
             TokenCoverage = coverage?.TokenReason,
+            DoubledStock = coverage is { Reason: null, DoubledShare: null } ? ProgressUnavailable.NoParsedWord : null,
             Debt = unseen,
         });
     }
@@ -270,7 +271,10 @@ internal static class ProgressEventFacts
     {
         var jobs = Trials.ReadJobsFor(database,
             Trials.OrderedListingsFor(database, ProjectWorkspaceKey.Compute(project)), proposal.Value);
-        var gate = GateJob(jobs.Where(job => job.Status == JobStatus.Completed).ToArray(), gateJobId, revision);
+        var completed = jobs.Where(job => job.Status == JobStatus.Completed).ToArray();
+        // A newer Trial of chosen words must not hide one whose screen covers the rest of the list.
+        var gate = GateJob(completed.Where(GrammarCoverage.Screened).ToArray(), gateJobId, revision)
+            ?? GateJob(completed, gateJobId, revision);
         if (gate is null) return null;
         if (GrammarCoverage.TrialledOf(gate) is not { } trialled)
             return new GrammarCoverage.Outcome(ProgressUnavailable.GrammarNotTrialled,
@@ -302,6 +306,7 @@ internal static class ProgressEventFacts
     {
         public string Coverage { get; init; } = ProgressUnavailable.NotAnApply;
         public string? TokenCoverage { get; init; }
+        public string? DoubledStock { get; init; }
         public string Debt { get; init; } = ProgressUnavailable.NotAnApply;
     }
 
@@ -342,7 +347,7 @@ internal static class ProgressEventFacts
         Lacks(facts.TypeCoverage, "typeCoverage", why.Coverage);
         Lacks(facts.GrammarCompleteness, "grammarCompleteness", ProgressUnavailable.NoMeasure);
         Lacks(facts.LexicalCompleteness, "lexicalCompleteness", ProgressUnavailable.NoMeasure);
-        Lacks(facts.DoubledStock, "doubledStock", why.Coverage);
+        Lacks(facts.DoubledStock, "doubledStock", why.DoubledStock ?? why.Coverage);
         Lacks(facts.StructureDebt, "structureDebt", why.Debt);
         Lacks(facts.InputTokens, "inputTokens", WhyNot(input));
         Lacks(facts.OutputTokens, "outputTokens", WhyNot(output));

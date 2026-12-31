@@ -30,11 +30,19 @@ internal static class GrammarCoverage
 {
     /// <summary>The word list the figures are over, as <c>grammar progress</c> chooses it.</summary>
     internal sealed record WordList(string Name, string Hash, IReadOnlyList<string> Words,
-        IReadOnlyDictionary<string, int>? Tokens, IReadOnlyList<string> Files);
+        IReadOnlyDictionary<string, int>? Tokens, IReadOnlyList<string> Files)
+    {
+        /// <summary>The Sources the list was chosen from.</summary>
+        public IReadOnlyList<TrialSource> Sources { get; init; } = [];
+    }
 
     /// <summary>What a Trial hands its Apply.</summary>
     internal sealed record Trialled(TrialCoverageIdentity Identity, IReadOnlyList<string> AssessmentIds,
-        string JobId, DateTimeOffset Created);
+        string JobId, DateTimeOffset Created)
+    {
+        /// <summary>Whether the Trial screened the change for affected words.</summary>
+        public bool Screened { get; init; }
+    }
 
     /// <summary>The figures, or the <see cref="ProgressUnavailable"/> reason there are none.</summary>
     internal sealed record Outcome(string? Reason, string Detail = "")
@@ -48,6 +56,10 @@ internal static class GrammarCoverage
         public int? Words { get; init; }
     }
 
+    /// <summary>Whether a Trial screened the change for affected words, so words it did not parse are unaffected.</summary>
+    internal static bool Screened(JobRecord job) =>
+        job.InputJson is { } json && TrialJobInput.Parse(json).Affected is not null;
+
     /// <summary>What a completed Trial job measured under, or null when it recorded no grammar digests.</summary>
     internal static Trialled? TrialledOf(JobRecord job)
     {
@@ -58,6 +70,9 @@ internal static class GrammarCoverage
             ? new Trialled(held.Deserialize<TrialCoverageIdentity>(MotifJson.CreateOptions())!,
                 ids.Deserialize<string[]>()!, job.JobId, DateTimeOffset.Parse(job.CreatedUtc,
                     System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind))
+            {
+                Screened = Screened(job),
+            }
             : null;
     }
 
@@ -65,12 +80,15 @@ internal static class GrammarCoverage
     internal static string Notice(Outcome outcome, ProjectLocator project, bool applied)
     {
         var head = applied ? "This Apply recorded no coverage" : "Its Apply will record no coverage";
+        var toStart = applied
+            ? "That cannot be added to this Apply. To start the record for later Applies, run once, after " +
+              $"`motif baseline capture --project \"{project.FullFwDataPath}\"`"
+            : "To record it, run once";
         var path = project.FullFwDataPath;
         var words = outcome.Words is { } count ? $" (it parses {count:N0} words)" : "";
         var fix = outcome.Reason == ProgressUnavailable.NoWordList
             ? "Register the corpus with `motif source add`, or set a default Selection."
-            : "To record it, run once" + (applied ? $", after `motif baseline capture --project \"{path}\"`" : "") +
-              $": motif assess \"{path}\" --words <file with every corpus word, one per line> --no-background{words}";
+            : toStart + $": motif assess \"{path}\" --words <file with every corpus word, one per line> --no-background{words}";
         return $"{head}: {outcome.Detail} {fix}";
     }
 
@@ -100,6 +118,16 @@ internal static class GrammarCoverage
 
     // The Sources are the caller's: reading them from the Baseline would load a project.
     internal static WordList? ReadList(MotifDatabase database, ProjectLocator project,
+        IReadOnlyList<SourceListEntry> sources) =>
+        ChosenList(database, project, sources) is { } list
+            ? list with
+            {
+                Sources = [.. sources.Select(source => new TrialSource(source.Id, source.Kind.ToString(),
+                    source.Status.ToString(), source.Error, source.Path))],
+            }
+            : null;
+
+    private static WordList? ChosenList(MotifDatabase database, ProjectLocator project,
         IReadOnlyList<SourceListEntry> sources)
     {
         CommandOutcome<IReadOnlyList<SourceListEntry>> Held(string _) =>
@@ -166,6 +194,13 @@ internal static class GrammarCoverage
         var carried = 0;
         if (fresh.Count < listed.Count)
         {
+            if (!trial.Screened)
+                return new Outcome(ProgressUnavailable.WordListTrialOnly,
+                    "The Trial screened nothing and did not parse every word of the list.");
+            // A Source the Trial did not have brings words its screen never saw, however old their file.
+            if (identity.Sources is not { } screened || !screened.SequenceEqual(list.Sources))
+                return new Outcome(ProgressUnavailable.WordsUnmeasured,
+                    "The project's Sources differ from those the Trial's screen covered.");
             if (CanaryDiffers(database, trial.JobId))
                 return new Outcome(ProgressUnavailable.CanaryChanged,
                     "A canary word changed or could not be compared, or the canary was not reported.");
@@ -187,7 +222,8 @@ internal static class GrammarCoverage
                 var state = held.FirstOrDefault(item => item.Grammar == identity.GrammarBefore && item.List == list.Hash &&
                     Matches(item, identity) && item.Words.Length == list.Words.Count);
                 if (state is null)
-                    return new Outcome(ProgressUnavailable.NoBase, WhyNoBase(held, lost, list, identity));
+                    return new Outcome(ProgressUnavailable.NoBase,
+                        WhyNoBase(repository, held, lost, list, identity, rest.Count));
                 applies = state.AppliesSinceWholeList + 1;
                 for (var at = 0; at < list.Words.Count; at++)
                     if (rest.Contains(list.Words[at])) fresh.TryAdd(list.Words[at], state.Words[at]);
@@ -200,6 +236,10 @@ internal static class GrammarCoverage
                 return new Outcome(ProgressUnavailable.WordsUnmeasured, "A word of the list has no parse.");
             states[at] = standing;
         }
+        var clocked = states.Count(standing => standing == CoverageWord.StoppedByClock);
+        if (carried > 0 && clocked > 0)
+            return new Outcome(ProgressUnavailable.StoppedByClock,
+                $"{clocked:N0} word(s) stopped at a time or memory limit, so no carried figure is exact.");
         return Figures(list, identity, new string(states), applies, carried);
     }
 
@@ -224,7 +264,7 @@ internal static class GrammarCoverage
             Coverage = new ProgressCoverageFacts(
                 applies == 0 ? ProgressCoverageSource.WholeCorpus : ProgressCoverageSource.BaselineAndAffectedTrial,
                 applies, list.Words.Count, list.Words.Count - carried, carried, (int)(types?.Adjudicated ?? 0),
-                tokens?.Adjudicated, states.Count(standing => standing == CoverageWord.Stopped),
+                tokens?.Adjudicated, states.Count(standing => standing is CoverageWord.Stopped or CoverageWord.StoppedByClock),
                 states.Count(standing => standing == CoverageWord.Skipped)),
             State = new CoverageState(list.Hash, identity.GrammarAfter, identity.Parser, identity.WorkLimit,
                 identity.TimeLimitMs, applies, states),
@@ -238,17 +278,28 @@ internal static class GrammarCoverage
         : DateTimeOffset.MaxValue;
 
     private static bool Matches(CoverageState state, TrialCoverageIdentity identity) =>
-        state.Parser == identity.Parser && state.WorkLimit == identity.WorkLimit && state.TimeLimitMs == identity.TimeLimitMs;
+        state.Parser == identity.Parser && state.WorkLimit == identity.WorkLimit;
 
-    private static string WhyNoBase(IReadOnlyList<CoverageState> held, int lost, WordList list, TrialCoverageIdentity identity)
+    // Each answer states only what the store shows.
+    private static string WhyNoBase(AssessmentRepository repository, IReadOnlyList<CoverageState> held, int lost,
+        WordList list, TrialCoverageIdentity identity, int wanted)
     {
-        if (held.Count == 0)
-            return lost > 0 ? "The earlier figures' word states are gone, after a store upgrade or a prune."
-                : "Every word of the list has never been measured under this grammar.";
-        var newest = held[0];
-        if (!Matches(newest, identity)) return "The parser build or the per-word limits changed.";
-        if (newest.List != list.Hash) return "The word list changed.";
-        return "The grammar changed outside a measured Apply, as after a FieldWorks edit or an Apply that recorded no coverage.";
+        if (held.FirstOrDefault(state => state.Grammar == identity.GrammarBefore) is { } same)
+        {
+            if (same.Parser != identity.Parser) return "The parser build changed since the grammar was last measured.";
+            if (same.WorkLimit != identity.WorkLimit) return "The parser work limit changed since the grammar was last measured.";
+            return "The word list changed since the grammar was last measured.";
+        }
+        if (held.Count == 0 && lost > 0) return "The earlier figures' word states are gone, after a store upgrade or a prune.";
+        var runs = repository.ListByGrammar(identity.GrammarBefore, identity.Parser,
+            PanGlossInterfaceVersions.GrammarDigestSemantics);
+        if (runs.Count > 0)
+            return runs.Select(repository.GetHeader).All(header => header is not null &&
+                    GrammarProgressCommand.ReadLimits(header).Work != identity.WorkLimit)
+                ? "The saved measurements of this grammar used another parser work limit."
+                : $"The saved measurements of this grammar do not cover the {wanted:N0} word(s) still needed.";
+        return "No measurement of the grammar before this change is saved for this parser build: it changed outside a " +
+            "measured Apply, or the parser did, or it was never measured.";
     }
 
     // Words measured at the grammar before by saved runs, newest first, so a run in parts or resumed counts as one.
@@ -261,8 +312,8 @@ internal static class GrammarCoverage
                      PanGlossInterfaceVersions.GrammarDigestSemantics))
         {
             if (repository.GetHeader(id) is not { } header) continue;
-            var (time, work) = GrammarProgressCommand.ReadLimits(header);
-            if (time != identity.TimeLimitMs || work != identity.WorkLimit) continue;
+            var (_, work) = GrammarProgressCommand.ReadLimits(header);
+            if (work != identity.WorkLimit) continue;
             Read(repository, header, wanted, found);
             if (found.Count == wanted.Count) break;
         }

@@ -31,8 +31,11 @@ public static class CoverageWord
     /// <summary>Not parsed.</summary>
     public const char Unparsed = 'n';
 
-    /// <summary>Stopped at a limit.</summary>
+    /// <summary>Stopped at the parser work limit.</summary>
     public const char Stopped = 'i';
+
+    /// <summary>Stopped at a time or memory limit, so the same grammar may answer differently on another run.</summary>
+    public const char StoppedByClock = 't';
 
     /// <summary>Skipped by the parser.</summary>
     public const char Skipped = 's';
