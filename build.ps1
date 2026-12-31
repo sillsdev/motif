@@ -153,7 +153,9 @@ Set-MotifBuildProcessPolicy
 # A worktree made before the hooks existed has neither the pre-commit guard nor pre-push; a chosen value stays.
 Import-Module (Join-Path $repoRoot 'tools/MotifPrePush.psm1') -Force
 Set-MotifHooksPath -RepoRoot $repoRoot
+Import-Module (Join-Path $repoRoot 'tools/MotifCheckKey.psm1') -Force
 if ($PrePush -or $CompileTouched) {
+    $source = Get-MotifReceiptSource -RepoRoot $repoRoot
     $mode = if ($PrePush) { 'pre-push' } else { 'compile-touched' }
     $prePushExit = 1
     try {
@@ -168,6 +170,7 @@ if ($PrePush -or $CompileTouched) {
         $env:SharedCompilationId = $callerCompilationId
         Add-MotifReceipt -RepoRoot $repoRoot -Log runs -Value ([ordered]@{
             mode = $mode; target = 'touched-projects'; worktree = $repoRoot; head = (Get-MotifHeadSha -RepoRoot $repoRoot)
+            tree = $source.tree; mergeBase = $source.mergeBase
             buildSeconds = 0.0; totalSeconds = [Math]::Round($runClock.Elapsed.TotalSeconds, 1); exitCode = $prePushExit })
     }
     Exit-Run $prePushExit
@@ -185,11 +188,14 @@ Import-Module (Join-Path $repoRoot 'tools/MotifWarmCopy.psm1') -Force
 $unfinishedCopy = Clear-MotifIncompleteWarmCopy -RepoRoot $repoRoot
 if ($unfinishedCopy) { Write-Host $unfinishedCopy -ForegroundColor Yellow }
 
+$treeSnapshot = $null
+$receiptSource = @{ tree = $null; mergeBase = $null }
 try {
     New-Item -ItemType Directory -Force -Path $env:NUGET_PACKAGES | Out-Null
     Import-Module (Join-Path $repoRoot 'tools/MotifGateStamp.psm1') -Force
     # One snapshot of the working tree (edits and new files included) keys every gate that reads the tree.
     $treeSnapshot = Get-MotifTreeSnapshot -RepoRoot $repoRoot
+    $receiptSource = Get-MotifReceiptSource -RepoRoot $repoRoot -Snapshot $treeSnapshot
     $buildGate = Get-MotifBuildGate -RepoRoot $repoRoot -Configuration $Configuration -Target $buildTargets -Snapshot $treeSnapshot -Force:$Force `
         -Parameter "SkipHygiene=$SkipHygiene", "HygieneOnly=$HygieneOnly", "FullGrammarScan=$FullGrammarScan"
     if ($buildGate.Skip) {
@@ -425,6 +431,7 @@ Exit-Run 0
 }
 finally {
     Add-MotifReceipt -RepoRoot $repoRoot -Log runs -Value ([ordered]@{
+        tree = $receiptSource.tree; mergeBase = $receiptSource.mergeBase
         mode = 'build'; target = $targetText; worktree = $repoRoot; head = (Get-MotifHeadSha -RepoRoot $repoRoot)
         buildSeconds = $script:buildSeconds
         totalSeconds = [Math]::Round($runClock.Elapsed.TotalSeconds, 1); exitCode = $(if ($null -eq $script:runExit) { 1 } else { $script:runExit }) })

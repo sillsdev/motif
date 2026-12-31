@@ -1,0 +1,239 @@
+Set-StrictMode -Version Latest
+
+<#
+  .SYNOPSIS
+  One key for a check, over everything it reads, so a pass can be reused only for identical inputs.
+
+  .DESCRIPTION
+  The key is motif:<check>:<sha256>, and holds no path or value in clear text. A keyed check runs in the cleaned
+  environment of Get-MotifCheckEnvironment, all of which is hashed. An input that cannot be read, or a variable the
+  cleaned environment would drop although something acts on it, means no key, and the check runs. Linux only.
+#>
+
+# Global and unforced: the scripts that import this also import the gate stamps, and neither may unload the other.
+Import-Module (Join-Path $PSScriptRoot 'MotifGateStamp.psm1') -Global
+
+# What a keyed check gets to see. Every MSBuild property can come from the environment, so nothing else passes.
+$script:Passed = '^(HOME|USER|LOGNAME|PATH|LANG|LANGUAGE|LC_[A-Z_]+|TZ|DOTNET_ROOT|DOTNET_CLI_TELEMETRY_OPTOUT|' +
+    'NUGET_PACKAGES|MOTIF_SIL_ICU_STAGE|MOTIF_TEST_SLOTS|MOTIF_TEST_SLOT_DIR)$'
+
+# Dropping one of these would change what the caller asked for: golden updates, another test runner, other compiler
+# or package settings. So would dropping a property a project file names.
+$script:ActedOn = '^(MOTIF_|TEXTEDITING_|DOTNET|NUGET_|MSBUILD|COMPlus_|CORECLR_|VSTEST|XUNIT|TESTINGPLATFORM_|LD_|DYLD_|' +
+    'LOCAL_NUGET_REPO$|LIBPALASO_PATH$|ICU_DATA$|SharedCompilationId$|UseSharedCompilation$|TreatWarningsAsErrors|' +
+    'Warnings|NoWarn$|Analysis|EnableNETAnalyzers$|CodeAnalysis|PathMap$|Custom(Before|After)|ImportDirectory|' +
+    'BaseOutputPath$|OutDir$|OutputPath$|BaseIntermediateOutputPath$|UseArtifactsOutput$)'
+
+# What the scripts set when the caller did not, and a shell that ran one keeps: the child sets them again.
+$script:ScriptDefaults = @{ MSBUILDDISABLENODEREUSE = '1'; UseSharedCompilation = 'false'; DOTNET_CLI_USE_MSBUILD_SERVER = '0'
+    DOTNET_TieredPGO = '0'; DOTNET_NOLOGO = '1'; DOTNET_SKIP_FIRST_TIME_EXPERIENCE = '1'; MSBUILDTELEMETRYOPTOUT = '1'
+    DOTNET_GENERATE_ASPNET_CERTIFICATE = 'false'; DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE = '1'
+    DOTNET_ADD_GLOBAL_TOOLS_TO_PATH = 'false'; TESTINGPLATFORM_TELEMETRY_OPTOUT = '1'; MOTIF_SKIP_PREPUSH = '0' }
+
+function Get-MotifProcessEnvironment {
+    $environment = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
+    foreach ($entry in [Environment]::GetEnvironmentVariables().GetEnumerator()) { $environment[[string] $entry.Key] = [string] $entry.Value }
+    return , $environment
+}
+
+# The environment a keyed check runs in, sorted; throws when a variable outside it would be acted on.
+function Get-MotifCheckEnvironment {
+    param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)] $Environment, [Parameter(Mandatory)] $PropertyNames)
+
+    $names = [string[]] @($Environment.Keys)
+    [Array]::Sort($names, [StringComparer]::Ordinal)
+    $clean = [ordered]@{}
+    foreach ($name in $names) {
+        $value = $Environment[$name]
+        if ($name -cmatch $script:Passed) { $clean[$name] = $value; continue }
+        if ($script:ScriptDefaults.ContainsKey($name) -and $script:ScriptDefaults[$name] -ceq $value) { continue }
+        # A cache under this checkout, or named after it, is the scripts' own default.
+        if ($value.StartsWith("$RepoRoot/bin/.cache/") -or $value -match 'motif-(xdg-cache|tools)-[0-9a-f]{12}') { continue }
+        if ($name -match $script:ActedOn -or $PropertyNames.Contains($name)) { throw "$name is set, which a keyed check would not see." }
+    }
+    # git puts its own programs on a hook's PATH and PowerShell its folder on a child's, so neither counts.
+    $own = @("$(& git --exec-path)".Trim(), $PSHOME)
+    $clean['PATH'] = @($clean['PATH'] -split ':' | Where-Object { $_ -and $_ -cnotin $own } | Select-Object -Unique) -join ':'
+    return $clean
+}
+
+function Invoke-MotifKeyGit {
+    param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)][string[]] $Arguments)
+    $output = @(& git -C $RepoRoot -c core.quotePath=false -c core.safecrlf=false @Arguments 2>&1)
+    $failed = $LASTEXITCODE -ne 0
+    $global:LASTEXITCODE = 0
+    # A folder git cannot open is only a warning, and its files are then missing from the list.
+    if ($failed -or @($output | Where-Object { $_ -is [Management.Automation.ErrorRecord] }).Count -gt 0) { throw "git $($Arguments[0]) failed." }
+    return @($output | ForEach-Object { [string] $_ })
+}
+
+function Get-MotifKeyMergeBase {
+    param([Parameter(Mandatory)][string] $RepoRoot)
+    foreach ($ref in 'origin/main', 'main') {
+        $base = "$(& git -C $RepoRoot merge-base HEAD $ref 2>$null)".Trim()
+        $global:LASTEXITCODE = 0
+        if ($base) { return $base }
+    }
+    return $null
+}
+
+# A PATH entry as the key sees it. Claude Code gives each session its own folder for an rm wrapper; the child keeps
+# it, and the key takes a folder holding only that as the same in every session.
+function Get-MotifKeyPathEntry {
+    param([Parameter(Mandatory)][string] $Entry)
+    if ($Entry -cnotmatch '/rm-guard/[0-9a-f]{32}/?$' -or -not [IO.Directory]::Exists($Entry)) { return $Entry }
+    $held = @([IO.Directory]::GetFileSystemEntries($Entry))
+    if ($held.Count -eq 1 -and [IO.File]::Exists($held[0]) -and (Split-Path -Leaf $held[0]) -ceq 'rm') { return '<rm-guard>' }
+    return $Entry
+}
+
+# "path=hash" of each file; a link is followed. A file that cannot be read throws.
+function Get-MotifKeyFileLines {
+    param([AllowEmptyCollection()][string[]] $Path = @())
+    $files = [string[]] @($Path)
+    [Array]::Sort($files, [StringComparer]::Ordinal)
+    $hashed = @{} # libraries are linked under several names
+    foreach ($file in $files) {
+        $target = [IO.FileInfo]::new($file).ResolveLinkTarget($true)
+        $real = if ($target) { $target.FullName } else { $file }
+        if (-not $hashed.ContainsKey($real)) { $hashed[$real] = (Get-FileHash -LiteralPath $real -Algorithm SHA256 -ErrorAction Stop).Hash }
+        "$file=$($hashed[$real])"
+    }
+}
+
+# Files outside the tree that git, NuGet, MSBuild, the compiler, the tests or the clock read.
+function Get-MotifKeyOutsideFiles {
+    param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)] $Clean)
+
+    $profileRoot = $Clean['HOME']
+    $named = @("$profileRoot/.gitconfig", "$profileRoot/.config/git/config", '/etc/gitconfig', '/etc/localtime')
+    $trees = @("$profileRoot/.nuget/NuGet", "$profileRoot/.nuget/config", "$profileRoot/.config/NuGet", '/etc/opt/NuGet',
+        "$profileRoot/.local/share/Microsoft/MSBuild")
+    $files = @($named | Where-Object { [IO.File]::Exists($_) })
+    foreach ($tree in $trees | Where-Object { [IO.Directory]::Exists($_) }) {
+        $files += @([IO.Directory]::EnumerateFiles($tree, '*', [IO.SearchOption]::AllDirectories))
+    }
+    for ($folder = Split-Path -Parent $RepoRoot; $folder; $folder = Split-Path -Parent $folder) {
+        $files += @([IO.Directory]::EnumerateFiles($folder) | Where-Object {
+            (Split-Path -Leaf $_) -match '(?i)^(\.editorconfig|\.globalconfig|nuget\.config|global\.json|Directory\..*|.*\.rsp)$' })
+    }
+    # The libraries the check copies beside the test hosts.
+    if ($Clean['MOTIF_SIL_ICU_STAGE']) { $files += @([IO.Directory]::EnumerateFiles($Clean['MOTIF_SIL_ICU_STAGE'])) }
+    Get-MotifKeyFileLines -Path $files
+}
+
+function Get-MotifKeyToolchain {
+    param([Parameter(Mandatory)][string] $RepoRoot)
+
+    "powershell=$($PSVersionTable.PSVersion)"
+    "os=$([Runtime.InteropServices.RuntimeInformation]::OSDescription)"
+    "architecture=$([Runtime.InteropServices.RuntimeInformation]::OSArchitecture)"
+    "processors=$([Environment]::ProcessorCount)"
+    $dotnet = (Get-Command dotnet -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+    $manifests = Join-Path (Split-Path -Parent $dotnet) 'sdk-manifests'
+    "dotnet=$dotnet"
+    if ([IO.Directory]::Exists($manifests)) { [IO.Directory]::GetFiles($manifests, '*', [IO.SearchOption]::AllDirectories) | Sort-Object }
+    $commands = @(@($dotnet, '--list-sdks'), @($dotnet, '--list-runtimes'), @('git', '--version'), @('python3', '--version'),
+        @('dpkg-query', '-W')) # the system ICU, OpenSSL and the other native libraries
+    foreach ($command in $commands) {
+        $tool, $argument = $command
+        if (-not (Get-Command $tool -CommandType Application -ErrorAction SilentlyContinue)) { "$tool=absent"; continue }
+        $output = @(& $tool $argument 2>$null)
+        if ($LASTEXITCODE -ne 0) { throw "$tool $argument failed." }
+        "$tool $argument=$($output -join ';')"
+    }
+    $global:LASTEXITCODE = 0
+}
+
+<#
+  .SYNOPSIS
+  The key of one check over the working tree, or $null when there is none. -Reason says why.
+
+  .PARAMETER Option
+  Every option the check was given.
+
+  .PARAMETER Snapshot
+  A Get-MotifTreeSnapshot just taken, so it is not taken twice.
+
+  .PARAMETER Environment
+  The environment the check was asked in; by default this process's.
+#>
+function Get-MotifCheckKey {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string] $RepoRoot,
+        [Parameter(Mandatory)][ValidatePattern('\A[a-z0-9-]+\z')][string] $Check,
+        [AllowEmptyCollection()][string[]] $Option = @(),
+        [switch] $Force,
+        $Snapshot,
+        $Environment,
+        [ref] $Reason
+    )
+
+    $ErrorActionPreference = 'Stop'
+    try {
+        if ($null -eq $Environment) { $Environment = Get-MotifProcessEnvironment }
+        if (-not $IsLinux) { throw 'Only Linux has keys.' }
+        if ($Force) { throw '-Force runs the check.' }
+        if ($Environment['CI']) { throw 'CI is set.' }
+        $RepoRoot = [IO.Path]::GetFullPath($RepoRoot).TrimEnd('/')
+        if ([IO.File]::Exists("$RepoRoot/.gitmodules")) { throw 'The key does not cover submodules.' }
+        $null = Invoke-MotifKeyGit -RepoRoot $RepoRoot -Arguments @('ls-files', '-o', '--exclude-standard', '--directory')
+        $ignored = @(Get-MotifIgnoredInputNames -RepoRoot $RepoRoot -Strict)
+        $code = @($ignored | Where-Object { $_ -match '\.cs$' })
+        if ($code.Count -gt 0) { throw "git ignores a source the build compiles: $($code[0])" }
+        if ($null -eq $Snapshot) { $Snapshot = Get-MotifTreeSnapshot -RepoRoot $RepoRoot }
+        if ($null -eq $Snapshot) { throw 'The working tree cannot be read.' }
+        $clean = Get-MotifCheckEnvironment -RepoRoot $RepoRoot -Environment $Environment `
+            -PropertyNames (Get-MotifBuildPropertyNames -Snapshot $Snapshot)
+        $head = (Invoke-MotifKeyGit -RepoRoot $RepoRoot -Arguments @('rev-parse', '--verify', 'HEAD'))[0]
+        $base = Get-MotifKeyMergeBase -RepoRoot $RepoRoot
+        if (-not $base) { throw 'There is no merge base with main.' }
+        # The tree hash is of the files as git would store them, which differs from their bytes only where git converts
+        # line endings (.gitattributes), so a file with a carriage return adds its own bytes. Modes are not in it either.
+        $returns = @(& git -C $RepoRoot -c core.quotePath=false grep -I -l --untracked -e "`r" 2>$null)
+        if ($LASTEXITCODE -gt 1) { throw 'git grep failed.' }
+        $global:LASTEXITCODE = 0
+        $modes = Invoke-MotifKeyGit -RepoRoot $RepoRoot -Arguments @('diff', '--raw', '--no-renames', 'HEAD')
+        # The check picks what to build from the staged changes too.
+        $staged = Invoke-MotifKeyGit -RepoRoot $RepoRoot -Arguments @('diff', '--cached', '--raw', '--no-renames', '--no-abbrev', 'HEAD')
+
+        $parts = [Collections.Generic.List[string]]::new()
+        $parts.Add("check=$Check")
+        foreach ($value in $Option) { $parts.Add("option=$value") }
+        $parts.Add("root=$RepoRoot")
+        $parts.Add("tree=$($Snapshot.Hash)")
+        $parts.AddRange([string[]] @(Get-MotifKeyFileLines -Path @($returns | ForEach-Object { "$RepoRoot/$_" })))
+        $parts.Add("modes=$($modes -replace '^(:\d+ \d+) [^\t]*', '$1' -join ';')")
+        $parts.Add("index=$($staged -join ';')")
+        $parts.Add("head=$head")
+        $parts.Add("base=$base")
+        foreach ($entry in $clean.GetEnumerator()) {
+            $value = if ($entry.Key -ceq 'PATH') { @($entry.Value -split ':' | ForEach-Object { Get-MotifKeyPathEntry $_ }) -join ':' }
+                else { $entry.Value }
+            $parts.Add("env $($entry.Key)=$value")
+        }
+        $parts.AddRange([string[]] @(Get-MotifKeyToolchain -RepoRoot $RepoRoot))
+        $parts.AddRange([string[]] @(Get-MotifKeyFileLines -Path @($ignored | ForEach-Object { "$RepoRoot/$_" })))
+        $parts.AddRange([string[]] @(Get-MotifKeyOutsideFiles -RepoRoot $RepoRoot -Clean $clean))
+        return "motif:${Check}:$(Get-MotifSha256 ($parts -join "`0"))"
+    }
+    catch {
+        if ($Reason) { $Reason.Value = $_.Exception.Message }
+        return $null
+    }
+}
+
+# The tree and merge base a receipt records, so runs that differ only in HEAD can be counted. Never throws.
+function Get-MotifReceiptSource {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string] $RepoRoot, $Snapshot)
+
+    try {
+        if ($null -eq $Snapshot) { $Snapshot = Get-MotifTreeSnapshot -RepoRoot $RepoRoot }
+        return @{ tree = $(if ($Snapshot) { $Snapshot.Hash }); mergeBase = (Get-MotifKeyMergeBase -RepoRoot $RepoRoot) }
+    }
+    catch { return @{ tree = $null; mergeBase = $null } }
+}
+
+Export-ModuleMember -Function Get-MotifCheckKey, Get-MotifReceiptSource

@@ -14,6 +14,34 @@ function Assert-Equal {
 }
 
 $root = Join-Path ([IO.Path]::GetTempPath()) ('motif-prepush-test-' + [guid]::NewGuid().ToString('N'))
+# The hook checks the working tree: when that is not what is pushed, it says so and asks for no reusable pass.
+if (-not $IsWindows) {
+    $hookRoot = Join-Path ([IO.Path]::GetTempPath()) ('motif-prepush-hook-' + [guid]::NewGuid().ToString('N'))
+    try {
+        New-Item -ItemType Directory -Force -Path $hookRoot | Out-Null
+        Set-Content -LiteralPath (Join-Path $hookRoot 'build.ps1') -Value 'param([switch] $PrePush) "unkeyed=$env:MOTIF_PREPUSH_UNKEYED"'
+        & git -C $hookRoot init -q
+        & git -C $hookRoot add -A
+        & git -C $hookRoot -c user.name=t -c user.email=t@t commit -q -m one
+        & git -C $hookRoot -c user.name=t -c user.email=t@t commit -q --allow-empty -m two
+        $head = "$(& git -C $hookRoot rev-parse HEAD)"
+        $older = "$(& git -C $hookRoot rev-parse HEAD~1)"
+        $hook = Join-Path $PSScriptRoot 'hooks/pre-push'
+        function Invoke-Hook([string] $Oid) {
+            Push-Location -LiteralPath $hookRoot
+            try { return @("refs/heads/a $Oid refs/heads/a $('0' * 40)" | & sh $hook 2>&1) -join "`n" }
+            finally { Pop-Location }
+        }
+        Assert-Equal 'unkeyed=' (Invoke-Hook $head) 'A clean push of HEAD may be keyed.'
+        $said = Invoke-Hook $older
+        if ($said -notmatch "pushing $($older.Substring(0, 12))" -or $said -notmatch 'unkeyed=1') { throw "Pushing another commit: $said" }
+        Set-Content -LiteralPath (Join-Path $hookRoot 'edit.txt') -Value 'x'
+        $said = Invoke-Hook $head
+        if ($said -notmatch 'uncommitted edits' -or $said -notmatch 'unkeyed=1') { throw "Pushing with edits: $said" }
+    }
+    finally { Remove-Item -LiteralPath $hookRoot -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
 try {
     New-Item -ItemType Directory -Force -Path `
         (Join-Path $root 'src/Alpha/Sub'),

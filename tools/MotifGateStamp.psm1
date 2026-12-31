@@ -28,23 +28,26 @@ $script:SourceFolders = '^(src|tests|tools|textediting|profiles|manifest|evals)/
 $script:OutputFolders = '(^|/)(bin|obj|node_modules|__pycache__|\.tmp)/|^evals/results/'
 
 # The ignored files a build can read: under the source folders, and per-user or Directory.* MSBuild files anywhere.
+# -Strict is every ignored file but build output, wherever it is (a docs link check reads outside the source folders);
+# it follows links and throws on a folder it cannot read.
 function Get-MotifIgnoredInputNames {
-    param([Parameter(Mandatory)][string] $RepoRoot)
+    param([Parameter(Mandatory)][string] $RepoRoot, [switch] $Strict)
 
     # --directory names an ignored folder once, so build output is never walked.
     $listed = (& git -C $RepoRoot ls-files -z -o -i --exclude-standard --directory 2>$null) -join ''
     $global:LASTEXITCODE = 0
     $names = foreach ($entry in $listed.Split([char] 0, [StringSplitOptions]::RemoveEmptyEntries)) {
         if (-not $entry.EndsWith('/')) { $entry; continue }
-        if ($entry -match $script:OutputFolders -or $entry -notmatch $script:SourceFolders) { continue }
+        if ($entry -match $script:OutputFolders -or (-not $Strict -and $entry -notmatch $script:SourceFolders)) { continue }
         $options = [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; AttributesToSkip = [IO.FileAttributes]::ReparsePoint }
+        if ($Strict) { $options.AttributesToSkip = 0; $options.IgnoreInaccessible = $false }
         foreach ($file in [IO.Directory]::EnumerateFiles([IO.Path]::Combine($RepoRoot, $entry), '*', $options)) {
             $file.Substring($RepoRoot.TrimEnd('/', '\').Length + 1).Replace('\', '/')
         }
     }
     $names | Where-Object {
         $_ -notmatch $script:OutputFolders -and
-        ($_ -match $script:SourceFolders -or $_ -match '(?i)(\.user$|(^|/)Directory\.(Build|Packages)\.[^/]*$)')
+        ($Strict -or $_ -match $script:SourceFolders -or $_ -match '(?i)(\.user$|(^|/)Directory\.(Build|Packages)\.[^/]*$)')
     } | Sort-Object -Unique -CaseSensitive
 }
 
@@ -387,16 +390,15 @@ $script:MSBuildSwitches = @('CI', 'Configuration', 'Platform', 'Version', 'Versi
     'SelfContained', 'RunAnalyzers', 'RunAnalyzersDuringBuild', 'DirectoryBuildPropsPath', 'DirectoryBuildTargetsPath',
     'CustomBeforeMicrosoftCommonTargets', 'CustomAfterMicrosoftCommonTargets', 'DOTNET_ROOT', 'LOCAL_NUGET_REPO',
     'EnforceCodeStyleInBuild', 'RestoreSources', 'MSBuildSDKsPath')
-$script:RunOnlySwitches = '^MOTIF_(TEST_|WORKTREE_|GATE_|DEVELOPER_|BUILD_NODES$|IDLE_CLASS$)'
+$script:RunOnlySwitches = '^MOTIF_(TEST_|WORKTREE_|GATE_|DEVELOPER_|PREPUSH_UNKEYED$|BUILD_NODES$|IDLE_CLASS$)'
 
-# The environment a build reads, with the size and time of the files that three of those variables name.
-function Get-MotifEnvironmentSwitches {
+# The names MSBuild can take from the environment: the usual switches and every property a project file names.
+function Get-MotifBuildPropertyNames {
     [CmdletBinding()]
     param([Parameter(Mandatory)] $Snapshot)
 
-    if ($Snapshot.PSObject.Properties['ReferencedNames']) { $referenced = $Snapshot.ReferencedNames }
-    else {
-        $referenced = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    if (-not $Snapshot.PSObject.Properties['ReferencedNames']) {
+        $referenced = [Collections.Generic.HashSet[string]]::new([string[]] $script:MSBuildSwitches, [StringComparer]::OrdinalIgnoreCase)
         foreach ($name in $Snapshot.Files.Keys) {
             if ($name -notmatch '\.(props|targets|csproj)$') { continue }
             foreach ($match in [regex]::Matches([IO.File]::ReadAllText([IO.Path]::Combine($Snapshot.Root, $name)), '\$\(([A-Za-z_]\w*)\)')) {
@@ -405,9 +407,18 @@ function Get-MotifEnvironmentSwitches {
         }
         $Snapshot | Add-Member -NotePropertyName ReferencedNames -NotePropertyValue $referenced
     }
+    return , $Snapshot.ReferencedNames
+}
+
+# The environment a build reads, with the size and time of the files that three of those variables name.
+function Get-MotifEnvironmentSwitches {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)] $Snapshot)
+
+    $referenced = Get-MotifBuildPropertyNames -Snapshot $Snapshot
     $lines = foreach ($entry in Get-ChildItem Env:) {
         $name = $entry.Name
-        if ($name -notmatch $script:RunOnlySwitches -and ($name -match '^MOTIF_' -or $name -in $script:MSBuildSwitches -or $referenced.Contains($name))) {
+        if ($name -notmatch $script:RunOnlySwitches -and ($name -match '^MOTIF_' -or $referenced.Contains($name))) {
             "$name=$($entry.Value)"
         }
     }
@@ -823,4 +834,5 @@ function Get-MotifUnoptimizedReleaseAssemblies {
 Export-ModuleMember -Function Get-MotifRestoreGateKey, Test-MotifGateStampsEnabled, Get-MotifBuildGate, Get-MotifBuildState, Get-MotifSha256, Get-MotifTreeSnapshot, Get-MotifSubsetHash, Get-MotifHygieneInputs, Get-MotifHygieneGateKey, Test-MotifSnapshotCurrent,
     Get-MotifGateKey, Get-MotifFileState, Get-MotifOutputFiles, Get-MotifAssetsFiles, Start-MotifGate,
     Complete-MotifGate, Assert-MotifBuildOutputsCurrent, Get-MotifSourceFiles, Get-MotifGrammarGuardGate, Get-MotifNewestSourceTicks, Get-MotifCompileGate, Test-MotifCompileVouched, Get-MotifAmbientInputs, Write-MotifSourceSet, Invoke-MotifStampedCompile,
-    Test-MotifAssemblyJitOptimized, Get-MotifUnoptimizedReleaseAssemblies, Get-MotifSolutionBuildProblem
+    Test-MotifAssemblyJitOptimized, Get-MotifUnoptimizedReleaseAssemblies, Get-MotifSolutionBuildProblem,
+    Get-MotifBuildPropertyNames, Get-MotifIgnoredInputNames

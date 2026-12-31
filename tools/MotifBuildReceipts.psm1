@@ -11,7 +11,7 @@ Set-StrictMode -Version Latest
   A test run's diskWrites (bytes) counts test.ps1 and the descendants that were waited for. It does not count an
   orphan (a process whose parent exited first), a process still running, filesystem journal and metadata writes, or
   swap writes.
-  Each log keeps its newest 1000 lines once it passes 2000; writes and the trim share one lock file.
+  Each log keeps its newest 20000 lines once it passes 22000; writes and the trim share one lock file.
   Admission belongs to whoever runs the script: `stile run --class normal -- pwsh ./build.ps1`.
 #>
 
@@ -23,8 +23,8 @@ function Get-MotifReceiptDirectory {
 }
 
 # Each log keeps its newest lines only; the trim runs under the same lock as every append.
-$script:ReceiptMaxLines = 2000
-$script:ReceiptKeepLines = 1000
+$script:ReceiptMaxLines = 22000
+$script:ReceiptKeepLines = 20000
 
 function Open-MotifReceiptLock {
     param([Parameter(Mandatory)][string] $Path)
@@ -47,14 +47,20 @@ function Add-MotifReceipt {
         $lock = Open-MotifReceiptLock -Path "$path.lock"
         if ($null -eq $lock) { return }
         [IO.File]::AppendAllText($path, $line + "`n")
-        # About 300 bytes a line: the line count is only worth reading once the file is plainly past the cap.
-        if ([IO.FileInfo]::new($path).Length -gt ($script:ReceiptMaxLines * 150)) {
+        # Counting lines means reading the file, so each count records the size at which the cap is next reached at
+        # the line length it found. Before the first count, a line is taken to be 450 bytes.
+        $next = "$path.next"
+        $due = if ([IO.File]::Exists($next)) { [long] [IO.File]::ReadAllText($next) } else { $script:ReceiptMaxLines * 450 }
+        if ([IO.FileInfo]::new($path).Length -gt $due) {
             $lines = [IO.File]::ReadAllLines($path)
             if ($lines.Count -gt $script:ReceiptMaxLines) {
+                $lines = [string[]] @($lines | Select-Object -Last $script:ReceiptKeepLines)
                 $temporary = "$path.tmp"
-                [IO.File]::WriteAllLines($temporary, [string[]] @($lines | Select-Object -Last $script:ReceiptKeepLines))
+                [IO.File]::WriteAllLines($temporary, $lines)
                 [IO.File]::Move($temporary, $path, $true)
             }
+            $average = [IO.FileInfo]::new($path).Length / $lines.Count
+            [IO.File]::WriteAllText($next, "$([long] ($average * $script:ReceiptMaxLines))")
         }
     }
     catch { }

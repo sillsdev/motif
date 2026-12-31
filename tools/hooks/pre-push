@@ -10,11 +10,17 @@ fi
 zero=0000000000000000000000000000000000000000
 saw_ref=0
 all_deletes=1
+pushed=''
+not_head=0
+head=$(git rev-parse HEAD 2>/dev/null) || head=unknown
 while read -r local_ref local_oid _remote_ref _remote_oid; do
     [ -n "$local_ref" ] || continue
     saw_ref=1
     if [ "$local_oid" != "$zero" ]; then
         all_deletes=0
+        commit=$(git rev-parse --verify -q "$local_oid^{commit}" 2>/dev/null) || commit=$local_oid
+        pushed="$pushed $(printf %.12s "$commit")"
+        [ "$commit" = "$head" ] || not_head=1
     fi
 done
 if [ "$saw_ref" -eq 1 ] && [ "$all_deletes" -eq 1 ]; then
@@ -41,5 +47,12 @@ fi
 if ! command -v "$powershell" >/dev/null 2>&1; then
     echo 'pre-push hook: PowerShell 7 is unavailable; push refused' >&2
     exit 2
+fi
+# The check reads the working tree. When that is not what is pushed, say so, and record no reusable pass.
+edits=$(git -C "$repo" status --porcelain 2>/dev/null) || edits=unknown
+if [ "$not_head" -eq 1 ] || [ -n "$edits" ]; then
+    echo "pre-push: checking the working tree (HEAD $(printf %.12s "$head")${edits:+ with uncommitted edits}), pushing${pushed:- nothing}" >&2
+    MOTIF_PREPUSH_UNKEYED=1
+    export MOTIF_PREPUSH_UNKEYED
 fi
 exec "$powershell" -NoProfile -File "$build" -PrePush

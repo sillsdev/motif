@@ -14,10 +14,19 @@ try {
     New-Item -ItemType Directory -Path $base | Out-Null
     & git -C $base init -q
     & (Get-Module MotifBuildReceipts) { $script:ReceiptMaxLines = 20; $script:ReceiptKeepLines = 10 }
-    for ($i = 1; $i -le 25; $i++) { Add-MotifReceipt -RepoRoot $base -Log runs -Value @{ n = $i; padding = ('x' * 100) } }
+    for ($i = 1; $i -le 25; $i++) { Add-MotifReceipt -RepoRoot $base -Log runs -Value @{ n = $i; padding = ('x' * 500) } }
     $lines = @(Get-Content -LiteralPath (Join-Path $base '.git/motif-build-receipts/runs.jsonl'))
     if ($lines.Count -gt 20 -or $lines.Count -lt 10) { throw "The log is capped, got $($lines.Count) lines." }
     Assert-Equal 25 (($lines[-1] | ConvertFrom-Json).n) 'The newest line survives the trim.'
+    # A file smaller than the cap's worth of lines is not read, so short lines past the count stay for now.
+    Remove-Item -Path (Join-Path $base '.git/motif-build-receipts/runs.jsonl*')
+    for ($i = 1; $i -le 25; $i++) { Add-MotifReceipt -RepoRoot $base -Log runs -Value @{ n = $i } }
+    Assert-Equal 25 @(Get-Content -LiteralPath (Join-Path $base '.git/motif-build-receipts/runs.jsonl')).Count 'A small log is not reread.'
+    # Lines added just after a trim stay past the cap, since nothing rereads them.
+    Remove-Item -Path (Join-Path $base '.git/motif-build-receipts/runs.jsonl*')
+    for ($i = 1; $i -le 21; $i++) { Add-MotifReceipt -RepoRoot $base -Log runs -Value @{ n = $i; padding = ('x' * 1000) } }
+    for ($i = 1; $i -le 15; $i++) { Add-MotifReceipt -RepoRoot $base -Log runs -Value @{ n = $i } }
+    Assert-Equal 25 @(Get-Content -LiteralPath (Join-Path $base '.git/motif-build-receipts/runs.jsonl')).Count 'An append just after a trim rereads nothing.'
 
     # Read from a written file: a test that dirtied real pages to move the counters would write to the disk.
     $io = Join-Path $base 'io'
@@ -268,6 +277,25 @@ if [ "$2" = list ]; then echo "$GH_LISTED"; exit "$GH_EXIT"; fi
             Assert-Equal $case.Guard (Test-Path -LiteralPath $guardRan) "$($case.Name) runs the grammar-data guard: $($output -join "`n")"
         }
         $env:CI = 'true'
+
+        # The quarantined test puts an exclusion into the run's filter, which the receipt must not record.
+        Write-CheckoutFile 'tests/P.Tests/Q.cs' "public class Q {`n    [Trait(`"Quarantine`", `"#1`")]`n    public void T() { }`n}"
+        $filterCases = @(
+            @{ Arguments = @('-All'); Filter = 'filter=' }
+            @{ Arguments = @('-All', '-Project', 'P.Tests'); Filter = 'none' }
+            @{ Arguments = @('-Project', 'P.Tests'); Filter = 'none' }
+            @{ Arguments = @('-Project', 'P.Tests', '-Filter', 'Name~X'); Filter = 'filter=Name~X' }
+            @{ Arguments = @('-Quarantined'); Filter = 'none' }
+            @{ Arguments = @('-Changed', '-Base', 'HEAD'); Filter = 'none' }
+        )
+        foreach ($case in $filterCases) {
+            $arguments = $case.Arguments
+            $null = & pwsh -NoProfile -File (Join-Path $checkout 'test.ps1') -NoProcessSweep -SkipBuild @arguments 2>&1
+            $receipt = Get-Content -LiteralPath (Join-Path $checkout '.git/motif-build-receipts/runs.jsonl') -Tail 1 | ConvertFrom-Json
+            $said = if ($receipt.PSObject.Properties['filter']) { "filter=$($receipt.filter)" } else { 'none' }
+            Assert-Equal $case.Filter $said "The receipt of test.ps1 $arguments"
+        }
+        Remove-Item -LiteralPath (Join-Path $checkout 'tests/P.Tests/Q.cs')
 
         # A host without python3: the run goes on and says that its figure is partial.
         $tools = New-Item -ItemType Directory -Path (Join-Path $base 'tools without python')
