@@ -2,7 +2,7 @@
 
 `check` tells the writer of a Draft what it changes for named words: words that stopped parsing or lost an approved reading, other readings gained and lost, never-forms that parse with the Draft in, words with a further reading a Trial would hold, words with no reading either way, and parser work before and after. Motif applies the Draft to a private copy of the project, parses the words, and deletes the copy. On Linux the copy is held in memory where there is room; otherwise, and on Windows and macOS, it is in the temporary folder.
 
-It stores nothing and authorizes nothing. Use it while you write; use `dry-run` and `trial` for the evidence a person approves from.
+It stores no answer and authorizes nothing; it may keep the Baseline's grammar check so that the next call is quicker. Use it while you write; use `dry-run` and `trial` for the evidence a person approves from.
 
 ## Example
 
@@ -31,10 +31,16 @@ A Draft that adds a complex form without `abstract` also has that entry's form p
 
 The text answer shows at most 100 rows of each list and gives its whole count; `--json` carries every row.
 
+## Grammar the parser drops
+
+`check` also lists the grammar PanGloss leaves out because of the Draft, such as a form it cannot segment, with the codes and objects a Trial uses. What the Baseline already dropped is only counted. Dropped grammar makes the exit code 2, and Apply would refuse the Trial's Proposal with `apply.dropped-grammar`. When the comparison could not be made, `check` says why; against a Baseline that also gives 2, and without one it changes nothing.
+
+This runs PanGloss's grammar check on the copy with the Draft in, and once on the Baseline unless a Trial or an earlier `check` kept that result.
+
 ## Exit codes
 
 | Code | Meaning |
 |---|---|
 | 0 | Every named word and never-form was measured, no word stopped parsing or lost an approved reading, none holds, and no never-form parses. A gold or approved word with no reading before or after does not count, though a Trial holds on it. |
 | 6 | A word stopped parsing or lost an approved reading, as for a Trial whose gate is `loss`, or a never-form parses. Other lost readings are reported and do not fail. |
-| 2 | No such loss and no never-form parses, but a word holds as in a Trial (the reason is printed) or not everything was measured, as for a Trial whose gate is `unmeasured`. A refusal prints an error instead of an answer, with its own exit code. |
+| 2 | No such loss and no never-form parses, but the parser drops grammar the Draft adds or edits, that could not be told, a word holds as in a Trial (the reason is printed) or not everything was measured, as for a Trial whose gate is `unmeasured`. A refusal prints an error instead of an answer, with its own exit code. |

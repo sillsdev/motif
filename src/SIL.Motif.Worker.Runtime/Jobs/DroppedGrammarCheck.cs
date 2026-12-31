@@ -21,7 +21,8 @@ internal static class DroppedGrammarCheck
         Func<string, string, Action<bool>?, CancellationToken, Task<GrammarCheckResponse?>>? grammarHealth,
         MotifDatabase database, BaselineToken baselineToken, string baselineFwDataPath, string candidatePath, string projectName,
         Contract.Model.Proposal proposal, Action<bool>? onWait, CancellationToken cancellationToken,
-        string? baselineCheckIdentity = null, Action<GrammarCheckResponse>? onBaselineReused = null)
+        string? baselineCheckIdentity = null, Action<GrammarCheckResponse>? onBaselineReused = null,
+        bool keepBaselineCheck = true)
     {
         if (grammarHealth is null)
             return (null, DroppedGrammar.NotChecked("No parser is available to check the candidate grammar."));
@@ -44,7 +45,7 @@ internal static class DroppedGrammarCheck
         try
         {
             return (candidate, await CompareAsync(candidate, grammarHealth, database, baselineToken, baselineFwDataPath,
-                projectName, proposal, onWait, cancellationToken, baselineCheckIdentity, onBaselineReused)
+                projectName, proposal, onWait, cancellationToken, baselineCheckIdentity, onBaselineReused, keepBaselineCheck)
                 .ConfigureAwait(false));
         }
         catch (Exception exception) when (exception is not OperationCanceledException &&
@@ -61,7 +62,8 @@ internal static class DroppedGrammarCheck
         Func<string, string, Action<bool>?, CancellationToken, Task<GrammarCheckResponse?>> grammarHealth,
         MotifDatabase database, BaselineToken baselineToken, string baselineFwDataPath, string projectName, Contract.Model.Proposal proposal,
         Action<bool>? onWait, CancellationToken cancellationToken,
-        string? baselineCheckIdentity = null, Action<GrammarCheckResponse>? onBaselineReused = null)
+        string? baselineCheckIdentity = null, Action<GrammarCheckResponse>? onBaselineReused = null,
+        bool keepBaselineCheck = true)
     {
         // With an identity, a stored check serves only when the same parser and settings produced it for this Baseline.
         var checks = new TrialGrammarCheckRepository(database);
@@ -78,7 +80,7 @@ internal static class DroppedGrammarCheck
                 (baselineCheck, why) = await StageBound.RunAsync("Baseline grammar check",
                     token => grammarHealth(baselineFwDataPath, projectName, onWait, token), cancellationToken)
                     .ConfigureAwait(false);
-                if (baselineCheck is not null && keyed) checks.SaveBaselineCheck(baselineToken, baselineCheck, baselineCheckIdentity!);
+                if (baselineCheck is not null && keyed && keepBaselineCheck) checks.SaveBaselineCheck(baselineToken, baselineCheck, baselineCheckIdentity!);
             }
             catch (Exception exception) when (exception is not OperationCanceledException &&
                 JobFailureDetail.Category(exception) is null)
