@@ -39,6 +39,10 @@ public sealed record McpLaunchOptions(
 public static class MotifMcpServer
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions Readable = new(JsonSerializerDefaults.Web)
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
     private const string ListRequestsTool = "motif_list_requests";
     private const string OpenRequestsPromptName = "motif_work_on_open_requests";
 
@@ -372,7 +376,8 @@ public static class MotifMcpServer
         var envelope = new JsonObject { ["ok"] = true, ["result"] = value?.DeepClone() };
         if (outcome.Next is not null) envelope["next"] = outcome.Next;
         OutputText.NfcTree(envelope);
-        var text = envelope.ToJsonString(Json);
+        // A Trial's summary is held to a size in bytes, so its words are not escaped here either.
+        var text = envelope.ToJsonString(tool.Tool.Name is "motif_proposal_trial" or "motif_trial" ? Readable : Json);
         var content = new List<ContentBlock> { new TextContentBlock { Text = outcome.Next is null ? text : text + "\nNext: " + outcome.Next } };
         if (tool.Tool.Name == "motif_trial")
             AddReportLinks(value, content, new HashSet<string>(StringComparer.Ordinal));

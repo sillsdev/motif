@@ -1,4 +1,6 @@
 using System.Collections.Immutable;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Baselines;
@@ -50,9 +52,18 @@ internal static class SyntheticTrialPublish
         Morpheme(affix, affix, affix, [new ReadingFeatureValue(ReadingFeatureRole.Inflection, [Id(30, 0)], [Id(31, value)])]),
     ]);
 
+    /// <summary>A word the parser could not split into the grammar's sounds.</summary>
+    internal static readonly ParseAnalysis[] Unsegmented = new ParseAnalysis[0];
+
+    /// <summary>A word the parser ran out of time on.</summary>
+    internal static readonly ParseAnalysis[] Unfinished = new ParseAnalysis[0];
+
     /// <summary>Publishes a Trial over <paramref name="words"/> words; a null <paramref name="after"/> leaves a word as it was.</summary>
+    /// <param name="refreshedFromTheEarlierRule">
+    /// Saves the report as <c>review-v8</c> did, with no counted changes, and returns what a refresh of it gives.
+    /// </param>
     internal static async Task<Published> RunAsync(int words, Func<int, ParseAnalysis[]> before,
-        Func<int, ParseAnalysis[]?> after)
+        Func<int, ParseAnalysis[]?> after, bool refreshedFromTheEarlierRule = false)
     {
         var root = MachineScope.UniqueScratch("motif-publish-work-");
         Directory.CreateDirectory(root);
@@ -83,8 +94,10 @@ internal static class SyntheticTrialPublish
                 JsonSerializer.Serialize(input, MotifJson.CreateOptions()), "{\"assessmentIds\":[\"assessment/after\"]}",
                 "2026-01-01T00:00:00Z", JobStatus.Failed);
             TrialReviewObservation Observe(int i, ParseAnalysis[] readings) => new($"c/{i}", $"word{i}",
-                readings.Length == 0 ? "no-analysis" : "analysed",
-                new ParseWordEvidence(ParseMorphEvidence.Schema, 0, $"word{i}", 0, false, false, false, readings, [])
+                ReferenceEquals(readings, Unsegmented) ? "skipped" : ReferenceEquals(readings, Unfinished) ? "timeout"
+                    : readings.Length == 0 ? "no-analysis" : "analysed",
+                new ParseWordEvidence(ParseMorphEvidence.Schema, 0, $"word{i}", 0, false,
+                    ReferenceEquals(readings, Unfinished), ReferenceEquals(readings, Unsegmented), readings, [])
                 { SchemaVersion = ParseMorphEvidence.SchemaVersion });
             var old = Enumerable.Range(0, words).Select(i => Observe(i, before(i))).ToArray();
             var current = Enumerable.Range(0, words).Select(i => after(i) is { } readings ? Observe(i, readings) : old[i]).ToArray();
@@ -93,15 +106,36 @@ internal static class SyntheticTrialPublish
             var work = new ReviewReportWork();
             ReviewReportRepository.Work.Value = work;
             var built = ReadingSignature.CountBuilds();
+            TrialReviewPublisher.AlgorithmForTests.Value = refreshedFromTheEarlierRule ? "review-v8" : null;
             var id = await new TrialReviewPublisher(database)
                 .PublishAsync(new ReviewPublishRequest("job/work"), ledger, CancellationToken.None);
             var builds = built.Value;
             var reports = new ReviewReportRepository(database);
+            if (refreshedFromTheEarlierRule)
+            {
+                TrialReviewPublisher.AlgorithmForTests.Value = null;
+                RemoveCountedChanges(database, reports, id);
+                id = await new TrialReviewPublisher(database)
+                    .PublishAsync(new ReviewPublishRequest("job/work"), ledger, CancellationToken.None);
+            }
             var report = reports.ReadManifest(id)!.Summary;
             var page = reports.ReadPage(new ReviewPageRequest("project", id, "wordforms", Limit: 200));
             return new Published(report, work, builds,
                 [.. page.Items.OfType<SIL.Motif.Contract.Review.WordRow>().SelectMany(row => row.Causes).Order(StringComparer.Ordinal)]);
         }
         finally { Directory.Delete(root, true); }
+    }
+
+    private static void RemoveCountedChanges(MotifDatabase database, ReviewReportRepository reports, ReviewReportId id)
+    {
+        var json = JsonSerializer.Serialize(reports.ReadManifest(id)!.Summary with { ChangeFacts = null }, ReviewJson.Options);
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE ReviewReports SET SummaryJson = $json, SummaryDigest = $digest WHERE ReportId = $id;";
+        command.Parameters.AddWithValue("$json", json);
+        command.Parameters.AddWithValue("$digest",
+            Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json))));
+        command.Parameters.AddWithValue("$id", id.Value);
+        Assert.Equal(1, command.ExecuteNonQuery());
     }
 }

@@ -16,7 +16,13 @@ public sealed class TrialPageTests
 
     private static ParseAnalysis[] Two => [Reading(1, 1), Reading(1, 2)];
 
-    private static JsonObject Page(ReportView report) => TrialPage.Of(NoProject, new AvailableTrialResult(report))!;
+    private static readonly AlertRead NoAlerts = new(new ReadingAlertTable.Result(
+        new ReadingAlerts(new ReadingAlertSummary(0, 0, new Dictionary<string, long>(), 0, 0, 0, 0.01), []),
+        new Dictionary<string, string>()), null);
+
+    private static JsonObject Page(ReportView report, AlertRead? alerts = null, int limit = 5) => TrialPage.Of(NoProject,
+        new AvailableTrialResult(report with { Freshness = new Freshness(FreshnessRelation.Current, []) }),
+        alerts ?? NoAlerts, limit: limit)!;
 
     private static Task<Published> Mixed(int copies, int words) => RunAsync(words,
         i => i >= 6 * copies ? [Reading(1, 1)] : (i % 6) switch
@@ -79,7 +85,21 @@ public sealed class TrialPageTests
         Assert.StartsWith("Nothing needs you.", text);
         Assert.Contains("2 words can now be read (uses unknown).", text);
         Assert.DoesNotContain("0 uses", text);
-        Assert.Contains("How often the words are used is not known", text);
+        Assert.Contains("How often some words are used is not known", text);
+    }
+
+    [Fact]
+    public async Task ARegressionAlertNothingElseSpeaksForIsAQuestion()
+    {
+        var report = (await RunAsync(5, _ => [], i => i < 2 ? [Reading(7, 1)] : null)).Report;
+        AlertRead Raised(params ReadingAlert[] rows) =>
+            new(NoAlerts.Result! with { Alerts = new ReadingAlerts(NoAlerts.Result.Alerts.Summary, rows) }, null);
+
+        var page = Page(report, Raised(new ReadingAlert("word0", "change", "group", ReadingAlertKinds.DisapprovedGained)));
+
+        Assert.Equal("One decision for you.", (string)page["heading"]!);
+        Assert.Contains("\"word0\"", (string)page["decisions"]![0]!["ask"]!);
+        Assert.Equal("Nothing needs you.", (string)Page(report, Raised())["heading"]!);
     }
 
     [Fact]
@@ -128,7 +148,7 @@ public sealed class TrialPageTests
         };
 
         var page = Page(report);
-        var whole = TrialPage.Of(NoProject, new AvailableTrialResult(report), limit: 200)!;
+        var whole = Page(report, limit: 200);
 
         var questions = whole["decisions"]!.AsArray().Count;
         Assert.Equal(questions + " decisions for you.", (string)page["heading"]!);
@@ -174,7 +194,7 @@ public sealed class TrialPageTests
         var uses = new Dictionary<string, long> { ["b"] = 9, ["a"] = 2 };
         var counter = new SIL.Motif.Worker.Runtime.Review.TrialChangeCounter(uses, EntryMergeMap.Empty);
 
-        var facts = counter.Facts([], [(TrialHoldKind.LostWords, 0, ["a", "b", "c"])]);
+        var facts = counter.Facts([], [(TrialHoldKind.LostWords, ["a", "b", "c"])]);
 
         var group = Assert.Single(facts.Questions).Group;
         Assert.Equal(11, group.Uses);

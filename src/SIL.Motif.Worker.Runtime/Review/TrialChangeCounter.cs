@@ -9,23 +9,42 @@ namespace SIL.Motif.Worker.Runtime.Review;
 /// Counts what a Trial did to each word's readings during the one pass that already goes over the words, and keeps the
 /// readings of the words the Trial page may name.
 /// </summary>
-internal sealed class TrialChangeCounter(IReadOnlyDictionary<string, long>? uses, EntryMergeMap merges)
+internal sealed class TrialChangeCounter(IReadOnlyDictionary<string, long>? uses, EntryMergeMap merges,
+    string? defaultWritingSystem = null)
 {
+    // Words measured in another writing system, whose running words the Texts' counts do not hold.
+    private readonly HashSet<string> _elsewhere = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Change> _changes = new(StringComparer.Ordinal);
     private bool _incomplete;
 
     private sealed record Change(string Word, TrialChangeKind Kind, IReadOnlyList<ParseAnalysis> Before,
         IReadOnlyList<ParseAnalysis> After);
 
-    /// <summary>Counts one measured case, and says what a word that keeps a reading lost.</summary>
+    /// <summary>Counts one case, and says what a word that keeps a reading lost.</summary>
     internal TrialChangeKind? Add(ReviewCaseDelta item, ParseWordEvidence? before, ParseWordEvidence? after)
     {
-        if (item.Before.Completion != Completion.Complete || item.After.Completion != Completion.Complete) return null;
+        var key = item.Word.Normalize(NormalizationForm.FormC);
+        if (defaultWritingSystem is not null && item.WritingSystemId is { Length: > 0 } writingSystem &&
+            writingSystem != defaultWritingSystem)
+            _elsewhere.Add(key);
+        var unsegmentedBefore = ReviewCaseClassifier.InventoryRejected(before, item.Word);
+        var unsegmentedAfter = ReviewCaseClassifier.InventoryRejected(after, item.Word);
+        if (unsegmentedBefore && unsegmentedAfter) return null;
+        if (unsegmentedAfter)
+        {
+            Keep(key, TrialChangeKind.CannotBeSegmented, ReviewCaseClassifier.Observe(before, item.Word).Readings, []);
+            return null;
+        }
+        if (item.After.Completion != Completion.Complete ||
+            !unsegmentedBefore && item.Before.Completion != Completion.Complete)
+        {
+            Keep(key, TrialChangeKind.NotCompared, [], []);
+            return null;
+        }
         var old = ReviewCaseClassifier.Observe(before, item.Word).Readings;
         var current = ReviewCaseClassifier.Observe(after, item.Word).Readings;
         if (old.Count == 0 && current.Count == 0) return null;
-        var lost = false;
-        TrialChangeKind? kind;
+        TrialChangeKind? kind, loss = null;
         if (old.Count == 0) kind = TrialChangeKind.NowRead;
         else if (current.Count == 0) kind = TrialChangeKind.CannotBeRead;
         else if (old.Any(reading => reading.Signature is null) || current.Any(reading => reading.Signature is null))
@@ -33,48 +52,63 @@ internal sealed class TrialChangeCounter(IReadOnlyDictionary<string, long>? uses
             _incomplete = true;
             return null;
         }
-        else (kind, lost) = Compare(old, current);
+        else (kind, loss) = Compare(old, current);
         if (kind is not { } found) return null;
-        var key = item.Word.Normalize(NormalizationForm.FormC);
-        // A word with several cases is counted once, by its most serious change.
-        if (!_changes.TryGetValue(key, out var held) || found < held.Kind)
-            _changes[key] = new(key, found, old, current);
-        return lost ? found : null;
+        Keep(key, found, old, current);
+        return loss;
     }
 
-    private (TrialChangeKind? Kind, bool Lost) Compare(IReadOnlyList<ParseAnalysis> old, IReadOnlyList<ParseAnalysis> current)
+    // A word with several cases is counted once, by its most serious change.
+    private void Keep(string word, TrialChangeKind kind, IReadOnlyList<ParseAnalysis> before,
+        IReadOnlyList<ParseAnalysis> after)
+    {
+        if (!_changes.TryGetValue(word, out var held) || kind < held.Kind)
+            _changes[word] = new(word, kind, before, after);
+    }
+
+    private (TrialChangeKind? Kind, TrialChangeKind? Loss) Compare(IReadOnlyList<ParseAnalysis> old,
+        IReadOnlyList<ParseAnalysis> current)
     {
         var oldSignatures = old.Select(reading => reading.Signature!).ToArray();
         var currentSignatures = current.Select(reading => reading.Signature!).ToArray();
         var oldIds = oldSignatures.Select(reading => reading.Id).ToHashSet(StringComparer.Ordinal);
         var currentIds = currentSignatures.Select(reading => reading.Id).ToHashSet(StringComparer.Ordinal);
-        if (oldIds.SetEquals(currentIds)) return (null, false);
+        if (oldIds.SetEquals(currentIds)) return (null, null);
         var (lost, featureOnly) = LostReadingPairing.Split(oldSignatures, currentSignatures);
         var fewer = currentIds.Count < oldIds.Count;
         // A reading that only a merge of entries or senses took away left its duplicate behind.
         if (lost.Count > 0 && !merges.IsEmpty &&
             LostReadingPairing.Split(oldSignatures, currentSignatures, merges).Lost.Count == 0)
-            return fewer ? (TrialChangeKind.DuplicateGone, true) : (null, false);
-        if (lost.Count > 0) return (LostReadingKinds.Of(lost, currentSignatures), true);
-        if (currentIds.Count > oldIds.Count) return (TrialChangeKind.SecondReadingAdded, false);
-        if (fewer) return (TrialChangeKind.DuplicateGone, true);
+            return fewer ? (TrialChangeKind.DuplicateGone, TrialChangeKind.DuplicateGone) : (null, null);
+        if (lost.Count > 0)
+        {
+            var kind = LostReadingKinds.Of(lost, currentSignatures);
+            var added = currentSignatures.Where(reading => !oldIds.Contains(reading.Id)).ToArray();
+            // A word that also gets a reading it did not have is said to gain, not only to lose a duplicate.
+            var gains = kind == TrialChangeKind.DuplicateGone && added.Length > 0 &&
+                LostReadingKinds.Of(added, oldSignatures) != TrialChangeKind.DuplicateGone;
+            return (gains ? TrialChangeKind.SecondReadingAdded : kind, kind);
+        }
+        if (currentIds.Count > oldIds.Count) return (TrialChangeKind.SecondReadingAdded, null);
+        if (fewer) return (TrialChangeKind.DuplicateGone, TrialChangeKind.DuplicateGone);
         // Readings that came back with other feature values keep their entries and senses.
-        return featureOnly.Count > 0 ? (TrialChangeKind.OtherGrammar, true) : (null, false);
+        return featureOnly.Count > 0 ? (TrialChangeKind.OtherGrammar, TrialChangeKind.OtherGrammar) : (null, null);
     }
 
     /// <summary>The facts to store: each kind's words, and the words behind the gate's holds.</summary>
     /// <param name="expectedLosses">The lost words the Trial's declarations name.</param>
     /// <param name="questions">The words each hold asks about.</param>
     internal TrialChangeFacts Facts(IReadOnlyCollection<string> expectedLosses,
-        IEnumerable<(TrialHoldKind Hold, int Cause, IReadOnlyList<string> Words)> questions)
+        IEnumerable<(TrialHoldKind Hold, IReadOnlyList<string> Words)> questions)
     {
         var expected = expectedLosses.Select(word => word.Normalize(NormalizationForm.FormC)).ToHashSet(StringComparer.Ordinal);
         var kinds = _changes.Values.GroupBy(change => change.Kind).OrderBy(group => group.Key)
             .Select(group => new TrialKindCount(group.Key, Group(group.Select(change => change.Word)),
-                group.Key == TrialChangeKind.CannotBeRead ? group.Count(change => expected.Contains(change.Word)) : null))
+                group.Key is TrialChangeKind.CannotBeRead or TrialChangeKind.CannotBeSegmented
+                    ? group.Count(change => expected.Contains(change.Word)) : null))
             .ToArray();
         return new TrialChangeFacts(kinds, questions
-            .Select(question => new TrialQuestionWords(question.Hold, question.Cause, Group(question.Words))).ToArray())
+            .Select(question => new TrialQuestionWords(question.Hold, Group(question.Words))).ToArray())
         {
             Incomplete = _incomplete,
         };
@@ -89,11 +123,15 @@ internal sealed class TrialChangeCounter(IReadOnlyDictionary<string, long>? uses
             .Select(item => new TrialChangeWord(item.Word, item.Uses, Readings(item.Word, before: true),
                 Readings(item.Word, before: false)))
             .ToArray();
-        return new TrialWordGroup(distinct.Length, uses is null ? null : distinct.Sum(item => item.Uses!.Value), top);
+        return new TrialWordGroup(distinct.Length,
+            distinct.Any(item => item.Uses is null) ? null : distinct.Sum(item => item.Uses!.Value), top);
     }
 
+    // No count is zero uses, except for a word of another writing system, which the counts may simply not hold.
     private long? UsesOf(string word) =>
-        uses is null ? null : uses.GetValueOrDefault(word.Normalize(NormalizationForm.FormD));
+        uses is null ? null
+        : uses.TryGetValue(word.Normalize(NormalizationForm.FormD), out var count) ? count
+        : _elsewhere.Contains(word) ? null : 0;
 
     private IReadOnlyList<IReadOnlyList<TrialMorphemeIds>> Readings(string word, bool before)
     {

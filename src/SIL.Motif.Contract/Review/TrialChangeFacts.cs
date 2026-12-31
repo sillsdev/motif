@@ -12,11 +12,13 @@ namespace SIL.Motif.Contract.Review;
 public enum TrialChangeKind
 {
     [JsonStringEnumMemberName("cannot-be-read")] CannotBeRead,
+    [JsonStringEnumMemberName("cannot-be-segmented")] CannotBeSegmented,
     [JsonStringEnumMemberName("reading-gone")] ReadingGone,
     [JsonStringEnumMemberName("other-grammar")] OtherGrammar,
     [JsonStringEnumMemberName("another-meaning")] AnotherMeaning,
-    [JsonStringEnumMemberName("duplicate-gone")] DuplicateGone,
+    [JsonStringEnumMemberName("not-compared")] NotCompared,
     [JsonStringEnumMemberName("second-reading-added")] SecondReadingAdded,
+    [JsonStringEnumMemberName("duplicate-gone")] DuplicateGone,
     [JsonStringEnumMemberName("now-read")] NowRead,
 }
 
@@ -51,7 +53,10 @@ public sealed record TrialWordGroup(
 /// <summary>One kind of change and its words.</summary>
 /// <param name="Kind">What happened.</param>
 /// <param name="Group">The words it happened to.</param>
-/// <param name="Expected">How many of them a declaration names; only <see cref="TrialChangeKind.CannotBeRead"/> counts it.</param>
+/// <param name="Expected">
+/// How many of them a declaration names; only <see cref="TrialChangeKind.CannotBeRead"/> and
+/// <see cref="TrialChangeKind.CannotBeSegmented"/> count it.
+/// </param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record TrialKindCount(
     [property: JsonRequired] TrialChangeKind Kind,
@@ -60,12 +65,10 @@ public sealed record TrialKindCount(
 
 /// <summary>The words one of the gate's holds asks about.</summary>
 /// <param name="Hold">The hold.</param>
-/// <param name="Cause">Which cause of the hold, when it has several; otherwise zero.</param>
 /// <param name="Group">The words the question covers.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record TrialQuestionWords(
     [property: JsonRequired] TrialHoldKind Hold,
-    [property: JsonRequired] int Cause,
     [property: JsonRequired] TrialWordGroup Group);
 
 /// <summary>What a Trial changed, counted once when its report was published.</summary>

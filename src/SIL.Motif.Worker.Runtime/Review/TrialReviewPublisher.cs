@@ -42,7 +42,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
     /// <summary>Runs between building a report and storing it, so a test can publish in that window.</summary>
     internal static readonly AsyncLocal<Action?> BeforeStoringForTests = new();
 
-    private const string Algorithm = "review-v8";
+    private const string Algorithm = "review-v9";
 
     /// <summary>Lets a test publish as an earlier counting rule did.</summary>
     internal static readonly AsyncLocal<string?> AlgorithmForTests = new();
@@ -80,34 +80,31 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
     private const int MaxAttempts = 3;
 
     // Running words per form in the counted Texts of the Trial's own Baseline; null when Motif cannot say.
-    private IReadOnlyDictionary<string, long>? UsesByWord(string projectKey, string baselineSemanticDigest)
+    private (IReadOnlyDictionary<string, long>? Uses, string? DefaultWritingSystem) UsesByWord(string projectKey,
+        string baselineSemanticDigest)
     {
         try
         {
             if (new BaselineRepository(_database).GetCurrentEvidence(projectKey) is not { } evidence ||
                 evidence.Baseline.Token.SemanticSnapshotDigest != baselineSemanticDigest || evidence.Summary.Texts.Count == 0)
-                return null;
-            return evidence.Summary.TokensByWord();
+                return default;
+            return (evidence.Summary.TokensByWord(), evidence.Summary.WritingSystems
+                .FirstOrDefault(item => item.IsDefault && item.Kind == WritingSystemKind.Vernacular)?.Id);
         }
         // A missing count is said to be missing; it never stops a report.
-        catch (Exception exception) when (exception is BaselineSummaryMissingException or System.Text.Json.JsonException) { return null; }
+        catch (Exception exception) when (exception is BaselineSummaryMissingException or System.Text.Json.JsonException) { return default; }
     }
 
-    // The words each hold asks a person about, one entry per cause.
-    private static IEnumerable<(TrialHoldKind, int, IReadOnlyList<string>)> QuestionWords(ReportView report,
+    // The words each hold asks a person about.
+    private static IEnumerable<(TrialHoldKind, IReadOnlyList<string>)> QuestionWords(ReportView report,
         IReadOnlyList<string> stopped)
     {
         foreach (var hold in report.Gate?.Holds ?? [])
         {
-            if (hold.Kind == TrialHoldKind.LostGoldReadings)
-            {
-                var causes = report.Losses?.LostGoldReadings?.Where(group => group.Reason is null).ToArray() ?? [];
-                for (var cause = 0; cause < causes.Length; cause++)
-                    yield return (hold.Kind, cause, causes[cause].Words);
-                continue;
-            }
             var words = hold.Kind switch
             {
+                TrialHoldKind.LostGoldReadings => report.Losses?.LostGoldReadings?.Where(group => group.Reason is null)
+                    .SelectMany(group => group.Words).ToArray(),
                 TrialHoldKind.LostWords => report.Gate!.UnexpectedLosses,
                 TrialHoldKind.HeldWords => report.HeldWords,
                 TrialHoldKind.DoubledWords => report.DoubledWords,
@@ -115,7 +112,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 TrialHoldKind.StoppedWords => stopped,
                 _ => null,
             };
-            if (words is { Count: > 0 }) yield return (hold.Kind, 0, words);
+            if (words is { Count: > 0 }) yield return (hold.Kind, words);
         }
     }
 
@@ -514,7 +511,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var materialCases = new List<ReviewCaseDelta>();
         var materialEstimateBytes = 0L;
         var measuredCount = 0;
-        var changes = new TrialChangeCounter(UsesByWord(job.ProjectKey, baseline.SemanticSnapshotDigest), merges);
+        var (uses, defaultWritingSystem) = UsesByWord(job.ProjectKey, baseline.SemanticSnapshotDigest);
+        var changes = new TrialChangeCounter(uses, merges, defaultWritingSystem);
         var parsedBeforeCount = 0;
         var goldParsedBeforeCount = 0;
         foreach (var rawItem in Classify(casesToProcess, before, after, retargets, merges, skipUnchangedReadings: isDeltaIndexed).Select(item => WithStops(WithTwins(item))))

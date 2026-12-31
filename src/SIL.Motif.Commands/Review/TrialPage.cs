@@ -14,8 +14,9 @@ using SIL.Motif.Worker.Projects;
 namespace SIL.Motif.Commands.Review;
 
 /// <summary>
-/// The one-screen page of a Trial: what needs a decision, then what the change does. It is written from what the saved
-/// report counted; only the few words it names are looked up in the Baseline, for their meanings.
+/// The one-screen page of a Trial: what stands in the way of Apply or needs a decision, then what the change does. It
+/// judges nothing itself: it says what the answer beside it already found. Only the few words it names are looked up in
+/// the Baseline, for their meanings.
 /// </summary>
 internal static class TrialPage
 {
@@ -26,22 +27,85 @@ internal static class TrialPage
 
     private const string FullReport = "motif proposal trial --project <fwdata> {0} --out <file.jsonl> --select report,rows";
 
-    /// <summary>The page as compact JSON, or null when the result has no report.</summary>
+    private const string Unknown = "meaning not known";
+
+    /// <summary>What reading a page costs, when a test counts it.</summary>
+    internal sealed class Work
+    {
+        public int ReadingsNamed { get; set; }
+        public int BaselineOpens { get; set; }
+    }
+
+    internal static readonly AsyncLocal<Work?> Counted = new();
+
+    // How much of a named word is written, from the whole page to the least of it.
+    private readonly record struct Detail(int Words, int Letters, bool Examples);
+
+    private static readonly Detail[] Details =
+    [
+        new(TrialChangeFacts.WordsKept, int.MaxValue, true), new(3, int.MaxValue, true), new(1, int.MaxValue, true),
+        new(1, 24, true), new(1, 12, true), new(0, 12, false),
+    ];
+
+    /// <summary>One Trial's page, written at whichever detail fits.</summary>
     /// <param name="projectPath">The project whose Baseline names the meanings.</param>
-    /// <param name="result">The saved report.</param>
+    /// <param name="report">The saved report as this answer reads it.</param>
+    /// <param name="alerts">The Trial's Alerts, or why they could not be raised.</param>
+    /// <param name="coverageNotice">What the answer says about coverage, or null.</param>
     /// <param name="limit">A read that asks for longer lists than the default gets every question up to it.</param>
-    internal static JsonObject? Of(string projectPath, TrialReviewResult result,
-        int limit = ProposalTrialRequest.DefaultLimit)
+    internal sealed class Source(string projectPath, ReportView report, AlertRead alerts, string? coverageNotice,
+        int limit) : IDisposable
+    {
+        private readonly Meanings _meanings = new(projectPath, report.Pins.BaselineToken);
+
+        /// <summary>How many ever shorter ways there are to write the page.</summary>
+        internal static int Levels => Details.Length;
+
+        /// <summary>The page with every question, at the given shortness.</summary>
+        internal JsonObject Build(int level) => TrialPage.Build(report, alerts, coverageNotice, _meanings, Details[level], limit);
+
+        /// <summary>The heading and where to read the rest, for an answer with no room for more.</summary>
+        internal JsonObject Least()
+        {
+            var page = Build(Levels - 1);
+            var questions = page["decisions"]!.AsArray().Count + (int?)page["notShown"] ?? page["decisions"]!.AsArray().Count;
+            return new JsonObject
+            {
+                ["heading"] = page["heading"]!.DeepClone(),
+                ["decisions"] = new JsonArray(),
+                ["changes"] = new JsonArray(),
+                ["notes"] = new JsonArray("This page does not fit here" + (questions == 0 ? "" : ", its questions included") +
+                    "; read the full report."),
+                ["fullReport"] = page["fullReport"]!.DeepClone(),
+            };
+        }
+
+        public void Dispose() => _meanings.Dispose();
+    }
+
+    /// <summary>The whole page as JSON, or null when the result has no report.</summary>
+    internal static JsonObject? Of(string projectPath, TrialReviewResult result, AlertRead alerts,
+        string? coverageNotice = null, int limit = ProposalTrialRequest.DefaultLimit)
     {
         if (result is not AvailableTrialResult { Report: { } report }) return null;
-        using var meanings = new Meanings(projectPath);
+        using var source = new Source(projectPath, report, alerts, coverageNotice, limit);
+        return source.Build(0);
+    }
+
+    private static JsonObject Build(ReportView report, AlertRead alerts, string? coverageNotice, Meanings meanings,
+        Detail detail, int limit)
+    {
         var proposal = report.Pins.ProposalId;
-        var facts = report.ChangeFacts;
-        var decisions = Decisions(report, meanings).ToArray();
+        var writer = new Writer(report, meanings, detail);
+        var decisions = writer.Blockers(alerts).Concat(writer.Held()).ToList();
+        // A held Trial with nothing to ask is still held.
+        if (decisions.Count == 0 && report.Gate is { State: not TrialGateState.Green } held)
+            decisions.Add(Decision("This Trial is held: " + Clip(held.Reason ?? "no reason was saved"),
+                [writer.RunAgain()]));
         var shown = limit > ProposalTrialRequest.DefaultLimit ? limit : DecisionsShown;
         var page = new JsonObject
         {
-            ["heading"] = decisions.Length switch
+            ["heading"] = decisions.Count switch
             {
                 0 => "Nothing needs you.",
                 1 => "One decision for you.",
@@ -49,37 +113,57 @@ internal static class TrialPage
             },
             ["decisions"] = new JsonArray([.. decisions.Take(shown)]),
         };
-        if (decisions.Length > shown)
-        {
-            var more = decisions.Length - shown;
-            page["moreDecisions"] = "And " + Number(more) + (more == 1 ? " more question" : " more questions") +
-                ": motif proposal trial --project <fwdata> " + proposal + " --limit " + ProposalTrialRequest.MaxLimit;
-        }
-        var changes = new JsonArray();
-        var notes = new JsonArray();
-        if (facts is null)
+        if (decisions.Count > shown) More(page, proposal, decisions.Count - shown);
+        var changes = new List<string>();
+        var notes = new List<string>();
+        if (coverageNotice is not null) notes.Add(coverageNotice);
+        if (report.HermitCrabDrops is { Introduced.Count: > 0 } dropped)
+            notes.Add("FieldWorks's HermitCrab would drop " + Number(dropped.Introduced.Count + dropped.Omitted) +
+                " form(s) because of this change; see hermitCrabDrops with --json.");
+        if (report.ChangeFacts is not { } facts)
             notes.Add("What this change does was not counted in this saved report. Add --refresh-report to count it.");
         else
         {
             foreach (var kind in facts.Kinds.OrderByDescending(item => item.Group.Uses ?? item.Group.Words)
                          .ThenBy(item => item.Kind))
-                changes.Add(Change(kind, meanings));
+                changes.Add(writer.Change(kind));
             if (facts.Kinds.Count == 0)
                 changes.Add(facts.Incomplete ? "Motif could not compare the readings word by word."
                     : "No word's readings changed.");
             if (facts.Kinds.Any(item => item.Group.Uses is null))
-                notes.Add("How often the words are used is not known: Motif has no word counts for this Trial's Baseline.");
+                notes.Add("How often some words are used is not known.");
             if (facts.Incomplete && facts.Kinds.Count > 0)
                 notes.Add("Some words could not be compared, so these counts may be short.");
-            if (meanings.Missing)
-                notes.Add("Some meanings could not be read from the Baseline.");
+            if (meanings.Missing) notes.Add("Meanings could not be read from this Trial's Baseline.");
+            else if (meanings.Unnamed) notes.Add("Some meanings are not known.");
         }
-        page["changes"] = changes;
+        page["changes"] = OneScreen(page, changes, notes.Count > 0);
         // One line, so the page keeps to its length whatever is missing.
-        page["notes"] = notes.Count == 0 ? new JsonArray()
-            : new JsonArray(string.Join(" ", notes.Select(note => (string)note!)));
+        page["notes"] = notes.Count == 0 ? new JsonArray() : new JsonArray(string.Join(" ", notes));
         page["fullReport"] = string.Format(CultureInfo.InvariantCulture, FullReport, proposal);
         return page;
+    }
+
+    /// <summary>Says how many questions are not written out, and where they are.</summary>
+    internal static void More(JsonObject page, string proposal, int more)
+    {
+        page["notShown"] = more;
+        var count = "And " + Number(more) + (more == 1 ? " more question" : " more questions");
+        page["moreDecisions"] = page["decisions"]!.AsArray().Count > DecisionsShown
+            ? count + " that do not fit here: read the full report."
+            : count + ": motif proposal trial --project <fwdata> " + proposal + " --limit " + ProposalTrialRequest.MaxLimit;
+    }
+
+    // Kinds past the screen share the last line, so no count is ever cut.
+    private static JsonArray OneScreen(JsonObject page, List<string> changes, bool noted)
+    {
+        var taken = 3 + (noted ? 1 : 0) + (page["moreDecisions"] is null ? 0 : 1) +
+            page["decisions"]!.AsArray().Take(DecisionsShown).Sum(decision => 1 + decision!["answers"]!.AsArray().Count);
+        var room = Math.Max(1, MostLines - taken);
+        if (changes.Count <= room) return new JsonArray([.. changes.Select(line => (JsonNode)JsonValue.Create(line)!)]);
+        var rest = changes.Skip(room - 1).Select(line => line[..(line.IndexOf(").", StringComparison.Ordinal) + 1)]);
+        return new JsonArray([.. changes.Take(room - 1).Append(string.Join("; ", rest) + ".")
+            .Select(line => (JsonNode)JsonValue.Create(line)!)]);
     }
 
     /// <summary>The page as the lines a person reads, at most 25 of them.</summary>
@@ -103,7 +187,7 @@ internal static class TrialPage
 
     private static string Number(long value) => value.ToString(CultureInfo.InvariantCulture);
 
-    private static string Counted(long words) => words == 1 ? "1 word" : Number(words) + " words";
+    private static string Words(long words) => words == 1 ? "1 word" : Number(words) + " words";
 
     private static string Used(long? uses) => uses switch
     {
@@ -112,151 +196,17 @@ internal static class TrialPage
         { } count => Number(count) + " uses",
     };
 
-    private static string Quoted(string word) => "\"" + word.Normalize(NormalizationForm.FormC) + "\"";
-
-    private static string Change(TrialKindCount kind, Meanings meanings)
+    private static string Cut(string text, int letters)
     {
-        var words = kind.Group.Words;
-        var one = words == 1;
-        var what = kind.Kind switch
-        {
-            TrialChangeKind.CannotBeRead => " can no longer be read",
-            TrialChangeKind.ReadingGone => (one ? " loses" : " lose") + " a reading",
-            TrialChangeKind.OtherGrammar => (one ? " keeps" : " keep") + " the same parts with other grammatical information",
-            TrialChangeKind.AnotherMeaning => (one ? " keeps" : " keep") + " the same parts with another meaning",
-            TrialChangeKind.DuplicateGone => (one ? " loses" : " lose") + " a duplicate reading only",
-            TrialChangeKind.SecondReadingAdded => (one ? " gains" : " gain") + " another reading",
-            _ => " can now be read",
-        };
-        var line = Counted(words) + what + " (" + Used(kind.Group.Uses) + ").";
-        if (kind.Expected is { } expected)
-            line += " " + (expected == 0 ? "None was" : Number(expected) + (expected == 1 ? " was" : " were")) + " expected.";
-        return kind.Group.Top.Count == 0 ? line
-            : line + Named(kind.Group.Uses) + Example(kind.Kind, kind.Group.Top[0], meanings) + ".";
+        var composed = text.Normalize(NormalizationForm.FormC);
+        if (letters == int.MaxValue) return composed;
+        var elements = new StringInfo(composed);
+        return elements.LengthInTextElements <= letters ? composed : elements.SubstringByTextElements(0, letters) + "...";
     }
 
-    // Without use counts the words named are only examples.
-    private static string Named(long? uses) => uses is null ? " For example: " : " Most used: ";
-
-    private static string Example(TrialChangeKind kind, TrialChangeWord word, Meanings meanings)
-    {
-        var before = meanings.Of(word.Before);
-        var after = meanings.Of(word.After);
-        static string All(IEnumerable<string> list) => string.Join(" or ", list);
-        var stays = after.Length == 0 ? "" : All(after);
-        var goes = before.Except(after, StringComparer.Ordinal).ToArray();
-        var text = kind switch
-        {
-            TrialChangeKind.CannotBeRead => before.Length == 0 ? "" : " was " + All(before),
-            TrialChangeKind.NowRead => after.Length == 0 ? "" : " is " + All(after),
-            TrialChangeKind.SecondReadingAdded => after.Length == 0 ? "" :
-                " also " + All(after.Except(before, StringComparer.Ordinal).DefaultIfEmpty(stays)),
-            TrialChangeKind.ReadingGone or TrialChangeKind.AnotherMeaning => goes.Length == 0 || after.Length == 0 ? "" :
-                ": " + stays + " stays, " + All(goes) + " goes",
-            _ => stays.Length == 0 ? "" : " stays " + stays,
-        };
-        return Quoted(word.Word) + text;
-    }
-
-    private static IEnumerable<JsonNode> Decisions(ReportView report, Meanings meanings)
-    {
-        if (report.Gate is not { } gate)
-        {
-            yield return Decision("This saved report has no gate, so Motif cannot say whether anything needs you.",
-                [("Count it again", Refresh(report, ""))]);
-            yield break;
-        }
-        if (gate.State == TrialGateState.Green) yield break;
-        if (gate.Holds is not { Count: > 0 } holds)
-        {
-            yield return Decision("This Trial is held: " + Clip(gate.Reason ?? "no reason was saved"),
-                Answers(report, ("Count it again", Refresh(report, ""))));
-            yield break;
-        }
-        foreach (var hold in holds)
-        {
-            if (hold.Kind == TrialHoldKind.LostGoldReadings)
-            {
-                var causes = report.Losses?.LostGoldReadings?.Where(group => group.Reason is null).ToArray() ?? [];
-                for (var cause = 0; cause < causes.Length; cause++)
-                    yield return Question(report, hold, cause, causes[cause].WordCount,
-                        " that people approved lost a reading. Was the lost reading right?", meanings,
-                        SendBack(report, "It was right: send the change back"),
-                        ("It was wrong: accept that it is lost", Refresh(report, " --expect-lost-reading <file>")));
-                continue;
-            }
-            var (question, answers) = hold.Kind switch
-            {
-                TrialHoldKind.LostWords => Lost(report),
-                TrialHoldKind.HeldWords => (" with an approved reading would get a second one. Is the new reading right too?",
-                    [("Both are right: accept the second reading", Refresh(report, " --expect-gold-doubled <file>")),
-                        SendBack(report)]),
-                TrialHoldKind.DoubledWords => (" would get a second reading. Is the new reading right too?",
-                    [("Both are right: accept the second reading", Refresh(report, " --expect-gold-doubled <file>")),
-                        SendBack(report)]),
-                TrialHoldKind.OpenWords => (" you approved still cannot be read. Is that meant, for now?",
-                    [("Meant: accept that they stay unread", Refresh(report, " --expect-open <file>")), SendBack(report)]),
-                TrialHoldKind.StoppedWords => (" could not be finished by the parser, so the result is not known.",
-                    [("Intended: accept that they stay unfinished", Refresh(report, " --expect-capped <file>")),
-                        SendBack(report)]),
-                _ => ((string?)null, Array.Empty<(string, string)>()),
-            };
-            if (question is not null)
-                yield return Question(report, hold, 0, hold.Count, question, meanings, answers);
-            else
-                yield return Decision(Unsure(hold), Answers(report, SendBack(report)));
-        }
-    }
-
-    // A word with a person-approved analysis is not offered as a misprint first.
-    private static (string?, (string, string)[]) Lost(ReportView report)
-    {
-        var unexpected = report.Gate!.UnexpectedLosses;
-        var approved = report.Losses?.NewApprovedLossWords.Intersect(unexpected, StringComparer.Ordinal).Count() ?? 0;
-        var accept = ("Misprints: accept that they are no longer read", Refresh(report, " --expect-loss <file>"));
-        var back = SendBack(report, "Real words: send the change back");
-        const string Lose = " can no longer be read, or lost a confirmed reading.";
-        return approved == 0
-            ? (Lose + " Are they misprints, or real words to keep?", [accept, back])
-            : (Lose + " A person approved a reading of " + Number(approved) + " of them. Are they real words to keep?",
-                [back, accept]);
-    }
-
-    // A hold that is about the Trial and not about a word a linguist can judge.
-    private static string Unsure(TrialHold hold) => hold.Kind switch
-    {
-        TrialHoldKind.ParserWork => "The parser has to work much harder after this change. Is that acceptable?",
-        TrialHoldKind.MaxWords or TrialHoldKind.NoMeasuredWords or TrialHoldKind.NotMeasuredCases or
-            TrialHoldKind.RunInterrupted or TrialHoldKind.NoBaselineParse or TrialHoldKind.NoCorpusWords or
-            TrialHoldKind.StoppedCases => "Not every word was tested, so this Trial cannot be relied on yet. " + Clip(hold.Remedy),
-        _ => "This Trial is held and cannot be relied on yet. " + Clip(hold.Remedy),
-    };
-
-    private static JsonNode Question(ReportView report, TrialHold hold, int cause, long words, string question,
-        Meanings meanings, params (string Say, string Command)[] answers)
-    {
-        var group = report.ChangeFacts?.Questions.FirstOrDefault(item => item.Hold == hold.Kind && item.Cause == cause)?.Group;
-        var ask = Counted(words) + question;
-        var named = group?.Top.Select(item =>
-        {
-            var lost = hold.Kind is TrialHoldKind.LostWords or TrialHoldKind.LostGoldReadings ? meanings.Of(item.Before) : [];
-            var was = lost.Length == 0 ? "" : ", was " + string.Join(" or ", lost);
-            return Quoted(item.Word) + " (" + Used(item.Uses) + was + ")";
-        }).ToArray() ?? [.. hold.Words.Take(TrialChangeFacts.WordsKept).Select(Quoted)];
-        if (named.Length > 0)
-            ask += (words > named.Length ? Named(group?.Uses) : " ") + string.Join(", ", named) + ".";
-        return Decision(ask, Answers(report, answers));
-    }
-
-    private static (string, string)[] Answers(ReportView report, params (string, string)[] answers) =>
-        [.. answers, ("Not sure, keep it held", "motif proposal comment add " + report.Pins.ProposalId +
-            " --project <fwdata> --text \"<your question>\"")];
-
-    private static (string, string) SendBack(ReportView report, string say = "No: send the change back") =>
-        (say, "motif reject --proposal " + report.Pins.ProposalId + " --project <fwdata>");
-
-    private static string Refresh(ReportView report, string declaration) =>
-        "motif proposal trial --project <fwdata> " + report.Pins.ProposalId + " --refresh-report" + declaration;
+    // A command is only of use whole.
+    private static string Clip(string text) =>
+        text.Length <= 240 || text.Contains("motif ", StringComparison.Ordinal) ? text : text[..237] + "...";
 
     private static JsonNode Decision(string ask, (string Say, string Command)[] answers) => new JsonObject
     {
@@ -265,44 +215,319 @@ internal static class TrialPage
             (JsonNode)new JsonObject { ["say"] = answer.Say, ["command"] = answer.Command })]),
     };
 
-    private static string Clip(string text) => text.Length <= 240 ? text : text[..237] + "...";
+    private sealed class Writer(ReportView report, Meanings meanings, Detail detail)
+    {
+        private string Proposal => report.Pins.ProposalId;
 
-    // Names the entries and senses of the words the page names, from the Baseline, opened only when one is named.
-    private sealed class Meanings(string projectPath) : IDisposable
+        private string Quoted(string word) => "\"" + Cut(word, detail.Letters) + "\"";
+
+        internal (string, string) RunAgain(string option = "") =>
+            ("Run the Trial again", "motif trial --project <fwdata> " + Proposal + option);
+
+        private string Refresh(string declaration) =>
+            "motif proposal trial --project <fwdata> " + Proposal + " --refresh-report" + declaration;
+
+        private (string, string) SendBack(string say = "No: send the change back") =>
+            (say, "motif reject --proposal " + Proposal + " --project <fwdata>");
+
+        private (string, string)[] Answers(params (string, string)[] answers) =>
+            [.. answers, ("Not sure, keep it held", "motif proposal comment add " + Proposal +
+                " --project <fwdata> --text \"<your question>\"")];
+
+        /// <summary>What stops Apply, or keeps anyone from saying it would not, beside the gate's own holds.</summary>
+        internal IEnumerable<JsonNode> Blockers(AlertRead alerts)
+        {
+            if (Stale() is { } stale) yield return stale;
+            if (report.StoppedUnheldLine() is not null)
+            {
+                var refused = report.StoppedRefusedWords!.Value;
+                var declarable = report.StoppedDeclarableWords ?? 0;
+                yield return Decision("Apply will refuse this change: " + Words(refused) +
+                    " stopped at a limit and the gate does not hold them." +
+                    (declarable > 0 ? " The file has one word per line." : ""),
+                    declarable > 0
+                        ? [($"Meant for {Number(declarable)} of them: accept that they stay unfinished",
+                            Refresh(" --expect-capped <file>")), RunAgain()]
+                        : [RunAgain()]);
+            }
+            if (alerts.Result is not { } raised)
+            {
+                yield return Decision("Motif could not check this change against what people approved and marked, so it " +
+                    "cannot say that nothing needs you. " + Clip(alerts.Unavailable ?? "No reason was given."),
+                    [("Check again", "motif proposal trial --project <fwdata> " + Proposal)]);
+                yield break;
+            }
+            if (Against(raised.Alerts.Rows) is { } against) yield return against;
+        }
+
+        private JsonNode? Stale()
+        {
+            if (report.Freshness is { Relation: FreshnessRelation.Current }) return null;
+            var reasons = report.Freshness?.Reasons ?? [];
+            var why = string.Join(", ", reasons.Select(reason => reason switch
+            {
+                "baseline-changed" => "the project changed",
+                "proposal-changed" => "the Proposal changed",
+                "prerequisite-changed" => "a Proposal it builds on changed",
+                "prerequisite-unavailable" => "a Proposal it builds on cannot be read",
+                "newer-trial" => "a newer Trial exists",
+                "parser-changed" => "the parser changed",
+                "parser-unavailable" => "the parser could not be checked",
+                _ => "Motif cannot tell what it was measured on",
+            }).Distinct(StringComparer.Ordinal));
+            var ask = report.Freshness?.Relation == FreshnessRelation.Historical
+                ? "This report is out of date" : "Motif cannot say that this report is still current";
+            return Decision(ask + (why.Length == 0 ? "" : ": " + why) + ". Do not rely on it for Apply.", [RunAgain()]);
+        }
+
+        // Regressions a declaration or a question of the gate already speaks for are not asked twice.
+        private JsonNode? Against(IReadOnlyList<ReadingAlert> rows)
+        {
+            static string Key(string word) => word.Normalize(NormalizationForm.FormC);
+            var gate = report.Gate;
+            var spoken = (gate?.ExpectedLosses ?? [])
+                .Concat(gate?.UnexpectedLosses ?? [])
+                .Concat(report.Losses?.DeclaredLostReadings?.Select(item => item.Word) ?? [])
+                .Concat(gate?.Holds?.SelectMany(hold => hold.Words) ?? [])
+                .Select(Key).ToHashSet(StringComparer.Ordinal);
+            var words = rows.Where(row => ReadingAlertKinds.Find(row.Kind)?.Regression != false && !spoken.Contains(Key(row.Word)))
+                .Select(row => row.Word).Distinct(StringComparer.Ordinal).ToArray();
+            if (words.Length == 0) return null;
+            var named = words.Take(detail.Words).Select(Quoted).ToArray();
+            return Decision(Words(words.Length) + (words.Length == 1 ? " goes" : " go") +
+                " against what people approved or marked as wrong." + Named(words.Length, named, " For example: "),
+                Answers(("See each one", "motif proposal trial --project <fwdata> " + Proposal + " --json"),
+                    SendBack("It is wrong: send the change back")));
+        }
+
+        private static string Named(long words, string[] named, string lead)
+        {
+            if (named.Length == 0) return " " + Words(words) + " not named here.";
+            var more = words - named.Length;
+            return (more > 0 ? lead : " ") + string.Join(", ", named) +
+                (more > 0 ? ", and " + Number(more) + " more." : ".");
+        }
+
+        /// <summary>One question per thing to decide, and one per kind of declaration, since a later file replaces it.</summary>
+        internal IEnumerable<JsonNode> Held()
+        {
+            if (report.Gate is not { } gate)
+            {
+                yield return Decision("This saved report has no gate, so Motif cannot say whether anything needs you.",
+                    [("Count it again", Refresh(""))]);
+                yield break;
+            }
+            if (gate.State == TrialGateState.Green) yield break;
+            var holds = gate.Holds ?? [];
+            var doubled = holds.Where(hold => hold.Kind is TrialHoldKind.HeldWords or TrialHoldKind.DoubledWords).ToArray();
+            foreach (var hold in holds)
+            {
+                switch (hold.Kind)
+                {
+                    case TrialHoldKind.LostWords:
+                        yield return Lost(hold);
+                        break;
+                    case TrialHoldKind.LostGoldReadings:
+                        yield return LostReadings(hold);
+                        break;
+                    case TrialHoldKind.HeldWords or TrialHoldKind.DoubledWords:
+                        if (hold == doubled[0]) yield return Doubled(doubled);
+                        break;
+                    case TrialHoldKind.OpenWords:
+                        yield return Question(hold.Count, [hold],
+                            " you approved still cannot be read. Is that meant, for now?",
+                            " The file has one word<TAB>why per line." + Replaces(TrialDeclarationKinds.Open),
+                            ("Meant: accept that they stay unread", Refresh(" --expect-open <file>")), SendBack());
+                        break;
+                    case TrialHoldKind.StoppedWords:
+                        yield return Question(hold.Count, [hold],
+                            " could not be finished by the parser, so the result is not known.",
+                            " The file has one word per line." + Replaces(TrialDeclarationKinds.ExpectedCapped),
+                            ("Intended: accept that they stay unfinished", Refresh(" --expect-capped <file>")), SendBack());
+                        break;
+                    case TrialHoldKind.ParserWork:
+                        yield return Decision("The parser has to work much harder after this change. Is that acceptable?",
+                            Answers(("Yes: say why it is expected", Refresh(" --expect-work \"<reason>\"")), SendBack()));
+                        break;
+                    default:
+                        yield return Other(hold);
+                        break;
+                }
+            }
+        }
+
+        private string Replaces(string kind) => report.LaterDeclarations?.Any(item => item.Kind == kind) == true
+            ? " A new file replaces the one given before, so keep its lines." : "";
+
+        // A word with a person-approved analysis is not offered as a misprint first.
+        private JsonNode Lost(TrialHold hold)
+        {
+            var unexpected = report.Gate!.UnexpectedLosses;
+            var approved = report.Losses?.NewApprovedLossWords.Intersect(unexpected, StringComparer.Ordinal).Count() ?? 0;
+            var accept = ("Misprints: accept that they are no longer read", Refresh(" --expect-loss <file>"));
+            var back = SendBack("Real words: send the change back");
+            const string Lose = " can no longer be read, or lost a confirmed reading.";
+            var format = " The file has one word per line." + Replaces(TrialDeclarationKinds.Loss);
+            return approved == 0
+                ? Question(hold.Count, [hold], Lose + " Are they misprints, or real words to keep?", format, accept, back)
+                : Question(hold.Count, [hold],
+                    Lose + " A person approved a reading of " + Number(approved) + " of them. Are they real words to keep?",
+                    format, back, accept);
+        }
+
+        private JsonNode LostReadings(TrialHold hold)
+        {
+            var causes = report.Losses?.LostGoldReadings?.Where(group => group.Reason is null).ToArray() ?? [];
+            if (causes.Length == 0) return Other(hold);
+            var lines = string.Join(" and ", causes.Take(DecisionsShown).Select(cause => cause.DeclarationLine("<why>")
+                .Replace("\t", "<TAB>", StringComparison.Ordinal)));
+            var rest = causes.Length - DecisionsShown;
+            var format = " The file has word<TAB>why lines, or one line per cause: " + lines +
+                (rest > 0 ? ", and " + Number(rest) + " more in the full report" : "") + "." +
+                Replaces(TrialDeclarationKinds.LostReading);
+            return Question(hold.Count, [hold], " that people approved lost a reading. Was the lost reading right?", format,
+                SendBack("It was right: send the change back"),
+                ("It was wrong: accept that it is lost", Refresh(" --expect-lost-reading <file>")));
+        }
+
+        private JsonNode Doubled(TrialHold[] holds)
+        {
+            var approved = holds.Where(hold => hold.Kind == TrialHoldKind.HeldWords).Sum(hold => (long)hold.Count);
+            var words = holds.Sum(hold => (long)hold.Count);
+            var whose = approved == 0 ? "" : approved == words
+                ? " A person approved a reading of each."
+                : " A person approved a reading of " + Number(approved) + " of them.";
+            return Question(words, holds, " would get a second reading." + whose + " Is the new reading right too?",
+                " The file has one word<TAB>why per line, for every one of them." +
+                Replaces(TrialDeclarationKinds.GoldDoubled),
+                ("Both are right: accept the second reading", Refresh(" --expect-gold-doubled <file>")), SendBack());
+        }
+
+        // A hold that is about the Trial and not about a word a linguist can judge.
+        private JsonNode Other(TrialHold hold)
+        {
+            var remedy = Clip(hold.Remedy.Replace("<proposalId>", Proposal, StringComparison.Ordinal));
+            var untested = hold.Kind is TrialHoldKind.MaxWords or TrialHoldKind.NoMeasuredWords or
+                TrialHoldKind.NotMeasuredCases or TrialHoldKind.RunInterrupted or TrialHoldKind.NoBaselineParse or
+                TrialHoldKind.NoCorpusWords or TrialHoldKind.StoppedCases;
+            var ask = (untested ? "Not every word was tested, so this Trial cannot be relied on yet. "
+                : "This Trial is held and cannot be relied on yet. ") + remedy;
+            var resolve = hold.Kind switch
+            {
+                TrialHoldKind.DroppedGrammar => ("See what the parser would drop",
+                    "motif warnings --project <fwdata> --proposal " + Proposal),
+                TrialHoldKind.MaxWords => RunAgain(" --max-words all"),
+                _ => RunAgain(),
+            };
+            return Decision(ask, Answers(resolve, SendBack()));
+        }
+
+        private JsonNode Question(long words, TrialHold[] holds, string question, string format,
+            params (string Say, string Command)[] answers)
+        {
+            var kinds = holds.Select(hold => hold.Kind).ToHashSet();
+            var groups = report.ChangeFacts?.Questions.Where(item => kinds.Contains(item.Hold))
+                .Select(item => item.Group).ToArray() ?? [];
+            var lost = kinds.Contains(TrialHoldKind.LostWords) || kinds.Contains(TrialHoldKind.LostGoldReadings);
+            var named = groups.Length > 0
+                ? groups.SelectMany(group => group.Top).OrderByDescending(item => item.Uses ?? 0)
+                    .ThenBy(item => item.Word, StringComparer.Ordinal).Take(detail.Words).Select(item =>
+                    {
+                        var was = lost && detail.Examples ? Quoted(meanings.Of(item.Before, detail.Letters)) : "";
+                        return Quoted(item.Word) + " (" + Used(item.Uses) + (was.Length == 0 ? "" : ", was " + was) + ")";
+                    }).ToArray()
+                : holds.SelectMany(hold => hold.Words).Take(detail.Words).Select(Quoted).ToArray();
+            var lead = groups.All(group => group.Uses is null) ? " For example: " : " Most used: ";
+            return Decision(Words(words) + question + Named(words, named, lead) + format, Answers(answers));
+        }
+
+        private static string Quoted(string[] meanings) => string.Join(" or ", meanings);
+
+        internal string Change(TrialKindCount kind)
+        {
+            var words = kind.Group.Words;
+            var one = words == 1;
+            var what = kind.Kind switch
+            {
+                TrialChangeKind.CannotBeRead => " can no longer be read",
+                TrialChangeKind.CannotBeSegmented =>
+                    " can no longer be split into the grammar's sounds, so the parser cannot try " + (one ? "it" : "them"),
+                TrialChangeKind.ReadingGone => (one ? " loses" : " lose") + " a reading",
+                TrialChangeKind.OtherGrammar => (one ? " keeps" : " keep") + " the same parts with other grammatical information",
+                TrialChangeKind.AnotherMeaning => (one ? " keeps" : " keep") + " the same parts with another meaning",
+                TrialChangeKind.NotCompared => (one ? " was" : " were") +
+                    " not finished or not tested by the parser, so what changed for " + (one ? "it" : "them") + " is not known",
+                TrialChangeKind.DuplicateGone => (one ? " loses" : " lose") + " a duplicate reading only",
+                TrialChangeKind.SecondReadingAdded => (one ? " gains" : " gain") + " another reading",
+                _ => " can now be read",
+            };
+            var line = Words(words) + what + " (" + Used(kind.Group.Uses) + ").";
+            if (kind.Expected is { } expected)
+                line += " " + (expected == 0 ? "None was" : Number(expected) + (expected == 1 ? " was" : " were")) + " expected.";
+            if (!detail.Examples || detail.Words == 0 || kind.Group.Top.Count == 0) return line;
+            // Without use counts the words named are only examples.
+            return line + (kind.Group.Uses is null ? " For example: " : " Most used: ") +
+                Example(kind.Kind, kind.Group.Top[0]) + ".";
+        }
+
+        private string Example(TrialChangeKind kind, TrialChangeWord word)
+        {
+            if (kind == TrialChangeKind.NotCompared) return Quoted(word.Word);
+            var before = meanings.Of(word.Before, detail.Letters);
+            var after = meanings.Of(word.After, detail.Letters);
+            static string All(IEnumerable<string> list) => string.Join(" or ", list);
+            var stays = after.Length == 0 ? "" : All(after);
+            var goes = before.Except(after, StringComparer.Ordinal).ToArray();
+            var text = kind switch
+            {
+                TrialChangeKind.CannotBeRead or TrialChangeKind.CannotBeSegmented =>
+                    before.Length == 0 ? "" : " was " + All(before),
+                TrialChangeKind.NowRead => after.Length == 0 ? "" : " is " + All(after),
+                TrialChangeKind.SecondReadingAdded => after.Length == 0 ? "" :
+                    " also " + All(after.Except(before, StringComparer.Ordinal).DefaultIfEmpty(stays)),
+                TrialChangeKind.ReadingGone or TrialChangeKind.AnotherMeaning => goes.Length == 0 || after.Length == 0 ? "" :
+                    ": " + stays + " stays, " + All(goes) + " goes",
+                _ => stays.Length == 0 ? "" : " stays " + stays,
+            };
+            return Quoted(word.Word) + text;
+        }
+    }
+
+    // Names the senses of the words the page names, from the Baseline the report is pinned to.
+    private sealed class Meanings(string projectPath, Contract.Baselines.BaselineToken pinned) : IDisposable
     {
         private BaselineReadLease? _lease;
         private bool _tried;
 
+        /// <summary>The pinned Baseline could not be read, so no meaning is written.</summary>
         internal bool Missing { get; private set; }
 
-        /// <summary>The distinct meanings of the readings that can be named, each quoted.</summary>
-        internal string[] Of(IReadOnlyList<IReadOnlyList<TrialMorphemeIds>> readings) =>
-            [.. readings.Select(Meaning).OfType<string>().Distinct(StringComparer.Ordinal)];
+        /// <summary>Some part of a named reading has no sense the Baseline knows.</summary>
+        internal bool Unnamed { get; private set; }
 
-        private string? Meaning(IReadOnlyList<TrialMorphemeIds> reading)
+        /// <summary>The distinct meanings of the readings, each quoted or said to be unknown.</summary>
+        internal string[] Of(IReadOnlyList<IReadOnlyList<TrialMorphemeIds>> readings, int letters)
         {
-            var glosses = reading.Select(Gloss).ToArray();
-            if (glosses.All(gloss => gloss is null))
-            {
-                Missing = true;
-                return null;
-            }
-            Missing |= glosses.Any(gloss => gloss is null);
-            return "\"" + string.Join("-", glosses.Select(gloss => gloss ?? "?")).Normalize(NormalizationForm.FormC) + "\"";
+            if (Counted.Value is { } work) work.ReadingsNamed += readings.Count;
+            if (readings.Count == 0 || Cache() is not { } cache) return [];
+            return [.. readings.Select(reading => Meaning(cache, reading, letters)).Distinct(StringComparer.Ordinal)];
         }
 
-        private string? Gloss(TrialMorphemeIds morpheme)
+        private string Meaning(LcmCache cache, IReadOnlyList<TrialMorphemeIds> reading, int letters)
         {
-            if (Cache() is not { } cache) return null;
-            var repository = cache.ServiceLocator.ObjectRepository;
-            ILexSense? sense = null;
-            if (CanonicalId.TryParse(morpheme.SenseId ?? "", out var senseId) &&
-                repository.TryGetObject(senseId.ToGuid(), out var found))
-                sense = found as ILexSense;
-            if (sense is null && CanonicalId.TryParse(morpheme.EntryId ?? "", out var entryId) &&
-                repository.TryGetObject(entryId.ToGuid(), out var entry))
-                sense = (entry as ILexEntry)?.SensesOS.FirstOrDefault();
-            var text = sense?.Gloss.BestAnalysisAlternative?.Text;
+            var glosses = reading.Select(morpheme => Gloss(cache, morpheme)).ToArray();
+            Unnamed |= glosses.Any(gloss => gloss is null);
+            return glosses.All(gloss => gloss is null) ? Unknown
+                : "\"" + Cut(string.Join("-", glosses.Select(gloss => gloss ?? "?")), letters) + "\"";
+        }
+
+        // Only the reading's own sense: an entry's other senses would say something the reading does not.
+        private static string? Gloss(LcmCache cache, TrialMorphemeIds morpheme)
+        {
+            if (!CanonicalId.TryParse(morpheme.SenseId ?? "", out var id) ||
+                !cache.ServiceLocator.ObjectRepository.TryGetObject(id.ToGuid(), out var found))
+                return null;
+            var text = (found as ILexSense)?.Gloss.BestAnalysisAlternative?.Text;
             return string.IsNullOrWhiteSpace(text) || text == "***" ? null : text;
         }
 
@@ -313,12 +538,22 @@ internal static class TrialPage
             try
             {
                 var path = ProjectStoreCommand.ReadExisting(projectPath, CommandOutcome<string?>.Success(null),
-                    (database, project) => CommandOutcome<string?>.Success(new BaselineRepository(database)
-                        .GetCurrentPublished(ProjectWorkspaceKey.Compute(project))?.FwDataPath)).Value;
-                if (path is not null && File.Exists(path)) _lease = TrialProjectRead.OpenBaseline(path);
+                    (database, project) =>
+                    {
+                        var current = new BaselineRepository(database)
+                            .GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
+                        return CommandOutcome<string?>.Success(
+                            current?.Token.HasSameSemanticIdentity(pinned) == true ? current.FwDataPath : null);
+                    }).Value;
+                if (path is not null && File.Exists(path))
+                {
+                    if (Counted.Value is { } work) work.BaselineOpens++;
+                    _lease = TrialProjectRead.OpenBaseline(path);
+                }
             }
             // A meaning that cannot be read is said to be missing; it never hides the page.
             catch (Exception exception) when (exception is not OperationCanceledException) { }
+            Missing = _lease is null;
             return _lease?.Cache;
         }
 
