@@ -31,9 +31,9 @@ public sealed class PageCursorBindingTests
     }
 
     [Fact]
-    public void AFalseSwitchAndAnotherUnicodeFormDoNotChangeTheQuery()
+    public void AnotherUnicodeFormDoesNotChangeTheQueryAndTheTextFalseDoes()
     {
-        Assert.Equal(Key(("where", "a")), Key(("where", "a"), ("fold_case", "false")));
+        Assert.NotEqual(Key(("where", "a")), Key(("where", "a"), ("label", "false")));
         Assert.Equal(Key(("where", "\u00e9")), Key(("where", "e\u0301")));
     }
 
@@ -68,6 +68,37 @@ public sealed class PageCursorBindingTests
         }
         Assert.Equal("mark", ResultPaging.StampOf(stamped));
         Assert.False(PageCursorBinding.Matches(ResultPaging.Cursor(25), own));
+    }
+
+    [Fact]
+    public void TheKeyIsWorkedOutOnceAndOnlyWhenACursorIsMadeOrChecked()
+    {
+        var evaluated = 0;
+        using (PageCursorBinding.Begin(() => { evaluated++; return "key"; }))
+        {
+            Assert.True(PageCursorBinding.Matches(null, () => throw new InvalidOperationException()));
+            ResultPaging.Cursor(0);
+            Assert.Equal(0, evaluated);
+            ResultPaging.Cursor(25);
+            ResultPaging.Cursor(50);
+        }
+
+        Assert.Equal(1, evaluated);
+    }
+
+    [Theory]
+    [InlineData("[zz")]
+    [InlineData("[x")]
+    public void AWhereThatOnlyLooksLikeJsonGoesInAsTyped(string where) =>
+        Assert.NotEqual(Key(("where", where)), Key(("where", "[y")));
+
+    [Fact]
+    public void AValueThatCannotBeResolvedGoesInAsTyped()
+    {
+        var key = PageCursorBinding.KeyOf("list", [KeyValuePair.Create("project", "a")],
+            _ => throw new ArgumentException("no such path"));
+
+        Assert.Equal(Key(("project", "a")), key);
     }
 
     [Fact]

@@ -131,6 +131,112 @@ public sealed class PageCursorFollowCliTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("list", "requests")]
+    [InlineData("proposals", null)]
+    public void AnUnresolvableProjectWithACursorIsReportedByTheCommand(string verb, string? noun)
+    {
+        string[] command = [verb, .. noun is null ? Array.Empty<string>() : [noun], "--project", "\0", "--json"];
+        var plain = Run(command);
+        var paged = Run([.. command, "--cursor", SIL.Motif.Contract.Responses.ResultPaging.Cursor(5)]);
+
+        Assert.True(paged.ExitCode == 1, paged.Output + paged.Error);
+        Assert.Contains("project.invalid", paged.Error + paged.Output, StringComparison.Ordinal);
+        Assert.Equal(plain.ExitCode, paged.ExitCode);
+    }
+
+    [Fact]
+    public void AnUnreadableQueryDocumentWithACursorIsReportedAsWithoutOne()
+    {
+        var document = Path.Combine(_root, "query.json");
+        File.WriteAllText(document, "{}");
+        using var locked = new FileStream(document, FileMode.Open, FileAccess.Read, FileShare.None);
+        string[] command = ["query", "--project", Path.Combine(_root, "a.fwdata"), "--query-json", document, "--json"];
+
+        var plain = Run(command);
+        var paged = Run([.. command, "--cursor", SIL.Motif.Contract.Responses.ResultPaging.Cursor(5)]);
+
+        Assert.True((plain.Output + plain.Error).Contains("cannot be read", StringComparison.Ordinal), plain.Output + plain.Error);
+        Assert.Equal(plain.ExitCode, paged.ExitCode);
+        Assert.Equal(plain.Output + plain.Error, paged.Output + paged.Error);
+    }
+
+    [Fact]
+    public void ACursorFromOneQueryDocumentOnStandardInputIsRefusedForAnother()
+    {
+        using var project = new WalkthroughProject(_pristine);
+        var path = project.FwDataPath;
+        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), Path.Combine(_root, "machine"));
+        Assert.True(capture.Succeeded, capture.Refusal?.Message);
+        string Document(string morphType) => JsonSerializer.Serialize(new
+        {
+            version = "motif.query.v2", from = "forms", at = "baseline", limit = 1,
+            where = new { field = "morph-type", op = "eq", value = morphType },
+        });
+        CliProcessResult Query(string document, params string[] more) => CliInProcess.RunStart(
+            CliProcess.CreateStartInfo(Path.Combine(_root, "machine"), FakeParser.ExecutablePath, true,
+                ["query", "--project", path, "--query-json", "-", "--json", .. more]), document);
+        var first = Query(Document("stem"));
+        Assert.True(first.ExitCode == 0, first.Output + first.Error);
+        var cursor = JsonNode.Parse(first.Output)!["result"]!["truncated"]!["nextCursor"]!.GetValue<string>();
+
+        var same = Query(Document("stem"), "--cursor", cursor);
+        var other = Query(Document("suffix"), "--cursor", cursor);
+
+        Assert.True(same.ExitCode == 0, same.Output + same.Error);
+        Assert.Contains("paging.invalid", other.Output + other.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AWhereThatIsNotJsonGetsTheCommandsOwnError()
+    {
+        string[] query = ["query", "forms", "--project", Path.Combine(_root, "a.fwdata"), "--where", "[zz", "--json"];
+
+        var without = Run(query);
+        var with = Run([.. query, "--cursor", SIL.Motif.Contract.Responses.ResultPaging.Cursor(5)]);
+
+        Assert.DoesNotContain("cli.unexpected", with.Output + with.Error, StringComparison.Ordinal);
+        Assert.Equal((without.ExitCode, without.Output), (with.ExitCode, with.Output));
+    }
+
+    [Fact]
+    public void ALabelCalledFalseIsPartOfTheQuery()
+    {
+        using var project = new WalkthroughProject(_pristine);
+        var path = project.FwDataPath;
+        for (var i = 0; i < 3; i++) Ok("new", "--project", path, "--draft", "d" + i);
+        var cursor = JsonNode.Parse(Ok("proposals", "--project", path, "--limit", "2", "--json").Output)!["nextCursor"]!.GetValue<string>();
+
+        var other = Run("proposals", "--project", path, "--limit", "2", "--cursor", cursor, "--label", "false", "--json");
+
+        Assert.Contains("paging.invalid", other.Output + other.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EachBatchLinesCursorBelongsToThatLinesQuery()
+    {
+        using var project = new WalkthroughProject(_pristine);
+        var path = project.FwDataPath;
+        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), Path.Combine(_root, "machine"));
+        Assert.True(capture.Succeeded, capture.Refusal?.Message);
+        string Batch(params object[] lines) => string.Join('\n', lines.Select(line => JsonSerializer.Serialize(line)));
+        JsonNode Answer(string batch)
+        {
+            var run = CliInProcess.RunStart(CliProcess.CreateStartInfo(Path.Combine(_root, "machine"), FakeParser.ExecutablePath,
+                true, ["query", "entries", "--project", path, "--batch", "-"]), batch);
+            Assert.True(run.ExitCode == 0, run.Output + run.Error);
+            return JsonNode.Parse(run.Output.Split('\n')[0])!;
+        }
+        var first = Answer(Batch(new { limit = 1 }));
+        var cursor = (first["result"]!["nextCursor"] ?? first["result"]!["truncated"]!["nextCursor"])!.GetValue<string>();
+
+        var same = Answer(Batch(new { limit = 1, cursor }));
+        var other = Answer(Batch(new { limit = 1, sort = "id", cursor }));
+
+        Assert.NotNull(same["result"]);
+        Assert.Contains("paging.invalid", other.ToJsonString(), StringComparison.Ordinal);
+    }
+
     private void Follow(string[] arguments, string rows)
     {
         var whole = Rows(Ok([.. arguments, "--limit", "200", "--json"]), rows);

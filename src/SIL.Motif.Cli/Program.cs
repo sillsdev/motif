@@ -549,9 +549,30 @@ try
     if (repeated is { } twice)
         return Usage(RepeatedFlags.Message(resolvedUsageCommand, parsedPositionals, twice.Name, twice.Values),
             flags.ContainsKey("json") || asJson);
-    var cursorKey = CliCursorBinding.KeyOf(resolvedUsageCommand, parsedPositionals, flags, usageArguments.Forwarded, rest);
-    using var boundCursors = PageCursorBinding.Begin(cursorKey);
-    if (CliCursorBinding.Refusal(resolvedUsageCommand, flags, cursorKey) is { } otherQuery)
+    // Standard input is read once, by whichever of the command and the cursor key asks first.
+    Lazy<string>? queryDocumentRead = null;
+    string ReadQueryDocument(string source) => (queryDocumentRead ??=
+        new Lazy<string>(() => source == "-" ? InvocationInput.ReadAllStdin() : File.ReadAllText(source))).Value;
+    var unreadableInput = false;
+    string? KeyQueryDocument(string source)
+    {
+        // An unreadable document is left out of the key; the command reads it and reports why.
+        try
+        {
+            if (GuardInputRead(source, flags.GetValueOrDefault("project") ?? "", "query-json", allowStdin: true) is null)
+                return ReadQueryDocument(source);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
+            or NotSupportedException or System.Security.SecurityException)
+        {
+        }
+        unreadableInput = true;
+        return null;
+    }
+    var cursorKey = new Lazy<string>(() => CliCursorBinding.KeyOf(resolvedUsageCommand, parsedPositionals, flags,
+        usageArguments.Forwarded, rest, KeyQueryDocument, () => unreadableInput = true));
+    using var boundCursors = PageCursorBinding.Begin(() => cursorKey.Value);
+    if (CliCursorBinding.Refusal(resolvedUsageCommand, flags, () => cursorKey.Value, () => unreadableInput) is { } otherQuery)
     {
         var refused = CommandTextRenderer.Render(CommandOutcome<object>.Refused(otherQuery), flags.ContainsKey("json") || asJson);
         error.Write(refused.Output);
@@ -2956,9 +2977,7 @@ try
                 string queryJson;
                 try
                 {
-                    queryJson = queryJsonSource == "-"
-                        ? InvocationInput.ReadAllStdin()
-                        : File.ReadAllText(queryJsonSource);
+                    queryJson = ReadQueryDocument(queryJsonSource);
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {

@@ -1,3 +1,5 @@
+using System.Globalization;
+using SIL.Motif.Host;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using SIL.Motif.Contract.Commands;
@@ -165,7 +167,8 @@ public static class SubjectQueryCommand
             if (!counted.Succeeded) return CommandOutcome<IReadOnlyList<JsonObject>>.Refused(counted.Refusal!);
             attested = counted.Value;
         }
-        var outcome = SubjectRunner.RunMany(projectPath, at, good, null, actor, cancellationToken, attested);
+        var outcome = SubjectRunner.RunMany(projectPath, at, good, null, actor, cancellationToken, attested,
+            query => BatchLineKey(projectPath, at, source, query));
         if (!outcome.Succeeded) return CommandOutcome<IReadOnlyList<JsonObject>>.Refused(outcome.Refusal!);
         var next = 0;
         var lines = new List<JsonObject>();
@@ -185,6 +188,19 @@ public static class SubjectQueryCommand
             lines.Add(line);
         }
         return CommandOutcome<IReadOnlyList<JsonObject>>.Success(lines);
+    }
+
+    private static string BatchLineKey(string? projectPath, string? at, string? source, SubjectQuery query)
+    {
+        var arguments = new (string Name, string? Value)[]
+        {
+            ("project", projectPath), ("at", at ?? "baseline"), ("in", source), ("subject", query.Subject), ("where", query.Where),
+            ("select", query.Select), ("group", string.Join(',', query.Group ?? [])), ("having", query.Having),
+            ("examples", query.Examples.ToString(CultureInfo.InvariantCulture)), ("sort", query.Sort),
+        };
+        return PageCursorBinding.KeyOf("batch line",
+            arguments.Where(pair => !string.IsNullOrEmpty(pair.Value)).Select(pair => KeyValuePair.Create(pair.Name, pair.Value!)),
+            path => MachineScope.FullPath(path));
     }
 
     private static BatchSlot Bad(int number, JsonNode query, string problem, string subject) => new(query, null,

@@ -130,6 +130,29 @@ public sealed class PageCursorFollowToolTests(PristineProjectFixture pristine)
             ("project", Path.GetRelativePath(Environment.CurrentDirectory, context.ProjectPath)));
     }
 
+    [Fact]
+    public async Task AWhereThatIsNotJsonGetsTheToolsOwnError()
+    {
+        using var project = new WalkthroughProject(pristine);
+        var context = Prepare(project);
+        var arguments = new Dictionary<string, JsonElement>
+        {
+            ["project"] = JsonSerializer.SerializeToElement(context.ProjectPath),
+            ["from"] = JsonSerializer.SerializeToElement("entries"),
+            ["where"] = JsonSerializer.SerializeToElement("[x"),
+            ["cursor"] = JsonSerializer.SerializeToElement(SIL.Motif.Contract.Responses.ResultPaging.Cursor(5)),
+        };
+
+        async Task<string> Query() => (await MotifMcpServer.CallAsync(context, MotifMcpServer.Expose(ToolProfile.Load("full")),
+            "motif_query", arguments, CancellationToken.None)).StructuredContent?.ToString() ?? string.Empty;
+
+        var with = await Query();
+        arguments.Remove("cursor");
+
+        Assert.DoesNotContain("tool.failed", with, StringComparison.Ordinal);
+        Assert.Equal(await Query(), with);
+    }
+
     private static async Task FollowAsync(ServerContext context, string tool, (string Name, object Value)[] arguments,
         string rows, int limit)
     {
