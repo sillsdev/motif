@@ -28,6 +28,18 @@ internal static class CheckText
         if (check.PatternsNotRead is { } unread) text.AppendLine(unread);
         Rows("Words that stopped parsing", check.StoppedParsing, Readings);
         Rows("Words that lost an approved reading", check.LostApproved, Readings);
+        if (check.DroppedGrammar is { } dropped)
+        {
+            if (!dropped.Checked)
+                text.AppendLine("Dropped grammar was not checked: " + dropped.NotCheckedReason);
+            else
+            {
+                Line($"Grammar the parser drops because of the Draft: {dropped.Introduced.Count + dropped.OmittedFindings}");
+                AssessmentTextRenderer.AppendFindings(text, dropped);
+                if (dropped.PreExisting > 0)
+                    Line($"  {dropped.PreExisting} dropped finding(s) were already in the Baseline's grammar.");
+            }
+        }
         if (check.Hold is { } hold) text.AppendLine("Held: " + hold);
         Rows("No reading before or after; a Trial holds on these unless --expect-open declares them", check.OpenWords,
             word => word);

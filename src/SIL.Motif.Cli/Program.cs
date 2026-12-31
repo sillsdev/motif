@@ -795,15 +795,18 @@ try
             PendingChanges.StagingUndo.Unknown => RefusalFactNames.StagedUnknown,
             _ => RefusalFactNames.StagedNone,
         };
+        // A staged Source has no change id, so only its operation ids name it.
+        var removeOwn = ownOperations.Length == 0 ? "'remove-operations --project <fwdata> --draft pending-changes <operationId>'"
+            : $"'remove-operations --project <fwdata> --draft pending-changes {string.Join(' ', ownOperations)}'";
         var note = undo switch
         {
             PendingChanges.StagingUndo.Undone =>
                 " Nothing was staged: this --apply took back the change it staged, and earlier pending changes are untouched.",
             PendingChanges.StagingUndo.NothingStaged => " This command staged no change, so no pending change was added or removed.",
             PendingChanges.StagingUndo.Left =>
-                " The pending changes held more than this command staged, so what it staged was left in place; see them with 'pending-changes' and remove them with 'remove-pending-change'.",
+                $" The pending changes held more than this command staged, so what it staged was left in place; see them with 'pending-changes' and remove them with {removeOwn}.",
             _ =>
-                " The pending changes could not be read, so whether this command's staged change is still there is not known; see them with 'pending-changes' and remove them with 'remove-pending-change'.",
+                $" The pending changes could not be read, so whether this command's staged change is still there is not known; see them with 'pending-changes' and remove them with {removeOwn}.",
         };
         return CommandOutcome<ApplyPendingResult>.Refused(new Refusal(refusal.Code, refusal.Reason, refusal.Message + note, facts,
             refusal.ParserDiagnostic));

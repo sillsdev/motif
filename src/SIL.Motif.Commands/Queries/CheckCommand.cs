@@ -20,7 +20,9 @@ using SIL.Motif.Host.Texts;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Assess;
+using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Preferences;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Jobs;
@@ -139,10 +141,13 @@ public static class CheckCommand
             var retargets = ProposalRetargets.Read(proposed.Cache, proposal);
 
             EntryMergeMap merges;
+            bool grammarUnchanged;
             try
             {
-                merges = EntryMergeMap.From(TrialReviewEvidence.EntryMergesIn(
-                    proposed.Apply(proposal, prerequisites, cancellationToken).ExpectedEffects));
+                var applied = proposed.Apply(proposal, prerequisites, cancellationToken);
+                merges = EntryMergeMap.From(TrialReviewEvidence.EntryMergesIn(applied.ExpectedEffects));
+                // The Trial's own test for a change the parser does not read.
+                grammarUnchanged = TrialJobHandler.IsGrammarUnchanged(applied, proposed.Cache, prerequisites.Count > 0);
             }
             catch (ProposalRefusalException exception)
             {
@@ -161,8 +166,14 @@ public static class CheckCommand
             var declaredSets = (configuration.GateWordSets ?? []).ToHashSet(StringComparer.Ordinal);
             var compared = Compare(words, never, casing, before, after, cases, declaredSets, retargets, merges,
                 new PatternExcuses(database, ProjectWorkspaceKey.Compute(project)), negativeSetsByWord);
+            // Last, since it closes the copy: both parsers read files.
+            var dropped = grammarUnchanged ? new DroppedGrammar([], 0)
+                : baseline is null
+                ? DroppedGrammar.NotChecked("The project has no Baseline, so there is no unchanged grammar to compare with.")
+                : DroppedSince(database, project, baseline, proposed, proposal, invoker, parserPath, cancellationToken);
             var response = compared with
             {
+                DroppedGrammar = dropped,
                 Draft = draft,
                 ParserWarnings = parserWarning is null ? compared.ParserWarnings : [parserWarning, .. compared.ParserWarnings],
                 GateSetsNotRead = unreadSets,
@@ -195,6 +206,33 @@ public static class CheckCommand
         finally
         {
             opened?.Dispose();
+        }
+    }
+
+    // The Trial's comparison, over the copy with the Draft in; a Baseline check run here is not stored.
+    private static DroppedGrammar DroppedSince(MotifDatabase database, ProjectLocator project, BaselineRecord baseline,
+        ProposedProject proposed, Contract.Model.Proposal proposal, IPanGlossInvoker invoker, string parserPath,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var storedAnalyses = FileDefaultProposalChecksStore.ForInstallation().StoredAnalyses;
+            var identity = ProjectJobHandlers.BaselineCheckIdentity(parserPath, storedAnalyses).Identity;
+            var candidate = proposed.FwDataPath;
+            proposed.Close();
+            var label = "check-grammar:" + ProjectWorkspaceKey.Compute(project);
+            using var lease = AssessmentRunLock.AcquireForBaseline(baseline.FwDataPath, cancellationToken);
+            return DroppedGrammarCheck.CheckAsync(
+                    (path, name, onWait, token) => TrialGrammarCheck.RunAsync(invoker, label, storedAnalyses, path, name,
+                        token, onWait),
+                    database, baseline.Token, baseline.FwDataPath, candidate, project.FieldWorksProjectIdentity, proposal,
+                    null, cancellationToken, identity ?? string.Empty, keepBaselineCheck: false,
+                    baselineOnlyForDrops: true, run: "check")
+                .GetAwaiter().GetResult().Result;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return DroppedGrammar.NotChecked(DroppedGrammarClassifier.BoundMessage(exception.Message));
         }
     }
 

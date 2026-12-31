@@ -128,20 +128,31 @@ public sealed record CheckResponse(string Draft, string Revision, string Compare
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? PatternsNotRead { get; init; }
 
+    /// <summary>
+    /// The grammar the parser drops because of the Draft, judged as a Trial judges it, or why that could not be told;
+    /// <see cref="Responses.DroppedGrammar.PreExisting"/> only counts what the Baseline already dropped.
+    /// </summary>
+    public DroppedGrammar? DroppedGrammar { get; init; }
+
     /// <summary>Why a Trial of the Draft on these words would not be green although nothing is lost, or null.</summary>
     public string? Hold { get; init; }
 
     /// <summary>
-    /// The verdict a Trial's gate would reach on what the Draft changes: a loss, unmeasured when a word holds or
-    /// something was not measured, else green. A never-form that parses counts as a loss. Unlike the gate,
-    /// <see cref="OpenWords"/> do not count.
+    /// The verdict a Trial's gate would reach on what the Draft changes: a loss, dropped grammar, unmeasured when a
+    /// word holds or something was not measured, else green. A never-form that parses counts as a loss. Unlike the
+    /// gate, <see cref="OpenWords"/> do not count, and without a Baseline dropped grammar that could not be told does
+    /// not either.
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public TrialGateState Verdict =>
         StoppedParsing.Total > 0 || LostApproved.Total > 0 || Never.Parsing.Count > 0 || NegativeSetConflicts is { Total: > 0 }
             ? TrialGateState.Loss
-        : Hold is not null || Unknown.Total > 0 || Never.Judged < Never.Named ? TrialGateState.Unmeasured
+        : DroppedGrammar is { Introduced.Count: > 0 } ? TrialGateState.DroppedGrammar
+        : Hold is not null || Unknown.Total > 0 || Never.Judged < Never.Named || DroppedGrammarUnchecked
+            ? TrialGateState.Unmeasured
         : TrialGateState.Green;
+
+    private bool DroppedGrammarUnchecked => ComparedWith == "baseline" && DroppedGrammar is { Checked: false };
 
     /// <summary>Concise one-line closing summary naming every concerning count above zero, or confirming all words read cleanly.</summary>
     public string Summary
@@ -159,6 +170,12 @@ public sealed record CheckResponse(string Draft, string Revision, string Compare
                 var unjudged = Never.Named - Never.Judged;
                 issues.Add($"{unjudged} {(unjudged == 1 ? "never-form" : "never-forms")} not judged");
             }
+            if (DroppedGrammar is { Introduced.Count: > 0 } dropped)
+            {
+                var count = dropped.Introduced.Count + dropped.OmittedFindings;
+                issues.Add($"{count} dropped grammar {(count == 1 ? "finding" : "findings")}");
+            }
+            if (DroppedGrammarUnchecked) issues.Add("dropped grammar not checked");
             if (Hold is not null) issues.Add("held");
             if (Doubled.Total > 0) issues.Add($"{Doubled.Total} with a further reading a Trial would hold");
             if (NegativeSetConflicts is { Total: > 0 } conflicts)

@@ -9,7 +9,7 @@
 
 - A corpus Source also takes `--bundle <bundle.json>`, the bundle a fetching tool writes. Its Documents and provenance are taken in, and the bundle's corpus id must be the Source id (a bundle for another corpus is refused as `corpus.bundle-invalid`). Each Document keeps its own licence. Give `--path` too: it is the Source's file or folder.
 
-Add `--apply` to apply every pending change straight after staging. If that Apply is refused, the command takes back what it staged and says so; changes staged earlier stay. The refusal's `staged` fact says what is left: `none`, `left` (its change is still staged because the pending changes held more than it staged; `remove-pending-change` takes it out) or `unknown` (the store could not be read). A Proposal that only registers or edits Sources needs no Trial, even in Autonomous mode ([`apply --proposal`](cmd:apply%20--proposal) lists every such Proposal). The first Apply that needs them adds the Source's custom fields to the project.
+Add `--apply` to apply every pending change straight after staging. If that Apply is refused, the command takes back what it staged and says so; changes staged earlier stay. The refusal's `staged` fact says what is left: `none`, `left` (its change is still staged because the pending changes held more than it staged; `remove-operations --draft pending-changes` takes it out) or `unknown` (the store could not be read). A Proposal that only registers or edits Sources needs no Trial, even in Autonomous mode ([`apply --proposal`](cmd:apply%20--proposal) lists every such Proposal). The first Apply that needs them adds the Source's custom fields to the project.
 
 ## Example
 

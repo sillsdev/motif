@@ -156,6 +156,14 @@ internal static class AssessmentTextRenderer
             ? "  Clean: the parser dropped no grammar that the Proposal adds or edits."
             : "  NOT clean: PanGloss dropped grammar that the Proposal adds or edits, with only a warning. " +
               $"Apply will refuse this Proposal ({RefusalCodes.ApplyDroppedGrammar}).");
+        AppendFindings(text, dropped);
+        if (dropped.PreExisting > 0)
+            text.AppendLine($"  {dropped.PreExisting} dropped finding(s) were already in the Baseline's grammar.");
+    }
+
+    // The findings a Trial and a check both list.
+    internal static void AppendFindings(StringBuilder text, DroppedGrammar dropped)
+    {
         foreach (var finding in dropped.Introduced)
         {
             var named = finding.Objects.Count == 0
@@ -165,8 +173,6 @@ internal static class AssessmentTextRenderer
             text.AppendLine($"    {finding.Code} on {named}: {finding.Message}");
         }
         if (dropped.OmittedFindings > 0) text.AppendLine($"    and {dropped.OmittedFindings} more.");
-        if (dropped.PreExisting > 0)
-            text.AppendLine($"  {dropped.PreExisting} dropped finding(s) were already in the Baseline's grammar.");
     }
 
     internal static string RenderActivity(ActivitySummary summary)

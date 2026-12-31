@@ -75,7 +75,8 @@ public sealed class StagedListIdentityTests(PristineProjectFixture pristine)
     {
         using var cache = pristine.NewScratch();
         var exception = Assert.Throws<InvalidOperationException>(() => Run(cache, kind, null, CanonicalId.Mint()));
-        Assert.Contains("remove-pending-change", exception.Message);
+        // None of these has a change id in every Draft, so only remove-operations takes them all.
+        Assert.Contains("'remove-operations --project <fwdata> --draft <draft> ", exception.Message);
         Assert.Contains("stage it again with", exception.Message);
     }
 }

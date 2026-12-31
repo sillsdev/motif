@@ -239,6 +239,7 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
         {
             Respond = request =>
             {
+                if (request is PanGlossRequest.GrammarHealth) return NothingDropped();
                 var batch = Assert.IsType<PanGlossRequest.Batch>(request);
                 var named = batches++ == 0 ? "plain plain2" : "plain";
                 Directory.CreateDirectory(batch.WorkDirectory!);
@@ -379,6 +380,9 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
 
     private const string NotSegmentable = "not-segmentable";
 
+    private static PanGlossOutcome NothingDropped() =>
+        new PanGlossOutcome.Completed(CheckDroppedGrammarTests.Report([]), string.Empty, TimeSpan.Zero);
+
     // The parser answers the first batch with the readings before and the second with those after.
     private static CheckResponse Check(string project, string[] words, Dictionary<string, ParseMorph[]> readings,
         string[] before, string[] after, (long Before, long After)? work = null, string? screenedBefore = null)
@@ -388,6 +392,7 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
         {
             Respond = request =>
             {
+                if (request is PanGlossRequest.GrammarHealth) return NothingDropped();
                 var batch = Assert.IsType<PanGlossRequest.Batch>(request);
                 var first = batches++ == 0;
                 var side = first ? before : after;
