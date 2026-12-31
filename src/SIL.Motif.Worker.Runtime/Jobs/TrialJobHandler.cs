@@ -1,3 +1,5 @@
+using SIL.Motif.Scripture;
+using System.Collections.Concurrent;
 using SIL.Motif.Host;
 using System.Diagnostics;
 using System.Text;
@@ -952,6 +954,10 @@ internal sealed class TrialJobHandler
                     ? candidateGrammarDigest ?? await PanGlossGrammarDigest.ReadAsync(_parserPath,
                         candidate.GrammarPath, "trial-after-grammar-digest", cancellationToken).ConfigureAwait(false)
                     : null;
+                var coverageIdentity = assessor is PanGlossAssessor && File.Exists(_parserPath)
+                    ? await CoverageIdentityAsync(baseline, expectedParserBytes, afterGrammarDigest ?? candidateGrammarDigest,
+                        candidate, cancellationToken).ConfigureAwait(false)
+                    : null;
                 var records = new List<NewAssessmentRecord>();
                 var exampleRows = new List<TrialExampleRows>();
                 var beforeAssessments = new List<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)>();
@@ -1044,6 +1050,7 @@ internal sealed class TrialJobHandler
                             ReviewGdrClaimScopes = review?.Ledger.GdrClaimScopes,
                             ReviewEntryMerges = review?.Ledger.EntryMerges,
                             ReviewAfterReuse = afterReuse,
+                            Coverage = coverageIdentity,
                             Parsimony = parsimony?.Comparison,
                         },
                     MotifJson.CreateOptions());
@@ -1196,6 +1203,35 @@ internal sealed class TrialJobHandler
         }
     }
 
+    // A Baseline file never changes, so one parser build reads its grammar once.
+    private static readonly ConcurrentDictionary<(string Bundle, string Parser), string> BaselineDigests = new();
+
+    // Null, never a failed Trial, when a digest could not be read: the Apply then records no coverage and says why.
+    private async Task<TrialCoverageIdentity?> CoverageIdentityAsync(BaselineRecord baseline, string? parserSha,
+        string? after, CandidateRun candidate, CancellationToken cancellationToken)
+    {
+        if (after is null) return null;
+        try
+        {
+            var parser = parserSha ?? BatchInvocationEvidence.DigestFile(_parserPath);
+            if (!BaselineDigests.TryGetValue((baseline.Token.BundleDigest, parser), out var before))
+            {
+                before = await PanGlossGrammarDigest.ReadAsync(_parserPath, baseline.FwDataPath,
+                    "trial-coverage-grammar-digest", cancellationToken).ConfigureAwait(false);
+                if (before is null) return null;
+                BaselineDigests[(baseline.Token.BundleDigest, parser)] = before;
+            }
+            return new TrialCoverageIdentity(before, after, parser, candidate.Scope.PerWordParserWorkLimit.Work,
+                candidate.Scope.PerWordLimit is { } limit ? (int)limit.TotalMilliseconds : null)
+            { Sources = candidate.Sources };
+        }
+        catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
+        {
+            Trace.TraceWarning("The Baseline's grammar digest could not be read: {0}", exception.Message);
+            return null;
+        }
+    }
+
     // What one attempt on a throwaway copy produces; assembled on the lane, read off it.
     private sealed record CandidatePartition(string? WritingSystemId, IReadOnlyList<string> CaseKeys,
         AssessmentScope.Words Scope, Selection Selection);
@@ -1264,7 +1300,12 @@ internal sealed class TrialJobHandler
         string ExportedDirectory, string GrammarPath, IReadOnlyDictionary<string, string> ProjectStandings,
         IReadOnlyList<CandidatePartition> Partitions, GdrSyncPlan? GuidePlan = null, double PrepareSeconds = 0,
         IReadOnlyList<GdrClaimScope>? GdrClaimScopes = null, CandidateRulings? Rulings = null,
-        BorrowableCandidateScratch? Scratch = null, bool GrammarUnchanged = false);
+        BorrowableCandidateScratch? Scratch = null, bool GrammarUnchanged = false,
+        IReadOnlyList<TrialSource>? Sources = null);
+
+    private static IReadOnlyList<TrialSource>? ReadSources(LcmCache? cache) => cache is null ? null :
+        [.. SourceList.Read(cache).Select(entry => new TrialSource(entry.Id, entry.Kind.ToString(), entry.Status.ToString(),
+            entry.Error, entry.Path))];
 
     // True only with no prerequisites and every Dry Run effect outside PanGloss's Snapshot.
     internal static bool IsGrammarUnchanged(DryRunModel dryRun, LcmCache? cache, bool hasPrerequisites)
@@ -1390,7 +1431,7 @@ internal sealed class TrialJobHandler
                 candidate = new CandidateRun(dryRun, scope, Selection.Create(scopeConfiguration.Name, words),
                     exportedDirectory, grammarPath,
                     projectStandings, partitions, ReadGuidePlan(claim.JobId, claim.Database, cache, plan),
-                    GdrClaimScopes: GdrClaimScopesAdvisory(claim.JobId, cache), Rulings: rulings,
+                    GdrClaimScopes: GdrClaimScopesAdvisory(claim.JobId, cache), Rulings: rulings, Sources: ReadSources(cache),
                     Scratch: heldScratch,
                     GrammarUnchanged: IsGrammarUnchanged(dryRun, cache, hasPrerequisites: plan.Prerequisites.Count > 0));
                 candidate = candidate with { PrepareSeconds = TrialPhaseLog.Since(prepareStarted) };
@@ -1729,6 +1770,9 @@ internal sealed class TrialJobHandler
         public IReadOnlyList<Contract.Review.EntryMergeStep>? ReviewEntryMerges { get; init; }
         [JsonPropertyName("reviewAfterReuse"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public SideReuseCounts? ReviewAfterReuse { get; init; }
+        /// <summary>What the Trial measured under; null when a grammar digest could not be read.</summary>
+        [JsonPropertyName("coverage"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public TrialCoverageIdentity? Coverage { get; init; }
         [JsonPropertyName("parsimony"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public TrialParsimony? Parsimony { get; init; }
     }

@@ -14,6 +14,8 @@ The answer is `motif.trial.summary.v1`: the identity and pins, `freshness.relati
 
 The whole report's `gate.holds` (`row.report.gate.holds` in the `--out` file) lists why the gate is not green, each with its `kind`, `count`, up to 20 `words`, `remedy` and the `waiver` option that would cover it (or null); it is empty for a green gate. A report saved by an earlier build has no `holds` field, which says nothing about its holds: read its `reason`, or add `--refresh-report` to get a report that has them.
 
+`coverageNotice` appears only when an Apply of this Trial would record no token or type coverage: it says why and names the one command that fixes it ([grammar progress](cmd:grammar%20progress)). It is a notice and never holds an Apply.
+
 ## Write the whole report
 
 `--out <file.jsonl>` writes one JSON object per line and answers with a receipt: `path`, `rows`, `bytes`, `sha256`, `written`, `reportId`, `reportDigest`, `trialJobId`, the attestation counts, `stoppedRows` (for `rows` or `stopped`) and, for `rows`, `retirementRows`, `signatureRows`, `witnessRows` and `lossLists`.

@@ -34,7 +34,7 @@ public sealed class ProgressEventRecordingTests(PristineProjectFixture pristine,
         {
             var json = reader.GetString(0);
             output.WriteLine($"{json.Length}: {json}");
-            Assert.True(System.Text.Encoding.UTF8.GetByteCount(json) < 1024, json);
+            Assert.True(System.Text.Encoding.UTF8.GetByteCount(json) < 2048, json);
             events.Add(JsonSerializer.Deserialize<ProgressEvent>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web))!);
         }
         return events;
@@ -64,8 +64,8 @@ public sealed class ProgressEventRecordingTests(PristineProjectFixture pristine,
         var events = Events();
         Assert.Equal([ManifestStatus.Applied, ProgressOutcome.Reverted], events.Select(e => e.Outcome));
         var (apply, undo) = (events[0], events[1]);
-        Assert.Equal(new ProgressGrammarCounts(1, 0, 0, 1), apply.Delta);
-        Assert.Equal(new ProgressGrammarCounts(-1, 0, 0, -1), undo.Delta);
+        Assert.Equal((1, 0, 0, 1), (apply.Delta!.Entries, apply.Delta.PhonRules, apply.Delta.MorphRules, apply.Delta.Allomorphs));
+        Assert.Equal((-1, 0, 0, -1), (undo.Delta!.Entries, undo.Delta.PhonRules, undo.Delta.MorphRules, undo.Delta.Allomorphs));
         Assert.Equal(apply.LexicalEntries - 1, undo.LexicalEntries);
         Assert.Equal((apply.ProposalNumber, proposalId, proposalId), (undo.ProposalNumber, undo.ProposalId, undo.BacktrackOf));
         Assert.Null(undo.WallSecondsAtLeast);

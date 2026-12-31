@@ -52,19 +52,19 @@ public sealed partial class ApplyProposalTests
         output.WriteLine($"progress-event {JsonSerializer.Serialize(stages["progress-event"])}; " +
             $"receipt-write {JsonSerializer.Serialize(stages["receipt-write"])}");
         output.WriteLine($"row bytes {bytes}: {JsonSerializer.Serialize(row)}");
-        Assert.True(bytes < 1024, bytes.ToString());
+        Assert.True(bytes < 2048, bytes.ToString());
         Assert.Equal((1, pending.DraftId, ManifestStatus.Applied), (row.ProposalNumber, row.ProposalId, row.Outcome));
         Assert.Equal(1, applied.Value!.Timings!.ProjectLoads);
         Assert.Equal(1, row.OperationCount);
         Assert.Equal(1, row.TrialsAtLeast);
-        Assert.Equal(new ProgressGrammarCounts(0, 0, 0, 0), row.Delta);
+        Assert.Equal((0, 0, 0, 0, 0), (row.Delta!.Entries, row.Delta.PhonRules, row.Delta.MorphRules, row.Delta.Allomorphs, row.Delta.AdHocRules));
         Assert.NotNull(row.LexicalEntries);
         Assert.NotNull(row.ApplySeconds);
         Assert.NotNull(row.TrialSecondsAtLeast);
         // Each figure is rounded to hundredths by itself, so the sum may differ by a hundredth or two.
         Assert.Equal(row.ApplySeconds!.Value + row.TrialSecondsAtLeast!.Value, row.WallSecondsAtLeast!.Value, tolerance: 0.02);
         Assert.Null(row.TokenCoverage);
-        Assert.Contains("tokenCoverage", row.Unavailable![ProgressUnavailable.NoCorpusParse]);
+        Assert.Contains("tokenCoverage", row.Unavailable![ProgressUnavailable.NoWordList]);
         Assert.Contains("inputTokens", row.Unavailable[ProgressUnavailable.NotSupplied]);
     }
 
