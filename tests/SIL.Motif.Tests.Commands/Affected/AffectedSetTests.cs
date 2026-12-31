@@ -181,6 +181,45 @@ public sealed class AffectedSetTests(PristineProjectFixture pristine)
         Assert.Equal(expected, set.Operations.Single().Words);
     }
 
+    // The named words are the last of the list, so a search from the front for each one reads most of it.
+    private static ReadCounter NamedWordReads(int named, int listed)
+    {
+        var forms = Enumerable.Range(0, listed).Select(index => $"w{index:D5}").ToArray();
+        var reads = new ReadCounter();
+        var universe = new CountedList<UniverseWord>(Words(forms), reads);
+        var marks = new AffectedMarks([.. forms.TakeLast(named).Select((form, index) => new OperationMarks(
+            $"op/{index}", "scripture/source/approveOccurrence", OperationDisposition.DirectWords, null, null, [form]))]);
+
+        var set = AffectedSet.Compute(universe, marks, null);
+
+        Assert.Equal(named, set.Rows.Count);
+        Assert.All(set.Rows, row => Assert.Equal([AffectedSet.Texts], row.Sources));
+        return reads;
+    }
+
+    [Fact]
+    public void TheWordListIsReadOnceHoweverManyWordsTheOperationsName()
+    {
+        var small = NamedWordReads(named: 100, listed: 500);
+        var large = NamedWordReads(named: 400, listed: 2_000);
+
+        WorkBudget.AssertReadGrowth(small, 500, large, 2_000, "Looking up the words the operations name in the word list",
+            lookAt: "AffectedSet.Compute in src/SIL.Motif.Commands/Affected/AffectedSet.cs");
+    }
+
+    [Fact]
+    public void ANamedWordListedTwiceTakesItsSourcesFromTheFirst()
+    {
+        UniverseWord[] universe = [new("ka", [AffectedSet.Texts], ["first"]), new("ka", [AffectedSet.Corpus], ["second"])];
+        var marks = new AffectedMarks([new OperationMarks("op/1", "scripture/source/approveOccurrence",
+            OperationDisposition.DirectWords, null, null, ["ka"])]);
+
+        var row = Assert.Single(AffectedSet.Compute(universe, marks, null).Rows);
+
+        Assert.Equal([AffectedSet.Texts], row.Sources);
+        Assert.Equal(["first"], row.SourceIds);
+    }
+
     private const long WorkLimit = 20_000_000;
     private const int TimeoutMs = 1_000;
     private static readonly TrialBudget Trial = new(WorkLimit, TimeoutMs);
