@@ -107,6 +107,8 @@ internal static class OperationParseImpact
 
             // Metadata, glosses, bibliography
             [AttributionOperationKinds.AppendToBibliography] = new(SnapshotFields.LexEntryBibliography, Family.Metadata),
+            [LexEntryBibliographyOperationKinds.SetBibliography] = new(SnapshotFields.LexEntryBibliography, Family.Metadata),
+            [LexEntryBibliographyOperationKinds.ClearBibliography] = new(SnapshotFields.LexEntryBibliography, Family.Metadata),
             [CatalogSourceIdOperationKinds.Set] = new(SnapshotFields.CatalogSourceId, Family.Metadata),
             [CatalogSourceIdOperationKinds.Clear] = new(SnapshotFields.CatalogSourceId, Family.Metadata),
             [LexicalSenseOperationKinds.SetGloss] = new(SnapshotFields.LexSenseGloss, Family.Metadata),

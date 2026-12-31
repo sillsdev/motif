@@ -1,0 +1,1 @@
+- The command a finalize refusal suggests next is now one the command line accepts, such as `motif proposal rationale <id> --project <project> --text <markdown>` (#2814).

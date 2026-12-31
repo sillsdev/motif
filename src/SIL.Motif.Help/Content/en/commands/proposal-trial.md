@@ -48,7 +48,7 @@ The gate holds a doubled word unless an approved Ambiguity Pattern accepts it: i
 
 `--refresh-report` rebuilds the report from the retained evidence with no new parse, so what you intended can be declared after the Trial has finished:
 
-- `--expect-loss <file>` declares intended losses: `word`, `word\tanalysisId`, `word\tanalysisId\treason` (empty `analysisId` allowed), or headered TSV (`word\treason`, `word\tanalysisId\treason`).
+- `--expect-loss <file>` declares intended losses, one per line: `word`, `word\treason`, `word\tanalysisId` or `word\tanalysisId\treason`, or headered TSV. Column 2 of two is an analysis id only when it starts `sha256:`; otherwise it is a reason. On a line of three columns, or under a header naming `analysisId`, it is the id, and an empty one means none. An id that is not `sha256:` and 64 hex digits is refused with its line number. A line with an id excuses only the lost Readings named: an id the word did not lose excuses nothing, never the whole word, and `report.lossDeclarations.refused` says `analysis-id-not-lost`.
 - `--expect-open <file>` declares approved or gold words meant to stay without a reading: word, TAB, reason lines (optional `word\treason` header). `--out <file> --select open` writes every word the report holds or already excuses, so the file replaces an earlier list whole, except for a listed word this Trial did not judge: compare before you replace yours. A report that does not record which words have no reading is refused as `trial.open-words-not-recorded`: run the Trial again. There `counts.open` is `null`, so `0` always means none.
 - `--expect-gold-doubled <file>` declares intended second readings or new double readings outside the approved words: word, TAB, reason lines (optional `word\treason` header), as `motif trial` reads them.
 - `--expect-capped <file>` declares words expected to stop on a parser budget: `word`, `word\treason`, or headered TSV (`word\treason`).
@@ -57,7 +57,7 @@ The gate holds a doubled word unless an approved Ambiguity Pattern accepts it: i
 
 | Flag | Accepted TSV columns (optional header row) |
 | --- | --- |
-| `--expect-loss` | `word`, `word\tanalysisId`, `word\tanalysisId\treason`, or headered `word\treason` / `word\tanalysisId\treason` |
+| `--expect-loss` | `word`, `word\treason`, `word\tanalysisId` (id starts `sha256:`), `word\tanalysisId\treason`, or headered `word\treason` / `word\tanalysisId\treason` |
 | `--expect-capped` | `word`, `word\treason`, or headered `word\treason` |
 | `--expect-open` | `word\treason` (reason required) |
 | `--expect-gold-doubled` | `word\treason` (reason required) |

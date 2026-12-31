@@ -86,6 +86,8 @@ public sealed class OperationParseImpactTests
         {
             // #2735 parse-neutral metadata
             { AttributionOperationKinds.AppendToBibliography, SnapshotFields.LexEntryBibliography, OperationParseImpact.MetadataExemptionReason },
+            { LexEntryBibliographyOperationKinds.SetBibliography, SnapshotFields.LexEntryBibliography, OperationParseImpact.MetadataExemptionReason },
+            { LexEntryBibliographyOperationKinds.ClearBibliography, SnapshotFields.LexEntryBibliography, OperationParseImpact.MetadataExemptionReason },
             { CatalogSourceIdOperationKinds.Set, SnapshotFields.CatalogSourceId, OperationParseImpact.MetadataExemptionReason },
             { CatalogSourceIdOperationKinds.Clear, SnapshotFields.CatalogSourceId, OperationParseImpact.MetadataExemptionReason },
             { LexicalSenseOperationKinds.SetGloss, SnapshotFields.LexSenseGloss, OperationParseImpact.MetadataExemptionReason },
@@ -376,6 +378,23 @@ public sealed class OperationParseImpactTests
             ]));
     }
 
+    [Theory]
+    [InlineData(LexEntryBibliographyOperationKinds.SetBibliography)]
+    [InlineData(LexEntryBibliographyOperationKinds.ClearBibliography)]
+    public void ABibliographyChangeBesideAParseAffectingOneStillRequiresATrial(string kind)
+    {
+        var bibliography = Op(kind);
+        var citationForm = Op(LexEntryCitationFormOperationKinds.SetCitationForm);
+
+        Assert.False(OperationParseImpact.IsExemptWithoutProject([bibliography, citationForm]));
+        Assert.False(AutonomousTrialGate.ExemptOperations(UnusedProject, [bibliography, citationForm]));
+        Assert.Null(OperationParseImpact.ExemptionReasonFor(Of(bibliography, citationForm),
+            [
+                Effect(bibliography.Target!.Value, SnapshotFields.LexEntryBibliography),
+                Effect(citationForm.Target!.Value, "lexical/lexEntry/citationForm"),
+            ]));
+    }
+
     [Fact]
     public void EmptyProposalIsNeverExempt()
     {
@@ -439,6 +458,8 @@ public sealed class OperationParseImpactTests
     [Theory]
     [InlineData(LexicalSenseOperationKinds.SetGloss, SnapshotFields.LexSenseGloss)]
     [InlineData(AttributionOperationKinds.AppendToBibliography, SnapshotFields.LexEntryBibliography)]
+    [InlineData(LexEntryBibliographyOperationKinds.SetBibliography, SnapshotFields.LexEntryBibliography)]
+    [InlineData(LexEntryBibliographyOperationKinds.ClearBibliography, SnapshotFields.LexEntryBibliography)]
     [InlineData(CatalogSourceIdOperationKinds.Set, SnapshotFields.CatalogSourceId)]
     [InlineData(MoInflAffixSlotNameOperationKinds.SetName, SnapshotFields.MoInflAffixSlotName)]
     [InlineData(EditTextNotesOperationKinds.Set, SnapshotFields.TextSegmentNotes)]

@@ -500,7 +500,14 @@ public sealed partial class AutonomousApplyGateMatrixTests
             var lost = words.Contains("gamma") ? "gamma" : "beta";
             bool Changeable(TrialReviewObservation row) => row.Word is "alpha" or "beta" or "gamma";
             beforeObservations = beforeObservations.Select(row => Changeable(row)
-                ? row with { Outcome = "analysed", Morphology = Before(row.Word) with { Analyses = [first] } }
+                ? row with
+                {
+                    Outcome = "analysed",
+                    Morphology = Before(row.Word) with
+                    {
+                        Analyses = changes.Contains("two-readings") && row.Word == lost ? [first, second] : [first],
+                    },
+                }
                 : row).ToArray();
             afterObservations = afterObservations.Select(row =>
             {
