@@ -31,10 +31,16 @@ A Draft that adds a complex form without `abstract` also has that entry's form p
 
 The text answer shows at most 100 rows of each list and gives its whole count; `--json` carries every row.
 
+## Grammar the parser drops
+
+`check` also lists the grammar PanGloss leaves out because of the Draft, such as a form it cannot segment, with the codes and objects a Trial uses. What the Baseline already dropped is only counted. Dropped grammar makes the exit code 2, and Apply would refuse the Trial's Proposal with `apply.dropped-grammar`. When the comparison could not be made, `check` says why; against a Baseline that also gives 2, and without one it changes nothing.
+
+A Draft that changes nothing the parser reads, by the test a Trial uses, runs no grammar check. Otherwise `check` runs PanGloss's grammar check on the copy with the Draft in. Only when that drops something does it also need the Baseline's: it reads the one a Trial kept, and else runs it, which it does not keep. So the second run happens on a grammar that already drops something and has had no Trial since the Baseline was captured, every time `check` runs. One run takes under a second on a small grammar and about half a minute on a large one.
+
 ## Exit codes
 
 | Code | Meaning |
 |---|---|
 | 0 | Every named word and never-form was measured, no word stopped parsing or lost an approved reading, none holds, and no never-form parses. A gold or approved word with no reading before or after does not count, though a Trial holds on it. |
 | 6 | A word stopped parsing or lost an approved reading, as for a Trial whose gate is `loss`, or a never-form parses. Other lost readings are reported and do not fail. |
-| 2 | No such loss and no never-form parses, but a word holds as in a Trial (the reason is printed) or not everything was measured, as for a Trial whose gate is `unmeasured`. A refusal prints an error instead of an answer, with its own exit code. |
+| 2 | No such loss and no never-form parses, but the parser drops grammar the Draft adds or edits, that could not be told, a word holds as in a Trial (the reason is printed) or not everything was measured, as for a Trial whose gate is `unmeasured`. A refusal prints an error instead of an answer, with its own exit code. |

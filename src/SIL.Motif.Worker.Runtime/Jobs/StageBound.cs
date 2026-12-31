@@ -14,7 +14,7 @@ internal static class StageBound
     /// <summary>Runs one parser stage; a stop the job did not ask for is reported, not thrown.</summary>
     /// <returns>The stage's value, or why it did not finish.</returns>
     internal static async Task<(T? Value, string? Stopped)> RunAsync<T>(string stage,
-        Func<CancellationToken, Task<T>> run, CancellationToken cancellationToken)
+        Func<CancellationToken, Task<T>> run, CancellationToken cancellationToken, string subject = "Trial")
     {
         using var budget = new PausableBudget(Timeout.InfiniteTimeSpan, lane: TimingLanes.Current);
         using var waitScope = budget.CreateWaitScope();
@@ -27,13 +27,13 @@ internal static class StageBound
         {
             return (default, $"The {stage} was stopped: {exception.Message} That limit counts time holding a parser slot, " +
                 $"not the wait for one. {FormatWaitRunSplit(budget.WaitElapsed, budget.ActiveElapsed)} " +
-                "Words this Trial parsed are unaffected.");
+                $"Words this {subject} parsed are unaffected.");
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             return (default, $"The {stage} was cancelled by the parser queue closing, not by a job cancel or a time limit, " +
                 $"so the worker was stopping or restarting. {FormatWaitRunSplit(budget.WaitElapsed, budget.ActiveElapsed)} " +
-                "Words this Trial parsed are unaffected.");
+                $"Words this {subject} parsed are unaffected.");
         }
     }
 
