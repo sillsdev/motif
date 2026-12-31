@@ -22,4 +22,12 @@
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
+  <!--
+    A generated regex's type name holds a hash of its source path, and a friend assembly sees it, so in a new worktree
+    the first edit of a core library recompiled everything that depends on it. Mapping the path away stops that. Only
+    linked worktrees (.git is a file) map it: in a main clone a person debugs, and breakpoints need the real path.
+  -->
+  <PropertyGroup Condition="'$(Configuration)' != 'Release' and '$(MOTIF_DEBUG_SOURCE_SHA)' != '1' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(CI)', '^(?i:true|1|yes)$')) and $([System.IO.File]::Exists('$(MSBuildThisFileDirectory).git'))">
+    <PathMap>$(MSBuildThisFileDirectory)=/_motif/,$(PathMap)</PathMap>
+  </PropertyGroup>
 </Project>

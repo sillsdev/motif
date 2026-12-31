@@ -112,4 +112,4 @@ Motif's scripts do no admission. Whoever runs them does: `stile run --class norm
 `stile run --class normal -- pwsh ./test.ps1 ...` (`background` for repeat loops, `urgent` only for release blockers). `test.ps1` still waits for a
 machine-wide test slot (`MOTIF_TEST_SLOTS` unchanged). On Windows, wrap the same way. Every restore and every build or test run appends a JSON line under
 `<git common dir>/motif-build-receipts/` (`restore.jsonl`, `runs.jsonl`, each trimmed to its newest 20,000 lines past 22,000);
-`pwsh tools/Get-BuildReceipts.ps1` prints the median and p90.
+`pwsh tools/Get-BuildReceipts.ps1` prints the median and p90. A `runs.jsonl` line's `compiled` is the number of projects the run compiled (per target framework; 0 when nothing needed it), and is absent when the run failed or did not get that far. It leaves out `textediting/` and the hygiene tools, which have their own `Directory.Build.targets`.
