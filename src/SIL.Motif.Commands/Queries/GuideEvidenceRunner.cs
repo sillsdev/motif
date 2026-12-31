@@ -62,23 +62,23 @@ public sealed record GuideEvidenceResult(GuideEvidenceStatus Status, GuideEviden
 public static class GuideEvidenceRunner
 {
     /// <summary>Runs one block with the columns, sort and limit of its definition and its <c>motif-show</c>, when it has one.</summary>
-    public static GuideEvidenceResult Run(GuideQueryDefinition query, GuideShowDirective? show, string baseDirectory, Actor actor, string? parserPath = null,
+    public static GuideEvidenceResult Run(GuideQueryDefinition query, GuideShowDirective? show, string baseDirectory, string? projectPath, Actor actor, string? parserPath = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
-        return Run(query.Run, show?.Columns is { Count: > 0 } ? show.Columns : query.Columns, query.Sort, show?.Limit, baseDirectory, actor, parserPath, cancellationToken);
+        return Run(query.Run, show?.Columns is { Count: > 0 } ? show.Columns : query.Columns, query.Sort, show?.Limit, baseDirectory, projectPath, actor, parserPath, cancellationToken);
     }
 
     /// <summary>Runs a run line and shapes its answer.</summary>
-    public static GuideEvidenceResult Run(string runLine, IReadOnlyList<string>? columns, GuideSort? sort, int? limit, string baseDirectory, Actor actor,
+    public static GuideEvidenceResult Run(string runLine, IReadOnlyList<string>? columns, GuideSort? sort, int? limit, string baseDirectory, string? projectPath, Actor actor,
         string? parserPath = null, CancellationToken cancellationToken = default) =>
-        Evaluate(runLine, baseDirectory, actor, parserPath, cancellationToken).Shaped(columns, sort, limit);
+        Evaluate(runLine, baseDirectory, projectPath, actor, parserPath, cancellationToken).Shaped(columns, sort, limit);
 
     /// <summary>Runs a run line once, shaped with the default columns; shape the result for each display with <see cref="GuideEvidenceResult.Shaped"/>.</summary>
-    public static GuideEvidenceResult Evaluate(string runLine, string baseDirectory, Actor actor, string? parserPath = null, CancellationToken cancellationToken = default,
-        string? projectPath = null, bool buildIndex = false)
+    public static GuideEvidenceResult Evaluate(string runLine, string baseDirectory, string? projectPath, Actor actor, string? parserPath = null,
+        CancellationToken cancellationToken = default, bool buildIndex = false)
     {
-        var result = Evaluate(runLine, baseDirectory, actor, parserPath, cancellationToken, null, null, buildIndex);
+        var result = Evaluate(runLine, baseDirectory, projectPath, actor, parserPath, cancellationToken, null, null, buildIndex);
         return projectPath is null ? result : result with { BaselineId = BaselineIdOf(projectPath) };
     }
 
@@ -93,7 +93,7 @@ public static class GuideEvidenceRunner
     public static string? BaselineIdOf(string projectPath) =>
         CurrentBaselineQuery.Query(new CurrentBaselineRequest(projectPath)) is { Succeeded: true, Value: { } baseline } ? baseline.Token?.BundleDigest : null;
 
-    internal static GuideEvidenceResult Evaluate(string runLine, string baseDirectory, Actor actor,
+    internal static GuideEvidenceResult Evaluate(string runLine, string baseDirectory, string? projectPath, Actor actor,
         string? parserPath, CancellationToken cancellationToken, IRealizesIndexBuilder? indexBuilder, string? cacheRoot, bool allowIndexBuild = false, CatalogRead? read = null)
     {
         ArgumentNullException.ThrowIfNull(runLine);
@@ -106,7 +106,9 @@ public static class GuideEvidenceRunner
         if (!QueryRunLine.TryParseRun(runLine, out var line, out var refusal)) return Done(GuideEvidenceStatus.Refused, null, Describe(refusal), refusal.Code, null);
         if (line.Corpus is not { } parsed)
             return Done(GuideEvidenceStatus.Refused, null, RefusalCodes.GuideQueryRunInvalid + ": this evidence runner reads motif query words lines.", RefusalCodes.GuideQueryRunInvalid, null);
-        if (!CorpusRunLine.TryResolve(parsed, baseDirectory, out var request, out var outside)) return Done(GuideEvidenceStatus.Refused, null, Describe(outside), outside.Code, null);
+        if (!CorpusRunLine.TryResolve(parsed, baseDirectory, projectPath, out var request, out var outside)) return Done(GuideEvidenceStatus.Refused, null, Describe(outside), outside.Code, null);
+        // As the printed build command reads it: with the block's project, which also names the parse index it shares.
+        if (string.IsNullOrWhiteSpace(request.ProjectPath)) request = request with { ProjectPath = projectPath };
         if (request.GroupBy is null && request.Sum is null) request = request with { Sum = "tokens" };
         CommandOutcome<CorpusFormsResponse> outcome;
         try
@@ -123,7 +125,7 @@ public static class GuideEvidenceRunner
             var failed = outcome.Refusal;
             if (failed?.Code == RefusalCodes.QueryParseIndexCold)
             {
-                var command = BuildCommand(runLine, baseDirectory);
+                var command = BuildCommand(runLine, baseDirectory, projectPath);
                 return Done(GuideEvidenceStatus.ColdIndex, null, $"parse index not built: run {command}", failed.Code, command);
             }
             return failed is null ? Done(GuideEvidenceStatus.Refused, null, RefusalCodes.GuideQueryRunInvalid + ": the query gave no answer.", RefusalCodes.GuideQueryRunInvalid, null)
@@ -136,9 +138,13 @@ public static class GuideEvidenceRunner
     /// The line that builds the parse index: the parsed run line with every token single-quoted, run from the project's folder, so
     /// pasting it into a shell cannot run anything the Guide's text hid in a value.
     /// </summary>
-    public static string BuildCommand(string runLine, string baseDirectory)
+    public static string BuildCommand(string runLine, string baseDirectory, string? projectPath)
     {
         if (!QueryRunLine.TryTokenize(runLine, out var tokens, out _)) tokens = [];
+        // The block splits a folder by its project, so the build must too, or it warms an index of other words.
+        if (projectPath is not null && tokens.Count > 0 &&
+            !tokens.Any(token => token == "--project" || token.StartsWith("--project=", StringComparison.Ordinal)))
+            tokens = [.. tokens, "--project", MachineScope.FullPath(projectPath)];
         return "cd " + Quote(baseDirectory) + (tokens.Count == 0 ? "" : " && " + string.Join(" ", tokens.Select((token, at) => at == 0 ? token : Quote(token))));
     }
 

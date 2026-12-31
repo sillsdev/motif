@@ -39,6 +39,10 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
     IReadOnlyList<string>? Twin = null, [property: JsonIgnore] string? BaselineGrammarPath = null, string? Approved = null, bool NoWait = false,
     [property: JsonIgnore] string? WhatIfDraft = null, string? Out = null, string? At = null, string? Vs = null, string? Cursor = null, string? Format = null)
 {
+    /// <summary>The project whose writing system splits a folder's words, when it is not <see cref="ProjectPath"/>.</summary>
+    [JsonIgnore]
+    public string? SplitAs { get; init; }
+
     /// <summary>The <c>max-words</c> limit applied by <c>query words</c> (positive whole number or <c>all</c>); null reads <c>[parser] max-words</c> or defaults to 1000.</summary>
     [JsonIgnore]
     public string? MaxWords { get; init; }

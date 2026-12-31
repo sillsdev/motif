@@ -116,7 +116,7 @@ public static class GdrTableCommands
     /// <summary>One block's query as it runs now, shaped with the block's own columns and sort and no limit.</summary>
     internal static GuideEvidenceResult LiveTable(GuideQueryDefinition query, string projectPath, Actor actor, string? parserPath, CancellationToken cancellationToken,
         CatalogRead? read = null) =>
-        (GuideEvidenceRunner.Evaluate(query.Run, GuideEvidenceRunner.BaseDirectoryOf(projectPath), actor, parserPath, cancellationToken, null, null, read: read)
+        (GuideEvidenceRunner.Evaluate(query.Run, GuideEvidenceRunner.BaseDirectoryOf(projectPath), projectPath, actor, parserPath, cancellationToken, null, null, read: read)
             with { BaselineId = GuideEvidenceRunner.BaselineIdOf(projectPath) })
             .Shaped(query.Columns, query.Sort, null);
 }

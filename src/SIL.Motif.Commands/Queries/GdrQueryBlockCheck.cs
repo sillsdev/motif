@@ -210,7 +210,7 @@ public static class GdrQueryBlockCheck
         {
             var standIn = build ? seams?.CorpusBuilding ?? seams?.Corpus : seams?.Corpus;
             var evidence = (standIn?.Invoke(query.Run, BaseDirectory(projectPath), cancellationToken) ??
-                    GuideEvidenceRunner.Evaluate(query.Run, BaseDirectory(projectPath), actor, parserPath, cancellationToken, projectPath, buildIndex: build))
+                    GuideEvidenceRunner.Evaluate(query.Run, BaseDirectory(projectPath), projectPath, actor, parserPath, cancellationToken, buildIndex: build))
                 .Shaped(query.Columns, query.Sort, null);
             if (!cancellationToken.IsCancellationRequested) keep(evidence);
             return evidence.Status switch

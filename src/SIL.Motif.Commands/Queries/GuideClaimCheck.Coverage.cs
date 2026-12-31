@@ -78,7 +78,7 @@ public static partial class GuideClaimCheck
         foreach (var source in ran)
         {
             if (source.Words is not { } words || !QueryRunLine.TryParseRun(words.Run, out var line, out _) || line.Corpus is not { GroupBy: null, Where.Length: > 0 } corpus ||
-                !CorpusRunLine.TryResolve(corpus, baseDirectory, out var request, out _))
+                !CorpusRunLine.TryResolve(corpus, baseDirectory, projectPath, out var request, out _))
                 return Not($"the words block of claim {source.Claim.Id} could not be read again");
             if (atGrammar is not null)
                 request = request with { At = "file:" + atGrammar, ProjectPath = string.IsNullOrWhiteSpace(request.ProjectPath) ? request.ProjectPath : atGrammar };

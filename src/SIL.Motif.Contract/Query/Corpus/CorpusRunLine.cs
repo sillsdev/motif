@@ -227,7 +227,8 @@ public static class CorpusRunLine
     /// <see cref="Resolve"/> for a Guide, which is shared text: a path that is absolute or resolves outside <paramref name="baseDirectory"/>
     /// is refused, so a block can only read files inside the project's folder.
     /// </summary>
-    public static bool TryResolve(CorpusFormsRequest request, string baseDirectory, [NotNullWhen(true)] out CorpusFormsRequest? resolved,
+    /// <remarks><paramref name="splitAs"/> is the project the Guide is about, whose writing system splits a folder's words; null without one.</remarks>
+    public static bool TryResolve(CorpusFormsRequest request, string baseDirectory, string? splitAs, [NotNullWhen(true)] out CorpusFormsRequest? resolved,
         [NotNullWhen(false)] out Refusal? refusal)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -248,7 +249,7 @@ public static class CorpusRunLine
                 $"--{flag} {path} is outside the project's folder. A Guide query reads only files inside the project folder, by a relative path.", Facts(flag));
             return false;
         }
-        resolved = Resolve(request, baseDirectory);
+        resolved = Resolve(request, baseDirectory) with { SplitAs = splitAs };
         refusal = null;
         return true;
     }

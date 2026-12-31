@@ -9,6 +9,7 @@ using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Gdr;
+using SIL.Motif.Host.Corpus;
 
 namespace SIL.Motif.Commands.Queries;
 
@@ -152,7 +153,7 @@ public static partial class GuideClaimCheck
         if (corpus.Where is not { Length: > 0 } wordsWhere)
             return Failed(GdrQueryBlockStatus.Refused, GdrSyncCodes.ClaimInvalid, $"The query \"{claim.Words}\" needs a where expression of its own to say which words the claim speaks of.");
         var baseDirectory = GuideEvidenceRunner.BaseDirectoryOf(projectPath);
-        if (!CorpusRunLine.TryResolve(corpus, baseDirectory, out var request, out var outside))
+        if (!CorpusRunLine.TryResolve(corpus, baseDirectory, projectPath, out var request, out var outside))
             return Failed(GdrQueryBlockStatus.Refused, outside.Code, outside.Message);
         var approved = approvedPath is null ? null : MachineScope.FullPath(approvedPath);
         if (approved is not null && !File.Exists(approved))
@@ -285,7 +286,7 @@ public static partial class GuideClaimCheck
         if (outcome.Succeeded && outcome.Value is { } response) return response;
         var refused = outcome.Refusal;
         failure = refused?.Code == RefusalCodes.QueryParseIndexCold
-            ? new Failure(GdrQueryBlockStatus.NotBuilt, refused.Code, $"{what}: the parse index is not built; run motif guide check --claims --build")
+            ? new Failure(GdrQueryBlockStatus.NotBuilt, refused.Code, $"{what}: the parse index is not built; run {GdrQueryBlockCheck.GuideCheckBuildCommand(request.SplitAs!)} --claims")
             : new Failure(GdrQueryBlockStatus.Refused, refused?.Code, $"{what}: {refused?.Message ?? "the query gave no answer."}");
         return null;
     }
@@ -310,7 +311,8 @@ public static partial class GuideClaimCheck
         try
         {
             var regex = new Regex(Nfc(pattern.Replace("\\\"", "\"", StringComparison.Ordinal)), RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
-            var list = CorpusWordList.LoadMany(CorpusWordList.SplitSources(request.CorpusPath!.Replace('\n', ',')), new CorpusOptions(request.FoldCase), out _);
+            var list = CorpusWordList.LoadMany(CorpusWordList.SplitSources(request.CorpusPath!.Replace('\n', ',')),
+                FieldWorksWordSplitter.For(request.SplitAs ?? request.ProjectPath, new CorpusOptions(request.FoldCase)), out _);
             return new Stems(regex, list.Words.Select(word => Nfc(word.Form)).ToHashSet(StringComparer.Ordinal));
         }
         catch (Exception exception) when (exception is ArgumentException or CorpusFormatException or IOException or RegexMatchTimeoutException) { return null; }

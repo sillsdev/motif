@@ -87,7 +87,9 @@ motif query words --in corpus:words.tsv --at <proposalId> --project Testlang.fwd
 
 ## Find affix pairs: `--pair`
 
-`query words --in file:words.tsv --pair suffix` reads no grammar. It lists the pairs of source words where one is the other plus an affix X (`--pair prefix` for X before the base), per X with the bases that take it, or per base with `--group base`. `--x '<regex>'` keeps the Xs the whole X matches, `--with an,in` keeps the bases that take every listed X, and `--examples 5` lists example pairs. The old `query pairs --differ suffix` is this read; `--max-x`, `--segments` and `--split-hyphens` keep their meaning.
+`query words --in file:words.tsv --pair suffix` reads no grammar. It lists the pairs of source words where one is the other plus an affix X (`--pair prefix` for X before the base), per X with the bases that take it, or per base with `--group base`. `--x '<regex>'` keeps the Xs the whole X matches, `--with an,in` keeps the bases that take every listed X, and `--examples 5` lists example pairs. The old `query pairs --differ suffix` is this read; `--max-x`, `--segments` and `--split-hyphens` keep their meaning, but `--split-hyphens` is refused with `--project`, whose Valid Characters decide whether a hyphen joins.
+
+With `--project`, a folder's words are split by the default vernacular writing system, and `corpus.writingSystemSource` names where it came from: `project` (its own file), `shared store` (this computer's) or `standard definition`. The last also adds a line to `corpus.splitting`, because another computer may hold that definition differently.
 
 ## Find gaps in a paradigm: `--twin`
 

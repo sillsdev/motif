@@ -87,7 +87,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
         {
             var recorded = RecordedIndex(folder, false);
             var result = GdrQueryBlockCheck.Check([Expecting(expect)], Path.Combine(folder, "p.fwdata"), true, TimeSpan.FromSeconds(30), TestActors.Person, null,
-                (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, TestActors.Person, null, token, recorded.Builder, recorded.CacheRoot));
+                (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, null, TestActors.Person, null, token, recorded.Builder, recorded.CacheRoot));
             var run = Assert.Single(result.Runs);
             Assert.Equal((2L, expect), (run.Rows, run.Expected));
             if (!mismatch) { Assert.Empty(result.Findings); return; }
@@ -114,7 +114,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
         {
             var recorded = RecordedIndex(folder, true);
             var result = GdrQueryBlockCheck.Check([Expecting(expect)], Path.Combine(folder, "p.fwdata"), true, TimeSpan.FromSeconds(30), TestActors.Person, null,
-                (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, TestActors.Person, null, token, recorded.Builder, recorded.CacheRoot));
+                (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, null, TestActors.Person, null, token, recorded.Builder, recorded.CacheRoot));
             Assert.False(Assert.Single(result.Runs).Complete);
             if (!mismatch) { Assert.Empty(result.Findings); return; }
             var finding = Assert.Single(result.Findings);
@@ -137,7 +137,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
         {
             var recorded = RecordedIndex(folder, capped);
             return GdrQueryBlockCheck.Check([ExpectingAll(expects)], Path.Combine(folder, "p.fwdata"), true, TimeSpan.FromSeconds(30), TestActors.Person, null,
-                (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, TestActors.Person, null, token, recorded.Builder, recorded.CacheRoot)).Findings;
+                (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, null, TestActors.Person, null, token, recorded.Builder, recorded.CacheRoot)).Findings;
         }
         finally { Directory.Delete(folder, true); }
     }
@@ -220,7 +220,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
             var recorded = RecordedIndex(folder, false);
             var result = GdrQueryBlockCheck.Check([new GdrQueryBlockSource("GDR-1", "Forms", Assert.Single(parsed.Queries), parsed.Diagnostics)],
                 Path.Combine(folder, "p.fwdata"), true, TimeSpan.FromSeconds(30), TestActors.Person, null,
-                (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, TestActors.Person, null, token, recorded.Builder, recorded.CacheRoot));
+                (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, null, TestActors.Person, null, token, recorded.Builder, recorded.CacheRoot));
             Assert.Empty(result.Findings);
         }
         finally { Directory.Delete(folder, true); }
@@ -264,7 +264,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
         {
             var recorded = RecordedIndex(folder, false);
             var result = GdrQueryBlockCheck.Check([Source("q", Corpus)], Path.Combine(folder, "p.fwdata"), true, TimeSpan.FromSeconds(30), TestActors.Person, null,
-                (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, TestActors.Person, null, token, recorded.Builder, recorded.CacheRoot));
+                (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, null, TestActors.Person, null, token, recorded.Builder, recorded.CacheRoot));
             Assert.Null(Assert.Single(result.Runs).Expected);
             Assert.Empty(result.Findings);
         }
@@ -283,7 +283,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
                 var own = Directory.CreateDirectory(Path.Combine(folder, capped ? "capped" : "complete")).FullName;
                 var recorded = RecordedIndex(own, capped);
                 var result = GdrQueryBlockCheck.Check([Source("q", Corpus)], Path.Combine(own, "p.fwdata"), true, TimeSpan.FromSeconds(30), TestActors.Person, null,
-                    (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, TestActors.Person, null, token, recorded.Builder, recorded.CacheRoot));
+                    (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, null, TestActors.Person, null, token, recorded.Builder, recorded.CacheRoot));
                 runs.Add(Assert.Single(result.Runs));
                 Assert.Empty(result.Findings);
             }
@@ -304,7 +304,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
         {
             var recorded = RecordedIndex(folder, false, warm: false);
             var result = GdrQueryBlockCheck.Check([Source("q", Corpus)], Path.Combine(folder, "p.fwdata"), true, TimeSpan.FromSeconds(30), TestActors.Person, null,
-                (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, TestActors.Person, null, token, recorded.Builder, recorded.CacheRoot));
+                (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, null, TestActors.Person, null, token, recorded.Builder, recorded.CacheRoot));
             var block = Assert.Single(result.Runs);
             Assert.Equal(GdrQueryBlockStatus.NotBuilt, block.Status);
             Assert.Equal("query.parse-index-cold", block.Code);
@@ -317,8 +317,8 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
     }
 
     private static GdrQueryBlockCheck.Seams Seam(Indexed recorded) => new(
-        Corpus: (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, TestActors.Person, null, token, recorded.Builder, recorded.CacheRoot),
-        CorpusBuilding: (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, TestActors.Person, null, token, recorded.Builder, recorded.CacheRoot, allowIndexBuild: true));
+        Corpus: (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, null, TestActors.Person, null, token, recorded.Builder, recorded.CacheRoot),
+        CorpusBuilding: (line, baseDirectory, token) => GuideEvidenceRunner.Evaluate(line, baseDirectory, null, TestActors.Person, null, token, recorded.Builder, recorded.CacheRoot, allowIndexBuild: true));
 
     [Fact]
     public void BuildBuildsAColdIndexOnceForBlocksThatShareItAndThenChecksThem()

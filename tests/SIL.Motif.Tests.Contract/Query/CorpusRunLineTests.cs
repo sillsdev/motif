@@ -201,7 +201,7 @@ public sealed class CorpusRunLineTests
     {
         var request = Parse("motif query words " + flags);
         var root = Path.GetFullPath(MachineScope.Scratch("proj"));
-        Assert.False(CorpusRunLine.TryResolve(request, root, out _, out var refusal));
+        Assert.False(CorpusRunLine.TryResolve(request, root, null, out _, out var refusal));
         Assert.Equal(RefusalCodes.GuideQueryRunPathOutsideProject, refusal!.Code);
         Assert.Equal(flag, refusal.Facts["flag"]);
     }
@@ -210,7 +210,7 @@ public sealed class CorpusRunLineTests
     public void PathsInsideTheProjectFolderResolve()
     {
         var root = Path.GetFullPath(MachineScope.Scratch("proj"));
-        Assert.True(CorpusRunLine.TryResolve(Parse(Base.Replace("words.tsv", "sub/../words.tsv")), root, out var resolved, out _));
+        Assert.True(CorpusRunLine.TryResolve(Parse(Base.Replace("words.tsv", "sub/../words.tsv")), root, null, out var resolved, out _));
         Assert.Equal(Path.Combine(root, "words.tsv"), resolved!.CorpusPath);
     }
 
@@ -218,7 +218,7 @@ public sealed class CorpusRunLineTests
     public void TheRefusalNamesThePathAndSaysOnlyProjectFilesAreRead()
     {
         var root = Path.GetFullPath(MachineScope.Scratch("proj"));
-        Assert.False(CorpusRunLine.TryResolve(Parse("motif query words --in corpus:/etc/passwd"), root, out _, out var refusal));
+        Assert.False(CorpusRunLine.TryResolve(Parse("motif query words --in corpus:/etc/passwd"), root, null, out _, out var refusal));
         Assert.Contains("/etc/passwd", refusal!.Message);
         Assert.Contains("only files inside the project folder", refusal.Message);
     }
@@ -227,7 +227,7 @@ public sealed class CorpusRunLineTests
     public void ABackslashRelativePathInsideTheFolderIsAccepted()
     {
         var root = Path.GetFullPath(MachineScope.Scratch("proj"));
-        Assert.True(CorpusRunLine.TryResolve(Parse(@"motif query words --in corpus:sub\words.tsv"), root, out _, out _));
+        Assert.True(CorpusRunLine.TryResolve(Parse(@"motif query words --in corpus:sub\words.tsv"), root, null, out _, out _));
     }
 
     [RequiresSymbolicLinkFact]
@@ -272,12 +272,12 @@ public sealed class CorpusRunLineTests
         using var tree = new LinkTree();
         File.WriteAllText(Path.Combine(tree.Root, "real.tsv"), "x");
         File.CreateSymbolicLink(Path.Combine(tree.Root, "alias.tsv"), "real.tsv");
-        Assert.True(CorpusRunLine.TryResolve(Parse("motif query words --in corpus:alias.tsv"), tree.Root, out _, out _));
+        Assert.True(CorpusRunLine.TryResolve(Parse("motif query words --in corpus:alias.tsv"), tree.Root, null, out _, out _));
     }
 
     private static void AssertRefused(string root, string flags)
     {
-        Assert.False(CorpusRunLine.TryResolve(Parse("motif query words " + flags), root, out _, out var refusal), flags);
+        Assert.False(CorpusRunLine.TryResolve(Parse("motif query words " + flags), root, null, out _, out var refusal), flags);
         Assert.Equal(RefusalCodes.GuideQueryRunPathOutsideProject, refusal!.Code);
     }
 

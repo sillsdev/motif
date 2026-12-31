@@ -2,6 +2,7 @@ using SIL.Motif.Commands;
 using SIL.Motif.Commands.Grammar;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
@@ -128,6 +129,20 @@ public sealed class GrammarProgressDeltaTests(PristineProjectFixture pristine)
         var after = Apply(0.75, list: "other");
 
         var coverage = Number(Read(before, after with { Coverage = after.Coverage! with { WordSplitting = "1" } }), "typeCoverage");
+
+        Assert.Equal(ProgressComparability.NotComparable, coverage.Comparability);
+        Assert.StartsWith("folder Sources split into words differently", coverage.Reason);
+        Assert.Null(coverage.Change);
+    }
+
+    [Fact]
+    public void SharesOverFolderTextsFromBeforeTheProjectSplitThemHaveNoChange()
+    {
+        var before = Apply(0.5);
+        var after = Apply(0.75, list: "other");
+
+        var coverage = Number(Read(before with { Coverage = before.Coverage! with { WordSplitting = "1" } },
+            after with { Coverage = after.Coverage! with { WordSplitting = CorpusWordList.FolderSplitting } }), "typeCoverage");
 
         Assert.Equal(ProgressComparability.NotComparable, coverage.Comparability);
         Assert.StartsWith("folder Sources split into words differently", coverage.Reason);

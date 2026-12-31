@@ -79,7 +79,7 @@ public sealed class GuideEvidenceRunnerTests : IDisposable
     }
 
     private GuideEvidenceResult Evaluate(string line, Recorded builder) =>
-        GuideEvidenceRunner.Evaluate(line, _folder, TestActors.Person, null, default, builder, CacheRoot);
+        GuideEvidenceRunner.Evaluate(line, _folder, null, TestActors.Person, null, default, builder, CacheRoot);
 
     // The CLI's own run, with a builder, is what warms the shared index a block then reads.
     private void Warm(string line, Recorded builder)
@@ -218,7 +218,7 @@ public sealed class GuideEvidenceRunnerTests : IDisposable
     [Fact]
     public void TheBuildCommandSingleQuotesEveryTokenAndEscapesQuotes()
     {
-        var command = GuideEvidenceRunner.BuildCommand("motif query words --in corpus:words.tsv --where 'it'\"'\"'s $(x)'", "/p'q");
+        var command = GuideEvidenceRunner.BuildCommand("motif query words --in corpus:words.tsv --where 'it'\"'\"'s $(x)'", "/p'q", null);
         Assert.Equal("cd '/p'\\''q' && motif 'query' 'words' '--in' 'corpus:words.tsv' '--where' 'it'\\''s $(x)'", command);
     }
 
@@ -243,7 +243,7 @@ public sealed class GuideEvidenceRunnerTests : IDisposable
     public void AnUnexpectedExceptionBecomesARefusalNamingItsType()
     {
         Seed();
-        var result = GuideEvidenceRunner.Evaluate(RunLine, _folder, TestActors.Person, null, default, new Throwing(), CacheRoot);
+        var result = GuideEvidenceRunner.Evaluate(RunLine, _folder, null, TestActors.Person, null, default, new Throwing(), CacheRoot);
         Assert.Equal(GuideEvidenceStatus.Refused, result.Status);
         Assert.Equal(RefusalCodes.GuideQueryRunInvalid, result.RefusalCode);
         Assert.Contains("FormatException", result.Message);

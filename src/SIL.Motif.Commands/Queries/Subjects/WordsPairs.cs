@@ -8,6 +8,7 @@ using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Projection;
+using SIL.Motif.Host.Corpus;
 
 namespace SIL.Motif.Commands.Queries.Subjects;
 
@@ -49,6 +50,9 @@ internal static class WordsPairs
         if (output is not null && File.Exists(output.Path) && !output.Force)
             return Refuse($"{output.Path} exists; add --force to replace it.", "out", [], next + $" --out {output.Path} --force");
         if (output is not null && SubjectFiles.Guard(output.Path, output.Force, request.ProjectPath, actor) is { } confined) return CommandOutcome<JsonObject>.Refused(confined);
+        if (request.SplitHyphens && !string.IsNullOrWhiteSpace(request.ProjectPath))
+            return Refuse("--split-hyphens does not apply with --project: the words are split as FieldWorks splits them, where a hyphen joins only when the writing system's Valid Characters declare it.",
+                "split-hyphens", [], next);
         var source = WordsSubject.Source(request);
         if (!source.Succeeded) return CommandOutcome<JsonObject>.Refused(source.Refusal!);
         var (corpusPath, label, needsTexts, textIds, examples) = source.Value!;
@@ -64,10 +68,12 @@ internal static class WordsPairs
             var resolved = ProjectSources.Resolve(corpusPath, request.ProjectPath, "--in");
             if (!resolved.Succeeded) return CommandOutcome<JsonObject>.Refused(resolved.Refusal!);
             CorpusWordList corpus;
+            IReadOnlyList<CorpusSourceInfo> counted;
             try
             {
                 var segments = request.Segments is { Length: > 0 } path ? CorpusSegments.Load(path) : CorpusSegments.None;
-                corpus = CorpusWordList.LoadMany(CorpusWordList.SplitSources(resolved.Value!.Path), new CorpusOptions(request.FoldCase, segments, request.SplitHyphens), out _);
+                corpus = CorpusWordList.LoadMany(CorpusWordList.SplitSources(resolved.Value!.Path),
+                    FieldWorksWordSplitter.For(request.ProjectPath, new CorpusOptions(request.FoldCase, segments, request.SplitHyphens)), out counted);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CorpusFormatException or ArgumentException)
             {
@@ -78,7 +84,9 @@ internal static class WordsPairs
             try { result = PairsAnalysis.Run(corpus, new PairsOptions(differ.Value, request.X, with, request.MaxX ?? 4, request.Examples)); }
             catch (QueryRefusalException refused) { return CommandOutcome<JsonObject>.Refused(refused.Refusal); }
             catch (ArgumentException exception) { return Refuse(exception.Message, "pair", [], next); }
-            var summary = new CorpusSummary(resolved.Value!.Path, corpus.TypeCount, corpus.TokenCount, corpus.SegmentationLabel, request.FoldCase, Origin: resolved.Value.Origin);
+            var summary = new CorpusSummary(resolved.Value!.Path, corpus.TypeCount, corpus.TokenCount, corpus.SegmentationLabel, request.FoldCase, Origin: resolved.Value.Origin,
+                Splitting: corpus.Options.Splitter is null && counted.Any(one => one.Kind == "texts") ? CorpusWordList.ApproximateSplitting
+                    : corpus.Warnings.Count > 0 ? string.Join(" ", corpus.Warnings) : null);
             var groups = perBase ? BaseGroups(result) : XGroups(result);
             var answer = new JsonObject
             {

@@ -66,7 +66,8 @@ internal static class AffectedRunner
         {
             try
             {
-                var forms = CorpusWordList.LoadMany(CorpusWordList.SplitSources(part.Path), new CorpusOptions(), out _).Words.Select(word => word.Form).ToArray();
+                var forms = CorpusWordList.LoadMany(CorpusWordList.SplitSources(part.Path),
+                    FieldWorksWordSplitter.For(projectPath, new CorpusOptions()), out _).Words.Select(word => word.Form).ToArray();
                 sourceWords.Add(new SourceWords(part.Id, part.Kind == SIL.Motif.Scripture.SourceKind.NonWord ? AffectedSet.NonWord : AffectedSet.Corpus, forms));
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CorpusFormatException or ArgumentException)
