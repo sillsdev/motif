@@ -150,14 +150,18 @@ function Set-WarmSourceTimes {
 
     $mine = Get-WarmIndex $RepoRoot
     $theirs = Get-WarmIndex $Donor
+    # A worktree is checked out before the donor's last build ends, so a file that differs can look older than the
+    # copied outputs. Only a file with the donor's own bytes may keep an old time; every other one is newer than all.
+    $changed = [DateTime]::UtcNow
+    $untracked = @(Invoke-WarmGit $RepoRoot @('ls-files', '--others', '--exclude-standard'))
     # Bytes, not blobs: Git calls a CRLF working copy of an LF file unchanged, and the donor's build embedded its bytes.
-    foreach ($name in $mine.Keys) {
+    foreach ($name in @($mine.Keys) + $untracked) {
         $source = [IO.FileInfo]::new([IO.Path]::Combine($Donor, $name))
         $target = [IO.FileInfo]::new([IO.Path]::Combine($RepoRoot, $name))
-        if (-not $source.Exists -or -not $target.Exists -or $source.Length -ne $target.Length) { continue }
-        if ([Linq.Enumerable]::SequenceEqual[byte]([IO.File]::ReadAllBytes($source.FullName), [IO.File]::ReadAllBytes($target.FullName))) {
-            $target.LastWriteTimeUtc = $source.LastWriteTimeUtc
-        }
+        if (-not $target.Exists) { continue }
+        $same = $source.Exists -and $source.Length -eq $target.Length -and
+            [Linq.Enumerable]::SequenceEqual[byte]([IO.File]::ReadAllBytes($source.FullName), [IO.File]::ReadAllBytes($target.FullName))
+        $target.LastWriteTimeUtc = if ($same) { $source.LastWriteTimeUtc } else { $changed }
     }
 
     # A deleted file leaves nothing newer behind, so its project is made to look changed.
@@ -172,6 +176,15 @@ function Set-WarmSourceTimes {
             $directory = ([IO.Path]::GetDirectoryName($directory) ?? '').Replace('\', '/')
             if ($projects.ContainsKey($directory)) { [void] $touched.Add($projects[$directory]); break }
         } while ($directory)
+        # A configuration file covers every project below it, whether or not one owns its folder.
+        if ([IO.Path]::GetFileName($name) -match '^\.editorconfig$|\.(globalconfig|props|targets|rsp)$') {
+            $covered = ([IO.Path]::GetDirectoryName($name) ?? '').Replace('\', '/')
+            foreach ($entry in $projects.GetEnumerator()) {
+                if (-not $covered -or $entry.Key -ceq $covered -or $entry.Key.StartsWith("$covered/", [StringComparison]::Ordinal)) {
+                    [void] $touched.Add($entry.Value)
+                }
+            }
+        }
     }
     foreach ($project in $touched) { [IO.File]::SetLastWriteTimeUtc([IO.Path]::Combine($RepoRoot, $project), [DateTime]::UtcNow) }
     return $touched.Count
