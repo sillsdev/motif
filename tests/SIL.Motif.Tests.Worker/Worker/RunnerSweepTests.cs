@@ -249,6 +249,63 @@ public sealed class RunnerSweepTests : IDisposable
     }
 
     [Fact]
+    public async Task AnOlderKnownProjectDoesNotHoldBackTheScratchCleanupOfTheOthers()
+    {
+        using var machine = MachineDatabase.Open(_options.Root);
+        var known = new KnownProjectRegistry(machine);
+        SeedProject(known, "current");
+        var older = SeedOlderProject(known, "older");
+        var activity = new SIL.Motif.Worker.WorkerRuntime.SweepActivity();
+
+        // The second sweep finds the older project backing off, which must not hold the cleanup back either.
+        for (var sweep = 0; sweep < 2; sweep++)
+        {
+            activity.TrialScratchSwept = false;
+            await SweepRun.ToEndAsync(known, _runtimes, _lanes, _options, new FakeInvoker(), OwnerId,
+                CancellationToken.None, activity);
+            Assert.True(activity.TrialScratchSwept);
+        }
+        Assert.True(activity.IsOtherVersion(older));
+    }
+
+    [Fact]
+    public void TheScratchSweepLeavesTheFoldersOfAProjectItCannotRead()
+    {
+        var root = Path.Combine(_root, "scratch");
+        string Folder(char name, string owner)
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(root, new string(name, 64))).FullName;
+            TrialScratchPath.Claim(folder, owner);
+            return folder;
+        }
+        var unread = Folder('a', "unread-project");
+        var gone = Folder('b', "gone-project");
+
+        TrialScratchRetention.Sweep([], root, TimeSpan.Zero, DateTime.UtcNow.AddMinutes(1),
+            new HashSet<string> { "unread-project" });
+
+        Assert.True(Directory.Exists(unread));
+        Assert.False(Directory.Exists(gone));
+    }
+
+    private string SeedOlderProject(KnownProjectRegistry known, string name)
+    {
+        var path = Path.Combine(_root, name, name + ".fwdata");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, "private test project");
+        var project = new ProjectLocator(path, name);
+        using (var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0)).OpenOwned(project))
+        using (var connection = database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = $"PRAGMA user_version = {MotifSchema.CurrentSchema - 1};";
+            command.ExecuteNonQuery();
+        }
+        known.Record(ProjectWorkspaceKey.Compute(project), path, DateTimeOffset.UtcNow);
+        return path;
+    }
+
+    [Fact]
     public async Task ARunnerThatHasRetiredClaimsNothingSoItsSuccessorCan()
     {
         using var machine = MachineDatabase.Open(_options.Root);

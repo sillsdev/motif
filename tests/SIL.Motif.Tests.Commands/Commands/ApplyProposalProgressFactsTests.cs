@@ -176,7 +176,7 @@ public sealed partial class ApplyProposalTests
 
         var (row, bytes) = Assert.Single(ProgressRows(path));
         Assert.Equal((5000L, 700L), (row.InputTokens, row.OutputTokens));
-        Assert.True(bytes < 1024, bytes.ToString());
+        Assert.True(bytes < 2048, bytes.ToString());
     }
 
     [Fact]

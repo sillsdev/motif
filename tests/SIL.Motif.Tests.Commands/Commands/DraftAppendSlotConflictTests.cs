@@ -33,7 +33,7 @@ public sealed class DraftAppendSlotConflictTests(PristineProjectFixture pristine
         var (path, _, duplicate) = DraftWithAPair();
 
         var removed = ProposalCommands.RemoveOperations(new RemoveOperationsRequest(
-            path, Version, DraftName, [duplicate], Force: true));
+            path, Version, DraftName, [duplicate], Force: true), TestActors.Person);
 
         Assert.True(removed.Succeeded, removed.Refusal?.Message);
     }

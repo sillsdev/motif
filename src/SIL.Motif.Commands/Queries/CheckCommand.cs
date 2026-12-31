@@ -169,7 +169,7 @@ public static class CheckCommand
             var compared = Compare(words, never, casing, before, after, cases, declaredSets, retargets, merges,
                 new PatternExcuses(database, ProjectWorkspaceKey.Compute(project)), negativeSetsByWord);
             // Last, since it closes the copy: both parsers read files.
-            var dropped = grammarUnchanged ? new DroppedGrammar([], 0)
+            var dropped = grammarUnchanged ? DroppedGrammar.NotNeeded("The Draft changes nothing the parser reads.")
                 : baseline is null
                 ? DroppedGrammar.NotChecked("The project has no Baseline, so there is no unchanged grammar to compare with.")
                 : DroppedSince(database, project, baseline, proposed, proposal, invoker, parserPath, cancellationToken);
@@ -556,6 +556,7 @@ public static class CheckCommand
         var gate = new TrialGateEvidence { Merges = merges };
         var unread = new SortedSet<string>(StringComparer.Ordinal);
         var lostExpected = new Dictionary<string, List<ApprovedMorphology>>(StringComparer.Ordinal);
+        var negativeOnly = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in cases ?? [])
         {
             var (old, now) = (Of(before, item.Word), Of(after, item.Word));
@@ -583,6 +584,7 @@ public static class CheckCommand
                 return LostReadingSides.Of(item.Assertions, Observed(item.Word),
                     lower is null ? Array.Empty<TrialReviewObservation?>() : new[] { Observed(lower) }, side);
             }
+            if (ReviewCaseClassifier.IsNegativeOnly(delta)) negativeOnly.Add(item.Word);
             gate.Add(delta, declaredSets, WordTrialVerdict.MeantToParse(delta)
                 ? (Sides(before, Side.Before), Sides(after, Side.After)) : null,
                 () => excuses?.For(item.Word, item.CaseKey, now.Evidence is { } shown ? shown with { Word = item.Word } : null));
@@ -594,6 +596,15 @@ public static class CheckCommand
             expected.AddRange(item.Assertions.Where(assertion => ids.Contains(assertion.Id))
                 .Select(assertion => assertion.Morphology).OfType<ApprovedMorphology>());
         }
+        // Rejected as written, a word parses through its lowercase form, so that form stopping loses it, as in a Trial.
+        bool LowercaseStopped(string word) =>
+            before.GetValueOrDefault(word) is { Unknown: "not-segmentable" } &&
+            casing.Expand([word]).Words.ElementAtOrDefault(1) is { } lower &&
+            before.GetValueOrDefault(lower) is { Unknown: null, Readings.Count: > 0 } &&
+            after.GetValueOrDefault(lower) is { Unknown: null, Readings.Count: 0 };
+        var lowercaseStopped = words.Where(word => !negativeOnly.Contains(word) && LowercaseStopped(word))
+            .ToHashSet(StringComparer.Ordinal);
+        foreach (var word in lowercaseStopped) gate.AddLostForm(word);
         var losses = gate.Losses;
         var held = gate.HeldWords.Concat(gate.DoubledWords).ToHashSet(StringComparer.Ordinal);
         var stoppedParsing = losses.NewNoParseWords.ToHashSet(StringComparer.Ordinal);
@@ -618,6 +629,7 @@ public static class CheckCommand
                 lostApproved.Add(new CheckReadings(word, approved.Select(reading => reading.Text).ToArray()));
             if (stoppedParsing.Contains(word))
                 stoppedRows.Add(new CheckReadings(word, old.Readings.Select(reading => reading.Text).ToArray()));
+            if (lowercaseStopped.Contains(word) && now.Readings.Count == 0) continue;
             // A word the old grammar could not segment is judged on its own after the Draft.
             if (old.Unknown == "not-segmentable" && now.Unknown is null)
             {

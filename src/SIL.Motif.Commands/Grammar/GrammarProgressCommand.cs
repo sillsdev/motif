@@ -356,9 +356,7 @@ public static partial class GrammarProgressCommand
                 .Select(header => repository.Get(connection, transaction, header.AssessmentId, AssessmentRepository.WordProjection.Full))
                 .ToArray();
         }
-        var tokens = corpus.Words
-            .GroupBy(word => WordTypeKey.Of(word.Form), StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => (int)Math.Min(group.Sum(word => word.Tokens), int.MaxValue), StringComparer.Ordinal);
+        var tokens = TokensByType(corpus);
         var measured = AssessmentEvidenceSet.Create(assessment, reruns).Words
             .Where(word => word.LowercaseOf is null)
             .GroupBy(word => word.Word, StringComparer.Ordinal)
@@ -367,6 +365,11 @@ public static partial class GrammarProgressCommand
         return (assessment, new StoredParse(selection.Name, selection.Sha256, selection.Words,
             tokens, measured, limits.Time, limits.Work) { Patterns = PatternRead.Read(database, project) });
     }
+
+    internal static Dictionary<string, int> TokensByType(CorpusWordList corpus) => corpus.Words
+        .GroupBy(word => WordTypeKey.Of(word.Form), StringComparer.Ordinal)
+        .ToDictionary(group => group.Key, group => (int)Math.Min(group.Sum(word => word.Tokens), int.MaxValue),
+            StringComparer.Ordinal);
 
     private static (StoredParse? Parse, string? Missing, CorpusWordList? Corpus) ReadCorpusParse(ProjectLocator project, ResolvedCorpus source,
         Func<string, IReadOnlyList<string>, RealizesParseIndex?>? corpusIndex)
@@ -417,7 +420,7 @@ public static partial class GrammarProgressCommand
             vernacularWritingSystem: vernacularWritingSystem);
     }
 
-    private static (long? Time, long? Work) ReadLimits(AssessmentRecord assessment)
+    internal static (long? Time, long? Work) ReadLimits(AssessmentRecord assessment)
     {
         try
         {

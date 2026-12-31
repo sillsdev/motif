@@ -1010,13 +1010,14 @@ internal static class AssessmentRetention
     }
 
     internal static void RemoveUnusedPayloads(SqliteConnection connection, SqliteTransaction transaction) =>
-            Execute(connection, transaction, """
+            Execute(connection, transaction, $"""
                 DELETE FROM AssessmentWordPayloads WHERE Hash NOT IN (
                     SELECT SelectionWordsPayload FROM Assessments WHERE SelectionWordsPayload IS NOT NULL
                     UNION SELECT ScopePayload FROM Assessments WHERE ScopePayload IS NOT NULL
                     UNION SELECT SelectionDescriptorPayload FROM RetainedInvocations WHERE SelectionDescriptorPayload IS NOT NULL
                     UNION SELECT ScopePayload FROM RetainedInvocations WHERE ScopePayload IS NOT NULL
-                    UNION SELECT PayloadHash FROM ReviewReportEvents WHERE PayloadHash IS NOT NULL);
+                    UNION SELECT PayloadHash FROM ReviewReportEvents WHERE PayloadHash IS NOT NULL
+                    UNION {CoverageStateStore.HeldHashes});
                 """);
 
     private static HashSet<string> ReadFrozenReportAssessmentIds(SqliteConnection connection,

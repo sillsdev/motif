@@ -16,14 +16,23 @@ public static class ComposerCatalog
     private static readonly string[] GuideCitingVerbs =
         ["compose", "compose-batch", "add-set-gloss", "add-delete-lexeme-form", "promote-gloss", "import", "forms transduce"];
 
-    // Not grammar, so never cited: these write or delete corpus text.
-    internal static readonly string[] GuideExemptComposers = ["compose-author-text", "compose-delete-text"];
+    // These write only Sources or corpus text, which the parser does not load.
+    internal static readonly string[] GuideExemptComposers =
+    [
+        "compose-add-source", "compose-set-source-name", "compose-set-source-context",
+        "compose-set-source-versification", "compose-set-source-status", "compose-set-source-path",
+        "compose-set-occurrence-approval",
+        "compose-author-text", "compose-delete-text", "compose-edit-text-notes", "compose-delete-text-segment-note",
+        "compose-set-text-occurrence-analysis", "compose-author-wordform",
+    ];
 
-    /// <summary>Whether the command named <paramref name="name"/> stages a grammar change that can cite Guide sections.</summary>
+    /// <summary>Whether the command named <paramref name="name"/> can cite Guide sections for what it stages.</summary>
     public static bool CitesGuideSections(string name) =>
-        !GuideExemptComposers.Contains(name, StringComparer.Ordinal) &&
-        (ComposerIndex.ByVerb.ContainsKey(name)
-            || GuideCitingVerbs.Contains(name, StringComparer.Ordinal));
+        ComposerIndex.ByVerb.ContainsKey(name) || GuideCitingVerbs.Contains(name, StringComparer.Ordinal);
+
+    /// <summary>Whether an agent must cite a Guide section to stage with the command named <paramref name="name"/>.</summary>
+    public static bool RequiresGuideCitation(string name) =>
+        CitesGuideSections(name) && !GuideExemptComposers.Contains(name, StringComparer.Ordinal);
 
     /// <summary>The CLI command that routes <paramref name="verb"/> when it is not a CLI verb of its own; null otherwise.</summary>
     public static string? CliRouteOf(string verb) =>

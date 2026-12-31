@@ -177,14 +177,21 @@ public sealed record TrialRetirementAttestation(
 }
 
 /// <summary>
-/// Counts distinct spellings that lost at least one reading (or copy) and still have at least one reading left.
-/// Advisory only; never a hold.
+/// Counts distinct spellings that lost at least one reading (or copy) and still have at least one reading left. A reading
+/// that changed only its feature values is not lost. Advisory only; never a hold.
 /// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record TrialPartialLosses(
     [property: JsonRequired] long WordCount,
     [property: JsonRequired] long UndeclaredWordCount) : IJsonOnDeserialized, IJsonOnSerializing
 {
+    /// <summary>
+    /// The words whose readings changed only their feature values. Null when there is none, and on a report that counted
+    /// them as partial losses.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TrialFeatureOnlyChanges? FeatureOnly { get; init; }
+
     void IJsonOnDeserialized.OnDeserialized() => Validate();
     void IJsonOnSerializing.OnSerializing() => Validate();
 
@@ -196,6 +203,14 @@ public sealed record TrialPartialLosses(
             throw new JsonException("Invalid TrialPartialLosses.");
     }
 }
+
+/// <summary>Words whose readings changed only their feature values.</summary>
+/// <param name="WordCount">The words, each counted once.</param>
+/// <param name="Changes">Each feature value added to or removed from a morpheme; the count is of words.</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record TrialFeatureOnlyChanges(
+    [property: JsonRequired] long WordCount,
+    [property: JsonRequired] IReadOnlyList<FeatureChangeGroup> Changes);
 
 /// <summary>Exact named losses retained with the summary when optional detail rows are unavailable.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

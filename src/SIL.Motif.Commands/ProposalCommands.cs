@@ -1119,8 +1119,11 @@ public static partial class ProposalCommands
     /// which is also what clears a stale bound-DryRun anchor: <c>Finalize</c>'s amend path already
     /// sets <c>manifest.Anchor = null</c> on any content change, and a removal is exactly that.
     /// </summary>
-    public static CommandOutcome<OperationsRemovedResponse> RemoveOperations(RemoveOperationsRequest request)
+    /// <param name="request">The Draft and the operation ids to remove.</param>
+    /// <param name="actor">Who is removing: an agent takes only operations an agent staged out of the pending changes.</param>
+    public static CommandOutcome<OperationsRemovedResponse> RemoveOperations(RemoveOperationsRequest request, Actor actor)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
         {
             try
@@ -1129,8 +1132,8 @@ public static partial class ProposalCommands
                 if (!TryLoadDraft(repository, request.DraftName, out var draft, out var loadedJson))
                     return CommandOutcome<OperationsRemovedResponse>.Refused(DraftNotFound(request.DraftName));
 
-                var removal = RemoveFromDraft(draft, request.DraftName, request.OperationIds, request.Force,
-                    out var requestedIds, out var consequences);
+                var removal = RemoveFromDraft(draft, request.DraftName, request.OperationIds, request.Force, actor.IsAgent,
+                    IsPendingChanges(repository, draft), out var requestedIds, out var consequences);
                 if (removal is not null) return CommandOutcome<OperationsRemovedResponse>.Refused(removal);
                 if (!TrySaveLoadedDraft(database, repository, request.DraftName, loadedJson, draft))
                     return CommandOutcome<OperationsRemovedResponse>.Refused(DraftRevisionConflict(request.DraftName));
@@ -1154,7 +1157,8 @@ public static partial class ProposalCommands
 
     // Removes the named operations from a loaded Draft in memory; returns the refusal that stops it, or null.
     private static Refusal? RemoveFromDraft(DraftDocument draft, string draftName, IReadOnlyList<string> operationIds,
-        bool force, out List<string> requestedIds, out IReadOnlyList<DeclaredDependencyEdge> consequences)
+        bool force, bool isAgent, bool pendingChanges, out List<string> requestedIds,
+        out IReadOnlyList<DeclaredDependencyEdge> consequences)
     {
         requestedIds = [];
         consequences = [];
@@ -1220,10 +1224,11 @@ public static partial class ProposalCommands
                 $"orphan {consequences.Count} dependent operation(s):");
             foreach (var edge in consequences)
                 sb.AppendLine($"  - {edge.Reason}");
-            sb.AppendLine(
-                "Re-run with --force to remove the requested operation(s) together with every " +
-                "enumerated dependent above (force accepts the whole named consequence set, never a " +
-                "guess).");
+            sb.AppendLine(isAgent
+                ? "If you staged every one of them, name them in the same call; if not, ask the person."
+                : "Re-run with --force to remove the requested operation(s) together with every " +
+                  "enumerated dependent above (force accepts the whole named consequence set, never a " +
+                  "guess).");
             return new Refusal(
                 "operation.invalid-dependency", FailureReason.InvalidArgument,
                 sb.ToString().TrimEnd('\r', '\n'),
@@ -1233,6 +1238,19 @@ public static partial class ProposalCommands
         var toRemove = new HashSet<string>(requestedSet, StringComparer.Ordinal);
         foreach (var edge in consequences)
             toRemove.Add(edge.DependentOperationId);
+
+        var persons = isAgent && pendingChanges
+            ? draft.Operations.Where(o => toRemove.Contains(o.OperationId) &&
+                !StagedByAgent(draft.ComposerProvenance, o.OperationId, o.Extensions)).Select(o => o.OperationId).ToArray()
+            : [];
+        if (persons.Length > 0)
+            return new Refusal(
+                RefusalCodes.AgentHumanOnly, FailureReason.Refused,
+                "An agent removes only operations an agent staged, and nothing was removed. A person staged " +
+                $"{DescribeOperationIds(persons)}, or Motif records no author for " +
+                $"{(persons.Length == 1 ? "it" : "them")}. Ask the person to remove " +
+                $"{(persons.Length == 1 ? "it" : "them")}.",
+                Fact(("draftName", draftName)));
 
         draft.Operations = draft.Operations.Where(o => !toRemove.Contains(o.OperationId)).ToList();
         // A composer entry whose every operation is gone describes nothing and would mislead a later replacement.
@@ -1245,6 +1263,23 @@ public static partial class ProposalCommands
 
         return null;
     }
+
+    // The pending changes are the one Draft a person and an agent both stage into, whatever it is named now.
+    private static bool IsPendingChanges(ProposalRepository repository, DraftDocument draft) =>
+        repository.FindPendingChangesDraft() is { } pending && pending.ProposalId.Value == draft.ProposalId;
+
+    // True only when every record of the operation says an agent staged it: no record counts as a person's.
+    private static bool StagedByAgent(IReadOnlyList<JsonElement> provenance, string operationId, JsonElement? extensions)
+    {
+        var changeId = extensions is { } present ? PendingChanges.Property(present, "changeId") : null;
+        var records = provenance.Where(entry => (ProvenanceOperationIds(entry) ?? []).Contains(operationId) ||
+            changeId is not null && PendingChanges.Property(entry, "changeId") == changeId).ToArray();
+        return records.Length > 0 && records.All(IsAgentStaged);
+    }
+
+    private static bool IsAgentStaged(JsonElement entry) =>
+        entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("stagedByAgent", out var flag) &&
+        flag.ValueKind == JsonValueKind.True;
 
     private static string[]? ProvenanceOperationIds(JsonElement entry) =>
         entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("operationIds", out var ids) &&
@@ -2473,7 +2508,7 @@ public static partial class ProposalCommands
     }
 
     // No machine slot, because Apply holds the project lease; null for a partial grammar.
-    private static string? ReadAppliedDigest(string parserPath, string path, string label,
+    internal static string? ReadAppliedDigest(string parserPath, string path, string label,
         CancellationToken cancellationToken)
     {
         var cacheRoot = SIL.Motif.Commands.Queries.RealizesParseIndexCache.DefaultRoot;
@@ -2644,6 +2679,9 @@ public static partial class ProposalCommands
                         : readiness.HasDroppedGrammar ? "apply.dropped-grammar" : "apply.not-ready",
                     FailureReason.Refused,
                     $"Proposal {id} is not ready to apply: {string.Join("; ", readiness.Reasons)}. {guidance}" +
+                    SIL.Motif.Contract.Review.ReportView.StoppedWayOut(
+                        Queries.TrialAdvice.ProjectArg(project.FullFwDataPath), id, readiness.RefusedStops.Count,
+                        readiness.RefusedStops.Count(stop => stop.ExpectCappedExcuses)) +
                     DescribeCandidate(candidate, authorization.Considered, authorization.Unread,
                         authorization.JudgedTogether, authorization.CountsTrials) +
                     (readiness.Orphans.Count > 0 ? " Next: " + Readiness.RetireNext + "." : ""),
@@ -2825,6 +2863,7 @@ public static partial class ProposalCommands
                 if (DisposedInApplyForTest.Value is { } disposedFor && IsSamePath(disposedFor, project.FullFwDataPath))
                     throw new ObjectDisposedException("SQLitePCL.sqlite3");
 
+                string? coverageNotice = null;
                 try
                 {
                     if (ShouldFailReceiptWriteForTest(project.FullFwDataPath))
@@ -2832,7 +2871,9 @@ public static partial class ProposalCommands
                     if (IsTestTarget(TestPoints.BusyReceiptWriteFor, project.FullFwDataPath))
                         throw new Microsoft.Data.Sqlite.SqliteException("database is locked", 5);
                     var progressFacts = CostTally.Time("progress-event", () => ProgressEventFacts.ForApply(database, project, canonicalId, envelope.Operations.Count,
-                        countsBefore, countsAfter, trialAtApply?.JobId, IntentDigest.Compute(envelope), receipt.AlreadyApplied));
+                        countsBefore, countsAfter, trialAtApply?.JobId, IntentDigest.Compute(envelope), receipt.AlreadyApplied,
+                        saved: new ProgressEventFacts.AppliedProject(cache, PanGlossExecutable.TryLocate())));
+                    coverageNotice = progressFacts.CoverageNotice;
                     CostTally.Time("receipt-write", () => repository.RecordAppliedReceipt(WithFirstTrial(database, project, canonicalId, WithComposers(WithRecordFiles(gateWaiver is null ? receipt : receipt with { TrialGateWaiver = gateWaiver }, envelope, cache), envelope)) with { Trial = trialAtApply, Forced = forced }, progressFacts));
                 }
                 catch (Exception ex)
@@ -2849,6 +2890,7 @@ public static partial class ProposalCommands
 
                 receiptRecorded = true;
                 var postApplyNotes = new List<string>();
+                if (coverageNotice is not null) postApplyNotes.Add(coverageNotice);
                 var logged = false;
                 void NotePostApplyFailure(string note, Exception exception)
                 {

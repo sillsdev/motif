@@ -18,6 +18,10 @@ internal static class GuideArgument
         "Required: a change an agent stages must cite at least one section that exists (list them with motif_guide_show, leaving id out). " +
         "It is the default for every change the call stages; a compose or compose_batch row's guides replaces it for that row.";
 
+    internal const string OptionalDescription =
+        "Grammar Guide sections this change rests on, as a comma list of section numbers or canonical ids, such as GDR-62,GDR-61. " +
+        "Optional: this writes only Sources or corpus text, so it needs none; one given is recorded.";
+
     internal const string RowDescription =
         "Grammar Guide sections this entry rests on, such as [\"GDR-62\",\"GDR-61\"]. They replace the call's guide for this " +
         "entry; leave the field out to use the call's guide. An empty list cites nothing and is refused.";
@@ -33,7 +37,8 @@ internal static class GuideArgument
     {
         if (!Stages(tool)) return tool;
         var schema = tool.InputSchema.DeepClone().AsObject();
-        schema["properties"]!.AsObject()[Name] = Schema.String(Description);
+        schema["properties"]!.AsObject()[Name] = Schema.String(
+            tool.ComposerVerb is { } verb && !ComposerCatalog.RequiresGuideCitation(verb) ? OptionalDescription : Description);
         return tool with { InputSchema = schema };
     }
 

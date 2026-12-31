@@ -13,6 +13,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Commands.Baselines;
@@ -480,6 +481,44 @@ public sealed class ApplyPromotionGatingAndSweepTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    public void TheCommandTheRefusalAndTheTrialAnswerPrintRunsAsPrintedAndApplyThenPasses(bool agent)
+    {
+        var proposalId = UseGatedTrial();
+        var jobId = RecordCorrectnessTrialWithCappedWord(proposalId, "memory-capped", cappedBefore: true,
+            startTimeExpectedCapped: null, outsideWord: "gamma");
+
+        var refused = PendingChangesWorkflow.Apply(AnApply(proposalId, agent));
+
+        var printed = PrintedDeclaration(refused.Refusal!.Message);
+        var line = (string?)JsonNode.Parse(ShownTrial(proposalId, jobId))!["applyWillRefuse"];
+        Assert.Equal(printed, PrintedDeclaration(line!));
+        var cappedFile = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "expect-capped-printed.txt");
+        File.WriteAllText(cappedFile, "gamma\n");
+        var refresh = CliInProcess.RunCommandLine(Path.GetDirectoryName(_fwDataPath)!, null, false,
+            printed.Replace("<file>", "\"" + cappedFile + "\"", StringComparison.Ordinal));
+        Assert.True(refresh.ExitCode == 0, refresh.Output + refresh.Error);
+        using (var database = ProjectMotifDatabase.Open(_fwDataPath))
+        {
+            var latest = new ReviewReportRepository(database).ReadLatestForTrial(jobId)!.Value.ReportId;
+            PinReportParser(database, new ReviewReportId(latest), "green");
+        }
+
+        var applied = PendingChangesWorkflow.Apply(AnApply(proposalId, agent));
+
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+    }
+
+    // The command between backticks that declares a stop, without the program name.
+    private static string PrintedDeclaration(string text)
+    {
+        var command = System.Text.RegularExpressions.Regex.Match(text, "`motif (proposal trial [^`]*--expect-capped <file>)`");
+        Assert.True(command.Success, text);
+        return command.Groups[1].Value;
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     public void AStoppedWordOutsideTheGateSetsPassesOnceItIsDeclared(bool agent)
     {
         var proposalId = UseGatedTrial();
@@ -542,6 +581,10 @@ public sealed class ApplyPromotionGatingAndSweepTests
         var refused = PendingChangesWorkflow.Apply(AnApply(proposalId, agent: true));
 
         Assert.Equal("apply.not-ready", refused.Refusal?.Code);
+        Assert.Contains("--expect-capped does not excuse", refused.Refusal!.Message, StringComparison.Ordinal);
+        Assert.Contains("per-word-limit-ms", refused.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("`motif trial --project ", refused.Refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("--refresh-report --expect-capped", refused.Refusal.Message, StringComparison.Ordinal);
         var shown = ShownTrial(proposalId, jobId);
         Assert.Contains("Apply will refuse", shown, StringComparison.Ordinal);
         Assert.Contains("--expect-capped does not excuse", shown, StringComparison.Ordinal);

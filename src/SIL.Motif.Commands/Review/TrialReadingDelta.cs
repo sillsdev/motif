@@ -176,10 +176,10 @@ public static class TrialReadingDelta
     /// <summary>Counts the distinct words that lost a reading copy and still have others.</summary>
     internal static TrialPartialLosses PartialLossesOf(Measured measured, IEnumerable<string> declaredWords)
     {
-        var declared = declaredWords.Select(word => word.Normalize(NormalizationForm.FormC)).ToHashSet(StringComparer.Ordinal);
-        var partial = measured.Forms.Where(form => form.BeforeCount > 0 && form.AfterCount > 0 && form.Retired.Count > 0)
-            .Select(form => form.Word.Normalize(NormalizationForm.FormC)).Distinct(StringComparer.Ordinal).ToArray();
-        return new TrialPartialLosses(partial.Length, partial.Count(word => !declared.Contains(word)));
+        var tally = new PartialLossTally();
+        foreach (var form in measured.Forms.Where(form => form.BeforeCount > 0 && form.AfterCount > 0 && form.Retired.Count > 0))
+            tally.Add(form.Word, [.. form.Retired.Select(item => item.Signature)], [.. form.Added.Select(item => item.Signature)]);
+        return tally.Summary(declaredWords);
     }
 
     /// <summary>The words of one class, a never-form or a gold word first, so that a short list does not leave it out.</summary>

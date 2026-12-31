@@ -1,5 +1,6 @@
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
+using SIL.Motif.Commands;
 using SIL.Motif.Commands.Grammar;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -38,5 +39,23 @@ public sealed class GrammarStructureDebtReaderTests(PristineProjectFixture prist
         Assert.True(after.DuplicateMsas >= duplicateBefore + 1, "two equal unclassified affix analyses on one entry are one duplicate");
         Assert.True(after.EntriesWithDuplicateMsas >= before.EntriesWithDuplicateMsas);
         Assert.Equal(before.Lexemes, after.Lexemes);
+    }
+
+    [Fact]
+    public void TheProgressCountsGiveAdHocRulesTheirOwnCountAsStructureDebtDoes()
+    {
+        var before = ProgressEventFacts.Count(_cache)!;
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var factory = _cache.ServiceLocator.GetInstance<IMoMorphAdhocProhibFactory>();
+            _cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC.Add(factory.Create());
+            _cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC.Add(factory.Create());
+        });
+
+        var after = ProgressEventFacts.Count(_cache)!;
+
+        Assert.Equal(2, after.AdHocRules - before.AdHocRules);
+        Assert.Equal(before.MorphRules, after.MorphRules);
+        Assert.Equal(GrammarStructureDebtReader.Read(_cache).AdhocProhibitions, after.AdHocRules);
     }
 }

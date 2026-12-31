@@ -651,6 +651,30 @@ public sealed partial class TrialReadingDeltaTests
     }
 
     [Fact]
+    public void AnApprovedReadingThatChangesOnlyItsFeatureValuesIsChangedRatherThanLost()
+    {
+        var entry = CanonicalId.FromGuid(Guid.Parse("11111111-1111-1111-1111-111111111111")).Value;
+        var msa = CanonicalId.FromGuid(Guid.Parse("22222222-2222-2222-2222-222222222222")).Value;
+        var allo = CanonicalId.FromGuid(Guid.Parse("33333333-3333-3333-3333-333333333333")).Value;
+        var feat = CanonicalId.FromGuid(Guid.Parse("44444444-4444-4444-4444-444444444444")).Value;
+        var valA = CanonicalId.FromGuid(Guid.Parse("66666666-6666-6666-6666-666666666666")).Value;
+        var valB = CanonicalId.FromGuid(Guid.Parse("77777777-7777-7777-7777-777777777777")).Value;
+        var before = SigWithFeatures(entry, msa, allo, (feat, valA));
+        var after = SigWithFeatures(entry, msa, allo, (feat, valB));
+        var swap = new ReadingDeltaForm("swapped", "swapped", 1, 1, [(before, 1)], [(after, 1)],
+            new HashSet<string> { ReadingDeltaClasses.Changed })
+        {
+            AfterReadings = [after],
+        };
+
+        var result = ReadingAlertTable.Evaluate([swap], 1, _ => new WordOpinions([before], [], [], [], false), _ => false);
+
+        Assert.Equal([ReadingAlertKinds.ApprovedChanged, ReadingAlertKinds.ApprovedChanged],
+            result.Alerts.Rows.Select(row => row.Kind));
+        Assert.Equal(0, result.Alerts.Summary.Regressions);
+    }
+
+    [Fact]
     public void FeatureChangesGroupsSortsNamesAndOmitsWhenEmpty()
     {
         var none = Alerts([Input("plain", [1], [2])], 1);

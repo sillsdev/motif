@@ -444,9 +444,10 @@ public static partial class ProposalCommands
                     .SelectMany(operation => new[] { operation.OperationId.Value, operation.EntityId?.Value }.OfType<string>())
                     .ToHashSet(StringComparer.Ordinal)
                 : new HashSet<string>(StringComparer.Ordinal);
+            var pendingChanges = !unsaved && IsPendingChanges(repository!, draft);
             // The removal is made on the loaded copy, so the one save below keeps it or drops it with the steps.
             if (remove is { Count: > 0 } &&
-                RemoveFromDraft(draft, draftName, remove, false, out _, out _) is { } removal)
+                RemoveFromDraft(draft, draftName, remove, false, isAgent, pendingChanges, out _, out _) is { } removal)
                 return CommandOutcome<ComposedOperationsResponse[]>.Refused(removal);
             var previous = ProposalJsonParser.Parse(BuildProposalJson(draft));
             var proposalId = CanonicalId.Parse(draft.ProposalId);
@@ -457,6 +458,7 @@ public static partial class ProposalCommands
             var declaredLabels = steps.Select((step, index) => (step.Label, index))
                 .Where(item => item.Label is not null)
                 .ToDictionary(item => item.Label!, item => item.index, StringComparer.Ordinal);
+            var earlierProvenance = draft.ComposerProvenance.ToArray();
             var recordedIdentities = new RecordedIdentities(steps, draft.ComposerProvenance);
             var identityReplaced = steps.Where(recordedIdentities.MayShare).SelectMany(step => draft.ComposerProvenance
                     .Where(provenance => SharesIdentity(provenance, step))
@@ -714,7 +716,10 @@ public static partial class ProposalCommands
                         if (isAgent) RefuseAgentApprovals(operations);
                         if (database is not null && TextDeletionSelections.Refusal(database, operations) is { } selected)
                             throw new AnswerRefusal(selected.Code, selected.Reason, selected.Message, selected.Facts);
-                        if (step.CitesGuide) stepGuides[index] = ResolveGuideCitation(cache, step.Guides, isAgent);
+                        // A change that needs no citation still records the one it was given.
+                        if (step.CitesGuide || step.Verb is { } cited && GuideExemptComposers.Contains(cited, StringComparer.Ordinal) &&
+                                (step.Guides ?? SIL.Motif.Host.GuideCitation.Default) is { Count: > 0 })
+                            stepGuides[index] = ResolveGuideCitation(cache, step.Guides, isAgent);
                         CanonicalId? labeledEntity = null;
                         if (step.Label is { } labelForPrincipal && step.Verb == PhonologicalRuleComposerVerb)
                         {
@@ -893,6 +898,12 @@ public static partial class ProposalCommands
                 if (result.Added.Length > 0 && ComposerVerbNames.Of(step.Composer) is null)
                     throw new InvalidOperationException(
                         $"Composer '{step.Composer}' stages operations but names no verb. Add it to ComposerVerbNames.StagingPathVerbs so Apply can name who made them.");
+                // An edit an agent makes over a person's pending one stays the person's to remove.
+                var overPersons = pendingChanges && (stepReplacedOps[stepPosition].Any(operation =>
+                        !StagedByAgent(earlierProvenance, operation.OperationId.Value, operation.Extensions)) ||
+                    recordedIdentities.MayShare(step) && draft.ComposerProvenance.Any(provenance =>
+                        SharesIdentity(provenance, step) && !IsAgentStaged(provenance)));
+                var recordsStager = step.PendingRow is not null || pendingChanges;
                 if (recordedIdentities.MayShare(step))
                     draft.ComposerProvenance.RemoveAll(provenance => SharesIdentity(provenance, step));
                 // An independent step drops only the provenance of the edits it replaced, not its target's other edits.
@@ -929,8 +940,8 @@ public static partial class ProposalCommands
                             kind = step.PendingRow?.Kind,
                             word = step.PendingRow?.Subject,
                             displayReading = step.PendingRow?.Summary,
-                            stagedBy = step.PendingRow is null ? null : actor.Identity,
-                            stagedByAgent = step.PendingRow is null ? (bool?)null : isAgent,
+                            stagedBy = recordsStager ? actor.Identity : null,
+                            stagedByAgent = recordsStager ? isAgent && !overPersons : (bool?)null,
                             expandedFrom = step.ExpandedFrom,
                             target = step.Target,
                             guides = stepGuides[stepPosition] is { Sections.Count: > 0 } cited

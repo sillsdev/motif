@@ -823,6 +823,8 @@ public static class AssessCommand
 
                 if (cancellationToken.IsCancellationRequested)
                     return CommandOutcome<AssessCommandResponse>.Refused(Stop());
+                if (plan.AllowSaveCoverage && limitParserPath is not null)
+                    pendingRecords = WithGrammarDigest(pendingRecords, invocation, limitParserPath, cancellationToken);
                 var parseWordCount = (pendingRecords
                     .FirstOrDefault(record => record.Kind == AssessmentKind.Coverage.ToStoredKind())
                     ?? pendingRecords.FirstOrDefault())?.Words.Count ?? 0;
@@ -1355,6 +1357,34 @@ public static class AssessCommand
 
     private static string ResolveProductVersion() => MotifProductVersion.CurrentText;
 
+
+    // A later Apply composes coverage on a measurement of the same grammar, whichever Baseline it ran on.
+    private static List<NewAssessmentRecord> WithGrammarDigest(List<NewAssessmentRecord> records,
+        BatchInvocationEvidence invocation, string parserPath, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (!File.Exists(parserPath) || !File.Exists(invocation.SourcePath) ||
+                BatchInvocationEvidence.DigestFile(parserPath) != invocation.ExecutableBytesSha256) return records;
+            var digest = ProposalCommands.ReadAppliedDigest(parserPath, invocation.SourcePath!, "assess-grammar-digest",
+                cancellationToken);
+            if (digest is null) return records;
+            var stamped = invocation with
+            {
+                GrammarDigest = digest,
+                GrammarDigestSemantics = PanGlossInterfaceVersions.GrammarDigestSemantics,
+            };
+            return [.. records.Select(record => record with
+            {
+                Material = record.RequireWordMaterial() with { Invocation = stamped },
+            })];
+        }
+        catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
+        {
+            System.Diagnostics.Trace.TraceWarning("The assessed grammar's digest could not be read: {0}", exception.Message);
+            return records;
+        }
+    }
 }
 
 /// <summary>

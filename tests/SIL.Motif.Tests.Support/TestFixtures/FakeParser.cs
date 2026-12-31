@@ -88,6 +88,10 @@ internal static class FakeParser
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(copiedExecutable)!, "_fake-pangloss-grammar-digest"),
             hexDigest);
 
+    /// <summary>Makes the grammar digest follow how often the project file holds <paramref name="text"/>.</summary>
+    internal static void WriteGrammarDigestCounting(string copiedExecutable, string text) =>
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(copiedExecutable)!, "_fake-pangloss-grammar-digest-count"), text);
+
     /// <summary>A project whose file holds <paramref name="text"/> is a different grammar, with this digest.</summary>
     internal static void WriteGrammarDigestWhenHolding(string copiedExecutable, string text, string hexDigest) =>
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(copiedExecutable)!, "_fake-pangloss-grammar-digest-when"),

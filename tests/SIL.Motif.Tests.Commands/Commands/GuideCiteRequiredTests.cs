@@ -1,6 +1,7 @@
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Commands;
@@ -506,9 +507,67 @@ public sealed class GuideCiteRequiredTests(
     [Fact]
     public void AuthoringATextNeedsNoGuideFromAnAgent()
     {
-        Assert.False(ProposalCommands.CitesGuideSections("compose-author-text"));
-        Assert.True(ProposalCommands.CitesGuideSections("compose-author-alternate-form"));
-        Assert.True(ProposalCommands.CitesGuideSections("forms transduce"));
+        Assert.False(ComposerCatalog.RequiresGuideCitation("compose-author-text"));
+        Assert.True(ComposerCatalog.RequiresGuideCitation("compose-author-alternate-form"));
+        Assert.True(ComposerCatalog.RequiresGuideCitation("forms transduce"));
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(null, true)]
+    [InlineData("GDR-2", false)]
+    [InlineData("GDR-2", true)]
+    public void AnAgentStagesASourceWithoutASectionAndACitedOneIsRecorded(string? guides, bool batch)
+    {
+        var world = NewWorld();
+        var draft = NewDraft(world, TestActors.Mcp);
+        var intent = JsonSerializer.Serialize(new
+        {
+            id = "stories", name = "Stories", kind = "corpus", path = "stories.txt", origin = "Field notes", licence = "Private",
+        });
+        using var scope = guides is null ? null : GuideCitation.Enter([guides]);
+
+        if (batch)
+        {
+            var staged = ProposalCommands.ComposeBatch(new(world.Path, Version, draft,
+                $$"""{"intents":[{"verb":"compose-add-source","intent":{{intent}}}]}""", null), TestActors.Mcp);
+            Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        }
+        else
+        {
+            var staged = ProposalCommands.ComposeIntent(
+                new(world.Path, Version, draft, "compose-add-source", intent), TestActors.Mcp);
+            Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        }
+
+        var refs = Refs(Read(world.Path, draft)).ToArray();
+        Assert.NotEmpty(refs);
+        if (guides is null) Assert.All(refs, Assert.Null);
+        else Assert.All(refs, r => Assert.Single(r!.Sections));
+    }
+
+    // A new composer of Sources or corpus text belongs in exactly one of the two lists.
+    [Fact]
+    public void EveryComposerOfSourcesOrTextsSaysWhetherAnAgentMustCiteForIt()
+    {
+        // These write analyses, which record a judgement about the language.
+        string[] cite =
+        [
+            "compose-edit-analysis-decision", "compose-record-source-validated-decision", "compose-set-morph-bundle-sense",
+        ];
+        var composers = ComposerDefinitions.All
+            .Where(composer => composer.Subjects.Contains("scripture-sources") || composer.Subjects.Contains("texts-and-analyses"))
+            .Select(composer => composer.Verb).Order(StringComparer.Ordinal).ToArray();
+        var exempt = composers.Where(verb => !ComposerCatalog.RequiresGuideCitation(verb)).ToArray();
+
+        Assert.Equal(cite.Order(StringComparer.Ordinal), composers.Except(exempt, StringComparer.Ordinal));
+        Assert.Equal(
+            [
+                "compose-add-source", "compose-author-text", "compose-author-wordform", "compose-delete-text",
+                "compose-delete-text-segment-note", "compose-edit-text-notes", "compose-set-occurrence-approval",
+                "compose-set-source-context", "compose-set-source-name", "compose-set-source-path",
+                "compose-set-source-status", "compose-set-source-versification", "compose-set-text-occurrence-analysis",
+            ], exempt);
     }
 
     [Fact]

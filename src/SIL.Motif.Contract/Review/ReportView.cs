@@ -326,23 +326,37 @@ public sealed record ReportView(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? StoppedDeclarableWords { get; init; }
 
-    /// <summary>The line a green Trial's answer carries when Apply will still refuse stopped words, or null.</summary>
+    /// <summary>The project as <see cref="StoppedUnheldLine"/> writes it in a command; null writes a placeholder.</summary>
+    [JsonIgnore]
+    public string? StoppedProjectArg { get; init; }
+
+    /// <summary>That Apply will refuse a green Trial's Proposal for its stopped words, or null when it will not.</summary>
     public string? StoppedUnheldLine()
     {
         if (Gate?.State != TrialGateState.Green || StoppedRefusedWords is not { } refused) return null;
-        var declarable = StoppedDeclarableWords ?? 0;
         return $"Apply will refuse this Proposal ({Commands.RefusalCodes.ApplyNotReady}): {refused} word(s) were stopped " +
             "at a limit and the gate does not hold them." +
-            (declarable > 0
-                ? $" For {declarable} of them, declare an intended stop with " +
-                  "`motif proposal trial --refresh-report --expect-capped <file>`."
-                : "") +
-            (refused > declarable
-                ? $" --expect-capped does not excuse {refused - declarable} of them, stopped by time or without a usable " +
-                  "result before or after: raise per-word-limit-ms in .motif.toml, or run the Trial again when the " +
-                  "machine is quieter."
-                : "");
+            StoppedWayOut(StoppedProjectArg ?? "<fwdata>", Pins.ProposalId, refused, StoppedDeclarableWords ?? 0);
     }
+
+    /// <summary>
+    /// What gets past Apply's refusal of stopped words. A declaration is offered only for a stop that is intended.
+    /// </summary>
+    /// <param name="projectArg">The project as a command writes it.</param>
+    /// <param name="proposalId">The Proposal.</param>
+    /// <param name="refused">How many stopped words stand in the way.</param>
+    /// <param name="declarable">How many of them <c>--expect-capped</c> would excuse.</param>
+    public static string StoppedWayOut(string projectArg, string proposalId, long refused, long declarable) =>
+        (declarable > 0
+            ? $" For {declarable} of them, if the stop is intended, declare it with " +
+              $"`motif proposal trial --project {projectArg} {proposalId} --refresh-report --expect-capped <file>`; " +
+              "if it is not intended, fix the grammar or raise the limit and run the Trial again."
+            : "") +
+        (refused > declarable
+            ? $" --expect-capped does not excuse {refused - declarable} of them, stopped by time or without a usable " +
+              "result before or after: raise per-word-limit-ms in .motif.toml, or run the Trial again when the " +
+              $"machine is quieter, with `motif trial --project {projectArg} {proposalId}`."
+            : "");
 
     /// <summary>The most stopped cases a report summary names; a bound on an unbounded list.</summary>
     public const int StoppedWordsShown = 25;
@@ -1131,7 +1145,7 @@ public sealed record ParserWorkChange : FlagFacts
     public double LimitRatio { get; init; } = Limit;
 
     /// <summary>Whether the limit of <see cref="LimitRatio"/> was passed; null when that was not measured: with no ratio, or
-    /// under the limit while a word that finished before was stopped after.</summary>
+    /// under the limit while a word that had a Reading or finished before was stopped after.</summary>
     public bool? OverLimit { get; init; }
 
     /// <summary>The words not summed.</summary>

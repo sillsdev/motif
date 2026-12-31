@@ -1,0 +1,1 @@
+- An agent no longer has to cite a Grammar Guide section to change Sources or corpus text: add or edit a Source, edit text Notes, set a word's analysis in a text, or add a corpus wordform. A section you give is still recorded.

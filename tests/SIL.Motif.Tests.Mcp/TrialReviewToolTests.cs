@@ -11,8 +11,13 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Tests.Parser;
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Mcp;
+using SIL.Motif.Worker.Store;
+using SIL.Motif.Model.DryRun;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker;
 using SIL.Motif.Worker.Jobs;
@@ -68,7 +73,7 @@ public sealed class TrialReviewToolTests
                 new KnownProjectRegistry(machine).Record(key, fixture.Project, DateTimeOffset.UtcNow);
             var context = new ServerContext(fixture.Project, MotifProductVersion.CurrentText,
                 new NoRunnerLauncher(new JobRunnerLaunchOptions(managedRoot, null)), new ActivityLog(),
-                ToolProfile.Load("full"), TextWriter.Null);
+                ToolProfile.Load("full"), TextWriter.Null).ForActor(TestActors.Mcp);
 
             var answer = TrialReviewTools.ReadJob(context, proposal, job, TimeSpan.FromSeconds(30));
 
@@ -81,6 +86,63 @@ public sealed class TrialReviewToolTests
             try { Directory.Delete(root, recursive: true); }
             catch (IOException) { }
         }
+    }
+
+    [Fact]
+    public void TheTrialAnswerSaysApplyWillRefuseAWordStoppedOnBothSides()
+    {
+        var root = MachineScope.UniqueScratch("motif-stopped-");
+        Directory.CreateDirectory(root);
+        try
+        {
+            using var managed = PrivateManagedRoot.Use(root);
+            using var parser = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?>
+                { [PanGlossExecutable.PathVariable] = FakeParser.ExecutablePath });
+            using var fixture = new SqliteProjectFixture();
+            const string job = "job/stopped";
+            var proposal = "";
+            var key = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, located) =>
+            {
+                proposal = ProposalCompareExports.AddTrial(database, located,
+                    [new ProposalCompareExports.FormSpec("slow", [], []) { Rows = (Capped("slow"), Capped("slow")) }],
+                    jobId: job, forApply: true);
+                ProposalCompareExports.RecordCurrentBaseline(database, located);
+                // Apply weighs a Trial's words only once a Dry Run is bound to the Proposal.
+                var repository = new ProposalRepository(database);
+                var (record, _) = repository.GetFinalized(CanonicalId.Parse(proposal));
+                var digest = "sha256:" + new string('e', 64);
+                repository.SetAnchor(CanonicalId.Parse(proposal), PublishedDryRunCodec.WriteAnchor(
+                    new BoundDryRunAnchor(record.IntentDigest!, digest, digest, "1", "1", "1", "2026-01-01T00:00:00Z")));
+                return CommandOutcome<string>.Success(ProjectWorkspaceKey.Compute(located));
+            }).Value!;
+            var managedRoot = RunnerOptions.ResolveRoot();
+            using (var machine = MachineDatabase.Open(managedRoot))
+                new KnownProjectRegistry(machine).Record(key, fixture.Project, DateTimeOffset.UtcNow);
+            var context = new ServerContext(fixture.Project, MotifProductVersion.CurrentText,
+                new NoRunnerLauncher(new JobRunnerLaunchOptions(managedRoot, null)), new ActivityLog(),
+                ToolProfile.Load("full"), TextWriter.Null).ForActor(TestActors.Mcp);
+
+            var answer = TrialReviewTools.ReadJob(context, proposal, job, TimeSpan.FromSeconds(30));
+
+            Assert.Null(answer.Refusal);
+            var line = (string?)answer.Value!["applyWillRefuse"];
+            Assert.True(line?.Contains(" " + proposal + " --refresh-report --expect-capped <file>", StringComparison.Ordinal),
+                answer.Value!.ToJsonString());
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); }
+            catch (IOException) { }
+        }
+    }
+
+    private static AssessedWord Capped(string word)
+    {
+        var evidence = new ParseWordEvidence(ParseMorphEvidence.Schema, 0, word, 1, true, false, false, [], []);
+        return new AssessedWord(word, "capped", [])
+        {
+            Morphology = evidence, IsIncomplete = true, Correctness = MorphologyCorrectness.Compare(evidence, []),
+        };
     }
 
     // The numbered Readings of the fixture name no analysis or allomorph, so a Trial cannot compare them.

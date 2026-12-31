@@ -47,8 +47,10 @@ public static class TrialReviewReads
     // Only the summary names the Guide sections the Proposal affects (#1282).
     private static CommandOutcome<TrialReviewResult> WithGuideSections(CommandOutcome<TrialReviewResult> read,
         SIL.Motif.Host.Store.MotifDatabase database, SIL.Motif.Contract.Projects.ProjectLocator project,
-        TrialProjectRead? shared = null) =>
-        read.Value is AvailableTrialResult { Report.Detail: DetailLevel.Summary } available
+        TrialProjectRead? shared = null)
+    {
+        read = WithFeatureNames(read, database, project);
+        return read.Value is AvailableTrialResult { Report.Detail: DetailLevel.Summary } available
             ? CommandOutcome<TrialReviewResult>.Success(available with
             {
                 Report = available.Report with
@@ -57,6 +59,29 @@ public static class TrialReviewReads
                         ? ProposalGuideSections.Read(database, project, available.Report.Pins.ProposalId)
                         : ProposalGuideSections.ReadShared(database, project, available.Report.Pins.ProposalId, shared),
                     Reaffirmations = ProposalGuideSections.Reaffirmations(database, available.Report.Pins.ProposalId),
+                },
+            })
+            : read;
+    }
+
+    // The stored report names a changed feature by id, because it is written without the project's objects.
+    internal static CommandOutcome<TrialReviewResult> WithFeatureNames(CommandOutcome<TrialReviewResult> read,
+        SIL.Motif.Host.Store.MotifDatabase database, SIL.Motif.Contract.Projects.ProjectLocator project) =>
+        read.Value is AvailableTrialResult { Report.Losses.PartialLosses.FeatureOnly: { } changed } available
+            ? CommandOutcome<TrialReviewResult>.Success(available with
+            {
+                Report = available.Report with
+                {
+                    Losses = available.Report.Losses with
+                    {
+                        PartialLosses = available.Report.Losses.PartialLosses! with
+                        {
+                            FeatureOnly = changed with
+                            {
+                                Changes = TrialAlertReader.NamedFeatureChanges(database, project, changed.Changes),
+                            },
+                        },
+                    },
                 },
             })
             : read;
@@ -167,7 +192,7 @@ public static class TrialReviewReads
     private static CommandOutcome<TrialReviewResult> ReadJob(
         string projectPath, string productVersion, string proposal, string job, string? parserPath, bool withAlerts,
         Func<Func<CommandOutcome<TrialReviewResult>>, CommandOutcome<TrialReviewResult>> storeStep,
-        Action<string>? onProgress)
+        Action<string>? onProgress, Actor? asker = null)
     {
         using var reads = TrialProjectRead.Begin();
         AlertRead? alerts = null;
@@ -202,10 +227,13 @@ public static class TrialReviewReads
             var key = ProjectWorkspaceKey.Compute(project);
             var read = Stored(commands, key, proposal, job);
             if (!read.Succeeded || read.Value is not AvailableTrialResult available) return read;
-            return TrialRetirementPaging.Apply(WithGuideSections(WithDroppedGrammar(CommandOutcome<TrialReviewResult>.Success(available with
+            var gated = CommandOutcome<TrialReviewResult>.Success(available with
             {
                 Gate = available.Report.Gate ?? GateOf(available, [], ReadGateWords(commands, key, proposal, available)),
-            }), database), database, project, shared: withAlerts ? reads : null));
+            });
+            return TrialRetirementPaging.Apply(Refused(
+                WithGuideSections(WithDroppedGrammar(gated, database), database, project, shared: withAlerts ? reads : null),
+                database, parserPath, asker));
         }));
         return alerts is null ? answer : ProposalTrialReads.WithAlertsRead(alerts, answer);
     }
@@ -234,10 +262,11 @@ public static class TrialReviewReads
     /// <param name="reportWait">How long to wait for a report another process is building, or null to wait it out.</param>
     /// <param name="onProgress">Told when the read waits for that report.</param>
     /// <param name="withAlerts">Whether the Trial's Alerts are read with the result.</param>
+    /// <param name="asker">Who would apply; with one, the answer says what Apply would refuse them.</param>
     public static CommandOutcome<TrialReviewResult> ReadJobAfterWait(
         string projectPath, string productVersion, string proposal, string job, TimeSpan timeout,
         CancellationToken cancellationToken = default, string? parserPath = null, TimeSpan? reportWait = null,
-        Action<string>? onProgress = null, bool withAlerts = false)
+        Action<string>? onProgress = null, bool withAlerts = false, Actor? asker = null)
     {
         var fullPath = SIL.Motif.Host.MachineScope.FullPath(projectPath);
         var store = ProjectDatabaseCatalog.DatabasePathFor(
@@ -266,12 +295,12 @@ public static class TrialReviewReads
             return ReadJob(projectPath, productVersion, proposal, job, parserPath, withAlerts,
                 step => JobWait.RunStoreWithinAsync(step, job, timeout, cancellationToken, startsJob: true)
                     .GetAwaiter().GetResult(),
-                onProgress);
+                onProgress, asker);
     }
 
     /// <summary>The words a report's rows name, when the report can list them.</summary>
     /// <param name="LostWords">Words that went from analysed to no analysis, or lost a confirmed reading.</param>
-    /// <param name="StoppedWords">Words stopped by a budget or timeout that finished in the Baseline.</param>
+    /// <param name="StoppedWords">Words stopped by a budget or timeout that had a Reading or finished in the Baseline.</param>
     public sealed record GateWords(IReadOnlyList<string>? LostWords, IReadOnlyList<string>? StoppedWords);
 
     /// <summary>Evaluates captured facts with the shared Trial gate policy.</summary>
