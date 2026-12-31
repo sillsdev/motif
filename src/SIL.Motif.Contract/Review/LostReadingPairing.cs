@@ -25,12 +25,8 @@ public static class LostReadingPairing
         var changed = new List<(ReadingSignature, ReadingSignature)>();
         foreach (var reading in unpaired)
         {
-            var bare = WithoutFeatures(reading);
-            var at = added.FindIndex(candidate =>
-            {
-                var other = WithoutFeatures(candidate);
-                return other.SenseFree().Id == bare.SenseFree().Id && ReadingDeltaBuilder.SensesKept(bare, other);
-            });
+            var at = added.FindIndex(candidate => reading.SameSenseAndFeatureFree(candidate) &&
+                ReadingDeltaBuilder.ListedSensesKept(reading, candidate));
             if (at < 0)
             {
                 lost.Add(reading);
@@ -41,9 +37,6 @@ public static class LostReadingPairing
         }
         return (lost, changed);
     }
-
-    private static ReadingSignature WithoutFeatures(ReadingSignature reading) =>
-        new([.. reading.Morphemes.Select(morpheme => morpheme with { FeatureValues = [] })]);
 
     // Added are the current readings no old reading was paired with.
     private static (List<ReadingSignature> Unpaired, List<ReadingSignature> Added) Pair(
@@ -58,10 +51,9 @@ public static class LostReadingPairing
         {
             // Two readings a merge joins are one, so the survivor may be a reading the word already had.
             if (merges?.Remap(lost) is { } carried && !ReferenceEquals(carried, lost) && current.Any(candidate =>
-                    candidate.SenseFree().Id == carried.SenseFree().Id && ReadingDeltaBuilder.SensesKept(carried, candidate)))
+                    ReadingDeltaBuilder.SensesKept(carried, candidate)))
                 continue;
-            var at = added.FindIndex(candidate => candidate.SenseFree().Id == lost.SenseFree().Id &&
-                ReadingDeltaBuilder.SensesKept(lost, candidate));
+            var at = added.FindIndex(candidate => ReadingDeltaBuilder.SensesKept(lost, candidate));
             if (at < 0) unpaired.Add(lost);
             else added.RemoveAt(at);
         }

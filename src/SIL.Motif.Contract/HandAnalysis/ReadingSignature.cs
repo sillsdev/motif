@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading;
 using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
@@ -27,9 +29,15 @@ public sealed record ReadingSignature
     private readonly ReadingMorpheme? head;
     private readonly byte[] canonicalBytes;
 
+    private static readonly AsyncLocal<StrongBox<long>?> Built = new();
+
+    // Building one serialises and hashes it, so a step over many readings counts how many it built.
+    internal static StrongBox<long> CountBuilds() => Built.Value = new StrongBox<long>();
+
     /// <summary>Validates and normalizes the immutable morpheme facts before deriving the summary and digest.</summary>
     public ReadingSignature(ImmutableArray<ReadingMorpheme> morphemes)
     {
+        if (Built.Value is { } built) Interlocked.Increment(ref built.Value);
         RequireCollection(morphemes, nameof(morphemes));
         Morphemes = [.. morphemes.Select(NormalizeMorpheme)];
         var stems = Morphemes.Where(morpheme => morpheme.IsStem).Take(2).ToArray();
@@ -69,6 +77,37 @@ public sealed record ReadingSignature
         {
             SenseId = null, SenseCandidates = [], SenseStatus = ReadingSenseStatus.Unresolved
         })]);
+
+    // Equal to comparing the two SenseFree() readings, without building either: each one serialises and hashes.
+    internal bool SameSenseFree(ReadingSignature other) => SameMorphemes(other, features: true);
+
+    // The same, with the feature values left out as well.
+    internal bool SameSenseAndFeatureFree(ReadingSignature other) => SameMorphemes(other, features: false);
+
+    private bool SameMorphemes(ReadingSignature other, bool features)
+    {
+        if (Morphemes.Length != other.Morphemes.Length) return false;
+        for (var index = 0; index < Morphemes.Length; index++)
+        {
+            ReadingMorpheme left = Morphemes[index], right = other.Morphemes[index];
+            if (left.EntryId != right.EntryId || left.MsaId != right.MsaId || left.AllomorphId != right.AllomorphId ||
+                left.InflectionTypeId != right.InflectionTypeId || left.IsStem != right.IsStem || left.Derivation != right.Derivation)
+                return false;
+            if (features && !SameFeatures(left.FeatureValues, right.FeatureValues)) return false;
+        }
+        return true;
+    }
+
+    // Both lists are normalised, so equal content is equal position by position.
+    private static bool SameFeatures(ImmutableArray<ReadingFeatureValue> left, ImmutableArray<ReadingFeatureValue> right)
+    {
+        if (left.Length != right.Length) return false;
+        for (var index = 0; index < left.Length; index++)
+            if (left[index].Role != right[index].Role || !left[index].FeaturePath.SequenceEqual(right[index].FeaturePath) ||
+                !left[index].ValueIds.SequenceEqual(right[index].ValueIds))
+                return false;
+        return true;
+    }
 
     /// <summary>Whether a parser reading still yields an approved Reading: equal sense-free identity and compatible senses.</summary>
     /// <remarks>
