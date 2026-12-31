@@ -212,7 +212,7 @@ try {
     Import-Module (Join-Path $PSScriptRoot 'MotifGateStamp.psm1')
     $snapshot = Get-MotifTreeSnapshot -RepoRoot $root
     foreach ($name in 'CI', 'MOTIF_UPDATE_GOLDEN', 'MOTIF_SAMPLES_UPDATE_EXPECTED', 'MOTIF_NOBODY_KNOWS', 'MOTIF_PANGLOSS_EXE',
-        'MOTIF_PREPUSH_UNKEYED', 'VSTEST_HOST_PATH', 'VSTestConsolePath', 'DOTNET_HOST_PATH', 'WarningsAsErrors', 'LOCAL_NUGET_REPO', 'FixtureProperty') {
+        'MOTIF_PREPUSH_UNKEYED', 'MOTIF_PREPUSH_ATTEST', 'VSTEST_HOST_PATH', 'VSTestConsolePath', 'DOTNET_HOST_PATH', 'WarningsAsErrors', 'LOCAL_NUGET_REPO', 'FixtureProperty') {
         [Environment]::SetEnvironmentVariable($name, '1')
         $key = Get-Key -Snapshot $snapshot
         Remove-Item -LiteralPath "Env:$name"
@@ -247,22 +247,22 @@ if ($null -ne $keyed) { exit $keyed }
 "$env:MOTIF_GATE_STAMPS$env:MOTIF_PREPUSH_REBUILD" | Set-Content $env:HOME/../saw
 $ErrorActionPreference = 'Stop'
 if (Test-Path $env:HOME/../during.ps1) { & $env:HOME/../during.ps1 }
+if (Get-Command Complete-MotifPrePush -ErrorAction Ignore) { Complete-MotifPrePush -ExitCode 0 }
 '@
-    Set-File 'module.psm1' "Import-Module '$PSScriptRoot/MotifCheckKey.psm1'`nExport-ModuleMember -Function Invoke-MotifKeyedPrePush" $work
+    Set-File 'module.psm1' "Import-Module '$PSScriptRoot/MotifCheckKey.psm1'`nExport-ModuleMember -Function *-MotifKeyedPrePush, Complete-*" $work
     Set-File '.gitignore' 'bin/'
     $env:PATH = "$work/bin-fake:$env:PATH"
     Import-Module (Join-Path $PSScriptRoot 'MotifCheckKey.psm1')
     function Invoke-Keyed([string] $During) {
         Remove-Item -LiteralPath "$work/bin-fake/void", "$work/saw", "$work/during.ps1" -ErrorAction Ignore
         if ($During) { Set-File 'during.ps1' $During $work }
-        $code = Invoke-MotifKeyedPrePush -RepoRoot $root -Configuration Debug
-        if ($null -ne $code -and $code -ne 0) { throw "The keyed run exited $code." }
+        $script:code = Invoke-MotifKeyedPrePush -RepoRoot $root -Configuration Debug
         return [IO.File]::Exists("$work/bin-fake/void")
     }
     Set-File 'help' 'stile run --class C -- cmd' "$work/bin-fake"
     if ($null -ne (Invoke-MotifKeyedPrePush -RepoRoot $root -Configuration Debug)) { throw 'A stile without keys must not be used.' }
     Set-File 'help' 'stile run --class C --key K --reuse-pass 24h -- cmd' "$work/bin-fake"
-    if (Invoke-Keyed) { throw 'An undisturbed check keeps its pass.' }
+    if ((Invoke-Keyed) -or $code -ne 0) { throw "An undisturbed check keeps its pass (exit $code)." }
     $given = Get-Content -LiteralPath "$work/bin-fake/arguments" -Raw
     if ($given -notmatch "--key`nmotif:pre-push:[0-9a-f]{64}`n--reuse-pass`n24h`n") { throw "stile was asked: $given" }
     if ((Get-Content -LiteralPath "$work/saw") -cne '01') { throw 'The check must run with stamps off, built afresh.' }
@@ -275,6 +275,13 @@ if (Test-Path $env:HOME/../during.ps1) { & $env:HOME/../during.ps1 }
     if (-not (Invoke-Keyed "`$null = New-Item -ItemType Directory -Force '$trx'; Set-Content '$trx/a.trx' '<r outcome=`"NotExecuted`"/>'")) {
         throw 'A skipped guard test must void the pass.'
     }
+    # A stopped pwsh can exit 0, so only the check's own last act shows that it reached its end.
+    $unfinished = '[Environment]::Exit(0)'
+    if (-not (Invoke-Keyed $unfinished) -or $code -eq 0) { throw "A check that stopped half way is no pass (exit $code)." }
+    Set-File 'bin/.cache/pre-push-done' ('0' * 32)
+    if (-not (Invoke-Keyed $unfinished) -or $code -eq 0) { throw "An earlier run's proof must not count (exit $code)." }
+    $interrupt = '& /bin/kill -INT (Get-Process -Id $PID).Parent.Id; Start-Sleep -Seconds 5'
+    if (-not (Invoke-Keyed $interrupt)) { throw "An interrupted keyed run must leave no pass (exit $code)." }
     Write-Host 'MotifCheckKey tests passed.'
 }
 finally {
