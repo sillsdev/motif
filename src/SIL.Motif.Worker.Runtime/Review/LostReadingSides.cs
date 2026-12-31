@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Worker.Jobs;
 
@@ -63,6 +64,32 @@ internal static class LostReadingSides
             kept.AddRange(rows.Where(row => kept.All(held => held.Signature?.Id != row.Signature?.Id)));
         }
         return (before, kept, false, null);
+    }
+
+    /// <summary>
+    /// The parses a word's retired readings are read from, matching <see cref="Both"/>: its own, unless before the
+    /// change it had readings only through its lowercase form, which then stands for it on both sides.
+    /// </summary>
+    internal static (ParseWordEvidence? Before, ParseWordEvidence? After) Evidence(TrialReviewObservation? ownBefore,
+        IReadOnlyList<TrialReviewObservation?> lowercaseBefore, TrialReviewObservation? ownAfter,
+        IReadOnlyList<TrialReviewObservation?> lowercaseAfter)
+    {
+        static ParseWordEvidence? Answered(IReadOnlyList<TrialReviewObservation?> forms) => forms.FirstOrDefault(form =>
+            form?.Judged is { Analyses.Count: > 0 } && form.Completion == Completion.Complete)?.Judged;
+
+        var written = (Before: ownBefore?.Judged, After: ownAfter?.Judged);
+        if (written.Before is not { Analyses.Count: 0 } before || Answered(lowercaseBefore) is not { } lowered)
+            return written;
+        var kept = Answered(lowercaseAfter);
+        var after = written.After;
+        if (after is { Analyses.Count: > 0 })
+            after = after with
+            {
+                Analyses = after.Analyses.Concat(kept?.Analyses.Where(lower => after.Analyses.All(
+                    own => own.Signature?.Id != lower.Signature?.Id)) ?? []).ToArray(),
+            };
+        else if (kept is not null) after = kept with { Word = before.Word };
+        return (lowered with { Word = before.Word }, after);
     }
 
     /// <summary>

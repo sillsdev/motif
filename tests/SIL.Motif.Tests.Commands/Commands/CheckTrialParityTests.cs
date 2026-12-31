@@ -253,8 +253,24 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
         }
     }
 
+    [Fact]
+    public void AReadingLostOnlyThroughTheLowercaseFormCanBeExpectedByItsAnalysisId()
+    {
+        string lost = null!;
+        var (_, trial) = Capitalised((NotSegmentable, NotSegmentable), ("approved plain", "plain"),
+            declare: before => ["Walked\t" + (lost = before.Analyses[0].Signature!.Id)]);
+
+        var declarations = Assert.IsType<TrialLossDeclarations>(Report!.LossDeclarations);
+        Assert.Equal([], declarations.AfterTrialRefused);
+        Assert.Equal(["Walked"], declarations.AfterTrialExcused);
+        Assert.Equal(lost, Assert.Single(Report.Losses!.NewlyLostReadings, row => row.Signature is not null).ReadingIdentity);
+    }
+
+    private ReportView? Report { get; set; }
+
     private (CheckResponse Check, TrialGate Trial) Capitalised((string Before, string After) written,
-        (string Before, string After) lowercase, bool approvedAsWritten = false)
+        (string Before, string After) lowercase, bool approvedAsWritten = false,
+        Func<ParseWordEvidence, string[]>? declare = null)
     {
         var (project, readings) = Project(capitalApproved: approvedAsWritten ? "Walked" : null);
         const string word = "Walked";
@@ -320,7 +336,7 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
                 {
                     Rows = (Row(oldWritten), Row(newWritten)), LowercaseRows = ([oldLower], [newLower]),
                 }],
-                jobId: "job/capital", freeze: inputs => inputs with
+                jobId: "job/capital", expectedLosses: declare?.Invoke(oldLower), freeze: inputs => inputs with
                 {
                     Cases = [.. inputs.Cases.Select(item => item with
                     {
@@ -332,7 +348,9 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
         var read = TrialReviewReads.ReadJobAfterWait(fixture.Project, MotifProductVersion.CurrentText, proposal, "job/capital",
             TimeSpan.FromMinutes(1));
         Assert.True(read.Succeeded, read.Refusal?.Message);
-        var trial = Assert.IsType<AvailableTrialResult>(read.Value).Gate!;
+        var available = Assert.IsType<AvailableTrialResult>(read.Value);
+        Report = available.Report;
+        var trial = available.Gate!;
 
         return (outcome.Value!, trial);
     }

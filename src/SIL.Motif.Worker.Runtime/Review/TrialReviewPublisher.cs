@@ -549,7 +549,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             }
             var beforeMorph = beforeObs?.Judged;
             var afterMorph = afterObs?.Judged;
-            retirement.Add(item, beforeMorph, afterMorph);
+            var retired = LostReadingSides.Evidence(beforeObs, Lowercased(item, extraBeforeWords, before),
+                afterObs, Lowercased(item, extraAfterWords, after));
+            retirement.Add(item, retired.Before, retired.After);
             if (!sameCompleteNonEmpty) partialLosses.Add(item, beforeMorph, afterMorph);
             var afterRejected = Rejected(afterObs);
             var rejectedBoth = beforeRejected && afterRejected;
