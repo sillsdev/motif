@@ -147,9 +147,6 @@ internal static class ApplyAdmission
         var draft = JsonSerializer.Deserialize<DraftDocument>(pending.ProposalJson!,
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
             ?? throw new InvalidDataException("The pending Draft has no content.");
-        var names = new List<string>();
-        var changeIds = new List<string>();
-        var removable = new List<string>();
         var deletes = new List<string>();
         var provenance = draft.ComposerProvenance
             .Where(item => PendingChanges.Property(item, "changeId") is not null)
@@ -165,94 +162,125 @@ internal static class ApplyAdmission
             foreach (var id in ids.EnumerateArray())
                 if (id.ValueKind == JsonValueKind.String) operationNames[id.GetString()!] = label;
         }
-        var sections = GuideSectionNames(context, draft.Operations.Where(operation => ChangeId(operation) is null &&
+        var targets = ObjectNames(context, draft.Operations.Where(operation => ChangeId(operation) is null &&
             !operationNames.ContainsKey(operation.OperationId)).Select(operation => operation.Target));
-        var looseNames = new HashSet<string>(StringComparer.Ordinal);
+        // Operations that read the same are one change to the person, as a section's edited fields are.
+        var loose = new List<(string Name, List<string> Ids)>();
+        var changes = new List<(string Name, string Id)>();
         foreach (var operation in draft.Operations)
         {
             if (ChangeId(operation) is { } changeId)
             {
-                if (changeIds.Contains(changeId)) continue;
-                changeIds.Add(changeId);
+                if (changes.Any(change => change.Id == changeId)) continue;
                 var word = provenance.TryGetValue(changeId, out var entry) ? PendingChanges.Property(entry, "word") : null;
                 var what = operation.Kind?.StartsWith("scripture/source/", StringComparison.Ordinal) == true
                     ? "Source '" : "word '";
-                names.Add(string.IsNullOrWhiteSpace(word) ? "change '" + changeId + "'" : what + word + "'");
+                changes.Add((string.IsNullOrWhiteSpace(word) ? "change '" + changeId + "'" : what + word + "'", changeId));
                 continue;
             }
-            (OperationDependencyGraph.IsCascadingDelete(operation.Kind ?? "") ? deletes : removable).Add(operation.OperationId);
-            // Operations that read the same are one change to the person, as a section's edited fields are.
             var name = operationNames.GetValueOrDefault(operation.OperationId) ?? Describe(operation,
-                operation.Target is { } target ? sections.GetValueOrDefault(target) : null);
-            if (looseNames.Add(name)) names.Add(name);
+                operation.Target is { } target ? targets.GetValueOrDefault(target) : default);
+            if (OperationDependencyGraph.IsCascadingDelete(operation.Kind ?? ""))
+            {
+                deletes.Add(name);
+                continue;
+            }
+            var group = loose.FindIndex(item => item.Name == name);
+            if (group < 0) loose.Add((name, [operation.OperationId]));
+            else loose[group].Ids.Add(operation.OperationId);
         }
-        if (names.Count == 0) return null;
+        var names = changes.Select(change => change.Name).Concat(loose.Select(item => item.Name)).Concat(deletes)
+            .Distinct(StringComparer.Ordinal).ToArray();
+        if (names.Length == 0) return null;
         var listed = string.Join(", ", names.Take(3));
-        if (names.Count > 3) listed += $" and {names.Count - 3} more";
-        var noun = names.Count == 1 ? "change" : "changes";
-        var pronoun = names.Count == 1 ? "it" : "them";
-        var message = $"You have {names.Count} {noun} not applied yet ({listed}).";
+        if (names.Length > 3) listed += $" and {names.Length - 3} more";
+        var noun = names.Length == 1 ? "change" : "changes";
+        var message = $"You have {names.Length} {noun} not applied yet ({listed}).";
         var revision = DraftRevision.Compute(pending.ProposalJson);
-        var removeOperations = removable.Count == 0 ? null
-            : $"'remove-operations --project <fwdata> --draft {pending.DraftName} {string.Join(' ', removable)}'";
+        var removeOperations = $"'remove-operations --project <fwdata> --draft {pending.DraftName}";
         if (context.Actor.IsAgent)
         {
-            if (removeOperations is not null)
-                message += $" {removeOperations} removes pending changes that have no change id; Motif records no author " +
-                    "for them, so remove only what you staged.";
-            if (changeIds.Count > 0)
-                message += $" 'remove-pending-change --project <fwdata> --all-agent-staged --expected-revision {revision}' " +
-                    "removes only changes an agent staged.";
-            message += " A person must remove or apply any change a person staged.";
+            // No ready-made removal: an agent cannot be shown which of these it staged.
+            if (changes.Count + loose.Count > 0)
+                message += " Remove only a change you staged yourself in this session; if one is not yours or you are not " +
+                    "sure, do not remove it: ask the person.";
+            if (changes.Count > 0)
+                message += $" Changes with a change id: {string.Join("; ", changes.Select(c => $"{c.Name} ({c.Id})"))}. " +
+                    "Remove yours with 'remove-pending-change --project <fwdata> --change-ids <id> " +
+                    $"--expected-revision {revision}', giving several ids at once with commas, before any other removal.";
+            // Latest first, so nothing is removed while a later change still depends on it.
+            if (loose.Count > 0)
+                message += " Changes with no change id, for which Motif records no author: " +
+                    $"{string.Join("; ", Enumerable.Reverse(loose).Select(l => $"{l.Name} ({string.Join(' ', l.Ids)})"))}. " +
+                    $"Remove yours one at a time in this order with {removeOperations} <id>'.";
         }
         else
         {
             var commands = new List<string>();
             // The revision is stale after any removal, so this command comes first.
-            if (changeIds.Count > 0)
-                commands.Add($"'remove-pending-change --project <fwdata> --change-ids {string.Join(',', changeIds)} " +
-                    $"--expected-revision {revision}'");
-            if (removeOperations is not null) commands.Add(removeOperations);
-            message += $" Apply {pronoun} with 'apply --all-pending'" +
-                (commands.Count == 0 ? "." : $", or remove {pronoun} with {string.Join(" and then ", commands)}.");
+            if (changes.Count > 0)
+                commands.Add($"'remove-pending-change --project <fwdata> --change-ids " +
+                    $"{string.Join(',', changes.Select(change => change.Id))} --expected-revision {revision}'");
+            if (loose.Count > 0) commands.Add($"{removeOperations} {string.Join(' ', loose.SelectMany(item => item.Ids))}'");
+            var it = names.Length == 1 ? "it" : "them";
+            var removed = deletes.Count > 0 ? "the others" : it;
+            message += $" Apply {it} with 'apply --all-pending'" +
+                (commands.Count == 0 ? "." : $", or remove {removed} with {string.Join(" and then ", commands)}.");
         }
-        if (deletes.Count > 0) message += " No command removes a pending delete; 'apply --all-pending' applies it.";
+        if (deletes.Count > 0)
+            message += $" No command removes a pending delete ({string.Join(", ", deletes.Distinct(StringComparer.Ordinal))}); " +
+                "'apply --all-pending' applies it.";
         return new Refusal(RefusalCodes.ApplyPendingChanges, FailureReason.Refused, message);
     }
 
     private static string? ChangeId(DraftOperation operation) =>
         operation.Extensions is { } extensions ? PendingChanges.Property(extensions, "changeId") : null;
 
-    private static string Describe(DraftOperation operation, string? section)
+    private static string Describe(DraftOperation operation, (string? Section, string? Name) target)
     {
-        if (operation.Kind == "guide/section/create" && AfterText(operation, "title") is { } title)
+        var kind = operation.Kind ?? string.Empty;
+        if (kind == "guide/section/create" && AfterText(operation, "title") is { } title)
             return "Guide section '" + title + "'";
-        if (operation.Kind == "guide/pattern/create" && AfterText(operation, "name") is { } pattern)
+        if (kind == "guide/pattern/create" && AfterText(operation, "name") is { } pattern)
             return "Guide pattern '" + pattern + "'";
-        if (section is not null)
-            return (operation.Kind == "guide/section/move" ? "Guide move of " : "Guide edit to ") + section;
-        var kind = string.IsNullOrEmpty(operation.Kind) ? "change" : operation.Kind;
-        return kind + " '" + (operation.Target ?? operation.OperationId) + "'";
+        if (kind == "guide/source/create" && AfterText(operation, "title") is { } source)
+            return "Guide source '" + source + "'";
+        var name = "'" + (target.Name ?? operation.Target ?? operation.OperationId) + "'";
+        if (OperationDependencyGraph.IsCascadingDelete(kind)) return "deletion of " + name;
+        if (target.Section is { } section)
+            return (kind == "guide/section/move" ? "Guide move of " : "Guide edit to ") + section;
+        if (kind == "guide/pattern/retire") return "retirement of Guide pattern " + name;
+        if (kind.StartsWith("guide/pattern/", StringComparison.Ordinal)) return "change to Guide pattern " + name;
+        if (kind.StartsWith("guide/source/", StringComparison.Ordinal)) return "change to Guide source " + name;
+        if (kind == "text/setRichString") return "rich text edit to " + name;
+        if (kind.StartsWith("text/", StringComparison.Ordinal)) return "text edit to " + name;
+        return (kind.Length == 0 ? "change" : ChangeVocabulary.Of(kind).Title) + " " + name;
     }
 
     private static string? AfterText(DraftOperation operation, string property) =>
         operation.After is { } after && after.TryGetValue(property, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString() : null;
 
-    // The abbreviation of each target that is a Guide section of the saved project; none when it cannot be read.
-    private static Dictionary<string, string> GuideSectionNames(ApplyAdmissionContext context, IEnumerable<string?> targets)
+    // Each target's saved name, and its number when it is a Guide section; none when the project cannot be read.
+    private static Dictionary<string, (string? Section, string? Name)> ObjectNames(ApplyAdmissionContext context,
+        IEnumerable<string?> targets)
     {
         var ids = targets.OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
-        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        var names = new Dictionary<string, (string? Section, string? Name)>(StringComparer.Ordinal);
         if (ids.Length == 0) return names;
         try
         {
             context.ReadSavedProject(cache =>
             {
                 foreach (var id in ids)
-                    if (CanonicalId.TryParse(id, out _, out _) &&
-                        GdrSectionLookup.FindSection(cache, id)?.Abbreviation.BestAnalysisAlternative?.Text is { Length: > 0 } name)
-                        names[id] = name;
+                {
+                    if (!CanonicalId.TryParse(id, out var parsed, out _)) continue;
+                    var section = GdrSectionLookup.FindSection(cache, id)?.Abbreviation.BestAnalysisAlternative?.Text;
+                    var name = cache.ServiceLocator.ObjectRepository.TryGetObject(parsed.ToGuid(), out var found)
+                        ? found.ShortName : null;
+                    names[id] = (string.IsNullOrEmpty(section) ? null : section,
+                        string.IsNullOrWhiteSpace(name) || name == "???" ? null : name);
+                }
                 return true;
             });
         }
