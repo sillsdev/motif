@@ -9,6 +9,8 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Preferences;
+using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -33,10 +35,12 @@ public sealed class CheckDroppedGrammarTests(PristineProjectFixture pristine) : 
     }
 
     [Fact]
-    public void CheckNamesWhatTheDraftMakesTheParserDropAndKeepsTheUnchangedGrammarsCheck()
+    public void CheckNamesWhatTheDraftMakesTheParserDropAndStoresNothing()
     {
         using var scene = Scene("dropped", captured: true);
         scene.Report = path => Report(path == scene.BaselinePath ? [Old] : [Old, New]);
+
+        var project = CheckCommandTests.Snapshot(System.IO.Path.GetDirectoryName(scene.Path)!);
 
         var first = scene.Check();
 
@@ -48,11 +52,7 @@ public sealed class CheckDroppedGrammarTests(PristineProjectFixture pristine) : 
         Assert.Contains("1 dropped grammar finding", first.Summary);
         Assert.Equal(2, scene.HealthRuns.Count);
 
-        var second = scene.Check();
-
-        Assert.Single(second.DroppedGrammar!.Introduced);
-        Assert.Equal(3, scene.HealthRuns.Count);
-        Assert.Single(scene.HealthRuns, path => path == scene.BaselinePath);
+        Assert.Equal(project, CheckCommandTests.Snapshot(System.IO.Path.GetDirectoryName(scene.Path)!));
     }
 
     [Fact]
@@ -92,6 +92,24 @@ public sealed class CheckDroppedGrammarTests(PristineProjectFixture pristine) : 
         Assert.Contains("Baseline", check.DroppedGrammar.NotCheckedReason);
         Assert.Empty(scene.HealthRuns);
         Assert.Equal(TrialGateState.Green, check.Verdict);
+    }
+
+    [Fact]
+    public void AStoredCheckOfTheBaselineIsReadInsteadOfRunAgain()
+    {
+        using var scene = Scene("stored", captured: true);
+        scene.Report = _ => Report([Old]);
+        var identity = ProjectJobHandlers.BaselineCheckIdentity(scene.Parser,
+            FileDefaultProposalChecksStore.ForInstallation().StoredAnalyses).Identity!;
+        var ran = GrammarCheckQuery.Query(new GrammarCheckRequest(scene.Path), scene, CancellationToken.None, identity);
+        Assert.True(ran.Succeeded, ran.Refusal?.Message);
+        scene.HealthRuns.Clear();
+
+        var check = scene.Check();
+
+        Assert.True(check.DroppedGrammar!.IsClean);
+        Assert.DoesNotContain(scene.BaselinePath!, scene.HealthRuns);
+        Assert.Single(scene.HealthRuns);
     }
 
     [Fact]
@@ -178,6 +196,7 @@ public sealed class CheckDroppedGrammarTests(PristineProjectFixture pristine) : 
         }
 
         public string Path { get; }
+        public string Parser => _parser;
         public Contract.Baselines.BaselineToken? Token { get; }
         public string? BaselinePath { get; }
         public List<string> HealthRuns { get; } = [];

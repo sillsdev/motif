@@ -57,7 +57,7 @@ public sealed record CheckAlreadyBuilt(string Word, IReadOnlyList<string> Compon
 /// <summary>One list of a check: every row, with its count.</summary>
 public sealed record CheckRows<T>(int Total, IReadOnlyList<T> Rows);
 
-/// <summary>The result of <c>check</c>. It is not evidence: no answer is stored and nothing may be applied from it.</summary>
+/// <summary>The result of <c>check</c>. It is not evidence: nothing is stored and nothing may be applied from it.</summary>
 /// <param name="Draft">The Draft name or Proposal id checked.</param>
 /// <param name="Revision">The digest of the Draft's content as checked.</param>
 /// <param name="ComparedWith"><c>baseline</c>, or <c>saved-project</c> when the project has no Baseline.</param>
@@ -196,5 +196,5 @@ public sealed record CheckResponse(string Draft, string Revision, string Compare
     }
 
     /// <summary>The line every check ends on.</summary>
-    public string Authorizes { get; init; } = "No answer was stored; this check authorizes nothing.";
+    public string Authorizes { get; init; } = "Nothing was stored; this check authorizes nothing.";
 }

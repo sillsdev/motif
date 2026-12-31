@@ -2,7 +2,7 @@
 
 `check` tells the writer of a Draft what it changes for named words: words that stopped parsing or lost an approved reading, other readings gained and lost, never-forms that parse with the Draft in, words with a further reading a Trial would hold, words with no reading either way, and parser work before and after. Motif applies the Draft to a private copy of the project, parses the words, and deletes the copy. On Linux the copy is held in memory where there is room; otherwise, and on Windows and macOS, it is in the temporary folder.
 
-It stores no answer and authorizes nothing; it may keep the Baseline's grammar check so that the next call is quicker. Use it while you write; use `dry-run` and `trial` for the evidence a person approves from.
+It stores nothing and authorizes nothing. Use it while you write; use `dry-run` and `trial` for the evidence a person approves from.
 
 ## Example
 
@@ -35,7 +35,7 @@ The text answer shows at most 100 rows of each list and gives its whole count; `
 
 `check` also lists the grammar PanGloss leaves out because of the Draft, such as a form it cannot segment, with the codes and objects a Trial uses. What the Baseline already dropped is only counted. Dropped grammar makes the exit code 2, and Apply would refuse the Trial's Proposal with `apply.dropped-grammar`. When the comparison could not be made, `check` says why; against a Baseline that also gives 2, and without one it changes nothing.
 
-This runs PanGloss's grammar check on the copy with the Draft in, and once on the Baseline unless a Trial or an earlier `check` kept that result.
+This runs PanGloss's grammar check on the copy with the Draft in, and on the Baseline unless a Trial kept that result. `check` does not keep it.
 
 ## Exit codes
 

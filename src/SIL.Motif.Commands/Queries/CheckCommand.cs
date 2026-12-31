@@ -166,7 +166,7 @@ public static class CheckCommand
             // Last, since it closes the copy: both parsers read files.
             var dropped = baseline is null
                 ? DroppedGrammar.NotChecked("The project has no Baseline, so there is no unchanged grammar to compare with.")
-                : DroppedSince(project, baseline, proposed, proposal, invoker, parserPath, cancellationToken);
+                : DroppedSince(database, project, baseline, proposed, proposal, invoker, parserPath, cancellationToken);
             var response = compared with
             {
                 DroppedGrammar = dropped,
@@ -205,9 +205,10 @@ public static class CheckCommand
         }
     }
 
-    // The Trial's comparison, over the copy with the Draft in; the Baseline's own check is kept for the next call.
-    private static DroppedGrammar DroppedSince(ProjectLocator project, BaselineRecord baseline, ProposedProject proposed,
-        Contract.Model.Proposal proposal, IPanGlossInvoker invoker, string parserPath, CancellationToken cancellationToken)
+    // The Trial's comparison, over the copy with the Draft in; a Baseline check run here is not stored.
+    private static DroppedGrammar DroppedSince(MotifDatabase database, ProjectLocator project, BaselineRecord baseline,
+        ProposedProject proposed, Contract.Model.Proposal proposal, IPanGlossInvoker invoker, string parserPath,
+        CancellationToken cancellationToken)
     {
         try
         {
@@ -215,19 +216,13 @@ public static class CheckCommand
             var identity = ProjectJobHandlers.BaselineCheckIdentity(parserPath, storedAnalyses).Identity;
             var candidate = proposed.FwDataPath;
             proposed.Close();
-            using var database = MotifDatabase.OpenOwned(ProjectDatabaseCatalog.DatabasePathFor(project), project,
-                MotifSchema.CurrentSchema, MotifProductVersion.Current);
-            // A check a person ran holds more than the parser's findings, so it is left in place.
-            var stamp = new TrialGrammarCheckRepository(database).ReadBaselineCheck(baseline.Token)?.Provenance?.ParserStamp;
             var label = "check-grammar:" + ProjectWorkspaceKey.Compute(project);
             using var lease = AssessmentRunLock.AcquireForBaseline(baseline.FwDataPath, cancellationToken);
             return DroppedGrammarCheck.CheckAsync(
                     (path, name, onWait, token) => TrialGrammarCheck.RunAsync(invoker, label, storedAnalyses, path, name,
                         token, onWait),
                     database, baseline.Token, baseline.FwDataPath, candidate, project.FieldWorksProjectIdentity, proposal,
-                    null, cancellationToken, identity ?? string.Empty,
-                    keepBaselineCheck: stamp is null ||
-                        stamp.StartsWith(ProjectJobHandlers.BaselineCheckStampPrefix, StringComparison.Ordinal))
+                    null, cancellationToken, identity ?? string.Empty, keepBaselineCheck: false)
                 .GetAwaiter().GetResult().Result;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

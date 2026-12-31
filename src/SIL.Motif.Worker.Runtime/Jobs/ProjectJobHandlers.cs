@@ -286,9 +286,6 @@ public static class ProjectJobHandlers
             baselineCheckIdentity: () => BaselineCheckIdentity(options.ParserPath, defaultChecks.StoredAnalyses));
     }
 
-    /// <summary>How the identity of a Baseline grammar check kept for comparison starts.</summary>
-    internal const string BaselineCheckStampPrefix = "trial-health|";
-
     /// <summary>The parser's bytes (SHA-256) and reported version, plus the stored-analysis setting, a Baseline grammar check was made with.</summary>
     /// <param name="parserPath">The parser executable; the bytes are hashed afresh, so a file replaced in place gets a new identity.</param>
     /// <param name="storedAnalyses">The stored-analysis comparison the check ran with.</param>
@@ -306,7 +303,7 @@ public static class ProjectJobHandlers
             if (check.Version == "unavailable")
                 return new(null, ParserExecutableIdentity.ReuseOff(
                     check.Reason ?? "the parser version is unavailable", "baseline-check"));
-            return new($"{BaselineCheckStampPrefix}{BatchInvocationEvidence.DigestFile(exe)}|{check.Version}|{storedAnalyses}", null);
+            return new($"trial-health|{BatchInvocationEvidence.DigestFile(exe)}|{check.Version}|{storedAnalyses}", null);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
             SIL.Motif.Host.Assess.AssessorUnavailableException)
