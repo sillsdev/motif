@@ -28,14 +28,14 @@ public static class ResultPaging
 
     /// <summary>An opaque cursor for the page that starts <paramref name="offset"/> rows in.</summary>
     public static string Cursor(int offset) =>
-        Encode("p" + offset.ToString(System.Globalization.CultureInfo.InvariantCulture) + CursorBinding.Suffix(offset));
+        Encode("p" + offset.ToString(System.Globalization.CultureInfo.InvariantCulture) + PageCursorBinding.Suffix(offset));
 
     private static string Encode(string text) =>
         System.Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(text)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     /// <summary>An opaque cursor for a page that starts <paramref name="offset"/> rows in of the read named by <paramref name="stamp"/>, so a read that changed since is told from the one the cursor came from.</summary>
     public static string StampedCursor(int offset, string stamp) =>
-        Encode("p" + offset.ToString(System.Globalization.CultureInfo.InvariantCulture) + CursorBinding.Suffix(offset) + "@" + stamp);
+        Encode("p" + offset.ToString(System.Globalization.CultureInfo.InvariantCulture) + PageCursorBinding.Suffix(offset) + "@" + stamp);
 
     /// <summary>The cursor of the page after one of <paramref name="returned"/> rows of a stamped read, or null at the end.</summary>
     public static string? NextStampedCursor(int offset, int returned, int total, string stamp) =>

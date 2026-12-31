@@ -13,7 +13,7 @@ namespace SIL.Motif.Contract.Responses;
 /// <see cref="ResultPaging.Cursor"/> made in that call carries the query, and a cursor of another query is told apart before
 /// it can skip rows. A caller that names no query, as a library caller does, gets and gives plain cursors.
 /// </summary>
-public static class CursorBinding
+public static class PageCursorBinding
 {
     private static readonly AsyncLocal<string?> Current = new();
 

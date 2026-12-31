@@ -550,7 +550,7 @@ try
         return Usage(RepeatedFlags.Message(resolvedUsageCommand, parsedPositionals, twice.Name, twice.Values),
             flags.ContainsKey("json") || asJson);
     var cursorKey = CliCursorBinding.KeyOf(resolvedUsageCommand, parsedPositionals, flags, usageArguments.Forwarded);
-    using var boundCursors = CursorBinding.Begin(cursorKey);
+    using var boundCursors = PageCursorBinding.Begin(cursorKey);
     if (CliCursorBinding.Refusal(resolvedUsageCommand, flags, cursorKey) is { } otherQuery)
     {
         var refused = CommandTextRenderer.Render(CommandOutcome<object>.Refused(otherQuery), flags.ContainsKey("json") || asJson);

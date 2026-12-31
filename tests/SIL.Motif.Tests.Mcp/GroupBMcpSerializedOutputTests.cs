@@ -55,7 +55,7 @@ public sealed class GroupBMcpSerializedOutputTests(PristineProjectFixture pristi
             new NoRunnerLauncher(new JobRunnerLaunchOptions(SIL.Motif.Worker.RunnerOptions.ResolveRoot(), null)),
             new ActivityLog(), ToolProfile.Load("full"), TextWriter.Null);
         string cursor;
-        using (CursorBinding.Begin(CursorBinding.KeyOf("motif_activity", [KeyValuePair.Create("log", "\"a\"")])))
+        using (PageCursorBinding.Begin(PageCursorBinding.KeyOf("motif_activity", [KeyValuePair.Create("log", "\"a\"")])))
             cursor = ResultPaging.Cursor(2);
 
         var result = await MotifMcpServer.CallAsync(context, Tools, "motif_activity",

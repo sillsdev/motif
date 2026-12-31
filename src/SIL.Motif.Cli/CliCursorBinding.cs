@@ -14,12 +14,12 @@ internal static class CliCursorBinding
         // A query document can change under the same file name.
         if (flags.TryGetValue("query-json", out var document) && File.Exists(document))
             arguments.Add(new("query-document", File.ReadAllText(document)));
-        return CursorBinding.KeyOf(command, arguments);
+        return PageCursorBinding.KeyOf(command, arguments);
     }
 
     internal static Refusal? Refusal(string command, IReadOnlyDictionary<string, string> flags, string key) =>
         flags.Where(flag => flag.Key == "cursor" || flag.Key.EndsWith("-cursor", StringComparison.Ordinal))
-            .All(flag => CursorBinding.Matches(flag.Value, key))
+            .All(flag => PageCursorBinding.Matches(flag.Value, key))
             ? null
             : new Refusal(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument,
                 $"This --cursor came from a motif {command} run with other arguments, so following it would skip rows. " +
