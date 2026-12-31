@@ -18,7 +18,7 @@ Use these scripts instead of bare `dotnet` so hygiene gates run before compilati
 ```
 
 - Local Debug builds skip Roslyn analyzers; `MOTIF_ANALYZERS=1` runs them locally and CI's `linux-build` enforces all of them as errors.
-- CI is the merge gate: PRs run the changed-files guard set on Ubuntu 22.04 (auto-escalating on high-blast-radius changes); the merge queue runs `-All` once. Land code only through the merge queue after review and green checks on the exact head commit.
+- Locally run only the test classes you changed and their closest neighbours, then push a draft PR. CI is the merge gate: PRs run the changed-files guard set on Ubuntu 22.04 (auto-escalating on high-blast-radius changes); the merge queue runs `-All` once. Land code only through the merge queue after review and green checks on the exact head commit.
 - **Permanent CI cost rule (2026-12-17):** macOS CI runners run only on the nightly `schedule` and manual `workflow_dispatch`, never on `pull_request`, `merge_group`, or `push`.
 - **Docs vs code landing:** the owner alone may fast-forward ADRs, `AGENTS.md`, `CLAUDE.md`, `CODING_STANDARDS.md`, and `CONTEXT.md` straight to `main`. Agents always use worktrees and PRs.
 
