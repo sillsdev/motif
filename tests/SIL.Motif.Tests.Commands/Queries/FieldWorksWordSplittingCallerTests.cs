@@ -1,0 +1,126 @@
+using SIL.LCModel.Core.WritingSystems;
+using SIL.Motif.Commands;
+using SIL.Motif.Commands.Affected;
+using SIL.Motif.Commands.Grammar;
+using SIL.Motif.Commands.Requests;
+using SIL.Motif.Commands.Queries;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Projects;
+using SIL.Motif.Scripture;
+using SIL.Motif.Tests.TestFixtures;
+using SIL.WritingSystems;
+using Xunit;
+
+namespace SIL.Motif.Tests.Commands;
+
+/// <summary>
+/// Each command that reads a folder Source splits it with the project's writing system. The project declares no Valid
+/// Characters, so FieldWorks parts the word at its apostrophe, which the reading without a project does not.
+/// </summary>
+public sealed class FieldWorksWordSplittingCallerTests(PristineProjectFixture pristine) : IClassFixture<PristineProjectFixture>, IDisposable
+{
+    private const string Text = "ev'de";
+    private static readonly string[] Words = ["ev", "de"];
+    private readonly string _root = Directory.CreateTempSubdirectory("fw-split-callers").FullName;
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, true); }
+        catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+
+    // A real project file at the given path, with a default vernacular writing system that declares nothing.
+    private void PutProject(string path)
+    {
+        var copy = pristine.CopyProjectFile();
+        var tag = FwDataIdentityReader.Read(copy).WritingSystems.First(ws => ws.Kind == WritingSystemKind.Vernacular && ws.IsDefault).Id;
+        File.Copy(copy, path, overwrite: true);
+        var store = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(path)!, "WritingSystemStore")).FullName;
+        FwDataProjectLoader.Init();
+        new LdmlDataMapper(new WritingSystemFactory()).Write(Path.Combine(store, tag + ".ldml"), new CoreWritingSystemDefinition(tag), null);
+    }
+
+    private static string PutFolder(string parent)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(parent, "texts")).FullName;
+        File.WriteAllText(Path.Combine(folder, "a.txt"), Text);
+        return folder;
+    }
+
+    private string Project()
+    {
+        var path = Path.Combine(_root, "split.fwdata");
+        PutProject(path);
+        return path;
+    }
+
+    private static Func<string, CommandOutcome<IReadOnlyList<SourceListEntry>>> Declared(string folder) =>
+        _ => CommandOutcome<IReadOnlyList<SourceListEntry>>.Success(
+            [new SourceListEntry("T1", "Texts", SourceKind.WordList, "", "", null, null, Path: folder)]);
+
+    [Fact]
+    public void QueryWordsSplitsAFolderAsTheProjectDoes()
+    {
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(PutFolder(_root), "form ~ \".*\"", ProjectPath: Project()),
+            TestActors.Person);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Equal(Words.Order(), outcome.Value!.Rows.Select(row => row.Form).Order());
+    }
+
+    [Fact]
+    public void ATrialsSourcesSplitAFolderAsTheProjectDoes()
+    {
+        var project = Project();
+
+        var read = AffectedRunner.SourcesOf(project, Declared(PutFolder(_root)));
+
+        Assert.True(read.Succeeded, read.Refusal?.Message);
+        Assert.Equal(Words.Order(), Assert.Single(read.Value!).Forms.Order());
+    }
+
+    [Fact]
+    public void CoverageParsesAFolderSplitAsTheProjectDoes()
+    {
+        var project = Project();
+        var builder = new Asked();
+
+        var outcome = CoverageParse.Load(project, "none", new HashSet<string>(), () => builder, Path.Combine(_root, "cache"), _ => { },
+            CancellationToken.None, _ => CommandOutcome<ResolvedCorpus>.Success(new ResolvedCorpus(PutFolder(_root), ["T1"])));
+
+        Assert.True(builder.Words is not null, outcome.Refusal?.Message);
+        Assert.Equal(Words.Order(), builder.Words!.Order());
+    }
+
+    [Fact]
+    public void GrammarProgressReadsAFolderSplitAsTheProjectDoes()
+    {
+        using var fixture = new OverviewMeasuresFixture(_root, new Dictionary<string, int> { ["z"] = 1 }, setDefaultSelection: false);
+        PutProject(fixture.FwDataPath);
+        var folder = PutFolder(Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(fixture.FwDataPath)!, "corpora")).FullName);
+        IReadOnlyList<string>? asked = null;
+
+        GrammarProgressCommand.Run(new GrammarProgressRequest(fixture.FwDataPath), DateTimeOffset.UtcNow,
+            (_, _, _) => new StructureDebt(0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+            (_, words) => { asked = words; return null; }, Declared(folder));
+
+        Assert.Equal(Words.Order(), asked!.Order());
+    }
+
+    private sealed class Asked : IRealizesIndexBuilder
+    {
+        public IReadOnlyList<string>? Words { get; private set; }
+
+        public string Identity => "sha256:" + new string('0', 64);
+
+        public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
+        {
+            Words = words;
+            throw new RealizesIndexException("only the words are wanted");
+        }
+    }
+}
