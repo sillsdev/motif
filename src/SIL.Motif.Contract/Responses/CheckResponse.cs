@@ -134,6 +134,10 @@ public sealed record CheckResponse(string Draft, string Revision, string Compare
     /// </summary>
     public DroppedGrammar? DroppedGrammar { get; init; }
 
+    /// <summary>The forms the Draft puts out of HermitCrab's reach; advice that changes no verdict, null when none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public HermitCrabDrops? HermitCrabDrops { get; init; }
+
     /// <summary>Why a Trial of the Draft on these words would not be green although nothing is lost, or null.</summary>
     public string? Hold { get; init; }
 

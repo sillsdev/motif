@@ -103,9 +103,10 @@ public static class TrialReviewReads
         var available = (AvailableTrialResult)read.Value!;
         var dropped = Trials.DroppedGrammarOfJob(database, available.Report.Pins.TrialJobId);
         if (dropped is null) return read;
+        var unreadable = Trials.HermitCrabDropsOfJob(database, available.Report.Pins.TrialJobId);
         return CommandOutcome<TrialReviewResult>.Success(available with
         {
-            Report = available.Report with { DroppedGrammar = dropped, Gate = Gated(available.Report.Gate, dropped) },
+            Report = available.Report with { HermitCrabDrops = unreadable, DroppedGrammar = dropped, Gate = Gated(available.Report.Gate, dropped) },
             Gate = Gated(available.Gate, dropped),
         });
     }

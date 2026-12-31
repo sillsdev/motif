@@ -1,0 +1,1 @@
+- `grammar check`, `check` and the Trial now name the stems and affixes spelled with a letter no phoneme spells, which FieldWorks's HermitCrab drops and Motif reads; it holds and refuses nothing (#2835).

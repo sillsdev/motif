@@ -40,6 +40,11 @@ Motif also warns, with code `grammar.compound-nonhead-no-root`, about each compo
 
 Motif also warns, with code `grammar.derived-stem-keeps-from-class`, about each derivational affix that takes a From Inflection Class and names no To Inflection Class: the stems it derives keep the From class, so an inflectional affix that attaches only to other classes finds no stem. The finding names the affix and the class. Set the class the derived stem should take with [Restrict a derivational affix](cmd:compose-edit-derivational-affix-restriction) (`toInflectionClass`), or leave it when the derived stem does keep its class.
 
+Motif also warns, with code `grammar.form-dropped-by-hermitcrab`, about stems and affixes spelled with a letter
+that no phoneme spells: one finding per letter, with the counts and at most 25 forms. FieldWorks's HermitCrab leaves
+such a form out; PanGloss and XAmple read it. To fix it in FieldWorks, add the letter to the spellings of a phoneme,
+or respell the entry. Nothing is said when the project's parser is XAmple or accepts unspecified graphemes.
+
 Motif also warns, with code `grammar.template-has-no-slots`, about each affix template that has no slot. LibLCM can hold one, so Motif authors it without refusing, but it holds no affix position and adds nothing the parser can use. The finding names the template and its part of speech. Add a slot with [Add an affix slot](cmd:compose-author-affix-slot) and put the template's affixes in it; a slot that may be empty is an optional slot.
 
 Motif also warns, with code `grammar.phoneme-case-alias-missing`, when a featured lowercase phoneme lacks an explicit titlecase or uppercase representation on that same phoneme. It checks the default vernacular writing system's casing, including its case alias, in every phoneme set. The finding names the missing spellings: `c` needs `C`, and `ng` needs both `Ng` and `NG`. Implicit writing-system letters have no phonological features and can unify with unrelated featured sounds. Add the missing spellings with [Edit a phoneme](cmd:compose-edit-phoneme); review an existing capital phoneme's identity and class membership before merging it. Accented sounds remain distinct. This is advice and does not prevent authoring.

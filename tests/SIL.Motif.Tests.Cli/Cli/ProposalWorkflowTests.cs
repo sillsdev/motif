@@ -251,6 +251,28 @@ public sealed class ProposalWorkflowTests : IDisposable
             TrialJobInput.Parse(new JobRepository(database).Get(job!)!.InputJson).ExpectedLosses!);
     }
 
+    [Fact]
+    public async Task ATrialReportNamesTheStemsItsDraftPutsOutOfHermitCrabsReach()
+    {
+        HermitCrabProject.Use(_fwDataPath, _seed.SecondEntryId);
+        string vernacular, analysis;
+        using (var cache = new FwDataProjectLoader().LoadPrivateCache(_fwDataPath))
+            (vernacular, analysis) = (cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs),
+                cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs));
+        _alsoDraft = draft => Assert.True(ProposalCommands.ComposeIntent(new(_fwDataPath, ProductVersion, draft,
+            "compose-author-lexical-entry",
+            $$$"""{"form":"Ana","formWs":"{{{vernacular}}}","morphType":"{{{CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value}}}","gloss":"Ana","analysisWs":"{{{analysis}}}","msa":{"kind":"stem","category":"{{{CanonicalId.FromGuid(_seed.PartOfSpeechId).Value}}}"}}"""),
+            TestActors.Person).Succeeded);
+
+        var run = await TrialWith(_ => { }, declare: false);
+
+        Assert.True(run.ExitCode == 0, run.Error + run.Output);
+        Assert.Contains("\"hermitCrabDrops\"", run.Output, StringComparison.Ordinal);
+        Assert.Contains("\"Ana\"", run.Output, StringComparison.Ordinal);
+    }
+
+    private Action<string>? _alsoDraft;
+
     private async Task<(int ExitCode, string Output, string Error)> TrialWith(Action<string> onBuild, bool declare, params string[] more)
     {
         using var parser = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?>
@@ -260,6 +282,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, draft,
             CanonicalId.FromGuid(_seed.FirstSenseId).Value, "en", "first"), TestActors.Person).Succeeded);
+        _alsoDraft?.Invoke(draft);
         List<string> arguments = ["trial", "--project", _fwDataPath, created.Value!.ProposalId, "--json", .. more];
         if (declare)
         {

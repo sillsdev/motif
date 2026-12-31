@@ -346,6 +346,8 @@ public static class ProposalTrialReads
     private static string Compact(TrialReviewResult result) =>
         JsonNode.Parse(JsonSerializer.Serialize(result, ReviewJson.Options))!.ToJsonString();
 
+    private const int DroppedGrammarBriefForms = 5;
+
     // PanGloss's messages and the findings past the first few stay in the report; a name can be long in any script.
     private static JsonObject BriefDroppedGrammar(DroppedGrammar dropped)
     {
@@ -421,6 +423,12 @@ public static class ProposalTrialReads
             JsonValue.Create("motif proposal trial --project <fwdata> " + pins?["proposalId"] + " --job " + pins?["trialJobId"] + " --out <file.jsonl> --select report"));
         if (((AvailableTrialResult)result).Report.DroppedGrammar is { } dropped)
             summary["droppedGrammar"] = BriefDroppedGrammar(dropped);
+        if (((AvailableTrialResult)result).Report.HermitCrabDrops is { } unreadable)
+            summary["hermitCrabDrops"] = ProjectionJson.ToNode(unreadable with
+            {
+                Introduced = unreadable.Introduced.Take(DroppedGrammarBriefForms).ToArray(),
+                Omitted = unreadable.Omitted + Math.Max(0, unreadable.Introduced.Count - DroppedGrammarBriefForms),
+            });
         var steps = summary["next"]!.AsArray();
         foreach (var step in DroppedGrammarSteps(((AvailableTrialResult)result).Report).Reverse())
             steps.Insert(0, JsonValue.Create(step));

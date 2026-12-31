@@ -218,6 +218,10 @@ public sealed record ReportView(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DroppedGrammar? DroppedGrammar { get; init; }
 
+    /// <summary>The forms the Draft puts out of HermitCrab's reach; advice, attached when the report is read.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public HermitCrabDrops? HermitCrabDrops { get; init; }
+
     /// <summary>The verdict over this Trial's captured facts and expected losses.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TrialGate? Gate { get; init; }

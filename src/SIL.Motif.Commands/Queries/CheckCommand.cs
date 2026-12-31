@@ -31,6 +31,8 @@ using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
 
+using SIL.Motif.Runner.Operations;
+
 namespace SIL.Motif.Commands.Queries;
 
 /// <summary>
@@ -143,9 +145,13 @@ public static class CheckCommand
             EntryMergeMap merges;
             bool grammarUnchanged;
             string[] templateWarnings;
+            HermitCrabDrops? hermitCrabDrops;
             try
             {
+                var unreadableBefore = HermitCrabUnreadableForms.Read(proposed.Cache);
                 var applied = proposed.Apply(proposal, prerequisites, cancellationToken);
+                hermitCrabDrops = HermitCrabUnreadableForms.Compare(unreadableBefore,
+                    HermitCrabUnreadableForms.Read(proposed.Cache));
                 merges = EntryMergeMap.From(TrialReviewEvidence.EntryMergesIn(applied.ExpectedEffects));
                 templateWarnings = SlotlessTemplateWarnings(applied.ExpectedEffects);
                 // The Trial's own test for a change the parser does not read.
@@ -176,6 +182,7 @@ public static class CheckCommand
             var response = compared with
             {
                 DroppedGrammar = dropped,
+                HermitCrabDrops = hermitCrabDrops,
                 Draft = draft,
                 ParserWarnings = parserWarning is null ? [.. templateWarnings, .. compared.ParserWarnings]
                     : [parserWarning, .. templateWarnings, .. compared.ParserWarnings],

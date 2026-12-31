@@ -305,6 +305,14 @@ public static class Trials
                 jobId);
     }
 
+    /// <summary>What a completed Trial job stored about forms HermitCrab drops; null when there are none.</summary>
+    internal static HermitCrabDrops? HermitCrabDropsOfJob(MotifDatabase database, string jobId)
+    {
+        if (ReadFull(database, jobId) is not { Status: JobStatus.Completed } job) return null;
+        try { return ReadCompletion(job.ResultJson)?.HermitCrabDrops; }
+        catch (Exception exception) when (exception is JsonException or InvalidDataException) { return null; }
+    }
+
     private static DroppedGrammar WithTrialJobContext(DroppedGrammar dropped, string jobId) =>
         dropped.Checked ? dropped
             : DroppedGrammar.NotChecked((dropped.NotCheckedReason ?? "No reason was recorded.").TrimEnd('.') +
@@ -783,7 +791,8 @@ public static class Trials
         [property: JsonPropertyName("phases")] IReadOnlyList<TrialPhase>? Phases = null,
         [property: JsonPropertyName("build")] TrialBuild? Build = null,
         [property: JsonPropertyName("parsimony")] TrialParsimony? Parsimony = null,
-        [property: JsonPropertyName("takenOver")] TrialTakenOver? TakenOver = null);
+        [property: JsonPropertyName("takenOver")] TrialTakenOver? TakenOver = null,
+        [property: JsonPropertyName("hermitCrabDrops")] HermitCrabDrops? HermitCrabDrops = null);
 
     private sealed record IdentifiedTrial(TrialJobListing Listing, CanonicalId ProposalId);
 

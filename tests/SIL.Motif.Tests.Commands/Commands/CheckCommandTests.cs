@@ -446,6 +446,42 @@ public sealed class CheckCommandTests(PristineProjectFixture pristine) : IDispos
             warning => warning.StartsWith(GrammarFindingCodes.TemplateHasNoSlots, StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void CheckNamesTheStemsTheDraftPutsOutOfHermitCrabsReachWithoutChangingTheVerdict()
+    {
+        var path = pristine.CopyProjectFile();
+        HermitCrabProject.Use(path, pristine.Seed.SecondEntryId);
+        Assert.True(ProposalCommands.New(new(path, Version, "names", "Names"), TestActors.Person).Succeeded);
+        var category = SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
+        var stem = SIL.Motif.Contract.Ids.CanonicalId.FromGuid(SIL.LCModel.MoMorphTypeTags.kguidMorphStem).Value;
+        var (vernacular, analysis) = WritingSystems(path);
+        var composed = ProposalCommands.ComposeIntent(new(path, Version, "names", "compose-author-lexical-entry",
+            $$$"""{"form":"Ana","formWs":"{{{vernacular}}}","morphType":"{{{stem}}}","gloss":"Ana","analysisWs":"{{{analysis}}}","msa":{"kind":"stem","category":"{{{category}}}"}}"""),
+            TestActors.Person);
+        Assert.True(composed.Succeeded, composed.Refusal?.Message);
+        var parser = FakeParser.CopyReportingVersion(Path.Combine(_root, "names-check"), "0.50.0");
+        FakeParser.BehaveBesideExecutable(parser, new { words = Array.Empty<object>() });
+        using var queue = new MachinePanGlossQueue(["MotifCheckNamesTest-" + Guid.NewGuid().ToString("N")]);
+        using var invoker = new PanGlossInvoker(parser, queue);
+
+        var outcome = CheckCommand.Run(new CheckRequest(path, "names", ["sag"]), "pangloss",
+            CancellationToken.None, invoker);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
+        var drops = outcome.Value!.HermitCrabDrops!;
+        var introduced = Assert.Single(drops.Introduced);
+        Assert.Equal(("Ana", false, "A"), (introduced.Form, introduced.Affix, introduced.Letter));
+        Assert.Equal(1, drops.AlreadyThere);
+        Assert.Equal(TrialGateState.Green, outcome.Value.Verdict);
+    }
+
+    private static (string Vernacular, string Analysis) WritingSystems(string path)
+    {
+        using var cache = new FwDataProjectLoader().LoadPrivateCache(path);
+        return (cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs),
+            cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs));
+    }
+
     // Every file of the project folder and its length and time; SQLite's own index files come and go with any read.
     internal static IReadOnlyList<string> Snapshot(string folder) => Directory
         .EnumerateFiles(folder, "*", SearchOption.AllDirectories)
