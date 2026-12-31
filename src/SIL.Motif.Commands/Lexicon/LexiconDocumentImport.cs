@@ -93,7 +93,7 @@ public static class LexiconDocumentImport
                     changed = true;
                     throw new InvalidOperationException("The project changed since the preview.");
                 }
-                using var duplicateScope = DuplicateEntryGuard.BeginProjectOnly();
+                using var duplicateScope = DuplicateEntryGuard.BeginProjectOnly(new EntryLookup());
                 return again.Entries.SelectMany(entry => AuthorLexicalEntryComposer.Build(cache, entry.Intent,
                     new NewEntryIds(CanonicalId.FromGuid(entry.Guid), CanonicalId.Mint(), CanonicalId.Mint(), CanonicalId.Mint()),
                     () => CanonicalId.Mint())).ToList();
@@ -137,6 +137,7 @@ public static class LexiconDocumentImport
             : services.WritingSystems.AnalysisWritingSystems.FirstOrDefault(ws => ws.Id == document.GlossLanguage);
         var signatures = document.Signatures.ToDictionary(signature => signature.Id, StringComparer.Ordinal);
         var planned = new List<PendingEntry>();
+        var lookup = new EntryLookup();
         var nearMatches = new List<LexiconDocumentNearMatch>();
         var stem = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem);
         var entries = new List<Planned>();
@@ -166,7 +167,7 @@ public static class LexiconDocumentImport
             if (Msa(cache, signature) is not { } msa) { Skip(MsaFailure(cache, signature)); continue; }
             var intent = new AuthorLexicalEntryIntent(entry.Stem, vernacular, stem, entry.Gloss, analysis.Id, msa.Msa);
             // A whole-analysis repeat is skipped; a near-match is staged and reported.
-            var matches = DuplicateEntryGuard.Matches(cache, intent, guid, planned, _ => null);
+            var matches = DuplicateEntryGuard.Matches(cache, intent, guid, planned, _ => null, lookup);
             if (matches.Any(match => match.Identical)) { identical++; continue; }
             planned.Add(DuplicateEntryGuard.PendingOf(intent, guid, "the document"));
             nearMatches.AddRange(matches.Select(match => new LexiconDocumentNearMatch(entry.Id, entry.Stem,

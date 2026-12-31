@@ -356,8 +356,11 @@ internal static class AutonomousTrialGate
                     available.Report.Losses?.LostGoldReadings?.Any(group => group.Reason is not null) == true ||
                     available.Report.LaterDeclarations is { Count: > 0 })) waived = WaiverOf(available.Report, gate);
                 if (gate.State != TrialGateState.Green)
-                    return Refuse("The newest Trial's gate is " + gate.State.Name() + ": " + (gate.Reason ?? "Read the Trial report."),
-                        TrialGateEvaluation.ReasonGivesItsRemedy(gate), gate.Holds);
+                {
+                    var shown = Review.TrialReviewReads.InProject(gate, project.FullFwDataPath, proposal.ProposalId.Value);
+                    return Refuse("The newest Trial's gate is " + gate.State.Name() + ": " + (shown.Reason ?? "Read the Trial report."),
+                        TrialGateEvaluation.ReasonGivesItsRemedy(gate), shown.Holds);
+                }
                 checkedTrial = (job.JobId, gate.State.Name());
                 return null;
             }

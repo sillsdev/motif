@@ -397,7 +397,12 @@ public sealed record OperationsRemovedResponse(
     string DraftName,
     IReadOnlyList<string> RemovedOperationIds,
     IReadOnlyList<RemovedDependent> ForcedDependents,
-    int OperationCount);
+    int OperationCount)
+{
+    /// <summary>The unknown-author operation ids an agent removed under the project's <c>[agents] may-remove-unknown-author</c> setting; null otherwise.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? RemovedUnknownAuthorOperationIds { get; init; }
+}
 
 /// <summary>One new Draft <c>split</c> produced from a source Proposal's operations.</summary>
 public sealed record SplitDraftResult(string DraftName, string ProposalId, int OperationCount);

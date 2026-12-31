@@ -1,0 +1,1 @@
+- Apply of a large batch and `compose-batch` no longer slow down with the square of the batch size: with 7,000 new entries Apply takes under 30 seconds instead of over 5 minutes, and composing about 10 seconds instead of over a minute (#2819).
