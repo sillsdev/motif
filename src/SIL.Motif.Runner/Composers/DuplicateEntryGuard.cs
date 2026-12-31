@@ -53,7 +53,7 @@ public static class DuplicateEntryGuard
 
     private static readonly AsyncLocal<Scope?> Current = new();
 
-    private sealed record Scope(Func<IReadOnlyList<PendingEntry>> Pending, Func<Guid, string?> OriginOf)
+    private sealed record Scope(Func<IReadOnlyList<PendingEntry>> Pending, Func<Guid, string?> OriginOf, EntryLookup? Lookup)
     {
         public List<EntryMatch> NearMatches { get; } = [];
     }
@@ -61,15 +61,17 @@ public static class DuplicateEntryGuard
     /// <summary>Makes <paramref name="pending"/> and the origin names visible to every entry authored until disposed.</summary>
     /// <param name="pending">Entries other Drafts would create, read only when an entry is authored.</param>
     /// <param name="originOf">Names the Draft an entry in the scratch project came from, or null when it is the project's own.</param>
-    public static IDisposable Begin(Func<IReadOnlyList<PendingEntry>> pending, Func<Guid, string?> originOf)
+    /// <param name="lookup">The entries by lexeme form, when the caller keeps them across scopes and reports every change.</param>
+    public static IDisposable Begin(Func<IReadOnlyList<PendingEntry>> pending, Func<Guid, string?> originOf,
+        EntryLookup? lookup = null)
     {
         var previous = Current.Value;
-        Current.Value = new Scope(pending, originOf);
+        Current.Value = new Scope(pending, originOf, lookup);
         return new Restore(previous);
     }
 
     /// <summary>Checks entries authored until disposed against the project's own entries only.</summary>
-    public static IDisposable BeginProjectOnly() => Begin(() => [], _ => null);
+    public static IDisposable BeginProjectOnly(EntryLookup? lookup = null) => Begin(() => [], _ => null, lookup);
 
     /// <summary>The near-matches entries authored in the current scope found since the last call; each is a warning, never a refusal.</summary>
     public static IReadOnlyList<EntryMatch> TakeNearMatches()
@@ -153,9 +155,11 @@ public static class DuplicateEntryGuard
     /// <param name="creating">The id the new entry will have, so it never matches itself.</param>
     /// <param name="pending">Entries other Drafts would create.</param>
     /// <param name="originOf">Names the Draft an entry in the scratch project came from, or null when it is the project's own.</param>
+    /// <param name="lookup">The entries by lexeme form, kept by a caller that checks many; else the lexicon is read here.</param>
     public static IReadOnlyList<EntryMatch> Matches(LcmCache cache, AuthorLexicalEntryIntent intent, Guid? creating,
-        IReadOnlyList<PendingEntry> pending, Func<Guid, string?> originOf)
+        IReadOnlyList<PendingEntry> pending, Func<Guid, string?> originOf, EntryLookup? lookup = null)
     {
+        lookup ??= new EntryLookup();
         var form = intent.Form.Normalize(NormalizationForm.FormC);
         var gloss = intent.Gloss.Normalize(NormalizationForm.FormC).Trim();
         var morph = intent.MorphType.ToGuid();
@@ -165,7 +169,7 @@ public static class DuplicateEntryGuard
         var ws = cache.WritingSystemFactory.GetWsFromStr(intent.FormWritingSystem);
         var analysisWs = cache.WritingSystemFactory.GetWsFromStr(intent.AnalysisWritingSystem);
         var found = new List<EntryMatch>();
-        foreach (var entry in cache.LangProject.LexDbOA.Entries)
+        foreach (var entry in lookup.Entries(cache, ws, form))
         {
             var existing = entry.LexemeFormOA;
             if (entry.Guid == creating) continue;
@@ -181,8 +185,16 @@ public static class DuplicateEntryGuard
                     Differences(EntryDetail(entry, sense.MorphoSyntaxAnalysisRA), detail, intent)));
             }
         }
-        foreach (var other in pending)
-            if (other.Entry != creating && other.Form.Normalize(NormalizationForm.FormC) == form &&
+        // Several matching entries are reported in the lexicon's order.
+        if (found.Count > 1 && found.Any(match => match.Entry != found[0].Entry))
+        {
+            var matched = found.Select(match => match.Entry).ToHashSet();
+            var order = cache.LangProject.LexDbOA.Entries.Where(entry => matched.Contains(entry.Guid))
+                .Select((entry, position) => (entry.Guid, position)).ToDictionary(item => item.Guid, item => item.position);
+            found = found.OrderBy(match => order[match.Entry]).ToList();
+        }
+        foreach (var other in lookup.Pending(pending, form))
+            if (other.Entry != creating &&
                 other.Gloss.Normalize(NormalizationForm.FormC).Trim() == gloss &&
                 other.MorphType == morph && other.Category == category && other.ToCategory == to)
                 found.Add(new EntryMatch(other.Entry, other.Origin, form, gloss, Differences(other.Detail, detail, intent), other.ProposalId));
@@ -324,8 +336,9 @@ public static class DuplicateEntryGuard
         // Only a caller that opened a scope has chosen to stop duplicates.
         if (Current.Value is not { } scope || intent.Abstract) return;
         var pending = scope.Pending();
+        var lookup = scope.Lookup ?? new EntryLookup();
         var matches = new[] { intent.Gloss }.Concat((intent.MoreSenses ?? []).Select(sense => sense.Gloss))
-            .SelectMany(gloss => Matches(cache, intent with { Gloss = gloss }, creating, pending, scope.OriginOf))
+            .SelectMany(gloss => Matches(cache, intent with { Gloss = gloss }, creating, pending, scope.OriginOf, lookup))
             .GroupBy(match => match.Entry).Select(group => group.OrderBy(match => match.Differs.Count).First()).ToArray();
         if (matches.Where(match => match.Identical).ToArray() is { Length: > 0 } duplicates) Refuse(duplicates);
         scope.NearMatches.AddRange(matches);

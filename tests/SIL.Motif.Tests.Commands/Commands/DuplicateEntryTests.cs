@@ -363,4 +363,48 @@ public sealed class DuplicateEntryTests(PristineProjectFixture pristine)
         Assert.False(refused.Refusal.Facts.ContainsKey("withdrawCommand"));
         Assert.DoesNotContain("withdraw", refused.Refusal.Message, StringComparison.Ordinal);
     }
+
+    private static CommandOutcome<ComposedBatchResponse> Batch(string path, params (string Verb, string Intent)[] intents) =>
+        ProposalCommands.ComposeBatch(new(path, "1.0", "a", JsonSerializer.Serialize(new
+        {
+            intents = intents.Select(item => new { verb = item.Verb, intent = JsonDocument.Parse(item.Intent).RootElement }),
+        })), TestActors.Person);
+
+    [Fact]
+    public void ABatchRefusesARepeatOfAnEntryItAddedEarlier()
+    {
+        var path = NewProject(out var vern);
+        NewDraft(path, "a");
+
+        var refused = Batch(path, (Verb, Entry(vern, "once", "first")), (Verb, Entry(vern, "twice", "again")),
+            (Verb, Entry(vern, "twice", "again")));
+
+        Assert.False(refused.Succeeded);
+        Assert.Contains("Draft 'a'", refused.Refusal!.Message);
+    }
+
+    [Fact]
+    public void ABatchFindsAnEntryUnderTheFormAnEarlierIntentGaveIt()
+    {
+        var path = NewProject(out var vern);
+        NewDraft(path, "a");
+        var rewrite = JsonSerializer.Serialize(new
+        {
+            foldStressMarks = false,
+            entries = new[]
+            {
+                new
+                {
+                    entryGuid = CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value, writingSystem = vern,
+                    expectedForm = SeededProject.FirstForm, newForm = "renamed",
+                },
+            },
+        });
+
+        var refused = Batch(path, (Verb, Entry(vern, "once", "first")), ("compose-rewrite-lexeme-form", rewrite),
+            (Verb, Entry(vern, "renamed", SeededProject.FirstGloss)));
+
+        Assert.False(refused.Succeeded);
+        Assert.Contains("the project", refused.Refusal!.Message + refused.Refusal.Facts.GetValueOrDefault("origin"));
+    }
 }

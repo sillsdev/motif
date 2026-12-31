@@ -15,8 +15,20 @@ public sealed class DeclareDependenciesIndexTests
     {
         var authoredReferences = new HashSet<Guid>();
         ProposalCommands.CollectIds(input, authoredReferences);
-        var positions = new Dictionary<CanonicalId, int>();
-        for (var index = 0; index < staged.Count; index++) positions[staged[index].OperationId] = index;
+        var byId = staged.ToDictionary(prior => prior.OperationId);
+        // Every proper ancestor of any candidate, by a full walk.
+        HashSet<CanonicalId> Implied(IEnumerable<CanonicalId> candidates)
+        {
+            var implied = new HashSet<CanonicalId>();
+            var open = new Stack<CanonicalId>(candidates.SelectMany(id => byId[id].DependsOn).Select(on => on.OperationId));
+            while (open.Count > 0)
+            {
+                var next = open.Pop();
+                if (!byId.TryGetValue(next, out var prior) || !implied.Add(next)) continue;
+                foreach (var parent in prior.DependsOn) open.Push(parent.OperationId);
+            }
+            return implied;
+        }
         return operations.Select(operation =>
         {
             var references = new HashSet<Guid>(authoredReferences);
@@ -30,7 +42,7 @@ public sealed class DeclareDependenciesIndexTests
                 .Select(prior => prior.OperationId).Except(creators).ToArray();
             var dependencies = operation.DependsOn.Select(dependency => dependency.OperationId)
                 .Concat(creators)
-                .Concat(ProposalCommands.WithoutImplied(creators.Concat(editors).ToArray(), editors, staged, positions))
+                .Concat(editors.Except(Implied(creators.Concat(editors))))
                 .Distinct().Select(id => new OperationDependency(id)).ToArray();
             return new OperationEnvelope(operation.OperationId, operation.Kind, operation.EntityId,
                 operation.Target, operation.After, operation.Placement, dependencies, rationale: operation.Rationale);
