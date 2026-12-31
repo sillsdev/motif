@@ -62,15 +62,22 @@ internal static class StratumNames
 
     private static bool Affix(char c) => char.IsNumber(c) || Array.IndexOf(Markers, c) >= 0;
 
-    // With no citation form PanGloss skips a lexeme form it cannot use, such as one with no morph type.
+    // Both names, even when equal: with no citation form, PanGloss skips any form that has no morph type.
     private static IEnumerable<string> Names(LcmCache cache, ILexEntry entry)
     {
         yield return entry.ShortName ?? "";
         var ws = cache.DefaultVernWs;
-        if (!string.IsNullOrEmpty(entry.CitationForm.get_String(ws).Text)) yield break;
-        foreach (var form in entry.AllAllomorphs)
-            if (form.Form.get_String(ws).Text is { Length: > 0 } text) yield return text;
-        yield return "???";
+        var citation = entry.CitationForm.get_String(ws).Text;
+        if (!string.IsNullOrEmpty(citation))
+        {
+            yield return citation;
+            yield break;
+        }
+
+        string? Usable(IMoForm? form) => form?.MorphTypeRA is null ? null : form.Form.get_String(ws).Text;
+        var lexeme = Usable(entry.LexemeFormOA);
+        var alternate = Usable(entry.AlternateFormsOS.FirstOrDefault(form => form.MorphTypeRA is not null));
+        yield return !string.IsNullOrEmpty(lexeme) ? lexeme : !string.IsNullOrEmpty(alternate) ? alternate : "???";
     }
 
     private static IEnumerable<(Guid Id, string Name)> Found(LcmCache cache, Func<string, bool> lists)

@@ -294,6 +294,8 @@ public sealed class StratumNameMarksTests(PristineProjectFixture pristine)
             var form = cache.ServiceLocator.GetInstance<IMoStemAllomorphFactory>().Create();
             Entry(cache).AlternateFormsOS.Add(form);
             form.Form.set_String(cache.DefaultVernWs, TsStringUtils.MakeString("alta", cache.DefaultVernWs));
+            form.MorphTypeRA = cache.ServiceLocator.GetInstance<IMoMorphTypeRepository>()
+                .GetObject(MoMorphTypeTags.kguidMorphStem);
             alternate = form.Guid;
             Entry(cache).LexemeFormOA.MorphTypeRA = null;
             SetCitationForm(cache, Entry(cache), "");
@@ -302,5 +304,27 @@ public sealed class StratumNameMarksTests(PristineProjectFixture pristine)
             .set_String(sides.After.DefaultVernWs, TsStringUtils.MakeString("alto", sides.After.DefaultVernWs)));
 
         Assert.Equal(expected, Disposition(sides, "grammar/moForm/setForm", alternate));
+    }
+
+    // PanGloss's name moves between the lexeme form and the alternate while the forms stay the same.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ALexemeFormGainingOrLosingItsTypeIsUnboundedWhenStrataListsAnAlternate(bool loses)
+    {
+        static IMoMorphType Stem(LcmCache cache) => cache.ServiceLocator.GetInstance<IMoMorphTypeRepository>()
+            .GetObject(MoMorphTypeTags.kguidMorphStem);
+        using var sides = Build(Parameters("alta"), cache =>
+        {
+            var form = cache.ServiceLocator.GetInstance<IMoStemAllomorphFactory>().Create();
+            Entry(cache).AlternateFormsOS.Add(form);
+            form.MorphTypeRA = Stem(cache);
+            form.Form.set_String(cache.DefaultVernWs, TsStringUtils.MakeString("alta", cache.DefaultVernWs));
+            Entry(cache).LexemeFormOA.MorphTypeRA = loses ? Stem(cache) : null;
+            SetCitationForm(cache, Entry(cache), "");
+        });
+        Edit(sides.After, () => Entry(sides.After).LexemeFormOA.MorphTypeRA = loses ? null : Stem(sides.After));
+
+        Assert.Equal(OperationDisposition.Unmarkable, Compared(sides));
     }
 }
