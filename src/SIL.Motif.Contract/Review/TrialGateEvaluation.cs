@@ -238,19 +238,14 @@ public static class TrialGateEvaluation
                 Sample(words.ChangedCanaryWords)), CanaryReason(words.ChangedCanaryWords, ChangedCanary));
         var budget = report.StoppedWords?.Any(word => word.Reasons.Count > 0 &&
             word.Reasons.All(reason => reason is "work-limit" or "memory-limit")) == true;
-        // An interrupted run's stopped row does not say which limit it hit, so no declaration can name it.
-        var unnamed = report.StoppedWords?.Any(word => word.Outcome == "stopped" && word.Reasons.Count == 0 &&
-            gate.StoppedWords.Contains(word.Word)) == true;
-        var runAgain = unnamed ? " Run the Trial again: a word its run left stopped names no limit to declare." : "";
         var stoppedRemedy = (budget
             ? "Declare an intended budget stop: `" + RefreshReport + " --expect-capped <file>`, or rerun with a larger limit."
-            : "Rerun the Trial with a larger limit, or change the Proposal.") + runAgain;
+            : "Rerun the Trial with a larger limit, or change the Proposal.");
         string StoppedSentence() =>
             (gate.StoppedWords.Count > 0 ? gate.StoppedWords.Count + " word(s)" : "Some words") +
             " that finished in the Baseline were stopped before they finished, so their outcome is not measured." +
             (budget ? " Declare an intended stop on a parser budget with " +
-                      "`motif proposal trial --refresh-report --expect-capped <file>`, which parses nothing again." : "") +
-            runAgain;
+                      "`motif proposal trial --refresh-report --expect-capped <file>`, which parses nothing again." : "");
         var stoppedCases = report.Summary is { } counted
             ? (counted.Incomplete.Before.Stopped ?? 0) + (counted.Incomplete.After.Stopped ?? 0) : 0;
         if (gate.StoppedWords.Count > 0)

@@ -91,6 +91,12 @@ public sealed record ParseWordEvidence(
     public int SchemaVersion { get; init; } = 1;
 
     public ParserRefusal? Refusal { get; init; }
+    /// <summary>
+    /// Whether the parser's memory limit stopped this word, on a row kept from a batch that did not finish. The parser's
+    /// own row says only that the word was capped. A finished batch records this in the word's outcome instead.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool MemoryCapped { get; init; }
     /// <summary>The analysis attempts attributed to this word by batch statistics.</summary>
     public int? Attempts { get; init; }
     /// <summary>Whether the PanGloss sound screen rejected this word without running a full parse.</summary>

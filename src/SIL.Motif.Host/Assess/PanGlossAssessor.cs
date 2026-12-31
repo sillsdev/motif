@@ -174,7 +174,7 @@ public sealed class PanGlossAssessor : IAssessor
         void Show(IReadOnlyCollection<string> words)
         {
             if (words.Count == 0) return;
-            onPartial?.Invoke(words.Select(word => held[word].Row.Morphology!).ToArray());
+            onPartial?.Invoke(words.Select(word => Kept(held[word].Row.Morphology!, held[word].Row.Outcome)).ToArray());
             foreach (var group in words.GroupBy(word => held[word].Evidence.ExecutableBytesSha256))
                 onDispatched?.Invoke(group.ToArray(), group.Key);
         }
@@ -440,7 +440,8 @@ public sealed class PanGlossAssessor : IAssessor
                 resumedCount = 0;
             }
             if (resumedCount > 0)
-                onPartial?.Invoke(requestedWords.Where(resumed.ContainsKey).Select(word => resumed[word].Morphology).ToArray());
+                onPartial?.Invoke(requestedWords.Where(resumed.ContainsKey)
+                    .Select(word => Kept(resumed[word].Morphology, resumed[word].Row.Outcome)).ToArray());
 
             using var cacheLock = AssessmentRunLock.Create(directory);
             while (!cacheLock.TryAcquire())
@@ -1024,4 +1025,9 @@ public sealed class PanGlossAssessor : IAssessor
     private static ProducedAssessment Produced(
         AssessmentKind kind, AssessmentRaw raw, BatchInvocationEvidence evidence) =>
         new(kind, evidence.SourceBytesSha256, null, null, null, null, null, raw) { Invocation = evidence };
+
+    // A partial list carries no outcome, so a kept row has to say that its cap was the memory limit.
+    private static SIL.Motif.Contract.Responses.ParseWordEvidence Kept(
+        SIL.Motif.Contract.Responses.ParseWordEvidence row, WordOutcome outcome) =>
+        outcome == WordOutcome.MemoryCapped ? row with { MemoryCapped = true } : row;
 }

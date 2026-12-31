@@ -1070,12 +1070,12 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
     }
 
     [Fact]
-    public void AStoppedWordOfAnInterruptedRunSaysToRunTheTrialAgain()
+    public void AStoppedWordOfAnInterruptedRunNamesTheLimitItCanBeDeclaredBy()
     {
         var report = ReportOf([Rejected("Alpha", "work") with { LowercaseAfterInterrupted = true }], Gold("Alpha"));
 
-        Assert.Equal((TrialGateState.Unmeasured, "After "), Outcome(report));
-        Assert.Contains("Run the Trial again", report.Report.Gate!.Reason, StringComparison.Ordinal);
+        Assert.Equal((TrialGateState.Unmeasured, "After work-limit"), Outcome(report));
+        Assert.Contains("--expect-capped", report.Report.Gate!.Reason, StringComparison.Ordinal);
     }
 
     [Theory]

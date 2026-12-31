@@ -109,7 +109,7 @@ public static class ProposalCompareExports
         IReadOnlyList<string>? expectedCapped = null, Func<FrozenReviewInputs, FrozenReviewInputs>? freeze = null,
         IReadOnlyList<string>? canaryWords = null,
         SIL.Motif.Contract.Responses.TrialAffected? affected = null, IReadOnlyList<string>? expectedOpen = null,
-        string? expectedWork = null, IReadOnlyList<string>? expectedLostReadings = null)
+        string? expectedWork = null, IReadOnlyList<string>? expectedLostReadings = null, bool forApply = false)
     {
         proposalId ??= CanonicalId.Mint("proposal/").Value;
         jobId ??= "job/" + Guid.NewGuid().ToString("D");
@@ -148,7 +148,7 @@ public static class ProposalCompareExports
             command.ExecuteNonQuery();
         }
         SaveProposal(database, proposalId, proposalJson);
-        PublishExport(database, jobId, proposalId, forms, baseline, parserBefore, parserAfter, entryMerges, freeze);
+        PublishExport(database, jobId, proposalId, forms, baseline, parserBefore, parserAfter, entryMerges, freeze, forApply);
         return proposalId;
     }
 
@@ -182,10 +182,14 @@ public static class ProposalCompareExports
         return new(findings, 0);
     }
 
-    /// <summary>Publishes the retained Assessments and ReviewReport provenance for <paramref name="jobId"/>.</summary>
+    /// <summary>
+    /// Publishes the retained Assessments and ReviewReport provenance for <paramref name="jobId"/>.
+    /// <paramref name="forApply"/> also records what Apply reads of a Trial: each run's Correctness Assessment, the
+    /// before run as current, and a dropped-grammar check that found nothing.
+    /// </summary>
     public static void PublishExport(MotifDatabase database, string jobId, string proposalId, IEnumerable<FormSpec> forms,
         char baseline = 'a', string? parserBefore = null, string? parserAfter = null, IReadOnlyList<JsonElement>? entryMerges = null,
-        Func<FrozenReviewInputs, FrozenReviewInputs>? freeze = null)
+        Func<FrozenReviewInputs, FrozenReviewInputs>? freeze = null, bool forApply = false)
     {
         var list = forms.ToList();
         var jobRepo = new JobRepository(database);
@@ -288,26 +292,57 @@ public static class ProposalCompareExports
 
             var bId = "assessment/before/" + runTag + "/" + (ws ?? "default");
             var aId = "assessment/after/" + runTag + "/" + (ws ?? "default");
-            var bInv = new BatchInvocationEvidence("pangloss", parserBefore ?? "test-source", new string('1', 64),
-                new string('2', 64), "words", new string('3', 64), "tsv", new string('4', 64), "err", new string('5', 64),
+            var run = forApply ? "/" + runTag + "/" + ws : "";
+            // Apply holds a Trial made by another parser, so a Trial meant for Apply names the parser in use.
+            var executable = forApply
+                ? BatchInvocationEvidence.DigestFile(PanGlossExecutable.TryLocate()!)
+                : new string('2', 64);
+            var bInv = new BatchInvocationEvidence(forApply ? "before" + run : "pangloss", parserBefore ?? "test-source", new string('1', 64),
+                executable, "words", new string('3', 64), "tsv", new string('4', 64), "err", new string('5', 64),
                 700, ParserWorkLimit.Default, 1) { ExecutableVersion = parserBefore };
-            var aInv = new BatchInvocationEvidence("pangloss", parserAfter ?? "test-source", new string('1', 64),
-                new string('2', 64), "words", new string('3', 64), "tsv", new string('4', 64), "err", new string('5', 64),
+            var aInv = new BatchInvocationEvidence(forApply ? "after" + run : "pangloss", parserAfter ?? "test-source", new string('1', 64),
+                executable, "words", new string('3', 64), "tsv", new string('4', 64), "err", new string('5', 64),
                 700, ParserWorkLimit.Default, 1) { ExecutableVersion = parserAfter };
 
             assessmentRepo.Record(new NewAssessmentRecord(bId, null, null, "pangloss", "Coverage", "{}", "scope",
                 new AssessmentSubject.Words(selection, "none", "1"), JsonSerializer.Serialize(baselineToken, MotifJson.CreateOptions()),
                 null, null, "grammar-before", parserBefore, null, null,
                 new AssessmentRecordMaterial.Words(beforeWords, bInv)));
-            assessmentRepo.Record(new NewAssessmentRecord(aId, null, null, "pangloss", "Coverage", "{}", "scope",
+            // A real Trial names its Proposal on every candidate run; Apply reads an unnamed one as a lost record.
+            var intentDigest = forApply
+                ? new SIL.Motif.Worker.Store.ProposalRepository(database).Get(CanonicalId.Parse(proposalId)).IntentDigest
+                : null;
+            assessmentRepo.Record(new NewAssessmentRecord(aId, forApply ? CanonicalId.Parse(proposalId) : null,
+                intentDigest, "pangloss", "Coverage", "{}", "scope",
                 new AssessmentSubject.Words(selection, "none", "1"), JsonSerializer.Serialize(baselineToken, MotifJson.CreateOptions()),
                 null, null, "grammar-after", parserAfter, null, null,
                 new AssessmentRecordMaterial.Words(afterWords, aInv)));
 
-            beforeAssessmentIds.Add(bId);
-            afterAssessmentIds.Add(aId);
-            beforePartitions.Add(new ReviewBaselinePartition(ws, [], [bId]));
-            afterPartitions.Add(new ReviewAfterPartition(ws, [], [aId]));
+            string[] bIds = [bId], aIds = [aId];
+            if (forApply)
+            {
+                string Correctness(string side, IReadOnlyList<AssessedWord> rows, BatchInvocationEvidence invocation,
+                    string? proposal, string? intent)
+                {
+                    var id = "assessment/" + side + "-correctness/" + runTag + "/" + (ws ?? "default");
+                    assessmentRepo.Record(new NewAssessmentRecord(id, proposal is null ? null : CanonicalId.Parse(proposal),
+                        intent, "pangloss", RegressionChecker.RequiredKind,
+                        """{"perWordLimitMs":700,"perWordParserWorkLimit":{"steps":200000,"isUnbounded":false}}""", "scope",
+                        new AssessmentSubject.Words(selection, "none", "1"),
+                        JsonSerializer.Serialize(baselineToken, MotifJson.CreateOptions()), null, null, "grammar-" + side,
+                        null, null, null, new AssessmentRecordMaterial.Words(rows, invocation)));
+                    return id;
+                }
+                var beforeId = Correctness("before", beforeWords, bInv, null, null);
+                bIds = [bId, beforeId];
+                aIds = [aId, Correctness("after", afterWords, aInv, proposalId, intentDigest)];
+                if (beforePartitions.Count == 0) assessmentRepo.PromoteToCurrent(beforeId);
+            }
+
+            beforeAssessmentIds.AddRange(bIds);
+            afterAssessmentIds.AddRange(aIds);
+            beforePartitions.Add(new ReviewBaselinePartition(ws, [], bIds));
+            afterPartitions.Add(new ReviewAfterPartition(ws, [], aIds));
         }
 
         var updatedInput = existingInput with
@@ -316,12 +351,20 @@ public static class ProposalCompareExports
             ReviewBaselines = beforePartitions,
             BaselineAssessmentIds = beforeAssessmentIds,
         };
-        var resultJson = JsonSerializer.Serialize(new
+        var result = JsonSerializer.SerializeToNode(new
         {
             assessmentIds = afterAssessmentIds,
             reviewAfter = afterPartitions,
             build = TrialBuildIdentity.Running(PanGlossExecutable.TryLocate()),
-        }, MotifJson.CreateOptions());
+        }, MotifJson.CreateOptions())!.AsObject();
+        // Readers tell an absent member from a null one, so only a Trial meant for Apply has these.
+        if (forApply)
+        {
+            result["baselineToken"] = JsonSerializer.SerializeToNode(baselineToken, MotifJson.CreateOptions());
+            result["droppedGrammar"] = JsonSerializer.SerializeToNode(
+                new SIL.Motif.Contract.Responses.DroppedGrammar([], 0), MotifJson.CreateOptions());
+        }
+        var resultJson = result.ToJsonString(MotifJson.CreateOptions());
         using (var connection = database.OpenConnection())
         using (var command = connection.CreateCommand())
         {

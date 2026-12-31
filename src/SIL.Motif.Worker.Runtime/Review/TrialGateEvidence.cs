@@ -29,12 +29,6 @@ internal sealed class TrialGateEvidence
     private readonly HashSet<string> _declaredSeen = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (string Word, string Status)> _gainTargets;
 
-    /// <summary>The stop reason a word that hit the parser work limit carries.</summary>
-    internal const string WorkLimitReason = "work-limit";
-
-    /// <summary>The stop reason a word that hit the parser memory limit carries.</summary>
-    internal const string MemoryLimitReason = "memory-limit";
-
     /// <param name="declaredCapped">The words the author declared as expected to stop on a parser budget (work or memory limit).</param>
     /// <param name="declaredGain">The words the author declared as expected to be gained.</param>
     internal TrialGateEvidence(IEnumerable<string>? declaredCapped = null, IEnumerable<string>? declaredGain = null)
@@ -44,25 +38,14 @@ internal sealed class TrialGateEvidence
             .ToDictionary(group => group.Key, group => (group.First(), GainTargets.NotGained), StringComparer.Ordinal);
     }
 
-    private static string Key(string word) => word.Normalize(System.Text.NormalizationForm.FormC);
-
-    private static bool CappedOnly(ReviewCaseSideFacts facts) =>
-        facts.Completion == Completion.Stopped && facts.StopReasons.Count > 0 && facts.StopReasons.All(reason => reason is WorkLimitReason or MemoryLimitReason);
+    private static string Key(string word) => TrialWordKey.Spelling(word);
 
     /// <summary>True when the word was declared expected-capped and every unmeasured side stopped on a parser budget (work or memory limit) alone.</summary>
     internal bool ExcusesIncomplete(ReviewCaseDelta item, bool beforeRejected) =>
-        _declaredCapped.Contains(Key(item.Word)) &&
-        (beforeRejected || Finished(item.Before)) && Finished(item.After);
+        WordTrialVerdict.ExcusesIncomplete(item, _declaredCapped, beforeRejected);
 
     /// <summary>True when the word was declared expected-capped and its After parse stopped on a parser budget alone.</summary>
-    internal bool ExpectsCapped(ReviewCaseDelta item) => _declaredCapped.Contains(Key(item.Word)) && CappedOnly(item.After);
-
-    private static bool Finished(ReviewCaseSideFacts side) => side.Completion == Completion.Complete || CappedOnly(side);
-
-    /// <summary>Whether an approval or a gold set says the word should parse.</summary>
-    internal static bool MeantToParse(ReviewCaseDelta item) => item.Memberships.All(member => member.Role != "negative") &&
-        (item.Assertions.Any(assertion => assertion.Approved && !assertion.WholeWordNegative) ||
-         item.Memberships.Any(member => CompetingParse.IsGoldRole(member.Role)));
+    internal bool ExpectsCapped(ReviewCaseDelta item) => WordTrialVerdict.ExpectsCapped(item, _declaredCapped);
 
     /// <summary>Adds a lowercase form to the words that lost their parse.</summary>
     internal void AddLostForm(string form) => _noParse.Add(form);
@@ -80,17 +63,25 @@ internal sealed class TrialGateEvidence
         Func<ReadingPatternCover?>? pattern = null,
         bool beforeRejected = false)
     {
-        if (item.Before.Completion == Completion.Complete && item.After.Completion == Completion.Complete &&
-            item.Readings is { } readings)
-            AddSecondReadingEvidence(item, readings, declaredSets, pattern);
-        if (lost is null && item.Before.Completion == Completion.Complete && item.After.Completion == Completion.Complete &&
-            item.Readings is { } rows)
+        var verdict = WordTrialVerdict.Decide(item, new WordRules(Merges, declaredSets, _declaredCapped),
+            lost, pattern, beforeRejected);
+        switch (verdict.SecondReading)
         {
-            var now = rows.Where(row => row.Side == Side.After).ToArray();
-            lost = (rows.Where(row => row.Side == Side.Before).ToArray(), now.Length > 0 ? now : null);
+            case SecondReading.HeldApproved: _held.Add(item.Word); break;
+            case SecondReading.Doubled: _doubled.Add(item.Word); break;
+            case SecondReading.Undecided: _undecided.Add(item.Word); break;
+            case SecondReading.PatternExcused: _patterned.TryAdd(item.Word, verdict.Pattern!); break;
         }
-        if (lost is ({ Count: > 0 } before, { } after)) NoteLostSides(item, before, after, beforeRejected);
-        if (item.NewNoParse) _noParse.Add(item.Word);
+        foreach (var reading in verdict.LostReadings)
+        {
+            _lost.Add((item.Word, reading.Lost, reading.Approved, reading.Remaining));
+            if (!_lostWordReadings.TryGetValue(item.Word, out var readings))
+                _lostWordReadings[item.Word] = readings = (new SortedSet<string>(StringComparer.Ordinal),
+                    new SortedSet<string>(StringComparer.Ordinal));
+            readings.Old.UnionWith(reading.Before.Select(before => before.Id));
+            readings.New.UnionWith(reading.Remaining.Select(now => now.Id));
+        }
+        if (verdict.LostParse) _noParse.Add(item.Word);
         if (item.NewApprovedLoss) _approved.Add(item.Word);
         foreach (var reading in item.ReadingLosses)
             _readings.Add(new TrialLostReading(item.Word, item.CaseKey, reading.ReadingIdentity,
@@ -100,16 +91,9 @@ internal sealed class TrialGateEvidence
                 NoteStopped(new TrialStoppedWord(item.CaseKey, item.Word, side, facts.StopReasons, facts.StopDetails ?? []) { Outcome = facts.Outcome },
                     item.WritingSystemId);
         NoteGainTarget(item);
-        var declared = _declaredCapped.Contains(Key(item.Word));
-        if (declared) _declaredSeen.Add(Key(item.Word));
-        // A lowercase form that gave readings is a finished parse of a word rejected as written.
-        var finishedBefore = item.Before.Parsed == true || item.Before.Completion == Completion.Complete ||
-            lost is ({ Count: > 0 }, _);
-        // Inventory rejection sets Parsed == false with Stopped or Unavailable, not an unfinished search.
-        var stoppedAfter = item.After.Completion is Completion.Stopped or Completion.Unavailable && item.After.Parsed != false;
-        if (declared && CappedOnly(item.After)) NoteExpectedCapped(item);
-        else if (finishedBefore && !item.NewNoParse && !item.NewlyRejectedNegative && stoppedAfter)
-            _blockingStopped.Add(item.Word);
+        if (_declaredCapped.Contains(verdict.Key.Word)) _declaredSeen.Add(verdict.Key.Word);
+        if (verdict.ExpectedCapped is { } state) NoteExpectedCapped(item, state);
+        if (verdict.BlockingStop) _blockingStopped.Add(item.Word);
     }
 
     // Only the first stopped case per word, side and writing system is counted and kept, bounded in memory.
@@ -158,108 +142,14 @@ internal sealed class TrialGateEvidence
         _gainTargets.Values.OrderBy(item => item.Word, StringComparer.Ordinal).Select(item => new GainTarget(item.Word, item.Status)).ToArray();
 
     // The Before state rides with the word; capped before outranks parsed before.
-    private void NoteExpectedCapped(ReviewCaseDelta item)
+    private void NoteExpectedCapped(ReviewCaseDelta item, string state)
     {
-        var state = CappedOnly(item.Before) ? CappedBeforeToo : item.Before.Parsed == true ? ParsedBefore : NoParseBefore;
-        var rank = new[] { NoParseBefore, ParsedBefore, CappedBeforeToo };
+        var rank = new[] { WordTrialVerdict.NoParseBefore, WordTrialVerdict.ParsedBefore, WordTrialVerdict.CappedBeforeToo };
         if (!_expectedCappedReasons.TryGetValue(item.Word, out var reasons))
             _expectedCappedReasons[item.Word] = reasons = new SortedSet<string>(StringComparer.Ordinal);
         reasons.UnionWith(item.After.StopReasons);
         if (!_expectedCapped.TryGetValue(item.Word, out var held) || Array.IndexOf(rank, state) > Array.IndexOf(rank, held))
             _expectedCapped[item.Word] = state;
-    }
-
-    internal const string CappedBeforeToo = "capped before too";
-    internal const string ParsedBefore = "parsed before";
-    internal const string NoParseBefore = "no parse before";
-
-    private static HashSet<string> ApprovedIds(ReviewCaseDelta item) =>
-        item.Assertions.Where(assertion => assertion.Eligible && assertion.Approved && !assertion.WholeWordNegative)
-            .Select(assertion => assertion.Id).ToHashSet(StringComparer.Ordinal);
-
-    // A lost reading holds for every approved or gold word, whether or not the gate names its set.
-    private void NoteLostSides(ReviewCaseDelta item, IReadOnlyList<ReadingRow> before, IReadOnlyList<ReadingRow> after,
-        bool beforeRejected)
-    {
-        var approved = ApprovedIds(item);
-        if (approved.Count == 0 && !item.Memberships.Any(member => CompetingParse.IsGoldRole(member.Role))) return;
-        // No reading left is a lost word, declared by --expect-loss; a rejected word is named by its lowercase form.
-        if (after.Count > 0) NoteLostReadings(item.Word, [.. before], [.. after], approved);
-        else if (!beforeRejected && item.Before.Completion == Completion.Complete) _noParse.Add(item.Word);
-    }
-
-    private void AddSecondReadingEvidence(ReviewCaseDelta item, IReadOnlyList<ReadingRow> readings, IReadOnlySet<string>? declaredSets,
-        Func<ReadingPatternCover?>? pattern)
-    {
-        void Hold(HashSet<string> into)
-        {
-            if (pattern?.Invoke() is { Accepts: true } found) _patterned.TryAdd(item.Word, found);
-            else into.Add(item.Word);
-        }
-        var approved = ApprovedIds(item);
-        // An approved word, or one of a declared gold set, is judged as approved; any other only for a doubled reading.
-        var outside = approved.Count == 0 &&
-            !item.Memberships.Any(member => declaredSets?.Contains(member.SetId) == true && CompetingParse.IsGoldRole(member.Role));
-        bool Unapproved(ReadingRow reading) => !reading.ExpectationIds.Any(approved.Contains);
-        var before = readings.Where(reading => reading.Side == Side.Before).ToArray();
-        var after = readings.Where(reading => reading.Side == Side.After).ToArray();
-
-        var exactBefore = before.Where(HasExactIdentity).DistinctBy(reading => reading.IdentityDigest).ToArray();
-        var exactAfter = after.Where(HasExactIdentity).DistinctBy(reading => reading.IdentityDigest).ToArray();
-        // Same ordered morphology as a signed observation: a duplicate.
-        var novelUnsignedBefore = DistinctMorphology(before.Where(reading => !HasExactIdentity(reading) &&
-            !exactBefore.Any(exact => SameMorphology(exact, reading))));
-        var novelUnsignedAfter = DistinctMorphology(after.Where(reading => !HasExactIdentity(reading) &&
-            !exactAfter.Any(exact => SameMorphology(exact, reading))));
-        var unapprovedBefore = exactBefore.Count(Unapproved);
-        var unapprovedAfter = exactAfter.Count(Unapproved);
-        // An unsigned Reading may or may not be a new identity, so it widens the count it sits in.
-        var mostBefore = unapprovedBefore + novelUnsignedBefore.Count(Unapproved);
-        var mostAfter = unapprovedAfter + novelUnsignedAfter.Count(Unapproved);
-        var morePossible = exactAfter.Length + novelUnsignedAfter.Length > exactBefore.Length + novelUnsignedBefore.Length;
-        // Doubled: parsed before and keeps every Reading (including pure sense-only widenings).
-        var keepsAll = before.Length > 0 && novelUnsignedBefore.Length == 0 &&
-            exactBefore.All(old => exactAfter.Any(now => ReadingKept(old, now)));
-        if (outside)
-        {
-            if (keepsAll && morePossible && CompetingParse.Gains(mostBefore, mostAfter)) Hold(_doubled);
-            else if (before.Length > 0 && novelUnsignedBefore.Length == 0 && novelUnsignedAfter.Length == 0 &&
-                morePossible && CompetingParse.Gains(mostBefore, mostAfter)) Hold(_doubled);
-            else if (before.Length > 0 && novelUnsignedBefore.Length > 0 && morePossible && CompetingParse.Gains(unapprovedBefore, mostAfter))
-                _undecided.Add(item.Word);
-        }
-        else if (keepsAll && CompetingParse.Gains(mostBefore, unapprovedAfter) && exactAfter.Length > exactBefore.Length)
-            Hold(_held);
-        else if (before.Length > 0 && morePossible && CompetingParse.Gains(unapprovedBefore, mostAfter))
-        {
-            if (novelUnsignedBefore.Length == 0 && novelUnsignedAfter.Length == 0) Hold(_held);
-            else _undecided.Add(item.Word);
-        }
-    }
-
-    private void NoteLostReadings(string word, ReadingRow[] before, ReadingRow[] after, IReadOnlySet<string> approved)
-    {
-        static ReadingSignature[] Signed(ReadingRow[] rows) =>
-            [.. rows.Where(reading => HasExactIdentity(reading) && reading.Signature is not null).Select(reading => reading.Signature!)];
-        var remaining = Signed(after);
-        foreach (var lost in LostReadingPairing.Unpaired(Signed(before), remaining, Merges))
-        {
-            var rows = before.Where(reading => reading.Signature?.Id == lost.Id).ToArray();
-            // The same morphemes under new feature values are the same reading.
-            if (after.Any(now => now.Signature is { } signature && before.All(old => old.Signature?.Id != signature.Id) &&
-                    rows.Any(old => SameMorphemesIgnoringFeatures(old, now))))
-                continue;
-            // An unsigned reading with the same morphology may be this one; the report says identity is incomplete.
-            if (!after.Any(now => !HasExactIdentity(now) && rows.Any(old => SameMorphology(old, now))))
-            {
-                _lost.Add((word, lost, rows.Any(row => row.ExpectationIds.Any(approved.Contains)), remaining));
-                if (!_lostWordReadings.TryGetValue(word, out var readings))
-                    _lostWordReadings[word] = readings = (new SortedSet<string>(StringComparer.Ordinal),
-                        new SortedSet<string>(StringComparer.Ordinal));
-                readings.Old.UnionWith(Signed(before).Select(reading => reading.Id));
-                readings.New.UnionWith(remaining.Select(reading => reading.Id));
-            }
-        }
     }
 
     /// <summary>
@@ -268,7 +158,6 @@ internal sealed class TrialGateEvidence
     /// </summary>
     internal LostReadings LostCauses(IReadOnlyList<(string What, string Reason)> declared)
     {
-        static string Spelling(string word) => word.Normalize(System.Text.NormalizationForm.FormC);
         var groups = new Dictionary<(string What, string? Reason), (SortedSet<string> Words, HashSet<string> Approved)>();
         var held = new SortedSet<string>(StringComparer.Ordinal);
         var named = new SortedSet<string>(StringComparer.Ordinal);
@@ -276,7 +165,7 @@ internal sealed class TrialGateEvidence
         foreach (var (word, lost, approved, remaining) in _lost)
         {
             var matches = declared.Where(item => LostReadingCauses.IsCause(item.What)
-                ? LostReadingCauses.Contains(lost, item.What) : item.What == Spelling(word)).ToArray();
+                ? LostReadingCauses.Contains(lost, item.What) : item.What == Key(word)).ToArray();
             matched.UnionWith(matches.Select(item => item.What));
             var match = matches.OrderBy(item => LostReadingCauses.IsCause(item.What)).FirstOrDefault();
             var key = match.What is null ? (LostReadingCauses.Of(lost, remaining), (string?)null) : (match.What, match.Reason);
@@ -305,52 +194,6 @@ internal sealed class TrialGateEvidence
     /// </summary>
     internal sealed record LostReadings(IReadOnlyList<TrialLostCause> Causes, IReadOnlyList<string> Held,
         IReadOnlyList<string> Covered, IReadOnlyList<TrialDeclaredReadings> Declared, IReadOnlyList<string> Unmatched);
-
-    private static ReadingRow[] DistinctMorphology(IEnumerable<ReadingRow> readings)
-    {
-        var result = new List<ReadingRow>();
-        foreach (var reading in readings)
-            if (!result.Any(kept => SameMorphology(kept, reading))) result.Add(reading);
-        return [.. result];
-    }
-
-    private static bool HasExactIdentity(ReadingRow reading) => reading.IdentityState == IdentityState.Exact;
-
-    // Authoritative morph IDs can rule out equality when a Reading lacks a signature.
-    private static bool SameMorphology(ReadingRow left, ReadingRow right) =>
-        left.Morphs.Count == right.Morphs.Count && left.Morphs.Zip(right.Morphs).All(pair =>
-            pair.First.Form == pair.Second.Form &&
-            Guid.Parse(pair.First.FormId!) == Guid.Parse(pair.Second.FormId!) &&
-            Guid.Parse(pair.First.MsaId!) == Guid.Parse(pair.Second.MsaId!) &&
-            pair.First.InflTypeIds.Select(Guid.Parse).SequenceEqual(pair.Second.InflTypeIds.Select(Guid.Parse)));
-
-    private static bool ReadingKept(ReadingRow old, ReadingRow now) =>
-        now.IdentityDigest == old.IdentityDigest ||
-        (old.Signature is { } before && now.Signature is { } after &&
-            ReadingDeltaBuilder.SensesKept(before, after));
-
-    private static bool MorphemeSensesKept(ReadingMorpheme before, ReadingMorpheme after)
-    {
-        var listed = before.SenseId is { } sense ? [sense] : before.SenseCandidates;
-        return listed.All(item => after.SenseId == item || after.SenseCandidates.Contains(item, StringComparer.Ordinal));
-    }
-
-    private static bool SameMorphemesIgnoringFeatures(ReadingRow left, ReadingRow right)
-    {
-        if (left.Signature is not { } a || right.Signature is not { } b) return false;
-        if (a.Morphemes.Length != b.Morphemes.Length) return false;
-        for (var i = 0; i < a.Morphemes.Length; i++)
-        {
-            var lm = a.Morphemes[i];
-            var rm = b.Morphemes[i];
-            if (lm.EntryId != rm.EntryId || !MorphemeSensesKept(lm, rm) ||
-                lm.MsaId != rm.MsaId || lm.AllomorphId != rm.AllomorphId ||
-                lm.InflectionTypeId != rm.InflectionTypeId || lm.IsStem != rm.IsStem ||
-                lm.Derivation != rm.Derivation)
-                return false;
-        }
-        return true;
-    }
 
     /// <summary>The words no hold names because a pattern accepts their double, grouped by that pattern.</summary>
     internal IReadOnlyList<TrialPatternExcused> PatternExcused =>
