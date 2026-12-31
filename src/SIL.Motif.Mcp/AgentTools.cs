@@ -1049,6 +1049,7 @@ internal static class AgentTools
                 }
                 if (record.Words is null)
                     throw new ToolArgumentException("tool.invalid-argument", $"'{stored}' holds no word results.");
+                using var bound = PageCursorBinding.Also(AssessmentCursorKey(stored));
                 return CommandOutcome<JsonObject>.Success(
                     AssessSummary.PageStored(stored, record.Words, offset, limit, detailed));
             }), AssessNext(stored));
@@ -1062,17 +1063,26 @@ internal static class AgentTools
             return ToolOutcome.From(ProjectStoreCommand.ReadExisting(context.ProjectPath, absent, (database, _) =>
             {
                 var record = new AssessmentRepository(database).Get(reused);
+                using var bound = PageCursorBinding.Also(AssessmentCursorKey(reused));
                 var reusedPage = AssessSummary.PageStored(reused, record.Words ?? [], offset, limit, detailed);
                 if (record.Invocation is { } invocation) reusedPage["invocation"] = invocation.InvocationId;
                 return CommandOutcome<JsonObject>.Success(reusedPage);
             }), AssessNext(reused));
         }
+        // A run cut by max_words saves no Assessment, and its pages are read by repeating the call.
+        using var boundPage = outcome.Value!.AssessmentIds.FirstOrDefault() is { } saved
+            ? PageCursorBinding.Also(AssessmentCursorKey(saved))
+            : null;
         var page = AssessSummary.Page(outcome.Value!, offset, limit, detailed);
         return ToolOutcome.Ok(page, AssessNext(page["assessment"]?.GetValue<string>()));
     }
 
+    /// <summary>A page of an Assessment is read back by its id, so its cursor is bound to the id and not to the words measured.</summary>
+    internal static string AssessmentCursorKey(string assessment) =>
+        PageCursorBinding.KeyOf("assessment", [KeyValuePair.Create("assessment", assessment)]);
+
     private static string AssessNext(string? assessment) => assessment is null
-        ? "Read the counts first; narrow the word list to see the rest."
+        ? "No Assessment was saved: for more words, repeat this call with the same arguments and the nextCursor as cursor."
         : $"Read more words with motif_assess assessment={assessment} and the nextCursor of this page as cursor; " +
           "detail=detailed adds each word's readings for that page.";
 

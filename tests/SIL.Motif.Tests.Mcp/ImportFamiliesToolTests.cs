@@ -142,6 +142,7 @@ public sealed class ImportFamiliesToolTests(PristineProjectFixture pristine)
         Assert.NotEmpty(summary.Result["operationsByKind"]!["items"]!.AsArray());
         var seen = new List<string>();
         string? cursor = summary.Result["nextCursor"]!.GetValue<string>();
+        var cliCursor = JsonNode.Parse(scenario.Import().Output)!["nextCursor"]!.GetValue<string>();
         for (var page = 1; page <= pages; page++)
         {
             var called = await scenario.Tool(cursor: cursor, limit: PageLimit);
@@ -149,10 +150,12 @@ public sealed class ImportFamiliesToolTests(PristineProjectFixture pristine)
             Assert.Equal(page < pages, called.Result!["nextCursor"] is not null);
             Assert.Equal(expected.Length, called.Result["operationCount"]!.GetValue<int>());
             seen.AddRange(Kinds(called.Result));
-            var cli = scenario.Import(cursor: cursor, limit: PageLimit);
+            var cli = scenario.Import(cursor: cliCursor, limit: PageLimit);
             Assert.True(cli.ExitCode == 0, cli.Error + cli.Output);
-            Assert.True(JsonNode.DeepEquals(JsonNode.Parse(cli.Output), called.Result), cli.Output + "\n" + called.Text);
+            var fromCli = JsonNode.Parse(cli.Output)!;
+            cliCursor = fromCli["nextCursor"]?.GetValue<string>();
             cursor = called.Result["nextCursor"]?.GetValue<string>();
+            Assert.True(JsonNode.DeepEquals(PlainCursors.Of(fromCli), PlainCursors.Of(called.Result.DeepClone())), cli.Output + "\n" + called.Text);
         }
         Assert.Null(cursor);
 

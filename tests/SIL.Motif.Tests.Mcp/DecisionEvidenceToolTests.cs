@@ -72,7 +72,8 @@ public sealed class DecisionEvidenceToolTests
                 ToolProfile.Load(ShippedProfile()), TextWriter.Null);
             var tools = MotifMcpServer.Expose(ToolProfile.Load(ShippedProfile()));
 
-            var page = await Call(context, tools, project, ("cursor", SIL.Motif.Contract.Responses.ResultPaging.Cursor(1)), ("limit", 2));
+            var first = await Call(context, tools, project, ("limit", 1));
+            var page = await Call(context, tools, project, ("cursor", first.GetProperty("nextCursor").GetString()!), ("limit", 2));
             var filtered = await Call(context, tools, project, ("tier", "ill-formed"));
             var shown = await Call(context, tools, project, ("subject", subjects[1]));
 
@@ -262,7 +263,7 @@ public sealed class DecisionEvidenceToolTests
     {
         using var parsed = JsonDocument.Parse(ProjectionJson.Serialize(expected));
         Assert.Equal(CanonicalJson.Canonicalize(parsed.RootElement.GetRawText()),
-            CanonicalJson.Canonicalize(actual.GetRawText()));
+            CanonicalJson.Canonicalize(PlainCursors.Of(actual)));
     }
 
     private static string Stage(string project, string tier)

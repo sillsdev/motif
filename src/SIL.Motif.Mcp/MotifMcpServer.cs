@@ -250,6 +250,18 @@ public static class MotifMcpServer
                     context = context.ForProject(ProjectResolver.Resolve(optionalProject,
                         SIL.Motif.Worker.RunnerOptions.ResolveRoot()));
             }
+            // Copied now, so what a tool later adds to its arguments is not part of the query.
+            var asked = args.DeepClone().AsObject();
+            var unreadableInput = false;
+            var cursorKey = new Lazy<string>(() => tool.Tool.Name == "motif_assess" && Given(asked["assessment"]) is { } assessment
+                ? AgentTools.AssessmentCursorKey(assessment)
+                : CursorKey(tool.Name, asked, context, () => unreadableInput = true));
+            // An input the key could not read fails the tool, whose own error then says why.
+            if (!PageCursorBinding.Matches(Given(args["cursor"]), () => cursorKey.Value) && !unreadableInput)
+                return ToolOutcome.Refused(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument,
+                    $"This cursor came from a {tool.Name} call with other arguments, so following it would skip rows. " +
+                    "Call again without cursor, or repeat the first call exactly and add it.");
+            using var boundCursors = PageCursorBinding.Begin(() => cursorKey.Value);
             if (gated) await context.ProjectGate.WaitAsync(cancellation);
             using var readVerbStores = tool.Tool.Class == AgentClass.Read
                 ? SIL.Motif.Host.Store.ReadVerbStoreAccess.BeginRead(tool.Name)
@@ -297,6 +309,48 @@ public static class MotifMcpServer
             return ToolOutcome.Refused("tool.failed", FailureReason.Busy,
                 $"The tool failed unexpectedly: {exception.Message}",
                 new Dictionary<string, string> { ["toolName"] = tool.Name });
+        }
+    }
+
+    private static string CursorKey(string tool, JsonObject args, ServerContext context, Action unreadable)
+    {
+        // No tool's boolean defaults to true, so a false one is one left out; the text "false" is a value.
+        var arguments = args
+            .Where(pair => pair.Value is not null && pair.Value.GetValueKind() != JsonValueKind.False &&
+                (pair.Value.GetValueKind() != JsonValueKind.String || Given(pair.Value) is not null))
+            .Select(pair => KeyValuePair.Create(pair.Key, Given(pair.Value) ?? pair.Value!.ToJsonString())).ToList();
+        // A word list can change under the same file name.
+        if (Given(args["words_file"]) is { } path &&
+            (ReadWordsFile(path, context) ?? Unreadable(unreadable)) is { } content)
+            arguments.Add(new("words-file-content", content));
+        return PageCursorBinding.KeyOf(tool, arguments, name => SIL.Motif.Host.MachineScope.FullPath(name), unreadable);
+    }
+
+    // As ToolArgs.Optional reads a string, so the key and the tool agree on what was given.
+    private static string? Given(JsonNode? node) =>
+        node is JsonValue value && value.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text)
+            ? text.Trim() : null;
+
+    private static string? Unreadable(Action unreadable)
+    {
+        unreadable();
+        return null;
+    }
+
+    // An unreadable words file is left out of the key.
+    private static string? ReadWordsFile(string path, ServerContext context)
+    {
+        try
+        {
+            return SIL.Motif.Commands.ReadFileGuard.Check(path, context.ProjectPath, context.Actor, argument: "words_file") is null &&
+                File.Exists(path)
+                    ? File.ReadAllText(path)
+                    : null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
+            or NotSupportedException or System.Security.SecurityException)
+        {
+            return null;
         }
     }
 

@@ -895,7 +895,7 @@
     "source": "Hand-written from Refusals.Guide.cs and GuideWordingRefusal."
   },
   "paging.invalid": {
-    "why": "The cursor is not the nextCursor of an earlier page of the same read, or the limit is out of range. Fix the limit or start again from the first page without a cursor.",
+    "why": "The cursor is not the nextCursor of an earlier page of the same read with the same arguments, or the limit is out of range. Fix the limit, repeat the first call exactly, or start again without a cursor.",
     "source": "Hand-written from Refusals.Paging.cs."
   },
   "phoneme.not-in-inventory": {

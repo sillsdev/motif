@@ -331,8 +331,12 @@ public sealed class RecordImportToolTests(PristineProjectFixture pristine) : IDi
         var inside = Path.Combine(Path.GetDirectoryName(path)!, "seven.md");
         File.Copy(file, inside, true);
 
+        var first = await MotifMcpServer.CallAsync(Context(path, profile), tools, "motif_import_record",
+            Args(("project", path), ("file", inside), ("limit", 4)), CancellationToken.None);
+        var cursor = JsonNode.Parse(first.StructuredContent!.Value.GetRawText())!["result"]!["nextCursor"]!.GetValue<string>();
+
         var called = await MotifMcpServer.CallAsync(Context(path, profile), tools, "motif_import_record",
-            Args(("project", path), ("file", inside), ("cursor", SIL.Motif.Contract.Responses.ResultPaging.Cursor(4))), CancellationToken.None);
+            Args(("project", path), ("file", inside), ("cursor", cursor)), CancellationToken.None);
 
         Assert.False(called.IsError == true, called.StructuredContent?.ToString());
         var result = JsonNode.Parse(called.StructuredContent!.Value.GetRawText())!["result"]!.AsObject();

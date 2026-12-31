@@ -46,7 +46,7 @@ public sealed class WorkerVerbParityTests : IDisposable
         if (cli.ExitCode == 0)
         {
             Assert.Null(mcp.Refusal);
-            Assert.True(JsonNode.DeepEquals(JsonNode.Parse(cli.Output), mcp.Value), cli.Output + "\n!=\n" + mcp.Value);
+            Assert.True(JsonNode.DeepEquals(PlainCursors.Of(JsonNode.Parse(cli.Output)), PlainCursors.Of(mcp.Value?.DeepClone())), cli.Output + "\n!=\n" + mcp.Value);
             return;
         }
         var failure = ProjectionJson.Deserialize<FailureEnvelope>(cli.Error)!;
