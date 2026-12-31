@@ -2,6 +2,7 @@ using SIL.LCModel.Infrastructure;
 using SIL.LCModel;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
@@ -31,6 +32,13 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
 
     public void Dispose() => _parser?.Dispose();
 
+    private static readonly string CanaryRemedyAfterTheProposal =
+        TrialGateEvaluation.CanaryRemedy[TrialGateEvaluation.CanaryRemedy.IndexOf(" --scope", StringComparison.Ordinal)..];
+
+    // A Trial answer writes the project and Proposal into its commands; this puts the placeholders back.
+    private static string? Unwritten(string? reason) => reason is null ? null
+        : Regex.Replace(reason, @"--project \S+\.fwdata \S+", "--project <fwdata> <proposalId>");
+
     private static ProposalCompareExports.FormSpec Word(string form, int[] before, int[] after) =>
         TrialReadingDeltaTests.Form(form, before, after);
 
@@ -41,7 +49,8 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
 
         Assert.Equal(TrialGateState.Unmeasured, gate.State);
         Assert.Contains("1 canary word(s) changed their analyses: moved.", gate.Reason, StringComparison.Ordinal);
-        Assert.EndsWith(TrialGateEvaluation.CanaryRemedy, gate.Reason!, StringComparison.Ordinal);
+        Assert.EndsWith(CanaryRemedyAfterTheProposal, gate.Reason!, StringComparison.Ordinal);
+        Assert.DoesNotContain("<proposalId>", gate.Reason, StringComparison.Ordinal);
         Assert.DoesNotContain("fresh Trial", gate.Reason, StringComparison.Ordinal);
     }
 
@@ -64,7 +73,8 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
         Assert.Equal(TrialGateState.Unmeasured, gate.State);
         Assert.Contains("1 canary word(s) could not be compared with their Baseline analyses: moved.", gate.Reason,
             StringComparison.Ordinal);
-        Assert.EndsWith(TrialGateEvaluation.CanaryRemedy, gate.Reason!, StringComparison.Ordinal);
+        Assert.EndsWith(CanaryRemedyAfterTheProposal, gate.Reason!, StringComparison.Ordinal);
+        Assert.DoesNotContain("<proposalId>", gate.Reason, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -427,7 +437,13 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
         Assert.Contains("outside the approved words have a new double reading: outside (read all in row.report.doubledWords",
             report.Gate.Reason, StringComparison.Ordinal);
         Assert.Contains("--out <file.jsonl> --select report", report.Gate.Reason, StringComparison.Ordinal);
-        Assert.Contains("--project <fwdata> <proposalId> --refresh-report --expect-gold-doubled", report.Gate.Reason, StringComparison.Ordinal);
+        Assert.Contains("--project <fwdata> <proposalId> --refresh-report --expect-gold-doubled", Unwritten(report.Gate.Reason),
+            StringComparison.Ordinal);
+        // A Trial answer writes the project and Proposal in, so the command runs as printed.
+        Assert.Contains("--project \"/a b/p.fwdata\" p-1 --refresh-report",
+            SIL.Motif.Commands.Review.TrialReviewReads.InProject(
+                report.Gate with { Reason = Unwritten(report.Gate.Reason) }, "/a b/p.fwdata", "p-1").Reason,
+            StringComparison.Ordinal);
         AssertMatchesSchema(JsonSerializer.Serialize(report, ReviewJson.Options), "ReportView", "doubledWords");
     }
 
@@ -654,7 +670,7 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
             "Largest increases: slower 100 -> 400, slow 100 -> 300. " +
             "If another form of the rule describes the language just as well with less work, use it; if not, keep the rule and declare the rise with --expect-work \"<reason>\": on this finished " +
             "Trial with `motif proposal trial --project <fwdata> <proposalId> --refresh-report --expect-work \"<reason>\"`, " +
-            "which parses nothing again.", report.Gate.Reason);
+            "which parses nothing again.", Unwritten(report.Gate.Reason));
         Assert.Null(report.ExpectedWorkReason);
         Assert.Null(report.UnusedWorkReason);
     }

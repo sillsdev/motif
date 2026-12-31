@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
@@ -11,6 +12,9 @@ namespace SIL.Motif.Commands.Assess;
 /// <param name="Words">The words in file order, as written once trimmed; duplicates are kept.</param>
 /// <param name="List">The file's name, hash and counts; null when the words were typed.</param>
 public sealed record WordListContents(IReadOnlyList<string> Words, SelectionWordList? List);
+
+/// <summary>One line of an expectation list: its word, and the analysis id and reason when the line gives them.</summary>
+public sealed record ExpectationLine(int Line, string Word, string? AnalysisId, string? Reason);
 
 /// <summary>
 /// The one reading of a word list a caller names by file path, shared by the CLI's <c>--words</c> and the
@@ -67,9 +71,27 @@ public static class WordListFile
             : CommandOutcome<IReadOnlyList<string>>.Refused(contents.Refusal!);
     }
 
+    /// <summary>
+    /// Reads an <c>--expect-loss</c> list whose lines may name the lost analysis. It accepts what
+    /// <see cref="ResolveExpectation"/> accepts; a named id must be a reading identity. Column 2 is the
+    /// id on a line of three columns or more, or starting <c>sha256:</c> on a line of two; a header names the columns.
+    /// </summary>
+    public static CommandOutcome<IReadOnlyList<ExpectationLine>> ResolveLossDeclarations(string file)
+    {
+        var lines = new List<ExpectationLine>();
+        var contents = ResolveWithCounts(null, file, allowEmpty: true, isExpectation: true, lines);
+        if (!contents.Succeeded) return CommandOutcome<IReadOnlyList<ExpectationLine>>.Refused(contents.Refusal!);
+        if (lines.FirstOrDefault(line => line.AnalysisId is { } id && !Sha256Value.IsCanonical(id)) is { } bad)
+            return CommandOutcome<IReadOnlyList<ExpectationLine>>.Refused(Refused(RefusalCodes.AssessWordsFileBadRow,
+                $"Line {bad.Line} of the words file '{Path.GetFileName(file)}' names the analysis id '{bad.AnalysisId}', " +
+                "which is not sha256: and 64 hex digits. Copy the id from the report, or leave its column empty.",
+                file).Refusal!);
+        return CommandOutcome<IReadOnlyList<ExpectationLine>>.Success(lines);
+    }
+
     private static CommandOutcome<WordListContents> ResolveWithCounts(
         IReadOnlyList<string>? words, string? wordsFile, bool allowEmpty, bool isExpectation = false,
-        byte[]? content = null)
+        List<ExpectationLine>? lines = null, byte[]? content = null)
     {
         var inline = words ?? [];
         if (string.IsNullOrWhiteSpace(wordsFile))
@@ -86,7 +108,7 @@ public static class WordListFile
         try
         {
             using Stream stream = content is null ? File.OpenRead(wordsFile) : new MemoryStream(content, writable: false);
-            return Read(stream, wordsFile, allowEmpty, isExpectation);
+            return Read(stream, wordsFile, allowEmpty, isExpectation, lines);
         }
         catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
         {
@@ -105,7 +127,8 @@ public static class WordListFile
     /// Reads at most <see cref="MaxBytes"/> plus one sentinel byte from a caller-owned stream without closing it.
     /// The bound uses bytes actually read, independent of seek support or reported file size.
     /// </summary>
-    internal static CommandOutcome<WordListContents> Read(Stream stream, string wordsFile, bool allowEmpty = false, bool isExpectation = false)
+    internal static CommandOutcome<WordListContents> Read(Stream stream, string wordsFile, bool allowEmpty = false, bool isExpectation = false,
+        List<ExpectationLine>? lines = null)
     {
         using var buffer = new MemoryStream();
         var chunk = new byte[8192];
@@ -140,6 +163,7 @@ public static class WordListFile
         var counts = new Dictionary<string, long>(StringComparer.Ordinal);
         var sawContentLine = false;
         var wordCol = 0;
+        string[]? header = null;
         for (var number = 1; reader.ReadLine() is { } line; number++)
         {
             if (line.Trim().Length == 0) continue;
@@ -148,6 +172,7 @@ public static class WordListFile
             {
                 sawContentLine = true;
                 wordCol = headerWordCol;
+                header = columns.Select(column => column.Trim().ToLowerInvariant()).ToArray();
                 continue;
             }
             sawContentLine = true;
@@ -169,6 +194,7 @@ public static class WordListFile
                     $"Line {number} of the words file '{Path.GetFileName(wordsFile)}' is not a word, or a word, a tab and a whole-number count; there is no header line.", wordsFile);
             }
             words.Add(word);
+            lines?.Add(LossLine(number, word, columns, header));
             if (HasInnerSpace(word)) multiWord.Add((number, word));
             if (count is null) continue;
             var key = word.Normalize(NormalizationForm.FormD);
@@ -187,6 +213,19 @@ public static class WordListFile
         var list = new SelectionWordList(Path.GetFileName(wordsFile), hash,
             counts.ToDictionary(entry => entry.Key, entry => (int)entry.Value, StringComparer.Ordinal));
         return CommandOutcome<WordListContents>.Success(new WordListContents(words, list));
+    }
+
+    private static ExpectationLine LossLine(int number, string word, string[] columns, string[]? header)
+    {
+        string? At(int column) =>
+            column >= 0 && column < columns.Length && columns[column].Trim() is { Length: > 0 } text ? text : null;
+        if (header is not null)
+            return new(number, word, At(Array.FindIndex(header, name => name is "analysisid" or "readingidentity")),
+                At(Array.IndexOf(header, "reason")));
+        if (columns.Length > 2) return new(number, word, At(1), At(2));
+        return At(1) is { } second && second.StartsWith("sha256:", StringComparison.Ordinal)
+            ? new(number, word, second, null)
+            : new(number, word, null, At(1));
     }
 
     private static bool TryExpectationHeader(string[] columns, out int wordCol)

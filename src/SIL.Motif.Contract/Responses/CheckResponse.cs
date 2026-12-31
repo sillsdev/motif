@@ -76,7 +76,7 @@ public sealed record CheckRows<T>(int Total, IReadOnlyList<T> Rows);
 /// <param name="NoReading">Named words the parser finished with no reading after, and no reading or not segmentable before.</param>
 /// <param name="ParserWarnings">
 /// The warnings that leave words unknown because the parser skipped a rule, after one line when the project's active
-/// parser is not HC.
+/// parser is not HC, and one for each affix template the Draft adds without a slot.
 /// </param>
 /// <param name="Seconds">How long the check took.</param>
 /// <param name="MegabytesWritten">What this process and the parsers it ran wrote to disk; null where the system does not say.</param>

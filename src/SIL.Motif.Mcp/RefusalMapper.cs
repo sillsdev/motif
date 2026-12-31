@@ -58,6 +58,7 @@ internal static class RefusalMapper
         var flags = string.Concat(values.Select(pair => pair.Key == positional
             ? " " + (pair.Value ?? "<" + pair.Key + ">")
             : " --" + pair.Key.Replace('_', '-') + " " + (pair.Value ?? "<" + pair.Key + ">")));
+        flags += CommandCatalog.Find(step.Command)?.Cli?.OpenChoices(values.Select(pair => pair.Key).ToArray());
         if (FullPolicy.Value.Resolve(step.Command) is CommandExposure.Tool hidden)
             return " Run `motif " + step.Command + flags + "`, or restart with `motif mcp --profile full` to call `" +
                 hidden.ToolName + "`, which the active profile does not load.";

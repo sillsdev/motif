@@ -2,6 +2,7 @@ using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Commands;
@@ -241,12 +242,13 @@ public sealed class AuthorAffixTemplateComposerTests : IDisposable
     private static IEnumerable<string> Warnings(SIL.Motif.Model.DryRun.DryRun dryRun) => dryRun.ExpectedEffects
         .Where(effect => effect.Field == "dryRunWarning").Select(effect => effect.After["warning"]);
 
-    private IReadOnlyList<OperationEnvelope> AuthorTemplate(IPartOfSpeech category, bool final)
+    private IReadOnlyList<OperationEnvelope> AuthorTemplate(IPartOfSpeech category, bool final, bool withSlot = true)
     {
-        var ids = new Queue<CanonicalId>([CanonicalId.Mint(), CanonicalId.Mint(), CanonicalId.Mint(), CanonicalId.Mint()]);
+        CanonicalId[] slots = withSlot ? [Id(CreateSlot(_cache, category, "Branch slot " + Guid.NewGuid()))] : [];
+        var ids = new Queue<CanonicalId>(Enumerable.Range(0, 5).Select(_ => CanonicalId.Mint()));
         var ws = _cache.WritingSystemFactory.GetStrFromWs(_cache.DefaultAnalWs);
         return AuthorAffixTemplateComposer.Build(_cache,
-            new AuthorAffixTemplateIntent(Id(category), "Branch", ws, [], [], final), () => ids.Dequeue());
+            new AuthorAffixTemplateIntent(Id(category), "Branch", ws, [], slots, final), () => ids.Dequeue());
     }
 
     [Fact]
@@ -259,6 +261,33 @@ public sealed class AuthorAffixTemplateComposerTests : IDisposable
         Assert.Contains("Final set to false", warning, StringComparison.Ordinal);
         Assert.Contains("Set Final to true", warning, StringComparison.Ordinal);
         Assert.Empty(Warnings(ScratchDryRun.Of(_cache, Proposal(AuthorTemplate(category, final: true)))));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ATemplateAddedWithoutSlotsWarnsOfThatAndNotOfItsFinalValue(bool final)
+    {
+        var category = GetCategory(_cache, _seed.PartOfSpeechId);
+
+        var warning = Assert.Single(Warnings(ScratchDryRun.Of(_cache,
+            Proposal(AuthorTemplate(category, final, withSlot: false)))));
+
+        Assert.StartsWith(GrammarFindingCodes.TemplateHasNoSlots + ": Template 'Branch'", warning, StringComparison.Ordinal);
+        Assert.DoesNotContain("cannot end after it", warning, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RemovingATemplatesLastSlotWarnsThatItHasNone()
+    {
+        var category = GetCategory(_cache, _seed.PartOfSpeechId);
+        var slot = CreateSlot(_cache, category, "Only");
+        var template = CreateTemplate(_cache, category, "Emptied", [], [slot]);
+
+        var warning = Assert.Single(Warnings(ScratchDryRun.Of(_cache, Proposal(EditAffixTemplateComposer.Build(_cache,
+            new EditAffixTemplateIntent(Id(template), [], [], [Id(slot)], []))))));
+
+        Assert.StartsWith(GrammarFindingCodes.TemplateHasNoSlots + ": Template 'Emptied'", warning, StringComparison.Ordinal);
     }
 
     [Fact]

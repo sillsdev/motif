@@ -142,10 +142,12 @@ public static class CheckCommand
 
             EntryMergeMap merges;
             bool grammarUnchanged;
+            string[] templateWarnings;
             try
             {
                 var applied = proposed.Apply(proposal, prerequisites, cancellationToken);
                 merges = EntryMergeMap.From(TrialReviewEvidence.EntryMergesIn(applied.ExpectedEffects));
+                templateWarnings = SlotlessTemplateWarnings(applied.ExpectedEffects);
                 // The Trial's own test for a change the parser does not read.
                 grammarUnchanged = TrialJobHandler.IsGrammarUnchanged(applied, proposed.Cache, prerequisites.Count > 0);
             }
@@ -175,7 +177,8 @@ public static class CheckCommand
             {
                 DroppedGrammar = dropped,
                 Draft = draft,
-                ParserWarnings = parserWarning is null ? compared.ParserWarnings : [parserWarning, .. compared.ParserWarnings],
+                ParserWarnings = parserWarning is null ? [.. templateWarnings, .. compared.ParserWarnings]
+                    : [parserWarning, .. templateWarnings, .. compared.ParserWarnings],
                 GateSetsNotRead = unreadSets,
                 AlreadyBuilt = new(built.Count, built),
                 AlreadyBuiltNotTold = new(notTold.Count, notTold),
@@ -208,6 +211,11 @@ public static class CheckCommand
             opened?.Dispose();
         }
     }
+
+    private static string[] SlotlessTemplateWarnings(IReadOnlyList<Model.Effects.ExpectedEffect> effects) => effects
+        .Select(effect => effect.Field == Model.Effects.ExpectedEffect.WarningField ? effect.After["warning"] : "")
+        .Where(warning => warning.StartsWith(GrammarFindingCodes.TemplateHasNoSlots, StringComparison.Ordinal))
+        .ToArray();
 
     // The Trial's comparison, over the copy with the Draft in; a Baseline check run here is not stored.
     private static DroppedGrammar DroppedSince(MotifDatabase database, ProjectLocator project, BaselineRecord baseline,
@@ -596,7 +604,12 @@ public static class CheckCommand
             after.GetValueOrDefault(lower) is { Unknown: null, Readings.Count: 0 };
         var lowercaseStopped = words.Where(word => !negativeOnly.Contains(word) && LowercaseStopped(word))
             .ToHashSet(StringComparer.Ordinal);
-        foreach (var word in lowercaseStopped) gate.AddLostForm(word);
+        // One lost word when both spellings are named: the lowercase one, as a Trial names it.
+        foreach (var word in lowercaseStopped)
+        {
+            var lower = casing.Expand([word]).Words[1];
+            gate.AddLostForm(words.Contains(lower) ? lower : word);
+        }
         var losses = gate.Losses;
         var held = gate.HeldWords.Concat(gate.DoubledWords).ToHashSet(StringComparer.Ordinal);
         var stoppedParsing = losses.NewNoParseWords.ToHashSet(StringComparer.Ordinal);

@@ -1,0 +1,1 @@
+- Setting or clearing a lexical entry's bibliography no longer needs a Trial before Apply, as appending to it already did not (#2816).

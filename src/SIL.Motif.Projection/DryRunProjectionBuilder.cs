@@ -34,30 +34,46 @@ public static class DryRunProjectionBuilder
         .Distinct(System.StringComparer.Ordinal)
         .ToArray();
 
+    // Level by level, each level in authored order; a level is one past the deepest dependency's.
     private static IReadOnlyList<ProposalOperationView> OrderOperations(Proposal proposal)
     {
+        var operations = proposal.Operations;
         // Keyed by identity, so a dependency spelled with another prefix still names its operation (ADR 0012).
-        var operations = proposal.Operations.ToDictionary(item => item.OperationId);
-        var authored = proposal.Operations.Select((item, index) => (item.OperationId, index)).ToDictionary(item => item.OperationId, item => item.index);
-        if (operations.Values.SelectMany(operation => operation.DependsOn)
-            .Any(dependency => !operations.ContainsKey(dependency.OperationId)))
-            throw new System.IO.InvalidDataException("The Proposal dependency graph names an absent operation.");
-        var remaining = operations.Keys.ToHashSet();
-        var emitted = new List<ProposalOperationView>(operations.Count);
-        while (remaining.Count > 0)
-        {
-            var ready = remaining.Select(id => operations[id])
-                .Where(operation => operation.DependsOn.All(dependency =>
-                    !remaining.Contains(dependency.OperationId)))
-                .OrderBy(operation => authored[operation.OperationId]).ToArray();
-            if (ready.Length == 0) throw new System.IO.InvalidDataException("The Proposal dependency graph has a cycle.");
-            foreach (var operation in ready)
+        var indexOf = new Dictionary<CanonicalId, int>(operations.Count);
+        for (var index = 0; index < operations.Count; index++) indexOf.Add(operations[index].OperationId, index);
+        var open = new int[operations.Count];
+        var dependents = new List<int>?[operations.Count];
+        for (var index = 0; index < operations.Count; index++)
+            foreach (var dependency in operations[index].DependsOn)
             {
-                remaining.Remove(operation.OperationId);
-                var view = ProposalOperationView.From(operation);
-                emitted.Add(view with { DependsOn = view.DependsOn.Order(System.StringComparer.Ordinal).ToArray() });
+                if (!indexOf.TryGetValue(dependency.OperationId, out var prior))
+                    throw new System.IO.InvalidDataException("The Proposal dependency graph names an absent operation.");
+                (dependents[prior] ??= new List<int>()).Add(index);
+                open[index]++;
+            }
+
+        var level = new int[operations.Count];
+        var ready = new Queue<int>(operations.Count);
+        for (var index = 0; index < operations.Count; index++)
+            if (open[index] == 0) ready.Enqueue(index);
+        var reached = 0;
+        while (ready.TryDequeue(out var next))
+        {
+            reached++;
+            foreach (var dependent in dependents[next] ?? Enumerable.Empty<int>())
+            {
+                level[dependent] = System.Math.Max(level[dependent], level[next] + 1);
+                if (--open[dependent] == 0) ready.Enqueue(dependent);
             }
         }
-        return emitted;
+        if (reached < operations.Count)
+            throw new System.IO.InvalidDataException("The Proposal dependency graph has a cycle.");
+
+        // OrderBy is stable, so authored order holds inside a level.
+        return Enumerable.Range(0, operations.Count).OrderBy(index => level[index]).Select(index =>
+        {
+            var view = ProposalOperationView.From(operations[index]);
+            return view with { DependsOn = view.DependsOn.Order(System.StringComparer.Ordinal).ToArray() };
+        }).ToArray();
     }
 }
