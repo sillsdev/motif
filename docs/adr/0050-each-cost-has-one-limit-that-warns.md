@@ -1,6 +1,6 @@
 # 0050. Each cost has one limit that warns and only goes down
 
-**Status:** Accepted, 2026-12-22 (owner asked for it, #2108).
+**Status:** Accepted, 2026-12-22 (owner asked for it, #2108). D4 amended by [ADR 0053](0053-work-follows-the-size-of-the-change.md) D4: a test that counts work does fail.
 
 ## Context
 
