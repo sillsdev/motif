@@ -26,7 +26,11 @@ public static class FieldWorksWordSplitter
     {
         if (string.IsNullOrWhiteSpace(fwDataPath)) return options;
         var split = new Lazy<Func<string, IEnumerable<string>>>(() => Open(fwDataPath));
-        return options with { Splitter = text => split.Value(text) };
+        return options with
+        {
+            Splitter = text => split.Value(text),
+            PartsAt = mark => split.Value("a" + mark + "a").Skip(1).Any(),
+        };
     }
 
     private static Func<string, IEnumerable<string>> Open(string fwDataPath)

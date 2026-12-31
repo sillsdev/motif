@@ -94,6 +94,35 @@ public sealed class FieldWorksWordSplittingTests(PristineProjectFixture pristine
     }
 
     [Fact]
+    public void EachUndeclaredMarkThatPartsAWordIsWarnedOfOnceForTheWholeRead()
+    {
+        var project = Project("");
+        var texts = Directory.CreateDirectory(Path.Combine(_folder, "texts")).FullName;
+        var more = Directory.CreateDirectory(Path.Combine(_folder, "more")).FullName;
+        File.WriteAllText(Path.Combine(texts, "a.txt"), "ev'de ev\u2019de ev\u02BCde bir-iki 'son' - x");
+        File.WriteAllText(Path.Combine(texts, "b.txt"), "ev\u2019de");
+        File.WriteAllText(Path.Combine(more, "c.txt"), "ev\u2019de");
+
+        var list = CorpusWordList.LoadMany([texts, more], FieldWorksWordSplitter.For(project, new CorpusOptions()), out _);
+
+        Assert.Collection(list.Warnings,
+            warning => Assert.Contains("U+0027 (') between letters 1 time,", warning, StringComparison.Ordinal),
+            warning => Assert.Contains("U+002D (-) between letters 1 time,", warning, StringComparison.Ordinal),
+            warning => Assert.Contains("U+2019 (\u2019) between letters 3 times,", warning, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ADeclaredMarkIsNotWarnedOf()
+    {
+        var texts = Directory.CreateDirectory(Path.Combine(_folder, "texts")).FullName;
+        File.WriteAllText(Path.Combine(texts, "a.txt"), "ev'de");
+
+        var list = CorpusWordList.Load(texts, FieldWorksWordSplitter.For(Project("'"), new CorpusOptions()));
+
+        Assert.Empty(list.Warnings);
+    }
+
+    [Fact]
     public void AProjectWithNoWritingSystemFileSplitsAsOneThatDeclaresNoValidCharacters()
     {
         var project = Project("'");

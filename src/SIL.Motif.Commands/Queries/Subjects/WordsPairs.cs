@@ -85,7 +85,8 @@ internal static class WordsPairs
             catch (QueryRefusalException refused) { return CommandOutcome<JsonObject>.Refused(refused.Refusal); }
             catch (ArgumentException exception) { return Refuse(exception.Message, "pair", [], next); }
             var summary = new CorpusSummary(resolved.Value!.Path, corpus.TypeCount, corpus.TokenCount, corpus.SegmentationLabel, request.FoldCase, Origin: resolved.Value.Origin,
-                Splitting: corpus.Options.Splitter is null && counted.Any(one => one.Kind == "texts") ? CorpusWordList.ApproximateSplitting : null);
+                Splitting: corpus.Options.Splitter is null && counted.Any(one => one.Kind == "texts") ? CorpusWordList.ApproximateSplitting
+                    : corpus.Warnings.Count > 0 ? string.Join(" ", corpus.Warnings) : null);
             var groups = perBase ? BaseGroups(result) : XGroups(result);
             var answer = new JsonObject
             {

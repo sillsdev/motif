@@ -4,6 +4,7 @@ using SIL.Motif.Commands.Affected;
 using SIL.Motif.Commands.Grammar;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Queries;
+using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Requests;
@@ -70,6 +71,17 @@ public sealed class FieldWorksWordSplittingCallerTests(PristineProjectFixture pr
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal(Words.Order(), outcome.Value!.Rows.Select(row => row.Form).Order());
+        Assert.Contains("U+0027", outcome.Value.Corpus.Splitting, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void QueryWordsPairsWarnsOfTheMarkThatPartedAWord()
+    {
+        var answer = SubjectQueryCommand.Run(new SubjectQueryRequest(Project(), "words", In: "corpus:" + PutFolder(_root),
+            Pair: "suffix"), TestActors.Person);
+
+        Assert.True(answer.Succeeded, answer.Refusal?.Message);
+        Assert.Contains("U+0027", (string)answer.Value!["corpus"]!["splitting"]!, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -88,12 +100,14 @@ public sealed class FieldWorksWordSplittingCallerTests(PristineProjectFixture pr
     {
         var project = Project();
         var builder = new Asked();
+        var notices = new List<string>();
 
-        var outcome = CoverageParse.Load(project, "none", new HashSet<string>(), () => builder, Path.Combine(_root, "cache"), _ => { },
+        var outcome = CoverageParse.Load(project, "none", new HashSet<string>(), () => builder, Path.Combine(_root, "cache"), notices.Add,
             CancellationToken.None, _ => CommandOutcome<ResolvedCorpus>.Success(new ResolvedCorpus(PutFolder(_root), ["T1"])));
 
         Assert.True(builder.Words is not null, outcome.Refusal?.Message);
         Assert.Equal(Words.Order(), builder.Words!.Order());
+        Assert.Contains(notices, notice => notice.Contains("U+0027", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -683,7 +683,8 @@ public static class CorpusQueryCommand
             IReadOnlyList<CorpusFormRow> rows = selected;
             var summary = new CorpusSummary(sources.Count > 1 ? string.Join(",", sources.Select(source => source.Path)) : corpusPath, corpus.TypeCount, corpus.TokenCount,
                 phon is { Ran: true } ? "grammar" : corpus.SegmentationLabel, request.FoldCase, sources.Count > 1 ? sources : null, resolved.Value.Origin,
-                corpus.Options.Splitter is null && sources.Any(source => source.Kind == "texts") ? CorpusWordList.ApproximateSplitting : null);
+                corpus.Options.Splitter is null && sources.Any(source => source.Kind == "texts") ? CorpusWordList.ApproximateSplitting
+                    : corpus.Warnings.Count > 0 ? string.Join(" ", corpus.Warnings) : null);
             var matched = rows.Count;
             var matchedRows = rows;
             ValueGroups? groups = groupsColumns is null ? null : CorpusFormsQuery.Group(corpus, rows, groupsColumns, rowReadings, twins, baseline,
