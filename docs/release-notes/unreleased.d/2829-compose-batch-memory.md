@@ -1,0 +1,1 @@
+- Composing a large batch uses less memory, and a batch that does not fit is refused as `draft.out-of-memory` with the budget and batch size, not as `draft.invalid`.

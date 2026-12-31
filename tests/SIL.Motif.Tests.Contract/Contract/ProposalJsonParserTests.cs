@@ -50,6 +50,28 @@ public class ProposalJsonParserTests
         Assert.Equal(0.92, operation.Confidence);
     }
 
+    [Theory]
+    [InlineData("\"provenance\": []", "\"provenance\": {}")]
+    [InlineData("\"provenance\": []", "\"provenance\": [{ \"type\": \"citation\" }]")]
+    [InlineData("\"provenance\": []", "\"dependsOn\": [\"not an id\"]")]
+    [InlineData("\"rationale\": \"Corpus evidence\"", "\"rationale\": 1")]
+    [InlineData("\"headword\": \"run\"", "\"headword\": 1.5")]
+    [InlineData("\"rationale\"", "\"unknown\"")]
+    [InlineData("\"lexical\": \"1.0\"", "\"grammar\": \"1.0\"")]
+    [InlineData("\"requires\": []", "\"requires\": {}")]
+    public void Validate_RefusesWhatParseRefusesInTheSameWords(string from, string to)
+    {
+        var json = MinimalValidProposal().Replace(from, to, StringComparison.Ordinal);
+        Assert.NotEqual(MinimalValidProposal(), json);
+
+        var parsed = Record.Exception(() => ProposalJsonParser.Parse(json));
+        var validated = Record.Exception(() => ProposalJsonParser.Validate(System.Text.Encoding.UTF8.GetBytes(json)));
+
+        Assert.NotNull(parsed);
+        Assert.Equal(parsed.GetType(), validated?.GetType());
+        Assert.Equal(parsed.Message, validated!.Message);
+    }
+
     [Fact]
     public void Parse_RequiresArray_ParsesMultipleEntriesInAuthoredOrder()
     {

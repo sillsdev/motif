@@ -88,6 +88,19 @@ public static class ProposalJsonParser
     public static JsonElement? ScanForList(ReadOnlySpan<byte> utf8, Action<OperationEnvelope> operation)
     {
         ArgumentNullException.ThrowIfNull(operation);
+        return Scan(utf8, operation, everyMember: false);
+    }
+
+    /// <summary>
+    /// Makes every check <see cref="Parse"/> makes on a Proposal's UTF-8 JSON and keeps nothing but the ids seen, so a
+    /// large Proposal is checked without holding its operations.
+    /// </summary>
+    /// <exception cref="ContractParseException">The document is not a Proposal.</exception>
+    /// <exception cref="JsonException">The document is not one whole JSON value.</exception>
+    public static void Validate(ReadOnlySpan<byte> utf8) => Scan(utf8, null, everyMember: true);
+
+    private static JsonElement? Scan(ReadOnlySpan<byte> utf8, Action<OperationEnvelope>? operation, bool everyMember)
+    {
         var reader = new Utf8JsonReader(utf8);
         reader.Read();
         if (reader.TokenType != JsonTokenType.StartObject)
@@ -118,10 +131,10 @@ public static class ProposalJsonParser
             hasOperations = true;
             while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
             {
-                var read = ScanOperation(ref reader, utf8, scratch);
+                var read = ScanOperation(ref reader, utf8, scratch, everyMember);
                 AddOnce(read, seenOperationIds, seenEntityIds);
                 groups.Add(OperationKind.GetGroup(read.Kind));
-                operation(read);
+                operation?.Invoke(read);
             }
         }
         // Throws for a document that goes on after its closing brace.
@@ -139,7 +152,7 @@ public static class ProposalJsonParser
     }
 
     private static OperationEnvelope ScanOperation(ref Utf8JsonReader reader, ReadOnlySpan<byte> utf8,
-        ArrayBufferWriter<byte> scratch)
+        ArrayBufferWriter<byte> scratch, bool everyMember)
     {
         if (reader.TokenType != JsonTokenType.StartObject)
             throw new ContractParseException("Each operation must be a JSON object.");
@@ -149,7 +162,7 @@ public static class ProposalJsonParser
         {
             var start = (int)reader.TokenStartIndex;
             var dependsOn = reader.ValueTextEquals("dependsOn"u8);
-            var unused = dependsOn || reader.ValueTextEquals("provenance"u8);
+            var unused = !everyMember && (dependsOn || reader.ValueTextEquals("provenance"u8));
             reader.Read();
             if (unused && reader.TokenType != JsonTokenType.StartArray)
                 throw new ContractParseException(dependsOn

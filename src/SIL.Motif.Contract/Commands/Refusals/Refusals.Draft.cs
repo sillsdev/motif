@@ -7,6 +7,8 @@ public static partial class RefusalCodes
     public const string DraftRevisionConflict = "draft.revision-conflict";
     /// <summary>A Draft request or its content is not valid.</summary>
     public const string DraftInvalid = "draft.invalid";
+    /// <summary>A compose needed more memory than the budget allows; the Draft is as it was.</summary>
+    public const string DraftOutOfMemory = "draft.out-of-memory";
     /// <summary>A compose-batch <c>forEach</c> asked for a <c>targetsFile</c> from a caller that has no batch file folder, such as MCP.</summary>
     public const string DraftForEachTargetsFileUnavailable = "draft.foreach-targets-file-unavailable";
     /// <summary>A compose-batch <c>forEach</c> names no targets, so it would compose nothing.</summary>
@@ -48,6 +50,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.DraftRevisionConflict, FailureReason.Refused,
             Command("show", Caller("project"), ("proposal", NextArg.Fact("draftName")))),
         Spec(RefusalCodes.DraftInvalid, FailureReason.Refused),
+        Spec(RefusalCodes.DraftOutOfMemory, FailureReason.Refused),
         Spec(RefusalCodes.DraftForEachTargetsFileUnavailable, FailureReason.InvalidArgument),
         Spec(RefusalCodes.DraftForEachEmpty, FailureReason.InvalidArgument),
         Spec(RefusalCodes.DraftForEachUnknownPlaceholder, FailureReason.InvalidArgument),
