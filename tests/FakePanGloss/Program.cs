@@ -579,7 +579,7 @@ internal static class Program
                         File.ReadAllText(fwDataPath).Contains(held, StringComparison.Ordinal))
                         digest = other;
                     Console.WriteLine(JsonSerializer.Serialize(new { grammarDigest = "sha256:" + digest,
-                        grammarDigestSemantics = "snapshot-grammar-sha256-v1", complete = true }));
+                        grammarDigestSemantics = "snapshot-grammar-sha256-v2", complete = true }));
                     return behaviour.ExitCode;
                 }
                 var factsFixturePath = Path.Combine(AppContext.BaseDirectory, "_fake-pangloss-facts.json");

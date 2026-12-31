@@ -395,6 +395,7 @@ public sealed partial class ApplyProposalTests(
     [InlineData("malformed-digest")]
     [InlineData("parser")]
     [InlineData("unretained-no-digest")]
+    [InlineData("older-digest-rule")]
     [InlineData("intent")]
     [InlineData("expectations")]
     public async Task ApplyRefusesBindingAndPromotionWhenTrialEvidenceDoesNotMatch(string reason)
@@ -471,6 +472,27 @@ public sealed partial class ApplyProposalTests(
                 cmd.Parameters.AddWithValue("$id", candidate.Invocation!.InvocationId);
                 cmd.ExecuteNonQuery();
             }
+            else if (reason == "older-digest-rule")
+            {
+                // The saved digest equals what the parser now reports, so only the rule it names can refuse it.
+                var altDir = Path.Combine(Path.GetDirectoryName(path)!, "older-rule-parser-" + Guid.NewGuid().ToString("N"));
+                parserPath = FakeParser.Copy(altDir);
+                FakeParser.WriteGrammarDigest(parserPath, new string('c', 64));
+                var updatedEvidence = JsonSerializer.Serialize(candidate.Invocation! with
+                {
+                    ExecutableBytesSha256 = SIL.Motif.Host.PanGloss.BatchInvocationEvidence.DigestFile(parserPath),
+                    ExecutableVersion = FakeParser.ReadVersion(parserPath),
+                    SourcePath = null, WordsPath = null, TsvPath = null, StandardErrorPath = null,
+                    AnalysesPath = null, AnalysesSha256 = null,
+                    ImportedSnapshotPath = null, ImportedSnapshotSha256 = null,
+                    GrammarDigest = "sha256:" + new string('c', 64),
+                    GrammarDigestSemantics = "snapshot-grammar-sha256-v1",
+                });
+                cmd.CommandText = "UPDATE AssessmentInvocations SET EvidenceJson = $json WHERE InvocationId = $id;";
+                cmd.Parameters.AddWithValue("$json", updatedEvidence);
+                cmd.Parameters.AddWithValue("$id", candidate.Invocation!.InvocationId);
+                cmd.ExecuteNonQuery();
+            }
             else if (reason == "intent")
             {
                 cmd.CommandText = "UPDATE Assessments SET ProposalIntentDigest = 'sha256:" + new string('0', 64) +
@@ -504,6 +526,9 @@ public sealed partial class ApplyProposalTests(
 
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         Assert.False(applied.Value!.Receipt!.BeforeEvidence!.Bound);
+        if (reason == "older-digest-rule")
+            Assert.Equal("the Trial's after-state grammar digest is unavailable or uses another rule",
+                applied.Value.Receipt.BeforeEvidence.Reason);
         using var verifyDb = ProjectMotifDatabase.Open(path);
         Assert.Equal(priorCurrentId, new AssessmentRepository(verifyDb).GetCurrent()?.AssessmentId);
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path));
