@@ -122,6 +122,19 @@ public sealed class GrammarProgressDeltaTests(PristineProjectFixture pristine)
         new() { ProposalId = proposal, Outcome = ProgressOutcome.Reverted };
 
     [Fact]
+    public void SharesOverFolderTextsSplitUnderAnotherRuleHaveNoChange()
+    {
+        var before = Apply(0.5);
+        var after = Apply(0.75, list: "other");
+
+        var coverage = Number(Read(before, after with { Coverage = after.Coverage! with { WordSplitting = "1" } }), "typeCoverage");
+
+        Assert.Equal(ProgressComparability.NotComparable, coverage.Comparability);
+        Assert.StartsWith("folder Sources split into words differently", coverage.Reason);
+        Assert.Null(coverage.Change);
+    }
+
+    [Fact]
     public void AnotherTimeLimitWithNoStoppedWordStillCompares() =>
         Assert.Null(Number(Read(Apply(0.5), Apply(0.75, time: 2000)), "typeCoverage").Comparability);
 

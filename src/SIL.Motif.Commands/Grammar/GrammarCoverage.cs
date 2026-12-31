@@ -34,6 +34,9 @@ internal static class GrammarCoverage
     {
         /// <summary>The Sources the list was chosen from.</summary>
         public IReadOnlyList<TrialSource> Sources { get; init; } = [];
+
+        /// <summary>The splitting rule of a list some of which was split from a folder of texts, else null.</summary>
+        public string? Splitting { get; init; }
     }
 
     /// <summary>What a Trial hands its Apply.</summary>
@@ -148,7 +151,9 @@ internal static class GrammarCoverage
                 var selection = Selection.Create("corpus: " + declared.Value.Path, corpus.Words.Select(word => word.Form));
                 var list = Of(selection.Name, selection.Words, GrammarProgressCommand.TokensByType(corpus), files);
                 // The hash keeps what the files hold; only real occurrence counts are given out as tokens.
-                return corpus.HasCounts || list is null ? list : list with { Tokens = null };
+                if (list is null) return null;
+                var splitting = files.Any(Directory.Exists) ? CorpusWordList.FolderSplitting : null;
+                return list with { Splitting = splitting, Tokens = corpus.HasCounts ? list.Tokens : null };
             }
         }
         using var connection = database.OpenConnection();
@@ -275,6 +280,7 @@ internal static class GrammarCoverage
                 states.Count(standing => standing == CoverageWord.Skipped))
             {
                 ListHash = list.Hash,
+                WordSplitting = list.Splitting,
                 Parser = identity.Parser,
                 WorkLimit = identity.WorkLimit,
                 TimeLimitMs = identity.TimeLimitMs,

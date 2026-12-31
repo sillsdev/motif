@@ -173,6 +173,9 @@ public sealed record ProgressCoverageFacts(string Basis, int AppliesSinceWholeLi
     /// </summary>
     public string? ListHash { get; init; }
 
+    /// <summary>The rule that split folder Sources into words; null when the list read no folder.</summary>
+    public string? WordSplitting { get; init; }
+
     /// <summary>The sha256 of the parser build.</summary>
     public string? Parser { get; init; }
 
