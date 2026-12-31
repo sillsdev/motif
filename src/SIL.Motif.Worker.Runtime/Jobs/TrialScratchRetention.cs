@@ -116,11 +116,14 @@ internal static class TrialScratchRetention
         catch (UnauthorizedAccessException) { }
     }
 
-    public static void Sweep(IEnumerable<(MotifDatabase Database, string WorkspaceKey)> projects) =>
-        Sweep(projects, TrialScratchPath.Root);
+    /// <param name="projects">Each project this sweep can read.</param>
+    /// <param name="leftAlone">Owners this sweep cannot read, whose folders stay; read once every project is read.</param>
+    public static void Sweep(IEnumerable<(MotifDatabase Database, string WorkspaceKey)> projects,
+        IReadOnlySet<string>? leftAlone = null) =>
+        Sweep(projects, TrialScratchPath.Root, leftAlone: leftAlone);
 
     internal static void Sweep(IEnumerable<(MotifDatabase Database, string WorkspaceKey)> projects, string root,
-        TimeSpan? maximumAge = null, DateTime? nowUtc = null)
+        TimeSpan? maximumAge = null, DateTime? nowUtc = null, IReadOnlySet<string>? leftAlone = null)
     {
         ArgumentNullException.ThrowIfNull(projects);
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
@@ -167,6 +170,7 @@ internal static class TrialScratchRetention
             try
             {
                 if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) continue;
+                if (TrialScratchPath.OwnerOf(directory) is { } held && leftAlone?.Contains(held) == true) continue;
                 var owner = Owner(directory);
                 bool Named(HashSet<(string Owner, string Name)> set) =>
                     owner is null ? set.Any(entry => entry.Name == name) : set.Contains((owner, name));

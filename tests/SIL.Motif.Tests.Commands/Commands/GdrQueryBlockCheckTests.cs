@@ -508,6 +508,21 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
         Assert.All(skipped.QueryBlocks!, block => Assert.Equal(GdrQueryBlockStatus.Skipped, block.Status));
         Assert.DoesNotContain(skipped.Findings, finding => finding.Code is GdrSyncCodes.QueryRefused or GdrSyncCodes.QueryFailed or GdrSyncCodes.QueryNotBuilt);
         Assert.Contains(skipped.Findings, finding => finding.Code == GdrSyncCodes.QueryBlockInvalid);
+        Assert.Contains(skipped.NotMeasured, missing => missing.What == "2 query block(s) were not run (--no-run).");
+    }
+
+    [Fact]
+    public void ACheckThatSkipsEveryBlockDoesNotSayTheGuideIsInSync()
+    {
+        var path = ProjectWithBlocks(Block("v1", "motif query forms"));
+
+        var skipped = GdrQuery.Check(new GdrCheckRequest(path, RunBlocks: false), TestActors.Person).Value!;
+
+        Assert.All(skipped.Findings, finding => Assert.True(GdrSyncChecker.IsAdvisoryOnly(finding.Code), finding.Code));
+        Assert.Null(skipped.InSync);
+        var missing = Assert.Single(skipped.NotMeasured);
+        Assert.Equal(("1 query block(s) were not run (--no-run).", "motif guide check --project <fwdata>"),
+            (missing.What, missing.Command));
     }
 
     private string ProjectWithBlocks(string body)
