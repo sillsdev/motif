@@ -442,7 +442,7 @@ internal static class WordsSubject
             }
             if (MissingAtWarning(request, selected, group, outcome.Value!) is { } missingAt)
                 AddWarning(reshaped, missingAt);
-            if (declaredChanges is not null) reshaped["expectations"] = declaredChanges.Judge(ChangedRows(reshaped), LostReadings(outcome.Value!.Rows));
+            if (declaredChanges is not null) reshaped["expectations"] = declaredChanges.Judge(ChangedRows(reshaped), LostReadings(declaredChanges, outcome.Value!.Rows));
             var arranged = WordsAnswer.Arrange(reshaped, group, selected, request.Sort, request.Having, withParse);
             if (!arranged.Succeeded) return arranged;
             var answer = arranged.Value!;
@@ -465,9 +465,11 @@ internal static class WordsSubject
         return answered;
     }
 
-    // Every word of the whole read with its change kind, before --select, --sort and the page cut any of it.
-    internal static IReadOnlyDictionary<string, IReadOnlyList<string>> LostReadings(IReadOnlyList<CorpusFormRow> rows)
+    internal static IReadOnlyDictionary<string, IReadOnlyList<string>>? LostReadings(DeclaredReadingChanges declared,
+        IReadOnlyList<CorpusFormRow> rows)
     {
+        // Reading every row again is only worth it for a file that names ids.
+        if (!declared.NamesIds) return null;
         var selection = rows as CorpusFormSelection;
         var lost = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         for (var i = 0; i < rows.Count; i++)
@@ -478,6 +480,7 @@ internal static class WordsSubject
         return lost;
     }
 
+    // Every word of the whole read with its change kind, before --select, --sort and the page cut any of it.
     internal static IEnumerable<(string Form, long Tokens, string Kind)> ChangedRows(JsonObject answer) =>
         (answer["rows"] as JsonArray ?? []).OfType<JsonObject>().Where(row => row["changeKind"] is not null && row["form"] is not null)
             .Select(row => (row["form"]!.GetValue<string>(), row["tokens"]?.GetValue<long>() ?? 0, row["changeKind"]!.GetValue<string>()));

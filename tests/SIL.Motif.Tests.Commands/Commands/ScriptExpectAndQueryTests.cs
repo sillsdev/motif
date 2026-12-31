@@ -232,6 +232,10 @@ public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) :
     [InlineData("first", false)]
     [InlineData("first second", true)]
     [InlineData("bare", true)]
+    // Two spellings of one word are one declaration.
+    [InlineData("first script:second", true)]
+    [InlineData("first script:first", false)]
+    [InlineData("bare script:first", true)]
     public void WordsSubjectExpectsALostWordByAnalysisIdOnlyWhenEveryLostReadingIsNamed(string named, bool met)
     {
         var path = Capture(withScript: true);
@@ -240,8 +244,12 @@ public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) :
         var lossFile = Path.Combine(_root, "loss.txt");
         File.WriteAllText(corpus, DefaultWord + "\n", Encoding.UTF8);
         string Id(string reading) => "sha256:" + new string(reading == "first" ? 'a' : 'b', 64);
-        File.WriteAllLines(lossFile, named.Split(' ')
-            .Select(name => name == "bare" ? DefaultWord : DefaultWord + "\t" + Id(name)), Encoding.UTF8);
+        File.WriteAllLines(lossFile, named.Split(' ').Select(token =>
+        {
+            var word = token.StartsWith("script:", StringComparison.Ordinal) ? ScriptWord : DefaultWord;
+            var name = token[(token.IndexOf(':') + 1)..];
+            return name == "bare" ? word : word + "\t" + Id(name);
+        }), Encoding.UTF8);
         var lost = BaselineSet.Compare(
             new WordReadings(ReadingStates.Parsed,
                 [new WordReading([], "one", Id("first")), new WordReading([], "two", Id("second"))]),

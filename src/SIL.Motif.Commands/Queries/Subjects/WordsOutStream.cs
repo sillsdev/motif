@@ -80,7 +80,7 @@ internal static class WordsOutStream
         {
             if (needsShape) WordsAnswer.AddShape(answer, shapeGraphemes ?? [], segmentClasses);
             if (declaredChanges is not null) answer["expectations"] = declaredChanges.Judge(WordsSubject.ChangedRows(answer),
-                WordsSubject.LostReadings(outcome.Rows));
+                WordsSubject.LostReadings(declaredChanges, outcome.Rows));
             var arranged = WordsAnswer.Arrange(answer, group, selected, request.Sort, request.Having, withParse);
             if (!arranged.Succeeded) return arranged;
             answer = arranged.Value!;
@@ -94,7 +94,7 @@ internal static class WordsOutStream
 
         answer.Remove("rows");
         if (declaredChanges is not null) answer["expectations"] = declaredChanges.Judge(ChangedRows(outcome.Rows, cancellationToken),
-            WordsSubject.LostReadings(outcome.Rows));
+            WordsSubject.LostReadings(declaredChanges, outcome.Rows));
 
         var sortOutcome = WordsAnswer.ResolveSort(group, request.Sort);
         if (!sortOutcome.Succeeded) return CommandOutcome<JsonObject>.Refused(sortOutcome.Refusal!);

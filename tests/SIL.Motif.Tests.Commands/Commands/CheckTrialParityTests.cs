@@ -508,7 +508,7 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
     }
 
     private static ParseWordEvidence Evidence(int index, string word, string named,
-        Dictionary<string, ParseMorph[]> readings) => new("pangloss.parse-analysis", index, word, 1, named == TimedOut, named == Capped,
+        Dictionary<string, ParseMorph[]> readings) => new("pangloss.parse-analysis", index, word, 1, named == Capped, named == TimedOut,
         named == NotSegmentable,
         named.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(name => name is not (NotSegmentable or Capped or TimedOut))
             .Select(name => new ParseAnalysis(readings[name])).ToArray(),

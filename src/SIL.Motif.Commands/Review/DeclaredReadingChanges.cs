@@ -32,6 +32,9 @@ public sealed class DeclaredReadingChanges
         _doubled = [.. doubled.Select(Key)];
     }
 
+    /// <summary>Whether a lost word is named by analysis ids, so judging it needs the readings it lost.</summary>
+    internal bool NamesIds => _lostIds.Count > 0;
+
     /// <summary>Every word declared across loss, changed, and doubled expectations (NFD keys).</summary>
     internal IReadOnlySet<string> AllDeclaredKeys()
     {
@@ -57,7 +60,11 @@ public sealed class DeclaredReadingChanges
             set.Count == 0 ? [] : set.Select(key => mapped[key]).ToArray();
         return CommandOutcome<DeclaredReadingChanges>.Success(
             new DeclaredReadingChanges(Map(_lost), Map(_changed), Map(_doubled),
-                _lostIds.ToDictionary(item => Key(mapped[item.Key]), item => item.Value, StringComparer.Ordinal)));
+                // Spellings of one word join their ids, and a bare line under any of them expects the whole word.
+                _lost.GroupBy(key => Key(mapped[key]), StringComparer.Ordinal)
+                    .Where(word => word.All(_lostIds.ContainsKey))
+                    .ToDictionary(word => word.Key,
+                        word => word.SelectMany(key => _lostIds[key]).ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal)));
     }
 
     /// <summary>The key a word is matched by: its NFD form, so a precomposed and a decomposed spelling are one word.</summary>
