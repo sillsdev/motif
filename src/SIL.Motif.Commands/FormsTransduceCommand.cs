@@ -68,6 +68,9 @@ public static class FormsTransduceCommand
         if (request.Write && string.IsNullOrWhiteSpace(request.Draft))
             return Refused(RefusalCodes.FormsTransduceRequestInvalid, FailureReason.InvalidArgument,
                 "--write needs --draft <name>, the Draft that receives the writes.");
+        // Refused before the plan below loads the project.
+        if (request.Write && ProposalCommands.PersonOnlyComposerRefusal("compose-transduce-forms", actor.IsAgent) is { } personOnly)
+            return CommandOutcome<FormsTransduceResponse>.Refused(personOnly);
         var path = MachineScope.FullPath(request.ProjectPath);
         if (!File.Exists(path))
             return Refused("project.not-found", FailureReason.NotFound, $"Project file not found: '{Path.GetFileName(path)}'.");

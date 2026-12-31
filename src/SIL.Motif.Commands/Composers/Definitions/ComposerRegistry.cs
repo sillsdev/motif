@@ -2,7 +2,7 @@ using SIL.Motif.Commands.Catalog;
 
 namespace SIL.Motif.Commands;
 
-/// <summary>The typed composers in list order; after adding one or changing an Exposure, run <c>MOTIF_UPDATE_GOLDEN=1 pwsh -File test.ps1 -Project SIL.Motif.Tests.Cli -Filter FullyQualifiedName~ComposerIndexTests</c>.</summary>
+/// <summary>The typed composers in list order; after adding one or changing an Exposure, run <c>pwsh -NoProfile -Command '$env:MOTIF_UPDATE_GOLDEN=1; ./test.ps1 -Project SIL.Motif.Tests.Cli -Filter FullyQualifiedName~ComposerIndexTests'</c>.</summary>
 internal static class ComposerDefinitions
 {
     // One lazy instance each, so running a composer builds its own definition and no other.

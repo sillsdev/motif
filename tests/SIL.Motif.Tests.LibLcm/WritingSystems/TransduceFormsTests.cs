@@ -499,6 +499,31 @@ public sealed class TransduceFormsTests(
     }
 
     [Fact]
+    public void OnlyAPersonWritesWhenTheTransduceComposerIsPersonOnly()
+    {
+        var (cache, from) = RestoreWorkProject();
+        Seed(cache, from, [("tamil", null)], null);
+        new FwDataProjectLoader().SavePrivate(cache);
+        var path = cache.ProjectId.Path;
+        var version = SIL.Motif.Host.MotifProductVersion.CurrentText;
+        Assert.True(ProposalCommands.New(new(path, version, "transduce", "Fill ta-Latn"), TestActors.Person).Succeeded);
+        var write = new FormsTransduceRequest(path, from, "ta-Latn", "Any-Upper", Write: true, Draft: "transduce");
+
+        ProposalCommands.MadeUpPersonOnlyVerb.Value = "compose-transduce-forms";
+        try
+        {
+            var refused = FormsTransduceCommand.Run(write, TestActors.Agent);
+            Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.AgentHumanOnly, refused.Refusal?.Code);
+            var written = FormsTransduceCommand.Run(write, TestActors.Person);
+            Assert.True(written.Succeeded, written.Refusal?.Message);
+        }
+        finally
+        {
+            ProposalCommands.MadeUpPersonOnlyVerb.Value = null;
+        }
+    }
+
+    [Fact]
     public void ForTheCommandWriteStagesOneDraftThatAnApplyFills()
     {
         var (cache, from) = RestoreWorkProject();
