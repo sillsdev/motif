@@ -102,6 +102,8 @@ internal static class GrammarProgressDeltaRead
     private static (string? Comparability, string? Reason) Compare(ProgressCoverageFacts? first, ProgressCoverageFacts? last)
     {
         if (first is null || last is null) return (ProgressComparability.Unverified, "a row records no word counts");
+        if (first.WordSplitting != last.WordSplitting)
+            return (ProgressComparability.NotComparable, "folder Sources split into words differently, or only one row read one");
         if (first.Words != last.Words) return (ProgressComparability.NotComparable, "the word list differs");
         if (first.ListHash is null || last.ListHash is null)
             return (ProgressComparability.Unverified, "a row records no word list, parser or limits");

@@ -151,7 +151,8 @@ public static class SourceQuery
     {
         if (!File.Exists(baseline.FwDataPath))
             return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.GdrBaselineUnavailable, FailureReason.StoreInconsistent,
-                "The exact Baseline file is unavailable. Capture a new Baseline to read its Sources."));
+                "The exact Baseline file is unavailable. Capture a new Baseline to read its Sources: " +
+                $"motif baseline capture --project \"{projectPath}\""));
         using var reader = BaselineReadScope.Open(baseline.FwDataPath);
         var context = new SourceReadContext(
             SourceList.Read(reader.Cache), ScriptureLocalStore.ForInstallation(), ProjectWorkspaceKey.Compute(project),

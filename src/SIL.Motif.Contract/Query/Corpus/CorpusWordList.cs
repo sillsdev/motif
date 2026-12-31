@@ -65,6 +65,9 @@ public sealed class CorpusWordList
     /// <summary>False when a word of some source came with no count, so <see cref="Words"/> holds 1 for a line, not an occurrence.</summary>
     public bool HasCounts { get; private init; } = true;
 
+    /// <summary>Names the rule that splits a folder's texts into words; change it whenever that rule changes.</summary>
+    public const string FolderSplitting = "1";
+
     /// <summary>The sum of the token counts.</summary>
     public long TokenCount { get; }
 

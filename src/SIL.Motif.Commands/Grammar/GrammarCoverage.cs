@@ -34,6 +34,9 @@ internal static class GrammarCoverage
     {
         /// <summary>The Sources the list was chosen from.</summary>
         public IReadOnlyList<TrialSource> Sources { get; init; } = [];
+
+        /// <summary>The splitting rule of a list some of which was split from a folder of texts, else null.</summary>
+        public string? Splitting { get; init; }
     }
 
     /// <summary>What a Trial hands its Apply.</summary>
@@ -99,6 +102,10 @@ internal static class GrammarCoverage
         try
         {
             var job = new JobRepository(database).GetWithoutDryRun(jobId);
+            if (job is { Status: JobStatus.Completed, InputJson: { } input } &&
+                TrialJobInput.Parse(input).UnreadSource is { } unread)
+                return $"This Trial does not count for Apply, because a Source could not be read: {unread} " +
+                    "Make the Source readable, then run the Trial again.";
             if (job is not { Status: JobStatus.Completed } || TrialledOf(job) is not { } trial ||
                 trial.Identity.Sources is not { } sources)
                 return null;
@@ -144,7 +151,9 @@ internal static class GrammarCoverage
                 var selection = Selection.Create("corpus: " + declared.Value.Path, corpus.Words.Select(word => word.Form));
                 var list = Of(selection.Name, selection.Words, GrammarProgressCommand.TokensByType(corpus), files);
                 // The hash keeps what the files hold; only real occurrence counts are given out as tokens.
-                return corpus.HasCounts || list is null ? list : list with { Tokens = null };
+                if (list is null) return null;
+                var splitting = files.Any(Directory.Exists) ? CorpusWordList.FolderSplitting : null;
+                return list with { Splitting = splitting, Tokens = corpus.HasCounts ? list.Tokens : null };
             }
         }
         using var connection = database.OpenConnection();
@@ -186,12 +195,9 @@ internal static class GrammarCoverage
                 "The saved grammar is not the one the Trial measured.");
         var repository = new AssessmentRepository(database);
         var listed = list.Words.ToHashSet(StringComparer.Ordinal);
-        var fresh = new Dictionary<string, char>(StringComparer.Ordinal);
-        foreach (var id in trial.AssessmentIds)
-        {
-            if (repository.GetHeader(id) is not { } header) continue;
-            Read(repository, header, listed, fresh);
-        }
+        var trialled = new Dictionary<string, SavedWord>(StringComparer.Ordinal);
+        SavedCoverage.TakeRows(repository, trial.AssessmentIds, _ => true, listed, trialled);
+        var fresh = trialled.ToDictionary(pair => pair.Key, pair => pair.Value.Standing, StringComparer.Ordinal);
         var states = new char[list.Words.Count];
         var applies = 0;
         var carried = 0;
@@ -212,25 +218,13 @@ internal static class GrammarCoverage
                 (list.Files.Count == 0 && universe is not null && !rest.IsSubsetOf(universe())))
                 return new Outcome(ProgressUnavailable.WordsUnmeasured,
                     "The word list holds words the Trial's screen did not cover.");
-            var before = FromAssessments(repository, database, identity, rest);
-            if (before.Count == rest.Count)
-            {
-                applies = 1;
-                foreach (var pair in before) fresh.TryAdd(pair.Key, pair.Value);
-            }
-            else
-            {
-                using var connection = database.OpenConnection();
-                var held = CoverageStateStore.Read(connection, out var lost);
-                var state = held.FirstOrDefault(item => item.Grammar == identity.GrammarBefore && item.List == list.Hash &&
-                    Matches(item, identity) && item.Words.Length == list.Words.Count);
-                if (state is null)
-                    return new Outcome(ProgressUnavailable.NoBase,
-                        WhyNoBase(repository, held, lost, list, identity, rest.Count - before.Count));
-                applies = state.AppliesSinceWholeList + 1;
-                for (var at = 0; at < list.Words.Count; at++)
-                    if (rest.Contains(list.Words[at])) fresh.TryAdd(list.Words[at], state.Words[at]);
-            }
+            var before = SavedCoverage.Read(database, list, rest, identity.GrammarBefore, identity.Parser,
+                identity.WorkLimit);
+            if (before.Words.Count < rest.Count)
+                return new Outcome(ProgressUnavailable.NoBase, WhyNoBase(repository, before.Held, before.Lost, list,
+                    identity, rest.Count - before.Words.Values.Count(word => word.Row is not null)));
+            applies = before.State is { } state ? state.AppliesSinceWholeList + 1 : 1;
+            foreach (var pair in before.Words) fresh.TryAdd(pair.Key, pair.Value.Standing);
             carried = rest.Count;
         }
         for (var at = 0; at < list.Words.Count; at++)
@@ -271,6 +265,7 @@ internal static class GrammarCoverage
                 states.Count(standing => standing == CoverageWord.Skipped))
             {
                 ListHash = list.Hash,
+                WordSplitting = list.Splitting,
                 Parser = identity.Parser,
                 WorkLimit = identity.WorkLimit,
                 TimeLimitMs = identity.TimeLimitMs,
@@ -285,9 +280,6 @@ internal static class GrammarCoverage
         : Directory.Exists(path) ? Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories)
             .Select(file => (DateTimeOffset)File.GetLastWriteTimeUtc(file)).DefaultIfEmpty().Max()
         : DateTimeOffset.MaxValue;
-
-    private static bool Matches(CoverageState state, TrialCoverageIdentity identity) =>
-        state.Parser == identity.Parser && state.WorkLimit == identity.WorkLimit;
 
     // Each answer states only what the store shows.
     private static string WhyNoBase(AssessmentRepository repository, IReadOnlyList<CoverageState> held, int lost,
@@ -309,35 +301,6 @@ internal static class GrammarCoverage
                 : $"The saved measurements of this grammar do not cover the {wanted:N0} word(s) still needed.";
         return "No measurement of the grammar before this change is saved for this parser build: it changed outside a " +
             "measured Apply, or the parser did, or it was never measured.";
-    }
-
-    // Words measured at the grammar before by saved runs, newest first, so a run in parts or resumed counts as one.
-    private static Dictionary<string, char> FromAssessments(AssessmentRepository repository, MotifDatabase database,
-        TrialCoverageIdentity identity, IReadOnlySet<string> wanted)
-    {
-        var found = new Dictionary<string, char>(StringComparer.Ordinal);
-        if (wanted.Count == 0) return found;
-        foreach (var id in repository.ListByGrammar(identity.GrammarBefore, identity.Parser,
-                     PanGlossInterfaceVersions.GrammarDigestSemantics))
-        {
-            if (repository.GetHeader(id) is not { } header) continue;
-            var (_, work) = GrammarProgressCommand.ReadLimits(header);
-            if (work != identity.WorkLimit) continue;
-            Read(repository, header, wanted, found);
-            if (found.Count == wanted.Count) break;
-        }
-        return found;
-    }
-
-    // Only the words this run itself was given: a run's rows also hold what it was layered on.
-    private static void Read(AssessmentRepository repository, AssessmentRecord header, IReadOnlySet<string> wanted,
-        Dictionary<string, char> into)
-    {
-        var words = header.Selection.Words.Where(word => wanted.Contains(word) && !into.ContainsKey(word)).ToArray();
-        if (words.Length == 0) return;
-        foreach (var batch in repository.ReadWordBatches(header.AssessmentId, words))
-            foreach (var word in batch)
-                if (word.LowercaseOf is null) into.TryAdd(word.Word, GrammarProgressMeasures.StandingCharOf(word));
     }
 
     // True when the Trial's report does not show an unchanged canary.

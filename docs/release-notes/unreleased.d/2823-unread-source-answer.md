@@ -1,0 +1,1 @@
+- `trial --all-words` says when a Source cannot be read that the Trial does not count for Apply, and why.
