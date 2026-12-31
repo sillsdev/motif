@@ -2,7 +2,7 @@ name: textediting
 
 # The gate of textediting/, SIL.TextEditing (textediting/docs/adr/0034): the net10.0 and net48 tests of SIL.TextEditing.sln and a
 # native AOT publish of fwmd. Motif's own matrix and test.ps1 do not run these. This file moves out with the folder.
-# It also runs when a file the folder imports changes: the shared-settings file and SilVersions.props.
+# It also runs when a file above the folder that could reach its build changes.
 
 permissions:
   contents: read
@@ -13,6 +13,7 @@ on:
     paths:
       - 'textediting/**'
       - 'Directory.Build.Common.props'
+      - 'Directory.Build.targets'
       - 'SilVersions.props'
       - 'nuget.config'
       - '.github/workflows/textediting.yml'
@@ -20,6 +21,7 @@ on:
     paths:
       - 'textediting/**'
       - 'Directory.Build.Common.props'
+      - 'Directory.Build.targets'
       - 'SilVersions.props'
       - 'nuget.config'
       - '.github/workflows/textediting.yml'

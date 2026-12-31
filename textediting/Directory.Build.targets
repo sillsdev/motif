@@ -1,0 +1,3 @@
+<Project>
+  <!-- Empty: MSBuild reads only the nearest file of this name, so the host's own does not reach this folder (ADR 0034). -->
+</Project>
