@@ -153,6 +153,67 @@ public sealed class PageCursorFollowToolTests(PristineProjectFixture pristine)
         Assert.Equal(await Query(), with);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public async Task ABlankWordsFileDoesNotLetAnotherWordsCursorThrough(string blank)
+    {
+        using var project = new WalkthroughProject(pristine);
+        var context = Prepare(project);
+        var first = (await CallAsync(context, "motif_assess", ("words", Words), ("limit", 1))).GetProperty("result");
+
+        var answer = await RefusedAsync(context, "motif_assess", ("words", Words[2..]), ("words_file", blank), ("limit", 1),
+            ("cursor", Next(first)!));
+
+        Assert.Contains("paging.invalid", answer, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task APaddedWordsFilePathDoesNotLetAnotherWordsCursorThrough()
+    {
+        using var project = new WalkthroughProject(pristine);
+        var context = Prepare(project);
+        var file = Path.Combine(Path.GetDirectoryName(project.FwDataPath)!, "words.txt");
+        File.WriteAllLines(file, Words[2..]);
+        var first = (await CallAsync(context, "motif_assess", ("words", Words), ("limit", 1))).GetProperty("result");
+
+        var answer = await RefusedAsync(context, "motif_assess", ("words_file", " " + file + " "), ("limit", 1),
+            ("cursor", " " + Next(first)! + " "));
+
+        Assert.Contains("paging.invalid", answer, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AWordsFileTheToolMayNotReadIsRefusedByTheReadGuardEvenWithAnotherQuerysCursor()
+    {
+        using var project = new WalkthroughProject(pristine);
+        var context = Prepare(project);
+        // Beside the project's folder, so outside every root an agent may read.
+        var outside = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(project.FwDataPath))!,
+            Guid.NewGuid().ToString("N") + ".txt");
+        File.WriteAllLines(outside, Words[2..]);
+
+        var without = await RefusedAsync(context, "motif_assess", ("words_file", outside));
+        var with = await RefusedAsync(context, "motif_assess", ("words_file", outside),
+            ("cursor", SIL.Motif.Contract.Responses.ResultPaging.Cursor(5)));
+
+        Assert.DoesNotContain("paging.invalid", with, StringComparison.Ordinal);
+        Assert.Equal(without, with);
+        File.Delete(outside);
+    }
+
+    private static async Task<string> RefusedAsync(ServerContext context, string tool,
+        params (string Name, object Value)[] values)
+    {
+        var arguments = new Dictionary<string, JsonElement>
+            { ["project"] = JsonSerializer.SerializeToElement(context.ProjectPath) };
+        foreach (var (name, value) in values) arguments[name] = JsonSerializer.SerializeToElement(value);
+        var response = await MotifMcpServer.CallAsync(context, MotifMcpServer.Expose(ToolProfile.Load("full")), tool,
+            arguments, CancellationToken.None);
+        Assert.True(response.IsError, $"MCP {tool} returned {response.StructuredContent?.ToString()}");
+        return response.StructuredContent!.Value.GetRawText();
+    }
+
     private static async Task FollowAsync(ServerContext context, string tool, (string Name, object Value)[] arguments,
         string rows, int limit)
     {
