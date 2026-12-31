@@ -2470,7 +2470,7 @@ public static partial class ProposalCommands
     }
 
     // No machine slot, because Apply holds the project lease; null for a partial grammar.
-    private static string? ReadAppliedDigest(string parserPath, string path, string label,
+    internal static string? ReadAppliedDigest(string parserPath, string path, string label,
         CancellationToken cancellationToken)
     {
         var cacheRoot = SIL.Motif.Commands.Queries.RealizesParseIndexCache.DefaultRoot;
@@ -2817,6 +2817,7 @@ public static partial class ProposalCommands
                 if (DisposedInApplyForTest.Value is { } disposedFor && IsSamePath(disposedFor, project.FullFwDataPath))
                     throw new ObjectDisposedException("SQLitePCL.sqlite3");
 
+                string? coverageNotice = null;
                 try
                 {
                     if (ShouldFailReceiptWriteForTest(project.FullFwDataPath))
@@ -2824,7 +2825,9 @@ public static partial class ProposalCommands
                     if (IsTestTarget(TestPoints.BusyReceiptWriteFor, project.FullFwDataPath))
                         throw new Microsoft.Data.Sqlite.SqliteException("database is locked", 5);
                     var progressFacts = CostTally.Time("progress-event", () => ProgressEventFacts.ForApply(database, project, canonicalId, envelope.Operations.Count,
-                        countsBefore, countsAfter, trialAtApply?.JobId, IntentDigest.Compute(envelope), receipt.AlreadyApplied));
+                        countsBefore, countsAfter, trialAtApply?.JobId, IntentDigest.Compute(envelope), receipt.AlreadyApplied,
+                        saved: new ProgressEventFacts.AppliedProject(cache, PanGlossExecutable.TryLocate())));
+                    coverageNotice = progressFacts.CoverageNotice;
                     CostTally.Time("receipt-write", () => repository.RecordAppliedReceipt(WithFirstTrial(database, project, canonicalId, WithComposers(WithRecordFiles(gateWaiver is null ? receipt : receipt with { TrialGateWaiver = gateWaiver }, envelope, cache), envelope)) with { Trial = trialAtApply, Forced = forced }, progressFacts));
                 }
                 catch (Exception ex)
@@ -2841,6 +2844,7 @@ public static partial class ProposalCommands
 
                 receiptRecorded = true;
                 var postApplyNotes = new List<string>();
+                if (coverageNotice is not null) postApplyNotes.Add(coverageNotice);
                 var logged = false;
                 void NotePostApplyFailure(string note, Exception exception)
                 {

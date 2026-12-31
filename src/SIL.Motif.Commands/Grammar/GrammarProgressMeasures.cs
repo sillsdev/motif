@@ -4,6 +4,7 @@ using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.Parser;
+using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands.Grammar;
 
@@ -72,6 +73,34 @@ internal static class GrammarProgressMeasures
         };
     }
 
+    /// <summary>The <see cref="CoverageWord"/> a stored row stands as.</summary>
+    internal static char StandingCharOf(AssessedWord word)
+    {
+        if (!word.Outcome.TryParseStoredOutcome(out var outcome)) return CoverageWord.Skipped;
+        return outcome switch
+        {
+            WordOutcome.Analysed => Readings(word) >= 2 ? CoverageWord.Doubled : CoverageWord.Parsed,
+            WordOutcome.NoAnalysis => CoverageWord.Unparsed,
+            WordOutcome.TimedOut or WordOutcome.Capped or WordOutcome.MemoryCapped => CoverageWord.Stopped,
+            _ => CoverageWord.Skipped,
+        };
+    }
+
+    /// <summary>A row the measures read as <paramref name="standing"/>, holding no reading but their number.</summary>
+    internal static AssessedWord WordOf(string word, char standing)
+    {
+        var outcome = standing switch
+        {
+            CoverageWord.Parsed or CoverageWord.Doubled => WordOutcome.Analysed,
+            CoverageWord.Unparsed => WordOutcome.NoAnalysis,
+            CoverageWord.Stopped => WordOutcome.Capped,
+            _ => WordOutcome.Skipped,
+        };
+        var readings = standing == CoverageWord.Doubled ? 2 : standing == CoverageWord.Parsed ? 1 : 0;
+        return new AssessedWord(word, outcome.ToStoredOutcome(),
+            [.. Enumerable.Range(0, readings).Select(at => new ParsedAnalysis(null, [], at, string.Empty))]);
+    }
+
     private static long TokensOf(StoredParse parse, string word) => parse.Tokens?.GetValueOrDefault(word) ?? 0;
 
     // Words and tokens by standing.
@@ -120,7 +149,7 @@ internal static class GrammarProgressMeasures
         return GrammarCoverageFigure.Compute(batch, new Selection(parse.SelectionName, measured, parse.SelectionSha256), grammar);
     }
 
-    private sealed record CoverageValue(string Selection, string SelectionSha256, string Grammar, double? Share,
+    internal sealed record CoverageValue(string Selection, string SelectionSha256, string Grammar, double? Share,
         long Analysed, long Adjudicated, long NoAnalysis, long Incomplete, long Skipped, long NotMeasured, long InSelection,
         bool LowerBound, long? PerWordTimeoutMs, long? ParserWorkLimit, string Statement);
 
@@ -271,9 +300,9 @@ internal static class GrammarProgressMeasures
             "Ties in use are ordered by spelling."));
     }
 
-    private sealed record DoubledSplit(int Homograph, int Junk, int Ungraded);
+    internal sealed record DoubledSplit(int Homograph, int Junk, int Ungraded);
 
-    private sealed record DoubledValue(int ParsedTypes, int DoubledTypes, double? TypeShare, long ParsedTokens, long DoubledTokens,
+    internal sealed record DoubledValue(int ParsedTypes, int DoubledTypes, double? TypeShare, long ParsedTokens, long DoubledTokens,
         double? TokenShare, DoubledSplit? Split, string Note, DoubledWordCounts DoubledWords);
 
     /// <summary>Measure 9: the share of parsed words with two or more readings, split into homographs and junk where approvals tell them apart.</summary>

@@ -28,7 +28,7 @@ public static class ProposalTrialReads
         if (request.Latest)
         {
             var latest = TrialReviewReads.ReadStored(request.ProjectPath, review, parserPath, asker: actor);
-            return latest.Succeeded ? Answer(Compact(latest.Value!)) : Refuse(latest.Refusal!);
+            return latest.Succeeded ? Answer(Noticed(request.ProjectPath, Compact(latest.Value!))) : Refuse(latest.Refusal!);
         }
         if (request.RefreshReport) return Refresh(request, review, actor, parserPath);
         if (request.Out is not null) return Out(request, review, actor, parserPath);
@@ -40,7 +40,19 @@ public static class ProposalTrialReads
     {
         var (alerts, facts) = AlertsAndFacts(projectPath, result, ProposalTrialRequest.DefaultLimit);
         var summary = SummaryOf(result, ProposalTrialRequest.DefaultLimit, facts, alerts);
-        return summary.Refusal is not null ? Refuse(summary.Refusal) : Answer(summary.Json!);
+        return summary.Refusal is not null ? Refuse(summary.Refusal) : Answer(Noticed(projectPath, summary.Json!));
+    }
+
+    // Says before an Apply that it would record no coverage, so that the one measurement can be made first.
+    private static string Noticed(string projectPath, string json)
+    {
+        var answer = JsonNode.Parse(json)!.AsObject();
+        if (answer["jobId"]?.GetValue<string>() is not { } jobId) return json;
+        var notice = ProjectStoreCommand.ReadExisting(projectPath, CommandOutcome<string?>.Success(null),
+            (database, project) => CommandOutcome<string?>.Success(Grammar.GrammarCoverage.ForTrial(database, project, jobId))).Value;
+        if (notice is null) return json;
+        answer["coverageNotice"] = notice;
+        return answer.ToJsonString();
     }
 
     /// <summary>The result with the Trial's Alerts beside it, rows and all, as the report's summary carries them.</summary>
@@ -186,7 +198,7 @@ public static class ProposalTrialReads
         {
             var (alerts, facts) = Alerts();
             var summary = SummaryOf(Timed() ?? produced.Value!, limit, facts, alerts);
-            return summary.Refusal is not null ? Refuse(summary.Refusal) : Answer(summary.Json!);
+            return summary.Refusal is not null ? Refuse(summary.Refusal) : Answer(Noticed(request.ProjectPath, summary.Json!));
         }
         var refreshedId = ReportIdOf(produced.Value!);
         var writing = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -199,7 +211,7 @@ public static class ProposalTrialReads
         phases.Add(TrialPhaseNames.WriteOut, TrialPhaseLog.Since(writing));
         var (raised, changes) = Alerts();
         var compact = SummaryOf(Timed() ?? produced.Value!, limit, changes, raised);
-        return compact.Refusal is not null ? written : Answer(compact.Json!);
+        return compact.Refusal is not null ? written : Answer(Noticed(request.ProjectPath, compact.Json!));
     }
 
     private static CommandOutcome<ProposalTrialAnswer> Summary(ProposalTrialRequest request, ReviewReadRequest review, Actor actor, string? parserPath, int limit)
@@ -208,7 +220,7 @@ public static class ProposalTrialReads
         if (!read.Succeeded) return Refuse(read.Refusal!);
         var (alerts, facts) = AlertsAndFacts(request.ProjectPath, read.Value!, limit);
         var summary = SummaryOf(read.Value!, limit, facts, alerts);
-        return summary.Refusal is not null ? Refuse(summary.Refusal) : Answer(summary.Json!);
+        return summary.Refusal is not null ? Refuse(summary.Refusal) : Answer(Noticed(request.ProjectPath, summary.Json!));
     }
 
     private sealed record DeltaFacts(ReadingDeltaCounts Counts, IReadOnlyList<string> Changed, IReadOnlyList<string> Gained, bool? ComparisonComplete,

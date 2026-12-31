@@ -91,6 +91,8 @@ public static class ProgressEventStore
         command.Parameters.AddWithValue("$ts", ts);
         command.Parameters.AddWithValue("$json", JsonSerializer.Serialize(row, Options));
         command.ExecuteNonQuery();
+        if (row is { CoverageState: { } key, CoverageStatePayload: { } payload })
+            CoverageStateStore.Write(connection, transaction, key, payload);
     }
 
     /// <summary>
@@ -106,8 +108,19 @@ public static class ProgressEventStore
         command.Parameters.AddWithValue("$from", from is { } time ? Timestamp(time) : proposalId);
         using var reader = command.ExecuteReader();
         var events = new List<ProgressEvent>();
-        while (reader.Read()) events.Add(JsonSerializer.Deserialize<ProgressEvent>(reader.GetString(0), Options)!);
+        while (reader.Read())
+            events.Add(NamingAbsent(JsonSerializer.Deserialize<ProgressEvent>(reader.GetString(0), Options)!));
         return events;
+    }
+
+    // A row from before these counts were recorded names none of them as missing.
+    private static ProgressEvent NamingAbsent(ProgressEvent row)
+    {
+        var named = row.Unavailable ?? new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        if (row.Inventory is not null || named.Values.Any(fields => fields.Contains("inventory"))) return row;
+        var unavailable = named.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        unavailable[ProgressUnavailable.NotRecorded] = row.Delta is null ? ["inventory"] : ["inventory", "delta.adHocRules"];
+        return row with { Unavailable = unavailable };
     }
 
     private static string Timestamp(DateTimeOffset time) =>

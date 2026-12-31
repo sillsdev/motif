@@ -1,4 +1,12 @@
+using SIL.Motif.Scripture;
+using SIL.Motif.Host.Parser;
+using SIL.Motif.Host.Corpus;
+using SIL.Motif.Host.Assess;
+using SIL.Motif.Contract;
+using SIL.Motif.Commands.Grammar;
 using System.Diagnostics;
+using SIL.Motif.Host;
+using SIL.Motif.Host.PanGloss;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using SIL.LCModel;
@@ -76,7 +84,19 @@ internal static class ProgressEventFacts
                     services.GetInstance<IMoUnclassifiedAffixMsaRepository>().Count,
                 services.GetInstance<IMoStemAllomorphRepository>().Count +
                     services.GetInstance<IMoAffixAllomorphRepository>().Count +
-                    services.GetInstance<IMoAffixProcessRepository>().Count);
+                    services.GetInstance<IMoAffixProcessRepository>().Count)
+            {
+                AdHocRules = GrammarStructureDebtReader.AdHocProhibitions(cache).Length,
+                Templates = services.GetInstance<IMoInflAffixTemplateRepository>().Count,
+                Slots = services.GetInstance<IMoInflAffixSlotRepository>().Count,
+                NaturalClasses = services.GetInstance<IPhNaturalClassRepository>().Count,
+                Environments = services.GetInstance<IPhEnvironmentRepository>().Count,
+                Phonemes = services.GetInstance<IPhPhonemeRepository>().Count,
+                InflectionClasses = services.GetInstance<IMoInflClassRepository>().Count,
+                StemNames = services.GetInstance<IMoStemNameRepository>().Count,
+                InflectionFeatures = cache.LangProject.MsFeatureSystemOA?.FeaturesOC.Count ?? 0,
+                PhonologicalFeatures = cache.LangProject.PhFeatureSystemOA?.FeaturesOC.Count ?? 0,
+            };
         }
         catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
         {
@@ -84,6 +104,29 @@ internal static class ProgressEventFacts
             return null;
         }
     }
+
+    private static readonly ProgressGrammarCounts NoObjects = new(0, 0, 0, 0)
+    {
+        AdHocRules = 0, Templates = 0, Slots = 0, NaturalClasses = 0, Environments = 0, Phonemes = 0,
+        InflectionClasses = 0, StemNames = 0, InflectionFeatures = 0, PhonologicalFeatures = 0,
+    };
+
+    // A count either side lacks stays absent.
+    private static ProgressGrammarCounts Change(ProgressGrammarCounts from, ProgressGrammarCounts to) =>
+        new(to.Entries - from.Entries, to.PhonRules - from.PhonRules, to.MorphRules - from.MorphRules,
+            to.Allomorphs - from.Allomorphs)
+        {
+            AdHocRules = to.AdHocRules - from.AdHocRules,
+            Templates = to.Templates - from.Templates,
+            Slots = to.Slots - from.Slots,
+            NaturalClasses = to.NaturalClasses - from.NaturalClasses,
+            Environments = to.Environments - from.Environments,
+            Phonemes = to.Phonemes - from.Phonemes,
+            InflectionClasses = to.InflectionClasses - from.InflectionClasses,
+            StemNames = to.StemNames - from.StemNames,
+            InflectionFeatures = to.InflectionFeatures - from.InflectionFeatures,
+            PhonologicalFeatures = to.PhonologicalFeatures - from.PhonologicalFeatures,
+        };
 
     /// <summary>The revision a Trial must name for its figures to describe this Proposal, or null when unreadable.</summary>
     internal static string? RevisionOf(Func<ProposalRecord> read)
@@ -99,8 +142,9 @@ internal static class ProgressEventFacts
     /// <summary>The facts of one Apply, taken before the Receipt releases the Trial jobs.</summary>
     internal static ProgressEvent ForApply(MotifDatabase database, ProjectLocator project, CanonicalId proposal,
         int operations, ProgressGrammarCounts? before, ProgressGrammarCounts? after, string? gateJobId, string? revision,
-        bool alreadyApplied = false, bool recovered = false)
+        bool alreadyApplied = false, bool recovered = false, AppliedProject? saved = null)
     {
+        var measures = Measure(database, project, proposal, gateJobId, revision, recovered ? null : saved);
         double? applySeconds = !recovered && ApplyStarted.Value is { } started
             ? Math.Round(Stopwatch.GetElapsedTime(started).TotalSeconds, 3) : null;
         // A Trial still running while this Apply ran must not count the same moments twice.
@@ -114,16 +158,38 @@ internal static class ProgressEventFacts
             ApplySeconds = applySeconds,
             WallSecondsAtLeast = applySeconds is { } apply && trial.Facts.TrialSecondsAtLeast is { } tried
                 ? Math.Round(apply + tried, 3) : null,
+            Inventory = after,
             LexicalEntries = after?.Entries,
             PhonologicalRules = after?.PhonRules,
             MorphologicalRules = after?.MorphRules,
-            Delta = alreadyApplied || before is null || after is null ? null : new ProgressGrammarCounts(
-                after.Entries - before.Entries, after.PhonRules - before.PhonRules,
-                after.MorphRules - before.MorphRules, after.Allomorphs - before.Allomorphs),
+            Delta = alreadyApplied || before is null || after is null ? null : Change(before, after),
         };
         var unseen = recovered ? ProgressUnavailable.Recovered : ProgressUnavailable.ReadFailed;
+        var coverage = measures.Coverage;
+        if (coverage is { Reason: null, State: { } state })
+        {
+            var (key, payload) = CoverageStateStore.Encode(state);
+            facts = facts with
+            {
+                TokenCoverage = coverage.TokenShare, TypeCoverage = coverage.TypeShare,
+                DoubledStock = coverage.DoubledShare, Coverage = coverage.Coverage,
+                CoverageState = key, CoverageStatePayload = payload,
+            };
+        }
+        facts = facts with { StructureDebt = measures.Debt };
+        if (!recovered && saved is not null && facts.Coverage is null)
+            facts = facts with
+            {
+                CoverageNotice = GrammarCoverage.Notice(coverage ?? new GrammarCoverage.Outcome(
+                    ProgressUnavailable.NoTrialHeld, "There is no Trial of this revision."), project, applied: true),
+            };
         return Seal(facts, new Reasons(unseen, alreadyApplied ? ProgressUnavailable.AlreadyApplied : unseen, unseen,
-            ProgressUnavailable.ReadFailed, trial.Totals, trial.Figures, trial.Parse));
+            ProgressUnavailable.ReadFailed, trial.Totals, trial.Figures, trial.Parse)
+        {
+            Coverage = coverage?.Reason ?? (recovered ? ProgressUnavailable.Recovered : trial.Figures),
+            TokenCoverage = coverage?.TokenReason,
+            Debt = unseen,
+        });
     }
 
     /// <summary>The facts of a discard or a status change, which open no project.</summary>
@@ -155,8 +221,8 @@ internal static class ProgressEventFacts
             Outcome = ProgressOutcome.Reverted,
             BacktrackOf = proposalId,
             OperationCount = applied?.OperationCount,
-            Delta = delta is null ? null
-                : new ProgressGrammarCounts(-delta.Entries, -delta.PhonRules, -delta.MorphRules, -delta.Allomorphs),
+            Delta = delta is null ? null : Change(delta, NoObjects),
+            Inventory = applied?.Inventory is { } inventory && delta is not null ? Change(delta, inventory) : null,
             LexicalEntries = applied?.LexicalEntries - delta?.Entries,
             PhonologicalRules = applied?.PhonologicalRules - delta?.PhonRules,
             MorphologicalRules = applied?.MorphologicalRules - delta?.MorphRules,
@@ -166,9 +232,78 @@ internal static class ProgressEventFacts
             ProgressUnavailable.NotAnApply, ProgressUnavailable.NotAnApply));
     }
 
+    /// <summary>The project an Apply just saved, still open.</summary>
+    internal sealed record AppliedProject(LcmCache Cache, string? ParserPath);
+
+    private sealed record Measures2(GrammarCoverage.Outcome? Coverage, StructureDebt? Debt);
+
+    // Each measure fails alone, and none of them fails the Apply.
+    private static Measures2 Measure(MotifDatabase database, ProjectLocator project, CanonicalId proposal,
+        string? gateJobId, string? revision, AppliedProject? saved)
+    {
+        if (saved is null) return new Measures2(null, null);
+        StructureDebt? debt = null;
+        GrammarCoverage.Outcome? coverage = null;
+        try
+        {
+            debt = CostTally.Time("progress-structure-debt", () => GrammarStructureDebtReader.Read(saved.Cache));
+        }
+        catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
+        {
+            Trace.TraceWarning("The structure debt could not be counted: {0}", exception.Message);
+        }
+        try
+        {
+            coverage = CostTally.Time("progress-coverage", () => Coverage(database, project, proposal, gateJobId, revision, saved));
+        }
+        catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
+        {
+            Trace.TraceWarning("The coverage of Proposal '{0}' could not be composed: {1}", proposal.Value, exception.Message);
+            coverage = new GrammarCoverage.Outcome(ProgressUnavailable.ReadFailed, exception.Message);
+        }
+        return new Measures2(coverage, debt);
+    }
+
+    // Null when no Trial of this revision is held; its own reason then stands for the figures.
+    private static GrammarCoverage.Outcome? Coverage(MotifDatabase database, ProjectLocator project, CanonicalId proposal,
+        string? gateJobId, string? revision, AppliedProject saved)
+    {
+        var jobs = Trials.ReadJobsFor(database,
+            Trials.OrderedListingsFor(database, ProjectWorkspaceKey.Compute(project)), proposal.Value);
+        var gate = GateJob(jobs.Where(job => job.Status == JobStatus.Completed).ToArray(), gateJobId, revision);
+        if (gate is null) return null;
+        if (GrammarCoverage.TrialledOf(gate) is not { } trialled)
+            return new GrammarCoverage.Outcome(ProgressUnavailable.GrammarNotTrialled,
+                "The Trial recorded no grammar digests.");
+        var identity = trialled.Identity;
+        if (saved.ParserPath is null || !File.Exists(saved.ParserPath) ||
+            BatchInvocationEvidence.DigestFile(saved.ParserPath) != identity.Parser)
+            return new GrammarCoverage.Outcome(ProgressUnavailable.NoBase, "The parser changed since the Trial.");
+        var list = GrammarCoverage.ReadList(database, project, SourceList.Read(saved.Cache));
+        if (list is null)
+            return new GrammarCoverage.Outcome(ProgressUnavailable.NoWordList, "The project names no readable word list.");
+        var applied = ProposalCommands.ReadAppliedDigest(saved.ParserPath, project.FullFwDataPath,
+            "apply-coverage-digest", CancellationToken.None);
+        return GrammarCoverage.Compose(database, list, trialled, applied, () => Universe(saved.Cache));
+    }
+
+    private static IReadOnlySet<string> Universe(LcmCache cache) =>
+        Selection.Create("universe", LcmWordformCorpus.ExtractForms(cache)).Words.ToHashSet(StringComparer.Ordinal);
+
+    private static JobRecord? GateJob(IReadOnlyList<JobRecord> completed, string? gateJobId, string? revision)
+    {
+        var ofRevision = completed.Where(job => Measures(job, revision) == Measured.Revision).ToArray();
+        return ofRevision.FirstOrDefault(job => job.JobId == gateJobId) ?? ofRevision.FirstOrDefault();
+    }
+
     // Why each group of values is absent, when it is.
     private sealed record Reasons(string Counts, string Delta, string Apply, string Operations, string Totals,
-        string Figures, string Parse);
+        string Figures, string Parse)
+    {
+        public string Coverage { get; init; } = ProgressUnavailable.NotAnApply;
+        public string? TokenCoverage { get; init; }
+        public string Debt { get; init; } = ProgressUnavailable.NotAnApply;
+    }
 
     // Names every value the event lacks under its reason, so no reader takes an absent one for zero.
     private static ProgressEvent Seal(ProgressEvent facts, Reasons why)
@@ -192,6 +327,9 @@ internal static class ProgressEventFacts
         Lacks(facts.TrialsAtLeast, "trialsAtLeast", why.Totals);
         Lacks(facts.OperationCount, "operationCount", why.Operations);
         Lacks(facts.Delta, "delta", why.Delta);
+        Lacks(facts.Inventory, "inventory",
+            facts.LexicalEntries is null ? why.Counts : ProgressUnavailable.NotRecorded);
+        if (facts.Delta is not null) Lacks(facts.Delta.AdHocRules, "delta.adHocRules", ProgressUnavailable.NotRecorded);
         Lacks(facts.LexicalEntries, "lexicalEntries", why.Counts);
         Lacks(facts.PhonologicalRules, "phonologicalRules", why.Counts);
         Lacks(facts.MorphologicalRules, "morphologicalRules", why.Counts);
@@ -200,12 +338,12 @@ internal static class ProgressEventFacts
         Lacks(facts.WordsReused, "wordsReused", why.Figures);
         Lacks(facts.ParserWorkRatio, "parserWorkRatio", why.Figures);
         Lacks(facts.WordsAtWorkCap, "wordsAtWorkCap", why.Figures);
-        Lacks(facts.TokenCoverage, "tokenCoverage", ProgressUnavailable.NoCorpusParse);
-        Lacks(facts.TypeCoverage, "typeCoverage", ProgressUnavailable.NoCorpusParse);
+        Lacks(facts.TokenCoverage, "tokenCoverage", why.TokenCoverage ?? why.Coverage);
+        Lacks(facts.TypeCoverage, "typeCoverage", why.Coverage);
         Lacks(facts.GrammarCompleteness, "grammarCompleteness", ProgressUnavailable.NoMeasure);
         Lacks(facts.LexicalCompleteness, "lexicalCompleteness", ProgressUnavailable.NoMeasure);
-        Lacks(facts.DoubledStock, "doubledStock", ProgressUnavailable.NeedsScan);
-        Lacks(facts.StructureDebt, "structureDebt", ProgressUnavailable.NeedsScan);
+        Lacks(facts.DoubledStock, "doubledStock", why.Coverage);
+        Lacks(facts.StructureDebt, "structureDebt", why.Debt);
         Lacks(facts.InputTokens, "inputTokens", WhyNot(input));
         Lacks(facts.OutputTokens, "outputTokens", WhyNot(output));
         return facts with
@@ -238,8 +376,7 @@ internal static class ProgressEventFacts
                 TrialSecondsAtLeast = underway is { } seconds ? Math.Round(seconds, 3) : null,
             };
             var untimed = completed.Length == 0 ? ProgressUnavailable.NoCompletedTrial : ProgressUnavailable.NotInTrial;
-            var ofRevision = completed.Where(job => Measures(job, revision) == Measured.Revision).ToArray();
-            var gate = ofRevision.FirstOrDefault(job => job.JobId == gateJobId) ?? ofRevision.FirstOrDefault();
+            var gate = GateJob(completed, gateJobId, revision);
             if (gate is null)
             {
                 var none = completed.Length == 0 ? ProgressUnavailable.NoCompletedTrial
