@@ -18,8 +18,8 @@ function Invoke-Git {
     if ($LASTEXITCODE -ne 0) { throw "git $($Arguments -join ' ') failed" }
 }
 function Invoke-FixtureBuild {
-    param([string] $Root, [switch] $Rebuild)
-    $output = & dotnet build (Join-Path $Root 'app/App.csproj') @(if ($Rebuild) { '--no-incremental' }) -nodeReuse:false -p:UseSharedCompilation=false -v:q -nologo 2>&1
+    param([string] $Root, [switch] $Rebuild, [string] $Analyzers = 'true')
+    $output = & dotnet build (Join-Path $Root 'app/App.csproj') "-p:RunAnalyzersDuringBuild=$Analyzers" @(if ($Rebuild) { '--no-incremental' }) -nodeReuse:false -p:UseSharedCompilation=false -v:q -nologo 2>&1
     if ($LASTEXITCODE -ne 0) { throw "fixture build failed in $Root`n$($output -join "`n")" }
 }
 # What the built program prints, and the library's public types.
@@ -217,6 +217,26 @@ try {
             Invoke-FixtureBuild $late
             Assert-True ((Get-Behaviour $late) -ceq $case.Behaviour) "The '$($case.Name)' change was not built: '$(Get-Behaviour $late)'."
         }
+    }
+
+    # A copy keeps each marker: only outputs built without analyzers are compiled with them again.
+    foreach ($other in Get-ChildItem -LiteralPath $root -Directory) {
+        Remove-Item (Join-Path $other.FullName 'bin') -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    foreach ($analyzed in $false, $true) {
+        Invoke-FixtureBuild $lateDonor -Rebuild -Analyzers 'false'
+        if ($analyzed) {
+            Invoke-FixtureBuild $lateDonor
+            Invoke-FixtureBuild $lateDonor -Analyzers 'false'
+        }
+        $marked = New-Worktree "marked-$analyzed" $configurationBase
+        Assert-Match (Copy-MotifWarmBuild -RepoRoot $marked -Reflink $copy) 'from late-donor' 'The copy must come from the late donor.'
+        $copiedApp = (Get-ChildItem (Join-Path $marked 'app/obj') -Recurse -Filter motif.dll | Where-Object FullName -notmatch '[\\/]ref(int)?[\\/]').FullName
+        $before = [IO.File]::GetLastWriteTimeUtc($copiedApp)
+        Invoke-FixtureBuild $marked
+        Assert-True (([IO.File]::GetLastWriteTimeUtc($copiedApp) -eq $before) -eq $analyzed) `
+            "A copy of a build $(if ($analyzed) { 'with' } else { 'without' }) analyzers was compiled wrongly."
+        Remove-Item (Join-Path $marked 'bin') -Recurse -Force
     }
 
     # A configuration file that only the donor has leaves nothing newer behind, and no project owns the root.

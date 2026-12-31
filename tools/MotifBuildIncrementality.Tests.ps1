@@ -51,6 +51,54 @@ try {
     Invoke-StubBuild 'analyzers/Stub.csproj' -FailsWith 'CA2200'
     $env:CI = $null
 
+    # Only a compile without analyzers may send the next build with them back to the compiler.
+    Set-StubFile 'marker/Directory.Build.props' ('<Project><Import Project="' + (Join-Path $repoRoot 'Directory.Build.Analyzers.props') + '" /></Project>')
+    Set-StubFile 'marker/Directory.Build.targets' ('<Project><Import Project="' + (Join-Path $repoRoot 'Directory.Build.targets') + '" /></Project>')
+    Set-StubFile 'marker/Stub.csproj' $library
+    $clean = 'public static class Stub { public static int Run() => 1; }'
+    $rejected = 'public static class Stub { public static void Run() { try { } catch (System.Exception e) { throw e; } } }'
+    $assembly = Join-Path $root 'marker/obj/Debug/net10.0/Stub.dll'
+    $marker = Join-Path $root 'marker/obj/Debug/net10.0/Stub.csproj.BuildWithSkipAnalyzers'
+    function Test-Compiled([switch] $Analyzers) {
+        $before = if ([IO.File]::Exists($assembly)) { [IO.File]::GetLastWriteTimeUtc($assembly).Ticks } else { 0 }
+        $env:MOTIF_ANALYZERS = if ($Analyzers) { '1' } else { $null }
+        Invoke-StubBuild 'marker/Stub.csproj'
+        $env:MOTIF_ANALYZERS = $null
+        return [IO.File]::GetLastWriteTimeUtc($assembly).Ticks -ne $before
+    }
+    function Assert-Compiled([bool] $Expected, [bool] $Actual, [string] $Message) { if ($Expected -ne $Actual) { throw $Message } }
+    function Assert-Rejected {
+        $env:MOTIF_ANALYZERS = '1'
+        Invoke-StubBuild 'marker/Stub.csproj' -FailsWith 'CA2200'
+        $env:MOTIF_ANALYZERS = $null
+    }
+
+    $preprocessed = Join-Path $root 'preprocessed.xml'
+    Set-StubFile 'marker/Stub.cs' $clean
+    & dotnet msbuild (Join-Path $root 'marker/Stub.csproj') "-preprocess:$preprocessed" -nologo | Out-Null
+    if (-not (Select-String -LiteralPath $preprocessed -SimpleMatch '<Target Name="_TouchLastBuildWithSkipAnalyzers"' -Quiet)) {
+        throw 'The .NET SDK no longer has a target named _TouchLastBuildWithSkipAnalyzers, so Directory.Build.targets cannot keep a skipped compile from marking a project as unanalyzed. Point MotifRestoreSkippedCompileMarker at its new name.'
+    }
+
+    Assert-Compiled $true (Test-Compiled -Analyzers) 'A new project must compile.'
+    Assert-Compiled $false (Test-Compiled) 'Turning analyzers off must compile nothing.'
+    Assert-Compiled $false (Test-Compiled -Analyzers) 'After a skipped build without analyzers, a build with them must compile nothing.'
+    Set-StubFile 'marker/Stub.cs' ($clean + ' // edited')
+    Assert-Compiled $true (Test-Compiled) 'An edit must compile without analyzers.'
+    Assert-Compiled $false (Test-Compiled) 'A second build without analyzers must compile nothing.'
+    Assert-Compiled $true (Test-Compiled -Analyzers) 'A compile without analyzers must be followed by one with them.'
+    Assert-Compiled $false (Test-Compiled) 'Turning analyzers off again must compile nothing.'
+    Assert-Compiled $false (Test-Compiled -Analyzers) 'On, off, on must compile nothing the third time.'
+    # Without the marker nothing says whether the outputs were analyzed.
+    Remove-Item -LiteralPath $marker
+    Assert-Compiled $false (Test-Compiled) 'A missing marker alone compiles nothing without analyzers.'
+    Assert-Compiled $true (Test-Compiled -Analyzers) 'With the marker missing, the next build with analyzers must compile.'
+    Set-StubFile 'marker/Stub.cs' $rejected
+    Assert-Compiled $true (Test-Compiled) 'An analyzer error must pass a build without analyzers.'
+    Assert-Compiled $false (Test-Compiled) 'A second build without analyzers must compile nothing.'
+    Assert-Rejected
+    Assert-Rejected
+
     foreach ($name in 'SIL.Motif.Contract', 'SIL.Motif.Commands') {
         Set-StubFile "docs/$name/$name.csproj" $library
     }

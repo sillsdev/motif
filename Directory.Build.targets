@@ -30,4 +30,31 @@
     <Delete Files="$(_MotifCache).warm-donor" />
   </Target>
 
+  <!--
+    A build without analyzers marks each project so that the next build with them compiles it again. The SDK marks
+    it even when nothing was compiled, so a skipped compile gets its earlier mark back. A compile with analyzers
+    leaves an old mark, so that a missing mark stays unknown and is compiled. A compile is one that rewrote the
+    assembly.
+  -->
+  <Target Name="MotifNoteCompileState" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <_MotifAssembly>@(IntermediateAssembly->'%(FullPath)')</_MotifAssembly>
+      <_MotifAssemblyTime>$([System.IO.File]::GetLastWriteTime(`$(_MotifAssembly)`).Ticks)</_MotifAssemblyTime>
+      <_MotifMarker>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)$(MSBuildProjectFile).BuildWithSkipAnalyzers'))</_MotifMarker>
+      <_MotifMarkerTime></_MotifMarkerTime>
+      <_MotifMarkerTime Condition="Exists('$(_MotifMarker)')">$([System.IO.File]::GetLastWriteTime('$(_MotifMarker)').ToString('o'))</_MotifMarkerTime>
+    </PropertyGroup>
+  </Target>
+
+  <!-- _TouchLastBuildWithSkipAnalyzers is private to the SDK; tools/MotifBuildIncrementality.Tests.ps1 names a rename. -->
+  <Target Name="MotifRestoreSkippedCompileMarker" AfterTargets="_TouchLastBuildWithSkipAnalyzers"
+          Condition="'$(_SkipAnalyzers)' == 'true' and '$(_MotifMarkerTime)' != '' and '$([System.IO.File]::GetLastWriteTime(`$(_MotifAssembly)`).Ticks)' == '$(_MotifAssemblyTime)'">
+    <Touch Files="$(_MotifMarker)" Time="$(_MotifMarkerTime)" />
+  </Target>
+
+  <Target Name="MotifMarkAnalyzedCompile" AfterTargets="CoreCompile"
+          Condition="'$(_SkipAnalyzers)' != 'true' and !Exists('$(_MotifMarker)') and '$([System.IO.File]::GetLastWriteTime(`$(_MotifAssembly)`).Ticks)' != '$(_MotifAssemblyTime)'">
+    <Touch Files="$(_MotifMarker)" AlwaysCreate="true" Time="2000-01-01T00:00:00" />
+  </Target>
+
 </Project>
