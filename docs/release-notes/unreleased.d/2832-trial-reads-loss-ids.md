@@ -1,0 +1,1 @@
+- `motif trial --expect-loss` now excuses only the lost Readings an `analysisId` line names, mistyped or misplaced ids are refused instead of declaring the whole word, and `proposal trial --refresh-report` keeps the reasons (#2832).

@@ -136,8 +136,7 @@ public static class ProposalTrialReads
             if (!File.Exists(request.ExpectLoss)) return Refuse(Invalid("--expect-loss names a file that exists."));
             var read = WordListFile.ResolveLossDeclarations(request.ExpectLoss);
             if (!read.Succeeded) return Refuse(read.Refusal!);
-            declared = read.Value!.Select(line => line.AnalysisId is null ? line.Word : line.Word + "\t" + line.AnalysisId)
-                .ToArray();
+            declared = read.Value!.Select(line => line.Declaration).ToArray();
         }
         IReadOnlyList<string>? goldDoubled = null;
         if (request.ExpectGoldDoubled is not null)

@@ -163,11 +163,12 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var parsimony = TrialReviewParsimony.Read(job);
         var excuses = new PatternExcuses(_database, job.ProjectKey, Reads);
         // Later lines excuse a word only when the evidence shows a planned removal.
-        var startLosses = (input.ExpectedLosses ?? []).Distinct(StringComparer.Ordinal).ToArray();
+        var (startLosses, startNamed) = AfterTrialLossDeclaration.AtStart(input.ExpectedLosses);
         // Only what the Trial was queued with names a lost lowercase form by the other spelling.
-        var startKeys = startLosses.Select(word => word.Normalize(System.Text.NormalizationForm.FormC)).ToHashSet(StringComparer.Ordinal);
+        var startKeys = startLosses.Concat(startNamed.Select(item => item.Word)).Select(word => word.Normalize(System.Text.NormalizationForm.FormC)).ToHashSet(StringComparer.Ordinal);
         var declaredAfter = AfterTrialLossDeclaration.Parse(LaterDeclarations.Lines(later, TrialDeclarationKinds.Loss));
-        var retirement = new TrialRetirementEvidence(startLosses.Concat(declaredAfter.Select(item => item.Word)));
+        var retirement = new TrialRetirementEvidence(
+            startLosses.Concat(startNamed.Concat(declaredAfter).Select(item => item.Word)));
         var partialLosses = new TrialPartialLossCounter();
         var requiredIncomplete = false;
         var unmeasuredCases = false;
@@ -184,7 +185,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             cappedWords.Concat(laterGoldWords).Concat(declaredOpen.Keys)
                 .Concat((input.ExpectedGain ?? []).Select(line => line.Split('\t', 2)[0].Trim()))
                 .Concat(startLosses)
-                .Concat(declaredAfter.Select(item => item.Word)),
+                .Concat(startNamed.Concat(declaredAfter).Select(item => item.Word)),
             LaterDeclarations.SameWord);
         var explicitCaseKeys = new List<string>();
         // The classifier drops these assertions, so only the inputs say that the case has them.
@@ -720,7 +721,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var goldWaivers = parsedWaivers
             .ToDictionary(item => item.Word, item => item.Reason, StringComparer.Ordinal);
         var attestation = retirement.Attestation(digest);
-        var judged = AfterTrialLossDeclaration.Judge(declaredAfter, retirement.Rows, retirement);
+        var judged = AfterTrialLossDeclaration.Judge(
+            [.. startNamed, .. declaredAfter], retirement.Rows, retirement);
         var excusedAfter = judged.Excused;
         // Read apart, so a later reason for a cause named at the start is no conflict.
         var (declaredCauses, causeError) = LostReadingCauses.Parse(input.ExpectedLostReadings);
@@ -778,10 +780,10 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             DeclaredCappedButParsed = named.DeclaredCappedButParsed is { Count: > 0 } parsed ? parsed : null, DeclaredGate = inputs.DeclaredGate,
             Sample = input.Sample, SampleWords = input.SampleWords, WordListDigest = input.WordListDigest,
             Affected = input.Affected, Canary = input.Canary, Build = TrialBuildIdentity.MadeBy(job.ResultJson),
-            LossDeclarations = declaredLines.Length == 0 ? null : new TrialLossDeclarations(
-                startLosses.Order(StringComparer.Ordinal).ToArray(), declaredLines, excusedAfter.Order(StringComparer.Ordinal).ToArray(),
+            LossDeclarations = declaredLines.Length == 0 && startNamed.Count == 0 ? null : new TrialLossDeclarations(
+                startLosses.Concat(startNamed.Select(item => item.Line)).Order(StringComparer.Ordinal).ToArray(), declaredLines, excusedAfter.Order(StringComparer.Ordinal).ToArray(),
                 judged.Refused.Order(StringComparer.Ordinal).ToArray(),
-                later.Where(item => item.Kind == TrialDeclarationKinds.Loss).Min(item => item.DeclaredUtc)!),
+                later.Where(item => item.Kind == TrialDeclarationKinds.Loss).Min(item => item.DeclaredUtc) ?? job.CreatedUtc),
             LaterDeclarations = later.Count == 0 ? null : later };
         var gate = TrialGateEvaluation.GateOf(new AvailableTrialResult(report), expectedLosses,
             new TrialGateEvaluation.GateWords(losses.Words, named.BlockingStoppedWords) { ChangedCanaryWords = [.. changedCanary], UncomparableCanaryWords = [.. uncomparableCanary],
