@@ -146,6 +146,24 @@ public sealed class TestTempDirectoryTests
         Assert.Equal(0, TestTempDirectory.SweepDeadRoots(Path.Combine(temp.FullName, "missing"), live, Alive, DateTime.UtcNow));
     }
 
+    // The start-up sweep of the memory folder runs before this process has a root of its own.
+    [Fact]
+    public void TheSweepWithNoOwnRootStillRemovesDeadOldRoots()
+    {
+        using var temp = TestTempDirectory.Create("test-temp-directory-");
+        var dead = Directory.CreateDirectory(temp.Combine("motif-tests-7-8de0000000000")).FullName;
+        Directory.SetLastWriteTimeUtc(dead, DateTime.UtcNow - Old);
+        var young = Directory.CreateDirectory(temp.Combine("motif-tests-8-8de0000000000")).FullName;
+        var live = Directory.CreateDirectory(temp.Combine("motif-tests-42-" + Started.ToString("x"))).FullName;
+        Directory.SetLastWriteTimeUtc(live, DateTime.UtcNow - Old);
+
+        Assert.Equal(1, TestTempDirectory.SweepDeadRoots(temp.FullName, "", Alive, DateTime.UtcNow));
+
+        Assert.False(Directory.Exists(dead));
+        Assert.True(Directory.Exists(young));
+        Assert.True(Directory.Exists(live));
+    }
+
     [Fact]
     public void TheSweepUsesACustomMinimumAgeForTmpfsRoots()
     {

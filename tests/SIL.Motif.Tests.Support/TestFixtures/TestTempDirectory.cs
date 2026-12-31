@@ -311,14 +311,16 @@ public sealed class TestTempDirectory : IDisposable
         var deleted = 0;
         try
         {
+            var own = ownRoot.Length == 0 ? null : Path.GetFullPath(ownRoot);
             foreach (var entry in Directory.EnumerateDirectories(tempPath, "motif-tests-*"))
             {
                 try
                 {
-                    if (string.Equals(Path.GetFullPath(entry), Path.GetFullPath(ownRoot), StringComparison.Ordinal)) continue;
+                    if (string.Equals(Path.GetFullPath(entry), own, StringComparison.Ordinal)) continue;
                     if (new DirectoryInfo(entry).LinkTarget is not null || (File.GetAttributes(entry) & FileAttributes.ReparsePoint) != 0) continue;
                     if (!ShouldDeleteRoot(Path.GetFileName(entry), nowUtc - Directory.GetLastWriteTimeUtc(entry), startTicksOf, minimumAge)) continue;
                     if (DeleteOnce(entry)) deleted++;
+                    else WriteToProcessError($"motif tests: could not delete the dead test folder '{entry}'.");
                 }
                 catch (Exception) { }
             }
