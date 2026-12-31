@@ -353,7 +353,7 @@ internal static class TrialAffectedFreeze
         MotifDatabase database, SIL.Motif.Worker.Baselines.BaselineRecord baseline, IReadOnlyList<SourceWords> corpus, string reason)
     {
         using var before = BaselineReadScope.Open(baseline.FwDataPath);
-        var universe = AffectedSet.UniverseOf(LcmWordformCorpus.ExtractForms(before.Cache), corpus);
+        var universe = AffectedRunner.CorpusWordsOf(before.Cache, corpus);
         return (AffectedSet.Compute(universe, AffectedMarks.None, null, null, null, reason), universe, null, 0);
     }
 

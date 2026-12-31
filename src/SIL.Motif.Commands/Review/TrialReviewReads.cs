@@ -227,9 +227,11 @@ public static class TrialReviewReads
             var key = ProjectWorkspaceKey.Compute(project);
             var read = Stored(commands, key, proposal, job);
             if (!read.Succeeded || read.Value is not AvailableTrialResult available) return read;
+            var gate = InProject(available.Report.Gate ?? GateOf(available, [], ReadGateWords(commands, key, proposal, available)),
+                database.Project.FullFwDataPath, available.Report.Pins.ProposalId);
             var gated = CommandOutcome<TrialReviewResult>.Success(available with
             {
-                Gate = available.Report.Gate ?? GateOf(available, [], ReadGateWords(commands, key, proposal, available)),
+                Gate = gate, Report = available.Report.Gate is null ? available.Report : available.Report with { Gate = gate },
             });
             return TrialRetirementPaging.Apply(Refused(
                 WithGuideSections(WithDroppedGrammar(gated, database), database, project, shared: withAlerts ? reads : null),
@@ -296,6 +298,19 @@ public static class TrialReviewReads
                 step => JobWait.RunStoreWithinAsync(step, job, timeout, cancellationToken, startsJob: true)
                     .GetAwaiter().GetResult(),
                 onProgress, asker);
+    }
+
+    /// <summary>The gate with the project and Proposal written into its commands, so they run as printed.</summary>
+    internal static TrialGate InProject(TrialGate gate, string fwDataPath, string proposalId)
+    {
+        var project = Queries.TrialAdvice.ProjectArg(fwDataPath);
+        string Written(string text) => text.Replace("<fwdata>", project, StringComparison.Ordinal)
+            .Replace("<proposalId>", proposalId, StringComparison.Ordinal);
+        return gate with
+        {
+            Reason = gate.Reason is { } reason ? Written(reason) : null,
+            Holds = gate.Holds?.Select(hold => hold with { Remedy = Written(hold.Remedy) }).ToArray()!,
+        };
     }
 
     /// <summary>The words a report's rows name, when the report can list them.</summary>

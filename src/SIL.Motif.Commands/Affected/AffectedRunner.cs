@@ -1,3 +1,4 @@
+using SIL.Motif.Scripture;
 using SIL.LCModel;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Queries.Subjects;
@@ -46,11 +47,20 @@ internal static class AffectedRunner
     internal const string BaselineRowsMissing = "baseline-rows-missing";
 
     /// <summary>The words of every Active corpus, word-list and non-word Source, each under its Source id; none when the project declares none.</summary>
-    internal static CommandOutcome<IReadOnlyList<SourceWords>> SourcesOf(string projectPath)
+    internal static CommandOutcome<IReadOnlyList<SourceWords>> SourcesOf(string projectPath,
+        Func<string, CommandOutcome<IReadOnlyList<SourceListEntry>>>? read = null)
     {
         var sourceWords = new List<SourceWords>();
-        if (!ProjectSources.Declares(projectPath, null, universe: true)) return CommandOutcome<IReadOnlyList<SourceWords>>.Success(sourceWords);
-        var declared = ProjectSources.ResolveUniverse(projectPath);
+        // Listed once, so a refused listing cannot pass for a project that has no Sources.
+        var entries = (read ?? ProjectSources.Entries)(projectPath);
+        // A project with no Baseline has no Sources to list.
+        if (!entries.Succeeded)
+            return entries.Refusal!.Code == RefusalCodes.BaselineMissing
+                ? CommandOutcome<IReadOnlyList<SourceWords>>.Success(sourceWords)
+                : CommandOutcome<IReadOnlyList<SourceWords>>.Refused(entries.Refusal);
+        CommandOutcome<IReadOnlyList<SourceListEntry>> Listed(string _) => entries;
+        if (!ProjectSources.Declares(projectPath, Listed, universe: true)) return CommandOutcome<IReadOnlyList<SourceWords>>.Success(sourceWords);
+        var declared = ProjectSources.ResolveUniverse(projectPath, Listed);
         if (!declared.Succeeded) return CommandOutcome<IReadOnlyList<SourceWords>>.Refused(declared.Refusal!);
         foreach (var part in declared.Value!.Parts!)
         {
@@ -68,6 +78,10 @@ internal static class AffectedRunner
         }
         return CommandOutcome<IReadOnlyList<SourceWords>>.Success(sourceWords);
     }
+
+    /// <summary>The corpus words: every wordform of the Texts and every word of the Sources.</summary>
+    internal static IReadOnlyList<UniverseWord> CorpusWordsOf(LcmCache cache, IReadOnlyList<SourceWords> sources) =>
+        AffectedSet.UniverseOf(LcmWordformCorpus.ExtractForms(cache), sources);
 
     /// <summary>The kinds a Baseline parse is saved under, measured against the limits a Trial runs under: the frozen ones of a Trial, never re-resolved.</summary>
     internal static IReadOnlyDictionary<string, BaselineWordBudget> BaselineBudgetOf(MotifDatabase database,
@@ -197,7 +211,7 @@ internal static class AffectedRunner
         if (!operations.Succeeded)
             return CommandOutcome<WordsAndMarks>.Refused(operations.Refusal!);
         var marks = AffectedMarks.Compute(operations.Value!, before.Cache, afterCache);
-        var universe = AffectedSet.UniverseOf(LcmWordformCorpus.ExtractForms(before.Cache), corpus);
+        var universe = CorpusWordsOf(before.Cache, corpus);
         return CommandOutcome<WordsAndMarks>.Success(
             new(marks, universe, LowercasedForms(universe, LowercasePass.ForCache(before.Cache))));
     }
