@@ -468,6 +468,7 @@ internal static class ApplyAuthorization
             {
                 Report = report with
                 {
+                    StoppedProjectArg = Queries.TrialAdvice.ProjectArg(database.Project.FullFwDataPath),
                     StoppedRefusedWords = refused.Count,
                     StoppedDeclarableWords = refused.Count(stop => stop.ExpectCappedExcuses),
                 },

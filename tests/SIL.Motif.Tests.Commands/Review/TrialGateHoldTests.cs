@@ -1,5 +1,8 @@
+using SIL.LCModel.Infrastructure;
+using SIL.LCModel;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
@@ -13,6 +16,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Config;
+using SIL.Motif.Host.Parser;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
@@ -28,6 +32,13 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
 
     public void Dispose() => _parser?.Dispose();
 
+    private static readonly string CanaryRemedyAfterTheProposal =
+        TrialGateEvaluation.CanaryRemedy[TrialGateEvaluation.CanaryRemedy.IndexOf(" --scope", StringComparison.Ordinal)..];
+
+    // A Trial answer writes the project and Proposal into its commands; this puts the placeholders back.
+    private static string? Unwritten(string? reason) => reason is null ? null
+        : Regex.Replace(reason, @"--project \S+\.fwdata \S+", "--project <fwdata> <proposalId>");
+
     private static ProposalCompareExports.FormSpec Word(string form, int[] before, int[] after) =>
         TrialReadingDeltaTests.Form(form, before, after);
 
@@ -38,7 +49,8 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
 
         Assert.Equal(TrialGateState.Unmeasured, gate.State);
         Assert.Contains("1 canary word(s) changed their analyses: moved.", gate.Reason, StringComparison.Ordinal);
-        Assert.EndsWith(TrialGateEvaluation.CanaryRemedy, gate.Reason!, StringComparison.Ordinal);
+        Assert.EndsWith(CanaryRemedyAfterTheProposal, gate.Reason!, StringComparison.Ordinal);
+        Assert.DoesNotContain("<proposalId>", gate.Reason, StringComparison.Ordinal);
         Assert.DoesNotContain("fresh Trial", gate.Reason, StringComparison.Ordinal);
     }
 
@@ -61,7 +73,8 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
         Assert.Equal(TrialGateState.Unmeasured, gate.State);
         Assert.Contains("1 canary word(s) could not be compared with their Baseline analyses: moved.", gate.Reason,
             StringComparison.Ordinal);
-        Assert.EndsWith(TrialGateEvaluation.CanaryRemedy, gate.Reason!, StringComparison.Ordinal);
+        Assert.EndsWith(CanaryRemedyAfterTheProposal, gate.Reason!, StringComparison.Ordinal);
+        Assert.DoesNotContain("<proposalId>", gate.Reason, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -424,7 +437,13 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
         Assert.Contains("outside the approved words have a new double reading: outside (read all in row.report.doubledWords",
             report.Gate.Reason, StringComparison.Ordinal);
         Assert.Contains("--out <file.jsonl> --select report", report.Gate.Reason, StringComparison.Ordinal);
-        Assert.Contains("--project <fwdata> <proposalId> --refresh-report --expect-gold-doubled", report.Gate.Reason, StringComparison.Ordinal);
+        Assert.Contains("--project <fwdata> <proposalId> --refresh-report --expect-gold-doubled", Unwritten(report.Gate.Reason),
+            StringComparison.Ordinal);
+        // A Trial answer writes the project and Proposal in, so the command runs as printed.
+        Assert.Contains("--project \"/a b/p.fwdata\" p-1 --refresh-report",
+            SIL.Motif.Commands.Review.TrialReviewReads.InProject(
+                report.Gate with { Reason = Unwritten(report.Gate.Reason) }, "/a b/p.fwdata", "p-1").Reason,
+            StringComparison.Ordinal);
         AssertMatchesSchema(JsonSerializer.Serialize(report, ReviewJson.Options), "ReportView", "doubledWords");
     }
 
@@ -651,7 +670,7 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
             "Largest increases: slower 100 -> 400, slow 100 -> 300. " +
             "If another form of the rule describes the language just as well with less work, use it; if not, keep the rule and declare the rise with --expect-work \"<reason>\": on this finished " +
             "Trial with `motif proposal trial --project <fwdata> <proposalId> --refresh-report --expect-work \"<reason>\"`, " +
-            "which parses nothing again.", report.Gate.Reason);
+            "which parses nothing again.", Unwritten(report.Gate.Reason));
         Assert.Null(report.ExpectedWorkReason);
         Assert.Null(report.UnusedWorkReason);
     }
@@ -1200,6 +1219,119 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
     }
 
     // The declared set's own word is measured too, so only the change under test can hold.
+    [Fact]
+    public void AReadingThatChangedOnlyItsFeatureValuesIsCountedApartFromALostReading()
+    {
+        using var fixture = new SqliteProjectFixture();
+        var singular = FeatureId(2);
+        var plural = FeatureId(3);
+        var proposal = PublishGold(fixture.Project,
+            Changed("restated", [Featured(1, singular)], [Featured(1, plural)]),
+            Changed("both", [Featured(4, singular), Featured(5, singular)], [Featured(4, plural)]));
+
+        var report = ReadHeld(fixture.Project, proposal);
+
+        var partial = report.Report.Losses!.PartialLosses!;
+        Assert.Equal(1, partial.WordCount);
+        Assert.Equal(1, partial.FeatureOnly!.WordCount);
+        Assert.Equal([(singular, "removed", 1L), (plural, "added", 1L)],
+            partial.FeatureOnly.Changes.Select(change => (change.Value, change.Change, change.Count))
+                .OrderByDescending(change => change.Change));
+        Assert.All(partial.FeatureOnly.Changes, change => Assert.Equal((FeatureId(1), "restated"), (change.Feature, change.ExampleWord)));
+        AssertPublishedSchema(JsonSerializer.Serialize<TrialReviewResult>(report, ReviewJson.Options));
+        var summary = JsonNode.Parse(ProposalTrialReads.Run(new ProposalTrialRequest(fixture.Project, proposal), TestActors.Person)
+            .Value!.Json)!["counts"]!;
+        Assert.Equal(1, summary["partialLosses"]!.GetValue<long>());
+        Assert.Equal(1, summary["featureOnlyChanges"]!["words"]!.GetValue<long>());
+        var text = SIL.Motif.Cli.Rendering.TrialReviewTextRenderer.Render(report);
+        Assert.Contains("Reading changed: ", text, StringComparison.Ordinal);
+        Assert.Contains($"{FeatureId(1)}={singular} removed, 1 word", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AWordStoppedOnBothSidesWithAReadingIsNotSaidToHaveFinishedInTheBaseline()
+    {
+        using var fixture = new SqliteProjectFixture();
+        var stopped = Changed("slow", [Featured(1, FeatureId(2))], [Featured(1, FeatureId(2))]);
+        AssessedWord Capped(AssessedWord row) => row with
+        {
+            Outcome = "capped", IsIncomplete = true, Morphology = row.Morphology! with { Capped = true },
+            Correctness = MorphologyCorrectness.Compare(row.Morphology! with { Capped = true }, []),
+        };
+        var rows = stopped.Rows!.Value;
+
+        var gate = ReadHeld(fixture.Project,
+            PublishGold(fixture.Project, stopped with { Rows = (Capped(rows.Before!), Capped(rows.After!)) })).Report.Gate!;
+
+        Assert.Equal(TrialGateState.Unmeasured, gate.State);
+        Assert.Contains("had a Reading or finished in the Baseline", gate.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFeatureOnlyChangeIsNamedWithTheProjectsFeatureAndValue()
+    {
+        using var cache = pristine.NewScratch();
+        IFsClosedFeature number = null!;
+        IFsSymFeatVal singular = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            var system = cache.LangProject.MsFeatureSystemOA ??= services.GetInstance<IFsFeatureSystemFactory>().Create();
+            number = services.GetInstance<IFsClosedFeatureFactory>().Create();
+            system.FeaturesOC.Add(number);
+            number.Name.set_String(cache.DefaultAnalWs, "number");
+            singular = services.GetInstance<IFsSymFeatValFactory>().Create();
+            number.ValuesOC.Add(singular);
+            singular.Name.set_String(cache.DefaultAnalWs, "sg");
+        });
+
+        var named = Assert.Single(TrialAlertReader.ResolveNames(cache, [new FeatureChangeGroup("morpheme",
+            CanonicalId.FromGuid(number.Guid).Value, CanonicalId.FromGuid(singular.Guid).Value, "removed", 2, "cats")]));
+
+        Assert.Equal(("number", "sg", "removed", 2L), (named.Feature, named.Value, named.Change, named.Count));
+    }
+
+    private static void AssertPublishedSchema(string json)
+    {
+        using var stream = typeof(ReportView).Assembly.GetManifestResourceStream(
+            "SIL.Motif.Contract.Schemas.proposal-review-report.schema.json")!;
+        using var document = JsonDocument.Parse(json);
+        var result = Json.Schema.JsonSchema.FromText(new StreamReader(stream).ReadToEnd())
+            .Evaluate(document.RootElement, new Json.Schema.EvaluationOptions { OutputFormat = Json.Schema.OutputFormat.List });
+        Assert.True(result.IsValid, string.Join("; ", (result.Details ?? []).Where(detail => !detail.IsValid && detail.Errors is not null)
+            .Select(detail => detail.InstanceLocation + " " + detail.EvaluationPath + " " + string.Join(",", detail.Errors!.Values))));
+    }
+
+    private static string FeatureId(int number) => CanonicalId.FromGuid(new Guid(number, 7, 0, new byte[8])).Value;
+
+    private static ParseAnalysis Featured(int number, string value)
+    {
+        var bare = TrialReadingDeltaTests.Sig(number).Morphemes[0];
+        var signature = new ReadingSignature([bare with
+        {
+            FeatureValues = [new ReadingFeatureValue(ReadingFeatureRole.Inflection, [FeatureId(1)], [value])],
+        }]);
+        return new([new ParseMorph(Morph(number, 1), Morph(number, 2), null, null)])
+        {
+            Signature = signature, MorphemeAcceptance = [ReadingAcceptance.LexiconBacked],
+        };
+    }
+
+    private static string Morph(int number, int part) => new Guid(number, (short)part, 0, new byte[8]).ToString("D");
+
+    private static ProposalCompareExports.FormSpec Changed(string form, ParseAnalysis[] before, ParseAnalysis[] after)
+    {
+        AssessedWord Row(ParseAnalysis[] readings)
+        {
+            var evidence = new ParseWordEvidence(ParseMorphEvidence.Schema, 0, form, 1, false, false, false, readings, []);
+            return new AssessedWord(form, "analysed", [])
+            {
+                Morphology = evidence, Correctness = MorphologyCorrectness.Compare(evidence, []),
+            };
+        }
+        return new ProposalCompareExports.FormSpec(form, [], []) { Rows = (Row(before), Row(after)) };
+    }
+
     private static string PublishGold(string project, params ProposalCompareExports.FormSpec[] forms)
     {
         DeclareSets(project, 1);

@@ -5,6 +5,8 @@ using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Host.Analysis;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Assess;
@@ -584,6 +586,24 @@ public sealed class PendingChangesTests : IClassFixture<PendingChangesTests.Shar
         Assert.Contains("changed-word", applied.Refusal!.Message, StringComparison.Ordinal);
         using var stored = ProjectMotifDatabase.Open(_path);
         Assert.Equal("proposed", new ProposalRepository(stored).Get(CanonicalId.Parse(proposalId)).Status);
+    }
+
+    [Fact]
+    public void AnAgentCannotReplaceAPersonsPendingChange()
+    {
+        var wordId = CanonicalId.FromGuid(_main.ChosenWordId).Value;
+        var analysisId = CanonicalId.FromGuid(_main.ChosenAnalysisId).Value;
+        var initial = PendingChanges.Load(new PendingChangesRequest(_path, "1.0"));
+        var first = PendingChanges.Put(new PutPendingChangeRequest(_path, "1.0", initial.Value!.Revision,
+            new ChangeIntent(CanonicalId.Mint().Value, AnalysisChangeKinds.Reject, wordId, "chosen-word",
+                StoredAnalysisId: analysisId)), TestActors.Person);
+        Assert.True(first.Succeeded, first.Refusal?.Message);
+
+        var over = PendingChanges.RemoveAnalysis(new RemoveAnalysisRequest(_path, "1.0", first.Value!.Revision,
+            ChangeId: CanonicalId.Mint().Value, WordformId: wordId, Word: "chosen-word", AnalysisId: analysisId), TestActors.Agent);
+
+        Assert.Equal(RefusalCodes.AgentHumanOnly, over.Refusal?.Code);
+        Assert.Equal(first.Value.Revision, PendingChanges.Load(new PendingChangesRequest(_path, "1.0")).Value!.Revision);
     }
 
     [Fact]

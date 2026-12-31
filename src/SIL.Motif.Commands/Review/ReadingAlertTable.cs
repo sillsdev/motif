@@ -133,7 +133,7 @@ internal static class ReadingAlertTable
             .Any(item => ReadingSignature.ApprovalKept(item, change.Signature));
         if (change.Side != ReadingChangeIds.Added)
         {
-            if (approved.Any(item => Lost(item, change, form))) return ReadingAlertKinds.ApprovedLost;
+            if (approved.Any(item => Lost(item, change, form) && !KeptApartFromFeatures(item, form))) return ReadingAlertKinds.ApprovedLost;
             if (!personJudged && word.AssistantApproved.Any(item => Lost(item, change, form))) return ReadingAlertKinds.AssistantApprovedChanged;
             if (!approved.IsDefaultOrEmpty) return ReadingAlertKinds.ApprovedChanged;
             // A sense-only change is a lexicon edit, not a parser change, so it raises no Alert.
@@ -148,7 +148,8 @@ internal static class ReadingAlertTable
         if (!approved.IsDefaultOrEmpty)
         {
             if (approved.Any(item => ReadingSignature.ApprovalKept(item, change.Signature))) return null;
-            return replacing ? ReadingAlertKinds.ApprovedChanged : form.BeforeCount > 0 ? ReadingAlertKinds.UnexpectedHomograph : ReadingAlertKinds.ApprovedChanged;
+            if (replacing || form.BeforeCount == 0) return ReadingAlertKinds.ApprovedChanged;
+            return form.Pattern is { Accepts: true } ? null : ReadingAlertKinds.UnexpectedHomograph;
         }
         if (form.Classes.Contains(ReadingDeltaClasses.Doubled) && form.Pattern is not { Accepts: true }) return ReadingAlertKinds.NewlyDoubled;
         return replacing && form.BeforeCount > 0 ? ReadingAlertKinds.Changed : null;
@@ -165,6 +166,13 @@ internal static class ReadingAlertTable
     private static bool Lost(ReadingSignature approval, Change change, ReadingDeltaForm form) =>
         ReadingSignature.ApprovalKept(approval, change.Signature) &&
         !form.AfterReadings.Any(reading => ReadingSignature.ApprovalKept(approval, reading));
+
+    // A Reading that differs only in feature values is the same Reading, so it is changed rather than lost.
+    private static bool KeptApartFromFeatures(ReadingSignature approval, ReadingDeltaForm form) =>
+        form.AfterReadings.Any(reading => ReadingSignature.ApprovalKept(WithoutFeatures(approval), WithoutFeatures(reading)));
+
+    private static ReadingSignature WithoutFeatures(ReadingSignature reading) =>
+        new([.. reading.Morphemes.Select(morpheme => morpheme with { FeatureValues = [] })]);
 
     /// <summary>Replaces raw canonical IDs in grouped feature changes with human-readable names.</summary>
     internal static IReadOnlyList<FeatureChangeGroup> NameFeatureChanges(

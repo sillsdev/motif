@@ -506,7 +506,7 @@ public static class CommandCatalog
         },
         new CommandDescriptor("show", typeof(ShowProposalRequest), typeof(ProposalDetailProjection), CommandSurface.Released, AgentClass.Read)
         {
-            Cli = new CliCommandMetadata("Commands", "show", new[] { "show --project <fwdata> <proposalId|draftName> [--current | --records [--sort path|kind|batch-edges] [--refused]] [--limit <1-200>] [--cursor <c>] [--json]", "show --project <fwdata> <proposalId|draftName> [--current] --out <file> [--force] [--json]", "show --project <fwdata> <proposalId|draftName> --select intents [--out <file> [--force]] [--json]" })
+            Cli = new CliCommandMetadata("Commands", "show", new[] { "show --project <fwdata> <proposalId|draftName> [--current | --records [--sort path|kind|batch-edges] [--refused]] [--limit <1-200>] [--cursor <c>] [--json]", "show --project <fwdata> <proposalId|draftName> [--current] --out <file> [--force] [--json]", "show --project <fwdata> <proposalId|draftName> --select intents [--out <file> [--force]] [--json]" }, "proposal")
             {
                 Syntax = new CliCommandSyntax("show",
                 [
@@ -2010,7 +2010,7 @@ public static class CommandCatalog
             {
                 "proposal rationale <proposalId> --project <fwdata> (--text <markdown> | --file <path|->) [--author <label>] [--person <name>] [--json]",
                 "proposal rationale --check (--text <markdown> | --file <path|->) [--project <fwdata>] [--json]",
-            })
+            }, "proposal")
             {
                 Syntax = new CliCommandSyntax("proposal rationale",
                 [
@@ -2038,7 +2038,7 @@ public static class CommandCatalog
                         new CliOptionSpec("file", CliOptionKind.Value, Placeholder: "<path>")),
                     CliCommandSyntax.Opt("author", "<label>"),
                     CliCommandSyntax.Opt("person", "<name>"),
-                ])),
+                ]), positionalArgument: "proposalId"),
         },
         new CommandDescriptor("proposal comment edit", typeof(EditCommentRequest), typeof(ProposalCommentChangedResponse),
             CommandSurface.Released, AgentClass.Draft)
@@ -2194,7 +2194,7 @@ public static class CommandCatalog
             Cli = new CliCommandMetadata("Commands", "proposal", new[]
             {
                 "proposal black <proposalId|draftName> --project <fwdata> (--rung <1-6> --section <Black section> [--tried <rung>:<why it failed>]... | --not-applicable <bug-fix|cleanup|lexicon|senses|glosses|guide|word-decision> --reason <line> [--corrects <appliedProposalId>]) [--json]",
-            })
+            }, "proposal_id")
             {
                 Syntax = new CliCommandSyntax("proposal black",
                 [

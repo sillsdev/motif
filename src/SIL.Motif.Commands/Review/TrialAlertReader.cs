@@ -43,7 +43,13 @@ internal static class TrialAlertReader
             var result = ReadingAlertTable.Evaluate(forms, parsedBefore, opinionsOf, marked.Contains, slop,
                 answeredWords: answeredWords, canaryWords: canary);
             if (result.Alerts.Summary.FeatureChanges is { Count: > 0 } rawChanges)
-                result = WithNamedFeatureChanges(database, project, result, rawChanges);
+            {
+                var named = NamedFeatureChanges(database, project, rawChanges);
+                result = result with
+                {
+                    Alerts = result.Alerts with { Summary = result.Alerts.Summary with { FeatureChanges = named } },
+                };
+            }
             return new(result, null);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -52,38 +58,22 @@ internal static class TrialAlertReader
         }
     }
 
-    private static ReadingAlertTable.Result WithNamedFeatureChanges(
-        MotifDatabase database,
-        ProjectLocator project,
-        ReadingAlertTable.Result result,
+    /// <summary>The groups with the project's names for their ids, or the ids when it cannot be read.</summary>
+    internal static IReadOnlyList<FeatureChangeGroup> NamedFeatureChanges(MotifDatabase database, ProjectLocator project,
         IReadOnlyList<FeatureChangeGroup> rawChanges)
     {
         try
         {
-            IReadOnlyList<FeatureChangeGroup> named;
             if (TrialProjectRead.Current is { } shared)
-                named = shared.ReadSaved(database, project, cache => ResolveNames(cache, rawChanges));
-            else
-            {
-                using var reader = SavedProjectReader.Open(database, project, CancellationToken.None);
-                named = ResolveNames(reader.Cache, rawChanges);
-            }
-            return result with
-            {
-                Alerts = result.Alerts with
-                {
-                    Summary = result.Alerts.Summary with { FeatureChanges = named },
-                },
-            };
+                return shared.ReadSaved(database, project, cache => ResolveNames(cache, rawChanges));
+            using var reader = SavedProjectReader.Open(database, project, CancellationToken.None);
+            return ResolveNames(reader.Cache, rawChanges);
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            // Display-name lookup must never suppress the Alerts themselves.
-            return result;
-        }
+        // Display-name lookup must never suppress what it names.
+        catch (Exception exception) when (exception is not OperationCanceledException) { return rawChanges; }
     }
 
-    private static IReadOnlyList<FeatureChangeGroup> ResolveNames(
+    internal static IReadOnlyList<FeatureChangeGroup> ResolveNames(
         SIL.LCModel.LcmCache cache,
         IReadOnlyList<FeatureChangeGroup> rawChanges)
     {

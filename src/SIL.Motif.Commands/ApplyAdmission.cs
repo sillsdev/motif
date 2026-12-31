@@ -212,7 +212,8 @@ internal static class ApplyAdmission
             if (loose.Count > 0)
                 message += " Changes with no change id: " +
                     $"{string.Join("; ", Enumerable.Reverse(loose).Select(l => $"{l.Name} ({string.Join(' ', l.Ids)})"))}. " +
-                    $"Remove yours one at a time in this order with {removeOperations} <id>'; it refuses one an agent did not stage.";
+                    $"Remove yours one at a time in this order with {removeOperations} <id>'; it refuses one a person staged, and one with no recorded author unless " +
+                    "[agents] may-remove-unknown-author is on.";
         }
         else
         {

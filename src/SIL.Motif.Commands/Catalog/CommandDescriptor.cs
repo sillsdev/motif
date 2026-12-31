@@ -69,6 +69,14 @@ public sealed record CliCommandMetadata(
     /// </summary>
     public CliCommandSyntax? Syntax { get; init; }
 
+    /// <summary>
+    /// The first flag, with its placeholder, of each required choice that <paramref name="given"/> flags leave open,
+    /// so that a suggested command line is one the parser accepts.
+    /// </summary>
+    public string OpenChoices(IReadOnlyCollection<string> given) => string.Concat((Syntax?.Groups ?? [])
+        .Where(group => group.OneOf && group.Required && !group.Options.Any(option => given.Contains(option.Name)))
+        .Select(group => " " + group.Options[0].RenderCore()));
+
     /// <summary>Creates metadata whose usage line is rendered directly from <paramref name="syntax"/>.</summary>
     public static CliCommandMetadata FromSyntax(
         string section,

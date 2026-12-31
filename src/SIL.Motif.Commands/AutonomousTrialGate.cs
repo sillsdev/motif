@@ -269,7 +269,8 @@ internal static class AutonomousTrialGate
             reason + (declaredSets is null ? "" : " The Trial gated declared sets " + declaredSets + ".") +
             (remedyGiven ? "" :
                 " Review the Trial's named losses, held second readings, stopped words, words without a reading and any rise in parser work. If each is intended, declare it with " +
-                "'proposal trial --refresh-report [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-open <file>] [--expect-work <reason>] [--expect-lost-reading <file>]', " +
+                "'motif proposal trial --project " + Queries.TrialAdvice.ProjectArg(project.FullFwDataPath) + " " + proposal.ProposalId.Value +
+                " --refresh-report [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-open <file>] [--expect-work <reason>] [--expect-lost-reading <file>]', " +
                 "which rebuilds the gate from the retained evidence without a new parse and excuses only what is named. " +
                 "Otherwise change the Proposal and run a fresh Trial."),
             new Dictionary<string, string> { ["proposalId"] = proposal.ProposalId.Value, ["jobId"] = jobId ?? "" });
@@ -350,8 +351,11 @@ internal static class AutonomousTrialGate
                     available.Report.Losses?.LostGoldReadings?.Any(group => group.Reason is not null) == true ||
                     available.Report.LaterDeclarations is { Count: > 0 })) waived = WaiverOf(available.Report, gate);
                 if (gate.State != TrialGateState.Green)
-                    return Refuse("The newest Trial's gate is " + gate.State.Name() + ": " + (gate.Reason ?? "Read the Trial report."),
-                        TrialGateEvaluation.ReasonGivesItsRemedy(gate), gate.Holds);
+                {
+                    var shown = Review.TrialReviewReads.InProject(gate, project.FullFwDataPath, proposal.ProposalId.Value);
+                    return Refuse("The newest Trial's gate is " + gate.State.Name() + ": " + (shown.Reason ?? "Read the Trial report."),
+                        TrialGateEvaluation.ReasonGivesItsRemedy(gate), shown.Holds);
+                }
                 checkedTrial = (job.JobId, gate.State.Name());
                 return null;
             }

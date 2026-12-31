@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using SIL.Motif.Commands.Assess;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
@@ -133,7 +134,10 @@ public static class ProposalTrialReads
         if (request.ExpectLoss is not null)
         {
             if (!File.Exists(request.ExpectLoss)) return Refuse(Invalid("--expect-loss names a file that exists."));
-            declared = File.ReadAllLines(request.ExpectLoss).Where(line => !string.IsNullOrWhiteSpace(line)).ToArray();
+            var read = WordListFile.ResolveLossDeclarations(request.ExpectLoss);
+            if (!read.Succeeded) return Refuse(read.Refusal!);
+            declared = read.Value!.Select(line => line.AnalysisId is null ? line.Word : line.Word + "\t" + line.AnalysisId)
+                .ToArray();
         }
         IReadOnlyList<string>? goldDoubled = null;
         if (request.ExpectGoldDoubled is not null)
@@ -169,7 +173,7 @@ public static class ProposalTrialReads
         // The publication and the Alerts need the same patterns and opinions.
         using var reads = TrialProjectRead.Begin();
         var produced = ProjectStoreCommand.Run<TrialReviewResult>(request.ProjectPath, ProductVersionOf(), (database, project) =>
-            ApplyAuthorization.WithRefusedStops(TrialReviewReads.WithDroppedGrammar(new TrialReviewCommands(database, parserPath)
+            ApplyAuthorization.WithRefusedStops(TrialReviewReads.WithFeatureNames(TrialReviewReads.WithDroppedGrammar(new TrialReviewCommands(database, parserPath)
             {
                 Phases = phases,
                 Reads = new(() => reads.PatternsThenRelease(database, ProjectWorkspaceKey.Compute(project)),
@@ -177,7 +181,7 @@ public static class ProposalTrialReads
             }.ProduceAsync(new ReviewProduceRequest(
                 ProjectWorkspaceKey.Compute(project), request.ProposalId, review.JobId, review.ReportId, declared,
                 request.ExpectDeclaredSets, goldDoubled, capped, actor.Identity, open, request.ExpectWork,
-                lostReadings)).GetAwaiter().GetResult(), database), database, actor, parserPath));
+                lostReadings)).GetAwaiter().GetResult(), database), database, project), database, actor, parserPath));
         if (!produced.Succeeded) return Refuse(produced.Refusal!);
         // The refresh's own times replace the Trial's, which the saved report still holds.
         AvailableTrialResult? Timed()
@@ -239,7 +243,7 @@ public static class ProposalTrialReads
             ? (report.Gate?.ExpectedLosses ?? []).Concat(report.Losses?.DeclaredLostReadings?.Select(item => item.Word) ?? [])
             : (report.Gate?.ExpectedLosses ?? []);
         var partial = report.Losses?.PartialLosses is null
-            ? TrialReadingDelta.PartialLossesOf(measured, declaredPartial) : null;
+            ? Named(projectPath, TrialReadingDelta.PartialLossesOf(measured, declaredPartial)) : null;
         bool? complete = null;
         try { complete = TrialReadingDelta.ReadComparisonComplete(projectPath, report.ReportId); }
         catch (Exception exception) when (exception is InvalidDataException or JsonException) { }
@@ -248,6 +252,16 @@ public static class ProposalTrialReads
     }
 
     // A missing block would read as no Alerts, so every failure becomes an unavailable one.
+    private static TrialPartialLosses Named(string projectPath, TrialPartialLosses partial)
+    {
+        if (partial.FeatureOnly is not { } changed) return partial;
+        var read = ProjectStoreCommand.ReadExisting(projectPath,
+            CommandOutcome<IReadOnlyList<FeatureChangeGroup>>.Success(changed.Changes), (database, project) =>
+                CommandOutcome<IReadOnlyList<FeatureChangeGroup>>.Success(
+                    TrialAlertReader.NamedFeatureChanges(database, project, changed.Changes)));
+        return partial with { FeatureOnly = changed with { Changes = read.Value ?? changed.Changes } };
+    }
+
     private static AlertRead AlertsFor(string projectPath, TrialReviewResult result)
     {
         if (result is not AvailableTrialResult { Report: { } report })
@@ -488,6 +502,8 @@ public static class ProposalTrialReads
                 partialCounts["partialLosses"] = fallbackPartial.WordCount;
                 partialCounts["undeclaredPartialLosses"] = fallbackPartial.UndeclaredWordCount;
             }
+            if ((((AvailableTrialResult)result).Report.Losses?.PartialLosses ?? facts?.PartialLosses)?.FeatureOnly is { } restated)
+                partialCounts["featureOnlyChanges"] = FeatureOnlyOf(restated);
         }
         JsonArray? alertRows = null;
         summary = WithAlertsFirst(summary, AlertsOf(alerts ?? new AlertRead(null, "The Alerts are not raised for this answer; read them with proposal trial."), out alertRows, MaxSummaryFeatureChanges));
@@ -699,6 +715,22 @@ public static class ProposalTrialReads
                 alerts["featureChangesOmitted"] = featureChanges.Count - max;
         }
         return alerts;
+    }
+
+    private static JsonObject FeatureOnlyOf(TrialFeatureOnlyChanges changed)
+    {
+        var shown = new JsonObject
+        {
+            ["words"] = changed.WordCount,
+            ["changes"] = new JsonArray([.. changed.Changes.Take(MaxSummaryFeatureChanges).Select(item => (JsonNode)new JsonObject
+            {
+                ["morpheme"] = item.Morpheme, ["feature"] = item.Feature, ["value"] = item.Value,
+                ["change"] = item.Change, ["words"] = item.Count, ["exampleWord"] = item.ExampleWord,
+            })]),
+        };
+        if (changed.Changes.Count > MaxSummaryFeatureChanges)
+            shown["changesOmitted"] = changed.Changes.Count - MaxSummaryFeatureChanges;
+        return shown;
     }
 
     private static long TotalOf(string list, int listed, DeltaFacts? facts, long? stoppedTotal) => list switch

@@ -446,8 +446,9 @@ public static partial class ProposalCommands
                 : new HashSet<string>(StringComparer.Ordinal);
             var pendingChanges = !unsaved && IsPendingChanges(repository!, draft);
             // The removal is made on the loaded copy, so the one save below keeps it or drops it with the steps.
-            if (remove is { Count: > 0 } &&
-                RemoveFromDraft(draft, draftName, remove, false, isAgent, pendingChanges, out _, out _) is { } removal)
+            string[]? unknownAuthor = null;
+            if (remove is { Count: > 0 } && RemoveFromDraft(
+                    draft, draftName, remove, false, isAgent, pendingChanges, project, out _, out _, out unknownAuthor) is { } removal)
                 return CommandOutcome<ComposedOperationsResponse[]>.Refused(removal);
             var previous = ProposalJsonParser.Parse(BuildProposalJson(draft));
             var proposalId = CanonicalId.Parse(draft.ProposalId);
@@ -613,6 +614,7 @@ public static partial class ProposalCommands
                 HashSet<string>? draftIdSet = null;
                 var slotIndex = new ProposalSlotIndex(retained);
                 var batchAdded = new List<OperationEnvelope>();
+                var entryLookup = new EntryLookup();
                 var batchIdentities = new HashSet<(string Composer, string Identity)>();
                 var editedNaturalClasses = new HashSet<Guid>();
                 var availableLabels = new Dictionary<string, CanonicalId>(StringComparer.Ordinal);
@@ -673,7 +675,8 @@ public static partial class ProposalCommands
                         var projectObjects = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
                         var draftIds = draftIdSet ??= IdsOf(validated);
                         using var duplicateScope = DuplicateEntryGuard.Begin(
-                            () => otherEntries.Value, guid => draftIds.Contains(CanonicalId.FromGuid(guid).Value) ? $"Draft '{draftName}'" : null);
+                            () => otherEntries.Value, guid => draftIds.Contains(CanonicalId.FromGuid(guid).Value) ? $"Draft '{draftName}'" : null,
+                            entryLookup);
                         using (step.Authored is { } scopedInput ? DerivedIdScope.Begin(string.Join("\n", step.Verb,
                                    CanonicalOrRaw(scopedInput), index.ToString(CultureInfo.InvariantCulture)),
                                    id => draftIds.Contains(id.Value) || removedIds.Contains(id.Value) ||
@@ -716,7 +719,10 @@ public static partial class ProposalCommands
                         if (isAgent) RefuseAgentApprovals(operations);
                         if (database is not null && TextDeletionSelections.Refusal(database, operations) is { } selected)
                             throw new AnswerRefusal(selected.Code, selected.Reason, selected.Message, selected.Facts);
-                        if (step.CitesGuide) stepGuides[index] = ResolveGuideCitation(cache, step.Guides, isAgent);
+                        // A change that needs no citation still records the one it was given.
+                        if (step.CitesGuide || step.Verb is { } cited && GuideExemptComposers.Contains(cited, StringComparer.Ordinal) &&
+                                (step.Guides ?? SIL.Motif.Host.GuideCitation.Default) is { Count: > 0 })
+                            stepGuides[index] = ResolveGuideCitation(cache, step.Guides, isAgent);
                         CanonicalId? labeledEntity = null;
                         if (step.Label is { } labelForPrincipal && step.Verb == PhonologicalRuleComposerVerb)
                         {
@@ -811,6 +817,11 @@ public static partial class ProposalCommands
                         {
                             ApplyToScratch(cache, creationMemberRemovals);
                             ApplyToScratch(cache, added);
+                            // Only these are known to change no lexeme form of an entry they do not name.
+                            if (step.Verb is "compose-author-lexical-entry" or "compose-author-part-of-speech")
+                                entryLookup.Changed(cache, NamedObjects(added));
+                            else
+                                entryLookup.Reset();
                         }
                         staged.Add(added);
                         validated.AddRange(added);
@@ -841,6 +852,7 @@ public static partial class ProposalCommands
                         // A refused item is reported with the others; later items see the state without it.
                         if (!describeBatchFailure && step.ExpandedFrom is null) throw new ComposeStepException(index, exception);
                         undoCancel?.Invoke();
+                        entryLookup.Reset();
                         if (editedHere is { } editedGuid) editedNaturalClasses.Remove(editedGuid);
                         if (identityHere is { } failedIdentity) batchIdentities.Remove(failedIdentity);
                         expansionFailures.Add(new ComposeStepException(index, exception));
@@ -862,6 +874,7 @@ public static partial class ProposalCommands
                 entryAdvisories = [.. nearDuplicateAdvisories, .. simultaneousOverlapAdvisories, .. freeVariationAdvisories,
                     .. stemClassAdvisories,
                     .. UnslottedInflectionalAffixAdvisories(steps, composedResults),
+                    .. SlotlessTemplateAdvisories(composedResults),
                     .. SourcePathAdvisories(cache, composedResults), .. nothingStagedAdvisories];
                 writes.Complete();
                 return results;
@@ -869,6 +882,9 @@ public static partial class ProposalCommands
             advisories?.AddRange(scratchAdvisories);
             advisories?.AddRange(entryAdvisories);
             entryWarnings?.AddRange(entryAdvisories);
+            if (isAgent && pendingChanges && OverwriteRefusal(
+                    project, draftName, draft, earlierProvenance, replacedSet, steps, composed) is { } overwrite)
+                return CommandOutcome<ComposedOperationsResponse[]>.Refused(overwrite);
             draft.Operations = draft.Operations.Where(operation => !replacedSet.Contains(operation.OperationId)).ToList();
             var composeCall = draft.ComposerProvenance
                 .Select(recorded => recorded.TryGetProperty("composeCall", out var earlier) && earlier.ValueKind == JsonValueKind.Number ? earlier.GetInt32() + 1 : 0)
@@ -896,7 +912,7 @@ public static partial class ProposalCommands
                         $"Composer '{step.Composer}' stages operations but names no verb. Add it to ComposerVerbNames.StagingPathVerbs so Apply can name who made them.");
                 // An edit an agent makes over a person's pending one stays the person's to remove.
                 var overPersons = pendingChanges && (stepReplacedOps[stepPosition].Any(operation =>
-                        !StagedByAgent(earlierProvenance, operation.OperationId.Value, operation.Extensions)) ||
+                        !StagedByAgent(earlierProvenance, operation)) ||
                     recordedIdentities.MayShare(step) && draft.ComposerProvenance.Any(provenance =>
                         SharesIdentity(provenance, step) && !IsAgentStaged(provenance)));
                 var recordsStager = step.PendingRow is not null || pendingChanges;
@@ -966,8 +982,9 @@ public static partial class ProposalCommands
                     draft.ContractVersions.Remove(group);
             _ = ProposalJsonParser.Parse(BuildProposalJson(draft));
             // A validate-only run reports what a real run would stage and leaves the stored Draft as it was.
-            if (!validateOnly && !TrySaveLoadedDraft(database!, repository!, draftName, loadedJson, draft))
-                return CommandOutcome<ComposedOperationsResponse[]>.Refused(DraftRevisionConflict(draftName));
+            if (!validateOnly &&
+                SaveAfterRemoval(database!, repository!, draftName, loadedJson, draft, unknownAuthor) is { } notSaved)
+                return CommandOutcome<ComposedOperationsResponse[]>.Refused(notSaved);
             return CommandOutcome<ComposedOperationsResponse[]>.Success(steps.Zip(composed, (step, result) => (step, result))
                 .Select((pair, stepIndex) =>
             {
@@ -1109,7 +1126,7 @@ public static partial class ProposalCommands
             var dependencies = operation.DependsOn.Select(dependency => dependency.OperationId)
                 .Concat(clearing)
                 .Concat(creators)
-                .Concat(WithoutImplied(creators.Concat(editors).ToArray(), editors, staged.Operations, staged.Positions))
+                .Concat(staged.WithoutImplied(creators.Concat(editors).ToArray(), editors))
                 .Distinct().Select(id => new OperationDependency(id)).ToArray();
             return new OperationEnvelope(operation.OperationId, operation.Kind, operation.EntityId,
                 operation.Target, operation.After, operation.Placement, dependencies, rationale: operation.Rationale, provenance: operation.Provenance,
@@ -1134,28 +1151,150 @@ public static partial class ProposalCommands
         private Dictionary<string, List<int>>? _deletesByEntry;
         private int _clearingIndexedCount;
 
+        // Past this many editors that something waits on, one walk is cheaper than asking about each.
+        private const int FewEditors = 8;
+
+        // An operation something waits on, and whether one is a proper ancestor of another; neither is ever undone.
+        private readonly HashSet<int> _waitedOn = new();
+        private readonly Dictionary<(int Node, int Ancestor), bool> _follows = new();
+        // False once an operation waits on one not staged before it, as an edited Draft may; nothing is then skipped.
+        private bool _inOrder = true;
+
+        /// <summary>How many ancestry answers are held, which stays within a multiple of the staged operations.</summary>
+        internal int RememberedAnswers => _follows.Count;
+
         public StagedDependencyIndex(IEnumerable<OperationEnvelope> retained) => Add(retained);
 
         public void Add(IEnumerable<OperationEnvelope> added)
         {
-            foreach (var operation in added)
+            var batch = added as IReadOnlyList<OperationEnvelope> ?? added.ToArray();
+            if (_inOrder && !WaitsOnlyOnEarlier(batch))
+            {
+                _inOrder = false;
+                // The editors an earlier operation waited out of the list come back.
+                ByTarget.Clear();
+                _approvalsByTarget.Clear();
+                _templateSlotsByTarget.Clear();
+                _templateNamesByTarget.Clear();
+                for (var prior = 0; prior < Operations.Count; prior++) IndexTarget(Operations[prior], prior);
+            }
+            foreach (var operation in batch)
             {
                 var position = Operations.Count;
                 Operations.Add(operation);
                 Positions[operation.OperationId] = position;
+                foreach (var dependency in operation.DependsOn)
+                    if (Positions.TryGetValue(dependency.OperationId, out var prior)) _waitedOn.Add(prior);
                 if (operation.EntityId is { } created) Index(ByCreated, created.ToGuid(), position);
-                if (operation.Target is { } modified)
-                {
-                    var index = IsApproval(operation)
-                        ? _approvalsByTarget
-                        : EditAffixTemplateDefinition.IsSlotOperation(operation.Kind)
-                            ? _templateSlotsByTarget
-                            : EditAffixTemplateDefinition.IsNameOperation(operation.Kind)
-                                ? _templateNamesByTarget
-                                : ByTarget;
-                    Index(index, modified.ToGuid(), position);
-                }
+                IndexTarget(operation, position);
             }
+        }
+
+        private bool WaitsOnlyOnEarlier(IReadOnlyList<OperationEnvelope> batch)
+        {
+            var earlier = new HashSet<CanonicalId>();
+            foreach (var operation in batch)
+            {
+                foreach (var dependency in operation.DependsOn)
+                    if (!Positions.ContainsKey(dependency.OperationId) && !earlier.Contains(dependency.OperationId))
+                        return false;
+                earlier.Add(operation.OperationId);
+            }
+            return true;
+        }
+
+        private void IndexTarget(OperationEnvelope operation, int position)
+        {
+            if (operation.Target is not { } modified) return;
+            var index = IsApproval(operation)
+                ? _approvalsByTarget
+                : EditAffixTemplateDefinition.IsSlotOperation(operation.Kind)
+                    ? _templateSlotsByTarget
+                    : EditAffixTemplateDefinition.IsNameOperation(operation.Kind)
+                        ? _templateNamesByTarget
+                        : ByTarget;
+            // An editor this one waits on would only be dropped again as implied, so it leaves the list.
+            if (_inOrder && index == ByTarget && operation.DependsOn.Count > 0 &&
+                ByTarget.TryGetValue(modified.ToGuid(), out var earlier))
+            {
+                var waited = operation.DependsOn.Select(dependency => dependency.OperationId).ToHashSet();
+                earlier.RemoveAll(prior => waited.Contains(Operations[prior].OperationId));
+            }
+            Index(index, modified.ToGuid(), position);
+        }
+
+        /// <summary>Drops each editor another predecessor already follows, so edits of one owner chain.</summary>
+        public IEnumerable<CanonicalId> WithoutImplied(IReadOnlyList<CanonicalId> candidates,
+            IReadOnlyList<CanonicalId> editors)
+        {
+            if (candidates.Count < 2) return editors;
+            var waited = _inOrder ? editors.Count(editor => _waitedOn.Contains(Positions[editor])) : 0;
+            if (!_inOrder || waited > FewEditors)
+            {
+                var implied = Ancestors(candidates);
+                return editors.Where(editor => !implied.Contains(editor));
+            }
+            // Dropping every answer costs one walk down again, so the answers held stay linear in the operations.
+            if (_follows.Count > 4 * Operations.Count) _follows.Clear();
+            return editors.Where(editor =>
+            {
+                var ancestor = Positions[editor];
+                return !_waitedOn.Contains(ancestor) ||
+                    !candidates.Any(candidate => Follows(Positions[candidate], ancestor));
+            }).ToArray();
+        }
+
+        /// <summary>Every operation any candidate already follows, down to the earliest candidate.</summary>
+        private HashSet<CanonicalId> Ancestors(IReadOnlyList<CanonicalId> candidates)
+        {
+            // Stopping below the earliest candidate can only keep a redundant edge, never drop a needed one.
+            var earliest = candidates.Min(candidate => Positions[candidate]);
+            var implied = new HashSet<CanonicalId>();
+            var pending = new Stack<CanonicalId>();
+            foreach (var candidate in candidates)
+                foreach (var parent in Operations[Positions[candidate]].DependsOn)
+                    pending.Push(parent.OperationId);
+            while (pending.Count > 0)
+            {
+                var next = pending.Pop();
+                if (!Positions.TryGetValue(next, out var position) || position < earliest || !implied.Add(next))
+                    continue;
+                foreach (var parent in Operations[position].DependsOn) pending.Push(parent.OperationId);
+            }
+            return implied;
+        }
+
+        // Asked only while dependencies are staged before what waits on them: the walk goes down, answers are final.
+        private bool Follows(int node, int ancestor)
+        {
+            if (node <= ancestor) return false;
+            var open = new Stack<int>();
+            open.Push(node);
+            while (open.TryPeek(out var next))
+            {
+                var found = false;
+                var unknown = -1;
+                if (!_follows.ContainsKey((next, ancestor)))
+                {
+                    foreach (var parent in Operations[next].DependsOn)
+                    {
+                        if (!Positions.TryGetValue(parent.OperationId, out var position) ||
+                            position < ancestor) continue;
+                        if (position == ancestor) found = true;
+                        else if (!_follows.TryGetValue((position, ancestor), out var known)) unknown = position;
+                        else found = known;
+                        if (found) break;
+                    }
+                    if (!found && unknown >= 0)
+                    {
+                        open.Push(unknown);
+                        continue;
+                    }
+                    _follows[(next, ancestor)] = found;
+                }
+                open.Pop();
+            }
+            return _follows[(node, ancestor)];
         }
 
         /// <summary>The positions, in staged order, of prior operations touching a deleted affix process graph or entry.</summary>
@@ -1245,27 +1384,18 @@ public static partial class ProposalCommands
         }
     }
 
-    /// <summary>Drops each editor another predecessor already follows, so edits of one owner chain.</summary>
-    internal static IEnumerable<CanonicalId> WithoutImplied(IReadOnlyList<CanonicalId> candidates,
-        IReadOnlyList<CanonicalId> editors, IReadOnlyList<OperationEnvelope> staged,
-        IReadOnlyDictionary<CanonicalId, int> positions)
+    /// <summary>The ids of the objects the operations create, change or name.</summary>
+    private static IEnumerable<Guid> NamedObjects(IEnumerable<OperationEnvelope> operations)
     {
-        if (candidates.Count < 2) return editors;
-        // Stopping below the earliest candidate can only keep a redundant edge, never drop a needed one.
-        var earliest = candidates.Min(candidate => positions[candidate]);
-        var implied = new HashSet<CanonicalId>();
-        var pending = new Stack<CanonicalId>();
-        foreach (var candidate in candidates)
-            foreach (var parent in staged[positions[candidate]].DependsOn)
-                pending.Push(parent.OperationId);
-        while (pending.Count > 0)
+        var named = new HashSet<Guid>();
+        foreach (var operation in operations)
         {
-            var next = pending.Pop();
-            if (!positions.TryGetValue(next, out var position) || position < earliest || !implied.Add(next))
-                continue;
-            foreach (var parent in staged[position].DependsOn) pending.Push(parent.OperationId);
+            if (operation.EntityId is { } created) named.Add(created.ToGuid());
+            if (operation.StorageIdOverride is { } stored) named.Add(stored.ToGuid());
+            if (operation.Target is { } target) named.Add(target.ToGuid());
+            if (operation.After is { } after) CollectIds(after, named);
         }
-        return editors.Where(editor => !implied.Contains(editor));
+        return named;
     }
 
     /// <summary>
