@@ -1,4 +1,5 @@
 using System.Globalization;
+using SIL.LCModel;
 using SIL.Motif.Commands.Grammar;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
@@ -27,12 +28,19 @@ internal static class IssueSizes
     internal static readonly TestHook<Func<string, CommandOutcome<IReadOnlyList<SourceListEntry>>>> SourcesForTests = new();
 
     /// <summary>The count, or why there is none. A count is never zero.</summary>
-    internal static (CountedIssueSize? Count, string? Why) Count(string fwDataPath, string? wordSet, IReadOnlyList<string> words)
+    /// <param name="fwDataPath">The project whose saved readings are counted.</param>
+    /// <param name="wordSet">A review word set or saved Selection, or null.</param>
+    /// <param name="words">The words to count when no word set is named.</param>
+    /// <param name="open">The project when the caller has it open, so its Sources are read without loading the Baseline.</param>
+    internal static (CountedIssueSize? Count, string? Why) Count(string fwDataPath, string? wordSet, IReadOnlyList<string> words,
+        LcmCache? open = null)
     {
         if (string.IsNullOrWhiteSpace(wordSet) && words.Count == 0) return (null, "it names no word set and no words");
         try
         {
-            var sources = (SourcesForTests.Value ?? ProjectSources.Entries)(fwDataPath);
+            var sources = SourcesForTests.Value?.Invoke(fwDataPath) ?? (open is null
+                ? ProjectSources.Entries(fwDataPath)
+                : CommandOutcome<IReadOnlyList<SourceListEntry>>.Success(SourceList.Read(open)));
             IReadOnlyList<SourceListEntry> entries = sources.Succeeded ? sources.Value! : [];
             var read = ProjectStoreCommand.ReadExisting(fwDataPath,
                 CommandOutcome<Found>.Success(new Found(null, "the project has no saved readings yet")),

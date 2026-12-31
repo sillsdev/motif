@@ -52,11 +52,8 @@ public static partial class IssueCommands
         if (request.Size is < 1) return Invalid<IssueResponse>("A size counts running words, from 1.");
         if (NeedsInterpretation(request.Interpretation, author) is { } needs) return needs.As<IssueResponse>();
         var words = Names(request.Words).Select(OutputText.Nfd).ToList();
-        // Counted before the project is held for writing, since it reads the store and the corpus.
-        var (counted, whyNotCounted) = request.Size is null && (Clean(request.WordSet) is not null || words.Count > 0)
-            ? IssueSizes.Count(request.FwDataPath, Clean(request.WordSet), words)
-            : (null, null);
         var added = false;
+        LcmCache? open = null;
         var outcome = WriteProject(request.FwDataPath, request.ProductVersion, "Add Motif issue", editor =>
         {
             if (request.Number is { } asked && editor.Tree.All.Where(node => node.Number == asked).ToList() is { Count: > 0 } holders)
@@ -66,6 +63,10 @@ public static partial class IssueCommands
                 throw MotifIssueEditor.NumberTaken(asked);
             }
             added = true;
+            // Counted in the open project, which already holds its Sources; a second load would cost every add.
+            var (counted, whyNotCounted) = request.Size is null && (Clean(request.WordSet) is not null || words.Count > 0)
+                ? IssueSizes.Count(request.FwDataPath, Clean(request.WordSet), words, open)
+                : (null, null);
             Guid? parent = null;
             if (request.Parent is not null) parent = editor.Find(request.Parent).Guid;
             var links = new List<string>();
@@ -96,7 +97,7 @@ public static partial class IssueCommands
             Record(editor, created.Guid, request.Interpretation, by);
             return Shown(editor, created.Guid, $"Added {created.DisplayId}." +
                 (whyNotCounted is null ? "" : $" It has no size: {whyNotCounted}."));
-        }, _ => added);
+        }, _ => added, cache => open = cache);
         return outcome.Succeeded && request.Number is { } number ? TakeOverOldLinks(request, author, number, outcome.Value!) : outcome;
     }
 
@@ -163,15 +164,7 @@ public static partial class IssueCommands
         if (request.Size is < 1) return Invalid<IssueResponse>("A size counts running words, from 1.");
         if (request.Size is not null && request.CountSize) return Invalid<IssueResponse>("Give a size or count-size, not both.");
         if (NeedsInterpretation(request.Interpretation, author) is { } needs) return needs.As<IssueResponse>();
-        CountedIssueSize? counted = null;
-        if (request.CountSize)
-        {
-            var (issue, unread, _) = ReadIssue(request.FwDataPath, request.ItemId);
-            if (unread is not null) return unread.As<IssueResponse>();
-            var (count, why) = IssueSizes.Count(request.FwDataPath, issue!.Data?.Values.GetValueOrDefault("wordset"), Split(issue, "words", ','));
-            if (count is null) return Invalid<IssueResponse>($"The size cannot be counted: {why}. Give it by hand with --size <n>.");
-            counted = count;
-        }
+        LcmCache? project = null;
         return Write(request.FwDataPath, request.ProductVersion, "Edit Motif issue", editor =>
         {
             var node = editor.Find(request.ItemId);
@@ -183,6 +176,14 @@ public static partial class IssueCommands
                     new Dictionary<string, string> { ["itemId"] = node.DisplayId });
             var by = author.By;
             var data = new Dictionary<string, string?>(StringComparer.Ordinal);
+            CountedIssueSize? counted = null;
+            if (request.CountSize)
+            {
+                var (count, why) = IssueSizes.Count(request.FwDataPath, node.Data?.Values.GetValueOrDefault("wordset"),
+                    Split(node, "words", ','), project);
+                counted = count ?? throw new MotifIssueWriteException(RefusalCodes.IssueInvalid,
+                    $"The size cannot be counted: {why}. Give it by hand with --size <n>.");
+            }
             if (request.Scope is not null) data["scope"] = Clean(request.Scope);
             if (request.Rung is not null) data["rung"] = request.Rung.Value.ToString(CultureInfo.InvariantCulture);
             if (request.RungTried is not null) data["rung-tried"] = Rungs(request.RungTried);
@@ -210,7 +211,7 @@ public static partial class IssueCommands
             }
             Record(editor, node.Guid, request.Interpretation, by);
             return Shown(editor, node.Guid, $"Changed {node.DisplayId}.");
-        });
+        }, cache => project = cache);
     }
 
     /// <summary>Closes an issue as Done, Answered or Dropped.</summary>
@@ -599,12 +600,13 @@ public static partial class IssueCommands
         return outcome.Succeeded && outcome.Value is { Length: > 0 } id ? id : null;
     }
 
-    private static CommandOutcome<IssueResponse> Write(string fwDataPath, string productVersion, string undoText, Func<MotifIssueEditor, IssueResponse> work) =>
-        WriteProject(fwDataPath, productVersion, undoText, work, _ => true);
+    private static CommandOutcome<IssueResponse> Write(string fwDataPath, string productVersion, string undoText, Func<MotifIssueEditor, IssueResponse> work,
+        Action<LcmCache>? loaded = null) =>
+        WriteProject(fwDataPath, productVersion, undoText, work, _ => true, loaded);
 
     // One unit of work on the open project, saved only when the result changed something.
     private static CommandOutcome<T> WriteProject<T>(string fwDataPath, string productVersion, string undoText,
-        Func<MotifIssueEditor, T> work, Func<T, bool> changed)
+        Func<MotifIssueEditor, T> work, Func<T, bool> changed, Action<LcmCache>? loaded = null)
         where T : class
     {
         if (string.IsNullOrWhiteSpace(fwDataPath)) return Invalid<T>("A project path is required.");
@@ -624,6 +626,7 @@ public static partial class IssueCommands
         {
             var loader = new FwDataProjectLoader { KeepWritingSystemsInProject = true };
             using var cache = loader.LoadCacheForWrite(path, lease);
+            loaded?.Invoke(cache);
             // Read while the open project keeps FieldWorks out, and before anything is saved.
             var before = ProgressSourceIdentity.Metadata(path);
             var restorePoint = ApplyRestorePoint.PointStillMatching(path);

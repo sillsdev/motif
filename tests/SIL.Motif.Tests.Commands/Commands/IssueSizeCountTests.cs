@@ -4,6 +4,14 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Host;
 using SIL.Motif.Scripture;
+using SIL.Motif.Commands.Baselines;
+using SIL.Motif.Commands.Requests;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host.Baselines;
+using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.LiveHost.Issues;
+using SIL.Motif.Tests.Scripture;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -104,5 +112,54 @@ public sealed class IssueSizeCountTests : IDisposable
 
         Assert.Null(count);
         Assert.Contains("no occurrence counts", why, StringComparison.Ordinal);
+    }
+}
+
+/// <summary>Adding an issue counts its size from the project it has already loaded.</summary>
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
+public sealed class IssueAddSizeLoadTests(PristineProjectFixture pristine) : IDisposable
+{
+    private readonly string _root = MachineScope.UniqueScratch("motif-issue-size-load-");
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
+    }
+
+    [Fact]
+    public void AddingAnIssueWithWordsLoadsNoBaselineAndCountsInTheSavedProjectsSources()
+    {
+        string path;
+        using (var cache = pristine.NewScratch())
+        {
+            MotifIssueSchema.Create(cache);
+            path = cache.ProjectId.Path;
+            new FwDataProjectLoader().SavePrivate(cache);
+        }
+        Directory.CreateDirectory(_root);
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), _root).Succeeded);
+        var corpora = Path.Combine(Path.GetDirectoryName(path)!, "corpora");
+        Directory.CreateDirectory(corpora);
+        var counts = new[] { (Form: "ba", Count: 4) };
+        File.WriteAllLines(Path.Combine(corpora, "types.tsv"), counts.Select(row => $"{row.Form}\t{row.Count}").Prepend("form\tcount"));
+        // Registered after the Baseline, so only the saved project knows it.
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
+        {
+            SeededSourceList.AddList(cache, new SeededSourceList.Item("T1", "Types", "", "word-list", null, null, "types.tsv"));
+            new FwDataProjectLoader().SavePrivate(cache);
+        }
+        var loads = 0;
+        BaselineReadCache.LoadedForTests.Value = () => loads++;
+        try
+        {
+            var added = IssueCommands.Add(new AddIssueRequest(path, "1.0", "Sized", Words: ["ba"]), TestActors.Person);
+
+            Assert.True(added.Succeeded, added.Refusal?.Message);
+            Assert.Equal((0, 4L, "Sources T1"), (loads, added.Value!.Item.Size ?? 0, added.Value.Item.SizeCorpus));
+        }
+        finally
+        {
+            BaselineReadCache.LoadedForTests.Value = null;
+        }
     }
 }
