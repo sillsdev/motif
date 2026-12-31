@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.Security.Cryptography;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
@@ -164,6 +165,18 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine, GdrQueryTests
         Assert.NotNull(value.Timing);
         Assert.Equal([GdrSyncCodes.SoundsPartNotFirst, GdrSyncCodes.FrameMissing], value.Findings.Select(finding => finding.Code));
         Assert.True(value.InSync);
+    }
+
+    [Fact]
+    public void CheckWithNoBaselineIsNotMeasuredAndNeverInSync()
+    {
+        var check = GdrQuery.Check(new GdrCheckRequest(shared.NoBaselinePath), TestActors.Person).Value!;
+
+        var json = JsonNode.Parse(ProjectionJson.Serialize(check))!.AsObject();
+        Assert.Equal("not-measured", (string?)json["state"]);
+        Assert.True(json.ContainsKey("inSync"));
+        Assert.Null(json["inSync"]);
+        Assert.Contains("motif baseline capture", Assert.Single(check.NotMeasured).Command, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -706,6 +719,7 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine, GdrQueryTests
         Assert.True(listed.Succeeded, listed.Refusal?.Message);
         Assert.False(listed.Value!.HasBaseline);
         Assert.Empty(listed.Value.Records);
+        Assert.Contains("motif baseline capture", (string?)JsonNode.Parse(ProjectionJson.Serialize(listed.Value))!["reason"], StringComparison.Ordinal);
         Assert.Equal(RefusalCodes.GdrNoBaseline, GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1")).Refusal!.Code);
     }
 

@@ -214,7 +214,7 @@ public static class CommandCatalog
         new CommandDescriptor("open", typeof(OpenRequest), typeof(ProjectSummaryProjection), CommandSurface.Released, AgentClass.Draft)
         {
             Cli = CliCommandMetadata.FromSyntax("Commands", "open", new CliCommandSyntax(
-                "open", [CliCommandSyntax.Pos("<fwdata>", required: true)]), positionalArgument: "path"),
+                "open", [CliCommandSyntax.Pos("<fwdata>", required: true), CliCommandSyntax.Flag("delete-saved-results")]), positionalArgument: "path"),
         },
         new CommandDescriptor("hand-analysis check", typeof(HandAnalysisCheckRequest), typeof(HandAnalysisCheckResponse),
             CommandSurface.Released, AgentClass.Read)

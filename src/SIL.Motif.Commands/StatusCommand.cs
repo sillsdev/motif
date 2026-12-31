@@ -114,6 +114,7 @@ public static class StatusCommand
                 RefusalCodes.StoreOtherVersion when refusal.Facts.ContainsKey(RefusalFactNames.StoreNewer) =>
                     "Install the newer Motif version that created this store (never delete or reset it).",
                 RefusalCodes.StoreOtherVersion => $"motif open \"{fwDataPath}\"",
+                RefusalCodes.StoreUpgradeDeletesResults => $"motif open \"{fwDataPath}\" --delete-saved-results",
                 RefusalCodes.StoreOtherProject => $"motif store relocate --project \"{fwDataPath}\"",
                 _ => $"motif store restore --project \"{fwDataPath}\" <backup-dir>",
             };
@@ -196,6 +197,7 @@ public static class StatusCommand
         pendingReceiptId = null;
         var hasBaseline = false;
         var storeReadable = false;
+        string? storeProblem = null;
 
         var storePath = ProjectDatabaseCatalog.DatabasePathFor(project);
         try
@@ -245,11 +247,19 @@ public static class StatusCommand
         }
         catch (MotifStoreVersionException ex) when (ex.Newer)
         {
+            storeProblem = ex.Message;
             cacheState = "needs-resync";
             nextCommand = "Install the newer Motif version that created this store (never delete or reset it).";
         }
+        catch (MotifStoreVersionException ex) when (ex.Upgradable)
+        {
+            storeProblem = ex.Message;
+            cacheState = "needs-resync";
+            nextCommand = $"motif open \"{fwDataPath}\"";
+        }
         catch (Exception ex) when (ex is SqliteException or InvalidDataException or IOException or UnauthorizedAccessException or NotSupportedException or MotifStoreVersionException)
         {
+            if (ex is MotifStoreVersionException) storeProblem = ex.Message;
             cacheState = "needs-resync";
             nextCommand = $"motif status --project \"{fwDataPath}\" --repair";
         }
@@ -297,7 +307,8 @@ public static class StatusCommand
             staleLocksCleared,
             nextCommand,
             repaired,
-            repairSummary));
+            repairSummary,
+            storeProblem));
     }
 
     private static (bool Ok, string Detail) VerifyStoreIntegrity(ProjectLocator project)

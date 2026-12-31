@@ -71,6 +71,7 @@ switch (args)
             }
             Thread.Sleep(5);
         }
+        using var upgrade = StoreUpgradeRequest.Allow(deleteSavedResults: true);
         using var database = MotifDatabase.OpenOwned(storePath, project, expectedSchema, new Version(1, 0));
         using var db = database.OpenConnection();
         using var countCommand = db.CreateCommand();

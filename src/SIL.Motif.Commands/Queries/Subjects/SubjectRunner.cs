@@ -59,7 +59,8 @@ public static class SubjectRunner
 
     /// <summary>Answers every query from one open of the state, each with its own outcome, in order.</summary>
     public static CommandOutcome<IReadOnlyList<CommandOutcome<JsonObject>>> RunMany(string? projectPath, string? at,
-        IReadOnlyList<SubjectQuery> queries, SubjectOut? output, Actor actor, CancellationToken cancellationToken = default, AllomorphAttestation? attested = null)
+        IReadOnlyList<SubjectQuery> queries, SubjectOut? output, Actor actor, CancellationToken cancellationToken = default, AllomorphAttestation? attested = null,
+        Func<SubjectQuery, string>? cursorKey = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         if (ReadFileGuard.CheckQueryState(at, projectPath, actor, argument: "at") is { } atRefused)
@@ -70,7 +71,19 @@ public static class SubjectRunner
         var projectName = string.IsNullOrWhiteSpace(projectPath) ? null : Path.GetFileNameWithoutExtension(projectPath);
         return Open(projectPath, state, (cache, stamp) =>
         {
-            var answers = queries.Select(query => Read(cache, query, output, actor, stamp, projectName, attested, projectPath)).ToList();
+            // A batch line carries its own cursor, so each line is bound to itself and not to the whole call.
+            CommandOutcome<JsonObject> Answer(SubjectQuery query)
+            {
+                if (cursorKey?.Invoke(query) is not { } key)
+                    return Read(cache, query, output, actor, stamp, projectName, attested, projectPath);
+                if (!PageCursorBinding.Matches(query.Cursor, key))
+                    return CommandOutcome<JsonObject>.Refused(new Refusal(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument,
+                        "This line's cursor came from a line with another query, so following it would skip rows. " +
+                        "Remove the cursor, or repeat the first line exactly and add it."));
+                using var bound = PageCursorBinding.Begin(key);
+                return Read(cache, query, output, actor, stamp, projectName, attested, projectPath);
+            }
+            var answers = queries.Select(Answer).ToList();
             return CommandOutcome<IReadOnlyList<CommandOutcome<JsonObject>>>.Success(answers);
         }, cancellationToken);
     }

@@ -601,10 +601,12 @@ internal static class AgentTools
                 : Activity(c)))
             { Requests = [typeof(ActivityRequest)], FieldNames = new Dictionary<string, string?> { ["LogPath"] = "log", ["Limit"] = "limit", ["Cursor"] = "cursor" } },
         new("motif_open", string.Empty, AgentClass.Draft,
-            Schema.Object(("path", Schema.String("Path to an existing FieldWorks .fwdata project."), true)),
+            Schema.Object(("path", Schema.String("Path to an existing FieldWorks .fwdata project."), true),
+                ("delete_saved_results", Schema.Boolean("True lets an upgrade of an older Motif store delete its saved Jobs, Assessments, word results and review reports. Send it only when the person agreed."), false)),
             false, true, false, true,
             (c, a, ct) => Task.Run(() => OpenProject(c, a), ct))
-            { Requests = [typeof(OpenRequest)], NeedsProject = false },
+            { Requests = [typeof(OpenRequest)], NeedsProject = false,
+                FieldNames = new Dictionary<string, string?> { ["FwDataPath"] = "path", ["DeleteSavedResults"] = "delete_saved_results" } },
         new("motif_list_projects", string.Empty, AgentClass.Read, Schema.Object(), true, true, false, false,
             (c, a, ct) => Task.FromResult(ToolOutcome.Ok(System.Text.Json.JsonSerializer.SerializeToNode(
                 KnownProjectsQuery.List(), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!)))
@@ -891,7 +893,8 @@ internal static class AgentTools
     private static ToolOutcome OpenProject(ServerContext c, ToolArgs args)
     {
         var fwDataPath = args.Required("path");
-        return ToolOutcome.From(ProposalCommands.Open(new OpenRequest(fwDataPath, c.ProductVersion)));
+        var delete = args.Has("delete_saved_results") && args.RequiredBoolean("delete_saved_results");
+        return ToolOutcome.From(ProposalCommands.Open(new OpenRequest(fwDataPath, c.ProductVersion, delete)));
     }
 
     // One read tool for the Grammar Guide: a section when given its id, else the list of sections.
@@ -1049,6 +1052,7 @@ internal static class AgentTools
                 }
                 if (record.Words is null)
                     throw new ToolArgumentException("tool.invalid-argument", $"'{stored}' holds no word results.");
+                using var bound = PageCursorBinding.Also(AssessmentCursorKey(stored));
                 return CommandOutcome<JsonObject>.Success(
                     AssessSummary.PageStored(stored, record.Words, offset, limit, detailed));
             }), AssessNext(stored));
@@ -1062,17 +1066,26 @@ internal static class AgentTools
             return ToolOutcome.From(ProjectStoreCommand.ReadExisting(context.ProjectPath, absent, (database, _) =>
             {
                 var record = new AssessmentRepository(database).Get(reused);
+                using var bound = PageCursorBinding.Also(AssessmentCursorKey(reused));
                 var reusedPage = AssessSummary.PageStored(reused, record.Words ?? [], offset, limit, detailed);
                 if (record.Invocation is { } invocation) reusedPage["invocation"] = invocation.InvocationId;
                 return CommandOutcome<JsonObject>.Success(reusedPage);
             }), AssessNext(reused));
         }
+        // A run cut by max_words saves no Assessment, and its pages are read by repeating the call.
+        using var boundPage = outcome.Value!.AssessmentIds.FirstOrDefault() is { } saved
+            ? PageCursorBinding.Also(AssessmentCursorKey(saved))
+            : null;
         var page = AssessSummary.Page(outcome.Value!, offset, limit, detailed);
         return ToolOutcome.Ok(page, AssessNext(page["assessment"]?.GetValue<string>()));
     }
 
+    /// <summary>A page of an Assessment is read back by its id, so its cursor is bound to the id and not to the words measured.</summary>
+    internal static string AssessmentCursorKey(string assessment) =>
+        PageCursorBinding.KeyOf("assessment", [KeyValuePair.Create("assessment", assessment)]);
+
     private static string AssessNext(string? assessment) => assessment is null
-        ? "Read the counts first; narrow the word list to see the rest."
+        ? "No Assessment was saved: for more words, repeat this call with the same arguments and the nextCursor as cursor."
         : $"Read more words with motif_assess assessment={assessment} and the nextCursor of this page as cursor; " +
           "detail=detailed adds each word's readings for that page.";
 

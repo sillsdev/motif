@@ -447,6 +447,8 @@ internal static class StoreAndProjectTextRenderer
             text.AppendLine("Warning: an earlier Apply needs reconciliation; inspect the project before retrying.");
         if (r.StaleLocksCleared > 0)
             text.AppendLine($"Stale Trial locks cleared: {r.StaleLocksCleared}");
+        if (!string.IsNullOrWhiteSpace(r.StoreProblem))
+            text.AppendLine($"Store: {r.StoreProblem}");
         if (!string.IsNullOrWhiteSpace(r.RepairSummary))
             text.AppendLine($"Repair: {r.RepairSummary}");
         if (!string.IsNullOrWhiteSpace(r.NextCommand))

@@ -167,6 +167,36 @@ public static class GdrSyncChecker
             or GdrSyncCodes.SoundRuleNoSource or GdrSyncCodes.SoundsPartNotFirst
             or GdrSyncCodes.SectionStale or GdrSyncCodes.AdhocLinkMemberMismatch;
 
+    /// <summary>Whether a finding code says something could not be measured, rather than that the Guide is wrong.</summary>
+    public static bool IsNotMeasured(string code) =>
+        code is GdrSyncCodes.ExampleUnverified or GdrSyncCodes.QueryNotBuilt or GdrSyncCodes.QueryFailed
+            or GdrSyncCodes.ClaimNotRun;
+
+    /// <summary>False when a finding says the Guide is wrong, null when one says it was not measured, else true.</summary>
+    public static bool? InSync(IReadOnlyList<GdrSyncFinding> findings) =>
+        findings.Any(finding => !IsAdvisoryOnly(finding.Code) && !IsNotMeasured(finding.Code)) ? false
+        : findings.Any(finding => IsNotMeasured(finding.Code)) ? null : true;
+
+    /// <summary>What <paramref name="findings"/> say was not measured, each with the command that measures it.</summary>
+    public static IReadOnlyList<GdrNotMeasured> NotMeasured(IReadOnlyList<GdrSyncFinding> findings)
+    {
+        var missing = new List<GdrNotMeasured>();
+        void Add(string code, Func<IReadOnlyList<GdrSyncFinding>, string> what, string command)
+        {
+            var found = findings.Where(finding => finding.Code == code).ToArray();
+            if (found.Length > 0) missing.Add(new GdrNotMeasured(what(found), command));
+        }
+        Add(GdrSyncCodes.ExampleUnverified, found => $"{found.Sum(finding => finding.Count)} example word(s) have no saved " +
+            "reading of this grammar.", "motif assess <fwdata> --words <file>");
+        Add(GdrSyncCodes.QueryNotBuilt, found => $"{found.Count} query block(s) need a parse index that is not built.",
+            "motif guide check --project <fwdata> --build");
+        Add(GdrSyncCodes.QueryFailed, found => $"{found.Count} query block(s) failed or ran out of time.",
+            "motif guide check --project <fwdata> --timeout <seconds>");
+        Add(GdrSyncCodes.ClaimNotRun, found => $"{found.Count} claim finding(s) say a claim was not run.",
+            "motif guide check --project <fwdata> --claims");
+        return missing;
+    }
+
     /// <summary>Checks the records of <paramref name="cache"/>.</summary>
     public static GdrCheckResponse Check(LcmCache cache, IGdrExampleEvidence evidence)
     {

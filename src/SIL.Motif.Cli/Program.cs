@@ -233,7 +233,7 @@ private static bool TryRunOpen(
 
     var (flags, positionals, forwarded, repeated) = ParseArgs(args[1..], isQuery: false);
     if (repeated is not null || forwarded.Count > 0 || positionals.Count != 1 ||
-        flags.Keys.Any(key => key is not ("json" or "autonomous")))
+        flags.Keys.Any(key => key is not ("json" or "autonomous" or "delete-saved-results")))
         return false;
 
     var asJson = flags.ContainsKey("json");
@@ -248,7 +248,8 @@ private static bool TryRunOpen(
 
     try
     {
-        var outcome = ProjectOpenCommand.Open(new OpenRequest(projectPath, MotifProductVersion.CurrentText));
+        var outcome = ProjectOpenCommand.Open(new OpenRequest(projectPath, MotifProductVersion.CurrentText,
+            flags.ContainsKey("delete-saved-results")));
         CliCallNote.Current?.Refused(outcome.Refusal);
         var result = StoreUpgradeReport.Apply(storeUpgrades.Notices, CommandTextRenderer.Render(outcome, asJson), asJson);
         if (result.ExitCode == 0)
@@ -549,6 +550,35 @@ try
     if (repeated is { } twice)
         return Usage(RepeatedFlags.Message(resolvedUsageCommand, parsedPositionals, twice.Name, twice.Values),
             flags.ContainsKey("json") || asJson);
+    // Standard input is read once, by whichever of the command and the cursor key asks first.
+    Lazy<string>? queryDocumentRead = null;
+    string ReadQueryDocument(string source) => (queryDocumentRead ??=
+        new Lazy<string>(() => source == "-" ? InvocationInput.ReadAllStdin() : File.ReadAllText(source))).Value;
+    var unreadableInput = false;
+    string? KeyQueryDocument(string source)
+    {
+        // An unreadable document is left out of the key; the command reads it and reports why.
+        try
+        {
+            if (GuardInputRead(source, flags.GetValueOrDefault("project") ?? "", "query-json", allowStdin: true) is null)
+                return ReadQueryDocument(source);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
+            or NotSupportedException or System.Security.SecurityException)
+        {
+        }
+        unreadableInput = true;
+        return null;
+    }
+    var cursorKey = new Lazy<string>(() => CliCursorBinding.KeyOf(resolvedUsageCommand, parsedPositionals, flags,
+        usageArguments.Forwarded, rest, KeyQueryDocument, () => unreadableInput = true));
+    using var boundCursors = PageCursorBinding.Begin(() => cursorKey.Value);
+    if (CliCursorBinding.Refusal(resolvedUsageCommand, flags, () => cursorKey.Value, () => unreadableInput) is { } otherQuery)
+    {
+        var refused = CommandTextRenderer.Render(CommandOutcome<object>.Refused(otherQuery), flags.ContainsKey("json") || asJson);
+        error.Write(refused.Output);
+        return refused.ExitCode;
+    }
     // A count outside a block's expect fails the exit code; other findings stay advisory.
     var guideCountMismatch = false;
     int? checkExit = null;
@@ -933,8 +963,9 @@ try
         case "open":
             var openParsed = CliOptionParser.Parse(SyntaxFor("open"), rest);
             if (!openParsed.Ok)
-                return Usage("Usage: motif open <path-to-.fwdata> [--json]", asJson);
-            result = RenderProposal(ProposalCommands.Open(new OpenRequest(openParsed.Positionals[0], CliProductVersion())));
+                return Usage("Usage: motif open <path-to-.fwdata> [--delete-saved-results] [--json]", asJson);
+            result = RenderProposal(ProposalCommands.Open(new OpenRequest(openParsed.Positionals[0], CliProductVersion(),
+                openParsed.GetFlag("delete-saved-results"))));
             break;
 
         case "new":
@@ -2951,9 +2982,7 @@ try
                 string queryJson;
                 try
                 {
-                    queryJson = queryJsonSource == "-"
-                        ? InvocationInput.ReadAllStdin()
-                        : File.ReadAllText(queryJsonSource);
+                    queryJson = ReadQueryDocument(queryJsonSource);
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {

@@ -63,6 +63,11 @@ public static partial class RefusalCodes
     /// </summary>
     public const string StoreUpgradeFailed = "store.upgrade-failed";
     /// <summary>
+    /// Opening an older project store would delete saved Jobs, Assessments, word results or review reports, and the
+    /// caller did not ask for that; nothing was changed. Its facts carry the four counts, <c>fromSchema</c> and <c>toSchema</c>.
+    /// </summary>
+    public const string StoreUpgradeDeletesResults = "store.upgrade-deletes-results";
+    /// <summary>
     /// The Motif store beside the project is registered to a different project, as when a project is copied
     /// or renamed together with its store. Its facts carry <c>storePath</c> and <c>registeredProjectPath</c>.
     /// </summary>
@@ -110,6 +115,8 @@ public static partial class RefusalCatalog
             NextStep.PersonStep()),
         Spec(RefusalCodes.StoreOtherVersion, FailureReason.Refused,
             Command("open", ("path", NextArg.Fact("fwDataPath"))) with { RequiresFact = RefusalFactNames.StoreUpgradable }),
+        Spec(RefusalCodes.StoreUpgradeDeletesResults, FailureReason.Refused,
+            NextStep.PersonStep()),
         Spec(RefusalCodes.StoreUpgradeFailed, FailureReason.Refused,
             NextStep.PersonStep()),
         Spec(RefusalCodes.StoreRelocateConfirmationRequired, FailureReason.InvalidArgument),

@@ -117,6 +117,7 @@ public sealed partial class MotifDatabase : IDisposable
             RebuildOlder = supportedSchema == MotifSchema.CurrentSchema,
             CheckBeforeRebuild = old => RefuseOtherProjectOrNewerWorker(old, project, workerVersion),
             CarryAfterRebuild = StoreCarry.Copy,
+            RequireRebuildRequest = (old, schema, rows) => RequireUpgradeRequest(old, project, schema, supportedSchema, rows),
             // The old store is moved aside, not deleted; the project's [retention] backups setting caps how many stay.
             MoveAside = reason => StoreBackups.MoveAsideHeldExclusively(project, path, reason, timeProvider),
             MoveAsideUnfinished = finished => StoreBackups.HasMoveAsideWithoutReceipt(project, finished, StoreBackups.PreUpgrade),
@@ -276,6 +277,17 @@ public sealed partial class MotifDatabase : IDisposable
         // What cannot be inspected is left to the missing-lock refusal that follows.
         catch (Exception exception) when (exception is IOException or InvalidDataException) { return; }
         if (schema > 0 && schema < MotifSchema.CurrentSchema) throw NeedsUpgrade(path, name, schema);
+    }
+
+    private static void RequireUpgradeRequest(string path, ProjectLocator project, int schema, int target,
+        IReadOnlyDictionary<string, long> rows)
+    {
+        if (StoreUpgradeRequest.Active is not { } request) throw NeedsUpgrade(path, "Motif database", schema);
+        var saved = SavedResultCounts.From(rows);
+        if (request.DeleteSavedResults || !saved.Any) return;
+        throw new MotifStoreVersionException(MachineScope.FullPath(path), StoreUpgradeMessages.Format("UpgradeDeletesResults",
+            project.FullFwDataPath, schema, target, saved.Jobs, saved.Assessments, saved.WordResults, saved.ReviewReports))
+        { Upgradable = true, WouldDelete = saved, FromSchema = schema };
     }
 
     private static MotifStoreVersionException NeedsUpgrade(string path, string name, int schema) =>

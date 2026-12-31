@@ -362,7 +362,7 @@ internal static class AssessmentTextRenderer
                 (word["reading"] is { } reading ? " (" + reading + ")" : string.Empty) +
                 (word["stoppedBy"] is { } stoppedBy ? ", stopped by " + stoppedBy : string.Empty));
         if (page["nextCursor"] is { } next)
-            text.AppendLine($"More: motif assess <project> --summary --cursor {next}");
+            text.AppendLine($"More: repeat this command with --cursor {next}");
         return new CommandResult(0, text.ToString());
     }
 

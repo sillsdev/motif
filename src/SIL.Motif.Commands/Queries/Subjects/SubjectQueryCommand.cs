@@ -1,3 +1,5 @@
+using System.Globalization;
+using SIL.Motif.Host;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using SIL.Motif.Contract.Commands;
@@ -32,6 +34,8 @@ public static class SubjectQueryCommand
             return CommandOutcome<JsonObject>.Refused(changedRefused);
         if (ReadFileGuard.Check(request.ExpectGoldDoubled, request.ProjectPath, actor, argument: "expect_gold_doubled") is { } doubledRefused)
             return CommandOutcome<JsonObject>.Refused(doubledRefused);
+        if (request.Out is { } target && target is not ("true" or "") && OutFileGuard.Check(target, request.Force, request.ProjectPath, actor) is { } unwritable)
+            return CommandOutcome<JsonObject>.Refused(unwritable);
         var output = request.Out is null ? null : new SubjectOut(request.Out, request.Format ?? "tsv", request.Force, request.Limit);
         if (request.Out is null && (request.Format is not null || request.Force))
             return Refuse(request.Subject, "--format and --force go with --out.", "out");
@@ -163,7 +167,8 @@ public static class SubjectQueryCommand
             if (!counted.Succeeded) return CommandOutcome<IReadOnlyList<JsonObject>>.Refused(counted.Refusal!);
             attested = counted.Value;
         }
-        var outcome = SubjectRunner.RunMany(projectPath, at, good, null, actor, cancellationToken, attested);
+        var outcome = SubjectRunner.RunMany(projectPath, at, good, null, actor, cancellationToken, attested,
+            query => BatchLineKey(projectPath, at, source, query));
         if (!outcome.Succeeded) return CommandOutcome<IReadOnlyList<JsonObject>>.Refused(outcome.Refusal!);
         var next = 0;
         var lines = new List<JsonObject>();
@@ -183,6 +188,19 @@ public static class SubjectQueryCommand
             lines.Add(line);
         }
         return CommandOutcome<IReadOnlyList<JsonObject>>.Success(lines);
+    }
+
+    private static string BatchLineKey(string? projectPath, string? at, string? source, SubjectQuery query)
+    {
+        var arguments = new (string Name, string? Value)[]
+        {
+            ("project", projectPath), ("at", at ?? "baseline"), ("in", source), ("subject", query.Subject), ("where", query.Where),
+            ("select", query.Select), ("group", string.Join(',', query.Group ?? [])), ("having", query.Having),
+            ("examples", query.Examples.ToString(CultureInfo.InvariantCulture)), ("sort", query.Sort),
+        };
+        return PageCursorBinding.KeyOf("batch line",
+            arguments.Where(pair => !string.IsNullOrEmpty(pair.Value)).Select(pair => KeyValuePair.Create(pair.Name, pair.Value!)),
+            path => MachineScope.FullPath(path));
     }
 
     private static BatchSlot Bad(int number, JsonNode query, string problem, string subject) => new(query, null,

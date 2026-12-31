@@ -186,6 +186,8 @@ Uncertainty is never silently promoted to a settled decision.
 ### D7. The Guide check is a read of the captured project
 
 The CLI uses `guide …` throughout, with no `gdr` aliases. `guide check --project <fwdata> [--no-run] [--timeout <seconds>] [--json]` is a
+
+The check answers in three states: in sync, out of step, or not measured. A missing Baseline, an example word with no saved reading, or a query block or claim that did not run is not measured, never in sync and never out of step by itself; the answer names what is missing and the command that measures it.
 Developer read on the current Baseline's project copy and paired store: no unit of work and no parse of its own. Unless
 `--no-run` is given it also runs the Guide's `motif-query` blocks read-only (D2), one report line per block (id, section,
 status, rows, milliseconds) and an advisory finding for each block that is refused, not built or failed. Only

@@ -117,8 +117,8 @@ public sealed class GdrSyncPlan
         var findings = _findings.ToList();
         findings.InsertRange(_examplesAt, found);
         var counts = new GdrSyncCounts(_records, _sections, _links, _spellings.Count, checkedWords.Count, assessments);
-        return new GdrCheckResponse(true, findings.All(finding => GdrSyncChecker.IsAdvisoryOnly(finding.Code)),
-            _coverage, findings, counts);
+        return new GdrCheckResponse(true, GdrSyncChecker.InSync(findings), _coverage, findings, counts)
+            { NotMeasured = GdrSyncChecker.NotMeasured(findings) };
     }
 
     // A word does not parse only when its own search and its lowercase form's both finished without an analysis.

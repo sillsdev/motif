@@ -19,6 +19,8 @@ namespace SIL.Motif.Tests.Commands;
 /// </summary>
 public sealed class StoppedUpgradeTests : IDisposable
 {
+    // These tests are about what an upgrade does, so each asks for one the way `open` does.
+    private readonly IDisposable _upgrade = StoreUpgradeRequest.Allow(deleteSavedResults: true);
     private readonly string _root = MachineScope.Scratch("motif-stopped-upgrade", Guid.NewGuid().ToString("N"));
     private string FwData => Path.Combine(_root, "project.fwdata");
     private string Store => Path.Combine(_root, "project.motif.db");
@@ -36,6 +38,7 @@ public sealed class StoppedUpgradeTests : IDisposable
 
     public void Dispose()
     {
+        _upgrade.Dispose();
         StoreFiles.Quiesce(Store);
         try { Directory.Delete(_root, recursive: true); }
         catch (IOException) { }
@@ -389,8 +392,8 @@ public sealed class StoppedUpgradeTests : IDisposable
     {
         var expected = UpgradedCounts();
         var options = IsolatedRunner.Options(Path.Combine(_root, "wr"));
-        var firstStart = CliProcess.Start(options, "open", FwData, "--json");
-        var secondStart = CliProcess.Start(options, "open", FwData, "--json");
+        var firstStart = CliProcess.Start(options, "open", FwData, "--delete-saved-results", "--json");
+        var secondStart = CliProcess.Start(options, "open", FwData, "--delete-saved-results", "--json");
         CliProcess.UnderFaultHost(firstStart, "--no-runner");
         CliProcess.UnderFaultHost(secondStart, "--no-runner");
         using var first = TestChildren.Start(firstStart);
@@ -461,7 +464,7 @@ public sealed class StoppedUpgradeTests : IDisposable
 
     private async Task KillOpenAt(string step)
     {
-        var start = CliProcess.Start(IsolatedRunner.Options(Path.Combine(_root, "wr")), "open", FwData, "--json");
+        var start = CliProcess.Start(IsolatedRunner.Options(Path.Combine(_root, "wr")), "open", FwData, "--delete-saved-results", "--json");
         var reached = Path.Combine(_root, step + ".reached");
         CliProcess.UnderFaultHost(start, "--no-runner", "--hold-at-store-step", step, reached);
         using var child = TestChildren.Start(start);
@@ -503,7 +506,7 @@ public sealed class StoppedUpgradeTests : IDisposable
         (database, _) => CommandOutcome<IReadOnlyList<BacklogItemRow>>.Success(new BacklogRepository(database).AllItems()));
 
     private CommandOutcome<StoreOpenState> ProposalCommandsOpen() =>
-        ProjectStoreCommand.OpenAndUpgradeStore(FwData, MotifProductVersion.CurrentText);
+        ProjectStoreCommand.OpenAndUpgradeStore(FwData, MotifProductVersion.CurrentText, deleteSavedResults: true);
 
     // Every read before the upgrade is finished either shows the declarations or says to run motif open.
     private void AssertNeverAbsent(IReadOnlyDictionary<string, long> expected)

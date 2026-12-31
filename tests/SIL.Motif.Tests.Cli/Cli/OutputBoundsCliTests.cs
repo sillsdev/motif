@@ -103,6 +103,24 @@ public sealed class OutputBoundsCliTests : IDisposable
     }
 
     [Fact]
+    public void ACursorIsRefusedByAnotherQueryAndFollowedByTheSameOneAtAnyPageSize()
+    {
+        for (var i = 0; i < 5; i++)
+            Assert.Equal(0, Run("request", "create", "--project", _project, "--kind", "word", "--target", "w" + i, "--label", "l" + i).ExitCode);
+        var first = Run("list", "requests", "--project", _project, "--limit", "2", "--json");
+        var cursor = JsonNode.Parse(first.Output)!["nextCursor"]!.GetValue<string>();
+
+        var other = Run("list", "requests", "--project", _project, "--state", "open", "--cursor", cursor, "--json");
+        var same = Run("list", "requests", "--json", "--cursor", cursor, "--limit", "3", "--project", _project);
+
+        Assert.NotEqual(0, other.ExitCode);
+        Assert.Contains("paging.invalid", other.Output + other.Error, StringComparison.Ordinal);
+        Assert.Contains("without --cursor", other.Output + other.Error, StringComparison.Ordinal);
+        Assert.True(same.ExitCode == 0, same.Error + same.Output);
+        Assert.Equal(3, JsonNode.Parse(same.Output)!["requests"]!.AsArray().Count);
+    }
+
+    [Fact]
     public void ShowPagesOperationsAndComposeBatchReportsABoundedSummary()
     {
         Assert.Equal(0, Run("new", "--project", _project, "--draft", "d").ExitCode);
@@ -128,7 +146,8 @@ public sealed class OutputBoundsCliTests : IDisposable
         Assert.Equal(10, first["operations"]!.AsArray().Count);
         Assert.Equal(added, first["operationTotal"]!.GetValue<int>());
         Assert.True(first["operationsTruncated"]!.GetValue<bool>());
-        Assert.Equal(SIL.Motif.Contract.Responses.ResultPaging.Cursor(10), first["nextCursor"]!.GetValue<string>());
+        Assert.True(SIL.Motif.Contract.Responses.ResultPaging.TryOffset(first["nextCursor"]!.GetValue<string>(), out var next));
+        Assert.Equal(10, next);
 
         var seen = new List<string>();
         for (string? cursor = ""; cursor is not null;)
@@ -146,7 +165,7 @@ public sealed class OutputBoundsCliTests : IDisposable
 
         var text = Run("show", "d", "--project", _project, "--limit", "10");
         Assert.Contains($"operations (showing 1-10 of {added})", text.Output, StringComparison.Ordinal);
-        Assert.Contains("more operations: motif show d --project " + _project + " --cursor " + SIL.Motif.Contract.Responses.ResultPaging.Cursor(10) + " --limit 10, or --limit 200 for bigger pages",
+        Assert.Contains("more operations: motif show d --project " + _project + " --cursor " + first["nextCursor"]!.GetValue<string>() + " --limit 10, or --limit 200 for bigger pages",
             text.Output, StringComparison.Ordinal);
     }
 

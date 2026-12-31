@@ -92,6 +92,7 @@ public sealed class TextCoverageSelectionParityTests(PristineProjectFixture pris
             update.ExecuteNonQuery();
         }
 
+        Assert.True(ProjectStoreCommand.OpenAndUpgradeStore(path, "1.0", deleteSavedResults: true).Succeeded);
         var second = Assess(path);
 
         Assert.True(second.Succeeded, second.Refusal?.Message);
@@ -128,6 +129,7 @@ public sealed class TextCoverageSelectionParityTests(PristineProjectFixture pris
             update.ExecuteNonQuery();
         }
 
+        Assert.True(ProjectStoreCommand.OpenAndUpgradeStore(path, "1.0", deleteSavedResults: true).Succeeded);
         var second = Assess(path);
 
         Assert.True(second.Succeeded, second.Refusal?.Message);

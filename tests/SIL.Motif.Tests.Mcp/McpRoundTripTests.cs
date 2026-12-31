@@ -1542,9 +1542,11 @@ public sealed class McpRoundTripTests(
         Assert.Equal(10, first.GetProperty("operations").GetArrayLength());
         Assert.True(first.GetProperty("operationsTruncated").GetBoolean());
         Assert.True(first.GetProperty("operationTotal").GetInt32() >= 14);
-        Assert.Equal(SIL.Motif.Contract.Responses.ResultPaging.Cursor(10), first.GetProperty("nextCursor").GetString());
+        var next = first.GetProperty("nextCursor").GetString()!;
+        Assert.True(SIL.Motif.Contract.Responses.ResultPaging.TryOffset(next, out var offset));
+        Assert.Equal(10, offset);
 
-        var rest = (await session.CallAsync("motif_proposals", ("proposal", proposalId), ("cursor", SIL.Motif.Contract.Responses.ResultPaging.Cursor(10)), ("limit", 200)))
+        var rest = (await session.CallAsync("motif_proposals", ("proposal", proposalId), ("cursor", next), ("limit", 200)))
             .GetProperty("result");
         Assert.Equal(first.GetProperty("operationTotal").GetInt32() - 10, rest.GetProperty("operations").GetArrayLength());
         Assert.False(rest.TryGetProperty("nextCursor", out _));
@@ -1553,7 +1555,11 @@ public sealed class McpRoundTripTests(
             .GetProperty("result");
         Assert.Equal(first.GetProperty("operationTotal").GetInt32(), everything.GetProperty("operations").GetArrayLength());
 
-        var standings = (await session.CallAsync("motif_proposals", ("limit", 1), ("cursor", SIL.Motif.Contract.Responses.ResultPaging.Cursor(5)))).GetProperty("result");
+        string pastTheEnd;
+        using (SIL.Motif.Contract.Responses.PageCursorBinding.Begin(SIL.Motif.Contract.Responses.PageCursorBinding.KeyOf("motif_proposals",
+            [KeyValuePair.Create("project", project.FwDataPath)])))
+            pastTheEnd = SIL.Motif.Contract.Responses.ResultPaging.Cursor(5);
+        var standings = (await session.CallAsync("motif_proposals", ("limit", 1), ("cursor", pastTheEnd))).GetProperty("result");
         Assert.Equal(0, standings.GetProperty("proposals").GetArrayLength());
         Assert.True(standings.GetProperty("total").GetInt32() >= 1);
         Assert.Equal(5, standings.GetProperty("offset").GetInt32());
@@ -1575,7 +1581,8 @@ public sealed class McpRoundTripTests(
 
         Assert.Equal(1, first.GetProperty("proposals").GetArrayLength());
         Assert.True(first.GetProperty("total").GetInt32() >= 3);
-        Assert.Equal(SIL.Motif.Contract.Responses.ResultPaging.Cursor(1), first.GetProperty("nextCursor").GetString());
+        Assert.True(SIL.Motif.Contract.Responses.ResultPaging.TryOffset(first.GetProperty("nextCursor").GetString(), out var offset));
+        Assert.Equal(1, offset);
     }
 
     [Fact]

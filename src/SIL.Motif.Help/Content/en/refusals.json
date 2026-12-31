@@ -282,8 +282,12 @@
     "source": "Hand-written from the Motif store binding rules."
   },
   "store.other-version": {
-    "why": "Motif's data for this project was made by another version of Motif, so this version cannot read it. If the refusal names an older schema (storeUpgradable), run `motif open <fwdata>`, which upgrades the store, keeps what was written there and says what it did; never delete it. If it names a newer store (storeNewer), Motif will not reset or delete it: tell the linguist to install the newer Motif or restore a backup you made with motif store restore. Do not retry.",
+    "why": "Motif's data for this project was made by another version of Motif, so this version cannot read it. If the refusal names an older schema (storeUpgradable), run `motif open <fwdata>`, which upgrades the store or, when the upgrade would delete saved results, says which and how to agree to it; never delete the store. If it names a newer store (storeNewer), Motif will not reset or delete it: tell the linguist to install the newer Motif or restore a backup you made with motif store restore. Do not retry.",
     "source": "Hand-written from the Motif MCP refusal advice."
+  },
+  "store.upgrade-deletes-results": {
+    "why": "Upgrading this project's older Motif store would delete its saved results (the message and the jobs, assessments, wordResults and reviewReports facts count them), so nothing was changed. Proposals, decisions and the Grammar Guide stay. Tell the linguist the counts. Only if they agree, they run motif open \"{fwDataPath}\" --delete-saved-results, or you call motif_open with delete_saved_results true; then capture a Baseline and Trial again.",
+    "source": "Hand-written from the Motif store upgrade rules."
   },
   "store.upgrade-failed": {
     "why": "Motif could not upgrade this project's older store, and it changed nothing: the store is as it was. The refusal names the step that failed (failedStep) and the backup taken first (backupPath), when one was. Tell the linguist; do not retry in a loop and do not delete the store. If failedStep is disk-space, the linguist frees space on that disk, then runs motif open <fwdata>; if it is swap, opening the project again finishes the upgrade; otherwise the linguist can run motif store restore with backupPath.",
@@ -895,7 +899,7 @@
     "source": "Hand-written from Refusals.Guide.cs and GuideWordingRefusal."
   },
   "paging.invalid": {
-    "why": "The cursor is not the nextCursor of an earlier page of the same read, or the limit is out of range. Fix the limit or start again from the first page without a cursor.",
+    "why": "The cursor is not the nextCursor of an earlier page of the same read with the same arguments, or the limit is out of range. Fix the limit, repeat the first call exactly, or start again without a cursor.",
     "source": "Hand-written from Refusals.Paging.cs."
   },
   "phoneme.not-in-inventory": {

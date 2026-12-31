@@ -24,11 +24,16 @@ public sealed class GroupBMcpSerializedOutputTests(PristineProjectFixture pristi
     private readonly string _root = MachineScope.UniqueScratch("motif-group-b-mcp-");
     private static readonly IReadOnlyList<ExposedTool> Tools = MotifMcpServer.Expose(ToolProfile.Load("full"));
 
-    private (int Bytes, JsonNode Answer) Call(string project, string tool, JsonObject arguments)
+    private static void Know(string project)
     {
         using (var machine = SIL.Motif.Host.Store.MachineDatabase.Open(SIL.Motif.Worker.RunnerOptions.ResolveRoot()))
             new SIL.Motif.Host.Store.KnownProjectRegistry(machine).Record(SIL.Motif.Worker.Projects.ProjectWorkspaceKey.Compute(
                 new SIL.Motif.Contract.Projects.ProjectLocator(project, "project")), project, DateTimeOffset.UtcNow);
+    }
+
+    private (int Bytes, JsonNode Answer) Call(string project, string tool, JsonObject arguments)
+    {
+        Know(project);
         var context = new ServerContext(project, "1.0",
             new NoRunnerLauncher(new JobRunnerLaunchOptions(SIL.Motif.Worker.RunnerOptions.ResolveRoot(), null)),
             new ActivityLog(), ToolProfile.Load("full"), TextWriter.Null);
@@ -46,6 +51,29 @@ public sealed class GroupBMcpSerializedOutputTests(PristineProjectFixture pristi
         var copy = (JsonObject)arguments.DeepClone();
         if (cursor is not null) copy["cursor"] = cursor;
         return copy;
+    }
+
+    [Fact]
+    public async Task ACursorIsRefusedWhenTheNextCallAsksAnotherQuery()
+    {
+        using var project = new WalkthroughProject(pristine);
+        Know(project.FwDataPath);
+        var context = new ServerContext(project.FwDataPath, "1.0",
+            new NoRunnerLauncher(new JobRunnerLaunchOptions(SIL.Motif.Worker.RunnerOptions.ResolveRoot(), null)),
+            new ActivityLog(), ToolProfile.Load("full"), TextWriter.Null);
+        string cursor;
+        using (PageCursorBinding.Begin(PageCursorBinding.KeyOf("motif_activity", [KeyValuePair.Create("log", "\"a\"")])))
+            cursor = ResultPaging.Cursor(2);
+
+        // The call names a real project: an unknown project is reported before the cursor is checked.
+        var result = await MotifMcpServer.CallAsync(context, Tools, "motif_activity", new Dictionary<string, JsonElement>
+        {
+            ["project"] = JsonSerializer.SerializeToElement(project.FwDataPath),
+            ["cursor"] = JsonSerializer.SerializeToElement(cursor),
+        }, CancellationToken.None);
+
+        Assert.True(result.IsError);
+        Assert.Contains("paging.invalid", result.StructuredContent!.Value.GetRawText(), StringComparison.Ordinal);
     }
 
     [Fact]

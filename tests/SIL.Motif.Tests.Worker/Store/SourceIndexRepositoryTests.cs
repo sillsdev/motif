@@ -9,6 +9,8 @@ namespace SIL.Motif.Tests.Store;
 
 public sealed class SourceIndexRepositoryTests : IDisposable
 {
+    // These tests are about what an upgrade does, so each asks for one the way `open` does.
+    private readonly IDisposable _upgrade = StoreUpgradeRequest.Allow(deleteSavedResults: true);
     private readonly string _root = MachineScope.UniqueScratch("motif-source-index-");
 
     [Fact]
@@ -203,6 +205,7 @@ public sealed class SourceIndexRepositoryTests : IDisposable
 
     public void Dispose()
     {
+        _upgrade.Dispose();
         if (Directory.Exists(_root)) Directory.Delete(_root, true);
     }
 }
