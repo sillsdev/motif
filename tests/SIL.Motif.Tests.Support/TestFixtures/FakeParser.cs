@@ -1,3 +1,4 @@
+using System.Text;
 using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Platform;
@@ -84,18 +85,31 @@ internal static class FakeParser
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(copiedExecutable)!, "_fake-pangloss-candidate-facts.json"),
             JsonSerializer.Serialize(fixture));
 
-    internal static void WriteGrammarDigest(string copiedExecutable, string hexDigest) =>
+    internal static void WriteGrammarDigest(string copiedExecutable, string hexDigest)
+    {
+        GiveOwnBytes(copiedExecutable);
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(copiedExecutable)!, "_fake-pangloss-grammar-digest"),
             hexDigest);
+    }
+
+    /// <summary>Gives the copy the bytes of <paramref name="other"/>, so Motif takes both for one parser build.</summary>
+    internal static void TakeBuildOf(string copiedExecutable, string other) =>
+        File.Copy(other, copiedExecutable, overwrite: true);
 
     /// <summary>Makes the grammar digest follow how often the project file holds <paramref name="text"/>.</summary>
-    internal static void WriteGrammarDigestCounting(string copiedExecutable, string text) =>
+    internal static void WriteGrammarDigestCounting(string copiedExecutable, string text)
+    {
+        GiveOwnBytes(copiedExecutable);
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(copiedExecutable)!, "_fake-pangloss-grammar-digest-count"), text);
+    }
 
     /// <summary>A project whose file holds <paramref name="text"/> is a different grammar, with this digest.</summary>
-    internal static void WriteGrammarDigestWhenHolding(string copiedExecutable, string text, string hexDigest) =>
+    internal static void WriteGrammarDigestWhenHolding(string copiedExecutable, string text, string hexDigest)
+    {
+        GiveOwnBytes(copiedExecutable);
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(copiedExecutable)!, "_fake-pangloss-grammar-digest-when"),
             text + "\t" + hexDigest);
+    }
 
     internal static void OmitDescribeEntries(string copiedExecutable, params string[] entries) =>
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(copiedExecutable)!,
@@ -232,11 +246,30 @@ internal static class FakeParser
         return Path.Combine(candidateDirectory, ExecutableFileName);
     }
 
+    // The digest memo keys on parser bytes; the stamp names the folder, so later calls keep the identity.
+    private static void GiveOwnBytes(string copiedExecutable)
+    {
+        if (HasOwnBytes(copiedExecutable)) return;
+        var written = File.GetLastWriteTimeUtc(copiedExecutable);
+        using (var executable = new FileStream(copiedExecutable, FileMode.Append, FileAccess.Write))
+            executable.Write(OwnBytes(copiedExecutable));
+        File.SetLastWriteTimeUtc(copiedExecutable, written);
+    }
+
+    private static byte[] OwnBytes(string executable) =>
+        Encoding.UTF8.GetBytes("\nfake-parser-copy " + Path.GetFullPath(executable));
+
+    private static bool HasOwnBytes(string executable) =>
+        File.ReadAllBytes(executable).AsSpan().EndsWith(OwnBytes(executable));
+
     private static bool IsSameFile(string source, string target)
     {
         var existing = new FileInfo(target);
         if (!existing.Exists) return false;
         var original = new FileInfo(source);
-        return existing.Length == original.Length && existing.LastWriteTimeUtc == original.LastWriteTimeUtc;
+        if (existing.LastWriteTimeUtc != original.LastWriteTimeUtc) return false;
+        return existing.Length == original.Length ||
+            (Path.GetFileName(target) == ExecutableFileName && HasOwnBytes(target) &&
+                existing.Length == original.Length + OwnBytes(target).Length);
     }
 }

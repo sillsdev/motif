@@ -416,6 +416,7 @@ public sealed partial class ApplyProposalTests(
                 var altDir = Path.Combine(Path.GetDirectoryName(path)!, "alt-parser-" + Guid.NewGuid().ToString("N"));
                 parserPath = FakeParser.Copy(altDir);
                 FakeParser.WriteGrammarDigest(parserPath, new string('c', 64));
+                FakeParser.TakeBuildOf(parserPath, template.ParserPath);
                 var updatedEvidence = JsonSerializer.Serialize(candidate.Invocation! with
                 {
                     ExecutableBytesSha256 = SIL.Motif.Host.PanGloss.BatchInvocationEvidence.DigestFile(parserPath),
@@ -436,6 +437,7 @@ public sealed partial class ApplyProposalTests(
                 var altDir = Path.Combine(Path.GetDirectoryName(path)!, "empty-digest-parser-" + Guid.NewGuid().ToString("N"));
                 parserPath = FakeParser.Copy(altDir);
                 FakeParser.WriteGrammarDigest(parserPath, "");
+                FakeParser.TakeBuildOf(parserPath, template.ParserPath);
                 var updatedEvidence = JsonSerializer.Serialize(candidate.Invocation! with
                 {
                     ExecutableBytesSha256 = SIL.Motif.Host.PanGloss.BatchInvocationEvidence.DigestFile(parserPath),
@@ -478,6 +480,7 @@ public sealed partial class ApplyProposalTests(
                 var altDir = Path.Combine(Path.GetDirectoryName(path)!, "older-rule-parser-" + Guid.NewGuid().ToString("N"));
                 parserPath = FakeParser.Copy(altDir);
                 FakeParser.WriteGrammarDigest(parserPath, new string('c', 64));
+                FakeParser.TakeBuildOf(parserPath, template.ParserPath);
                 var updatedEvidence = JsonSerializer.Serialize(candidate.Invocation! with
                 {
                     ExecutableBytesSha256 = SIL.Motif.Host.PanGloss.BatchInvocationEvidence.DigestFile(parserPath),
