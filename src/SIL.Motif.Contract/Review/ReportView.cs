@@ -1145,7 +1145,7 @@ public sealed record ParserWorkChange : FlagFacts
     public double LimitRatio { get; init; } = Limit;
 
     /// <summary>Whether the limit of <see cref="LimitRatio"/> was passed; null when that was not measured: with no ratio, or
-    /// under the limit while a word that finished before was stopped after.</summary>
+    /// under the limit while a word that had a Reading or finished before was stopped after.</summary>
     public bool? OverLimit { get; init; }
 
     /// <summary>The words not summed.</summary>

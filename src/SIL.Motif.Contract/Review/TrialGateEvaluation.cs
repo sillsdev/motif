@@ -15,7 +15,7 @@ public static class TrialGateEvaluation
     /// <summary>The limitation saying stored Baseline rows disagree with a fresh parse.</summary>
     public const string BaselineRowsDisagree = "baseline-rows-disagree";
 
-    /// <summary>Named losses and words that finished in the Baseline whose candidate search stopped.</summary>
+    /// <summary>Named losses and words that had a Reading or finished in the Baseline whose candidate search stopped.</summary>
     public sealed record GateWords(IReadOnlyList<string>? LostWords, IReadOnlyList<string>? StoppedWords)
     {
         /// <summary>Canary words that had an analysis in the Baseline and changed it.</summary>
@@ -243,7 +243,7 @@ public static class TrialGateEvaluation
             : "Rerun the Trial with a larger limit, or change the Proposal.");
         string StoppedSentence() =>
             (gate.StoppedWords.Count > 0 ? gate.StoppedWords.Count + " word(s)" : "Some words") +
-            " that finished in the Baseline were stopped before they finished, so their outcome is not measured." +
+            " that had a Reading or finished in the Baseline were stopped before they finished, so their outcome is not measured." +
             (budget ? " Declare an intended stop on a parser budget with " +
                       $"`motif proposal trial --project <fwdata> {report.Pins.ProposalId} --refresh-report --expect-capped <file>`, " +
                 "which parses nothing again." : "");

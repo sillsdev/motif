@@ -1232,6 +1232,25 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
     }
 
     [Fact]
+    public void AWordStoppedOnBothSidesWithAReadingIsNotSaidToHaveFinishedInTheBaseline()
+    {
+        using var fixture = new SqliteProjectFixture();
+        var stopped = Changed("slow", [Featured(1, FeatureId(2))], [Featured(1, FeatureId(2))]);
+        AssessedWord Capped(AssessedWord row) => row with
+        {
+            Outcome = "capped", IsIncomplete = true, Morphology = row.Morphology! with { Capped = true },
+            Correctness = MorphologyCorrectness.Compare(row.Morphology! with { Capped = true }, []),
+        };
+        var rows = stopped.Rows!.Value;
+
+        var gate = ReadHeld(fixture.Project,
+            PublishGold(fixture.Project, stopped with { Rows = (Capped(rows.Before!), Capped(rows.After!)) })).Report.Gate!;
+
+        Assert.Equal(TrialGateState.Unmeasured, gate.State);
+        Assert.Contains("had a Reading or finished in the Baseline", gate.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AFeatureOnlyChangeIsNamedWithTheProjectsFeatureAndValue()
     {
         using var cache = pristine.NewScratch();
