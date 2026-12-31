@@ -28,14 +28,14 @@ public static class ResultPaging
 
     /// <summary>An opaque cursor for the page that starts <paramref name="offset"/> rows in.</summary>
     public static string Cursor(int offset) =>
-        System.Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("p" + offset.ToString(System.Globalization.CultureInfo.InvariantCulture)))
-            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        Encode("p" + offset.ToString(System.Globalization.CultureInfo.InvariantCulture) + CursorBinding.Suffix(offset));
+
+    private static string Encode(string text) =>
+        System.Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(text)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     /// <summary>An opaque cursor for a page that starts <paramref name="offset"/> rows in of the read named by <paramref name="stamp"/>, so a read that changed since is told from the one the cursor came from.</summary>
     public static string StampedCursor(int offset, string stamp) =>
-        System.Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(
-            "p" + offset.ToString(System.Globalization.CultureInfo.InvariantCulture) + "@" + stamp))
-            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        Encode("p" + offset.ToString(System.Globalization.CultureInfo.InvariantCulture) + CursorBinding.Suffix(offset) + "@" + stamp);
 
     /// <summary>The cursor of the page after one of <paramref name="returned"/> rows of a stamped read, or null at the end.</summary>
     public static string? NextStampedCursor(int offset, int returned, int total, string stamp) =>
@@ -55,7 +55,7 @@ public static class ResultPaging
             var at = text.IndexOf('@', System.StringComparison.Ordinal);
             if (text.Length < 4 || text[0] != 'p' || at < 2 || at == text.Length - 1) return false;
             stamp = text[(at + 1)..];
-            return int.TryParse(text.AsSpan(1, at - 1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out offset);
+            return TryNumber(text[1..at], out offset);
         }
         catch (System.FormatException)
         {
@@ -77,14 +77,19 @@ public static class ResultPaging
             padded = padded.PadRight(padded.Length + (4 - padded.Length % 4) % 4, '=');
             var text = System.Text.Encoding.UTF8.GetString(System.Convert.FromBase64String(padded));
             var stamp = text.IndexOf('@', System.StringComparison.Ordinal);
-            return text.Length > 1 && text[0] == 'p' &&
-                int.TryParse(text.AsSpan(1, (stamp < 0 ? text.Length : stamp) - 1), System.Globalization.NumberStyles.None,
-                    System.Globalization.CultureInfo.InvariantCulture, out offset);
+            return text.Length > 1 && text[0] == 'p' && TryNumber(text[1..(stamp < 0 ? text.Length : stamp)], out offset);
         }
         catch (System.FormatException)
         {
             return false;
         }
+    }
+
+    private static bool TryNumber(string bound, out int offset)
+    {
+        var query = bound.IndexOf('#', System.StringComparison.Ordinal);
+        return int.TryParse(query < 0 ? bound : bound[..query], System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out offset);
     }
 
     /// <summary>The offset <paramref name="cursor"/> names, or -1 when it is not a cursor this API issued.</summary>

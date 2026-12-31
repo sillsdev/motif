@@ -32,6 +32,8 @@ public static class SubjectQueryCommand
             return CommandOutcome<JsonObject>.Refused(changedRefused);
         if (ReadFileGuard.Check(request.ExpectGoldDoubled, request.ProjectPath, actor, argument: "expect_gold_doubled") is { } doubledRefused)
             return CommandOutcome<JsonObject>.Refused(doubledRefused);
+        if (request.Out is { } target && target is not ("true" or "") && OutFileGuard.Check(target, request.Force, request.ProjectPath, actor) is { } unwritable)
+            return CommandOutcome<JsonObject>.Refused(unwritable);
         var output = request.Out is null ? null : new SubjectOut(request.Out, request.Format ?? "tsv", request.Force, request.Limit);
         if (request.Out is null && (request.Format is not null || request.Force))
             return Refuse(request.Subject, "--format and --force go with --out.", "out");

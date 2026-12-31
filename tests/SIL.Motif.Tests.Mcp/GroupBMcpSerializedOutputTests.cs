@@ -49,6 +49,23 @@ public sealed class GroupBMcpSerializedOutputTests(PristineProjectFixture pristi
     }
 
     [Fact]
+    public async Task ACursorIsRefusedWhenTheNextCallAsksAnotherQuery()
+    {
+        var context = new ServerContext(Path.Combine(_root, "p.fwdata"), "1.0",
+            new NoRunnerLauncher(new JobRunnerLaunchOptions(SIL.Motif.Worker.RunnerOptions.ResolveRoot(), null)),
+            new ActivityLog(), ToolProfile.Load("full"), TextWriter.Null);
+        string cursor;
+        using (CursorBinding.Begin(CursorBinding.KeyOf("motif_activity", [KeyValuePair.Create("log", "\"a\"")])))
+            cursor = ResultPaging.Cursor(2);
+
+        var result = await MotifMcpServer.CallAsync(context, Tools, "motif_activity",
+            new Dictionary<string, JsonElement> { ["cursor"] = JsonSerializer.SerializeToElement(cursor) }, CancellationToken.None);
+
+        Assert.True(result.IsError);
+        Assert.Contains("paging.invalid", result.StructuredContent!.Value.GetRawText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ProgressTextsPassagesPageToEveryTextWithinTheBudget()
     {
         var (path, ids) = GroupBReadSeeds.ProgressTexts(pristine);

@@ -131,7 +131,7 @@ public sealed class AssessWordsFileIngressTests(PristineProjectFixture pristine)
         Assert.NotEmpty(parserCallsBeforeStoredPage);
         var storedResponse = await CallAsync(context, "motif_assess", Arguments(project.FwDataPath,
             ("assessment", JsonSerializer.SerializeToElement(assessment!)),
-            ("cursor", JsonSerializer.SerializeToElement(SIL.Motif.Contract.Responses.ResultPaging.Cursor(2))),
+            ("cursor", JsonSerializer.SerializeToElement(filePage.GetProperty("nextCursor").GetString())),
             ("limit", JsonSerializer.SerializeToElement(2))));
         var storedPage = storedResponse.GetProperty("result");
 

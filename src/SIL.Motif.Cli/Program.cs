@@ -549,6 +549,14 @@ try
     if (repeated is { } twice)
         return Usage(RepeatedFlags.Message(resolvedUsageCommand, parsedPositionals, twice.Name, twice.Values),
             flags.ContainsKey("json") || asJson);
+    var cursorKey = CliCursorBinding.KeyOf(resolvedUsageCommand, parsedPositionals, flags, usageArguments.Forwarded);
+    using var boundCursors = CursorBinding.Begin(cursorKey);
+    if (CliCursorBinding.Refusal(resolvedUsageCommand, flags, cursorKey) is { } otherQuery)
+    {
+        var refused = CommandTextRenderer.Render(CommandOutcome<object>.Refused(otherQuery), flags.ContainsKey("json") || asJson);
+        error.Write(refused.Output);
+        return refused.ExitCode;
+    }
     // A count outside a block's expect fails the exit code; other findings stay advisory.
     var guideCountMismatch = false;
     int? checkExit = null;

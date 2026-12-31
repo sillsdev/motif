@@ -103,6 +103,8 @@ public static class FormsQueryCommand
             return CommandOutcome<FormsQueryResponse>.Refused(atRefused);
         if (ReadFileGuard.CheckQueryState(request.Query.Vs, request.FwDataPath, actor, argument: "vs") is { } vsRefused)
             return CommandOutcome<FormsQueryResponse>.Refused(vsRefused);
+        if (request.Out is { } target && target is not ("true" or "") && OutFileGuard.Check(target, request.Force, request.FwDataPath, actor) is { } unwritable)
+            return CommandOutcome<FormsQueryResponse>.Refused(unwritable);
         var outcome = RunUnlimited(request, cache, parserPath, indexBuilder, cacheRoot);
         return outcome.Succeeded ? Page(outcome.Value!, request, actor) : outcome;
     }

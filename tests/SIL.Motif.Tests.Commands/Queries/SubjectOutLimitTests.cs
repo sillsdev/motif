@@ -128,6 +128,19 @@ public sealed class SubjectOutLimitTests(PristineProjectFixture pristine) : IDis
     }
 
     [Fact]
+    public void ATakenOutFileIsRefusedBeforeTheProjectIsRead()
+    {
+        var taken = Path.Combine(_folder, "taken.tsv");
+        File.WriteAllText(taken, "kept");
+
+        var outcome = SubjectQueryCommand.Run(
+            new SubjectQueryRequest(null, "words", Path.Combine(_folder, "absent.fwdata"), Out: taken), TestActors.Person);
+
+        Assert.Contains("--force", outcome.Refusal!.Message, StringComparison.Ordinal);
+        Assert.Equal("kept", File.ReadAllText(taken));
+    }
+
+    [Fact]
     public void AWordComesBackInTheFormItWasAskedInNotDecomposed()
     {
         var composed = "\u0b95\u0bca\U0001D11E".Normalize(NormalizationForm.FormC);

@@ -1,0 +1,1 @@
+- A page cursor now belongs to the query that made it. A CLI command or MCP call with other arguments refuses it with `paging.invalid` instead of skipping rows; `--limit` may still change between pages. An existing `--out` file without `--force` is refused before a subject or forms query runs.

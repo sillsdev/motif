@@ -1049,6 +1049,7 @@ internal static class AgentTools
                 }
                 if (record.Words is null)
                     throw new ToolArgumentException("tool.invalid-argument", $"'{stored}' holds no word results.");
+                using var bound = CursorBinding.Begin(AssessmentCursorKey(stored));
                 return CommandOutcome<JsonObject>.Success(
                     AssessSummary.PageStored(stored, record.Words, offset, limit, detailed));
             }), AssessNext(stored));
@@ -1062,14 +1063,20 @@ internal static class AgentTools
             return ToolOutcome.From(ProjectStoreCommand.ReadExisting(context.ProjectPath, absent, (database, _) =>
             {
                 var record = new AssessmentRepository(database).Get(reused);
+                using var bound = CursorBinding.Begin(AssessmentCursorKey(reused));
                 var reusedPage = AssessSummary.PageStored(reused, record.Words ?? [], offset, limit, detailed);
                 if (record.Invocation is { } invocation) reusedPage["invocation"] = invocation.InvocationId;
                 return CommandOutcome<JsonObject>.Success(reusedPage);
             }), AssessNext(reused));
         }
+        using var boundPage = CursorBinding.Begin(AssessmentCursorKey(outcome.Value!.AssessmentIds.FirstOrDefault() ?? string.Empty));
         var page = AssessSummary.Page(outcome.Value!, offset, limit, detailed);
         return ToolOutcome.Ok(page, AssessNext(page["assessment"]?.GetValue<string>()));
     }
+
+    /// <summary>A page of an Assessment is read back by its id, so its cursor is bound to the id and not to the words measured.</summary>
+    internal static string AssessmentCursorKey(string assessment) =>
+        CursorBinding.KeyOf("assessment", [KeyValuePair.Create("assessment", assessment)]);
 
     private static string AssessNext(string? assessment) => assessment is null
         ? "Read the counts first; narrow the word list to see the rest."

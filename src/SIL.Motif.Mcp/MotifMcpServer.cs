@@ -241,6 +241,14 @@ public static class MotifMcpServer
                 return ToolOutcome.Refused(forbidden);
             var toolArgs = new ToolArgs(args, tool.Tool.ArgumentNames, tool.Tool.Name);
             ValidateDetailAndLimit(tool, args);
+            var cursorKey = tool.Tool.Name == "motif_assess" && Text(args["assessment"]) is { } assessment
+                ? AgentTools.AssessmentCursorKey(assessment)
+                : CursorBinding.KeyOf(tool.Name, args.Select(pair => KeyValuePair.Create(pair.Key, pair.Value?.ToJsonString() ?? string.Empty)));
+            if (!CursorBinding.Matches(Text(args["cursor"]), cursorKey))
+                return ToolOutcome.Refused(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument,
+                    $"This cursor came from a {tool.Name} call with other arguments, so following it would skip rows. " +
+                    "Call again without cursor, or repeat the first call exactly and add it.");
+            using var boundCursors = CursorBinding.Begin(cursorKey);
             if (tool.Tool.ArgumentNames.Contains("project"))
             {
                 if (tool.Tool.NeedsProject)
