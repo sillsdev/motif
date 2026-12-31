@@ -385,6 +385,7 @@ public sealed class TrialAffectedFreezeTests(PristineProjectFixture pristine)
         public int Screens { get; private set; }
         public string? ParserSha256 => null;
         public string? ParserVersion => null;
+        public string? GrammarDigestOf(string fwDataPath) => null;
         public MarkedScreenRun Screen(MarkedScreenInput input, Action<string> notice, CancellationToken cancellationToken)
         {
             Screens++;

@@ -215,21 +215,101 @@ public sealed class ScreenCostRuleTests
                 "token", "sha256:o", "sha256:s", "sha256:g", "f", "p", 0,
                 new AssessmentRecordMaterial.Words([.. rows.Select(row => new AssessedWord(row.Word, "analysed", [], row.Ms))],
                     new BatchInvocationEvidence(id, null, "sha256:source", parser, null, "sha256:words", null, "sha256:tsv", null,
-                        "sha256:error", 1000, ParserWorkLimit.Default, 2))));
+                        "sha256:error", 1000, ParserWorkLimit.Default, 2)
+                    { GrammarDigest = "sha256:grammar", GrammarDigestSemantics = PanGlossInterfaceVersions.GrammarDigestSemantics })));
         Save("a1", "sha256:this", ("kept", 4000));
         Save("a2", "sha256:this", ("older", 2000));
         Save("a3", "sha256:other", ("unsaved", 90000));
 
         var parse = ScreenCostRule.StoredParse(repository, ["kept", "older", "unsaved"],
-            new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default), "sha256:this");
+            new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default), "sha256:this", "sha256:grammar").Parse;
 
         // 4 s, 2 s and their mean for the word with no time.
         Assert.Equal(TimeSpan.FromSeconds(9.0 / ScreenCostRule.ScreenThreads).TotalSeconds, parse!.Value.TotalSeconds, 3);
-        Assert.Null(ScreenCostRule.StoredParse(repository, ["kept"], null, "sha256:none"));
+        Assert.Null(ScreenCostRule.StoredParse(repository, ["kept"], null, "sha256:none", "sha256:grammar").Parse);
         // One timed word in ten is enough to go by; one in eleven is not.
         string[] Listed(int count) => ["kept", .. Enumerable.Range(1, count - 1).Select(at => $"untimed{at}")];
-        Assert.NotNull(ScreenCostRule.StoredParse(repository, Listed(10), null, "sha256:this"));
-        Assert.Null(ScreenCostRule.StoredParse(repository, Listed(11), null, "sha256:this"));
+        Assert.NotNull(ScreenCostRule.StoredParse(repository, Listed(10), null, "sha256:this", "sha256:grammar").Parse);
+        Assert.Null(ScreenCostRule.StoredParse(repository, Listed(11), null, "sha256:this", "sha256:grammar").Parse);
+    });
+
+    private sealed class CostedSource : ICostedScreenSource
+    {
+        public int Screens { get; private set; }
+        public string? ParserSha256 => "sha256:this";
+        public string? ParserVersion => "2";
+        public string? GrammarDigestOf(string fwDataPath) => "sha256:grammar";
+
+        public MarkedScreenRun Screen(MarkedScreenInput input, Action<string> notice, CancellationToken cancellationToken)
+        {
+            Screens++;
+            return new MarkedScreenRun([], [], null, "fake", 1);
+        }
+    }
+
+    private static void Record(AssessmentRepository repository, string id, int timeoutMs,
+        params AssessedWord[] rows) => Record(repository, id, "sha256:this", "sha256:grammar", ParserWorkLimit.Default, timeoutMs, rows);
+
+    private static void Record(AssessmentRepository repository, string id, string parser, string grammar, ParserWorkLimit work,
+        int timeoutMs, params AssessedWord[] rows) =>
+        repository.Record(new NewAssessmentRecord(id, null, null, "pangloss", "Coverage", "{\"words\":\"all\"}", "sha256:scope",
+            new AssessmentSubject.Words(Selection.Create("s", [.. rows.Select(row => row.Word)]), "whitespace", "1"),
+            "token", "sha256:o", "sha256:s", "sha256:g", "f", "p", 0,
+            new AssessmentRecordMaterial.Words(rows,
+                new BatchInvocationEvidence(id, null, "sha256:source", parser, null, "sha256:words", null, "sha256:tsv", null,
+                    "sha256:error", timeoutMs, work, 2)
+                {
+                    GrammarDigest = grammar,
+                    GrammarDigestSemantics = PanGlossInterfaceVersions.GrammarDigestSemantics,
+                })));
+
+    [Fact]
+    public void TimesOfARunUnderAShorterTimeLimitStillJudgeTheCost() => InStore(database =>
+    {
+        Record(new AssessmentRepository(database), "a1", 80_000,
+            [.. Words.Select(word => new AssessedWord(word, "analysed", [], 40))]);
+        var source = new CostedSource();
+
+        var run = ScreenCostRule.Run(source, new MarkedScreenInput("before", "after", Marking("root"), Words, "project"),
+            database, new TrialLimits(TimeSpan.FromMilliseconds(800_000_000), ParserWorkLimit.Default), CancellationToken.None);
+
+        Assert.Equal(1, source.Screens);
+        Assert.Equal(TrialScreenCost.Screened, run.Cost!.Decision);
+    });
+
+    [Fact]
+    public void AStoppedWordCountsAsAtLeastItsLimitAndAFinishedRowReplacesIt() => InStore(database =>
+    {
+        var repository = new AssessmentRepository(database);
+        var limits = new TrialLimits(TimeSpan.FromMilliseconds(800_000_000), ParserWorkLimit.Default);
+        double Seconds() => ScreenCostRule.StoredParse(repository, ["slow"], limits, "sha256:this", "sha256:grammar")
+            .Parse!.Value.TotalSeconds * ScreenCostRule.ScreenThreads;
+
+        Record(repository, "short", 2000, new AssessedWord("slow", "timed-out", [], 7));
+        Assert.Equal(2, Seconds(), 3);
+        Record(repository, "long", 80_000, new AssessedWord("slow", "timed-out", [], 7));
+        Assert.Equal(80, Seconds(), 3);
+        Record(repository, "done", 800_000, new AssessedWord("slow", "analysed", [], 3000));
+        Record(repository, "again", 90_000, new AssessedWord("slow", "timed-out", [], 7));
+        Assert.Equal(3, Seconds(), 3);
+    });
+
+    [Theory]
+    [InlineData("sha256:other", "sha256:grammar", 0, "are for another parser build")]
+    [InlineData("sha256:this", "sha256:grammar", 7, "are for another parser work limit")]
+    [InlineData("sha256:this", "sha256:other", 0, "are for another grammar")]
+    public void TheLineSaysWhySavedTimesDoNotCount(string parser, string grammar, int work, string expected) => InStore(database =>
+    {
+        Record(new AssessmentRepository(database), "a1", parser, grammar,
+            work == 0 ? ParserWorkLimit.Default : new ParserWorkLimit(work), 80_000,
+            [.. Words.Select(word => new AssessedWord(word, "analysed", [], 40))]);
+        var source = new CostedSource();
+
+        var run = ScreenCostRule.Run(source, new MarkedScreenInput("before", "after", Marking("root"), Words, "project"),
+            database, new TrialLimits(TimeSpan.FromSeconds(80), ParserWorkLimit.Default), CancellationToken.None);
+
+        Assert.Equal(0, source.Screens);
+        Assert.Equal($"No screen: the recorded parse times {expected}, so its cost cannot be judged.", run.Cost!.Line);
     });
 
     private static void InStore(Action<SIL.Motif.Host.Store.MotifDatabase> use)

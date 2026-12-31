@@ -321,10 +321,12 @@ internal static class Program
             var answer = behaviour.ScreenAnswers is { } map && map.TryGetValue(word, out var named) ? named : "undecided";
             var parts = answer.Split(':', 2);
             var reason = parts.Length == 2 ? parts[1] : parts[0] == "undecided" ? "construct.unsupported" : null;
-            return JsonSerializer.Serialize(new Dictionary<string, object?>
+            var row = new Dictionary<string, object?>
             {
                 ["type"] = "screen-row", ["index"] = index, ["wordform"] = word, ["outcome"] = parts[0], ["reason"] = reason,
-            });
+            };
+            if (behaviour.ScreenAffected is { } affected) row["affected"] = affected.GetValueOrDefault(word, "maybe");
+            return JsonSerializer.Serialize(row);
         });
         File.WriteAllLines(rowsPath, rows);
         File.WriteAllText(summaryPath, JsonSerializer.Serialize(new Dictionary<string, object?>
@@ -1194,6 +1196,9 @@ internal static class Program
         public string ModelFingerprint { get; init; } = "fp-1";
         public IReadOnlyList<FakeWord> Words { get; init; } = [new FakeWord("motifa", "complete")];
         public IReadOnlyDictionary<string, string>? ScreenAnswers { get; init; }
+
+        /// <summary>The marked query's answer by word, <c>maybe</c> for a word not named; null leaves it out of the rows.</summary>
+        public IReadOnlyDictionary<string, string>? ScreenAffected { get; init; }
         public string? ScreenBuild { get; init; }
         public string? TraceSignature { get; init; }
         public string? TraceJson { get; init; }
