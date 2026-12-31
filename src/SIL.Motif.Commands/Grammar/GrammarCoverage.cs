@@ -266,7 +266,13 @@ internal static class GrammarCoverage
                 applies == 0 ? ProgressCoverageSource.WholeCorpus : ProgressCoverageSource.BaselineAndAffectedTrial,
                 applies, list.Words.Count, list.Words.Count - carried, carried, (int)(types?.Adjudicated ?? 0),
                 tokens?.Adjudicated, states.Count(standing => standing is CoverageWord.Stopped or CoverageWord.StoppedByClock),
-                states.Count(standing => standing == CoverageWord.Skipped)),
+                states.Count(standing => standing == CoverageWord.Skipped))
+            {
+                ListHash = list.Hash,
+                Parser = identity.Parser,
+                WorkLimit = identity.WorkLimit,
+                TimeLimitMs = identity.TimeLimitMs,
+            },
             State = new CoverageState(list.Hash, identity.GrammarAfter, identity.Parser, identity.WorkLimit,
                 identity.TimeLimitMs, applies, states),
         };

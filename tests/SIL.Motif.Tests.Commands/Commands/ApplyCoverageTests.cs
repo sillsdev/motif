@@ -47,6 +47,9 @@ public sealed class ApplyCoverageTests(PristineProjectFixture pristine, ITestOut
 
         var row = await lane.TrialAndApply("motifa", output);
         Assert.Equal(ProgressCoverageSource.WholeCorpus, row.Coverage?.Basis);
+        Assert.NotNull(row.Coverage!.ListHash);
+        Assert.NotNull(row.Coverage.Parser);
+        Assert.NotNull(row.Coverage.WorkLimit);
         lane.Assess();
         var progress = lane.Progress(output);
         Assert.Equal(Share(progress, "1"), row.TokenCoverage!.Value, 6);

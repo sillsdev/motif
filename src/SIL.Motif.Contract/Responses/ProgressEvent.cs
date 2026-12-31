@@ -165,7 +165,23 @@ public static class ProgressCoverageSource
 /// <param name="StoppedAtLimit">Words that stopped at a limit and are in neither share.</param>
 /// <param name="Skipped">Words the parser skipped, in neither share.</param>
 public sealed record ProgressCoverageFacts(string Basis, int AppliesSinceWholeList, int Words, int Measured, int Carried,
-    int CountedWords, long? CountedTokens, int StoppedAtLimit, int Skipped);
+    int CountedWords, long? CountedTokens, int StoppedAtLimit, int Skipped)
+{
+    /// <summary>
+    /// A digest of the word list and its counts. Figures over different digests do not compare. Null on a row recorded
+    /// without it, which also lacks <see cref="Parser"/> and the limits.
+    /// </summary>
+    public string? ListHash { get; init; }
+
+    /// <summary>The sha256 of the parser build.</summary>
+    public string? Parser { get; init; }
+
+    /// <summary>The per-word parser work limit, null when unbounded.</summary>
+    public long? WorkLimit { get; init; }
+
+    /// <summary>The per-word time limit in milliseconds, null when it had none.</summary>
+    public int? TimeLimitMs { get; init; }
+}
 
 /// <summary>What a Trial measured under, so that its Apply can compose coverage without parsing.</summary>
 /// <param name="GrammarBefore">The grammar digest of the Baseline the Trial started from.</param>
