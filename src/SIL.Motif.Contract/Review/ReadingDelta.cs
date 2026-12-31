@@ -373,7 +373,13 @@ public static class ReadingDeltaBuilder
     {
         ArgumentNullException.ThrowIfNull(before);
         ArgumentNullException.ThrowIfNull(after);
-        if (before.SenseFree() != after.SenseFree()) return false;
+        if (!before.SameSenseFree(after)) return false;
+        return ListedSensesKept(before, after);
+    }
+
+    // For two readings already known to differ only in senses.
+    internal static bool ListedSensesKept(ReadingSignature before, ReadingSignature after)
+    {
         for (var index = 0; index < before.Morphemes.Length; index++)
         {
             var kept = after.Morphemes[index];

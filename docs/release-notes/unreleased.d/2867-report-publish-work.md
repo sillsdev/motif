@@ -1,0 +1,1 @@
+- Publishing a Trial report is much faster when a change touches many words: in a synthetic list of 20,000 changed words it took about 4 minutes and now takes under 1. The report is unchanged (#2867).
