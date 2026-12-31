@@ -11,7 +11,7 @@ Set-StrictMode -Version Latest
   A test run's diskWrites (bytes) counts test.ps1 and the descendants that were waited for. It does not count an
   orphan (a process whose parent exited first), a process still running, filesystem journal and metadata writes, or
   swap writes.
-  Each log keeps its newest 1000 lines once it passes 2000; writes and the trim share one lock file.
+  Each log keeps its newest 20000 lines once it passes 22000; writes and the trim share one lock file.
   Admission belongs to whoever runs the script: `stile run --class normal -- pwsh ./build.ps1`.
 #>
 
@@ -23,8 +23,8 @@ function Get-MotifReceiptDirectory {
 }
 
 # Each log keeps its newest lines only; the trim runs under the same lock as every append.
-$script:ReceiptMaxLines = 2000
-$script:ReceiptKeepLines = 1000
+$script:ReceiptMaxLines = 22000
+$script:ReceiptKeepLines = 20000
 
 function Open-MotifReceiptLock {
     param([Parameter(Mandatory)][string] $Path)
@@ -47,8 +47,8 @@ function Add-MotifReceipt {
         $lock = Open-MotifReceiptLock -Path "$path.lock"
         if ($null -eq $lock) { return }
         [IO.File]::AppendAllText($path, $line + "`n")
-        # About 300 bytes a line: the line count is only worth reading once the file is plainly past the cap.
-        if ([IO.FileInfo]::new($path).Length -gt ($script:ReceiptMaxLines * 150)) {
+        # About 450 bytes a line: a file under that size for the cap is not reread to count its lines.
+        if ([IO.FileInfo]::new($path).Length -gt ($script:ReceiptMaxLines * 450)) {
             $lines = [IO.File]::ReadAllLines($path)
             if ($lines.Count -gt $script:ReceiptMaxLines) {
                 $temporary = "$path.tmp"

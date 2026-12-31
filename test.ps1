@@ -267,6 +267,7 @@ if ($unfinishedCopy) { Write-Host $unfinishedCopy -ForegroundColor Yellow }
 Import-Module (Join-Path $repoRoot 'tools/MotifCheckKey.psm1') -Force
 # The tree as the run found it, for its receipt.
 $receiptSource = Get-MotifReceiptSource -RepoRoot $repoRoot
+$testFilter = $null # stays null, and out of the receipt, unless the run is one filter or a whole suite
 $testSlot = $null
 $callerResultsRoot = $env:MOTIF_TEST_RESULTS_ROOT
 $callerPreparedRoot = $env:MOTIF_TEST_PREPARED_ROOT
@@ -367,6 +368,7 @@ if ($changedClasses) {
     if ($Explain) { Exit-Run 0 }
 }
 $classesOnly = $changedClasses -and -not $changedPlan.Tooling
+if (-not ($changedClasses -or $System -or $RunShard -or $PlanShards)) { $testFilter = [string] $runFilter }
 # A -Project run is an iteration, and a class selection skips them unless what they test changed.
 $runTooling = -not $Project -and -not $classesOnly -and ($null -eq $runShardIndex -or $runShardIndex -eq 0)
 
@@ -1149,7 +1151,7 @@ finally {
         }
         Format-MotifDiskWrites -DiskWrites $diskWrites -Held $held -Steps:$ciRun | ForEach-Object { Write-Host $_ }
     }
-    Add-MotifReceipt -RepoRoot $repoRoot -Log runs -Value ([ordered]@{
+    $receipt = [ordered]@{
         scratch = $(if ($scratch) { $scratch.Record })
         diskWrites = $diskWrites
         tree = $receiptSource.tree; mergeBase = $receiptSource.mergeBase
@@ -1157,7 +1159,9 @@ finally {
         buildSeconds = $script:buildSeconds; testSeconds = $script:testSeconds
         totalSeconds = [Math]::Round($runClock.Elapsed.TotalSeconds, 1); exitCode = $(if ($null -eq $script:runExit) { 130 } else { $script:runExit })
         allHere = $(if ($AllHere) { $AllHere } else { $null })
-        capped = $(if ($capped) { [ordered]@{ capSeconds = $capped.CapSeconds; runClasses = $capped.RunClasses; leftOutClasses = $capped.LeftOutClasses; leftOutSeconds = $capped.LeftOutSeconds; fullCheck = $false } } else { $null }) })
+        capped = $(if ($capped) { [ordered]@{ capSeconds = $capped.CapSeconds; runClasses = $capped.RunClasses; leftOutClasses = $capped.LeftOutClasses; leftOutSeconds = $capped.LeftOutSeconds; fullCheck = $false } } else { $null }) }
+    if ($null -ne $testFilter) { $receipt.filter = $testFilter }
+    Add-MotifReceipt -RepoRoot $repoRoot -Log runs -Value $receipt
     Exit-MotifWorktreeLock -LockHandle $processLock
     # Without this pwsh exits 0 from an interrupted script, which a caller reads as a pass.
     if ($null -eq $script:runExit) { $host.SetShouldExit(130) }
