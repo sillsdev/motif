@@ -18,8 +18,8 @@ function Invoke-Git {
     if ($LASTEXITCODE -ne 0) { throw "git $($Arguments -join ' ') failed" }
 }
 function Invoke-FixtureBuild {
-    param([string] $Root)
-    $output = & dotnet build (Join-Path $Root 'app/App.csproj') -nodeReuse:false -p:UseSharedCompilation=false -v:q -nologo 2>&1
+    param([string] $Root, [switch] $Rebuild)
+    $output = & dotnet build (Join-Path $Root 'app/App.csproj') @(if ($Rebuild) { '--no-incremental' }) -nodeReuse:false -p:UseSharedCompilation=false -v:q -nologo 2>&1
     if ($LASTEXITCODE -ne 0) { throw "fixture build failed in $Root`n$($output -join "`n")" }
 }
 # What the built program prints, and the library's public types.
@@ -182,6 +182,53 @@ try {
 
     # Nothing is left in the staging folder once the copy is in place.
     Assert-True (-not (Test-Path (Join-Path $lf 'bin/.warm-copy-stage'))) 'A finished copy leaves no staging folder.'
+
+    # Checked out before the donor's build, so a changed file looks older than its outputs.
+    Set-Content (Join-Path $main '.editorconfig') "root = true`n[*.cs]`n"
+    Set-Content (Join-Path $main 'lib/Unused.cs') 'namespace Lib; internal static class Unused { internal static void Run() { int never = 1; } }'
+    Invoke-Git $main @('add', '-A')
+    Invoke-Git $main @('commit', '--quiet', '-m', 'configuration')
+    $configurationBase = "$(& git -C $main rev-parse HEAD)"
+    Set-Content (Join-Path $main 'lib/Value.cs') 'namespace Lib; public static class Value { public static string Get() => "committed"; }'
+    Invoke-Git $main @('commit', '--quiet', '-a', '-m', 'committed edit')
+    $committed = "$(& git -C $main rev-parse HEAD)"
+    $lateDonor = New-Worktree 'late-donor' $configurationBase
+    $newValue = { param($at, $value) Set-Content (Join-Path $at 'lib/Value.cs') "namespace Lib; public static class Value { public static string Get() => `"$value`"; }" }
+    foreach ($case in @(
+            @{ Name = 'uncommitted'; Edit = { param($at) & $newValue $at 'uncommitted' }; Behaviour = 'uncommitted|Lib.Value' },
+            @{ Name = 'committed'; Commit = $committed; Behaviour = 'committed|Lib.Value' },
+            @{ Name = 'untracked'; Edit = { param($at) Set-Content (Join-Path $at 'lib/.editorconfig') "[*.cs]`ndotnet_diagnostic.CS0219.severity = error" }; Fails = 'CS0219' },
+            @{ Name = 'props'; Edit = { param($at) Set-Content (Join-Path $at 'Directory.Build.props') '<Project><PropertyGroup><EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup></Project>' }
+                Fails = 'CS0219' },
+            @{ Name = 'editorconfig'; Edit = { param($at) Add-Content (Join-Path $at '.editorconfig') 'dotnet_diagnostic.CS0219.severity = error' }; Fails = 'CS0219' },
+            @{ Name = 'globalconfig'; Edit = { param($at) Set-Content (Join-Path $at '.globalconfig') "is_global = true`ndotnet_diagnostic.CS0219.severity = error" }; Fails = 'CS0219' })) {
+        foreach ($other in Get-ChildItem -LiteralPath $root -Directory) {
+            Remove-Item (Join-Path $other.FullName 'bin') -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        $late = New-Worktree "late-$($case.Name)" $(if ($case.ContainsKey('Commit')) { $case.Commit } else { $configurationBase })
+        if ($case.ContainsKey('Edit')) { & $case.Edit $late }
+        Invoke-FixtureBuild $lateDonor -Rebuild
+        Assert-Match (Copy-MotifWarmBuild -RepoRoot $late -Reflink $copy) 'from late-donor' "The '$($case.Name)' copy must come from the late donor."
+        if ($case.ContainsKey('Fails')) {
+            $failure = try { Invoke-FixtureBuild $late; '' } catch { "$_" }
+            Assert-Match $failure $case.Fails "A changed $($case.Name) must be applied by the first build of the copy."
+        }
+        else {
+            Invoke-FixtureBuild $late
+            Assert-True ((Get-Behaviour $late) -ceq $case.Behaviour) "The '$($case.Name)' change was not built: '$(Get-Behaviour $late)'."
+        }
+    }
+
+    # A configuration file that only the donor has leaves nothing newer behind, and no project owns the root.
+    foreach ($other in Get-ChildItem -LiteralPath $root -Directory) {
+        Remove-Item (Join-Path $other.FullName 'bin') -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    $lacking = New-Worktree 'late-lacking' $configurationBase
+    Set-Content (Join-Path $lateDonor '.globalconfig') 'is_global = true'
+    Invoke-FixtureBuild $lateDonor -Rebuild
+    Assert-Match (Copy-MotifWarmBuild -RepoRoot $lacking -Reflink $copy) '2 project\(s\) lost a file' `
+        'A configuration file the copy lacks must touch every project below it.'
+    Remove-Item -LiteralPath (Join-Path $lateDonor '.globalconfig') -Force
 
     # Killed before the first rename, a plain build stays; killed between renames, none of it does.
     foreach ($case in @(@{ At = 0; Kept = $true; Seen = 'never reached' }, @{ At = 1; Kept = $false; Seen = 'partly placed' })) {
