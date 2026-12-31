@@ -278,6 +278,19 @@ public sealed class AuthorAffixTemplateComposerTests : IDisposable
     }
 
     [Fact]
+    public void RemovingATemplatesLastSlotWarnsThatItHasNone()
+    {
+        var category = GetCategory(_cache, _seed.PartOfSpeechId);
+        var slot = CreateSlot(_cache, category, "Only");
+        var template = CreateTemplate(_cache, category, "Emptied", [], [slot]);
+
+        var warning = Assert.Single(Warnings(ScratchDryRun.Of(_cache, Proposal(EditAffixTemplateComposer.Build(_cache,
+            new EditAffixTemplateIntent(Id(template), [], [], [Id(slot)], []))))));
+
+        Assert.StartsWith(GrammarFindingCodes.TemplateHasNoSlots + ": Template 'Emptied'", warning, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ANonFinalTemplateADerivationContinuesFromDoesNotWarn()
     {
         var category = GetCategory(_cache, _seed.PartOfSpeechId);

@@ -8,7 +8,7 @@ using SIL.Motif.Runner.Composers;
 namespace SIL.Motif.Runner.Operations;
 
 /// <summary>
-/// Adds a Dry Run warning for an affix template the operations create without a slot, and for a touched template with
+/// Adds a Dry Run warning for an affix template the operations leave without a slot, and for a touched template with
 /// slots whose Final value is false while no derivational affix takes
 /// its category as input. A word can end only after a final template or after a derivation that continues from it, so
 /// such a template never completes a word and its words stay unparsed. This reads the project's analyses, not a parse.
@@ -19,8 +19,11 @@ internal static class NonFinalTemplateWarnings
     {
         var touched = TouchedTemplates(cache, operations);
         if (touched.Count == 0) return;
-        var created = operations.Where(operation => operation.Kind == PartOfSpeechAffixTemplatesOperationKinds.Create)
-            .Select(operation => operation.EntityId?.ToGuid()).ToHashSet();
+        // Templates these operations add, or take a slot from.
+        var emptied = operations.Where(operation => operation.Kind is PartOfSpeechAffixTemplatesOperationKinds.Create
+                or MoInflAffixTemplatePrefixSlotsOperationKinds.RemoveRefPrefixSlots
+                or MoInflAffixTemplateSuffixSlotsOperationKinds.RemoveRefSuffixSlots)
+            .Select(operation => (operation.EntityId ?? operation.Target)?.ToGuid()).ToHashSet();
         var derivations = cache.ServiceLocator.GetInstance<IMoDerivAffMsaRepository>().AllInstances().ToArray();
         foreach (var template in touched.Values)
         {
@@ -31,10 +34,11 @@ internal static class NonFinalTemplateWarnings
             // The parser skips a template with no slot, so its Final value has no effect.
             if (AffixTemplateSlots.None(template))
             {
-                if (created.Contains(template.Guid))
+                if (emptied.Contains(template.Guid))
                     Add(effects, template, $"{GrammarFindingCodes.TemplateHasNoSlots}: Template '{templateName}' for " +
                         $"{categoryName} has no slots, so the parser skips it and its Final value has no effect. " +
-                        "Add a slot with compose-author-affix-slot, or leave the template out.");
+                        "Attach a slot with compose-edit-affix-template (compose-author-affix-slot makes one), " +
+                        "or leave the template out.");
                 continue;
             }
             if (template.Final) continue;

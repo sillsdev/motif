@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using SIL.Motif.Commands.Assess;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
@@ -133,9 +134,10 @@ public static class ProposalTrialReads
         if (request.ExpectLoss is not null)
         {
             if (!File.Exists(request.ExpectLoss)) return Refuse(Invalid("--expect-loss names a file that exists."));
-            var read = DeclaredReadingChanges.ReadWordList(request.ExpectLoss);
+            var read = WordListFile.ResolveLossDeclarations(request.ExpectLoss);
             if (!read.Succeeded) return Refuse(read.Refusal!);
-            declared = read.Value;
+            declared = read.Value!.Select(line => line.AnalysisId is null ? line.Word : line.Word + "\t" + line.AnalysisId)
+                .ToArray();
         }
         IReadOnlyList<string>? goldDoubled = null;
         if (request.ExpectGoldDoubled is not null)

@@ -296,7 +296,7 @@ public static partial class ProposalCommands
                 operation.Kind == PartOfSpeechAffixTemplatesOperationKinds.Create && !filled.Contains(operation.EntityId)))
                 yield return new ComposeAdvisory(GrammarFindingCodes.TemplateHasNoSlots,
                     $"Intent {index}: the new affix template has no slots, so the parser skips it and its Final value " +
-                    "has no effect. Add a slot with compose-author-affix-slot, or leave the template out.", [index]);
+                    "has no effect. Attach a slot with compose-edit-affix-template (compose-author-affix-slot makes one), or leave the template out.", [index]);
     }
 
     // A composer that stages nothing answers like a success, so the reply says why the Draft did not change.

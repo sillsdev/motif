@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Text.Json;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Review;
@@ -115,6 +116,50 @@ public sealed partial class AutonomousApplyGateMatrixTests
 
         Assert.Equal(TrialGateState.Green, trial.Latest().Gate!.State);
         Assert.Equal(["beta"], trial.Latest().LossDeclarations!.AfterTrialExcused);
+    }
+
+    [Fact]
+    public void AnIdTheWordDidNotLoseExcusesNothing()
+    {
+        using var trial = DeclarableTrial.Record("lost");
+        var absent = "sha256:" + new string('0', 64);
+
+        Assert.Equal(0, trial.Refresh("--expect-loss", "beta\t" + absent + "\tintended\n").ExitCode);
+
+        Assert.Equal(TrialGateState.Loss, trial.Latest().Gate!.State);
+        var refused = Assert.Single(trial.Latest().LossDeclarations!.AfterTrialRefused);
+        Assert.Contains("analysis-id-not-lost: " + absent, refused, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnIdLineExcusesOnlyTheReadingItNames()
+    {
+        using var trial = DeclarableTrial.Record("lost+two-readings");
+        Assert.Equal(0, trial.Refresh("--expect-loss", "beta\tsha256:" + new string('0', 64) + "\n").ExitCode);
+        var lost = Regex.Matches(Assert.Single(trial.Latest().LossDeclarations!.AfterTrialRefused)
+            .Split("unnamed-lost-readings: ")[1], "sha256:[0-9a-f]{64}").Select(match => match.Value).ToArray();
+        Assert.Equal(2, lost.Length);
+
+        Assert.Equal(0, trial.Refresh("--expect-loss", "beta\t" + lost[0] + "\n").ExitCode);
+        Assert.Equal(TrialGateState.Loss, trial.Latest().Gate!.State);
+        Assert.Contains("unnamed-lost-readings: " + lost[1],
+            Assert.Single(trial.Latest().LossDeclarations!.AfterTrialRefused), StringComparison.Ordinal);
+
+        Assert.Equal(0, trial.Refresh("--expect-loss", "beta\t" + lost[0] + "\nbeta\t" + lost[1] + "\tintended\n").ExitCode);
+        Assert.Equal(TrialGateState.Green, trial.Latest().Gate!.State);
+    }
+
+    [Theory]
+    [InlineData("beta\tno-such-reading\tintended\n")]
+    [InlineData("beta\tsha256:abc\n")]
+    public void AMalformedIdIsRefusedWithItsLine(string line)
+    {
+        using var trial = DeclarableTrial.Record("lost");
+
+        var run = trial.Refresh("--expect-loss", "\n" + line);
+
+        Assert.NotEqual(0, run.ExitCode);
+        Assert.Contains("Line 2", run.Error, StringComparison.Ordinal);
     }
 
     [Fact]

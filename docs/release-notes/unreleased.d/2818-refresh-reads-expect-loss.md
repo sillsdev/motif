@@ -1,1 +1,1 @@
-- `proposal trial --refresh-report --expect-loss` now reads its file as `motif trial` does, so a header line or a reason column no longer leaves a declared word undeclared (#2818).
+- `proposal trial --refresh-report --expect-loss` accepts a reason in column 2 and keeps a named analysis id, so an id line excuses only the lost Readings it names; an id that is not `sha256:` and 64 hex digits is refused with its line number (#2818).
