@@ -1,4 +1,5 @@
 using SIL.Motif.Host;
+using SIL.Motif.Host.Platform;
 using Microsoft.Data.Sqlite;
 
 namespace SIL.Motif.Host.Store;
@@ -10,13 +11,15 @@ public sealed record StoreFileFacts(int SchemaVersion);
 public sealed partial class MotifDatabase
 {
     /// <summary>
-    /// Copies the store at <paramref name="path"/> to <paramref name="destination"/> with SQLite's online backup, so the
-    /// copy is one consistent snapshot while other Motif processes read or write the store.
+    /// Copies the store at <paramref name="path"/> to <paramref name="destination"/>, so the copy is one consistent
+    /// snapshot while other Motif processes read or write the store.
     /// </summary>
     /// <remarks>
-    /// The copy holds a shared use lease, the same one every reader holds, so it runs beside readers and writers and
-    /// is turned away only while a process is resetting, relocating or restoring the store. The copy is written in rollback
-    /// journal mode, so it is one file with no <c>-wal</c> or <c>-shm</c> beside it.
+    /// Where no Motif process has the store open and the disk can share blocks, the store is held for a moment, its log is
+    /// folded in and its blocks are cloned, which writes almost nothing. Otherwise SQLite's online backup copies it page
+    /// by page under a shared use lease, the same one every reader holds, so it runs beside readers and writers and is
+    /// turned away only while a process is resetting, relocating or restoring the store. Either copy is in rollback journal
+    /// mode, so it is one file with no <c>-wal</c> or <c>-shm</c> beside it.
     /// </remarks>
     /// <param name="path">The existing Motif store.</param>
     /// <param name="destination">The file to create; it must not exist.</param>
@@ -29,8 +32,105 @@ public sealed partial class MotifDatabase
     {
         var fullPath = MachineScope.FullPath(path);
         if (!File.Exists(fullPath)) throw new FileNotFoundException("The Motif database does not exist.", fullPath);
+        if (TryShareHeld(fullPath, destination) is { } shared) return shared;
         using var lease = MotifSqliteStore.AcquireExistingReadLease(fullPath);
         return CopyOnline(fullPath, destination);
+    }
+
+    // Null, with no copy left, when the blocks cannot be shared safely.
+    private static StoreFileFacts? TryShareHeld(string fullPath, string destination)
+    {
+        var clone = TestPoints.StoreClone.Value;
+        // A store without a lease file was never opened by Motif; the page copy reports that as it always has.
+        if ((clone is null && !HostPlatform.IsLinux) || !File.Exists(fullPath + ".use.lock")) return null;
+        // A clone that fails removes what it made, so it must not start over a file that was already there.
+        if (File.Exists(destination)) return null;
+        StoreFileFacts? facts;
+        try
+        {
+            // The exclusive lease also means this process has no other connection whose file locks a clone could drop.
+            facts = MotifSqliteStore.WithExclusiveFiles(fullPath, TimeSpan.Zero,
+                () => CloneUnderWriteLock(fullPath, destination, clone ?? TryCloneFile));
+        }
+        catch (Exception exception) when (exception is MotifStoreLockException or SqliteException or IOException
+            or UnauthorizedAccessException)
+        {
+            return null;
+        }
+        if (facts is null) return null;
+        try
+        {
+            using var target = OpenForWriting(destination);
+            KeepInOneFile(target);
+        }
+        catch (SqliteException exception)
+        {
+            throw new IOException("The store's copy could not be finished.", exception);
+        }
+        return facts;
+    }
+
+    private static StoreFileFacts? CloneUnderWriteLock(string fullPath, string destination,
+        Func<string, string, bool> clone)
+    {
+        using var connection = OpenForWriting(fullPath);
+        SqliteConnections.SetBusyTimeout(connection, SqliteConnections.ShortBusyTimeoutMilliseconds);
+        var facts = Inspect(connection);
+        if (!TryFoldLog(connection)) return null;
+        MotifSqliteStore.Step("backup-checkpointed");
+        // Held until the clone is made: nothing can then commit, and so nothing can checkpoint into the main file.
+        using var writeLock = connection.BeginTransaction(deferred: false);
+        // A process that holds no lease can have committed between the checkpoint and the lock.
+        if (new FileInfo(fullPath + "-wal") is { Exists: true, Length: > 0 }) return null;
+        var made = false;
+        try
+        {
+            MotifSqliteStore.Step("backup-held");
+            made = clone(fullPath, destination);
+            return made ? facts : null;
+        }
+        finally
+        {
+            if (!made) File.Delete(destination);
+        }
+    }
+
+    private static bool TryCloneFile(string source, string destination)
+    {
+        using var input = LinkedFiles.OpenRead(source, FileShare.ReadWrite | FileShare.Delete);
+        using var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        return NativeFiles.TryShareBlocks(input.SafeFileHandle, output.SafeFileHandle);
+    }
+
+    private static MotifSqliteConnection OpenForWriting(string path)
+    {
+        var connection = new MotifSqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = path, Mode = SqliteOpenMode.ReadWrite, Pooling = false, DefaultTimeout = 1,
+        }.ToString());
+        try
+        {
+            connection.Open();
+            return connection;
+        }
+        catch { connection.Dispose(); throw; }
+    }
+
+    // A copy keeps the source's WAL header; this leaves one self-contained file.
+    private static void KeepInOneFile(SqliteConnection copy)
+    {
+        using var command = copy.CreateCommand();
+        command.CommandText = "PRAGMA journal_mode = DELETE;";
+        command.ExecuteNonQuery();
+    }
+
+    // Columns of the checkpoint: busy, log frames, checkpointed frames; the last two are -1 outside WAL mode.
+    private static bool TryFoldLog(SqliteConnection connection)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+        using var reader = command.ExecuteReader();
+        return !reader.Read() || (reader.GetInt64(0) == 0 && reader.GetInt64(1) <= 0);
     }
 
     /// <summary>
@@ -82,10 +182,7 @@ public sealed partial class MotifDatabase
             {
                 target.Open();
                 source.BackupDatabase(target);
-                // The page copy keeps the source's WAL header; leave one self-contained file.
-                using var command = target.CreateCommand();
-                command.CommandText = "PRAGMA journal_mode = DELETE;";
-                command.ExecuteNonQuery();
+                KeepInOneFile(target);
             }
             return facts;
         }
@@ -116,11 +213,7 @@ public sealed partial class MotifDatabase
             }.ToString());
             connection.Open();
             Inspect(connection);
-            using var command = connection.CreateCommand();
-            command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
-            using var reader = command.ExecuteReader();
-            // Columns: busy, log frames, checkpointed frames; the last two are -1 outside WAL mode.
-            if (reader.Read() && (reader.GetInt64(0) != 0 || reader.GetInt64(1) > 0))
+            if (!TryFoldLog(connection))
                 throw new IOException("The store's write-ahead log could not be fully checkpointed.");
         }
         catch (SqliteException exception) when (SqliteConnections.IsCorruption(exception))

@@ -1,0 +1,1 @@
+- `motif store backup` and `motif project copy --with-store` share the store's blocks on a disk that can, instead of writing the whole store again, when no other Motif process has the store open.
