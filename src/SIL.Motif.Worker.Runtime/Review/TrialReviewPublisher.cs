@@ -347,14 +347,16 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 .ToArray();
         }
         // A word that parses through its lowercase form has that form's readings to lose.
+        (IReadOnlyList<ReadingRow>? Before, IReadOnlyList<ReadingRow>? After, bool Unmeasured,
+            TrialReviewObservation? Stop) BothSides(ReviewCaseDelta item) =>
+            LostReadingSides.Both(item.Assertions,
+                before.GetValueOrDefault(item.CaseKey), Lowercased(item, extraBeforeWords, before),
+                after.GetValueOrDefault(item.CaseKey), Lowercased(item, extraAfterWords, after));
         (IReadOnlyList<ReadingRow>?, IReadOnlyList<ReadingRow>?)? LostSides(ReviewCaseDelta item)
         {
             if (!WordTrialVerdict.MeantToParse(item)) return null;
-            IReadOnlyList<ReadingRow>? Of(Dictionary<(string? WritingSystemId, string Word), AssessedWord> extra,
-                IReadOnlyDictionary<string, TrialReviewObservation> observations, Side side) =>
-                LostReadingSides.Of(item.Assertions, observations.GetValueOrDefault(item.CaseKey),
-                    Lowercased(item, extra, observations), side);
-            return (Of(extraBeforeWords, before, Side.Before), Of(extraAfterWords, after, Side.After));
+            var sides = BothSides(item);
+            return (sides.Before, sides.After);
         }
         // And that form's stop (or completed parse when rejected as written) to take over (#2619).
         ReviewCaseDelta WithStops(ReviewCaseDelta item)
@@ -388,6 +390,15 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             }
             var nextBefore = Of(item.Before, before.GetValueOrDefault(item.CaseKey), Lowercased(item, extraBeforeWords, before), null);
             var nextAfter = Of(item.After, after.GetValueOrDefault(item.CaseKey), Lowercased(item, extraAfterWords, after), retargeted);
+            // A reading only the lowercase form had is not measured when that form's parse cannot say.
+            if (meantToParse && BothSides(item) is { Unmeasured: true } open)
+                nextAfter = nextAfter with
+                {
+                    Completion = open.Stop is { Completion: not Completion.Complete } stop ? stop.Completion : Completion.Unavailable,
+                    Parsed = null, StopReasons = open.Stop?.StopReasons ?? [], Outcome = open.Stop?.Outcome,
+                    StopDetails = open.Stop is { } shown
+                        ? ReviewCaseClassifier.InvalidDetails(shown.Morphology, shown.Outcome) : null,
+                };
             if (ReferenceEquals(nextBefore, item.Before) && ReferenceEquals(nextAfter, item.After)) return item;
             var limitations = item.Limitations;
             if (nextBefore.Completion == Completion.Complete || nextAfter.Completion == Completion.Complete)

@@ -564,6 +564,7 @@ public static class CheckCommand
         var unread = new SortedSet<string>(StringComparer.Ordinal);
         var lostExpected = new Dictionary<string, List<ApprovedMorphology>>(StringComparer.Ordinal);
         var negativeOnly = new HashSet<string>(StringComparer.Ordinal);
+        var unmeasured = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var item in cases ?? [])
         {
             var (old, now) = (Of(before, item.Word), Of(after, item.Word));
@@ -583,17 +584,23 @@ public static class CheckCommand
                     .Concat(TrialReviewPublisher.Readings(item.Assertions, second, Side.After)).ToArray(),
             };
             // Lost readings are judged from each side's own answers, as a Trial judges them.
-            IReadOnlyList<ReadingRow>? Sides(IReadOnlyDictionary<string, Answer> answers, Side side)
-            {
-                TrialReviewObservation? Observed(string form) => answers.GetValueOrDefault(form)?.Evidence is { } evidence
+            var lower = casing.Expand([item.Word]).Words.ElementAtOrDefault(1);
+            TrialReviewObservation? Observed(IReadOnlyDictionary<string, Answer> answers, string form) =>
+                answers.GetValueOrDefault(form)?.Evidence is { } evidence
                     ? new TrialReviewObservation(item.CaseKey, form, "", evidence) : null;
-                var lower = casing.Expand([item.Word]).Words.ElementAtOrDefault(1);
-                return LostReadingSides.Of(item.Assertions, Observed(item.Word),
-                    lower is null ? Array.Empty<TrialReviewObservation?>() : new[] { Observed(lower) }, side);
+            TrialReviewObservation?[] Lowered(IReadOnlyDictionary<string, Answer> answers) =>
+                lower is null ? [] : [Observed(answers, lower)];
+            var sides = LostReadingSides.Both(item.Assertions, Observed(before, item.Word), Lowered(before),
+                Observed(after, item.Word), Lowered(after));
+            if (sides.Unmeasured && WordTrialVerdict.MeantToParse(delta))
+            {
+                var reason = lower is null ? null : after.GetValueOrDefault(lower)?.Unknown;
+                unmeasured[item.Word] = reason ?? "no-answer";
+                delta = delta with { After = delta.After with { Completion = Completion.Unavailable, Parsed = null } };
             }
             if (ReviewCaseClassifier.IsNegativeOnly(delta)) negativeOnly.Add(item.Word);
             gate.Add(delta, declaredSets, WordTrialVerdict.MeantToParse(delta)
-                ? (Sides(before, Side.Before), Sides(after, Side.After)) : null,
+                ? (sides.Before, sides.After) : null,
                 () => excuses?.For(item.Word, item.CaseKey, now.Evidence is { } shown ? shown with { Word = item.Word } : null));
             if (WordTrialVerdict.MeantToParse(delta) && delta.Before.Parsed == false && delta.After.Parsed == false)
                 unread.Add(item.Word);
@@ -642,6 +649,12 @@ public static class CheckCommand
             if (stoppedParsing.Contains(word))
                 stoppedRows.Add(new CheckReadings(word, old.Readings.Select(reading => reading.Text).ToArray()));
             if (lowercaseStopped.Contains(word) && now.Readings.Count == 0) continue;
+            // Its lowercase form cannot say whether it still has a reading the word had only through it.
+            if (unmeasured.TryGetValue(word, out var cannotSay))
+            {
+                unknown.Add(new CheckUnknown(word, "after", cannotSay));
+                continue;
+            }
             // A word the old grammar could not segment is judged on its own after the Draft.
             if (old.Unknown == "not-segmentable" && now.Unknown is null)
             {

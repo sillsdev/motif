@@ -219,7 +219,44 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
     [Fact]
     public void CheckAndATrialAgreeOnACapitalisedGoldWordTheParserRejectsAsWritten()
     {
-        var (project, readings) = Project();
+        var (check, trial) = Capitalised((NotSegmentable, "plain"), ("plain plain2", "plain"));
+
+        const string held = "1 gold word(s) lost a reading";
+        Assert.Contains(held, check.Hold ?? "", StringComparison.Ordinal);
+        Assert.Contains(held, trial.Reason ?? "", StringComparison.Ordinal);
+    }
+
+    // The word as written gains a reading; what matters is where the reading it had still is.
+    [Theory]
+    [InlineData(NotSegmentable, "plain", "approved", "approved", false, TrialGateState.Green, false)]
+    [InlineData("", "plain", "approved", "approved", false, TrialGateState.Green, false)]
+    [InlineData(NotSegmentable, "plain", "approved", "plain", false, TrialGateState.Unmeasured, true)]
+    [InlineData(NotSegmentable, "plain", "approved", Capped, false, TrialGateState.Unmeasured, false)]
+    [InlineData("approved", "plain", "plain", "plain", true, TrialGateState.Loss, false)]
+    public void CheckAndATrialAgreeOnACapitalisedWordThatGainsAReadingAsWritten(string writtenBefore, string writtenAfter,
+        string lowerBefore, string lowerAfter, bool approvedAsWritten, TrialGateState expected, bool goldLoss)
+    {
+        var (check, trial) = Capitalised((writtenBefore, writtenAfter), (lowerBefore, lowerAfter), approvedAsWritten);
+
+        Assert.Equal(expected, trial.State);
+        Assert.Equal(expected, check.Verdict);
+        if (goldLoss)
+        {
+            Assert.Contains("1 gold word(s) lost a reading", check.Hold ?? "", StringComparison.Ordinal);
+            Assert.Contains("1 gold word(s) lost a reading", trial.Reason ?? "", StringComparison.Ordinal);
+        }
+        if (expected == TrialGateState.Green) Assert.Null(check.Hold);
+        if (lowerAfter == Capped)
+        {
+            Assert.DoesNotContain("lost a reading", trial.Reason ?? "", StringComparison.Ordinal);
+            Assert.Equal("Walked", Assert.Single(check.Unknown.Rows).Word);
+        }
+    }
+
+    private (CheckResponse Check, TrialGate Trial) Capitalised((string Before, string After) written,
+        (string Before, string After) lowercase, bool approvedAsWritten = false)
+    {
+        var (project, readings) = Project(capitalApproved: approvedAsWritten ? "Walked" : null);
         const string word = "Walked";
         const string lower = "walked";
         string writingSystem;
@@ -234,6 +271,9 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
             "{\"caseId\":\"one\",\"word\":\"" + word + "\",\"writingSystemId\":\"" + writingSystem +
                 "\",\"source\":{\"citation\":\"s\"},\"expectationRefs\":[]}",
         ]);
+        string Named(string form, bool first) => form == word
+            ? first ? written.Before : written.After
+            : first ? lowercase.Before : lowercase.After;
         var batches = 0;
         var invoker = new FakeInvoker
         {
@@ -241,11 +281,11 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
             {
                 if (request is PanGlossRequest.GrammarHealth) return NothingDropped();
                 var batch = Assert.IsType<PanGlossRequest.Batch>(request);
-                var named = batches++ == 0 ? "plain plain2" : "plain";
+                var first = batches++ == 0;
                 Directory.CreateDirectory(batch.WorkDirectory!);
                 File.WriteAllLines(Path.Combine(batch.WorkDirectory!, "out.tsv"), []);
                 File.WriteAllLines(Path.Combine(batch.WorkDirectory!, "analyses.jsonl"), batch.Words.Select((form, index) =>
-                    JsonSerializer.Serialize(Evidence(index, form, form == word ? NotSegmentable : named, readings),
+                    JsonSerializer.Serialize(Evidence(index, form, Named(form, first), readings),
                         new JsonSerializerOptions(JsonSerializerDefaults.Web))));
                 return new PanGlossOutcome.Completed(string.Empty, string.Empty, TimeSpan.Zero);
             },
@@ -254,28 +294,38 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
             invoker);
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
 
-        ParseWordEvidence rejected, two, one;
+        ParseWordEvidence oldWritten, newWritten, oldLower, newLower;
+        IReadOnlyList<ReviewAssertion> approved;
         using (var cache = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(project))
         {
+            approved = !approvedAsWritten ? [] : ReviewExpectationProjection.ReadApproved(cache).Values
+                .SelectMany(value => value).ToArray();
             var signatures = new ReadingSignatureReader(cache);
-            ParseWordEvidence Signed(string form, string named)
+            ParseWordEvidence Signed(string form, bool first)
             {
-                var evidence = Evidence(0, form, named, readings);
+                var evidence = Evidence(0, form, Named(form, first), readings);
                 return evidence with { Analyses = evidence.Analyses.Select(signatures.CaptureVerified).ToArray() };
             }
-            (rejected, two, one) = (Signed(word, NotSegmentable), Signed(lower, "plain plain2"), Signed(lower, "plain"));
+            (oldWritten, newWritten) = (Signed(word, true), Signed(word, false));
+            (oldLower, newLower) = (Signed(lower, true), Signed(lower, false));
         }
         using var fixture = new SqliteProjectFixture();
-        AssessedWord row = new(word, "no-analysis", []) { Morphology = rejected };
+        AssessedWord Row(ParseWordEvidence row) => new(row.Word,
+            row.Capped ? "capped" : row.Analyses.Count > 0 ? "analysed" : "no-analysis", []) { Morphology = row };
         string proposal = null!;
         Assert.True(ProjectStoreCommand.Run(fixture.Project, MotifProductVersion.CurrentText, (database, at) =>
         {
             proposal = ProposalCompareExports.AddTrial(database, at,
-                [new ProposalCompareExports.FormSpec(word, [], []) { Rows = (row, row), LowercaseRows = ([two], [one]) }],
+                [new ProposalCompareExports.FormSpec(word, [], [])
+                {
+                    Rows = (Row(oldWritten), Row(newWritten)), LowercaseRows = ([oldLower], [newLower]),
+                }],
                 jobId: "job/capital", freeze: inputs => inputs with
                 {
                     Cases = [.. inputs.Cases.Select(item => item with
-                        { Memberships = [new ReviewMembership("gold", "one", "regression", 1, null, null, [])] })],
+                    {
+                        Assertions = approved, Memberships = [new ReviewMembership("gold", "one", "regression", 1, null, null, [])],
+                    })],
                 });
             return CommandOutcome<string>.Success(proposal);
         }).Succeeded);
@@ -284,9 +334,7 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
         Assert.True(read.Succeeded, read.Refusal?.Message);
         var trial = Assert.IsType<AvailableTrialResult>(read.Value).Gate!;
 
-        const string held = "1 gold word(s) lost a reading";
-        Assert.Contains(held, outcome.Value!.Hold ?? "", StringComparison.Ordinal);
-        Assert.Contains(held, trial.Reason ?? "", StringComparison.Ordinal);
+        return (outcome.Value!, trial);
     }
 
     [Fact]
@@ -374,7 +422,8 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
         Assert.Equal(0, check.Lost.Total);
     }
 
-    private (string Path, Dictionary<string, ParseMorph[]> Readings) Project(bool baseline = true)
+    private (string Path, Dictionary<string, ParseMorph[]> Readings) Project(bool baseline = true,
+        string? capitalApproved = null)
     {
         string path;
         var readings = new Dictionary<string, ParseMorph[]>(StringComparer.Ordinal);
@@ -399,6 +448,23 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
             readings["plain"] = [Morph(first.LexemeFormOA, first)];
             readings["plain2"] = [Morph(other, first)];
             readings["other"] = [end];
+            if (capitalApproved is not null)
+                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                {
+                    var wordform = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
+                        .Create(TsStringUtils.MakeString(capitalApproved, cache.DefaultVernWs));
+                    var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+                    wordform.AnalysesOC.Add(analysis);
+                    foreach (var morph in readings["approved"])
+                    {
+                        var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
+                        analysis.MorphBundlesOS.Add(bundle);
+                        bundle.MorphRA = cache.ServiceLocator.GetInstance<IMoFormRepository>().GetObject(Guid.Parse(morph.Form!));
+                        bundle.MsaRA = cache.ServiceLocator.GetInstance<IMoMorphSynAnalysisRepository>()
+                            .GetObject(Guid.Parse(morph.Msa!));
+                    }
+                    cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions.approves);
+                });
             new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(cache);
             path = cache.ProjectId.Path;
         }
@@ -410,13 +476,14 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
     }
 
     private static ParseWordEvidence Evidence(int index, string word, string named,
-        Dictionary<string, ParseMorph[]> readings) => new("pangloss.parse-analysis", index, word, 1, false, false,
+        Dictionary<string, ParseMorph[]> readings) => new("pangloss.parse-analysis", index, word, 1, false, named == Capped,
         named == NotSegmentable,
-        named.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(name => name != NotSegmentable)
+        named.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(name => name != NotSegmentable && name != Capped)
             .Select(name => new ParseAnalysis(readings[name])).ToArray(),
         []);
 
     private const string NotSegmentable = "not-segmentable";
+    private const string Capped = "capped";
 
     private static PanGlossOutcome NothingDropped() =>
         new PanGlossOutcome.Completed(CheckDroppedGrammarTests.Report([]), string.Empty, TimeSpan.Zero);

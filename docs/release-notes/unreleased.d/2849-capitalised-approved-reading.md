@@ -1,0 +1,1 @@
+- `check` and a Trial no longer report a gold or approved reading as lost when a capitalised word gains a reading as written and its lowercase form keeps the old one; if that form's parse did not finish, the word is reported as not measured (#2849).
