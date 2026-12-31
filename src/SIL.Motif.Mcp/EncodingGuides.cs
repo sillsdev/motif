@@ -43,7 +43,7 @@ internal static class EncodingGuides
             "Choose a stem form by the word's inflection features: Black's account and the Motif verbs, in order.",
             "stem-names.md"),
         new("workflow", "Work through one grammar question",
-            "Inspect the project, make a small Proposal, run a Trial and hand off the evidence.",
+            "Inspect the project, make a Proposal, run a Trial and hand off the evidence.",
             "workflow.md"),
         new("ask-the-linguist", "Ask the linguist when evidence runs out",
             "Choose when to guess, ask one evidence-backed question or defer.",

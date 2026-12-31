@@ -1,0 +1,1 @@
+- The text the MCP server gives an agent, and the `grammar` skill, now say to do the change that helps the most running words first and to put small fixes together in one Proposal. The server text, the workflow guide and the help for starting a Proposal used to ask for "one small Proposal".

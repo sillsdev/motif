@@ -1,7 +1,7 @@
 # Draft
 
 1. `motif new --project <p>.fwdata --draft <name> --label "<reviewer-facing label>"`. Read
-   `motif help guide:encoding/workflow` first: one small Proposal per grammar question. MCP
+   `motif help guide:encoding/workflow` first. MCP
    `motif_start_proposal` (default). It prints the `proposalId`; later verbs need that full id, not the draft name.
 2. Write the Rationale (what the change does and why, in Markdown):
    `motif proposal rationale <proposalId> --project <p>.fwdata --file rationale.md`. MCP `motif_set_rationale`

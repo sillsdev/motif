@@ -32,6 +32,13 @@ path is to write the rule, test the hypothesis, check parsimony, and only then e
    Dry Run, Trial and Finalize it. Check parsimony with `parsimony-review` before you Finalize.
 4. **Apply.** A person Applies. You stop at Finalize.
 
+## Largest first, small fixes together
+
+Do the change that helps the most running words first, and put small fixes together in one Proposal. Every Proposal
+costs about the same Trial, reading and Apply, whether it helps ten words or ten thousand. The issue list is not in
+size order: count each issue's running words from saved readings, keep the number as a `size:<n>` label, and compare.
+This is guidance: a small fix may go alone when there is a reason, such as a wrong form that is already published.
+
 ## Faithful before fast
 
 Represent the language as it is, even when the parser does more work. Do not narrow, list or drop a correct rule to
