@@ -2,7 +2,7 @@
 
 **Boundary rule:** anything a deployed app (Vern, Paratext, a web app) would need — text intake, normalization, tokenizing, classification, parsing, or spell checking — belongs in PanGloss and Motif calls it; Motif builds grammars. See [ADR 0049](docs/adr/0049-deployable-tech-lives-in-pangloss-and-grammar-building-lives-in-motif.md).
 
-**Cost limits:** builds, tests, and commands each have a limit in `tools/cost-limits.json` that warns, never fails, and only goes down; raising one needs the owner's yes. See [ADR 0050](docs/adr/0050-each-cost-has-one-limit-that-warns.md).
+**Cost limits:** builds, tests, and commands each have a limit in `tools/cost-limits.json` that warns, never fails, and only goes down; raising one needs the owner's yes. See [ADR 0050](docs/adr/0050-each-cost-has-one-limit-that-warns.md). Work follows the size of the change, not the project, and a test counts it: [ADR 0053](docs/adr/0053-work-follows-the-size-of-the-change.md).
 
 **Grammar data ban:** commit schemas, contracts, lock references, retrieval tools, and generic fixture builders only — never grammar XML/JSON/YAML, FieldWorks project files, SQLite stores, backups, or serialized payloads of any provenance ([ADR 0002](docs/adr/0002-grammar-data-never-belongs-in-motif.md)).
 
