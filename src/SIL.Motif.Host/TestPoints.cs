@@ -9,6 +9,9 @@ internal static class TestPoints
     /// <summary>Stands in for the block-sharing clone of a store backup, so its locking runs on any disk.</summary>
     internal static readonly TestHook<Func<string, string, bool>> StoreClone = new();
 
+    /// <summary>Runs once an MCP assessment has parsed its words and before it pages them, so a test can edit an input.</summary>
+    internal static readonly TestHook<Action> AssessParsed = new();
+
     /// <summary>The project whose parser-refusal clear fails as a locked database does; a real lock cannot be timed to that one step.</summary>
     internal static readonly TestHook<string> ParserRefusalClearBusy = new();
 

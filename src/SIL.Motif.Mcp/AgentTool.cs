@@ -96,6 +96,9 @@ internal sealed class ToolArgs
                     $"Its arguments are: {string.Join(", ", known.Order(StringComparer.Ordinal))}.");
     }
 
+    /// <summary>The words file as the call read it before the tool ran, or null when it was not read.</summary>
+    public byte[]? WordsFileContent { get; init; }
+
     public bool Has(string name) => _arguments.ContainsKey(name);
 
     public string Required(string name) =>

@@ -1,0 +1,1 @@
+- `motif_assess` reads a `words_file` once, so editing the file while the words are parsed no longer lets a page cursor continue with another list.
