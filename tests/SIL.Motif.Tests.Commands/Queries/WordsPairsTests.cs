@@ -171,6 +171,28 @@ public sealed class WordsPairsTests : IDisposable
     }
 
     [Fact]
+    public void SplitHyphensIsRefusedWithAProjectBecauseFieldWorksDecidesWhatAHyphenDoes()
+    {
+        var outcome = SubjectQueryCommand.Run(Request(Words()) with { ProjectPath = Path.Combine(_folder, "p.fwdata"), SplitHyphens = true },
+            TestActors.Person);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Contains("Valid Characters", outcome.Refusal!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFolderReadWithNoProjectSaysItsWordsAreSplitApproximately()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_folder, "texts")).FullName;
+        File.WriteAllText(Path.Combine(folder, "a.txt"), "kaon kaonan");
+
+        var read = Ok(Request("corpus:" + folder));
+
+        Assert.Contains("approximately", (string)read["corpus"]!["splitting"]!, StringComparison.Ordinal);
+        Assert.Null(Ok(Request(Words()))["corpus"]!["splitting"]);
+    }
+
+    [Fact]
     public void ExamplesAreOffByDefaultAndCappedAtTheNumberAsked()
     {
         Assert.Null(Ok(Request(Words()))["groups"]![0]!["examples"]);

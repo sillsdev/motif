@@ -139,7 +139,7 @@ internal static class GrammarCoverage
             if (!declared.Succeeded) return null;
             {
                 var files = CorpusWordList.SplitSources(declared.Value!.Path).ToList();
-                var corpus = CorpusWordList.LoadMany(files, new CorpusOptions(), out _);
+                var corpus = CorpusWordList.LoadMany(files, FieldWorksWordSplitter.For(project.FullFwDataPath, new CorpusOptions()), out _);
                 var selection = Selection.Create("corpus: " + declared.Value.Path, corpus.Words.Select(word => word.Form));
                 return Of(selection.Name, selection.Words, GrammarProgressCommand.TokensByType(corpus), files);
             }

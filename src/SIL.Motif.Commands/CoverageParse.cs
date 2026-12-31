@@ -8,6 +8,7 @@ using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Worker.Corpus.Ledger;
+using SIL.Motif.Host.Corpus;
 
 namespace SIL.Motif.Commands;
 
@@ -54,7 +55,7 @@ internal static class CoverageParse
                     ? new(RefusalCodes.CoverageNoCorpusSource, FailureReason.InvalidArgument,
                         "The project has no Active corpus or word-list Source to parse, so coverage has no live parse to measure each word type from.")
                     : corpus.Refusal);
-            var words = Words(corpus.Value!.Path);
+            var words = Words(fwdata, corpus.Value!.Path);
             if (words.Count == 0)
                 return CommandOutcome<LiveParse>.Refused(new(RefusalCodes.CoverageNoCorpusSource, FailureReason.InvalidArgument,
                     "The project's Active corpus Sources hold no word to parse, so coverage has no live parse to measure each word type from."));
@@ -82,8 +83,8 @@ internal static class CoverageParse
             "Next: fix the parser (install the PanGloss release Motif pins, or set MOTIF_PANGLOSS_EXE), then run coverage again."));
 
     /// <summary>One NFD form per corpus type: what the parser is sent and the index keys on.</summary>
-    private static List<string> Words(string corpusPath) =>
-        [.. CorpusWordList.LoadMany(CorpusWordList.SplitSources(corpusPath), new CorpusOptions(), out _).Words.Select(word => WordTypeKey.Of(word.Form)).Distinct(StringComparer.Ordinal)];
+    private static List<string> Words(string fwdata, string corpusPath) =>
+        [.. CorpusWordList.LoadMany(CorpusWordList.SplitSources(corpusPath), FieldWorksWordSplitter.For(fwdata, new CorpusOptions()), out _).Words.Select(word => WordTypeKey.Of(word.Form)).Distinct(StringComparer.Ordinal)];
 
     /// <summary>How many words stopped at a work limit or timeout with no analysis, and how many the batch never answered.</summary>
     internal static (long Stopped, long Failed) Marked(RealizesParseIndex index)

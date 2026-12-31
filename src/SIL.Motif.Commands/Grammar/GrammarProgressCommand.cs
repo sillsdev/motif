@@ -376,7 +376,7 @@ public static partial class GrammarProgressCommand
     {
         var paths = CorpusWordList.SplitSources(source.Path).ToList();
         CorpusWordList corpus;
-        try { corpus = CorpusWordList.LoadMany(paths, new CorpusOptions(), out _); }
+        try { corpus = CorpusWordList.LoadMany(paths, FieldWorksWordSplitter.For(project.FullFwDataPath, new CorpusOptions()), out _); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CorpusFormatException or ArgumentException)
         {
             return (null, $"The corpus Sources {string.Join(", ", source.Sources)} could not be read: {exception.Message}", null);

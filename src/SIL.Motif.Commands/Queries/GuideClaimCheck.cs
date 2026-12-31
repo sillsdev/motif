@@ -9,6 +9,7 @@ using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Gdr;
+using SIL.Motif.Host.Corpus;
 
 namespace SIL.Motif.Commands.Queries;
 
@@ -161,6 +162,8 @@ public static partial class GuideClaimCheck
             request = request with { At = "file:" + atGrammar, ProjectPath = string.IsNullOrWhiteSpace(request.ProjectPath) ? request.ProjectPath : atGrammar };
         var held = approved is null && projectApproved is { Count: > 0 } ? projectApproved : null;
         var approvals = approved is not null ? "file" : held is not null ? "project" : "none";
+        // The claim is about this project, so its words are split as this project splits them.
+        request = request with { SplitAs = projectPath };
         // A verdict over a part of the words would be wrong either way, so a claim parses all of them.
         request = request with { Limit = WordLimit, Sum = "tokens", MaxWords = SIL.Motif.Contract.Assess.MaxWordsLimit.All.ToArgument() };
 
@@ -310,7 +313,8 @@ public static partial class GuideClaimCheck
         try
         {
             var regex = new Regex(Nfc(pattern.Replace("\\\"", "\"", StringComparison.Ordinal)), RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
-            var list = CorpusWordList.LoadMany(CorpusWordList.SplitSources(request.CorpusPath!.Replace('\n', ',')), new CorpusOptions(request.FoldCase), out _);
+            var list = CorpusWordList.LoadMany(CorpusWordList.SplitSources(request.CorpusPath!.Replace('\n', ',')),
+                FieldWorksWordSplitter.For(request.SplitAs ?? request.ProjectPath, new CorpusOptions(request.FoldCase)), out _);
             return new Stems(regex, list.Words.Select(word => Nfc(word.Form)).ToHashSet(StringComparer.Ordinal));
         }
         catch (Exception exception) when (exception is ArgumentException or CorpusFormatException or IOException or RegexMatchTimeoutException) { return null; }

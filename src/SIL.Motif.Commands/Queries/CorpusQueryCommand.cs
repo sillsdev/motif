@@ -10,6 +10,7 @@ using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Query.Phon;
 using SIL.Motif.Contract.Query.Readings;
 using SIL.Motif.Contract.Query.Subjects;
+using SIL.Motif.Host.Corpus;
 
 namespace SIL.Motif.Commands.Queries;
 
@@ -293,7 +294,8 @@ public static class CorpusQueryCommand
         var loadStart = clock.Elapsed.TotalMilliseconds;
         try
         {
-            corpus = CorpusWordList.LoadMany(CorpusWordList.SplitSources(corpusPath), new CorpusOptions(request.FoldCase), out sources);
+            corpus = CorpusWordList.LoadMany(CorpusWordList.SplitSources(corpusPath),
+                FieldWorksWordSplitter.For(request.SplitAs ?? request.ProjectPath, new CorpusOptions(request.FoldCase)), out sources);
             if (request.Dispositions is not null) corpus = corpus.WithDispositions(request.Dispositions);
             if (request.Guides is not null) corpus = corpus.WithGuides(request.Guides);
         }
@@ -680,7 +682,8 @@ public static class CorpusQueryCommand
                 selected = selected.Map(row => readings.Get(row.Form) is { } word && patternOf(word) is { Count: > 0 } covering ? row with { Pattern = covering } : row);
             IReadOnlyList<CorpusFormRow> rows = selected;
             var summary = new CorpusSummary(sources.Count > 1 ? string.Join(",", sources.Select(source => source.Path)) : corpusPath, corpus.TypeCount, corpus.TokenCount,
-                phon is { Ran: true } ? "grammar" : corpus.SegmentationLabel, request.FoldCase, sources.Count > 1 ? sources : null, resolved.Value.Origin);
+                phon is { Ran: true } ? "grammar" : corpus.SegmentationLabel, request.FoldCase, sources.Count > 1 ? sources : null, resolved.Value.Origin,
+                corpus.Options.Splitter is null && sources.Any(source => source.Kind == "texts") ? CorpusWordList.ApproximateSplitting : null);
             var matched = rows.Count;
             var matchedRows = rows;
             ValueGroups? groups = groupsColumns is null ? null : CorpusFormsQuery.Group(corpus, rows, groupsColumns, rowReadings, twins, baseline,

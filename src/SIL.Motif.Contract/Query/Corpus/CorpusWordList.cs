@@ -21,7 +21,9 @@ public sealed record GuideRef(string Id, string Name, string Title);
 /// <param name="FoldCase">Lower-case every form (invariant culture) so spellings differing only in case are one type.</param>
 /// <param name="Segments">The orthography's multi-character graphemes, or <see cref="CorpusSegments.None"/>.</param>
 /// <param name="SplitHyphens">Split running text at a hyphen-minus between letters; by default it stays inside the word.</param>
-public sealed record CorpusOptions(bool FoldCase = false, CorpusSegments? Segments = null, bool SplitHyphens = false);
+/// <param name="Splitter">How a folder's running text splits into words; null splits it approximately (<see cref="CorpusWordList.Tokenize"/>).</param>
+public sealed record CorpusOptions(bool FoldCase = false, CorpusSegments? Segments = null, bool SplitHyphens = false,
+    Func<string, IEnumerable<string>>? Splitter = null);
 
 /// <summary>A corrupt corpus file: the message names the file and line.</summary>
 public sealed class CorpusFormatException(string message) : Exception(message);
@@ -38,6 +40,12 @@ public sealed class CorpusWordList
 
     /// <summary>The segmentation label when a segment file supplies multi-character graphemes.</summary>
     public const string SegmentFileSegmentation = "segment-file";
+
+    /// <summary>What an answer says of a folder read with no project to split its words.</summary>
+    public const string ApproximateSplitting =
+        "No project was given, so the folder's words are split approximately, not as FieldWorks splits them: digits are " +
+        "dropped, an apostrophe between letters always joins and one at a word's edge never does, a hyphen joins unless " +
+        "--split-hyphens, and the writing system's Valid Characters are not read. Give --project for FieldWorks' words.";
 
     private readonly Dictionary<string, CorpusEntry> _byForm;
 
@@ -262,9 +270,16 @@ public sealed class CorpusWordList
     public static CorpusWordList LoadFolder(string folder, CorpusOptions? options = null)
     {
         var counts = new Dictionary<string, long>(StringComparer.Ordinal);
+        var foldCase = options?.FoldCase ?? false;
         foreach (var file in Directory.EnumerateFiles(folder, "*.txt", SearchOption.AllDirectories).OrderBy(file => file, StringComparer.Ordinal))
-            foreach (var token in Tokenize(File.ReadAllText(file, Encoding.UTF8), options?.FoldCase ?? false, options?.SplitHyphens ?? false))
+        {
+            var text = File.ReadAllText(file, Encoding.UTF8);
+            var tokens = options?.Splitter is { } split
+                ? split(text).Select(word => Normalize(word, foldCase))
+                : Tokenize(text, foldCase, options?.SplitHyphens ?? false);
+            foreach (var token in tokens)
                 counts[token] = counts.GetValueOrDefault(token) + 1;
+        }
         return FromCounts(counts.Select(pair => new CorpusEntry(pair.Key, pair.Value)), options);
     }
 

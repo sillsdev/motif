@@ -1,0 +1,109 @@
+using System.Text;
+using SIL.LCModel.Core.WritingSystems;
+using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Host.Corpus;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Projects;
+using SIL.Motif.Tests.TestFixtures;
+using SIL.WritingSystems;
+using Xunit;
+
+namespace SIL.Motif.Tests.Commands;
+
+/// <summary>A folder read with a project splits words as FieldWorks does for that project's Valid Characters.</summary>
+public sealed class FieldWorksWordSplittingTests(PristineProjectFixture pristine) : IClassFixture<PristineProjectFixture>, IDisposable
+{
+    private readonly string _folder = Directory.CreateTempSubdirectory("fw-split").FullName;
+
+    public void Dispose() => Directory.Delete(_folder, true);
+
+    private static CoreWritingSystemDefinition WritingSystem(string tag, string declared)
+    {
+        FwDataProjectLoader.Init();
+        var definition = new CoreWritingSystemDefinition(tag);
+        if (declared.Length > 0)
+        {
+            var main = new CharacterSetDefinition("main");
+            foreach (var mark in declared) main.Characters.Add(mark.ToString());
+            definition.CharacterSets.Add(main);
+        }
+        return definition;
+    }
+
+    // A real project whose default vernacular writing system declares these Valid Characters on disk.
+    private string Project(string declared)
+    {
+        var path = pristine.CopyProjectFile();
+        var tag = FwDataIdentityReader.Read(path).WritingSystems.First(ws => ws.Kind == WritingSystemKind.Vernacular && ws.IsDefault).Id;
+        var file = Path.Combine(Path.GetDirectoryName(path)!, "WritingSystemStore", tag + ".ldml");
+        new LdmlDataMapper(new WritingSystemFactory()).Write(file, WritingSystem(tag, declared), null);
+        return path;
+    }
+
+    [Theory]
+    [InlineData("1990\u2019da", "", "1990|da")]
+    [InlineData("1990\u2019da", "'", "1990|da")]
+    [InlineData("1990\u2019da", "\u2019", "1990\u2019da")]
+    [InlineData("1990'da", "", "1990|da")]
+    [InlineData("1990'da", "\u2019", "1990|da")]
+    [InlineData("1990'da", "'", "1990'da")]
+    [InlineData("2nd", "", "2nd")]
+    [InlineData("1990", "", "1990")]
+    [InlineData("3.5 1,000", "", "3|5|1|000")]
+    [InlineData("Ankara\u2019da", "", "Ankara|da")]
+    [InlineData("Ankara\u2019da", "'", "Ankara|da")]
+    [InlineData("Ankara\u2019da", "\u2019", "Ankara\u2019da")]
+    [InlineData("Ankara'da", "", "Ankara|da")]
+    [InlineData("Ankara'da", "\u2019", "Ankara|da")]
+    [InlineData("Ankara'da", "'", "Ankara'da")]
+    [InlineData("\u2018ev\u2019", "\u2019", "ev\u2019")]
+    [InlineData("'ev'", "'", "'ev'")]
+    [InlineData("az-\u00e7ok", "", "az|\u00e7ok")]
+    [InlineData("az-\u00e7ok", "-", "az-\u00e7ok")]
+    [InlineData("a - b", "-", "a|-|b")]
+    [InlineData("a^b", "", "a^b")]
+    public void TheWordsAreThoseFieldWorksFinds(string text, string declared, string expected)
+    {
+        var split = FieldWorksWordSplitter.Of(WritingSystem("tr", declared));
+
+        foreach (var input in new[] { text.Normalize(NormalizationForm.FormC), text.Normalize(NormalizationForm.FormD) })
+            Assert.Equal(expected.Split('|'), split(input).Select(word => CorpusWordList.Normalize(word, foldCase: false)).ToArray());
+    }
+
+    [Fact]
+    public void AFolderIsCountedInThoseWords()
+    {
+        var texts = Directory.CreateDirectory(Path.Combine(_folder, "texts")).FullName;
+        File.WriteAllText(Path.Combine(texts, "a.txt"), "2nd Ankara'da\n2ND \u00e7ok", new UTF8Encoding(true));
+
+        var list = CorpusWordList.Load(texts, FieldWorksWordSplitter.For(Project("'"), new CorpusOptions(FoldCase: true)));
+
+        Assert.Equal([("2nd", 2L), ("ankara'da", 1L), ("\u00e7ok", 1L)], list.Words.Select(word => (word.Form, word.Tokens)));
+    }
+
+    [Fact]
+    public void AWordListGivesTheSameWordsWithAProjectAsWithout()
+    {
+        var path = Path.Combine(_folder, "words.tsv");
+        File.WriteAllText(path, "1990\u2019da\t3\nAnkara'da\t2\naz-\u00e7ok\t1\n'ev'\t4\nda\t5\n");
+
+        var with = CorpusWordList.Load(path, FieldWorksWordSplitter.For(Project("'"), new CorpusOptions()));
+
+        Assert.Equal(CorpusWordList.Load(path).Words, with.Words);
+    }
+
+    [Fact]
+    public void AFolderWhoseProjectHasNoWritingSystemFileIsRefused()
+    {
+        var project = Project("");
+        Directory.Delete(Path.Combine(Path.GetDirectoryName(project)!, "WritingSystemStore"), true);
+        var texts = Directory.CreateDirectory(Path.Combine(_folder, "texts")).FullName;
+        File.WriteAllText(Path.Combine(texts, "a.txt"), "kaon");
+
+        var refused = Assert.Throws<CorpusFormatException>(() =>
+            CorpusWordList.Load(texts, FieldWorksWordSplitter.For(project, new CorpusOptions())));
+
+        Assert.Contains("writing system", refused.Message, StringComparison.Ordinal);
+    }
+}
