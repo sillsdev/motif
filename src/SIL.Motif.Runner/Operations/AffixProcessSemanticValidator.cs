@@ -191,10 +191,10 @@ internal static class AffixProcessSemanticValidator
                         if (current is null) throw new InvalidOperationException("An affix slot must belong to its category or an ancestor.");
                     }
                     break;
-                case IMoDerivAffMsa derivational when derivational.FromPartOfSpeechRA is { } from &&
-                    derivational.ToPartOfSpeechRA is { } to:
+                // An empty To is complete: the parser keeps the category of the word the process applies to.
+                case IMoDerivAffMsa derivational when derivational.FromPartOfSpeechRA is { } from:
                     RequireCategory(cache, from);
-                    RequireCategory(cache, to);
+                    if (derivational.ToPartOfSpeechRA is { } to) RequireCategory(cache, to);
                     break;
                 case IMoUnclassifiedAffixMsa unclassified when unclassified.PartOfSpeechRA is { } category:
                     RequireCategory(cache, category);

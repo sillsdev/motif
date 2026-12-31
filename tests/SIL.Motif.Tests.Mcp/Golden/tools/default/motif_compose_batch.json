@@ -2429,8 +2429,11 @@
                           "description": "Canonical id of the part of speech; for a derivational affix, the one it attaches to."
                         },
                         "toCategory": {
-                          "type": "string",
-                          "description": "Derivational only: canonical id of the part of speech it makes."
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Derivational only: canonical id of the part of speech it makes, or null when it makes none."
                         },
                         "slots": {
                           "type": "array",
@@ -3644,7 +3647,10 @@
                           "type": "string"
                         },
                         "toCategory": {
-                          "type": "string"
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         "slots": {
                           "type": "array",
@@ -3658,7 +3664,7 @@
                         "category"
                       ],
                       "additionalProperties": false,
-                      "description": "Affix grammatical info: kind inflectional, derivational or unclassified, its category, and for derivational toCategory, for inflectional slots."
+                      "description": "Affix grammatical info: kind inflectional, derivational or unclassified, its category, and for derivational toCategory (null for none), for inflectional slots."
                     },
                     "input": {
                       "type": "array",
@@ -4398,7 +4404,10 @@
                           "type": "string"
                         },
                         "toCategory": {
-                          "type": "string"
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         "slots": {
                           "type": "array",
@@ -7111,8 +7120,11 @@
                       "description": "New kind: inflectional, derivational or unclassified."
                     },
                     "toCategory": {
-                      "type": "string",
-                      "description": "For derivational only: id of the category of the word it makes; the attaching category when absent."
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "For derivational only: id of the category of the word it makes; the attaching category when absent; null to make none."
                     },
                     "slots": {
                       "type": "array",
@@ -10448,8 +10460,11 @@
                       "description": "Id of the part of speech the analysis has now, or null when it has none."
                     },
                     "partOfSpeech": {
-                      "type": "string",
-                      "description": "Id of the part of speech to set."
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Id of the part of speech to set; null, with side to, leaves a derivational affix\u0027s To category empty."
                     },
                     "side": {
                       "type": "string",
@@ -12839,7 +12854,10 @@
                           "type": "string"
                         },
                         "toCategory": {
-                          "type": "string"
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         "slots": {
                           "type": "array",
@@ -12853,7 +12871,7 @@
                         "category"
                       ],
                       "additionalProperties": false,
-                      "description": "Affix grammatical info: kind inflectional, derivational or unclassified, its category, for derivational also toCategory, and for inflectional also slots."
+                      "description": "Affix grammatical info: kind inflectional, derivational or unclassified, its category, for derivational also toCategory (null for none), and for inflectional also slots."
                     },
                     "prefixEnvironments": {
                       "type": "array",
@@ -12974,7 +12992,10 @@
                           "type": "string"
                         },
                         "toCategory": {
-                          "type": "string"
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         "slots": {
                           "type": "array",
@@ -12997,7 +13018,7 @@
                         "category"
                       ],
                       "additionalProperties": false,
-                      "description": "The new grammatical info: kind stem, inflectional, derivational or unclassified to suit the entry\u0027s form, its category, for derivational also toCategory, for inflectional also slots, for a stem also inflectionClass and exceptionFeatures (existing exception feature ids)."
+                      "description": "The new grammatical info: kind stem, inflectional, derivational or unclassified to suit the entry\u0027s form, its category, for derivational also toCategory (null for none), for inflectional also slots, for a stem also inflectionClass and exceptionFeatures (existing exception feature ids)."
                     },
                     "senses": {
                       "type": "array",

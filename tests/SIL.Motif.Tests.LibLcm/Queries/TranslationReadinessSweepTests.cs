@@ -79,7 +79,6 @@ public sealed class TranslationReadinessSweepTests(PristineProjectFixture pristi
         Assert.Equal(1, report.DerivationalTransitions.Total);
         Assert.Equal(1, report.DerivationalTransitions.Complete);
         Assert.Equal(0, report.DerivationalTransitions.MissingFromPos);
-        Assert.Equal(0, report.DerivationalTransitions.MissingToPos);
         Assert.Equal(0, report.DerivationalTransitions.MissingEnglishGloss);
         Assert.Empty(report.DerivationalTransitions.Flagged);
 
@@ -121,7 +120,7 @@ public sealed class TranslationReadinessSweepTests(PristineProjectFixture pristi
             bareInflEntry.MorphoSyntaxAnalysesOC.Add(bareInflMsa);
             bareInflMsa.PartOfSpeechRA = nounWithId;
 
-            // Derivational MSA missing ToPartOfSpeech and English gloss (only French gloss).
+            // Derivational MSA with an empty To, which is no gap, and no English gloss (only French gloss).
             var derivEntry = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
             var derivForm = cache.ServiceLocator.GetInstance<IMoAffixAllomorphFactory>().Create();
             derivEntry.LexemeFormOA = derivForm;
@@ -169,11 +168,10 @@ public sealed class TranslationReadinessSweepTests(PristineProjectFixture pristi
         Assert.Equal(2, report.DerivationalTransitions.Total);
         Assert.Equal(0, report.DerivationalTransitions.Complete);
         Assert.Equal(1, report.DerivationalTransitions.MissingFromPos);
-        Assert.Equal(1, report.DerivationalTransitions.MissingToPos);
         Assert.Equal(1, report.DerivationalTransitions.MissingEnglishGloss);
         Assert.Equal(2, report.DerivationalTransitions.Flagged.Count);
         Assert.Contains(report.DerivationalTransitions.Flagged,
-            gap => gap.Missing.Contains("ToPartOfSpeech") && gap.Missing.Contains("EnglishGloss"));
+            gap => gap.Missing.SequenceEqual(["EnglishGloss"]));
         Assert.Contains(report.DerivationalTransitions.Flagged,
             gap => gap.Missing.SequenceEqual(["FromPartOfSpeech"]));
 

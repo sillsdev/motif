@@ -44,6 +44,7 @@ public static class ProposalOperationSlotValidator
         var deletions = new Dictionary<CanonicalId, OperationEnvelope>();
         var fields = new Dictionary<(CanonicalId Target, string Field), OperationEnvelope>();
         var wholeFields = new Dictionary<(CanonicalId Target, string Field), OperationEnvelope>();
+        var appended = new Dictionary<OperationSlot, OperationEnvelope>();
         foreach (var operation in operations)
         {
             var slots = OperationSlotRegistry.Resolve(operation);
@@ -65,6 +66,8 @@ public static class ProposalOperationSlotValidator
                     if (wholeFields.TryGetValue(field, out existing)) return (existing, operation);
                     if (slot.WholeField && fields.TryGetValue(field, out existing)) return (existing, operation);
                     if (exact.TryGetValue(slot.Key, out existing)) return (existing, operation);
+                    if ((slot.Appended is null ? appended : exact).TryGetValue(slot.Value, out existing))
+                        return (existing, operation);
                 }
             }
 
@@ -79,6 +82,7 @@ public static class ProposalOperationSlotValidator
                     fields.TryAdd((slot.Target, slot.Field), operation);
                     if (slot.WholeField) wholeFields.TryAdd((slot.Target, slot.Field), operation);
                     exact.TryAdd(slot.Key, operation);
+                    if (slot.Appended is not null) appended.TryAdd(slot.Value, operation);
                 }
             }
         }

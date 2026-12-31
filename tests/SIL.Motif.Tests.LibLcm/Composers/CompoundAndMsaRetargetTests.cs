@@ -290,6 +290,86 @@ public sealed class CompoundAndMsaRetargetTests : IClassFixture<CompoundAndMsaRe
     }
 
     [Fact]
+    public void ADerivationalAffixToCategoryIsLeftEmptyAndTheDryRunSaysTheBaseKeepsItsCategory()
+    {
+        var noun = AddCategory(_cache, "Noun");
+        var (entry, _, _) = AddSeededInflectionalPrefix("ka", noun);
+        IMoDerivAffMsa derivational = null!;
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            derivational = _cache.ServiceLocator.GetInstance<IMoDerivAffMsaFactory>().Create();
+            Get<ILexEntry>(_cache, entry).MorphoSyntaxAnalysesOC.Add(derivational);
+            derivational.FromPartOfSpeechRA = Get<IPartOfSpeech>(_cache, noun);
+            derivational.ToPartOfSpeechRA = Get<IPartOfSpeech>(_cache, noun);
+        });
+
+        var clear = Assert.Single(EditAffixPartOfSpeechComposer.Build(_cache, new(Id(derivational), noun, null, "to")));
+        Assert.Equal(MoDerivAffMsaToPartOfSpeechOperationKinds.ClearToPartOfSpeech, clear.Kind);
+        Assert.Single(Warnings(ScratchDryRun.Of(_cache, Proposal([clear])).ExpectedEffects),
+            text => text.Contains("keeps the category of the word it attaches to", StringComparison.Ordinal));
+        ApplyOps(_cache, [clear]);
+        Assert.Null(derivational.ToPartOfSpeechRA);
+        Assert.Equal(Get<IPartOfSpeech>(_cache, noun).Guid, derivational.FromPartOfSpeechRA.Guid);
+        Assert.Empty(EditAffixPartOfSpeechComposer.Build(_cache, new(Id(derivational), null, null, "to")));
+    }
+
+    [Fact]
+    public void ClearingAToCategoryNamesTheInflectionClassItDeletesAndHowToRemoveWhatStays()
+    {
+        var noun = AddCategory(_cache, "Noun");
+        var toClass = AddSeededInflectionClass(noun, "G1/2");
+        var (entry, _, _) = AddSeededInflectionalPrefix("ka", noun);
+        IMoDerivAffMsa derivational = null!;
+        ICmPossibility exception = null!;
+        IFsClosedFeature feature = null!;
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var services = _cache.ServiceLocator;
+            var morphology = _cache.LangProject.MorphologicalDataOA;
+            morphology.ProdRestrictOA ??= services.GetInstance<ICmPossibilityListFactory>().Create();
+            exception = services.GetInstance<ICmPossibilityFactory>().Create();
+            morphology.ProdRestrictOA.PossibilitiesOS.Add(exception);
+            feature = services.GetInstance<IFsClosedFeatureFactory>().Create();
+            _cache.LangProject.MsFeatureSystemOA.FeaturesOC.Add(feature);
+            feature.Name.set_String(_cache.DefaultAnalWs, "number");
+            var value = services.GetInstance<IFsSymFeatValFactory>().Create();
+            feature.ValuesOC.Add(value);
+            Get<IPartOfSpeech>(_cache, noun).InflectableFeatsRC.Add(feature);
+            derivational = services.GetInstance<IMoDerivAffMsaFactory>().Create();
+            Get<ILexEntry>(_cache, entry).MorphoSyntaxAnalysesOC.Add(derivational);
+            derivational.FromPartOfSpeechRA = Get<IPartOfSpeech>(_cache, noun);
+            derivational.ToPartOfSpeechRA = Get<IPartOfSpeech>(_cache, noun);
+            derivational.ToInflectionClassRA = Get<IMoInflClass>(_cache, toClass);
+            derivational.ToMsFeaturesOA = services.GetInstance<IFsFeatStrucFactory>().Create();
+            var specification = services.GetInstance<IFsClosedValueFactory>().Create();
+            derivational.ToMsFeaturesOA.FeatureSpecsOC.Add(specification);
+            specification.FeatureRA = feature;
+            specification.ValueRA = value;
+            derivational.ToProdRestrictRC.Add(exception);
+        });
+
+        var clear = EditAffixPartOfSpeechComposer.Build(_cache, new(Id(derivational), noun, null, "to"));
+        var warnings = Warnings(ScratchDryRun.Of(_cache, Proposal(clear)).ExpectedEffects);
+        Assert.Contains(warnings, text => text.Contains("dropped inflection class G1/2", StringComparison.Ordinal));
+        var stays = Assert.Single(warnings, text => text.Contains("keeps the category", StringComparison.Ordinal));
+        Assert.Contains("compose-remove-feature-value", stays, StringComparison.Ordinal);
+        Assert.Contains(Id(derivational.ToMsFeaturesOA).Value, stays, StringComparison.Ordinal);
+        Assert.Contains("empty toExceptionFeatures", stays, StringComparison.Ordinal);
+
+        ApplyOps(_cache, clear);
+        Assert.Null(derivational.ToInflectionClassRA);
+        Assert.Single(derivational.ToMsFeaturesOA.FeatureSpecsOC);
+        Assert.Single(derivational.ToProdRestrictRC);
+
+        ApplyOps(_cache, RemoveFeatureValueComposer.Build(_cache,
+            new(Id(derivational.ToMsFeaturesOA), Id(feature))));
+        ApplyOps(_cache, EditDerivationalAffixRestrictionComposer.Build(_cache,
+            new(Id(derivational), ToExceptionFeatures: [])));
+        Assert.Empty(derivational.ToMsFeaturesOA.FeatureSpecsOC);
+        Assert.Empty(derivational.ToProdRestrictRC);
+    }
+
+    [Fact]
     public void AnAffixRetargetRefusesAStemAMissingOrSurplusSideAndAStaleExpectedValueWithoutStagingAnything()
     {
         var noun = AddCategory(_cache, "Noun");
@@ -320,6 +400,12 @@ public sealed class CompoundAndMsaRetargetTests : IClassFixture<CompoundAndMsaRe
         EditAffixPartOfSpeechIntent Parse(object value) =>
             EditAffixPartOfSpeechIntentParser.Parse(JsonDocument.Parse(JsonSerializer.Serialize(value)).RootElement);
         Assert.Null(Parse(new { target, expectedPartOfSpeech = (string?)null, partOfSpeech = category }).ExpectedPartOfSpeech);
+        Assert.Null(Parse(new { target, expectedPartOfSpeech = category, partOfSpeech = (string?)null, side = "to" }).PartOfSpeech);
+        void Refuses(object value, string why) => Assert.Contains(why,
+            Assert.Throws<ContractParseException>(() => Parse(value)).Message, StringComparison.Ordinal);
+        Refuses(new { target, expectedPartOfSpeech = category, partOfSpeech = (string?)null, side = "from" }, "'to' category can be left empty");
+        Refuses(new { target, expectedPartOfSpeech = category, partOfSpeech = (string?)null }, "'to' category can be left empty");
+        Refuses(new { target, expectedPartOfSpeech = category, side = "to" }, "an identity or null");
         Assert.Equal("to", Parse(new { target, expectedPartOfSpeech = category, partOfSpeech = category, side = "to" }).Side);
         Assert.Throws<ContractParseException>(() => Parse(new { target, partOfSpeech = category }));
         Assert.Throws<ContractParseException>(() => Parse(new { target, expectedPartOfSpeech = category, partOfSpeech = category, side = "both" }));

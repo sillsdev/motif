@@ -207,9 +207,9 @@ public sealed class AddMorphoSyntaxAnalysisComposerTests : IClassFixture<AddMorp
         var wrongSense = Assert.Throws<InvalidOperationException>(() => AddMorphoSyntaxAnalysisComposer.Build(_cache,
             new(_suffix, new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, _copula), Senses: [foreign])));
         Assert.Contains("does not belong to entry", wrongSense.Message, StringComparison.Ordinal);
-        var derivation = Assert.Throws<InvalidOperationException>(() => AddMorphoSyntaxAnalysisComposer.Build(_cache,
-            new(_suffix, new LexicalEntryMsa(LexicalEntryMsaKind.Derivational, _copula))));
-        Assert.Contains("toCategory", derivation.Message, StringComparison.Ordinal);
+        var unmade = Assert.Throws<SIL.Motif.Contract.Parsing.ContractParseException>(() => AddMorphoSyntaxAnalysisIntentParser.Parse(
+            System.Text.Json.JsonSerializer.SerializeToElement(new { entry = _suffix.Value, msa = new { kind = "derivational", category = _copula.Value } })));
+        Assert.Contains("or null to make none", unmade.Message, StringComparison.Ordinal);
     }
 
     [Fact]

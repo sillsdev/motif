@@ -47,7 +47,10 @@
             "type": "string"
           },
           "toCategory": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "slots": {
             "type": "array",
@@ -61,7 +64,7 @@
           "category"
         ],
         "additionalProperties": false,
-        "description": "Affix grammatical info: kind inflectional, derivational or unclassified, its category, and for derivational toCategory, for inflectional slots."
+        "description": "Affix grammatical info: kind inflectional, derivational or unclassified, its category, and for derivational toCategory (null for none), for inflectional slots."
       },
       "input": {
         "type": "array",

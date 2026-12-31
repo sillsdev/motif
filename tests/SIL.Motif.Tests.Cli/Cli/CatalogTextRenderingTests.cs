@@ -686,7 +686,7 @@ public sealed class CatalogTextRenderingTests
         {
             TranslationReadiness = new TranslationReadinessReport(
                 new InflectionFeatureReadiness(0, 0, 0, 0, null, [], TotalInflectionalMsas: 2, InflectionalMsasWithGlossOrFeatures: 1),
-                new DerivationalTransitionReadiness(0, 0, 0, 0, 0, []),
+                new DerivationalTransitionReadiness(0, 0, 0, 0, []),
                 new StemReadiness(0, 0, 0, null, null)),
         };
 

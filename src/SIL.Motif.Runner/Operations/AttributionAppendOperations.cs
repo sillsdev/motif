@@ -31,8 +31,8 @@ public static class AttributionOperationKinds
             AppendToBibliography, SnapshotFields.LexEntryBibliography, entry => entry.Bibliography));
         OperationHandlerRegistry.Register(AppendToDescription, new AttributionAppendHandler<ILangProject>(
             AppendToDescription, SnapshotFields.LangProjectDescription, project => project.Description));
-        OperationSlotRegistry.RegisterAlternative(AppendToBibliography, SnapshotFields.LexEntryBibliography);
-        OperationSlotRegistry.RegisterAlternative(AppendToDescription, SnapshotFields.LangProjectDescription);
+        OperationSlotRegistry.RegisterAlternativeAppend(AppendToBibliography, SnapshotFields.LexEntryBibliography);
+        OperationSlotRegistry.RegisterAlternativeAppend(AppendToDescription, SnapshotFields.LangProjectDescription);
     }
 #pragma warning restore CA2255
 }

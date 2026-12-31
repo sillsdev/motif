@@ -114,7 +114,6 @@ internal static class TranslationReadinessSweep
         var total = 0;
         var complete = 0;
         var missingFrom = 0;
-        var missingTo = 0;
         var missingGloss = 0;
         var flagged = new List<DerivationalTransitionGap>();
 
@@ -123,16 +122,11 @@ internal static class TranslationReadinessSweep
             foreach (var msa in entry.MorphoSyntaxAnalysesOC.OfType<IMoDerivAffMsa>().OrderBy(item => item.Guid))
             {
                 total++;
-                var missing = new List<string>(3);
+                var missing = new List<string>(2);
                 if (msa.FromPartOfSpeechRA is null)
                 {
                     missingFrom++;
                     missing.Add("FromPartOfSpeech");
-                }
-                if (msa.ToPartOfSpeechRA is null)
-                {
-                    missingTo++;
-                    missing.Add("ToPartOfSpeech");
                 }
                 var linkedSenses = entry.AllSenses
                     .Where(sense => sense.MorphoSyntaxAnalysisRA?.Guid == msa.Guid)
@@ -155,7 +149,7 @@ internal static class TranslationReadinessSweep
             }
         }
 
-        return new DerivationalTransitionReadiness(total, complete, missingFrom, missingTo, missingGloss, flagged);
+        return new DerivationalTransitionReadiness(total, complete, missingFrom, missingGloss, flagged);
     }
 
     private static StemReadiness CheckStems(IReadOnlyList<ILexEntry> entries, IReadOnlyList<int> englishHandles)

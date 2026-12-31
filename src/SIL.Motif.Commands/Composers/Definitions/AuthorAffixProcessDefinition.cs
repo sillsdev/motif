@@ -30,7 +30,7 @@ internal sealed class AuthorAffixProcessDefinition : ComposerDefinition<AuthorAf
         Field.Nested("msa", IntentShape.Of(
             Field.Choice("kind", ["inflectional", "derivational", "unclassified"], required: true),
             Field.Id("category", IdRole.Reference, required: true),
-            Field.Id("toCategory", IdRole.Reference),
+            Field.Id("toCategory", IdRole.Reference, nullable: true),
             Field.Ids("slots", IdRole.Reference)), required: true),
         Field.Nested("input", IntentShape.Of(
             Field.Text("name", required: true),
