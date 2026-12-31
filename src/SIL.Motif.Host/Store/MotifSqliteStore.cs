@@ -108,6 +108,9 @@ internal sealed class MotifSqliteStoreDescriptor
     /// <summary>Tables <see cref="CarryAfterRebuild"/> copies, so a rebuild's notice does not list them as dropped.</summary>
     public IReadOnlyCollection<string> CarriedTables { get; init; } = [];
 
+    /// <summary>Throws when this request may not rebuild an older store, given its path, schema and rows per table.</summary>
+    public Action<string, int, IReadOnlyDictionary<string, long>>? RequireRebuildRequest { get; init; }
+
     /// <summary>What a rebuilt store is called in the notice that says it was rebuilt.</summary>
     public string NoticeName { get; init; } = "project store";
 }
@@ -308,6 +311,8 @@ internal sealed class MotifSqliteStore : IDisposable
         if (!NeedsRebuild(path, descriptor, out _) && !File.Exists(path + RebuildingSuffix) &&
             descriptor.MoveAsideUnfinished?.Invoke(path) != true &&
             (HasContent(path) || LeftElsewhere(path, descriptor) is null)) return null;
+        // Asked before anything is written, then again once nothing else can add to the store.
+        RequireRequest(path, descriptor);
         using var ownership = AcquireOwnership(path, patience);
         var deadline = DateTime.UtcNow.Add(patience);
         FileStream lease;
@@ -318,6 +323,7 @@ internal sealed class MotifSqliteStore : IDisposable
         }
         using (lease)
         {
+            RequireRequest(path, descriptor);
             var pending = path + RebuildingSuffix;
             if (!HasContent(path) && LeftElsewhere(path, descriptor) is { } left)
             {
@@ -493,6 +499,8 @@ internal sealed class MotifSqliteStore : IDisposable
         var file = Path.GetFileName(path);
         var pending = path + RebuildingSuffix;
         var kept = descriptor.KeptElsewhere?.Invoke(path);
+        if (File.Exists(pending) && NewerSchemaOf(pending, descriptor) is { } newer)
+            return new(path, StoreUpgradeMessages.Format("NewerUpgrade", descriptor.Name, file, newer)) { Newer = true };
         if (File.Exists(pending))
             return IsFinished(pending, descriptor)
                 ? new(path, StoreUpgradeMessages.Format("UnfinishedUpgrade", descriptor.Name, file)) { Upgradable = true }
@@ -500,6 +508,18 @@ internal sealed class MotifSqliteStore : IDisposable
         if (File.Exists(path + EarlierRebuildingSuffix))
             return new(path, EarlierUpgradeMessage(path, descriptor.Name));
         return kept is null ? null : new(path, StoreUpgradeMessages.Format("StoreKeptElsewhere", descriptor.Name, file, kept));
+    }
+
+    private static int? NewerSchemaOf(string pending, MotifSqliteStoreDescriptor descriptor)
+    {
+        try
+        {
+            using var connection = OpenReadOnly(pending);
+            var schema = PragmaInt(connection, "user_version");
+            return schema > descriptor.CurrentSchema && PragmaInt(connection, "application_id") == descriptor.ApplicationId
+                ? schema : null;
+        }
+        catch (SqliteException) { return null; }
     }
 
     // The highest schema, then the newest copy of it, is the store the earlier build was upgrading.
@@ -626,7 +646,13 @@ internal sealed class MotifSqliteStore : IDisposable
         }
     }
 
-    private static Dictionary<string, long> CountRows(string path)
+    private static void RequireRequest(string path, MotifSqliteStoreDescriptor descriptor)
+    {
+        if (descriptor.RequireRebuildRequest is not { } require || !NeedsRebuild(path, descriptor, out var schema)) return;
+        require(path, schema, CountRows(path, strict: true));
+    }
+
+    private static Dictionary<string, long> CountRows(string path, bool strict = false)
     {
         var counts = new Dictionary<string, long>(StringComparer.Ordinal);
         try
@@ -647,7 +673,8 @@ internal sealed class MotifSqliteStore : IDisposable
                 counts[table] = Convert.ToInt64(count.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
             }
         }
-        catch (SqliteException) { }
+        // A count that decides whether results may be deleted must not come back short.
+        catch (SqliteException) when (!strict) { }
         return counts;
     }
 

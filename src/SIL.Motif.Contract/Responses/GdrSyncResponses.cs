@@ -312,17 +312,33 @@ public sealed record GdrWordingScan(int Scanned, int HitCount, IReadOnlyList<Gdr
     public const int Shown = 20;
 }
 
+/// <summary>One thing a Guide check did not measure.</summary>
+/// <param name="What">What is missing, as a sentence.</param>
+/// <param name="Command">The command that measures it.</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record GdrNotMeasured(string What, string Command);
+
 /// <summary>The sync check of the Grammar Guide against the grammar in the current Baseline.</summary>
 /// <param name="HasBaseline">Whether the project has a Baseline to check.</param>
-/// <param name="InSync">True when there is no finding other than the advisory-only findings (<see cref="GdrSyncCodes.FrameMissing"/>, <see cref="GdrSyncCodes.FrameSlotConflict"/>, <see cref="GdrSyncCodes.SoundRuleNoSource"/>, <see cref="GdrSyncCodes.SoundsPartNotFirst"/>, <see cref="GdrSyncCodes.SectionStale"/> and <see cref="GdrSyncCodes.AdhocLinkMemberMismatch"/>); the Finalize warning and the loop's completion test read this.</param>
+/// <param name="InSync">True when the check measured everything and found nothing but the advisory-only findings (<see cref="GdrSyncCodes.FrameMissing"/>, <see cref="GdrSyncCodes.FrameSlotConflict"/>, <see cref="GdrSyncCodes.SoundRuleNoSource"/>, <see cref="GdrSyncCodes.SoundsPartNotFirst"/>, <see cref="GdrSyncCodes.SectionStale"/> and <see cref="GdrSyncCodes.AdhocLinkMemberMismatch"/>); false when it found the Guide out of step; null when it could not tell, because something was not measured.</param>
 /// <param name="Coverage">Each kind that needs a section, with the counts.</param>
 /// <param name="Findings">The warnings.</param>
 /// <param name="Counts">What was read.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record GdrCheckResponse(
-    bool HasBaseline, bool InSync, IReadOnlyList<GdrCoverageKind> Coverage, IReadOnlyList<GdrSyncFinding> Findings,
+    bool HasBaseline, [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] bool? InSync, IReadOnlyList<GdrCoverageKind> Coverage, IReadOnlyList<GdrSyncFinding> Findings,
     GdrSyncCounts Counts)
 {
+    /// <summary><c>in-sync</c>, <c>out-of-step</c> or <c>not-measured</c>, as <see cref="InSync"/> is true, false or null.</summary>
+    public string State => InSync switch { true => InSyncState, false => OutOfStepState, null => NotMeasuredState };
+
+    public const string InSyncState = "in-sync";
+    public const string OutOfStepState = "out-of-step";
+    public const string NotMeasuredState = "not-measured";
+
+    /// <summary>What the check could not measure, each with the command that measures it; empty when it measured everything.</summary>
+    public IReadOnlyList<GdrNotMeasured> NotMeasured { get; init; } = [];
+
     /// <summary>The Baseline the check read.</summary>
     public BaselineToken? Baseline { get; init; }
 

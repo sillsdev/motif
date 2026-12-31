@@ -189,7 +189,8 @@ public static class ProjectStoreCommand
     /// Brings an existing store to the current schema the way a writing verb's open does (a fresh store that keeps
     /// the Proposals and Receipts), and says what it found. A project with no store is left without one.
     /// </summary>
-    internal static CommandOutcome<StoreOpenState> OpenAndUpgradeStore(string fwDataPath, string productVersion)
+    internal static CommandOutcome<StoreOpenState> OpenAndUpgradeStore(string fwDataPath, string productVersion,
+        bool deleteSavedResults = false)
     {
         var located = LocateProject(fwDataPath);
         if (!located.Succeeded) return CommandOutcome<StoreOpenState>.Refused(located.Refusal!);
@@ -208,6 +209,7 @@ public static class ProjectStoreCommand
             return CommandOutcome<StoreOpenState>.Refused(refusal);
         }
         using var notices = StoreUpgradeNotices.Begin();
+        using var request = StoreUpgradeRequest.Allow(deleteSavedResults);
         var upgraded = Run<object>(fwDataPath, productVersion, (_, _) => CommandOutcome<object>.Success(new object()));
         if (!upgraded.Succeeded) return CommandOutcome<StoreOpenState>.Refused(upgraded.Refusal!);
         var notice = notices.Notices.LastOrDefault();
@@ -327,6 +329,18 @@ public static class ProjectStoreCommand
         catch (UnauthorizedAccessException exception)
         {
             return CommandOutcome<T>.Refused(StoreRefusal(exception, "project.store-io", fwDataPath));
+        }
+        catch (MotifStoreVersionException exception) when (exception.WouldDelete is { } saved)
+        {
+            var facts = VersionFacts(exception, fwDataPath);
+            facts["fromSchema"] = exception.FromSchema.ToString(CultureInfo.InvariantCulture);
+            facts["toSchema"] = MotifSchema.CurrentSchema.ToString(CultureInfo.InvariantCulture);
+            facts["jobs"] = saved.Jobs.ToString(CultureInfo.InvariantCulture);
+            facts["assessments"] = saved.Assessments.ToString(CultureInfo.InvariantCulture);
+            facts["wordResults"] = saved.WordResults.ToString(CultureInfo.InvariantCulture);
+            facts["reviewReports"] = saved.ReviewReports.ToString(CultureInfo.InvariantCulture);
+            return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.StoreUpgradeDeletesResults, FailureReason.Refused,
+                exception.Message, facts));
         }
         catch (MotifStoreVersionException exception)
         {

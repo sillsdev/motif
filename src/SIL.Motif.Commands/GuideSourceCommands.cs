@@ -155,7 +155,10 @@ public static class GuideSourceCommands
         }, out var refused, absentWhenNoBaseline: true, onStale: value => baselineStale = value);
         if (refused is not null) return CommandOutcome<GuideSourceListResponse>.Refused(refused);
         if (problem is not null) return CommandOutcome<GuideSourceListResponse>.Refused(problem);
-        read ??= new GuideSourceListResponse(false, [], 0, limit);
+        read ??= new GuideSourceListResponse(false, [], 0, limit)
+        {
+            Reason = Queries.BaselineAdvice.Missing("No Baseline yet, so the Guide's sources were not read.", request.ProjectPath),
+        };
         if (baselineStale) read = read with { Warnings = [StaleBaselineWarning, .. read.Warnings] };
         return CommandOutcome<GuideSourceListResponse>.Success(read);
     }

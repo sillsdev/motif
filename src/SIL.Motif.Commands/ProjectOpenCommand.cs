@@ -19,15 +19,15 @@ public static class ProjectOpenCommand
 {
     /// <summary>Opens the project store (upgrading if needed) and reads the project's identity summary.</summary>
     public static CommandOutcome<ProjectSummaryProjection> Open(OpenRequest request) =>
-        BuildProjectSummary(request.FwDataPath, request.ProductVersion);
+        BuildProjectSummary(request);
 
-    private static CommandOutcome<ProjectSummaryProjection> BuildProjectSummary(string fwDataPath, string productVersion)
+    private static CommandOutcome<ProjectSummaryProjection> BuildProjectSummary(OpenRequest request)
     {
         StoreOpenState? upgraded = null;
         try
         {
-            var fullPath = ResolveProjectPath(fwDataPath);
-            var store = ProjectStoreCommand.OpenAndUpgradeStore(fullPath, productVersion);
+            var fullPath = ResolveProjectPath(request.FwDataPath);
+            var store = ProjectStoreCommand.OpenAndUpgradeStore(fullPath, request.ProductVersion, request.DeleteSavedResults);
             if (store.Value is { State: StoreOpenState.Upgraded } done) upgraded = done;
             if (!store.Succeeded) return CommandOutcome<ProjectSummaryProjection>.Refused(store.Refusal!);
             var identity = FwDataIdentityReader.Read(fullPath);

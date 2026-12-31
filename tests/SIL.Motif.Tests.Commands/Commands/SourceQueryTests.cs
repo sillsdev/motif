@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Queries;
@@ -163,6 +164,17 @@ public sealed class SourceQueryTests(PristineProjectFixture pristine) : IDisposa
         var path = ProjectWith(_ => { }, captureBaseline: true);
 
         Assert.Empty(SourceQuery.List(new SourceListRequest(path)).Value!.Sources);
+    }
+
+    [Fact]
+    public void AnEmptyListWithoutABaselineSaysWhyAndWithOneDoesNot()
+    {
+        var unread = SourceQuery.List(new SourceListRequest(ProjectWith(_ => { }, captureBaseline: false)));
+        var empty = SourceQuery.List(new SourceListRequest(ProjectWith(_ => { }, captureBaseline: true)));
+
+        Assert.True(unread.Succeeded, unread.Refusal?.Message);
+        Assert.Contains("motif baseline capture", (string?)JsonNode.Parse(ProjectionJson.Serialize(unread.Value!))!["reason"], StringComparison.Ordinal);
+        Assert.False(JsonNode.Parse(ProjectionJson.Serialize(empty.Value!))!.AsObject().ContainsKey("reason"));
     }
 
     [Fact]

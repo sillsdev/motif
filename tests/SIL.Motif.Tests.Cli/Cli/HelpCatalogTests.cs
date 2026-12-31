@@ -894,7 +894,7 @@ public sealed class HelpCatalogTests
         Assert.Equal(CommandSurface.Released, open.Surface);
         Assert.Equal(AgentClass.Draft, open.Agent);
         Assert.Equal("path", open.Cli?.PositionalArgument);
-        Assert.Equal(["json"], CliFlagCheck.DeclaredFlags("open"));
+        Assert.Equal(["delete-saved-results", "json"], CliFlagCheck.DeclaredFlags("open"));
         Assert.Equal(1, CliPositionalArity.MaxFor("open"));
     }
 

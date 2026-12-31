@@ -1,0 +1,1 @@
+- `guide check` answers in-sync, out-of-step or not-measured (`state`); `inSync` is null when it could not tell, and `notMeasured` names what is missing and the command. `guide list`, `guide source list` and `source list` say why they are empty when there is no Baseline.

@@ -39,7 +39,10 @@ public static class SourceQuery
     }
 
     private static CommandOutcome<SourceListResponse> EmptyList(SourceListRequest request) =>
-        ReadPaging.Fit(request.Limit, request.Cursor, new SourceListResponse([]).Window,
+        ReadPaging.Fit(request.Limit, request.Cursor, new SourceListResponse([])
+            {
+                Reason = BaselineAdvice.Missing("No Baseline yet, so the project's Sources were not read.", request.ProjectPath),
+            }.Window,
             page => ReadBudget.CutRow(page, ReadBudget.EnvelopeReserve, cut => page.Cut(cut, WholeStep("source list", null, request.Cursor))));
 
     private static CommandOutcome<SourceListResponse> FormatList(SourceListRequest request, SourceReadContext context,

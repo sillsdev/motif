@@ -16,6 +16,8 @@ namespace SIL.Motif.Tests.Store;
 
 public sealed class PhonologyAssessmentRepositoryTests : IDisposable
 {
+    // These tests are about what an upgrade does, so each asks for one the way `open` does.
+    private readonly IDisposable _upgrade = StoreUpgradeRequest.Allow(deleteSavedResults: true);
     private static readonly JsonSerializerOptions JsonOptions = PhonologyJson.CreateOptions();
     private static readonly string BareHash = new('a', 64);
     private readonly string _root = MachineScope.UniqueScratch("motif-phonology-assessment-");
@@ -336,5 +338,9 @@ public sealed class PhonologyAssessmentRepositoryTests : IDisposable
         new(id, "underlying", ["surface"], new PhonologyGenerationContext.HcXmlEntry("entry"), citation);
     private MotifDatabase Open() => MotifDatabase.OpenOwned(Path.Combine(_root, "project.motif.db"),
         new ProjectLocator(Path.Combine(_root, "project.fwdata"), "project"), MotifSchema.CurrentSchema, new Version(1, 0));
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public void Dispose()
+    {
+        _upgrade.Dispose();
+        Directory.Delete(_root, recursive: true);
+    }
 }

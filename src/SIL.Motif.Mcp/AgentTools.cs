@@ -601,10 +601,12 @@ internal static class AgentTools
                 : Activity(c)))
             { Requests = [typeof(ActivityRequest)], FieldNames = new Dictionary<string, string?> { ["LogPath"] = "log", ["Limit"] = "limit", ["Cursor"] = "cursor" } },
         new("motif_open", string.Empty, AgentClass.Draft,
-            Schema.Object(("path", Schema.String("Path to an existing FieldWorks .fwdata project."), true)),
+            Schema.Object(("path", Schema.String("Path to an existing FieldWorks .fwdata project."), true),
+                ("delete_saved_results", Schema.Boolean("True lets an upgrade of an older Motif store delete its saved Jobs, Assessments, word results and review reports. Send it only when the person agreed."), false)),
             false, true, false, true,
             (c, a, ct) => Task.Run(() => OpenProject(c, a), ct))
-            { Requests = [typeof(OpenRequest)], NeedsProject = false },
+            { Requests = [typeof(OpenRequest)], NeedsProject = false,
+                FieldNames = new Dictionary<string, string?> { ["FwDataPath"] = "path", ["DeleteSavedResults"] = "delete_saved_results" } },
         new("motif_list_projects", string.Empty, AgentClass.Read, Schema.Object(), true, true, false, false,
             (c, a, ct) => Task.FromResult(ToolOutcome.Ok(System.Text.Json.JsonSerializer.SerializeToNode(
                 KnownProjectsQuery.List(), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!)))
@@ -891,7 +893,8 @@ internal static class AgentTools
     private static ToolOutcome OpenProject(ServerContext c, ToolArgs args)
     {
         var fwDataPath = args.Required("path");
-        return ToolOutcome.From(ProposalCommands.Open(new OpenRequest(fwDataPath, c.ProductVersion)));
+        var delete = args.Has("delete_saved_results") && args.RequiredBoolean("delete_saved_results");
+        return ToolOutcome.From(ProposalCommands.Open(new OpenRequest(fwDataPath, c.ProductVersion, delete)));
     }
 
     // One read tool for the Grammar Guide: a section when given its id, else the list of sections.

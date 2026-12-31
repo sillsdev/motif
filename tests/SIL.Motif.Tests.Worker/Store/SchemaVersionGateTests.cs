@@ -13,6 +13,8 @@ namespace SIL.Motif.Tests.Store;
 /// </remarks>
 public sealed class SchemaVersionGateTests : IDisposable
 {
+    // These tests are about what an upgrade does, so each asks for one the way `open` does.
+    private readonly IDisposable _upgrade = StoreUpgradeRequest.Allow(deleteSavedResults: true);
     private readonly string _root =
         MachineScope.UniqueScratch("motif-gate-");
 
@@ -149,6 +151,7 @@ public sealed class SchemaVersionGateTests : IDisposable
 
     public void Dispose()
     {
+        _upgrade.Dispose();
         try { Directory.Delete(_root, true); }
         catch (DirectoryNotFoundException) { }
         catch (IOException) { }

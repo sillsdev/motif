@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using SIL.LCModel;
 using SIL.LCModel.Core.KernelInterfaces;
 using SIL.LCModel.Core.Text;
@@ -411,6 +412,38 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
         Assert.Equal(0, rows.Reads);
         Assert.Equal(0, result.Counts.Examples);
         Assert.True(result.InSync);
+    }
+
+    [Fact]
+    public void ExampleWordsWithNoSavedReadingAreNotMeasuredRatherThanOutOfStep()
+    {
+        using var cache = pristine.NewScratch();
+        AddRecord(cache, "GDR-1", "Plural", Heading("Examples"), [Word("cats")]);
+
+        var result = GdrSyncChecker.Check(cache, new Rows());
+
+        var json = JsonNode.Parse(ProjectionJson.Serialize(result))!.AsObject();
+        Assert.Equal("not-measured", (string?)json["state"]);
+        Assert.True(json.ContainsKey("inSync"));
+        Assert.Null(json["inSync"]);
+        var missing = Assert.Single(result.NotMeasured);
+        Assert.Contains("1 example word", missing.What, StringComparison.Ordinal);
+        Assert.Contains("motif assess", missing.Command, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ARealMismatchIsOutOfStepEvenWhenSomeExampleWordsAreNotMeasured()
+    {
+        using var cache = pristine.NewScratch();
+        SeedGrammar(cache);
+        AddRecord(cache, "GDR-1", "Plural", Heading("Examples"), [Word("cats")]);
+
+        var result = GdrSyncChecker.Check(cache, new Rows());
+
+        var json = JsonNode.Parse(ProjectionJson.Serialize(result))!.AsObject();
+        Assert.Equal("out-of-step", (string?)json["state"]);
+        Assert.False((bool)json["inSync"]!);
+        Assert.Single(result.NotMeasured);
     }
 
     [Fact]

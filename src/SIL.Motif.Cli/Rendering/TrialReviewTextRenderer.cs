@@ -207,7 +207,7 @@ public static class TrialReviewTextRenderer
         if (report.Summary.Gains is { } gains) AppendGains(text, gains);
         if (report.Summary.SameShapes is { Groups.Count: > 0 } shapes) AppendSameShapes(text, shapes);
         if (report.Summary.ShadowedAlternates is { } shadowed) AppendShadowedAlternates(text, shadowed);
-        if (report.Summary.GdrSync is { } gdr && (!gdr.InSync || gdr.ClaimsTouched is not null)) AppendGdrSync(text, gdr);
+        if (report.Summary.GdrSync is { } gdr && (gdr.InSync != true || gdr.ClaimsTouched is not null)) AppendGdrSync(text, gdr);
         AppendParserWork(text, report.Summary.ParserWork);
         AppendParseReuse(text, report.Summary.ParseReuse);
         AppendParseCost(text, report.Summary.ParseCost);
@@ -412,9 +412,10 @@ public static class TrialReviewTextRenderer
 
     private static void AppendGdrSync(StringBuilder text, SIL.Motif.Contract.Responses.GdrCheckResponse gdr)
     {
-        if (!gdr.InSync)
+        if (gdr.InSync != true)
             foreach (var finding in gdr.Findings)
-                text.AppendLine("Guide check (advisory, incomplete until fixed): " + finding.Message +
+                text.AppendLine((SIL.Motif.Host.Gdr.GdrSyncChecker.IsNotMeasured(finding.Code)
+                        ? "Guide check (advisory, not measured): " : "Guide check (advisory, incomplete until fixed): ") + finding.Message +
                     (finding.Subjects.Count == 0 ? "" : " First: " + string.Join(", ", finding.Subjects.Take(10)) + "."));
         foreach (var touched in gdr.ClaimsTouched ?? [])
             text.AppendLine("Guide claim (advisory): " + touched.Line);

@@ -346,6 +346,11 @@ internal static class WorkerRuntime
             using var database = catalog.OpenOwned(project, TimeSpan.FromMilliseconds(100));
             return new JobRepository(database).ListActive().Any(job => job.Status == JobStatus.Queued);
         }
+        // A store only `motif open` may upgrade holds no work this worker can run.
+        catch (MotifStoreVersionException)
+        {
+            return false;
+        }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
             MotifStoreLockException)
         {
