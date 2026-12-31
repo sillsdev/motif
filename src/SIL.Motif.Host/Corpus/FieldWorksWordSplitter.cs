@@ -3,6 +3,7 @@ using System.Xml;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Core.WritingSystems;
 using SIL.LCModel.DomainServices;
+using SIL.LCModel.Utils;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.LcmUtils;
@@ -13,8 +14,8 @@ namespace SIL.Motif.Host.Corpus;
 
 /// <summary>
 /// Splits running text into words as FieldWorks does, by handing it to LibLCM's <see cref="WordMaker"/> with the
-/// project's default vernacular writing system. That system is read from the project's own LDML file, so no project
-/// is loaded.
+/// project's default vernacular writing system. That system is read from the project's own LDML file, or failing that
+/// from where opening the project would take it, so no project is loaded.
 /// </summary>
 public static class FieldWorksWordSplitter
 {
@@ -42,18 +43,28 @@ public static class FieldWorksWordSplitter
             if (tag is null) throw Unreadable("it names no default vernacular writing system");
             var path = Path.Combine(Path.GetDirectoryName(MachineScope.FullPath(fwDataPath))!, "WritingSystemStore", tag + ".ldml");
             FwDataProjectLoader.Init();
-            // FieldWorks makes a writing system it has no file for from its tag alone, with no Valid Characters.
-            if (!File.Exists(path)) return Of(new CoreWritingSystemDefinition(tag));
+            if (!File.Exists(path)) return Of(Unfiled(tag));
             var definition = new CoreWritingSystemDefinition();
             using (var xml = XmlReader.Create(path, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null }))
                 new LdmlDataMapper(new WritingSystemFactory()).Read(xml, definition);
             return Of(definition);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or XmlException or ArgumentException)
+        // SIL.WritingSystems reports XML that is not LDML as an ApplicationException.
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or XmlException
+            or ArgumentException or ApplicationException)
         {
             throw Unreadable(exception.Message);
         }
     }
+
+    // As opening the project does without a file: the shared store's definition, else the standard one. Read only.
+    private static CoreWritingSystemDefinition Unfiled(string tag) => FwDataProjectLoader.Serialized(() =>
+    {
+        var shared = (CoreGlobalWritingSystemRepository)SingletonsContainer.Item(typeof(CoreGlobalWritingSystemRepository).FullName!)!;
+        if (!shared.TryGet(tag, out var held)) shared.WritingSystemFactory.Create(tag, out held);
+        // The store keeps the instance it hands out, and splitting registers the one it is given.
+        return new CoreWritingSystemDefinition(held);
+    });
 
     /// <summary>The words <paramref name="writingSystem"/>'s Valid Characters make of a text, as it is registered here.</summary>
     public static Func<string, IEnumerable<string>> Of(CoreWritingSystemDefinition writingSystem)
@@ -61,7 +72,22 @@ public static class FieldWorksWordSplitter
         FwDataProjectLoader.Init();
         var manager = new WritingSystemManager();
         manager.Set(writingSystem);
-        return text => Split(text, manager, writingSystem.Handle);
+        // Running text repeats its words, and no word crosses white space, so each distinct run is split once.
+        var seen = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        return text => Runs(text).SelectMany(run => seen.TryGetValue(run, out var words)
+            ? words
+            : seen[run] = [.. Split(run, manager, writingSystem.Handle)]);
+    }
+
+    private static IEnumerable<string> Runs(string text)
+    {
+        var start = 0;
+        for (var at = 0; at <= text.Length; at++)
+        {
+            if (at < text.Length && !char.IsWhiteSpace(text[at])) continue;
+            if (at > start) yield return text[start..at];
+            start = at + 1;
+        }
     }
 
     private static CorpusFormatException Unreadable(string why) => new(

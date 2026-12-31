@@ -50,7 +50,7 @@ public sealed class CorpusWordList
 
     private readonly Dictionary<string, CorpusEntry> _byForm;
 
-    // Occurrences, between letters of a folder's text, of each apostrophe or hyphen the splitter parted a word at.
+    // How often the splitter parted a folder's words at each apostrophe or hyphen between letters or digits.
     private readonly IReadOnlyDictionary<int, long> _parted;
 
     private CorpusWordList(List<CorpusEntry> words, CorpusOptions options, IReadOnlyDictionary<int, long>? parted = null)
@@ -70,11 +70,11 @@ public sealed class CorpusWordList
     public CorpusOptions Options { get; }
 
     /// <summary>
-    /// One line for each apostrophe or hyphen that stood between letters in a folder's text and parted the word there,
+    /// One line for each apostrophe or hyphen that stood between letters or digits in a folder's text and parted the word there,
     /// with how often. It changes no word.
     /// </summary>
     public IReadOnlyList<string> Warnings => [.. _parted.OrderBy(pair => pair.Key).Select(pair =>
-        $"The folder's words are parted at U+{pair.Key:X4} ({new Rune(pair.Key)}) between letters {pair.Value.ToString("N0", CultureInfo.InvariantCulture)} " +
+        $"The folder's words are parted at U+{pair.Key:X4} ({new Rune(pair.Key)}) between letters or digits {pair.Value.ToString("N0", CultureInfo.InvariantCulture)} " +
         (pair.Value == 1 ? "time" : "times") + ", because the project's Valid Characters do not declare it.")];
 
     /// <summary>The graphemes used to segment forms.</summary>
@@ -326,7 +326,7 @@ public sealed class CorpusWordList
         Rune before = default, mark = default;
         foreach (var rune in text.EnumerateRunes())
         {
-            if (IsJoiner(mark) && IsWordRune(before) && Rune.IsLetter(rune))
+            if (IsJoiner(mark) && IsBesideWord(before) && IsBesideWord(rune))
             {
                 if (!parts.TryGetValue(mark.Value, out var splits)) parts[mark.Value] = splits = partsAt(mark.ToString());
                 if (splits) parted[mark.Value] = parted.GetValueOrDefault(mark.Value) + 1;
@@ -335,6 +335,9 @@ public sealed class CorpusWordList
             mark = rune;
         }
     }
+
+    // A digit counts too, as in a number that takes an ending after an apostrophe.
+    private static bool IsBesideWord(Rune rune) => IsWordRune(rune) || Rune.IsDigit(rune);
 
     // The apostrophes and hyphens a writing system may or may not count as part of a word.
     private static bool IsJoiner(Rune rune) => rune.Value is 0x27 or 0x2019 or 0x2BC or 0x2D or 0x2010 or 0x2011;

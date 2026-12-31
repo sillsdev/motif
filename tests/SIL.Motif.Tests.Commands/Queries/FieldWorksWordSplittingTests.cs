@@ -1,4 +1,6 @@
 using System.Text;
+using System.Xml.Linq;
+using SIL.LCModel.Utils;
 using SIL.LCModel.Core.WritingSystems;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Host.Corpus;
@@ -106,9 +108,23 @@ public sealed class FieldWorksWordSplittingTests(PristineProjectFixture pristine
         var list = CorpusWordList.LoadMany([texts, more], FieldWorksWordSplitter.For(project, new CorpusOptions()), out _);
 
         Assert.Collection(list.Warnings,
-            warning => Assert.Contains("U+0027 (') between letters 1 time,", warning, StringComparison.Ordinal),
-            warning => Assert.Contains("U+002D (-) between letters 1 time,", warning, StringComparison.Ordinal),
-            warning => Assert.Contains("U+2019 (\u2019) between letters 3 times,", warning, StringComparison.Ordinal));
+            warning => Assert.Contains("U+0027 (') between letters or digits 1 time,", warning, StringComparison.Ordinal),
+            warning => Assert.Contains("U+002D (-) between letters or digits 1 time,", warning, StringComparison.Ordinal),
+            warning => Assert.Contains("U+2019 (\u2019) between letters or digits 3 times,", warning, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AMarkThatPartsANumberFromItsEndingIsWarnedOfToo()
+    {
+        var texts = Directory.CreateDirectory(Path.Combine(_folder, "texts")).FullName;
+        File.WriteAllText(Path.Combine(texts, "a.txt"), "1990'da 1990\u2019da A2-b");
+
+        var list = CorpusWordList.Load(texts, FieldWorksWordSplitter.For(Project(""), new CorpusOptions()));
+
+        Assert.Collection(list.Warnings,
+            warning => Assert.Contains("U+0027 (') between letters or digits 1 time,", warning, StringComparison.Ordinal),
+            warning => Assert.Contains("U+002D (-) between letters or digits 1 time,", warning, StringComparison.Ordinal),
+            warning => Assert.Contains("U+2019 (\u2019) between letters or digits 1 time,", warning, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -136,11 +152,46 @@ public sealed class FieldWorksWordSplittingTests(PristineProjectFixture pristine
     }
 
     [Fact]
-    public void AFolderWhoseProjectsWritingSystemFileIsDamagedIsRefused()
+    public void AWritingSystemTheProjectHasNoFileForIsTheOneTheSharedStoreHolds()
+    {
+        var project = Project("");
+        // A tag no other test uses, so the definition put in this process's shared store reaches no other test.
+        var tag = "qaa-x-" + Guid.NewGuid().ToString("N")[..8];
+        var xml = XDocument.Load(project, LoadOptions.PreserveWhitespace);
+        foreach (var held in xml.Descendants().Where(element => element.Name.LocalName is "CurVernWss" or "VernWss"))
+            held.Elements().Single().Value = tag;
+        xml.Save(project, SaveOptions.DisableFormatting);
+        var shared = (CoreGlobalWritingSystemRepository)SingletonsContainer.Item(typeof(CoreGlobalWritingSystemRepository).FullName!)!;
+        var file = Path.Combine(shared.PathToWritingSystems, tag + ".ldml");
+        new LdmlDataMapper(new WritingSystemFactory()).Write(file, WritingSystem(tag, "'"), null);
+        var texts = Directory.CreateDirectory(Path.Combine(_folder, "texts")).FullName;
+        File.WriteAllText(Path.Combine(texts, "a.txt"), "ev'de");
+        try
+        {
+            var stored = File.ReadAllBytes(file);
+            var store = Path.Combine(Path.GetDirectoryName(project)!, "WritingSystemStore");
+            var files = Directory.GetFiles(store);
+
+            var list = CorpusWordList.Load(texts, FieldWorksWordSplitter.For(project, new CorpusOptions()));
+
+            Assert.Equal(["ev'de"], list.Words.Select(word => word.Form));
+            Assert.Equal(stored, File.ReadAllBytes(file));
+            Assert.Equal(files, Directory.GetFiles(store));
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    [Theory]
+    [InlineData("not xml")]
+    [InlineData("<x/>")]
+    public void AFolderWhoseProjectsWritingSystemFileIsDamagedIsRefused(string damage)
     {
         var project = Project("");
         foreach (var file in Directory.GetFiles(Path.Combine(Path.GetDirectoryName(project)!, "WritingSystemStore")))
-            File.WriteAllText(file, "not xml");
+            File.WriteAllText(file, damage);
         var texts = Directory.CreateDirectory(Path.Combine(_folder, "texts")).FullName;
         File.WriteAllText(Path.Combine(texts, "a.txt"), "kaon");
 
