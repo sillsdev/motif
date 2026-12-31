@@ -264,6 +264,9 @@ $processLock = Enter-MotifWorktreeLock -RepoRoot $repoRoot -Context 'Motif tests
 Import-Module (Join-Path $repoRoot 'tools/MotifWarmCopy.psm1') -Force
 $unfinishedCopy = Clear-MotifIncompleteWarmCopy -RepoRoot $repoRoot
 if ($unfinishedCopy) { Write-Host $unfinishedCopy -ForegroundColor Yellow }
+Import-Module (Join-Path $repoRoot 'tools/MotifCheckKey.psm1') -Force
+# The tree as the run found it, for its receipt.
+$receiptSource = Get-MotifReceiptSource -RepoRoot $repoRoot
 $testSlot = $null
 $callerResultsRoot = $env:MOTIF_TEST_RESULTS_ROOT
 $callerPreparedRoot = $env:MOTIF_TEST_PREPARED_ROOT
@@ -494,6 +497,7 @@ if ($runTooling) {
         @{ Name = 'build gate regression'; Title = 'unchanged-build skip regression'; Script = 'MotifBuildGate.Tests.ps1' }
         @{ Name = 'filtered build regression'; Title = 'one-run filtered build regression'; Script = 'MotifFilteredBuild.Tests.ps1' }
         @{ Name = 'build incrementality regression'; Title = 'analyzer switch and field-doc staging regression'; Script = 'MotifBuildIncrementality.Tests.ps1' }
+        @{ Name = 'check key regression'; Title = 'check key canary regression'; Script = 'MotifCheckKey.Tests.ps1' }
         @{ Name = 'pre-push gate regression'; Title = 'pre-push touched-project analyzer gate regression'; Script = 'MotifPrePush.Tests.ps1' }
         @{ Name = 'fwdata leak guard regression'; Title = 'post-test .fwdata working-tree leak guard regression'; Script = 'MotifFwdataGuard.Tests.ps1' }
         @{ Name = 'pinned input regression'; Title = 'pinned test input cache regression'; Script = 'MotifPinnedInputs.Tests.ps1' }
@@ -1148,6 +1152,7 @@ finally {
     Add-MotifReceipt -RepoRoot $repoRoot -Log runs -Value ([ordered]@{
         scratch = $(if ($scratch) { $scratch.Record })
         diskWrites = $diskWrites
+        tree = $receiptSource.tree; mergeBase = $receiptSource.mergeBase
         mode = 'test'; worktree = $repoRoot; head = (Get-MotifHeadSha -RepoRoot $repoRoot)
         buildSeconds = $script:buildSeconds; testSeconds = $script:testSeconds
         totalSeconds = [Math]::Round($runClock.Elapsed.TotalSeconds, 1); exitCode = $(if ($null -eq $script:runExit) { 130 } else { $script:runExit })
