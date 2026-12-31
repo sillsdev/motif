@@ -205,6 +205,22 @@ public static partial class ProposalCommands
                     operation.Target == targetId.Value &&
                     operation.After.TryGetValue("ws", out var ws) &&
                     ws.ValueKind == JsonValueKind.String && ws.GetString() == request.Ws);
+                var stager = IsPendingChanges(repository, draft) ? actor : null;
+                var keepsAnothers = false;
+                if (stager is { IsAgent: true } && previous is not null &&
+                    PendingActorCheck.NotAgentStaged(draft.ComposerProvenance, [previous]) is var (persons, unknown) &&
+                    persons.Length + unknown.Length > 0)
+                {
+                    if (!previous.After.TryGetValue("text", out var pending) || pending.GetString() != request.Text)
+                    {
+                        if (PendingActorCheck.ReadSetting(project, out var may) is { } invalid)
+                            return CommandOutcome<SetGlossAddedResponse>.Refused(invalid);
+                        return CommandOutcome<SetGlossAddedResponse>.Refused(new Refusal(RefusalCodes.AgentHumanOnly,
+                            FailureReason.Refused, PendingActorCheck.OverwriteMessage(persons, unknown, may),
+                            Fact(("draftName", request.DraftName))));
+                    }
+                    keepsAnothers = true;
+                }
                 var operationId = previous is null ? DraftOperationId("set-gloss", draft, targetId.Value + "|" + request.Ws) : CanonicalId.Parse(previous.OperationId);
                 var authored = new DraftOperation
                 {
@@ -227,7 +243,8 @@ public static partial class ProposalCommands
                 }
                 (previous ?? authored).Cite(citation);
                 (previous ?? authored).CiteGuides(guideRefs);
-                RecordStagingComposer(draft, ComposerVerbNames.AddSetGlossComposer, operationId.Value);
+                if (!keepsAnothers)
+                    RecordStagingComposer(draft, ComposerVerbNames.AddSetGlossComposer, operationId.Value, stager);
                 EnsureContractVersion(draft, LexicalSenseOperationKinds.SetGloss);
                 RequireNoSlotConflict(draft, (previous ?? authored).OperationId);
 
@@ -293,7 +310,8 @@ public static partial class ProposalCommands
                 operation.Cite(citation);
                 operation.CiteGuides(guideRefs);
                 draft.Operations.Add(operation);
-                RecordStagingComposer(draft, ComposerVerbNames.AddDeleteLexemeFormComposer, operationId.Value);
+                RecordStagingComposer(draft, ComposerVerbNames.AddDeleteLexemeFormComposer, operationId.Value,
+                    IsPendingChanges(repository, draft) ? actor : null);
                 EnsureContractVersion(draft, LexEntryLexemeFormOperationKinds.DeleteLexemeForm);
                 RequireNoSlotConflict(draft, operationId.Value);
 
@@ -386,7 +404,8 @@ public static partial class ProposalCommands
                 operation.Cite(citation);
                 operation.CiteGuides(guideRefs);
                 draft.Operations.Add(operation);
-                RecordStagingComposer(draft, ComposerVerbNames.PromoteGlossComposer, operationId.Value);
+                RecordStagingComposer(draft, ComposerVerbNames.PromoteGlossComposer, operationId.Value,
+                    IsPendingChanges(repository, draft) ? actor : null);
                 EnsureContractVersion(draft, LexicalSenseOperationKinds.SetGloss);
                 RequireNoSlotConflict(draft, operationId.Value);
 
@@ -1034,11 +1053,14 @@ public static partial class ProposalCommands
             draft.ContractVersions[group] = "1.0";
     }
 
-    /// <summary>Records the composer of an operation a verb stages directly.</summary>
-    private static void RecordStagingComposer(DraftDocument draft, string composer, string operationId)
+    /// <summary>Records the composer of a directly staged operation, and who staged a pending one.</summary>
+    private static void RecordStagingComposer(DraftDocument draft, string composer, string operationId, Actor? stager)
     {
         draft.ComposerProvenance.RemoveAll(entry => ProvenanceOperationIds(entry) is { } ids && ids.Contains(operationId));
-        draft.ComposerProvenance.Add(JsonSerializer.SerializeToElement(new { composer, operationIds = new[] { operationId } }));
+        draft.ComposerProvenance.Add(JsonSerializer.SerializeToElement(new
+        {
+            composer, operationIds = new[] { operationId }, stagedBy = stager?.Identity, stagedByAgent = stager?.IsAgent,
+        }, ComposerProvenanceOptions));
     }
 
     /// <summary>Recovers composer provenance from a committed Proposal's <c>extensions</c>.</summary>
@@ -1124,7 +1146,7 @@ public static partial class ProposalCommands
     public static CommandOutcome<OperationsRemovedResponse> RemoveOperations(RemoveOperationsRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(actor);
-        return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, _) =>
+        return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
             try
             {
@@ -1133,16 +1155,20 @@ public static partial class ProposalCommands
                     return CommandOutcome<OperationsRemovedResponse>.Refused(DraftNotFound(request.DraftName));
 
                 var removal = RemoveFromDraft(draft, request.DraftName, request.OperationIds, request.Force, actor.IsAgent,
-                    IsPendingChanges(repository, draft), out var requestedIds, out var consequences);
+                    IsPendingChanges(repository, draft), project, out var requestedIds, out var consequences,
+                    out var unknownAuthor);
                 if (removal is not null) return CommandOutcome<OperationsRemovedResponse>.Refused(removal);
-                if (!TrySaveLoadedDraft(database, repository, request.DraftName, loadedJson, draft))
-                    return CommandOutcome<OperationsRemovedResponse>.Refused(DraftRevisionConflict(request.DraftName));
+                if (SaveAfterRemoval(database, repository, request.DraftName, loadedJson, draft, unknownAuthor) is { } unsaved)
+                    return CommandOutcome<OperationsRemovedResponse>.Refused(unsaved);
 
                 return CommandOutcome<OperationsRemovedResponse>.Success(new OperationsRemovedResponse(
                     request.DraftName,
                     requestedIds,
                     consequences.Select(e => new RemovedDependent(e.DependentOperationId, e.DependentKind)).ToList(),
-                    draft.Operations.Count));
+                    draft.Operations.Count)
+                {
+                    RemovedUnknownAuthorOperationIds = unknownAuthor,
+                });
             }
             catch (Exception ex) when (SqliteConnections.IsBusy(ex))
             {
@@ -1157,9 +1183,10 @@ public static partial class ProposalCommands
 
     // Removes the named operations from a loaded Draft in memory; returns the refusal that stops it, or null.
     private static Refusal? RemoveFromDraft(DraftDocument draft, string draftName, IReadOnlyList<string> operationIds,
-        bool force, bool isAgent, bool pendingChanges, out List<string> requestedIds,
-        out IReadOnlyList<DeclaredDependencyEdge> consequences)
+        bool force, bool isAgent, bool pendingChanges, ProjectLocator project, out List<string> requestedIds,
+        out IReadOnlyList<DeclaredDependencyEdge> consequences, out string[]? unknownAuthor)
     {
+        unknownAuthor = null;
         requestedIds = [];
         consequences = [];
         if (operationIds.Count == 0)
@@ -1239,18 +1266,22 @@ public static partial class ProposalCommands
         foreach (var edge in consequences)
             toRemove.Add(edge.DependentOperationId);
 
-        var persons = isAgent && pendingChanges
-            ? draft.Operations.Where(o => toRemove.Contains(o.OperationId) &&
-                !StagedByAgent(draft.ComposerProvenance, o.OperationId, o.Extensions)).Select(o => o.OperationId).ToArray()
-            : [];
-        if (persons.Length > 0)
-            return new Refusal(
-                RefusalCodes.AgentHumanOnly, FailureReason.Refused,
-                "An agent removes only operations an agent staged, and nothing was removed. A person staged " +
-                $"{DescribeOperationIds(persons)}, or Motif records no author for " +
-                $"{(persons.Length == 1 ? "it" : "them")}. Ask the person to remove " +
-                $"{(persons.Length == 1 ? "it" : "them")}.",
-                Fact(("draftName", draftName)));
+        if (isAgent && pendingChanges)
+        {
+            var (persons, unknown) = PendingActorCheck.NotAgentStaged(
+                draft.ComposerProvenance, draft.Operations.Where(o => toRemove.Contains(o.OperationId)));
+            var mayRemoveUnknown = false;
+            if (unknown.Length > 0 && PendingActorCheck.ReadSetting(project, out mayRemoveUnknown) is { } invalid)
+                return invalid;
+            if (persons.Length > 0 || (unknown.Length > 0 && !mayRemoveUnknown))
+                return new Refusal(
+                    RefusalCodes.AgentHumanOnly, FailureReason.Refused,
+                    PendingActorCheck.RemovalMessage("operations", persons, unknown, mayRemoveUnknown),
+                    Fact(("draftName", draftName),
+                        (RefusalFactNames.UnknownAuthorSetting, unknown.Length > 0 && !mayRemoveUnknown
+                            ? RefusalFactNames.MayRemoveUnknownAuthorSetting : null)));
+            if (unknown.Length > 0) unknownAuthor = unknown;
+        }
 
         draft.Operations = draft.Operations.Where(o => !toRemove.Contains(o.OperationId)).ToList();
         // A composer entry whose every operation is gone describes nothing and would mislead a later replacement.
@@ -1268,14 +1299,26 @@ public static partial class ProposalCommands
     private static bool IsPendingChanges(ProposalRepository repository, DraftDocument draft) =>
         repository.FindPendingChangesDraft() is { } pending && pending.ProposalId.Value == draft.ProposalId;
 
-    // True only when every record of the operation says an agent staged it: no record counts as a person's.
-    private static bool StagedByAgent(IReadOnlyList<JsonElement> provenance, string operationId, JsonElement? extensions)
+    // The note of a used grant comes first: with no record of it, nothing is removed.
+    private static Refusal? SaveAfterRemoval(MotifDatabase database, ProposalRepository repository, string draftName,
+        string loadedJson, DraftDocument draft, string[]? unknownAuthor)
     {
-        var changeId = extensions is { } present ? PendingChanges.Property(present, "changeId") : null;
-        var records = provenance.Where(entry => (ProvenanceOperationIds(entry) ?? []).Contains(operationId) ||
-            changeId is not null && PendingChanges.Property(entry, "changeId") == changeId).ToArray();
-        return records.Length > 0 && records.All(IsAgentStaged);
+        if (unknownAuthor is null)
+            return TrySaveLoadedDraft(database, repository, draftName, loadedJson, draft)
+                ? null : DraftRevisionConflict(draftName);
+        return PendingChanges.SaveWithGrantNote(database, CanonicalId.Parse(draft.ProposalId),
+            PendingActorCheck.GrantNote("operation", unknownAuthor),
+            () => TrySaveLoadedDraft(database, repository, draftName, loadedJson, draft),
+            DraftRevisionConflict(draftName), ("draftName", draftName));
     }
+
+    private static bool StagedByAgent(
+        IReadOnlyList<JsonElement> provenance, SIL.Motif.Contract.Model.OperationEnvelope operation) =>
+        PendingActorCheck.NotAgentStaged(provenance, [new DraftOperation
+        {
+            OperationId = operation.OperationId.Value, Kind = operation.Kind, EntityId = operation.EntityId?.Value,
+            Extensions = operation.Extensions, After = new Dictionary<string, JsonElement>(),
+        }]) is ([], []);
 
     private static bool IsAgentStaged(JsonElement entry) =>
         entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("stagedByAgent", out var flag) &&

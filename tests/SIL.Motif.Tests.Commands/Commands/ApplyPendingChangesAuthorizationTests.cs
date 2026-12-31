@@ -95,7 +95,7 @@ public sealed class ApplyPendingChangesAuthorizationTests : IDisposable
             "staged yourself in this session; if one is not yours or you are not sure, do not remove it: ask the person. " +
             "Changes with no change id: change 'second' (two); change 'first' (one). " +
             "Remove yours one at a time in this order with 'remove-operations --project <fwdata> --draft pending-changes " +
-            "<id>'; it refuses one an agent did not stage.", message);
+            "<id>'; it refuses one a person staged, and one with no recorded author unless [agents] may-remove-unknown-author is on.", message);
     }
 
     [Theory]

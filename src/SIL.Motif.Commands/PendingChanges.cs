@@ -438,6 +438,20 @@ public static class PendingChanges
         }
         if (actor.IsAgent && ProposalCommands.AgentApprovalRefusal(operations) is { } approval)
             return CommandOutcome<PutDetails>.Refused(approval);
+        if (actor.IsAgent)
+        {
+            var taken = new[] { change.ChangeId, occupied.ChangeId }.OfType<string>().Distinct(StringComparer.Ordinal)
+                .Select(id => NotAgentStaged(draft, id)).ToArray();
+            string[] persons = [.. taken.SelectMany(item => item.Person).Distinct(StringComparer.Ordinal)];
+            string[] unknown = [.. taken.SelectMany(item => item.Unknown).Distinct(StringComparer.Ordinal)];
+            if (persons.Length + unknown.Length > 0)
+            {
+                if (PendingActorCheck.ReadSetting(project, out var may) is { } invalid)
+                    return CommandOutcome<PutDetails>.Refused(invalid);
+                return RefusePut(RefusalCodes.AgentHumanOnly, PendingActorCheck.OverwriteMessage(persons, unknown, may),
+                    ("changeId", change.ChangeId));
+            }
+        }
         var removed = RemoveChange(draft, change.ChangeId);
         if (occupied.ChangeId is { } occupiedId && occupiedId != change.ChangeId)
             removed += RemoveChange(draft, occupiedId);
@@ -565,24 +579,11 @@ public static class PendingChanges
                 var unknownIds = unknown.Distinct(StringComparer.Ordinal).ToArray();
                 // A person's setting opens unknown-author changes only; a change a person staged still needs a person.
                 var mayRemoveUnknown = false;
-                if (unknownIds.Length > 0)
-                {
-                    try { mayRemoveUnknown = new ProjectConfigurationReader().Read(project).MayRemoveUnknownAuthor; }
-                    catch (ProjectConfigurationException exception)
-                    {
-                        return Refuse("config.invalid", exception.Message,
-                            ("configPath", ProjectConfigurationReader.PathFor(project)));
-                    }
-                }
+                if (unknownIds.Length > 0 && PendingActorCheck.ReadSetting(project, out mayRemoveUnknown) is { } invalid)
+                    return CommandOutcome<PendingChangesSnapshot>.Refused(invalid);
                 if (personIds.Length > 0 || (unknownIds.Length > 0 && !mayRemoveUnknown))
                     return Refuse(RefusalCodes.AgentHumanOnly,
-                        "An agent removes only changes an agent staged, and nothing was removed. " +
-                        (personIds.Length > 0 ? $"Staged by a person: {Bounded(personIds)}. " : "") +
-                        (unknownIds.Length > 0 ? $"No known author: {Bounded(unknownIds)}. " : "") +
-                        "Ask the person to remove " + (personIds.Length + unknownIds.Length == 1 ? "it" : "them") +
-                        (unknownIds.Length > 0 && !mayRemoveUnknown
-                            ? $", or to set {RefusalFactNames.MayRemoveUnknownAuthorSetting} = true in the project's .motif.toml so an agent may remove changes with no known author."
-                            : "."),
+                        PendingActorCheck.RemovalMessage("changes", personIds, unknownIds, mayRemoveUnknown),
                         ("changeId", label),
                         (RefusalFactNames.PersonChangeIds, personIds.Length > 0 ? string.Join(",", personIds) : null),
                         (RefusalFactNames.UnknownAuthorChangeIds, unknownIds.Length > 0 ? string.Join(",", unknownIds) : null),
@@ -597,46 +598,18 @@ public static class PendingChanges
                 if (RemoveChange(draft, id) == 0)
                     return Refuse("change.not-found", "The change is not in the pending Draft.", ("changeId", id));
             PruneContractVersions(draft);
-            // The record comes first: with no record of the grant's use, the removal does not happen.
-            var discussion = new ProposalDiscussionRepository(database);
-            CommentWrite? note = null;
-            if (removedUnknownAuthor is not null)
+            var conflict = Refuse("change.revision-conflict", "The pending Draft changed. Reload it and try again.",
+                ("changeId", label), ("expectedRevision", request.ExpectedRevision));
+            var json = JsonSerializer.Serialize(draft, JsonOptions);
+            if (removedUnknownAuthor is null)
             {
-                CommentWriteOutcome? outcome;
-                try
-                {
-                    note = NoteWriteForTests.Value?.Invoke() ?? discussion.AddSystemNote(current.ProposalId,
-                        $"An agent used {RefusalFactNames.MayRemoveUnknownAuthorSetting} = true, removing " +
-                        $"{removedUnknownAuthor.Length} unknown-author change(s): {string.Join(", ", removedUnknownAuthor)}.");
-                    outcome = note.Value.Outcome;
-                }
-                catch (Microsoft.Data.Sqlite.SqliteException) { outcome = null; }
-                if (outcome != CommentWriteOutcome.Written)
-                    return Refuse(RefusalCodes.ChangeHistoryUnwritable,
-                        "The removal was not made: Motif could not record the agent's use of " +
-                        $"{RefusalFactNames.MayRemoveUnknownAuthorSetting} in the Proposal's history ({(outcome?.ToString() ?? "store write failed")}).",
-                        ("changeId", label));
+                if (!TrySave(database, repository, target, json)) return conflict;
             }
-            bool saved;
-            try { saved = (note is not null ? SaveResultForTests.Value : null) ?? TrySave(database, repository, target, JsonSerializer.Serialize(draft, JsonOptions)); }
-            catch (Exception saveFailure)
-            {
-                // A retract failure must not hide the save failure: keep both.
-                if (note is { } written && TryRetract(discussion, written.CommentId) is { } retractFailure)
-                    throw new AggregateException("The removal failed and its history note could not be taken back.",
-                        saveFailure, retractFailure);
-                throw;
-            }
-            if (!saved)
-            {
-                if (note is { } written && TryRetract(discussion, written.CommentId) is { } retractFailure)
-                    return Refuse("change.revision-conflict", "The pending Draft changed. Reload it and try again. " +
-                        $"Its history note {written.CommentId} could not be taken back ({retractFailure.Message}); " +
-                        "it records a removal that did not happen.",
-                        ("changeId", label), ("expectedRevision", request.ExpectedRevision));
-                return Refuse("change.revision-conflict", "The pending Draft changed. Reload it and try again.",
-                    ("changeId", label), ("expectedRevision", request.ExpectedRevision));
-            }
+            else if (SaveWithGrantNote(database, current.ProposalId,
+                         PendingActorCheck.GrantNote("change", removedUnknownAuthor),
+                         () => SaveResultForTests.Value ?? TrySave(database, repository, target, json), conflict.Refusal!,
+                         ("changeId", label)) is { } notRemoved)
+                return CommandOutcome<PendingChangesSnapshot>.Refused(notRemoved);
             var snapshot = Snapshot(database, project, repository, proposalId: request.ProposalId);
             return CommandOutcome<PendingChangesSnapshot>.Success(removedUnknownAuthor is null
                 ? snapshot : snapshot with { RemovedUnknownAuthorChangeIds = removedUnknownAuthor });
@@ -647,6 +620,44 @@ public static class PendingChanges
     {
         try { RetractHook.Value?.Invoke(); discussion.RetractSystemNote(commentId); return null; }
         catch (Exception failure) { return failure; }
+    }
+
+    /// <summary>
+    /// Saves a removal that used the project's unknown-author setting: the history note comes first, so no record
+    /// means no removal, and it is taken back when the save does not happen. Null when saved.
+    /// </summary>
+    internal static Refusal? SaveWithGrantNote(MotifDatabase database, CanonicalId proposalId, string noteText,
+        Func<bool> save, Refusal conflict, (string Name, string Value) subject)
+    {
+        var discussion = new ProposalDiscussionRepository(database);
+        CommentWrite note;
+        CommentWriteOutcome? outcome;
+        try
+        {
+            note = NoteWriteForTests.Value?.Invoke() ?? discussion.AddSystemNote(proposalId, noteText);
+            outcome = note.Outcome;
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException) { (note, outcome) = (default, null); }
+        if (outcome != CommentWriteOutcome.Written)
+            return Refuse(RefusalCodes.ChangeHistoryUnwritable,
+                "The removal was not made: Motif could not record the agent's use of " +
+                $"{RefusalFactNames.MayRemoveUnknownAuthorSetting} in the Proposal's history ({(outcome?.ToString() ?? "store write failed")}).",
+                subject).Refusal!;
+        bool saved;
+        try { saved = save(); }
+        catch (Exception saveFailure)
+        {
+            // A retract failure must not hide the save failure: keep both.
+            if (TryRetract(discussion, note.CommentId) is { } retractFailure)
+                throw new AggregateException("The removal failed and its history note could not be taken back.",
+                    saveFailure, retractFailure);
+            throw;
+        }
+        if (saved) return null;
+        if (TryRetract(discussion, note.CommentId) is not { } failure) return conflict;
+        return new Refusal(conflict.Code, conflict.Reason,
+            $"{conflict.Message} Its history note {note.CommentId} could not be taken back ({failure.Message}); " +
+            "it records a removal that did not happen.", conflict.Facts);
     }
 
     /// <summary>Tests set this to stand in for the history-note write, to fail it.</summary>
@@ -904,9 +915,6 @@ public static class PendingChanges
             if (!draft.Operations.Any(operation => OperationKind.GetGroup(operation.Kind) == group))
                 draft.ContractVersions.Remove(group);
     }
-
-    private static string Bounded(IReadOnlyList<string> ids) =>
-        string.Join(", ", ids.Take(10)) + (ids.Count > 10 ? $" and {ids.Count - 10} more" : "");
 
     // Every change id the Draft holds, in the order it staged them.
     private static string[] AllChangeIds(DraftDocument draft) =>

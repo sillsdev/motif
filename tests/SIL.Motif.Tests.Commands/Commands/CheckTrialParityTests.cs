@@ -358,6 +358,22 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
         Assert.Equal(TrialGateState.Loss, check.Verdict);
     }
 
+    [Fact]
+    public void BothSpellingsNamedCountOneLostWord()
+    {
+        CheckCommand.Answer rejected = new([], "not-segmentable", null);
+        var before = new Dictionary<string, CheckCommand.Answer>
+        {
+            ["Walked"] = rejected, ["walked"] = new([new CheckCommand.Reading("r", "walk-ed", "s", null)], null, null),
+        };
+        var after = new Dictionary<string, CheckCommand.Answer> { ["Walked"] = rejected, ["walked"] = new([], null, null) };
+
+        var check = CheckCommand.Compare(["Walked", "walked"], [], LowercasePass.ForTag("qaa"), before, after);
+
+        Assert.Equal("walked", Assert.Single(check.StoppedParsing.Rows).Word);
+        Assert.Equal(0, check.Lost.Total);
+    }
+
     private (string Path, Dictionary<string, ParseMorph[]> Readings) Project(bool baseline = true)
     {
         string path;
@@ -479,6 +495,12 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
         var read = TrialReviewReads.ReadJobAfterWait(fixture.Project, MotifProductVersion.CurrentText, proposal, "job/parity",
             TimeSpan.FromMinutes(1));
         Assert.True(read.Succeeded, read.Refusal?.Message);
-        return Assert.IsType<AvailableTrialResult>(read.Value).Gate!;
+        var gate = Assert.IsType<AvailableTrialResult>(read.Value).Gate!;
+        // The answer writes the project and Proposal into its commands; check has none to write.
+        return gate with
+        {
+            Reason = gate.Reason?.Replace("--project " + fixture.Project + " " + proposal,
+                "--project <fwdata> <proposalId>", StringComparison.Ordinal),
+        };
     }
 }

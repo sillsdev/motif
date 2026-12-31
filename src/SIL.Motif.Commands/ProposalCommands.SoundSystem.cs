@@ -446,8 +446,9 @@ public static partial class ProposalCommands
                 : new HashSet<string>(StringComparer.Ordinal);
             var pendingChanges = !unsaved && IsPendingChanges(repository!, draft);
             // The removal is made on the loaded copy, so the one save below keeps it or drops it with the steps.
-            if (remove is { Count: > 0 } &&
-                RemoveFromDraft(draft, draftName, remove, false, isAgent, pendingChanges, out _, out _) is { } removal)
+            string[]? unknownAuthor = null;
+            if (remove is { Count: > 0 } && RemoveFromDraft(
+                    draft, draftName, remove, false, isAgent, pendingChanges, project, out _, out _, out unknownAuthor) is { } removal)
                 return CommandOutcome<ComposedOperationsResponse[]>.Refused(removal);
             var previous = ProposalJsonParser.Parse(BuildProposalJson(draft));
             var proposalId = CanonicalId.Parse(draft.ProposalId);
@@ -872,6 +873,9 @@ public static partial class ProposalCommands
             advisories?.AddRange(scratchAdvisories);
             advisories?.AddRange(entryAdvisories);
             entryWarnings?.AddRange(entryAdvisories);
+            if (isAgent && pendingChanges && OverwriteRefusal(
+                    project, draftName, draft, earlierProvenance, replacedSet, steps, composed) is { } overwrite)
+                return CommandOutcome<ComposedOperationsResponse[]>.Refused(overwrite);
             draft.Operations = draft.Operations.Where(operation => !replacedSet.Contains(operation.OperationId)).ToList();
             var composeCall = draft.ComposerProvenance
                 .Select(recorded => recorded.TryGetProperty("composeCall", out var earlier) && earlier.ValueKind == JsonValueKind.Number ? earlier.GetInt32() + 1 : 0)
@@ -899,7 +903,7 @@ public static partial class ProposalCommands
                         $"Composer '{step.Composer}' stages operations but names no verb. Add it to ComposerVerbNames.StagingPathVerbs so Apply can name who made them.");
                 // An edit an agent makes over a person's pending one stays the person's to remove.
                 var overPersons = pendingChanges && (stepReplacedOps[stepPosition].Any(operation =>
-                        !StagedByAgent(earlierProvenance, operation.OperationId.Value, operation.Extensions)) ||
+                        !StagedByAgent(earlierProvenance, operation)) ||
                     recordedIdentities.MayShare(step) && draft.ComposerProvenance.Any(provenance =>
                         SharesIdentity(provenance, step) && !IsAgentStaged(provenance)));
                 var recordsStager = step.PendingRow is not null || pendingChanges;
@@ -969,8 +973,9 @@ public static partial class ProposalCommands
                     draft.ContractVersions.Remove(group);
             _ = ProposalJsonParser.Parse(BuildProposalJson(draft));
             // A validate-only run reports what a real run would stage and leaves the stored Draft as it was.
-            if (!validateOnly && !TrySaveLoadedDraft(database!, repository!, draftName, loadedJson, draft))
-                return CommandOutcome<ComposedOperationsResponse[]>.Refused(DraftRevisionConflict(draftName));
+            if (!validateOnly &&
+                SaveAfterRemoval(database!, repository!, draftName, loadedJson, draft, unknownAuthor) is { } notSaved)
+                return CommandOutcome<ComposedOperationsResponse[]>.Refused(notSaved);
             return CommandOutcome<ComposedOperationsResponse[]>.Success(steps.Zip(composed, (step, result) => (step, result))
                 .Select((pair, stepIndex) =>
             {
