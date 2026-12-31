@@ -104,6 +104,19 @@ public sealed partial class AutonomousApplyGateMatrixTests
         Assert.Equal([TrialDeclarationKinds.ExpectedCapped], trial.Latest().LaterDeclarations!.Select(item => item.Kind));
     }
 
+    [Theory]
+    [InlineData("beta\tintended\n")]
+    [InlineData("word\treason\nbeta\tintended\n")]
+    public void ARefreshReadsAnExpectLossFileAsATrialDoes(string lines)
+    {
+        using var trial = DeclarableTrial.Record("lost");
+
+        Assert.Equal(0, trial.Refresh("--expect-loss", lines).ExitCode);
+
+        Assert.Equal(TrialGateState.Green, trial.Latest().Gate!.State);
+        Assert.Equal(["beta"], trial.Latest().LossDeclarations!.AfterTrialExcused);
+    }
+
     [Fact]
     public void ALaterDeclarationKeepsAnEarlierLoss()
     {

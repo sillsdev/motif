@@ -1,0 +1,1 @@
+- `proposal trial --refresh-report --expect-loss` now reads its file as `motif trial` does, so a header line or a reason column no longer leaves a declared word undeclared (#2818).

@@ -121,7 +121,9 @@ public static class ProposalTrialReads
         if (request.ExpectLoss is not null)
         {
             if (!File.Exists(request.ExpectLoss)) return Refuse(Invalid("--expect-loss names a file that exists."));
-            declared = File.ReadAllLines(request.ExpectLoss).Where(line => !string.IsNullOrWhiteSpace(line)).ToArray();
+            var read = DeclaredReadingChanges.ReadWordList(request.ExpectLoss);
+            if (!read.Succeeded) return Refuse(read.Refusal!);
+            declared = read.Value;
         }
         IReadOnlyList<string>? goldDoubled = null;
         if (request.ExpectGoldDoubled is not null)
