@@ -1,3 +1,5 @@
+using SIL.LCModel.Infrastructure;
+using SIL.LCModel;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -13,6 +15,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Config;
+using SIL.Motif.Host.Parser;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
@@ -1200,6 +1203,88 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
     }
 
     // The declared set's own word is measured too, so only the change under test can hold.
+    [Fact]
+    public void AReadingThatChangedOnlyItsFeatureValuesIsCountedApartFromALostReading()
+    {
+        using var fixture = new SqliteProjectFixture();
+        var singular = FeatureId(2);
+        var plural = FeatureId(3);
+        var proposal = PublishGold(fixture.Project,
+            Changed("restated", [Featured(1, singular)], [Featured(1, plural)]),
+            Changed("both", [Featured(4, singular), Featured(5, singular)], [Featured(4, plural)]));
+
+        var report = ReadHeld(fixture.Project, proposal);
+
+        var partial = report.Report.Losses!.PartialLosses!;
+        Assert.Equal(1, partial.WordCount);
+        Assert.Equal(1, partial.FeatureOnly!.WordCount);
+        Assert.Equal([(singular, "removed", 1L), (plural, "added", 1L)],
+            partial.FeatureOnly.Changes.Select(change => (change.Value, change.Change, change.Count))
+                .OrderByDescending(change => change.Change));
+        Assert.All(partial.FeatureOnly.Changes, change => Assert.Equal((FeatureId(1), "restated"), (change.Feature, change.ExampleWord)));
+        var summary = JsonNode.Parse(ProposalTrialReads.Run(new ProposalTrialRequest(fixture.Project, proposal), TestActors.Person)
+            .Value!.Json)!["counts"]!;
+        Assert.Equal(1, summary["partialLosses"]!.GetValue<long>());
+        Assert.Equal(1, summary["featureOnlyChanges"]!["words"]!.GetValue<long>());
+        var text = SIL.Motif.Cli.Rendering.TrialReviewTextRenderer.Render(report);
+        Assert.Contains("Reading changed: ", text, StringComparison.Ordinal);
+        Assert.Contains($"{FeatureId(1)}={singular} removed, 1 word", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFeatureOnlyChangeIsNamedWithTheProjectsFeatureAndValue()
+    {
+        using var cache = pristine.NewScratch();
+        IFsClosedFeature number = null!;
+        IFsSymFeatVal singular = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            var system = cache.LangProject.MsFeatureSystemOA ??= services.GetInstance<IFsFeatureSystemFactory>().Create();
+            number = services.GetInstance<IFsClosedFeatureFactory>().Create();
+            system.FeaturesOC.Add(number);
+            number.Name.set_String(cache.DefaultAnalWs, "number");
+            singular = services.GetInstance<IFsSymFeatValFactory>().Create();
+            number.ValuesOC.Add(singular);
+            singular.Name.set_String(cache.DefaultAnalWs, "sg");
+        });
+
+        var named = Assert.Single(TrialAlertReader.ResolveNames(cache, [new FeatureChangeGroup("morpheme",
+            CanonicalId.FromGuid(number.Guid).Value, CanonicalId.FromGuid(singular.Guid).Value, "removed", 2, "cats")]));
+
+        Assert.Equal(("number", "sg", "removed", 2L), (named.Feature, named.Value, named.Change, named.Count));
+    }
+
+    private static string FeatureId(int number) => CanonicalId.FromGuid(new Guid(number, 7, 0, new byte[8])).Value;
+
+    private static ParseAnalysis Featured(int number, string value)
+    {
+        var bare = TrialReadingDeltaTests.Sig(number).Morphemes[0];
+        var signature = new ReadingSignature([bare with
+        {
+            FeatureValues = [new ReadingFeatureValue(ReadingFeatureRole.Inflection, [FeatureId(1)], [value])],
+        }]);
+        return new([new ParseMorph(Morph(number, 1), Morph(number, 2), null, null)])
+        {
+            Signature = signature, MorphemeAcceptance = [ReadingAcceptance.LexiconBacked],
+        };
+    }
+
+    private static string Morph(int number, int part) => new Guid(number, (short)part, 0, new byte[8]).ToString("D");
+
+    private static ProposalCompareExports.FormSpec Changed(string form, ParseAnalysis[] before, ParseAnalysis[] after)
+    {
+        AssessedWord Row(ParseAnalysis[] readings)
+        {
+            var evidence = new ParseWordEvidence(ParseMorphEvidence.Schema, 0, form, 1, false, false, false, readings, []);
+            return new AssessedWord(form, "analysed", [])
+            {
+                Morphology = evidence, Correctness = MorphologyCorrectness.Compare(evidence, []),
+            };
+        }
+        return new ProposalCompareExports.FormSpec(form, [], []) { Rows = (Row(before), Row(after)) };
+    }
+
     private static string PublishGold(string project, params ProposalCompareExports.FormSpec[] forms)
     {
         DeclareSets(project, 1);

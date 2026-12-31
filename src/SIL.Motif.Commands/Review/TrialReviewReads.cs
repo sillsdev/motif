@@ -47,8 +47,10 @@ public static class TrialReviewReads
     // Only the summary names the Guide sections the Proposal affects (#1282).
     private static CommandOutcome<TrialReviewResult> WithGuideSections(CommandOutcome<TrialReviewResult> read,
         SIL.Motif.Host.Store.MotifDatabase database, SIL.Motif.Contract.Projects.ProjectLocator project,
-        TrialProjectRead? shared = null) =>
-        read.Value is AvailableTrialResult { Report.Detail: DetailLevel.Summary } available
+        TrialProjectRead? shared = null)
+    {
+        read = WithFeatureNames(read, database, project);
+        return read.Value is AvailableTrialResult { Report.Detail: DetailLevel.Summary } available
             ? CommandOutcome<TrialReviewResult>.Success(available with
             {
                 Report = available.Report with
@@ -57,6 +59,29 @@ public static class TrialReviewReads
                         ? ProposalGuideSections.Read(database, project, available.Report.Pins.ProposalId)
                         : ProposalGuideSections.ReadShared(database, project, available.Report.Pins.ProposalId, shared),
                     Reaffirmations = ProposalGuideSections.Reaffirmations(database, available.Report.Pins.ProposalId),
+                },
+            })
+            : read;
+    }
+
+    // The stored report names a changed feature by id, because it is written without the project's objects.
+    internal static CommandOutcome<TrialReviewResult> WithFeatureNames(CommandOutcome<TrialReviewResult> read,
+        SIL.Motif.Host.Store.MotifDatabase database, SIL.Motif.Contract.Projects.ProjectLocator project) =>
+        read.Value is AvailableTrialResult { Report.Losses.PartialLosses.FeatureOnly: { } changed } available
+            ? CommandOutcome<TrialReviewResult>.Success(available with
+            {
+                Report = available.Report with
+                {
+                    Losses = available.Report.Losses with
+                    {
+                        PartialLosses = available.Report.Losses.PartialLosses! with
+                        {
+                            FeatureOnly = changed with
+                            {
+                                Changes = TrialAlertReader.NamedFeatureChanges(database, project, changed.Changes),
+                            },
+                        },
+                    },
                 },
             })
             : read;

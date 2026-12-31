@@ -105,6 +105,10 @@ public static class TrialReviewTextRenderer
                     $"{partial.UndeclaredWordCount} of them not declared " +
                     "(advisory, not a hold; see losses.retirementAttestation or run 'motif proposal trial --project <fwdata> " +
                     $"{report.Pins.ProposalId} --job {report.Pins.TrialJobId} --out <file.jsonl>' to list them and what each word still reads).");
+            if (losses.PartialLosses?.FeatureOnly is { } restated)
+                foreach (var change in restated.Changes)
+                    text.AppendLine($"Reading changed: {change.Morpheme}: {change.Feature}={change.Value} {change.Change}, " +
+                        $"{change.Count} word{(change.Count == 1 ? "" : "s")} (not a lost reading; e.g. {change.ExampleWord})");
             foreach (var reading in losses.NewlyLostReadings)
                 text.AppendLine("Lost reading: " + reading.Word + "; " + reading.ReadingIdentity +
                     (reading.Count is { } copies ? "; " + copies + " lost, " + reading.RemainingReadingCount + " lexicon-backed remaining" : ""));
