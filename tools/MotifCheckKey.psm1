@@ -46,6 +46,8 @@ function Get-MotifCheckEnvironment {
     foreach ($name in $names) {
         $value = $Environment[$name]
         if ($name -cmatch $script:Passed) { $clean[$name] = $value; continue }
+        # The folder a run counts its compiles in (MotifCompileCount.psm1): no input, and new in every run.
+        if ($name -ceq 'MOTIF_GATE_COMPILED_DIR') { continue }
         if ($script:ScriptDefaults.ContainsKey($name) -and $script:ScriptDefaults[$name] -ceq $value) { continue }
         # A cache under this checkout, or named after it, is the scripts' own default.
         if ($value.StartsWith("$RepoRoot/bin/.cache/") -or $value -match 'motif-(xdg-cache|tools)-[0-9a-f]{12}') { continue }

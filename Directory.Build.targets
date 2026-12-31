@@ -57,4 +57,10 @@
     <Touch Files="$(_MotifMarker)" AlwaysCreate="true" Time="2000-01-01T00:00:00" />
   </Target>
 
+  <!-- The receipts' count of compiled projects (tools/MotifCompileCount.psm1): one file per compile that ran. -->
+  <Target Name="MotifRecordCompile" AfterTargets="CoreCompile"
+          Condition="'$(MOTIF_GATE_COMPILED_DIR)' != '' and Exists('$(MOTIF_GATE_COMPILED_DIR)') and '$([System.IO.File]::GetLastWriteTime(`$(_MotifAssembly)`).Ticks)' != '$(_MotifAssemblyTime)'">
+    <Touch Files="$(MOTIF_GATE_COMPILED_DIR)/$(MSBuildProjectName).$(TargetFramework).compiled" AlwaysCreate="true" />
+  </Target>
+
 </Project>

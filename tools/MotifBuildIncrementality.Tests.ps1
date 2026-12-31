@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $saved = @{}
-foreach ($name in 'CI', 'MOTIF_ANALYZERS', 'RunAnalyzersDuringBuild', 'UseSharedCompilation', 'MSBUILDDISABLENODEREUSE') {
+foreach ($name in 'CI', 'MOTIF_ANALYZERS', 'RunAnalyzersDuringBuild', 'UseSharedCompilation', 'MSBUILDDISABLENODEREUSE', 'MOTIF_GATE_COMPILED_DIR') {
     $saved[$name] = [Environment]::GetEnvironmentVariable($name)
 }
 $root = Join-Path ([IO.Path]::GetTempPath()) ('motif-incrementality-test-' + [guid]::NewGuid().ToString('N'))
@@ -98,6 +98,28 @@ try {
     Assert-Compiled $false (Test-Compiled) 'A second build without analyzers must compile nothing.'
     Assert-Rejected
     Assert-Rejected
+
+    # The receipts' count: nothing edited means nothing compiled, for a second build and a second pre-push alike.
+    Import-Module (Join-Path $repoRoot 'tools/MotifCompileCount.psm1') -Force
+    function Get-CompiledEntry([switch] $Analyzers, [bool] $Known = $true) {
+        $count = Start-MotifCompileCount
+        $null = Test-Compiled -Analyzers:$Analyzers
+        return Stop-MotifCompileCount $count -Known $Known
+    }
+    function Assert-Count([int] $Expected, $Entry, [string] $Message) {
+        if (-not $Entry.Contains('compiled') -or $Entry['compiled'] -ne $Expected) { throw "$Message Got '$($Entry['compiled'])'." }
+    }
+    Set-StubFile 'marker/Stub.cs' ($clean + ' // counted')
+    Assert-Count 1 (Get-CompiledEntry) 'A build that compiles must count its project.'
+    Assert-Count 0 (Get-CompiledEntry) 'A second build with no edit must compile 0 projects.'
+    Assert-Count 1 (Get-CompiledEntry -Analyzers) 'The first pre-push after a build analyzes what that build compiled.'
+    Assert-Count 0 (Get-CompiledEntry) 'A build after a pre-push must compile 0 projects.'
+    Assert-Count 0 (Get-CompiledEntry -Analyzers) 'A second pre-push must compile 0 projects.'
+    if ((Get-CompiledEntry -Known $false).Contains('compiled')) { throw 'A count that cannot be known must be absent.' }
+    $outer = Start-MotifCompileCount
+    Set-StubFile 'marker/Stub.cs' ($clean + ' // nested')
+    Assert-Count 1 (Get-CompiledEntry) 'A nested count must see its own compile.'
+    Assert-Count 1 (Stop-MotifCompileCount $outer -Known $true) 'The script that ran a build counts its projects too.'
 
     foreach ($name in 'SIL.Motif.Contract', 'SIL.Motif.Commands') {
         Set-StubFile "docs/$name/$name.csproj" $library

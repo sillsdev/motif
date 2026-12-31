@@ -148,8 +148,9 @@ try {
     $env:DOTNET_CLI_HOME = "$root/bin/.cache/dotnet-cli-home"
     $env:UseSharedCompilation = 'false'
     $env:HERDR_PANE_ID = 'unrelated'
+    $env:MOTIF_GATE_COMPILED_DIR = "$work/compiled"
     if ((Get-Key) -cne $first) { throw "The scripts' own defaults and unrelated variables must not change the key." }
-    $env:DOTNET_CLI_HOME = $env:UseSharedCompilation = $env:HERDR_PANE_ID = $null
+    $env:DOTNET_CLI_HOME = $env:UseSharedCompilation = $env:HERDR_PANE_ID = $env:MOTIF_GATE_COMPILED_DIR = $null
 
     Invoke-Git worktree add -q --detach $second
     $other = Get-Key -In $second

@@ -147,6 +147,7 @@ if (-not $IsWindows -and -not $HygieneOnly -and -not $PrePush) { Assert-MotifSta
 Import-Module (Join-Path $repoRoot 'tools/MotifProcessHygiene.psm1') -Force
 Import-Module (Join-Path $repoRoot 'tools/MotifBuildReceipts.psm1') -Force
 Import-Module (Join-Path $repoRoot 'tools/MotifParallelSteps.psm1') -Force
+Import-Module (Join-Path $repoRoot 'tools/MotifCompileCount.psm1') -Force
 $callerSharedCompilation = $env:UseSharedCompilation
 $callerCompilationId = $env:SharedCompilationId
 Set-MotifBuildProcessPolicy
@@ -158,6 +159,7 @@ if ($PrePush -or $CompileTouched) {
     $source = Get-MotifReceiptSource -RepoRoot $repoRoot
     $mode = if ($PrePush) { 'pre-push' } else { 'compile-touched' }
     $prePushExit = 1
+    $compileCount = Start-MotifCompileCount
     try {
         $prePushExit = if ($PrePush) {
             Invoke-MotifPrePush -RepoRoot $repoRoot -Configuration $Configuration `
@@ -171,7 +173,8 @@ if ($PrePush -or $CompileTouched) {
         Add-MotifReceipt -RepoRoot $repoRoot -Log runs -Value ([ordered]@{
             mode = $mode; target = 'touched-projects'; worktree = $repoRoot; head = (Get-MotifHeadSha -RepoRoot $repoRoot)
             tree = $source.tree; mergeBase = $source.mergeBase
-            buildSeconds = 0.0; totalSeconds = [Math]::Round($runClock.Elapsed.TotalSeconds, 1); exitCode = $prePushExit })
+            buildSeconds = 0.0; totalSeconds = [Math]::Round($runClock.Elapsed.TotalSeconds, 1); exitCode = $prePushExit
+        } + (Stop-MotifCompileCount $compileCount -Known ($prePushExit -eq 0)))
     }
     Exit-Run $prePushExit
 }
@@ -190,6 +193,7 @@ if ($unfinishedCopy) { Write-Host $unfinishedCopy -ForegroundColor Yellow }
 
 $treeSnapshot = $null
 $receiptSource = @{ tree = $null; mergeBase = $null }
+$compileCount = Start-MotifCompileCount
 try {
     New-Item -ItemType Directory -Force -Path $env:NUGET_PACKAGES | Out-Null
     Import-Module (Join-Path $repoRoot 'tools/MotifGateStamp.psm1') -Force
@@ -434,7 +438,8 @@ finally {
         tree = $receiptSource.tree; mergeBase = $receiptSource.mergeBase
         mode = 'build'; target = $targetText; worktree = $repoRoot; head = (Get-MotifHeadSha -RepoRoot $repoRoot)
         buildSeconds = $script:buildSeconds
-        totalSeconds = [Math]::Round($runClock.Elapsed.TotalSeconds, 1); exitCode = $(if ($null -eq $script:runExit) { 1 } else { $script:runExit }) })
+        totalSeconds = [Math]::Round($runClock.Elapsed.TotalSeconds, 1); exitCode = $(if ($null -eq $script:runExit) { 1 } else { $script:runExit })
+    } + (Stop-MotifCompileCount $compileCount -Known ($script:runExit -eq 0)))
     try {
         if ($compilerPipe -and -not (Test-MotifWarmCompilerPipe $compilerPipe)) { $null = Stop-MotifCompilerServer -PipeName $compilerPipe }
         if (-not $NoProcessSweep) {

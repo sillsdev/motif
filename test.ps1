@@ -208,6 +208,7 @@ if ($IsLinux) {
 
 $repoRoot = $PSScriptRoot
 Import-Module (Join-Path $repoRoot 'tools/MotifBuildReceipts.psm1') -Force
+Import-Module (Join-Path $repoRoot 'tools/MotifCompileCount.psm1') -Force
 $ioStart = Get-MotifProcessIo
 $ioAfterBuild = $null
 # On Linux each step runs under a counter that also waits for what outlives it, so no step's writes go unseen.
@@ -247,6 +248,7 @@ $policySharedCompilation = $env:UseSharedCompilation
 $runClock = [Diagnostics.Stopwatch]::StartNew()
 $script:runExit = $null
 $script:buildSeconds = 0.0
+$compiled = @{}
 $script:testSeconds = 0.0
 $capped = $null
 $resultsRoot = $null
@@ -394,6 +396,7 @@ if (-not $PlanShards) {
 }
 
 $phaseClocks['build gate'] = [Diagnostics.Stopwatch]::StartNew()
+$compileCount = Start-MotifCompileCount
 $buildExitCode = 0
 if ($SkipBuild) {
     Write-Step 'build gate -- SKIPPED (-SkipBuild)'
@@ -460,6 +463,8 @@ else {
     }
     $env:UseSharedCompilation = $policySharedCompilation
 }
+# Stopped before the tests, whose own stub builds are not this run's.
+$compiled = Stop-MotifCompileCount $compileCount -Known ($buildExitCode -eq 0)
 Write-PhaseDuration 'build gate'
 $ioAfterBuild = Get-MotifProcessIo
 $script:buildSeconds = [Math]::Round($phaseClocks['build gate'].Elapsed.TotalSeconds, 1)
@@ -1162,6 +1167,7 @@ finally {
         allHere = $(if ($AllHere) { $AllHere } else { $null })
         capped = $(if ($capped) { [ordered]@{ capSeconds = $capped.CapSeconds; runClasses = $capped.RunClasses; leftOutClasses = $capped.LeftOutClasses; leftOutSeconds = $capped.LeftOutSeconds; fullCheck = $false } } else { $null }) }
     if ($null -ne $testFilter) { $receipt.filter = $testFilter }
+    if ($compiled.Contains('compiled')) { $receipt.compiled = $compiled.compiled }
     Add-MotifReceipt -RepoRoot $repoRoot -Log runs -Value $receipt
     Exit-MotifWorktreeLock -LockHandle $processLock
     # Without this pwsh exits 0 from an interrupted script, which a caller reads as a pass.
