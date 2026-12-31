@@ -31,6 +31,7 @@ namespace SIL.Motif.Tests.Commands.Jobs;
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class TrialNothingAffectedTests : IDisposable
 {
+    private readonly IDisposable? _pinned = FakeParser.WhenNonePinned();
     private readonly WalkthroughProject _project;
     private readonly string _parser;
     private readonly IDisposable _screen;
@@ -62,6 +63,7 @@ public sealed class TrialNothingAffectedTests : IDisposable
     {
         _screen.Dispose();
         _project.Dispose();
+        _pinned?.Dispose();
     }
 
     private sealed class AllNoSource : IMarkedScreenSource

@@ -41,11 +41,12 @@ the test classes you changed, the closest related ones and `./build.ps1 -Hygiene
 may land, through the merge queue only, once it is reviewed and every check that ran on its exact head commit is green.
 
 Outside CI (the environment variable `CI` is not `true`, `1` or `yes`), `test.ps1` refuses `-All`,
-`-RunShard` and a `-Project` list recorded above 1000 test-seconds, before it locks or builds anything.
+`-RunShard` and a `-Project` list or `-Filter` selection recorded above 1000 test-seconds, before it locks or builds anything.
 When `CI` lifts this it says so. These still run:
 
 - `-AllHere "<reason>"`: the refused selection (alone, everything), with the reason printed and recorded in the run receipt;
-- `-Project <names> -Filter <expression>`, with or without `-All`: a filtered run is not a full suite;
+- `-Project <names> -Filter <expression>` when the matched classes are recorded at 1000 test-seconds or less
+  (`tests/test-shard-weights.json`), or the filter cannot be counted (the run says so);
 - `-Project <names>` (with `-All` or `-RunShard` too) when the named projects are recorded at 1000 test-seconds or less together
   (`tests/test-project-seconds.json`);
 - `-Quarantined`, and `-PlanShards`, which runs nothing.

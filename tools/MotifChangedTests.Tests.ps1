@@ -130,13 +130,37 @@ try {
     Assert-True (((Confirm-MotifFullRun -All -CI $true 6>&1) | Out-String) -match 'CI is set') 'CI lifting the limit says so'
     foreach ($allowed in @(
         @{ All = $true; CI = $true }, @{ All = $true; Project = 'P.Big'; CI = $true },
-        @{ All = $true; AllHere = 'CI is down' }, @{ All = $true; Project = 'P.Big'; Filter = 'FullyQualifiedName~X' },
+        @{ All = $true; AllHere = 'CI is down' },
         @{ All = $true; Project = 'P.Small' }, @{ All = $true; Quarantined = $true }, @{ All = $true; PlanShards = 4 },
-        @{ Project = 'P.Small' }, @{ Project = 'P.Big'; Filter = 'FullyQualifiedName~X' },
+        @{ Project = 'P.Small' },
         @{ RunShard = '0/2'; Project = 'P.Small' }, @{ RunShard = '0/2'; CI = $true },
         @{ Project = 'P.Big'; AllHere = 'why' }, @{})) {
         Assert-True (-not (Get-Refusal $allowed)) "allowed: $(($allowed.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ' ')"
     }
+    # Recorded: TwoTests 20 and 5, SmokeTests 1; NewTests and UntouchedTests are untimed, so 10 each.
+    Write-RepoFile 'tests/test-shard-weights.json' '{ "T.TwoTests": 20, "T.TwoTests+Nested": 5, "T.SmokeTests": 1 }'
+    Set-Content -LiteralPath $projectSeconds -Value '{ "SIL.Motif.Tests.A": 2000, "P.Small": 300 }'
+    function Get-Filtered([string] $filter, [hashtable] $more = @{}) {
+        $run = @{ Project = 'sil.motif.tests.a'; Filter = $filter; RepoRoot = $root; CapSeconds = 15 }
+        foreach ($key in $more.Keys) { $run[$key] = $more[$key] }
+        (Get-Refusal $run 6>&1 | Out-String).Trim()
+    }
+    foreach ($over in @('FullyQualifiedName~TwoTests', 'twotests', 'FullyQualifiedName=T.TwoTests.A', 'Name=A',
+            'FullyQualifiedName!~Smoke', '(Smoke|Two)&Name!=B', 'Smoke|Two&Name=A')) {
+        $said = Get-Filtered $over
+        Assert-True ($said -match 'does not run' -and $said -match '-AllHere "<reason>"') "refused: $over, got: $said"
+    }
+    Assert-True ((Get-Filtered 'TwoTests') -match '(?s)about 25 recorded.*25 s  T\.TwoTests') 'the total and the largest classes are printed'
+    foreach ($under in @('FullyQualifiedName~SmokeTests', 'Untouched', 'Smoke&Two', 'NoSuchTest')) {
+        Assert-True (-not (Get-Filtered $under)) "runs: $under, got: $(Get-Filtered $under)"
+    }
+    foreach ($unread in @('Category=Slow', 'TwoTests\(1\)', '(TwoTests')) {
+        Assert-True ((Get-Filtered $unread) -match 'cannot be worked out' -and (Get-Filtered $unread) -notmatch 'does not run') "says so and runs: $unread"
+    }
+    Assert-True (-not (Get-Filtered 'TwoTests' @{ CI = $true })) 'CI is not limited'
+    Assert-True (-not (Get-Filtered 'TwoTests' @{ AllHere = 'why' })) '-AllHere lifts the limit'
+    Assert-True (-not (Get-Filtered 'TwoTests' @{ Project = 'P.Small'; CapSeconds = 500 })) 'a project under the limit is not counted'
+
     # Read rather than run, so this check never starts a second test.ps1 inside a gate.
     $script = Get-Content -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'test.ps1') -Raw
     $asks = $script.IndexOf('Confirm-MotifFullRun -All')

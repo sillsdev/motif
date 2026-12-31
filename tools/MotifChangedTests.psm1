@@ -52,13 +52,129 @@ function Get-MotifFullSuiteReason {
 # GitHub Actions sets CI=true; the same test test.ps1 uses to exempt CI from its stale-binary refusal.
 function Test-MotifCiRun { return [string] $env:CI -match '^(?i:true|1|yes)$' }
 
+# Adds each test method of the top-level classes under one test project's folder: its class and its name, one entry in
+# each list. One pattern a file and no object a method, because this runs before every large project's filtered run.
+function Add-MotifSourceTestMethods {
+    param([Parameter(Mandatory)][string] $Directory, [System.Collections.Generic.List[string]] $Classes,
+        [System.Collections.Generic.List[string]] $Methods)
+    $pattern = [regex]::new('(?m)^(?<indent>[ \t]*)(?<mods>(?:(?:public|internal|private|protected|sealed|static|abstract|partial)[ \t]+)*)class[ \t]+(?<class>\w+)' +
+        '|\[[ \t]*(?:\w+\.)*\w*(?:Fact|Theory)\w*[ \t]*[\(\]][\s\S]*?\b(?:public|internal)\s+(?:(?:static|async|new|override|virtual|unsafe)\s+)*[\w.<>\[\]?,]+\s+(?<method>\w+)\s*(?:<[\w, ]*>)?\(')
+    foreach ($path in [IO.Directory]::EnumerateFiles($Directory, '*.cs', [IO.SearchOption]::AllDirectories)) {
+        if ($path -match '[\\/](bin|obj)[\\/]') { continue }
+        $text = [IO.File]::ReadAllText($path)
+        if (-not ($text.Contains('Fact') -or $text.Contains('Theory'))) { continue }
+        $namespace = if ($text -match '(?m)^\s*namespace\s+([\w.]+)') { "$($Matches[1])." } else { '' }
+        $found = $pattern.Matches($text)
+        $indent = [int]::MaxValue
+        foreach ($match in $found) { if ($match.Groups['class'].Success) { $indent = [Math]::Min($indent, $match.Groups['indent'].Length) } }
+        $class = ''
+        foreach ($match in $found) {
+            if ($match.Groups['method'].Success) {
+                if ($class) { $Classes.Add($class); $Methods.Add($match.Groups['method'].Value) }
+            }
+            elseif ($match.Groups['indent'].Length -eq $indent) {
+                $class = if ($match.Groups['mods'].Value -match '\babstract\b') { '' } else { $namespace + $match.Groups['class'].Value }
+            }
+        }
+    }
+}
+
+# Which of the test methods a VSTest filter selects, as one flag each; $null for a filter this does not read: a property
+# other than FullyQualifiedName, DisplayName or Name, an escaped character, or unbalanced parentheses.
+function Select-MotifFilteredMethods {
+    param([Parameter(Mandatory)][string] $Filter, [System.Collections.Generic.List[string]] $Classes,
+        [System.Collections.Generic.List[string]] $Methods)
+    if ($Filter.Contains('\')) { return $null }
+    $tokens = [System.Collections.Generic.Queue[string]]::new()
+    foreach ($match in [regex]::Matches($Filter, '[()&|]|[^()&|]+')) { if ($match.Value.Trim()) { $tokens.Enqueue($match.Value.Trim()) } }
+    $names = $Methods.ToArray()
+    $fullNames = [string[]]::new($names.Length)
+    for ($i = 0; $i -lt $names.Length; $i++) { $fullNames[$i] = $Classes[$i] + '.' + $names[$i] }
+
+    function Read-Term {
+        if ($tokens.Count -eq 0) { throw 'unreadable' }
+        $token = $tokens.Dequeue()
+        if ($token -eq '(') {
+            $inner = Read-Any
+            if ($tokens.Count -eq 0 -or $tokens.Dequeue() -ne ')') { throw 'unreadable' }
+            return , $inner
+        }
+        if ($token -notmatch '^(?:(FullyQualifiedName|DisplayName|Name)\s*(!=|!~|=|~)\s*)?([^=!~()&|]+)$') { throw 'unreadable' }
+        $operator = if ($Matches.ContainsKey(2)) { $Matches[2] } else { '~' }
+        $values = $fullNames
+        if ($Matches.ContainsKey(1) -and $Matches[1] -eq 'Name') { $values = $names }
+        $wanted = $Matches[3]
+        $flags = [bool[]]::new($values.Length)
+        $negated = $operator.StartsWith('!')
+        $contains = $operator.EndsWith('~')
+        for ($i = 0; $i -lt $values.Length; $i++) {
+            $hit = if ($contains) { $values[$i].IndexOf($wanted, [StringComparison]::OrdinalIgnoreCase) -ge 0 }
+                else { [string]::Equals($values[$i], $wanted, [StringComparison]::OrdinalIgnoreCase) }
+            $flags[$i] = $hit -ne $negated
+        }
+        return , $flags
+    }
+    function Read-All {
+        $flags = Read-Term
+        while ($tokens.Count -gt 0 -and $tokens.Peek() -eq '&') {
+            [void] $tokens.Dequeue()
+            $next = Read-Term
+            for ($i = 0; $i -lt $flags.Length; $i++) { $flags[$i] = $flags[$i] -and $next[$i] }
+        }
+        return , $flags
+    }
+    function Read-Any {
+        $flags = Read-All
+        while ($tokens.Count -gt 0 -and $tokens.Peek() -eq '|') {
+            [void] $tokens.Dequeue()
+            $next = Read-All
+            for ($i = 0; $i -lt $flags.Length; $i++) { $flags[$i] = $flags[$i] -or $next[$i] }
+        }
+        return , $flags
+    }
+
+    try { $selected = Read-Any } catch { if ($_.Exception.Message -ne 'unreadable') { throw }; return $null }
+    if ($tokens.Count -gt 0) { return $null }
+    return , $selected
+}
+
+# The classes of the listed projects that hold a test the filter selects, with their recorded seconds (a nested class's
+# count with its outer class); $null when the filter cannot be read.
+function Get-MotifFilteredClasses {
+    param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)][string[]] $Project, [Parameter(Mandatory)][string] $Filter)
+    $owners = [System.Collections.Generic.List[string]]::new()
+    $methods = [System.Collections.Generic.List[string]]::new()
+    foreach ($folder in Get-ChildItem -LiteralPath (Join-Path $RepoRoot 'tests') -Directory) {
+        if ($Project -contains $folder.Name) { Add-MotifSourceTestMethods -Directory $folder.FullName -Classes $owners -Methods $methods }
+    }
+    $selected = Select-MotifFilteredMethods -Filter $Filter -Classes $owners -Methods $methods
+    if ($null -eq $selected) { return $null }
+    $recorded = @{}
+    $weightsPath = Join-Path $RepoRoot 'tests/test-shard-weights.json'
+    if (Test-Path -LiteralPath $weightsPath) {
+        $weights = Get-Content -LiteralPath $weightsPath -Raw | ConvertFrom-Json -AsHashtable
+        foreach ($key in $weights.Keys) {
+            $outer = ($key -split '\+')[0]
+            $recorded[$outer] = [double] $recorded[$outer] + [double] $weights[$key]
+        }
+    }
+    $classes = @{}
+    for ($i = 0; $i -lt $methods.Count; $i++) {
+        if (-not $selected[$i]) { continue }
+        $name = $owners[$i]
+        $classes[$name] = if ($recorded.ContainsKey($name)) { $recorded[$name] } else { $script:UnrecordedClassSeconds }
+    }
+    return $classes
+}
+
 <#
   .SYNOPSIS
   Why test.ps1 must not start this run on a developer machine; empty when it may.
 
   .DESCRIPTION
-  -All, -RunShard and -Project are refused when what they select is recorded above the cap.
-  CI, a stated -AllHere reason, a -Filter run, -Quarantined and -PlanShards (which runs nothing) are allowed.
+  -All, -RunShard and -Project are refused when what they select is recorded above the cap. With -Filter, what counts is
+  the classes it matches in the listed projects; a filter that cannot be read runs, and says so.
+  CI, a stated -AllHere reason, -Quarantined and -PlanShards (which runs nothing) are allowed.
 #>
 function Get-MotifFullRunRefusal {
     [CmdletBinding()]
@@ -72,9 +188,11 @@ function Get-MotifFullRunRefusal {
         [string] $AllHere,
         [Parameter(Mandatory)][bool] $CI,
         [string] $ProjectSecondsPath,
+        [string] $RepoRoot,
         [double] $CapSeconds = $script:LocalCapSeconds
     )
-    if ($CI -or "$AllHere".Trim() -or $Quarantined -or $PlanShards -gt 0 -or $Filter) { return '' }
+    if ($CI -or "$AllHere".Trim() -or $Quarantined -or $PlanShards -gt 0) { return '' }
+    if ($Filter -and -not ($Project -and $RepoRoot)) { return '' }
     if (-not ($All -or $RunShard -or $Project)) { return '' }
     $switches = @(
         if ($All) { '-All' }
@@ -82,6 +200,7 @@ function Get-MotifFullRunRefusal {
         if ($Project) { "-Project $($Project -join ',')" }
     ) -join ' '
     $measured = ''
+    $largest = @()
     if ($Project) {
         # Project names match whatever their case, as test.ps1's own selection does.
         $recorded = @{}
@@ -92,10 +211,24 @@ function Get-MotifFullRunRefusal {
         $seconds = 0.0
         foreach ($name in $Project) { $seconds += if ($recorded.ContainsKey($name)) { $recorded[$name] } else { $script:UnrecordedClassSeconds } }
         if ($seconds -le $CapSeconds) { return '' }
+        if ($Filter) {
+            $classes = Get-MotifFilteredClasses -RepoRoot $RepoRoot -Project $Project -Filter $Filter
+            if ($null -eq $classes) {
+                Write-Host "The local limit is not applied: the classes -Filter '$Filter' selects cannot be worked out." -ForegroundColor Yellow
+                return ''
+            }
+            $seconds = [double] ($classes.Values | Measure-Object -Sum).Sum
+            if ($seconds -le $CapSeconds) { return '' }
+            $switches += " -Filter `"$Filter`""
+            $largest = @("It matches $($classes.Count) classes; the largest:") + @($classes.GetEnumerator() |
+                    Sort-Object @{ Expression = 'Value'; Descending = $true }, Name | Select-Object -First 5 |
+                    ForEach-Object { '  {0,6:F0} s  {1}' -f $_.Value, $_.Name })
+        }
         $measured = ' (about {0:F0} recorded test-seconds, limit {1:F0})' -f $seconds, $CapSeconds
     }
     return (@(
         "test.ps1 $switches$measured does not run on a developer machine: pull-request CI runs the changed-files guard set and the merge queue runs the full suite."
+        $largest
         'Instead: run the selected tests (./test.ps1, or -All -Project <name> -Filter <expression>), push a draft PR and read CI.'
         "To run it here anyway, say why: ./test.ps1 $switches -AllHere `"<reason>`""
     ) -join [Environment]::NewLine)
@@ -113,14 +246,15 @@ function Confirm-MotifFullRun {
         [string] $Filter,
         [string] $AllHere,
         [Parameter(Mandatory)][bool] $CI,
-        [string] $ProjectSecondsPath
+        [string] $ProjectSecondsPath,
+        [string] $RepoRoot
     )
     $run = @{} + $PSBoundParameters
     $refusal = Get-MotifFullRunRefusal @run
     if ($refusal) { Write-Host $refusal -ForegroundColor Red; return $false }
     if ($AllHere) { Write-Host "Full run on this machine (-AllHere): $AllHere" -ForegroundColor Yellow }
     $run.CI = $false
-    if ($CI -and (Get-MotifFullRunRefusal @run)) { Write-Host 'CI is set, so the developer-machine limit on full runs does not apply.' }
+    if ($CI -and -not $Filter -and (Get-MotifFullRunRefusal @run)) { Write-Host 'CI is set, so the developer-machine limit on full runs does not apply.' }
     return $true
 }
 

@@ -39,9 +39,9 @@
 
   .PARAMETER All
   Run Unit, Integration and System tests. This is the merge-gate mode, and CI runs it. Outside CI (CI=true) it is
-  refused unless a -Filter narrows it, the -Project list is recorded at 1000 test-seconds or less
-  (tests/test-project-seconds.json), or -AllHere gives a reason. -RunShard and a -Project
-  list above that limit are refused the same way. No run builds the portable package: its one test,
+  refused unless the -Project list (tests/test-project-seconds.json), or the classes a -Filter matches in it
+  (tests/test-shard-weights.json), is recorded at 1000 test-seconds or less, or -AllHere gives a reason. -RunShard and
+  such a selection above that limit are refused the same way. No run builds the portable package: its one test,
   PortableWorkerPackageTests, is skipped with a line saying so, unless -Filter names it, as the package workflow does.
 
   .PARAMETER AllHere
@@ -77,7 +77,8 @@
   Run only matching tests in the selected projects, using the VSTest filter syntax. Each project prints how many
   tests ran under the filter ("filter matched N tests", from its results file); only a project with no results
   lists its tests, to tell a filter that matches nothing from one that matches tests at other levels. A run in which the filter matches no test in any
-  selected project fails: a typo must not read as green. A project that matches none while another matches some
+  selected project fails: a typo must not read as green. The 1000 test-second limit of -All counts the matched
+  classes; a filter on anything but FullyQualifiedName, DisplayName or Name is not counted, and says so. A project that matches none while another matches some
   is reported and does not fail the run.
 
   .PARAMETER AllowEmptyFilter
@@ -223,7 +224,7 @@ Import-Module (Join-Path $repoRoot 'tools/MotifChangedTests.psm1') -Force
 $ciRun = Test-MotifCiRun
 # Refused before anything is locked, swept or built.
 if (-not (Confirm-MotifFullRun -All:$All -RunShard $RunShard -Quarantined:$Quarantined `
-        -PlanShards $PlanShards -Project $Project -Filter $Filter -AllHere $AllHere -CI $ciRun `
+        -PlanShards $PlanShards -Project $Project -Filter $Filter -AllHere $AllHere -CI $ciRun -RepoRoot $repoRoot `
         -ProjectSecondsPath (Join-Path $repoRoot 'tests/test-project-seconds.json'))) { exit 1 }
 $solution = Join-Path $repoRoot 'Motif.sln'
 $testsRoot = [IO.Path]::GetFullPath((Join-Path $repoRoot 'tests')) + [IO.Path]::DirectorySeparatorChar
