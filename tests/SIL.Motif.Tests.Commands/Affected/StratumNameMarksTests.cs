@@ -259,4 +259,48 @@ public sealed class StratumNameMarksTests(PristineProjectFixture pristine)
 
         Assert.Equal(expected, Disposition(sides, "grammar/moForm/setForm", pristine.Seed.FirstLexemeFormId));
     }
+
+    // PanGloss writes the default markers whatever the project's morph type holds.
+    [Theory]
+    [InlineData("-zerka", OperationDisposition.Unmarkable)]
+    [InlineData("elsewhere", OperationDisposition.Marked)]
+    public void AListedDefaultMarkerNameMatchesWhenTheProjectChangedTheMarker(string listed, OperationDisposition expected)
+    {
+        void Form(LcmCache cache, string form) => Entry(cache).LexemeFormOA.Form
+            .set_String(cache.DefaultVernWs, TsStringUtils.MakeString(form, cache.DefaultVernWs));
+        using var sides = Build(Parameters(listed), cache =>
+        {
+            var suffix = cache.ServiceLocator.GetInstance<IMoMorphTypeRepository>()
+                .GetObject(MoMorphTypeTags.kguidMorphSuffix);
+            suffix.Prefix = "+";
+            Entry(cache).LexemeFormOA.MorphTypeRA = suffix;
+            SetCitationForm(cache, Entry(cache), "");
+            Form(cache, "zerka");
+        });
+        Edit(sides.After, () => Form(sides.After, "zumo"));
+
+        Assert.Equal(expected, Disposition(sides, "grammar/moForm/setForm", pristine.Seed.FirstLexemeFormId));
+    }
+
+    // PanGloss drops a lexeme form with no morph type and names the entry by its first alternate form.
+    [Theory]
+    [InlineData("alta", OperationDisposition.Unmarkable)]
+    [InlineData("elsewhere", OperationDisposition.Marked)]
+    public void AListedAlternateFormNameMatchesWhenTheLexemeFormHasNoType(string listed, OperationDisposition expected)
+    {
+        Guid alternate = default;
+        using var sides = Build(Parameters(listed), cache =>
+        {
+            var form = cache.ServiceLocator.GetInstance<IMoStemAllomorphFactory>().Create();
+            Entry(cache).AlternateFormsOS.Add(form);
+            form.Form.set_String(cache.DefaultVernWs, TsStringUtils.MakeString("alta", cache.DefaultVernWs));
+            alternate = form.Guid;
+            Entry(cache).LexemeFormOA.MorphTypeRA = null;
+            SetCitationForm(cache, Entry(cache), "");
+        });
+        Edit(sides.After, () => ((IMoForm)sides.After.ServiceLocator.ObjectRepository.GetObject(alternate)).Form
+            .set_String(sides.After.DefaultVernWs, TsStringUtils.MakeString("alto", sides.After.DefaultVernWs)));
+
+        Assert.Equal(expected, Disposition(sides, "grammar/moForm/setForm", alternate));
+    }
 }
