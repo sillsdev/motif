@@ -26,8 +26,8 @@ internal static class StratumNames
     }
 
     // HCLoader moves every match in the Strata list's order, so only holders of one name keep their own order.
-    private static IEnumerable<(Guid Id, string Name)> ByName(IEnumerable<(Guid Id, string Name)> found) =>
-        found.OrderBy(item => item.Name, StringComparer.Ordinal);
+    private static IEnumerable<(Guid Id, bool Picked, string Name)> ByName(
+        IEnumerable<(Guid Id, bool Picked, string Name)> found) => found.OrderBy(item => item.Name, StringComparer.Ordinal);
 
     // Lists is null when no name is listed; an unreadable setting lists every name.
     private static (string Text, Func<string, bool>? Lists) Setting(LcmCache cache)
@@ -62,35 +62,31 @@ internal static class StratumNames
 
     private static bool Affix(char c) => char.IsNumber(c) || Array.IndexOf(Markers, c) >= 0;
 
-    // Both names, even when equal: with no citation form, PanGloss skips any form that has no morph type.
-    private static IEnumerable<string> Names(LcmCache cache, ILexEntry entry)
+    // The two names stay apart, so trading places is a change. PanGloss skips any form that has no morph type.
+    private static IEnumerable<(bool Picked, string Name)> Names(LcmCache cache, ILexEntry entry)
     {
-        yield return entry.ShortName ?? "";
         var ws = cache.DefaultVernWs;
-        var citation = entry.CitationForm.get_String(ws).Text;
-        if (!string.IsNullOrEmpty(citation))
-        {
-            yield return citation;
-            yield break;
-        }
-
-        string? Usable(IMoForm? form) => form?.MorphTypeRA is null ? null : form.Form.get_String(ws).Text;
-        var lexeme = Usable(entry.LexemeFormOA);
-        var alternate = Usable(entry.AlternateFormsOS.FirstOrDefault(form => form.MorphTypeRA is not null));
-        yield return !string.IsNullOrEmpty(lexeme) ? lexeme : !string.IsNullOrEmpty(alternate) ? alternate : "???";
+        // A saved project holds a text of only spaces as empty.
+        static string? Filled(string? text) => string.IsNullOrWhiteSpace(text) ? null : text;
+        string? Usable(IMoForm? form) => form?.MorphTypeRA is null ? null : Filled(form.Form.get_String(ws).Text);
+        var picked = Filled(entry.CitationForm.get_String(ws).Text) ?? Usable(entry.LexemeFormOA)
+            ?? Usable(entry.AlternateFormsOS.FirstOrDefault(form => form.MorphTypeRA is not null)) ?? "???";
+        var shown = entry.ShortName ?? "";
+        yield return (false, string.IsNullOrWhiteSpace(Bare(shown)) ? picked : shown);
+        yield return (true, picked);
     }
 
-    private static IEnumerable<(Guid Id, string Name)> Found(LcmCache cache, Func<string, bool> lists)
+    private static IEnumerable<(Guid Id, bool Picked, string Name)> Found(LcmCache cache, Func<string, bool> lists)
     {
         var entries = cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
             .OrderBy(entry => entry.Guid)
-            .SelectMany(entry => Names(cache, entry).Select(name => (entry.Guid, Name: name)));
+            .SelectMany(entry => Names(cache, entry).Select(name => (entry.Guid, name.Picked, name.Name)));
         var compounds = cache.LanguageProject.MorphologicalDataOA.CompoundRulesOS
-            .Select(rule => (rule.Guid, Name: rule.Name.BestAnalysisAlternative.Text ?? ""));
+            .Select(rule => (rule.Guid, Picked: false, Name: rule.Name.BestAnalysisAlternative.Text ?? ""));
         var rules = cache.LanguageProject.PhonologicalDataOA.PhonRulesOS
-            .Select(rule => (rule.Guid, Name: rule.Name.BestAnalysisAlternative.Text ?? ""));
+            .Select(rule => (rule.Guid, Picked: false, Name: rule.Name.BestAnalysisAlternative.Text ?? ""));
         var templates = cache.LanguageProject.AllPartsOfSpeech.SelectMany(pos => pos.AffixTemplatesOS)
-            .Select(template => (template.Guid, Name: template.Name.BestAnalysisAlternative.Text ?? ""));
+            .Select(template => (template.Guid, Picked: false, Name: template.Name.BestAnalysisAlternative.Text ?? ""));
         return entries.Concat(compounds).Concat(rules).Concat(templates).Where(item => lists(item.Name));
     }
 }
