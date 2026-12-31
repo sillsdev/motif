@@ -1341,14 +1341,6 @@ internal static class RealizesParseIndexCache
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(payload)))[..16];
     }
 
-    /// <summary>Whether any cached index for this word list and resolved casing culture exists under <paramref name="root"/>, without reading the grammar or parser.</summary>
-    internal static bool HasAnyFor(string root, IReadOnlyList<string> words, string? vernacularWritingSystem = null)
-    {
-        if (words.Count == 0 || !Directory.Exists(root)) return false;
-        try { return Directory.EnumerateFiles(root, $"*_{CorpusKey(words, vernacularWritingSystem)}.{RealizesParseIndex.FileTag}.gz").Any(); }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return false; }
-    }
-
     /// <summary>Reads the project's default vernacular writing system tag from a saved <c>.fwdata</c> file, or null.</summary>
     internal static string? TryReadDefaultVernacular(string? path)
     {

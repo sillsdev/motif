@@ -515,16 +515,7 @@ public static partial class ProposalCommands
         while (at < core.Length)
         {
             if (char.IsWhiteSpace(core[at])) { previousSingleMark = null; at++; continue; }
-            string? match = null;
-            foreach (var grapheme in nfdGraphemesLongestFirst)
-            {
-                if (grapheme.Length > 0 && at + grapheme.Length <= core.Length &&
-                    core.AsSpan(at, grapheme.Length).Equals(grapheme.AsSpan(), StringComparison.Ordinal))
-                {
-                    match = grapheme;
-                    break;
-                }
-            }
+            var match = Runner.Operations.HermitCrabUnreadableForms.LongestGrapheme(core, at, nfdGraphemesLongestFirst);
             if (match is null)
             {
                 var rune = System.Text.Rune.GetRuneAt(core, at);

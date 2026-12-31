@@ -48,6 +48,8 @@ The text answer shows at most 100 rows of each list and gives its whole count; `
 
 A Draft that changes nothing the parser reads, by the test a Trial uses, runs no grammar check: the answer says the check was not needed, `checked` is false with `checkNotNeeded` true, and the exit code is not changed. Otherwise `check` runs PanGloss's grammar check on the copy with the Draft in. Only when that drops something does it also need the Baseline's: it reads the one a Trial kept, and else runs it, which it does not keep. So the second run happens on a grammar that already drops something and has had no Trial since the Baseline was captured, every time `check` runs. One run takes under a second on a small grammar and about half a minute on a large one.
 
+Where the project's parser is HermitCrab and does not accept unspecified graphemes, `check` also names, in `hermitCrabDrops`, the stems and affixes the Draft adds or leaves spelled with a letter that no phoneme spells, and counts those the project already had. FieldWorks's HermitCrab leaves such a form out and PanGloss reads it. It does not change the verdict or the exit code. To fix it in FieldWorks, add the letter to the spellings of a phoneme, or respell the entry. A Trial report lists the same.
+
 ## Exit codes
 
 | Code | Meaning |

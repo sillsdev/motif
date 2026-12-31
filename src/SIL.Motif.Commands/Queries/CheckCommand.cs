@@ -31,6 +31,8 @@ using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
 
+using SIL.Motif.Runner.Operations;
+
 namespace SIL.Motif.Commands.Queries;
 
 /// <summary>
@@ -143,9 +145,13 @@ public static class CheckCommand
             EntryMergeMap merges;
             bool grammarUnchanged;
             string[] templateWarnings;
+            HermitCrabDrops? hermitCrabDrops;
             try
             {
+                var unreadableBefore = HermitCrabUnreadableForms.Read(proposed.Cache);
                 var applied = proposed.Apply(proposal, prerequisites, cancellationToken);
+                hermitCrabDrops = HermitCrabUnreadableForms.Compare(unreadableBefore,
+                    HermitCrabUnreadableForms.Read(proposed.Cache));
                 merges = EntryMergeMap.From(TrialReviewEvidence.EntryMergesIn(applied.ExpectedEffects));
                 templateWarnings = SlotlessTemplateWarnings(applied.ExpectedEffects);
                 // The Trial's own test for a change the parser does not read.
@@ -176,6 +182,7 @@ public static class CheckCommand
             var response = compared with
             {
                 DroppedGrammar = dropped,
+                HermitCrabDrops = hermitCrabDrops,
                 Draft = draft,
                 ParserWarnings = parserWarning is null ? [.. templateWarnings, .. compared.ParserWarnings]
                     : [parserWarning, .. templateWarnings, .. compared.ParserWarnings],
@@ -668,6 +675,11 @@ public static class CheckCommand
             }
             if (old.Readings.Count == 0 && now.Readings.Count == 0) silent.Add(word);
             var newReadings = now.Readings.ExceptBy(old.Readings.Select(r => r.Key), r => r.Key).ToList();
+            // Lowercase readings belong to the lowercase wordform: one it still has is not gone.
+            if (before.GetValueOrDefault(word) is not { Readings.Count: > 0 } && casing.LowercaseOf(word) is { } lowercase &&
+                after.GetValueOrDefault(word) is { Readings.Count: > 0 } &&
+                after.GetValueOrDefault(lowercase) is { } kept)
+                goneReadings.RemoveAll(gone => !approved.Contains(gone) && kept.Readings.Any(r => r.Key == gone.Key));
             // One gone reading pairs with one new one, so a reading split in two still counts one gained.
             foreach (var gone in goneReadings.ToArray())
             {

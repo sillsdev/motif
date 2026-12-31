@@ -47,6 +47,9 @@ public sealed class ApplyCoverageTests(PristineProjectFixture pristine, ITestOut
 
         var row = await lane.TrialAndApply("motifa", output);
         Assert.Equal(ProgressCoverageSource.WholeCorpus, row.Coverage?.Basis);
+        Assert.NotNull(row.Coverage!.ListHash);
+        Assert.NotNull(row.Coverage.Parser);
+        Assert.NotNull(row.Coverage.WorkLimit);
         lane.Assess();
         var progress = lane.Progress(output);
         Assert.Equal(Share(progress, "1"), row.TokenCoverage!.Value, 6);
@@ -55,6 +58,19 @@ public sealed class ApplyCoverageTests(PristineProjectFixture pristine, ITestOut
         Assert.Equal(0, row.Inventory!.AdHocRules);
         Assert.Null(lane.TrialNotice);
         Assert.DoesNotContain("coverage", lane.ApplyNote, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task AWordListWithNoCountsGivesNoTokenShareAndNeverCountsLinesAsTokens()
+    {
+        using var lane = new Lane(pristine, counted: false);
+
+        var row = await lane.TrialAndApply("motifa", output);
+
+        Assert.Null(row.TokenCoverage);
+        Assert.Contains("tokenCoverage", row.Unavailable![ProgressUnavailable.NoWordCounts]);
+        Assert.NotNull(row.TypeCoverage);
+        Assert.Null(row.Coverage!.CountedTokens);
     }
 
     [Fact]
@@ -72,6 +88,103 @@ public sealed class ApplyCoverageTests(PristineProjectFixture pristine, ITestOut
         Assert.Null(row.Coverage);
         Assert.Contains("typeCoverage", row.Unavailable![ProgressUnavailable.NoBase]);
         Assert.NotNull(row.StructureDebt);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ProgressReadsEverySavedMeasurementOfTheSourcesWordsWhicheverRunsTookThem(bool threeSources)
+    {
+        using var lane = new Lane(pristine);
+        if (threeSources)
+        {
+            lane.AddSource("SECOND", "second.txt", Words[..2]);
+            lane.AddSource("THIRD", "third.txt", Words[2..4]);
+        }
+        // More words than the Sources hold, as a list that also takes the project's wordforms does.
+        lane.Assess([.. Words, "motifg"]);
+
+        var progress = lane.Progress(output);
+
+        var types = progress.Measures.Single(row => row.Id == "2");
+        Assert.Equal(GrammarProgressStatus.Current, types.Status);
+        Assert.Equal(Words.Length, types.Value!.Value.GetProperty("adjudicated").GetInt32());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ProgressGivesNoCoverageFromAMeasurementOfAnotherParserBuildOrWorkLimit(bool workLimit)
+    {
+        using var lane = new Lane(pristine);
+        lane.Assess();
+        if (workLimit) lane.SetWorkLimit(1234);
+        else lane.ChangeParserBuild();
+
+        var types = lane.Progress(output).Measures.Single(row => row.Id == "2");
+
+        Assert.Equal(GrammarProgressStatus.Unavailable, types.Status);
+        Assert.Contains($"{Words.Length} of {Words.Length} word(s)", types.Reason);
+        Assert.Contains($"motif assess \"{lane.Path}\"", types.Reason);
+    }
+
+    [Fact]
+    public void ALaterSearchStoppedByTheClockDoesNotDisplaceAnEarlierResult()
+    {
+        using var lane = new Lane(pristine);
+        lane.Assess();
+        var before = lane.Progress(output).Measures.Single(row => row.Id == "2").Value!.Value.GetRawText();
+        lane.Answer("motifb", "timed-out");
+        lane.Assess(["motifb"], timeLimitMs: 1);
+
+        var types = lane.Progress(output).Measures.Single(row => row.Id == "2");
+
+        Assert.Equal(before, types.Value!.Value.GetRawText());
+    }
+
+    [Fact]
+    public void AWordOnlyAStoppedClockAnsweredLeavesNoShare()
+    {
+        using var lane = new Lane(pristine);
+        lane.Answer("motifb", "timed-out");
+        lane.Assess();
+
+        var types = lane.Progress(output).Measures.Single(row => row.Id == "2");
+
+        Assert.Equal(GrammarProgressStatus.Unavailable, types.Status);
+        Assert.Contains($"1 of {Words.Length} word(s)", types.Reason);
+        Assert.Contains("1 of them stopped at a time or memory limit", types.Reason);
+    }
+
+    [Fact]
+    public void ARerunUnderAWiderWorkLimitDoesNotCount()
+    {
+        using var lane = new Lane(pristine);
+        lane.Answer("motifb", "capped");
+        var first = lane.Assess();
+        var before = lane.Progress(output).Measures.Single(row => row.Id == "2");
+        lane.Answer("motifb", "complete");
+        lane.Assess(["motifb"], replaces: first, workLimit: 200_000_000);
+
+        var after = lane.Progress(output).Measures.Single(row => row.Id == "2");
+
+        Assert.Equal(before.Status, after.Status);
+        Assert.Equal(before.Value?.GetRawText(), after.Value?.GetRawText());
+    }
+
+    [Fact]
+    public void ApprovalsSavedAfterTheWordsWereParsedAreNotShownAsCurrent()
+    {
+        using var lane = new Lane(pristine);
+        lane.Assess();
+        var first = lane.Progress(output);
+        Assert.Equal(GrammarProgressStatus.Current, first.Measures.Single(row => row.Id == "9").Status);
+        lane.AddSource("SECOND", "second.txt", Words[..2]);
+
+        var doubled = lane.Progress(output).Measures.Single(row => row.Id == "9");
+
+        Assert.Equal(GrammarProgressStatus.Stale, doubled.Status);
+        Assert.Contains("approvals", doubled.Reason);
     }
 
     [Fact]
@@ -333,7 +446,7 @@ public sealed class ApplyCoverageTests(PristineProjectFixture pristine, ITestOut
         public string Path { get; }
         public string Root { get; }
 
-        public Lane(PristineProjectFixture pristine)
+        public Lane(PristineProjectFixture pristine, bool counted = true)
         {
             using var scratch = pristine.NewScratch();
             Path = scratch.ProjectId.Path;
@@ -343,7 +456,7 @@ public sealed class ApplyCoverageTests(PristineProjectFixture pristine, ITestOut
                     _wordforms[word] = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
                         .Create(TsStringUtils.MakeString(word, scratch.DefaultVernWs)).Guid;
             });
-            SeededSourceList.RegisterWords(scratch, Path, Words);
+            SeededSourceList.RegisterWords(scratch, Path, counted ? [.. Words.Select(word => word + "\t2")] : Words);
             new FwDataProjectLoader().SavePrivate(scratch);
             Root = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Path)!, "coverage-root");
             Directory.CreateDirectory(Root);
@@ -510,21 +623,40 @@ public sealed class ApplyCoverageTests(PristineProjectFixture pristine, ITestOut
             Assert.True(captured.Succeeded, captured.Refusal?.Message);
         }
 
-        public void Assess(IReadOnlyList<string>? words = null, int? timeLimitMs = null)
+        public string Assess(IReadOnlyList<string>? words = null, int? timeLimitMs = null, string? replaces = null,
+            int? workLimit = null)
         {
             var assessed = AssessCommand.Assess(new AssessRequest(Path,
                 new SelectionRequest(false, [], words ?? Words, false, null), PerWordLimitMs: timeLimitMs,
-                NoBackground: true), Root, _parser.Executable, null, CancellationToken.None);
+                PerWordParserWorkLimit: workLimit is { } limit ? new ParserWorkLimit(limit) : null,
+                ReplaceAssessmentId: replaces, NoBackground: true), Root, _parser.Executable, null, CancellationToken.None);
             Assert.True(assessed.Succeeded, assessed.Refusal?.Message);
+            return assessed.Value!.AssessmentIds[0];
         }
 
         public GrammarProgressResponse Progress(ITestOutputHelper output)
         {
-            var read = GrammarProgressCommand.Run(new GrammarProgressRequest(Path), TestActors.Person);
+            var read = GrammarProgressCommand.Run(new GrammarProgressRequest(Path, Limit: 20), TestActors.Person);
             Assert.True(read.Succeeded, read.Refusal?.Message);
             output.WriteLine(JsonSerializer.Serialize(read.Value!.Measures.Where(row => row.Id is "1" or "2" or "9")));
             return read.Value!;
         }
+
+        public void AddSource(string id, string file, IReadOnlyList<string> words)
+        {
+            File.WriteAllLines(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Path)!, "corpora", file),
+                words.Select(word => word + "\t2"));
+            using (var cache = new FwDataProjectLoader().LoadCache(Path))
+            {
+                SeededSourceList.AddList(cache, new SeededSourceList.Item(id, id, "", "word-list", null, null, Path: file));
+                new FwDataProjectLoader().SavePrivate(cache);
+            }
+            var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(Path), Root);
+            Assert.True(captured.Succeeded, captured.Refusal?.Message);
+        }
+
+        public void SetWorkLimit(int limit) => File.WriteAllText(System.IO.Path.ChangeExtension(Path, ".motif.toml"),
+            $"[parser]\nwork-limit = {limit}\n");
 
         public void ChangeParserBuild()
         {

@@ -75,6 +75,8 @@ public static class TrialReviewTextRenderer
             if (report.Gate?.Reason?.Contains(why, StringComparison.Ordinal) != true)
                 text.AppendLine($"Apply will refuse this Proposal ({code}): {why}");
         }
+        if (report.HermitCrabDrops is { } unreadable)
+            foreach (var line in unreadable.Describe()) text.AppendLine(line);
         if (report.Summary.Flags.Count == 0) text.AppendLine("No red flags observed.");
         else
             foreach (var flag in report.Summary.Flags)

@@ -10,6 +10,7 @@ internal static class GrammarProgressText
 {
     internal static string Render(GrammarProgressResponse report)
     {
+        if (report.Delta is { } delta) return RenderDelta(report, delta);
         if (report.Events is { } events) return RenderEvents(report, events);
         var text = new StringBuilder();
         text.Append(CultureInfo.InvariantCulture, $"Grammar progress of {report.Project} ({report.Schema})\n");
@@ -49,6 +50,35 @@ internal static class GrammarProgressText
         if (report.NextCursor is not null)
             text.Append(CultureInfo.InvariantCulture,
                 $"\nShowing {events.Count} of {report.EventsTotal} events. Next: {report.NextStep}\n");
+        return text.ToString().TrimEnd('\n');
+    }
+
+    // One line per number any Apply row holds or lacks; a change that was not computed says why.
+    private static string RenderDelta(GrammarProgressResponse report, GrammarProgressDelta delta)
+    {
+        var text = new StringBuilder();
+        text.Append(CultureInfo.InvariantCulture, $"Change of {report.Project} over {delta.Applies} Applies ({report.Schema})\n");
+        if (delta.Undos > 0)
+            text.Append(CultureInfo.InvariantCulture, $"{delta.Undos} undo(s) in the same span: undone Applies are left out.\n");
+        if (delta.Applies == 0) text.Append("No Apply is recorded from there on.\n");
+        static string Value(double? value) => value is { } held ? held.ToString("0.######", CultureInfo.InvariantCulture) : "not measured";
+        foreach (var number in delta.Numbers.Where(number => delta.Applies > 0))
+        {
+            // One held row that is also the newest is a value, not a move.
+            text.Append(number.Name).Append(": ").Append(number.Applies == 0 ? "not measured"
+                : number is { Applies: 1, Last: not null } ? Value(number.Last)
+                : $"{Value(number.First)} -> {Value(number.Last)}");
+            if (number.Change is { } change)
+                text.Append(CultureInfo.InvariantCulture, $" ({change.ToString("+0.######;-0.######;0", CultureInfo.InvariantCulture)})");
+            if (number.Comparability is { } comparability)
+                text.Append(CultureInfo.InvariantCulture, $"  {comparability}: {number.Reason}");
+            else if (number.Reason is { } why) text.Append("  ").Append(why);
+            foreach (var (reason, count) in number.Missing ?? new Dictionary<string, int>())
+                text.Append(CultureInfo.InvariantCulture, $"  missing {count}: {reason}");
+            text.Append('\n');
+        }
+        if (report.Out is { } written)
+            text.Append(CultureInfo.InvariantCulture, $"\nWrote {written.Rows} numbers to {written.Path} ({written.Sha256}).\n");
         return text.ToString().TrimEnd('\n');
     }
 

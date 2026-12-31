@@ -218,6 +218,10 @@ public sealed record ReportView(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DroppedGrammar? DroppedGrammar { get; init; }
 
+    /// <summary>The forms the Draft puts out of HermitCrab's reach; advice, attached when the report is read.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public HermitCrabDrops? HermitCrabDrops { get; init; }
+
     /// <summary>The verdict over this Trial's captured facts and expected losses.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TrialGate? Gate { get; init; }
@@ -1886,15 +1890,15 @@ public sealed record ParsimonyEvidencePin(
 }
 
 /// <summary>
-/// The intended losses a report was judged with, split by when the author declared them. A start-time word excuses every
-/// loss of that word; an after-the-Trial line excuses a word only when the evidence shows it lost all its Readings
-/// (a bare <c>word</c>) or lost exactly the Readings named (<c>word</c>, TAB, analysis id).
+/// The intended losses a report was judged with, split by when the author declared them. A bare start-time word excuses
+/// every loss of that word. Any other line excuses a word only when the evidence shows it lost all its Readings (a bare
+/// <c>word</c>) or lost exactly the Readings named (<c>word</c>, TAB, analysis id).
 /// </summary>
-/// <param name="StartTime">The words the Trial was queued with, from <c>--expect-loss</c>.</param>
+/// <param name="StartTime">The words the Trial was queued with, from <c>--expect-loss</c>, each with its analysis id when it named one.</param>
 /// <param name="AfterTrial">The lines declared after the Trial, as given.</param>
-/// <param name="AfterTrialExcused">The words of <paramref name="AfterTrial"/> that the retained evidence let through.</param>
-/// <param name="AfterTrialRefused">Each declared word the evidence did not let through, as word, TAB, reason.</param>
-/// <param name="DeclaredUtc">When the after-the-Trial declaration was first made.</param>
+/// <param name="AfterTrialExcused">The words the retained evidence let through, of <paramref name="AfterTrial"/> and the start-time lines that name an id.</param>
+/// <param name="AfterTrialRefused">Each of those words the evidence did not let through, as word, TAB, reason.</param>
+/// <param name="DeclaredUtc">When the after-the-Trial declaration was first made; when none was, when the Trial was queued.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record TrialLossDeclarations(
     [property: JsonRequired] IReadOnlyList<string> StartTime,

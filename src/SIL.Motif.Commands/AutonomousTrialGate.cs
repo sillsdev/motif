@@ -179,13 +179,18 @@ internal static class AutonomousTrialGate
     {
         var declarations = report.LossDeclarations;
         var after = ExcusedKeys(declarations?.AfterTrialExcused ?? []);
-        var lines = declarations?.AfterTrial.Select(line => line.Split('\t', 2)).Select(parts => (Word: WordTypeKey.Of(parts[0]), Parts: parts)).ToArray() ?? [];
+        static (string Word, string? Id) Named(string line) => line.Split('\t') is var parts && parts.Length > 1 && parts[1].Length > 0
+            ? (WordTypeKey.Of(parts[0]), parts[1]) : (WordTypeKey.Of(parts[0]), null);
+        var later = declarations?.AfterTrial.Select(Named).ToArray() ?? [];
+        var lines = later.Concat(declarations?.StartTime.Select(Named) ?? []).ToArray();
         var losses = gate.ExpectedLosses.Order(StringComparer.Ordinal).Select(word =>
         {
             var key = WordTypeKey.Of(word);
-            var afterTrial = after.Contains(key);
+            var judged = after.Contains(key);
+            var afterTrial = judged && later.Any(line => line.Word == key);
             return new WaivedLoss(word, afterTrial ? "after-trial" : "start-time", afterTrial ? declarations!.DeclaredUtc : null,
-                afterTrial ? lines.Where(line => line.Word == key && line.Parts.Length > 1).Select(line => line.Parts[1]).Order(StringComparer.Ordinal).ToArray() : [],
+                judged ? lines.Where(line => line.Word == key && line.Id is not null).Select(line => line.Id!)
+                    .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray() : [],
                 (report.Losses?.NewlyLostReadings ?? []).Where(row => row.Signature is not null &&
                     WordTypeKey.Of(row.Word) == key).Select(row => row.ReadingIdentity)
                     .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray());

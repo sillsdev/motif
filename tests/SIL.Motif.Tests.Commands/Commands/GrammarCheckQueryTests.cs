@@ -615,6 +615,32 @@ public sealed class GrammarCheckQueryTests : IClassFixture<GrammarCheckQueryTest
         Assert.Equal(CanonicalId.FromGuid(templateGuid).Value, Assert.Single(warning.Subject).ObjectId);
     }
 
+    [Theory]
+    [InlineData("HC", false, true)]
+    [InlineData("XAmple", false, false)]
+    [InlineData("HC", true, false)]
+    public void AFormWithALetterNoPhonemeSpellsIsReportedOnlyWhereHermitCrabWouldDropIt(
+        string parser, bool acceptUnspecified, bool reported)
+    {
+        var fwDataPath = _pristine.CopyProjectFile();
+        HermitCrabProject.Use(fwDataPath, _pristine.Seed.SecondEntryId, parser, acceptUnspecified);
+        Capture(fwDataPath);
+
+        var check = Check(fwDataPath);
+
+        var warnings = check.Findings.Where(item => item.Code == GrammarFindingCodes.FormDroppedByHermitCrab).ToArray();
+        if (!reported)
+        {
+            Assert.Empty(warnings);
+            return;
+        }
+        var warning = Assert.Single(warnings);
+        Assert.StartsWith("Stems: 1, affixes: 0 spelled with 'Q' (U+0051)", warning.Description, StringComparison.Ordinal);
+        Assert.Contains(HermitCrabProject.Unreadable, warning.Description, StringComparison.Ordinal);
+        Assert.Equal(CanonicalId.FromGuid(_pristine.Seed.SecondEntryId).Value,
+            Assert.Single(warning.Subject).ObjectId);
+    }
+
     [Fact]
     public void FeaturedLowercasePhonemesNeedBothTitlecaseAndUppercaseAliasesOnTheSamePhone()
     {

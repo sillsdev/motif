@@ -48,6 +48,10 @@ public static partial class GrammarProgressCommand
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(actor);
+        if (request.Delta && request.Since is null)
+            return CommandOutcome<GrammarProgressResponse>.Refused(new Refusal(RefusalCodes.ProgressSinceInvalid,
+                FailureReason.InvalidArgument,
+                "--delta needs --since: a date such as 2026-01-31, a UTC time or a Proposal id."));
         var whole = request.Since is { } since
             ? EventsSince(request.ProjectPath, since)
             : Run(request, DateTimeOffset.UtcNow, null);
@@ -58,11 +62,13 @@ public static partial class GrammarProgressCommand
             return CommandOutcome<GrammarProgressResponse>.Refused(new Refusal(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument,
                 $"Use a limit from 1 to {ResultPaging.MaxLimit}."));
         var report = whole.Value!;
+        if (request.Delta)
+            report = report with { Events = null, EventsTotal = null, Delta = GrammarProgressDeltaRead.Over(report.Events!) };
         if (request.Out is { } path)
         {
             var written = OutFileGuard.WriteJson(path, request.Force,
                 request.Limit is null && offset == 0 ? report : report.Window(offset, request.Limit ?? int.MaxValue),
-                ReadFile.RowsWritten(report.Events?.Count ?? report.Measures.Count, offset, request.Limit),
+                ReadFile.RowsWritten(report.Delta?.Numbers.Count ?? report.Events?.Count ?? report.Measures.Count, offset, request.Limit),
                 request.ProjectPath, actor);
             if (written.Refusal is not null) return CommandOutcome<GrammarProgressResponse>.Refused(written.Refusal);
             report = report with { Out = written.Receipt };
@@ -107,7 +113,7 @@ public static partial class GrammarProgressCommand
 
     internal static CommandOutcome<GrammarProgressResponse> Run(GrammarProgressRequest request, DateTimeOffset now,
         Func<ProjectLocator, BaselineRecord?, long, StructureDebt>? structureSource,
-        Func<string, IReadOnlyList<string>, RealizesParseIndex?>? corpusIndex = null,
+        Func<string, CorpusGrammar?>? currentGrammar = null,
         Func<string, CommandOutcome<IReadOnlyList<SourceListEntry>>>? readSources = null)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -120,7 +126,7 @@ public static partial class GrammarProgressCommand
                 if (!current.Succeeded) return CommandOutcome<GrammarProgressResponse>.Refused(current.Refusal!);
                 var evidence = current.Value!;
                 var rows = new List<GrammarProgressMeasure>();
-                rows.AddRange(ParseMeasures(database, project, evidence, now, corpusIndex, readSources));
+                rows.AddRange(ParseMeasures(database, project, evidence, now, currentGrammar, readSources));
                 rows.Add(StructureDebtRow(project, evidence, now, structureSource));
                 rows.AddRange(ProcessMeasures(database, project, now));
                 return CommandOutcome<GrammarProgressResponse>.Success(new GrammarProgressResponse(
@@ -160,28 +166,26 @@ public static partial class GrammarProgressCommand
 
     private const string ParseSource = "The stored corpus parse: the Assessment recorded for the current Baseline over the default Selection";
 
-    private const string CorpusAssessmentSource = "The stored corpus parse: the Assessment recorded for the current Baseline over the corpus Sources' word list";
+    private const string CorpusSource =
+        "The saved measurements of the corpus Sources' words on the current grammar, PanGloss build and parser work limit";
 
     private static IEnumerable<GrammarProgressMeasure> ParseMeasures(MotifDatabase database, ProjectLocator project,
-        CurrentEvidenceSnapshot evidence, DateTimeOffset now, Func<string, IReadOnlyList<string>, RealizesParseIndex?>? corpusIndex,
+        CurrentEvidenceSnapshot evidence, DateTimeOffset now, Func<string, CorpusGrammar?>? currentGrammar,
         Func<string, CommandOutcome<IReadOnlyList<SourceListEntry>>>? readSources)
     {
         var (configuration, configurationProblem) = ReadConfiguration(project);
-        if (ProjectSources.Declares(project.FullFwDataPath, readSources))
+        // Listed once, so a refused listing cannot pass for a project that has no Sources.
+        var entries = (readSources ?? ProjectSources.Entries)(project.FullFwDataPath);
+        CommandOutcome<IReadOnlyList<SourceListEntry>> Listed(string _) => entries;
+        var refusal = !entries.Succeeded && entries.Refusal!.Code != RefusalCodes.BaselineMissing ? entries.Refusal : null;
+        var declares = entries.Succeeded && ProjectSources.Declares(project.FullFwDataPath, Listed);
+        if (declares) refusal = ProjectSources.Resolve(null, project.FullFwDataPath, "--corpus", Listed).Refusal;
+        if (refusal is not null || declares)
         {
-            var declared = ProjectSources.Resolve(null, project.FullFwDataPath, "--corpus", readSources);
-            if (declared.Succeeded)
-            {
-                foreach (var measure in CorpusMeasures(database, project, declared.Value!, evidence, now, corpusIndex)) yield return measure;
-                yield break;
-            }
-            if (declared.Refusal!.Code == RefusalCodes.SourcePathMissing)
-            {
-                foreach (var measure in AssessmentMeasures(database, project, evidence, now, null, null, declared.Refusal.Message,
-                    CorpusAssessmentSource)) yield return measure;
-                yield break;
-            }
-            configurationProblem = (configurationProblem is null ? "" : configurationProblem + " ") + declared.Refusal!.Message;
+            var problem = refusal?.Message ?? (configuration is null ? configurationProblem : null);
+            foreach (var measure in CorpusMeasures(database, project, evidence, entries.Value, problem, now, currentGrammar))
+                yield return measure;
+            yield break;
         }
 
         var (parse, missing) = SelectionParse(database, project, evidence, configurationProblem);
@@ -262,163 +266,132 @@ public static partial class GrammarProgressCommand
     private static string NoCorpusMessage(ProjectLocator project, string? configurationProblem) =>
         "The project declares no corpus and has no default Selection. " +
         "Register the corpus as a Source: `motif source add <id> --kind corpus --path <words.tsv or folder>` and apply it " +
-        "(the word list that `query words` reads when it is given no --in), then run once " +
-        $"`{StoreParseCommand}` to store its parse. " +
+        $"(the word list that `query words` reads when it is given no --in), then run once: {AssessSources(project)}. " +
         "Or choose Texts for a default Selection, then assess." + (configurationProblem is null ? "" : " " + configurationProblem);
 
-    // The index is keyed on the words as listed, so the command passes no --fold-case.
-    private const string StoreParseCommand = "motif query words --project <fwdata> --at baseline --group readings";
+    private static string AssessSources(ProjectLocator project) =>
+        $"motif query words --project \"{project.FullFwDataPath}\" --in corpus --select form --where \"not form ~ \\s\" " +
+        "--out words.txt --format words --force, then: " +
+        $"motif assess \"{project.FullFwDataPath}\" --words words.txt --no-background";
 
-    private const string StoreParseFold = " Pass no --fold-case: the stored parse index is keyed on the words as listed, and progress reads them as listed.";
+    private const string ApprovalsMayBeOld =
+        "These words were parsed before the project was last saved, so approvals changed since then are not counted. " +
+        "Assess the Sources' words again to count them.";
 
-    private const string CorpusParseSource = "The stored parse index of the corpus Sources of the project, " +
-        "cached for the current grammar and PanGloss build";
+    private const string CarriedOver =
+        "Some words' figures were carried over by an Apply, which keeps no readings, approvals or parser work for them.";
 
-    private const string CorpusNoApprovals =
-        "The corpus parse index holds no approved readings; approved readings are measured on a default Selection's stored parse.";
-
-    // Measures of a declared corpus from its cached index or a matching Baseline Coverage Assessment.
-    private static IEnumerable<GrammarProgressMeasure> CorpusMeasures(MotifDatabase database, ProjectLocator project, ResolvedCorpus source,
-        CurrentEvidenceSnapshot evidence, DateTimeOffset now, Func<string, IReadOnlyList<string>, RealizesParseIndex?>? corpusIndex)
+    // Measures of the Sources' words from what is already saved about them; no word is parsed here.
+    private static IEnumerable<GrammarProgressMeasure> CorpusMeasures(MotifDatabase database, ProjectLocator project,
+        CurrentEvidenceSnapshot evidence, IReadOnlyList<SourceListEntry>? sources, string? problem, DateTimeOffset now,
+        Func<string, CorpusGrammar?>? currentGrammar)
     {
-        var (parse, missing, corpus) = ReadCorpusParse(project, source, corpusIndex);
-        if (parse is null && corpus is not null && FindCorpusAssessment(database, project, evidence, source.Path, corpus) is { } fallback)
-        {
-            foreach (var measure in AssessmentMeasures(database, project, evidence, now, fallback.Assessment, fallback.Parse, null,
-                CorpusAssessmentSource, "the corpus Sources' counts"))
-                yield return measure;
-            yield break;
-        }
-        var grammarSha = "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.Exists(project.FullFwDataPath)
-            ? File.ReadAllBytes(project.FullFwDataPath) : []));
-        var asOf = new GrammarProgressAsOf("stored corpus parse index", grammarSha, null, null, null, null);
-        if (parse is not null) parse = parse with { Patterns = PatternRead.Read(database, project) };
+        var (parse, missing, grammar, coverage) = problem is null
+            ? ReadCorpusParse(database, project, sources!, currentGrammar ?? CorpusGrammar.Read)
+            : (null, problem, "", null);
+        var newest = coverage?.Runs.FirstOrDefault();
+        var tokenJson = evidence.Baseline is { } baseline
+            ? JsonSerializer.Serialize(baseline.Token, MotifJson.CreateOptions())
+            : null;
+        // Each row holds the approvals of the Baseline it was parsed from.
+        var approvalsCurrent = evidence.Freshness != EvidenceFreshness.Stale &&
+            coverage?.Runs.All(run => run.BaselineToken == tokenJson) == true;
+        DateTimeOffset? measured = newest is null ? null
+            : DateTimeOffset.Parse(newest.SavedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+        var asOf = new GrammarProgressAsOf(newest is null ? "saved word figures" : $"newest measurement {newest.AssessmentId}",
+            newest?.GrammarSourceSha256, null, null, measured, measured is { } at ? Age(now, at) : null);
+        var carried = coverage?.Carried > 0;
         IReadOnlyList<GateWords> sets = [];
         string? gateProblem = null;
         if (parse is not null)
         {
-            var (resolved, problem) = TrialCoverage.Resolve(database, project);
+            var (resolved, unresolved) = TrialCoverage.Resolve(database, project);
             sets = [.. resolved.Select(set => new GateWords(set.Id, set.Role, set.Words))];
-            gateProblem = problem;
+            gateProblem = unresolved;
         }
         MeasureResult Of(Func<StoredParse, MeasureResult> measure) => parse is null ? MeasureResult.None(missing!) : measure(parse);
         GrammarProgressMeasure Make(string id, string name, string definition, string detail, Func<StoredParse, MeasureResult> measure) =>
-            Row(id, name, definition, CorpusParseSource + detail, asOf, Of(measure), GrammarProgressStatus.Current, null);
+            Row(id, name, definition, CorpusSource + detail, asOf, Of(measure), GrammarProgressStatus.Current, null);
+        GrammarProgressMeasure ByApprovals(string id, string name, string definition, string detail,
+            Func<StoredParse, MeasureResult> measure) =>
+            Row(id, name, definition, CorpusSource + detail, asOf, Of(measure),
+                approvalsCurrent ? GrammarProgressStatus.Current : GrammarProgressStatus.Stale, ApprovalsMayBeOld);
 
         yield return Make("1", "Token coverage",
             "Corpus tokens whose word type the grammar parsed, over tokens of types whose search completed.",
-            "; tokens are the corpus's counts.", p => GrammarProgressMeasures.TokenCoverage(p, grammarSha));
+            "; tokens are the corpus's counts.", p => GrammarProgressMeasures.TokenCoverage(p, grammar));
         yield return Make("2", "Type coverage",
             "Word types the grammar parsed, over word types whose search completed (GrammarCoverageFigure).",
-            ".", p => GrammarProgressMeasures.TypeCoverage(p, grammarSha));
+            ".", p => GrammarProgressMeasures.TypeCoverage(p, grammar));
         yield return Make("3", "Coverage per frequency band",
             "Type and token coverage within words that occur 1, 2-4, 5-19, 20-99 and 100 or more times.",
-            "; places are the corpus's counts.", p => GrammarProgressMeasures.BandCoverage(p, grammarSha));
+            "; places are the corpus's counts.", p => GrammarProgressMeasures.BandCoverage(p, grammar));
         yield return Make("7a", "Gold acceptance",
             "Declared gold words (reference and regression review word sets) that the stored parse parses, over those it measured.",
             ", and the review word sets of [gate] word-sets.", p => GrammarProgressMeasures.GoldAcceptance(p, sets, gateProblem));
-        yield return Make("7b", "Approved readings matched on the top 500",
+        yield return ByApprovals("7b", "Approved readings matched on the top 500",
             "Among the 500 most used words, those with an approved reading whose parse is exactly the approved readings, over those with one.",
-            ".", _ => MeasureResult.None(CorpusNoApprovals));
+            ".", p => carried ? MeasureResult.None(CarriedOver) : GrammarProgressMeasures.ApprovedStrictShare(p));
         yield return Make("8", "Negatives accepted",
             "Declared negative words (negative review word sets) that the stored parse parses, which it should not.",
             ", and the review word sets of [gate] word-sets.", p => GrammarProgressMeasures.NegativesAccepted(p, sets, gateProblem));
-        yield return Make("9", "Doubled share",
+        yield return ByApprovals("9", "Doubled share",
             "Parsed word types with two or more readings, over parsed word types, split into homographs and junk where approvals tell them apart.",
             "; each word's readings.", GrammarProgressMeasures.DoubledShare);
         yield return Make("11a", "Parser work, 95th percentile",
             "The 95th percentile of PanGloss parser work over word types whose stored row recorded it.",
-            "; the index records no parser work.", GrammarProgressMeasures.WorkP95);
+            "; parser work per word.",
+            p => carried ? MeasureResult.None(CarriedOver) : GrammarProgressMeasures.WorkP95(p));
         yield return Make("11b", "Words at the work cap",
             "Word types whose search stopped at the per-word parser work limit.",
             "; the outcome of each word.", GrammarProgressMeasures.WordsAtWorkCap);
     }
 
-    private static (AssessmentRecord Assessment, StoredParse Parse)? FindCorpusAssessment(MotifDatabase database, ProjectLocator project,
-        CurrentEvidenceSnapshot evidence, string sourcePath, CorpusWordList corpus)
+    private static (StoredParse? Parse, string? Missing, string Grammar, CorpusCoverage? Coverage) ReadCorpusParse(
+        MotifDatabase database, ProjectLocator project, IReadOnlyList<SourceListEntry> sources,
+        Func<string, CorpusGrammar?> currentGrammar)
     {
-        if (evidence.Baseline is not { } baseline) return null;
-        var selection = Selection.Create("corpus: " + sourcePath, corpus.Words.Select(word => word.Form));
-        var tokenJson = JsonSerializer.Serialize(baseline.Token, MotifJson.CreateOptions());
-        var repository = new AssessmentRepository(database);
-        AssessmentRecord? assessment;
-        IReadOnlyList<AssessmentRecord> reruns;
-        using (var connection = database.OpenConnection())
-        using (var transaction = connection.BeginTransaction(deferred: true))
+        var named = string.Join(", ", sources.Where(source => source.Kind is SourceKind.Corpus or SourceKind.WordList)
+            .Select(source => source.Id));
+        GrammarCoverage.WordList? list;
+        CorpusGrammar? grammar;
+        try
         {
-            assessment = repository.FindLatestBaselineAssessment(connection, transaction,
-                AssessmentKind.Coverage.ToStoredKind(), tokenJson, selection.Sha256, selection.Words,
-                AssessmentRepository.WordProjection.Full);
-            if (assessment is null) return null;
-            var replacementHeaders = repository.ReadReplacementHeaders(connection, transaction,
-                AssessmentKind.Coverage.ToStoredKind(), tokenJson, assessment.AssessmentId);
-            reruns = AssessmentWordOverlay.ReplacementsFor(assessment, replacementHeaders)
-                .Select(header => repository.Get(connection, transaction, header.AssessmentId, AssessmentRepository.WordProjection.Full))
-                .ToArray();
+            list = GrammarCoverage.ReadList(database, project, sources);
+            if (list is null) return (null, $"The corpus Sources {named} hold no word.", "", null);
+            grammar = currentGrammar(project.FullFwDataPath);
         }
-        var tokens = TokensByType(corpus);
-        var measured = AssessmentEvidenceSet.Create(assessment, reruns).Words
-            .Where(word => word.LowercaseOf is null)
-            .GroupBy(word => word.Word, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.Last(), StringComparer.Ordinal);
-        var limits = ReadLimits(assessment);
-        return (assessment, new StoredParse(selection.Name, selection.Sha256, selection.Words,
-            tokens, measured, limits.Time, limits.Work) { Patterns = PatternRead.Read(database, project) });
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CorpusFormatException
+            or ArgumentException or RealizesIndexException)
+        {
+            return (null, $"The corpus Sources {named} could not be measured: {exception.Message}", "", null);
+        }
+        if (grammar is null) return (null, "PanGloss was not found, so the current grammar cannot be identified.", "", null);
+        var work = JobCommands.ReadTrialLimitPolicy(database, project, null)?.PerWordParserWorkLimit.Work;
+        var coverage = CorpusCoverage.Read(database, list, grammar, work);
+        var lacking = list.Words.Count - coverage.Words.Count;
+        if (lacking > 0)
+        {
+            var clocked = coverage.Clocked == 0 ? ""
+                : $" {coverage.Clocked:N0} of them stopped at a time or memory limit; assess with a longer --time-limit-ms.";
+            var spaced = list.Words.Count(word => !coverage.Words.ContainsKey(word) && word.Any(char.IsWhiteSpace));
+            var unassessable = spaced == 0 ? ""
+                : $" {spaced:N0} of them hold a space, which assess refuses: split or remove those entries in the Source's file.";
+            return (null, $"{lacking:N0} of {list.Words.Count:N0} word(s) of the Sources {named} have no saved measurement on " +
+                $"the current grammar, PanGloss build and parser work limit.{clocked}{unassessable} Run: {AssessSources(project)}",
+                grammar.Digest, coverage);
+        }
+        // A figure from runs under different time limits has no one time limit to report.
+        var times = coverage.Runs.Select(run => ReadLimits(run).Time).Distinct().ToArray();
+        var time = times.Length == 1 ? times[0] : null;
+        return (new StoredParse(list.Name, "sha256:" + list.Hash, list.Words, list.Tokens, coverage.Words, time, work)
+            { Patterns = PatternRead.Read(database, project) }, null, grammar.Digest, coverage);
     }
 
     internal static Dictionary<string, int> TokensByType(CorpusWordList corpus) => corpus.Words
         .GroupBy(word => WordTypeKey.Of(word.Form), StringComparer.Ordinal)
         .ToDictionary(group => group.Key, group => (int)Math.Min(group.Sum(word => word.Tokens), int.MaxValue),
             StringComparer.Ordinal);
-
-    private static (StoredParse? Parse, string? Missing, CorpusWordList? Corpus) ReadCorpusParse(ProjectLocator project, ResolvedCorpus source,
-        Func<string, IReadOnlyList<string>, RealizesParseIndex?>? corpusIndex)
-    {
-        var paths = CorpusWordList.SplitSources(source.Path).ToList();
-        CorpusWordList corpus;
-        try { corpus = CorpusWordList.LoadMany(paths, FieldWorksWordSplitter.For(project.FullFwDataPath, new CorpusOptions()), out _); }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CorpusFormatException or ArgumentException)
-        {
-            return (null, $"The corpus Sources {string.Join(", ", source.Sources)} could not be read: {exception.Message}", null);
-        }
-        var words = corpus.Words.Select(word => word.Form).ToList();
-        if (words.Count == 0) return (null, $"The corpus Sources {string.Join(", ", source.Sources)} hold no word.", null);
-        var index = (corpusIndex ?? CachedIndex)(project.FullFwDataPath, words);
-        if (index is null)
-            return (null, $"No stored parse of the corpus Sources {string.Join(", ", source.Sources)} matches the current grammar and PanGloss build. Run once: " +
-                $"`{StoreParseCommand}`, which reads the project's corpus Sources, parses them and stores the index." + StoreParseFold, corpus);
-        var measured = new Dictionary<string, AssessedWord>(StringComparer.Ordinal);
-        foreach (var word in words)
-        {
-            if (index.Get(word) is not { } entry) continue;
-            var outcome = entry.Status switch
-            {
-                IndexedStatus.Ok => entry.Analyses.Count > 0 ? WordOutcome.Analysed : WordOutcome.NoAnalysis,
-                IndexedStatus.Capped => WordOutcome.Capped,
-                IndexedStatus.MemoryCapped => WordOutcome.MemoryCapped,
-                IndexedStatus.TimedOut or IndexedStatus.CappedAndTimedOut => WordOutcome.TimedOut,
-                _ => WordOutcome.Skipped,
-            };
-            measured[word] = new AssessedWord(word, outcome.ToStoredOutcome(),
-                [.. entry.Analyses.Select((_, at) => new ParsedAnalysis(null, [], at, string.Empty))]);
-        }
-        var digest = "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
-            string.Join("\n", corpus.Words.Select(word => word.Form + "\t" + word.Tokens.ToString(CultureInfo.InvariantCulture))))));
-        return (new StoredParse("corpus: " + source.Path, digest, words,
-            corpus.Words.ToDictionary(word => word.Form, word => (int)Math.Min(word.Tokens, int.MaxValue), StringComparer.Ordinal),
-            measured, null, null), null, corpus);
-    }
-
-    // The index the corpus verbs stored for this grammar, word list and PanGloss build; none is built here.
-    private static RealizesParseIndex? CachedIndex(string grammarPath, IReadOnlyList<string> words)
-    {
-        var vernacularWritingSystem = RealizesParseIndexCache.TryReadDefaultVernacular(grammarPath);
-        if (!RealizesParseIndexCache.HasAnyFor(RealizesParseIndexCache.DefaultRoot, words, vernacularWritingSystem)) return null;
-        if (PanGlossExecutable.TryLocate() is not { } executable) return null;
-        return RealizesParseIndexCache.TryLoad(RealizesParseIndexCache.DefaultRoot, grammarPath, words,
-            new PanGlossIndexBuilder(executable, ParseReadLimits.For(grammarPath, null, executable)), CancellationToken.None,
-            vernacularWritingSystem: vernacularWritingSystem);
-    }
 
     internal static (long? Time, long? Work) ReadLimits(AssessmentRecord assessment)
     {

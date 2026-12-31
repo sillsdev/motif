@@ -964,6 +964,35 @@ public sealed class ComposeBatchTests(
         Assert.Equal(expected, result.CreatedObjects);
     }
 
+    [Fact]
+    public void ABatchThatRunsOutOfMemoryHasItsOwnRefusalAndKeepsTheEmptyDraft()
+    {
+        var path = shared.RestorePristine(pristine);
+        Assert.True(ProposalCommands.New(new(path, Version, "large", "Too large"), TestActors.Person).Succeeded);
+        var before = JsonSerializer.Serialize(ReadDraft(path, "large"));
+        CommandOutcome<ComposedBatchResponse> refused;
+        ProposalCommands.BeforeDraftSave.Value = _ => throw new OutOfMemoryException();
+        try
+        {
+            refused = ProposalCommands.ComposeBatch(new(path, Version, "large", BatchJson(
+            [
+                ("compose-author-phoneme", new { name = "i", representations = new[] { "i" } }),
+                ("compose-author-phoneme", new { name = "u", representations = new[] { "u" } }),
+            ])), TestActors.Person);
+        }
+        finally
+        {
+            ProposalCommands.BeforeDraftSave.Value = null;
+        }
+
+        Assert.Equal(RefusalCodes.DraftOutOfMemory, refused.Refusal!.Code);
+        Assert.Equal("2", refused.Refusal.Facts!["batchSize"]);
+        Assert.Contains($"memory budget of {refused.Refusal.Facts["budgetMegabytes"]} MB", refused.Refusal.Message);
+        Assert.Contains("smaller batch", refused.Refusal.Message);
+        Assert.Contains("MOTIF_MEMORY_BUDGET", refused.Refusal.Message);
+        Assert.Equal(before, JsonSerializer.Serialize(ReadDraft(path, "large")));
+    }
+
     // Minted identities differ between the two Drafts, so each is replaced by its first-appearance order.
     private static string Normalized(string path, string draft)
     {

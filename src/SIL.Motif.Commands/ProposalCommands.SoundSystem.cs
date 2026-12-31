@@ -26,6 +26,7 @@ using SIL.Motif.Projection.Store;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Commands.Composers;
 using SIL.Motif.Runner.Operations;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Store;
 
@@ -419,6 +420,7 @@ public static partial class ProposalCommands
         // Only an unsaved compose can run without a store: it reads a project that has none yet as an empty one.
         if (database is null && !unsaved) throw new ArgumentNullException(nameof(database));
         using var composeScope = database is null ? null : ComposeProjectScope.Ensure(database, project);
+        var saved = false;
         try
         {
             var repository = database is null ? null : new ProposalRepository(database);
@@ -559,7 +561,8 @@ public static partial class ProposalCommands
                             step.Definition!.Compose(draftCache, authoredInput, proposalId, () => CanonicalId.Mint());
                             checkedAgainstDraft[index] = true;
                         }
-                        catch (Exception exception) when (exception is not ProjectWritingSystemsUnavailableException)
+                        catch (Exception exception) when (exception is not
+                            (ProjectWritingSystemsUnavailableException or OutOfMemoryException))
                         {
                             if (!describeBatchFailure && step.ExpandedFrom is null)
                                 throw new ComposeStepException(index, exception);
@@ -847,7 +850,8 @@ public static partial class ProposalCommands
                                 .ToArray()));
                         }
                     }
-                    catch (Exception exception) when (exception is not ProjectWritingSystemsUnavailableException)
+                    catch (Exception exception) when (exception is not
+                        (ProjectWritingSystemsUnavailableException or OutOfMemoryException))
                     {
                         // A refused item is reported with the others; later items see the state without it.
                         if (!describeBatchFailure && step.ExpandedFrom is null) throw new ComposeStepException(index, exception);
@@ -980,11 +984,12 @@ public static partial class ProposalCommands
                 if (!draft.Operations.Any(operation =>
                         SIL.Motif.Contract.Model.OperationKind.GetGroup(operation.Kind) == group))
                     draft.ContractVersions.Remove(group);
-            _ = ProposalJsonParser.Parse(BuildProposalJson(draft));
+            RequireWholeProposal(draft);
             // A validate-only run reports what a real run would stage and leaves the stored Draft as it was.
             if (!validateOnly &&
                 SaveAfterRemoval(database!, repository!, draftName, loadedJson, draft, unknownAuthor) is { } notSaved)
                 return CommandOutcome<ComposedOperationsResponse[]>.Refused(notSaved);
+            saved = !validateOnly;
             return CommandOutcome<ComposedOperationsResponse[]>.Success(steps.Zip(composed, (step, result) => (step, result))
                 .Select((pair, stepIndex) =>
             {
@@ -1013,6 +1018,11 @@ public static partial class ProposalCommands
                     ReplacedOperations = replaced,
                 };
             }).ToArray());
+        }
+        // Once saved, the Draft has changed, so a later shortage goes to the caller, which does not claim otherwise.
+        catch (Exception exception) when (!saved && RanOutOfMemory(exception))
+        {
+            return CommandOutcome<ComposedOperationsResponse[]>.Refused(ComposeOutOfMemory(draftName, steps.Count));
         }
         catch (ComposeStepFailures exception) when (describeBatchFailure)
         {
@@ -1061,10 +1071,28 @@ public static partial class ProposalCommands
         {
             return CommandOutcome<ComposedOperationsResponse[]>.Refused(ProjectStoreCommand.BusyBeforeSave(project.FullFwDataPath));
         }
-        catch (Exception exception) when (exception is not ProjectWritingSystemsUnavailableException)        {
+        catch (Exception exception) when (exception is not (ProjectWritingSystemsUnavailableException or OutOfMemoryException))
+        {
             return CommandOutcome<ComposedOperationsResponse[]>.Refused(
                 DraftInvalidFrom(exception, ("draftName", draftName)));
         }
+    }
+
+    // Its own method, so the rendered document is garbage before the Draft is saved.
+    private static void RequireWholeProposal(DraftDocument draft) => ProposalJsonParser.Validate(draft.ToProposalUtf8());
+
+    private static bool RanOutOfMemory(Exception exception) =>
+        exception is OutOfMemoryException || exception.InnerException is { } inner && RanOutOfMemory(inner);
+
+    private static Refusal ComposeOutOfMemory(string draftName, int batchSize)
+    {
+        var budget = (MemoryBudget.LimitBytes >> 20).ToString(CultureInfo.InvariantCulture);
+        return new Refusal(RefusalCodes.DraftOutOfMemory, FailureReason.Refused,
+            $"Composing {batchSize} {(batchSize == 1 ? "intent" : "intents")} into Draft '{draftName}' needs more than the " +
+            $"memory budget of {budget} MB. Nothing was changed. Compose a smaller batch, or set MOTIF_MEMORY_BUDGET to a " +
+            "larger size such as 4G and repeat the call.",
+            Fact(("draftName", draftName), ("batchSize", batchSize.ToString(CultureInfo.InvariantCulture)),
+                ("budgetMegabytes", budget)));
     }
 
     /// <summary>Names each created alternate form by its morph type, such as prefix or suffix.</summary>

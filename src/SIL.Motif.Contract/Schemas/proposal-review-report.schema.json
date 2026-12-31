@@ -628,6 +628,7 @@
         "declaredGate": { "$ref": "#/$defs/TrialGateDeclaration" },
         "gate": { "$ref": "#/$defs/TrialGate" },
         "droppedGrammar": { "$ref": "#/$defs/DroppedGrammar" },
+        "hermitCrabDrops": { "$ref": "#/$defs/HermitCrabDrops" },
         "losses": { "$ref": "#/$defs/TrialLosses" },
         "schema": {
           "const": "motif.proposal-review-report"
@@ -4374,6 +4375,28 @@
         "notCheckedReason": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
       },
       "required": ["introduced", "preExisting"],
+      "additionalProperties": false
+    },
+    "HermitCrabDroppedForm": {
+      "type": "object",
+      "properties": {
+        "entryId": { "type": "string" },
+        "headword": { "type": "string" },
+        "form": { "type": "string" },
+        "affix": { "type": "boolean" },
+        "letter": { "type": "string" }
+      },
+      "required": ["entryId", "headword", "form", "affix", "letter"],
+      "additionalProperties": false
+    },
+    "HermitCrabDrops": {
+      "type": "object",
+      "properties": {
+        "introduced": { "type": "array", "items": { "$ref": "#/$defs/HermitCrabDroppedForm" } },
+        "alreadyThere": { "type": "integer", "minimum": 0 },
+        "omitted": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["introduced", "alreadyThere"],
       "additionalProperties": false
     },
     "TrialGateState": {

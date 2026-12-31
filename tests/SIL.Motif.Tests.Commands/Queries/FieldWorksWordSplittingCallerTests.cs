@@ -5,6 +5,8 @@ using SIL.Motif.Commands.Grammar;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Queries.Subjects;
+using SIL.Motif.Contract;
+using SIL.Motif.Host;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Requests;
@@ -111,18 +113,19 @@ public sealed class FieldWorksWordSplittingCallerTests(PristineProjectFixture pr
     }
 
     [Fact]
-    public void GrammarProgressReadsAFolderSplitAsTheProjectDoes()
+    public void GrammarProgressReadsAFolderSplitAsTheProjectDoesAndRecordsTheRule()
     {
         using var fixture = new OverviewMeasuresFixture(_root, new Dictionary<string, int> { ["z"] = 1 }, setDefaultSelection: false);
         PutProject(fixture.FwDataPath);
         var folder = PutFolder(Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(fixture.FwDataPath)!, "corpora")).FullName);
-        IReadOnlyList<string>? asked = null;
+        var sources = Declared(folder)(fixture.FwDataPath).Value!;
 
-        GrammarProgressCommand.Run(new GrammarProgressRequest(fixture.FwDataPath), DateTimeOffset.UtcNow,
-            (_, _, _) => new StructureDebt(0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-            (_, words) => { asked = words; return null; }, Declared(folder));
+        var list = ProjectStoreCommand.Run(fixture.FwDataPath, MotifProductVersion.CurrentText, (database, project) =>
+            CommandOutcome<GrammarCoverage.WordList>.Success(GrammarCoverage.ReadList(database, project, sources)!));
 
-        Assert.Equal(Words.Order(), asked!.Order());
+        Assert.True(list.Succeeded, list.Refusal?.Message);
+        Assert.Equal(Words.Order(), list.Value!.Words.Order());
+        Assert.Equal(CorpusWordList.FolderSplitting, list.Value.Splitting);
     }
 
     private sealed class Asked : IRealizesIndexBuilder

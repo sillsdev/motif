@@ -75,9 +75,13 @@ public sealed class DraftDocument : IJsonOnDeserialized
     }
 
     /// <summary>The canonical Proposal document this Draft holds now.</summary>
-    public string ToProposalJson()
-    {
-        var document = new
+    public string ToProposalJson() => JsonSerializer.Serialize(ProposalShape(), ProposalJsonOptions);
+
+    /// <summary>The bytes of <see cref="ToProposalJson"/> in UTF-8, at half the memory of the string.</summary>
+    public byte[] ToProposalUtf8() => JsonSerializer.SerializeToUtf8Bytes(ProposalShape(), ProposalJsonOptions);
+
+    private object ProposalShape() =>
+        new
         {
             contractVersions = ContractVersions,
             proposalId = ProposalId,
@@ -97,9 +101,6 @@ public sealed class DraftDocument : IJsonOnDeserialized
             }).ToList(),
             extensions = BuildExtensions(),
         };
-
-        return JsonSerializer.Serialize(document, ProposalJsonOptions);
-    }
 
     private object? BuildExtensions()
     {

@@ -83,6 +83,15 @@ public sealed class CorpusWordList
     /// <summary>The number of word types.</summary>
     public int TypeCount => Words.Count;
 
+    /// <summary>False when a word of some source came with no count, so <see cref="Words"/> holds 1 for a line, not an occurrence.</summary>
+    public bool HasCounts { get; private init; } = true;
+
+    /// <summary>
+    /// Names the rule that splits a folder's texts into words as a project does; change it whenever that rule changes.
+    /// "1" named the approximate split, which a read without a project still uses.
+    /// </summary>
+    public const string FolderSplitting = "2";
+
     /// <summary>The sum of the token counts.</summary>
     public long TokenCount { get; }
 
@@ -119,7 +128,7 @@ public sealed class CorpusWordList
         return new CorpusWordList(list, options);
     }
 
-    private CorpusWordList With(IReadOnlyDictionary<int, long> parted) => new([.. Words], Options, parted);
+    private CorpusWordList With(IReadOnlyDictionary<int, long> parted) => new([.. Words], Options, parted) { HasCounts = HasCounts };
 
     /// <summary>
     /// The same corpus with each type that has a standing disposition carrying its category. <paramref name="categoryByKey"/> is keyed by
@@ -129,7 +138,7 @@ public sealed class CorpusWordList
     {
         ArgumentNullException.ThrowIfNull(categoryByKey);
         return new CorpusWordList([.. Words.Select(word => categoryByKey.TryGetValue(SIL.Motif.Contract.Dispositions.WordTypeKey.Of(word.Form), out var category)
-            ? word with { Disposition = category } : word)], Options, _parted);
+            ? word with { Disposition = category } : word)], Options, _parted) { HasCounts = HasCounts };
     }
 
     /// <summary>
@@ -140,7 +149,7 @@ public sealed class CorpusWordList
     {
         ArgumentNullException.ThrowIfNull(sectionsByKey);
         return new CorpusWordList([.. Words.Select(word => sectionsByKey.TryGetValue(SIL.Motif.Contract.Dispositions.WordTypeKey.Of(word.Form), out var sections)
-            ? word with { Guide = sections } : word)], Options, _parted);
+            ? word with { Guide = sections } : word)], Options, _parted) { HasCounts = HasCounts };
     }
 
     /// <summary>Reads a TSV file, a weights <c>.json</c> file or a folder of <c>.txt</c> files.</summary>
@@ -176,9 +185,11 @@ public sealed class CorpusWordList
         var all = new List<CorpusEntry>();
         CorpusWordList? only = null;
         var parted = new Dictionary<int, long>();
+        var counted = true;
         foreach (var path in paths)
         {
             var list = Load(path, options);
+            counted &= list.HasCounts;
             infos.Add(new CorpusSourceInfo(path, KindOf(path), list.TypeCount, list.TokenCount));
             all.AddRange(list.Words);
             foreach (var (mark, times) in list._parted)
@@ -186,7 +197,9 @@ public sealed class CorpusWordList
             only = list;
         }
         sources = infos;
-        return paths.Count == 1 ? only! : FromCounts(all, options).With(parted);
+        if (paths.Count == 1) return only!;
+        var merged = FromCounts(all, options).With(parted);
+        return counted ? merged : new CorpusWordList([.. merged.Words], merged.Options, parted) { HasCounts = false };
     }
 
     /// <summary>Reads a weights file: one JSON object whose names are forms and whose values are whole-number counts.</summary>
@@ -237,6 +250,7 @@ public sealed class CorpusWordList
     {
         var words = new List<CorpusEntry>();
         int formColumn = 0, countColumn = 1, stateColumn = -1;
+        var counted = true;
         var headed = false;
         var lineNumber = 0;
         var first = true;
@@ -268,8 +282,9 @@ public sealed class CorpusWordList
                     "Hint: put a header row first that names the columns, such as word<TAB>tokens<TAB>sources; a column the header does not name as the count or the state is ignored. " + AcceptedShapes);
             var form = cells[formColumn].Trim();
             long tokens = 1;
-            if (countColumn >= 0 && countColumn < cells.Length && cells[countColumn].Trim() is { Length: > 0 } count &&
-                !long.TryParse(count, NumberStyles.None, CultureInfo.InvariantCulture, out tokens))
+            var count = countColumn >= 0 && countColumn < cells.Length ? cells[countColumn].Trim() : "";
+            counted &= count.Length > 0;
+            if (count.Length > 0 && !long.TryParse(count, NumberStyles.None, CultureInfo.InvariantCulture, out tokens))
                 throw new CorpusFormatException($"{source} line {lineNumber}: the count '{count}' is not a whole number.");
             var cell = stateColumn >= 0 && stateColumn < cells.Length && cells[stateColumn].Trim() is { Length: > 0 } s ? s : null;
             string? state = null, ledgerState = null;
@@ -281,7 +296,8 @@ public sealed class CorpusWordList
             }
             words.Add(new CorpusEntry(form, tokens, state, ledgerState));
         }
-        return FromCounts(words, options);
+        var list = FromCounts(words, options);
+        return counted ? list : new CorpusWordList([.. list.Words], list.Options) { HasCounts = false };
     }
 
     /// <summary>Tokenises every <c>.txt</c> file of a folder (recursively, in ordinal path order) and counts types and tokens.</summary>

@@ -162,6 +162,87 @@ public sealed partial class AutonomousApplyGateMatrixTests
         Assert.Contains("Line 2", run.Error, StringComparison.Ordinal);
     }
 
+    private static readonly string AnId = "sha256:" + new string('a', 64);
+
+    // What each --expect-loss line declares, as word, id and reason; null when the file is refused.
+    public static TheoryData<string, string?> LossLines => new()
+    {
+        { "beta", "beta" },
+        { "beta\tintended", "beta\t\tintended" },
+        { "beta\t" + AnId, "beta\t" + AnId },
+        { "beta\t" + AnId + "\tintended", "beta\t" + AnId + "\tintended" },
+        { "beta\t\tintended", "beta\t\tintended" },
+        { "word\treason\nbeta\tintended", "beta\t\tintended" },
+        { "word\tanalysisId\nbeta\t" + AnId, "beta\t" + AnId },
+        { "beta\tSHA256:" + new string('A', 64), null },
+        { "beta\t" + new string('a', 64), null },
+        { "beta\tsha256:abc", null },
+        { "beta\tno-such-reading\tintended", null },
+        { "beta\t\t" + AnId, null },
+        { "beta\t" + AnId + "\t" + AnId, null },
+        { "word\treason\nbeta\t" + AnId, null },
+    };
+
+    [Theory]
+    [MemberData(nameof(LossLines))]
+    public void ARefreshReadsEachLossLine(string lines, string? declared)
+    {
+        using var trial = DeclarableTrial.Record("lost");
+
+        var run = trial.Refresh("--expect-loss", lines + "\n");
+
+        if (declared is null)
+        {
+            Assert.NotEqual(0, run.ExitCode);
+            Assert.Contains("Line " + lines.Split('\n').Length, run.Error, StringComparison.Ordinal);
+            return;
+        }
+        Assert.Equal(0, run.ExitCode);
+        Assert.Equal([declared], Assert.Single(trial.Latest().LaterDeclarations!).Lines);
+    }
+
+    [Fact]
+    public void ATrialQueuedWithOneOfTwoLostReadingsHoldsTheWord()
+    {
+        string[] lost;
+        using (var probe = DeclarableTrial.Record("lost+two-readings", declared: ["beta\t" + AnId]))
+        {
+            Assert.Equal(TrialGateState.Loss, probe.Latest().Gate!.State);
+            lost = Regex.Matches(Assert.Single(probe.Latest().LossDeclarations!.AfterTrialRefused)
+                .Split("unnamed-lost-readings: ")[1], "sha256:[0-9a-f]{64}").Select(match => match.Value).ToArray();
+        }
+        Assert.Equal(2, lost.Length);
+
+        using (var one = DeclarableTrial.Record("lost+two-readings", declared: ["beta\t" + lost[0]]))
+        {
+            Assert.Equal(TrialGateState.Loss, one.Latest().Gate!.State);
+            Assert.Equal(["beta\t" + lost[0]], one.Latest().LossDeclarations!.StartTime);
+        }
+
+        using var both = DeclarableTrial.Record("lost+two-readings", declared: ["beta\t" + lost[0], "beta\t" + lost[1]]);
+        Assert.Equal(TrialGateState.Green, both.Latest().Gate!.State);
+        var waived = Assert.Single(both.Green().Losses);
+        Assert.Equal("start-time", waived.Source);
+        Assert.Equal(lost.Order(StringComparer.Ordinal), waived.AnalysisIds);
+    }
+
+    [Fact]
+    public void ALaterLineCompletesWhatATrialWasQueuedWith()
+    {
+        using var trial = DeclarableTrial.Record("lost+two-readings", declared: ["beta\t" + AnId]);
+        var lost = Regex.Matches(Assert.Single(trial.Latest().LossDeclarations!.AfterTrialRefused)
+            .Split("unnamed-lost-readings: ")[1], "sha256:[0-9a-f]{64}").Select(match => match.Value).ToArray();
+
+        Assert.Equal(0, trial.Refresh("--expect-loss",
+            "beta\t" + lost[0] + "\tretired\nbeta\t" + lost[1] + "\n").ExitCode);
+
+        // The queued id the word never lost is still reported; every Reading it did lose is now named.
+        Assert.Equal(TrialGateState.Green, trial.Latest().Gate!.State);
+        var waived = Assert.Single(trial.Green().Losses);
+        Assert.Equal("after-trial", waived.Source);
+        Assert.Contains("beta\t" + lost[0] + "\tretired", Assert.Single(trial.Latest().LaterDeclarations!).Lines);
+    }
+
     [Fact]
     public void ALaterDeclarationKeepsAnEarlierLoss()
     {
@@ -410,17 +491,17 @@ public sealed partial class AutonomousApplyGateMatrixTests
         private readonly string _key, _proposalId;
         private int _files;
 
-        private DeclarableTrial(string scenario, string build, GateWord[]? shape)
+        private DeclarableTrial(string scenario, string build, GateWord[]? shape, string[]? declared = null)
         {
             WriteGateConfiguration(_fixture.Project, shape, declareNegative: true);
             _project = new ProjectLocator(_fixture.Project, Path.GetFileNameWithoutExtension(_fixture.Project));
             _key = ProjectWorkspaceKey.Compute(_project);
             _proposalId = SeedProposalAndBaseline(_fixture.Project, _project, _key, realIntent: true);
-            RecordGate(_fixture.Project, _project, _key, _proposalId, scenario, build, shape);
+            RecordGate(_fixture.Project, _project, _key, _proposalId, scenario, build, shape, declared);
         }
 
-        internal static DeclarableTrial Record(string scenario, string build = "current", GateWord[]? shape = null) =>
-            new(scenario, build, shape);
+        internal static DeclarableTrial Record(string scenario, string build = "current", GateWord[]? shape = null,
+            string[]? declared = null) => new(scenario, build, shape, declared);
 
         private string Folder => Path.GetDirectoryName(_fixture.Project)!;
 

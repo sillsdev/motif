@@ -1,6 +1,6 @@
 # Work through one grammar question
 
-Start by learning what the saved project and words already show. Make one small Proposal, try it against observed examples and counterexamples, and hand the measured result to the linguist.
+Start by learning what the saved project and words already show. Make one Proposal, try it against observed examples and counterexamples, and hand the measured result to the linguist.
 
 ## Inspect
 
@@ -11,12 +11,12 @@ Start by learning what the saved project and words already show. Make one small 
 - Use `motif_query` from `words` with `+analyses` for the linguist's recorded analyses of a form, and `motif_explain` to see how the current grammar handles a form.
 - Read the guide for the phenomenon: `motif_guide` over MCP, or `motif help guide:encoding/<topic> --full` from the CLI (`motif help` lists the topics). Check whether Motif has a composer for every object the encoding needs. When a parse is wrong, choose the mechanism in the order of the [mechanism ladder](guide:encoding/mechanism-ladder); a stem form chosen by inflection features takes a [stem name](guide:encoding/stem-names).
 
-## Draft one small Proposal
+## Draft the Proposal
 
-- State one linguistic claim and the project evidence for it.
+- State each linguistic claim and the project evidence for it.
 - Use `motif_start_proposal` and the available semantic composers that fit the claim. New grammar objects include parts of speech, lexical entries with one sense and MSA, inflection features and classes, stem names, affix slots and templates, plus phonemes, natural classes, environments and phonological rules.
 - Use `motif_compose_batch` to stage related intents together. Supply each as a `verb` and structured `intent` object, with an optional `citation`. Use entity ids returned by earlier completed calls or batches; an intent that needs a newly created entity's returned id belongs in a later call or batch.
-- Keep the Proposal to one related change. If a required composer is missing, say which encoding cannot be made and why; do not approximate it with unrelated edits.
+- Keep the Proposal to one related change, or to small fixes tried together. If a required composer is missing, say which encoding cannot be made and why; do not approximate it with unrelated edits.
 
 ## A stem two obligatory rules both want
 

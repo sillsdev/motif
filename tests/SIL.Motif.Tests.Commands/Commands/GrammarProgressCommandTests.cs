@@ -1,7 +1,9 @@
+using SIL.Motif.Contract.Commands;
 using System.Text.Json;
 using SIL.Motif.Commands.Grammar;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Scripture;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Parser;
 using Xunit;
@@ -41,8 +43,10 @@ public sealed class GrammarProgressCommandTests : IDisposable
         return fixture;
     }
 
+    // The fixture's Baseline has no file to list Sources from, and its project has none.
     private GrammarProgressResponse Read(OverviewMeasuresFixture fixture, DateTimeOffset now) =>
-        GrammarProgressCommand.Run(new GrammarProgressRequest(fixture.FwDataPath), now, (_, _, _) => Debt).Value!;
+        GrammarProgressCommand.Run(new GrammarProgressRequest(fixture.FwDataPath), now, (_, _, _) => Debt,
+            readSources: _ => CommandOutcome<IReadOnlyList<SourceListEntry>>.Success([])).Value!;
 
     private static GrammarProgressMeasure Measure(GrammarProgressResponse response, string id) => response.Measures.Single(m => m.Id == id);
 

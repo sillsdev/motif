@@ -52,7 +52,8 @@ internal static class LaterDeclarations
         var (gold, goldError) = CompetingParse.ParseWaivers(request.ExpectedGoldDoubled);
         if (goldError is not null) throw new TrialGoldDoubledWaiversUnreadableException(goldError);
         Declare(TrialDeclarationKinds.Loss, request.ExpectedLosses is null ? null
-            : AfterTrialLossDeclaration.Parse(request.ExpectedLosses).Select(item => item.Line), queued.ExpectedLosses);
+            : AfterTrialLossDeclaration.Parse(request.ExpectedLosses).Select(item => item.Line),
+            AfterTrialLossDeclaration.AtStart(queued.ExpectedLosses).Words);
         Declare(TrialDeclarationKinds.GoldDoubled, request.ExpectedGoldDoubled is null ? null
             : gold.Select(item => item.Word + "\t" + item.Reason), queued.ExpectedGoldDoubled);
         var (open, openError) = CompetingParse.ParseWaivers(request.ExpectedOpen, "--expect-open");

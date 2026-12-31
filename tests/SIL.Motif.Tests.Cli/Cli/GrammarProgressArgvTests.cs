@@ -30,4 +30,12 @@ public sealed class GrammarProgressArgvTests : IDisposable
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains("grammar progress --project", result.Error + result.Output, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task DeltaWithoutSinceNamesWhatItNeeds()
+    {
+        var result = await Run("grammar", "progress", "--project", "p.fwdata", "--delta");
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("--delta needs --since", result.Error + result.Output, StringComparison.Ordinal);
+    }
 }

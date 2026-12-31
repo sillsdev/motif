@@ -36,6 +36,9 @@ public sealed record EnqueueTrialRequest(
     /// <summary>Set when an all-words request is rewritten to name its words; chosen words never set it.</summary>
     internal bool WholeCorpus { get; init; }
 
+    /// <summary>Set with an all-words request when a Source could not be read.</summary>
+    internal string? UnreadSource { get; init; }
+
     /// <summary>Time limit in seconds for the Trial's run and its before side; null uses the saved Parsing setting.</summary>
     public int? BudgetSeconds { get; init; }
 
