@@ -2,9 +2,11 @@ using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Affected;
 using SIL.Motif.Commands.Assess;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Grammar;
+using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract;
@@ -93,10 +95,24 @@ public sealed class AllWordsTrialCorpusTests(PristineProjectFixture pristine) : 
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
     }
 
+    [Fact]
+    public void ARefusedSourceListingIsNotAProjectWithoutSources()
+    {
+        using var lane = new Lane(pristine);
+        var calls = 0;
+        CommandOutcome<IReadOnlyList<SourceListEntry>> FailsOnce(string path) => calls++ == 0
+            ? CommandOutcome<IReadOnlyList<SourceListEntry>>.Refused(new Refusal(
+                RefusalCodes.GdrBaselineUnavailable, FailureReason.StoreInconsistent, "The listing failed."))
+            : ProjectSources.Entries(path);
+
+        Assert.False(AffectedRunner.SourcesOf(lane.Project, FailsOnce).Succeeded);
+        Assert.NotEmpty(AffectedRunner.SourcesOf(lane.Project, FailsOnce).Value!);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task WithASourceThatCannotBeReadAnAllWordsTrialDoesNotStandForTheCorpus(bool unmeasured)
+    public async Task AnAllWordsTrialThatDoesNotCoverTheCorpusClearsNoRefusal(bool unmeasured)
     {
         using var lane = new Lane(pristine, "motifz");
         await lane.Trial(request => request with { Scope = "all", MaxWords = unmeasured ? "all" : "1" });
@@ -152,6 +168,8 @@ public sealed class AllWordsTrialCorpusTests(PristineProjectFixture pristine) : 
             Assert.True(put.Succeeded, put.Refusal?.Message);
             _draft = put.Value!.DraftId!;
         }
+
+        public string Project => _path;
 
         public async Task<TrialJobInput> Trial(Func<EnqueueTrialRequest, EnqueueTrialRequest> asking)
         {

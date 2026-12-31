@@ -121,7 +121,7 @@ public static class ProjectSources
         CommandOutcome<ResolvedCorpus>.Refused(new Refusal(RefusalCodes.SourcePathMissing, FailureReason.InvalidArgument,
             entry.Error!, new Dictionary<string, string> { ["sourceId"] = entry.Id }));
 
-    private static CommandOutcome<IReadOnlyList<SourceListEntry>> Entries(string projectPath) =>
+    internal static CommandOutcome<IReadOnlyList<SourceListEntry>> Entries(string projectPath) =>
         SourceQuery.Read<IReadOnlyList<SourceListEntry>>(projectPath, null,
             (context, _, _) => CommandOutcome<IReadOnlyList<SourceListEntry>>.Success(context.Entries));
 
