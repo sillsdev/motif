@@ -158,7 +158,8 @@ public static class ProposalStandingsCommand
     }
 
     /// <summary>
-    /// Reads each Proposal by itself and drops its document once its entry is made. Writers are not held off, so each
+    /// Reads each Proposal by itself and drops its content once its entry is made. A committed revision is scanned from
+    /// its bytes and never built whole, so memory follows the largest stored document and not their number. Writers are not held off, so each
     /// row is read as it stands then, and one discarded since its id was listed is left out.
     /// </summary>
     internal static (List<Entry> Entries, List<UnreadableProposal> Unreadable) LoadEntries(
@@ -169,13 +170,14 @@ public static class ProposalStandingsCommand
         foreach (var id in ids)
         {
             // A store that cannot give the content fails the read; only content that cannot be parsed is listed.
-            ProposalRecord record;
-            try { record = repository.Get(id); }
+            (ProposalRecord Record, ReadOnlyMemory<byte>? Content) read;
+            try { read = repository.GetForList(id); }
             catch (KeyNotFoundException) { continue; }
-            if (record.ProposalJson is null) continue;
+            var record = read.Record;
+            if (read.Content is null && record.ProposalJson is null) continue;
             try
             {
-                entries.Add(Load(record));
+                entries.Add(read.Content is { } content ? Load(record, content.Span) : LoadDraft(record));
             }
             catch (Exception exception) when (Trials.IsUnreadableStoredProposal(exception))
             {
@@ -395,21 +397,52 @@ public static class ProposalStandingsCommand
         return line.Length <= 200 ? line : line[..200] + "...";
     }
 
-    private static Entry Load(ProposalRecord record)
+    private static Entry Load(ProposalRecord record, ReadOnlySpan<byte> content)
     {
-        var draft = record.DraftName is null ? null
-            : JsonSerializer.Deserialize<DraftDocument>(record.ProposalJson!, DraftJsonOptions) ??
-                throw new InvalidDataException("Stored Draft content is incomplete.");
-        var json = draft is null ? record.ProposalJson! : ProposalCommands.BuildProposalJson(draft);
+        var kinds = new ChangeTally();
+        var words = new HashSet<string>(StringComparer.Ordinal);
+        var extensions = ProposalJsonParser.ScanForList(content, operation =>
+        {
+            kinds.Add(ChangeVocabulary.Of(operation));
+            words.UnionWith(ProposalCommands.ChangedWords(operation.Extensions));
+        });
+        return new Entry(record, kinds.Counts(), words, extensions, record.IntentDigest, record.Label);
+    }
+
+    // A Draft is built whole: its digest comes from its content, a committed revision has one in its own column.
+    private static Entry LoadDraft(ProposalRecord record)
+    {
+        var draft = JsonSerializer.Deserialize<DraftDocument>(record.ProposalJson!, DraftJsonOptions) ??
+            throw new InvalidDataException("Stored Draft content is incomplete.");
         var storedLabel = record.Label;
         // A Draft keeps its label in its own document, as `show` reads it; the record's column is empty until Finalize.
-        if (draft is not null && !string.IsNullOrWhiteSpace(draft.Label)) record = record with { Label = draft.Label };
-        var proposal = ProposalJsonParser.Parse(json);
-        // A committed revision is stored under the digest of its own content; a Draft has only its content.
-        var digest = draft is null ? record.IntentDigest : IntentDigest.Compute(proposal);
+        if (!string.IsNullOrWhiteSpace(draft.Label)) record = record with { Label = draft.Label };
+        var proposal = ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(draft));
         return new Entry(record with { ProposalJson = null, ProposalJsonBytes = null }, ChangeKinds(proposal),
             new HashSet<string>(ProposalCommands.ChangedWords(proposal), StringComparer.Ordinal), proposal.Extensions,
-            digest, storedLabel);
+            IntentDigest.Compute(proposal), storedLabel);
+    }
+
+    // Counts changes by kind, in the order each kind first appears.
+    private sealed class ChangeTally
+    {
+        private readonly List<(ChangeKind Kind, int Count)> _counts = [];
+        private readonly Dictionary<string, int> _places = new(StringComparer.Ordinal);
+
+        public void Add(ChangeKind kind)
+        {
+            if (_places.TryGetValue(kind.Key, out var place))
+                _counts[place] = (_counts[place].Kind, _counts[place].Count + 1);
+            else
+            {
+                _places[kind.Key] = _counts.Count;
+                _counts.Add((kind, 1));
+            }
+        }
+
+        public IReadOnlyList<ChangeKindCount> Counts() => _counts
+            .Select(item => new ChangeKindTally(item.Kind, item.Count))
+            .Select(tally => new ChangeKindCount(tally.Kind.Key, tally.Count, tally.Text)).ToArray();
     }
 
     private static ProposalGroup GroupOf(Entry entry, TrialStanding? standing)

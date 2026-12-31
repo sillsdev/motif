@@ -1408,7 +1408,8 @@ public static partial class ProposalCommands
                 canonicalId.Value, manifest, envelope, RationaleLookedAt(marksDatabase, manifest),
                 RevisionLookup(repository, canonicalId), ComposerVerbNames.Of));
         }
-        catch (Exception ex) when (ex is not ProjectWritingSystemsUnavailableException)
+        // Running out of memory says nothing about the stored Proposal, so it goes to the host's own refusal.
+        catch (Exception ex) when (ex is not (ProjectWritingSystemsUnavailableException or OutOfMemoryException))
         {
             return CommandOutcome<ProposalDetailProjection>.Refused(ProposalLoadRefusal(ex));
         }
@@ -2498,6 +2499,11 @@ public static partial class ProposalCommands
 
     internal static IReadOnlyCollection<string> ChangedWords(SIL.Motif.Contract.Model.Proposal proposal) =>
         Distinct(proposal, FitWord);
+
+    internal static IEnumerable<string> ChangedWords(JsonElement? extension) =>
+        extension is { ValueKind: JsonValueKind.Object } payload
+            ? FitWord(payload).Where(word => !string.IsNullOrWhiteSpace(word)).Select(word => word!)
+            : [];
 
     // Trial scope only: never an Apply readiness or overlap "changed word".
     internal static IReadOnlyCollection<string> TrialScopeWords(SIL.Motif.Contract.Model.Proposal proposal) =>
