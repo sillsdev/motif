@@ -348,7 +348,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         // A word that parses through its lowercase form has that form's readings to lose.
         (IReadOnlyList<ReadingRow>?, IReadOnlyList<ReadingRow>?)? LostSides(ReviewCaseDelta item)
         {
-            if (!TrialGateEvidence.MeantToParse(item)) return null;
+            if (!WordTrialVerdict.MeantToParse(item)) return null;
             IReadOnlyList<ReadingRow>? Of(Dictionary<(string? WritingSystemId, string Word), AssessedWord> extra,
                 IReadOnlyDictionary<string, TrialReviewObservation> observations, Side side) =>
                 LostReadingSides.Of(item.Assertions, observations.GetValueOrDefault(item.CaseKey),
@@ -359,7 +359,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         ReviewCaseDelta WithStops(ReviewCaseDelta item)
         {
             var isNegativeOnly = ReviewCaseClassifier.IsNegativeOnly(item);
-            var meantToParse = TrialGateEvidence.MeantToParse(item);
+            var meantToParse = WordTrialVerdict.MeantToParse(item);
             var retargeted = Retargeted(retargets, merges, item.Assertions);
             ReviewCaseSideFacts Of(ReviewCaseSideFacts side, TrialReviewObservation? own,
                 IReadOnlyList<TrialReviewObservation?> lowercase,
@@ -512,7 +512,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             named.Add(item, required, sameCompleteNonEmpty ? null : LostSides(item),
                 () => excuses.For(item.Word, item.CaseKey, afterObs?.Morphology), beforeRejected: beforeRejected);
             // A word meant to parse that has no reading in either spelling; a lost reading is judged as a loss.
-            var meantToParse = TrialGateEvidence.MeantToParse(item);
+            var meantToParse = WordTrialVerdict.MeantToParse(item);
             var declaredAsOpen = declaredOpen.ContainsKey(item.Word.Normalize(System.Text.NormalizationForm.FormC));
             if (meantToParse || declaredAsOpen)
             {
@@ -561,7 +561,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             {
                 var declared = item.Memberships.Where(member => required.Contains(member.SetId)).Select(member => member.SetId).ToArray();
                 // A declared budget stop of the form a word is judged through excuses it here too.
-                var excused = TrialGateEvidence.MeantToParse(item) && named.ExcusesIncomplete(item, beforeRejected);
+                var excused = WordTrialVerdict.MeantToParse(item) && named.ExcusesIncomplete(item, beforeRejected);
                 if (excused || !rejectedBoth || twins.Any(twin => TwinMeasured(twin) && !twin.RejectedBoth))
                     provingSets.UnionWith(declared);
                 if (declared.Length > 0 && !measured && !named.ExcusesIncomplete(item, beforeRejected))

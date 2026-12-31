@@ -47,6 +47,8 @@ public static partial class ProposalCommands
         ComposeEditAnalysisDecisionRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(actor);
+        if (PersonOnlyComposerRefusal(EditAnalysisDecisionVerb, request.Autonomous || actor.IsAgent) is { } personOnly)
+            return CommandOutcome<ComposedOperationsResponse>.Refused(personOnly);
         IReadOnlyList<AnswerIntent> answers;
         try
         {
@@ -412,6 +414,8 @@ public static partial class ProposalCommands
     {
         ArgumentNullException.ThrowIfNull(actor);
         var isAgent = autonomous || actor.IsAgent;
+        if (PersonOnlyStepRefusal(steps, isAgent) is { } personOnly)
+            return CommandOutcome<ComposedOperationsResponse[]>.Refused(personOnly);
         // Only an unsaved compose can run without a store: it reads a project that has none yet as an empty one.
         if (database is null && !unsaved) throw new ArgumentNullException(nameof(database));
         using var composeScope = database is null ? null : ComposeProjectScope.Ensure(database, project);

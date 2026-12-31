@@ -935,7 +935,27 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
             catch (Exception exception) when (exception is System.Text.Json.JsonException or InvalidDataException or NotSupportedException) { }
         }
         foreach (var index in duplicates) rows.Remove(index);
+        // The analysis row calls a memory stop capped; only the result row tells the two apart.
+        foreach (var index in MemoryCappedRows(Path.Combine(scratch, "out.tsv"), batch.Words))
+            if (rows.TryGetValue(index, out var row)) rows[index] = row with { MemoryCapped = true };
         if (rows.Count != 0) batch.OnPartial(rows.OrderBy(pair => pair.Key).Select(pair => pair.Value).ToArray());
+    }
+
+    private static IEnumerable<int> MemoryCappedRows(string tsvPath, IReadOnlyList<string> words)
+    {
+        if (!File.Exists(tsvPath)) yield break;
+        using var stream = new FileStream(tsvPath, FileMode.Open, FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(stream, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        while (ReadTerminatedLine(reader) is { } line)
+        {
+            var cells = line.TrimEnd('\r').Split('\t');
+            if (cells.Length > PanGlossInterfaceVersions.BatchTsvStatusColumn &&
+                cells[PanGlossInterfaceVersions.BatchTsvStatusColumn] == "MEMCAP" &&
+                int.TryParse(cells[0], out var index) && index >= 0 && index < words.Count &&
+                cells[PanGlossInterfaceVersions.BatchTsvWordColumn] == words[index].Trim())
+                yield return index;
+        }
     }
 
     // Only newline-terminated lines are complete; a trailing partial line from a killed process is skipped.

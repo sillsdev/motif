@@ -1,0 +1,1 @@
+- A word kept from a parser batch that did not finish now says why it stopped: the work limit or the memory limit, where it named no reason before. `proposal trial --expect-capped` can therefore excuse such a word, as it already did for one from a finished batch. A word stopped at the time limit is still not excused (#2043).

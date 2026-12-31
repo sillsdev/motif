@@ -270,9 +270,7 @@ public static class TrialBaselines
             {
                 measuredAny |= rows.Count > 0;
                 if (request.ReviewSnapshot is not { } snapshot) return;
-                var measuredWords = rows.Select(row => new SIL.Motif.Host.Parser.AssessedWord(row.Word,
-                    row.InvalidShape ? "skipped" : row.TimedOut ? "timed-out" : row.Capped ? "stopped" :
-                    row.Analyses.Count > 0 || row.Unavailable.Count > 0 ? "analysed" : "no-analysis", []) { Morphology = row });
+                var measuredWords = rows.Select(TrialReviewEvidence.PartialWord).ToArray();
                 var observed = TrialReviewEvidence.Observe(snapshot, partition.CaseKeys, measuredWords)
                     .ToDictionary(item => item.CaseKey, StringComparer.Ordinal);
                 if (request.ReviewBeforeExpansions is { Count: > 0 } expansions)

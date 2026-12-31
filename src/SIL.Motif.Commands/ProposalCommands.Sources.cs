@@ -136,6 +136,9 @@ public static partial class ProposalCommands
         object authoredInput, Actor actor, string? folder = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
+        // Refused before the pending Draft is created.
+        if (PersonOnlyComposerRefusal(definition.Verb, actor.IsAgent) is { } personOnly)
+            return CommandOutcome<SourceStageResponse>.Refused(personOnly);
         return ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
         {
             var draftName = PendingChanges.DraftName;
@@ -223,6 +226,9 @@ public static partial class ProposalCommands
         Func<ComposeProjectScope, string, IReadOnlyList<(string Anchor, object Intent)>> plan, string summary)
     {
         ArgumentNullException.ThrowIfNull(actor);
+        // Refused before the pending Draft is created and the Source is read.
+        if (PersonOnlyComposerRefusal(new SetOccurrenceApprovalDefinition().Verb, actor.IsAgent) is { } personOnly)
+            return CommandOutcome<SourceApprovalStageResponse>.Refused(personOnly);
         return ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
         {
             var draftName = PendingChanges.DraftName;

@@ -14,7 +14,7 @@ public sealed class ComposerIndexTests
         if (Environment.GetEnvironmentVariable("MOTIF_UPDATE_GOLDEN") == "1") File.WriteAllText(path, expected);
 
         Assert.True(File.ReadAllText(path).ReplaceLineEndings("\n") == expected,
-            "ComposerIndex.g.cs is stale. Regenerate it with: MOTIF_UPDATE_GOLDEN=1 pwsh -File test.ps1 -Project SIL.Motif.Tests.Cli -Filter FullyQualifiedName~ComposerIndexTests");
+            "ComposerIndex.g.cs is stale. Regenerate it with: pwsh -NoProfile -Command '$env:MOTIF_UPDATE_GOLDEN=1; ./test.ps1 -Project SIL.Motif.Tests.Cli -Filter FullyQualifiedName~ComposerIndexTests'");
     }
 
     private static string Source(IReadOnlyList<ComposerDescriptor> composers)

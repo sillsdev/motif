@@ -537,10 +537,10 @@ public static class CheckCommand
                 return LostReadingSides.Of(item.Assertions, Observed(item.Word),
                     lower is null ? Array.Empty<TrialReviewObservation?>() : new[] { Observed(lower) }, side);
             }
-            gate.Add(delta, declaredSets, TrialGateEvidence.MeantToParse(delta)
+            gate.Add(delta, declaredSets, WordTrialVerdict.MeantToParse(delta)
                 ? (Sides(before, Side.Before), Sides(after, Side.After)) : null,
                 () => excuses?.For(item.Word, item.CaseKey, now.Evidence is { } shown ? shown with { Word = item.Word } : null));
-            if (TrialGateEvidence.MeantToParse(delta) && delta.Before.Parsed == false && delta.After.Parsed == false)
+            if (WordTrialVerdict.MeantToParse(delta) && delta.Before.Parsed == false && delta.After.Parsed == false)
                 unread.Add(item.Word);
             var ids = delta.ReadingLosses.SelectMany(loss => loss.AssertionIds).ToHashSet(StringComparer.Ordinal);
             if (ids.Count == 0) continue;
