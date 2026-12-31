@@ -1,0 +1,1 @@
+- An Apply now takes its coverage from the corpus Trial that admitted it, not from an older screened one. When a word stopped at a time or memory limit, the notice names a longer time limit, and the count of unmeasured words lists only the missing ones.

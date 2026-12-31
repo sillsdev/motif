@@ -86,9 +86,10 @@ internal static class GrammarCoverage
             : "To record it, run once";
         var path = project.FullFwDataPath;
         var words = outcome.Words is { } count ? $" (it parses {count:N0} words)" : "";
+        var longer = outcome.Reason == ProgressUnavailable.StoppedByClock ? " --time-limit-ms <a longer limit>" : "";
         var fix = outcome.Reason == ProgressUnavailable.NoWordList
             ? "Register the corpus with `motif source add`, or set a default Selection."
-            : toStart + $": motif assess \"{path}\" --words <file with every corpus word, one per line> --no-background{words}";
+            : toStart + $": motif assess \"{path}\" --words <file with every corpus word, one per line> --no-background{longer}{words}";
         return $"{head}: {outcome.Detail} {fix}";
     }
 
@@ -223,7 +224,7 @@ internal static class GrammarCoverage
                     Matches(item, identity) && item.Words.Length == list.Words.Count);
                 if (state is null)
                     return new Outcome(ProgressUnavailable.NoBase,
-                        WhyNoBase(repository, held, lost, list, identity, rest.Count));
+                        WhyNoBase(repository, held, lost, list, identity, rest.Count - before.Count));
                 applies = state.AppliesSinceWholeList + 1;
                 for (var at = 0; at < list.Words.Count; at++)
                     if (rest.Contains(list.Words[at])) fresh.TryAdd(list.Words[at], state.Words[at]);
