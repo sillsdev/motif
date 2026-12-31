@@ -3277,6 +3277,7 @@
       "section": "The Guide section, by number or canonical id.",
       "source": "The source, by canonical id from guide source list or by its title when only one source has it.",
       "at": "Where in the source: p. 214, a chapter, a corpus range. Written after 'at:' on the citation line.",
+      "batch": "A file of one JSON object per line with section, source and an optional at, or - for standard input. All lines are staged in one save, or none.",
       "draft": "The name of an existing Draft to stage into; omit to stage into the pending changes."
     }
   },

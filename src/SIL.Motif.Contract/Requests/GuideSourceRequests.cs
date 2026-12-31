@@ -23,6 +23,19 @@ public sealed record GuideSourceAddRequest(string ProjectPath, string Kind, stri
 /// <param name="Draft">The name of an existing Draft to stage into; null stages into the pending changes.</param>
 public sealed record GuideSourceLinkRequest(string ProjectPath, string Section, string Source, string? At = null, string? Draft = null);
 
+/// <summary>One line of a <c>guide source link --batch</c> file.</summary>
+/// <param name="Row">The 1-based line in the file.</param>
+/// <param name="Section">The Guide section, by number or canonical id.</param>
+/// <param name="Source">The source, by canonical id or unique title.</param>
+/// <param name="At">Where in the source, or null.</param>
+public sealed record GuideSourceLinkRow(int Row, string Section, string Source, string? At = null);
+
+/// <summary>Stages many citations in one Draft save, all or none.</summary>
+/// <param name="ProjectPath">The recorded project path.</param>
+/// <param name="Rows">The citations, in file order.</param>
+/// <param name="Draft">The name of an existing Draft to stage into; null stages into the pending changes.</param>
+public sealed record GuideSourceLinkBatchRequest(string ProjectPath, IReadOnlyList<GuideSourceLinkRow> Rows, string? Draft = null);
+
 /// <summary>Lists the typed sources in the current Baseline and the Guide sections that cite each.</summary>
 /// <param name="ProjectPath">The recorded project path.</param>
 /// <param name="Kind">Only sources of this kind.</param>

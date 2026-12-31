@@ -1,0 +1,1 @@
+- `guide source link --batch <file.jsonl | ->` cites many sources in one call: one JSON object per line (`section`, `source`, optional `at`), one project load and one Draft save. It is all or nothing, a bad line is refused with its line number, and the stored text is what the same calls made one by one would store (#2856).

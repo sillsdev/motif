@@ -9,6 +9,12 @@ When the Draft already edits the section's text, by `guide edit` or an earlier l
 - A section that already cites that source at that place is reported `unchanged` and nothing is staged. Citing it at another place adds a second line.
 - `--at` is one line of at most 500 characters: `p. 214`, a chapter, a corpus range. It is written after `at:` and read back by `guide source list`.
 
+## Many citations at once
+
+`guide source link --project <fwdata> --batch <file.jsonl | -> [--draft <name>]` reads one JSON object per line, `{"section":"<id>","source":"<id or title>","at":"<locator>"}`, with `at` optional and blank lines skipped. It loads the project once and saves the Draft once, so it is much faster than one call each. The stored text is what the same calls made one by one would store.
+
+It is all or nothing: a bad line is refused with its line number (the `row` fact), and nothing is staged. The result has one row per line, `changed` or `unchanged`. `-` reads the lines from standard input. `--batch` takes no section, source or `--at` on the command line.
+
 ```text
 motif guide source link GDR-12 "A Grammar of Koro" --at "p. 214" --project Koro.fwdata
 ```

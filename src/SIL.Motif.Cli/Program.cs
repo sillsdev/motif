@@ -2500,6 +2500,36 @@ try
                 if (gdrSourceCommand is not ("add" or "link" or "list"))
                     return Usage("Usage: motif guide source (add | link | list) ... --project <fwdata>", asJson);
                 var gdrSourceName = "guide source " + gdrSourceCommand;
+                if (gdrSourceCommand == "link" && flags.ContainsKey("batch"))
+                {
+                    var linkBatch = CliOptionParser.Parse(SyntaxFor(gdrSourceName), rest, commandWordCount: 2, enforceRequired: false, enforceGroups: false);
+                    if (!linkBatch.Ok || linkBatch.Positionals.Count != 0 ||
+                        !linkBatch.TryGetValue("project", out var linkBatchProject) ||
+                        !linkBatch.TryGetValue("batch", out var linkBatchPath) || linkBatch.HasOption("at") ||
+                        linkBatchProject == "true" || string.IsNullOrWhiteSpace(linkBatchProject) ||
+                        linkBatchPath == "true" || linkBatch.GetValue("draft") == "true")
+                        return Usage(string.Join(" OR ", CommandCatalog.Find(gdrSourceName)!.Cli!.UsageLines), asJson);
+                    if (GuardInputRead(linkBatchPath, linkBatchProject, "batch", allowStdin: true) is { } linkBatchRefused)
+                    {
+                        result = RenderCommand(CommandOutcome<object>.Refused(linkBatchRefused));
+                        break;
+                    }
+                    string linkBatchText;
+                    try
+                    {
+                        linkBatchText = linkBatchPath == "-" ? InvocationInput.ReadAllStdin() : File.ReadAllText(linkBatchPath);
+                    }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+                    {
+                        return Usage($"The --batch '{linkBatchPath}' cannot be read: {exception.Message}", asJson);
+                    }
+                    var linkRows = GuideSourceCommands.ParseLinkBatch(linkBatchText);
+                    result = linkRows.Succeeded
+                        ? RenderCommand(GuideSourceCommands.LinkBatch(new GuideSourceLinkBatchRequest(
+                            linkBatchProject, linkRows.Value!, linkBatch.GetValue("draft")), actor))
+                        : RenderCommand(CommandOutcome<GuideSourceLinkBatchResponse>.Refused(linkRows.Refusal!));
+                    break;
+                }
                 var gdrSourceParsed = CliOptionParser.Parse(SyntaxFor(gdrSourceName), rest, commandWordCount: 2);
                 if (!gdrSourceParsed.Ok)
                     return Usage(UsageLineFor(gdrSourceName), asJson);

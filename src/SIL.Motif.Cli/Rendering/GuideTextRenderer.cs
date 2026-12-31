@@ -188,6 +188,22 @@ internal static class GuideTextRenderer
               "Apply, then run 'baseline capture --project <fwdata>'." + Environment.NewLine;
     }
 
+    internal static string RenderGuideSourceLinkBatch(GuideSourceLinkBatchResponse response)
+    {
+        var text = new StringBuilder();
+        var changed = response.Rows.Count(row => row.Result == "changed");
+        text.AppendLine(response.DraftName is null
+            ? $"Every citation is already there ({response.Rows.Count} unchanged); nothing was staged."
+            : $"Staged {changed} citation(s) ({response.Rows.Count - changed} unchanged) in {response.DraftName} ({response.OperationCount} operation(s)).");
+        foreach (var row in response.Rows)
+        {
+            var section = row.Abbreviation.Length > 0 ? row.Abbreviation : row.Section;
+            text.AppendLine($"line {row.Row} {section}: {row.Result} '{row.Title}'{(row.At is null ? "" : " at " + row.At)}");
+        }
+        if (response.DraftName is not null) text.AppendLine("Apply, then run 'baseline capture --project <fwdata>'.");
+        return text.ToString();
+    }
+
     internal static string RenderGuideSourceList(GuideSourceListResponse response)
     {
         if (!response.HasBaseline)

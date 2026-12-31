@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Commands.Store;
@@ -21,9 +22,11 @@ namespace SIL.Motif.Commands;
 /// <summary>What staging a source decided.</summary>
 internal sealed record StagedGuideSource(string Id, bool ListCreated, bool KindCreated, string DraftName, int Operations);
 
-/// <summary>What staging a citation decided; <see cref="DraftName"/> is null when the section already cites the source there.</summary>
-internal sealed record StagedGuideLink(string Section, string Abbreviation, string Source, string Title, string? DraftName, int Operations,
-    string? OperationId = null);
+/// <summary>One row's citation; <see cref="Changed"/> is false when the section already cites the source there.</summary>
+internal sealed record StagedGuideLink(int Row, string Section, string Abbreviation, string Source, string Title, string? At, bool Changed);
+
+/// <summary>What staging citations decided; <see cref="DraftName"/> is null when no row added a line.</summary>
+internal sealed record StagedGuideLinks(IReadOnlyList<StagedGuideLink> Rows, string? DraftName, int Operations, string? OperationId);
 
 public static partial class ProposalCommands
 {
@@ -91,21 +94,36 @@ public static partial class ProposalCommands
     }
 
     /// <summary>
-    /// Stages the citation line in a section's Discussion: one new last paragraph, <c>Source: &lt;link&gt;, at: &lt;locator&gt;</c>.
-    /// The section and the source are read as the Draft will leave the project, so a source staged just before counts.
-    /// When the Draft already edits the section's Discussion, the line is added to that edit's text and the new
+    /// Stages one citation line per row in its section's Discussion, a new last paragraph
+    /// <c>Source: &lt;link&gt;, at: &lt;locator&gt;</c>, in one Draft save: all the rows or none.
+    /// Sections and sources are read as the Draft will leave the project, so a source staged just before counts.
+    /// When the Draft already edits a section's Discussion, its lines are added to that edit's text and the new
     /// operation replaces it, as <c>guide edit</c> replaces an earlier edit.
     /// </summary>
-    internal static CommandOutcome<StagedGuideLink> StageGuideLink(string projectPath, string section, string source, string? at, string? namedDraft, Actor actor)
+    /// <param name="projectPath">The recorded project path.</param>
+    /// <param name="rows">The citations, in the order their lines are added.</param>
+    /// <param name="namedDraft">The Draft to stage into; null for the pending changes.</param>
+    /// <param name="actor">Who is staging.</param>
+    /// <param name="numbered">Whether a refusal names the row's line, as a batch file's refusal does.</param>
+    internal static CommandOutcome<StagedGuideLinks> StageGuideLinks(string projectPath, IReadOnlyList<GuideSourceLinkRow> rows,
+        string? namedDraft, Actor actor, bool numbered)
     {
         ArgumentNullException.ThrowIfNull(actor);
-        StagedGuideLink? staged = null;
         const string field = "CmPossibility.Discussion";
-        // An unresolved section replaces nothing, and the step below says why it was refused.
-        var resolved = GdrEditCommands.Resolve(projectPath, section, namedDraft);
-        CanonicalId? target = resolved.Succeeded ? CanonicalId.Parse(resolved.Value!.Base.Record.Id) : null;
-        OperationEnvelope? held = null;
-        var alreadyHeld = false;
+        var staged = new SortedDictionary<int, StagedGuideLink>();
+        var failures = new SortedDictionary<int, Refusal>();
+        var nothingNew = false;
+        // An unresolved section replaces nothing, and its step says why it was refused.
+        var targets = new Dictionary<string, CanonicalId>(StringComparer.Ordinal);
+        var sections = rows.Select(row => row.Section).Distinct(StringComparer.Ordinal).ToArray();
+        // One section can often be answered from its kept reading, which costs no load of the Baseline.
+        if (sections.Length == 1)
+        {
+            var one = GdrEditCommands.Resolve(projectPath, sections[0], namedDraft);
+            if (one.Succeeded) targets[sections[0]] = CanonicalId.Parse(one.Value!.Base.Record.Id);
+        }
+        else if (Queries.GdrQuery.ResolveBatchSections(projectPath, sections, namedDraft) is { Succeeded: true } resolved)
+            foreach (var (id, section) in resolved.Value!.Found) targets[id] = CanonicalId.Parse(section.Base.Record.Id);
         var outcome = ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
         {
             var draftName = namedDraft ?? PendingChanges.DraftName;
@@ -113,21 +131,44 @@ public static partial class ProposalCommands
             {
                 var projectName = Path.GetFileNameWithoutExtension(projectPath);
                 // A section saved since the Baseline is only in the project itself; its id finds the Draft's earlier edit.
-                target ??= ProjectReadCache.ReadSaved(project, (_, saved) =>
-                    GdrSectionLookup.FindSection(saved, section) is { } live ? CanonicalId.FromGuid(live.Guid) : (CanonicalId?)null);
-                var steps = new List<ComposeStep>
-                {
-                    new(null, "LinkGuideSource", (cache, _) =>
+                var unresolved = rows.Select(row => row.Section).Where(id => !targets.ContainsKey(id)).Distinct(StringComparer.Ordinal).ToArray();
+                if (unresolved.Length > 0)
+                    ProjectReadCache.ReadSaved(project, (_, saved) =>
                     {
-                        var found = GdrSectionLookup.FindSection(cache, target?.Value ?? section) ??
-                            throw new GuideSourceRefusal(RefusalCodes.GdrNotFound, FailureReason.NotFound, $"No Grammar Guide section is named '{section}'.");
-                        var chosen = GdrSourceReader.Find(GdrSourceReader.Scan(cache), source, out var ambiguous);
-                        if (chosen is null)
-                            throw ambiguous
-                                ? new GuideSourceRefusal(RefusalCodes.GuideSourceAmbiguous, FailureReason.Refused,
-                                    $"Several sources are titled '{source}'. Name one by its id from 'guide source list'.")
-                                : new GuideSourceRefusal(RefusalCodes.GuideSourceNotFound, FailureReason.NotFound,
-                                    $"No source has the id or title '{source}'. List them with 'guide source list'; a source must be staged first with 'guide source add'.");
+                        foreach (var id in unresolved)
+                        {
+                            try
+                            {
+                                if (GdrSectionLookup.FindSection(saved, id) is { } live) targets[id] = CanonicalId.FromGuid(live.Guid);
+                            }
+                            catch (GdrRefusalException) { }
+                        }
+                        return true;
+                    });
+                var steps = new List<ComposeStep>();
+                foreach (var group in rows.GroupBy(row => targets.TryGetValue(row.Section, out var id) ? id.Value : row.Section, StringComparer.Ordinal))
+                {
+                    var members = group.ToArray();
+                    CanonicalId? target = targets.TryGetValue(members[0].Section, out var known) ? known : null;
+                    OperationEnvelope? held = null;
+                    steps.Add(new ComposeStep(null, "LinkGuideSource", (cache, _) =>
+                    {
+                        var nothing = JsonSerializer.SerializeToElement(new { });
+                        ICmPossibility? found;
+                        Refusal? sectionRefusal = null;
+                        try { found = GdrSectionLookup.FindSection(cache, target?.Value ?? members[0].Section); }
+                        catch (GdrRefusalException refused)
+                        {
+                            found = null;
+                            sectionRefusal = refused.Refusal;
+                        }
+                        if (found is null)
+                        {
+                            foreach (var row in members)
+                                failures[row.Row] = sectionRefusal ?? new Refusal(RefusalCodes.GdrNotFound, FailureReason.NotFound,
+                                    $"No Grammar Guide section is named '{row.Section}'.");
+                            return (nothing, Array.Empty<OperationEnvelope>());
+                        }
                         var abbreviation = GdrSectionSupport.NumberOf(cache, found);
                         var sectionId = CanonicalId.FromGuid(found.Guid);
                         var draft = held is null ? null : TextParagraphsPayload.Parse(OperationSlotRegistry.After(held));
@@ -138,43 +179,75 @@ public static partial class ProposalCommands
                                 draft.Changed.FirstOrDefault(change => change.Index == index) is { } change
                                     ? (string.Concat(change.Runs.Select(run => run.Text)), change.Runs.Select(run => run.ObjData).ToArray())
                                     : GdrSourceReader.Line(stored.GetValueOrDefault(key!)?.Contents)));
-                        if (citations.Any(c => c.Section == found.Guid && c.Source == chosen.Id &&
-                                string.Equals(c.At, at, StringComparison.Ordinal)))
+                        var cited = citations.Where(c => c.Section == found.Guid).Select(c => (c.Source, c.At)).ToHashSet();
+                        // The Draft's edit is stated against the same starting text, so each line goes on its end.
+                        var order = (draft?.Order ?? found.DiscussionOA?.ParagraphsOS.OfType<IStTxtPara>()
+                            .Select(p => (string?)CanonicalId.FromGuid(p.Guid).Value).ToArray() ?? []).ToList();
+                        var changed = (draft?.Changed ?? []).ToList();
+                        var sources = GdrSourceReader.Scan(cache);
+                        var added = 0;
+                        foreach (var row in members)
                         {
-                            staged = new StagedGuideLink(sectionId.Value, abbreviation, CanonicalId.FromGuid(chosen.Id).Value, chosen.Title, null, 0);
-                            // Composing nothing would drop the edit being replaced, so stop before the save.
-                            if (held is not null)
+                            var chosen = GdrSourceReader.Find(sources, row.Source, out var ambiguous);
+                            if (chosen is null)
                             {
-                                alreadyHeld = true;
-                                throw new GuideSourceRefusal(RefusalCodes.GuideSourceExists, FailureReason.Refused, "The Draft already cites it.");
+                                failures[row.Row] = ambiguous
+                                    ? new Refusal(RefusalCodes.GuideSourceAmbiguous, FailureReason.Refused,
+                                        $"Several sources are titled '{row.Source}'. Name one by its id from 'guide source list'.")
+                                    : new Refusal(RefusalCodes.GuideSourceNotFound, FailureReason.NotFound,
+                                        $"No source has the id or title '{row.Source}'. List them with 'guide source list'; a source must be staged first with 'guide source add'.");
+                                continue;
                             }
-                            return (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>());
+                            var isNew = cited.Add((chosen.Id, row.At));
+                            staged[row.Row] = new StagedGuideLink(row.Row, sectionId.Value, abbreviation,
+                                CanonicalId.FromGuid(chosen.Id).Value, chosen.Title, row.At, isNew);
+                            if (!isNew) continue;
+                            var item = cache.ServiceLocator.ObjectRepository.GetObject(chosen.Id);
+                            var analysis = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
+                            var runs = new List<TextRun>
+                            {
+                                new("Source: ", analysis),
+                                new(chosen.Title, analysis, ObjData: GdrReader.ItemLinkData(cache, projectName, item)),
+                            };
+                            if (row.At is { Length: > 0 }) runs.Add(new TextRun(", at: " + row.At, analysis));
+                            changed.Add(new TextParagraphChange(order.Count, null, null, runs));
+                            order.Add(null);
+                            added++;
                         }
-                        var item = cache.ServiceLocator.ObjectRepository.GetObject(chosen.Id);
-                        var analysis = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
-                        var runs = new List<TextRun>
-                        {
-                            new("Source: ", analysis),
-                            new(chosen.Title, analysis, ObjData: GdrReader.ItemLinkData(cache, projectName, item)),
-                        };
-                        if (at is { Length: > 0 }) runs.Add(new TextRun(", at: " + at, analysis));
-                        // The Draft's edit is stated against the same starting text, so the line goes on its end.
-                        var order = draft?.Order ?? found.DiscussionOA?.ParagraphsOS.OfType<IStTxtPara>()
-                            .Select(p => (string?)CanonicalId.FromGuid(p.Guid).Value).ToArray() ?? [];
-                        var payload = new TextParagraphsPayload(field, [.. order, null],
-                            [.. draft?.Changed ?? [], new TextParagraphChange(order.Count, null, null, runs)], draft?.Removed ?? [],
+                        // Composing nothing would drop the edit being replaced, so it goes back as it was.
+                        if (added == 0) return (nothing, held is null ? Array.Empty<OperationEnvelope>() : [held]);
+                        var payload = new TextParagraphsPayload(field, order, changed, draft?.Removed ?? [],
                             draft?.Expected ?? new Dictionary<string, TextParagraphExpected>(StringComparer.Ordinal));
                         var intent = new SetTextParagraphsIntent(sectionId, payload);
-                        staged = new StagedGuideLink(sectionId.Value, abbreviation, CanonicalId.FromGuid(chosen.Id).Value, chosen.Title, "", 1);
                         return (SetTextParagraphsComposer.Authored(intent), SetTextParagraphsComposer.Build(cache, intent));
                     }, ReplacePrevious: (_, operation) =>
                     {
                         if (target is not { } owner || !IsFieldEdit(operation, owner, field)) return false;
                         held = operation;
                         return true;
-                    }, Authored: JsonSerializer.SerializeToElement(new { target = target?.Value, field, source, at }), Independent: true),
-                    new(null, "Validate", (_, _) => (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())),
-                };
+                    }, Authored: JsonSerializer.SerializeToElement(new
+                    {
+                        target = target?.Value, field, links = members.Select(row => new { source = row.Source, at = row.At }),
+                    }), Independent: true));
+                }
+                // Refusals are collected so the earliest line is named, and a call with nothing new saves nothing.
+                steps.Add(new ComposeStep(null, "Validate", (_, _) =>
+                {
+                    if (failures.Count > 0)
+                    {
+                        var (row, refusal) = failures.First();
+                        throw numbered
+                            ? new GuideSourceRefusal(refusal.Code, refusal.Reason, $"Line {row}: {refusal.Message} Nothing was staged.",
+                                new Dictionary<string, string> { ["row"] = row.ToString(CultureInfo.InvariantCulture) })
+                            : new GuideSourceRefusal(refusal.Code, refusal.Reason, refusal.Message);
+                    }
+                    if (staged.Values.All(link => !link.Changed))
+                    {
+                        nothingNew = true;
+                        throw new GuideSourceRefusal(RefusalCodes.GuideSourceExists, FailureReason.Refused, "The Draft already cites it.");
+                    }
+                    return (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>());
+                }));
                 if (namedDraft is null) draftName = PendingChanges.EnsurePendingDraft(database, new ProposalRepository(database), actor);
                 return ComposeStepsIntoDraft(database, project, draftName, steps, actor);
             }
@@ -187,18 +260,16 @@ public static partial class ProposalCommands
                 return CommandOutcome<ComposedOperationsResponse[]>.Refused(DraftInvalidFrom(exception, ("draftName", draftName)));
             }
         });
-        if (!outcome.Succeeded)
-            return alreadyHeld ? CommandOutcome<StagedGuideLink>.Success(staged!) : CommandOutcome<StagedGuideLink>.Refused(outcome.Refusal!);
+        if (nothingNew)
+            return CommandOutcome<StagedGuideLinks>.Success(new StagedGuideLinks(staged.Values.ToArray(), null, 0, null));
+        if (!outcome.Succeeded) return CommandOutcome<StagedGuideLinks>.Refused(outcome.Refusal!);
         var all = outcome.Value!;
-        var count = all.Sum(item => item.Operations.Count);
-        return CommandOutcome<StagedGuideLink>.Success(staged! with
-        {
-            DraftName = staged!.DraftName is null ? null : all.LastOrDefault()?.DraftName ?? namedDraft ?? PendingChanges.DraftName,
-            Operations = count,
-            OperationId = all.SelectMany(item => item.Operations).FirstOrDefault()?.OperationId,
-        });
+        return CommandOutcome<StagedGuideLinks>.Success(new StagedGuideLinks(staged.Values.ToArray(),
+            all.LastOrDefault()?.DraftName ?? namedDraft ?? PendingChanges.DraftName, all.Sum(item => item.Operations.Count),
+            all.SelectMany(item => item.Operations).FirstOrDefault()?.OperationId));
     }
 
-    private sealed class GuideSourceRefusal(string code, FailureReason reason, string message)
-        : ProposalRefusalException(code, reason, message, new Dictionary<string, string>());
+    private sealed class GuideSourceRefusal(string code, FailureReason reason, string message,
+        IReadOnlyDictionary<string, string>? facts = null)
+        : ProposalRefusalException(code, reason, message, facts ?? new Dictionary<string, string>());
 }

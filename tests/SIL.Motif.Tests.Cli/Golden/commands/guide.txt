@@ -11,5 +11,5 @@ guide reaffirm: motif guide reaffirm --project <fwdata> --reason <one line> [--s
 guide refresh-tables: motif guide refresh-tables --project <fwdata> [<section-id>] [--query <id>] [--draft <name>] [--json]
 guide show: motif guide show --project <fwdata> <section-id> [--as-of <draft-or-proposal>] [--limit <n>] [--cursor <cursor>] [--out <file> [--force]] [--json | --format fw-md]
 guide source add: motif guide source add --project <fwdata> --kind <grammar|dictionary|corpus|analyser|article|person> --title <text> [--citation <text>] [--url <url>] [--repo <url>] [--revision <rev>] [--author <text>] [--edition <text>] [--license <text>] [--draft <name>] [--json]
-guide source link: motif guide source link --project <fwdata> <section-id> <source-id-or-title> [--at <locator>] [--draft <name>] [--json]
+guide source link: motif guide source link --project <fwdata> <section-id> <source-id-or-title> [--at <locator>] [--draft <name>] [--json] OR motif guide source link --project <fwdata> --batch <file.jsonl | -> [--draft <name>] [--json]
 guide source list: motif guide source list --project <fwdata> [--kind <kind>] [--section <section-id>] [--source <id-or-title>] [--limit <n>] [--cursor <c>] [--json]
