@@ -538,6 +538,55 @@ public sealed class GuideSourceCommandsTests(
     }
 
     [Fact]
+    public void ABatchReadsNoSectionsCitationsMoreOftenWhenItCitesFourTimesTheSections()
+    {
+        var path = ProjectWithTwoGrammarsApplied();
+        var sections = Enumerable.Range(0, 10).Select(index =>
+            Staged(GdrAddCommands.Add(new GdrAddRequest(path, $"Topic {index}", Markdown: "Text."), TestActors.Person)).Abbreviation).ToArray();
+        Applied(path);
+
+        var two = CitationReadsOfABatch(path, sections[..2]);
+        var eight = CitationReadsOfABatch(path, sections[2..]);
+
+        Assert.True(two == (2, 1) && eight == (8, 1),
+            $"Citing 2 sections read {two.Sections} sections' citations, up to {two.Most} times each; " +
+            $"citing 8 read {eight.Sections}, up to {eight.Most} times each.");
+    }
+
+    private static (int Sections, int Most) CitationReadsOfABatch(string path, string[] sections)
+    {
+        var reads = new Dictionary<Guid, int>();
+        GdrSourceReader.CitationsReadForTests.Value = section => reads[section] = reads.GetValueOrDefault(section) + 1;
+        try
+        {
+            Staged(GuideSourceCommands.LinkBatch(new GuideSourceLinkBatchRequest(path,
+                sections.Select((section, index) => Cite(index + 1, section, "A Grammar of Koro")).ToArray()), TestActors.Person));
+        }
+        finally
+        {
+            GdrSourceReader.CitationsReadForTests.Value = null;
+        }
+        return (reads.Count, reads.Values.DefaultIfEmpty().Max());
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("{\"section\":\"GDR-1\"}")]
+    public void AnUnknownSourceOnAnEarlierLineIsNamedBeforeALineThatCannotBeUsed(string later)
+    {
+        var path = ProjectWithTwoGrammarsApplied();
+
+        var parsed = GuideSourceCommands.ParseLinkBatch("{\"section\":\"GDR-1\",\"source\":\"No such source\"}\n" + later);
+        var refusal = parsed.Succeeded
+            ? GuideSourceCommands.LinkBatch(new GuideSourceLinkBatchRequest(path, parsed.Value!), TestActors.Person).Refusal!
+            : parsed.Refusal!;
+
+        Assert.Equal((RefusalCodes.GuideSourceNotFound, "1"), (refusal.Code, refusal.Facts["row"]));
+        Assert.StartsWith("Line 1: ", refusal.Message, StringComparison.Ordinal);
+        Assert.Empty(PendingTextOperations(path));
+    }
+
+    [Fact]
     public void ABatchKeepsTheDraftEditOfASectionItAddsNothingTo()
     {
         var path = ProjectWithTwoGrammarsApplied();
@@ -548,6 +597,7 @@ public sealed class GuideSourceCommandsTests(
             [Cite(1, "GDR-2", "A Grammar of Koro"), Cite(2, "GDR-1", "A Second Grammar")]), TestActors.Person));
 
         Assert.Equal(["unchanged", "changed"], batch.Rows.Select(row => row.Result));
+        Assert.Equal(1, batch.OperationCount);
         Assert.Contains(first.OperationId!, PendingTextOperations(path));
         Applied(path);
         Assert.Equal([.. before, "Source: A Grammar of Koro"], DiscussionOf(path, "GDR-2"));
@@ -611,11 +661,12 @@ public sealed class GuideSourceCommandsTests(
     [InlineData("{\"section\":\"GDR-1\",\"source\":7}")]
     public void ALinkBatchLineThatCannotBeReadIsRefusedWithItsNumber(string bad)
     {
-        var parsed = GuideSourceCommands.ParseLinkBatch("{\"section\":\"GDR-1\",\"source\":\"x\"}\n\n" + bad);
+        var parsed = GuideSourceCommands.ParseLinkBatch(bad + "\n{\"section\":\"GDR-1\",\"source\":\"x\"}");
 
-        Assert.False(parsed.Succeeded);
-        Assert.Equal("3", parsed.Refusal!.Facts["row"]);
-        Assert.StartsWith("Line 3: ", parsed.Refusal.Message, StringComparison.Ordinal);
+        var row = Assert.Single(parsed.Value!);
+        var refused = GuideSourceCommands.LinkBatch(new GuideSourceLinkBatchRequest("unused.fwdata", [row with { Row = 3 }]), TestActors.Person);
+        Assert.Equal((RefusalCodes.GuideSourceInvalid, "3"), (refused.Refusal!.Code, refused.Refusal.Facts["row"]));
+        Assert.StartsWith("Line 3: ", refused.Refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -89,7 +89,10 @@ public static class GuideSourceCommands
 
     private static readonly string[] LinkRowKeys = ["section", "source", "at"];
 
-    /// <summary>Reads a <c>guide source link --batch</c> file: one JSON object per line, blank lines skipped.</summary>
+    /// <summary>
+    /// Reads a <c>guide source link --batch</c> file: one JSON object per line, blank lines skipped. The first line that
+    /// cannot be read comes back as a row with its <see cref="GuideSourceLinkRow.Problem"/>, and nothing after it is read.
+    /// </summary>
     public static CommandOutcome<IReadOnlyList<GuideSourceLinkRow>> ParseLinkBatch(string jsonl)
     {
         ArgumentNullException.ThrowIfNull(jsonl);
@@ -118,7 +121,12 @@ public static class GuideSourceCommands
                     }
             }
             catch (JsonException exception) { problem = "it is not valid JSON: " + exception.Message; }
-            if (problem is not null) return RefuseRow<IReadOnlyList<GuideSourceLinkRow>>(row, problem);
+            // Nothing after an unreadable line can be the earliest bad one, so reading stops there.
+            if (problem is not null)
+            {
+                rows.Add(new GuideSourceLinkRow(row, "", "", Problem: problem));
+                break;
+            }
             values.TryGetValue("at", out var at);
             rows.Add(new GuideSourceLinkRow(row, values.GetValueOrDefault("section", ""), values.GetValueOrDefault("source", ""),
                 string.IsNullOrEmpty(at) ? null : at));
@@ -135,12 +143,22 @@ public static class GuideSourceCommands
             return Refuse<GuideSourceLinkBatchResponse>(RefusalCodes.GuideSourceInvalid, FailureReason.InvalidArgument,
                 "The batch has no rows, so nothing was staged.");
         var rows = request.Rows.Select(row => row with { Section = row.Section.Trim(), Source = row.Source.Trim(), At = row.At?.Trim() is { Length: > 0 } at ? at : null }).ToArray();
+        (int Row, Refusal Refusal)? bad = null;
         foreach (var row in rows)
-            if (LinkProblem(row.Section, row.Source, row.At) is { } problem)
-                return RefuseRow<GuideSourceLinkBatchResponse>(row.Row, problem);
+            if ((row.Problem ?? LinkProblem(row.Section, row.Source, row.At)) is { } problem)
+            {
+                bad = (row.Row, new Refusal(RefusalCodes.GuideSourceInvalid, FailureReason.InvalidArgument, problem.TrimEnd('.') + "."));
+                break;
+            }
+        if (bad is { } first)
+        {
+            rows = rows.TakeWhile(row => row.Row != first.Row).ToArray();
+            if (rows.Length == 0) return RefuseRow<GuideSourceLinkBatchResponse>(first.Row, first.Refusal.Message);
+        }
         var guard = GuideBaseline.Guard<GuideSourceLinkBatchResponse>(request.ProjectPath, "cite a source");
         if (guard is not null) return guard;
-        var staged = ProposalCommands.StageGuideLinks(request.ProjectPath, rows, NamedDraft(request.Draft), actor, numbered: true);
+        // The lines before a bad one are still looked up, since one of them may name an unknown section or source.
+        var staged = ProposalCommands.StageGuideLinks(request.ProjectPath, rows, NamedDraft(request.Draft), actor, numbered: true, bad);
         if (!staged.Succeeded) return CommandOutcome<GuideSourceLinkBatchResponse>.Refused(staged.Refusal!);
         var value = staged.Value!;
         return CommandOutcome<GuideSourceLinkBatchResponse>.Success(new GuideSourceLinkBatchResponse(value.DraftName,

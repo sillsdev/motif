@@ -28,7 +28,8 @@ public sealed record GuideSourceLinkRequest(string ProjectPath, string Section, 
 /// <param name="Section">The Guide section, by number or canonical id.</param>
 /// <param name="Source">The source, by canonical id or unique title.</param>
 /// <param name="At">Where in the source, or null.</param>
-public sealed record GuideSourceLinkRow(int Row, string Section, string Source, string? At = null);
+/// <param name="Problem">Why the line could not be read, or null.</param>
+public sealed record GuideSourceLinkRow(int Row, string Section, string Source, string? At = null, string? Problem = null);
 
 /// <summary>Stages many citations in one Draft save, all or none.</summary>
 /// <param name="ProjectPath">The recorded project path.</param>

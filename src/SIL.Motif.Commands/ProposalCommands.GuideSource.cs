@@ -105,13 +105,15 @@ public static partial class ProposalCommands
     /// <param name="namedDraft">The Draft to stage into; null for the pending changes.</param>
     /// <param name="actor">Who is staging.</param>
     /// <param name="numbered">Whether a refusal names the row's line, as a batch file's refusal does.</param>
+    /// <param name="bad">A later line already known to be unusable; an earlier line's refusal is named before it, and nothing is staged.</param>
     internal static CommandOutcome<StagedGuideLinks> StageGuideLinks(string projectPath, IReadOnlyList<GuideSourceLinkRow> rows,
-        string? namedDraft, Actor actor, bool numbered)
+        string? namedDraft, Actor actor, bool numbered, (int Row, Refusal Refusal)? bad = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         const string field = "CmPossibility.Discussion";
         var staged = new SortedDictionary<int, StagedGuideLink>();
         var failures = new SortedDictionary<int, Refusal>();
+        if (bad is { } known) failures[known.Row] = known.Refusal;
         var nothingNew = false;
         // An unresolved section replaces nothing, and its step says why it was refused.
         var targets = new Dictionary<string, CanonicalId>(StringComparer.Ordinal);
@@ -146,6 +148,7 @@ public static partial class ProposalCommands
                         return true;
                     });
                 var steps = new List<ComposeStep>();
+                IReadOnlyList<GdrSource>? sources = null;
                 foreach (var group in rows.GroupBy(row => targets.TryGetValue(row.Section, out var id) ? id.Value : row.Section, StringComparer.Ordinal))
                 {
                     var members = group.ToArray();
@@ -174,17 +177,18 @@ public static partial class ProposalCommands
                         var draft = held is null ? null : TextParagraphsPayload.Parse(OperationSlotRegistry.After(held));
                         var stored = found.DiscussionOA?.ParagraphsOS.OfType<IStTxtPara>()
                             .ToDictionary(p => CanonicalId.FromGuid(p.Guid).Value, StringComparer.Ordinal) ?? [];
-                        var citations = draft is null ? GdrSourceReader.Citations(cache)
-                            : GdrSourceReader.CitationsIn(cache, found.Guid, draft.Order.Select((key, index) =>
-                                draft.Changed.FirstOrDefault(change => change.Index == index) is { } change
-                                    ? (string.Concat(change.Runs.Select(run => run.Text)), change.Runs.Select(run => run.ObjData).ToArray())
-                                    : GdrSourceReader.Line(stored.GetValueOrDefault(key!)?.Contents)));
-                        var cited = citations.Where(c => c.Section == found.Guid).Select(c => (c.Source, c.At)).ToHashSet();
+                        // Only this section's lines: reading every citation again for each section grows with the whole Guide.
+                        var lines = draft is null
+                            ? found.DiscussionOA?.ParagraphsOS.OfType<IStTxtPara>().Select(p => GdrSourceReader.Line(p.Contents)) ?? []
+                            : draft.Order.Select((key, index) => draft.Changed.FirstOrDefault(change => change.Index == index) is { } change
+                                ? (string.Concat(change.Runs.Select(run => run.Text)), change.Runs.Select(run => run.ObjData).ToArray())
+                                : GdrSourceReader.Line(stored.GetValueOrDefault(key!)?.Contents));
+                        var cited = GdrSourceReader.CitationsIn(cache, found.Guid, lines).Select(c => (c.Source, c.At)).ToHashSet();
                         // The Draft's edit is stated against the same starting text, so each line goes on its end.
                         var order = (draft?.Order ?? found.DiscussionOA?.ParagraphsOS.OfType<IStTxtPara>()
                             .Select(p => (string?)CanonicalId.FromGuid(p.Guid).Value).ToArray() ?? []).ToList();
                         var changed = (draft?.Changed ?? []).ToList();
-                        var sources = GdrSourceReader.Scan(cache);
+                        sources ??= GdrSourceReader.Scan(cache);
                         var added = 0;
                         foreach (var row in members)
                         {
@@ -265,7 +269,9 @@ public static partial class ProposalCommands
         if (!outcome.Succeeded) return CommandOutcome<StagedGuideLinks>.Refused(outcome.Refusal!);
         var all = outcome.Value!;
         return CommandOutcome<StagedGuideLinks>.Success(new StagedGuideLinks(staged.Values.ToArray(),
-            all.LastOrDefault()?.DraftName ?? namedDraft ?? PendingChanges.DraftName, all.Sum(item => item.Operations.Count),
+            all.LastOrDefault()?.DraftName ?? namedDraft ?? PendingChanges.DraftName,
+            // An edit kept as it was is composed again, but its section was not written by this call.
+            staged.Values.Where(link => link.Changed).Select(link => link.Section).Distinct(StringComparer.Ordinal).Count(),
             all.SelectMany(item => item.Operations).FirstOrDefault()?.OperationId));
     }
 

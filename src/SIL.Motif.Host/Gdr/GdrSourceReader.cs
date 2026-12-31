@@ -31,6 +31,9 @@ public sealed record GdrSourceCitation(Guid Section, Guid Source, string Line, s
 /// </summary>
 public static class GdrSourceReader
 {
+    /// <summary>Told each section whose citations are read, so a test can count the reads.</summary>
+    internal static readonly AsyncLocal<Action<Guid>?> CitationsReadForTests = new();
+
     private static readonly Regex Locator = new(@"\bat:\s*(?<at>.+?)\s*$", RegexOptions.CultureInvariant | RegexOptions.Singleline);
 
     /// <summary>The sources under the kind items of the list, in list order; empty when the project has no such list.</summary>
@@ -88,6 +91,7 @@ public static class GdrSourceReader
     {
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(paragraphs);
+        CitationsReadForTests.Value?.Invoke(section);
         var found = new List<GdrSourceCitation>();
         var repository = cache.ServiceLocator.ObjectRepository;
         foreach (var (line, objData) in paragraphs)
