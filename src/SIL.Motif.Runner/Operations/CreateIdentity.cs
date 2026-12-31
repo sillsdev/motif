@@ -21,7 +21,7 @@ internal static class CreateIdentity
     public static Guid StagedLineGuid(LcmCache cache, System.Text.Json.JsonElement after, string kind, string stageAgain)
     {
         if (!after.TryGetProperty("lineEntity", out _))
-            throw new InvalidOperationException($"'{kind}': this change was staged before its new paragraph had a fixed identity. Remove it with 'remove-pending-change', then stage it again with '{stageAgain}'.");
+            throw new InvalidOperationException($"'{kind}': this change was staged before its new paragraph had a fixed identity. Remove it with 'remove-operations', then stage it again with '{stageAgain}'.");
         var id = ClosedPayloadParsing.GetRequiredCanonicalId(after, "lineEntity", kind);
         RequireFresh(cache, id, kind, "StTxtPara");
         return id.ToGuid();
@@ -31,7 +31,7 @@ internal static class CreateIdentity
     public static Guid StagedListGuid(LcmCache cache, System.Text.Json.JsonElement after, string kind, string stageAgain)
     {
         if (!after.TryGetProperty("listEntity", out _))
-            throw new InvalidOperationException($"'{kind}': this change was staged before its new list had a fixed identity. Remove it with 'remove-pending-change', then stage it again with '{stageAgain}'.");
+            throw new InvalidOperationException($"'{kind}': this change was staged before its new list had a fixed identity. Remove it with 'remove-operations', then stage it again with '{stageAgain}'.");
         var id = ClosedPayloadParsing.GetRequiredCanonicalId(after, "listEntity", kind);
         RequireFresh(cache, id, kind, "CmPossibilityList");
         return id.ToGuid();

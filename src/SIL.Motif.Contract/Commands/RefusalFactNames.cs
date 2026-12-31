@@ -61,7 +61,7 @@ public static class RefusalFactNames
     /// <summary>The <see cref="Staged"/> value when the refused call left nothing of its own staged.</summary>
     public const string StagedNone = "none";
 
-    /// <summary>The <see cref="Staged"/> value when the refused call's change is still staged; <c>remove-pending-change</c> takes it out.</summary>
+    /// <summary>The <see cref="Staged"/> value when the refused call's change is still staged; <c>remove-operations</c> takes it out.</summary>
     public const string StagedLeft = "left";
 
     /// <summary>The <see cref="Staged"/> value when the pending changes could not be read; <c>pending-changes</c> shows them.</summary>

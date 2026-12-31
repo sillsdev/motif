@@ -148,7 +148,9 @@ internal static class ApplyAdmission
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
             ?? throw new InvalidDataException("The pending Draft has no content.");
         var names = new List<string>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var changeIds = new List<string>();
+        var removable = new List<string>();
+        var deletes = new List<string>();
         var provenance = draft.ComposerProvenance
             .Where(item => PendingChanges.Property(item, "changeId") is not null)
             .GroupBy(item => PendingChanges.Property(item, "changeId")!, StringComparer.Ordinal)
@@ -163,27 +165,100 @@ internal static class ApplyAdmission
             foreach (var id in ids.EnumerateArray())
                 if (id.ValueKind == JsonValueKind.String) operationNames[id.GetString()!] = label;
         }
+        var sections = GuideSectionNames(context, draft.Operations.Where(operation => ChangeId(operation) is null &&
+            !operationNames.ContainsKey(operation.OperationId)).Select(operation => operation.Target));
+        var looseNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var operation in draft.Operations)
         {
-            var changeId = operation.Extensions is { } ext ? PendingChanges.Property(ext, "changeId") : null;
-            if (changeId is not null)
+            if (ChangeId(operation) is { } changeId)
             {
-                if (!seen.Add(changeId)) continue;
+                if (changeIds.Contains(changeId)) continue;
+                changeIds.Add(changeId);
                 var word = provenance.TryGetValue(changeId, out var entry) ? PendingChanges.Property(entry, "word") : null;
-                names.Add(string.IsNullOrWhiteSpace(word) ? "change '" + changeId + "'" : "word '" + word + "'");
+                var what = operation.Kind?.StartsWith("scripture/source/", StringComparison.Ordinal) == true
+                    ? "Source '" : "word '";
+                names.Add(string.IsNullOrWhiteSpace(word) ? "change '" + changeId + "'" : what + word + "'");
+                continue;
             }
-            else names.Add(operationNames.GetValueOrDefault(operation.OperationId) ??
-                "change '" + (operation.Target ?? operation.OperationId) + "'");
+            (OperationDependencyGraph.IsCascadingDelete(operation.Kind ?? "") ? deletes : removable).Add(operation.OperationId);
+            // Operations that read the same are one change to the person, as a section's edited fields are.
+            var name = operationNames.GetValueOrDefault(operation.OperationId) ?? Describe(operation,
+                operation.Target is { } target ? sections.GetValueOrDefault(target) : null);
+            if (looseNames.Add(name)) names.Add(name);
         }
         if (names.Count == 0) return null;
         var listed = string.Join(", ", names.Take(3));
         if (names.Count > 3) listed += $" and {names.Count - 3} more";
         var noun = names.Count == 1 ? "change" : "changes";
         var pronoun = names.Count == 1 ? "it" : "them";
-        return new Refusal(RefusalCodes.ApplyPendingChanges, FailureReason.Refused,
-            $"You have {names.Count} {noun} not applied yet ({listed}). " + (context.Actor.IsAgent
-                ? $"'remove-pending-change --all-agent-staged' removes only changes an agent staged; a person must remove or apply any change a person staged."
-                : $"Apply {pronoun} with 'apply --all-pending', or remove {pronoun} with 'remove-pending-change --change-id'."));
+        var message = $"You have {names.Count} {noun} not applied yet ({listed}).";
+        var revision = DraftRevision.Compute(pending.ProposalJson);
+        var removeOperations = removable.Count == 0 ? null
+            : $"'remove-operations --project <fwdata> --draft {pending.DraftName} {string.Join(' ', removable)}'";
+        if (context.Actor.IsAgent)
+        {
+            if (removeOperations is not null)
+                message += $" {removeOperations} removes pending changes that have no change id; Motif records no author " +
+                    "for them, so remove only what you staged.";
+            if (changeIds.Count > 0)
+                message += $" 'remove-pending-change --project <fwdata> --all-agent-staged --expected-revision {revision}' " +
+                    "removes only changes an agent staged.";
+            message += " A person must remove or apply any change a person staged.";
+        }
+        else
+        {
+            var commands = new List<string>();
+            // The revision is stale after any removal, so this command comes first.
+            if (changeIds.Count > 0)
+                commands.Add($"'remove-pending-change --project <fwdata> --change-ids {string.Join(',', changeIds)} " +
+                    $"--expected-revision {revision}'");
+            if (removeOperations is not null) commands.Add(removeOperations);
+            message += $" Apply {pronoun} with 'apply --all-pending'" +
+                (commands.Count == 0 ? "." : $", or remove {pronoun} with {string.Join(" and then ", commands)}.");
+        }
+        if (deletes.Count > 0) message += " No command removes a pending delete; 'apply --all-pending' applies it.";
+        return new Refusal(RefusalCodes.ApplyPendingChanges, FailureReason.Refused, message);
+    }
+
+    private static string? ChangeId(DraftOperation operation) =>
+        operation.Extensions is { } extensions ? PendingChanges.Property(extensions, "changeId") : null;
+
+    private static string Describe(DraftOperation operation, string? section)
+    {
+        if (operation.Kind == "guide/section/create" && AfterText(operation, "title") is { } title)
+            return "Guide section '" + title + "'";
+        if (operation.Kind == "guide/pattern/create" && AfterText(operation, "name") is { } pattern)
+            return "Guide pattern '" + pattern + "'";
+        if (section is not null)
+            return (operation.Kind == "guide/section/move" ? "Guide move of " : "Guide edit to ") + section;
+        var kind = string.IsNullOrEmpty(operation.Kind) ? "change" : operation.Kind;
+        return kind + " '" + (operation.Target ?? operation.OperationId) + "'";
+    }
+
+    private static string? AfterText(DraftOperation operation, string property) =>
+        operation.After is { } after && after.TryGetValue(property, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString() : null;
+
+    // The abbreviation of each target that is a Guide section of the saved project; none when it cannot be read.
+    private static Dictionary<string, string> GuideSectionNames(ApplyAdmissionContext context, IEnumerable<string?> targets)
+    {
+        var ids = targets.OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (ids.Length == 0) return names;
+        try
+        {
+            context.ReadSavedProject(cache =>
+            {
+                foreach (var id in ids)
+                    if (CanonicalId.TryParse(id, out _, out _) &&
+                        GdrSectionLookup.FindSection(cache, id)?.Abbreviation.BestAnalysisAlternative?.Text is { Length: > 0 } name)
+                        names[id] = name;
+                return true;
+            });
+        }
+        // The names are a courtesy; an unreadable project must not replace the refusal that names the ids.
+        catch (Exception exception) when (exception is not OperationCanceledException) { }
+        return names;
     }
 
     // An agent's Apply is refused a Proposal that holds approvals a person staged and has not applied.
