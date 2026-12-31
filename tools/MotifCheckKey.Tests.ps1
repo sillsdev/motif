@@ -16,9 +16,9 @@ function Set-File([string] $Name, [string] $Text, [string] $In = $root) {
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $path) | Out-Null
     [IO.File]::WriteAllText($path, "$Text`n")
 }
-function Get-Key([string] $In = $root, [string[]] $Option = @('-Configuration', 'Debug'), [switch] $Force, $Snapshot) {
+function Get-Key([string] $In = $root, [string[]] $Option = @('-Configuration', 'Debug'), $Snapshot) {
     $why = $null
-    $key = Get-MotifCheckKey -RepoRoot $In -Check 'pre-push' -Option $Option -Force:$Force -Snapshot $Snapshot -Reason ([ref] $why)
+    $key = Get-MotifCheckKey -RepoRoot $In -Check 'pre-push' -Option $Option -Snapshot $Snapshot -Reason ([ref] $why)
     $script:why = $why
     return $key
 }
@@ -208,7 +208,6 @@ try {
     Assert-Key $other 'A second worktree has a key.'
     if ($other -ceq $first) { throw 'Another worktree must give another key.' }
 
-    if (Get-Key -Force) { throw '-Force must give no key.' }
     Import-Module (Join-Path $PSScriptRoot 'MotifGateStamp.psm1')
     $snapshot = Get-MotifTreeSnapshot -RepoRoot $root
     foreach ($name in 'CI', 'MOTIF_UPDATE_GOLDEN', 'MOTIF_SAMPLES_UPDATE_EXPECTED', 'MOTIF_NOBODY_KNOWS', 'MOTIF_PANGLOSS_EXE',
@@ -250,7 +249,7 @@ if (Test-Path $env:HOME/../during.ps1) { & $env:HOME/../during.ps1 }
 if (Get-Command Complete-MotifPrePush -ErrorAction Ignore) { Complete-MotifPrePush -ExitCode 0 }
 '@
     Set-File 'module.psm1' "Import-Module '$PSScriptRoot/MotifCheckKey.psm1'`nExport-ModuleMember -Function *-MotifKeyedPrePush, Complete-*" $work
-    Set-File '.gitignore' 'bin/'
+    Set-File '.gitignore' "bin/`nobj/`n*.local.txt"
     $env:PATH = "$work/bin-fake:$env:PATH"
     Import-Module (Join-Path $PSScriptRoot 'MotifCheckKey.psm1')
     function Invoke-Keyed([string] $During) {
@@ -282,6 +281,22 @@ if (Get-Command Complete-MotifPrePush -ErrorAction Ignore) { Complete-MotifPrePu
     if (-not (Invoke-Keyed $unfinished) -or $code -eq 0) { throw "An earlier run's proof must not count (exit $code)." }
     $interrupt = '& /bin/kill -INT (Get-Process -Id $PID).Parent.Id; Start-Sleep -Seconds 5'
     if (-not (Invoke-Keyed $interrupt)) { throw "An interrupted keyed run must leave no pass (exit $code)." }
+    # -Force runs under the same key, so that stile records a failure against the earlier pass.
+    Remove-Item -LiteralPath "$work/saw", "$work/during.ps1" -ErrorAction Ignore
+    $null = Invoke-MotifKeyedPrePush -RepoRoot $root -Configuration Debug -Force
+    $given = Get-Content -LiteralPath "$work/bin-fake/arguments" -Raw
+    if ($given -notmatch "--key`nmotif:pre-push:[0-9a-f]{64}`n" -or $given -match '--reuse-pass') { throw "-Force asked stile: $given" }
+    if (-not (Test-Path "$work/saw")) { throw '-Force must run the check.' }
+    # A first build makes obj folders beside the projects.
+    Remove-Item -Recurse -Force "$root/src/Alpha/obj" -ErrorAction Ignore
+    if (Invoke-Keyed "`$null = New-Item -ItemType Directory -Force '$root/src/Alpha/obj/Debug'") { throw 'Build output must not void the pass.' }
+    if (-not (Invoke-Keyed "Set-Content '$root/src/Alpha/Gone.cs' 'x'; Remove-Item '$root/src/Alpha/Gone.cs'")) {
+        throw 'A file made and removed during the check must void the pass.'
+    }
+    Set-File 'docs/notes.local.txt' 'x'
+    if (-not (Invoke-Keyed "Set-Content '$root/docs/notes.local.txt' 'y'; Set-Content '$root/docs/notes.local.txt' 'x'")) {
+        throw 'An ignored input changed and restored during the check must void the pass.'
+    }
     Write-Host 'MotifCheckKey tests passed.'
 }
 finally {
