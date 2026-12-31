@@ -128,6 +128,31 @@ public sealed class ApplyCoverageTests(PristineProjectFixture pristine, ITestOut
     }
 
     [Fact]
+    public async Task ATrialsNoticeSaysWhyAWritingSystemThatCannotBeReadLeavesNoCoverage()
+    {
+        using var lane = new Lane(pristine);
+        string? notice = null;
+
+        await lane.TrialAndApply("motifa", output, beforeApply: () =>
+        {
+            lane.ReadWordsFromAFolder();
+            notice = lane.ForTrialWithDamagedWritingSystems();
+        });
+
+        Assert.Contains("writing system could not be read", notice, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AProjectWithNoWritingSystemFileStillComposesItsCoverage()
+    {
+        using var lane = new Lane(pristine);
+        await lane.TrialAndApply("motifa", output);
+        lane.ReadWordsFromAFolder();
+
+        Assert.Equal(Words.Length, lane.WordsListedWithoutWritingSystems());
+    }
+
+    [Fact]
     public async Task TheHeldMeasurementOutlivesTheRemovalOfUnusedEvidence()
     {
         using var lane = new Lane(pristine);
@@ -509,6 +534,42 @@ public sealed class ApplyCoverageTests(PristineProjectFixture pristine, ITestOut
 
         public void RemoveWordList() => File.Delete(System.IO.Path.Combine(
             System.IO.Path.GetDirectoryName(Path)!, "corpora", "registered-words.txt"));
+
+        // The registered Source's path stays, and names a folder of running text where it named a file.
+        public void ReadWordsFromAFolder()
+        {
+            var path = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Path)!, "corpora", "registered-words.txt");
+            File.Delete(path);
+            Directory.CreateDirectory(path);
+            File.WriteAllText(System.IO.Path.Combine(path, "a.txt"), string.Join(' ', Words));
+        }
+
+        private string WritingSystems => System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Path)!, "WritingSystemStore");
+
+        public int? WordsListedWithoutWritingSystems()
+        {
+            using var database = ProjectMotifDatabase.Open(Path);
+            IReadOnlyList<SourceListEntry> sources;
+            using (var cache = new FwDataProjectLoader().LoadCache(Path)) sources = SourceList.Read(cache);
+            Directory.Delete(WritingSystems, true);
+            return GrammarCoverage.ReadList(database, database.Project, sources)?.Words.Count;
+        }
+
+        // Put back afterwards: the project itself cannot be opened with a damaged file.
+        public string? ForTrialWithDamagedWritingSystems()
+        {
+            var held = Directory.GetFiles(WritingSystems).ToDictionary(file => file, File.ReadAllBytes);
+            foreach (var file in held.Keys) File.WriteAllText(file, "not xml");
+            try
+            {
+                using var database = ProjectMotifDatabase.Open(Path);
+                return GrammarCoverage.ForTrial(database, database.Project, Trial.JobId);
+            }
+            finally
+            {
+                foreach (var (file, bytes) in held) File.WriteAllBytes(file, bytes);
+            }
+        }
 
         /// <summary>The figures a Trial job would give the grammar saved now.</summary>
         public GrammarCoverage.Outcome Compose(JobRecord job, SourceListEntry? added = null)

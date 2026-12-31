@@ -38,12 +38,14 @@ public static class FieldWorksWordSplitter
             if (tag is null) throw Unreadable("it names no default vernacular writing system");
             var path = Path.Combine(Path.GetDirectoryName(MachineScope.FullPath(fwDataPath))!, "WritingSystemStore", tag + ".ldml");
             FwDataProjectLoader.Init();
+            // FieldWorks makes a writing system it has no file for from its tag alone, with no Valid Characters.
+            if (!File.Exists(path)) return Of(new CoreWritingSystemDefinition(tag));
             var definition = new CoreWritingSystemDefinition();
             using (var xml = XmlReader.Create(path, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null }))
                 new LdmlDataMapper(new WritingSystemFactory()).Read(xml, definition);
             return Of(definition);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or XmlException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or XmlException or ArgumentException)
         {
             throw Unreadable(exception.Message);
         }

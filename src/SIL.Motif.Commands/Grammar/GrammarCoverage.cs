@@ -102,9 +102,17 @@ internal static class GrammarCoverage
             if (job is not { Status: JobStatus.Completed } || TrialledOf(job) is not { } trial ||
                 trial.Identity.Sources is not { } sources)
                 return null;
-            var list = ReadList(database, project, [.. sources.Select(source => new SourceListEntry(source.Id, "",
-                Enum.Parse<SourceKind>(source.Kind), "", "", null, source.Error,
-                Enum.Parse<SourceStatus>(source.Status), Path: source.Path))]);
+            WordList? list;
+            try
+            {
+                list = ReadList(database, project, [.. sources.Select(source => new SourceListEntry(source.Id, "",
+                    Enum.Parse<SourceKind>(source.Kind), "", "", null, source.Error,
+                    Enum.Parse<SourceStatus>(source.Status), Path: source.Path))]);
+            }
+            catch (CorpusFormatException unreadable)
+            {
+                return Notice(new Outcome(ProgressUnavailable.ReadFailed, unreadable.Message), project, applied: false);
+            }
             var outcome = list is null
                 ? new Outcome(ProgressUnavailable.NoWordList, "The project names no readable word list.")
                 : ForApplied(database, list, trial, trial.Identity.GrammarAfter, universe: null);

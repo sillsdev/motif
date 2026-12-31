@@ -94,10 +94,24 @@ public sealed class FieldWorksWordSplittingTests(PristineProjectFixture pristine
     }
 
     [Fact]
-    public void AFolderWhoseProjectHasNoWritingSystemFileIsRefused()
+    public void AProjectWithNoWritingSystemFileSplitsAsOneThatDeclaresNoValidCharacters()
+    {
+        var project = Project("'");
+        Directory.Delete(Path.Combine(Path.GetDirectoryName(project)!, "WritingSystemStore"), true);
+        var texts = Directory.CreateDirectory(Path.Combine(_folder, "texts")).FullName;
+        File.WriteAllText(Path.Combine(texts, "a.txt"), "ev'de");
+
+        var list = CorpusWordList.Load(texts, FieldWorksWordSplitter.For(project, new CorpusOptions()));
+
+        Assert.Equal(["de", "ev"], list.Words.Select(word => word.Form));
+    }
+
+    [Fact]
+    public void AFolderWhoseProjectsWritingSystemFileIsDamagedIsRefused()
     {
         var project = Project("");
-        Directory.Delete(Path.Combine(Path.GetDirectoryName(project)!, "WritingSystemStore"), true);
+        foreach (var file in Directory.GetFiles(Path.Combine(Path.GetDirectoryName(project)!, "WritingSystemStore")))
+            File.WriteAllText(file, "not xml");
         var texts = Directory.CreateDirectory(Path.Combine(_folder, "texts")).FullName;
         File.WriteAllText(Path.Combine(texts, "a.txt"), "kaon");
 
