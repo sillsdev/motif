@@ -549,7 +549,7 @@ try
     if (repeated is { } twice)
         return Usage(RepeatedFlags.Message(resolvedUsageCommand, parsedPositionals, twice.Name, twice.Values),
             flags.ContainsKey("json") || asJson);
-    var cursorKey = CliCursorBinding.KeyOf(resolvedUsageCommand, parsedPositionals, flags, usageArguments.Forwarded);
+    var cursorKey = CliCursorBinding.KeyOf(resolvedUsageCommand, parsedPositionals, flags, usageArguments.Forwarded, rest);
     using var boundCursors = PageCursorBinding.Begin(cursorKey);
     if (CliCursorBinding.Refusal(resolvedUsageCommand, flags, cursorKey) is { } otherQuery)
     {

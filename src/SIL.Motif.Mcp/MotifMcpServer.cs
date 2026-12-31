@@ -243,7 +243,7 @@ public static class MotifMcpServer
             ValidateDetailAndLimit(tool, args);
             var cursorKey = tool.Tool.Name == "motif_assess" && Text(args["assessment"]) is { } assessment
                 ? AgentTools.AssessmentCursorKey(assessment)
-                : PageCursorBinding.KeyOf(tool.Name, args.Select(pair => KeyValuePair.Create(pair.Key, pair.Value?.ToJsonString() ?? string.Empty)));
+                : CursorKey(tool.Name, args);
             if (!PageCursorBinding.Matches(Text(args["cursor"]), cursorKey))
                 return ToolOutcome.Refused(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument,
                     $"This cursor came from a {tool.Name} call with other arguments, so following it would skip rows. " +
@@ -306,6 +306,16 @@ public static class MotifMcpServer
                 $"The tool failed unexpectedly: {exception.Message}",
                 new Dictionary<string, string> { ["toolName"] = tool.Name });
         }
+    }
+
+    private static string CursorKey(string tool, JsonObject args)
+    {
+        var arguments = args.Where(pair => pair.Value is not null).Select(pair => KeyValuePair.Create(pair.Key,
+            pair.Value is JsonValue value && value.TryGetValue<string>(out var text) ? text : pair.Value!.ToJsonString())).ToList();
+        // A word list can change under the same file name.
+        if (args["words_file"] is JsonValue file && file.TryGetValue<string>(out var path) && File.Exists(path))
+            arguments.Add(new("words-file-content", File.ReadAllText(path)));
+        return PageCursorBinding.KeyOf(tool, arguments, name => SIL.Motif.Host.MachineScope.FullPath(name));
     }
 
     internal static CallToolResult Success(ExposedTool tool, ToolOutcome outcome, JsonObject args)

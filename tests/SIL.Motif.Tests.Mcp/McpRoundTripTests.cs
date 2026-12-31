@@ -1557,7 +1557,7 @@ public sealed class McpRoundTripTests(
 
         string pastTheEnd;
         using (SIL.Motif.Contract.Responses.PageCursorBinding.Begin(SIL.Motif.Contract.Responses.PageCursorBinding.KeyOf("motif_proposals",
-            [KeyValuePair.Create("project", JsonValue.Create(project.FwDataPath)!.ToJsonString())])))
+            [KeyValuePair.Create("project", project.FwDataPath)])))
             pastTheEnd = SIL.Motif.Contract.Responses.ResultPaging.Cursor(5);
         var standings = (await session.CallAsync("motif_proposals", ("limit", 1), ("cursor", pastTheEnd))).GetProperty("result");
         Assert.Equal(0, standings.GetProperty("proposals").GetArrayLength());
