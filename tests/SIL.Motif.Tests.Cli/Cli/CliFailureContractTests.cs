@@ -1,6 +1,8 @@
 using SIL.Motif.Tests.TestFixtures;
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using SIL.Motif.Cli;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Commands;
@@ -39,6 +41,30 @@ public sealed class CliFailureContractTests
 
         Assert.Contains("`motif " + spec.Next!.Command, envelope.Next, StringComparison.Ordinal);
         Assert.DoesNotContain("motif_", envelope.Next, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EveryCommandADraftOrProposalRefusalNamesIsOneTheParserAccepts()
+    {
+        var specs = RefusalCatalog.Specs.Values.Where(spec =>
+            (spec.Code.StartsWith("draft.", StringComparison.Ordinal) || spec.Code.StartsWith("proposal.", StringComparison.Ordinal)) &&
+            spec.Next is { } step && step.Command is not (NextStep.RepeatCall or NextStep.AskPerson)).ToList();
+        Assert.Contains(specs, spec => spec.Code == RefusalCodes.ProposalRationaleEmpty);
+
+        var rejected = new List<string>();
+        foreach (var spec in specs)
+        {
+            var facts = spec.Next!.Args.Values.Where(arg => arg.Source == NextArgSource.Fact)
+                .ToDictionary(arg => arg.Value, _ => "x", StringComparer.Ordinal);
+            var next = CliNext.For(FailureReason.Refused, spec.Code, facts: facts);
+            var line = Regex.Match(next, "`motif (" + Regex.Escape(spec.Next.Command) + "[^`]*)`(?!.*`motif )").Groups[1].Value;
+            var tokens = Regex.Matches(line, "\"[^\"]*\"|<[^>]*>|\\S+").Select(match => match.Value).ToArray();
+            var parsed = CliOptionParser.Parse(CommandCatalog.Find(spec.Next.Command)!.Cli!.Syntax!, tokens,
+                spec.Next.Command.Split(' ').Length);
+            if (line.Length == 0 || !parsed.Ok) rejected.Add(spec.Code + ": motif " + line + " -> " + parsed.Error);
+        }
+
+        Assert.Empty(rejected);
     }
 
     [Theory]
