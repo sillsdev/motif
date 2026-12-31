@@ -89,15 +89,35 @@ public static partial class ProposalCommands
         if (!actor.IsAgent || command.Name is "apply --proposal" or "apply --all-pending") return null;
         if (command.Agent != SIL.Motif.Commands.Catalog.AgentClass.HumanOnly &&
             declaredByDefinition(command.Name) != SIL.Motif.Commands.Catalog.AgentClass.HumanOnly) return null;
-        return new Refusal(RefusalCodes.AgentHumanOnly, FailureReason.Refused,
-            "'" + command.Name + "' is person-only: an agent (MCP, MOTIF_AUTONOMOUS or --autonomous) never runs it. " +
-            "Ask the person to run it without --autonomous.");
+        return PersonOnlyRefusal(command.Name);
     }
 
-    internal static SIL.Motif.Commands.Catalog.AgentClass? DeclaredComposerAgent(string verb) =>
-        SIL.Motif.Commands.Catalog.ComposerIndex.ByVerb.ContainsKey(verb)
-            ? DraftComposers.GetValueOrDefault(verb)?.Exposure?.Agent
+    // Every staged step passes this, whichever command or tool built it.
+    private static Refusal? PersonOnlyStepRefusal(IEnumerable<ComposeStep> steps, bool agent) => !agent ? null : steps
+        .Select(step => step.Verb ?? SIL.Motif.Commands.Catalog.ComposerIndex.All
+            .FirstOrDefault(composer => composer.Composer == step.Composer)?.Verb)
+        .Select(verb => verb is null ? null : PersonOnlyComposerRefusal(verb, agent))
+        .FirstOrDefault(refusal => refusal is not null);
+
+    // For a route that knows its composer before it loads or writes anything.
+    internal static Refusal? PersonOnlyComposerRefusal(string verb, bool agent) =>
+        agent && (DeclaredComposerAgent(verb) == SIL.Motif.Commands.Catalog.AgentClass.HumanOnly ||
+            SIL.Motif.Commands.Catalog.ComposerIndex.ByVerb.GetValueOrDefault(verb)?.Agent ==
+                SIL.Motif.Commands.Catalog.AgentClass.HumanOnly)
+            ? PersonOnlyRefusal(verb)
             : null;
+
+    private static Refusal PersonOnlyRefusal(string name) => new(RefusalCodes.AgentHumanOnly, FailureReason.Refused,
+        "'" + name + "' is person-only: an agent (MCP, MOTIF_AUTONOMOUS or --autonomous) never runs it. " +
+        "Ask the person to run it without --autonomous.");
+
+    internal static SIL.Motif.Commands.Catalog.AgentClass? DeclaredComposerAgent(string verb) =>
+        MadeUpPersonOnlyVerb.Value == verb ? SIL.Motif.Commands.Catalog.AgentClass.HumanOnly
+        : SIL.Motif.Commands.Catalog.ComposerIndex.ByVerb.ContainsKey(verb) ? DraftComposers.GetValueOrDefault(verb)?.Exposure?.Agent
+        : null;
+
+    // Lets a test make one more composer person-only on its own flow; it cannot lift a real mark.
+    internal static readonly AsyncLocal<string?> MadeUpPersonOnlyVerb = new();
 
     private static void RefuseAgentApprovals(IReadOnlyList<OperationEnvelope> operations)
     {

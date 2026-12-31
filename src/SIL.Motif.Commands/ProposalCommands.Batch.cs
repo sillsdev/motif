@@ -127,6 +127,9 @@ public static partial class ProposalCommands
                         ExpandedFrom = expanded[position].From,
                         Target = expanded[position].Target,
                     }).ToList();
+                // Checked here too because the preflight below loads the project for a batch with rules.
+                if (PersonOnlyStepRefusal(steps, request.Autonomous || actor.IsAgent) is { } personOnly)
+                    return CommandOutcome<ComposedBatchResponse>.Refused(personOnly);
                 PreflightBatch(project, database, request.DraftName, steps, entries, problems);
                 if (problems.Count > 0) throw new BatchPreflightException(problems);
             }
