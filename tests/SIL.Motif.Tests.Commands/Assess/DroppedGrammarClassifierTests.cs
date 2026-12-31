@@ -290,9 +290,9 @@ public sealed class DroppedGrammarClassifierTests
         var health = pinned.RootElement.GetProperty("grammarHealthCodes").EnumerateArray()
             .Select(code => code.GetString()!).ToArray();
 
-        Assert.Equal(91, imports.Length);
+        Assert.Equal(92, imports.Length);
         Assert.Equal(19, health.Length);
-        Assert.Equal(110, imports.Concat(health).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(111, imports.Concat(health).Distinct(StringComparer.Ordinal).Count());
         Assert.DoesNotContain("error", imports);
         Assert.DoesNotContain("warning", imports);
         Assert.DoesNotContain(imports, item => item == "info");

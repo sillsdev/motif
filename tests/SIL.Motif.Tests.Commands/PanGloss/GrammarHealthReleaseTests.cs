@@ -66,6 +66,27 @@ public sealed class GrammarHealthReleaseTests
     }
 
     [Fact]
+    public void AProjectSettingWithNoFieldWorksObjectIsRead()
+    {
+        var report = JsonNode.Parse(CapturedReport())!;
+        var finding = report["diagnostics"]![0]!;
+        finding["scope"] = "project_settings";
+        finding["subjects"] = new JsonArray(new JsonObject
+        {
+            ["kind"] = "project", ["status"] = "project_settings", ["field"] = "WritingSystems",
+            ["source_class"] = null, ["title"] = "Project settings", ["subtitle"] = null,
+            ["guid"] = null, ["internal_id"] = null,
+            ["fieldworks"] = new JsonObject { ["status"] = "unavailable", ["reason"] = "project_settings", ["guid"] = null },
+        });
+
+        var response = GrammarHealthReportReader.ReadResponse(report.ToJsonString());
+
+        var subject = Assert.Single(response.Findings[0].Subject);
+        Assert.Equal("Project settings", subject.Title);
+        Assert.Null(subject.FieldWorksLink);
+    }
+
+    [Fact]
     public void AWholeToolPlaceWithAnEmptyFieldIsRead()
     {
         var report = JsonNode.Parse(CapturedReport())!;
