@@ -1,0 +1,2 @@
+- `check` and a Trial no longer report a gold or approved reading as lost when a capitalised word gains a reading as written and its lowercase form keeps the old one; if that form was not parsed to a finish, or a reading there has no exact identity, the word is reported as not measured (#2849).
+- `--expect-loss` analysis ids are honoured by `query words`, and a `word`, tab, id line is accepted for a word that parsed only through its lowercase form (#2849).

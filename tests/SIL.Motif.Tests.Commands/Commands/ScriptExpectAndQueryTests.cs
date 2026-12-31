@@ -24,6 +24,7 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Contract.Query.Readings;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
@@ -224,6 +225,48 @@ public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) :
         Assert.Equal(0, ScriptSpellingLookup.CopiesOpened);
         Assert.Equal(DefaultWord.Normalize(NormalizationForm.FormD),
             index.Resolved[ScriptWord.Normalize(NormalizationForm.FormD)]);
+    }
+
+    // As the Trial does, a line naming an analysis id expects that Reading only.
+    [Theory]
+    [InlineData("first", false)]
+    [InlineData("first second", true)]
+    [InlineData("bare", true)]
+    // Two spellings of one word are one declaration.
+    [InlineData("first script:second", true)]
+    [InlineData("first script:first", false)]
+    [InlineData("bare script:first", true)]
+    public void WordsSubjectExpectsALostWordByAnalysisIdOnlyWhenEveryLostReadingIsNamed(string named, bool met)
+    {
+        var path = Capture(withScript: true);
+        Directory.CreateDirectory(_root);
+        var corpus = Path.Combine(_root, "corpus.txt");
+        var lossFile = Path.Combine(_root, "loss.txt");
+        File.WriteAllText(corpus, DefaultWord + "\n", Encoding.UTF8);
+        string Id(string reading) => "sha256:" + new string(reading == "first" ? 'a' : 'b', 64);
+        File.WriteAllLines(lossFile, named.Split(' ').Select(token =>
+        {
+            var word = token.StartsWith("script:", StringComparison.Ordinal) ? ScriptWord : DefaultWord;
+            var name = token[(token.IndexOf(':') + 1)..];
+            return name == "bare" ? word : word + "\t" + Id(name);
+        }), Encoding.UTF8);
+        var lost = BaselineSet.Compare(
+            new WordReadings(ReadingStates.Parsed,
+                [new WordReading([], "one", Id("first")), new WordReading([], "two", Id("second"))]),
+            new WordReadings(ReadingStates.None, []));
+        CommandOutcome<CorpusFormsResponse> FakeEngine(CorpusFormsRequest request) => CommandOutcome<CorpusFormsResponse>.Success(
+            new CorpusFormsResponse("motif.corpus.forms.v1", new CorpusSummary(corpus, 1, 1, "word", false), request.Where, 1,
+                [new CorpusFormRow(DefaultWord, 1, ReadingStates.None, null, Vs: lost)], null));
+
+        var outcome = WordsSubject.Run(new SubjectQueryRequest(path, "words")
+        {
+            In = "file:" + corpus, At = "baseline", Vs = "baseline", ExpectLoss = lossFile,
+        }, null, Actor.Person("cli:test"), CancellationToken.None, engine: FakeEngine);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var expectations = outcome.Value!["expectations"]!;
+        Assert.Equal(1, expectations["lost"]!["words"]!.GetValue<int>());
+        Assert.Equal(met, expectations["met"]!.GetValue<bool>());
     }
 
     [Fact]

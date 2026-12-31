@@ -442,7 +442,7 @@ internal static class WordsSubject
             }
             if (MissingAtWarning(request, selected, group, outcome.Value!) is { } missingAt)
                 AddWarning(reshaped, missingAt);
-            if (declaredChanges is not null) reshaped["expectations"] = declaredChanges.Judge(ChangedRows(reshaped));
+            if (declaredChanges is not null) reshaped["expectations"] = declaredChanges.Judge(ChangedRows(reshaped), LostReadings(declaredChanges, outcome.Value!.Rows));
             var arranged = WordsAnswer.Arrange(reshaped, group, selected, request.Sort, request.Having, withParse);
             if (!arranged.Succeeded) return arranged;
             var answer = arranged.Value!;
@@ -463,6 +463,21 @@ internal static class WordsSubject
     {
         if (answered.Succeeded) PageMark.Stamp(answered.Value!, mark);
         return answered;
+    }
+
+    internal static IReadOnlyDictionary<string, IReadOnlyList<string>>? LostReadings(DeclaredReadingChanges declared,
+        IReadOnlyList<CorpusFormRow> rows)
+    {
+        // Reading every row again is only worth it for a file that names ids.
+        if (!declared.NamesIds) return null;
+        var selection = rows as CorpusFormSelection;
+        var lost = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var row = selection is not null ? selection.RowWithoutParse(i) : rows[i];
+            if (row.Vs?.LostIdentities is { } ids) lost[row.Form] = ids;
+        }
+        return lost;
     }
 
     // Every word of the whole read with its change kind, before --select, --sort and the page cut any of it.
