@@ -167,7 +167,7 @@ public static class TrialReviewReads
     private static CommandOutcome<TrialReviewResult> ReadJob(
         string projectPath, string productVersion, string proposal, string job, string? parserPath, bool withAlerts,
         Func<Func<CommandOutcome<TrialReviewResult>>, CommandOutcome<TrialReviewResult>> storeStep,
-        Action<string>? onProgress)
+        Action<string>? onProgress, Actor? asker = null)
     {
         using var reads = TrialProjectRead.Begin();
         AlertRead? alerts = null;
@@ -202,10 +202,13 @@ public static class TrialReviewReads
             var key = ProjectWorkspaceKey.Compute(project);
             var read = Stored(commands, key, proposal, job);
             if (!read.Succeeded || read.Value is not AvailableTrialResult available) return read;
-            return TrialRetirementPaging.Apply(WithGuideSections(WithDroppedGrammar(CommandOutcome<TrialReviewResult>.Success(available with
+            var gated = CommandOutcome<TrialReviewResult>.Success(available with
             {
                 Gate = available.Report.Gate ?? GateOf(available, [], ReadGateWords(commands, key, proposal, available)),
-            }), database), database, project, shared: withAlerts ? reads : null));
+            });
+            return TrialRetirementPaging.Apply(Refused(
+                WithGuideSections(WithDroppedGrammar(gated, database), database, project, shared: withAlerts ? reads : null),
+                database, parserPath, asker));
         }));
         return alerts is null ? answer : ProposalTrialReads.WithAlertsRead(alerts, answer);
     }
@@ -234,10 +237,11 @@ public static class TrialReviewReads
     /// <param name="reportWait">How long to wait for a report another process is building, or null to wait it out.</param>
     /// <param name="onProgress">Told when the read waits for that report.</param>
     /// <param name="withAlerts">Whether the Trial's Alerts are read with the result.</param>
+    /// <param name="asker">Who would apply; with one, the answer says what Apply would refuse them.</param>
     public static CommandOutcome<TrialReviewResult> ReadJobAfterWait(
         string projectPath, string productVersion, string proposal, string job, TimeSpan timeout,
         CancellationToken cancellationToken = default, string? parserPath = null, TimeSpan? reportWait = null,
-        Action<string>? onProgress = null, bool withAlerts = false)
+        Action<string>? onProgress = null, bool withAlerts = false, Actor? asker = null)
     {
         var fullPath = SIL.Motif.Host.MachineScope.FullPath(projectPath);
         var store = ProjectDatabaseCatalog.DatabasePathFor(
@@ -266,7 +270,7 @@ public static class TrialReviewReads
             return ReadJob(projectPath, productVersion, proposal, job, parserPath, withAlerts,
                 step => JobWait.RunStoreWithinAsync(step, job, timeout, cancellationToken, startsJob: true)
                     .GetAwaiter().GetResult(),
-                onProgress);
+                onProgress, asker);
     }
 
     /// <summary>The words a report's rows name, when the report can list them.</summary>

@@ -245,7 +245,8 @@ public static class TrialGateEvaluation
             (gate.StoppedWords.Count > 0 ? gate.StoppedWords.Count + " word(s)" : "Some words") +
             " that finished in the Baseline were stopped before they finished, so their outcome is not measured." +
             (budget ? " Declare an intended stop on a parser budget with " +
-                      "`motif proposal trial --refresh-report --expect-capped <file>`, which parses nothing again." : "");
+                      $"`motif proposal trial --project <fwdata> {report.Pins.ProposalId} --refresh-report --expect-capped <file>`, " +
+                "which parses nothing again." : "");
         var stoppedCases = report.Summary is { } counted
             ? (counted.Incomplete.Before.Stopped ?? 0) + (counted.Incomplete.After.Stopped ?? 0) : 0;
         if (gate.StoppedWords.Count > 0)
@@ -416,7 +417,8 @@ public static class TrialGateEvaluation
         return held.Count + " approved word(s) have a new competing reading held for review: " + string.Join(", ", named) +
                (more > 0 ? " and " + more + " more (read all in heldWords of `motif proposal trial --json`)" : "") +
                ". Declare a deliberate one with --expect-gold-doubled <file> (word<TAB>reason lines): on this finished Trial with " +
-               "`motif proposal trial --refresh-report --expect-gold-doubled <file>`, which parses nothing again.";
+               "`motif proposal trial --project <fwdata> <proposalId> --refresh-report --expect-gold-doubled <file>`, " +
+        "which parses nothing again.";
     }
 
     /// <summary>The gate reason for doubled words outside the approved words: names the first ones and says what to do.</summary>

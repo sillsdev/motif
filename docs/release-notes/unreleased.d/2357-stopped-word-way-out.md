@@ -1,0 +1,1 @@
+- A Trial answer from `motif trial` or the MCP Trial tool now says when Apply will refuse the Proposal for a word stopped at a limit. That line and the Apply refusal print a complete command that declares an intended stop, or say what helps when `--expect-capped` does not excuse the word.

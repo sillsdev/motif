@@ -49,7 +49,7 @@ public sealed class TrialToolStoreBusyTests(PristineProjectFixture pristine)
         var databasePath = ProjectDatabaseCatalog.DatabasePathFor(project);
         var context = new ServerContext(projectFiles.FwDataPath, MotifProductVersion.CurrentText,
             new NoRunnerLauncher(new JobRunnerLaunchOptions(projectFiles.ManagedRoot, parserPath)), new ActivityLog(),
-            ToolProfile.Builtin, TextWriter.Null, parserPath);
+            ToolProfile.Builtin, TextWriter.Null, parserPath).ForActor(TestActors.Mcp);
         var entry = AgentTools.All.Single(item => item.Name == "motif_trial");
         var args = new JsonObject
         {
