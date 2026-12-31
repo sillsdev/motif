@@ -1,0 +1,1 @@
+- `check` now gives exit 6 when a word the phoneme inventory rejects as written loses its parse in lowercase, as a Trial's gate does.

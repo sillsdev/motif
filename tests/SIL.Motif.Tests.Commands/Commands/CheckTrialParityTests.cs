@@ -336,6 +336,28 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
         Assert.Equal("capped", Assert.Single(check.Unknown.Rows).Why);
     }
 
+    [Fact]
+    public void ALowercaseFormThatStopsParsingIsALossForAWordRejectedAsWritten()
+    {
+        CheckCommand.Answer rejected = new([], "not-segmentable", null);
+        var before = new Dictionary<string, CheckCommand.Answer>
+        {
+            ["Walked"] = rejected, ["walked"] = new([new CheckCommand.Reading("r", "walk-ed", "s", null)], null, null),
+        };
+        var after = new Dictionary<string, CheckCommand.Answer>
+        {
+            ["Walked"] = rejected, ["walked"] = new([], null, null),
+        };
+
+        var check = CheckCommand.Compare(["Walked"], [], LowercasePass.ForTag("qaa"), before, after);
+
+        var stopped = Assert.Single(check.StoppedParsing.Rows);
+        Assert.Equal("Walked", stopped.Word);
+        Assert.Equal(["walk-ed"], stopped.Readings);
+        Assert.Equal(0, check.Unknown.Total);
+        Assert.Equal(TrialGateState.Loss, check.Verdict);
+    }
+
     private (string Path, Dictionary<string, ParseMorph[]> Readings) Project(bool baseline = true)
     {
         string path;

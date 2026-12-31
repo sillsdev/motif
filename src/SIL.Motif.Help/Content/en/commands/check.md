@@ -19,11 +19,22 @@ The current Baseline, or the saved project when it has no Baseline. As `dry-run`
 
 ## Reading the answer
 
-Readings are compared by entry, sense and category: one replaced by another with all three the same is listed as "same reading, other form", whatever the morphemes are spelled like. Exit 6 follows the rule of a Trial's gate, so a word that stopped parsing or lost an approved reading is listed by itself, and every other change is reported only. A held word, such as an approved word with a new competing reading, is not a loss but is not green either.
+Readings are compared by entry, sense and category: one replaced by another with all three the same is listed as "same reading, other form", whatever the morphemes are spelled like. Exit 6 follows the rule of a Trial's gate, so a word that stopped parsing or lost an approved reading is listed by itself (for a word the phoneme inventory rejects as written, its lowercase form stopping counts), and every other change is reported only. A held word, such as an approved word with a new competing reading, is not a loss but is not green either.
 
 When the project's active parser is not `HC`, the first parser warning says so and gives the [repair commands](cmd:compose-set-active-parser). It changes neither the answer nor the exit code.
 
-`check` answers what the Draft changes, and differs from a Trial's gate in one way. A gold or approved word with no reading before or after is listed under "no reading before or after" and does not change the exit code; a Trial holds on it unless `--expect-open` declares it. `check` takes no `--expect-*` flags, so a rise in parser work above 1.5 times holds it, though a Trial can declare the rise with `--expect-work`. A word that loses its last reading still gives 6, and a gold word that gains a further reading still gives 2.
+`check` answers what the Draft changes, so its exit code can differ from a Trial's gate. A Trial can hold, or lose, where `check` gives 0:
+
+- A gold or approved word with no reading before or after is listed by `check` under "no reading before or after" and does not change the exit code; a Trial holds on it unless `--expect-open` declares it.
+- A Trial also applies what the project declares: its `[gate]` word sets, its gain gate and the Parsimony measures it blocks on. `check` judges only the words you name and runs none of those measures.
+
+`check` can give 2 or 6 where a Trial is green:
+
+- A named word the parser did not finish gives 2, gold or not, though a Trial's gate may not hold on it; Apply still refuses a word stopped on both sides.
+- A never-form, or a word of a negative set, that parses with the Draft in gives 6 even when it already parsed before, which a Trial only reports.
+- `check` takes no `--expect-*` flags, so what a Trial's declaration files excuse still counts: a lost reading, a stopped word, or a rise in parser work above 1.5 times (`--expect-work`).
+
+A word that loses its last reading still gives 6, and a gold word that gains a further reading still gives 2.
 
 A word is unknown, and counted in neither the gained nor the lost list, when the parser did not finish it, could not segment it, or skipped a rule it could not load; the skipped rule's warning is printed. When the old grammar alone could not segment a word and the Draft finishes it cleanly, `check` judges the new side on its own: a word that now parses appears in gained with `before: could not be read`, and a word with no reading appears in `noReading`. A never-form counts as rejected only when it is judged. Parser work is summed over the words both sides searched to an answer that no limit stopped; a word the sound screen rejected on a side was not searched there and is left out as `screened`. A word the parser answered with a rule left unloaded is still summed, and the line says the grammar loaded in part. The line counts every word left out and why; `--json` gives the same as `parserWork.leftOut` and `parserWork.grammarLoadedInPart`. A word that finished before and was stopped after means the change costs more than the two sums show.
 
@@ -43,4 +54,4 @@ A Draft that changes nothing the parser reads, by the test a Trial uses, runs no
 |---|---|
 | 0 | Every named word and never-form was measured, no word stopped parsing or lost an approved reading, none holds, and no never-form parses. A gold or approved word with no reading before or after does not count, though a Trial holds on it. |
 | 6 | A word stopped parsing or lost an approved reading, as for a Trial whose gate is `loss`, or a never-form parses. Other lost readings are reported and do not fail. |
-| 2 | No such loss and no never-form parses, but the parser drops grammar the Draft adds or edits, that could not be told, a word holds as in a Trial (the reason is printed) or not everything was measured, as for a Trial whose gate is `unmeasured`. A refusal prints an error instead of an answer, with its own exit code. |
+| 2 | No such loss and no never-form parses, but the parser drops grammar the Draft adds or edits, that could not be told, a word holds as in a Trial (the reason is printed) or not everything was measured. A refusal prints an error instead of an answer, with its own exit code. |
