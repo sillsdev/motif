@@ -164,7 +164,10 @@ public sealed class TrialPageTruthTests
         report = report with { Gate = report.Gate! with { Reason = new string('r', 900) } };
 
         var read = ProposalTrialReads.Summarize(NoProject, new AvailableTrialResult(report));
+        var longList = ProposalTrialReads.Summarize(NoProject, new AvailableTrialResult(report), limit: 200);
 
+        Assert.True(longList.Succeeded && Encoding.UTF8.GetByteCount(longList.Value!.Json) <= 8192,
+            "trial page: a longer list must obey the same byte budget.");
         Assert.True(read.Succeeded, $"trial page: refused ({read.Refusal?.Message}); it must shorten instead.");
         var bytes = Encoding.UTF8.GetByteCount(read.Value!.Json);
         Assert.True(bytes <= 8192, $"trial page: the answer is {bytes} bytes, over 8192.");

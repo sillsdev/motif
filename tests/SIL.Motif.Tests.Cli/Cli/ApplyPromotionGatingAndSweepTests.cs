@@ -469,7 +469,7 @@ public sealed class ApplyPromotionGatingAndSweepTests
         Assert.Contains("\"gamma\"", refused.Refusal!.Message, StringComparison.Ordinal);
         Assert.Equal("proposed", GetRecord(proposalId).Status);
         var shown = CliInProcess.Run(Path.GetDirectoryName(_fwDataPath)!, null, false,
-            "proposal", "trial", "--project", _fwDataPath, proposalId, "--job", jobId);
+            "proposal", "trial", "--project", _fwDataPath, proposalId, "--job", jobId, "--json");
         Assert.True(shown.ExitCode == 0, shown.Output + shown.Error);
         Assert.Contains("Apply will refuse", shown.Output, StringComparison.Ordinal);
         Assert.Contains("--expect-capped", shown.Output, StringComparison.Ordinal);
@@ -645,7 +645,7 @@ public sealed class ApplyPromotionGatingAndSweepTests
     private string ShownTrial(string proposalId, string jobId)
     {
         var shown = CliInProcess.Run(Path.GetDirectoryName(_fwDataPath)!, null, false,
-            "proposal", "trial", "--project", _fwDataPath, proposalId, "--job", jobId);
+            "proposal", "trial", "--project", _fwDataPath, proposalId, "--job", jobId, "--json");
         Assert.True(shown.ExitCode == 0, shown.Output + shown.Error);
         return shown.Output;
     }

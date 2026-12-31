@@ -103,6 +103,65 @@ public sealed class TrialPageTests
     }
 
     [Fact]
+    public async Task ReadingThePageCostsTheSameForALongerWordList()
+    {
+        var small = Cost((await Mixed(copies: 8, words: 100)).Report);
+        var large = Cost((await Mixed(copies: 8, words: 400)).Report);
+
+        Assert.True(small == large,
+            $"trial page read: {small} for 100 words, {large} for 400; the page reads only what it names, so they must " +
+            "be equal. Look in TrialPage.Build.");
+        Assert.True(small.Writes == 1 && small.Readings <= 40, $"trial page read: {small}. Look in TrialPage.Writer.");
+
+        static (int Writes, int Readings, int Opens, int Alerts) Cost(ReportView report)
+        {
+            var work = new TrialPage.Work();
+            TrialPage.Counted.Value = work;
+            Page(report);
+            TrialPage.Counted.Value = null;
+            return (work.Writes, work.ReadingsNamed, work.BaselineOpens, work.AlertRows);
+        }
+    }
+
+    [Fact]
+    public async Task EveryCauseOfLostReadingsGoesInOneFile()
+    {
+        var report = (await RunAsync(6, i => [Reading(1, 1), Reading(2 + i % 2, 1)], _ => [Reading(1, 1)])).Report;
+        TrialLostCause Cause(string word) => new(word, 1, [word], 1, null);
+        report = report with
+        {
+            Gate = report.Gate! with
+            {
+                State = TrialGateState.Loss,
+                Holds = [new TrialHold(TrialHoldKind.LostGoldReadings, 2, ["word0", "word1"], "Declare them.", null)],
+            },
+            Losses = report.Losses! with { LostGoldReadings = [Cause("word0"), Cause("word1")] },
+        };
+
+        var decision = Assert.Single(Page(report)["decisions"]!.AsArray())!;
+
+        Assert.Contains("word<TAB>why", (string)decision["ask"]!);
+        Assert.Single(decision["answers"]!.AsArray(),
+            answer => ((string)answer!["command"]!).Contains("--expect-lost-reading"));
+    }
+
+    [Fact]
+    public void AWordOfAnotherWritingSystemHasUnknownUsesNotNone()
+    {
+        var counter = new SIL.Motif.Worker.Runtime.Review.TrialChangeCounter(
+            new Dictionary<string, long> { ["a"] = 2 }, EntryMergeMap.Empty, "main");
+        var side = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Complete };
+        counter.Add(new ReviewCaseDelta("c", "k", "other", "second", false, false, false, [], [], [], [])
+            { Before = side, After = side }, null, null);
+
+        var facts = counter.Facts([], [(TrialHoldKind.LostWords, ["a", "other"]), (TrialHoldKind.OpenWords, ["a"])]);
+
+        Assert.Null(facts.Questions[0].Group.Uses);
+        Assert.Null(facts.Questions[0].Group.Top.Single(word => word.Word == "other").Uses);
+        Assert.Equal(2, facts.Questions[1].Group.Uses);
+    }
+
+    [Fact]
     public async Task AReportSavedWithoutTheCountsOpensAndSaysSo()
     {
         var report = (await Mixed(copies: 1, words: 8)).Report with { ChangeFacts = null };

@@ -37,10 +37,11 @@ public static class ProposalTrialReads
     }
 
     /// <summary>The bounded summary of a Trial result already read, for a caller that holds the result and not the request.</summary>
-    public static CommandOutcome<ProposalTrialAnswer> Summarize(string projectPath, TrialReviewResult result)
+    public static CommandOutcome<ProposalTrialAnswer> Summarize(string projectPath, TrialReviewResult result,
+        int limit = ProposalTrialRequest.DefaultLimit)
     {
-        var (alerts, facts) = AlertsAndFacts(projectPath, result, ProposalTrialRequest.DefaultLimit);
-        var summary = PagedSummary(projectPath, result, ProposalTrialRequest.DefaultLimit, facts, alerts);
+        var (alerts, facts) = AlertsAndFacts(projectPath, result, limit);
+        var summary = PagedSummary(projectPath, result, limit, facts, alerts);
         return summary.Refusal is not null ? Refuse(summary.Refusal) : Answer(summary.Json!);
     }
 

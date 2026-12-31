@@ -34,6 +34,8 @@ internal static class TrialPage
     {
         public int ReadingsNamed { get; set; }
         public int BaselineOpens { get; set; }
+        public int AlertRows { get; set; }
+        public int Writes { get; set; }
     }
 
     internal static readonly AsyncLocal<Work?> Counted = new();
@@ -62,7 +64,11 @@ internal static class TrialPage
         internal static int Levels => Details.Length;
 
         /// <summary>The page with every question, at the given shortness.</summary>
-        internal JsonObject Build(int level) => TrialPage.Build(report, alerts, coverageNotice, _meanings, Details[level], limit);
+        internal JsonObject Build(int level)
+        {
+            if (Counted.Value is { } work) work.Writes++;
+            return TrialPage.Build(report, alerts, coverageNotice, _meanings, Details[level], limit);
+        }
 
         /// <summary>The heading and where to read the rest, for an answer with no room for more.</summary>
         internal JsonObject Least()
@@ -284,6 +290,7 @@ internal static class TrialPage
         private JsonNode? Against(IReadOnlyList<ReadingAlert> rows)
         {
             static string Key(string word) => word.Normalize(NormalizationForm.FormC);
+            if (Counted.Value is { } work) work.AlertRows += rows.Count;
             var gate = report.Gate;
             var spoken = (gate?.ExpectedLosses ?? [])
                 .Concat(gate?.UnexpectedLosses ?? [])
