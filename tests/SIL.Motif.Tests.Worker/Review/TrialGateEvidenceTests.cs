@@ -386,7 +386,7 @@ public sealed class TrialGateEvidenceTests
             After = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Stopped, Parsed = null, StopReasons = [reason] },
         }, null);
         Assert.Equal(holds ? ["w"] : [], evidence.BlockingStoppedWords);
-        Assert.Equal(holds ? [] : [$"w\t{reason}; {TrialGateEvidence.NoParseBefore}"], evidence.ExpectedCappedWords);
+        Assert.Equal(holds ? [] : [$"w\t{reason}; {WordTrialVerdict.NoParseBefore}"], evidence.ExpectedCappedWords);
     }
 
     [Fact]

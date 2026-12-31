@@ -1,16 +1,15 @@
 using SIL.Motif.Contract.HandAnalysis;
-using SIL.Motif.Contract.Review;
 
-namespace SIL.Motif.Worker.Runtime.Review;
+namespace SIL.Motif.Contract.Review;
 
 /// <summary>Which readings a word had before and has no counterpart for after.</summary>
-internal static class LostReadingPairing
+public static class LostReadingPairing
 {
     /// <summary>
     /// The readings of <paramref name="old"/> that <paramref name="current"/> does not carry, one entry per identity. A
     /// reading carried into a merged entry or a widened sense is the same reading.
     /// </summary>
-    internal static IReadOnlyList<ReadingSignature> Unpaired(IReadOnlyList<ReadingSignature> old,
+    public static IReadOnlyList<ReadingSignature> Unpaired(IReadOnlyList<ReadingSignature> old,
         IReadOnlyList<ReadingSignature> current, EntryMergeMap? merges = null)
     {
         var oldIds = old.Select(reading => reading.Id).ToHashSet(StringComparer.Ordinal);
