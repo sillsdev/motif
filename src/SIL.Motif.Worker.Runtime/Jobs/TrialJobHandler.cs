@@ -77,6 +77,11 @@ public sealed record TrialJobInput(
     [property: JsonPropertyName("reviewRevision")] string? ReviewRevision = null,
     [property: JsonPropertyName("reviewCounterSemantics")] int? ReviewCounterSemantics = null)
 {
+    /// <summary>Why a Source could not be read when an all-words Trial was queued, so it does not count for Apply.</summary>
+    [JsonPropertyName("unreadSource")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? UnreadSource { get; init; }
+
     /// <summary>
     /// The named words hold every wordform and every word of the Sources; false for chosen words, when a Source could
     /// not be read and for inputs saved without the field.

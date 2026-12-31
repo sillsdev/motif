@@ -34,8 +34,8 @@ internal static class ReviewTrialCapture
     {
         if (request.ReviewInputs is not null) return CommandOutcome<EnqueueTrialRequest>.Success(request);
         // Set only for an all-words Trial whose every Source can be read; only that one covers the corpus.
-        var corpusSources = request.AllWords && ordinaryWords is null &&
-            AffectedRunner.SourcesOf(request.FwDataPath) is { Succeeded: true } read ? read.Value : null;
+        var read = request.AllWords && ordinaryWords is null ? AffectedRunner.SourcesOf(request.FwDataPath) : null;
+        var corpusSources = read is { Succeeded: true } ? read.Value : null;
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
             try
@@ -178,6 +178,7 @@ internal static class ReviewTrialCapture
                     Words = inputs.Cases.Select(item => item.Word).Distinct(StringComparer.Ordinal).ToArray(),
                     AllWords = false,
                     WholeCorpus = corpusSources is not null,
+                    UnreadSource = read is { Succeeded: false } ? read.Refusal!.Message : null,
                     Affected = affected,
                     Limits = limits,
                     ReviewInputs = reference,

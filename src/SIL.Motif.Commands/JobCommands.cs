@@ -356,7 +356,7 @@ public static class JobCommands
                 {
                     CliPhases = CliPhases(request),
                     ReviewBeforeReuse = request.BeforeReuse,
-                    DefaultSelection = frozen, WholeCorpus = request.WholeCorpus,
+                    DefaultSelection = frozen, WholeCorpus = request.WholeCorpus, UnreadSource = request.UnreadSource,
                     ExpectedLosses = request.ExpectedLosses?.ToArray(),
                     ExpectedGoldDoubled = request.ExpectedGoldDoubled?.ToArray(),
                     ExpectedCapped = request.ExpectedCapped?.ToArray(),

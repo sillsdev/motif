@@ -122,6 +122,9 @@ public sealed class AllWordsTrialCorpusTests(PristineProjectFixture pristine) : 
         var input = await lane.Trial(request => request with { AllWords = true });
 
         Assert.False(input.WholeCorpus);
+        var notice = lane.Notice();
+        Assert.StartsWith("This Trial does not count for Apply", notice);
+        Assert.Contains("Source 'REG'", notice);
         Assert.Equal(unmeasured ? RefusalCodes.ApplyUnmeasuredWords : RefusalCodes.ApplyTrialLimited,
             lane.Apply().Refusal?.Code);
     }
@@ -141,6 +144,7 @@ public sealed class AllWordsTrialCorpusTests(PristineProjectFixture pristine) : 
         private readonly string _parser;
         private readonly IDisposable _pin;
         private readonly string _draft;
+        private string _job = "";
 
         public Lane(PristineProjectFixture pristine, params string[] sourceOnly)
         {
@@ -183,7 +187,15 @@ public sealed class AllWordsTrialCorpusTests(PristineProjectFixture pristine) : 
             Assert.Equal(JobStatus.Completed, waited.Value!.Status);
             await Wait.Bound(runner.WhenIdleAsync(), "the runner to go idle", StepBound);
             using var database = ProjectMotifDatabase.Open(_path);
-            return TrialJobInput.Parse(new JobRepository(database).GetWithoutDryRun(queued.Value!.Job.JobId)!.InputJson);
+            _job = queued.Value!.Job.JobId;
+            return TrialJobInput.Parse(new JobRepository(database).GetWithoutDryRun(_job)!.InputJson);
+        }
+
+        /// <summary>What the answer of the latest Trial says about its Apply.</summary>
+        public string? Notice()
+        {
+            using var database = ProjectMotifDatabase.Open(_path);
+            return SIL.Motif.Commands.Grammar.GrammarCoverage.ForTrial(database, ProjectStoreCommand.LocateProject(_path).Value!, _job);
         }
 
         public CommandOutcome<ApplyPendingResult> Apply() => PendingChangesWorkflow.Apply(

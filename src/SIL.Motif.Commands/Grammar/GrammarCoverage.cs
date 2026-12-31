@@ -99,6 +99,10 @@ internal static class GrammarCoverage
         try
         {
             var job = new JobRepository(database).GetWithoutDryRun(jobId);
+            if (job is { Status: JobStatus.Completed, InputJson: { } input } &&
+                TrialJobInput.Parse(input).UnreadSource is { } unread)
+                return $"This Trial does not count for Apply, because a Source could not be read: {unread} " +
+                    "Make the Source readable, then run the Trial again.";
             if (job is not { Status: JobStatus.Completed } || TrialledOf(job) is not { } trial ||
                 trial.Identity.Sources is not { } sources)
                 return null;
