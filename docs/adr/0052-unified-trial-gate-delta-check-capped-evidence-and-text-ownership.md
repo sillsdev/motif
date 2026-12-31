@@ -1,6 +1,6 @@
 # ADR 0052 — Unified Trial Gate, Delta Check, Capped Evidence, and Motif-Owned Text Deletion Semantics
 
-**Status:** Accepted, 2026-12-29 (owner-confirmed `/grill-with-docs` rulings). Covers `#2357`, `#2470` step 5, `#2043` Cases 3 & 5, `#1904`, and `#2653`.
+**Status:** Accepted, 2026-12-29 (owner-confirmed `/grill-with-docs` rulings); D1 completed 2026-12-31 (owner). Covers `#2357`, `#2470` step 5, `#2043` Cases 3 & 5, `#1904`, and `#2653`.
 
 **These are decisions, not a description of today's Motif.** The code follows in slices. Until a slice lands, the older rules are what Motif does.
 
@@ -23,6 +23,9 @@ This amends [ADR 0021](0021-a-trial-review-report-has-three-levels-and-no-verdic
 - **Q6 — Gold set and after-trial declarations:** "Gold" means frozen + approved words; after-trial `--expect-loss` works everywhere.
 - **Q7 — Stopped gold words, stopped never-forms, and accepted negatives:** A stopped gold word or never-form counts as `lost`; an already-accepted negative gaining a reading is reported, not held. (This sharpens [ADR 0051](0051-each-words-result-is-decided-once.md) D3, which previously left stopped words under general unmeasured holds.)
 - **Q8 — Stopped Before, finished After:** A gold word stopped Before and finished After stays green (not compared); `--expect-capped` works everywhere.
+- **Q5 against Q7 (2026-12-31):** For an accepted never-form Q7 wins: another reading is reported, not held as a new double. A never-form that parses for the first time still holds.
+- **Stopped on both sides (2026-12-31):** A word that is neither gold nor a never-form, and that hit a limit both Before and After, holds neither the Trial nor Apply. It is listed as "not compared": there is no known reading to lose.
+- **Excusing a stopped gold word (2026-12-31):** `--expect-capped` excuses a work or memory limit. A time limit needs a declared loss, because it depends on how busy the machine is.
 - **Q9 — Word identity key:** Key words by `(WritingSystemId, NormalizedWord)` with one consistent case rule.
 
 ### D2. Capped and stopped evidence

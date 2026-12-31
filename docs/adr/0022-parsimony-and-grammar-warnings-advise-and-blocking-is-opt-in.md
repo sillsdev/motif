@@ -3,7 +3,8 @@
 Grammar advice shows the statement, examples and uncertainty behind each recommendation. It helps people
 choose what to fix or keep; only a narrow, explicitly configured autonomous policy can hold work.
 
-**Status:** Accepted, 2026-11-14; D12 added 2026-11-16 (owner); D5 amended 2026-12-25 (#2097).
+**Status:** Accepted, 2026-11-14; D12 added 2026-11-16 (owner); D5 amended 2026-12-25 (#2097);
+D2 amended 2026-12-31 (owner, #2846): Agent Rulings.
 
 ## Context
 
@@ -37,7 +38,17 @@ Reviewed negatives and rulings live as revisioned Notebook records under ADR 000
 negative/ruling rows in `Project.motif.db` or analysis files. Initialization is deliberate and proven
 before product writes. Frozen projections are evidence, not the judgement store. Synthetic probes are not
 human judgements; an agent cannot pose as a person, change Opinions, Apply through MCP or grant Readiness.
-This ADR authorizes no MCP ruling writer; agent annotation would need a separate narrow opt-in.
+An agent never writes a Ruling.
+
+**Agent Rulings** (owner, 2026-12-31; decided, not built). An agent may record its own choice as an Agent Ruling, with the
+same four values, over the CLI or MCP. The real author is stored; who counts as an agent follows ADR 0009 D1.
+
+- An Agent Ruling of keep or defer moves the finding to a visible, counted group, "set aside by an agent", apart from what
+  a person set aside. Without this, agents working alone would meet the same findings in every report.
+- A person's Ruling always wins. An agent cannot revise or retract it.
+- New relevant evidence brings the finding back, as for a Ruling.
+- Motif used to store every choice as an agent's, whoever made it. Those entries count as Agent Rulings; a person whose
+  choice is among them makes it again.
 
 Ruling values are fix, keep, ask and defer, attached to exact finding and relevant evidence digest.
 Fix records intent without creating/applying a Proposal. Keep may record a reason and suppresses only that

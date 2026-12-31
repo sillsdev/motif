@@ -12,6 +12,8 @@
 
 **Amended 2026-12-04:** D1: a CLI call counts as a person; agents are told apart by MCP. Rules 1-4 under D1.
 
+**Amended 2026-12-31 (owner):** D1: how an agent's version of a person's decision is named.
+
 ## Context
 
 An assistant needs to discover a linguistic Composer, draft a change, measure it, read what happened and
@@ -49,6 +51,11 @@ Who is calling is decided by the route, not by guesswork (owner, 2026-12-04):
 3. Claude Desktop registers Motif as MCP only.
 4. Claude Code gets guidance: use Motif through MCP, and ask the person before using the CLI, unless the developer has
    said "act on my behalf". The full text is the Help page `guide:agents/start-here`.
+
+Naming follows weight (owner, 2026-12-31). The plain word, such as Ruling or Opinion, means a person's decision. When an
+agent's version carries less weight, its name is the plain word with "Agent" in front, and the word "Agent" is always shown.
+Where the author changes nothing about the weight, as with an Answer or a Comment, there is one term and the author is
+shown. Attestation and Objection become Agent Approval and Agent Disapproval (#2847).
 
 The agent API consists of Released catalog commands whose agent class is not HumanOnly.
 Developer commands and HumanOnly effects do not become tools; the Autonomous surface stays CLI-only. CLI verbs and MCP tools render one definition
