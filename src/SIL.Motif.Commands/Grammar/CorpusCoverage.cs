@@ -20,52 +20,25 @@ internal sealed record CorpusGrammar(string Digest, string Parser)
     }
 }
 
-/// <summary>
-/// What is saved about each word of the Sources on one grammar, parser build and work limit: the rows of saved measurements,
-/// and for a word an Apply carried over, the standing it recorded.
-/// </summary>
-/// <param name="Words">The words with something saved, by word.</param>
-/// <param name="Newest">The newest measurement read, or null when none was.</param>
+/// <summary>The words of the Sources that the saved figures measure; a word only a stopped clock answered is not one.</summary>
+/// <param name="Words">The measured words, by word.</param>
+/// <param name="Runs">The measurements that supplied them, newest first.</param>
 /// <param name="Carried">Words known only from an Apply's record, which keeps no readings, approvals or parser work.</param>
-internal sealed record CorpusCoverage(IReadOnlyDictionary<string, AssessedWord> Words, AssessmentRecord? Newest, int Carried)
+/// <param name="Clocked">Words left out because every saved search of them stopped at a time or memory limit.</param>
+internal sealed record CorpusCoverage(IReadOnlyDictionary<string, AssessedWord> Words,
+    IReadOnlyList<AssessmentRecord> Runs, int Carried, int Clocked)
 {
     internal static CorpusCoverage Read(MotifDatabase database, GrammarCoverage.WordList list, CorpusGrammar grammar,
         long? workLimit)
     {
-        var repository = new AssessmentRepository(database);
-        var wanted = list.Words.ToHashSet(StringComparer.Ordinal);
-        var found = new Dictionary<string, AssessedWord>(StringComparer.Ordinal);
-        AssessmentRecord? newest = null;
-        foreach (var id in repository.ListByGrammar(grammar.Digest, grammar.Parser,
-                     PanGlossInterfaceVersions.GrammarDigestSemantics))
-        {
-            if (found.Count == wanted.Count) break;
-            if (repository.GetHeader(id) is not { } header || !Measures(repository, header, workLimit)) continue;
-            // Only the words this run was given: its rows also hold what it was layered on.
-            var words = header.Selection.Words.Where(word => wanted.Contains(word) && !found.ContainsKey(word)).ToArray();
-            if (words.Length == 0) continue;
-            newest ??= header;
-            foreach (var batch in repository.ReadWordBatches(header.AssessmentId, words))
-                foreach (var word in batch)
-                    if (word.LowercaseOf is null) found.TryAdd(word.Word, word);
-        }
-        var carried = 0;
-        if (found.Count < wanted.Count)
-        {
-            using var connection = database.OpenConnection();
-            var state = CoverageStateStore.Read(connection, out _).FirstOrDefault(item => item.Grammar == grammar.Digest &&
-                item.Parser == grammar.Parser && item.WorkLimit == workLimit && item.List == list.Hash &&
-                item.Words.Length == list.Words.Count);
-            for (var at = 0; state is not null && at < list.Words.Count; at++)
-                if (found.TryAdd(list.Words[at], GrammarProgressMeasures.WordOf(list.Words[at], state.Words[at])))
-                    carried++;
-        }
-        return new CorpusCoverage(found, newest, carried);
+        var saved = SavedCoverage.Read(database, list, list.Words.ToHashSet(StringComparer.Ordinal), grammar.Digest,
+            grammar.Parser, workLimit).Words;
+        var measured = saved.Where(pair => pair.Value.Standing != CoverageWord.StoppedByClock).ToArray();
+        return new CorpusCoverage(
+            measured.ToDictionary(pair => pair.Key,
+                pair => pair.Value.Row ?? GrammarProgressMeasures.WordOf(pair.Key, pair.Value.Standing), StringComparer.Ordinal),
+            [.. measured.Select(pair => pair.Value.Run).OfType<AssessmentRecord>()
+                .DistinctBy(run => run.AssessmentId).OrderByDescending(run => run.SavedUtc, StringComparer.Ordinal)],
+            measured.Count(pair => pair.Value.Row is null), saved.Count - measured.Length);
     }
-
-    // A rerun of stopped words under a wider limit still belongs to the run whose words it replaces.
-    private static bool Measures(AssessmentRepository repository, AssessmentRecord header, long? workLimit) =>
-        GrammarProgressCommand.ReadLimits(header).Work == workLimit ||
-        (header.ReplacesAssessmentId is { } replaced && repository.GetHeader(replaced) is { } original &&
-            GrammarProgressCommand.ReadLimits(original).Work == workLimit);
 }

@@ -183,7 +183,7 @@ public static partial class GrammarProgressCommand
         if (refusal is not null || declares)
         {
             var problem = refusal?.Message ?? (configuration is null ? configurationProblem : null);
-            foreach (var measure in CorpusMeasures(database, project, entries.Value, problem, now, currentGrammar))
+            foreach (var measure in CorpusMeasures(database, project, evidence, entries.Value, problem, now, currentGrammar))
                 yield return measure;
             yield break;
         }
@@ -270,20 +270,32 @@ public static partial class GrammarProgressCommand
         "Or choose Texts for a default Selection, then assess." + (configurationProblem is null ? "" : " " + configurationProblem);
 
     private static string AssessSources(ProjectLocator project) =>
-        $"motif assess \"{project.FullFwDataPath}\" --words <file with every Source word, one per line> --no-background";
+        $"motif query words --project \"{project.FullFwDataPath}\" --in corpus --select form --where \"not form ~ \\s\" " +
+        "--out words.txt --format words --force, then: " +
+        $"motif assess \"{project.FullFwDataPath}\" --words words.txt --no-background";
+
+    private const string ApprovalsMayBeOld =
+        "These words were parsed before the project was last saved, so approvals changed since then are not counted. " +
+        "Assess the Sources' words again to count them.";
 
     private const string CarriedOver =
         "Some words' figures were carried over by an Apply, which keeps no readings, approvals or parser work for them.";
 
     // Measures of the Sources' words from what is already saved about them; no word is parsed here.
     private static IEnumerable<GrammarProgressMeasure> CorpusMeasures(MotifDatabase database, ProjectLocator project,
-        IReadOnlyList<SourceListEntry>? sources, string? problem, DateTimeOffset now,
+        CurrentEvidenceSnapshot evidence, IReadOnlyList<SourceListEntry>? sources, string? problem, DateTimeOffset now,
         Func<string, CorpusGrammar?>? currentGrammar)
     {
         var (parse, missing, grammar, coverage) = problem is null
             ? ReadCorpusParse(database, project, sources!, currentGrammar ?? CorpusGrammar.Read)
             : (null, problem, "", null);
-        var newest = coverage?.Newest;
+        var newest = coverage?.Runs.FirstOrDefault();
+        var tokenJson = evidence.Baseline is { } baseline
+            ? JsonSerializer.Serialize(baseline.Token, MotifJson.CreateOptions())
+            : null;
+        // Each row holds the approvals of the Baseline it was parsed from.
+        var approvalsCurrent = evidence.Freshness != EvidenceFreshness.Stale &&
+            coverage?.Runs.All(run => run.BaselineToken == tokenJson) == true;
         DateTimeOffset? measured = newest is null ? null
             : DateTimeOffset.Parse(newest.SavedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
         var asOf = new GrammarProgressAsOf(newest is null ? "saved word figures" : $"newest measurement {newest.AssessmentId}",
@@ -300,6 +312,10 @@ public static partial class GrammarProgressCommand
         MeasureResult Of(Func<StoredParse, MeasureResult> measure) => parse is null ? MeasureResult.None(missing!) : measure(parse);
         GrammarProgressMeasure Make(string id, string name, string definition, string detail, Func<StoredParse, MeasureResult> measure) =>
             Row(id, name, definition, CorpusSource + detail, asOf, Of(measure), GrammarProgressStatus.Current, null);
+        GrammarProgressMeasure ByApprovals(string id, string name, string definition, string detail,
+            Func<StoredParse, MeasureResult> measure) =>
+            Row(id, name, definition, CorpusSource + detail, asOf, Of(measure),
+                approvalsCurrent ? GrammarProgressStatus.Current : GrammarProgressStatus.Stale, ApprovalsMayBeOld);
 
         yield return Make("1", "Token coverage",
             "Corpus tokens whose word type the grammar parsed, over tokens of types whose search completed.",
@@ -313,13 +329,13 @@ public static partial class GrammarProgressCommand
         yield return Make("7a", "Gold acceptance",
             "Declared gold words (reference and regression review word sets) that the stored parse parses, over those it measured.",
             ", and the review word sets of [gate] word-sets.", p => GrammarProgressMeasures.GoldAcceptance(p, sets, gateProblem));
-        yield return Make("7b", "Approved readings matched on the top 500",
+        yield return ByApprovals("7b", "Approved readings matched on the top 500",
             "Among the 500 most used words, those with an approved reading whose parse is exactly the approved readings, over those with one.",
             ".", p => carried ? MeasureResult.None(CarriedOver) : GrammarProgressMeasures.ApprovedStrictShare(p));
         yield return Make("8", "Negatives accepted",
             "Declared negative words (negative review word sets) that the stored parse parses, which it should not.",
             ", and the review word sets of [gate] word-sets.", p => GrammarProgressMeasures.NegativesAccepted(p, sets, gateProblem));
-        yield return Make("9", "Doubled share",
+        yield return ByApprovals("9", "Doubled share",
             "Parsed word types with two or more readings, over parsed word types, split into homographs and junk where approvals tell them apart.",
             "; each word's readings.", GrammarProgressMeasures.DoubledShare);
         yield return Make("11a", "Parser work, 95th percentile",
@@ -355,9 +371,19 @@ public static partial class GrammarProgressCommand
         var coverage = CorpusCoverage.Read(database, list, grammar, work);
         var lacking = list.Words.Count - coverage.Words.Count;
         if (lacking > 0)
+        {
+            var clocked = coverage.Clocked == 0 ? ""
+                : $" {coverage.Clocked:N0} of them stopped at a time or memory limit; assess with a longer --time-limit-ms.";
+            var spaced = list.Words.Count(word => !coverage.Words.ContainsKey(word) && word.Any(char.IsWhiteSpace));
+            var unassessable = spaced == 0 ? ""
+                : $" {spaced:N0} of them hold a space, which assess refuses: split or remove those entries in the Source's file.";
             return (null, $"{lacking:N0} of {list.Words.Count:N0} word(s) of the Sources {named} have no saved measurement on " +
-                $"the current grammar, PanGloss build and parser work limit. Run: {AssessSources(project)}", grammar.Digest, coverage);
-        var time = coverage.Newest is { } newest ? ReadLimits(newest).Time : null;
+                $"the current grammar, PanGloss build and parser work limit.{clocked}{unassessable} Run: {AssessSources(project)}",
+                grammar.Digest, coverage);
+        }
+        // A figure from runs under different time limits has no one time limit to report.
+        var times = coverage.Runs.Select(run => ReadLimits(run).Time).Distinct().ToArray();
+        var time = times.Length == 1 ? times[0] : null;
         return (new StoredParse(list.Name, "sha256:" + list.Hash, list.Words, list.Tokens, coverage.Words, time, work)
             { Patterns = PatternRead.Read(database, project) }, null, grammar.Digest, coverage);
     }

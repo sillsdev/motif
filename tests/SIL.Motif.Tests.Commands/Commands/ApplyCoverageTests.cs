@@ -129,6 +129,65 @@ public sealed class ApplyCoverageTests(PristineProjectFixture pristine, ITestOut
     }
 
     [Fact]
+    public void ALaterSearchStoppedByTheClockDoesNotDisplaceAnEarlierResult()
+    {
+        using var lane = new Lane(pristine);
+        lane.Assess();
+        var before = lane.Progress(output).Measures.Single(row => row.Id == "2").Value!.Value.GetRawText();
+        lane.Answer("motifb", "timed-out");
+        lane.Assess(["motifb"], timeLimitMs: 1);
+
+        var types = lane.Progress(output).Measures.Single(row => row.Id == "2");
+
+        Assert.Equal(before, types.Value!.Value.GetRawText());
+    }
+
+    [Fact]
+    public void AWordOnlyAStoppedClockAnsweredLeavesNoShare()
+    {
+        using var lane = new Lane(pristine);
+        lane.Answer("motifb", "timed-out");
+        lane.Assess();
+
+        var types = lane.Progress(output).Measures.Single(row => row.Id == "2");
+
+        Assert.Equal(GrammarProgressStatus.Unavailable, types.Status);
+        Assert.Contains($"1 of {Words.Length} word(s)", types.Reason);
+        Assert.Contains("1 of them stopped at a time or memory limit", types.Reason);
+    }
+
+    [Fact]
+    public void ARerunUnderAWiderWorkLimitDoesNotCount()
+    {
+        using var lane = new Lane(pristine);
+        lane.Answer("motifb", "capped");
+        var first = lane.Assess();
+        var before = lane.Progress(output).Measures.Single(row => row.Id == "2");
+        lane.Answer("motifb", "complete");
+        lane.Assess(["motifb"], replaces: first, workLimit: 200_000_000);
+
+        var after = lane.Progress(output).Measures.Single(row => row.Id == "2");
+
+        Assert.Equal(before.Status, after.Status);
+        Assert.Equal(before.Value?.GetRawText(), after.Value?.GetRawText());
+    }
+
+    [Fact]
+    public void ApprovalsSavedAfterTheWordsWereParsedAreNotShownAsCurrent()
+    {
+        using var lane = new Lane(pristine);
+        lane.Assess();
+        var first = lane.Progress(output);
+        Assert.Equal(GrammarProgressStatus.Current, first.Measures.Single(row => row.Id == "9").Status);
+        lane.AddSource("SECOND", "second.txt", Words[..2]);
+
+        var doubled = lane.Progress(output).Measures.Single(row => row.Id == "9");
+
+        Assert.Equal(GrammarProgressStatus.Stale, doubled.Status);
+        Assert.Contains("approvals", doubled.Reason);
+    }
+
+    [Fact]
     public async Task OneWholeListAssessStartsAChainThatEveryLaterPartialApplyContinues()
     {
         using var lane = new Lane(pristine);
@@ -539,17 +598,20 @@ public sealed class ApplyCoverageTests(PristineProjectFixture pristine, ITestOut
             Assert.True(captured.Succeeded, captured.Refusal?.Message);
         }
 
-        public void Assess(IReadOnlyList<string>? words = null, int? timeLimitMs = null)
+        public string Assess(IReadOnlyList<string>? words = null, int? timeLimitMs = null, string? replaces = null,
+            int? workLimit = null)
         {
             var assessed = AssessCommand.Assess(new AssessRequest(Path,
                 new SelectionRequest(false, [], words ?? Words, false, null), PerWordLimitMs: timeLimitMs,
-                NoBackground: true), Root, _parser.Executable, null, CancellationToken.None);
+                PerWordParserWorkLimit: workLimit is { } limit ? new ParserWorkLimit(limit) : null,
+                ReplaceAssessmentId: replaces, NoBackground: true), Root, _parser.Executable, null, CancellationToken.None);
             Assert.True(assessed.Succeeded, assessed.Refusal?.Message);
+            return assessed.Value!.AssessmentIds[0];
         }
 
         public GrammarProgressResponse Progress(ITestOutputHelper output)
         {
-            var read = GrammarProgressCommand.Run(new GrammarProgressRequest(Path), TestActors.Person);
+            var read = GrammarProgressCommand.Run(new GrammarProgressRequest(Path, Limit: 20), TestActors.Person);
             Assert.True(read.Succeeded, read.Refusal?.Message);
             output.WriteLine(JsonSerializer.Serialize(read.Value!.Measures.Where(row => row.Id is "1" or "2" or "9")));
             return read.Value!;
