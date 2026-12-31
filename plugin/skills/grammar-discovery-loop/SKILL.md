@@ -24,7 +24,7 @@ the New Testament (discovery, held-out, dev), the live grammar and speakers.
 ## Start with the issues
 
 Every Proposal is tracked by an issue in the project, and `finalize` refuses a Proposal with no Black record. Issue text is public if the project file is published. Before step 0:
-1. **Take the next issue:** `motif_issue_list(project: "<p>.fwdata", open: true)` (full), then `motif_issue_show(item_id: "<BI-n>")` (full) for the one this Proposal resolves. Finalize files one when none is linked.
+1. **Take the largest issue, not the first listed:** `motif_issue_list(project: "<p>.fwdata", open: true)` (full), compare sizes, then `motif_issue_show(item_id: "<BI-n>")` (full) for each one this Proposal resolves. Finalize files one when none is linked.
 2. **Write the rung record in the Proposal's Rationale,** with the Black section it rests on.
 3. **Link the Draft:** `motif_proposal_link(proposal_id: "<proposal id>", resolves: "<BI-n>")` (full).
 4. **Before finalize, set the Black record:** `motif_proposal_black(proposal_id: "<proposal id>", rung: <n>, section: "<Black section>", tried: ["<lower rung>:<why it failed>", ...])`.
