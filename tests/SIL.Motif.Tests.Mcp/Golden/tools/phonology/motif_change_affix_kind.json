@@ -22,8 +22,11 @@
         "description": "New kind: inflectional, derivational or unclassified."
       },
       "to_category": {
-        "type": "string",
-        "description": "For derivational only: id of the category of the word it makes; the attaching category when absent."
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "For derivational only: id of the category of the word it makes; the attaching category when absent; null to make none."
       },
       "slots": {
         "type": "array",

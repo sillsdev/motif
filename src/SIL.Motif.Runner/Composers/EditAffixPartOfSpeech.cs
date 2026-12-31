@@ -16,22 +16,24 @@ namespace SIL.Motif.Runner.Composers;
 /// </summary>
 /// <param name="Target">Canonical id of the affix analysis.</param>
 /// <param name="ExpectedPartOfSpeech">The category the analysis must still have, or null when it has none.</param>
-/// <param name="PartOfSpeech">The category to set.</param>
+/// <param name="PartOfSpeech">The category to set, or null to leave a derivational analysis's To category empty.</param>
 /// <param name="Side"><c>from</c> (the category it attaches to) or <c>to</c> (the category it makes); only for a derivational analysis.</param>
 public sealed record EditAffixPartOfSpeechIntent(CanonicalId Target, CanonicalId? ExpectedPartOfSpeech,
-    CanonicalId PartOfSpeech, string? Side = null);
+    CanonicalId? PartOfSpeech, string? Side = null);
 
 /// <summary>Parses the closed JSON intent for editing an affix analysis's part of speech.</summary>
 public static class EditAffixPartOfSpeechIntentParser
 {
     private const string ConstructName = "EditAffixPartOfSpeech";
 
-    /// <summary>Reads the target, the nullable expected value, the new value and the optional side.</summary>
+    /// <summary>Reads the target, the nullable expected and new values, and the optional side.</summary>
     public static EditAffixPartOfSpeechIntent Parse(JsonElement authored)
     {
         SoundSystemIntentParsing.Object(authored, ConstructName, "target", "expectedPartOfSpeech", "partOfSpeech", "side");
         if (!authored.TryGetProperty("expectedPartOfSpeech", out var expected))
             throw new ContractParseException($"'{ConstructName}': 'expectedPartOfSpeech' is required and must be an identity or null.");
+        if (!authored.TryGetProperty("partOfSpeech", out var wanted))
+            throw new ContractParseException($"'{ConstructName}': 'partOfSpeech' is required and must be an identity or null.");
         string? side = null;
         if (authored.TryGetProperty("side", out _))
         {
@@ -39,10 +41,14 @@ public static class EditAffixPartOfSpeechIntentParser
             if (side is not ("from" or "to"))
                 throw new ContractParseException($"'{ConstructName}': 'side' must be 'from' or 'to'.");
         }
+        if (wanted.ValueKind == JsonValueKind.Null && side != "to")
+            throw new ContractParseException($"'{ConstructName}': only a derivational analysis's 'to' category can be left empty " +
+                "(\"partOfSpeech\": null with \"side\": \"to\").");
         return new(LexicalFormAuthoring.Normalize(SoundSystemIntentParsing.Id(authored, "target")),
             expected.ValueKind == JsonValueKind.Null ? null
                 : LexicalFormAuthoring.Normalize(SoundSystemIntentParsing.Id(authored, "expectedPartOfSpeech")),
-            LexicalFormAuthoring.Normalize(SoundSystemIntentParsing.Id(authored, "partOfSpeech")), side);
+            wanted.ValueKind == JsonValueKind.Null ? null
+                : LexicalFormAuthoring.Normalize(SoundSystemIntentParsing.Id(authored, "partOfSpeech")), side);
     }
 }
 
@@ -60,7 +66,9 @@ public static class EditAffixPartOfSpeechComposer
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(intent);
         var msa = LexicalFormAuthoring.Resolve<ICmObject>(cache, intent.Target, ConstructName);
-        var category = LexicalFormAuthoring.Resolve<IPartOfSpeech>(cache, intent.PartOfSpeech, ConstructName);
+        var category = intent.PartOfSpeech is { } named
+            ? LexicalFormAuthoring.Resolve<IPartOfSpeech>(cache, named, ConstructName)
+            : null;
         string kind;
         IPartOfSpeech? current;
         switch (msa)
@@ -93,9 +101,18 @@ public static class EditAffixPartOfSpeechComposer
             throw new InvalidOperationException(
                 $"'{ConstructName}': the analysis's part of speech is {(current is null ? "none" : CanonicalId.FromGuid(current.Guid).Value)}, " +
                 $"not the expected {(intent.ExpectedPartOfSpeech is null ? "none" : intent.ExpectedPartOfSpeech.Value.Value)}.");
-        if (current?.Guid == category.Guid) return [];
+        if (current?.Guid == category?.Guid) return [];
+        if (category is null)
+        {
+            // FieldWorks holds an empty To category (its MSA dialog offers it); the parser then keeps the base's category.
+            if (msa is not IMoDerivAffMsa || intent.Side != "to")
+                throw new InvalidOperationException($"'{ConstructName}': only a derivational analysis's 'to' category can be left empty.");
+            return [new(CanonicalId.Mint(), MoDerivAffMsaToPartOfSpeechOperationKinds.ClearToPartOfSpeech, target: intent.Target,
+                after: JsonSerializer.SerializeToElement(new { }),
+                rationale: "Authored by the EditAffixPartOfSpeech composer: the affix makes no category of its own.")];
+        }
         return [new(CanonicalId.Mint(), kind, target: intent.Target,
-            after: JsonSerializer.SerializeToElement(new { @ref = intent.PartOfSpeech.Value }),
+            after: JsonSerializer.SerializeToElement(new { @ref = intent.PartOfSpeech!.Value.Value }),
             rationale: "Authored by the EditAffixPartOfSpeech composer: the affix analysis takes the named part of speech.")];
     }
 

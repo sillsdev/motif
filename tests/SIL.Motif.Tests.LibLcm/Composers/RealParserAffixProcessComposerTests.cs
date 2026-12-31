@@ -224,6 +224,47 @@ public sealed class RealParserAffixProcessComposerTests(PristineProjectFixture p
             Assert.Empty(await Readings(tracer, path, control, panel));
     }
 
+    [RealParserFact]
+    public async Task AProcessWithAnEmptyToCategoryLeavesTheBaseItsOwnCategory()
+    {
+        using var cache = pristine.NewScratch();
+        RealParserProject.PrepareForParsing(cache, "p", "a", "g", "k", "u", "n", "l", "i", "t");
+        var ws = Anal(cache);
+        var nominal = Created(ApplyOps(cache, AuthorPartOfSpeechComposer.Build(cache,
+            new AuthorPartOfSpeechIntent("Nominal", ws, "N"))), CmPossibilityListPossibilitiesOperationKinds.Create);
+        CanonicalId Child(string name) => Created(ApplyOps(cache, AuthorPartOfSpeechComposer.Build(cache,
+            new AuthorPartOfSpeechIntent(name, ws, Parent: nominal))), CmPossibilitySubPossibilitiesOperationKinds.Create);
+        var noun = Child("Noun");
+        var adjective = Child("Adjective");
+        var slot = Created(ApplyOps(cache, AuthorAffixSlotComposer.Build(cache,
+            new AuthorAffixSlotIntent(noun, "Number", ws, true))), PartOfSpeechAffixSlotsOperationKinds.Create);
+        ApplyOps(cache, AuthorAffixTemplateComposer.Build(cache,
+            new AuthorAffixTemplateIntent(noun, "Noun template", ws, [], [slot], true)));
+        var names = new Dictionary<CanonicalId, string>(CanonicalId.ByGuid)
+        {
+            [AddStem(cache, "kaun", noun).Form] = "kaun",
+            [AddStem(cache, "palit", adjective).Form] = "palit",
+        };
+        names[Form(cache, ApplyOps(cache, AuthorLexicalEntryComposer.Build(cache, new AuthorLexicalEntryIntent("ik",
+            Vern(cache), CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphSuffix), "ik", ws,
+            new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, noun, Slots: [slot])))))] = "ik";
+        var phonemes = Phonemes(cache);
+        names[Form(cache, ApplyOps(cache, AuthorAffixProcessComposer.Build(cache, new AuthorAffixProcessIntent(
+            CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphPrefix), "pag", ws,
+            new LexicalEntryMsa(LexicalEntryMsaKind.Derivational, nominal),
+            [new("rest", Remaining: true)],
+            [new(Insert: [phonemes["p"], phonemes["a"], phonemes["g"]]), new(Copy: "rest")]))))] = "pag";
+        var path = cache.ProjectId.Path;
+        new FwDataProjectLoader().SavePrivate(cache);
+        using var invoker = new PanGlossInvoker();
+        var tracer = new PanGlossTracer(invoker);
+        var panel = new Panel(names);
+
+        Assert.Equal(["pag+kaun+ik"], await Readings(tracer, path, "pagkaunik", panel));
+        Assert.Equal(["pag+palit"], await Readings(tracer, path, "pagpalit", panel));
+        Assert.Empty(await Readings(tracer, path, "pagpalitik", panel));
+    }
+
     private sealed record Panel(IReadOnlyDictionary<CanonicalId, string> Names);
 
     private async Task<string[]> Readings(PanGlossTracer tracer, string path, string word, Panel panel)

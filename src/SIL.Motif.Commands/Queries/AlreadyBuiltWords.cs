@@ -86,7 +86,8 @@ internal static class AlreadyBuiltWords
     // With two derivational affixes, or stems of two categories, a flat list of morphemes does not say which wins.
     private static Guid? CategoryOf(IReadOnlyList<Morpheme> reading)
     {
-        var derivations = reading.Where(morpheme => morpheme.Role == Role.Derivational).ToArray();
+        // A derivational affix with no To category keeps the category of what it attaches to.
+        var derivations = reading.Where(morpheme => morpheme is { Role: Role.Derivational, Category: not null }).ToArray();
         if (derivations.Length > 0) return derivations.Length == 1 ? derivations[0].Category : null;
         var stems = reading.Where(morpheme => morpheme.Role == Role.Stem).Select(morpheme => morpheme.Category)
             .Distinct().ToArray();

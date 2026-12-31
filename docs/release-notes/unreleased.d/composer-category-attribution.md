@@ -1,0 +1,4 @@
+- `compose-edit-affix-part-of-speech` accepts `"partOfSpeech": null` with `"side": "to"`, and the composers that add a derivational analysis accept `"toCategory": null`, so an affix, including an affix process, can keep the class of its base; `compose-change-affix-kind` accepts `"toCategory": null` too. Emptying a To category deletes the analysis's To inflection class, and the Dry Run names it (#2570).
+- The translation-readiness report no longer counts an empty To category as a gap (`missingToPos` is gone), and the already-built-word check reads through an affix with an empty To.
+- One Draft takes several Attribution tags for one entry, and several project notices, written in the order of the calls (#2457).
+- Dry Run and `finalize` warn when new entries cite a licensed source and no Attribution tag for it is written (#2452).

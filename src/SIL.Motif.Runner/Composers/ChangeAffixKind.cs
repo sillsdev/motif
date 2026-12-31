@@ -15,9 +15,10 @@ namespace SIL.Motif.Runner.Composers;
 /// <param name="Msa">The affix's current grammatical info: inflectional, derivational or unclassified.</param>
 /// <param name="Kind">The kind to change to: inflectional, derivational or unclassified.</param>
 /// <param name="ToCategory">For a change to derivational only: the category of the word it makes; the attaching category when absent.</param>
+/// <param name="MakesNoCategory">For a change to derivational only: leave the To category empty, set by a null 'toCategory'.</param>
 /// <param name="Slots">For a change to inflectional only: the existing slots it fills; none when absent.</param>
 public sealed record ChangeAffixKindIntent(CanonicalId Msa, LexicalEntryMsaKind Kind,
-    CanonicalId? ToCategory = null, IReadOnlyList<CanonicalId>? Slots = null);
+    CanonicalId? ToCategory = null, IReadOnlyList<CanonicalId>? Slots = null, bool MakesNoCategory = false);
 
 /// <summary>Parses the closed JSON intent for changing an affix's kind.</summary>
 public static class ChangeAffixKindIntentParser
@@ -36,9 +37,11 @@ public static class ChangeAffixKindIntentParser
             var other => throw new ContractParseException(
                 $"'{ConstructName}': kind '{other}' must be inflectional, derivational or unclassified."),
         };
-        var toCategory = authored.TryGetProperty("toCategory", out _) ? SoundSystemIntentParsing.Id(authored, "toCategory") : (CanonicalId?)null;
+        var makesNone = authored.TryGetProperty("toCategory", out var made) && made.ValueKind == JsonValueKind.Null;
+        var toCategory = !makesNone && authored.TryGetProperty("toCategory", out _)
+            ? SoundSystemIntentParsing.Id(authored, "toCategory") : (CanonicalId?)null;
         var slots = authored.TryGetProperty("slots", out _) ? SoundSystemIntentParsing.Ids(authored, "slots", ordered: false) : null;
-        var intent = new ChangeAffixKindIntent(SoundSystemIntentParsing.Id(authored, "msa"), kind, toCategory, slots);
+        var intent = new ChangeAffixKindIntent(SoundSystemIntentParsing.Id(authored, "msa"), kind, toCategory, slots, makesNone);
         ChangeAffixKindComposer.RequireExtrasFitKind(intent);
         return intent;
     }
@@ -60,7 +63,7 @@ public static class ChangeAffixKindComposer
     {
         if (!Enum.IsDefined(intent.Kind) || intent.Kind == LexicalEntryMsaKind.Stem)
             throw new ContractParseException($"'{ConstructName}': kind must be inflectional, derivational or unclassified.");
-        if (intent.ToCategory is not null && intent.Kind != LexicalEntryMsaKind.Derivational)
+        if ((intent.ToCategory is not null || intent.MakesNoCategory) && intent.Kind != LexicalEntryMsaKind.Derivational)
             throw new ContractParseException($"'{ConstructName}': only a change to derivational takes 'toCategory'.");
         if (intent.Slots is not null && intent.Kind != LexicalEntryMsaKind.Inflectional)
             throw new ContractParseException($"'{ConstructName}': only a change to inflectional takes 'slots'.");
@@ -166,7 +169,7 @@ public static class ChangeAffixKindComposer
         };
         var categoryId = category is null ? (CanonicalId?)null : CanonicalId.FromGuid(category.Guid);
         CanonicalId? toCategory = null;
-        if (intent.Kind == LexicalEntryMsaKind.Derivational)
+        if (intent.Kind == LexicalEntryMsaKind.Derivational && !intent.MakesNoCategory)
         {
             toCategory = intent.ToCategory is { } named
                 ? CanonicalId.FromGuid(LexicalFormAuthoring.Resolve<IPartOfSpeech>(cache, named, ConstructName).Guid)
@@ -273,7 +276,7 @@ public static class ChangeAffixKindComposer
             warnings.Add(new ComposedRelatedObject("affix", CanonicalId.FromGuid(entry.Guid).Value,
                 "the affix fills no template slot yet; an inflectional affix applies only in a slot " +
                 "(compose-edit-inflectional-affix adds one)"));
-        if (intent.Kind == LexicalEntryMsaKind.Derivational && toCategory is null && category is not null)
+        if (intent.Kind == LexicalEntryMsaKind.Derivational && !intent.MakesNoCategory && toCategory is null && category is not null)
             warnings.Add(new ComposedRelatedObject("affix", CanonicalId.FromGuid(entry.Guid).Value,
                 "no To category could be set"));
         return warnings.OrderBy(item => item.Kind, StringComparer.Ordinal).ThenBy(item => item.Id, StringComparer.Ordinal).ToList();

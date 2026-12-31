@@ -23,7 +23,7 @@ internal sealed class ChangeAffixKindDefinition : ComposerDefinition<ChangeAffix
     public override IntentShape Shape { get; } = IntentShape.Of(
         Field.Id("msa", IdRole.Target, required: true),
         Field.Choice("kind", ["inflectional", "derivational", "unclassified"], required: true),
-        Field.Id("toCategory", IdRole.Reference),
+        Field.Id("toCategory", IdRole.Reference, nullable: true),
         Field.Ids("slots", IdRole.Reference));
 
     /// <inheritdoc />

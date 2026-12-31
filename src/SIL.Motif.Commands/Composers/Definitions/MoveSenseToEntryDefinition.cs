@@ -26,7 +26,7 @@ internal sealed class MoveSenseToEntryDefinition : ComposerDefinition<MoveSenseT
         Field.Nested("msa", IntentShape.Of(
             Field.Choice("kind", ["stem", "inflectional", "derivational", "unclassified"], required: true),
             Field.Id("category", IdRole.Reference, required: true),
-            Field.Id("toCategory", IdRole.Reference),
+            Field.Id("toCategory", IdRole.Reference, nullable: true),
             Field.Ids("slots", IdRole.Reference),
             Field.Id("inflectionClass", IdRole.Reference))));
 

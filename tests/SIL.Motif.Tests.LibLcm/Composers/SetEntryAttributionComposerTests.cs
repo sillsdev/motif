@@ -67,6 +67,40 @@ public sealed class SetEntryAttributionComposerTests(PristineProjectFixture pris
     }
 
     [Fact]
+    public void TwoTagsForOneEntryAndTwoProjectNoticesAreAppliedInOrderFromOneProposal()
+    {
+        const string other = "apertium-sme@1b2c3d4 Public-Domain";
+        var entry = First;
+        var notice = SetProjectAttributionComposer.Build(_cache, new(AttributionTag.Parse(Tag, "test")));
+        var second = SetProjectAttributionComposer.Build(_cache, new(AttributionTag.Parse(other, "test")));
+
+        Run([.. SetEntryAttributionComposer.Build(_cache, Intent(Tag, null, entry)),
+            .. SetEntryAttributionComposer.Build(_cache, Intent(other, null, entry)), .. notice, .. second]);
+
+        Assert.Equal(Tag + "; " + other, Bibliography(entry));
+        var description = _cache.LangProject.Description.get_String(_cache.DefaultAnalWs).Text;
+        Assert.EndsWith($"Attribution: {Tag}\u2028Attribution: {other}", description, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnAppendStillConflictsWithItsOwnRepeatAndWithAReplacementOfTheSameField()
+    {
+        var append = Assert.Single(SetEntryAttributionComposer.Build(_cache, Intent(Tag, null, First)));
+        var repeat = Assert.Single(SetEntryAttributionComposer.Build(_cache, Intent(Tag, null, First)));
+        var replace = new OperationEnvelope(CanonicalId.Mint(), LexEntryBibliographyOperationKinds.SetBibliography,
+            target: append.Target, after: System.Text.Json.JsonSerializer.SerializeToElement(new { ws = "en", text = "x" }));
+
+        var other = Assert.Single(SetEntryAttributionComposer.Build(_cache, Intent("apertium-sme@1b2c3d4 Public-Domain", null, First)));
+
+        Assert.Null(ProposalOperationSlotValidator.FindConflict([append, other]));
+        Assert.NotNull(ProposalOperationSlotValidator.FindConflict([append, repeat]));
+        Assert.NotNull(ProposalOperationSlotValidator.FindConflict([append, replace]));
+        Assert.NotNull(ProposalOperationSlotValidator.FindConflict([replace, append]));
+        Assert.Throws<SIL.Motif.Runner.Execution.ConflictRefusal>(() => ProposalOperationSlotValidator.ValidateAppend([append], [replace]));
+        Assert.Throws<SIL.Motif.Runner.Execution.ConflictRefusal>(() => ProposalOperationSlotValidator.ValidateAppend([replace], [append]));
+    }
+
+    [Fact]
     public void RunningItAgainStagesNothingAndAddsNoSecondCopy()
     {
         Run(SetEntryAttributionComposer.Build(_cache, Intent(Tag, null, First)));

@@ -9,16 +9,21 @@ namespace SIL.Motif.Runner.Operations;
 /// An addressed field value, entire field, or deleted entity. A null field denotes entity deletion. A slot that
 /// <paramref name="ReleasesMember"/> takes a member out of the target's list and leaves the target itself alone,
 /// so deleting the target afterwards is safe; it still conflicts with every other slot on the same member. A deletion
-/// that <paramref name="SupersedesEdits"/> may follow edits of the deleted entity, though not its creation.
+/// that <paramref name="SupersedesEdits"/> may follow edits of the deleted entity, though not its creation. A slot that
+/// only adds <paramref name="Appended"/> to the value stands beside one adding different text to the same value, and
+/// conflicts with every other write of it.
 /// </summary>
 public readonly record struct OperationSlot(
     CanonicalId Target, string? Field, string? Discriminator = null, bool WholeField = false, bool ReleasesMember = false,
-    bool SupersedesEdits = false)
+    bool SupersedesEdits = false, string? Appended = null)
 {
     internal const string IdentityField = "$identity";
 
     /// <summary>The slot without its release flag, which is how two operations on the same member are matched.</summary>
     internal OperationSlot Key => this with { ReleasesMember = false };
+
+    /// <summary>The value this slot writes, whatever it appends.</summary>
+    internal OperationSlot Value => Key with { Appended = null };
 }
 
 /// <summary>Closed slot policies for every operation kind, registered with its handler.</summary>
@@ -70,6 +75,12 @@ public static class OperationSlotRegistry
     public static void RegisterAlternative(string kind, string field) =>
         Register(kind, operation => new OperationSlot(Target(operation), field,
             ClosedPayloadParsing.GetRequiredString(After(operation), "ws", kind)));
+
+    /// <summary>An append of <c>after.text</c> to one writing-system alternative.</summary>
+    public static void RegisterAlternativeAppend(string kind, string field) =>
+        Register(kind, operation => new OperationSlot(Target(operation), field,
+            ClosedPayloadParsing.GetRequiredString(After(operation), "ws", kind),
+            Appended: ClosedPayloadParsing.GetRequiredString(After(operation), "text", kind)));
 
     public static void RegisterMember(string kind, string field) =>
         Register(kind, operation => new OperationSlot(Target(operation), field,

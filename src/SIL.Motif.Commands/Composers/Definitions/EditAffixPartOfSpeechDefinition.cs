@@ -21,7 +21,7 @@ internal sealed class EditAffixPartOfSpeechDefinition : ComposerDefinition<EditA
     public override IntentShape Shape { get; } = IntentShape.Of(
         Field.Id("target", IdRole.Target, required: true),
         Field.Id("expectedPartOfSpeech", required: true, nullable: true),
-        Field.Id("partOfSpeech", required: true),
+        Field.Id("partOfSpeech", required: true, nullable: true),
         Field.Choice("side", ["from", "to"]));
 
     /// <inheritdoc />

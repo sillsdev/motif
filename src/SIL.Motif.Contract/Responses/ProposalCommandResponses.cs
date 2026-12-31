@@ -376,9 +376,11 @@ public sealed record DraftFieldChangedResponse(string DraftName, string Field, s
 /// <param name="TrackedBy">The issue the Proposal resolves, filed or already linked; null for the person's own pending changes.</param>
 /// <param name="ItemFiled">Whether finalize filed <paramref name="TrackedBy"/> because the Proposal resolved none.</param>
 /// <param name="TrackingProblem">Why the finalized Proposal could not be tracked, and what to run; null when it was.</param>
+/// <param name="Warnings">What a person should look at before Apply; null when there is nothing. Nothing here refused.</param>
 public sealed record ProposalFinalizedResponse(
     string DraftName, string ProposalId, string IntentDigest, int OperationCount, bool IsAmend,
-    string? TrackedBy = null, bool ItemFiled = false, string? TrackingProblem = null);
+    string? TrackedBy = null, bool ItemFiled = false, string? TrackingProblem = null,
+    IReadOnlyList<string>? Warnings = null);
 
 /// <summary>A Draft removed from the store, never committed.</summary>
 public sealed record DraftDiscardedResponse(string DraftName, bool WasReopened);
