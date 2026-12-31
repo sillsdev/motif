@@ -6,6 +6,7 @@ using SIL.Motif.Host.Config;
 using SIL.Motif.Projection.Review;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Jobs;
 using Xunit;
 
@@ -340,9 +341,21 @@ public sealed class ReviewInputCaptureTests
     }
 
     [Fact]
-    public async Task LargeCapturePreservesAssociationsAndCompletesInLinearTime()
+    public async Task ALargeCaptureReadsEachInputOnceAndKeepsItsAssociations()
     {
-        const int count = 3000;
+        var small = await CountedCapture(500);
+        var large = await CountedCapture(2_000);
+
+        const string step = "Capturing review inputs, reading the ";
+        const string lookAt = "ReviewInputCapture.CaptureAsync in src/SIL.Motif.Commands/Review/ReviewInputCapture.cs";
+        Assert.Multiple(
+            () => WorkBudget.AssertReadGrowth(small.Identities, 500, large.Identities, 2_000, step + "word identities", lookAt: lookAt),
+            () => WorkBudget.AssertReadGrowth(small.Assertions, 500, large.Assertions, 2_000, step + "assertions", lookAt: lookAt),
+            () => WorkBudget.AssertReadGrowth(small.Negatives, 500, large.Negatives, 2_000, step + "negative expectations", lookAt: lookAt));
+    }
+
+    private static async Task<(ReadCounter Identities, ReadCounter Assertions, ReadCounter Negatives)> CountedCapture(int count)
+    {
         var identities = new List<ReviewProjectWordIdentity>(count);
         var assertions = new List<ReviewAssertion>(count);
         var negatives = new List<ReviewNegativeExpectation>(count / 3);
@@ -382,15 +395,21 @@ public sealed class ReviewInputCaptureTests
             }
         }
 
-        var captured = await SIL.Motif.Tests.TestFixtures.Wait.Bound(
-            ReviewInputCapture.CaptureAsync("project", "proposal", "sha256:parser",
-                [Set("gate", "reference", members.ToArray())], null, touched, identities, assertions, negatives),
-            "large ReviewInputCapture.CaptureAsync", TimeSpan.FromSeconds(30));
+        var reads = (Identities: new ReadCounter(), Assertions: new ReadCounter(), Negatives: new ReadCounter());
+        // The capture runs on its own thread so the deadline can end a hung run; the counts are the proof of speed.
+        var captured = await Wait.Bound(
+            Task.Run(() => ReviewInputCapture.CaptureAsync("project", "proposal", "sha256:parser",
+                [Set("gate", "reference", members.ToArray())], null, touched,
+                new CountedList<ReviewProjectWordIdentity>(identities, reads.Identities),
+                new CountedList<ReviewAssertion>(assertions, reads.Assertions),
+                new CountedList<ReviewNegativeExpectation>(negatives, reads.Negatives))),
+            "large ReviewInputCapture.CaptureAsync", TimeSpan.FromMinutes(2));
 
         Assert.Equal(count, captured.Cases.Count);
         var sampled = Assert.Single(captured.Cases, item => item.Word == sampledWord);
         Assert.Contains(sampled.Assertions, item => item.Id == sampledAssertionId && item.Eligible);
         Assert.Contains(sampled.Assertions, item => item.Id == sampledNegativeId && !item.Eligible && item.Context == "before");
+        return reads;
     }
 
     private static Task<SIL.Motif.Contract.Review.FrozenReviewInputs> Capture(

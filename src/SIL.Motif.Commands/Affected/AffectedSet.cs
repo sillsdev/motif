@@ -150,6 +150,7 @@ internal static class AffectedSet
             }
         }
 
+        Dictionary<string, UniverseWord>? byForm = null;
         foreach (var (form, operations) in direct)
         {
             var objects = operations.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
@@ -157,7 +158,13 @@ internal static class AffectedSet
                 rows[form] = existing with { Objects = [.. existing.Objects.Concat(objects).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)] };
             else
             {
-                var known = universe.FirstOrDefault(word => word.Form == form);
+                if (byForm is null)
+                {
+                    byForm = new Dictionary<string, UniverseWord>(StringComparer.Ordinal);
+                    // The first of two equal forms answers for both.
+                    foreach (var word in universe) byForm.TryAdd(word.Form, word);
+                }
+                var known = byForm.GetValueOrDefault(form);
                 rows[form] = new AffectedRow(form, known?.Sources ?? [OperationSource], objects, null, known?.SourceIds);
             }
         }

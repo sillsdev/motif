@@ -1,0 +1,1 @@
+- A Trial reads the word list once to find the words its operations name, instead of once for each of them.
