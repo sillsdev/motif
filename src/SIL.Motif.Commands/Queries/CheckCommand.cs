@@ -670,6 +670,11 @@ public static class CheckCommand
             }
             if (old.Readings.Count == 0 && now.Readings.Count == 0) silent.Add(word);
             var newReadings = now.Readings.ExceptBy(old.Readings.Select(r => r.Key), r => r.Key).ToList();
+            // Lowercase readings belong to the lowercase wordform: one it still has is not gone.
+            if (before.GetValueOrDefault(word) is not { Readings.Count: > 0 } && casing.LowercaseOf(word) is { } lowercase &&
+                after.GetValueOrDefault(word) is { Readings.Count: > 0 } &&
+                after.GetValueOrDefault(lowercase) is { } kept)
+                goneReadings.RemoveAll(gone => !approved.Contains(gone) && kept.Readings.Any(r => r.Key == gone.Key));
             // One gone reading pairs with one new one, so a reading split in two still counts one gained.
             foreach (var gone in goneReadings.ToArray())
             {

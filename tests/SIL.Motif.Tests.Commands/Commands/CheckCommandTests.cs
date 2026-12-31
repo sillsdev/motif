@@ -211,6 +211,23 @@ public sealed class CheckCommandTests(PristineProjectFixture pristine) : IDispos
     }
 
     [Fact]
+    public void AReadingTheLowercaseFormKeepsIsNotLostWhenTheWordGainsOneAsWritten()
+    {
+        CheckCommand.Answer verb = new([new CheckCommand.Reading("v", "walk:walk", "verb")], null, null);
+        var before = new Dictionary<string, CheckCommand.Answer> { ["Walked"] = new([], null, null), ["walked"] = verb };
+        var after = new Dictionary<string, CheckCommand.Answer>
+        {
+            ["Walked"] = new([new CheckCommand.Reading("n", "Walked:name", "name")], null, null), ["walked"] = verb,
+        };
+
+        var response = CheckCommand.Compare(["Walked"], [], LowercasePass.ForTag("en"), before, after);
+
+        Assert.Empty(response.Lost.Rows);
+        Assert.Empty(response.SameReading.Rows);
+        Assert.Equal(["Walked:name"], Assert.Single(response.Gained.Rows).Readings);
+    }
+
+    [Fact]
     public void EveryRowIsAnsweredPastTheCountTheTextShows()
     {
         var words = Enumerable.Range(0, 150).Select(i => "w" + i).ToArray();
