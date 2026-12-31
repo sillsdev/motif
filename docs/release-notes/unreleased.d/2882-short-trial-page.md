@@ -1,0 +1,1 @@
+- `motif proposal trial` now prints one short page as text: what needs your decision, with a command for each answer, then what the change does by kind, with how often the words are used. `--json` and `motif_proposal_trial` carry it as `page`. Word rows say what a word that lost a reading lost. Older Motif builds cannot read reports saved by this one.
