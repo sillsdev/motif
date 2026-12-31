@@ -182,6 +182,7 @@ public static class GrammarCheckQuery
                 projected = DerivedStemClassWarnings.AddTo(projected, Cache());
                 projected = EmptyTemplateWarnings.AddTo(projected, Cache());
                 projected = PhonemeSpellingWarnings.AddTo(projected, Cache());
+                projected = HermitCrabDroppedFormWarnings.AddTo(projected, Cache());
                 projected = PhonemeCaseAliasWarnings.AddTo(projected, Cache());
                 projected = NaturalClassCodelessMemberWarnings.AddTo(projected, Cache());
                 projected = PhonemeNeverUsedWarnings.AddTo(projected, Cache());
