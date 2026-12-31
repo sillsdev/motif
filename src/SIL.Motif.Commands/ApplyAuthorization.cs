@@ -135,6 +135,10 @@ internal static class ApplyAuthorization
             "Remove them too, or record the Answer again.");
     }
 
+    /// <summary>Whether a Trial speaks for the corpus: it screened for affected words or measured the whole list.</summary>
+    internal static bool StandsForCorpus(TrialJobInput input) =>
+        input.Affected is not null || input.AllWords || input.WholeCorpus;
+
     // Pending, failed and chosen-word Trials say nothing about the corpus, so none of them can replace this one.
     private static (string JobId, TrialJobInput Input)? NewestCorpusTrial(MotifDatabase database, ProjectLocator project,
         CanonicalId proposalId, IReadOnlyList<TrialJobListing>? listings = null,
@@ -150,7 +154,7 @@ internal static class ApplyAuthorization
                 : (jobs ??= new JobRepository(database)).GetWithoutDryRun(job.JobId)?.InputJson)))
             .Where(job => job.Input is not null)
             .Select(job => (job.JobId, Input: TrialJobInput.Parse(job.Input!)))
-            .Where(job => job.Input.Affected is not null || job.Input.AllWords)
+            .Where(job => StandsForCorpus(job.Input))
             .Select(job => ((string JobId, TrialJobInput Input)?)job)
             .FirstOrDefault();
     }

@@ -171,6 +171,7 @@ internal static class ReviewTrialCapture
                 {
                     Words = inputs.Cases.Select(item => item.Word).Distinct(StringComparer.Ordinal).ToArray(),
                     AllWords = false,
+                    WholeCorpus = request.AllWords && ordinaryWords is null,
                     Affected = affected,
                     Limits = limits,
                     ReviewInputs = reference,

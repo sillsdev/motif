@@ -1,0 +1,1 @@
+- A `trial --all-words` run now counts as a Trial of the corpus at Apply, so it replaces an earlier `--max-words` Trial. An all-words Trial made before this change must be run again.

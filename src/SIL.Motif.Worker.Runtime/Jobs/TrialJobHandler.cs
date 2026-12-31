@@ -78,6 +78,13 @@ public sealed record TrialJobInput(
     [property: JsonPropertyName("reviewCounterSemantics")] int? ReviewCounterSemantics = null)
 {
     /// <summary>
+    /// The named words are the whole corpus list, as an all-words Trial stores it; false for chosen words and for
+    /// inputs saved without the field.
+    /// </summary>
+    [JsonPropertyName("wholeCorpus"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool WholeCorpus { get; init; }
+
+    /// <summary>
     /// The default Selection a Trial measured, as it stood when the Trial was queued; null when the Trial named its own
     /// words. Its <see cref="Words"/> are the words both sides measure, so a later change to the default moves neither.
     /// </summary>
