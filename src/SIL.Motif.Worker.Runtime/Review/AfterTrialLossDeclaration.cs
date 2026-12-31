@@ -4,14 +4,15 @@ using SIL.Motif.Contract.Review;
 namespace SIL.Motif.Worker.Runtime.Review;
 
 /// <summary>
-/// One line of an intended-loss declaration made after the Trial: a bare <c>word</c>, or <c>word</c>, TAB, analysis id. Unlike
-/// a start-time <c>--expect-loss</c> word, which excuses whatever the word lost, a later line must be shown by the retained
-/// evidence to be a planned removal.
+/// One intended-loss line that the retained evidence judges: a line declared after the Trial, or a start-time
+/// <c>--expect-loss</c> line that names an analysis id. A bare start-time word is not judged and excuses whatever it lost.
 /// </summary>
-internal sealed record AfterTrialLossDeclaration(string Word, string? AnalysisId)
+internal sealed record AfterTrialLossDeclaration(string Word, string? AnalysisId, string? Reason = null)
 {
-    /// <summary>The line as recorded: the NFC word, and the analysis id after a TAB when one was named.</summary>
-    internal string Line => AnalysisId is null ? Word : Word + "\t" + AnalysisId;
+    /// <summary>The line as recorded: the NFC word, then the analysis id and the reason when given, separated by TABs.</summary>
+    internal string Line => Reason is null
+        ? AnalysisId is null ? Word : Word + "\t" + AnalysisId
+        : Word + "\t" + AnalysisId + "\t" + Reason;
 
     private static string Key(string word) => word.Normalize(NormalizationForm.FormC);
 
@@ -25,32 +26,49 @@ internal sealed record AfterTrialLossDeclaration(string Word, string? AnalysisId
         var sawContentLine = false;
         var wordCol = 0;
         var idCol = 1;
+        var reasonCol = 2;
         foreach (var raw in lines)
         {
             if (string.IsNullOrWhiteSpace(raw)) continue;
             var parts = raw.Split('\t');
-            if (!sawContentLine && TryParseHeader(parts, out var headerWordCol, out var headerIdCol))
+            if (!sawContentLine && TryParseHeader(parts, out var headerWordCol, out var headerIdCol, out var headerReasonCol))
             {
                 sawContentLine = true;
                 wordCol = headerWordCol;
                 idCol = headerIdCol;
+                reasonCol = headerReasonCol;
                 continue;
             }
             sawContentLine = true;
             if (wordCol >= parts.Length) continue;
             var word = Key(parts[wordCol].Trim());
             if (word.Length == 0) continue;
-            var id = idCol >= 0 && idCol < parts.Length && parts[idCol].Trim().Length > 0 ? parts[idCol].Trim() : null;
-            var item = new AfterTrialLossDeclaration(word, id);
+            string? At(int column) =>
+                column >= 0 && column < parts.Length && parts[column].Trim() is { Length: > 0 } text ? text : null;
+            var item = new AfterTrialLossDeclaration(word, At(idCol), At(reasonCol));
             if (!result.Contains(item)) result.Add(item);
         }
         return result;
     }
 
-    private static bool TryParseHeader(string[] parts, out int wordCol, out int idCol)
+    /// <summary>Splits the lines a Trial was queued with into bare words and lines that name an analysis id.</summary>
+    internal static (string[] Words, IReadOnlyList<AfterTrialLossDeclaration> Named) AtStart(IEnumerable<string>? lines)
+    {
+        var all = (lines ?? []).Select(line => (Line: line, Parts: line.Split('\t'))).ToArray();
+        bool Names(string[] parts) => parts.Length > 1 && parts[1].Trim().Length > 0;
+        var words = all.Where(item => !Names(item.Parts)).Select(item => item.Parts[0])
+            .Distinct(StringComparer.Ordinal).ToArray();
+        var bare = words.Select(word => Key(word.Trim())).ToHashSet(StringComparer.Ordinal);
+        var named = Parse(all.Where(item => Names(item.Parts)).Select(item => item.Line))
+            .Where(item => !bare.Contains(item.Word)).ToArray();
+        return (words, named);
+    }
+
+    private static bool TryParseHeader(string[] parts, out int wordCol, out int idCol, out int reasonCol)
     {
         wordCol = 0;
         idCol = -1;
+        reasonCol = -1;
         if (parts.Length < 2) return false;
         var names = parts.Select(part => part.Trim().ToLowerInvariant()).ToArray();
         if (names.Any(name => name is not ("word" or "analysisid" or "readingidentity" or "reason")))
@@ -60,6 +78,7 @@ internal sealed record AfterTrialLossDeclaration(string Word, string? AnalysisId
         wordCol = foundWord;
         var foundId = Array.FindIndex(names, name => name is "analysisid" or "readingidentity");
         idCol = foundId;
+        reasonCol = Array.IndexOf(names, "reason");
         return true;
     }
 

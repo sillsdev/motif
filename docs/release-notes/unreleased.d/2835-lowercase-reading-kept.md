@@ -1,0 +1,1 @@
+- `check` no longer lists a capitalised word's lowercase reading as lost when the word gains a reading as written and the lowercase form keeps its own (#2835).

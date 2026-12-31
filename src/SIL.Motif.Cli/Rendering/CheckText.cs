@@ -41,6 +41,8 @@ internal static class CheckText
                     Line($"  {dropped.PreExisting} dropped finding(s) were already in the Baseline's grammar.");
             }
         }
+        if (check.HermitCrabDrops is { } unreadable)
+            foreach (var line in unreadable.Describe()) text.AppendLine(line);
         if (check.Hold is { } hold) text.AppendLine("Held: " + hold);
         Rows("No reading before or after; a Trial holds on these unless --expect-open declares them", check.OpenWords,
             word => word);

@@ -18,6 +18,9 @@ public static class GrammarFindingCodes
     /// <summary>An affix template with no slot, which the parser cannot use.</summary>
     public const string TemplateHasNoSlots = "grammar.template-has-no-slots";
 
+    /// <summary>A stem or affix form holding a character no phoneme spells, which FieldWorks's HermitCrab drops.</summary>
+    public const string FormDroppedByHermitCrab = "grammar.form-dropped-by-hermitcrab";
+
     /// <summary>A phoneme spelling that other phonemes' spellings add up to, which the parser reads as the longest one.</summary>
     public const string PhonemeSpellingAmbiguous = "grammar.phoneme-spelling-ambiguous";
 

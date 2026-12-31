@@ -1462,13 +1462,14 @@ try
                     result = RenderCommand(CommandOutcome<object>.Refused(lossRefused));
                     break;
                 }
-                var expectedList = DeclaredReadingChanges.ReadWordList(expectLossPath);
+                var expectedList = SIL.Motif.Commands.Assess.WordListFile.ResolveLossDeclarations(expectLossPath);
                 if (!expectedList.Succeeded)
                 {
                     result = RenderCommand(expectedList);
                     break;
                 }
-                expectedLosses = expectedList.Value!;
+                // The queued Trial judges ids; a reason is kept only for what is declared after it.
+                expectedLosses = expectedList.Value!.Select(line => (line with { Reason = null }).Declaration).ToArray();
             }
             IReadOnlyList<string>? expectedGoldDoubled = null;
             if (trialParsed.TryGetValue("expect-gold-doubled", out var goldDoubledPath))

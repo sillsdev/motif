@@ -36,6 +36,8 @@ using SIL.Motif.Worker.Store;
 using DryRunModel = SIL.Motif.Model.DryRun.DryRun;
 using SIL.Motif.Host.Output;
 
+using SIL.Motif.Runner.Operations;
+
 namespace SIL.Motif.Worker.Jobs;
 
 /// <summary>The Texts a default-Selection Trial measured and the Texts it kept out, frozen when it was queued.</summary>
@@ -1036,6 +1038,7 @@ internal sealed class TrialJobHandler
                     review.SetGdrSync(GdrSyncAdvisory(claim.JobId, () => guide.Judge(after, before)),
                         candidate.GdrClaimScopes);
                 }
+                var hermitCrabDrops = candidate.HermitCrabDrops;
                 candidate = null!;
                 var hasReview = reviewArtifact is not null;
                 reviewArtifact = null;
@@ -1046,6 +1049,7 @@ internal sealed class TrialJobHandler
                         droppedGrammar, hasReview ? reviewAfter : null,
                         hasReview ? PanGlossInterfaceVersions.StatsCounterSemanticsVersion : null)
                         {
+                            HermitCrabDrops = hermitCrabDrops,
                             Phases = phases.Snapshot(),
                             TakenOver = earlier?.TakenOver(project.FullFwDataPath),
                             Build = runner,
@@ -1308,7 +1312,10 @@ internal sealed class TrialJobHandler
         IReadOnlyList<CandidatePartition> Partitions, GdrSyncPlan? GuidePlan = null, double PrepareSeconds = 0,
         IReadOnlyList<GdrClaimScope>? GdrClaimScopes = null, CandidateRulings? Rulings = null,
         BorrowableCandidateScratch? Scratch = null, bool GrammarUnchanged = false,
-        IReadOnlyList<TrialSource>? Sources = null);
+        IReadOnlyList<TrialSource>? Sources = null)
+    {
+        public HermitCrabDrops? HermitCrabDrops { get; init; }
+    }
 
     private static IReadOnlyList<TrialSource>? ReadSources(LcmCache? cache) => cache is null ? null :
         [.. SourceList.Read(cache).Select(entry => new TrialSource(entry.Id, entry.Kind.ToString(), entry.Status.ToString(),
@@ -1396,6 +1403,8 @@ internal sealed class TrialJobHandler
                     frozenPrerequisites.Select(item => item.Validate()).ToArray(), appliedProposalIds);
                 // Read on both sides of the Dry Run, while the project is open.
                 var saved = readRulings ? ReadRulings(scratch?.PeekCache()) : null;
+                var unreadableBefore = scratch?.PeekCache() is { } unchanged
+                    ? HermitCrabUnreadableForms.Read(unchanged) : null;
                 var dryRun = await _runDryRun(scratch, plan, laneToken).ConfigureAwait(false);
                 var rulings = saved is null ? null : saved.With(ReadRulings(scratch?.PeekCache()));
                 if (!claim.Job.DryRunPublished)
@@ -1441,6 +1450,12 @@ internal sealed class TrialJobHandler
                     GdrClaimScopes: GdrClaimScopesAdvisory(claim.JobId, cache), Rulings: rulings, Sources: ReadSources(cache),
                     Scratch: heldScratch,
                     GrammarUnchanged: IsGrammarUnchanged(dryRun, cache, hasPrerequisites: plan.Prerequisites.Count > 0));
+                if (cache is not null && unreadableBefore is not null)
+                    candidate = candidate with
+                    {
+                        HermitCrabDrops = HermitCrabUnreadableForms.Compare(unreadableBefore,
+                            HermitCrabUnreadableForms.Read(cache)),
+                    };
                 candidate = candidate with { PrepareSeconds = TrialPhaseLog.Since(prepareStarted) };
             }
             finally
@@ -1756,6 +1771,8 @@ internal sealed class TrialJobHandler
     {
         [JsonPropertyName("phases"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyList<TrialPhase>? Phases { get; init; }
+        [JsonPropertyName("hermitCrabDrops"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public HermitCrabDrops? HermitCrabDrops { get; init; }
         [JsonPropertyName("takenOver"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public TrialTakenOver? TakenOver { get; init; }
         /// <summary>The builds of the process that made this Trial, which Apply compares with its own.</summary>

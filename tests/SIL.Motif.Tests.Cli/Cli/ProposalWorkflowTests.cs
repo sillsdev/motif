@@ -227,7 +227,53 @@ public sealed class ProposalWorkflowTests : IDisposable
         Assert.IsType<AvailableTrialResult>(read.Value);
     }
 
-    private async Task<(int ExitCode, string Output, string Error)> TrialWith(Action<string> onBuild, bool declare)
+    [Theory]
+    [MemberData(nameof(AutonomousApplyGateMatrixTests.LossLines), MemberType = typeof(AutonomousApplyGateMatrixTests))]
+    public async Task ATrialReadsEachLossLineAsARefreshDoes(string lines, string? declared)
+    {
+        var file = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "losses.txt");
+        File.WriteAllText(file, lines + "\n");
+
+        var run = await TrialWith(_ => { }, declare: false, "--expect-loss", file, "--wait-timeout-ms", "5400000");
+
+        var job = JobProgress.LatestJobId(_fwDataPath, JobCommands.TrialKind);
+        if (declared is null)
+        {
+            Assert.NotEqual(0, run.ExitCode);
+            Assert.Contains("Line " + lines.Split('\n').Length, run.Error, StringComparison.Ordinal);
+            Assert.Null(job);
+            return;
+        }
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        // A Trial keeps no reason; the refresh that follows it does.
+        var columns = declared.Split('\t');
+        Assert.Equal([columns.Length > 1 && columns[1].Length > 0 ? columns[0] + "\t" + columns[1] : columns[0]],
+            TrialJobInput.Parse(new JobRepository(database).Get(job!)!.InputJson).ExpectedLosses!);
+    }
+
+    [Fact]
+    public async Task ATrialReportNamesTheStemsItsDraftPutsOutOfHermitCrabsReach()
+    {
+        HermitCrabProject.Use(_fwDataPath, _seed.SecondEntryId);
+        string vernacular, analysis;
+        using (var cache = new FwDataProjectLoader().LoadPrivateCache(_fwDataPath))
+            (vernacular, analysis) = (cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs),
+                cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs));
+        _alsoDraft = draft => Assert.True(ProposalCommands.ComposeIntent(new(_fwDataPath, ProductVersion, draft,
+            "compose-author-lexical-entry",
+            $$$"""{"form":"Ana","formWs":"{{{vernacular}}}","morphType":"{{{CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value}}}","gloss":"Ana","analysisWs":"{{{analysis}}}","msa":{"kind":"stem","category":"{{{CanonicalId.FromGuid(_seed.PartOfSpeechId).Value}}}"}}"""),
+            TestActors.Person).Succeeded);
+
+        var run = await TrialWith(_ => { }, declare: false);
+
+        Assert.True(run.ExitCode == 0, run.Error + run.Output);
+        Assert.Contains("\"hermitCrabDrops\"", run.Output, StringComparison.Ordinal);
+        Assert.Contains("\"Ana\"", run.Output, StringComparison.Ordinal);
+    }
+
+    private Action<string>? _alsoDraft;
+
+    private async Task<(int ExitCode, string Output, string Error)> TrialWith(Action<string> onBuild, bool declare, params string[] more)
     {
         using var parser = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?>
             { [SIL.Motif.Host.Parser.PanGlossExecutable.PathVariable] = FakeParser.ExecutablePath });
@@ -236,7 +282,8 @@ public sealed class ProposalWorkflowTests : IDisposable
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, draft,
             CanonicalId.FromGuid(_seed.FirstSenseId).Value, "en", "first"), TestActors.Person).Succeeded);
-        List<string> arguments = ["trial", "--project", _fwDataPath, created.Value!.ProposalId, "--json"];
+        _alsoDraft?.Invoke(draft);
+        List<string> arguments = ["trial", "--project", _fwDataPath, created.Value!.ProposalId, "--json", .. more];
         if (declare)
         {
             string Listed(string option, string lines)
