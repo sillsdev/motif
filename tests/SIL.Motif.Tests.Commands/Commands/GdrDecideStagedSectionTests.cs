@@ -339,13 +339,13 @@ public sealed class GdrDecideStagedSectionTests(
 
         // The decision depends on the add, so removing the add alone is refused and nothing changes.
         var refused = ProposalCommands.RemoveOperations(new RemoveOperationsRequest(path, MotifProductVersion.CurrentText,
-            PendingChanges.DraftName, [create.OperationId.Value], Force: false));
+            PendingChanges.DraftName, [create.OperationId.Value], Force: false), TestActors.Person);
         Assert.False(refused.Succeeded);
         Assert.Contains("I am choosing a", AsOf(path, "GDR-1", PendingChanges.DraftName), StringComparison.Ordinal);
 
         // Forced, it removes the dependent edits with it, so no decision is left for a missing or other section.
         var removed = ProposalCommands.RemoveOperations(new RemoveOperationsRequest(path, MotifProductVersion.CurrentText,
-            PendingChanges.DraftName, [create.OperationId.Value], Force: true));
+            PendingChanges.DraftName, [create.OperationId.Value], Force: true), TestActors.Person);
         Assert.True(removed.Succeeded, removed.Refusal?.Message);
         Assert.NotEmpty(removed.Value!.ForcedDependents);
 
@@ -354,6 +354,68 @@ public sealed class GdrDecideStagedSectionTests(
         Assert.Equal(RefusalCodes.GdrNotFound, GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", "text"), TestActors.Person).Refusal!.Code);
         Assert.Equal(RefusalCodes.GdrNotFound, GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1", AsOf: PendingChanges.DraftName)).Refusal!.Code);
     }
+
+    [Fact]
+    public void AnAgentCannotRemoveAPersonsPendingGuideEdit()
+    {
+        var path = ProjectWith(HeadingStyles);
+        Assert.True(GdrAddCommands.Add(new GdrAddRequest(path, "Stems", Markdown: Body), TestActors.Person).Succeeded);
+        var ids = PendingOperationIds(path, "GDR-1");
+
+        var refused = Remove(path, ids, force: false, TestActors.Agent);
+
+        Assert.Equal(RefusalCodes.AgentHumanOnly, refused.Refusal!.Code);
+        Assert.Contains("Ask the person", refused.Refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(ids, PendingOperationIds(path, "GDR-1"));
+        Assert.True(Remove(path, ids, force: false, TestActors.Person).Succeeded);
+    }
+
+    [Fact]
+    public void AnAgentRemovesItsOwnAddButNotOnceAPersonsDecisionWaitsOnIt()
+    {
+        var path = ProjectWith(HeadingStyles);
+        Assert.True(GdrAddCommands.Add(new GdrAddRequest(path, "Stems", Markdown: Body), TestActors.Agent).Succeeded);
+        var create = PendingOperationIds(path, "GDR-1");
+        Assert.True(Remove(path, create, force: false, TestActors.Agent).Succeeded);
+
+        var added = GdrAddCommands.Add(new GdrAddRequest(path, "Stems", Markdown: Body), TestActors.Agent);
+        Assert.True(added.Succeeded, added.Refusal?.Message);
+        var number = added.Value!.Abbreviation;
+        Assert.True(GdrEditCommands.Decide(new GdrDecideRequest(path, number, "a", "b", "c"), TestActors.Person).Succeeded);
+        create = GdrQuery.ShowWithOperations(new GdrShowRequest(path, number, AsOf: PendingChanges.DraftName))
+            .Value!.Operations.Where(operation => operation.Kind == SIL.Motif.Runner.Operations.GdrSectionOperationKinds.Create)
+            .Select(operation => operation.OperationId.Value).ToArray();
+
+        var alone = Remove(path, create, force: false, TestActors.Agent);
+        Assert.Equal("operation.invalid-dependency", alone.Refusal!.Code);
+        Assert.DoesNotContain("--force", alone.Refusal.Message, StringComparison.Ordinal);
+        var forced = Remove(path, create, force: true, TestActors.Agent);
+        Assert.Equal(RefusalCodes.AgentHumanOnly, forced.Refusal!.Code);
+    }
+
+    [Fact]
+    public void AnAgentsEditOverAPersonsPendingEditStaysThePersonsToRemove()
+    {
+        var path = ProjectWith(HeadingStyles);
+        Assert.True(GdrAddCommands.Add(new GdrAddRequest(path, "Stems", Markdown: Body), TestActors.Person).Succeeded);
+        foreach (var (text, actor) in new[] { ("A person's paragraph.", TestActors.Person), ("An agent's.", TestActors.Agent) })
+        {
+            var edit = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1",
+                AsOf(path, "GDR-1", PendingChanges.DraftName) + "\n\n" + text), actor);
+            Assert.True(edit.Succeeded, edit.Refusal?.Message);
+        }
+
+        foreach (var id in PendingOperationIds(path, "GDR-1"))
+            Assert.False(Remove(path, [id], force: true, TestActors.Agent).Succeeded);
+    }
+
+    private static string[] PendingOperationIds(string path, string section) =>
+        GdrQuery.ShowWithOperations(new GdrShowRequest(path, section, AsOf: PendingChanges.DraftName))
+            .Value!.Operations.Select(operation => operation.OperationId.Value).ToArray();
+
+    private static CommandOutcome<OperationsRemovedResponse> Remove(string path, string[] ids, bool force, Actor actor) =>
+        ProposalCommands.RemoveOperations(new RemoveOperationsRequest(path, MotifProductVersion.CurrentText,
+            PendingChanges.DraftName, ids, force), actor);
 
     [Fact]
     public void TwoAddsWithTheSameTitleGetOwnNumbersAndEachTakesItsOwnDecisions()

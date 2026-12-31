@@ -317,7 +317,17 @@ public static class GdrQuery
         (IReadOnlyList<GdrClaimRun> Runs, IReadOnlyList<GdrSyncFinding> Findings)? claims = claimSources is null ? null : GuideClaimCheck.Check(claimSources, request.ProjectPath, request.RunBlocks,
             TimeSpan.FromSeconds(Math.Max(1, request.BlockTimeoutSeconds)), actor, parserPath, request.Approved, request.BuildIndex, projectApproved, atGrammar);
         var findings = response.Findings.Concat(blocks.Findings).Concat(advice).Concat(claims?.Findings ?? (IReadOnlyList<GdrSyncFinding>)[]).ToArray();
-        var whole = response with { Findings = findings, InSync = GdrSyncChecker.InSync(findings), NotMeasured = GdrSyncChecker.NotMeasured(findings), QueryBlocks = blocks.Runs, Claims = claims?.Runs, At = atLabel };
+        var inSync = GdrSyncChecker.InSync(findings);
+        var notMeasured = GdrSyncChecker.NotMeasured(findings);
+        // A skipped block adds no finding, so it is counted here: what was never run is not in sync.
+        var skipped = blocks.Runs.Count(run => run.Status == GdrQueryBlockStatus.Skipped);
+        if (skipped > 0)
+        {
+            if (inSync == true) inSync = null;
+            notMeasured = [.. notMeasured, new GdrNotMeasured($"{skipped} query block(s) were not run (--no-run).",
+                "motif guide check --project <fwdata>")];
+        }
+        var whole = response with { Findings = findings, InSync = inSync, NotMeasured = notMeasured, QueryBlocks = blocks.Runs, Claims = claims?.Runs, At = atLabel };
         if (claims is null) return CommandOutcome<GdrCheckResponse>.Success(whole);
         var blockTimeout = TimeSpan.FromSeconds(Math.Max(1, request.BlockTimeoutSeconds));
         whole = whole with

@@ -3,6 +3,7 @@ using System.IO.Pipelines;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Microsoft.Data.Sqlite;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Worker.Store;
 using SIL.Motif.Host.LcmUtils;
@@ -118,6 +119,71 @@ public sealed class McpOpenProjectTests
         {
             if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task OpenDeletesAnOlderStoresSavedResultsOnlyForTheBooleanTrue()
+    {
+        var root = MachineScope.UniqueScratch("motif-mcp-upgrade-");
+        var workerRoot = Path.Combine(root, "worker");
+        var projectRoot = Path.Combine(root, "scratch-project");
+        Directory.CreateDirectory(workerRoot);
+        Directory.CreateDirectory(projectRoot);
+
+        try
+        {
+            var fwDataPath = CreateBlankProject(projectRoot);
+            var store = OlderStoreWithOneJob(fwDataPath);
+            await using var client = await StartClient(workerRoot);
+            Task<CallToolResult> Open(params (string Name, object Value)[] extra) => client.CallToolAsync("motif_open",
+                extra.ToDictionary(item => item.Name, item => (object?)item.Value)
+                    .Append(new("path", fwDataPath)).ToDictionary());
+            static string? Code(CallToolResult result) => result.StructuredContent!.Value.GetProperty("code").GetString();
+
+            var absent = await Open();
+            Assert.True(absent.IsError);
+            Assert.Equal(RefusalCodes.StoreUpgradeDeletesResults, Code(absent));
+
+            var text = await Open(("delete_saved_results", "true"));
+            Assert.True(text.IsError);
+            Assert.Equal("tool.invalid-argument", Code(text));
+            Assert.Equal(MotifSchema.CurrentSchema - 1, StoreVersion(store));
+
+            var consented = await Open(("delete_saved_results", true));
+            Assert.True(consented.IsError != true, ErrorText(consented));
+            Assert.Equal(MotifSchema.CurrentSchema, StoreVersion(store));
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    // A current store marked one schema older, holding one saved job an upgrade would delete.
+    private static string OlderStoreWithOneJob(string fwDataPath)
+    {
+        var store = Path.ChangeExtension(fwDataPath, ".motif.db");
+        using var database = ProjectMotifDatabase.Open(fwDataPath);
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, CreatedUtc, UpdatedUtc) " +
+            "VALUES ('j1', 'k', 'trial', 'done', 'l1', '2020', '2020'); " +
+            "INSERT INTO JobPayloads (JobId, InputJson) VALUES ('j1', '{}'); " +
+            $"PRAGMA user_version = {MotifSchema.CurrentSchema - 1};";
+        command.ExecuteNonQuery();
+        return store;
+    }
+
+    private static long StoreVersion(string store)
+    {
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = store, Mode = SqliteOpenMode.ReadOnly, Pooling = false,
+        }.ToString());
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA user_version;";
+        return (long)command.ExecuteScalar()!;
     }
 
     private static string CreateBlankProject(string projectRoot)

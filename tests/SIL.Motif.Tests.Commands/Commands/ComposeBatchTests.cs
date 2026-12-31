@@ -323,13 +323,13 @@ public sealed class ComposeBatchTests(
             operation.Kind.EndsWith("/createPhonemes", StringComparison.Ordinal)).OperationId;
         var expectedRemoved = batch.Value.Intents.Skip(3).SelectMany(intent => intent.Operations)
             .Select(operation => operation.OperationId).ToHashSet(StringComparer.Ordinal);
-        var refused = ProposalCommands.RemoveOperations(new(path, Version, BaseDraft, [pivot], Force: false));
+        var refused = ProposalCommands.RemoveOperations(new(path, Version, BaseDraft, [pivot], Force: false), TestActors.Person);
         Assert.Equal("operation.invalid-dependency", refused.Refusal?.Code);
         Assert.Contains(batch.Value.Intents[^1].Operations[0].OperationId, refused.Refusal!.Message);
         Assert.Equal(before.Operations.Select(operation => operation.OperationId),
             ReadDraft(path, BaseDraft).Operations.Select(operation => operation.OperationId));
 
-        var removed = ProposalCommands.RemoveOperations(new(path, Version, BaseDraft, [pivot], Force: true));
+        var removed = ProposalCommands.RemoveOperations(new(path, Version, BaseDraft, [pivot], Force: true), TestActors.Person);
         Assert.True(removed.Succeeded, removed.Refusal?.Message);
         Assert.Equal(expectedRemoved.Order(StringComparer.Ordinal), removed.Value!.RemovedOperationIds
             .Concat(removed.Value.ForcedDependents.Select(operation => operation.OperationId)).Order(StringComparer.Ordinal));

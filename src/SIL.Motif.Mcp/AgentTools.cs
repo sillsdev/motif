@@ -382,7 +382,7 @@ internal static class AgentTools
             false,
             true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ProposalCommands.RemoveOperations(new RemoveOperationsRequest(
-                c.ProjectPath, c.ProductVersion, a.Required("draft"), a.RequiredList("operation_ids"), Force: false))))) { Requests = [typeof(RemoveOperationsRequest)] },
+                c.ProjectPath, c.ProductVersion, a.Required("draft"), a.RequiredList("operation_ids"), Force: false), c.Actor)))) { Requests = [typeof(RemoveOperationsRequest)] },
 
         // Evaluate
         new("motif_dry_run",

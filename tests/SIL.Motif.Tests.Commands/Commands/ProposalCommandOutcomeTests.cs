@@ -159,7 +159,7 @@ public sealed class ProposalCommandOutcomeTests
         Assert.True(second.Succeeded);
 
         var outcome = ProposalCommands.RemoveOperations(new RemoveOperationsRequest(
-            _fwDataPath, ProductVersion, "d", new[] { first.Value.OperationId }, Force: false));
+            _fwDataPath, ProductVersion, "d", new[] { first.Value.OperationId }, Force: false), TestActors.Person);
 
         Assert.False(outcome.Succeeded);
         var refusal = outcome.Refusal!;

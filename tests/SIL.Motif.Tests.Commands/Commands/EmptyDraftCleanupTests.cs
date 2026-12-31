@@ -136,7 +136,7 @@ public sealed class EmptyDraftCleanupTests(PristineProjectFixture pristine)
         Assert.True(DraftRationale.Finalize(new(path, Version, "reopened")).Succeeded);
         Assert.True(ProposalCommands.Withdraw(new(path, Version, id), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.Reopen(new(path, Version, "reopened", id), TestActors.Person).Succeeded);
-        Assert.True(ProposalCommands.RemoveOperations(new(path, Version, "reopened", [added.Value!.OperationId], false)).Succeeded);
+        Assert.True(ProposalCommands.RemoveOperations(new(path, Version, "reopened", [added.Value!.OperationId], false), TestActors.Person).Succeeded);
         using var database = ProjectMotifDatabase.Open(path);
         var repository = new ProposalRepository(database);
         var before = repository.GetDraft("reopened");

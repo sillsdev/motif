@@ -662,7 +662,7 @@ public sealed class RecordImportDirTests(
         var operations = ProposalCommands.Show(new(seed.Project, Version, "apply-me"), TestActors.Person).Value!.Operations;
         Assert.True(operations.Count >= 2);
         var removed = ProposalCommands.RemoveOperations(new RemoveOperationsRequest(seed.Project, Version, "apply-me",
-            [operations[0].OperationId], Force: true));
+            [operations[0].OperationId], Force: true), TestActors.Person);
         Assert.True(removed.Succeeded, removed.Refusal?.Message);
         ApplyDraft(seed, "apply-me");
 

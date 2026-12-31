@@ -98,7 +98,7 @@ public sealed class SelectiveEditingTests : IDisposable
         string fwDataPath, string productVersion, string draftName, IReadOnlyList<string> operationIds,
         bool force) =>
         ProposalCommands.RemoveOperations(new RemoveOperationsRequest(
-            fwDataPath, productVersion, draftName, operationIds, force));
+            fwDataPath, productVersion, draftName, operationIds, force), TestActors.Person);
 
     // ---- helpers -----------------------------------------------------------------------------
 

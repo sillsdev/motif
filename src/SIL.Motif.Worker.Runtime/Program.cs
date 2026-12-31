@@ -512,6 +512,20 @@ internal static class WorkerRuntime
         /// Set once this runner's Trial scratch cleanup has read every Known project.
         public bool TrialScratchSwept { get; set; }
 
+        private readonly HashSet<string> _otherVersion = new(StringComparer.Ordinal);
+
+        /// <summary>Records that a project's store is of a version this runner does not read.</summary>
+        public void MarkOtherVersion(string projectPath)
+        {
+            lock (_gate) _otherVersion.Add(projectPath);
+        }
+
+        /// <summary>True when the project last failed because its store is of another version.</summary>
+        public bool IsOtherVersion(string projectPath)
+        {
+            lock (_gate) return _otherVersion.Contains(projectPath);
+        }
+
         // Busy until the first sweep says otherwise: a slow first sweep must not let the idle timer expire unseen.
         private bool _hasActiveWork = true;
         private bool _sweeping;
@@ -884,7 +898,7 @@ internal static class WorkerRuntime
                 if (activity.ShouldSkipFailure(known.FullFwDataPath, storePath))
                 {
                     skippedPaths.Add(known.FullFwDataPath);
-                    allKnownProjectsOpened = false;
+                    allKnownProjectsOpened &= activity.IsOtherVersion(known.FullFwDataPath);
                     continue;
                 }
                 // A store seen idle is left closed until its files change, or the revisit interval passes.
@@ -927,7 +941,9 @@ internal static class WorkerRuntime
             }
             catch (Exception exception)
             {
-                allKnownProjectsOpened = false;
+                // A store of another version holds back only its own scratch, never every project's cleanup.
+                if (exception is MotifStoreVersionException) activity.MarkOtherVersion(known.FullFwDataPath);
+                else allKnownProjectsOpened = false;
                 var project = new ProjectLocator(known.FullFwDataPath,
                     Path.GetFileNameWithoutExtension(known.FullFwDataPath));
                 hasActiveWork |= activity.RecordProjectFailure(known.FullFwDataPath, "be swept",
@@ -939,7 +955,8 @@ internal static class WorkerRuntime
         {
             try
             {
-                TrialScratchRetention.Sweep(OpenEachInTurn(runtimes, knownProjectList, touched));
+                var unread = new HashSet<string>(StringComparer.Ordinal);
+                TrialScratchRetention.Sweep(OpenEachInTurn(runtimes, knownProjectList, touched, unread), unread);
                 activity.TrialScratchSwept = true;
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
@@ -1021,14 +1038,21 @@ internal static class WorkerRuntime
     /// Holds one Known project at a time, so reading them all never needs more than the registry keeps open.
     private static IEnumerable<(MotifDatabase Database, string WorkspaceKey)> OpenEachInTurn(
         Projects.ProjectRuntimeRegistry runtimes, IReadOnlyList<KnownProjectRecord> knownProjects,
-        List<SweptStore> touched)
+        List<SweptStore> touched, HashSet<string> otherVersion)
     {
         foreach (var known in knownProjects)
         {
             if (!File.Exists(known.FullFwDataPath)) continue;
             var project = new ProjectLocator(known.FullFwDataPath,
                 Path.GetFileNameWithoutExtension(known.FullFwDataPath));
-            var runtime = runtimes.GetOrOpenHeld(project, CancellationToken.None, out var operation);
+            Projects.ProjectRuntime runtime;
+            IDisposable operation;
+            try { runtime = runtimes.GetOrOpenHeld(project, CancellationToken.None, out operation); }
+            catch (MotifStoreVersionException)
+            {
+                otherVersion.Add(Projects.ProjectWorkspaceKey.Compute(project));
+                continue;
+            }
             touched.Add(new SweptStore(runtime.WorkspaceKey, ProjectDatabaseCatalog.DatabasePathFor(project),
                 known.FullFwDataPath));
             using (operation) yield return (runtime.Database, runtime.WorkspaceKey);

@@ -1197,7 +1197,7 @@ try
             result = RenderProposal(
                 ProposalCommands.RemoveOperations(new RemoveOperationsRequest(
                     removeParsed.GetValue("project")!, CliProductVersion(), removeParsed.GetValue("draft")!,
-                    removeParsed.Positionals, removeParsed.GetFlag("force"))));
+                    removeParsed.Positionals, removeParsed.GetFlag("force")), actor));
             break;
 
         case "defer":

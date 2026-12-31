@@ -27,7 +27,7 @@ public sealed class RemoveOperationsContractGroupTests(PristineProjectFixture pr
         Assert.Equal(2, Groups(path).Count);
 
         var removed = ProposalCommands.RemoveOperations(new RemoveOperationsRequest(path, Version, DraftName,
-            phoneme.Value!.Operations.Select(operation => operation.OperationId).ToArray(), Force: true));
+            phoneme.Value!.Operations.Select(operation => operation.OperationId).ToArray(), Force: true), TestActors.Person);
 
         Assert.True(removed.Succeeded, removed.Refusal?.Message);
         Assert.Equal(["lexical"], Groups(path));
@@ -44,7 +44,7 @@ public sealed class RemoveOperationsContractGroupTests(PristineProjectFixture pr
         Assert.True(gloss.Succeeded, gloss.Refusal?.Message);
 
         var removed = ProposalCommands.RemoveOperations(new RemoveOperationsRequest(path, Version, DraftName,
-            [gloss.Value!.OperationId], Force: false));
+            [gloss.Value!.OperationId], Force: false), TestActors.Person);
 
         Assert.True(removed.Succeeded, removed.Refusal?.Message);
         Assert.Empty(Groups(path));

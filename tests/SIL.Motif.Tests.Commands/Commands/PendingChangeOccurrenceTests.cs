@@ -392,7 +392,7 @@ public sealed class PendingChangeOccurrenceTests(
             "edited-after-enqueue", finalized.Value.ProposalId), TestActors.Person);
         Assert.True(reopened.Succeeded, reopened.Refusal?.Message);
         var removed = ProposalCommands.RemoveOperations(new RemoveOperationsRequest(project.Path,
-            ProductVersion, "edited-after-enqueue", [operationId], Force: true));
+            ProductVersion, "edited-after-enqueue", [operationId], Force: true), TestActors.Person);
         Assert.True(removed.Succeeded, removed.Refusal?.Message);
         Assert.Equal(0, removed.Value!.OperationCount);
         using (var database = ProjectMotifDatabase.Open(project.Path))
