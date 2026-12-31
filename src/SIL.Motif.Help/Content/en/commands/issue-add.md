@@ -14,6 +14,10 @@ The intent, comments, interpretations, questions, answers and closing notes are 
 
 Agents (MCP and `--autonomous`) must add `--interpretation <text>`: one line on how they read the request and what they did. It is kept as a dated note on the issue and a call without it is refused with `issue.interpretation-required`. A person's CLI call needs none. A named MCP agent keeps its own issues in a later session: the same lane and `MOTIF_AGENT` name count as the same agent. With no agent name, only the session that filed an issue may change it; another is refused `issue.not-yours`.
 
+## Size
+
+An issue's size is the running words the change affects, which `issue list --open` sorts by. Give it with `--size <n>`, from 1. Left out, an issue that names a `--word-set` (a review word set of the project, else a saved Selection) or, without one, `--words` is counted: the occurrences of those words in the saved counts of the project's word-list and corpus Sources, or of the default Selection when the project declares no Source. Nothing is parsed. The issue says whether its size was given by hand or counted, and in which corpus. When it cannot be counted, the issue is added with no size, which is not zero, and the answer says why. A size refuses nothing and asks for no reason.
+
 ## Keeping a number
 
 `--number <n>` adds the issue as BI-n, for an item that had that number before. It is refused with `issue.number-taken` when any issue, open or closed, holds it, and with `issue.invalid` outside 1 to 999999. Proposals that linked the old BI-n from the backlog of an earlier build then link to this issue, and the answer says how many; without `--number` nothing is taken over. If the project is saved but the links cannot be moved, the answer says why. Run the same add again with the same number and title: it adds nothing and moves the links.

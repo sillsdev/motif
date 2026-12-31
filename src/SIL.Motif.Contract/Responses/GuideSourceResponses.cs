@@ -22,6 +22,22 @@ public sealed record GuideSourceAddResponse(string Id, string Kind, string Title
 /// <param name="OperationId">The operation that writes the section's text, replacing the Draft's earlier one; null when unchanged.</param>
 public sealed record GuideSourceLinkResponse(string Section, string Abbreviation, string Source, string Title, string? At, string Result, string? DraftName, int OperationCount, string? OperationId = null);
 
+/// <summary>The outcome of one line of a <c>guide source link --batch</c> file.</summary>
+/// <param name="Row">The 1-based line in the file.</param>
+/// <param name="Section">The Guide section's canonical id.</param>
+/// <param name="Abbreviation">The section number, or empty.</param>
+/// <param name="Source">The source's canonical id.</param>
+/// <param name="Title">The source's title.</param>
+/// <param name="At">The locator written on the citation line, or null.</param>
+/// <param name="Result"><c>changed</c> (the line is added) or <c>unchanged</c> (the section already cites the source at that place).</param>
+public sealed record GuideSourceLinkBatchRow(int Row, string Section, string Abbreviation, string Source, string Title, string? At, string Result);
+
+/// <summary>The outcome of a <c>guide source link --batch</c> call.</summary>
+/// <param name="DraftName">The Draft the operations are staged in; null when every line was unchanged.</param>
+/// <param name="Rows">One result for each line.</param>
+/// <param name="OperationCount">The Draft operations staged, one for each section written.</param>
+public sealed record GuideSourceLinkBatchResponse(string? DraftName, IReadOnlyList<GuideSourceLinkBatchRow> Rows, int OperationCount);
+
 /// <summary>A Guide section that cites a source.</summary>
 /// <param name="Id">The section's canonical id.</param>
 /// <param name="Abbreviation">The section number, or empty.</param>

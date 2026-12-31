@@ -96,7 +96,8 @@ An epic is an issue with children. It is separate from a Proposal: it carries no
 Open or Closed. A Closed issue is Done, Answered (a question, with its answer) or Dropped (with a reason). A Proposal may
 resolve several issues, and an issue may have several Proposals; while Open it shows Draft or Proposed when a linked Proposal
 is. An issue has at most one parent, may carry labels, and may link to other issues, Proposals and Guide sections; only a
-blocked-by link blocks. Its number is permanent and never reused, so an expect-file reason may cite it. A Draft or Proposal
+blocked-by link blocks. It may have a size: the running words it changes, given by hand or counted from saved occurrence
+counts; open issues are listed largest first, and no size is not zero. Its number is permanent and never reused, so an expect-file reason may cite it. A Draft or Proposal
 carries its own labels and links, kept in the Motif store, and `proposals --label` lists by label. A Request is a question
 put to Claude; an issue is not.
 _Avoid_: Backlog, Backlog item, ticket, task, Request, hypothesis, Disposition

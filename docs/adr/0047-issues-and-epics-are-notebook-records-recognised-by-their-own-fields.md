@@ -22,7 +22,7 @@ A record is an issue when its `MotifIssueNumber` field is filled. A person can r
 
 ### D3. The fields are separate where two people may edit independently
 
-The merge works per field, so a status change and a move are separate fields: `MotifIssueNumber`, `MotifIssueStatus`, `MotifIssueParent`, `MotifIssuePos` and `MotifIssueData` (machine-written scope, words, links, labels, closure text and author). They are String fields on `RnGenericRec`, listed in one place in code (`MotifIssueSchema`).
+The merge works per field, so a status change and a move are separate fields: `MotifIssueNumber`, `MotifIssueStatus`, `MotifIssueParent`, `MotifIssuePos` and `MotifIssueData` (machine-written scope, words, size with its origin and corpus, links, labels, closure text and author). They are String fields on `RnGenericRec`, listed in one place in code (`MotifIssueSchema`).
 
 ### D3a. The data block and the position have one format
 

@@ -396,7 +396,7 @@ private static (Dictionary<string, string> Flags, List<string> Positionals, IRea
                 positionals.Add(token);
                 continue;
             }
-            if (name is "latest" or "invocations" or "wait-terminal" or "refresh-report" or "trace" or "apply" or "bulk" or "effects" or "no-background" or "verbose" or "replace" or "json" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "affected" or "thorough" or "no-wait" or "with-counts" or "no-run" or "with-store" or "build" or "validate" or "claims" or "check" || (isReportProblem && name == "preview") || (tokens.Length > 0 && tokens[0] == "issue" && name is "done" or "open" or "closed" or "question" or "blocked" or "cascade" or "no-parent"))
+            if (name is "latest" or "invocations" or "wait-terminal" or "refresh-report" or "trace" or "apply" or "bulk" or "effects" or "no-background" or "verbose" or "replace" or "json" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "affected" or "thorough" or "no-wait" or "with-counts" or "no-run" or "with-store" or "build" or "validate" or "claims" or "check" || (isReportProblem && name == "preview") || (tokens.Length > 0 && tokens[0] == "issue" && name is "done" or "open" or "closed" or "question" or "blocked" or "cascade" or "no-parent" or "count-size"))
             {
                 Set(name, "true");
                 continue;
@@ -2500,6 +2500,36 @@ try
                 if (gdrSourceCommand is not ("add" or "link" or "list"))
                     return Usage("Usage: motif guide source (add | link | list) ... --project <fwdata>", asJson);
                 var gdrSourceName = "guide source " + gdrSourceCommand;
+                if (gdrSourceCommand == "link" && flags.ContainsKey("batch"))
+                {
+                    var linkBatch = CliOptionParser.Parse(SyntaxFor(gdrSourceName), rest, commandWordCount: 2, enforceRequired: false, enforceGroups: false);
+                    if (!linkBatch.Ok || linkBatch.Positionals.Count != 0 ||
+                        !linkBatch.TryGetValue("project", out var linkBatchProject) ||
+                        !linkBatch.TryGetValue("batch", out var linkBatchPath) || linkBatch.HasOption("at") ||
+                        linkBatchProject == "true" || string.IsNullOrWhiteSpace(linkBatchProject) ||
+                        linkBatchPath == "true" || linkBatch.GetValue("draft") == "true")
+                        return Usage(string.Join(" OR ", CommandCatalog.Find(gdrSourceName)!.Cli!.UsageLines), asJson);
+                    if (GuardInputRead(linkBatchPath, linkBatchProject, "batch", allowStdin: true) is { } linkBatchRefused)
+                    {
+                        result = RenderCommand(CommandOutcome<object>.Refused(linkBatchRefused));
+                        break;
+                    }
+                    string linkBatchText;
+                    try
+                    {
+                        linkBatchText = linkBatchPath == "-" ? InvocationInput.ReadAllStdin() : File.ReadAllText(linkBatchPath);
+                    }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+                    {
+                        return Usage($"The --batch '{linkBatchPath}' cannot be read: {exception.Message}", asJson);
+                    }
+                    var linkRows = GuideSourceCommands.ParseLinkBatch(linkBatchText);
+                    result = linkRows.Succeeded
+                        ? RenderCommand(GuideSourceCommands.LinkBatch(new GuideSourceLinkBatchRequest(
+                            linkBatchProject, linkRows.Value!, linkBatch.GetValue("draft")), actor))
+                        : RenderCommand(CommandOutcome<GuideSourceLinkBatchResponse>.Refused(linkRows.Refusal!));
+                    break;
+                }
                 var gdrSourceParsed = CliOptionParser.Parse(SyntaxFor(gdrSourceName), rest, commandWordCount: 2);
                 if (!gdrSourceParsed.Ok)
                     return Usage(UsageLineFor(gdrSourceName), asJson);
@@ -3283,7 +3313,7 @@ try
             var issueProject = issueParsed.GetValue("project")!;
             string? Given(string name) => issueParsed.GetValue(name);
             if (Given("person") == "true") return Usage("--person takes a name. " + UsageLineFor(issueName), asJson);
-            foreach (var numeric in new[] { "at", "rung" })
+            foreach (var numeric in new[] { "at", "rung", "size" })
                 if (issueParsed.HasOption(numeric) && Number(Given(numeric)) is null)
                     return Usage($"--{numeric} takes a whole number from 1. " + UsageLineFor(issueName), asJson);
             int[]? RungsTried() => Names(Given("rung-tried"))?.Select(text => Number(text) ?? 0).ToArray();
@@ -3296,7 +3326,7 @@ try
                         Given("intent"), Given("parent"), Number(Given("at")), Given("scope"), Given("word-set"),
                         Names(Given("words")), Given("effect"), Number(Given("rung")), Given("guide"), Names(Given("label")),
                         Names(Given("blocked-by")), Names(Given("cite")), issueParsed.GetFlag("question"), RungsTried(),
-                        Given("interpretation"), Given("person"), Number(Given("number"))), actor));
+                        Given("interpretation"), Given("person"), Number(Given("number")), Number(Given("size"))), actor));
                     break;
                 case "issue list":
                     int? issueLimit = null;
@@ -3320,7 +3350,8 @@ try
                     result = RenderCommand(IssueCommands.Edit(new EditIssueRequest(issueProject, CliProductVersion(), issueId,
                         Given("title"), Given("intent"), Given("scope"), Given("parent"), issueParsed.GetFlag("no-parent"),
                         Number(Given("at")), Number(Given("rung")), Given("guide"), RungsTried(),
-                        issueParsed.GetFlag("clear-filed-by"), Given("interpretation"), Given("person")), actor));
+                        issueParsed.GetFlag("clear-filed-by"), Given("interpretation"), Given("person"), Number(Given("size")),
+                        issueParsed.GetFlag("count-size")), actor));
                     break;
                 case "issue close":
                     result = RenderCommand(IssueCommands.Close(new CloseIssueRequest(issueProject, CliProductVersion(), issueId,

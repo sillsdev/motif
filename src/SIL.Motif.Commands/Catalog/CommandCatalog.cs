@@ -1386,15 +1386,22 @@ public static class CommandCatalog
         },
         new CommandDescriptor("guide source link", typeof(GuideSourceLinkRequest), typeof(GuideSourceLinkResponse), CommandSurface.Released, AgentClass.Draft)
         {
-            Cli = CliCommandMetadata.FromSyntax("Project", "guide", new CliCommandSyntax(
-                "guide source link",
+            Cli = new CliCommandMetadata("Project", "guide", new[]
+            {
+                "guide source link --project <fwdata> <section-id> <source-id-or-title> [--at <locator>] [--draft <name>] [--json]",
+                "guide source link --project <fwdata> --batch <file.jsonl | -> [--draft <name>] [--json]",
+            })
+            {
+                Syntax = new CliCommandSyntax("guide source link",
                 [
                     CliCommandSyntax.Opt("project", "<fwdata>", required: true),
                     CliCommandSyntax.Pos("<section-id>", required: true),
                     CliCommandSyntax.Pos("<source-id-or-title>", required: true),
                     CliCommandSyntax.Opt("at", "<locator>"),
                     CliCommandSyntax.Opt("draft", "<name>"),
-                ])),
+                    new CliSyntaxItem.Option(new CliOptionSpec("batch", CliOptionKind.Value, Placeholder: "<file.jsonl | ->", OmitFromUsage: true)),
+                ]),
+            },
         },
         new CommandDescriptor("guide source list", typeof(GuideSourceListRequest), typeof(GuideSourceListResponse), CommandSurface.Released, AgentClass.Read)
         {
@@ -2265,6 +2272,7 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("word-set", "<id>"),
                     CliCommandSyntax.Opt("words", "<w,...>"),
                     CliCommandSyntax.Opt("effect", "gain|change|lose"),
+                    CliCommandSyntax.Opt("size", "<n>"),
                     CliCommandSyntax.Opt("rung", "<n>"),
                     CliCommandSyntax.Opt("rung-tried", "<n>[,<n>...]"),
                     CliCommandSyntax.Opt("guide", "<section-id>"),
@@ -2326,6 +2334,9 @@ public static class CommandCatalog
                         new CliOptionSpec("parent", CliOptionKind.Value, Placeholder: "<BI-n>"),
                         new CliOptionSpec("no-parent", CliOptionKind.Flag)),
                     CliCommandSyntax.Opt("at", "<n>"),
+                    CliCommandSyntax.OneOf(required: false,
+                        new CliOptionSpec("size", CliOptionKind.Value, Placeholder: "<n>"),
+                        new CliOptionSpec("count-size", CliOptionKind.Flag)),
                     CliCommandSyntax.Opt("rung", "<n>"),
                     CliCommandSyntax.Opt("rung-tried", "<n>[,<n>...]"),
                     CliCommandSyntax.Opt("guide", "<section-id>"),

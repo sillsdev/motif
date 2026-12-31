@@ -3277,6 +3277,7 @@
       "section": "The Guide section, by number or canonical id.",
       "source": "The source, by canonical id from guide source list or by its title when only one source has it.",
       "at": "Where in the source: p. 214, a chapter, a corpus range. Written after 'at:' on the citation line.",
+      "batch": "A file of one JSON object per line with section, source and an optional at, or - for standard input. All lines are staged in one save, or none.",
       "draft": "The name of an existing Draft to stage into; omit to stage into the pending changes."
     }
   },
@@ -3333,7 +3334,7 @@
   },
   "issue edit": {
     "title": "Change an issue",
-    "description": "Changes an issue's title, intent, scope, rung, parent or place among its siblings.",
+    "description": "Changes an issue's title, intent, scope, rung, size, parent or place among its siblings.",
     "source": "Hand-written from the issue design."
   },
   "issue label add": {
@@ -3353,7 +3354,7 @@
   },
   "issue list": {
     "title": "List issues",
-    "description": "Lists the issues of the project, with each one's state and the Proposals that resolve it. A page holds the issues that fit the 8 KB read budget; limit and cursor read on.",
+    "description": "Lists the issues of the project, with each one's state, size and the Proposals that resolve it; open issues come largest first. A page holds the issues that fit the 8 KB read budget; limit and cursor read on.",
     "source": "Hand-written from the issue design."
   },
   "issue show": {

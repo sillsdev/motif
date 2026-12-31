@@ -111,6 +111,18 @@ public sealed record IssueView(
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<IssueProposalItem>? Proposals { get; init; }
+
+    /// <summary>The running words the change affects; null when the issue has no size, which is not zero.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Never)]
+    public long? Size { get; init; }
+
+    /// <summary><c>hand</c> when the size was given, <c>counted</c> when Motif counted it; null when there is no size.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? SizeFrom { get; init; }
+
+    /// <summary>The corpus a counted size was counted in: the project's Sources by id, or a saved Selection by name.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? SizeCorpus { get; init; }
 }
 
 /// <summary>Something wrong in the stored issue records; reading never repairs it.</summary>

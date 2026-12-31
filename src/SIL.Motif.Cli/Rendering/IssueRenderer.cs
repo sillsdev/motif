@@ -17,6 +17,8 @@ internal static class IssueRenderer
         if (item.Parent is not null) text.AppendLine($"  Part {item.Position} of {item.Parent}");
         if (item.Scope is not null) text.AppendLine($"  Scope: {item.Scope}");
         if (item.Effect is not null) text.AppendLine($"  Effect: {item.Effect}");
+        text.AppendLine(item.Size is not { } size ? "  Size: none" : $"  Size: {size} running word(s), " +
+            (item.SizeCorpus is { } corpus ? $"counted in {corpus}" : "given by hand"));
         if (item.Rung is not null) text.AppendLine($"  Rung: {item.Rung}");
         if (item.Words.Count > 0) text.AppendLine("  Words: " + string.Join(", ", item.Words.Select(w => w.Form)));
         if (item.WordSet is not null) text.AppendLine($"  Word set: {item.WordSet}");
@@ -76,7 +78,8 @@ internal static class IssueRenderer
                 ? item.Links.Where(link => link.Kind == "blocked-by" && !link.Cleared).Select(link => link.Ref).ToArray()
                 : [];
             var blockedBy = blockers.Length > 0 ? $"  blocked by {string.Join(", ", blockers)}" : "";
-            text.AppendLine($"  {item.Id}  {StateWord(item)}{(item.Blocked ? ", blocked" : "")}  {item.Title}" +
+            var size = item.Size is null ? "  size none" : $"  size {item.Size} ({item.SizeFrom})";
+            text.AppendLine($"  {item.Id}  {StateWord(item)}{(item.Blocked ? ", blocked" : "")}  {item.Title}" + size +
                 (item.Rollup is { } rollup ? $"  [{rollup.Text}]" : "") + labels + blockedBy);
             foreach (var proposal in item.Proposals ?? []) AppendProposal(text, "    ", proposal);
         }

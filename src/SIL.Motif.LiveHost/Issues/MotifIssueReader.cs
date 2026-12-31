@@ -48,7 +48,7 @@ public sealed record MotifIssueData(IReadOnlyDictionary<string, string> Values)
     /// <summary>The keys a block may hold, in the order the writer emits them.</summary>
     public static readonly IReadOnlyList<string> KeyOrder =
     [
-        "by", "filed-by", "session", "updated-by", "scope", "wordset", "words", "effect", "rung", "rung-tried", "cites", "question",
+        "by", "filed-by", "session", "updated-by", "scope", "wordset", "words", "effect", "size", "size-from", "size-corpus", "rung", "rung-tried", "cites", "question",
         "labels", "links", "numbered", "closed-ref", "closed-guide", "closed-by", "closed-utc",
     ];
 

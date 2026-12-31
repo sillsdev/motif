@@ -221,6 +221,7 @@ public static class CommandTextRenderer
             GdrMoveResponse r => GuideTextRenderer.RenderGdrMove(r),
             GuideSourceAddResponse r => GuideTextRenderer.RenderGuideSourceAdd(r),
             GuideSourceLinkResponse r => GuideTextRenderer.RenderGuideSourceLink(r),
+            GuideSourceLinkBatchResponse r => GuideTextRenderer.RenderGuideSourceLinkBatch(r),
             GuideSourceListResponse r => GuideTextRenderer.RenderGuideSourceList(r),
             GuidePatternAddResponse r => GuideTextRenderer.RenderGuidePatternAdd(r),
             GuidePatternRetireResponse r => GuideTextRenderer.RenderGuidePatternRetire(r),
