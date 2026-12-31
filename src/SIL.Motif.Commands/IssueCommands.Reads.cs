@@ -20,17 +20,25 @@ public static partial class IssueCommands
     public static CommandOutcome<IssueResponse> Show(ShowIssueRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var read = ReadTree(request.FwDataPath);
-        if (read.Refusal is { } refusal) return CommandOutcome<IssueResponse>.Refused(refusal);
-        var tree = read.Value!.Tree;
-        if (!ItemPattern.IsMatch(request.ItemId.Trim())) return NotFound<IssueResponse>(request.ItemId);
-        var lookup = tree.FindByNumber(int.Parse(request.ItemId.Trim()[3..], CultureInfo.InvariantCulture));
-        if (lookup.RefusalCode is { } code)
-            return Refused<IssueResponse>(code, FailureReason.Refused,
-                $"{request.ItemId.Trim().ToUpperInvariant()} is held by {lookup.Candidates.Count} records, so it names no one issue until one is renumbered in FieldWorks.", request.ItemId);
-        if (lookup.Issue is not { } node) return NotFound<IssueResponse>(request.ItemId);
-        var view = WithProposals(request.FwDataPath, read.Value.Locator, [IssueViews.Build(tree, node)])[0];
+        var (node, refusal, read) = ReadIssue(request.FwDataPath, request.ItemId);
+        if (refusal is not null) return refusal.As<IssueResponse>();
+        var view = WithProposals(request.FwDataPath, read!.Locator, [IssueViews.Build(read.Tree, node!)])[0];
         return CommandOutcome<IssueResponse>.Success(new IssueResponse(view));
+    }
+
+    // The one issue an id names, with the tree it was read from.
+    private static (MotifIssueNode? Node, Refusal? Refusal, TreeRead? Read) ReadIssue(string fwDataPath, string itemId)
+    {
+        var read = ReadTree(fwDataPath);
+        if (read.Refusal is { } refusal) return (null, refusal, null);
+        var wanted = itemId.Trim();
+        if (!ItemPattern.IsMatch(wanted)) return (null, NotFound<IssueResponse>(itemId).Refusal, null);
+        var lookup = read.Value!.Tree.FindByNumber(int.Parse(wanted[3..], CultureInfo.InvariantCulture));
+        if (lookup.RefusalCode is { } code)
+            return (null, Refused<IssueResponse>(code, FailureReason.Refused,
+                $"{wanted.ToUpperInvariant()} is held by {lookup.Candidates.Count} records, so it names no one issue until one is renumbered in FieldWorks.",
+                itemId).Refusal, null);
+        return lookup.Issue is { } node ? (node, null, read.Value) : (null, NotFound<IssueResponse>(itemId).Refusal, null);
     }
 
     private static readonly string Proposed = ProposalLifecycle.ToWire(ProposalStatus.Proposed);
@@ -83,6 +91,8 @@ public static partial class IssueCommands
                     string.Equals(link.Ref, during, StringComparison.OrdinalIgnoreCase))) return false;
             return true;
         }).ToList();
+        // Offsets index this order, so it is made before the page is cut. Equal sizes keep their place in the tree.
+        if (request.Open) matches = [.. matches.OrderBy(view => view.Size is null).ThenByDescending(view => view.Size)];
         var warnings = tree.Findings.Take(5).Select(finding => finding.Message).ToList();
         var openTotal = matches.Count(view => view.Status == "open");
         var blockedTotal = matches.Count(view => view.Status == "open" && view.Blocked);
@@ -354,6 +364,9 @@ internal static class IssueViews
         var closedRef = data.GetValueOrDefault("closed-ref") is { } cr ? IssueCommands.SplitToken(cr) : default;
         var effect = data.GetValueOrDefault("effect");
         var created = data.GetValueOrDefault("by") ?? "unknown";
+        long? size = long.TryParse(data.GetValueOrDefault("size"), NumberStyles.None, CultureInfo.InvariantCulture, out var words) && words > 0
+            ? words : null;
+        var sizeFrom = data.GetValueOrDefault("size-from") == IssueSizeSources.Counted ? IssueSizeSources.Counted : IssueSizeSources.Hand;
         return new IssueView(node.DisplayId, node.Title, intent.Length == 0 ? null : intent, data.GetValueOrDefault("scope"),
             data.GetValueOrDefault("wordset"),
             IssueCommands.Split(node, "words", ',').Select(word => new IssueWordItem(word, effect)).ToList(), effect,
@@ -372,7 +385,12 @@ internal static class IssueViews
             node.Modified.ToString("O", CultureInfo.InvariantCulture), node.Number, node.Guid.ToString(), closed ? closureText : null,
             data.GetValueOrDefault("filed-by"), Entries(node.Discussion),
             [.. tree.Findings.Where(finding => finding.Issues.Contains(node.Guid))
-                .Select(finding => new IssueFindingItem(finding.Kind, [.. finding.Issues.Select(g => g.ToString())], finding.Message))]);
+                .Select(finding => new IssueFindingItem(finding.Kind, [.. finding.Issues.Select(g => g.ToString())], finding.Message))])
+        {
+            Size = size,
+            SizeFrom = size is null ? null : sizeFrom,
+            SizeCorpus = sizeFrom == IssueSizeSources.Counted && size is not null ? data.GetValueOrDefault("size-corpus") : null,
+        };
     }
 
     private static string? Joined(IEnumerable<string> paragraphs) =>
@@ -399,4 +417,5 @@ internal static class IssueViews
         var rest = paragraphs.Skip(start + 1).TakeWhile(p => !p.StartsEntry).Select(p => p.Markdown);
         return Joined(rest.Prepend(paragraphs[start].Body)) ?? "";
     }
+
 }

@@ -1,4 +1,7 @@
 using System;
+using SIL.Motif.Contract.Query.Subjects;
+using SIL.Motif.Contract;
+using System.Text.Json;
 using System.Collections.Generic;
 using SIL.LCModel;
 using SIL.LCModel.Core.WritingSystems;
@@ -13,6 +16,7 @@ using SIL.Motif.Contract.Settings;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Host;
+using SIL.Motif.Scripture;
 using SIL.Motif.Worker.Store;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.LiveHost.Baselines;
@@ -74,6 +78,106 @@ public sealed class IssueWriterTests : IDisposable
         var hvo = cache.ServiceLocator.GetInstance<IRnGenericRecRepository>().GetObject(record).Hvo;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             cache.DomainDataByFlid.SetString(hvo, flid, TsStringUtils.MakeString(value, cache.DefaultAnalWs)));
+    }
+
+    private IssueView Sized(string project, string title, int? size) =>
+        Ok(IssueCommands.Add(new AddIssueRequest(project, V, title, Size: size), As));
+
+    private static IssueListResponse Listed(string project, ListIssuesRequest request)
+    {
+        var listed = IssueCommands.List(request);
+        Assert.True(listed.Succeeded, listed.Refusal?.Message);
+        return listed.Value!;
+    }
+
+    [Fact]
+    public void OpenIssuesAreListedLargestFirstWithThoseWithoutASizeLastAcrossPages()
+    {
+        var project = NewProject();
+        Sized(project, "none", null);
+        Sized(project, "small", 2);
+        Sized(project, "large", 900);
+        Sized(project, "also none", null);
+        Sized(project, "middle", 30);
+
+        var titles = new List<string>();
+        var sizes = new List<long?>();
+        string? cursor = null;
+        do
+        {
+            var page = Listed(project, new ListIssuesRequest(project, V, Open: true, Limit: 2, Cursor: cursor));
+            titles.AddRange(page.Items.Select(item => item.Title));
+            sizes.AddRange(page.Items.Select(item => item.Size));
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null);
+
+        Assert.Equal(["large", "middle", "small", "none", "also none"], titles);
+        Assert.Equal([900L, 30L, 2L, null, null], sizes);
+        Assert.Equal(["none", "small", "large", "also none", "middle"],
+            Listed(project, new ListIssuesRequest(project, V)).Items.Select(item => item.Title));
+    }
+
+    [Fact]
+    public void ASizeGivenByHandIsShownAsSuchAndEditedInPlace()
+    {
+        var project = NewProject();
+        var added = Sized(project, "One", 12);
+        Assert.Equal((12L, "hand", null), (added.Size!.Value, added.SizeFrom, added.SizeCorpus));
+
+        var edited = Ok(IssueCommands.Edit(new EditIssueRequest(project, V, added.Id, Size: 40), As));
+        Assert.Equal((40L, "hand"), (edited.Size!.Value, edited.SizeFrom));
+        Assert.Equal(40, Show(project, added.Id).Size);
+
+        var none = Sized(project, "Two", null);
+        Assert.Equal((null, null, null), (none.Size, none.SizeFrom, none.SizeCorpus));
+        using var json = JsonDocument.Parse(ProjectionJson.Serialize(none));
+        Assert.Equal(JsonValueKind.Null, json.RootElement.GetProperty("size").ValueKind);
+    }
+
+    [Fact]
+    public void ASizeIsAWholeNumberFromOneAndIsNotBothGivenAndCounted()
+    {
+        var project = NewProject();
+        var added = Sized(project, "One", null);
+
+        Assert.Equal(RefusalCodes.IssueInvalid,
+            Code(IssueCommands.Add(new AddIssueRequest(project, V, "Zero", Size: 0), As)));
+        Assert.Equal(RefusalCodes.IssueInvalid,
+            Code(IssueCommands.Edit(new EditIssueRequest(project, V, added.Id, Size: 0), As)));
+        Assert.Equal(RefusalCodes.IssueInvalid,
+            Code(IssueCommands.Edit(new EditIssueRequest(project, V, added.Id, Size: 3, CountSize: true), As)));
+    }
+
+    [Fact]
+    public void AnIssueWithWordsIsSizedFromTheCorpusAndSaysWhyWhenItCannotBe()
+    {
+        var project = NewProject();
+        var without = IssueCommands.Add(new AddIssueRequest(project, V, "No store", Words: ["ba"]), As);
+        Assert.Null(Ok(without).Size);
+        Assert.Contains("It has no size:", without.Value!.Note, StringComparison.Ordinal);
+        var refused = IssueCommands.Edit(new EditIssueRequest(project, V, "BI-1", CountSize: true), As);
+        Assert.Equal(RefusalCodes.IssueInvalid, refused.Refusal!.Code);
+        Assert.Contains("--size <n>", refused.Refusal.Message, StringComparison.Ordinal);
+
+        var corpora = Path.Combine(Path.GetDirectoryName(project)!, "corpora");
+        Directory.CreateDirectory(corpora);
+        var counts = new[] { (Form: "ba", Count: 150), (Form: "be", Count: 25) };
+        File.WriteAllLines(Path.Combine(corpora, "types.tsv"), counts.Select(row => $"{row.Form}\t{row.Count}").Prepend("form\tcount"));
+        var created = ProjectStoreCommand.Run(project, V, (_, _) => CommandOutcome<string>.Success(""));
+        Assert.True(created.Succeeded, created.Refusal?.Message);
+        using var sources = IssueSizes.SourcesForTests.Set(_ => CommandOutcome<IReadOnlyList<SourceListEntry>>.Success(
+            [new SourceListEntry("T1", "Types", SourceKind.WordList, "", "", null, null, Path: "types.tsv")]));
+
+        var counted = Ok(IssueCommands.Add(new AddIssueRequest(project, V, "Counted", Words: ["ba", "be"]), As));
+        Assert.Equal((175L, "counted", "Sources T1"), (counted.Size!.Value, counted.SizeFrom, counted.SizeCorpus));
+        Assert.Equal(175, Show(project, counted.Id).Size);
+
+        var recounted = Ok(IssueCommands.Edit(new EditIssueRequest(project, V, "BI-1", CountSize: true), As));
+        Assert.Equal((150L, "counted"), (recounted.Size!.Value, recounted.SizeFrom));
+        var byHand = Ok(IssueCommands.Edit(new EditIssueRequest(project, V, "BI-1", Size: 5), As));
+        Assert.Equal((5L, "hand", null), (byHand.Size!.Value, byHand.SizeFrom, byHand.SizeCorpus));
+        Assert.Equal(9, Ok(IssueCommands.Add(new AddIssueRequest(project, V, "Given", Words: ["ba"], Size: 9), As)).Size);
     }
 
     [Fact]

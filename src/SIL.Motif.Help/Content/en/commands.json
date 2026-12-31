@@ -3334,7 +3334,7 @@
   },
   "issue edit": {
     "title": "Change an issue",
-    "description": "Changes an issue's title, intent, scope, rung, parent or place among its siblings.",
+    "description": "Changes an issue's title, intent, scope, rung, size, parent or place among its siblings.",
     "source": "Hand-written from the issue design."
   },
   "issue label add": {
@@ -3354,7 +3354,7 @@
   },
   "issue list": {
     "title": "List issues",
-    "description": "Lists the issues of the project, with each one's state and the Proposals that resolve it. A page holds the issues that fit the 8 KB read budget; limit and cursor read on.",
+    "description": "Lists the issues of the project, with each one's state, size and the Proposals that resolve it; open issues come largest first. A page holds the issues that fit the 8 KB read budget; limit and cursor read on.",
     "source": "Hand-written from the issue design."
   },
   "issue show": {

@@ -1,12 +1,14 @@
 # Change an issue
 
-Changes an issue's title, intent, scope, rung, parent or place among its siblings. `--intent` replaces the whole intent, so text a person added in FieldWorks goes with it.
+Changes an issue's title, intent, scope, rung, size, parent or place among its siblings. `--intent` replaces the whole intent, so text a person added in FieldWorks goes with it.
 
 ## Example
 
 ```text
 motif issue edit BI-12 --project <fwdata> --title "Plural -ti after vowel stems" --parent BI-3 --at 2
 ```
+
+`--size <n>` gives the running words the change affects. `--count-size` counts them again from the issue's word set or words, as `issue add` does, and is refused with `issue.invalid` when they cannot be counted. A size is not counted again by itself, so it stays as it was when the corpus changes.
 
 `--rung-tried 1,2` records the lower rungs of the mechanism ladder that were tried. An issue that `finalize` filed by itself carries the mark `filedBy: finalize`, which lets a published list leave it out; the mark stays through edits until you clear it with `--clear-filed-by`.
 

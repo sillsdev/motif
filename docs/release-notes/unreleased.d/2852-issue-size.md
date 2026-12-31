@@ -1,0 +1,1 @@
+- An issue can hold a size, the running words it changes: given with `--size <n>`, or counted from saved corpus or Selection occurrence counts of its word set or words (`issue edit --count-size`). `issue list --open` puts the largest first and issues without a size last. An older Motif build does not know the new keys in an issue's data (#2852).

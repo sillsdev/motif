@@ -49,7 +49,13 @@ public static partial class IssueCommands
         if (BadLabel(Names(request.Labels)) is { } badLabel) return badLabel.As<IssueResponse>();
         if (request.Cites?.FirstOrDefault(c => c.Contains(CiteSeparator, StringComparison.Ordinal)) is { } badCite)
             return Invalid<IssueResponse>($"A citation may not contain '{CiteSeparator}': {badCite}");
+        if (request.Size is < 1) return Invalid<IssueResponse>("A size counts running words, from 1.");
         if (NeedsInterpretation(request.Interpretation, author) is { } needs) return needs.As<IssueResponse>();
+        var words = Names(request.Words).Select(OutputText.Nfd).ToList();
+        // Counted before the project is held for writing, since it reads the store and the corpus.
+        var (counted, whyNotCounted) = request.Size is null && (Clean(request.WordSet) is not null || words.Count > 0)
+            ? IssueSizes.Count(request.FwDataPath, Clean(request.WordSet), words)
+            : (null, null);
         var added = false;
         var outcome = WriteProject(request.FwDataPath, request.ProductVersion, "Add Motif issue", editor =>
         {
@@ -68,8 +74,11 @@ public static partial class IssueCommands
             var data = new Dictionary<string, string>(StringComparer.Ordinal);
             Put(data, "scope", Clean(request.Scope));
             Put(data, "wordset", Clean(request.WordSet));
-            Put(data, "words", Join(Names(request.Words).Select(OutputText.Nfd).ToList(), ", "));
+            Put(data, "words", Join(words, ", "));
             Put(data, "effect", request.Effect?.Trim().ToLowerInvariant());
+            Put(data, "size", (request.Size ?? counted?.Words)?.ToString(CultureInfo.InvariantCulture));
+            Put(data, "size-from", request.Size is not null ? IssueSizeSources.Hand : counted is not null ? IssueSizeSources.Counted : null);
+            Put(data, "size-corpus", counted?.Corpus);
             Put(data, "rung", request.Rung?.ToString(CultureInfo.InvariantCulture));
             Put(data, "rung-tried", Rungs(request.RungTried));
             Put(data, "cites", Join(request.Cites?.Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c.Trim()).ToList(), CiteSeparator));
@@ -85,7 +94,8 @@ public static partial class IssueCommands
             foreach (var token in links.Where(t => Guid.TryParse(SplitToken(t).Target, out _)))
                 editor.SeeAlso(created.Guid, Guid.Parse(SplitToken(token).Target), add: true);
             Record(editor, created.Guid, request.Interpretation, by);
-            return Shown(editor, created.Guid, $"Added {created.DisplayId}.");
+            return Shown(editor, created.Guid, $"Added {created.DisplayId}." +
+                (whyNotCounted is null ? "" : $" It has no size: {whyNotCounted}."));
         }, _ => added);
         return outcome.Succeeded && request.Number is { } number ? TakeOverOldLinks(request, author, number, outcome.Value!) : outcome;
     }
@@ -150,7 +160,18 @@ public static partial class IssueCommands
         if (request.At is < 1) return Invalid<IssueResponse>("The position counts from 1.");
         if (request.Guide is not null && !GuidePattern.IsMatch(request.Guide.Trim()))
             return Invalid<IssueResponse>("A Guide section id looks like GDR-48.");
+        if (request.Size is < 1) return Invalid<IssueResponse>("A size counts running words, from 1.");
+        if (request.Size is not null && request.CountSize) return Invalid<IssueResponse>("Give a size or count-size, not both.");
         if (NeedsInterpretation(request.Interpretation, author) is { } needs) return needs.As<IssueResponse>();
+        CountedIssueSize? counted = null;
+        if (request.CountSize)
+        {
+            var (issue, unread, _) = ReadIssue(request.FwDataPath, request.ItemId);
+            if (unread is not null) return unread.As<IssueResponse>();
+            var (count, why) = IssueSizes.Count(request.FwDataPath, issue!.Data?.Values.GetValueOrDefault("wordset"), Split(issue, "words", ','));
+            if (count is null) return Invalid<IssueResponse>($"The size cannot be counted: {why}. Give it by hand with --size <n>.");
+            counted = count;
+        }
         return Write(request.FwDataPath, request.ProductVersion, "Edit Motif issue", editor =>
         {
             var node = editor.Find(request.ItemId);
@@ -165,6 +186,12 @@ public static partial class IssueCommands
             if (request.Scope is not null) data["scope"] = Clean(request.Scope);
             if (request.Rung is not null) data["rung"] = request.Rung.Value.ToString(CultureInfo.InvariantCulture);
             if (request.RungTried is not null) data["rung-tried"] = Rungs(request.RungTried);
+            if ((request.Size ?? counted?.Words) is { } size)
+            {
+                data["size"] = size.ToString(CultureInfo.InvariantCulture);
+                data["size-from"] = counted is null ? IssueSizeSources.Hand : IssueSizeSources.Counted;
+                data["size-corpus"] = counted?.Corpus;
+            }
             if (request.ClearFiledBy) data["filed-by"] = null;
             if (request.Guide is not null)
             {
@@ -674,6 +701,13 @@ public static partial class IssueCommands
         CommandOutcome<T>.Refused(new Refusal(code, reason, message, id is null ? null : new Dictionary<string, string> { ["itemId"] = id }));
 
     private static CommandOutcome<T> As<T>(this Refusal refusal) where T : class => CommandOutcome<T>.Refused(refusal);
+}
+
+/// <summary>Where an issue's size came from, as it is written in its data and shown.</summary>
+public static class IssueSizeSources
+{
+    public const string Hand = "hand";
+    public const string Counted = "counted";
 }
 
 /// <summary>The link kinds an issue holds, as they are written in its data and shown.</summary>

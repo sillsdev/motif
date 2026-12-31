@@ -20,12 +20,13 @@ namespace SIL.Motif.Commands.Requests;
 /// <param name="RungTried">Lower mechanism-ladder rungs already tried, each from 1.</param>
 /// <param name="Interpretation">Required from an agent: how it read the request and what it did; recorded as a dated comment on the issue.</param>
 /// <param name="Number">The number to give the issue, so one kept from before keeps it; the next free number when left out.</param>
+/// <param name="Size">The running words the change affects, from 1. Left out, it is counted from the word set or words where saved counts allow.</param>
 public sealed record AddIssueRequest(
     string FwDataPath, string ProductVersion, string Title, string? Intent = null, string? Parent = null, int? At = null,
     string? Scope = null, string? WordSet = null, IReadOnlyList<string>? Words = null, string? Effect = null, int? Rung = null,
     string? Guide = null, IReadOnlyList<string>? Labels = null, IReadOnlyList<string>? BlockedBy = null,
     IReadOnlyList<string>? Cites = null, bool Question = false, IReadOnlyList<int>? RungTried = null, string? Interpretation = null,
-    string? Person = null, int? Number = null);
+    string? Person = null, int? Number = null, int? Size = null);
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version, recorded with the call.</param>
@@ -70,10 +71,13 @@ public sealed record ShowIssueRequest(string FwDataPath, string ProductVersion, 
 /// <param name="ClearFiledBy">Remove the mark that <c>proposal finalize</c> filed the issue, once it has become a planned one.</param>
 /// <param name="Interpretation">Required from an agent: how it read the request and what it did; recorded as a dated comment on the issue.</param>
 /// <param name="Person">A person's name to record on the write; an agent cannot give it.</param>
+/// <param name="Size">The running words the change affects, from 1, replacing the issue's size.</param>
+/// <param name="CountSize">Count the size from the issue's word set or words in the saved corpus counts, replacing it.</param>
 public sealed record EditIssueRequest(
     string FwDataPath, string ProductVersion, string ItemId, string? Title = null, string? Intent = null, string? Scope = null,
     string? Parent = null, bool NoParent = false, int? At = null, int? Rung = null, string? Guide = null,
-    IReadOnlyList<int>? RungTried = null, bool ClearFiledBy = false, string? Interpretation = null, string? Person = null);
+    IReadOnlyList<int>? RungTried = null, bool ClearFiledBy = false, string? Interpretation = null, string? Person = null,
+    int? Size = null, bool CountSize = false);
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version, recorded with the call.</param>
