@@ -534,7 +534,9 @@ public static partial class ProposalCommands
     private static CommandOutcome<ComposedBatchResponse> DiscardEmptyDraftAfterRefusal(string fwDataPath,
         string productVersion, string draftName, Actor actor, CommandOutcome<ComposedBatchResponse> outcome)
     {
-        if (outcome.Succeeded || outcome.Refusal!.Code is "draft.not-found" || string.IsNullOrWhiteSpace(draftName))
+        // A shortage of memory keeps even an empty Draft, so a smaller batch can go into it.
+        if (outcome.Succeeded || outcome.Refusal!.Code is "draft.not-found" or RefusalCodes.DraftOutOfMemory ||
+            string.IsNullOrWhiteSpace(draftName))
             return outcome;
         var repository = ProjectStoreCommand.Run(fwDataPath, productVersion, (database, _) =>
         {
