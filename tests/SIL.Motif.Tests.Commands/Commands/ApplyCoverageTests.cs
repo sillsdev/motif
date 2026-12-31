@@ -61,6 +61,19 @@ public sealed class ApplyCoverageTests(PristineProjectFixture pristine, ITestOut
     }
 
     [Fact]
+    public async Task AWordListWithNoCountsGivesNoTokenShareAndNeverCountsLinesAsTokens()
+    {
+        using var lane = new Lane(pristine, counted: false);
+
+        var row = await lane.TrialAndApply("motifa", output);
+
+        Assert.Null(row.TokenCoverage);
+        Assert.Contains("tokenCoverage", row.Unavailable![ProgressUnavailable.NoWordCounts]);
+        Assert.NotNull(row.TypeCoverage);
+        Assert.Null(row.Coverage!.CountedTokens);
+    }
+
+    [Fact]
     public async Task ApplyOfAPartialTrialWithNoEarlierMeasurementRecordsNoCoverage()
     {
         using var lane = new Lane(pristine);
@@ -311,7 +324,7 @@ public sealed class ApplyCoverageTests(PristineProjectFixture pristine, ITestOut
         public string Path { get; }
         public string Root { get; }
 
-        public Lane(PristineProjectFixture pristine)
+        public Lane(PristineProjectFixture pristine, bool counted = true)
         {
             using var scratch = pristine.NewScratch();
             Path = scratch.ProjectId.Path;
@@ -321,7 +334,7 @@ public sealed class ApplyCoverageTests(PristineProjectFixture pristine, ITestOut
                     _wordforms[word] = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
                         .Create(TsStringUtils.MakeString(word, scratch.DefaultVernWs)).Guid;
             });
-            SeededSourceList.RegisterWords(scratch, Path, Words);
+            SeededSourceList.RegisterWords(scratch, Path, counted ? [.. Words.Select(word => word + "\t2")] : Words);
             new FwDataProjectLoader().SavePrivate(scratch);
             Root = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Path)!, "coverage-root");
             Directory.CreateDirectory(Root);

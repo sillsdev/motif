@@ -1,0 +1,1 @@
+- Token coverage is given only when every counted word list has real occurrence counts. A list with no count column used to count each line as one token; its token share is now left out as `no-word-counts`, and the type share is unchanged.

@@ -369,7 +369,7 @@ public static partial class GrammarProgressCommand
             .ToDictionary(group => group.Key, group => group.Last(), StringComparer.Ordinal);
         var limits = ReadLimits(assessment);
         return (assessment, new StoredParse(selection.Name, selection.Sha256, selection.Words,
-            tokens, measured, limits.Time, limits.Work) { Patterns = PatternRead.Read(database, project) });
+            corpus.HasCounts ? tokens : null, measured, limits.Time, limits.Work) { Patterns = PatternRead.Read(database, project) });
     }
 
     internal static Dictionary<string, int> TokensByType(CorpusWordList corpus) => corpus.Words
@@ -411,7 +411,9 @@ public static partial class GrammarProgressCommand
         var digest = "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
             string.Join("\n", corpus.Words.Select(word => word.Form + "\t" + word.Tokens.ToString(CultureInfo.InvariantCulture))))));
         return (new StoredParse("corpus: " + source.Path, digest, words,
-            corpus.Words.ToDictionary(word => word.Form, word => (int)Math.Min(word.Tokens, int.MaxValue), StringComparer.Ordinal),
+            corpus.HasCounts
+                ? corpus.Words.ToDictionary(word => word.Form, word => (int)Math.Min(word.Tokens, int.MaxValue), StringComparer.Ordinal)
+                : null,
             measured, null, null), null, corpus);
     }
 
