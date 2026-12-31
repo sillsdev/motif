@@ -231,7 +231,6 @@ public sealed class ProjectStoreOperationFactsTests : IDisposable
         var project = new ProjectLocator(projectPath, Path.GetFileNameWithoutExtension(projectPath));
         var lockPath = ProjectDatabaseCatalog.DatabasePathFor(project) + ".use.lock";
         using var exclusive = new FileStream(lockPath, FileMode.Open, FileAccess.Read, FileShare.None);
-        using var impatient = SIL.Motif.Host.TestPoints.ReadLeasePatience.Set(() => TimeSpan.Zero);
 
         var outcome = ProjectStoreCommand.ReadExisting(projectPath,
             CommandOutcome<string>.Success("absent"), (_, _) => CommandOutcome<string>.Success("read"));

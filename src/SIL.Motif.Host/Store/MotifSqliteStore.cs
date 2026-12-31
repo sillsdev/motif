@@ -993,25 +993,16 @@ internal sealed class MotifSqliteStore : IDisposable
     internal static FileStream AcquireOwnershipForTesting(string path, TimeSpan patience) =>
         AcquireOwnership(path, patience);
 
-    // Waits as long as a busy database is waited for: a backup holds the store exclusively for a moment.
     internal static FileStream AcquireExistingReadLease(string path)
     {
-        var deadline = DateTime.UtcNow.Add(TestPoints.ReadLeasePatience.Value?.Invoke() ??
-            TimeSpan.FromMilliseconds(SqliteConnections.BusyTimeoutMilliseconds));
-        while (true)
+        try
         {
-            try
-            {
-                return new FileStream(path + ".use.lock", FileMode.Open, FileAccess.Read,
-                    FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.None);
-            }
-            catch (IOException exception) when (IsOwnershipLockContention(exception))
-            {
-                if (DateTime.UtcNow >= deadline)
-                    throw new MotifStoreLockException("Another Motif process is resetting this database.", exception);
-                Step("read-lease-waiting");
-                Thread.Sleep(25);
-            }
+            return new FileStream(path + ".use.lock", FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.None);
+        }
+        catch (IOException exception) when (IsOwnershipLockContention(exception))
+        {
+            throw new MotifStoreLockException("Another Motif process holds this database exclusively, to back it up, reset it or restore it.", exception);
         }
     }
 

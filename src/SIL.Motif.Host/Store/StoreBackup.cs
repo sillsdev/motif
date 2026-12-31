@@ -18,13 +18,13 @@ public sealed partial class MotifDatabase
     /// Where no Motif process has the store open and the disk can share blocks, the store is held for a moment, its log is
     /// folded in and its blocks are cloned, which writes almost nothing. Otherwise SQLite's online backup copies it page
     /// by page under a shared use lease, the same one every reader holds, so it runs beside readers and writers and is
-    /// turned away only while a process is resetting, relocating or restoring the store. Either copy is in rollback journal
+    /// turned away while a process is resetting, relocating or restoring the store, or for the moment another backup holds it. Either copy is in rollback journal
     /// mode, so it is one file with no <c>-wal</c> or <c>-shm</c> beside it.
     /// </remarks>
     /// <param name="path">The existing Motif store.</param>
     /// <param name="destination">The file to create; it must not exist.</param>
     /// <returns>The copied store's schema version.</returns>
-    /// <exception cref="MotifStoreLockException">Another Motif process held the store exclusively past the busy timeout.</exception>
+    /// <exception cref="MotifStoreLockException">Another Motif process holds the store exclusively.</exception>
     /// <exception cref="FileNotFoundException">The store, or its lease file, is absent.</exception>
     /// <exception cref="InvalidDataException">The file is not a Motif store, or is corrupt.</exception>
     /// <exception cref="IOException">SQLite could not read the store, as when it stays locked past the busy timeout.</exception>
