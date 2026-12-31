@@ -66,6 +66,17 @@ public sealed class ProposalStandingsLargeDocumentTests : IDisposable
         Assert.All(cards.Proposals, card => Assert.Single(card.AlsoChangedBy));
     }
 
+    [Fact]
+    public void RunningOutOfMemoryWhileShowingIsNotAStoreRefusal()
+    {
+        using var fixture = new TrialsTests.ProjectFixture(_root);
+        var id = fixture.SaveProposal().Id.Value;
+
+        Assert.Throws<OutOfMemoryException>(() => ProposalCommands.BuildProposalDetail(
+            new ProposalRepository(fixture.Database), id, fixture.Database,
+            _ => throw new OutOfMemoryException("injected memory failure")));
+    }
+
     [Theory]
     [InlineData("cut off")]
     [InlineData("trailing text")]

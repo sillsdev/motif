@@ -1406,7 +1406,8 @@ public static partial class ProposalCommands
                 canonicalId.Value, manifest, envelope, RationaleLookedAt(marksDatabase, manifest),
                 RevisionLookup(repository, canonicalId), ComposerVerbNames.Of));
         }
-        catch (Exception ex) when (ex is not ProjectWritingSystemsUnavailableException)
+        // Running out of memory says nothing about the stored Proposal, so it goes to the host's own refusal.
+        catch (Exception ex) when (ex is not (ProjectWritingSystemsUnavailableException or OutOfMemoryException))
         {
             return CommandOutcome<ProposalDetailProjection>.Refused(ProposalLoadRefusal(ex));
         }

@@ -1,0 +1,1 @@
+- `show` on a Proposal too large for the memory budget now answers `cli.out-of-memory` (MCP `tool.out-of-memory`), which names the budget, instead of reporting the store as inconsistent with a raw memory error.
