@@ -93,36 +93,87 @@ try {
 
     # An agent's session folder for its rm wrapper is one key; anything else on PATH is itself.
     $path = $env:PATH
-    function Add-Guard([string] $Name, [string[]] $File = 'rm') {
-        foreach ($leaf in $File) { Set-File "claude/rm-guard/$Name/$leaf" 'x' $work }
+    function Add-Guard([string] $Name, [string[]] $File = 'rm', [string] $Text = 'x') {
+        foreach ($leaf in $File) { Set-File "claude/rm-guard/$Name/$leaf" $Text $work }
         $env:PATH = "$work/claude/rm-guard/${Name}:$path"
         Get-Key
     }
     $guard = Add-Guard ('a' * 32)
     Assert-Key $guard 'A key with a session guard.'
     if ((Add-Guard ('b' * 32)) -cne $guard) { throw 'Two session guards must give one key.' }
-    if ((Add-Guard ('c' * 32) 'rm', 'git') -ceq $guard) { throw 'A guard folder with a second file must give another key.' }
+    $extra = Add-Guard ('c' * 32) 'rm', 'other'
+    Assert-Key $extra 'A key with a second file in the guard folder.'
+    if ($extra -ceq $guard) { throw 'A guard folder with a second file must give another key.' }
+    $otherProgram = Add-Guard ('d' * 32) -Text 'y'
+    Assert-Key $otherProgram 'A key with another program named rm.'
+    if ($otherProgram -ceq $guard) { throw 'Another program named rm must give another key.' }
+    New-Item -ItemType Directory -Force -Path "$work/claude/rm-guard/$('e' * 32)" | Out-Null
+    New-Item -ItemType SymbolicLink -Path "$work/claude/rm-guard/$('e' * 32)/rm" -Target "$work/claude/rm-guard/$('a' * 32)/rm" | Out-Null
+    $linked = Add-Guard ('e' * 32) -File @()
+    Assert-Key $linked 'A key with a linked rm.'
+    if ($linked -ceq $guard) { throw 'A link named rm must give another key.' }
     if ((Add-Guard 'not-a-session') -ceq $guard) { throw 'Another folder shape must give another key.' }
     $env:PATH = $path
 
     # The key names package versions, not their content, which is enough only while a version names one package.
     function Get-FloatingPackage([string] $Root) {
-        foreach ($name in & git -C $Root ls-files -- '*.csproj' '*.props' '*.targets' '*nuget.config' '*NuGet.Config') {
-            # A version taken from a property is judged where the property is set.
-            $text = [IO.File]::ReadAllText((Join-Path $Root $name)) -replace '\$\([\w.]+\)', 'property'
-            if ($name -match '(?i)nuget\.config$') {
-                [regex]::Matches($text, '<add\s[^>]*value="(?!https://)[^"]*(/|\\)[^"]*"') | ForEach-Object { "${name}: $($_.Value)" }
+        $documents = foreach ($name in & git -C $Root ls-files -- '*.csproj' '*.props' '*.targets' '*nuget.config' '*NuGet.Config') {
+            [pscustomobject]@{ Name = $name; Xml = [xml] [IO.File]::ReadAllText((Join-Path $Root $name)) }
+        }
+        $versions = foreach ($document in $documents) {
+            foreach ($package in $document.Xml.SelectNodes("//*[local-name()='PackageReference' or local-name()='PackageVersion']")) {
+                foreach ($node in $package.SelectNodes("@Version | @VersionOverride | *[local-name()='Version' or local-name()='VersionOverride']")) {
+                    [pscustomobject]@{ Name = $document.Name; Value = $node.get_InnerText() }
+                }
             }
-            else {
-                [regex]::Matches($text, '<Package(Reference|Version)\s[^>]*Version(Override)?="[^"]*[*\[(,][^"]*"|<\w+Version>[^<]*\*') |
-                    ForEach-Object { "${name}: $($_.Value)" }
+        }
+        $properties = @(foreach ($document in $documents) {
+                foreach ($node in $document.Xml.SelectNodes("//*[local-name()='PropertyGroup']/*")) {
+                    [pscustomobject]@{ Name = $document.Name; Property = $node.LocalName; Value = $node.get_InnerText() }
+                }
+            })
+        # A version taken from a property is judged where that property is set.
+        $used = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        $values = @($versions | ForEach-Object Value)
+        while ($values.Count -gt 0) {
+            $names = @($values | ForEach-Object { [regex]::Matches($_, '\$\(([\w.]+)\)') } | ForEach-Object { $_.Groups[1].Value } | Where-Object { $used.Add($_) })
+            $values = @($properties | Where-Object { $_.Property -in $names } | ForEach-Object Value)
+        }
+        foreach ($entry in @($versions) + @($properties | Where-Object { $used.Contains($_.Property) })) {
+            if (($entry.Value -replace '\$\([\w.]+\)') -match '[*\[(,]') { "$($entry.Name): $($entry.Value)" }
+        }
+        foreach ($property in $properties) {
+            if ($property.Property -like '*Version' -and $property.Value.Contains('*')) { "$($property.Name): $($property.Value)" }
+        }
+        foreach ($document in $documents) {
+            foreach ($source in $document.Xml.SelectNodes("//*[local-name()='packageSources']/*[local-name()='add']")) {
+                if ($source.value -notmatch '^https://') { "$($document.Name): $($source.value)" }
+            }
+            foreach ($node in $document.Xml.SelectNodes("//*[local-name()='RestoreSources' or local-name()='RestoreAdditionalProjectSources']")) {
+                # There is no key while LOCAL_NUGET_REPO is set, so its source never reaches one.
+                if ("$($node.GetAttribute('Condition')) $($node.ParentNode.GetAttribute('Condition')) $($node.get_InnerText())" -match 'LOCAL_NUGET_REPO') { continue }
+                foreach ($value in $node.get_InnerText().Split(';').Trim()) {
+                    if ($value -and $value -notmatch '^(https://|\$\(Restore\w*Sources\)$)') { "$($document.Name): $value" }
+                }
             }
         }
     }
-    Set-File 'floating/A.csproj' '<Project><ItemGroup><PackageReference Include="X" Version="1.*" /></ItemGroup></Project>'
-    Set-File 'floating/nuget.config' '<configuration><packageSources><add key="local" value="../feed" /></packageSources></configuration>'
+    # Each file holds one way of floating, so a way the guard misses is named.
+    $floats = [ordered]@{
+        'attribute.csproj' = '<Project><ItemGroup><PackageReference Include="X" Version="1.*" /></ItemGroup></Project>'
+        'quoted.csproj' = "<Project><ItemGroup><PackageReference Include='X' Version='1.*' /></ItemGroup></Project>"
+        'element.csproj' = '<Project><ItemGroup><PackageReference Include="X"><Version>1.*</Version></PackageReference></ItemGroup></Project>'
+        'range.props' = '<Project><ItemGroup><PackageVersion Include="X"><Version>[1.0,2.0)</Version></PackageVersion></ItemGroup></Project>'
+        'property.props' = '<Project><PropertyGroup><XPin>[1.0,)</XPin><XUse>$(XPin)</XUse></PropertyGroup><ItemGroup><PackageReference Include="X" Version="$(XUse)" /></ItemGroup></Project>'
+        'sources.targets' = '<Project><PropertyGroup><RestoreAdditionalProjectSources>$(RestoreAdditionalProjectSources);feed</RestoreAdditionalProjectSources></PropertyGroup></Project>'
+        'nuget.config' = '<configuration><packageSources><add key="local" value="feed" /></packageSources></configuration>'
+    }
+    foreach ($entry in $floats.GetEnumerator()) { Set-File "floating/$($entry.Key)" $entry.Value }
     Invoke-Git add floating
-    if (@(Get-FloatingPackage $root).Count -ne 2) { throw 'A floating version and a local feed must be found.' }
+    $found = @(Get-FloatingPackage $root)
+    foreach ($name in $floats.Keys) {
+        if (-not ($found -like "floating/${name}: *")) { throw "The floating version or local feed in $name must be found: $($found -join '; ')" }
+    }
     Invoke-Git rm -q -r -f floating
     $floating = @(Get-FloatingPackage (Split-Path -Parent $PSScriptRoot))
     if ($floating.Count -gt 0) { throw "The check key needs package content hashes before this: $($floating -join '; ')" }

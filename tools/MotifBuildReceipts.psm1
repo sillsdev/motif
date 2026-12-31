@@ -50,7 +50,12 @@ function Add-MotifReceipt {
         # Counting lines means reading the file, so each count records the size at which the cap is next reached at
         # the line length it found. Before the first count, a line is taken to be 450 bytes.
         $next = "$path.next"
-        $due = if ([IO.File]::Exists($next)) { [long] [IO.File]::ReadAllText($next) } else { $script:ReceiptMaxLines * 450 }
+        $due = [long] 0
+        if (-not ([IO.File]::Exists($next) -and [long]::TryParse([IO.File]::ReadAllText($next), [ref] $due))) {
+            $due = $script:ReceiptMaxLines * 450
+        }
+        # A record left over from another log must not put the next count out of reach.
+        $due = [Math]::Min($due, [long] $script:ReceiptMaxLines * 4000)
         if ([IO.FileInfo]::new($path).Length -gt $due) {
             $lines = [IO.File]::ReadAllLines($path)
             if ($lines.Count -gt $script:ReceiptMaxLines) {

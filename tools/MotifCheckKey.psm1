@@ -79,14 +79,15 @@ function Get-MotifKeyMergeBase {
     return $null
 }
 
-# A PATH entry as the key sees it. Claude Code gives each session its own folder for an rm wrapper; the child keeps
-# it, and the key takes a folder holding only that as the same in every session.
+# A PATH entry as the key sees it. Claude Code puts an rm wrapper in a folder of its own; the child keeps it, and the
+# key takes a folder holding only that file as its bytes, wherever the folder is.
 function Get-MotifKeyPathEntry {
     param([Parameter(Mandatory)][string] $Entry)
     if ($Entry -cnotmatch '/rm-guard/[0-9a-f]{32}/?$' -or -not [IO.Directory]::Exists($Entry)) { return $Entry }
     $held = @([IO.Directory]::GetFileSystemEntries($Entry))
-    if ($held.Count -eq 1 -and [IO.File]::Exists($held[0]) -and (Split-Path -Leaf $held[0]) -ceq 'rm') { return '<rm-guard>' }
-    return $Entry
+    if ($held.Count -ne 1 -or (Split-Path -Leaf $held[0]) -cne 'rm') { return $Entry }
+    if ((Get-Item -LiteralPath $held[0] -Force).UnixMode[0] -cne '-') { return $Entry }
+    return "<rm-guard:$((Get-FileHash -LiteralPath $held[0] -Algorithm SHA256 -ErrorAction Stop).Hash)>"
 }
 
 # "path=hash" of each file; a link is followed. A file that cannot be read throws.
