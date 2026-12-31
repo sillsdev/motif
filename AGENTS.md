@@ -6,6 +6,10 @@
 
 **Grammar data ban:** commit schemas, contracts, lock references, retrieval tools, and generic fixture builders only — never grammar XML/JSON/YAML, FieldWorks project files, SQLite stores, backups, or serialized payloads of any provenance ([ADR 0002](docs/adr/0002-grammar-data-never-belongs-in-motif.md)).
 
+**Linguistic decisions** follow Andy Black's paper and guidance. Derivational versus inflectional and similar judgement calls belong to the person or agent making them; what LibLCM can hold, Motif allows ([ADR 0004](docs/adr/0004-linguistic-decisions-follow-black-and-judgement-calls-are-the-linguists.md)).
+
+**Every agent program follows these rules.** Rules live here, never in a file for one program; repo skills live in `.claude/skills`, which `.agents/skills.json` lists for `agy`.
+
 ## Core commands
 
 Use these scripts instead of bare `dotnet` so hygiene gates run before compilation:
