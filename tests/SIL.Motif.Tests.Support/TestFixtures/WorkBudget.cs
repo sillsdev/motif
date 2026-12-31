@@ -41,15 +41,16 @@ public static class WorkBudget
     }
 
     /// <summary>Fails when the elements read for each item grow by more than the slack between two sizes.</summary>
+    /// <remarks><paramref name="lookAt"/> names the file or method a failure should send the reader to.</remarks>
     public static void AssertReadGrowth(ReadCounter small, long smallItems, ReadCounter large, long largeItems, string what,
-        double slack = 1.5)
+        double slack = 1.5, string? lookAt = null)
     {
         Assert.True(largeItems > smallItems && smallItems > 0, "growth needs two sizes");
         Assert.True(small.Count > 0 && large.Count > 0, $"{what} read nothing from the counted input, so the count proves nothing.");
-        var smallPerItem = (double)small.Count / smallItems;
-        var largePerItem = (double)large.Count / largeItems;
-        Assert.True(largePerItem <= slack * smallPerItem,
-            $"{what} read {smallPerItem:0.0} elements per item of {smallItems:N0} and {largePerItem:0.0} per item of {largeItems:N0}; linear allows {slack:0.0}x.");
+        var allowed = slack * small.Count * largeItems / smallItems;
+        Assert.True(large.Count <= allowed,
+            $"{what}: read {small.Count:N0} elements at {smallItems:N0} items and {large.Count:N0} at {largeItems:N0}; allowed {allowed:N0} at {largeItems:N0}." +
+            (lookAt is null ? "" : $" Look at {lookAt}."));
     }
 
     /// <summary>Fails when the elements read from a counted input exceed the passes the code is allowed.</summary>

@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Model.DryRun;
 using SIL.Motif.Projection;
+using SIL.Motif.Tests.TestFixtures;
 using DryRunResult = SIL.Motif.Model.DryRun.DryRun;
 using Xunit;
 
@@ -54,6 +55,27 @@ public sealed class DryRunOperationOrderTests
             Ordered([Operation(Id(1), Id(2)), Operation(Id(2), Id(1)), Operation(Id(3), Id(4))]));
 
         Assert.Contains("absent operation", error.Message);
+    }
+
+    [Fact]
+    public void ALongChainIsOrderedWithoutReadingItsDependenciesAgainAtEachLevel()
+    {
+        var small = ChainDependencyReads(250);
+        var large = ChainDependencyReads(1_000);
+
+        WorkBudget.AssertReadGrowth(small, 250, large, 1_000, "Ordering a Dry Run's operations, reading their dependencies",
+            lookAt: "DryRunProjectionBuilder.OrderOperations in src/SIL.Motif.Projection/DryRunProjectionBuilder.cs");
+    }
+
+    private static ReadCounter ChainDependencyReads(int length)
+    {
+        var reads = new ReadCounter();
+        var chain = Enumerable.Range(1, length).Select(number => new OperationEnvelope(Id(number), "lexical/lexDb/createEntries",
+            dependsOn: new CountedList<OperationDependency>(
+                number == 1 ? [] : [new OperationDependency(Id(number - 1))], reads))).ToArray();
+
+        Assert.Equal(chain.Select(operation => operation.OperationId.Value), Ordered(chain));
+        return reads;
     }
 
     private static CanonicalId Id(int number, string prefix = "") =>
