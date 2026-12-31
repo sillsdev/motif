@@ -423,6 +423,29 @@ public sealed class CheckCommandTests(PristineProjectFixture pristine) : IDispos
         Assert.Equal(TrialGateState.Green, outcome.Value.Verdict);
     }
 
+    [Fact]
+    public void CheckWarnsOfATemplateTheDraftAddsWithoutSlots()
+    {
+        var path = pristine.CopyProjectFile();
+        Assert.True(ProposalCommands.New(new(path, Version, "slotless", "Nothing"), TestActors.Person).Succeeded);
+        var category = SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
+        var composed = ProposalCommands.ComposeIntent(new(path, Version, "slotless", "compose-author-affix-template",
+            $$$"""{"category":"{{{category}}}","name":"Bare","ws":"en","prefixSlots":[],"suffixSlots":[],"final":false}"""),
+            TestActors.Person);
+        Assert.True(composed.Succeeded, composed.Refusal?.Message);
+        var parser = FakeParser.CopyReportingVersion(Path.Combine(_root, "slotless-check"), "0.50.0");
+        FakeParser.BehaveBesideExecutable(parser, new { words = Array.Empty<object>() });
+        using var queue = new MachinePanGlossQueue(["MotifCheckSlotlessTest-" + Guid.NewGuid().ToString("N")]);
+        using var invoker = new PanGlossInvoker(parser, queue);
+
+        var outcome = CheckCommand.Run(new CheckRequest(path, "slotless", ["sag"]), "pangloss",
+            CancellationToken.None, invoker);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
+        Assert.Single(outcome.Value!.ParserWarnings,
+            warning => warning.StartsWith(GrammarFindingCodes.TemplateHasNoSlots, StringComparison.Ordinal));
+    }
+
     // Every file of the project folder and its length and time; SQLite's own index files come and go with any read.
     internal static IReadOnlyList<string> Snapshot(string folder) => Directory
         .EnumerateFiles(folder, "*", SearchOption.AllDirectories)

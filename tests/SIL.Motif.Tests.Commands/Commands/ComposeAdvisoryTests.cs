@@ -387,6 +387,22 @@ public sealed class ComposeAdvisoryTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void ATemplateComposedWithoutSlotsWarnsInTheComposeAnswer()
+    {
+        var project = NewProject("slotless");
+        var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
+
+        var composed = ProposalCommands.ComposeIntent(new ComposeIntentRequest(project.Path, Version, "slotless",
+                "compose-author-affix-template", $$$"""
+                {"category":"{{{category}}}","name":"Bare","ws":"{{{project.Analysis}}}",
+                 "prefixSlots":[],"suffixSlots":[],"final":false}
+                """), TestActors.Person);
+
+        Assert.True(composed.Succeeded, composed.Refusal?.Message);
+        Assert.Single(composed.Value!.Advisories!, item => item.Code == GrammarFindingCodes.TemplateHasNoSlots);
+    }
+
+    [Fact]
     public void AClassWithTwoStemsCarriesNoAdvisory()
     {
         var project = NewProject("pair", withClass: true);

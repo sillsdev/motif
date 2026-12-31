@@ -21,8 +21,7 @@ internal static class EmptyTemplateWarnings
         var warnings = Templates(cache.LangProject.PartsOfSpeechOA?.PossibilitiesOS ??
                 Enumerable.Empty<ICmPossibility>())
             .SelectMany(category => category.AffixTemplatesOS
-                .Where(template => !template.PrefixSlotsRS.Concat(template.SuffixSlotsRS).Concat(template.SlotsRS)
-                    .Concat(template.ProcliticSlotsRS).Concat(template.EncliticSlotsRS).Any())
+                .Where(Runner.Operations.AffixTemplateSlots.None)
                 .Select(template => Warning(cache, category, template)))
             .OrderBy(warning => warning.Description, StringComparer.Ordinal)
             .ToArray();

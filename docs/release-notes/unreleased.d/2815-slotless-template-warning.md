@@ -1,0 +1,1 @@
+- An affix template a Draft adds without slots now gets `grammar.template-has-no-slots` when composed, in the Dry Run and in `motif check`, and the Dry Run no longer says its Final value stops a word ending there (#2815).

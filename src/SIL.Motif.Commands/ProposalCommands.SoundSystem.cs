@@ -860,6 +860,7 @@ public static partial class ProposalCommands
                 entryAdvisories = [.. nearDuplicateAdvisories, .. simultaneousOverlapAdvisories, .. freeVariationAdvisories,
                     .. stemClassAdvisories,
                     .. UnslottedInflectionalAffixAdvisories(steps, composedResults),
+                    .. SlotlessTemplateAdvisories(composedResults),
                     .. SourcePathAdvisories(cache, composedResults), .. nothingStagedAdvisories];
                 writes.Complete();
                 return results;

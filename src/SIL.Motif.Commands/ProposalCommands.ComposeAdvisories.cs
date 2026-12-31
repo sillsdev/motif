@@ -283,6 +283,22 @@ public static partial class ProposalCommands
         return advisories;
     }
 
+    // Read from the operations alone, so a later step that fills the template's slots silences it.
+    private static IEnumerable<ComposeAdvisory> SlotlessTemplateAdvisories(
+        IReadOnlyList<(JsonElement Input, OperationEnvelope[] Added)> results)
+    {
+        var filled = results.SelectMany(result => result.Added)
+            .Where(operation => operation.Kind is MoInflAffixTemplatePrefixSlotsOperationKinds.AddRefPrefixSlots
+                or MoInflAffixTemplateSuffixSlotsOperationKinds.AddRefSuffixSlots)
+            .Select(operation => operation.Target).ToHashSet();
+        for (var index = 0; index < results.Count; index++)
+            if (results[index].Added.Any(operation =>
+                operation.Kind == PartOfSpeechAffixTemplatesOperationKinds.Create && !filled.Contains(operation.EntityId)))
+                yield return new ComposeAdvisory(GrammarFindingCodes.TemplateHasNoSlots,
+                    $"Intent {index}: the new affix template has no slots, so the parser skips it and its Final value " +
+                    "has no effect. Add a slot with compose-author-affix-slot, or leave the template out.", [index]);
+    }
+
     // A composer that stages nothing answers like a success, so the reply says why the Draft did not change.
     private static ComposeAdvisory? NothingStagedAdvisory(int index, string? verb, IReadOnlyList<OperationEnvelope> added) =>
         added.Count != 0 ? null : verb switch
