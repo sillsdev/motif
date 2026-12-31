@@ -20,8 +20,13 @@ public sealed class DeclaredReadingChanges
     private readonly HashSet<string> _changed;
     private readonly HashSet<string> _doubled;
 
-    private DeclaredReadingChanges(IEnumerable<string> lost, IEnumerable<string> changed, IEnumerable<string> doubled)
+    // The words the loss file names only with analysis ids, each with those ids.
+    private readonly Dictionary<string, HashSet<string>> _lostIds;
+
+    private DeclaredReadingChanges(IEnumerable<string> lost, IEnumerable<string> changed, IEnumerable<string> doubled,
+        Dictionary<string, HashSet<string>> lostIds)
     {
+        _lostIds = lostIds;
         _lost = [.. lost.Select(Key)];
         _changed = [.. changed.Select(Key)];
         _doubled = [.. doubled.Select(Key)];
@@ -51,7 +56,8 @@ public sealed class DeclaredReadingChanges
         IReadOnlyList<string> Map(HashSet<string> set) =>
             set.Count == 0 ? [] : set.Select(key => mapped[key]).ToArray();
         return CommandOutcome<DeclaredReadingChanges>.Success(
-            new DeclaredReadingChanges(Map(_lost), Map(_changed), Map(_doubled)));
+            new DeclaredReadingChanges(Map(_lost), Map(_changed), Map(_doubled),
+                _lostIds.ToDictionary(item => Key(mapped[item.Key]), item => item.Value, StringComparer.Ordinal)));
     }
 
     /// <summary>The key a word is matched by: its NFD form, so a precomposed and a decomposed spelling are one word.</summary>
@@ -92,11 +98,18 @@ public sealed class DeclaredReadingChanges
     public static (DeclaredReadingChanges? Declared, string? Problem, Refusal? Refusal) Read(string? lossFile, string? changedFile, string? goldDoubledFile)
     {
         IReadOnlyList<string> losses = [], changed = [], doubled = [];
+        var lostIds = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         if (lossFile is not null)
         {
             var read = ReadWordList(lossFile);
             if (!read.Succeeded) return (null, null, read.Refusal);
             losses = read.Value!;
+            var lines = WordListFile.ResolveLossDeclarations(lossFile);
+            if (!lines.Succeeded) return (null, null, lines.Refusal);
+            // A bare line expects the whole word, whatever ids other lines name for it.
+            foreach (var word in lines.Value!.GroupBy(line => Key(line.Word), StringComparer.Ordinal))
+                if (word.All(line => line.AnalysisId is not null))
+                    lostIds[word.Key] = word.Select(line => line.AnalysisId!).ToHashSet(StringComparer.Ordinal);
         }
         if (changedFile is not null)
         {
@@ -110,7 +123,7 @@ public sealed class DeclaredReadingChanges
             if (lines is null) return (null, problem, null);
             doubled = [.. CompetingParse.ParseWaivers(lines).Waivers.Select(waiver => waiver.Word)];
         }
-        return (new DeclaredReadingChanges(losses, changed, doubled), null, null);
+        return (new DeclaredReadingChanges(losses, changed, doubled, lostIds), null, null);
     }
 
     /// <summary>Whether a kind changes a parsed word's readings short of losing or doubling it.</summary>
@@ -122,8 +135,14 @@ public sealed class DeclaredReadingChanges
     /// the declared words that did not change, and the first <see cref="Listed"/> undeclared words with their tokens. <c>met</c> is true when none is undeclared.
     /// </summary>
     /// <param name="rows">Each word's spelling, its tokens and its <see cref="BaselineSet"/> change kind.</param>
-    public JsonObject Judge(IEnumerable<(string Form, long Tokens, string Kind)> rows)
+    /// <param name="lostReadings">A lost word's <see cref="BaselineCell.LostIdentities"/>, by its spelling.</param>
+    public JsonObject Judge(IEnumerable<(string Form, long Tokens, string Kind)> rows,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? lostReadings = null)
     {
+        // A word named only by analysis ids is expected when they name every reading it lost.
+        bool Expected(string name, HashSet<string> declared, string form) => declared.Contains(Key(form)) &&
+            (name != "lost" || !_lostIds.TryGetValue(Key(form), out var named) ||
+             lostReadings?.TryGetValue(form, out var lost) == true && lost!.All(named.Contains));
         var classes = new (string Name, Func<string, bool> Is, HashSet<string> Declared)[]
         {
             ("lost", kind => kind == BaselineSet.Lost, _lost),
@@ -150,7 +169,7 @@ public sealed class DeclaredReadingChanges
         {
             var changedWords = seen[name];
             var changedKeys = changedWords.Select(row => Key(row.Form)).ToHashSet(StringComparer.Ordinal);
-            var loose = changedWords.Where(row => !declared.Contains(Key(row.Form))).ToList();
+            var loose = changedWords.Where(row => !Expected(name, declared, row.Form)).ToList();
             var unchanged = declared.Where(key => !changedKeys.Contains(key)).Order(StringComparer.Ordinal).ToList();
             undeclaredCount += loose.Count;
             undeclared.AddRange(loose.Select(row => (row.Form, row.Tokens, row.Kind)));

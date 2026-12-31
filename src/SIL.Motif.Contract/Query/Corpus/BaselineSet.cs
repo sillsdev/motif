@@ -16,6 +16,10 @@ public sealed record BaselineCell(string ParseState, int Readings, string Signat
     /// <summary>Whether the word reads unchanged only because a side did not record its repeated endings.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool RepeatsUnknown { get; init; }
+
+    /// <summary>The identities of the readings a <c>lost</c> word had, empty for a reading without one; null for any other kind.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<string>? LostIdentities { get; init; }
 }
 
 /// <summary>
@@ -86,6 +90,7 @@ public static class BaselineSet
         var kind = Classify(before, now);
         return new BaselineCell(before.State, before.Readings.Count, SignatureText(before), kind)
         {
+            LostIdentities = kind == Lost ? [.. Identities(before)] : null,
             RepeatsUnknown = kind is Same or FeaturesChanged &&
                 before.Readings.Concat(now.Readings).Any(reading => reading.Occurrences is null),
         };

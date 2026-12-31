@@ -442,7 +442,7 @@ internal static class WordsSubject
             }
             if (MissingAtWarning(request, selected, group, outcome.Value!) is { } missingAt)
                 AddWarning(reshaped, missingAt);
-            if (declaredChanges is not null) reshaped["expectations"] = declaredChanges.Judge(ChangedRows(reshaped));
+            if (declaredChanges is not null) reshaped["expectations"] = declaredChanges.Judge(ChangedRows(reshaped), LostReadings(outcome.Value!.Rows));
             var arranged = WordsAnswer.Arrange(reshaped, group, selected, request.Sort, request.Having, withParse);
             if (!arranged.Succeeded) return arranged;
             var answer = arranged.Value!;
@@ -466,6 +466,18 @@ internal static class WordsSubject
     }
 
     // Every word of the whole read with its change kind, before --select, --sort and the page cut any of it.
+    internal static IReadOnlyDictionary<string, IReadOnlyList<string>> LostReadings(IReadOnlyList<CorpusFormRow> rows)
+    {
+        var selection = rows as CorpusFormSelection;
+        var lost = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var row = selection is not null ? selection.RowWithoutParse(i) : rows[i];
+            if (row.Vs?.LostIdentities is { } ids) lost[row.Form] = ids;
+        }
+        return lost;
+    }
+
     internal static IEnumerable<(string Form, long Tokens, string Kind)> ChangedRows(JsonObject answer) =>
         (answer["rows"] as JsonArray ?? []).OfType<JsonObject>().Where(row => row["changeKind"] is not null && row["form"] is not null)
             .Select(row => (row["form"]!.GetValue<string>(), row["tokens"]?.GetValue<long>() ?? 0, row["changeKind"]!.GetValue<string>()));
