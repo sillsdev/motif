@@ -42,8 +42,8 @@ public sealed class PanGlossIndexDigestMemoTests : IDisposable
             "  form=$(head -n1 \"$2\")\n  ldml=$(tr -d '\"\\n' < \"$(dirname \"$2\")/WritingSystemStore/se.ldml\")\n" +
             "  whole=true\n" +
             "  if [ -e \"" + _folder + "/warn\" ]; then whole=false; echo \"  Writing-system data for FieldWorks project 'proj' could not be read.\" >&2; fi\n" +
-            "  semantics=snapshot-grammar-sha256-v1\n" +
-            "  if [ -e \"" + _folder + "/other-semantics\" ]; then semantics=snapshot-grammar-sha256-v2; fi\n" +
+            "  semantics=snapshot-grammar-sha256-v2\n" +
+            "  if [ -e \"" + _folder + "/other-semantics\" ]; then semantics=snapshot-grammar-sha256-v3; fi\n" +
             "  printf '{\"grammarDigest\":\"sha256:%s\",\"grammarDigestSemantics\":\"%s\",\"complete\":%s}\\n' \"$(printf '%s|%s' \"$form\" \"$ldml\" | sha256sum | cut -c1-64)\" $semantics $whole\n" +
             "  if [ -e \"" + _folder + "/change-and-back\" ]; then f=$(cat \"" + _folder + "/change-and-back\"); rm \"" + _folder + "/change-and-back\"; cp \"$f\" \"$f.was\"; echo other >> \"$f\"; cat \"$f.was\" > \"$f\"; rm \"$f.was\"; fi\n" +
             "  if [ -e \"" + _folder + "/edit-during-import\" ]; then rm \"" + _folder + "/edit-during-import\"; echo edited >> \"$2\"; fi\n" +
@@ -256,7 +256,7 @@ public sealed class PanGlossIndexDigestMemoTests : IDisposable
 
     [RequiresNonWindowsTheory]
     [InlineData("digest-fails", "pangloss import exited 1 and wrote no grammar digest. fatal import issue")]
-    [InlineData("other-semantics", "follows the rule 'snapshot-grammar-sha256-v2'")]
+    [InlineData("other-semantics", "follows the rule 'snapshot-grammar-sha256-v3'")]
     public void ADigestTheParserCannotGiveIsARefusalAndNothingIsParsed(string marker, string expected)
     {
         Project();

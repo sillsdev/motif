@@ -34,14 +34,14 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
         var exe = Path.Combine(_folder, "fake-pangloss.sh");
         File.WriteAllText(exe, "#!/bin/sh\n" + (body ??
             "case \"$2\" in *.json) read=$(cat \"$2\");; *) read=\"$(head -n1 \"$2\")|$(cat \"$(dirname \"$2\")/WritingSystemStore/se.ldml\" 2>/dev/null)\";; esac\n" +
-            "printf '{\"grammarDigest\":\"sha256:%s\",\"grammarDigestSemantics\":\"snapshot-grammar-sha256-v1\",\"complete\":true}\\n' \"$(printf '%s' \"$read\" | sha256sum | cut -c1-64)\"\n"));
+            "printf '{\"grammarDigest\":\"sha256:%s\",\"grammarDigestSemantics\":\"snapshot-grammar-sha256-v2\",\"complete\":true}\\n' \"$(printf '%s' \"$read\" | sha256sum | cut -c1-64)\"\n"));
         if (!HostPlatform.IsWindows) File.SetUnixFileMode(exe, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         return exe;
     }
 
     // For a script whose tests are about its batches.
     private static readonly string AnswersADigest = "if [ \"$1\" = import ]; then echo '{\"grammarDigest\":\"sha256:" + new string('a', 64) +
-        "\",\"grammarDigestSemantics\":\"snapshot-grammar-sha256-v1\",\"complete\":true}'; exit 0; fi\n";
+        "\",\"grammarDigestSemantics\":\"snapshot-grammar-sha256-v2\",\"complete\":true}'; exit 0; fi\n";
 
     private string DigestOf(PanGlossIndexBuilder builder, string grammar)
     {
@@ -216,10 +216,10 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
 
     [RequiresNonWindowsTheory]
     [InlineData("not json", true)]
-    [InlineData("""{"grammarDigestSemantics":"snapshot-grammar-sha256-v1","complete":true}""", true)]
-    [InlineData("""{"grammarDigest":"","grammarDigestSemantics":"snapshot-grammar-sha256-v1","complete":true}""", true)]
+    [InlineData("""{"grammarDigestSemantics":"snapshot-grammar-sha256-v2","complete":true}""", true)]
+    [InlineData("""{"grammarDigest":"","grammarDigestSemantics":"snapshot-grammar-sha256-v2","complete":true}""", true)]
     [InlineData("""{"grammarDigest":"sha256:0000000000000000000000000000000000000000000000000000000000000000","grammarDigestSemantics":"other-semantics-v9","complete":true}""", true)]
-    [InlineData("""{"grammarDigest":"sha256:0000000000000000000000000000000000000000000000000000000000000000","grammarDigestSemantics":"snapshot-grammar-sha256-v1","complete":false}""", false)]
+    [InlineData("""{"grammarDigest":"sha256:0000000000000000000000000000000000000000000000000000000000000000","grammarDigestSemantics":"snapshot-grammar-sha256-v2","complete":false}""", false)]
     public void ReadGrammarDigestRejectsMalformedOrEmptyAnswersAndMarksIncompleteOnes(string output, bool throws)
     {
         var exe = FakeParser($"printf '%s\\n' '{output}'\n");

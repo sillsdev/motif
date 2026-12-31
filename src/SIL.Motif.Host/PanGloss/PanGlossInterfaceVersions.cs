@@ -6,7 +6,7 @@ namespace SIL.Motif.Host.PanGloss;
 public static class PanGlossInterfaceVersions
 {
     /// <summary>The PanGloss source tag that defines the formats Motif reads.</summary>
-    public const string SourceTag = "v0.59.0";
+    public const string SourceTag = "v0.62.0";
     /// <summary>The oldest PanGloss Motif runs <c>batch</c> on: the first that takes <c>--max-words</c>, which every batch names.</summary>
     public const string OldestBatchVersion = "0.50.0";
 
@@ -72,7 +72,7 @@ public static class PanGlossInterfaceVersions
     /// <summary>
     /// The rule <c>pangloss import --digest</c> says its grammar digest follows; a release with another rule needs Motif's memo keys to change.
     /// </summary>
-    public const string GrammarDigestSemantics = "snapshot-grammar-sha256-v1";
+    public const string GrammarDigestSemantics = "snapshot-grammar-sha256-v2";
     /// <summary>The schema id of the grammar snapshot <c>pangloss import</c> writes.</summary>
     public const string SnapshotSchemaId = "pangloss.snapshot";
     /// <summary>The schema id of structured parser compile errors.</summary>
