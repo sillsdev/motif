@@ -58,6 +58,19 @@ public sealed class WordLayersTests : IDisposable
     }
 
     [Fact]
+    public void AWordStoppedAtTheMemoryLimitIsReadBackAsStoppedThere()
+    {
+        var memory = WordOutcome.MemoryCapped.ToStoredOutcome();
+
+        AssertReadBack(
+        [
+            new AssessedWord("memory", memory, []) { Morphology = Evidence("memory") with { MemoryCapped = true } },
+            new AssessedWord("plain", memory, []) { Morphology = Evidence("plain") },
+            new AssessedWord("other", "capped", []) { Morphology = Evidence("other") with { MemoryCapped = true } },
+        ]);
+    }
+
+    [Fact]
     public void WhatFewWordsCarryIsReadBack()
     {
         AssertReadBack(

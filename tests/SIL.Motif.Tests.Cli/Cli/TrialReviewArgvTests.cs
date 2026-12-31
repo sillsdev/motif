@@ -2458,7 +2458,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
 
         Assert.Equal(TrialGateState.Unmeasured, gate.State);
         Assert.Equal(["slow"], gate.StoppedWords);
-        Assert.Contains("finished in the Baseline", gate.Reason, StringComparison.Ordinal);
+        Assert.Contains("or finished in the Baseline", gate.Reason, StringComparison.Ordinal);
     }
 
     [Fact]

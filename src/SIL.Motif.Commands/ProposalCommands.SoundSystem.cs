@@ -716,7 +716,10 @@ public static partial class ProposalCommands
                         if (isAgent) RefuseAgentApprovals(operations);
                         if (database is not null && TextDeletionSelections.Refusal(database, operations) is { } selected)
                             throw new AnswerRefusal(selected.Code, selected.Reason, selected.Message, selected.Facts);
-                        if (step.CitesGuide) stepGuides[index] = ResolveGuideCitation(cache, step.Guides, isAgent);
+                        // A change that needs no citation still records the one it was given.
+                        if (step.CitesGuide || step.Verb is { } cited && GuideExemptComposers.Contains(cited, StringComparer.Ordinal) &&
+                                (step.Guides ?? SIL.Motif.Host.GuideCitation.Default) is { Count: > 0 })
+                            stepGuides[index] = ResolveGuideCitation(cache, step.Guides, isAgent);
                         CanonicalId? labeledEntity = null;
                         if (step.Label is { } labelForPrincipal && step.Verb == PhonologicalRuleComposerVerb)
                         {

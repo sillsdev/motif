@@ -40,7 +40,7 @@ public sealed class TrialDroppedGrammarMcpTests
                 new KnownProjectRegistry(machine).Record(key, fixture.Project, DateTimeOffset.UtcNow);
             var context = new ServerContext(fixture.Project, MotifProductVersion.CurrentText,
                 new NoRunnerLauncher(new JobRunnerLaunchOptions(managedRoot, null)), new ActivityLog(),
-                ToolProfile.Load("full"), TextWriter.Null);
+                ToolProfile.Load("full"), TextWriter.Null).ForActor(TestActors.Mcp);
 
             var tool = TrialReviewTools.ReadJob(context, proposal, job, TimeSpan.FromSeconds(30));
 

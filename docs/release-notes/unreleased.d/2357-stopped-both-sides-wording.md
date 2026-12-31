@@ -1,0 +1,1 @@
+- The gate no longer says a word "finished in the Baseline" when it was stopped there too, after finding a Reading. The answer is unchanged.

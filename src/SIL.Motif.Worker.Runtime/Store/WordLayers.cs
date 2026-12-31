@@ -40,6 +40,9 @@ internal static class WordLayers
         WordOutcome.MemoryCapped.ToStoredOutcome(), WordOutcome.Skipped.ToStoredOutcome(),
     ];
 
+    // The outcome says this for a row that keeps no whole evidence.
+    private static bool StoppedAtMemory(string outcome) => outcome == WordOutcome.MemoryCapped.ToStoredOutcome();
+
     private static readonly JsonSerializerOptions EntryJson = new(ParseMorphEvidence.StoredJsonOptions)
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.Never,
@@ -817,6 +820,7 @@ internal static class WordLayers
                         extra.Unavailable ?? [])
                     {
                         SchemaVersion = ParseMorphEvidence.SchemaVersion,
+                        MemoryCapped = StoppedAtMemory(Outcomes[outcome]),
                         Refusal = extra.Refusal,
                         Attempts = extra.EvidenceAttempts,
                         Screened = (row.Ending & Screened) != 0,
@@ -889,7 +893,7 @@ internal static class WordLayers
         var evidence = AssessmentRepository.CanonicalizeMorphology(word.Morphology);
         var derivable = evidence is null || (evidence.Schema == ParseMorphEvidence.Schema &&
             evidence.SchemaVersion == ParseMorphEvidence.SchemaVersion && evidence.Word == word.Word &&
-            evidence.ElapsedMs == 0);
+            evidence.ElapsedMs == 0 && evidence.MemoryCapped == StoppedAtMemory(word.Outcome));
         List<Reading>? readings = null;
         if (evidence is not null)
         {

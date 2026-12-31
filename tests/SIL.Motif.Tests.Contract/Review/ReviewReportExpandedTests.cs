@@ -257,7 +257,8 @@ public sealed class ReviewReportExpandedTests
         };
         var typeInfo = options.GetTypeInfo(typeof(ReportView));
         var expected = typeInfo.Properties
-            .Where(property => !property.IsExtensionData)
+            // An ignored property stays in the contract with no getter.
+            .Where(property => !property.IsExtensionData && property.Get is not null)
             .Select(property => property.Name)
             .Order(StringComparer.Ordinal)
             .ToArray();

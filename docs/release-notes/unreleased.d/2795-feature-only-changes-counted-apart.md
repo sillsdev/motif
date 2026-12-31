@@ -1,0 +1,1 @@
+- A reading that changed only its feature values is no longer counted as a partial loss. The Trial report counts those words apart and names each feature value that was added or removed.

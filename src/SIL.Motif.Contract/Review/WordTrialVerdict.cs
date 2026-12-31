@@ -47,7 +47,7 @@ public sealed record LostReading(ReadingSignature Lost, bool Approved, IReadOnly
 /// <param name="LostParse">Whether the word lost its parse.</param>
 /// <param name="LostReadings">The Readings it lost while keeping others.</param>
 /// <param name="ExpectedCapped">For a declared word stopped after on a parser budget, how it stood before; else null.</param>
-/// <param name="BlockingStop">Whether a word that finished before did not finish after, and nothing excuses it.</param>
+/// <param name="BlockingStop">Whether a word that had a Reading or finished before did not finish after, and nothing excuses it.</param>
 public sealed record WordVerdict(TrialWordKey Key, SecondReading SecondReading, ReadingPatternCover? Pattern,
     bool LostParse, IReadOnlyList<LostReading> LostReadings, string? ExpectedCapped, bool BlockingStop);
 
