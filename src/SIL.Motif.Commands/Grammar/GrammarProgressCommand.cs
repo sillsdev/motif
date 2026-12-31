@@ -48,6 +48,10 @@ public static partial class GrammarProgressCommand
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(actor);
+        if (request.Delta && request.Since is null)
+            return CommandOutcome<GrammarProgressResponse>.Refused(new Refusal(RefusalCodes.ProgressSinceInvalid,
+                FailureReason.InvalidArgument,
+                "--delta needs --since: a date such as 2026-01-31, a UTC time or a Proposal id."));
         var whole = request.Since is { } since
             ? EventsSince(request.ProjectPath, since)
             : Run(request, DateTimeOffset.UtcNow, null);
@@ -58,11 +62,13 @@ public static partial class GrammarProgressCommand
             return CommandOutcome<GrammarProgressResponse>.Refused(new Refusal(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument,
                 $"Use a limit from 1 to {ResultPaging.MaxLimit}."));
         var report = whole.Value!;
+        if (request.Delta)
+            report = report with { Events = null, EventsTotal = null, Delta = GrammarProgressDeltaRead.Over(report.Events!) };
         if (request.Out is { } path)
         {
             var written = OutFileGuard.WriteJson(path, request.Force,
                 request.Limit is null && offset == 0 ? report : report.Window(offset, request.Limit ?? int.MaxValue),
-                ReadFile.RowsWritten(report.Events?.Count ?? report.Measures.Count, offset, request.Limit),
+                ReadFile.RowsWritten(report.Delta?.Numbers.Count ?? report.Events?.Count ?? report.Measures.Count, offset, request.Limit),
                 request.ProjectPath, actor);
             if (written.Refusal is not null) return CommandOutcome<GrammarProgressResponse>.Refused(written.Refusal);
             report = report with { Out = written.Receipt };
@@ -363,7 +369,7 @@ public static partial class GrammarProgressCommand
             .ToDictionary(group => group.Key, group => group.Last(), StringComparer.Ordinal);
         var limits = ReadLimits(assessment);
         return (assessment, new StoredParse(selection.Name, selection.Sha256, selection.Words,
-            tokens, measured, limits.Time, limits.Work) { Patterns = PatternRead.Read(database, project) });
+            corpus.HasCounts ? tokens : null, measured, limits.Time, limits.Work) { Patterns = PatternRead.Read(database, project) });
     }
 
     internal static Dictionary<string, int> TokensByType(CorpusWordList corpus) => corpus.Words
@@ -405,7 +411,9 @@ public static partial class GrammarProgressCommand
         var digest = "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
             string.Join("\n", corpus.Words.Select(word => word.Form + "\t" + word.Tokens.ToString(CultureInfo.InvariantCulture))))));
         return (new StoredParse("corpus: " + source.Path, digest, words,
-            corpus.Words.ToDictionary(word => word.Form, word => (int)Math.Min(word.Tokens, int.MaxValue), StringComparer.Ordinal),
+            corpus.HasCounts
+                ? corpus.Words.ToDictionary(word => word.Form, word => (int)Math.Min(word.Tokens, int.MaxValue), StringComparer.Ordinal)
+                : null,
             measured, null, null), null, corpus);
     }
 

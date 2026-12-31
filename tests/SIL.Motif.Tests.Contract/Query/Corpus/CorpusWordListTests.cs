@@ -26,6 +26,14 @@ public sealed class CorpusWordListTests
         Assert.Null(corpus.Words[1].ParseState);
     }
 
+    [Theory]
+    [InlineData("na\t3\nsi\t1\n", true)]
+    [InlineData("na\t3\nsi\n", false)]
+    [InlineData("word\nna\n", false)]
+    [InlineData("word\ttokens\nna\t4\n", true)]
+    public void ACorpusHasCountsOnlyWhenEveryLineGaveOne(string tsv, bool counted) =>
+        Assert.Equal(counted, CorpusWordList.ParseTsv(tsv).HasCounts);
+
     [Fact]
     public void AThirdColumnWithoutAHeaderIsRefusedNamingTheLayout()
     {

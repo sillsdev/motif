@@ -3548,7 +3548,7 @@ try
                     grammarProgressParsed.GetValue("cursor"), grammarProgressParsed.GetValue("out"),
                     grammarProgressParsed.GetFlag("force"),
                     next => PagingFlags.NextCommand("grammar progress", [], progressNextFlags, next, grammarProgressLimit),
-                    grammarProgressParsed.GetValue("since")), actor));
+                    grammarProgressParsed.GetValue("since"), grammarProgressParsed.GetFlag("delta")), actor));
                 break;
             }
             if (positionals.Count >= 1 && positionals[0] == "duplication")

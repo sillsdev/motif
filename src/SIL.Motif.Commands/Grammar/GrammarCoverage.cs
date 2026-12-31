@@ -142,7 +142,9 @@ internal static class GrammarCoverage
                 var files = CorpusWordList.SplitSources(declared.Value!.Path).ToList();
                 var corpus = CorpusWordList.LoadMany(files, new CorpusOptions(), out _);
                 var selection = Selection.Create("corpus: " + declared.Value.Path, corpus.Words.Select(word => word.Form));
-                return Of(selection.Name, selection.Words, GrammarProgressCommand.TokensByType(corpus), files);
+                var list = Of(selection.Name, selection.Words, GrammarProgressCommand.TokensByType(corpus), files);
+                // The hash keeps what the files hold; only real occurrence counts are given out as tokens.
+                return corpus.HasCounts || list is null ? list : list with { Tokens = null };
             }
         }
         using var connection = database.OpenConnection();
@@ -266,7 +268,13 @@ internal static class GrammarCoverage
                 applies == 0 ? ProgressCoverageSource.WholeCorpus : ProgressCoverageSource.BaselineAndAffectedTrial,
                 applies, list.Words.Count, list.Words.Count - carried, carried, (int)(types?.Adjudicated ?? 0),
                 tokens?.Adjudicated, states.Count(standing => standing is CoverageWord.Stopped or CoverageWord.StoppedByClock),
-                states.Count(standing => standing == CoverageWord.Skipped)),
+                states.Count(standing => standing == CoverageWord.Skipped))
+            {
+                ListHash = list.Hash,
+                Parser = identity.Parser,
+                WorkLimit = identity.WorkLimit,
+                TimeLimitMs = identity.TimeLimitMs,
+            },
             State = new CoverageState(list.Hash, identity.GrammarAfter, identity.Parser, identity.WorkLimit,
                 identity.TimeLimitMs, applies, states),
         };

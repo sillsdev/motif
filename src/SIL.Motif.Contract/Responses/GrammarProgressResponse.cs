@@ -85,6 +85,10 @@ public sealed record GrammarProgressResponse(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? EventsTotal { get; init; }
 
+    /// <summary>How the recorded numbers moved since a point; present only when asked for, and never paged.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GrammarProgressDelta? Delta { get; init; }
+
     /// <summary>The cursor that starts the next page of measures; null at the end or when this is not a page.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? NextCursor { get; init; }
@@ -104,6 +108,7 @@ public sealed record GrammarProgressResponse(
     /// <summary>One page of the measures; the total still says how many the report holds.</summary>
     public GrammarProgressResponse Window(int offset, int limit)
     {
+        if (Delta is not null) return this;
         if (Events is { } events)
         {
             var rows = ResultPaging.Window(events, offset, limit);
