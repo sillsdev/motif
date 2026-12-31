@@ -388,6 +388,10 @@ public sealed record ReportView(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<TrialLaterDeclaration>? LaterDeclarations { get; init; }
 
+    /// <summary>What the change did to the words, counted at publishing; null on a report that did not count it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TrialChangeFacts? ChangeFacts { get; init; }
+
     /// <summary>When this report was last produced again from its retained evidence and so made the one Apply judges; null when it never was. <c>CreatedUtc</c> is never overwritten.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? JudgedUtc { get; init; }

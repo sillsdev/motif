@@ -133,12 +133,11 @@ internal sealed class BaselineCauseSource : IReadingCauseSource, IDisposable
         try
         {
             if (new BaselineRepository(database).GetCurrentEvidence(projectKey) is not { } evidence) return source;
-            foreach (var text in evidence.Summary.Texts)
-                foreach (var (word, count) in text.OccurrencesByWord)
-                {
-                    var key = Key(word);
-                    source._tokens[key] = source._tokens.GetValueOrDefault(key) + count;
-                }
+            foreach (var (word, count) in evidence.Summary.TokensByWord())
+            {
+                var key = Key(word);
+                source._tokens[key] = source._tokens.GetValueOrDefault(key) + count;
+            }
             if (File.Exists(evidence.Baseline.FwDataPath) || Directory.Exists(evidence.Baseline.FwDataPath))
                 source._reader = BaselineReadCache.Open(evidence.Baseline.FwDataPath);
         }
