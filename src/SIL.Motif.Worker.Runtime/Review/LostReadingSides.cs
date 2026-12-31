@@ -59,7 +59,9 @@ internal static class LostReadingSides
                 if (form.Completion != Completion.Complete && !Rejected(form)) return (before, null, true, form);
                 continue;
             }
-            if (form.Completion != Completion.Complete || Rows(assertions, form, Side.After) is not { } rows)
+            // An unsigned reading there cannot show that an old one is kept.
+            if (form.Completion != Completion.Complete || Rows(assertions, form, Side.After) is not { } rows ||
+                rows.Any(row => row.IdentityState != IdentityState.Exact))
                 return (before, null, true, form);
             kept.AddRange(rows.Where(row => kept.All(held => held.Signature?.Id != row.Signature?.Id)));
         }

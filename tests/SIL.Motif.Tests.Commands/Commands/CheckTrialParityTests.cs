@@ -253,6 +253,19 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
         }
     }
 
+    // The word now reads another way as written, so only the lowercase form could show the reading it had is kept.
+    [Theory]
+    [InlineData(Capped)]
+    [InlineData(TimedOut)]
+    [InlineData("unknown")]
+    public void CheckAndATrialAgreeWhenTheLowercaseFormCannotSayWhatItKept(string lowerAfter)
+    {
+        var (check, trial) = Capitalised((NotSegmentable, "plain"), ("approved", lowerAfter));
+
+        Assert.Equal(TrialGateState.Unmeasured, trial.State);
+        Assert.Equal(TrialGateState.Unmeasured, check.Verdict);
+    }
+
     [Fact]
     public void AReadingLostOnlyThroughTheLowercaseFormCanBeExpectedByItsAnalysisId()
     {
@@ -327,7 +340,7 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
         }
         using var fixture = new SqliteProjectFixture();
         AssessedWord Row(ParseWordEvidence row) => new(row.Word,
-            row.Capped ? "capped" : row.Analyses.Count > 0 ? "analysed" : "no-analysis", []) { Morphology = row };
+            row.Capped ? "capped" : row.TimedOut ? "timed-out" : row.InvalidShape ? "skipped" : row.Analyses.Count > 0 ? "analysed" : "no-analysis", []) { Morphology = row };
         string proposal = null!;
         Assert.True(ProjectStoreCommand.Run(fixture.Project, MotifProductVersion.CurrentText, (database, at) =>
         {
@@ -466,6 +479,7 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
             readings["plain"] = [Morph(first.LexemeFormOA, first)];
             readings["plain2"] = [Morph(other, first)];
             readings["other"] = [end];
+            readings["unknown"] = [new ParseMorph(Guid.NewGuid().ToString("D"), Guid.NewGuid().ToString("D"), null, null)];
             if (capitalApproved is not null)
                 NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 {
@@ -494,14 +508,15 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
     }
 
     private static ParseWordEvidence Evidence(int index, string word, string named,
-        Dictionary<string, ParseMorph[]> readings) => new("pangloss.parse-analysis", index, word, 1, false, named == Capped,
+        Dictionary<string, ParseMorph[]> readings) => new("pangloss.parse-analysis", index, word, 1, named == TimedOut, named == Capped,
         named == NotSegmentable,
-        named.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(name => name != NotSegmentable && name != Capped)
+        named.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(name => name is not (NotSegmentable or Capped or TimedOut))
             .Select(name => new ParseAnalysis(readings[name])).ToArray(),
         []);
 
     private const string NotSegmentable = "not-segmentable";
     private const string Capped = "capped";
+    private const string TimedOut = "timed-out";
 
     private static PanGlossOutcome NothingDropped() =>
         new PanGlossOutcome.Completed(CheckDroppedGrammarTests.Report([]), string.Empty, TimeSpan.Zero);
