@@ -2,6 +2,7 @@ using System.Globalization;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Assess;
+using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Store;
@@ -13,6 +14,11 @@ namespace SIL.Motif.Commands.Affected;
 /// <param name="Share">The share of the words the screen left in the set; null when it did not finish.</param>
 /// <param name="Skips">The Trials since then that parsed everything because of these figures.</param>
 internal sealed record RecordedScreen(double Seconds, double? Share, int Skips = 0);
+
+/// <summary>The time to parse every word once, or why the saved records give none.</summary>
+/// <param name="Parse">The estimated time; null when the records give none.</param>
+/// <param name="Missing">The line that says why there is no estimate; null when there is one.</param>
+internal sealed record StoredTimes(TimeSpan? Parse, string? Missing);
 
 /// <summary>
 /// The rule of <c>--scope auto</c>: a screen runs when the last one of its class took less than the parsing it saved on one
@@ -43,15 +49,16 @@ internal static class ScreenCostRule
     internal static MarkedScreenRun Run(ICostedScreenSource source, MarkedScreenInput input, MotifDatabase database,
         TrialLimits? limits, CancellationToken cancellationToken, Action<string>? notice = null)
     {
-        var parse = source.ParserSha256 is { } sha
+        var times = source.ParserSha256 is { } sha
             ? StoredParse(new AssessmentRepository(database), input.Words, limits, sha)
-            : null;
-        return Run(source, input, parse, LastScreen(database, source.ParserVersion, ClassOf(input.Marks)), cancellationToken, notice);
+            : new StoredTimes(null, NoTimes);
+        return Run(source, input, times.Parse, LastScreen(database, source.ParserVersion, ClassOf(input.Marks)), cancellationToken,
+            notice, times.Missing);
     }
 
     /// <summary>As the overload that reads the store, with the full parse time and the last screen it gives.</summary>
     internal static MarkedScreenRun Run(IMarkedScreenSource source, MarkedScreenInput input, TimeSpan? parse, RecordedScreen? last,
-        CancellationToken cancellationToken, Action<string>? notice = null)
+        CancellationToken cancellationToken, Action<string>? notice = null, string? missing = null)
     {
         double? parseSeconds = parse is { } time ? Math.Round(time.TotalSeconds, 1) : null;
         var markClass = ClassOf(input.Marks);
@@ -63,7 +70,7 @@ internal static class ScreenCostRule
             new([], [], AffectedFallbacks.ScreenSkippedCost, "none (cost)", 0) { Cost = cost };
 
         if (parse is not { } full)
-            return Skip(Cost(TrialScreenCost.Skipped, "No screen: this project has no recorded parse times to judge its cost by."));
+            return Skip(Cost(TrialScreenCost.Skipped, missing ?? NoTimes));
 
         var cap = full * Share;
         var parsing = $"parsing everything takes about {Seconds(full.TotalSeconds)}";
@@ -123,32 +130,48 @@ internal static class ScreenCostRule
         return null;
     }
 
+    private const string NoTimes = "No screen: this project has no recorded parse times to judge its cost by.";
+
     /// <summary>
-    /// The time to parse every word once on <see cref="ScreenThreads"/> threads, from the per-word times saved under this parser
-    /// and these limits; null when they cover too few words. A word with no saved time takes the mean of those with one.
+    /// The time to parse every word once on <see cref="ScreenThreads"/> threads, from the per-word times saved for this parser
+    /// and work limit under any time limit and grammar: a finished parse took what it took, and a word the clock stopped took
+    /// at least its limit. A word with no saved time takes the mean of those with one. This estimates cost and reuses no result.
     /// </summary>
-    internal static TimeSpan? StoredParse(AssessmentRepository repository, IReadOnlyList<string> words, TrialLimits? limits,
+    internal static StoredTimes StoredParse(AssessmentRepository repository, IReadOnlyList<string> words, TrialLimits? limits,
         string parserSha256)
     {
-        var usable = new Dictionary<string, string>(StringComparer.Ordinal);
-        var rows = new Dictionary<string, (string SavedUtc, int Ms)>(StringComparer.Ordinal);
+        var usable = new Dictionary<string, (string SavedUtc, int? TimeoutMs)>(StringComparer.Ordinal);
+        var rows = new Dictionary<string, (bool Stopped, string SavedUtc, int Ms)>(StringComparer.Ordinal);
+        bool anyRun = false, sameParser = false;
         repository.ForEachBaselineBudget(
             [AssessmentKind.Coverage.ToStoredKind(), AssessmentKind.Correctness.ToStoredKind()],
             headers =>
             {
                 foreach (var header in headers)
-                    if (header.Invocation is { } run && run.ExecutableBytesSha256 == parserSha256 &&
-                        (limits is null || run.PerWordParserWorkLimit == limits.PerWordParserWorkLimit &&
-                            run.PerWordTimeoutMs == (int?)limits.PerWordLimit?.TotalMilliseconds))
-                        usable[header.AssessmentId] = header.SavedUtc;
+                {
+                    if (header.Invocation is not { } run) continue;
+                    anyRun = true;
+                    if (run.ExecutableBytesSha256 != parserSha256) continue;
+                    sameParser = true;
+                    if (limits is not null && run.PerWordParserWorkLimit != limits.PerWordParserWorkLimit) continue;
+                    usable[header.AssessmentId] = (header.SavedUtc, run.PerWordTimeoutMs);
+                }
                 return usable.Count > 0;
             },
             (header, word) =>
             {
-                if (word.ElapsedMs is not { } elapsed || !usable.TryGetValue(header.AssessmentId, out var savedUtc)) return;
+                if (!usable.TryGetValue(header.AssessmentId, out var run) || !word.Outcome.TryParseStoredOutcome(out var outcome))
+                    return;
+                var timedOut = outcome == WordOutcome.TimedOut || word.MorphologyTimedOut;
+                var stopped = timedOut || outcome == WordOutcome.MemoryCapped;
+                if (!stopped && outcome is not (WordOutcome.Analysed or WordOutcome.NoAnalysis or WordOutcome.Capped)) return;
+                var elapsed = timedOut && run.TimeoutMs is { } limit ? Math.Max(word.ElapsedMs ?? 0, limit) : word.ElapsedMs;
+                if (elapsed is not { } ms) return;
                 var key = AffectedSet.Normalize(word.Word);
-                if (!rows.TryGetValue(key, out var held) || string.CompareOrdinal(savedUtc, held.SavedUtc) > 0)
-                    rows[key] = (savedUtc, elapsed);
+                // A finished row beats a stopped one; then the newest wins.
+                if (!rows.TryGetValue(key, out var held) || (stopped != held.Stopped ? held.Stopped
+                        : string.CompareOrdinal(run.SavedUtc, held.SavedUtc) > 0))
+                    rows[key] = (stopped, run.SavedUtc, ms);
             });
         double timed = 0;
         var found = 0;
@@ -158,8 +181,14 @@ internal static class ScreenCostRule
                 found++;
                 timed += row.Ms;
             }
-        if (found == 0 || found < words.Count * StoredCoverage) return null;
-        return TimeSpan.FromMilliseconds(timed / found * words.Count / ScreenThreads);
+        if (found > 0 && found >= words.Count * StoredCoverage)
+            return new StoredTimes(TimeSpan.FromMilliseconds(timed / found * words.Count / ScreenThreads), null);
+        if (!anyRun) return new StoredTimes(null, NoTimes);
+        if (usable.Count > 0)
+            return new StoredTimes(null,
+                $"No screen: recorded parse times cover {found:N0} of {words.Count:N0} words, too few to judge its cost by.");
+        var other = !sameParser ? "are for another parser build" : "are for another parser work limit";
+        return new StoredTimes(null, $"No screen: the recorded parse times {other}, so its cost cannot be judged.");
     }
 
     private static string Seconds(double seconds) =>

@@ -1,4 +1,5 @@
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Affected;
 using SIL.Motif.Commands.Assess;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Requests;
@@ -55,6 +56,21 @@ public sealed class LongerTimeLimitReuseTests(PristineProjectFixture pristine) :
             .Where(word => word.Word == Slow).ToArray();
         Assert.NotEmpty(slow);
         Assert.All(slow, word => Assert.True(word.IsIncomplete));
+    }
+
+    [Fact]
+    public void TimesThatJudgeAScreensCostAreNotReusedAsResults()
+    {
+        var (assess, path, _) = Seed("complete", 2000);
+        using (var database = ProjectMotifDatabase.Open(path))
+        {
+            var parser = Path.Combine(_root, "parser", Path.GetFileName(FakeParser.ExecutablePath));
+            Assert.NotNull(ScreenCostRule.StoredParse(new AssessmentRepository(database), [Quick, Slow],
+                new TrialLimits(TimeSpan.FromMilliseconds(1999), ParserWorkLimit.Default),
+                BatchInvocationEvidence.DigestFile(parser)).Parse);
+        }
+
+        Assert.Equal(0, assess(1999, [Quick, Slow]).ParseReuse!.ReusedWords);
     }
 
     // One kept run under 3000 ms; afterwards the slow word times out, and every word parsed is logged.
