@@ -34,7 +34,8 @@ path is to write the rule, test the hypothesis, check parsimony, and only then e
 
 ## Largest first, small fixes together
 
-Do the change that helps the most running words first, and put small fixes together in one Proposal. Every Proposal
+When you choose the work, do the change that helps the most running words first, and put small fixes together in one
+Proposal. When a person asked for something, do that. Every Proposal
 costs about the same Trial, reading and Apply, whether it helps ten words or ten thousand. The issue list is not in
 size order: count each issue's running words from saved readings, keep the number as a `size:<n>` label, and compare.
 This is guidance: a small fix may go alone when there is a reason, such as a wrong form that is already published.

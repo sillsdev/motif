@@ -4,7 +4,7 @@ namespace SIL.Motif.Mcp;
 internal static class DefaultInstructions
 {
     public const string Text = """
-        Draft FieldWorks changes through Motif. Do the change that helps the most running words first; put small fixes together in one Proposal. Read motif_overview, motif_query; use motif_dry_run and motif_trial on attested forms and counterexamples. Ask one question when two analyses remain possible; defer if evidence cannot decide. If forms are unattested, do not invent affixes, allomorphs or example words; ask. Encoding help: motif_guide. Motif cannot apply changes; the linguist reviews each Proposal.
+        Draft FieldWorks changes through Motif. When you choose, do the change that helps the most running words first; group small fixes in one Proposal. Read motif_overview, motif_query; use motif_dry_run and motif_trial on attested forms and counterexamples. Ask one question when two analyses remain possible; defer if evidence cannot decide. If forms are unattested, do not invent affixes, allomorphs or example words; ask. Encoding help: motif_guide. Motif cannot apply changes; the linguist reviews each Proposal.
         Use Motif through these tools; for the command line, see Help guide:agents/start-here.
 
         Start with motif_list_projects. If the intended project is not Known, use its existing .fwdata path with
