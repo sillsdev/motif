@@ -37,6 +37,22 @@ try {
     # The temp folder may lie inside this repository, whose own build files must not reach the stubs.
     foreach ($name in 'Directory.Build.props', 'Directory.Build.targets') { Set-StubFile $name '<Project />' }
 
+    # A generated regex puts its source path in a type name, so the path must be mapped away.
+    $compiled = foreach ($name in 'first-linked', 'second-linked', 'first-clone', 'second-clone') {
+        New-Item -ItemType Directory -Force -Path (Join-Path $root $name) | Out-Null
+        Copy-Item -LiteralPath (Join-Path $repoRoot 'Directory.Build.Common.props') -Destination (Join-Path $root $name)
+        if ($name -like '*-linked') { Set-StubFile "$name/.git" 'gitdir: elsewhere' }
+        else { New-Item -ItemType Directory -Force -Path (Join-Path $root "$name/.git") | Out-Null }
+        Set-StubFile "$name/Directory.Build.props" '<Project><Import Project="Directory.Build.Common.props" /></Project>'
+        Set-StubFile "$name/Stub.csproj" '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>'
+        Set-StubFile "$name/Stub.cs" 'using System.Text.RegularExpressions;
+public static partial class Stub { [GeneratedRegex("a+")] public static partial Regex A(); }'
+        Invoke-StubBuild "$name/Stub.csproj"
+        (Get-FileHash -LiteralPath (Join-Path $root "$name/obj/Debug/net10.0/Stub.dll")).Hash
+    }
+    if ($compiled[0] -ne $compiled[1]) { throw 'Two linked worktrees must compile the same source to the same bytes.' }
+    if ($compiled[2] -eq $compiled[3]) { throw 'A main clone keeps real paths, for its debugger.' }
+
     # CA2200 is an analyzer warning the SDK has on by default.
     Set-StubFile 'analyzers/Directory.Build.props' ('<Project><Import Project="' + (Join-Path $repoRoot 'Directory.Build.Analyzers.props') + '" /></Project>')
     Set-StubFile 'analyzers/Stub.csproj' $library
