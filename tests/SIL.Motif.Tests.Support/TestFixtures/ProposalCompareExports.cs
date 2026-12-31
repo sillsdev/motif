@@ -351,14 +351,20 @@ public static class ProposalCompareExports
             ReviewBaselines = beforePartitions,
             BaselineAssessmentIds = beforeAssessmentIds,
         };
-        var resultJson = JsonSerializer.Serialize(new
+        var result = JsonSerializer.SerializeToNode(new
         {
             assessmentIds = afterAssessmentIds,
             reviewAfter = afterPartitions,
             build = TrialBuildIdentity.Running(PanGlossExecutable.TryLocate()),
-            baselineToken = forApply ? baselineToken : null,
-            droppedGrammar = forApply ? new SIL.Motif.Contract.Responses.DroppedGrammar([], 0) : null,
-        }, MotifJson.CreateOptions());
+        }, MotifJson.CreateOptions())!.AsObject();
+        // Readers tell an absent member from a null one, so only a Trial meant for Apply has these.
+        if (forApply)
+        {
+            result["baselineToken"] = JsonSerializer.SerializeToNode(baselineToken, MotifJson.CreateOptions());
+            result["droppedGrammar"] = JsonSerializer.SerializeToNode(
+                new SIL.Motif.Contract.Responses.DroppedGrammar([], 0), MotifJson.CreateOptions());
+        }
+        var resultJson = result.ToJsonString(MotifJson.CreateOptions());
         using (var connection = database.OpenConnection())
         using (var command = connection.CreateCommand())
         {

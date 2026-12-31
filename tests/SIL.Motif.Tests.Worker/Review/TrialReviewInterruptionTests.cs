@@ -49,6 +49,24 @@ public sealed class TrialReviewInterruptionTests
         Assert.False(new TrialGateEvidence(["first"]).ExcusesIncomplete(item, beforeRejected: false));
     }
 
+    [Theory]
+    [InlineData(false, "work-limit")]
+    [InlineData(true, "memory-limit")]
+    public void AWordCappedInAnUnfinishedBatchNamesItsLimitAndCanBeDeclaredCapped(bool memory, string reason)
+    {
+        var word = TrialReviewEvidence.PartialWord(Row("first", capped: true) with { MemoryCapped = memory });
+        var observed = Assert.Single(TrialReviewEvidence.Observe(Inputs(), ["a"], [word]));
+        Assert.Equal(new[] { reason }, observed.StopReasons);
+
+        var side = ReviewCaseSideFacts.NotMeasured with { Completion = observed.Completion, StopReasons = observed.StopReasons };
+        var item = new ReviewCaseDelta("a", "first", "first", "ws", false, false, false, [], [], [], [])
+        {
+            Before = side with { Completion = Completion.Complete, StopReasons = [] },
+            After = side,
+        };
+        Assert.True(new TrialGateEvidence(["first"]).ExcusesIncomplete(item, beforeRejected: false));
+    }
+
     [Fact]
     public void MemoryKilledBatchDoesNotMarkEveryWordMemoryStopped()
     {

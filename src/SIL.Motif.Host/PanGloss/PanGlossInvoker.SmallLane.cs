@@ -301,8 +301,12 @@ public sealed partial class PanGlossInvoker
                 try
                 {
                     if (SIL.Motif.Host.Parser.ParseMorphEvidence.Deserialize(row.Analysis) is { } word)
-                        evidence.Add(SIL.Motif.Host.Parser.ParseMorphEvidence.ValidateAndInternRow(
-                            word, index, word.Word, guidPool));
+                    {
+                        var kept = SIL.Motif.Host.Parser.ParseMorphEvidence.ValidateAndInternRow(
+                            word, index, word.Word, guidPool);
+                        var memory = row.Tsv.Split('\t')[PanGlossInterfaceVersions.BatchTsvStatusColumn] == "MEMCAP";
+                        evidence.Add(memory ? kept with { MemoryCapped = true } : kept);
+                    }
                 }
                 catch (Exception exception) when (exception is JsonException or InvalidDataException
                     or NotSupportedException) { }

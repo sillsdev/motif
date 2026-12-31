@@ -445,7 +445,8 @@ public static class TrialReviewEvidence
     }
 
     internal static AssessedWord PartialWord(ParseWordEvidence row) =>
-        new(row.Word, row.InvalidShape ? "skipped" : row.TimedOut ? "timed-out" : row.Capped ? "stopped" :
+        new(row.Word, row.InvalidShape ? "skipped" : row.TimedOut ? "timed-out" :
+            row.MemoryCapped ? "memory-capped" : row.Capped ? "capped" :
             row.Analyses?.Count > 0 || row.Unavailable?.Count > 0 ? "analysed" : "no-analysis", []) { Morphology = row };
 
     internal static IReadOnlyList<ReadingAcceptance> MorphemeAcceptance(ParseAnalysis reading) =>
