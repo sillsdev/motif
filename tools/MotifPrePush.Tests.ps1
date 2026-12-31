@@ -246,6 +246,42 @@ try {
         $env:MOTIF_ANALYZERS = $origAnalyzers
         $env:NUGET_PACKAGES = $origNuget
     }
+
+    # A package bump that came from main is in no change of the branch, so only a restore sees that obj is stale.
+    if ($IsLinux) {
+        $staleRepo = Join-Path $root 'stale-assets'
+        $fake = Join-Path $root 'fake'
+        New-Item -ItemType Directory -Force -Path "$staleRepo/tools/App/obj", "$fake/icu" | Out-Null
+        Copy-Item -Path (Join-Path $PSScriptRoot '*.psm1'), (Join-Path $PSScriptRoot 'icu-payload.json') -Destination "$staleRepo/tools"
+        Set-Content -LiteralPath "$staleRepo/build.ps1" -Value 'exit 0'
+        Set-Content -LiteralPath "$staleRepo/.gitignore" -Value "bin/`nobj/"
+        Set-Content -LiteralPath "$staleRepo/tools/App/App.csproj" -Value '<Project />'
+        Set-Content -LiteralPath "$staleRepo/tools/App/One.cs" -Value 'class One {}'
+        & git -C $staleRepo init -q -b main
+        & git -C $staleRepo add -A
+        & git -C $staleRepo -c user.name=t -c user.email=t@t commit -q -m init
+        Set-Content -LiteralPath "$staleRepo/tools/App/One.cs" -Value 'class One { }'
+        Set-Content -LiteralPath "$staleRepo/tools/App/obj/project.assets.json" -Value '{}'
+        foreach ($library in (Get-Content -Raw "$staleRepo/tools/icu-payload.json" | ConvertFrom-Json).rids.'linux-x64'.libraries) {
+            Set-Content -LiteralPath "$fake/icu/$library" -Value ''
+        }
+        Set-Content -LiteralPath "$fake/dotnet" -Value "#!/bin/sh`necho `"`$@`" >> `"$fake/dotnet.log`""
+        & chmod +x "$fake/dotnet"
+        $saved = @{ PATH = $env:PATH; MOTIF_SIL_ICU_STAGE = $env:MOTIF_SIL_ICU_STAGE; SharedCompilationId = $env:SharedCompilationId; NUGET_PACKAGES = $env:NUGET_PACKAGES }
+        try {
+            $env:PATH = "${fake}:$env:PATH"
+            $env:MOTIF_SIL_ICU_STAGE = "$fake/icu"
+            $env:SharedCompilationId = 'none'
+            $env:NUGET_PACKAGES = Join-Path $root '.nuget-packages'
+            Import-Module (Join-Path $PSScriptRoot 'MotifToolEnvironment.psm1') -Global
+            Import-Module (Join-Path $PSScriptRoot 'MotifProcessHygiene.psm1') -Global
+            Import-Module (Join-Path $PSScriptRoot 'MotifRestore.psm1') -Global
+            Assert-Equal 0 (Invoke-MotifPrePush -RepoRoot $staleRepo) 'The stand-in build must pass.'
+        }
+        finally { foreach ($entry in $saved.GetEnumerator()) { [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value) } }
+        $calls = @(Get-Content -LiteralPath "$fake/dotnet.log" | ForEach-Object { ($_ -split ' ')[0] })
+        Assert-Equal 'restore build' ($calls -join ' ') 'The pre-push build must restore even when the branch changed no restore input.'
+    }
 }
 finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue

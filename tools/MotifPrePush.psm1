@@ -214,6 +214,7 @@ function Invoke-MotifTargetBuild {
         [Parameter(Mandatory)][string] $Label,
         [string] $Analyzers,
         [string[]] $BuildArgument = @(),
+        [switch] $AlwaysRestore,
         [scriptblock] $WhileLocked
     )
 
@@ -238,7 +239,7 @@ function Invoke-MotifTargetBuild {
         foreach ($relProj in $Projects) {
             $projPath = Join-Path $RepoRoot $relProj
             $assetsPath = Join-Path (Split-Path -Parent $projPath) 'obj/project.assets.json'
-            if ($restoreInputsChanged -or -not (Test-Path -LiteralPath $assetsPath -PathType Leaf)) {
+            if ($AlwaysRestore -or $restoreInputsChanged -or -not (Test-Path -LiteralPath $assetsPath -PathType Leaf)) {
                 $restore = Invoke-MotifRestore -Target $projPath -MaxNodes $nodes
                 $restore.Output | ForEach-Object { Write-Host $_ }
                 if ($restore.ExitCode -ne 0) {
@@ -495,8 +496,10 @@ function Invoke-MotifPrePush {
     $runGuards = if ($guards.Count -gt 0) {
         { Invoke-MotifGuardTests -RepoRoot $RepoRoot -Configuration $Configuration -Guard $guards }
     }
+    # obj/ can be older than a package change that came from main, which no change of the branch shows. NuGet compares
+    # the content and leaves a current project alone.
     $code = Invoke-MotifTargetBuild -RepoRoot $RepoRoot -Configuration $Configuration -Projects $buildProjects `
-        -ChangedPaths $changedPaths -Label 'pre-push' -Analyzers '1' -WhileLocked $runGuards
+        -ChangedPaths $changedPaths -Label 'pre-push' -Analyzers '1' -AlwaysRestore -WhileLocked $runGuards
     if ($code -eq 0) {
         Write-Host ''
         Write-Host "PrePush OK: hygiene, analyzers for $($buildProjects.Count) project(s) and $($guards.Count) guard class(es) passed." -ForegroundColor Green
