@@ -1,0 +1,140 @@
+using System.Text;
+using SIL.Motif.Commands;
+using SIL.Motif.Commands.Catalog;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
+using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Store;
+using Xunit;
+
+namespace SIL.Motif.Tests.Commands;
+
+/// <summary>#2050: a list reads the fields it shows from a stored Proposal and does not build the whole of it.</summary>
+public sealed class ProposalStandingsLargeDocumentTests : IDisposable
+{
+    private readonly string _root = MachineScope.Scratch("SIL.Motif.ProposalStandingsLarge", Guid.NewGuid().ToString("N"));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("draft")]
+    public void APageOverLargeProposalsStaysUnderAMemoryCeiling(string? status)
+    {
+        using var fixture = new TrialsTests.ProjectFixture(_root);
+        var repository = new ProposalRepository(fixture.Database);
+        long stored = Save(repository, operations: 40, dependencies: 4000, "very large");
+        for (var i = 0; i < 6; i++) stored += Save(repository, operations: 20, dependencies: 1000, "large " + i);
+        Assert.True(stored > 7 * 1024 * 1024, $"the documents are only {stored} bytes");
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var page = ProposalStandingsCommand.Read(fixture.Database, fixture.Project, includeSetAside: false, status: status)
+            .Value!.Window(0, 1);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(status is null ? 1 : 0, page.Proposals.Count);
+        Assert.Empty(page.Unreadable);
+        // Building one Proposal costs about ten times its bytes; reading its fields costs little more than the bytes.
+        Assert.True(allocated < 2 * stored + 8 * 1024 * 1024,
+            $"listing {stored} bytes of Proposals allocated {allocated} bytes");
+    }
+
+    [Fact]
+    public void TheListedFieldsAreThoseTheWholeProposalGives()
+    {
+        using var fixture = new TrialsTests.ProjectFixture(_root);
+        var repository = new ProposalRepository(fixture.Database);
+        var first = Changing("cat", "dog");
+        var second = Changing("dog", "eel");
+        repository.SaveRevision(first.Record, TestActors.Person.Identity);
+        repository.SaveRevision(second.Record, TestActors.Person.Identity);
+
+        var (entries, unreadable) = ProposalStandingsCommand.LoadEntries(repository, repository.ListIds());
+
+        Assert.Empty(unreadable);
+        foreach (var (record, json) in new[] { first, second })
+        {
+            var whole = ProposalJsonParser.Parse(json);
+            var entry = Assert.Single(entries, item => item.Record.ProposalId == record.ProposalId);
+            Assert.Equal(ProposalStandingsCommand.ChangeKinds(whole), entry.ChangeKinds);
+            Assert.Equal(ProposalCommands.ChangedWords(whole).Order(), entry.ChangedWords.Order());
+            Assert.Equal(2, entry.ChangedWords.Count);
+            Assert.Equal(("a builder", "a model", "a question"), (entry.Builder, entry.Model, entry.Question));
+            Assert.Equal(record.IntentDigest, entry.IntentDigest);
+        }
+        var cards = ProposalStandingsCommand.Read(fixture.Database, fixture.Project, includeSetAside: false).Value!;
+        Assert.All(cards.Proposals, card => Assert.Single(card.AlsoChangedBy));
+    }
+
+    [Theory]
+    [InlineData("cut off")]
+    [InlineData("trailing text")]
+    [InlineData("unknown kind")]
+    [InlineData("unknown property")]
+    [InlineData("unknown operation property")]
+    [InlineData("repeated operation id")]
+    [InlineData("no contract version")]
+    [InlineData("dependsOn not a list")]
+    public void ADocumentTheListCannotTrustIsReportedAndNotShown(string damage)
+    {
+        using var fixture = new TrialsTests.ProjectFixture(_root);
+        var good = fixture.SaveProposal();
+        var (record, json) = Changing("cat", "dog");
+        var broken = damage switch
+        {
+            "cut off" => json[..^40],
+            "trailing text" => json + " x",
+            "unknown kind" => json.Replace("lexical/lexSense/setGloss", "lexical/lexSense/nope"),
+            "unknown property" => "{\"surprise\":1," + json[1..],
+            "unknown operation property" => json.Replace("\"kind\":", "\"surprise\":1,\"kind\":"),
+            "repeated operation id" => json.Replace("operation/", "operation/", StringComparison.Ordinal)
+                .Replace("\"operations\":[", "\"operations\":[" + Operation(json) + ","),
+            "no contract version" => json.Replace("\"lexical\":\"1.0\"", ""),
+            "dependsOn not a list" => json.Replace("\"kind\":", "\"dependsOn\":1,\"kind\":"),
+            _ => throw new ArgumentOutOfRangeException(nameof(damage)),
+        };
+        Assert.NotEqual(json, broken);
+        new ProposalRepository(fixture.Database).SaveRevision(record with { ProposalJson = broken }, TestActors.Person.Identity);
+
+        var standings = ProposalStandingsCommand.Read(fixture.Database, fixture.Project, includeSetAside: false).Value!;
+
+        Assert.Equal(good.Id.Value, Assert.Single(standings.Proposals).ProposalId);
+        Assert.Equal(record.ProposalId.Value, Assert.Single(standings.Unreadable).ProposalId);
+    }
+
+    public void Dispose() { try { Directory.Delete(_root, true); } catch (IOException) { } }
+
+    private static string Operation(string json)
+    {
+        var start = json.IndexOf("\"operations\":[", StringComparison.Ordinal) + "\"operations\":[".Length;
+        return json[start..(json.IndexOf("} } }", start, StringComparison.Ordinal) + 5)];
+    }
+
+    // A Proposal of glosses, each naming the word it changes.
+    private static (ProposalRevisionRecord Record, string Json) Changing(params string[] words)
+    {
+        var id = CanonicalId.Mint("proposal/");
+        var operations = words.Select(word =>
+            $$$"""{"operationId":"{{{CanonicalId.Mint("operation/").Value}}}","kind":"lexical/lexSense/setGloss","target":"{{{CanonicalId.Mint("lexSense/").Value}}}","after":{"ws":"en","text":"x"},"extensions":{"changeFit":{"wordformForm":"{{{word}}}"} } }""");
+        var json = $$$"""{"contractVersions":{"lexical":"1.0"},"proposalId":"{{{id.Value}}}","operations":[{{{string.Join(',', operations)}}}],"extensions":{"builtBy":"a builder","model":"a model","question":"a question"}}""";
+        return (Record(id, json, "words"), json);
+    }
+
+    private static long Save(ProposalRepository repository, int operations, int dependencies, string label)
+    {
+        var id = CanonicalId.Mint("proposal/");
+        var shared = string.Join(',', Enumerable.Range(0, dependencies)
+            .Select(_ => "\"" + CanonicalId.Mint("operation/").Value + "\""));
+        var json = new StringBuilder($$$"""{"contractVersions":{"lexical":"1.0"},"proposalId":"{{{id.Value}}}","operations":[""");
+        for (var i = 0; i < operations; i++)
+            json.Append(i == 0 ? "" : ",").Append(
+                $$$"""{"operationId":"{{{CanonicalId.Mint("operation/").Value}}}","kind":"lexical/lexSense/setGloss","target":"{{{CanonicalId.Mint("lexSense/").Value}}}","after":{"ws":"en","text":"x"},"dependsOn":[{{{shared}}}]}""");
+        json.Append("]}");
+        repository.SaveRevision(Record(id, json.ToString(), label), TestActors.Person.Identity);
+        return json.Length;
+    }
+
+    private static ProposalRevisionRecord Record(CanonicalId id, string json, string label) =>
+        new(id, "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(json))),
+            json, "proposed", label, null, null);
+}

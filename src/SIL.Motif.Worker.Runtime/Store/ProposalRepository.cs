@@ -2,6 +2,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Projection.Store;
 using System.Globalization;
 using System.Text;
+using System.Text.Unicode;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Jobs;
@@ -301,6 +302,27 @@ public sealed class ProposalRepository : IProposalRepository
         using var reader = command.ExecuteReader();
         if (!reader.Read()) throw new KeyNotFoundException($"Proposal '{proposalId.Value}' was not found.");
         return ReadDraftRecord(reader);
+    }
+
+    /// <summary>
+    /// Gets what a list reads from one Proposal. A committed revision's content comes as its stored UTF-8 bytes, without a
+    /// byte order mark, and no string is made of it; a Draft comes as <see cref="Get"/> gives it, with null content.
+    /// </summary>
+    public (ProposalRecord Record, ReadOnlyMemory<byte>? Content) GetForList(CanonicalId proposalId)
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = CurrentSelectSql + " WHERE p.ProposalId = $id;";
+        command.Parameters.AddWithValue("$id", proposalId.Value);
+        using var reader = command.ExecuteReader();
+        if (!reader.Read()) throw new KeyNotFoundException($"Proposal '{proposalId.Value}' was not found.");
+        RepositoryReadCounters.ProposalDocumentsRead(1);
+        if (!reader.IsDBNull(9)) return (ReadRecord(reader), null);
+
+        ReadOnlyMemory<byte> content = CommittedBytes(reader);
+        if (!Utf8.IsValid(content.Span)) throw NotUtf8(null);
+        if (content.Span.StartsWith(Encoding.UTF8.Preamble)) content = content[Encoding.UTF8.Preamble.Length..];
+        return (Record(reader, null, null), content);
     }
 
     /// <inheritdoc />
@@ -1529,39 +1551,37 @@ public sealed class ProposalRepository : IProposalRepository
 
     private static ProposalRecord ReadRecord(SqliteDataReader reader)
     {
-        var proposalId = CanonicalId.Parse(reader.GetString(0));
-        var draftName = reader.IsDBNull(9) ? null : reader.GetString(9);
-        var intentDigest = reader.IsDBNull(1) ? null : reader.GetString(1);
-        string? json;
-        byte[]? bytes = null;
-        if (draftName is not null)
+        // A reopened Draft keeps its committed digest, but reads must show its editable content.
+        if (!reader.IsDBNull(9)) return Record(reader, reader.IsDBNull(10) ? null : reader.GetString(10), null);
+
+        var bytes = CommittedBytes(reader);
+        try
         {
-            // A reopened Draft keeps its committed digest, but reads must show its editable content.
-            json = reader.IsDBNull(10) ? null : reader.GetString(10);
+            return Record(reader, new UTF8Encoding(false, true).GetString(bytes).TrimStart('\uFEFF'), bytes);
         }
-        else
+        catch (DecoderFallbackException exception)
         {
-            if (reader.IsDBNull(2) || reader[2] is not byte[] committedBytes)
-                throw new InvalidDataException("Stored Proposal JSON must be a non-null BLOB (store inconsistency).");
-            bytes = committedBytes;
-            try
-            {
-                json = new UTF8Encoding(false, true).GetString(bytes).TrimStart('\uFEFF');
-            }
-            catch (DecoderFallbackException exception)
-            {
-                throw new InvalidDataException("The stored Proposal JSON is not valid UTF-8.", exception);
-            }
+            throw NotUtf8(exception);
         }
-        return new ProposalRecord(proposalId, intentDigest, json, reader.GetString(3),
-            reader.IsDBNull(4) ? null : reader.GetString(4), reader.IsDBNull(5) ? null : reader.GetString(5),
-            reader.IsDBNull(6) ? null : reader.GetString(6), bytes,
+    }
+
+    private static byte[] CommittedBytes(SqliteDataReader reader) =>
+        !reader.IsDBNull(2) && reader[2] is byte[] bytes
+            ? bytes
+            : throw new InvalidDataException("Stored Proposal JSON must be a non-null BLOB (store inconsistency).");
+
+    private static InvalidDataException NotUtf8(Exception? inner) =>
+        new("The stored Proposal JSON is not valid UTF-8.", inner);
+
+    private static ProposalRecord Record(SqliteDataReader reader, string? json, byte[]? bytes) =>
+        new(CanonicalId.Parse(reader.GetString(0)), reader.IsDBNull(1) ? null : reader.GetString(1), json,
+            reader.GetString(3), reader.IsDBNull(4) ? null : reader.GetString(4),
+            reader.IsDBNull(5) ? null : reader.GetString(5), reader.IsDBNull(6) ? null : reader.GetString(6), bytes,
             reader.IsDBNull(7) ? null : reader.GetString(7), reader.IsDBNull(8) ? null : reader.GetString(8),
-            draftName, reader.IsDBNull(11) ? null : reader.GetString(11))
+            reader.IsDBNull(9) ? null : reader.GetString(9), reader.IsDBNull(11) ? null : reader.GetString(11))
         {
             RationaleIntentDigest = Text(reader, 12), RationaleUpdatedUtc = Text(reader, 13),
         };
-    }
 
     private const string DraftStatus = "draft";
 

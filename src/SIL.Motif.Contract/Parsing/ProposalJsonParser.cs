@@ -1,5 +1,7 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Ids;
@@ -65,11 +67,124 @@ public static class ProposalJsonParser
         var requires = ParseRequires(root, proposalId);
         var operations = ParseOperations(root);
 
-        ValidateContractVersionsCoverGroups(contractVersions, operations);
+        ValidateContractVersionsCoverGroups(contractVersions,
+            operations.Select(operation => OperationKind.GetGroup(operation.Kind)).ToHashSet(StringComparer.Ordinal));
 
         var extensions = ParseExtensions(root, "the Proposal");
 
         return new Proposal(contractVersions, proposalId, requires, operations, extensions);
+    }
+
+    /// <summary>
+    /// Reads a stored Proposal's UTF-8 JSON once, front to back, for a list: each operation is handed over and dropped, so
+    /// memory follows the largest operation and not the document. Returns the Proposal's <c>extensions</c>.
+    /// </summary>
+    /// <remarks>
+    /// An operation is handed over without its <c>dependsOn</c> and <c>provenance</c>, which are only checked to be arrays.
+    /// Everything else <see cref="Parse"/> refuses is refused here.
+    /// </remarks>
+    /// <exception cref="ContractParseException">The document is not a Proposal.</exception>
+    /// <exception cref="JsonException">The document is not one whole JSON value.</exception>
+    public static JsonElement? ScanForList(ReadOnlySpan<byte> utf8, Action<OperationEnvelope> operation)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        var reader = new Utf8JsonReader(utf8);
+        reader.Read();
+        if (reader.TokenType != JsonTokenType.StartObject)
+            throw new ContractParseException("A Proposal must be a JSON object.");
+
+        var header = new ArrayBufferWriter<byte>();
+        var groups = new HashSet<string>(StringComparer.Ordinal);
+        var seenOperationIds = new HashSet<CanonicalId>();
+        var seenEntityIds = new HashSet<CanonicalId>();
+        var scratch = new ArrayBufferWriter<byte>();
+        var hasOperations = false;
+        header.Write("{"u8);
+        while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+        {
+            var start = (int)reader.TokenStartIndex;
+            var name = reader.GetString()!;
+            if (!ProposalProperties.Contains(name))
+                throw new ContractParseException($"Unknown property '{name}' on the Proposal.");
+            reader.Read();
+            if (name != "operations")
+            {
+                reader.Skip();
+                AppendMember(header, utf8[start..(int)reader.BytesConsumed]);
+                continue;
+            }
+            if (reader.TokenType != JsonTokenType.StartArray)
+                throw new ContractParseException("'operations' is required and must be an array.");
+            hasOperations = true;
+            while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+            {
+                var read = ScanOperation(ref reader, utf8, scratch);
+                AddOnce(read, seenOperationIds, seenEntityIds);
+                groups.Add(OperationKind.GetGroup(read.Kind));
+                operation(read);
+            }
+        }
+        // Throws for a document that goes on after its closing brace.
+        reader.Read();
+        if (!hasOperations)
+            throw new ContractParseException("'operations' is required and must be an array.");
+        header.Write("}"u8);
+
+        using var document = JsonDocument.Parse(header.WrittenMemory);
+        var root = document.RootElement;
+        var contractVersions = ParseContractVersions(root);
+        ParseRequires(root, ParseRequiredId(root, "proposalId"));
+        ValidateContractVersionsCoverGroups(contractVersions, groups);
+        return ParseExtensions(root, "the Proposal");
+    }
+
+    private static OperationEnvelope ScanOperation(ref Utf8JsonReader reader, ReadOnlySpan<byte> utf8,
+        ArrayBufferWriter<byte> scratch)
+    {
+        if (reader.TokenType != JsonTokenType.StartObject)
+            throw new ContractParseException("Each operation must be a JSON object.");
+        scratch.ResetWrittenCount();
+        scratch.Write("{"u8);
+        while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+        {
+            var start = (int)reader.TokenStartIndex;
+            var dependsOn = reader.ValueTextEquals("dependsOn"u8);
+            var unused = dependsOn || reader.ValueTextEquals("provenance"u8);
+            reader.Read();
+            if (unused && reader.TokenType != JsonTokenType.StartArray)
+                throw new ContractParseException(dependsOn
+                    ? "'dependsOn' must be an array of operation ids."
+                    : "'provenance' must be an array.");
+            reader.Skip();
+            if (!unused) AppendMember(scratch, utf8[start..(int)reader.BytesConsumed]);
+        }
+        scratch.Write("}"u8);
+        using var document = JsonDocument.Parse(scratch.WrittenMemory);
+        return ParseOperation(document.RootElement);
+    }
+
+    private static void AppendMember(ArrayBufferWriter<byte> target, ReadOnlySpan<byte> member)
+    {
+        if (target.WrittenCount > 1) target.Write(","u8);
+        target.Write(member);
+    }
+
+    private static void AddOnce(OperationEnvelope operation, HashSet<CanonicalId> operationIds,
+        HashSet<CanonicalId> entityIds)
+    {
+        if (!operationIds.Add(operation.OperationId))
+        {
+            throw new ContractParseException(
+                $"Duplicate operationId '{operation.OperationId.Value}' within a Proposal. " +
+                "Operation ids must be unique within one Proposal.");
+        }
+
+        if (operation.EntityId is { } entityId && !entityIds.Add(entityId))
+        {
+            throw new ContractParseException(
+                $"entityId '{entityId.Value}' has more than one creator operation in this " +
+                "Proposal. A proposed entity id may have only one creator operation.");
+        }
     }
 
     private static Dictionary<string, string> ParseContractVersions(JsonElement root)
@@ -144,20 +259,7 @@ public static class ProposalJsonParser
         foreach (var operationEl in operationsEl.EnumerateArray())
         {
             var operation = ParseOperation(operationEl);
-
-            if (!seenOperationIds.Add(operation.OperationId))
-            {
-                throw new ContractParseException(
-                    $"Duplicate operationId '{operation.OperationId.Value}' within a Proposal. " +
-                    "Operation ids must be unique within one Proposal.");
-            }
-
-            if (operation.EntityId is { } entityId && !seenEntityIds.Add(entityId))
-            {
-                throw new ContractParseException(
-                    $"entityId '{entityId.Value}' has more than one creator operation in this " +
-                    "Proposal. A proposed entity id may have only one creator operation.");
-            }
+            AddOnce(operation, seenOperationIds, seenEntityIds);
 
             operations.Add(operation);
         }
@@ -167,12 +269,8 @@ public static class ProposalJsonParser
 
     private static void ValidateContractVersionsCoverGroups(
         Dictionary<string, string> contractVersions,
-        List<OperationEnvelope> operations)
+        HashSet<string> usedGroups)
     {
-        var usedGroups = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var operation in operations)
-            usedGroups.Add(OperationKind.GetGroup(operation.Kind));
-
         foreach (var group in usedGroups)
         {
             if (!contractVersions.ContainsKey(group))

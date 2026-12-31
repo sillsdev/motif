@@ -2497,6 +2497,11 @@ public static partial class ProposalCommands
     internal static IReadOnlyCollection<string> ChangedWords(SIL.Motif.Contract.Model.Proposal proposal) =>
         Distinct(proposal, FitWord);
 
+    internal static IEnumerable<string> ChangedWords(JsonElement? extension) =>
+        extension is { ValueKind: JsonValueKind.Object } payload
+            ? FitWord(payload).Where(word => !string.IsNullOrWhiteSpace(word)).Select(word => word!)
+            : [];
+
     // Trial scope only: never an Apply readiness or overlap "changed word".
     internal static IReadOnlyCollection<string> TrialScopeWords(SIL.Motif.Contract.Model.Proposal proposal) =>
         Distinct(proposal, extension => FitWord(extension).Concat(TrialWords(extension)));
