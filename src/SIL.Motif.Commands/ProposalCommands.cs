@@ -528,94 +528,18 @@ public static partial class ProposalCommands
                 if (request.ExpectedRevision is not null &&
                     DraftRevision.Compute(draftRecord.ProposalJson) != request.ExpectedRevision)
                     return CommandOutcome<ProposalFinalizedResponse>.Refused(DraftRevisionConflict(request.DraftName));
-                var draft = DeserializeDraft(draftRecord.ProposalJson!);
-
-                if (string.IsNullOrWhiteSpace(draft.Label))
-                {
-                    return CommandOutcome<ProposalFinalizedResponse>.Refused(DraftInvalid(
-                        $"Draft '{request.DraftName}' cannot be finalized without a short description (label). " +
-                        $"Set it with 'label --draft {request.DraftName} <text>', then finalize again.",
-                        ("draftName", request.DraftName)));
-                }
-
-                if (string.IsNullOrWhiteSpace(draftRecord.Rationale))
-                {
-                    return CommandOutcome<ProposalFinalizedResponse>.Refused(new Refusal(
-                        "proposal.rationale-empty", FailureReason.InvalidArgument,
-                        $"Draft '{request.DraftName}' cannot be finalized without a Rationale. Write what the " +
-                        $"Proposal changes and why with 'proposal rationale {draft.ProposalId} --text <markdown>', " +
-                        "then finalize again.",
-                        Fact(("draftName", request.DraftName), ("proposalId", draft.ProposalId))));
-                }
-
                 // Rechecked as the Baseline may have moved; a Draft declined or withdrawn reaches no reviewer.
                 var reachesReviewer = request.ThenMove?.To is not (ManifestStatus.Rejected or ManifestStatus.Withdrawn);
-                var storedRationale = draftRecord.Rationale;
-                if (reachesReviewer)
-                {
-                    var rationale = check(database, project, draftRecord.Rationale);
-                    if (rationale.ProjectUnavailable)
-                        return CommandOutcome<ProposalFinalizedResponse>.Refused(ProposalTexts.RationaleUnchecked(
-                            $"Draft '{request.DraftName}' cannot be finalized yet: its Rationale links to the project, " +
-                            "but the project's Baseline could not be read to check it. Try again, or capture a Baseline first.",
-                            ("draftName", request.DraftName), ("proposalId", draft.ProposalId)));
-                    if (!rationale.IsClean)
-                        return CommandOutcome<ProposalFinalizedResponse>.Refused(ProposalTexts.RationaleFindings(
-                            $"Draft '{request.DraftName}' cannot be finalized while its Rationale has something a reader " +
-                            $"would see as wrong. Fix these with 'proposal rationale {draft.ProposalId} --text <markdown>', " +
-                            "then finalize again:", rationale.Findings,
-                            ("draftName", request.DraftName), ("proposalId", draft.ProposalId)));
+                var judged = JudgeDraft(database, project, repository, request.DraftName, draftRecord, reachesReviewer, check,
                     // An older text with a raw < is stored in its normalised form; only that escape is rewritten here.
-                    var normalized = ProposalTextChecker.Normalize(storedRationale!);
-                    if (!string.Equals(normalized, storedRationale, StringComparison.Ordinal))
-                    {
-                        if (!repository.NormalizeRationaleText(CanonicalId.Parse(draft.ProposalId), storedRationale!, normalized,
-                                new RationaleWriteExpectation(draftRecord.Status, draftRecord.DraftName)))
-                            return CommandOutcome<ProposalFinalizedResponse>.Refused(ProposalTexts.RationaleStale(
-                                $"Draft '{request.DraftName}' was not finalized: its Rationale changed after it was checked. " +
-                                "Finalize again.", ("draftName", request.DraftName), ("proposalId", draft.ProposalId)));
-                        storedRationale = normalized;
-                    }
-                }
+                    (proposalId, stored, normalized) => repository.NormalizeRationaleText(CanonicalId.Parse(proposalId), stored,
+                        normalized, new RationaleWriteExpectation(draftRecord.Status, draftRecord.DraftName)));
+                if (judged.Refusal is not null) return CommandOutcome<ProposalFinalizedResponse>.Refused(judged.Refusal);
+                var (draft, envelope, proposalJson, storedRationale, black) =
+                    (judged.Draft!, judged.Envelope!, judged.ProposalJson!, judged.Rationale, judged.Black);
                 var thenMove = request.ThenMove is { Comment: { } comment } move
                     ? move with { Comment = ProposalTexts.Check(database, project, comment).Text }
                     : request.ThenMove;
-
-                if (draft.Operations.Count == 0)
-                {
-                    return CommandOutcome<ProposalFinalizedResponse>.Refused(DraftInvalid(
-                        $"Draft '{request.DraftName}' has no operations; add at least one (e.g. " +
-                        "'add-set-gloss') before finalize.",
-                        ("draftName", request.DraftName)));
-                }
-
-                // Pending changes, declined and withdrawn Drafts reach no reviewer.
-                var needsBlack = reachesReviewer && !draftRecord.IsPendingChanges;
-                BlackRecordView? black = null;
-                if (needsBlack && BlackRefusal(database, project, repository, draftRecord, draft, out black) is { } blackRefusal)
-                    return CommandOutcome<ProposalFinalizedResponse>.Refused(blackRefusal);
-
-                var proposalJson = BuildProposalJson(draft);
-                // Parsing canonicalizes language tags, and finalize opens no project that would have started SLDR.
-                SIL.Motif.Host.LcmUtils.FwDataProjectLoader.Init();
-
-                SIL.Motif.Contract.Model.Proposal envelope;
-                try
-                {
-                    envelope = ProposalJsonParser.Parse(proposalJson);
-                }
-                catch (ContractParseException ex)
-                {
-                    return CommandOutcome<ProposalFinalizedResponse>.Refused(new Refusal(
-                        "proposal.inconsistent", FailureReason.Refused,
-                        $"Draft '{request.DraftName}' failed Proposal validation: {ex.Message}",
-                        Fact(("draftName", request.DraftName))));
-                }
-
-                SIL.Motif.Runner.Operations.ProposalOperationSlotValidator.Validate(envelope);
-
-                if (reachesReviewer && SourcePathRefusal(project, envelope, request.DraftName) is { } pathRefusal)
-                    return CommandOutcome<ProposalFinalizedResponse>.Refused(pathRefusal);
 
                 var intentDigest = IntentDigest.Compute(envelope);
 
@@ -667,6 +591,103 @@ public static partial class ProposalCommands
             warnings.Add($"New headwords were not looked up in the negative word sets: {exception.Message}");
         }
         return warnings.Count > 0 ? warnings : null;
+    }
+
+    /// <summary>What finalizing a Draft finds: the refusal, or the content it would commit.</summary>
+    internal sealed record DraftJudgment(Refusal? Refusal, DraftDocument? Draft = null,
+        SIL.Motif.Contract.Model.Proposal? Envelope = null, string? ProposalJson = null, string? Rationale = null,
+        BlackRecordView? Black = null);
+
+    /// <summary>
+    /// Every check finalizing a Draft makes. It writes only through <paramref name="normalize"/>, so a caller that passes
+    /// none changes nothing.
+    /// </summary>
+    internal static DraftJudgment JudgeDraft(MotifDatabase database, ProjectLocator project, ProposalRepository repository,
+        string draftName, ProposalRecord draftRecord, bool reachesReviewer, ProposalTexts.TextCheck check,
+        Func<string, string, string, bool>? normalize = null)
+    {
+        var draft = DeserializeDraft(draftRecord.ProposalJson!);
+
+        if (string.IsNullOrWhiteSpace(draft.Label))
+        {
+            return new(DraftInvalid(
+                $"Draft '{draftName}' cannot be finalized without a short description (label). " +
+                $"Set it with 'label --draft {draftName} <text>', then finalize again.",
+                ("draftName", draftName)));
+        }
+
+        if (string.IsNullOrWhiteSpace(draftRecord.Rationale))
+        {
+            return new(new Refusal(
+                "proposal.rationale-empty", FailureReason.InvalidArgument,
+                $"Draft '{draftName}' cannot be finalized without a Rationale. Write what the " +
+                $"Proposal changes and why with 'proposal rationale {draft.ProposalId} --text <markdown>', " +
+                "then finalize again.",
+                Fact(("draftName", draftName), ("proposalId", draft.ProposalId))));
+        }
+
+        var storedRationale = draftRecord.Rationale;
+        if (reachesReviewer)
+        {
+            var rationale = check(database, project, draftRecord.Rationale);
+            if (rationale.ProjectUnavailable)
+                return new(ProposalTexts.RationaleUnchecked(
+                    $"Draft '{draftName}' cannot be finalized yet: its Rationale links to the project, " +
+                    "but the project's Baseline could not be read to check it. Try again, or capture a Baseline first.",
+                    ("draftName", draftName), ("proposalId", draft.ProposalId)));
+            if (!rationale.IsClean)
+                return new(ProposalTexts.RationaleFindings(
+                    $"Draft '{draftName}' cannot be finalized while its Rationale has something a reader " +
+                    $"would see as wrong. Fix these with 'proposal rationale {draft.ProposalId} --text <markdown>', " +
+                    "then finalize again:", rationale.Findings,
+                    ("draftName", draftName), ("proposalId", draft.ProposalId)));
+            var normalized = ProposalTextChecker.Normalize(storedRationale!);
+            if (normalize is not null && !string.Equals(normalized, storedRationale, StringComparison.Ordinal))
+            {
+                if (!normalize(draft.ProposalId, storedRationale!, normalized))
+                    return new(ProposalTexts.RationaleStale(
+                        $"Draft '{draftName}' was not finalized: its Rationale changed after it was checked. " +
+                        "Finalize again.", ("draftName", draftName), ("proposalId", draft.ProposalId)));
+                storedRationale = normalized;
+            }
+        }
+
+        if (draft.Operations.Count == 0)
+        {
+            return new(DraftInvalid(
+                $"Draft '{draftName}' has no operations; add at least one (e.g. " +
+                "'add-set-gloss') before finalize.",
+                ("draftName", draftName)));
+        }
+
+        // Pending changes, declined and withdrawn Drafts reach no reviewer.
+        var needsBlack = reachesReviewer && !draftRecord.IsPendingChanges;
+        BlackRecordView? black = null;
+        if (needsBlack && BlackRefusal(database, project, repository, draftRecord, draft, out black) is { } blackRefusal)
+            return new(blackRefusal);
+
+        var proposalJson = BuildProposalJson(draft);
+        // Parsing canonicalizes language tags, and finalize opens no project that would have started SLDR.
+        SIL.Motif.Host.LcmUtils.FwDataProjectLoader.Init();
+
+        SIL.Motif.Contract.Model.Proposal envelope;
+        try
+        {
+            envelope = ProposalJsonParser.Parse(proposalJson);
+        }
+        catch (ContractParseException ex)
+        {
+            return new(new Refusal(
+                "proposal.inconsistent", FailureReason.Refused,
+                $"Draft '{draftName}' failed Proposal validation: {ex.Message}",
+                Fact(("draftName", draftName))));
+        }
+
+        SIL.Motif.Runner.Operations.ProposalOperationSlotValidator.Validate(envelope);
+
+        if (reachesReviewer && SourcePathRefusal(project, envelope, draftName) is { } pathRefusal)
+            return new(pathRefusal);
+        return new(null, draft, envelope, proposalJson, storedRationale, black);
     }
 
     private static Refusal DraftRevisionConflict(string draftName) => new(
@@ -1701,12 +1722,7 @@ public static partial class ProposalCommands
             var recovered = RecordAlreadyAppliedFromLog(database, repository, project, id, envelope, markerCache);
             if (recovered is null)
             {
-                return CommandOutcome<ApplyProjection>.Refused(new Refusal(
-                    "apply.reconciliation-needed", FailureReason.StoreInconsistent,
-                    $"An earlier Apply left a warning beside this project ({ProjectReconciliationMarker.PathFor(project.FullFwDataPath)}), " +
-                    $"and the project's applied log has no entry for Proposal {id}. Inspect the project file, then choose " +
-                    "Refresh in the Motif window to acknowledge the warning, before applying.",
-                    Fact(("proposalId", id))));
+                return CommandOutcome<ApplyProjection>.Refused(ReconciliationNeededRefusal(project, id));
             }
             return WithWarning(recovered, ClearMarkerIfNothingOutstanding(database, repository, project, markerCache));
         }
@@ -2622,6 +2638,77 @@ public static partial class ProposalCommands
             ? words.EnumerateArray().Where(word => word.ValueKind == JsonValueKind.String).Select(word => word.GetString())
             : [];
 
+    /// <summary>Why a declined, withdrawn or superseded Proposal cannot be applied, or null for any other status.</summary>
+    internal static Refusal? ClosedStatusRefusal(ProposalRecord record, string id)
+    {
+        (string? StatusWord, string? NextStep) closed = record.Status switch
+        {
+            ManifestStatus.Rejected => ("Declined", "Reopen it, then Finalize its Draft, before applying it."),
+            ManifestStatus.Withdrawn => ("Withdrawn", "Reopen it, then Finalize its Draft, before applying it."),
+            ManifestStatus.Superseded => ("Superseded", $"Open replacement Proposal {record.SupersededBy} instead."),
+            _ => (null, null),
+        };
+        return closed.StatusWord is null ? null : new Refusal(
+            "proposal.invalid-status", FailureReason.Refused,
+            $"Proposal {id} is {closed.StatusWord} and cannot be applied. {closed.NextStep}",
+            Fact(("proposalId", id), ("status", record.Status), ("supersededBy", record.SupersededBy)));
+    }
+
+    internal static Refusal DryRunMissingRefusal(string id) => new(
+        "apply.dry-run-missing", FailureReason.Refused,
+        $"Proposal {id} has no bound DryRun recorded. Run 'motif dry-run {id} --project <fwdata>' first, " +
+        $"then 'motif apply --proposal {id} --project <fwdata>'.",
+        Fact(("proposalId", id)));
+
+    internal static Refusal ReconciliationNeededRefusal(ProjectLocator project, string id) => new(
+        "apply.reconciliation-needed", FailureReason.StoreInconsistent,
+        $"An earlier Apply left a warning beside this project ({ProjectReconciliationMarker.PathFor(project.FullFwDataPath)}), " +
+        $"and the project's applied log has no entry for Proposal {id}. Inspect the project file, then choose " +
+        "Refresh in the Motif window to acknowledge the warning, before applying.",
+        Fact(("proposalId", id)));
+
+    internal static Refusal AppliedNotInProjectRefusal(string id) => new(
+        RefusalCodes.ApplyAppliedNotInProject, FailureReason.Refused,
+        $"Proposal {id} is recorded as applied, but the project does not hold it (a restored backup or " +
+        "a Send/Receive may have reverted it). Its Trial evidence is gone. Next: author a new Proposal " +
+        "and run a Trial on it.",
+        Fact(("proposalId", id)));
+
+    /// <summary>The first refusal Apply gives from the weighed evidence, or null when it may go on.</summary>
+    internal static Refusal? AuthorizationRefusal(ApplyAuthorizationDecision authorization, ProjectLocator project,
+        string id, bool applied, bool force)
+    {
+        if (authorization.PendingRefusal is { } pending) return pending;
+        if (!force && authorization.BuildRefusal is { } build) return build;
+        if (authorization.GateRefusal is { } heldByGate && (!force || authorization.GateStop is { Unmeasured: true }))
+            return heldByGate;
+        var candidate = authorization.Candidate;
+        var readiness = authorization.Readiness;
+        // An applied Proposal's evidence is released at Apply; its repeat records nothing new, so it needs none.
+        if (applied || authorization.Authorized(force)) return null;
+        var guidance = candidate is null
+            ? "Apply requires a Correctness Assessment for this revision. Run a Trial that collects " +
+              "approved morphology comparisons; timing-only evidence cannot satisfy this requirement. " +
+              "In a project with no stems, inspect the recorded parse results and approved comparisons. " +
+              "A Correctness result with zero approved expectations supplies no comparison of approved readings."
+            : "Review the Correctness evidence and resolve the reported readiness reasons before applying.";
+        return new Refusal(
+            readiness.IsRegression ? "apply.regression"
+                : readiness.HasDroppedGrammar ? "apply.dropped-grammar" : "apply.not-ready",
+            FailureReason.Refused,
+            $"Proposal {id} is not ready to apply: {string.Join("; ", readiness.Reasons)}. {guidance}" +
+            SIL.Motif.Contract.Review.ReportView.StoppedWayOut(
+                Queries.TrialAdvice.ProjectArg(project.FullFwDataPath), id, readiness.RefusedStops.Count,
+                readiness.RefusedStops.Count(stop => stop.ExpectCappedExcuses),
+                readiness.RefusedStops.Count(stop => stop.AtCompoundDepth)) +
+            DescribeCandidate(candidate, authorization.Considered, authorization.Unread,
+                authorization.JudgedTogether, authorization.CountsTrials) +
+            (readiness.Orphans.Count > 0 ? " Next: " + Readiness.RetireNext + "." : ""),
+            readiness.Orphans.Count > 0
+                ? Fact(("proposalId", id), ("assessmentId", candidate?.AssessmentId), ("next", Readiness.RetireNext))
+                : Fact(("proposalId", id), ("assessmentId", candidate?.AssessmentId)));
+    }
+
     internal static CommandOutcome<ApplyProjection> BuildApplyProjection(
         MotifDatabase database, ProjectLocator project, string proposalId, Actor actor, ProjectApplyLease? lease,
         bool force = false, ApplyAttribution? attribution = null, bool noBackground = false,
@@ -2656,20 +2743,8 @@ public static partial class ProposalCommands
                     $"Proposal {id} has an open Draft '{stored.DraftName}'. Finalize or discard the Draft before applying it.",
                     Fact(("proposalId", id), ("draftName", stored.DraftName))));
             }
-            (string? StatusWord, string? NextStep) closedStatus = record.Status switch
-            {
-                ManifestStatus.Rejected => ("Declined", "Reopen it, then Finalize its Draft, before applying it."),
-                ManifestStatus.Withdrawn => ("Withdrawn", "Reopen it, then Finalize its Draft, before applying it."),
-                ManifestStatus.Superseded => ("Superseded", $"Open replacement Proposal {record.SupersededBy} instead."),
-                _ => (null, null),
-            };
-            if (closedStatus.StatusWord is not null)
-            {
-                return CommandOutcome<ApplyProjection>.Refused(new Refusal(
-                    "proposal.invalid-status", FailureReason.Refused,
-                    $"Proposal {id} is {closedStatus.StatusWord} and cannot be applied. {closedStatus.NextStep}",
-                    Fact(("proposalId", id), ("status", record.Status), ("supersededBy", record.SupersededBy))));
-            }
+            if (ClosedStatusRefusal(record, id) is { } closed)
+                return CommandOutcome<ApplyProjection>.Refused(closed);
 
             // Recover a saved but unrecorded Apply before any preflight judges its changes.
             if (record.Status != ManifestStatus.Applied && ProjectReconciliationMarker.Exists(project.FullFwDataPath))
@@ -2698,13 +2773,7 @@ public static partial class ProposalCommands
 
             // ADR 0017 decision 4: a bare apply with no bound DryRun is a hard error, checked before loading the project.
             if (manifest.Anchor is null)
-            {
-                return CommandOutcome<ApplyProjection>.Refused(new Refusal(
-                    "apply.dry-run-missing", FailureReason.Refused,
-                    $"Proposal {id} has no bound DryRun recorded. Run 'motif dry-run {id} --project <fwdata>' first, " +
-                    $"then 'motif apply --proposal {id} --project <fwdata>'.",
-                    Fact(("proposalId", id))));
-            }
+                return CommandOutcome<ApplyProjection>.Refused(DryRunMissingRefusal(id));
 
             var configuration = new ProjectConfigurationReader().Read(project);
             var assessments = new AssessmentRepository(database);
@@ -2714,40 +2783,10 @@ public static partial class ProposalCommands
                 judgeGate: gatesPerson || actor.IsAgent, gateAlreadyAdmitted: actor.IsAgent, live: opened?.Cache,
                 configuration: configuration, admissionAlreadyChecked: true);
             CostTally.RecordStage("apply-admission", Stopwatch.GetTimestamp() - admissionStarted);
-            if (authorization.PendingRefusal is { } authorizationRefusal)
-                return CommandOutcome<ApplyProjection>.Refused(authorizationRefusal);
-            if (!force && authorization.BuildRefusal is { } buildRefusal)
-                return CommandOutcome<ApplyProjection>.Refused(buildRefusal);
-            if (authorization.GateRefusal is { } heldByGate &&
-                (!force || authorization.GateStop is { Unmeasured: true }))
-                return CommandOutcome<ApplyProjection>.Refused(heldByGate);
+            if (AuthorizationRefusal(authorization, project, id, record.Status == ManifestStatus.Applied, force) is { } unauthorized)
+                return CommandOutcome<ApplyProjection>.Refused(unauthorized);
             var candidate = authorization.Candidate;
             var readiness = authorization.Readiness;
-            // An applied Proposal's evidence is released at Apply; its repeat records nothing new, so it needs none.
-            if (record.Status != ManifestStatus.Applied && !authorization.Authorized(force))
-            {
-                var guidance = candidate is null
-                    ? "Apply requires a Correctness Assessment for this revision. Run a Trial that collects " +
-                      "approved morphology comparisons; timing-only evidence cannot satisfy this requirement. " +
-                      "In a project with no stems, inspect the recorded parse results and approved comparisons. " +
-                      "A Correctness result with zero approved expectations supplies no comparison of approved readings."
-                    : "Review the Correctness evidence and resolve the reported readiness reasons before applying.";
-                return CommandOutcome<ApplyProjection>.Refused(new Refusal(
-                    readiness.IsRegression ? "apply.regression"
-                        : readiness.HasDroppedGrammar ? "apply.dropped-grammar" : "apply.not-ready",
-                    FailureReason.Refused,
-                    $"Proposal {id} is not ready to apply: {string.Join("; ", readiness.Reasons)}. {guidance}" +
-                    SIL.Motif.Contract.Review.ReportView.StoppedWayOut(
-                        Queries.TrialAdvice.ProjectArg(project.FullFwDataPath), id, readiness.RefusedStops.Count,
-                        readiness.RefusedStops.Count(stop => stop.ExpectCappedExcuses),
-                        readiness.RefusedStops.Count(stop => stop.AtCompoundDepth)) +
-                    DescribeCandidate(candidate, authorization.Considered, authorization.Unread,
-                        authorization.JudgedTogether, authorization.CountsTrials) +
-                    (readiness.Orphans.Count > 0 ? " Next: " + Readiness.RetireNext + "." : ""),
-                    readiness.Orphans.Count > 0
-                        ? Fact(("proposalId", id), ("assessmentId", candidate?.AssessmentId), ("next", Readiness.RetireNext))
-                        : Fact(("proposalId", id), ("assessmentId", candidate?.AssessmentId))));
-            }
 
             FwDataProjectLoader loader;
             string? recordedSource;
@@ -2778,12 +2817,7 @@ public static partial class ProposalCommands
                 FwDataProjectLoader.RequireProjectPath(cache, project.FullFwDataPath);
                 // The skips above trust the store's Applied status; the project's own applied log must agree.
                 if (record.Status == ManifestStatus.Applied && ProposalApplier.FindAlreadyApplied(cache, envelope) is null)
-                    return CommandOutcome<ApplyProjection>.Refused(new Refusal(
-                        RefusalCodes.ApplyAppliedNotInProject, FailureReason.Refused,
-                        $"Proposal {id} is recorded as applied, but the project does not hold it (a restored backup or " +
-                        "a Send/Receive may have reverted it). Its Trial evidence is gone. Next: author a new Proposal " +
-                        "and run a Trial on it.",
-                        Fact(("proposalId", id))));
+                    return CommandOutcome<ApplyProjection>.Refused(AppliedNotInProjectRefusal(id));
                 if (record.Status != ManifestStatus.Applied &&
                     RecordAlreadyAppliedFromLog(database, repository, project, id, envelope, cache) is { } recordedFromLog)
                 {

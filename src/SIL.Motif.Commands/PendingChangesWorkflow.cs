@@ -113,12 +113,12 @@ public static class PendingChangesWorkflow
     // Lets a test run a second Apply between this one's reads and its Finalize, the window two processes share.
     internal static readonly AsyncLocal<Action?> BeforeFinalizeForTests = new();
 
-    private sealed record ApplyTarget(string ProjectPath, string ProposalId, string? ExpectedRevision, bool Force,
+    internal sealed record ApplyTarget(string ProjectPath, string ProposalId, string? ExpectedRevision, bool Force,
         DryRunSource DryRun, Actor Actor, ApplyAttribution? Attribution, bool NoBackground = false,
         TimeSpan? LockWait = null, long? InputTokens = null, long? OutputTokens = null);
 
     // Where the Dry Run Apply binds comes from; it is the only thing the front doors choose.
-    private enum DryRunSource
+    internal enum DryRunSource
     {
         // FieldWorks' save boundary: a Dry Run run now, so the pending changes need no Trial.
         Fresh,
@@ -221,18 +221,9 @@ public static class PendingChangesWorkflow
                         return CommandOutcome<ApplyIdentity>.Success(identity with { AlreadyInAppliedLog = true });
                     if (identity.AlreadyApplied)
                         return CommandOutcome<ApplyIdentity>.Success(identity);
-                    if (identity.Content is { } loadedContent &&
-                        ApplyAdmission.CheckProjectReads(new ApplyAdmissionContext(database, project, CanonicalId.Parse(identity.ProposalId),
-                            () => loadedContent.Operations, target.Actor, identity.IsPendingChanges, identity.AlreadyApplied,
-                            Cache: cache)) is { } contentRefusal)
-                        return CommandOutcome<ApplyIdentity>.Refused(contentRefusal);
-                    if (identity.PendingTrialRefusal is { } trialRefusal &&
-                        !TrialExempt(() => AutonomousTrialGate.ExemptOperations(project, identity.Content!.Operations, cache)))
-                        return CommandOutcome<ApplyIdentity>.Refused(trialRefusal);
-                    if (identity.ContentWithProvenance is { } content &&
-                        ProposalCommands.CheckGdrTitleExpectations(content, cache) is { } stale)
-                        return CommandOutcome<ApplyIdentity>.Refused(stale);
-                    return CommandOutcome<ApplyIdentity>.Success(identity);
+                    return CheckSavedProject(database, project, identity, target.Actor, cache) is { } refused
+                        ? CommandOutcome<ApplyIdentity>.Refused(refused)
+                        : CommandOutcome<ApplyIdentity>.Success(identity);
                 }
                 if (canReuseOpen)
                 {
@@ -262,14 +253,8 @@ public static class PendingChangesWorkflow
                 : ProposalCommands.Preflight(new PreflightRequest(target.ProjectPath, version, identity.ProposalId),
                     identity.Content));
             if (!fit.Succeeded) return CommandOutcome<ApplyPendingResult>.Refused(fit.Refusal!);
-            var uncertainOperations = fit.Value!.Changes
-                .Where(operation => operation.Status == ChangeFitStatus.Uncertain)
-                .Select(operation => operation.ChangeId ?? operation.OperationId).ToArray();
-            if (uncertainOperations.Length > 0)
-                return CommandOutcome<ApplyPendingResult>.Refused(PendingChangeRefusals.Uncertain(uncertainOperations));
-            if (fit.Value.Changes.Any(operation => !operation.StillFits))
-                return RefuseApply("apply.change-no-longer-fits",
-                    "One or more changes no longer fit the project. Remove those changes first.");
+            if (FitRefusal(fit.Value!.Changes) is { } unfit)
+                return CommandOutcome<ApplyPendingResult>.Refused(unfit);
             if (openedProject is not null && identity.Content is not null)
                 openedProject.Preflighted = new ProposalCommands.PreflightedEnvelope(
                     IntentDigest.Compute(identity.Content), openedProject.CurrentBaseline);
@@ -315,6 +300,33 @@ public static class PendingChangesWorkflow
         }
     }
 
+    /// <summary>The first refusal from the saved project's content, or else the Trial refusal held back for it.</summary>
+    internal static Refusal? CheckSavedProject(MotifDatabase database, ProjectLocator project, ApplyIdentity identity,
+        Actor actor, SIL.LCModel.LcmCache cache)
+    {
+        if (identity.Content is { } loaded &&
+            ApplyAdmission.CheckProjectReads(new ApplyAdmissionContext(database, project, CanonicalId.Parse(identity.ProposalId),
+                () => loaded.Operations, actor, identity.IsPendingChanges, identity.AlreadyApplied, Cache: cache)) is { } refused)
+            return refused;
+        if (identity.PendingTrialRefusal is { } trialRefusal &&
+            !TrialExempt(() => AutonomousTrialGate.ExemptOperations(project, identity.Content!.Operations, cache)))
+            return trialRefusal;
+        return identity.ContentWithProvenance is { } content
+            ? ProposalCommands.CheckGdrTitleExpectations(content, cache) : null;
+    }
+
+    /// <summary>The refusal for changes that no longer fit the project, or null when all still do.</summary>
+    internal static Refusal? FitRefusal(IReadOnlyList<ChangeFitResult> changes)
+    {
+        var uncertain = changes.Where(operation => operation.Status == ChangeFitStatus.Uncertain)
+            .Select(operation => operation.ChangeId ?? operation.OperationId).ToArray();
+        if (uncertain.Length > 0) return PendingChangeRefusals.Uncertain(uncertain);
+        return changes.Any(operation => !operation.StillFits)
+            ? new Refusal("apply.change-no-longer-fits", FailureReason.Refused,
+                "One or more changes no longer fit the project. Remove those changes first.")
+            : null;
+    }
+
     // A person's apply --all-pending has no Trial, so where a gate is declared the answer says none was judged.
     private static string Summarize(ApplyTarget target, string summary)
     {
@@ -338,7 +350,7 @@ public static class PendingChangesWorkflow
         }
     }
 
-    private static CommandOutcome<ApplyIdentity> ReadApplyIdentity(MotifDatabase database, ProjectLocator project,
+    internal static CommandOutcome<ApplyIdentity> ReadApplyIdentity(MotifDatabase database, ProjectLocator project,
         ApplyTarget target, string? parserPath)
     {
         var repository = new ProposalRepository(database);
@@ -424,26 +436,38 @@ public static class PendingChangesWorkflow
         string? parserPath, SIL.LCModel.LcmCache? live = null) =>
         ProjectStoreCommand.Run(projectPath, version, (database, project) =>
         {
-            var canonical = CanonicalId.Parse(proposalId);
-            // One read of the Trial: its record is judged and its Dry Run, parsed while the record was built, is bound.
-            var read = Trials.GateTrialReadFor(database, project, proposalId, parserPath);
-            var refusal = CheckTrial(read?.Record, projectPath, proposalId, parserPath);
-            // A Guide-only or Notes-only Proposal needs no Trial; it applies the Dry Run already bound by dryrun.
-            if (refusal is not null && TrialExempt(() => AutonomousTrialGate.ExemptProposal(project, new ProposalRepository(database).Get(canonical), live)))
-                return CommandOutcome<string>.Success("exempt");
+            var (refusal, bound) = JudgeTrialBinding(database, project, proposalId, parserPath, live);
             if (refusal is not null) return CommandOutcome<string>.Refused(refusal);
-            if (read?.DryRun is not { } dryRun)
-                return CommandOutcome<string>.Refused(TrialMissing(projectPath, proposalId));
-            if (dryRun.IntentDigest != read.Record.IntentDigest)
-                return CommandOutcome<string>.Refused(TrialStale());
-            // A Dry Run run since the Trial is newer evidence of the same revision and Baseline, so Apply takes it.
-            var newer = ProposalCommands.FindNewestDryRun(database, project, canonical.Value, read.Record.IntentDigest,
-                proposalJson: null, boundAnchor: null, out _);
-            var bound = newer is not null &&
-                string.CompareOrdinal(newer.Anchor.DryRunAtUtc, dryRun.Anchor.DryRunAtUtc) >= 0 ? newer : dryRun;
-            new ProposalRepository(database).SetAnchor(canonical, SIL.Motif.Model.DryRun.PublishedDryRunCodec.WriteAnchor(bound.Anchor));
+            if (bound is null) return CommandOutcome<string>.Success("exempt");
+            new ProposalRepository(database).SetAnchor(CanonicalId.Parse(proposalId),
+                SIL.Motif.Model.DryRun.PublishedDryRunCodec.WriteAnchor(bound.Anchor));
             return CommandOutcome<string>.Success("bound");
         });
+
+    /// <summary>
+    /// The Dry Run Apply would bind from the Proposal's Trial, or why it would not. Both are null for a Proposal that
+    /// needs no Trial. Nothing is written.
+    /// </summary>
+    internal static (Refusal? Refusal, SIL.Motif.Model.DryRun.DryRun? Bound) JudgeTrialBinding(MotifDatabase database,
+        ProjectLocator project, string proposalId, string? parserPath, SIL.LCModel.LcmCache? live = null)
+    {
+        var canonical = CanonicalId.Parse(proposalId);
+        var projectPath = project.FullFwDataPath;
+        // One read of the Trial: its record is judged and its Dry Run, parsed while the record was built, is bound.
+        var read = Trials.GateTrialReadFor(database, project, proposalId, parserPath);
+        var refusal = CheckTrial(read?.Record, projectPath, proposalId, parserPath);
+        // A Guide-only or Notes-only Proposal needs no Trial; it applies the Dry Run already bound by dryrun.
+        if (refusal is not null && TrialExempt(() => AutonomousTrialGate.ExemptProposal(project, new ProposalRepository(database).Get(canonical), live)))
+            return (null, null);
+        if (refusal is not null) return (refusal, null);
+        if (read?.DryRun is not { } dryRun) return (TrialMissing(projectPath, proposalId), null);
+        if (dryRun.IntentDigest != read.Record.IntentDigest) return (TrialStale(), null);
+        // A Dry Run run since the Trial is newer evidence of the same revision and Baseline, so Apply takes it.
+        var newer = ProposalCommands.FindNewestDryRun(database, project, canonical.Value, read.Record.IntentDigest,
+            proposalJson: null, boundAnchor: null, out _);
+        return (null, newer is not null && string.CompareOrdinal(newer.Anchor.DryRunAtUtc, dryRun.Anchor.DryRunAtUtc) >= 0
+            ? newer : dryRun);
+    }
 
     // An exemption that cannot be read leaves the Trial's own refusal standing.
     private static bool TrialExempt(Func<bool> exempt)
@@ -566,7 +590,7 @@ public static class PendingChangesWorkflow
     private static string Counted(int count, string singular, string plural) =>
         $"{count} {(count == 1 ? singular : plural)}";
 
-    private sealed record ApplyIdentity(string ProposalId, string? DraftName, string Revision, string? Summary,
+    internal sealed record ApplyIdentity(string ProposalId, string? DraftName, string Revision, string? Summary,
         bool NothingToApply, bool IsPendingChanges, string? DraftJson = null,
         SIL.Motif.Contract.Model.Proposal? Content = null, DraftDocument? ContentWithProvenance = null,
         bool AlreadyInAppliedLog = false, bool AlreadyApplied = false, Refusal? PendingTrialRefusal = null);
