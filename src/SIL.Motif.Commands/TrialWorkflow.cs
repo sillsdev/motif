@@ -111,6 +111,8 @@ public static class TrialWorkflow
                 "trial before-assess", request.FwDataPath);
             if (TrialDeclarationCheck.Check(request, parser, cancellationToken) is { } badLines)
                 return CommandOutcome<TrialEnqueued>.Refused(badLines);
+            if (request.ExpectedLosses is { } losses)
+                request = request with { ExpectedLosses = Assess.WordListFile.WithoutInlineReasons(losses) };
             BeforeSideForTests.Value?.Invoke();
             var expectations = ResolveExpectations(request);
             if (!expectations.Succeeded) return CommandOutcome<TrialEnqueued>.Refused(expectations.Refusal!);

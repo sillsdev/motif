@@ -92,12 +92,17 @@ internal static class TrialDeclarationCheck
                 else if (line.AnalysisId is { } id) losses.Add(new(line.Line, line.Word, id));
             return losses;
         }
+        var lines = WordListFile.WithoutInlineReasons(request.ExpectedLosses ?? []);
+        // A header row names the columns of every line after it, as the report reads it.
+        var header = lines.FirstOrDefault(line => !string.IsNullOrWhiteSpace(line)) is { } first &&
+            AfterTrialLossDeclaration.Parse([first]).Count == 0 ? first : "";
         var number = 0;
-        foreach (var line in request.ExpectedLosses ?? [])
+        foreach (var line in lines)
         {
             number++;
-            // The report reads these lines with the same parser; a second column is always the analysis id there.
-            foreach (var item in AfterTrialLossDeclaration.Parse([line]))
+            if (ReferenceEquals(line, header)) continue;
+            // The report reads these lines with the same parser.
+            foreach (var item in AfterTrialLossDeclaration.Parse([header, line]))
             {
                 if (item.AnalysisId is not { } id) continue;
                 if (Sha256Value.IsCanonical(id)) losses.Add(new(number, item.Word, id));
@@ -139,8 +144,9 @@ internal static class TrialDeclarationCheck
         if (proposal is null || baseline is null) return;
         using var scope = BaselineReadScope.Open(baseline.FwDataPath);
         var cache = scope.Cache;
-        var created = proposal.Operations.Select(operation => operation.EntityId?.Value).OfType<string>()
-            .ToHashSet(StringComparer.Ordinal);
+        var created = proposal.Operations
+            .SelectMany(operation => new[] { operation.EntityId?.Value, operation.StorageIdOverride?.Value })
+            .OfType<string>().ToHashSet(StringComparer.Ordinal);
         foreach (var cause in causes)
             if (WhyNot(cache, cause.What, created) is { } why) bad.Add((lostName, cause.Line, why));
 

@@ -250,6 +250,14 @@ public static class WordListFile
         return (line, null);
     }
 
+    // Lines given as a list: as in a file, a second column that is no id is a reason, which a queued Trial drops.
+    internal static IReadOnlyList<string> WithoutInlineReasons(IReadOnlyList<string> lines)
+    {
+        var first = lines.FirstOrDefault(line => !string.IsNullOrWhiteSpace(line));
+        if (first is null || TryExpectationHeader(first.Split('\t'), out _)) return lines;
+        return [.. lines.Select(line => line.Split('\t') is [var word, var second] && !LooksLikeId(second.Trim()) ? word : line)];
+    }
+
     private static bool LooksLikeId(string text) =>
         text.StartsWith("sha256", StringComparison.OrdinalIgnoreCase) ||
         text.Length == 64 && text.All(char.IsAsciiHexDigit) || Guid.TryParse(text, out _);
