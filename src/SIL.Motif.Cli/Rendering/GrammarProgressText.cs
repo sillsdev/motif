@@ -61,13 +61,21 @@ internal static class GrammarProgressText
         if (delta.Undos > 0)
             text.Append(CultureInfo.InvariantCulture, $"{delta.Undos} undo(s) in the same span: undone Applies are left out.\n");
         if (delta.Applies == 0) text.Append("No Apply is recorded from there on.\n");
-        static string Value(double? value) => value is { } held ? held.ToString("0.######", CultureInfo.InvariantCulture) : "not measured";
+        static string FormatValue(double? value, int? stopped, bool legacy = false) => value is not { } held
+            ? "not measured"
+            : held.ToString("0.######", CultureInfo.InvariantCulture)
+                + (stopped is > 0 ? $" ({stopped} stopped)" : "")
+                + (legacy ? " [older record, stopped words may be left out]" : "");
         foreach (var number in delta.Numbers.Where(number => delta.Applies > 0))
         {
+            var legacy = number.LegacyShareExcludesStopped == true;
             // One held row that is also the newest is a value, not a move.
             text.Append(number.Name).Append(": ").Append(number.Applies == 0 ? "not measured"
-                : number is { Applies: 1, Last: not null } ? Value(number.Last)
-                : $"{Value(number.First)} -> {Value(number.Last)}");
+                : number is { Applies: 1, Last: not null } ? FormatValue(number.Last, number.LastStoppedAtLimit, legacy)
+                : $"{FormatValue(number.First, number.FirstStoppedAtLimit)} -> {FormatValue(number.Last, number.LastStoppedAtLimit)}");
+            if (number.Applies >= 2 && legacy &&
+                number.Reason?.Contains("older row", StringComparison.OrdinalIgnoreCase) != true)
+                text.Append(" [older record, stopped words may be left out]");
             if (number.Change is { } change)
                 text.Append(CultureInfo.InvariantCulture, $" ({change.ToString("+0.######;-0.######;0", CultureInfo.InvariantCulture)})");
             if (number.Comparability is { } comparability)

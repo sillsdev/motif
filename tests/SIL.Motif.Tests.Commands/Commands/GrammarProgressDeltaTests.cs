@@ -18,7 +18,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class GrammarProgressDeltaTests(PristineProjectFixture pristine)
 {
     private static ProgressEvent Apply(double? share, string? list = "list", string? parser = "parser", long work = 100,
-        int time = 1000, int stopped = 0, int words = 10, int entries = 5) => new()
+        int time = 1000, int stopped = 0, int words = 10, int entries = 5, bool? includesStopped = true) => new()
     {
         ProposalId = "proposal/a",
         Outcome = ManifestStatus.Applied,
@@ -28,6 +28,7 @@ public sealed class GrammarProgressDeltaTests(PristineProjectFixture pristine)
             : new ProgressCoverageFacts(ProgressCoverageSource.WholeCorpus, 0, words, words, 0, words, null, stopped, 0)
             {
                 ListHash = list, Parser = list is null ? null : parser, WorkLimit = work, TimeLimitMs = time,
+                IncludesStoppedInTotal = includesStopped,
             },
         Unavailable = share is null
             ? new Dictionary<string, IReadOnlyList<string>> { [ProgressUnavailable.NoBase] = ["typeCoverage"] }
@@ -152,6 +153,57 @@ public sealed class GrammarProgressDeltaTests(PristineProjectFixture pristine)
     [Fact]
     public void AnotherTimeLimitWithNoStoppedWordStillCompares() =>
         Assert.Null(Number(Read(Apply(0.5), Apply(0.75, time: 2000)), "typeCoverage").Comparability);
+
+    [Fact]
+    public void StoppedWordsStayInApplyCoverageTotalsWithoutChangingGrammarCoverageFigure()
+    {
+        string[] words = ["a", "b", "c", "d", "e", "f"];
+        var tokens = new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["a"] = 2, ["b"] = 2, ["c"] = 2, ["d"] = 2, ["e"] = 2, ["f"] = 5,
+        };
+        var list = new GrammarCoverage.WordList("list", "hash", words, tokens, []);
+        var identity = new TrialCoverageIdentity("g0", "g1", "parser", 100, 1000);
+        // 5 parsed + 1 stopped at work limit.
+        var states = new string([
+            CoverageWord.Parsed, CoverageWord.Parsed, CoverageWord.Parsed,
+            CoverageWord.Parsed, CoverageWord.Parsed, CoverageWord.Stopped,
+        ]);
+
+        var figures = GrammarCoverage.Figures(list, identity, states, applies: 0, carried: 0);
+
+        Assert.Equal(5.0 / 6.0, figures.TypeShare!.Value, 10);
+        Assert.Equal(10.0 / 15.0, figures.TokenShare!.Value, 10);
+        Assert.Equal(6, figures.Coverage!.CountedWords);
+        Assert.Equal(15, figures.Coverage.CountedTokens);
+        Assert.Equal(1, figures.Coverage.StoppedAtLimit);
+        Assert.True(figures.Coverage.IncludesStoppedInTotal);
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(0, 1)]
+    public void SameTimeLimitWithStoppedWordsOnEitherSideIsNotComparable(int firstStopped, int lastStopped)
+    {
+        var coverage = Number(Read(Apply(0.5, stopped: firstStopped), Apply(0.75, stopped: lastStopped)), "typeCoverage");
+
+        Assert.Equal(ProgressComparability.NotComparable, coverage.Comparability);
+        Assert.Equal("words stopped at a limit", coverage.Reason);
+        Assert.Null(coverage.Change);
+        Assert.Equal(firstStopped > 0 ? firstStopped : null, coverage.FirstStoppedAtLimit);
+        Assert.Equal(lastStopped > 0 ? lastStopped : null, coverage.LastStoppedAtLimit);
+    }
+
+    [Fact]
+    public void AnOlderRowWithoutIncludesStoppedInTotalIsUnverified()
+    {
+        var coverage = Number(Read(Apply(0.5, includesStopped: null), Apply(0.75, includesStopped: true)), "typeCoverage");
+
+        Assert.Equal(ProgressComparability.Unverified, coverage.Comparability);
+        Assert.Equal("an older row did not record whether stopped words were counted in the total", coverage.Reason);
+        Assert.Null(coverage.Change);
+        Assert.True(coverage.LegacyShareExcludesStopped);
+    }
 
     [Fact]
     public void DeltaWithoutSinceIsRefused()

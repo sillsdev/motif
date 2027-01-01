@@ -41,4 +41,16 @@ public sealed record GrammarProgressChange(string Name, int Applies)
 
     /// <summary>How many Apply rows lack it, under each <see cref="ProgressUnavailable"/> reason.</summary>
     public IReadOnlyDictionary<string, int>? Missing { get; init; }
+
+    /// <summary>Stopped words on the first Apply row, when greater than 0.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? FirstStoppedAtLimit { get; init; }
+
+    /// <summary>Stopped words on the newest Apply row, when greater than 0.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? LastStoppedAtLimit { get; init; }
+
+    /// <summary>True when an Apply row compared here predates recording stopped words inside the share's total.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? LegacyShareExcludesStopped { get; init; }
 }
