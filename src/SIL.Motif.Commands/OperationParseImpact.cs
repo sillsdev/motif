@@ -706,7 +706,7 @@ internal static class OperationParseImpact
             return !AffixMaxApps.MergesAnalyses(cache)
                 || owningEntry.SenseWithMsa(msa) is not null
                 || !owningEntry.MorphoSyntaxAnalysesOC.Any(other =>
-                    other.Guid != msa.Guid && other.ClassID == msa.ClassID && other.EqualsMsa(msa));
+                    other.Guid != msa.Guid && other.ClassID == msa.ClassID && (other.EqualsMsa(msa) || msa.EqualsMsa(other)));
         }
         return false;
     }

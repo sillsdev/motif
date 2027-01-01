@@ -2842,10 +2842,6 @@ public static partial class ProposalCommands
                     {
                         liveStop = admittedGateStop;
                     }
-                    else if (opened is not null && !authorization.GatesApply)
-                    {
-                        // Already evaluated against the opened live cache as exempt.
-                    }
                     else if (opened is not null && !actor.IsAgent && authorization.GatesApply)
                     {
                         gateWaiver = authorization.GateWaiver;
