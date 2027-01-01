@@ -4,6 +4,8 @@ using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Baselines;
@@ -53,6 +55,28 @@ public sealed class ReadonlyAuxiliaryStoreTests(PristineProjectFixture pristine)
 
         Assert.NotNull(result.Refusal);
         AssertUnchanged(projectPath, files);
+    }
+
+    [Fact]
+    public async Task AStoredAssessmentGoesWholeToTheFileOutNames()
+    {
+        var projectPath = pristine.CopyProjectFile();
+        SeedAssessments(projectPath);
+        var tool = AgentTools.All.Single(item => item.Name == "motif_assess");
+        var outPath = Path.Combine(MachineScope.TempRoot, "motif-out", Guid.NewGuid().ToString("N") + ".json");
+        var arguments = new JsonObject { ["assessment"] = "before", ["out"] = outPath };
+        var context = Context(projectPath, Path.GetDirectoryName(projectPath)!).ForActor(Actor.Agent("test"));
+        try
+        {
+            var result = await tool.Run(context, new ToolArgs(arguments, tool.ArgumentNames), CancellationToken.None);
+
+            Assert.Null(result.Refusal);
+            Assert.Equal(1, result.Value!["out"]!["rows"]!.GetValue<int>());
+            Assert.Null(result.Value!["words"]);
+            var written = JsonNode.Parse(File.ReadAllText(outPath))!;
+            Assert.Equal("first", written["words"]![0]!["word"]!.GetValue<string>());
+        }
+        finally { File.Delete(outPath); }
     }
 
     [Fact]

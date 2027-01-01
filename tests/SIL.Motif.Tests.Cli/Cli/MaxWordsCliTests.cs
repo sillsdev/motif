@@ -79,7 +79,7 @@ public sealed class MaxWordsCliTests
             ["words"] = new JsonArray(),
         };
 
-        var text = AssessmentTextRenderer.RenderAssessSummary(page, asJson: false).Output;
+        var text = AssessmentTextRenderer.RenderAssessSummary(page, "p.fwdata", asJson: false).Output;
         Assert.Contains("; 3 not parsed", text, StringComparison.Ordinal);
         Assert.Contains("Max-words limit: 2 (seed 7); 2 parsed, 3 not parsed", text, StringComparison.Ordinal);
     }

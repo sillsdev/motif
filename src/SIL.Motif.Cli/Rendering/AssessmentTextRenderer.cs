@@ -338,7 +338,7 @@ internal static class AssessmentTextRenderer
     }
 
     /// <summary>The counts-and-one-page rendering <c>assess --summary</c> prints, as JSON or text.</summary>
-    public static CommandResult RenderAssessSummary(System.Text.Json.Nodes.JsonObject page, bool asJson)
+    public static CommandResult RenderAssessSummary(System.Text.Json.Nodes.JsonObject page, string project, bool asJson)
     {
         if (asJson) return new CommandResult(0, page.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) +
             Environment.NewLine);
@@ -362,7 +362,9 @@ internal static class AssessmentTextRenderer
                 (word["reading"] is { } reading ? " (" + reading + ")" : string.Empty) +
                 (word["stoppedBy"] is { } stoppedBy ? ", stopped by " + stoppedBy : string.Empty));
         if (page["nextCursor"] is { } next)
-            text.AppendLine($"More: repeat this command with --cursor {next}");
+            text.AppendLine(page["assessment"] is { } stored
+                ? $"More: motif assess \"{project}\" --assessment {stored} --cursor {next}"
+                : "No Assessment was saved, so there is no further page: run without --summary for every word.");
         return new CommandResult(0, text.ToString());
     }
 

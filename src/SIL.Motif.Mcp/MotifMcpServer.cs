@@ -258,7 +258,7 @@ public static class MotifMcpServer
                 toolArgs = new ToolArgs(args, tool.Tool.ArgumentNames, tool.Tool.Name) { WordsFileContent = wordsFile };
             var unreadableInput = false;
             var cursorKey = new Lazy<string>(() => tool.Tool.Name == "motif_assess" && Given(asked["assessment"]) is { } assessment
-                ? AgentTools.AssessmentCursorKey(assessment)
+                ? SIL.Motif.Commands.Assess.StoredAssessmentRead.CursorKey(assessment)
                 : CursorKey(tool.Name, asked, wordsFile, () => unreadableInput = true));
             // An input the key could not read fails the tool, whose own error then says why.
             if (!PageCursorBinding.Matches(Given(args["cursor"]), () => cursorKey.Value) && !unreadableInput)

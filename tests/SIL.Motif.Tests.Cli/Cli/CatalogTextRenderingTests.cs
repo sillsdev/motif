@@ -611,7 +611,7 @@ public sealed class CatalogTextRenderingTests
                 { ["word"] = "big", ["outcome"] = "capped", ["parserWork"] = 20000, ["stoppedBy"] = "work-limit" }),
         };
 
-        var text = AssessmentTextRenderer.RenderAssessSummary(page, asJson: false).Output;
+        var text = AssessmentTextRenderer.RenderAssessSummary(page, "p.fwdata", asJson: false).Output;
 
         Assert.Contains("big: capped, stopped by work-limit", text, StringComparison.Ordinal);
         Assert.DoesNotContain("20000", text, StringComparison.Ordinal);
@@ -635,7 +635,7 @@ public sealed class CatalogTextRenderingTests
             ["words"] = new System.Text.Json.Nodes.JsonArray(),
         };
 
-        var text = AssessmentTextRenderer.RenderAssessSummary(page, asJson: false).Output;
+        var text = AssessmentTextRenderer.RenderAssessSummary(page, "p.fwdata", asJson: false).Output;
 
         Assert.Contains("Stopped at a limit (30): big, huge and 28 more", text, StringComparison.Ordinal);
         Assert.Contains("parse.state = capped or parse.state = timed-out", text, StringComparison.Ordinal);

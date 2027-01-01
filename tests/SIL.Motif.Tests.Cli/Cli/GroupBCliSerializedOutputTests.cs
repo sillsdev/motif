@@ -97,7 +97,7 @@ public sealed class GroupBCliSerializedOutputTests(PristineProjectFixture pristi
     }
 
     [Fact]
-    public void AssessSummaryWithNoLimitPagesToEveryWordWithinTheBudget()
+    public void AssessSummaryWithNoLimitFillsAPageWithinTheBudget()
     {
         var response = new AssessCommandResponse(null!, null!, ["a-1"], "")
         {
@@ -105,27 +105,19 @@ public sealed class GroupBCliSerializedOutputTests(PristineProjectFixture pristi
                 "Search completed", 1)).ToArray(),
             Measurements = [new ProducedAssessmentReference("a-1", "Coverage", "inv")],
         };
-        var seen = new List<string>();
-        string? cursor = null;
-        var pages = 0;
-        do
-        {
-            using var output = new StringWriter();
-            using var error = new StringWriter();
-            string[] arguments = ["assess", Path.Combine(_root, "absent.fwdata"), "--summary", "--json"];
-            var code = global::SIL.Motif.Cli.Program.Run(cursor is null ? arguments : [.. arguments, "--cursor", cursor], output, error,
-                new Dictionary<string, string?>(StringComparer.Ordinal) { [MotifSettings.WorkerRoot] = _root }, static (_, _) => { },
-                _ => CommandOutcome<AssessCommandResponse>.Success(response));
-            Assert.True(code == 0, error.ToString() + output);
-            Assert.True(Encoding.UTF8.GetByteCount(output.ToString()) <= 8192, "page " + pages + " is over 8 KB");
-            var page = JsonNode.Parse(output.ToString())!;
-            seen.AddRange(page["words"]!.AsArray().Select(word => word!["word"]!.GetValue<string>()));
-            cursor = page["nextCursor"]?.GetValue<string>();
-            pages++;
-        }
-        while (cursor is not null);
-        Assert.True(pages > 1);
-        Assert.Equal(Enumerable.Range(0, 1000).Select(index => "w" + index.ToString("D4")), seen);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        string[] arguments = ["assess", Path.Combine(_root, "absent.fwdata"), "--summary", "--json"];
+        var code = global::SIL.Motif.Cli.Program.Run(arguments, output, error,
+            new Dictionary<string, string?>(StringComparer.Ordinal) { [MotifSettings.WorkerRoot] = _root }, static (_, _) => { },
+            _ => CommandOutcome<AssessCommandResponse>.Success(response));
+
+        Assert.True(code == 0, error.ToString() + output);
+        Assert.True(Encoding.UTF8.GetByteCount(output.ToString()) <= 8192, "the page is over 8 KB");
+        var page = JsonNode.Parse(output.ToString())!;
+        var words = page["words"]!.AsArray().Select(word => word!["word"]!.GetValue<string>()).ToArray();
+        Assert.Equal(Enumerable.Range(0, words.Length).Select(index => "w" + index.ToString("D4")), words);
+        Assert.NotNull(page["nextCursor"]);
     }
 
     public void Dispose()

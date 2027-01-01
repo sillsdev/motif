@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
@@ -32,6 +33,55 @@ public static class OutFileGuard
             if (WriteFile(path, bytes, force, project, actor) is { } refusal) return (null, refusal);
             var full = MachineScope.FullPath(path);
             return (new OutReceipt(full, "json", rows, Digest(bytes)), null);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return (null, Invalid($"--out '{path}' could not be written: {exception.Message}"));
+        }
+    }
+
+    /// <summary>
+    /// Writes <paramref name="header"/> as a JSON object with <paramref name="rows"/> under <paramref name="rowsName"/>, one row
+    /// at a time so a long list is never held as text, and receipts the file.
+    /// </summary>
+    public static (OutReceipt? Receipt, Refusal? Refusal) WriteJsonRows(string path, bool force, JsonObject header,
+        string rowsName, IEnumerable<JsonNode> rows, int count, string? project, Actor actor)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(header);
+        ArgumentNullException.ThrowIfNull(rows);
+        if (path is "true" or "") return (null, Invalid("--out needs a file path."));
+        try
+        {
+            var digest = "";
+            var refusal = WriteWith(path, force, project, actor, temporary =>
+            {
+                using (var stream = File.Create(temporary))
+                {
+                    using var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true, NewLine = "\n" });
+                    writer.WriteStartObject();
+                    foreach (var (name, value) in header)
+                    {
+                        writer.WritePropertyName(name);
+                        if (value is null) writer.WriteNullValue();
+                        else value.WriteTo(writer);
+                    }
+                    writer.WriteStartArray(rowsName);
+                    foreach (var row in rows)
+                    {
+                        row.WriteTo(writer);
+                        if (writer.BytesPending > 64 * 1024) writer.Flush();
+                    }
+                    writer.WriteEndArray();
+                    writer.WriteEndObject();
+                    writer.Flush();
+                    stream.Write("\n"u8);
+                }
+                using var written = File.OpenRead(temporary);
+                digest = "sha256:" + Convert.ToHexStringLower(SHA256.HashData(written));
+            });
+            return refusal is not null ? (null, refusal)
+                : (new OutReceipt(MachineScope.FullPath(path), "json", count, digest), null);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {

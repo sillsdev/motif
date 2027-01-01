@@ -92,7 +92,7 @@ public static class AssessSummary
         var build = Builder(measured, response.Words, response.InvocationId, offset, detailed);
         return Fit(limit, rows =>
         {
-            var page = build(rows);
+            var page = WithRows(build(Math.Max(1, rows)));
             if (Scope(response) is { } scope) page["scope"] = scope;
             if (response.PerWordTimeLimitMs is { } timeLimitMs) page["perWordTimeLimitMs"] = timeLimitMs;
             page["perWordParserWorkLimit"] = ProjectionJson.ToNode(response.PerWordParserWorkLimit);
@@ -109,7 +109,19 @@ public static class AssessSummary
         int? limit, bool detailed)
     {
         var build = Builder(assessmentId, words.Select(AssessmentWordRows.FromRecorded).ToArray(), null, offset, detailed);
-        return Fit(limit, build);
+        return Fit(limit, count => WithRows(build(Math.Max(1, count))));
+    }
+
+    /// <summary>The same page apart from its rows, which are built one at a time; with no <paramref name="limit"/> it is every row from the offset.</summary>
+    internal static (JsonObject Header, IEnumerable<JsonNode> Rows, int Count) StoredRows(string assessmentId,
+        IReadOnlyList<AssessedWord> words, int offset, int? limit, bool detailed) =>
+        Builder(assessmentId, words.Select(AssessmentWordRows.FromRecorded).ToArray(), null, offset, detailed)(
+            limit ?? int.MaxValue);
+
+    private static JsonObject WithRows((JsonObject Header, IEnumerable<JsonNode> Rows, int Count) page)
+    {
+        page.Header["words"] = new JsonArray(page.Rows.ToArray());
+        return page.Header;
     }
 
     private static JsonObject Fit(int? limit, Func<int, JsonObject> page) =>
@@ -128,7 +140,7 @@ public static class AssessSummary
     }
 
     // The counts and work shares are read once; each call cuts a page.
-    private static Func<int, JsonObject> Builder(string? assessmentId, IReadOnlyList<AssessmentWordResult> words,
+    private static Func<int, (JsonObject Header, IEnumerable<JsonNode> Rows, int Count)> Builder(string? assessmentId, IReadOnlyList<AssessmentWordResult> words,
         string? invocationId, int offset, bool detailed)
     {
         offset = Math.Max(0, offset);
@@ -139,24 +151,24 @@ public static class AssessSummary
         var shares = WorkShares(words);
         return limit =>
         {
-            var page = words.Skip(offset).Take(Math.Max(1, limit)).ToArray();
-            var end = offset + page.Length;
+            var count = Math.Clamp(words.Count - offset, 0, limit);
+            var end = offset + count;
             var result = new JsonObject
             {
                 ["counts"] = counts?.DeepClone(),
                 ["assessment"] = assessmentId,
-                ["showing"] = page.Length == 0 ? $"showing 0 of {words.Count}" : $"showing {offset + 1}-{end} of {words.Count}",
+                ["showing"] = count == 0 ? $"showing 0 of {words.Count}" : $"showing {offset + 1}-{end} of {words.Count}",
                 ["offset"] = offset,
                 ["total"] = words.Count,
                 ["inputWords"] = inputWords,
                 ["lowercaseWords"] = lowercaseWords,
-                ["nextCursor"] = SIL.Motif.Contract.Responses.ResultPaging.NextCursor(offset, page.Length, words.Count),
+                ["nextCursor"] = SIL.Motif.Contract.Responses.ResultPaging.NextCursor(offset, count, words.Count),
             };
             if (!string.IsNullOrEmpty(invocationId)) result["invocation"] = invocationId;
             if (stopped is not null) result["stoppedWords"] = stopped.DeepClone();
-            result["words"] = new JsonArray(page.Select((row, index) =>
-                detailed ? Detailed(row, shares.After[offset + index]) : Concise(row, shares.After[offset + index])).ToArray());
-            return result;
+            var rows = Enumerable.Range(offset, count).Select(at =>
+                detailed ? Detailed(words[at], shares.After[at]) : Concise(words[at], shares.After[at]));
+            return (result, rows, count);
         };
     }
 

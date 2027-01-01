@@ -4,6 +4,8 @@ namespace SIL.Motif.Contract.Commands;
 
 public static partial class RefusalCodes
 {
+    /// <summary>A stored Assessment was asked for by an id that holds no word results in this project.</summary>
+    public const string AssessAssessmentNotFound = "assess.assessment-not-found";
     public const string AssessBaselineChanged = "assess.baseline-changed";
     public const string AssessCollectEmpty = "assess.collect-empty";
     public const string AssessInvalidLimit = "assess.invalid-limit";
@@ -34,6 +36,8 @@ public static partial class RefusalCatalog
 {
     private static IEnumerable<RefusalSpec> SpecsAssess() =>
     [
+        Spec(RefusalCodes.AssessAssessmentNotFound, FailureReason.NotFound,
+            Command("overview", Caller("project"))),
         Spec(RefusalCodes.AssessBaselineChanged, FailureReason.StoreInconsistent),
         Spec(RefusalCodes.AssessCollectEmpty, FailureReason.InvalidArgument),
         Spec(RefusalCodes.AssessInvalidLimit, FailureReason.InvalidArgument),
