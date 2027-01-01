@@ -37,7 +37,7 @@ public sealed class RefusalCodeRegistryTests
         "dry-run\\.(?:kept-apart|alternate-form-blocked|removed-segment-work|text-delete)$|" +
         "compare\\.(?:apply-filter|short-matrix-walk)$|context\\.publish-to-pages$|layout\\.(?:arrange|host-measure|measure)$|" +
         "(?:gdr|guide)\\.|panes\\.|results-in-text\\.|review\\.(?:load|rebuild-entries)$|shell\\.(?:raise-freshness|update-notice-band)$|" +
-        "dry-run\\.removed-word-work$|switch\\.|view\\.switch$|visible-lifetime\\.|root\\.class$)", RegexOptions.None);
+        "dry-run\\.removed-word-work$|switch\\.|view\\.switch$|visible-lifetime\\.|root\\.class$|affected\\.fallbacks$|alerts\\.rows$|gate\\.holds$)", RegexOptions.None);
 
     private static IReadOnlyList<(string Name, string Value)> Registry() =>
         new[] { typeof(RefusalCodes), typeof(HostRefusalCodes), typeof(ParsimonyRefusalCodes) }
