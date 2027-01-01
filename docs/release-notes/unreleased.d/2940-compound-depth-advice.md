@@ -1,0 +1,1 @@
+- Compound-depth stop advice now names both `deriving before compounding` and `inflecting before compounding` (or only the active option when the project's compound rules are known), `TrialGateEvidence` classifies depth stops using the `After` side only, and `explain` omits `--expect-capped` when the parser's quick screen already reports no analysis for the word. (#2940)

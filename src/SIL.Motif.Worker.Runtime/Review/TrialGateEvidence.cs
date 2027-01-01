@@ -104,7 +104,7 @@ internal sealed class TrialGateEvidence
     private void NoteStopped(TrialStoppedWord stopped, string? writingSystemId)
     {
         var entry = (stopped, writingSystemId);
-        if (stopped.Reasons.Contains(ParseEnding.Depth)) _depthStopped.Add(stopped.Word);
+        if (stopped.Side == Side.After && stopped.Reasons.Contains(ParseEnding.Depth)) _depthStopped.Add(stopped.Word);
         HasBudgetStop |= TrialGateEvaluation.IsBudgetStop(stopped.Reasons);
         if (_stoppedSeen.Add((stopped.Word, stopped.Side, writingSystemId)))
         {

@@ -270,7 +270,7 @@ internal static class TrialPage
     // A command is only of use whole.
     private static string Clip(string text) =>
         text.Length <= 240 || text.Contains("motif ", StringComparison.Ordinal) ||
-            text.Contains(ParseEnding.DepthWayOut, StringComparison.Ordinal) ? text : text[..237] + "...";
+            text.Contains(ParseEnding.DepthWayOutPrefix, StringComparison.Ordinal) ? text : text[..237] + "...";
 
     private static JsonNode Decision(string ask, (string Say, string Command)[] answers) => new JsonObject
     {
@@ -460,8 +460,11 @@ internal static class TrialPage
         }
 
         // The gate's words for a depth stop, which no limit changes.
-        private static string DepthAdvice(TrialHold hold) =>
-            hold.Remedy.Contains(ParseEnding.DepthWayOut, StringComparison.Ordinal) ? " " + ParseEnding.DepthWayOut : "";
+        private static string DepthAdvice(TrialHold hold)
+        {
+            var index = hold.Remedy.IndexOf(ParseEnding.DepthWayOutPrefix, StringComparison.Ordinal);
+            return index >= 0 ? " " + hold.Remedy[index..] : "";
+        }
 
         private string Replaces(string kind) => report.LaterDeclarations?.Any(item => item.Kind == kind) == true
             ? " A new file replaces the one given before, so keep its lines." : "";

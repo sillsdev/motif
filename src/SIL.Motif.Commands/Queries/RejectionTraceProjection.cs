@@ -16,7 +16,7 @@ public static class RejectionTraceProjection
 {
     /// <summary>Projects the single row of a capture, keeping at most <paramref name="maxPaths"/> terminal paths.</summary>
     public static RejectionTraceResponse Project(
-        RejectionTraceDocument document, string input, string tracedAgainst, int maxPaths)
+        RejectionTraceDocument document, string input, string tracedAgainst, int maxPaths, string? depthWayOut = null)
     {
         var header = document.Header;
         var grammar = Obj(header, "grammar");
@@ -47,7 +47,7 @@ public static class RejectionTraceProjection
         if (StopReasonsOf(search).Contains(RejectionTraceSearch.WorkLimitStopReason))
             notes.Add("PanGloss stopped this word at its work limit, so the paths shown are partial; a higher limit may find more.");
         if (StopReasonsOf(search).Contains(RejectionTraceSearch.DepthStopReason))
-            notes.Add("PanGloss stopped this word at its compound depth, so the paths shown are partial. " + ParseEnding.DepthWayOut);
+            notes.Add("PanGloss stopped this word at its compound depth, so the paths shown are partial. " + (depthWayOut ?? ParseEnding.DepthWayOut));
         if (terminal.Count == 0)
             notes.Add("PanGloss kept no terminal path for this word.");
         if (shown.Any(p => p.EarliestRejection?.Reason == RejectionTraceSentences.CutUnattributed))

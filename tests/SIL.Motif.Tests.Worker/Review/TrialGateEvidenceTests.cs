@@ -1,4 +1,5 @@
 using SIL.Motif.Contract.HandAnalysis;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Worker.Runtime.Review;
 using Xunit;
@@ -439,6 +440,49 @@ public sealed class TrialGateEvidenceTests
             After = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Complete, Parsed = false },
         }, new HashSet<string> { "never", "gold" });
         Assert.Equal(["both"], evidence.Losses.Words);
+    }
+
+    [Fact]
+    public void DepthStopOnlyOnBeforeSideIsNotClassifiedAsDepthStopped()
+    {
+        var evidence = new TrialGateEvidence();
+        evidence.Add(new ReviewCaseDelta("case-depth-before", "w", "w", "ws", false, false, false, [], [],
+            [new ReviewMembership("gold", "case-depth-before", "regression", 1, null, null, [])], [])
+        {
+            Before = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Stopped, Parsed = true, StopReasons = [ParseEnding.Depth] },
+            After = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Stopped, StopReasons = [ParseEnding.Work] },
+        }, new HashSet<string> { "gold" });
+
+        Assert.DoesNotContain("w", evidence.DepthStoppedWords);
+        Assert.Contains("w", evidence.BlockingStoppedWords);
+        var report = new ReportView("motif.proposal-review-report", 1, "r1", "d1", DetailLevel.Summary,
+            new ReportPins("p", "prop", null, "intent", null, [], "j",
+                new SIL.Motif.Contract.Baselines.BaselineToken("p", "sha256:" + new string('a', 64), "v1", "2026-01-01T00:00:00Z", "sha256:" + new string('b', 64)),
+                new CandidatePin("c", null, null), null, [], 0, null, null, new WarningCheckPins(null, null), [], "m", "review-v12"),
+            new Freshness(FreshnessRelation.Current, []),
+            new ReviewSummary("notice", [],
+                new IncompleteSummary("Incomplete", 1, 1, new IncompleteSide(0, 1, []), new IncompleteSide(0, 1, []), [], 0),
+                new WordformSummary(1, new Coverage(1, 0, 0, 0, null, CoveragePrecision.Exact, []), new Coverage(1, 0, 0, 0, null, CoveragePrecision.Exact, []), 0, 0),
+                new ApprovedSummary(0, 0, 0, 0, 0),
+                new CoverageSummary(0, new Coverage(0, 0, 0, 0, null, CoveragePrecision.Exact, []), new Coverage(0, 0, 0, 0, null, CoveragePrecision.Exact, []), null),
+                new CoverageSummary(0, new Coverage(0, 0, 0, 0, null, CoveragePrecision.Exact, []), new Coverage(0, 0, 0, 0, null, CoveragePrecision.Exact, []), null),
+                [], new NegativeSummary(0, 0, 0, 0), new ParserWorkChange(),
+                new WarningSummary(0, 0, 0), [], new EffectsSummary(null, false), []),
+            [.. Enum.GetValues<ReviewFlagId>().Select(id => new FlagEvidence(id, EvidenceState.Complete, [], 0))],
+            [], DetailAvailability.Available, [], null, null, null, [])
+        {
+            StoppedWords = evidence.StoppedWords,
+            StoppedWordsTotal = evidence.StoppedTotal,
+        };
+        var gate = TrialGateEvaluation.GateOf(new AvailableTrialResult(report), [],
+            new TrialGateEvaluation.GateWords([], evidence.BlockingStoppedWords)
+            {
+                DepthStoppedWords = evidence.DepthStoppedWords,
+                HasBudgetStop = evidence.HasBudgetStop,
+            });
+        var hold = Assert.Single(gate.Holds!, h => h.Kind == TrialHoldKind.StoppedWords);
+        Assert.Contains("larger limit", hold.Remedy, StringComparison.Ordinal);
+        Assert.DoesNotContain(ParseEnding.DepthWayOutPrefix, hold.Remedy, StringComparison.Ordinal);
     }
 
     private static string Canonical(int value) => SIL.Motif.Contract.Ids.CanonicalId.FromGuid(

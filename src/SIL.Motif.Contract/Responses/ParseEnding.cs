@@ -27,10 +27,26 @@ public readonly record struct ParseEnding
     /// <summary>How a sentence names <see cref="Depth"/>.</summary>
     public const string DepthCause = "the parser's compound depth";
 
+    /// <summary>Leading sentence shared by every compound-depth remedy.</summary>
+    public const string DepthWayOutPrefix = "No limit changes a stop at the compound depth:";
+
     /// <summary>What can help a word stopped at <see cref="Depth"/>, which a larger limit cannot.</summary>
-    public const string DepthWayOut = "No limit changes a stop at the compound depth: turn off deriving before " +
-        "compounding, or narrow the compounding rule (either changes the grammar for all words), or declare an " +
-        "intended stop with --expect-capped.";
+    public const string DepthWayOut = DepthWayOutPrefix +
+        " turn off deriving before compounding or inflecting before compounding, or narrow the compounding rule" +
+        " (either changes the grammar for all words), or declare an intended stop with --expect-capped.";
+
+    /// <summary>Tailored compound-depth advice naming only the active before-compounding option(s) when known.</summary>
+    public static string DepthWayOutFor(bool deriveOn, bool inflectOn, bool offerExpectCapped = true)
+    {
+        var turnOff = (deriveOn, inflectOn) switch
+        {
+            (true, false) => "turn off deriving before compounding",
+            (false, true) => "turn off inflecting before compounding",
+            _ => "turn off deriving before compounding or inflecting before compounding",
+        };
+        var tail = offerExpectCapped ? ", or declare an intended stop with --expect-capped." : ".";
+        return $"{DepthWayOutPrefix} {turnOff}, or narrow the compounding rule (either changes the grammar for all words){tail}";
+    }
 
     private ParseEnding(bool hitMemory, bool hitWork, bool hitTime, bool hasCompleteEvidence, bool hitDepth = false)
     {

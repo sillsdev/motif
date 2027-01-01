@@ -33,7 +33,7 @@ Every parse Motif starts uses it, and answers saved with one value are never use
 
 A word that needs more parser work than the limit stops, and a Trial reports it as capped, so the gate cannot measure it. A word that
 the parser's search stopped at its compound depth is reported apart, as `compound-depth`: no limit changes it. Turn off
-deriving before compounding or narrow the compounding rule (either changes the grammar for all words), or declare the stop
+deriving before compounding or inflecting before compounding, or narrow the compounding rule (either changes the grammar for all words), or declare the stop
 with `--expect-capped`. A word that the parser's quick check rejects before the search has no analysis. To give every parse the same higher limit, add this project setting:
 
 ```toml
