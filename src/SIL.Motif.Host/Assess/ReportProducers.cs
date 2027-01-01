@@ -69,7 +69,7 @@ public sealed class CoverageReportProducer : IReportProducer
             text += $" Motif added {added:N0} lowercase {(added == 1 ? "form" : "forms")} to the word list, which " +
                 $"{(added == 1 ? "is" : "are")} not counted as words; {throughLowercase:N0} of the listed words " +
                 "parsed only through a lowercase form.";
-        return new RenderedReport(KindName, text);
+        return new RenderedReport(KindName, text) { CountedWords = given.Select(word => word.Word).ToArray() };
     }
 
     // Each given word's outcome as FieldWorks reads it (ADR 0019).
@@ -214,6 +214,7 @@ public sealed class CorrectnessReportProducer : IReportProducer
         {
             TotalSearches = rows.Length,
             CompletedSearches = complete,
+            CountedWords = rows.Select(row => row.word.Word).ToArray(),
         };
     }
 }

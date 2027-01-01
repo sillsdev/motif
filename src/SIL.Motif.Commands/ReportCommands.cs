@@ -7,6 +7,7 @@ using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Assess;
+using SIL.Motif.Projection;
 using SIL.Motif.Worker.Store;
 using SIL.Motif.Host.Parsimony;
 
@@ -128,8 +129,7 @@ public static class ReportCommands
                         ? ReportInput.MissingCapability("Assessment")
                         : ReportInput.FromAssessment(record.ToReportable() with
                         {
-                            LowercaseOf = word => SIL.Motif.Host.Parser.LowercasePass
-                                .ForProjectIfNeeded(project.FullFwDataPath, [word]).LowercaseOf(word),
+                            LowercaseOf = ProjectCasing(producer.Kind, project.FullFwDataPath),
                         }),
                     new ReportQuery(queryWord, request.Text), AssessorCatalog.Empty);
             }
@@ -149,13 +149,37 @@ public static class ReportCommands
                     GrammarExportFormat = record.Invocation?.GrammarExportFormat,
                     TotalSearches = rendered.TotalSearches,
                     CompletedSearches = rendered.CompletedSearches,
-                    SelectionWords = record.Words?
-                        .Select(word => word.Word)
+                    SelectionWords = (rendered.CountedWords ?? record.Words?.Select(word => word.Word))?
                         .Where(word => string.IsNullOrWhiteSpace(queryWord) ||
                             word.Normalize(System.Text.NormalizationForm.FormC) == queryWord.Trim().Normalize(System.Text.NormalizationForm.FormC))
                         .ToArray() ?? Array.Empty<string>(),
                 });
         });
+    }
+
+    // Without the casing the figure would read low and look sound.
+    private static Func<string, string?> ProjectCasing(string kind, string fwDataPath)
+    {
+        var lowercaseOf = SIL.Motif.Host.Parser.LowercasePass.LowercaseByProject(fwDataPath);
+        return word =>
+        {
+            try
+            {
+                return lowercaseOf(word);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                // LibLCM's later lines tell a person which FieldWorks dialog button to click.
+                var explained = exception is SIL.Motif.Host.LcmUtils.ProjectModelOlderException
+                    or ProjectWritingSystemsUnavailableException;
+                var cause = explained ? exception.Message : exception.Message.Split('\n')[0];
+                throw new ReportRefusalException(kind,
+                    "This figure needs the project's casing rules for a word that did not parse as written, and the " +
+                    $"project could not be opened: {cause.TrimEnd('.', ' ', '\r')}. " + (explained
+                        ? "Then run this report again."
+                        : "Check that FieldWorks opens this project, then run this report again."));
+            }
+        };
     }
 
     // A missing store holds no Assessment; an unregistered kind is refused first, as it is everywhere else.

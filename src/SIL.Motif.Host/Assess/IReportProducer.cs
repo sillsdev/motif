@@ -139,6 +139,9 @@ public sealed record RenderedReport(string Kind, string Text)
     public int? TotalSearches { get; init; }
     public int? CompletedSearches { get; init; }
 
+    /// <summary>The words the text counts, when that is not every stored word.</summary>
+    public IReadOnlyList<string>? CountedWords { get; init; }
+
     /// <summary>The typed advice rows carried by a Parsimony report.</summary>
     public IReadOnlyList<ParsimonyFinding>? ParsimonyFindings { get; init; }
 
