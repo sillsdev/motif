@@ -284,109 +284,128 @@ public static class CheckCommand
             texts = ProjectSummaryReader.Read(afterCache).Texts;
         exampleWordCounts ??= SIL.Motif.Host.Texts.ExampleWords.Count(afterCache).Counts;
 
-        var signatureReader = new ReadingSignatureReader(afterCache);
-        IReadOnlyList<Contract.HandAnalysis.ReadingSignature>? SignaturesOf(ParseWordEvidence? evidence)
+        var afterSignatureReader = new ReadingSignatureReader(afterCache);
+        BaselineReadLease? beforeScopeForSignatures = null;
+        ReadingSignatureReader? beforeSignatureReader = null;
+        ReadingSignatureReader? BeforeReader()
+        {
+            if (beforeSignatureReader is not null) return beforeSignatureReader;
+            if (baseline is null || !File.Exists(baseline.FwDataPath)) return null;
+            try
+            {
+                beforeScopeForSignatures = BaselineReadScope.Open(baseline.FwDataPath);
+                return beforeSignatureReader = new ReadingSignatureReader(beforeScopeForSignatures.Cache);
+            }
+            catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+        IReadOnlyList<Contract.HandAnalysis.ReadingSignature>? SignaturesOf(ParseWordEvidence? evidence, Func<ReadingSignatureReader?> getReader)
         {
             if (evidence is null || evidence.InvalidShape || evidence.Refusal is not null) return null;
             var list = new List<Contract.HandAnalysis.ReadingSignature>(evidence.Analyses.Count);
             foreach (var analysis in evidence.Analyses)
             {
-                var sig = analysis.Signature ?? signatureReader.CaptureVerified(analysis).Signature;
+                var sig = analysis.Signature ?? getReader()?.CaptureVerified(analysis).Signature;
                 if (sig is not null) list.Add(sig);
             }
             return list;
         }
 
-        var beforeByWord = new Dictionary<string, IReadOnlyList<Contract.HandAnalysis.ReadingSignature>>(StringComparer.Ordinal);
-        var afterByWord = new Dictionary<string, IReadOnlyList<Contract.HandAnalysis.ReadingSignature>>(StringComparer.Ordinal);
-        foreach (var (word, answer) in before)
+        try
         {
-            if (SignaturesOf(answer.Evidence) is { } sigs)
-                beforeByWord[word.Normalize(NormalizationForm.FormD)] = sigs;
-        }
-        foreach (var (word, answer) in after)
-        {
-            if (SignaturesOf(answer.Evidence) is { } sigs)
-                afterByWord[word.Normalize(NormalizationForm.FormD)] = sigs;
-        }
-
-        // Only stream stored Baseline readings when ExpectedEffects actually has a removal or gloss drop.
-        var wordTexts = MeaningLossFinder.BuildWordTexts(texts, exampleWordCounts);
-        var needed = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var word in wordTexts.Keys)
-        {
-            if (!beforeByWord.ContainsKey(word)) needed.Add(word);
-            if (casing.LowercaseOf(word) is { } lower)
+            var beforeByWord = new Dictionary<string, IReadOnlyList<Contract.HandAnalysis.ReadingSignature>>(StringComparer.Ordinal);
+            var afterByWord = new Dictionary<string, IReadOnlyList<Contract.HandAnalysis.ReadingSignature>>(StringComparer.Ordinal);
+            foreach (var (word, answer) in before)
             {
-                var lowerKey = lower.Normalize(NormalizationForm.FormD);
-                if (!beforeByWord.ContainsKey(lowerKey)) needed.Add(lowerKey);
+                if (SignaturesOf(answer.Evidence, BeforeReader) is { } sigs)
+                    beforeByWord[word.Normalize(NormalizationForm.FormD)] = sigs;
             }
-        }
-        var streamedAny = false;
-        if (baseline is not null && needed.Count > 0)
-        {
-            var assessments = new AssessmentRepository(database);
-            var headers = assessments.ListRecentBaselineHeaders("Coverage", 20);
-            foreach (var header in headers)
+            foreach (var (word, answer) in after)
             {
-                if (needed.Count == 0) break;
-                Contract.Baselines.BaselineToken? token = null;
-                try { token = JsonSerializer.Deserialize<Contract.Baselines.BaselineToken>(header.BaselineToken, Contract.MotifJson.CreateOptions()); }
-                catch (JsonException) { continue; }
-                if (token is null || !baseline.Token.HasSameSemanticIdentity(token)) continue;
-                try
+                if (SignaturesOf(answer.Evidence, () => afterSignatureReader) is { } sigs)
+                    afterByWord[word.Normalize(NormalizationForm.FormD)] = sigs;
+            }
+
+            // Only stream stored Baseline readings when ExpectedEffects actually has a removal or gloss drop.
+            var wordTexts = MeaningLossFinder.BuildWordTexts(texts, exampleWordCounts);
+            var needed = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var word in wordTexts.Keys)
+            {
+                if (!beforeByWord.ContainsKey(word)) needed.Add(word);
+                if (casing.LowercaseOf(word) is { } lower)
                 {
-                    foreach (var row in assessments.StreamMorphology(header.AssessmentId, needed))
+                    var lowerKey = lower.Normalize(NormalizationForm.FormD);
+                    if (!beforeByWord.ContainsKey(lowerKey)) needed.Add(lowerKey);
+                }
+            }
+            if (baseline is not null && needed.Count > 0)
+            {
+                var assessments = new AssessmentRepository(database);
+                var headers = assessments.ListRecentBaselineHeaders("Coverage", 20);
+                foreach (var header in headers)
+                {
+                    if (needed.Count == 0) break;
+                    Contract.Baselines.BaselineToken? token = null;
+                    try { token = JsonSerializer.Deserialize<Contract.Baselines.BaselineToken>(header.BaselineToken, Contract.MotifJson.CreateOptions()); }
+                    catch (JsonException) { continue; }
+                    if (token is null || !baseline.Token.HasSameSemanticIdentity(token)) continue;
+                    try
                     {
-                        var key = row.Word.Normalize(NormalizationForm.FormD);
-                        if (SignaturesOf(row.Morphology) is { } sigs && beforeByWord.TryAdd(key, sigs))
+                        foreach (var row in assessments.StreamMorphology(header.AssessmentId, needed))
                         {
-                            needed.Remove(key);
-                            streamedAny = true;
+                            var key = row.Word.Normalize(NormalizationForm.FormD);
+                            if (SignaturesOf(row.Morphology, BeforeReader) is { } sigs && beforeByWord.TryAdd(key, sigs))
+                                needed.Remove(key);
                         }
                     }
+                    catch (Exception exception) when (exception is KeyNotFoundException or InvalidDataException) { }
                 }
-                catch (Exception exception) when (exception is KeyNotFoundException or InvalidDataException) { }
             }
-        }
 
-        IReadOnlyList<Contract.HandAnalysis.ReadingSignature>? Lookup(
-            IReadOnlyDictionary<string, IReadOnlyList<Contract.HandAnalysis.ReadingSignature>> map, string word)
-        {
-            if (map.TryGetValue(word, out var direct) && direct.Count > 0) return direct;
-            if (casing.LowercaseOf(word) is { } lower &&
-                map.TryGetValue(lower.Normalize(NormalizationForm.FormD), out var lowered) && lowered.Count > 0)
-                return lowered;
-            return direct;
-        }
-
-        var hasReadings = beforeByWord.Count > 0;
-        var sourceNote = baseline is null && hasReadings
-            ? "No Baseline exists, so only the words parsed by check were checked for meaning loss."
-            : !streamedAny && baseline is not null && needed.Count > 0
-                ? "Some project Text words have no saved Baseline readings."
-                : null;
-        var afterGlossLookup = MeaningLossFinder.CreateGlossPartLookup(afterCache);
-
-        return MeaningLossFinder.Analyze(
-            extracted,
-            texts,
-            exampleWordCounts,
-            word => Lookup(beforeByWord, word),
-            word =>
+            IReadOnlyList<Contract.HandAnalysis.ReadingSignature>? Lookup(
+                IReadOnlyDictionary<string, IReadOnlyList<Contract.HandAnalysis.ReadingSignature>> map, string word)
             {
-                if (Lookup(afterByWord, word) is { } measured)
-                    return (measured, true);
-                var b = Lookup(beforeByWord, word);
-                if (b is null) return (null, false);
-                if (!extracted.HasStructuralRemoval) return (b, true);
-                return (MeaningLossFinder.FilterSurviving(b, extracted.RemovedSenseIds, extracted.RemovedEntryIds), false);
-            },
-            afterGlossLookup,
-            readingsAvailable: hasReadings,
-            MeaningLossSummary.CheckChangesKept,
-            MeaningLossSummary.CheckWordsKept,
-            sourceNote);
+                if (map.TryGetValue(word, out var direct) && direct.Count > 0) return direct;
+                if (casing.LowercaseOf(word) is { } lower &&
+                    map.TryGetValue(lower.Normalize(NormalizationForm.FormD), out var lowered) && lowered.Count > 0)
+                    return lowered;
+                return direct;
+            }
+
+            var hasReadings = beforeByWord.Count > 0;
+            var sourceNote = baseline is null && hasReadings
+                ? "No Baseline exists, so only the words parsed by check were checked for meaning loss."
+                : baseline is not null && needed.Count > 0
+                    ? "Some project Text words have no saved Baseline readings."
+                    : null;
+            var afterGlossLookup = MeaningLossFinder.CreateGlossPartLookup(afterCache);
+
+            return MeaningLossFinder.Analyze(
+                extracted,
+                texts,
+                exampleWordCounts,
+                word => Lookup(beforeByWord, word),
+                word =>
+                {
+                    if (Lookup(afterByWord, word) is { } measured)
+                        return (measured, true);
+                    var b = Lookup(beforeByWord, word);
+                    if (b is null) return (null, false);
+                    if (!extracted.HasStructuralRemoval) return (b, true);
+                    return (MeaningLossFinder.FilterSurviving(b, extracted.RemovedSenseIds, extracted.RemovedEntryIds), false);
+                },
+                afterGlossLookup,
+                readingsAvailable: hasReadings,
+                MeaningLossSummary.CheckChangesKept,
+                MeaningLossSummary.CheckWordsKept,
+                sourceNote);
+        }
+        finally
+        {
+            beforeScopeForSignatures?.Dispose();
+        }
     }
 
     private static string[] SlotlessTemplateWarnings(IReadOnlyList<Model.Effects.ExpectedEffect> effects) => effects

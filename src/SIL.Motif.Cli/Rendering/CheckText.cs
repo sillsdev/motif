@@ -123,10 +123,10 @@ internal static class CheckText
                     text.AppendLine($"    {word.Word} ({UsesText(word.Uses)}, {status}{estimated}):{droppedText} from {texts}");
                 }
                 if (change.TotalWords > Math.Min(change.Words.Count, CheckResponse.RowsShown))
-                    Line($"    and {change.TotalWords - Math.Min(change.Words.Count, CheckResponse.RowsShown)} more; --json lists every one");
+                    Line($"    and {change.TotalWords - Math.Min(change.Words.Count, CheckResponse.RowsShown)} more (meaningLosses is capped at {MeaningLossSummary.CheckChangesKept} changes, {MeaningLossSummary.CheckWordsKept} words per change, and {MeaningLossSummary.TextsPerWordKept} Texts per word)");
             }
             if (meaningLosses.OmittedChanges > 0)
-                Line($"  and {meaningLosses.OmittedChanges} more meaning change(s); --json lists every one");
+                Line($"  and {meaningLosses.OmittedChanges} more meaning change(s) (meaningLosses is capped at {MeaningLossSummary.CheckChangesKept} changes, {MeaningLossSummary.CheckWordsKept} words per change, and {MeaningLossSummary.TextsPerWordKept} Texts per word)");
             if (meaningLosses.SourceNote is { } note)
                 text.AppendLine("  Note: " + note);
         }

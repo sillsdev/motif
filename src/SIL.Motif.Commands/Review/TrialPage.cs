@@ -584,7 +584,7 @@ internal static class TrialPage
                 return "Meaning change: " + Number(summary.TotalChanges) +
                     " sense/entry change(s); saved readings were not available.";
             if (summary.Changes.Count == 0)
-                return "Meaning change: " + Number(summary.TotalChanges) + " sense/entry change(s); see meaningLosses with --json.";
+                return "Meaning change: " + Number(summary.TotalChanges) + " sense/entry change(s); see meaningLosses in the full report (--out <file.jsonl> --select report).";
             var first = summary.Changes[0];
             var kindLabel = first.Kind switch
             {
@@ -609,7 +609,7 @@ internal static class TrialPage
                 line += " Most used: " + Quoted(top.Word) + " (" + Used(top.Uses) + where + nowhere + ").";
             }
             if (summary.TotalChanges > 1)
-                line += " +" + Number(summary.TotalChanges - 1) + " more; see meaningLosses with --json.";
+                line += " +" + Number(summary.TotalChanges - 1) + " more; see meaningLosses in the full report (--out <file.jsonl> --select report).";
             return line;
         }
 

@@ -76,7 +76,7 @@ public static class MeaningLossFinder
         // Track net gloss edits per sense (first before, latest after) across multiple ops in one Proposal.
         var glossBefore = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
         var glossAfter = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
-        var pendingMerges = new List<(string MergedId, string IntoId, string Headword, Dictionary<string, string> MergedGloss, Dictionary<string, string> IntoGloss)>();
+        var pendingMerges = new List<(string MergedId, string IntoId, string Headword, Dictionary<string, string> MergedGloss)>();
         var pendingRemovedObjects = new List<(string Id, string ClassName)>();
 
         foreach (var effect in effects)
@@ -135,8 +135,8 @@ public static class MeaningLossFinder
                 new Dictionary<string, IReadOnlyList<GlossPart>>(StringComparer.Ordinal) { [senseId] = dropped }));
         }
 
-        // Forced sense merges: compare against the surviving sense's actual after gloss (or overlay).
-        foreach (var (mergedId, intoId, headword, mergedGloss, intoGloss) in pendingMerges)
+        // LibLCM joins differing glosses with "; " on merge; report drops only against afterCache or an overlay.
+        foreach (var (mergedId, intoId, headword, mergedGloss) in pendingMerges)
         {
             removedSenseIds.Add(mergedId);
             Dictionary<string, string>? actualAfter = null;
@@ -536,7 +536,7 @@ public static class MeaningLossFinder
         LcmCache? beforeCache,
         List<TargetChange> targets,
         HashSet<string> removedSenseIds,
-        List<(string MergedId, string IntoId, string Headword, Dictionary<string, string> MergedGloss, Dictionary<string, string> IntoGloss)> pendingMerges)
+        List<(string MergedId, string IntoId, string Headword, Dictionary<string, string> MergedGloss)> pendingMerges)
     {
         if (preview.TryGetProperty("deletedSenses", out var deletedSenses) && deletedSenses.ValueKind == JsonValueKind.Array)
         {
@@ -599,7 +599,7 @@ public static class MeaningLossFinder
             {
                 var headword = merged.TryGetProperty("entry", out var eProp) && eProp.ValueKind == JsonValueKind.String
                     ? eProp.GetString() ?? "" : "";
-                pendingMerges.Add((mergedId, intoId, headword, ReadGlossJson(merged), ReadGlossJson(into)));
+                pendingMerges.Add((mergedId, intoId, headword, ReadGlossJson(merged)));
             }
         }
     }

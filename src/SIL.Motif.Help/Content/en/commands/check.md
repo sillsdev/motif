@@ -44,7 +44,7 @@ A Draft that adds a complex form without `abstract` also has that entry's form p
 
 When the Draft removes an entry or sense, or drops a comma-, semicolon-, or slash-separated part of a sense gloss in any writing system, `meaningLosses` lists the affected senses/entries and the words across every counted Text and dictionary example sentences (`dictionary examples`) whose saved readings relied on them, most used first with `nowhereElse` words ahead of words that keep another reading supplying the dropped gloss part in the same writing system. It is strictly informational: it changes neither the verdict nor the exit code, and it is omitted when the Draft removes no entry/sense and drops no gloss part.
 
-The text answer shows at most 100 rows of each list and gives its whole count; `--json` carries every row.
+The text answer shows at most 100 rows of each list and gives its whole count; `--json` carries every row (except `meaningLosses`, which is capped at 25 changes, 100 words per change, and 3 Texts per word).
 
 ## Grammar the parser drops
 

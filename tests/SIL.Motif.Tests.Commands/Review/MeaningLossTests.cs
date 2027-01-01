@@ -367,6 +367,82 @@ public sealed class MeaningLossTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void TrialPagePointsToFullReportNotJsonWhenMoreMeaningChangesExist()
+    {
+        var ml = new MeaningLossSummary(
+            [
+                new MeaningLossChange(MeaningLossKind.GlossEdited, Id(611), Id(610), "one",
+                    [new MeaningLossGlossPart("en", "a")], 0, 0, 0, 0, []),
+                new MeaningLossChange(MeaningLossKind.GlossEdited, Id(612), Id(610), "two",
+                    [new MeaningLossGlossPart("en", "b")], 0, 0, 0, 0, []),
+            ],
+            2, 0, 0, 0, 0, 0, true);
+        var report = EmptyGreenReport(ml);
+        var page = TrialPage.Of(
+            MachineScope.UniqueScratch("motif-no-proj-") + ".fwdata",
+            new AvailableTrialResult(report),
+            new AlertRead(new ReadingAlertTable.Result(
+                new ReadingAlerts(new ReadingAlertSummary(0, 0, new Dictionary<string, long>(), 0, 0, 0, 0.01), []),
+                new Dictionary<string, string>()), null),
+            new ApplyVerdict.Answer(null),
+            TestActors.Person)!;
+        var changes = string.Join("\n", page["changes"]!.AsArray().Select(n => (string)n!));
+        Assert.Contains("--out <file.jsonl> --select report", changes, StringComparison.Ordinal);
+        Assert.DoesNotContain("--json", changes, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ForcedSenseMergeJoinsGlossesUnlessSubsequentEditDropsAPart()
+    {
+        using var cache = pristine.NewScratch();
+        string mergedId = "", intoId = "", survivorAfter = "";
+        var analWs = cache.ServiceLocator.WritingSystems.DefaultAnalysisWritingSystem.Id;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var entry = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+            var survivor = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+            var merged = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+            entry.SensesOS.Add(survivor);
+            entry.SensesOS.Add(merged);
+            survivor.Gloss.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("right", cache.DefaultAnalWs));
+            merged.Gloss.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("about", cache.DefaultAnalWs));
+            intoId = CanonicalId.FromGuid(survivor.Guid).Value;
+            mergedId = CanonicalId.FromGuid(merged.Guid).Value;
+            survivor.MergeObject(merged, true);
+            survivorAfter = survivor.Gloss.get_String(cache.DefaultAnalWs)?.Text ?? "";
+        });
+
+        Assert.Equal("right; about", survivorAfter);
+        var preview = JsonSerializer.SerializeToElement(new
+        {
+            mergedSense = new { id = mergedId, entry = "hak", gloss = new Dictionary<string, string> { [analWs] = "about" } },
+            intoSense = new { id = intoId, entry = "hak", gloss = new Dictionary<string, string> { [analWs] = "right" } },
+            duplicate = false,
+            forced = true,
+        });
+        var mergeOnly = new[]
+        {
+            new ExpectedEffect(CanonicalId.Parse(Id(699)), SnapshotFields.LexEntrySenses,
+                new Dictionary<string, string>(), new Dictionary<string, string>(), preview),
+        };
+        // Without a gloss-dropping overlay, LibLCM keeps both gloss parts joined with "; " (no false positive).
+        Assert.Empty(MeaningLossFinder.Extract(mergeOnly, beforeCache: null, afterCache: null).Targets);
+        Assert.Empty(MeaningLossFinder.Extract(mergeOnly, beforeCache: null, afterCache: cache).Targets);
+
+        // When a subsequent setGloss drops "about" from the survivor, TrialReviewPublisher catches it via overlay.
+        var mergeAndEdit = new[]
+        {
+            mergeOnly[0],
+            new ExpectedEffect(CanonicalId.Parse(intoId), SnapshotFields.LexSenseGloss,
+                new Dictionary<string, string> { [analWs] = "right; about" },
+                new Dictionary<string, string> { [analWs] = "right" }),
+        };
+        var extracted = MeaningLossFinder.Extract(mergeAndEdit, beforeCache: null, afterCache: null);
+        Assert.Contains(extracted.Targets, t => t.TargetId == mergedId && t.Dropped.Any(p => p.Display == "about"));
+        Assert.Contains(extracted.Targets, t => t.TargetId == intoId && t.Dropped.Any(p => p.Display == "about"));
+    }
+
+    [Fact]
     public async Task TrialReviewPublisherComputesMeaningLossesAndFastRefreshPreservesThem()
     {
         var root = MachineScope.UniqueScratch("motif-ml-pub-");

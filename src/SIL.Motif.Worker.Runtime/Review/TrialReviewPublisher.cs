@@ -1099,11 +1099,13 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             if (!extracted.HasAnyChange) return null;
 
             var exampleCounts = SIL.Motif.Host.Texts.ExampleWords.Count(cache).Counts;
+            if (texts.Count == 0)
+                texts = ProjectSummaryReader.Read(cache).Texts;
             var wordTexts = MeaningLossFinder.BuildWordTexts(texts, exampleCounts);
             var casing = LowercasePass.ForCache(cache);
-            var signatureReader = new SIL.Motif.Host.PanGloss.ReadingSignatureReader(cache);
+            var beforeSignatureReader = new SIL.Motif.Host.PanGloss.ReadingSignatureReader(cache);
 
-            IReadOnlyList<ReadingSignature>? SignaturesOf(ParseWordEvidence? evidence)
+            IReadOnlyList<ReadingSignature>? SignaturesOf(ParseWordEvidence? evidence, SIL.Motif.Host.PanGloss.ReadingSignatureReader? reader)
             {
                 if (evidence is null || evidence.InvalidShape || evidence.Refusal is not null) return null;
                 var list = new List<ReadingSignature>(evidence.Analyses.Count);
@@ -1111,35 +1113,38 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 {
                     var sig = analysis.Signature;
                     if (sig is null)
-                        sig = signatureReader.CaptureVerified(analysis).Signature;
+                    {
+                        if (reader is null) return null;
+                        sig = reader.CaptureVerified(analysis).Signature;
+                    }
                     if (sig is not null) list.Add(sig);
                 }
                 return list;
             }
 
-            // Index readings already loaded by the Trial.
+            // Never verify after-side analyses against the before Baseline cache.
             var beforeByWord = new Dictionary<string, IReadOnlyList<ReadingSignature>>(StringComparer.Ordinal);
             var afterByWord = new Dictionary<string, IReadOnlyList<ReadingSignature>>(StringComparer.Ordinal);
             foreach (var item in inputs.Cases)
             {
                 var key = item.Word.Normalize(NormalizationForm.FormD);
                 if (!beforeByWord.ContainsKey(key) && before.TryGetValue(item.CaseKey, out var bObs) &&
-                    SignaturesOf(bObs.Judged) is { } bSigs)
+                    SignaturesOf(bObs.Judged, beforeSignatureReader) is { } bSigs)
                     beforeByWord[key] = bSigs;
                 if (!afterByWord.ContainsKey(key) && after.TryGetValue(item.CaseKey, out var aObs) &&
-                    SignaturesOf(aObs.Judged) is { } aSigs)
+                    SignaturesOf(aObs.Judged, reader: null) is { } aSigs)
                     afterByWord[key] = aSigs;
             }
             foreach (var ((_, form), row) in extraBeforeWords)
             {
                 var key = form.Normalize(NormalizationForm.FormD);
-                if (!beforeByWord.ContainsKey(key) && SignaturesOf(row.Morphology) is { } sigs)
+                if (!beforeByWord.ContainsKey(key) && SignaturesOf(row.Morphology, beforeSignatureReader) is { } sigs)
                     beforeByWord[key] = sigs;
             }
             foreach (var ((_, form), row) in extraAfterWords)
             {
                 var key = form.Normalize(NormalizationForm.FormD);
-                if (!afterByWord.ContainsKey(key) && SignaturesOf(row.Morphology) is { } sigs)
+                if (!afterByWord.ContainsKey(key) && SignaturesOf(row.Morphology, reader: null) is { } sigs)
                     afterByWord[key] = sigs;
             }
 
@@ -1154,6 +1159,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                     if (!beforeByWord.ContainsKey(lowerKey)) needed.Add(lowerKey);
                 }
             }
+            var streamFailed = false;
             if (needed.Count > 0 && beforeAssessmentIds.Count > 0)
             {
                 foreach (var assessmentId in beforeAssessmentIds)
@@ -1164,11 +1170,14 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                         foreach (var row in repository.StreamMorphology(assessmentId, needed))
                         {
                             var key = row.Word.Normalize(NormalizationForm.FormD);
-                            if (SignaturesOf(row.Morphology) is { } sigs && beforeByWord.TryAdd(key, sigs))
+                            if (SignaturesOf(row.Morphology, beforeSignatureReader) is { } sigs && beforeByWord.TryAdd(key, sigs))
                                 needed.Remove(key);
                         }
                     }
-                    catch (Exception exception) when (exception is KeyNotFoundException or InvalidDataException) { }
+                    catch (Exception exception) when (exception is KeyNotFoundException or InvalidDataException)
+                    {
+                        streamFailed = true;
+                    }
                 }
             }
 
@@ -1181,7 +1190,10 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 return direct;
             }
 
-            var hasAnyReadings = beforeByWord.Count > 0 || beforeAssessmentIds.Count > 0;
+            var hasAnyReadings = beforeByWord.Count > 0 || (beforeAssessmentIds.Count > 0 && !streamFailed);
+            var streamNote = !hasAnyReadings && streamFailed
+                ? "Saved Baseline readings could not be read for meaning-loss analysis."
+                : null;
             var glossLookup = MeaningLossFinder.CreateGlossPartLookup(
                 cache, extracted.GlossOverlays, extracted.RemovedSenseIds, extracted.RemovedEntryIds);
 
@@ -1202,7 +1214,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 glossLookup,
                 readingsAvailable: hasAnyReadings,
                 MeaningLossSummary.TrialChangesKept,
-                MeaningLossSummary.TrialWordsKept);
+                MeaningLossSummary.TrialWordsKept,
+                streamNote);
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or InvalidDataException or UnauthorizedAccessException)
         {

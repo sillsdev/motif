@@ -119,7 +119,8 @@ public sealed class CheckArgvTests
         Assert.Contains("dictionary examples (2)", text, StringComparison.Ordinal);
         Assert.Contains("w099", text, StringComparison.Ordinal);
         Assert.DoesNotContain("    w100 ", text, StringComparison.Ordinal);
-        Assert.Contains("and 20 more; --json lists every one", text, StringComparison.Ordinal);
+        Assert.Contains("and 20 more (meaningLosses is capped at 25 changes, 100 words per change, and 3 Texts per word)", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("--json lists every one", text, StringComparison.Ordinal);
 
         var clean = check with { MeaningLosses = null };
         var json = System.Text.Json.JsonSerializer.Serialize(clean, SIL.Motif.Contract.MotifJson.CreateOptions());
