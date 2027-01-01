@@ -36,6 +36,8 @@ public sealed class ListedStemGuessRealParserTests
         File.WriteAllText(notGuessing, File.ReadAllText(project.FwDataPath)
             .Replace("&lt;GuessRoots&gt;true", "&lt;GuessRoots&gt;false"));
         var older = await Parse(project.FwDataPath, words, notGuessing);
+        // The unadmitted index path must also leave the option out on a non-guessing copy.
+        var olderUnadmitted = await ParseUnadmitted(notGuessing, words, refuseListedStemGuesses: true);
 
         // The prefix does not attach to the listed "kkk", so one guess for "xkkk" is the prefix before "kkk".
         Assert.True(on["xkkk"].Readings < off["xkkk"].Readings, $"{on["xkkk"].Readings} of {off["xkkk"].Readings}");
@@ -45,8 +47,29 @@ public sealed class ListedStemGuessRealParserTests
         Assert.Equal(off["kkk"].Readings, on["kkk"].Readings);
         Assert.Equal(off["k"].Readings, on["k"].Readings);
         Assert.Equal(0, older["xkkk"].Readings);
+        Assert.Equal(0, olderUnadmitted["xkkk"].Readings);
         Assert.All(older.Values, word => Assert.DoesNotContain("refusedListedStemGuesses", word.Row));
         Assert.DoesNotContain(off.Values, word => word.Row.Contains("refusedListedStemGuesses", StringComparison.Ordinal));
+    }
+
+    private static async Task<Dictionary<string, (int Readings, string Row)>> ParseUnadmitted(string grammar, string[] words,
+        bool refuseListedStemGuesses)
+    {
+        var folder = MachineScope.UniqueScratch("motif-listed-stem-unadmitted-");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var outcome = await PanGlossInvoker.RunUnadmittedAsync(PanGlossExecutable.TryLocate()!,
+                new PanGlossRequest.Batch(grammar, words, TimeSpan.FromSeconds(30), ParserWorkLimit.Default)
+                {
+                    CollectAnalyses = true,
+                    RefuseListedStemGuesses = refuseListedStemGuesses,
+                    WorkDirectory = folder,
+                }, "test:listed-stem-unadmitted", CancellationToken.None, TimeSpan.FromSeconds(60));
+            Assert.True(outcome is PanGlossOutcome.Completed, outcome.ToString());
+            return ReadAnalyses(folder);
+        }
+        finally { Directory.Delete(folder, recursive: true); }
     }
 
     private static async Task<Dictionary<string, (int Readings, string Row)>> Parse(string project, string[] words,
@@ -61,15 +84,18 @@ public sealed class ListedStemGuessRealParserTests
                 ParserWorkLimit.Default) { CollectAnalyses = true, ScreenFirst = true, WorkDirectory = folder },
                 "test:listed-stem", CancellationToken.None);
             Assert.True(outcome is PanGlossOutcome.Completed, outcome.ToString());
-            return File.ReadAllLines(Path.Combine(folder, "analyses.jsonl")).Select(line =>
-            {
-                using var row = JsonDocument.Parse(line);
-                return (Word: row.RootElement.GetProperty("word").GetString()!,
-                    Value: (row.RootElement.GetProperty("analyses").GetArrayLength(), line));
-            }).ToDictionary(item => item.Word, item => item.Value);
+            return ReadAnalyses(folder);
         }
         finally { Directory.Delete(folder, recursive: true); }
     }
+
+    private static Dictionary<string, (int Readings, string Row)> ReadAnalyses(string folder) =>
+        File.ReadAllLines(Path.Combine(folder, "analyses.jsonl")).Select(line =>
+        {
+            using var row = JsonDocument.Parse(line);
+            return (Word: row.RootElement.GetProperty("word").GetString()!,
+                Value: (row.RootElement.GetProperty("analyses").GetArrayLength(), line));
+        }).ToDictionary(item => item.Word, item => item.Value);
 
     // A root pattern of any number of the project's sounds, which is what lets HermitCrab guess a root.
     private static void MakeItGuess(string fwDataPath)

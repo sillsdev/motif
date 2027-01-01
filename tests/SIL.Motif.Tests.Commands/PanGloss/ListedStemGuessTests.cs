@@ -161,8 +161,10 @@ public sealed class ListedStemGuessTests : IDisposable
         Assert.Contains("shared.ForProject(project.FullFwDataPath)", Named("ProjectJobHandlers.cs"));
 
         // The parse index and the resident parser build their own command lines.
-        Assert.All(sources.Values.SelectMany(text => Regex.Matches(text, @"new PanGlossIndexBuilder\(.*")),
-            match => Assert.Contains("refused", match.Value + "refused", StringComparison.OrdinalIgnoreCase));
+        var indexCalls = sources.Values.SelectMany(text => ConstructorCalls(text, "new PanGlossIndexBuilder(")).ToArray();
+        Assert.NotEmpty(indexCalls);
+        Assert.All(indexCalls, call => Assert.True(TopLevelCommas(call) >= 2,
+            $"PanGlossIndexBuilder call omits the listed-stem setting: {call}"));
         Assert.Empty(sources.Values.SelectMany(text => Regex.Matches(text, @"BatchBuilder\(parserPath, [\w.]+(\([^()]*\))?\)[,);]")));
         var serving = sources.Where(source => source.Value.Contains("[\"serve\"", StringComparison.Ordinal)).ToArray();
         Assert.Equal(["WarmPanGlossPool.cs"], serving.Select(source => Path.GetFileName(source.Key)));
@@ -172,6 +174,38 @@ public sealed class ListedStemGuessTests : IDisposable
             sources.Where(source => source.Value.Contains(".AddArguments(", StringComparison.Ordinal))
                 .Select(source => Path.GetFileName(source.Key)).Order(StringComparer.Ordinal));
         Assert.Contains("AddListedStemRefusal(startInfo.ArgumentList", Named("PanGlossInvoker.cs"));
+    }
+
+    private static IEnumerable<string> ConstructorCalls(string source, string marker)
+    {
+        var at = 0;
+        while ((at = source.IndexOf(marker, at, StringComparison.Ordinal)) >= 0)
+        {
+            var start = at + marker.Length;
+            var depth = 1;
+            var index = start;
+            while (index < source.Length && depth > 0)
+            {
+                if (source[index] == '(') depth++;
+                else if (source[index] == ')') depth--;
+                index++;
+            }
+            yield return source[start..(index - 1)];
+            at = index;
+        }
+    }
+
+    private static int TopLevelCommas(string arguments)
+    {
+        var depth = 0;
+        var commas = 0;
+        foreach (var ch in arguments)
+        {
+            if (ch == '(') depth++;
+            else if (ch == ')') depth--;
+            else if (ch == ',' && depth == 0) commas++;
+        }
+        return commas;
     }
 
     private const string ParserFileDigest = "sha256:654126dcba2b4b06646f0786f36f749dc6eb3e1dce8ac185af7851ab59473580";

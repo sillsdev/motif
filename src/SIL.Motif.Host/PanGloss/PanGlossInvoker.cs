@@ -279,6 +279,9 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
         CancellationToken cancellationToken, TimeSpan wallClockCap)
     {
         request.Validate();
+        // PanGloss fails the option on a grammar that does not guess, such as a copy older than the live project.
+        if (request.ParsedGrammar is { } grammar && request.RefuseListedStemGuesses && !ListedStemGuesses.GuessesRoots(grammar))
+            request = request with { RefuseListedStemGuesses = false };
         OpenProjects.WatchedForTests.Value?.AtParserWait(label);
         var frame = PanGlossInvocationStore.Capture();
         PanGlossContainmentJob job;
