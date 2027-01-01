@@ -1,6 +1,11 @@
 # Tests for MotifParallelSteps.psm1; throws on failure.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+# A shell's background job ignores SIGINT, and so would the children the interrupt cases signal.
+if ($IsLinux -and (@(Get-Content /proc/self/status) -match '^SigIgn:')[0] -match '[2367aAbBeEfF]$') {
+    & env --default-signal=INT "$PSHOME/pwsh" -NoProfile -File $PSCommandPath
+    exit $LASTEXITCODE
+}
 
 Import-Module (Join-Path $PSScriptRoot 'MotifParallelSteps.psm1') -Force
 
@@ -68,10 +73,10 @@ try {
     })
     Assert-True ($differing.Count -eq 0) "the wrapper changes the outcome: $($differing -join '; ')"
 
-    # Every place on the pre-push path that names PowerShell, each of them started through the wrapper.
+    # Every script a hygiene step may run in this process or start; a new PowerShell start goes through the wrapper.
     $repo = Split-Path -Parent $PSScriptRoot
-    $path = @('build.ps1', 'tools/Check-GrammarData.ps1', 'tools/DocsHygiene/Check-Docs.ps1', 'tools/Report-Costs.ps1') +
-        @(Get-ChildItem -Path $PSScriptRoot -Filter '*.psm1' | ForEach-Object { "tools/$($_.Name)" })
+    $path = @('build.ps1') + @(Get-ChildItem -Path $PSScriptRoot -Recurse -Include *.ps1, *.psm1 |
+        Where-Object Name -NotMatch '^Test-|\.Tests\.ps1$' | ForEach-Object { [IO.Path]::GetRelativePath($repo, $_.FullName) -replace '\\', '/' })
     $found = @(foreach ($name in $path) {
         $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repo $name), [ref] $null, [ref] $null)
         $count = @($ast.FindAll({ param($node)
@@ -80,8 +85,9 @@ try {
                 $node.Value -match '(^|[/\\])(pwsh|powershell)(\.exe)?$' }, $true)).Count
         if ($count -gt 0) { "${name}=$count" }
     }) | Sort-Object
-    # build.ps1: three hygiene steps. MotifCheckKey: the two keyed starts. MotifParallelSteps: the helper itself.
-    $known = 'build.ps1=3', 'tools/MotifCheckKey.psm1=2', 'tools/MotifParallelSteps.psm1=2'
+    # build.ps1: three hygiene steps. The media and test-retry scripts are not on the pre-push path.
+    $known = 'build.ps1=3', 'tools/Build-Media.ps1=2', 'tools/Invoke-TestsClassifyingFailures.ps1=2',
+        'tools/MotifCheckKey.psm1=2', 'tools/MotifParallelSteps.psm1=2'
     Assert-True (($found -join ' ') -ceq ($known -join ' ')) `
         "start PowerShell through Invoke-MotifScript or a parallel step, then list it here: $($found -join ' ')"
 

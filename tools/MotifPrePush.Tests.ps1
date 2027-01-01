@@ -1,6 +1,11 @@
 # Tests changed-path discovery and touched-.csproj mapping for build.ps1 -PrePush.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+# A shell's background job ignores SIGINT, and so would the children the interrupt cases signal.
+if ($IsLinux -and (@(Get-Content /proc/self/status) -match '^SigIgn:')[0] -match '[2367aAbBeEfF]$') {
+    & env --default-signal=INT "$PSHOME/pwsh" -NoProfile -File $PSCommandPath
+    exit $LASTEXITCODE
+}
 
 Import-Module (Join-Path $PSScriptRoot 'MotifGateStamp.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'MotifPrePush.psm1') -Force

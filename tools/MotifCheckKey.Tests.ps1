@@ -2,6 +2,11 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if (-not $IsLinux) { Write-Host 'MotifCheckKey tests skipped: only Linux has keys.'; return }
+# A shell's background job ignores SIGINT, and so would the children the interrupt cases signal.
+if ((@(Get-Content /proc/self/status) -match '^SigIgn:')[0] -match '[2367aAbBeEfF]$') {
+    & env --default-signal=INT "$PSHOME/pwsh" -NoProfile -File $PSCommandPath
+    exit $LASTEXITCODE
+}
 
 Import-Module (Join-Path $PSScriptRoot 'MotifCheckKey.psm1') -Force
 
