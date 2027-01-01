@@ -1,6 +1,4 @@
 using System.Collections.Concurrent;
-using System.Security.Cryptography;
-using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 using SIL.Motif.Contract.Projects;
@@ -50,25 +48,20 @@ public static class ListedStemGuesses
     /// The key that names the parser in saved answers: its executable digest alone when nothing is refused, so older keys stand,
     /// and a digest of that and the setting's name when the option applies.
     /// </summary>
-    public static string ParserKey(string executableDigest, bool refused) => refused
-        ? "sha256:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(executableDigest + "\n" + SettingName)))
-        : executableDigest;
+    public static string ParserKey(string executableDigest, bool refused) =>
+        EffectiveParserKey.FromDigest(executableDigest, refused).Value;
 
     /// <summary>The key the project's parses are saved under with the executable at <paramref name="parserPath"/>.</summary>
     public static string ParserKeyFor(string fwDataPath, string parserPath) =>
-        ParserKeyOfFile(parserPath, RefusedFor(fwDataPath));
+        EffectiveParserKey.ForProject(fwDataPath, parserPath).Value;
 
     /// <summary>Whether <paramref name="key"/> names the executable at <paramref name="parserPath"/>, under either setting.</summary>
-    public static bool NamesFile(string key, string parserPath)
-    {
-        var digest = BatchInvocationEvidence.DigestFile(parserPath);
-        return key == digest || key == ParserKey(digest, true);
-    }
+    public static bool NamesFile(string key, string parserPath) =>
+        EffectiveParserKey.FromDigest(BatchInvocationEvidence.DigestFile(parserPath), false).MatchesExecutable(key);
 
     /// <summary>Whether two parser keys name one executable and differ only in this setting.</summary>
     public static bool OnlySettingDiffers(string? first, string? second) =>
-        first is not null && second is not null &&
-        (first == ParserKey(second, true) || second == ParserKey(first, true));
+        EffectiveParserKey.OnlySettingDiffers(first, second);
 
     /// <summary>Whether a completed Trial's result JSON recorded that its candidate grammar turned <c>GuessRoots</c> off.</summary>
     public static bool CandidateTurnedGuessRootsOff(string? resultJson)
@@ -96,7 +89,7 @@ public static class ListedStemGuesses
 
     /// <summary>The parser key of the executable at <paramref name="parserPath"/>.</summary>
     public static string ParserKeyOfFile(string parserPath, bool refused) =>
-        ParserKey(BatchInvocationEvidence.DigestFile(parserPath), refused);
+        EffectiveParserKey.FromDigest(BatchInvocationEvidence.DigestFile(parserPath), refused).Value;
 
     /// <summary>
     /// Whether the project's own <c>HC/GuessRoots</c> setting guesses, which it does unless it says otherwise. An unreadable

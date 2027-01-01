@@ -50,7 +50,8 @@ internal static class StoredParseRules
     {
         if (invocation is null) return "has no recorded invocation";
         if (invocation.ExecutableBytesSha256 != expectedParserHash || invocation.ExecutableVersion != expectedParserVersion)
-            return ListedStemGuesses.OnlySettingDiffers(invocation.ExecutableBytesSha256, expectedParserHash)
+            return EffectiveParserKey.FromDigest(expectedParserHash, false).Compare(invocation.ExecutableBytesSha256).Kind ==
+                ParserFreshnessKind.SettingOnlyChanged
                 ? "was made before " + ListedStemGuesses.ChangedReason
                 : "was parsed by a different parser";
         if (invocation.GrammarExportFormat is null || invocation.GrammarExportFormat != expectedExportFormat)

@@ -524,21 +524,23 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         if (baseline is null) unknown = true;
         else if (!baseline.HasSameSemanticIdentity(pins.BaselineToken)) reasons.Add("baseline-changed");
         var (parser, detail) = _parser.Value;
-        var refused = RefusedWhenReading(_database.Project.FullFwDataPath);
-        var expected = parser is null ? null : ListedStemGuesses.ParserKey(parser, refused);
-        var beforeMatchesExpected = expected is not null && pins.Checkpoints.Any(pin =>
-            pin.Side == Side.Before && !string.IsNullOrWhiteSpace(pin.ParserDigest) && pin.ParserDigest == expected);
-        foreach (var pin in pins.Checkpoints)
+        var effectiveParser = parser is null ? null
+            : EffectiveParserKey.FromDigest(parser, RefusedWhenReading(_database.Project.FullFwDataPath));
+        if (effectiveParser is not null)
         {
-            if (expected is null || string.IsNullOrWhiteSpace(pin.ParserDigest) || pin.ParserDigest == expected) continue;
-            var setting = ListedStemGuesses.OnlySettingDiffers(pin.ParserDigest, expected);
-            // A Proposal may turn GuessRoots off on its candidate while the setting is on for the live project.
-            if (setting && refused && pin.Side == Side.After && beforeMatchesExpected &&
-                ListedStemGuesses.CandidateTurnedGuessRootsOff(trialResultJson ??
-                    new JobRepository(_database).GetWithoutDryRun(pins.TrialJobId)?.ResultJson))
-                continue;
-            reasons.Add(setting ? ListedStemGuesses.ChangedCode : "parser-changed");
-            if (setting) detail = ListedStemGuesses.ChangedReason + ".";
+            var checkpoints = pins.Checkpoints.Select(pin => (pin.Side == Side.After, pin.ParserDigest)).ToArray();
+            var needsResult = effectiveParser.RefusesListedStemGuesses && checkpoints.Any(pin =>
+                pin.Item1 && !string.IsNullOrWhiteSpace(pin.ParserDigest) &&
+                !string.Equals(pin.ParserDigest, effectiveParser.Value, StringComparison.Ordinal));
+            var resultJson = trialResultJson ?? (needsResult
+                ? new JobRepository(_database).GetWithoutDryRun(pins.TrialJobId)?.ResultJson : null);
+            var parserFreshness = effectiveParser.CompareTrialCheckpoints(checkpoints, resultJson);
+            if (parserFreshness.Kind is ParserFreshnessKind.SettingOnlyChanged or ParserFreshnessKind.ParserChanged)
+            {
+                reasons.Add(parserFreshness.Code!);
+                if (parserFreshness.Kind == ParserFreshnessKind.SettingOnlyChanged)
+                    detail = parserFreshness.Reason + ".";
+            }
         }
         // A parser that cannot be launched is its own reason, with the paths probed and the fix, not a bare unknown.
         var parserUnavailable = parser is null;

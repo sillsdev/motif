@@ -92,31 +92,35 @@ public static class ProposalParsimonyStatusCommand
                 "Parsimony is not available for the latest Trial: " + unavailable));
 
         var grammar = ReadGrammar(compared);
-        var refused = ListedStemGuesses.RefusedFor(project.FullFwDataPath);
-        var effectiveParserKey = ListedStemGuesses.ParserKey(parserKey, refused);
-        var measuredParser = MeasuredParserKey(database, projectKey, proposalId, trial, effectiveParserKey, refused)
+        var effectiveParser = EffectiveParserKey.FromDigest(parserKey, ListedStemGuesses.RefusedFor(project.FullFwDataPath));
+        var checkpoints = ReadTrialCheckpoints(database, projectKey, proposalId, trial);
+        var measuredParser = checkpoints.FirstOrDefault(pin => pin.IsAfter && !string.IsNullOrWhiteSpace(pin.ParserDigest)).ParserDigest
+            ?? checkpoints.FirstOrDefault(pin => !pin.IsAfter && !string.IsNullOrWhiteSpace(pin.ParserDigest)).ParserDigest
             ?? JobParserPin.KeyOf(trial.InputJson) ?? "";
+        var parserFreshness = checkpoints.Any(pin => !string.IsNullOrWhiteSpace(pin.ParserDigest))
+            ? effectiveParser.CompareTrialCheckpoints(checkpoints, trial.ResultJson)
+            : effectiveParser.Compare(measuredParser);
+        if (parserFreshness.IsCurrent) measuredParser = effectiveParser.Value;
         var current = new BaselineRepository(database).GetCurrentPublished(projectKey)?.Token ?? baseline;
         var reasons = new List<ProposalParsimonyStaleReason>();
         if (current != baseline) reasons.Add(ProposalParsimonyStaleReason.BaselineChanged);
-        if (measuredParser != effectiveParserKey) reasons.Add(ProposalParsimonyStaleReason.ParserChanged);
+        if (!parserFreshness.IsCurrent) reasons.Add(ProposalParsimonyStaleReason.ParserChanged);
         if (reasons.Count > 0)
         {
-            var onlySetting = reasons.Count == 1 && reasons[0] == ProposalParsimonyStaleReason.ParserChanged &&
-                ListedStemGuesses.OnlySettingDiffers(measuredParser, effectiveParserKey);
+            var onlySetting = reasons.Count == 1 && parserFreshness.Kind == ParserFreshnessKind.SettingOnlyChanged;
             return Make(ProposalParsimonyState.Stale, new ProposalParsimonyReason("status-stale",
-                    onlySetting ? "Since the Trial, " + ListedStemGuesses.ChangedReason + "."
+                    onlySetting ? "Since the Trial, " + parserFreshness.Reason + "."
                         : "These results were measured against inputs that have since changed."),
                 new ProposalParsimonyStale(reasons, baseline?.BundleDigest + "|" + measuredParser,
-                    current?.BundleDigest + "|" + effectiveParserKey), grammar);
+                    current?.BundleDigest + "|" + effectiveParser.Value), grammar);
         }
         return Make(ProposalParsimonyState.Ready, new ProposalParsimonyReason("status-freshness-partial",
             "Checked against the Baseline and PanGloss. An edit to the Proposal or to a human judgment since the " +
             "Trial is not checked; run the Trial again after either."), grammar: grammar);
     }
 
-    private static string? MeasuredParserKey(MotifDatabase database, string projectKey, string proposalId,
-        JobRecord trial, string effectiveParserKey, bool refused)
+    private static (bool IsAfter, string? ParserDigest)[] ReadTrialCheckpoints(MotifDatabase database,
+        string projectKey, string proposalId, JobRecord trial)
     {
         try
         {
@@ -134,19 +138,13 @@ public static class ProposalParsimonyStatusCommand
             var pins = reportId is not null
                 ? new ReviewReportRepository(database).ReadPins(new SIL.Motif.Contract.Review.ReviewReportId(reportId))
                 : Review.TrialJobPins.ReadPins(trial, TrialJobInput.Parse(trial.InputJson), new AssessmentRepository(database));
-            var after = pins?.Checkpoints.FirstOrDefault(pin => pin.Side == SIL.Motif.Contract.Review.Side.After &&
-                !string.IsNullOrWhiteSpace(pin.ParserDigest))?.ParserDigest;
-            var before = pins?.Checkpoints.FirstOrDefault(pin => pin.Side == SIL.Motif.Contract.Review.Side.Before &&
-                !string.IsNullOrWhiteSpace(pin.ParserDigest))?.ParserDigest;
-            if (after is not null && before == effectiveParserKey && refused &&
-                ListedStemGuesses.OnlySettingDiffers(after, effectiveParserKey) &&
-                ListedStemGuesses.CandidateTurnedGuessRootsOff(trial.ResultJson))
-                return before;
-            return after ?? before;
+            return pins?.Checkpoints
+                .Select(pin => (pin.Side == SIL.Motif.Contract.Review.Side.After, pin.ParserDigest))
+                .ToArray() ?? [];
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or ArgumentException)
         {
-            return null;
+            return [];
         }
     }
 
