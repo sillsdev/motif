@@ -1669,14 +1669,18 @@ public sealed class AssessmentRepository : IAssessmentRepository
             yield return word;
     }
 
-    /// <summary>The words an Assessment finished parsing and found no reading for.</summary>
-    internal IReadOnlyList<string> ReadWordsWithoutReading(string assessmentId)
+    /// <summary>For each word an Assessment finished parsing, whether it has a reading.</summary>
+    internal Dictionary<string, bool> ReadCompletedWordStates(string assessmentId)
     {
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction(deferred: true);
-        return WordReader.Facts(connection, transaction, assessmentId)
-            .Where(item => item.StoredReadings == 0 && !item.IsIncomplete && !item.Capped && !item.TimedOut)
-            .Select(item => item.Word).ToArray();
+        var result = new Dictionary<string, bool>(StringComparer.Ordinal);
+        foreach (var item in WordReader.Facts(connection, transaction, assessmentId))
+        {
+            if (item.Unfinished) continue;
+            result[item.Word] = item.StoredReadings > 0;
+        }
+        return result;
     }
 
     internal Dictionary<(string? WritingSystemId, string Word), bool>? ReadWordParsedMapByPartition(

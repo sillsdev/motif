@@ -322,7 +322,7 @@ internal static class WordsSubject
                 return Refuse("An approved: comparison lists words, not changes; judge a change from baseline, a Proposal id, trial:<jobId>, file:<fwdata> or export:<file>.", expectFlag, [], expectNext);
             if (group.Count > 0)
                 return Refuse("The expectations judge words; drop --group, or read the groups without them.", expectFlag, [], expectNext);
-            var (declared, problem, refusal) = DeclaredReadingChanges.Read(request.ExpectLoss, request.ExpectChanged, request.ExpectGoldDoubled);
+            var (declared, problem, refusal) = DeclaredReadingChanges.Read(request.ExpectLoss, request.ExpectChanged, request.ExpectGoldDoubled, request.ProjectPath);
             if (refusal is not null) return CommandOutcome<JsonObject>.Refused(refusal);
             if (declared is null) return Refuse(problem!, expectFlag, [], expectNext);
             var resolvedDeclared = declared.ResolveWith(ScriptWords());

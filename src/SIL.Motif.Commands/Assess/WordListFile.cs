@@ -6,6 +6,10 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.Baselines;
+using SIL.Motif.Host.Store;
+using SIL.Motif.Worker.Baselines;
+using SIL.Motif.Worker.Projects;
 
 namespace SIL.Motif.Commands.Assess;
 
@@ -85,9 +89,11 @@ public static class WordListFile
     /// Reads an <c>--expect-loss</c> list whose lines may name the lost analysis. It accepts what
     /// <see cref="ResolveExpectation"/> accepts. Column 2 is the id on a line of three columns or more, or when it looks
     /// like an id on a line of two; a header names the columns. Text that looks like an id must be a reading identity
-    /// in the id column, so that a mistyped id never declares the whole word.
+    /// in the id column, so that a mistyped id never declares the whole word. When <paramref name="projectPath"/> has a
+    /// current published Baseline, a single-token reason that names a Baseline object id is refused too.
     /// </summary>
-    public static CommandOutcome<IReadOnlyList<ExpectationLine>> ResolveLossDeclarations(string file)
+    public static CommandOutcome<IReadOnlyList<ExpectationLine>> ResolveLossDeclarations(
+        string file, string? projectPath = null)
     {
         var read = ReadLossLines(file);
         if (!read.Succeeded) return CommandOutcome<IReadOnlyList<ExpectationLine>>.Refused(read.Refusal!);
@@ -95,7 +101,11 @@ public static class WordListFile
         if (lines.FirstOrDefault(item => item.Bad is not null) is { Bad: { } bad } first)
             return CommandOutcome<IReadOnlyList<ExpectationLine>>.Refused(Refused(RefusalCodes.AssessWordsFileBadRow,
                 $"Line {first.Line.Line} of the words file '{Path.GetFileName(file)}' {bad}", file).Refusal!);
-        return CommandOutcome<IReadOnlyList<ExpectationLine>>.Success(lines.Select(item => item.Line).ToArray());
+        var checkedLines = projectPath is null ? lines : WithBaselineCheck(lines, projectPath);
+        if (checkedLines.FirstOrDefault(item => item.Bad is not null) is { Bad: { } motifBad } badMotif)
+            return CommandOutcome<IReadOnlyList<ExpectationLine>>.Refused(Refused(RefusalCodes.AssessWordsFileBadRow,
+                $"Line {badMotif.Line.Line} of the words file '{Path.GetFileName(file)}' {motifBad}", file).Refusal!);
+        return CommandOutcome<IReadOnlyList<ExpectationLine>>.Success(checkedLines.Select(item => item.Line).ToArray());
     }
 
     /// <summary>Every line of an <c>--expect-loss</c> file, each with what is wrong with its id, if anything.</summary>
@@ -106,6 +116,60 @@ public static class WordListFile
         return contents.Succeeded
             ? CommandOutcome<IReadOnlyList<(ExpectationLine Line, string? Bad)>>.Success(lines)
             : CommandOutcome<IReadOnlyList<(ExpectationLine Line, string? Bad)>>.Refused(contents.Refusal!);
+    }
+
+    /// <summary>Reads inline <c>--expect-loss</c> lines with the same rules as a file.</summary>
+    internal static CommandOutcome<IReadOnlyList<(ExpectationLine Line, string? Bad)>> ReadLossLines(
+        IReadOnlyList<string> rawLines, string name)
+    {
+        var lines = new List<(ExpectationLine Line, string? Bad)>();
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(string.Join('\n', rawLines)), writable: false);
+        var contents = Read(stream, name, allowEmpty: true, isExpectation: true, lines);
+        return contents.Succeeded
+            ? CommandOutcome<IReadOnlyList<(ExpectationLine Line, string? Bad)>>.Success(lines)
+            : CommandOutcome<IReadOnlyList<(ExpectationLine Line, string? Bad)>>.Refused(contents.Refusal!);
+    }
+
+    /// <summary>Whether a single-token reason could be a Baseline object's Motif id.</summary>
+    internal static bool IsCandidateMotifId(string text) =>
+        !IsNoReason(text) && !text.Any(char.IsWhiteSpace) && CanonicalId.TryParse(text, out _);
+
+    /// <summary>Refusal text for a bare Motif id placed in the reason column.</summary>
+    internal static string BadBaselineReason(string id) =>
+        $"names '{id}', which is a Motif id, not a reason, and no analysis id, which is sha256: and 64 hex digits. " +
+        "Copy the id from a report, or write the reason in words.";
+
+    /// <summary>Marks any line whose single-token reason names an object in the Baseline.</summary>
+    internal static IReadOnlyList<(ExpectationLine Line, string? Bad)> WithBaselineCheck(
+        IReadOnlyList<(ExpectationLine Line, string? Bad)> lines, Func<Guid, bool> isBaselineObject)
+    {
+        if (!lines.Any(IsCandidateReason)) return lines;
+        return [.. lines.Select(item =>
+            IsCandidateReason(item) && isBaselineObject(CanonicalId.Parse(item.Line.Reason!).ToGuid())
+                ? (item.Line, BadBaselineReason(item.Line.Reason!))
+                : item)];
+    }
+
+    private static bool IsCandidateReason((ExpectationLine Line, string? Bad) item) =>
+        item.Bad is null && item.Line is { AnalysisId: null, Reason: { } reason } && IsCandidateMotifId(reason);
+
+    private static IReadOnlyList<(ExpectationLine Line, string? Bad)> WithBaselineCheck(
+        IReadOnlyList<(ExpectationLine Line, string? Bad)> lines, string projectPath)
+    {
+        if (!lines.Any(IsCandidateReason) || !File.Exists(projectPath)) return lines;
+        var found = ProjectStoreCommand.ReadExisting(projectPath,
+            CommandOutcome<IReadOnlyList<(ExpectationLine Line, string? Bad)>>.Success(lines),
+            (database, project) =>
+            {
+                var baseline = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
+                if (baseline is null)
+                    return CommandOutcome<IReadOnlyList<(ExpectationLine Line, string? Bad)>>.Success(lines);
+                using var scope = BaselineReadScope.Open(baseline.FwDataPath);
+                var objects = scope.Cache.ServiceLocator.ObjectRepository;
+                return CommandOutcome<IReadOnlyList<(ExpectationLine Line, string? Bad)>>.Success(
+                    WithBaselineCheck(lines, objects.IsValidObjectId));
+            });
+        return found.Succeeded ? found.Value! : lines;
     }
 
     private static CommandOutcome<WordListContents> ResolveWithCounts(
@@ -248,7 +312,8 @@ public static class WordListFile
             return (line, $"names the analysis id '{id}', which is not sha256: and 64 hex digits. " +
                 "Copy the id from the report, or leave its column empty.");
         for (var column = 0; column < columns.Length; column++)
-            if (column != wordCol && column != idCol && At(column) is { } stray && LooksLikeId(stray))
+            if (column != wordCol && column != idCol && At(column) is { } stray &&
+                (LooksLikeId(stray) || column == reasonCol && IsNoReason(stray)))
                 return (line, $"has the analysis id '{stray}' in column {column + 1}, where no id is read. " +
                     "Put it in column 2, or under an analysisId header.");
         return (line, null);

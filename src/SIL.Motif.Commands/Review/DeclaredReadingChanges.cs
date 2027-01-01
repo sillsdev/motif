@@ -102,17 +102,16 @@ public sealed class DeclaredReadingChanges
     }
 
     /// <summary>Reads the three files; each is optional. The refusal message names the flag whose file is wrong.</summary>
-    public static (DeclaredReadingChanges? Declared, string? Problem, Refusal? Refusal) Read(string? lossFile, string? changedFile, string? goldDoubledFile)
+    public static (DeclaredReadingChanges? Declared, string? Problem, Refusal? Refusal) Read(
+        string? lossFile, string? changedFile, string? goldDoubledFile, string? projectPath = null)
     {
         IReadOnlyList<string> losses = [], changed = [], doubled = [];
         var lostIds = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         if (lossFile is not null)
         {
-            var read = ReadWordList(lossFile);
-            if (!read.Succeeded) return (null, null, read.Refusal);
-            losses = read.Value!;
-            var lines = WordListFile.ResolveLossDeclarations(lossFile);
+            var lines = WordListFile.ResolveLossDeclarations(lossFile, projectPath);
             if (!lines.Succeeded) return (null, null, lines.Refusal);
+            losses = lines.Value!.Select(line => line.Word).ToArray();
             // A bare line expects the whole word, whatever ids other lines name for it.
             foreach (var word in lines.Value!.GroupBy(line => Key(line.Word), StringComparer.Ordinal))
                 if (word.All(line => line.AnalysisId is not null))

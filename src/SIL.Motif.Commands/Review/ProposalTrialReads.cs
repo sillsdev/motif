@@ -159,7 +159,7 @@ public static class ProposalTrialReads
         if (request.ExpectLoss is not null)
         {
             if (!File.Exists(request.ExpectLoss)) return Refuse(Invalid("--expect-loss names a file that exists."));
-            var read = WordListFile.ResolveLossDeclarations(request.ExpectLoss);
+            var read = WordListFile.ResolveLossDeclarations(request.ExpectLoss, request.ProjectPath);
             if (!read.Succeeded) return Refuse(read.Refusal!);
             declared = read.Value!.Select(line => line.Declaration).ToArray();
         }

@@ -71,11 +71,13 @@ internal static class ApplyStaleLinks
         var stale = broken.Where(pattern => pattern.State == GdrPattern.Stale).ToList();
         var unrepairable = broken.Where(pattern => pattern.State != GdrPattern.Stale).Select(pattern => CanonicalId.FromGuid(pattern.Id).Value).ToList();
         if (stale.Count > 0)
-            text.Append("If they still hold, reopen the Proposal's Draft and reaffirm them in it with one command, then finalize, dry-run and apply again: " +
-                "motif guide reaffirm --project <fwdata> --reason \"<one line: why they still hold>\". It covers the patterns this Proposal touches; " +
+            text.Append("If they still hold, reaffirm them in a Draft with one command, then finalize, dry-run and apply again: " +
+                "motif guide reaffirm --project <fwdata> --reason \"<one line: why they still hold>\". It covers the patterns a Draft touches " +
+                $"(a finalized Proposal cannot be reopened directly by a person: decline it with motif reject --proposal {proposalId} " +
+                $"--project <fwdata> and stage the reaffirm in a new Draft, or add --draft review/{proposalId} if an agent reopened it); " +
                 "staleness this Proposal does not touch is cleared separately with --section <section-id>. ");
         if (unrepairable.Count > 0)
-            text.Append("A dangling or unreadable pattern cannot be reaffirmed: retire it in the Proposal with motif guide pattern retire <pattern-id> " +
+            text.Append("A dangling or unreadable pattern cannot be reaffirmed: retire it in a Draft with motif guide pattern retire <pattern-id> --project <fwdata> " +
                 $"(ids: {string.Join(", ", unrepairable.Take(5))}) and stage a new one if it should still cover words.");
         var first = stale.Count > 0 ? stale[0].Section : broken[0].Section;
         var count = broken.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);

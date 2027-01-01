@@ -38,15 +38,19 @@ internal static class TrialOpenWords
         var open = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (caseKeys, assessmentIds) in measured)
         {
-            var unread = assessmentIds.SelectMany(repository.ReadWordsWithoutReading)
-                .ToHashSet(StringComparer.Ordinal);
+            var finished = new Dictionary<string, bool>(StringComparer.Ordinal);
+            foreach (var assessmentId in assessmentIds)
+                foreach (var (word, hasReading) in repository.ReadCompletedWordStates(assessmentId))
+                    finished[word] = finished.GetValueOrDefault(word) || hasReading;
             foreach (var caseKey in caseKeys)
             {
-                if (!cases.TryGetValue(caseKey, out var item) || !unread.Contains(item.Word) ||
+                if (!cases.TryGetValue(caseKey, out var item) ||
+                    !finished.TryGetValue(item.Word, out var hasReading) || hasReading ||
                     !WordTrialVerdict.MeantToParse(item.Memberships, item.Assertions))
                     continue;
-                // A sentence-initial spelling reads when its lowercase form does.
-                if (request.ReviewBeforeExpansions?.TryGetValue(caseKey, out var form) == true && !unread.Contains(form))
+                // A lowercase twin with a reading covers this form; an unfinished or absent one does not.
+                if (request.ReviewBeforeExpansions?.TryGetValue(caseKey, out var form) == true &&
+                    finished.TryGetValue(form, out var twinHasReading) && twinHasReading)
                     continue;
                 if (!declared.Contains(Key(item.Word))) open.Add(Key(item.Word));
             }
