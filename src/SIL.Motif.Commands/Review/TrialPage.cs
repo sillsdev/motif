@@ -57,10 +57,11 @@ internal static class TrialPage
     /// <param name="report">The saved report as this answer reads it.</param>
     /// <param name="alerts">The Trial's Alerts, or why they could not be raised.</param>
     /// <param name="verdict">Whether Apply would go through for the one asking.</param>
+    /// <param name="asker">Who is asking, so the page offers only commands they may run.</param>
     /// <param name="coverageNotice">What the answer says about coverage, or null.</param>
     /// <param name="limit">A read that asks for longer lists than the default gets every question up to it.</param>
     internal sealed class Source(string projectPath, ReportView report, AlertRead alerts, ApplyVerdict.Answer verdict,
-        string? coverageNotice, int limit) : IDisposable
+        Actor asker, string? coverageNotice, int limit) : IDisposable
     {
         private readonly Meanings _meanings = new(projectPath, report.Pins.BaselineToken);
 
@@ -71,7 +72,7 @@ internal static class TrialPage
         internal JsonObject Build(int level)
         {
             if (Counted.Value is { } work) work.Writes++;
-            return TrialPage.Build(report, alerts, verdict, coverageNotice, _meanings, Details[level], limit);
+            return TrialPage.Build(report, alerts, verdict, asker, coverageNotice, _meanings, Details[level], limit);
         }
 
         /// <summary>The heading and where to read the rest, for an answer with no room for more.</summary>
@@ -97,15 +98,15 @@ internal static class TrialPage
 
     /// <summary>The whole page as JSON, or null when the result has no report.</summary>
     internal static JsonObject? Of(string projectPath, TrialReviewResult result, AlertRead alerts, ApplyVerdict.Answer verdict,
-        string? coverageNotice = null, int limit = ProposalTrialRequest.DefaultLimit)
+        Actor asker, string? coverageNotice = null, int limit = ProposalTrialRequest.DefaultLimit)
     {
         if (result is not AvailableTrialResult { Report: { } report }) return null;
-        using var source = new Source(projectPath, report, alerts, verdict, coverageNotice, limit);
+        using var source = new Source(projectPath, report, alerts, verdict, asker, coverageNotice, limit);
         return source.Build(0);
     }
 
     private static JsonObject Build(ReportView report, AlertRead alerts, ApplyVerdict.Answer verdict,
-        string? coverageNotice, Meanings meanings, Detail detail, int limit)
+        Actor asker, string? coverageNotice, Meanings meanings, Detail detail, int limit)
     {
         var proposal = report.Pins.ProposalId;
         var writer = new Writer(report, meanings, detail);
@@ -115,10 +116,10 @@ internal static class TrialPage
         var closed = verdict.Status is ManifestStatus.Rejected or ManifestStatus.Withdrawn or ManifestStatus.Superseded;
         var applied = verdict.Status == ManifestStatus.Applied;
         if (closed)
-            decisions.Add(writer.Closed(verdict.Status!));
+            decisions.Add(writer.Closed(verdict.Status!, asker));
         else if (applied)
         {
-            if (verdict.Refusal is { } lost) decisions.Add(writer.Refused(lost));
+            if (verdict.Refusal is { } lost) decisions.Add(writer.Refused(lost, asker));
             unknown = verdict.Unknown;
         }
         else
@@ -128,7 +129,7 @@ internal static class TrialPage
             var stale = writer.Stale();
             // The gate's own questions are how its refusal is settled, for the Trial this report is of.
             var asked = verdict.Refusal is { } gate && ApplyAdmission.IsGateHold(gate) && holds.Count > 0 && stale is null;
-            if (verdict.Refusal is { } refusal && !asked) decisions.Add(writer.Refused(refusal));
+            if (verdict.Refusal is { } refusal && !asked) decisions.Add(writer.Refused(refusal, asker));
             else if (verdict.Refusal is null && stale is not null) decisions.Add(stale);
             var notChecked = alerts.Result is not null ? null : "what people approved and marked could not be checked. " +
                 Clip(alerts.Unavailable ?? "No reason was given.");
@@ -274,22 +275,23 @@ internal static class TrialPage
             [.. answers, ("Not sure, keep it held", "motif proposal comment add " + Proposal +
                 " --project <fwdata> --text \"<your question>\"")];
 
-        internal JsonNode Closed(string status) => Decision(
+        // Reopening is an Autonomous command, which an MCP caller has no tool for and a person is refused.
+        internal JsonNode Closed(string status, Actor asker) => Decision(
             "This Proposal is " + (status == ManifestStatus.Rejected ? "declined" : status) +
                 (status == ManifestStatus.Superseded ? " by another" : "") + ", so Apply will refuse it.",
-            status == ManifestStatus.Superseded ? []
+            status == ManifestStatus.Superseded || !asker.IsAgent || asker.McpCaller is not null ? []
                 : [("Reopen it", "motif reopen --proposal " + Proposal + " --project <fwdata>")]);
 
         /// <summary>Apply's own refusal, as one decision with what settles it. Others may stand behind it.</summary>
-        internal JsonNode Refused(Refusal refusal)
+        internal JsonNode Refused(Refusal refusal, Actor asker)
         {
             var message = refusal.Message.Replace(report.StoppedProjectArg ?? "<fwdata>", "<fwdata>", StringComparison.Ordinal);
             if (message.Length > detail.Message)
                 message = message[..detail.Message] + "... (shortened; " + Number(message.Length) + " letters in all)";
-            return Decision("Apply will refuse this change: " + message, Settles(refusal.Code));
+            return Decision("Apply will refuse this change: " + message, Settles(refusal.Code, asker));
         }
 
-        private (string, string)[] Settles(string code)
+        private (string, string)[] Settles(string code, Actor asker)
         {
             var declarable = report.StoppedDeclarableWords ?? 0;
             return code switch
@@ -303,7 +305,7 @@ internal static class TrialPage
                     RefusalCodes.ApplyDroppedGrammar or RefusalCodes.ApplyNotReady => [RunAgain()],
                 "proposal.rationale-empty" => [("Write the Rationale",
                     "motif proposal rationale " + Proposal + " --project <fwdata> --text <markdown>")],
-                _ => ApplyAdmission.Settles(code, Proposal, RunAgain()),
+                _ => ApplyAdmission.Settles(code, Proposal, RunAgain(), asker.IsAgent),
             };
         }
 

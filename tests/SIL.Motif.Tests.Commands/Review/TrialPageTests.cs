@@ -24,7 +24,7 @@ public sealed class TrialPageTests
 
     private static JsonObject Page(ReportView report, AlertRead? alerts = null, int limit = 5) => TrialPage.Of(NoProject,
         new AvailableTrialResult(report with { Freshness = new Freshness(FreshnessRelation.Current, []) }),
-        alerts ?? NoAlerts, Verdict(report), limit: limit)!;
+        alerts ?? NoAlerts, Verdict(report), TestActors.Person, limit: limit)!;
 
     // A held report comes with the answer apply would give it, a gate refusal.
     private static ApplyVerdict.Answer Verdict(ReportView report) => new(

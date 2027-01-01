@@ -55,7 +55,7 @@ public sealed class TrialPageMeaningTests(PristineProjectFixture pristine) : ICl
     private static readonly AlertRead NoAlerts = new(null, "not read here");
 
     private static string Text(string path, ReportView report) => string.Join("\n",
-        TrialPage.Lines(TrialPage.Of(path, new AvailableTrialResult(report), NoAlerts, new(null))!));
+        TrialPage.Lines(TrialPage.Of(path, new AvailableTrialResult(report), NoAlerts, new(null), TestActors.Person)!));
 
     private static string MeaningLine(string text) =>
         Assert.Single(text.Split('\n'), item => item.Contains("another meaning", StringComparison.Ordinal));

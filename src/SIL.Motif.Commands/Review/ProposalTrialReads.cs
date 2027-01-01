@@ -67,7 +67,7 @@ public static class ProposalTrialReads
         if (result is not AvailableTrialResult { Report: { } report }) return SummaryOf(result, limit, facts, alerts);
         var notice = CoverageNotice(projectPath, report.Pins.TrialJobId);
         var verdict = ApplyVerdict.Read(projectPath, report.Pins.ProposalId, actor, parserPath);
-        using var page = new TrialPage.Source(projectPath, report, alerts, verdict, notice, limit);
+        using var page = new TrialPage.Source(projectPath, report, alerts, verdict, actor, notice, limit);
         return SummaryOf(result, limit, facts, alerts, page, notice);
     }
 

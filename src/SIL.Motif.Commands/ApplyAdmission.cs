@@ -93,12 +93,14 @@ internal static class ApplyAdmission
     internal static bool IsGateHold(Refusal refusal) => refusal.Code == RefusalCodes.ApplyTrialGate;
 
     /// <summary>What settles a refusal of admission or of the gate, as answers a person can run; none for another code.</summary>
-    internal static (string Say, string Command)[] Settles(string code, string proposal, (string, string) runAgain) =>
+    internal static (string Say, string Command)[] Settles(string code, string proposal, (string, string) runAgain,
+        bool agent) =>
         code switch
         {
             RefusalCodes.ApplyTrialBuildDiffers or RefusalCodes.ApplyTrialGate => [runAgain],
             RefusalCodes.ApplyPendingChanges =>
-                [("Apply the pending changes first", "motif apply --all-pending --project <fwdata>")],
+                [(agent ? "Ask the person to apply the pending changes first" : "Apply the pending changes first",
+                    "motif apply --all-pending --project <fwdata>")],
             RefusalCodes.ApplyPersonApprovalsNeedPerson or RefusalCodes.ApplyTextDeleteNeedsPerson or
                 RefusalCodes.ApplyAgentChangesUncited or RefusalCodes.GuidePatternApprovedPersonOnly =>
                 [("Ask the person to apply it", "motif apply --proposal " + proposal + " --project <fwdata>")],

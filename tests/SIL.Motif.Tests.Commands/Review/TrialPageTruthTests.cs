@@ -48,7 +48,7 @@ public sealed class TrialPageTruthTests
         var summary = new JsonObject
         {
             ["page"] = TrialPage.Of(NoProject, new AvailableTrialResult(report),
-                new AlertRead(null, "not read here"), new(refusal)),
+                new AlertRead(null, "not read here"), new(refusal), TestActors.Person),
         };
 
         Assert.NotEqual("Nothing needs you.", (string)summary["page"]!["heading"]!);
