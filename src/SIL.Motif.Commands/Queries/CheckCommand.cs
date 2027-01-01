@@ -409,21 +409,23 @@ public static class CheckCommand
         return answers;
     }
 
-    // Only the ids, of finished stored parses: naming every reading costs seconds on thousands of words.
+    // Ids only, as naming readings is slow. A run a longer word list could decline says nothing here.
     internal static Dictionary<string, HashSet<string>> StoredReadingIds(MotifDatabase database, BaselineRecord baseline,
-        IReadOnlyList<string> words, LowercasePass casing, TrialLimits limits, LcmCache cache, string parserPath,
-        CancellationToken cancellationToken)
+        IReadOnlyList<string> words, LowercasePass casing, IReadOnlyList<AssessmentKind> collect, TrialLimits limits,
+        LcmCache cache, string parserPath, CancellationToken cancellationToken)
     {
         var ids = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         var assessments = new AssessmentRepository(database);
-        var scope = new AssessmentScope.Words(words, [AssessmentKind.Coverage, AssessmentKind.Correctness],
+        var scope = new AssessmentScope.Words(words, collect,
             limits.PerWordLimit, limits.PerWordParserWorkLimit) { Casing = casing, SecondPass = limits.SecondPass };
         if (BeforeAssessmentReuse.FindPartial(database, assessments, baseline.Token, scope, cache, parserPath,
                 cancellationToken) is not { } reuse)
             return ids;
         var signatures = new ReadingSignatureReader(cache);
         var served = reuse.ServedWords.ToHashSet(StringComparer.Ordinal);
-        foreach (var assessment in reuse.AssessmentIds)
+        var limit = (int?)limits.PerWordLimit?.TotalMilliseconds;
+        foreach (var assessment in reuse.AssessmentIds.Where(id =>
+                     !ParserTimeLimitRule.Shortens(assessments.GetHeader(id)?.Invocation?.PerWordTimeoutMs, limit)))
             foreach (var row in assessments.StreamMorphology(assessment, served))
                 if (row.Morphology is { } evidence && UnknownOf(evidence) is null)
                     ids.TryAdd(row.Word, evidence.Analyses

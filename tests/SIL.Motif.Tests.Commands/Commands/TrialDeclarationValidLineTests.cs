@@ -126,6 +126,17 @@ public sealed class TrialDeclarationValidLineTests(PristineProjectFixture pristi
             wrongLoss: "sha256:" + new string('b', 64) + "\t" + Accented.Normalize());
 
         Assert.Contains("expect_loss line", message, StringComparison.Ordinal);
+
+        // The Before side may parse again under a shorter limit, or read supplied Assessments: no stored id decides.
+        var unsure = "sag\tsha256:" + new string('c', 64);
+        foreach (var change in new Func<EnqueueTrialRequest, EnqueueTrialRequest>[]
+        {
+            request => request with { Limits = SIL.Motif.Commands.Queries.CheckCommand.DefaultLimits() with
+                { PerWordLimit = TimeSpan.FromMilliseconds(50) } },
+            request => request with { BaselineAssessmentIds = ["assessment/none"] },
+        })
+            OnlyTheWrongLineIsRefused(path, draft.Value.ProposalId, parser, lost: [], losses: [unsure],
+                change: change);
     }
 
     private (string Path, string Parser) Project(string name)
@@ -145,17 +156,19 @@ public sealed class TrialDeclarationValidLineTests(PristineProjectFixture pristi
 
     // The wrong line is a lost-reading cause unless a wrong loss line is given.
     private string OnlyTheWrongLineIsRefused(string path, string proposal, string parser,
-        IEnumerable<string> lost, IReadOnlyList<string>? losses = null, string? wrongLoss = null)
+        IEnumerable<string> lost, IReadOnlyList<string>? losses = null, string? wrongLoss = null,
+        Func<EnqueueTrialRequest, EnqueueTrialRequest>? change = null)
     {
         static string Reasoned(string line) => line.Length == 0 || line.Contains('\t') ? line : line + "\tintended";
         var causes = lost.Select(Reasoned).ToList();
         if (wrongLoss is null) causes.Add("@entry:" + CanonicalId.Mint().Value + "\tintended");
 
-        var trial = TrialWorkflow.Enqueue(new EnqueueTrialRequest(path, Version, proposal)
+        var request = new EnqueueTrialRequest(path, Version, proposal)
         {
             ExpectedLostReadings = causes,
             ExpectedLosses = wrongLoss is null ? losses : [.. losses ?? [], wrongLoss],
-        }, _root, parser, CancellationToken.None);
+        };
+        var trial = TrialWorkflow.Enqueue(change?.Invoke(request) ?? request, _root, parser, CancellationToken.None);
 
         Assert.Equal(RefusalCodes.TrialDeclarationLinesInvalid, trial.Refusal?.Code);
         Assert.True(trial.Refusal!.Message.StartsWith("1 declaration line ", StringComparison.Ordinal),

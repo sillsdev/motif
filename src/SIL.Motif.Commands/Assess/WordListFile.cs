@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 
@@ -31,6 +32,9 @@ public static class WordListFile
 {
     /// <summary>The maximum encoded word-file size, 8 MiB, including any initial UTF-8 signature.</summary>
     public const int MaxBytes = 8 * 1024 * 1024;
+
+    // A run of hex digits this long is a cut-off hash and no word of a reason.
+    private const int MinHashRun = 16;
 
     /// <summary>
     /// The words to measure: the inline <paramref name="words"/>, or the words of <paramref name="wordsFile"/>
@@ -236,7 +240,7 @@ public static class WordListFile
         string? At(int column) =>
             column >= 0 && column < columns.Length && columns[column].Trim() is { Length: > 0 } text ? text : null;
         var idCol = header is not null ? Array.FindIndex(header, name => name is "analysisid" or "readingidentity")
-            : columns.Length > 2 || At(1) is { } second && LooksLikeId(second) ? 1 : -1;
+            : columns.Length > 2 || At(1) is { } second && IsNoReason(second) ? 1 : -1;
         var reasonCol = header is not null ? Array.IndexOf(header, "reason")
             : columns.Length > 2 ? 2 : idCol < 0 ? 1 : -1;
         var line = new ExpectationLine(number, word, At(idCol), At(reasonCol));
@@ -255,12 +259,21 @@ public static class WordListFile
     {
         var first = lines.FirstOrDefault(line => !string.IsNullOrWhiteSpace(line));
         if (first is null || TryExpectationHeader(first.Split('\t'), out _)) return lines;
-        return [.. lines.Select(line => line.Split('\t') is [var word, var second] && !LooksLikeId(second.Trim()) ? word : line)];
+        return [.. lines.Select(line => line.Split('\t') is [var word, var second] && !IsNoReason(second.Trim()) ? word : line)];
     }
 
     private static bool LooksLikeId(string text) =>
         text.StartsWith("sha256", StringComparison.OrdinalIgnoreCase) ||
         text.Length == 64 && text.All(char.IsAsciiHexDigit) || Guid.TryParse(text, out _);
+
+    // A second column that can only be a mistyped id. As a reason it would excuse every reading the word lost.
+    internal static bool IsNoReason(string text)
+    {
+        if (LooksLikeId(text) || text.Length >= MinHashRun && text.All(char.IsAsciiHexDigit)) return true;
+        if (text.Any(char.IsWhiteSpace) || text.Split(':', 2) is not [var kind, var id]) return false;
+        return kind.TrimStart('@') is "allomorph" or "msa" or "entry" or "inflection-type" or "reading" &&
+            (kind[0] == '@' || CanonicalId.TryParse(id, out _));
+    }
 
     private static bool TryExpectationHeader(string[] columns, out int wordCol)
     {

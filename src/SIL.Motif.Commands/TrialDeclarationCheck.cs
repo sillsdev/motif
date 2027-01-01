@@ -3,6 +3,7 @@ using SIL.LCModel;
 using SIL.Motif.Commands.Assess;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Requests;
+using SIL.Motif.Host.Assess;
 using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
@@ -10,6 +11,7 @@ using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.Baselines;
+using SIL.Motif.Host.Config;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Worker.Projects;
@@ -48,12 +50,13 @@ internal static class TrialDeclarationCheck
         var lostName = sources?.LostReadingFile ?? "expect_lost_reading";
         var bad = new List<(string Source, int Line, string Why)>();
         var losses = Losses(request, sources, lossName, bad);
+        var reasons = Reasons(request, sources);
         var causes = Causes(sources?.LostReadings ?? request.ExpectedLostReadings ?? [], lostName, bad);
-        if (losses.Count > 0 || causes.Count > 0)
+        if (losses.Count > 0 || causes.Count > 0 || reasons.Count > 0)
         {
             var judged = ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
             {
-                Judge(database, project, request, parserPath, losses, causes, lossName, lostName, bad,
+                Judge(database, project, request, parserPath, losses, reasons, causes, lossName, lostName, bad,
                     cancellationToken);
                 return CommandOutcome<string>.Success("judged");
             });
@@ -113,6 +116,18 @@ internal static class TrialDeclarationCheck
         return losses;
     }
 
+    // Reasons of one unbroken run of text, which may turn out to be the Motif id of a Baseline object.
+    private static List<Loss> Reasons(EnqueueTrialRequest request, DeclarationSources? sources)
+    {
+        IEnumerable<Loss> all = sources?.Losses is { } read
+            ? read.Where(item => item.Bad is null && item.Line is { AnalysisId: null, Reason: not null })
+                .Select(item => new Loss(item.Line.Line, item.Line.Word, item.Line.Reason!))
+            : (request.ExpectedLosses ?? []).Select((line, index) => line.Split('\t') is [var word, var second]
+                ? new Loss(index + 1, word, second.Trim()) : null).OfType<Loss>();
+        return [.. all.Where(item => !WordListFile.IsNoReason(item.Id) && !item.Id.Any(char.IsWhiteSpace) &&
+            CanonicalId.TryParse(item.Id, out _))];
+    }
+
     private static List<Cause> Causes(IReadOnlyList<string> lines, string name, List<(string, int, string)> bad)
     {
         var causes = new List<Cause>();
@@ -130,7 +145,8 @@ internal static class TrialDeclarationCheck
     }
 
     private static void Judge(MotifDatabase database, Contract.Projects.ProjectLocator project,
-        EnqueueTrialRequest request, string? parserPath, IReadOnlyList<Loss> losses, IReadOnlyList<Cause> causes,
+        EnqueueTrialRequest request, string? parserPath, IReadOnlyList<Loss> losses, IReadOnlyList<Loss> reasons,
+        IReadOnlyList<Cause> causes,
         string lossName, string lostName, List<(string, int, string)> bad, CancellationToken cancellationToken)
     {
         Proposal? proposal = null;
@@ -148,9 +164,14 @@ internal static class TrialDeclarationCheck
             .OfType<string>().ToHashSet(StringComparer.Ordinal);
         foreach (var cause in causes)
             if (WhyNot(cache, cause.What, created) is { } why) bad.Add((lostName, cause.Line, why));
+        foreach (var reason in reasons)
+            if (cache.ServiceLocator.ObjectRepository.IsValidObjectId(CanonicalId.Parse(reason.Id).ToGuid()))
+                bad.Add((lossName, reason.Line, $"{Quote(reason.Id)} is a Motif id, not a reason, and no analysis " +
+                    "id, which is sha256: and 64 hex digits. Copy the id from a report, or write the reason in words."));
 
-        // A merge or a replacement carries old readings to new identities, which only the Dry Run knows.
-        if (losses.Count == 0 || parserPath is null || ProposalRetargets.Declares(proposal) ||
+        // Only a Dry Run knows merged or replaced identities, and supplied Assessments stand in for stored runs.
+        if (losses.Count == 0 || parserPath is null || request.BaselineAssessmentIds is not null ||
+            ProposalRetargets.Declares(proposal) ||
             proposal.Operations.Any(operation => operation.Kind.EndsWith("/merge", StringComparison.Ordinal)))
             return;
         var index = ScriptSpellingLookup.ReadIndex(request.FwDataPath);
@@ -158,9 +179,10 @@ internal static class TrialDeclarationCheck
         var words = losses.Select(loss => (Loss: loss, Word: Spelled(loss.Word))).ToArray();
         var limits = request.Limits ??
             JobCommands.ResolveTrialLimits(database, project, null, parserPath)?.Limits ?? CheckCommand.DefaultLimits();
+        if (TrialCollect(project) is not { } collect) return;
         var stored = CheckCommand.StoredReadingIds(database, baseline,
-            words.Select(item => item.Word).Distinct(StringComparer.Ordinal).ToArray(), casing, limits, cache,
-            parserPath, cancellationToken);
+            words.Select(item => item.Word).Distinct(StringComparer.Ordinal).ToArray(), casing, collect, limits,
+            cache, parserPath, cancellationToken);
         foreach (var (loss, word) in words)
         {
             var forms = casing.Expand([word]).Words;
@@ -175,6 +197,21 @@ internal static class TrialDeclarationCheck
             if (spelled is not null && ScriptWordRefusal.For(spelled) is null) word = spelled.Words[0];
             return word.Normalize(NormalizationForm.FormD);
         }
+    }
+
+    // The kinds the Before side collects, so the stored runs read here are ones it can take; null if unreadable.
+    private static IReadOnlyList<AssessmentKind>? TrialCollect(Contract.Projects.ProjectLocator project)
+    {
+        try
+        {
+            var scopes = new ProjectConfigurationReader().Read(project).Scopes;
+            var scope = scopes.FirstOrDefault(declared => declared.Name == AssessmentScopeConfiguration.DefaultName)
+                ?? scopes[0];
+            return AssessPlanner.ResolveCollect(null, scope.Collect, Enum.GetValues<AssessmentKind>(),
+                followScopeCollect: true).Collect;
+        }
+        // An unreadable configuration leaves the ids to the report.
+        catch (ProjectConfigurationException) { return null; }
     }
 
     // Why a cause names nothing a lost reading could hold, or null when it may.

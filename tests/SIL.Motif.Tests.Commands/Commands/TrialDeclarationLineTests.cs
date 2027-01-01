@@ -93,6 +93,50 @@ public sealed class TrialDeclarationLineTests(PristineProjectFixture pristine) :
         Assert.Contains("--expect-lost-reading lost.tsv line 4:", message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AMistypedIdInTheSecondColumnIsNotTakenForAReason(bool fromFile)
+    {
+        var path = pristine.CopyProjectFile();
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), _root).Succeeded);
+        var draft = ProposalCommands.New(new(path, Version, "second", "Nothing"), TestActors.Person);
+        var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "second"));
+        var motifId = CanonicalId.FromGuid(pristine.Seed.FirstLexemeFormId).Value;
+        string[] mistyped =
+        [
+            motifId,
+            "0123456789abcdef",
+            new string('a', 40),
+            "sha256:0123456789ab",
+            "@allomorph:" + motifId,
+            "msa:" + motifId,
+        ];
+        string[] reasons =
+        [
+            "the old reading was wrong", "counterrevolutionaries", "retired", "deadbeef", "entry: merged away",
+            "msa:changed",
+        ];
+        string[] lines = [.. mistyped.Concat(reasons).Select(second => "sag\t" + second)];
+        var lossFile = Path.Combine(_root, "second.tsv");
+        File.WriteAllText(lossFile, string.Join('\n', lines) + "\n");
+        var request = new EnqueueTrialRequest(path, Version, draft.Value!.ProposalId);
+
+        var trial = TrialWorkflow.Enqueue(fromFile
+            ? request with
+            {
+                Declarations = new("expect_loss",
+                    SIL.Motif.Commands.Assess.WordListFile.ReadLossLines(lossFile).Value, null, null),
+            }
+            : request with { ExpectedLosses = lines }, _root, parser, CancellationToken.None);
+
+        var message = trial.Refusal!.Message;
+        Assert.Equal(RefusalCodes.TrialDeclarationLinesInvalid, trial.Refusal.Code);
+        Assert.StartsWith($"{mistyped.Length} declaration lines ", message, StringComparison.Ordinal);
+        for (var line = 1; line <= mistyped.Length; line++)
+            Assert.Contains($"expect_loss line {line}:", message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AListOfManyBadLinesIsCutAndCounted()
     {

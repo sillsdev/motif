@@ -74,6 +74,29 @@ public sealed class TrialBeforeParseToolTests(PristineProjectFixture pristine)
         Assert.Empty(Trials(files.FwDataPath));
     }
 
+    [Fact]
+    public async Task AMistypedIdInTheSecondColumnOfTheListIsRefused()
+    {
+        using var files = new WalkthroughProject(pristine);
+        var (context, proposal, tool) = Ready(files, gold: false);
+        var motifId = CanonicalId.FromGuid(files.Seed.FirstLexemeFormId).Value;
+
+        using var raised = InvocationOutput.Begin(null, NoticeMode.Collect);
+        var outcome = await tool.Run(context, new ToolArgs(new JsonObject
+        {
+            ["proposal"] = proposal,
+            ["expect_loss"] = new JsonArray("talked\t" + motifId, "talked\t0123456789abcdef",
+                "talked\tcounterrevolutionaries", "talked\tthe old reading was wrong"),
+        }, tool.ArgumentNames), CancellationToken.None);
+
+        Assert.Equal(RefusalCodes.TrialDeclarationLinesInvalid, outcome.Refusal?.Code);
+        var message = outcome.Refusal!.Message;
+        Assert.StartsWith("2 declaration lines ", message, StringComparison.Ordinal);
+        Assert.Contains("expect_loss line 1:", message, StringComparison.Ordinal);
+        Assert.Contains("expect_loss line 2:", message, StringComparison.Ordinal);
+        Assert.Empty(Trials(files.FwDataPath));
+    }
+
     private static ProjectLocator Locator(string path) =>
         new(Path.GetFullPath(path), Path.GetFileNameWithoutExtension(path));
 
