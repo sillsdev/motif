@@ -618,6 +618,8 @@ try
     // Pinned by `ASuccessfulJsonVerbPrintsExactlyOneDocumentAndPickKeepsTheNamedFields`.
     var pickSpec = flags.Remove("pick", out var pickValue) ? pickValue : null;
     var positionals = parsedPositionals;
+    if (verb == "proposal" && ProposalVerbs.Refusal(positionals, commandPolicy) is { } noSuchProposalVerb)
+        return Usage(noSuchProposalVerb, flags.ContainsKey("json") || asJson);
     // Trial and Dry Run run inside the command, so there is nothing to wait for or to leave behind.
     if (verb is "dry-run" or "trial" && AlwaysWaitsRefusal(verb, flags) is { } alwaysWaits)
         return Usage(alwaysWaits, flags.ContainsKey("json") || asJson);

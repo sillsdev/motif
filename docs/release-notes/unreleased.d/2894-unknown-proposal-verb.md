@@ -1,0 +1,1 @@
+- `motif proposal show` and `motif proposal list` are refused by name and point to `motif show` and `motif proposals`; any other unknown word after `proposal` lists its verbs, and `motif help proposal show` no longer exits 0.

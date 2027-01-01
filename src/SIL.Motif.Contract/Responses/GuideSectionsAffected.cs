@@ -19,7 +19,7 @@ public sealed record AffectedGuideSection(
 
 /// <summary>
 /// The Guide sections a Proposal affects (#1282): those whose Discussion links an object its operations change, or an owner of it,
-/// and those it creates or edits. One answer in Dry Run, <c>proposal show</c>, the Trial report and <c>query guide --affected</c>; an empty list
+/// and those it creates or edits. One answer in Dry Run, <c>show</c>, the Trial report and <c>query guide --affected</c>; an empty list
 /// means the Proposal touches nothing the Guide cites.
 /// </summary>
 /// <param name="Total">How many sections are affected; never cut.</param>

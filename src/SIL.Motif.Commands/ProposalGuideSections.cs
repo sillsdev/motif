@@ -111,7 +111,7 @@ internal static class ProposalGuideSections
                     after.TryGetProperty("by", out var by) ? by.GetString() ?? "" : "", after.TryGetProperty("reason", out var reason) ? reason.GetString() ?? "" : ""));
             }
             return items.Count == 0 ? null : new GuideReaffirmations(items.Count, [.. items.Take(GuideReaffirmations.Shown)],
-                items.Count > GuideReaffirmations.Shown ? $"motif proposal show --project <fwdata> {normalized}" : null);
+                items.Count > GuideReaffirmations.Shown ? $"motif show {normalized} --project <fwdata>" : null);
         }
         catch (Exception ex) when (IsReadFailure(ex) || ex is KeyNotFoundException or System.Text.Json.JsonException or ArgumentException)
         {
