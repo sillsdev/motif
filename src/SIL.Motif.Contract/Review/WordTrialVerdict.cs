@@ -168,11 +168,12 @@ public static class WordTrialVerdict
             !exactAfter.Any(exact => SameMorphology(exact, reading))));
         bool AllAddedSplit()
         {
-            var addedExact = exactAfter.Where(now => !exactBefore.Any(old => ReadingKept(old, now))).ToArray();
+            var beforeIds = exactBefore.Select(old => old.IdentityDigest).ToHashSet(StringComparer.Ordinal);
+            var addedExact = exactAfter.Where(now => !beforeIds.Contains(now.IdentityDigest)).ToArray();
             var addedTotal = addedExact.Length + novelUnsignedAfter.Length;
             return addedTotal > 0 &&
-                addedExact.All(reading => reading.SplitOfListedEntry is not null) &&
-                novelUnsignedAfter.All(reading => reading.SplitOfListedEntry is not null);
+                addedExact.All(reading => !string.IsNullOrWhiteSpace(reading.SplitOfListedEntry)) &&
+                novelUnsignedAfter.All(reading => !string.IsNullOrWhiteSpace(reading.SplitOfListedEntry));
         }
         (SecondReading, ReadingPatternCover?) Hold(SecondReading held) =>
             pattern?.Invoke() is { Accepts: true } found ? (SecondReading.PatternExcused, (ReadingPatternCover?)found)

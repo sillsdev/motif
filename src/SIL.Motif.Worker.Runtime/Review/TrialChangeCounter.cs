@@ -81,7 +81,7 @@ internal sealed class TrialChangeCounter(IReadOnlyDictionary<string, long>? uses
             LostReadingPairing.Split(oldSignatures, currentSignatures, merges).Lost.Count == 0)
             return fewer ? (TrialChangeKind.DuplicateGone, TrialChangeKind.DuplicateGone) : (null, null);
         static TrialChangeKind AddedKind(ParseAnalysis[] added) =>
-            added.Length > 0 && added.All(reading => reading.SplitOfListedEntry is not null)
+            added.Length > 0 && added.All(reading => !string.IsNullOrWhiteSpace(reading.SplitOfListedEntry))
                 ? TrialChangeKind.SecondReadingSplitsListedWord
                 : TrialChangeKind.SecondReadingAdded;
         if (lost.Count > 0)

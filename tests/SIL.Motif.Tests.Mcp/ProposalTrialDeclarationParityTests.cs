@@ -221,4 +221,29 @@ public sealed class ProposalTrialDeclarationParityTests(PristineProjectFixture p
         Assert.Equal(TestActors.Mcp.Identity, declared.DeclaredBy);
         Assert.Equal(["compounds intentionally split"], declared.Lines);
     }
+
+    [Fact]
+    public async Task MotifTrialRefusesBlankExpectSplitListedReason()
+    {
+        var projectPath = pristine.CopyProjectFile();
+        using var privateRoot = PrivateManagedRoot.UseTemporary("SIL.Motif.Tests.ReadTools");
+        var managedRoot = RunnerOptions.ResolveRoot();
+        var locator = new ProjectLocator(projectPath, Path.GetFileNameWithoutExtension(projectPath));
+        var key = ProjectWorkspaceKey.Compute(locator);
+        using (var machine = MachineDatabase.Open(managedRoot))
+            new KnownProjectRegistry(machine).Record(key, projectPath, DateTimeOffset.UtcNow);
+        var context = new ServerContext(projectPath, "1.0", new NoRunnerLauncher(new JobRunnerLaunchOptions(managedRoot, null)),
+            new ActivityLog(), ToolProfile.Builtin, TextWriter.Null).ForActor(TestActors.Mcp);
+        var tool = AgentTools.All.Single(item => item.Name == "motif_trial");
+        var arguments = new JsonObject
+        {
+            ["proposal"] = Proposal, ["project"] = projectPath, ["expect_split_listed"] = "   ",
+        };
+
+        var outcome = await tool.Run(context, new ToolArgs(arguments, tool.ArgumentNames), CancellationToken.None);
+
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal("tool.invalid-argument", outcome.Refusal!.Code);
+        Assert.Contains("expect_split_listed", outcome.Refusal.Message, StringComparison.Ordinal);
+    }
 }

@@ -282,7 +282,7 @@ public static class TrialGateEvaluation
             yield return new(HeldHold(held), HeldReason(held));
         if (report.DoubledWords is { Count: > 0 } doubled)
             yield return new(DoubledHold(doubled), DoubledReason(doubled));
-        if (report.SplitListedWords is { Count: > 0 } splitListed && report.ExpectedSplitListedReason is null)
+        if (report.SplitListedWords is { Count: > 0 } splitListed && string.IsNullOrWhiteSpace(report.ExpectedSplitListedReason))
             yield return new(SplitListedHold(splitListed), SplitListedReason(splitListed));
         foreach (var limitation in report.Limitations.Where(item => item.Code == HoldIdentityUnavailable))
             yield return new(UnidentifiedHold(limitation.EvidenceRefs), limitation.Text);

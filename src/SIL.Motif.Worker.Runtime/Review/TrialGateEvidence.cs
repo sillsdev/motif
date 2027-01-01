@@ -213,7 +213,14 @@ internal sealed class TrialGateEvidence
     /// <summary>Words outside the approved and gold words that parsed before and gained more Readings after, in no case held as approved.</summary>
     internal IReadOnlyList<string> DoubledWords => _doubled.Except(_held).Order(StringComparer.Ordinal).ToArray();
     /// <summary>Words whose every new second reading splits a listed word, in no case held for an unmarked second reading.</summary>
-    internal IReadOnlyList<string> SplitListedWords => _splitListed.Except(_held).Except(_doubled).Order(StringComparer.Ordinal).ToArray();
+    internal IReadOnlyList<string> SplitListedWords
+    {
+        get
+        {
+            var other = _held.Concat(_doubled).Select(Key).ToHashSet(StringComparer.Ordinal);
+            return _splitListed.Where(word => !other.Contains(Key(word))).Order(StringComparer.Ordinal).ToArray();
+        }
+    }
 
     internal bool HoldIdentityUnavailable => _undecided.Count > 0;
 

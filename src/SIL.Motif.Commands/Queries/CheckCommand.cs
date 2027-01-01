@@ -606,7 +606,7 @@ public static class CheckCommand
             gate.AddLostForm(words.Contains(lower) ? lower : word);
         }
         var losses = gate.Losses;
-        var held = gate.HeldWords.Concat(gate.DoubledWords).ToHashSet(StringComparer.Ordinal);
+        var held = gate.HeldWords.Concat(gate.DoubledWords).Concat(gate.SplitListedWords).ToHashSet(StringComparer.Ordinal);
         var stoppedParsing = losses.NewNoParseWords.ToHashSet(StringComparer.Ordinal);
         var lostApproved = new List<CheckReadings>();
         var stoppedRows = new List<CheckReadings>();
@@ -765,6 +765,7 @@ public static class CheckCommand
 
         Add(gate.HeldWords, TrialGateEvaluation.HeldHold);
         Add(gate.DoubledWords, TrialGateEvaluation.DoubledHold);
+        Add(gate.SplitListedWords, TrialGateEvaluation.SplitListedHold);
         Add(gate.HoldUndecidedWords, TrialGateEvaluation.UnidentifiedHold);
         var lostReadings = gate.LostCauses([]);
         if (lostReadings.Held.Count > 0) holds.Add(TrialGateEvaluation.LostReadingsHold(lostReadings.Causes, lostReadings.Held));

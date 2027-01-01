@@ -400,7 +400,7 @@ internal static class TrialPage
                     case TrialHoldKind.SplitListedWords:
                         yield return Question(hold.Count, [hold],
                             " would get a second reading that splits a listed word. The mark does not say each split is right. Accept this group together?",
-                            " Give one reason for the group." + Replaces(TrialDeclarationKinds.ExpectedSplitListed),
+                            " Give one reason for the group.",
                             ("Splits intended: accept the group", Refresh(" --expect-split-listed \"<reason>\"")), SendBack());
                         break;
                     case TrialHoldKind.OpenWords:
