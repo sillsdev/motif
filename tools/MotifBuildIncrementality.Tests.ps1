@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $saved = @{}
 foreach ($name in 'CI', 'MOTIF_ANALYZERS', 'RunAnalyzersDuringBuild', 'UseSharedCompilation', 'MSBUILDDISABLENODEREUSE', 'MOTIF_GATE_COMPILED_DIR',
-        'MSBUILDENABLEALLPROPERTYFUNCTIONS', 'STUB_KILL') {
+        'MSBUILDENABLEALLPROPERTYFUNCTIONS', 'STUB_KILL', 'MOTIF_DEBUG_SOURCE_SHA') {
     $saved[$name] = [Environment]::GetEnvironmentVariable($name)
 }
 $root = Join-Path ([IO.Path]::GetTempPath()) ('motif-incrementality-test-' + [guid]::NewGuid().ToString('N'))
@@ -39,7 +39,7 @@ try {
     foreach ($name in 'Directory.Build.props', 'Directory.Build.targets') { Set-StubFile $name '<Project />' }
 
     # A generated regex puts its source path in a type name, so the path must be mapped away.
-    $compiled = foreach ($name in 'first-linked', 'second-linked', 'first-clone', 'second-clone') {
+    $compiled = foreach ($name in 'first-linked', 'second-linked', 'first-clone', 'second-clone', 'odd,a=b-linked') {
         New-Item -ItemType Directory -Force -Path (Join-Path $root $name) | Out-Null
         Copy-Item -LiteralPath (Join-Path $repoRoot 'Directory.Build.Common.props') -Destination (Join-Path $root $name)
         if ($name -like '*-linked') { Set-StubFile "$name/.git" 'gitdir: elsewhere' }
@@ -52,6 +52,7 @@ public static partial class Stub { [GeneratedRegex("a+")] public static partial 
         (Get-FileHash -LiteralPath (Join-Path $root "$name/obj/Debug/net10.0/Stub.dll")).Hash
     }
     if ($compiled[0] -ne $compiled[1]) { throw 'Two linked worktrees must compile the same source to the same bytes.' }
+    if ($compiled[0] -ne $compiled[4]) { throw 'A linked worktree whose path holds a comma or an equals sign must be mapped too.' }
     if ($compiled[2] -eq $compiled[3]) { throw 'A main clone keeps real paths, for its debugger.' }
 
     # CA2200 is an analyzer warning the SDK has on by default.

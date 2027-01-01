@@ -51,7 +51,7 @@ A `-All` run also leaves out `PortableWorkerPackageTests`, which needs a complet
 
 `build.ps1` ends at once, saying so, when nothing it reads has changed since its last pass and the files it left in `bin/<Configuration>` and the restore results are as it left them: sources (a touched file counts, and so does an ignored file under the source folders), project files, tools, SDK, pins, switches, and the environment variables MSBuild and the scripts read. Otherwise it still skips each gate (grammar guard, hygiene gates, restore, compile, interface gate) whose inputs and outputs match that gate's last pass. Stamps are under `bin/.cache/gate-stamps`; a developer's build uses them by default, CI does not, `-Force` or `MOTIF_GATE_STAMPS=0` runs everything, and a failed run or a tree edited during it leaves no stamp. So a repeat `./test.ps1 -Project A,B` costs no gate time, and `./test.ps1 -SkipBuild` refuses when a source is newer than the test assemblies.
 
-A local Debug build carries no commit SHA in its version (a new HEAD would otherwise recompile every project); Release builds and CI keep it, and `MOTIF_DEBUG_SOURCE_SHA=1` restores it for a Debug build.
+A local Debug build carries no commit SHA in its version (a new HEAD would otherwise recompile every project); Release builds and CI keep it, and `MOTIF_DEBUG_SOURCE_SHA=1` restores it for a Debug build and also turns off the path mapping of a linked worktree, described below.
 
 Switching a long-lived worktree's branch recompiles only what differs, and reusing worktrees saves disk.
 
