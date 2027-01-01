@@ -74,6 +74,12 @@ internal static class CheckText
         if (check.AlreadyBuiltNotTold.Total > 0)
             Rows("Not abstract, and not told whether already built", check.AlreadyBuiltNotTold,
                 row => $"{row.Word}: {row.Why}");
+        if (check.MissingValues is { } missing)
+            Rows("Notices, a new stem without a value its like stems have", missing, row =>
+                $"{row.PartOfSpeech}{(row.InflectionClass is { } inflectionClass ? ", class " + inflectionClass : "")}: " +
+                $"no {row.Feature} on {row.Added} new ({string.Join(", ", row.Entries)}" +
+                $"{(row.Added > row.Entries.Count ? $" and {row.Added - row.Entries.Count} more" : "")}); " +
+                $"{row.WithValue} of {row.Stems} other live stems have one.");
         foreach (var warning in check.ParserWarnings.Take(CheckResponse.RowsShown)) text.AppendLine(warning);
         if (check.ParserWarnings.Count > CheckResponse.RowsShown)
             Line($"and {check.ParserWarnings.Count - CheckResponse.RowsShown} more parser warnings; --json lists every one");
