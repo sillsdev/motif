@@ -69,7 +69,7 @@
         "items": {
           "type": "string"
         },
-        "description": "Words expected to stop on a parser budget, frozen when the Trial is queued. A declared word stopped at either budget (the work limit or the memory limit) is excused. Each is always measured; one that stops on a budget is reported as expected-capped with the limit it hit (work-limit or memory-limit; a word stopped for several reasons shows them joined, such as memory-limit\u002Bwork-limit) and does not fail the gate, one that parses within the budgets is reported as declared-capped-but-parsed, and any other word that stops on a budget still fails. Not with job."
+        "description": "Words expected to stop on a parser budget, frozen when the Trial is queued. A declared word stopped at either budget (the work limit or the memory limit), or at the compound depth, which no limit changes, is excused. Each is always measured; one that stops on a budget is reported as expected-capped with the limit it hit (work-limit, memory-limit or compound-depth; a word stopped for several reasons shows them joined, such as memory-limit\u002Bwork-limit) and does not fail the gate, one that parses within the budgets is reported as declared-capped-but-parsed, and any other word that stops on a budget still fails. Not with job."
       },
       "expect_gain": {
         "type": "array",
