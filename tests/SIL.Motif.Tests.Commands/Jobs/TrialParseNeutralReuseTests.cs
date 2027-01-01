@@ -401,12 +401,24 @@ public sealed class TrialParseNeutralReuseTests : IDisposable
             _managedRoot, _parser, CancellationToken.None);
         Assert.True(trial.Succeeded, trial.Refusal?.Message);
 
+        // Include the drawn canary word(s), since the corpus also holds SeededProject.SeedText words.
+        string[] canaryWords;
+        using (var database = ProjectMotifDatabase.Open(_fwDataPath))
+        {
+            var enqueuedJob = new JobRepository(database).Get(trial.Value!.Job.JobId)!;
+            var enqueuedInput = TrialJobInput.Parse(enqueuedJob.InputJson);
+            canaryWords = enqueuedInput.CanaryList is { } list ? JobWordLists.Read(database, list).ToArray() : [];
+        }
+        Assert.Single(canaryWords);
+
         // Now flip FakeParser so After's canary parse disagrees with the Baseline/Before rows recorded during Enqueue.
         if (File.Exists(log)) File.Delete(log);
         FakeParser.BehaveBesideExecutable(_parser, new
         {
             batchWordsLogPath = log,
-            words = GateWords.Concat(CanaryPool).Select(w => new { word = w, outcome = "capped" }).ToArray(),
+            words = GateWords.Concat(CanaryPool).Concat(canaryWords)
+                .Distinct(StringComparer.Ordinal)
+                .Select(w => new { word = w, outcome = "capped" }).ToArray(),
         });
 
         runner.Start(_fwDataPath);
@@ -416,11 +428,8 @@ public sealed class TrialParseNeutralReuseTests : IDisposable
         Assert.True(waited.Value!.Status == JobStatus.Completed,
             $"Expected Completed, got {waited.Value.Status}: {waited.Value.FailureDetail}");
 
-        using var database = ProjectMotifDatabase.Open(_fwDataPath);
-        var job = new JobRepository(database).Get(trial.Value.Job.JobId)!;
-        var input = TrialJobInput.Parse(job.InputJson);
-        var canaryWords = input.CanaryList is { } list ? JobWordLists.Read(database, list).ToArray() : [];
-        Assert.Single(canaryWords);
+        using var checkDatabase = ProjectMotifDatabase.Open(_fwDataPath);
+        var job = new JobRepository(checkDatabase).Get(trial.Value.Job.JobId)!;
 
         var logged = File.Exists(log) ? File.ReadAllLines(log).Where(l => !string.IsNullOrWhiteSpace(l)).ToArray() : [];
         var reuseNode = JsonNode.Parse(job.ResultJson!) is { } res ? res["reviewAfterReuse"] ?? res["ReviewAfterReuse"] : null;
@@ -431,10 +440,10 @@ public sealed class TrialParseNeutralReuseTests : IDisposable
         Assert.Contains("disagreed", afterReuse.ReuseRefusedReason, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(0, afterReuse.ReusedWords);
         Assert.Contains(logged, w => GateWords.Any(g => w.Contains(g, StringComparison.Ordinal)));
-        var baseline = new SIL.Motif.Worker.Baselines.BaselineRepository(database)
+        var baseline = new SIL.Motif.Worker.Baselines.BaselineRepository(checkDatabase)
             .GetCurrent(SIL.Motif.Worker.Projects.ProjectWorkspaceKey.Compute(
                 new SIL.Motif.Contract.Projects.ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath))))!;
-        Assert.NotEmpty(RejectedBeforeRuns.Read(database, baseline.Token.SemanticIdentity));
+        Assert.NotEmpty(RejectedBeforeRuns.Read(checkDatabase, baseline.Token.SemanticIdentity));
     }
 
     [Fact]
