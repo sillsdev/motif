@@ -255,10 +255,13 @@ internal static class ApplyAuthorization
         var gdrTitles = new Lazy<HashSet<string>>(() =>
             gdrSummaries.Value.Select(item => OperationSlotRegistry.ByGuid(CanonicalId.Parse(item.Id)).Value)
                 .ToHashSet(StringComparer.Ordinal));
+        var safeSenseOps = new Lazy<IReadOnlySet<string>>(() =>
+            OperationParseImpact.SafeSenseOperationIds(project, content.Operations, live));
         var exemptionReason = boundDryRun.DryRun is null
             ? null
-            : OperationParseImpact.ExemptionReasonFor(content, boundDryRun.DryRun.ExpectedEffects, operation =>
-                operation.Target is { } target && gdrTitles.Value.Contains(OperationSlotRegistry.ByGuid(target).Value));
+            : OperationParseImpact.ExemptionReasonFor(content, boundDryRun.DryRun.ExpectedEffects,
+                operation => operation.Target is { } target && gdrTitles.Value.Contains(OperationSlotRegistry.ByGuid(target).Value),
+                operation => safeSenseOps.Value.Contains(operation.OperationId.Value));
         var changedWords = ProposalCommands.ChangedWords(content);
         // apply --all-pending has no Trial, so its door passes no gate to judge for a person.
         var exemptProposal = judgeGate && record.Status != ManifestStatus.Applied && configuration.GateWordSets is not null

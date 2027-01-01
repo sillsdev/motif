@@ -195,6 +195,8 @@ public static class MarkRules
         ["writingSystems/langProject/setHomographWs"] = new(MarkFamily.Inert,
             "homograph numbers reach a parse only through Strata, which is checked for the whole Proposal"),
         ["lexical/lexEntry/moveSenses"] = new(MarkFamily.Inert, "sense order changes display only, not parsing"),
+        [LexSenseSensesOperationKinds.Create] = new(MarkFamily.Inert,
+            "a subsense belongs to an existing sense, so it cannot alter variant inheritance or MSA presence"),
         ["grammar/partOfSpeech/moveAffixTemplates"] = new(MarkFamily.Inert, "template list order is read by no parse"),
         ["grammar/moInflAffixTemplate/setName"] = new(MarkFamily.Inert, UnlistedName),
         ["grammar/moInflAffixTemplate/clearName"] = new(MarkFamily.Inert, UnlistedName),

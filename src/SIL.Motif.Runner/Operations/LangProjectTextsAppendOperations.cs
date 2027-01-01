@@ -81,7 +81,7 @@ internal sealed class AppendTextParagraphsHandler : IOperationHandler
             throw new InvalidOperationException($"'{Kind}': the Text '{id.Value}' has no contents to append to.");
         var analysisWs = payload.AnalysisWritingSystem is { } tag
             ? LangProjectTextsAnalysis.Handle(cache, tag, Kind) : cache.DefaultAnalWs;
-        var before = State(cache, payload);
+        var before = State(cache, payload, id);
         var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
         var absent = new List<TextCreateParagraph>();
         foreach (var paragraph in payload.Paragraphs)
@@ -102,22 +102,27 @@ internal sealed class AppendTextParagraphsHandler : IOperationHandler
             CreateTextHandler.CreateParagraph(cache, contents, paragraph,
                 CreateTextHandler.Handle(cache, paragraph.WritingSystem, Kind), analysisWs, wordforms);
         touchedTargets.Add(id);
-        return new ExpectedEffect(id, LangProjectTextsAppendOperationKinds.Field, before, State(cache, payload));
+        return new ExpectedEffect(id, LangProjectTextsAppendOperationKinds.Field, before, State(cache, payload, id));
     }
 
     public ExpectedEffect ReadCurrentFootprint(LcmCache cache, OperationEnvelope operation)
     {
         var payload = TextAppendPayload.Parse(OperationSlotRegistry.After(operation));
         var id = operation.Target ?? throw new InvalidOperationException($"'{Kind}' requires target.");
-        var current = State(cache, payload);
+        var current = State(cache, payload, id);
         return new ExpectedEffect(id, LangProjectTextsAppendOperationKinds.Field, current, current);
     }
 
     // Only the paragraphs the payload names, so a change elsewhere in the Text leaves the footprint as it was.
-    private static SortedDictionary<string, string> State(LcmCache cache, TextAppendPayload payload)
+    private static SortedDictionary<string, string> State(LcmCache cache, TextAppendPayload payload, CanonicalId? textId = null)
     {
         var state = new SortedDictionary<string, string>(StringComparer.Ordinal);
         var repository = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
+        if (textId is { } tid && repository.TryGetObject(tid.ToGuid(), out var textObj) && textObj is IText text)
+        {
+            if (MotifGenre.Holds(text)) state["genre"] = MotifGenre.Name;
+            else if (MotifCorpusGenre.Holds(text)) state["genre"] = MotifCorpusGenre.Name;
+        }
         foreach (var paragraph in payload.Paragraphs)
         {
             if (!repository.TryGetObject(paragraph.Id.ToGuid(), out var found)) continue;
