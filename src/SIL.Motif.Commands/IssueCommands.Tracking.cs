@@ -7,7 +7,7 @@ namespace SIL.Motif.Commands;
 
 public static partial class IssueCommands
 {
-    /// <summary>The value of <c>filed-by</c> on an issue <c>proposal finalize</c> filed.</summary>
+    /// <summary>The value of <c>filed-by</c> on an issue <c>finalize</c> filed.</summary>
     private const string FiledByFinalize = "finalize";
 
     /// <summary>Runs before finalize reads the Proposal's links from the store.</summary>

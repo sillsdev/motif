@@ -1,0 +1,4 @@
+- The coverage report works for word lists that have added lowercase forms. When it needs the project and cannot open it, it refuses and says why.
+- `motif assess <project> --assessment <id>` reads a stored Assessment without parsing, a page at a time, or whole with `--out`.
+- Removed: `assess --summary --cursor`. Use `assess <project> --assessment <id> --cursor` instead.
+- Refusal codes: `tool.not-found` is gone, and a missing Assessment is `assess.assessment-not-found`. Where an `--out` file that already exists or cannot be written was refused as `paging.invalid`, it is now `read.out-exists` or `read.out-unwritable`. Some commands have codes of their own, among them `explain`, `show --intents` and `guide show`.

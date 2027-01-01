@@ -62,6 +62,24 @@ public sealed class CheckArgvTests
         Assert.Contains("new-word (0 -> 1; before: could not be read): a:one", text, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void TheTextNamesNewStemsWithoutAValueAndHowManyMore()
+    {
+        var check = new CheckResponse("d", "r", "baseline", 1, 0,
+            new CheckRows<CheckGained>(0, []), new CheckRows<CheckReadings>(0, []), 0,
+            new CheckRows<CheckDoubled>(0, []), new CheckNever(0, 0, [], []), new CheckRows<CheckUnknown>(0, []),
+            new CheckRows<string>(0, []), [],
+            new CheckParserWork(0, 0, 0, new(0, 0, 0, 0, 0, 0), false), 0, null)
+        {
+            MissingValues = new(1, [new CheckMissingValue("noun", "first", "gender", 20, 19, 12, ["zorbel", "quaff"])]),
+        };
+
+        var text = global::SIL.Motif.Cli.Rendering.CheckText.Render(check);
+
+        Assert.Contains("noun, class first: no gender on 12 new (zorbel, quaff and 10 more); 19 of 20 other live stems have one.",
+            text, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("nothing", 0)]
     [InlineData("other lost", 0)]

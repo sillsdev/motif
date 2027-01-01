@@ -54,6 +54,23 @@ public sealed record CheckParserWork(long Before, long After, int Words, ParserW
 /// <param name="Reading">A reading of the word, with the Draft in, made of the components and inflectional affixes, in its category.</param>
 public sealed record CheckAlreadyBuilt(string Word, IReadOnlyList<string> Components, string Reading);
 
+/// <summary>Stems the Draft adds with no value for a feature that nearly every like stem of the grammar has one for.</summary>
+/// <param name="PartOfSpeech">The part of speech of the stems.</param>
+/// <param name="InflectionClass">
+/// Their inflection class, the part of speech's default where a stem names none; null when neither names one.
+/// </param>
+/// <param name="Feature">The feature, a nested one as <c>outer.inner</c>.</param>
+/// <param name="Stems">How many other live stems of that part of speech and class there are.</param>
+/// <param name="WithValue">How many of those have a value for the feature.</param>
+/// <param name="Added">How many added entries have none.</param>
+/// <param name="Entries">Their headwords, at most <see cref="NamesShown"/>.</param>
+public sealed record CheckMissingValue(string PartOfSpeech, string? InflectionClass, string Feature, int Stems,
+    int WithValue, int Added, IReadOnlyList<string> Entries)
+{
+    /// <summary>The most headwords one row names.</summary>
+    public const int NamesShown = 10;
+}
+
 /// <summary>One list of a check: every row, with its count.</summary>
 public sealed record CheckRows<T>(int Total, IReadOnlyList<T> Rows);
 
@@ -117,6 +134,13 @@ public sealed record CheckResponse(string Draft, string Revision, string Compare
 
     /// <summary>Such complex forms that could not be judged, each with why.</summary>
     public CheckRows<CheckUnknown> AlreadyBuiltNotTold { get; init; } = new(0, []);
+
+    /// <summary>
+    /// Advice: features the Draft's new stems leave without a value although the stems like them have one; null when there
+    /// is none. Changes neither <see cref="Verdict"/> nor the exit code.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public CheckRows<CheckMissingValue>? MissingValues { get; init; }
 
     /// <summary>
     /// Gained words that belong to a declared negative review word set in <c>.motif.toml</c>, each naming its set id(s).

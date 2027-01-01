@@ -129,7 +129,10 @@ public static class ParseJson
         {
             var glosses = new JsonObject();
             foreach (var ws in glossWritingSystems) glosses[ws] = sense.GlossIn(ws);
-            return (JsonNode?)new JsonObject { ["id"] = Canonical(sense.Id), ["glosses"] = glosses };
+            var shown = new JsonObject { ["id"] = Canonical(sense.Id) };
+            if (sense.Outline is not null) shown["outline"] = sense.Outline;
+            shown["glosses"] = glosses;
+            return (JsonNode?)shown;
         })]);
         return node;
     }
@@ -256,6 +259,7 @@ public static class ParseJson
             {
                 writer.WriteStartObject();
                 writer.WriteString("id", Canonical(sense.Id));
+                if (sense.Outline is not null) writer.WriteString("outline", sense.Outline);
                 writer.WriteStartObject("glosses");
                 foreach (var ws in glossWritingSystems) writer.WriteString(ws, sense.GlossIn(ws));
                 writer.WriteEndObject();

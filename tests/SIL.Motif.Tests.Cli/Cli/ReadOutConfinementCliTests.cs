@@ -51,8 +51,8 @@ public sealed class ReadOutConfinementCliTests : IDisposable
     // The project does not exist, so any other code means the command read before it judged the destination.
     [Theory]
     [InlineData("proposal", "trial", "pid")]
-    [InlineData("proposal", "show", "pid")]
-    [InlineData("proposal", "list")]
+    [InlineData("show", "pid")]
+    [InlineData("proposals")]
     [InlineData("citations")]
     [InlineData("log")]
     [InlineData("warnings")]

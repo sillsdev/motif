@@ -1,0 +1,1 @@
+- A reading lists every sense of the entry that uses its grammatical info, sub-senses included, in entry order, and each sense carries its number as `outline` (`1.1`). One-line labels, approved-readings comparisons, filters and groups read the top-level senses only, as before.

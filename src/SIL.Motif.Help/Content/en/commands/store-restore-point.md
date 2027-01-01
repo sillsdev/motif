@@ -10,7 +10,7 @@ Close FieldWorks on the project first. The command refuses, changing nothing, wh
 
 - FieldWorks holds the project (`project.in-use`), or an Apply is running on it (`apply.in-progress`);
 - the project changed since the Apply the point belongs to, such as a later edit, Send/Receive or Apply (`store.restore-point-stale`): restoring would lose that work;
-- the only changes since are issue writes, including a `proposal finalize` that records its issue (`store.restore-point-issue-changes`): restoring would lose them;
+- the only changes since are issue writes, including a `finalize` that records its issue (`store.restore-point-issue-changes`): restoring would lose them;
 - there is no restore point (`store.restore-point-missing`); a point that could not be written removes the older one, so a restore never goes back past the last Apply;
 - the point is damaged, was taken at another store schema, was written by another version of Motif (the refusal then names its copy of the project), or the project has no store (`store.restore-point-invalid`); nothing is changed;
 - the store is open or busy in another Motif process (`project.busy`); close the runner with `motif worker stop` and repeat.

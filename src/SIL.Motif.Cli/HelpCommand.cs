@@ -72,6 +72,14 @@ public static partial class HelpCommand
             return 0;
         }
 
+        // Ahead of the trailing-word trim below, which would answer a wrong verb with the Proposal page.
+        if (codeParts is ["proposal", .. var afterProposal] && afterProposal.Length > 0 &&
+            ProposalVerbs.Refusal(afterProposal, policy) is { } noSuchVerb)
+        {
+            error.WriteLine(noSuchVerb);
+            return 2;
+        }
+
         var code = string.Join(' ', codeParts);
         if (!code.StartsWith("guide:", StringComparison.Ordinal) && !IsKnownEntry(catalog, code))
         {
@@ -187,7 +195,7 @@ public static partial class HelpCommand
             StringComparer.Ordinal);
 
     // A group is a topic only while it has a verb this call may list: Developer verbs stay hidden unless enabled.
-    private static IReadOnlyList<string> VisibleVerbs(string group, CommandSurfacePolicy policy) =>
+    internal static IReadOnlyList<string> VisibleVerbs(string group, CommandSurfacePolicy policy) =>
         VerbGroups.TryGetValue(group, out var names)
             ? names.Where(name => CommandCatalog.Find(name) is { } command
                 && (command.Surface != CommandSurface.Developer || policy.DeveloperCommandsEnabled)).ToArray()
@@ -377,7 +385,7 @@ public static partial class HelpCommand
         output.WriteLine("add) or edits the Note of a Text segment (compose-edit-text-notes). Those change no grammar and no lexicon, so no word can be lost. For such a Proposal Apply needs");
         output.WriteLine("no Trial, no declared [gate] and no receipt, and still needs --message. Add any other operation, even a Guide section's");
         output.WriteLine("abbreviation, and the gate applies to the whole Proposal: 'apply.trial-gate' or 'apply.gate-undeclared' on a Guide-only");
-        output.WriteLine("Proposal means it holds another operation, so read 'proposal show'.");
+        output.WriteLine("Proposal means it holds another operation, so read 'motif show'.");
         output.WriteLine("Use 'motif help <command> --full' for one command.");
     }
 

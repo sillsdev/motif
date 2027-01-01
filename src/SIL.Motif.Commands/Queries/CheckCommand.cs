@@ -166,6 +166,7 @@ public static class CheckCommand
             IReadOnlyList<AlreadyBuiltWords.Added> Added() => AlreadyBuiltWords.Cap(
                 AlreadyBuiltWords.Read(proposed.Cache, proposal), MaxWords - words.Count - never.Count);
             var added = Added();
+            var missingValues = MissingFeatureValues.Read(proposed.Cache, proposal);
             var after = Parse(invoker, proposed, forms.Union(casing.Expand(never).Words, StringComparer.Ordinal)
                     .Union(casing.Expand(added.Where(word => word.NotJudged is null).Select(word => word.Form).ToArray()).Words, StringComparer.Ordinal).ToArray(),
                 limits, project, cancellationToken);
@@ -189,6 +190,7 @@ public static class CheckCommand
                 GateSetsNotRead = unreadSets,
                 AlreadyBuilt = new(built.Count, built),
                 AlreadyBuiltNotTold = new(notTold.Count, notTold),
+                MissingValues = missingValues.Count == 0 ? null : new(missingValues.Count, missingValues),
                 Revision = IntentDigest.Compute(proposal),
                 ComparedWith = baseline is null ? "saved-project" : "baseline",
                 BeforeFromStore = words.Count(word => casing.Expand([word]).Words.All(stored.ContainsKey)),

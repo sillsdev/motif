@@ -93,7 +93,7 @@ public sealed record IssueProposalItem(
 /// <param name="Number">The number in <paramref name="Id"/>, or null when the stored number is not digits.</param>
 /// <param name="RecordId">The Notebook record's guid, which is the issue's permanent identity.</param>
 /// <param name="ClosingNote">For a closed issue, the note written when it closed, as FieldWorks Markdown; null when it has none.</param>
-/// <param name="FiledBy"><c>finalize</c> when <c>proposal finalize</c> filed it to track a Proposal, else null; a site may leave these out.</param>
+/// <param name="FiledBy"><c>finalize</c> when <c>finalize</c> filed it to track a Proposal, else null; a site may leave these out.</param>
 /// <param name="Comments">The dated comments and interpretations written on it, oldest first.</param>
 /// <param name="Findings">What the read found wrong in this record, such as a duplicate number or a parent loop; empty when nothing.</param>
 public sealed record IssueView(

@@ -21,7 +21,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands.Queries;
 
-/// <summary>The Guide sections a Proposal affects (#1282): the join, the summary in <c>proposal show</c>, and <c>query guide --affected</c>.</summary>
+/// <summary>The Guide sections a Proposal affects (#1282): the join, the summary in <c>show</c>, and <c>query guide --affected</c>.</summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 public sealed class ProposalGuideSectionsTests(PristineProjectFixture pristine)
 {

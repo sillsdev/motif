@@ -1,0 +1,1 @@
+- `check` notes a new stem that has no value for a feature, such as gender, when at least 20 live stems of its part of speech and inflection class exist and at least 95% of them have one. It is a notice (`missingValues`) and changes neither the verdict nor the exit code.
