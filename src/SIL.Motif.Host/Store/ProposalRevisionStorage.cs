@@ -37,12 +37,32 @@ public static class ProposalRevisionStorage
         if (!IsCompressed(storedBytes)) return storedBytes;
         if (storedBytes.Length < 18)
             throw new InvalidDataException("Compressed Proposal revision is truncated.");
-        using var input = new MemoryStream(storedBytes, writable: false);
-        using var gzip = new GZipStream(input, CompressionMode.Decompress);
-        var decoded = StoredPayload.DecompressBounded(gzip, maxBytes);
         // .NET's GZipStream can return EOF silently when a single-member trailer is truncated.
         var expectedCrc = BinaryPrimitives.ReadUInt32LittleEndian(storedBytes.AsSpan(storedBytes.Length - 8, 4));
         var expectedSize = BinaryPrimitives.ReadUInt32LittleEndian(storedBytes.AsSpan(storedBytes.Length - 4, 4));
+        using var input = new MemoryStream(storedBytes, writable: false);
+        using var gzip = new GZipStream(input, CompressionMode.Decompress);
+
+        byte[] decoded;
+        var directLimit = Math.Min(maxBytes, Math.Max(4L * 1024 * 1024, (long)storedBytes.Length * 128));
+        if (expectedSize > 0 && expectedSize <= directLimit)
+        {
+            decoded = new byte[(int)expectedSize];
+            var totalRead = 0;
+            while (totalRead < decoded.Length)
+            {
+                var read = gzip.Read(decoded, totalRead, decoded.Length - totalRead);
+                if (read == 0) break;
+                totalRead += read;
+            }
+            if (totalRead != decoded.Length || gzip.ReadByte() >= 0)
+                throw new InvalidDataException("Compressed Proposal revision is truncated or corrupted.");
+        }
+        else
+        {
+            decoded = StoredPayload.DecompressBounded(gzip, maxBytes);
+        }
+
         if (ComputeCrc32(decoded) != expectedCrc || unchecked((uint)decoded.Length) != expectedSize)
             throw new InvalidDataException("Compressed Proposal revision is truncated or corrupted.");
         return decoded;
