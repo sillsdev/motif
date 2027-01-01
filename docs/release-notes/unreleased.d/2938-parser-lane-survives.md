@@ -1,0 +1,1 @@
+- A parser wait notice that fails no longer leaves its job, and every job behind it in the same lane, waiting forever: that job fails with the error and the next one runs.
