@@ -1,4 +1,4 @@
-Set-StrictMode -Version Latest
+﻿Set-StrictMode -Version Latest
 
 <#
   .SYNOPSIS
@@ -366,7 +366,7 @@ function Get-MotifGuardClasses {
         if (-not $inGuards -or -not $text -or $text.StartsWith('#')) { continue }
         $name = ($text -split '\.')[-1]
         $files = @(Invoke-MotifPrePushGit -RepoRoot $RepoRoot -Arguments @('grep', '-l', '--untracked', '-E',
-            "class[[:space:]]+$name\b", '--', 'tests/*.cs') | Where-Object { $_ })
+            "class[[:space:]]+$name([^A-Za-z0-9_]|$)", '--', 'tests/*.cs') | Where-Object { $_ })
         if ($files.Count -eq 0) { throw "Pre-push guard class $text is not a test class; fix $list." }
         $folder = ($files[0] -split '/')[1]
         $found++
