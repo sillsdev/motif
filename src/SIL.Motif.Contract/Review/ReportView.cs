@@ -294,7 +294,7 @@ public sealed record ReportView(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? DeclaredOpenButRead { get; init; }
 
-    /// <summary>Words declared with <c>--expect-capped</c> that stopped at the parser work limit or memory limit (<c>expected-capped</c>), each as the word, a tab and its Before state (the limit it hit, <c>work-limit</c> or <c>memory-limit</c>, or both joined as <c>memory-limit+work-limit</c> when several reasons applied, a semicolon, then <c>capped before too</c>, <c>parsed before</c> or <c>no parse before</c>); they do not fail the gate.</summary>
+    /// <summary>Words declared with <c>--expect-capped</c> that stopped at the parser work limit, the memory limit or the compound depth (<c>expected-capped</c>), each as the word, a tab and its Before state (the limit it hit, <c>work-limit</c>, <c>memory-limit</c> or <c>compound-depth</c>, joined as <c>memory-limit+work-limit</c> when several reasons applied, a semicolon, then <c>capped before too</c>, <c>parsed before</c> or <c>no parse before</c>); they do not fail the gate.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? ExpectedCappedWords { get; init; }
 

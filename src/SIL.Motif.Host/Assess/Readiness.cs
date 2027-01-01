@@ -254,7 +254,7 @@ public static class Readiness
     internal static bool IsUnaskedInvalidShape(AssessedWord word, HashSet<string> typed) =>
         word.Morphology is { InvalidShape: true } && !typed.Contains(Nfd(word.Word));
 
-    /// <summary>True when a word stopped on a work or memory limit alone and the Trial excused it.</summary>
+    /// <summary>True when a word stopped on a work limit, memory limit or compound depth alone and the Trial excused it.</summary>
     internal static bool IsExpectedCapped(AssessedWord word, IReadOnlySet<string>? expectedCappedWords) =>
         expectedCappedWords is { Count: > 0 } &&
         expectedCappedWords.Contains(Nfd(word.Word)) &&
