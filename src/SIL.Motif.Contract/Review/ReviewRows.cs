@@ -379,6 +379,10 @@ public sealed record ReadingRow(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<IReadOnlyList<Morph>>? Occurrences { get; init; }
 
+    /// <summary>The listed entry's id when the parser marked this reading as splitting a listed word; excluded from equality keys.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SplitOfListedEntry { get; init; }
+
     void IJsonOnDeserialized.OnDeserialized() => Validate();
     void IJsonOnSerializing.OnSerializing() => Validate();
 

@@ -1404,7 +1404,7 @@ try
             break;
 
         case "trial":
-            const string TrialUsage = "Usage: motif trial --project <fwdata> <proposalId> [--scope auto|affected|all] [--max-words <N|all>] [--max-seconds <seconds>] [--wait-timeout-ms <ms>] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--expect-open <file>] [--expect-work <reason>] [--expect-lost-reading <file>] [--refresh-report] [--cost-top <n>] [--verbose] [--json]";
+            const string TrialUsage = "Usage: motif trial --project <fwdata> <proposalId> [--scope auto|affected|all] [--max-words <N|all>] [--max-seconds <seconds>] [--wait-timeout-ms <ms>] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--expect-open <file>] [--expect-work <reason>] [--expect-split-listed <reason>] [--expect-lost-reading <file>] [--refresh-report] [--cost-top <n>] [--verbose] [--json]";
             var trialParsed = CliOptionParser.Parse(SyntaxFor("trial"), rest, enforceGroups: false);
             if (!trialParsed.Ok)
                 return Usage(TrialUsage, asJson);
@@ -1423,7 +1423,8 @@ try
                     ExpectCapped: trialParsed.GetValue("expect-capped"),
                     ExpectOpen: trialParsed.GetValue("expect-open"),
                     ExpectWork: trialParsed.GetValue("expect-work"),
-                    ExpectLostReading: trialParsed.GetValue("expect-lost-reading"));
+                    ExpectLostReading: trialParsed.GetValue("expect-lost-reading"),
+                    ExpectSplitListed: trialParsed.GetValue("expect-split-listed"));
                 if (ProposalTrialReads.Validate(refreshRequest, actor) is { } refreshInvalid)
                 {
                     if (refreshInvalid.Code == RefusalCodes.ReadInputOutsideAllowedRoots)
@@ -1525,6 +1526,9 @@ try
             var expectedWork = trialParsed.GetValue("expect-work");
             if (TrialGateEvaluation.WorkReasonProblem(expectedWork) is { } reasonProblem)
                 return Usage(reasonProblem, asJson);
+            var expectedSplitListed = trialParsed.GetValue("expect-split-listed");
+            if (TrialGateEvaluation.WorkReasonProblem(expectedSplitListed, "--expect-split-listed") is { } splitListedProblem)
+                return Usage(splitListedProblem, asJson);
             IReadOnlyList<string>? expectedCapped = null;
             if (trialParsed.TryGetValue("expect-capped", out var expectCappedPath))
             {
@@ -1576,7 +1580,7 @@ try
                     new EnqueueTrialRequest(
                         trialProject, CliProductVersion(), trialProposalId, trialParsed.GetValue("scope"))
                     { BudgetSeconds = trialBudgetSeconds, MaxWords = trialMaxWords, ExpectedLosses = expectedLosses, ExpectedGoldDoubled = expectedGoldDoubled, ExpectedCapped = expectedCapped, ExpectedGain = expectedGain, ExpectedOpen = expectedOpen, ExpectedWork = expectedWork,
-                      ExpectedLostReadings = expectedLostReadings,
+                      ExpectedLostReadings = expectedLostReadings, ExpectedSplitListed = expectedSplitListed,
                       Declarations = new(lossFileName, lossLines, lostFileName, lostLines) },
                     new InCommandRun(ResolveRoot(), JobRunnerLaunchOptions.ResolveParserPath()),
                     cancellationToken,

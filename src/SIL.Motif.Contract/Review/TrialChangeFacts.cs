@@ -18,6 +18,7 @@ public enum TrialChangeKind
     [JsonStringEnumMemberName("another-meaning")] AnotherMeaning,
     [JsonStringEnumMemberName("not-compared")] NotCompared,
     [JsonStringEnumMemberName("second-reading-added")] SecondReadingAdded,
+    [JsonStringEnumMemberName("second-reading-splits-listed-word")] SecondReadingSplitsListedWord,
     [JsonStringEnumMemberName("duplicate-gone")] DuplicateGone,
     [JsonStringEnumMemberName("now-read")] NowRead,
 }

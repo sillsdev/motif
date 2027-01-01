@@ -457,6 +457,8 @@ public static class ProjectionTextRenderer
                 sb.AppendLine($"  lost readings declared ({group.Cause}, {group.WordCount} word(s)): {group.Reason}");
             if (declared.ExpectedWork is { } meantWork)
                 sb.AppendLine($"  rise in parser work declared: {meantWork}");
+            if (declared.ExpectedSplitListed is { } splitListedReason)
+                sb.AppendLine($"  second readings that split a listed word declared: {splitListedReason}");
             foreach (var later in declared.LaterDeclarations ?? [])
                 sb.AppendLine($"  declared after the Trial ({later.Kind}) by {later.DeclaredBy} at {later.DeclaredUtc}: " +
                     string.Join(", ", later.Lines.Select(line => line.Replace('\t', ' '))));

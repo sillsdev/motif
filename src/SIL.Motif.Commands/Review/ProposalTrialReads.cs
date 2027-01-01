@@ -121,18 +121,20 @@ public static class ProposalTrialReads
         if (named.Any(value => value is not null && string.IsNullOrWhiteSpace(value))) return Bad("A selector, file or digest cannot be blank.");
         if (TrialGateEvaluation.WorkReasonProblem(request.ExpectWork) is { } workProblem)
             return Bad(workProblem, "expect-work");
+        if (TrialGateEvaluation.WorkReasonProblem(request.ExpectSplitListed, "--expect-split-listed") is { } splitListedProblem)
+            return Bad(splitListedProblem, "expect-split-listed");
         if (request.Latest && (request.JobId is not null || request.ReportId is not null || request.Limit is not null || request.Out is not null ||
                 request.Select is not null || request.RefreshReport || request.ExpectLoss is not null || request.ExpectDeclaredSets is not null ||
                 request.ExpectCapped is not null || request.ExpectOpen is not null || request.ExpectWork is not null || request.ExpectLostReading is not null ||
-                request.ExpectGoldDoubled is not null))
+                request.ExpectSplitListed is not null || request.ExpectGoldDoubled is not null))
             return Bad("--latest takes no other selector.", "latest");
         if (request.Select is not null && request.Out is null) return Bad("--select needs --out.", "out");
         if (request.Select is not null && !ValidSelect(request.Select))
             return Bad("--select is a comma-separated combination of report, rows and stopped, or open alone.", "report", "rows", "stopped", "open");
         if ((request.ExpectLoss is not null || request.ExpectCapped is not null || request.ExpectDeclaredSets is not null ||
                 request.ExpectOpen is not null || request.ExpectWork is not null || request.ExpectLostReading is not null ||
-                request.ExpectGoldDoubled is not null) && !request.RefreshReport)
-            return Bad("--expect-loss, --expect-capped, --expect-gold-doubled, --expect-open, --expect-work, --expect-lost-reading and --expect-declared-sets need --refresh-report.", "refresh-report");
+                request.ExpectSplitListed is not null || request.ExpectGoldDoubled is not null) && !request.RefreshReport)
+            return Bad("--expect-loss, --expect-capped, --expect-gold-doubled, --expect-open, --expect-work, --expect-lost-reading, --expect-split-listed and --expect-declared-sets need --refresh-report.", "refresh-report");
         if (request.Out is not null && OutFileGuard.Check(request.Out, request.Force, request.ProjectPath, actor) is { } outConfined)
             return outConfined;
         foreach (var (argument, inputPath) in new[]
@@ -203,7 +205,7 @@ public static class ProposalTrialReads
             }.ProduceAsync(new ReviewProduceRequest(
                 ProjectWorkspaceKey.Compute(project), request.ProposalId, review.JobId, review.ReportId, declared,
                 request.ExpectDeclaredSets, goldDoubled, capped, actor.Identity, open, request.ExpectWork,
-                lostReadings)).GetAwaiter().GetResult(), database), database, project), database, actor, parserPath));
+                lostReadings, request.ExpectSplitListed)).GetAwaiter().GetResult(), database), database, project), database, actor, parserPath));
         if (!produced.Succeeded) return Refuse(produced.Refusal!);
         // The refresh's own times replace the Trial's, which the saved report still holds.
         AvailableTrialResult? Timed()
@@ -468,6 +470,8 @@ public static class ProposalTrialReads
         // Flags only: the reason itself is read in the whole report.
         if (report["expectedWorkReason"] is not null) summary["workRiseDeclared"] = true;
         if (report["unusedWorkReason"] is not null) summary["workDeclarationUnused"] = true;
+        if (report["expectedSplitListedReason"] is not null) summary["splitListedDeclared"] = true;
+        if (report["unusedSplitListedReason"] is not null) summary["splitListedDeclarationUnused"] = true;
         if (report["lossDeclarations"] is JsonObject declarations)
             summary["lossDeclarations"] = new JsonObject
             {
@@ -510,6 +514,7 @@ public static class ProposalTrialReads
             ["expectedLosses"] = Count(gate?["expectedLosses"]), ["stopped"] = report["stoppedWordsTotal"]?.GetValue<long>() ?? Count(report["stoppedWords"]),
             ["held"] = Count(report["heldWords"]), ["heldWaived"] = Count(report["heldWaivedWords"]),
             ["doubled"] = Count(report["doubledWords"]),
+            ["splitListed"] = Count(report["splitListedWords"]),
             ["open"] = openRecorded ? Count(report["openWords"]) : null,
             ["openWaived"] = openRecorded ? Count(report["openWaivedWords"]) : null,
             ["noLongerOpen"] = Count(report["declaredOpenButRead"]),
@@ -553,6 +558,7 @@ public static class ProposalTrialReads
             ["lost"] = Words(report["losses"]?["newNoParseWords"]).Concat(Words(report["losses"]?["newApprovedLossWords"])).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList(),
             ["held"] = Words(report["heldWords"]),
             ["doubled"] = Words(report["doubledWords"]),
+            ["splitListed"] = Words(report["splitListedWords"]),
         };
         if (openRecorded) lists["open"] = Words(report["openWords"]);
         lists["noLongerOpen"] = Words(report["declaredOpenButRead"]);

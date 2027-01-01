@@ -130,6 +130,10 @@ public sealed record TrialJobInput(
     [JsonPropertyName("expectedWork"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ExpectedWork { get; init; }
 
+    /// <summary>Why new second readings that split a listed word are accepted on this Trial.</summary>
+    [JsonPropertyName("expectedSplitListed"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ExpectedSplitListed { get; init; }
+
     /// <summary>The words the author expects to stop on a parser budget (work or memory limit), frozen when this Trial was queued.</summary>
     [JsonPropertyName("expectedLostReadings"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? ExpectedLostReadings { get; init; }

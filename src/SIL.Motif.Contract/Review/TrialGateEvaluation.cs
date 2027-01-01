@@ -109,7 +109,7 @@ public static class TrialGateEvaluation
         TrialHoldKind.ChangedCanaryWords, TrialHoldKind.StoppedWords, TrialHoldKind.StoppedCases,
         TrialHoldKind.UncomparableCanaryWords, TrialHoldKind.LostGoldReadings, TrialHoldKind.HeldWords, TrialHoldKind.UnidentifiedReading,
         TrialHoldKind.GatePolicy, TrialHoldKind.UnjudgedOpenWords, TrialHoldKind.OpenWords,
-        TrialHoldKind.DoubledWords, TrialHoldKind.ParserWork,
+        TrialHoldKind.DoubledWords, TrialHoldKind.SplitListedWords, TrialHoldKind.ParserWork,
     ];
 
     // These holds are in no report list, so the reason explains them whichever hold comes first.
@@ -137,6 +137,7 @@ public static class TrialGateEvaluation
         TrialHoldKind.LostGoldReadings => " gold word(s) that lost a reading (report.losses.lostGoldReadings)",
         TrialHoldKind.HeldWords => " word(s) with a new second reading (report.heldWords)",
         TrialHoldKind.DoubledWords => " word(s) outside the approved words with a new double reading (report.doubledWords)",
+        TrialHoldKind.SplitListedWords => " word(s) with a new second reading that splits a listed word (report.splitListedWords)",
         TrialHoldKind.UnidentifiedReading =>
             " word(s) with an unidentified second reading (report.limitations, " + HoldIdentityUnavailable + ")",
         TrialHoldKind.GatePolicy => " declared word set or gate policy hold (named below)",
@@ -158,6 +159,12 @@ public static class TrialGateEvaluation
 
     /// <summary>The hold for words outside the approved words with a new double reading.</summary>
     public static TrialHold DoubledHold(IReadOnlyList<string> words) => HeldHold(words) with { Kind = TrialHoldKind.DoubledWords };
+
+    /// <summary>The hold for words whose every new second reading splits a listed word.</summary>
+    public static TrialHold SplitListedHold(IReadOnlyList<string> words) => new(TrialHoldKind.SplitListedWords, words.Count, Sample(words),
+        "Check that the splits are intended, then declare them together: `" + RefreshReport +
+        " --expect-split-listed \"<reason>\"`, or narrow the change.",
+        "--expect-split-listed");
 
     /// <summary>The hold for approved words whose possible new second reading cannot be identified.</summary>
     public static TrialHold UnidentifiedHold(IReadOnlyList<string> words) => new(TrialHoldKind.UnidentifiedReading, words.Count,
@@ -275,6 +282,8 @@ public static class TrialGateEvaluation
             yield return new(HeldHold(held), HeldReason(held));
         if (report.DoubledWords is { Count: > 0 } doubled)
             yield return new(DoubledHold(doubled), DoubledReason(doubled));
+        if (report.SplitListedWords is { Count: > 0 } splitListed && report.ExpectedSplitListedReason is null)
+            yield return new(SplitListedHold(splitListed), SplitListedReason(splitListed));
         foreach (var limitation in report.Limitations.Where(item => item.Code == HoldIdentityUnavailable))
             yield return new(UnidentifiedHold(limitation.EvidenceRefs), limitation.Text);
         if (words.PolicyReason is { } policy)
@@ -443,6 +452,15 @@ public static class TrialGateEvaluation
         "Narrow the change so they gain none, or declare the deliberate ones with --expect-gold-doubled <file> (word<TAB>reason lines): " +
         "on this finished Trial with `motif proposal trial --project <fwdata> <proposalId> --refresh-report --expect-gold-doubled <file>`, " +
         "which parses nothing again.";
+
+    /// <summary>The gate reason for words whose every new second reading splits a listed word.</summary>
+    /// <param name="words">The words in the splits-a-listed-word group.</param>
+    public static string SplitListedReason(IReadOnlyList<string> words) =>
+        words.Count + " word(s) have a new second reading that splits a listed word: " + Named(words) +
+        " (read all in row.report.splitListedWords of `motif proposal trial --project <fwdata> <proposalId> --out <file.jsonl> --select report`). " +
+        "Check that those splits are intended (the mark does not mean a split is right); declare the group together with " +
+        "--expect-split-listed \"<reason>\": on this finished Trial with `" + RefreshReport +
+        " --expect-split-listed \"<reason>\"`, which parses nothing again.";
 
     /// <summary>How far parser work rose past the limit: the ratio, the sums and the words with the largest increases.</summary>
     /// <param name="work">A sum whose <see cref="ParserWorkChange.OverLimit"/> is true.</param>

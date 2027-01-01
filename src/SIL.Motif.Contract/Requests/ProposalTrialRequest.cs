@@ -17,11 +17,13 @@ namespace SIL.Motif.Contract.Requests;
 /// <param name="ExpectOpen">With refresh: a file of word and reason lines for approved or gold words meant to stay without a reading; written once with select open, reviewed, and given to every later Trial.</param>
 /// <param name="ExpectWork">With refresh: why the change is meant to raise parser work above the limit.</param>
 /// <param name="ExpectLostReading">With refresh: a file of word-or-cause and reason lines for gold words' lost readings.</param>
+/// <param name="ExpectSplitListed">With refresh: why new second readings that split a listed word are accepted on this Trial.</param>
 /// <param name="Force">With out: replace an existing file; an agent replaces only a file Motif wrote that is unchanged since.</param>
 public sealed record ProposalTrialRequest(string ProjectPath, string ProposalId, string? JobId = null, string? ReportId = null,
     bool Latest = false, int? Limit = null, string? Out = null, string? Select = null, bool RefreshReport = false,
     string? ExpectLoss = null, string? ExpectDeclaredSets = null, string? ExpectGoldDoubled = null, bool Force = false,
-    string? ExpectCapped = null, string? ExpectOpen = null, string? ExpectWork = null, string? ExpectLostReading = null)
+    string? ExpectCapped = null, string? ExpectOpen = null, string? ExpectWork = null, string? ExpectLostReading = null,
+    string? ExpectSplitListed = null)
 {
     /// <summary>The bytes a read answer may hold before it is refused instead of cut.</summary>
     public const int BudgetBytes = 8192;

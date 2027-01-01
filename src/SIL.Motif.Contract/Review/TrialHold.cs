@@ -22,6 +22,7 @@ public enum TrialHoldKind
     [JsonStringEnumMemberName("uncomparable-canary-words")] UncomparableCanaryWords,
     [JsonStringEnumMemberName("held-words")] HeldWords,
     [JsonStringEnumMemberName("doubled-words")] DoubledWords,
+    [JsonStringEnumMemberName("split-listed-words")] SplitListedWords,
     [JsonStringEnumMemberName("unidentified-reading")] UnidentifiedReading,
     [JsonStringEnumMemberName("gate-policy")] GatePolicy,
     [JsonStringEnumMemberName("unjudged-open-words")] UnjudgedOpenWords,

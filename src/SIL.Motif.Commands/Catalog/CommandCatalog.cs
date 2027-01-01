@@ -1667,7 +1667,7 @@ public static class CommandCatalog
             Cli = new CliCommandMetadata("Commands", "proposal trial", new[] { "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] [--limit <1-200>] [--json]",
                 "proposal trial --project <fwdata> <proposalId> --latest [--json]",
                 "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] --out <file.jsonl> [--force] [--select <report|rows|stopped,...|open>] [--json]",
-                "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] --refresh-report [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-open <file>] [--expect-work <reason>] [--expect-lost-reading <file>] [--expect-declared-sets <digest>] [--out <file.jsonl> [--select <report|rows|stopped,...|open>]] [--json]" })
+                "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] --refresh-report [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-open <file>] [--expect-work <reason>] [--expect-lost-reading <file>] [--expect-split-listed <reason>] [--expect-declared-sets <digest>] [--out <file.jsonl> [--select <report|rows|stopped,...|open>]] [--json]" })
             {
                 Syntax = new CliCommandSyntax("proposal trial",
                 [
@@ -1687,6 +1687,7 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("expect-capped", "<file>"),
                     CliCommandSyntax.Opt("expect-open", "<file>"),
                     CliCommandSyntax.Opt("expect-work", "<reason>"),
+                    CliCommandSyntax.Opt("expect-split-listed", "<reason>"),
                     CliCommandSyntax.Opt("expect-lost-reading", "<file>"),
                     CliCommandSyntax.Opt("expect-gold-doubled", "<file>"),
                 ]),
@@ -1858,6 +1859,7 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("expect-gain", "<file>"),
                     CliCommandSyntax.Opt("expect-open", "<file>"),
                     CliCommandSyntax.Opt("expect-work", "<reason>"),
+                    CliCommandSyntax.Opt("expect-split-listed", "<reason>"),
                     CliCommandSyntax.Opt("expect-lost-reading", "<file>"),
                     CliCommandSyntax.Flag("refresh-report"),
                     CliCommandSyntax.Opt("cost-top", "<n>"),

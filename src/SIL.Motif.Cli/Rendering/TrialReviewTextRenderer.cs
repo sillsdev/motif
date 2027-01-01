@@ -152,6 +152,12 @@ public static class TrialReviewTextRenderer
             text.AppendLine("New second readings held for review: " + string.Join(", ", held));
         if (report.DoubledWords is { Count: > 0 } doubled)
             text.AppendLine("New double readings outside the approved words (holding): " + Capped(doubled));
+        if (report.SplitListedWords is { Count: > 0 } splitListed)
+            text.AppendLine($"New second readings that split a listed word ({(report.ExpectedSplitListedReason is null ? "holding" : "declared")}, {splitListed.Count}): " + Capped(splitListed));
+        if (report.ExpectedSplitListedReason is { } splitReason)
+            text.AppendLine("Second readings that split a listed word declared with --expect-split-listed: " + splitReason);
+        if (report.UnusedSplitListedReason is { } unusedSplitReason)
+            text.AppendLine("--expect-split-listed was not needed, since no word gained only a second reading that splits a listed word: " + unusedSplitReason);
         foreach (var excused in report.PatternExcused ?? [])
             text.AppendLine($"Double readings accepted by {excused.Name} [{excused.PatternId}] (not holding): {excused.WordCount} word(s): " +
                 string.Join(", ", excused.Words) +

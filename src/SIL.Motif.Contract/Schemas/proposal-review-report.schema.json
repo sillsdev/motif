@@ -614,6 +614,9 @@
         "heldWords": { "type": "array", "items": { "type": "string" } },
         "heldWaivedWords": { "type": "array", "items": { "type": "string" } },
         "doubledWords": { "type": "array", "items": { "type": "string" } },
+        "splitListedWords": { "type": "array", "items": { "type": "string" } },
+        "expectedSplitListedReason": { "type": "string" },
+        "unusedSplitListedReason": { "type": "string" },
         "patternExcused": { "type": "array", "items": { "$ref": "#/$defs/TrialPatternExcused" } },
         "patternExcusedTotal": { "type": "integer" },
         "openWords": { "type": "array", "items": { "type": "string" } },
@@ -3734,6 +3737,7 @@
           "type": "array",
           "items": { "type": "array", "items": { "$ref": "#/$defs/Morph" } }
         },
+        "splitOfListedEntry": { "type": "string" },
         "sourceRefs": {
           "type": "array",
           "items": {
@@ -4426,7 +4430,7 @@
     "TrialHold": {
       "type": "object",
       "properties": {
-        "kind": { "enum": ["lost-words", "unnamed-lost-words", "no-corpus-words", "no-baseline-parse", "max-words", "no-measured-words", "not-measured-cases", "run-interrupted", "changed-canary-words", "stopped-words", "stopped-cases", "uncomparable-canary-words", "held-words", "doubled-words", "unidentified-reading", "gate-policy", "unjudged-open-words", "open-words", "parser-work", "dropped-grammar", "unchecked-grammar", "lost-gold-readings"] },
+        "kind": { "enum": ["lost-words", "unnamed-lost-words", "no-corpus-words", "no-baseline-parse", "max-words", "no-measured-words", "not-measured-cases", "run-interrupted", "changed-canary-words", "stopped-words", "stopped-cases", "uncomparable-canary-words", "held-words", "doubled-words", "split-listed-words", "unidentified-reading", "gate-policy", "unjudged-open-words", "open-words", "parser-work", "dropped-grammar", "unchecked-grammar", "lost-gold-readings"] },
         "count": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
         "words": { "type": "array", "items": { "type": "string" } },
         "remedy": { "type": "string" },
@@ -4438,7 +4442,7 @@
     },
     "TrialChangeKind": {
       "description": "What happened to one word's readings. A word has at most one; where two fit, the earlier in this list.",
-      "enum": ["cannot-be-read", "cannot-be-segmented", "reading-gone", "other-grammar", "another-meaning", "not-compared", "second-reading-added", "duplicate-gone", "now-read"]
+      "enum": ["cannot-be-read", "cannot-be-segmented", "reading-gone", "other-grammar", "another-meaning", "not-compared", "second-reading-added", "second-reading-splits-listed-word", "duplicate-gone", "now-read"]
     },
     "TrialMorphemeIds": {
       "description": "The entry and sense a reading's meaning is named from.",
@@ -4501,7 +4505,7 @@
     "TrialLaterDeclaration": {
       "type": "object",
       "properties": {
-        "kind": { "enum": ["loss", "gold-doubled", "expected-capped", "open", "expected-work", "lost-reading"] },
+        "kind": { "enum": ["loss", "gold-doubled", "expected-capped", "open", "expected-work", "lost-reading", "expected-split-listed"] },
         "declaredBy": { "type": "string" },
         "declaredUtc": { "type": "string" },
         "lines": { "type": "array", "items": { "type": "string" } },

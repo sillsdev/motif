@@ -30,11 +30,13 @@ namespace SIL.Motif.Worker.Runtime.Review;
 /// <param name="DeclaredBy">The identity making these declarations; needed when there are any.</param>
 /// <param name="ExpectedOpen">Lines of word, TAB and reason declared now as words meant to stay without a reading; null when none.</param>
 /// <param name="ExpectedWork">The reason declared now for parser work above the limit; null when none.</param>
+/// <param name="ExpectedLostReadings">Lines of word-or-cause and reason declared now for lost readings; null when none.</param>
+/// <param name="ExpectedSplitListed">The reason declared now for new second readings that split a listed word; null when none.</param>
 /// <remarks>Each kind given replaces that kind on the newest report; the queued Trial's declarations always stand.</remarks>
 public sealed record ReviewPublishRequest(string JobId, IReadOnlyList<string>? ExpectedLosses = null,
     IReadOnlyList<string>? ExpectedGoldDoubled = null, IReadOnlyList<string>? ExpectedCapped = null, string? DeclaredBy = null,
     IReadOnlyList<string>? ExpectedOpen = null, string? ExpectedWork = null,
-    IReadOnlyList<string>? ExpectedLostReadings = null);
+    IReadOnlyList<string>? ExpectedLostReadings = null, string? ExpectedSplitListed = null);
 
 /// <summary>Produces a frozen report from the exact input and evidence retained by one Trial.</summary>
 public sealed class TrialReviewPublisher(MotifDatabase database)
@@ -42,7 +44,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
     /// <summary>Runs between building a report and storing it, so a test can publish in that window.</summary>
     internal static readonly AsyncLocal<Action?> BeforeStoringForTests = new();
 
-    private const string Algorithm = "review-v9";
+    private const string Algorithm = "review-v10";
 
     /// <summary>Lets a test publish as an earlier counting rule did.</summary>
     internal static readonly AsyncLocal<string?> AlgorithmForTests = new();
@@ -108,6 +110,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 TrialHoldKind.LostWords => report.Gate!.UnexpectedLosses,
                 TrialHoldKind.HeldWords => report.HeldWords,
                 TrialHoldKind.DoubledWords => report.DoubledWords,
+                TrialHoldKind.SplitListedWords => report.SplitListedWords,
                 TrialHoldKind.OpenWords => report.OpenWords,
                 TrialHoldKind.StoppedWords => stopped,
                 _ => null,
@@ -120,7 +123,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
     private ReviewReportId? StoredBeside(ReviewPublishRequest request)
     {
         if (request.ExpectedLosses is { Count: > 0 } || request.ExpectedGoldDoubled is { Count: > 0 } ||
-            request.ExpectedCapped is { Count: > 0 } || request.ExpectedOpen is { Count: > 0 } || request.ExpectedWork is not null)
+            request.ExpectedCapped is { Count: > 0 } || request.ExpectedOpen is { Count: > 0 } ||
+            request.ExpectedWork is not null || request.ExpectedSplitListed is not null)
             return null;
         var reports = new ReviewReportRepository(_database);
         if (reports.ReadLatestForTrial(request.JobId) is not { } latest) return null;
@@ -803,9 +807,13 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 .ThenBy(item => item.CaseKey, StringComparer.Ordinal).ToArray() };
         var unwaivedHeld = named.HeldWords.Where(word => !goldWaivers.ContainsKey(word.Normalize(System.Text.NormalizationForm.FormC))).ToArray();
         var unwaivedDoubled = named.DoubledWords.Where(word => !goldWaivers.ContainsKey(word.Normalize(System.Text.NormalizationForm.FormC))).ToArray();
-        var heldWaived = named.HeldWords.Concat(named.DoubledWords).Order(StringComparer.Ordinal)
+        var unwaivedSplitListed = named.SplitListedWords.Where(word => !goldWaivers.ContainsKey(word.Normalize(System.Text.NormalizationForm.FormC))).ToArray();
+        var heldWaived = named.HeldWords.Concat(named.DoubledWords).Concat(named.SplitListedWords).Order(StringComparer.Ordinal)
             .Where(word => goldWaivers.ContainsKey(word.Normalize(System.Text.NormalizationForm.FormC)))
             .Select(word => word + "\t" + goldWaivers[word.Normalize(System.Text.NormalizationForm.FormC)]).ToArray();
+        var splitListedReason = input.ExpectedSplitListed ??
+            LaterDeclarations.Lines(later, TrialDeclarationKinds.ExpectedSplitListed).FirstOrDefault();
+        var hasSplitListed = unwaivedSplitListed.Length > 0;
         // A spelling still open in one writing system must keep its line, whatever another writing system read.
         openButRead.ExceptWith(unread);
         openButRead.ExceptWith(unjudgedOpen);
@@ -821,6 +829,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         { Losses = losses, StoppedWords = named.StoppedWords, StoppedWordsTotal = named.StoppedTotal, HeldWords = unwaivedHeld,
             HeldWaivedWords = heldWaived.Length == 0 ? null : heldWaived,
             DoubledWords = unwaivedDoubled.Length == 0 ? null : unwaivedDoubled,
+            SplitListedWords = unwaivedSplitListed.Length == 0 ? null : unwaivedSplitListed,
+            ExpectedSplitListedReason = hasSplitListed ? splitListedReason : null,
+            UnusedSplitListedReason = hasSplitListed ? null : splitListedReason,
             PatternExcused = named.PatternExcused is { Count: > 0 } patterned
                 ? [.. patterned.Take(TrialGateEvaluation.MaxNamedHeldWords)] : null,
             PatternExcusedTotal = named.PatternExcused.Count is var groups && groups > TrialGateEvaluation.MaxNamedHeldWords
@@ -1185,7 +1196,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 Rows(analysis.Morphs),
                 true, matches.Select(assertion => assertion.Id).ToArray(),
                 matches.SelectMany(assertion => assertion.SourceRefs).Distinct(StringComparer.Ordinal).ToArray())
-                { Signature = signature, Occurrences = analysis.Occurrences?.Select(list => (IReadOnlyList<Morph>)Rows(list)).ToArray() };
+                { Signature = signature, Occurrences = analysis.Occurrences?.Select(list => (IReadOnlyList<Morph>)Rows(list)).ToArray(),
+                    SplitOfListedEntry = analysis.SplitOfListedEntry };
         }
     }
 

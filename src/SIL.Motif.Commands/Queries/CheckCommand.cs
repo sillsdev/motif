@@ -781,6 +781,8 @@ public static class CheckCommand
         {
             TrialHoldKind.HeldWords => Named(hold, "have a new competing reading", Declare),
             TrialHoldKind.DoubledWords => Named(hold, "outside the approved words have a new double reading", Declare),
+            TrialHoldKind.SplitListedWords => Named(hold, "have a new second reading that splits a listed word",
+                "A Trial holds on the group unless --expect-split-listed \"<reason>\" declares it."),
             TrialHoldKind.UnidentifiedReading => Named(hold, "may have a new second reading, but a reading has no exact identity",
                 "Approve the added reading to settle it."),
             TrialHoldKind.LostGoldReadings => TrialGateEvaluation.LostReadingsReason(lostReadings.Causes, lostReadings.Held, int.MaxValue),

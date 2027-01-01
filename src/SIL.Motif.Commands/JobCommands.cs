@@ -363,6 +363,7 @@ public static class JobCommands
                     ExpectedGain = request.ExpectedGain?.ToArray(),
                     ExpectedOpen = request.ExpectedOpen?.ToArray(),
                     ExpectedWork = request.ExpectedWork,
+                    ExpectedSplitListed = request.ExpectedSplitListed,
                     ExpectedLostReadings = request.ExpectedLostReadings?.ToArray(),
                     NoBackground = request.NoBackground,
                     BudgetSeconds = request.BudgetSeconds,

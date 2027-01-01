@@ -168,8 +168,18 @@ internal static class TrialPage
             notes.Add("What this change does was not counted in this saved report. Add --refresh-report to count it.");
         else
         {
-            foreach (var kind in facts.Kinds.OrderByDescending(item => item.Group.Uses ?? item.Group.Words)
-                         .ThenBy(item => item.Kind))
+            var ordered = facts.Kinds.OrderByDescending(item => item.Group.Uses ?? item.Group.Words)
+                .ThenBy(item => item.Kind).ToList();
+            // Other new second readings always appear before splits of a listed word, whatever the counts.
+            var otherSecond = ordered.FindIndex(item => item.Kind == TrialChangeKind.SecondReadingAdded);
+            var splitSecond = ordered.FindIndex(item => item.Kind == TrialChangeKind.SecondReadingSplitsListedWord);
+            if (otherSecond > splitSecond && splitSecond >= 0)
+            {
+                var moved = ordered[otherSecond];
+                ordered.RemoveAt(otherSecond);
+                ordered.Insert(splitSecond, moved);
+            }
+            foreach (var kind in ordered)
                 changes.Add(writer.Change(kind));
             if (facts.Kinds.Count == 0)
                 changes.Add(facts.Incomplete ? "Motif could not compare the readings word by word."
@@ -387,6 +397,12 @@ internal static class TrialPage
                     case TrialHoldKind.HeldWords or TrialHoldKind.DoubledWords:
                         if (hold == doubled[0]) yield return Doubled(doubled);
                         break;
+                    case TrialHoldKind.SplitListedWords:
+                        yield return Question(hold.Count, [hold],
+                            " would get a second reading that splits a listed word. The mark does not say each split is right. Accept this group together?",
+                            " Give one reason for the group." + Replaces(TrialDeclarationKinds.ExpectedSplitListed),
+                            ("Splits intended: accept the group", Refresh(" --expect-split-listed \"<reason>\"")), SendBack());
+                        break;
                     case TrialHoldKind.OpenWords:
                         yield return Question(hold.Count, [hold],
                             " you approved still cannot be read. Is that meant, for now?",
@@ -518,6 +534,7 @@ internal static class TrialPage
                     " not finished or not tested by the parser, so what changed for " + (one ? "it" : "them") + " is not known",
                 TrialChangeKind.DuplicateGone => (one ? " loses" : " lose") + " a duplicate reading only",
                 TrialChangeKind.SecondReadingAdded => (one ? " gains" : " gain") + " another reading",
+                TrialChangeKind.SecondReadingSplitsListedWord => (one ? " gains" : " gain") + " a second reading that splits a listed word",
                 _ => " can now be read",
             };
             var line = Words(words) + what + " (" + Used(kind.Group.Uses) + ").";
@@ -542,7 +559,7 @@ internal static class TrialPage
                 TrialChangeKind.CannotBeRead or TrialChangeKind.CannotBeSegmented =>
                     before.Length == 0 ? "" : " was " + All(before),
                 TrialChangeKind.NowRead => after.Length == 0 ? "" : " is " + All(after),
-                TrialChangeKind.SecondReadingAdded => after.Length == 0 ? "" :
+                TrialChangeKind.SecondReadingAdded or TrialChangeKind.SecondReadingSplitsListedWord => after.Length == 0 ? "" :
                     " also " + All(after.Except(before, StringComparer.Ordinal).DefaultIfEmpty(stays)),
                 TrialChangeKind.ReadingGone or TrialChangeKind.AnotherMeaning => goes.Length == 0 || after.Length == 0 ? "" :
                     ": " + stays + " stays, " + All(goes) + " goes",

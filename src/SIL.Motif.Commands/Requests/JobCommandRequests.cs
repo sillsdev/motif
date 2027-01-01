@@ -72,6 +72,9 @@ public sealed record EnqueueTrialRequest(
     /// <summary>Why this change is meant to raise parser work above the limit; null when no rise is declared.</summary>
     public string? ExpectedWork { get; init; }
 
+    /// <summary>Why new second readings that split a listed word are accepted on this Trial; null when none is declared.</summary>
+    public string? ExpectedSplitListed { get; init; }
+
     /// <summary>Lost readings of gold words declared as intended: each a word or a cause, a tab and the reason.</summary>
     public IReadOnlyList<string>? ExpectedLostReadings { get; init; }
 

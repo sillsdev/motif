@@ -103,7 +103,7 @@ public sealed record ReviewProduceRequest(string ProjectKey, string ProposalId, 
     IReadOnlyList<string>? ExpectedLosses = null, string? ExpectedDeclaredSets = null,
     IReadOnlyList<string>? ExpectedGoldDoubled = null, IReadOnlyList<string>? ExpectedCapped = null, string? DeclaredBy = null,
     IReadOnlyList<string>? ExpectedOpen = null, string? ExpectedWork = null,
-    IReadOnlyList<string>? ExpectedLostReadings = null)
+    IReadOnlyList<string>? ExpectedLostReadings = null, string? ExpectedSplitListed = null)
 {
     /// <summary>Returns a selection problem before production starts.</summary>
     public string? Validate() => string.IsNullOrWhiteSpace(ProjectKey) || string.IsNullOrWhiteSpace(ProposalId)
