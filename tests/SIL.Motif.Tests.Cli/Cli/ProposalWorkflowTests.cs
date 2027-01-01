@@ -240,7 +240,9 @@ public sealed class ProposalWorkflowTests : IDisposable
         if (declared is null)
         {
             Assert.NotEqual(0, run.ExitCode);
-            Assert.Contains("Line " + lines.Split('\n').Length, run.Error, StringComparison.Ordinal);
+            // The bad line of every refused row is its last.
+            Assert.Contains($"--expect-loss losses.txt line {lines.Split('\n').Length}:", run.Error,
+                StringComparison.Ordinal);
             Assert.Null(job);
             return;
         }

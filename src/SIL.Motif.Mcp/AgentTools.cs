@@ -1077,6 +1077,7 @@ internal static class AgentTools
         var job = args.Optional("job");
         string? affectedNote = null;
         string? parserWarning = null;
+        string? openWordsNotice = null;
         if (job is not null && (args.Has("scope") || args.Has("max_words") || args.Has("negative_words") || args.Has("expect_loss") || args.Has("expect_gold_doubled") || args.Has("expect_capped") || args.Has("expect_gain") || args.Has("expect_open") || args.Has("expect_work") || args.Has("expect_lost_reading")))
             return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, "An earlier Trial's inputs cannot change.");
         long? waitedMs = null;
@@ -1090,8 +1091,6 @@ internal static class AgentTools
             if (stayOpen.Count > 0 && SIL.Motif.Contract.Review.CompetingParse.ParseWaivers(stayOpen, "--expect-open").Error is { } openProblem)
                 return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, openProblem);
             var lostReadings = args.List("expect_lost_reading");
-            if (SIL.Motif.Contract.Review.LostReadingCauses.Parse(lostReadings, "expect_lost_reading").Error is { } causeProblem)
-                return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, causeProblem);
             var meantWork = args.Optional("expect_work");
             if (args.Has("expect_work") &&
                 TrialGateEvaluation.WorkReasonProblem(meantWork ?? "", "expect_work") is { } workProblem)
@@ -1105,17 +1104,22 @@ internal static class AgentTools
                     ExpectedLostReadings = lostReadings.Count == 0 ? null : lostReadings };
             using var parseStatus = context.OnParseStatus is { } say ? ParseRunStatus.Begin(say) : null;
             var queued = await Task.Run(() => InCommandJobs.Trial(request,
-                new InCommandRun(context.WorkerRoot, context.JobParserPath), cancellation));
+                new InCommandRun(context.WorkerRoot, context.JobParserPath), cancellation,
+                onProgress: line => context.OnParseStatus?.Invoke(new ParseStatusLine(line, "notice", 0, 0, false))));
             if (!queued.Succeeded) return ToolOutcome.Refused(queued.Refusal!);
             job = queued.Value!.Job.JobId;
             waitedMs = queued.Value.Job.WaitedMs;
             affectedNote = queued.Value.AffectedNote;
             parserWarning = queued.Value.ParserWarning;
+            openWordsNotice = queued.Value.OpenWordsNotice;
         }
         if (StillRunning(context, "motif_trial", JobCommands.TrialKind, proposal, job) is { } unfinished)
+        {
+            if (openWordsNotice is not null && unfinished.Value is JsonObject pending) pending["openWords"] = openWordsNotice;
             return unfinished.Refusal?.Code == "job.not-found" &&
                 ProposalTrialReads.AppliedRefusal(context.ProjectPath, proposal) is { } applied
                     ? ToolOutcome.Refused(applied) : unfinished;
+        }
         var waited = await Task.Run(() => JobCommands.WaitForJob(
             new WaitForJobRequest(context.ProjectPath, job, context.ProductVersion, JobCommands.DefaultWaitTimeout),
             cancellationToken: cancellation, trialProposal: proposal));
@@ -1126,6 +1130,7 @@ internal static class AgentTools
         // A Trial that queued behind another parse says how long, beside the report.
         if (waitedMs is { } waitedFor && withNote.Value is JsonObject reportObject) reportObject["waitedMs"] = waitedFor;
         if (parserWarning is not null && withNote.Value is JsonObject warned) warned["parserWarning"] = parserWarning;
+        if (openWordsNotice is not null && withNote.Value is JsonObject noticed) noticed["openWords"] = openWordsNotice;
         return withNote;
     }
 

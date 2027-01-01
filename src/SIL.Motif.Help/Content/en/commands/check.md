@@ -31,7 +31,7 @@ When the project's active parser is not `HC`, the first parser warning says so a
 `check` can give 2 or 6 where a Trial is green:
 
 - A named word the parser did not finish gives 2, gold or not, though a Trial's gate may not hold on it; Apply still refuses a word stopped on both sides.
-- A never-form, or a word of a negative set, that parses with the Draft in gives 6 even when it already parsed before, which a Trial only reports.
+- A never-form, or a word of a negative set, that parses with the Draft in gives 6 even when it already parsed before, which a Trial only reports. A gained word of a negative set is named with the set's id. To settle it, change the Draft, or correct the list if the word is good.
 - `check` takes no `--expect-*` flags, so what a Trial's declaration files excuse still counts: a lost reading, a stopped word, or a rise in parser work above 1.5 times (`--expect-work`).
 
 A word that loses its last reading still gives 6, and a gold word that gains a further reading still gives 2.

@@ -36,6 +36,12 @@ public sealed record EnqueueTrialRequest(
     /// <summary>Set when an all-words request is rewritten to name its words; chosen words never set it.</summary>
     internal bool WholeCorpus { get; init; }
 
+    /// <summary>The declaration files as a command line read them; null when the lines came as a list.</summary>
+    internal DeclarationSources? Declarations { get; init; }
+
+    /// <summary>Where queueing leaves the notice about words without a reading, for the caller's answer.</summary>
+    internal System.Runtime.CompilerServices.StrongBox<string?>? OpenWords { get; init; }
+
     /// <summary>Set with an all-words request when a Source could not be read.</summary>
     internal string? UnreadSource { get; init; }
 

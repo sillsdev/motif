@@ -1461,6 +1461,8 @@ try
             if (!TrialCostCli.TryRead(trialParsed.GetValue("cost-top"), out var trialCostTop))
                 return Usage(TrialCostCli.Problem, asJson);
             IReadOnlyList<string>? expectedLosses = null;
+            string? lossFileName = null;
+            IReadOnlyList<(SIL.Motif.Commands.Assess.ExpectationLine Line, string? Bad)>? lossLines = null;
             if (trialParsed.TryGetValue("expect-loss", out var expectLossPath))
             {
                 if (GuardInputRead(expectLossPath, trialProject, "expect-loss") is { } lossRefused)
@@ -1468,14 +1470,16 @@ try
                     result = RenderCommand(CommandOutcome<object>.Refused(lossRefused));
                     break;
                 }
-                var expectedList = SIL.Motif.Commands.Assess.WordListFile.ResolveLossDeclarations(expectLossPath);
+                var expectedList = SIL.Motif.Commands.Assess.WordListFile.ReadLossLines(expectLossPath);
                 if (!expectedList.Succeeded)
                 {
                     result = RenderCommand(expectedList);
                     break;
                 }
+                lossLines = expectedList.Value!;
+                lossFileName = "--expect-loss " + Path.GetFileName(expectLossPath);
                 // The queued Trial judges ids; a reason is kept only for what is declared after it.
-                expectedLosses = expectedList.Value!.Select(line => (line with { Reason = null }).Declaration).ToArray();
+                expectedLosses = lossLines.Select(item => (item.Line with { Reason = null }).Declaration).ToArray();
             }
             IReadOnlyList<string>? expectedGoldDoubled = null;
             if (trialParsed.TryGetValue("expect-gold-doubled", out var goldDoubledPath))
@@ -1502,6 +1506,8 @@ try
                 expectedOpen = openLines;
             }
             IReadOnlyList<string>? expectedLostReadings = null;
+            string? lostFileName = null;
+            string[]? lostLines = null;
             if (trialParsed.TryGetValue("expect-lost-reading", out var lostReadingPath))
             {
                 if (GuardInputRead(lostReadingPath, trialProject, "expect-lost-reading") is { } lostReadingRefused)
@@ -1509,9 +1515,12 @@ try
                     result = RenderCommand(CommandOutcome<object>.Refused(lostReadingRefused));
                     break;
                 }
-                var (lostLines, lostProblem) = DeclaredReadingChanges.ReadLostReadings(lostReadingPath);
-                if (lostLines is null) return Usage(lostProblem!, asJson);
-                expectedLostReadings = lostLines;
+                if (!File.Exists(lostReadingPath)) return Usage("--expect-lost-reading names a file that exists.", asJson);
+                lostLines = File.ReadAllLines(lostReadingPath);
+                lostFileName = "--expect-lost-reading " + Path.GetFileName(lostReadingPath);
+                // The raw lines go along so that each bad one is reported with its number.
+                expectedLostReadings = SIL.Motif.Contract.Review.LostReadingCauses.Parse(lostLines).Lines
+                    .Select(item => item.What + "\t" + item.Reason).ToArray();
             }
             var expectedWork = trialParsed.GetValue("expect-work");
             if (TrialGateEvaluation.WorkReasonProblem(expectedWork) is { } reasonProblem)
@@ -1567,7 +1576,8 @@ try
                     new EnqueueTrialRequest(
                         trialProject, CliProductVersion(), trialProposalId, trialParsed.GetValue("scope"))
                     { BudgetSeconds = trialBudgetSeconds, MaxWords = trialMaxWords, ExpectedLosses = expectedLosses, ExpectedGoldDoubled = expectedGoldDoubled, ExpectedCapped = expectedCapped, ExpectedGain = expectedGain, ExpectedOpen = expectedOpen, ExpectedWork = expectedWork,
-                      ExpectedLostReadings = expectedLostReadings },
+                      ExpectedLostReadings = expectedLostReadings,
+                      Declarations = new(lossFileName, lossLines, lostFileName, lostLines) },
                     new InCommandRun(ResolveRoot(), JobRunnerLaunchOptions.ResolveParserPath()),
                     cancellationToken,
                     onQueued: frozen =>

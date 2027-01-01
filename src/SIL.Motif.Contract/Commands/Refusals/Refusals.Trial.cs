@@ -6,6 +6,8 @@ public static partial class RefusalCodes
 {
     /// <summary>The newest Trial identity cannot fit the compact live response.</summary>
     public const string TrialLatestTooLarge = "trial.latest-too-large";
+    /// <summary>A declaration line given to a Trial has a wrong or unknown id, so nothing was parsed.</summary>
+    public const string TrialDeclarationLinesInvalid = "trial.declaration-lines-invalid";
     /// <summary>The Baseline changed after the Trial's review inputs were captured.</summary>
     public const string TrialReviewBaselineChanged = "trial.review-baseline-changed";
     /// <summary>The <c>--out</c> file of a Trial's rows could not be written.</summary>
@@ -56,6 +58,7 @@ public static partial class RefusalCatalog
     [
         Spec(RefusalCodes.TrialLatestTooLarge, FailureReason.Refused),
         Spec(RefusalCodes.TrialProposalGone, FailureReason.NotFound),
+        Spec(RefusalCodes.TrialDeclarationLinesInvalid, FailureReason.InvalidArgument, NextStep.Repeat()),
         Spec(RefusalCodes.TrialReviewBaselineChanged, FailureReason.Refused),
         Spec(RefusalCodes.TrialRowsOutUnwritable, FailureReason.InvalidArgument),
         Spec(RefusalCodes.TrialLossListIncomplete, FailureReason.Refused),

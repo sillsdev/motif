@@ -128,6 +128,8 @@ public sealed class CheckArgvTests
 
         Assert.Contains("Gained words in declared negative review word sets: 1", text, StringComparison.Ordinal);
         Assert.Contains("bad (set: bad-forms): a:one", text, StringComparison.Ordinal);
+        Assert.Contains("change the Draft, or correct the list", text, StringComparison.Ordinal);
+        Assert.Contains("change the Draft, or correct the list", check.Summary, StringComparison.Ordinal);
         Assert.Equal(6, global::SIL.Motif.Cli.Program.CheckExitCode(check));
     }
 

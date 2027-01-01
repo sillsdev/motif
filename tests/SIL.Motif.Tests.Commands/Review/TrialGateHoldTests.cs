@@ -347,6 +347,12 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
             new ProposalTrialRequest(fixture.Project, proposal, Out: file, Select: "open"), TestActors.Person);
         Assert.True(written.Succeeded, written.Refusal?.Message);
         Assert.Equal(["mute\tno reading before or after", "silent\tno reading before or after"], File.ReadAllLines(file));
+        // The written file is accepted wherever a declaration file is judged before a parse.
+        var written2 = File.ReadAllLines(file);
+        Assert.All(SIL.Motif.Commands.Assess.WordListFile.ReadLossLines(file).Value!, item => Assert.Null(item.Bad));
+        Assert.Null(TrialDeclarationCheck.Check(new SIL.Motif.Commands.Requests.EnqueueTrialRequest(fixture.Project,
+            MotifProductVersion.CurrentText, proposal) { ExpectedOpen = written2, ExpectedLosses = written2 },
+            null, CancellationToken.None));
         var refreshed = ProposalTrialReads.Run(
             new ProposalTrialRequest(fixture.Project, proposal, RefreshReport: true, ExpectOpen: file), TestActors.Person);
         Assert.True(refreshed.Succeeded, refreshed.Refusal?.Message);

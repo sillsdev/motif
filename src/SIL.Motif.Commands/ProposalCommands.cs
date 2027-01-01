@@ -12,6 +12,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
+using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Canonicalization;
@@ -639,8 +640,7 @@ public static partial class ProposalCommands
                 return CommandOutcome<ProposalFinalizedResponse>.Success(new ProposalFinalizedResponse(
                     request.DraftName, draft.ProposalId, intentDigest, envelope.Operations.Count,
                     finalization == DraftFinalizationResult.Amended, tracked.ItemId, tracked.Filed, tracked.Problem,
-                    SIL.Motif.Runner.Operations.UnattributedImportWarnings.Read(envelope.Operations) is { } untagged
-                        ? [untagged] : null));
+                    FinalizeWarnings(database, project, envelope)));
             }
             catch (Exception ex) when (SqliteConnections.IsBusy(ex))
             {
@@ -652,6 +652,21 @@ public static partial class ProposalCommands
                     DraftInvalid(ex.Message, ("draftName", request.DraftName)));
             }
         });
+    }
+
+    private static IReadOnlyList<string>? FinalizeWarnings(MotifDatabase database, ProjectLocator project,
+        SIL.Motif.Contract.Model.Proposal envelope)
+    {
+        var warnings = new List<string>();
+        if (SIL.Motif.Runner.Operations.UnattributedImportWarnings.Read(envelope.Operations) is { } untagged)
+            warnings.Add(untagged);
+        // The Proposal is committed by now, so an unreadable configuration or list must not read as a refusal.
+        try { warnings.AddRange(DeclaredNegativeWords.NewHeadwordWarnings(database, project, envelope)); }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            warnings.Add($"New headwords were not looked up in the negative word sets: {exception.Message}");
+        }
+        return warnings.Count > 0 ? warnings : null;
     }
 
     private static Refusal DraftRevisionConflict(string draftName) => new(

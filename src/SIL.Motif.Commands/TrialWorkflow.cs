@@ -22,6 +22,9 @@ public sealed record TrialEnqueued(JobEnqueuedResponse Job, SIL.Motif.Contract.R
     /// <summary>Why FieldWorks will not parse this project with HermitCrab, from the current Baseline; null otherwise.</summary>
     public string? ParserWarning { get; init; }
 
+    /// <summary>How many approved or gold words the Baseline reads no way and how to declare them; null when none.</summary>
+    public string? OpenWordsNotice { get; init; }
+
     /// <summary>The line that tells the caller which universe the Trial parses and why; null when the Trial froze no set.</summary>
     public string? AffectedNote => Affected is null ? null
         : Affected.Universe == SIL.Motif.Contract.Responses.TrialUniverse.WholeCorpus
@@ -106,6 +109,10 @@ public static class TrialWorkflow
             // The Baseline and the queue for this project's parse do not use up the wait for a parser slot.
             using var beforeWait = SIL.Motif.Host.PanGloss.PanGlossSlotWait.BeginRenewingDeadline(
                 "trial before-assess", request.FwDataPath);
+            if (TrialDeclarationCheck.Check(request, parser, cancellationToken) is { } badLines)
+                return CommandOutcome<TrialEnqueued>.Refused(badLines);
+            if (request.ExpectedLosses is { } losses)
+                request = request with { ExpectedLosses = Assess.WordListFile.WithoutInlineReasons(losses) };
             BeforeSideForTests.Value?.Invoke();
             var expectations = ResolveExpectations(request);
             if (!expectations.Succeeded) return CommandOutcome<TrialEnqueued>.Refused(expectations.Refusal!);
@@ -168,11 +175,14 @@ public static class TrialWorkflow
         Action<string>? onProgress = null)
     {
         ArgumentNullException.ThrowIfNull(request);
+        var openWords = new System.Runtime.CompilerServices.StrongBox<string?>();
+        request = request with { OpenWords = openWords };
         var queued = TrialBaselines.EnqueueWithBaseline(request, assess, expectedParserPath, admission, cancellationToken, onProgress);
         if (!queued.Succeeded) return CommandOutcome<TrialEnqueued>.Refused(queued.Refusal!);
         return CommandOutcome<TrialEnqueued>.Success(new TrialEnqueued(queued.Value!)
         {
             ParserWarning = BaselineParserWarning(request.FwDataPath),
+            OpenWordsNotice = openWords.Value,
         });
     }
 

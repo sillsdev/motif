@@ -310,60 +310,12 @@ public static class CheckCommand
         if (declared.Length > 0)
             ReviewTrialCapture.ReadGateSets(database, project, configuration, summary, expectations, sets, [], [], [],
                 declared);
-        var negativeSetsByWord = NegativeSetsByWord(database, project, configuration, sets, summary, published);
+        var negativeSetsByWord = DeclaredNegativeWords.ByWord(database, project, configuration, sets, summary, published);
         var named = words.ToHashSet(StringComparer.Ordinal);
         var inputs = ReviewInputCapture.CaptureAsync(ProjectWorkspaceKey.Compute(project), proposal.ProposalId.Value,
             null, sets, declared, words, expectations.Identities, expectations.Assertions, expectations.Negatives)
             .GetAwaiter().GetResult();
         return (inputs.Cases.Where(item => named.Contains(item.Word)).ToArray(), unread, negativeSetsByWord);
-    }
-
-    private static IReadOnlyDictionary<string, IReadOnlyList<string>> NegativeSetsByWord(
-        MotifDatabase database, ProjectLocator project, ProjectConfiguration configuration,
-        IReadOnlyList<ReviewCaptureSet> capturedSets, ProjectSummarySnapshot? summary, bool published)
-    {
-        var configured = configuration.ReviewWordSets.Where(set => set.Role == "negative").ToArray();
-        if (configured.Length == 0)
-            return new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
-        var byWord = new Dictionary<string, SortedSet<string>>(StringComparer.Ordinal);
-        void Add(string word, string setId)
-        {
-            var key = word.Trim().Normalize(NormalizationForm.FormD);
-            if (key.Length == 0) return;
-            if (!byWord.TryGetValue(key, out var ids)) byWord[key] = ids = new SortedSet<string>(StringComparer.Ordinal);
-            ids.Add(setId);
-        }
-        var alreadyRead = capturedSets.Where(set => set.Role == "negative").ToDictionary(set => set.Id, StringComparer.Ordinal);
-        var configurationPath = ProjectConfigurationReader.PathFor(project);
-        foreach (var set in configured)
-        {
-            if (alreadyRead.TryGetValue(set.Id, out var captured))
-            {
-                foreach (var member in captured.Members) Add(member.Word, set.Id);
-                continue;
-            }
-            if (set.Manifest is not null)
-            {
-                // Skip unreadable or malformed unlisted negative manifests, matching missing Selections below.
-                try
-                {
-                    var manifest = ReviewWordSetManifestReader.Read(set.ResolveManifestPath(configurationPath)!, set.Role);
-                    foreach (var member in manifest.Members) Add(member.Word, set.Id);
-                }
-                catch (Exception ex) when (ex is ProjectConfigurationException or IOException or InvalidDataException
-                    or UnauthorizedAccessException or InvalidOperationException)
-                {
-                }
-                continue;
-            }
-            if (!published || summary is null) continue;
-            var selection = new NamedSelectionRepository(database).Get(set.Selection!);
-            if (selection is null) continue;
-            var resolved = CurrentEvidenceQuery.ResolveSelection(summary, selection);
-            if (!resolved.Succeeded) continue;
-            foreach (var word in resolved.Value!.Selection.Words) Add(word, set.Id);
-        }
-        return byWord.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<string>)pair.Value.ToArray(), StringComparer.Ordinal);
     }
 
     // Shape names what a reading is made of (entry, sense and category), whatever its morphemes are spelled like.
@@ -455,6 +407,32 @@ public static class CheckCommand
                 if (row.Morphology is { } evidence && reuse.ServedWords.Contains(row.Word))
                     answers.TryAdd(row.Word, names.Read(evidence, row.ParserWork));
         return answers;
+    }
+
+    // Ids only, as naming readings is slow. A run a longer word list could decline says nothing here.
+    internal static Dictionary<string, HashSet<string>> StoredReadingIds(MotifDatabase database, BaselineRecord baseline,
+        IReadOnlyList<string> words, LowercasePass casing, IReadOnlyList<AssessmentKind> collect, TrialLimits limits,
+        LcmCache cache, string parserPath, CancellationToken cancellationToken)
+    {
+        var ids = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        var assessments = new AssessmentRepository(database);
+        var scope = new AssessmentScope.Words(words, collect,
+            limits.PerWordLimit, limits.PerWordParserWorkLimit) { Casing = casing, SecondPass = limits.SecondPass };
+        if (BeforeAssessmentReuse.FindPartial(database, assessments, baseline.Token, scope, cache, parserPath,
+                cancellationToken) is not { } reuse)
+            return ids;
+        var signatures = new ReadingSignatureReader(cache);
+        var served = reuse.ServedWords.ToHashSet(StringComparer.Ordinal);
+        var limit = (int?)limits.PerWordLimit?.TotalMilliseconds;
+        foreach (var assessment in reuse.AssessmentIds.Where(id =>
+                     !ParserTimeLimitRule.Shortens(assessments.GetHeader(id)?.Invocation?.PerWordTimeoutMs, limit)))
+            foreach (var row in assessments.StreamMorphology(assessment, served))
+                if (row.Morphology is { } evidence && UnknownOf(evidence) is null)
+                    ids.TryAdd(row.Word, evidence.Analyses
+                        .Select(analysis => (analysis.MorphemeAcceptance is null
+                            ? signatures.CaptureVerified(analysis) : analysis).Signature?.Id)
+                        .OfType<string>().ToHashSet(StringComparer.Ordinal));
+        return ids;
     }
 
     // One batch of the words, and one more under the second-pass limits for those the first left unfinished.
@@ -814,7 +792,7 @@ public static class CheckCommand
     private static CheckRows<T> Rows<T>(IReadOnlyList<T> rows) =>
         new(rows.Count, rows);
 
-    private static TrialLimits DefaultLimits()
+    internal static TrialLimits DefaultLimits()
     {
         var rate = ParserWorkLimitEstimator.TypicalMachineRate;
         var first = ParseRunLimits.Resolve(SelectionLimitPolicy.Estimated(ParserWorkLimit.Default), rate);
