@@ -9,6 +9,7 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Config;
+using SIL.Motif.Host.Output;
 using SIL.Motif.Mcp;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker;
@@ -32,6 +33,7 @@ public sealed class TrialBeforeParseToolTests(PristineProjectFixture pristine)
         var heard = context.ForCall(TestActors.Mcp, line => sent.Add((line.Text, Trials(files.FwDataPath)
             .Count(job => JobStateMachine.IsTerminal(job.Status)))));
 
+        using var raised = InvocationOutput.Begin(null, NoticeMode.Collect);
         var outcome = await tool.Run(heard,
             new ToolArgs(new JsonObject { ["proposal"] = proposal }, tool.ArgumentNames), CancellationToken.None);
 
@@ -58,6 +60,7 @@ public sealed class TrialBeforeParseToolTests(PristineProjectFixture pristine)
         var (context, proposal, tool) = Ready(files, gold: false);
         var allomorph = files.Seed.FirstLexemeFormId;
 
+        using var raised = InvocationOutput.Begin(null, NoticeMode.Collect);
         var outcome = await tool.Run(context, new ToolArgs(new JsonObject
         {
             ["proposal"] = proposal,
