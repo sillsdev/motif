@@ -52,8 +52,7 @@ public sealed class PanGlossAssessor : IAssessor
     public const string AssessorName = "pangloss";
     private static readonly IReadOnlyList<AssessmentKind> WordDefaults =
         [AssessmentKind.Coverage, AssessmentKind.Correctness];
-    private static readonly IReadOnlyList<AssessmentKind> Supported =
-        [.. WordDefaults, AssessmentKind.PhonologyExamples];
+    private static readonly IReadOnlyList<AssessmentKind> Supported = WordDefaults;
     private readonly IAssessorCachePathResolver _paths;
     private readonly IPanGlossInvoker _invoker;
     private readonly Func<string, string> _sourceDigest;
@@ -130,21 +129,6 @@ public sealed class PanGlossAssessor : IAssessor
         Func<string, (SIL.LCModel.LcmCache Cache, IDisposable? Release)?>? borrowSourceCache = null)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        if (scope is AssessmentScope.PhonologyExamples examples)
-        {
-            var phonologySources = Directory.GetFiles(exportedCandidate, "*.fwdata", SearchOption.AllDirectories);
-            if (phonologySources.Length != 1)
-                throw new InvalidDataException("The phonology source must contain exactly one .fwdata file.");
-            var outcome = await _invoker.RunAsync(new PanGlossRequest.PhonologyExamples(
-                phonologySources[0], examples.Examples, examples.Limits), "assess:phonology-examples", cancellationToken)
-                .ConfigureAwait(false);
-            // A busy parser checked nothing, so there is no outcome to record.
-            if (outcome is PanGlossOutcome.Unavailable { SlotsBusy: true })
-                throw new AssessorUnavailableException(AssessorName, outcome.Message) { SlotsBusyDetail = outcome.Message };
-            return [new ProducedAssessment(AssessmentKind.PhonologyExamples,
-                BatchInvocationEvidence.DigestFile(phonologySources[0]), null, null, null, null, null,
-                new AssessmentRaw.PhonologyExamples(PhonologyAssessmentOutcome.From(outcome)))];
-        }
         var wordsScope = scope as AssessmentScope.Words ?? throw new ArgumentOutOfRangeException(nameof(scope));
         var wanted = wordsScope.Collect.Count == 0 ? WordDefaults : wordsScope.Collect;
         foreach (var kind in wanted)

@@ -165,8 +165,7 @@ internal sealed class SqliteTrialPublicationStorageBoundary : ITrialPublicationS
 /// <summary>
 /// One Assessment ready to record: its identity, Assessor, kind, scope and digests, and the words and
 /// analyses it produced. Word measurements use null <see cref="ProposalId"/> and <see cref="ProposalIntentDigest"/>
-/// for a Baseline run. Phonology material names its Baseline source explicitly and may retain the authored
-/// revision's supporting Proposal association, with no candidate intent digest.
+/// for a Baseline run.
 /// An unfinalized Draft uses its normalized content digest in <see cref="ProposalIntentDigest"/>;
 /// Finalize of unchanged content has the same evidence identity.
 /// </summary>
@@ -565,11 +564,6 @@ public sealed class AssessmentRepository : IAssessmentRepository
                     InsertHeaderPayloads(connection, transaction, header);
                     InsertHeader(connection, transaction, header);
                     break;
-                case AssessmentRecordMaterial.PhonologyExamples examples:
-                    InsertHeaderPayloads(connection, transaction, prepared);
-                    InsertHeader(connection, transaction, prepared);
-                    PhonologyAssessmentRepository.Insert(connection, transaction, assessment, examples);
-                    break;
                 default: throw new ArgumentException("Unknown Assessment material.");
             }
             items[index] = null!;
@@ -707,24 +701,11 @@ public sealed class AssessmentRepository : IAssessmentRepository
             throw new ArgumentException("Assessment id, Assessor, Kind, scope and Baseline token are required.");
         switch (assessment.Subject, assessment.Material)
         {
-            case (AssessmentSubject.Words words, AssessmentRecordMaterial.Words material)
-                when !assessment.Kind.IsStoredKind(AssessmentKind.PhonologyExamples):
+            case (AssessmentSubject.Words words, AssessmentRecordMaterial.Words material):
                 ArgumentNullException.ThrowIfNull(words.Selection);
                 ArgumentNullException.ThrowIfNull(material.Rows);
                 ArgumentException.ThrowIfNullOrWhiteSpace(words.TokeniserName);
                 ArgumentException.ThrowIfNullOrWhiteSpace(words.TokeniserVersion);
-                break;
-            case (AssessmentSubject.PhonologyExamples examples, AssessmentRecordMaterial.PhonologyExamples material)
-                when assessment.Kind.IsStoredKind(AssessmentKind.PhonologyExamples) &&
-                    assessment.ReplacesAssessmentId is null &&
-                    assessment.BaseAssessmentId is null &&
-                    assessment.ProposalIntentDigest is null && assessment.OutcomeDigest is null &&
-                    assessment.SemanticDigest is null && assessment.ModelFingerprint is null &&
-                    assessment.Pipeline is null && assessment.DiagnosticCount is null:
-                ArgumentNullException.ThrowIfNull(examples.Revision);
-                ArgumentNullException.ThrowIfNull(material.Source);
-                ArgumentNullException.ThrowIfNull(material.RequestedLimits);
-                ArgumentNullException.ThrowIfNull(material.Outcome);
                 break;
             default: throw new ArgumentException("Assessment subject, kind and material do not match.");
         }
@@ -749,10 +730,8 @@ public sealed class AssessmentRepository : IAssessmentRepository
     {
         var header = ReadHeader(connection, transaction, assessmentId) ??
             throw new KeyNotFoundException($"Assessment '{assessmentId}' was not found.");
-        return header.Subject is AssessmentSubject.PhonologyExamples
-            ? header with { Details = PhonologyAssessmentRepository.ReadDetails(connection, header.AssessmentId, transaction) }
-            : header with { Details = LoadWordDetails(connection, header,
-                WordReader.Read(connection, transaction, assessmentId, null, projection), transaction) };
+        return header with { Details = LoadWordDetails(connection, header,
+            WordReader.Read(connection, transaction, assessmentId, null, projection), transaction) };
     }
 
     public AssessmentRecord? GetHeader(string assessmentId)
@@ -882,8 +861,6 @@ public sealed class AssessmentRepository : IAssessmentRepository
     /// <inheritdoc />
     public IReadOnlyList<AssessmentRecord> ListBaselineAssessments(string kind)
     {
-        if (kind.IsStoredKind(AssessmentKind.PhonologyExamples))
-            throw new ArgumentException("This read requires a Words Assessment kind.");
         if (string.IsNullOrWhiteSpace(kind)) throw new ArgumentException("A kind is required.", nameof(kind));
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction(deferred: true);
@@ -898,8 +875,6 @@ public sealed class AssessmentRepository : IAssessmentRepository
     /// </summary>
     internal IReadOnlyList<BaselineOutcomeSummary> ListBaselineOutcomeSummaries(string kind)
     {
-        if (kind.IsStoredKind(AssessmentKind.PhonologyExamples))
-            throw new ArgumentException("This read requires a Words Assessment kind.");
         if (string.IsNullOrWhiteSpace(kind)) throw new ArgumentException("A kind is required.", nameof(kind));
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction(deferred: true);
@@ -958,8 +933,6 @@ public sealed class AssessmentRepository : IAssessmentRepository
         string kind, string baselineToken, string selectionSha256, IReadOnlyList<string> selectionWords,
         WordProjection projection)
     {
-        if (kind.IsStoredKind(AssessmentKind.PhonologyExamples))
-            throw new ArgumentException("This read requires a Words Assessment kind.");
         ArgumentException.ThrowIfNullOrWhiteSpace(kind);
         ArgumentException.ThrowIfNullOrWhiteSpace(baselineToken);
         ArgumentException.ThrowIfNullOrWhiteSpace(selectionSha256);
@@ -972,8 +945,6 @@ public sealed class AssessmentRepository : IAssessmentRepository
     internal AssessmentRecord? FindLatestBaselineAssessmentHeader(
         string kind, string baselineToken, string selectionSha256, IReadOnlyList<string> selectionWords)
     {
-        if (kind.IsStoredKind(AssessmentKind.PhonologyExamples))
-            throw new ArgumentException("This read requires a Words Assessment kind.");
         ArgumentException.ThrowIfNullOrWhiteSpace(kind);
         ArgumentException.ThrowIfNullOrWhiteSpace(baselineToken);
         ArgumentException.ThrowIfNullOrWhiteSpace(selectionSha256);
@@ -1127,8 +1098,6 @@ public sealed class AssessmentRepository : IAssessmentRepository
     public IReadOnlyList<AssessmentRecord> ReadBaselineAssessmentWords(
         string kind, string baselineToken, IReadOnlyList<string>? assessmentIds, IReadOnlyCollection<string> wordForms)
     {
-        if (kind.IsStoredKind(AssessmentKind.PhonologyExamples))
-            throw new ArgumentException("This read requires a Words Assessment kind.");
         ArgumentException.ThrowIfNullOrWhiteSpace(kind);
         ArgumentException.ThrowIfNullOrWhiteSpace(baselineToken);
         ArgumentNullException.ThrowIfNull(wordForms);
@@ -1335,10 +1304,8 @@ public sealed class AssessmentRepository : IAssessmentRepository
         var words = assessment.Subject as AssessmentSubject.Words;
         var material = assessment.Material as AssessmentRecordMaterial.Words;
         command.Parameters.AddWithValue("$id", assessment.AssessmentId);
-        command.Parameters.AddWithValue("$subjectKind", words is null ? "phonologyExamples" : "words");
-        command.Parameters.AddWithValue("$subjectJson", words is null
-            ? JsonSerializer.Serialize(((AssessmentSubject.PhonologyExamples)assessment.Subject).Revision,
-                SIL.Motif.Contract.Phonology.PhonologyJson.CreateOptions()) : DBNull.Value);
+        command.Parameters.AddWithValue("$subjectKind", "words");
+        command.Parameters.AddWithValue("$subjectJson", DBNull.Value);
         command.Parameters.AddWithValue("$selectionName", (object?)words?.Selection.Name ?? DBNull.Value);
         command.Parameters.AddWithValue("$selectionWords", (object?)prepared.SelectionWordsJson ?? DBNull.Value);
         command.Parameters.AddWithValue("$selectionSha", (object?)words?.Selection.Sha256 ?? DBNull.Value);
@@ -1426,10 +1393,6 @@ public sealed class AssessmentRepository : IAssessmentRepository
                 row.OptionalString("SelectionProvenanceJson") is { } provenance
                     ? JsonSerializer.Deserialize<CorpusProvenance>(provenance) : null),
                 row.String("TokeniserName"), row.String("TokeniserVersion")),
-            "phonologyExamples" => new AssessmentSubject.PhonologyExamples(
-                JsonSerializer.Deserialize<SIL.Motif.Contract.Phonology.PhonologyRevisionReference>(row.String("SubjectJson"),
-                    SIL.Motif.Contract.Phonology.PhonologyJson.CreateOptions())
-                ?? throw new InvalidDataException("Missing phonology subject.")),
             _ => throw new InvalidDataException("Unknown stored Assessment subject."),
         };
         return new AssessmentRecord(
@@ -1876,10 +1839,8 @@ public sealed class AssessmentRepository : IAssessmentRepository
         using var transaction = connection.BeginTransaction(deferred: true);
         var header = ReadHeader(connection, transaction, assessmentId) ??
             throw new KeyNotFoundException($"Assessment '{assessmentId}' was not found.");
-        return header.Subject is AssessmentSubject.PhonologyExamples
-            ? header with { Details = PhonologyAssessmentRepository.ReadDetails(connection, header.AssessmentId, transaction) }
-            : header with { Details = LoadWordDetails(connection, header,
-                WordReader.Read(connection, transaction, assessmentId, wordForms, WordProjection.CorrectnessOnly), transaction) };
+        return header with { Details = LoadWordDetails(connection, header,
+            WordReader.Read(connection, transaction, assessmentId, wordForms, WordProjection.CorrectnessOnly), transaction) };
     }
 
     /// <summary>Reads an Assessment with only the payloads needed for Overview metrics (no parsed-analysis join).</summary>

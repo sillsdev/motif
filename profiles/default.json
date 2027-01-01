@@ -73,9 +73,6 @@
       "tool": "motif_query"
     },
     {
-      "tool": "motif_hand_analysis_check"
-    },
-    {
       "tool": "motif_find_composer"
     },
     {

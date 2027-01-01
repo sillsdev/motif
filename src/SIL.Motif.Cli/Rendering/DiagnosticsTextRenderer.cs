@@ -12,11 +12,9 @@ using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Commands;
-using SIL.Motif.Contract.HandAnalyses;
 using SIL.Motif.Contract.HumanJudgments;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Parsimony;
-using SIL.Motif.Contract.Phonology;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
@@ -30,7 +28,7 @@ using SIL.Motif.Worker.Jobs;
 
 namespace SIL.Motif.Cli.Rendering;
 
-/// <summary>Human text renderers for forms queries, phonology examples, traces, warnings, grammar checks, and object inspection.</summary>
+/// <summary>Human text renderers for forms queries, traces, warnings, grammar checks, and object inspection.</summary>
 internal static class DiagnosticsTextRenderer
 {
     internal static string RenderFormsQuery(FormsQueryResponse response)
@@ -90,110 +88,6 @@ internal static class DiagnosticsTextRenderer
                 $"segment {occurrence.SegmentId}, position {occurrence.Index}.");
         CliTextFormatting.AppendTextListOverflow(text, response.SkippedOccurrences.Count, CliTextFormatting.TextListLimit);
         return text.ToString();
-    }
-
-    internal static string RenderPhonologyExamplesSaved(PhonologyExamplesSavedResponse response)
-    {
-        var set = response.ExampleSet;
-        return $"Saved phonology Example Set '{set.Name}' revision {set.Revision.RevisionId} " +
-            $"with {set.Revision.ExampleCount} examples." + Environment.NewLine +
-            response.EntryVerification switch
-            {
-                "verified" => "FieldWorks entries: found in the current Baseline." + Environment.NewLine,
-                "not-verified-no-baseline" => "FieldWorks entries: not checked, because no Baseline is captured." + Environment.NewLine,
-                "not-verified-baseline-file-missing" => "FieldWorks entries: not checked, because the Baseline file is missing or unreadable." + Environment.NewLine,
-                _ => "",
-            };
-    }
-
-    internal static string RenderPhonologyExamplesList(PhonologyExamplesListResponse response)
-    {
-        if (response.Items.Count == 0) return "No phonology Example Sets are saved." + Environment.NewLine;
-        var builder = new StringBuilder();
-        foreach (var set in response.Items)
-            builder.AppendLine($"{set.Name}  {set.Revision.RevisionId}  {set.Revision.ExampleCount} examples");
-        CliTextFormatting.AppendNextCursor(builder, response.NextCursor);
-        return builder.ToString();
-    }
-
-    internal static string RenderPhonologyExamplesPage(PhonologyExamplesPageResponse response)
-    {
-        var builder = new StringBuilder();
-        builder.AppendLine($"{response.ExampleSet.Name}  {response.ExampleSet.Revision.RevisionId}");
-        foreach (var example in response.Items)
-        {
-            builder.AppendLine($"{example.Id}: {example.Underlying} → {string.Join(" | ", example.Expected)}");
-            builder.AppendLine("  Context: " + (example.Context switch
-            {
-                PhonologyGenerationContext.HcXmlEntry hc => $"HC XML entry {hc.EntryId}",
-                PhonologyGenerationContext.FwdataEntry fw => $"FieldWorks entry {fw.EntryGuid}; MSA {fw.MsaGuid} ({fw.MsaClass})",
-                _ => "unknown",
-            }));
-            if (example.Citation is { } citation)
-                builder.AppendLine("  Citation: " + citation.Source +
-                    (citation.Locator is null ? "" : ", " + citation.Locator));
-        }
-        CliTextFormatting.AppendNextCursor(builder, response.NextCursor);
-        return builder.ToString();
-    }
-
-    internal static string RenderPhonologyResultsPage(PhonologyResultsPageResponse response)
-    {
-        var builder = new StringBuilder();
-        AppendPhonologyCheckHeader(builder, response.Assessment);
-        foreach (var item in response.Items)
-        {
-            builder.AppendLine(item.Evidence switch
-            {
-                PhonologyRowSummary.Produced row =>
-                    $"{item.Example.Id}: {item.Example.Underlying} → {string.Join(" | ", item.Example.Expected)}  " +
-                    $"{row.Disposition.ToString().ToLowerInvariant()} ({row.Completion.ToString().ToLowerInvariant()})" +
-                    (row.Observed is null ? "" : "  observed " + row.Observed) +
-                    $"  rules applied {row.AppliedRuleCount}" +
-                    (row.AppliedRulesOmitted > 0 ? $" ({row.AppliedRulesOmitted} not listed here)" : ""),
-                PhonologyRowSummary.Unavailable row =>
-                    $"{item.Example.Id}: unavailable ({row.Reason.ToString().ToLowerInvariant()}): {row.Detail}",
-                _ => $"{item.Example.Id}: unknown",
-            });
-        }
-        CliTextFormatting.AppendNextCursor(builder, response.NextCursor);
-        return builder.ToString();
-    }
-
-    internal static string RenderPhonologyExampleResult(PhonologyExampleResultResponse response)
-    {
-        var builder = new StringBuilder();
-        AppendPhonologyCheckHeader(builder, response.Assessment);
-        var example = response.Result.Example;
-        builder.AppendLine($"{example.Id}: {example.Underlying} → {string.Join(" | ", example.Expected)}");
-        switch (response.Result.Evidence)
-        {
-            case PhonologyRowEvidence.Produced row:
-                builder.AppendLine($"  {row.Disposition.ToString().ToLowerInvariant()} " +
-                    $"({row.Completion.ToString().ToLowerInvariant()}); observed " + (row.Observed ?? "nothing"));
-                builder.AppendLine("  Ordered rules: " + string.Join(", ", row.OrderedRuleIds));
-                builder.AppendLine("  Visited rules: " + string.Join(", ", row.VisitedRuleIds));
-                builder.AppendLine("  Applied rules: " + string.Join(", ", row.AppliedRuleIds));
-                break;
-            case PhonologyRowEvidence.Unavailable row:
-                builder.AppendLine($"  unavailable ({row.Reason.ToString().ToLowerInvariant()}): {row.Detail}");
-                break;
-        }
-        return builder.ToString();
-    }
-
-    private static void AppendPhonologyCheckHeader(StringBuilder builder, PhonologyAssessmentHeader header)
-    {
-        builder.AppendLine($"Phonology check {header.AssessmentId} of '{header.ExampleSet.Name}' " +
-            $"revision {header.ExampleSet.Revision.RevisionId}. Advisory evidence: it does not change Readiness or Apply.");
-        builder.AppendLine(header.Invocation switch
-        {
-            PhonologyInvocationBinding.Produced p =>
-                $"  {p.AgreeCount} agree, {p.DisagreeCount} disagree, {p.UnavailableCount} unavailable.",
-            PhonologyInvocationBinding.Unavailable u =>
-                $"  Not measured ({u.Reason.ToString().ToLowerInvariant()}): {u.Detail}",
-            _ => "  Unknown invocation.",
-        });
     }
 
     internal static string RenderFormsTransduce(FormsTransduceResponse r)

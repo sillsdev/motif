@@ -92,7 +92,6 @@ internal static class ClosedProposalEvidence
         AssessmentRetention.RetentionCache? cache = null)
     {
         var proposals = EvictableProposals(connection, transaction)
-            .Where(id => AssessmentRetention.CountPhonologyExampleSetReferences(connection, transaction, id) == 0)
             .ToHashSet(StringComparer.Ordinal);
         if (proposals.Count == 0) return ClosedEvidenceEviction.None;
 

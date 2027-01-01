@@ -1,4 +1,3 @@
-using SIL.Motif.Contract.Phonology;
 using SIL.Motif.Host.Corpus;
 
 namespace SIL.Motif.Host.Assess;
@@ -9,5 +8,4 @@ public abstract record AssessmentSubject
     private AssessmentSubject() { }
 
     public sealed record Words(Selection Selection, string TokeniserName, string TokeniserVersion) : AssessmentSubject;
-    public sealed record PhonologyExamples(PhonologyRevisionReference Revision) : AssessmentSubject;
 }

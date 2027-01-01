@@ -33,12 +33,9 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
         ["motif_grammar_duplication"] = "needs a stored Assessment and a Baseline Guide; the paging is held by DoubledWordStatisticsTests",
         ["motif_coverage"] = "needs ledger, sidecar and frequency files",
         ["motif_findings"] = "the fixture Baseline has no grammar check run",
-        ["motif_hand_analysis_check"] = "needs a hand-analysis input",
         ["motif_jobs_assessments"] = "the fixture job recorded no Assessments",
         ["motif_jobs_wait"] = "the request needs a typed argument the generic fixture value cannot supply",
         ["motif_parsimony_rule_attempts"] = "needs a rule-attempt plan",
-        ["motif_phonology_examples_results"] = "the request needs a typed argument the generic fixture value cannot supply",
-        ["motif_phonology_examples_show"] = "needs a stored revision id",
         ["motif_progress"] = "needs a Text scope and mode",
         ["motif_query"] = "the request needs a typed argument the generic fixture value cannot supply",
         ["motif_report"] = "needs a registered report kind",
@@ -58,7 +55,6 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
         ["motif_disposition_list"] = "the fixtures hold no dispositions; ListReadsFillTheReadBudgetTests proves the bound",
         ["motif_evidence_export"] = "limit 1 and limit 100 return the same bytes on the fixtures",
         ["motif_list_requests"] = "limit 1 and limit 100 return the same bytes on the fixtures",
-        ["motif_phonology_examples_list"] = "limit 1 and limit 100 return the same bytes on the fixtures",
         ["motif_proposals"] = "limit 1 and limit 100 return the same bytes on the fixtures",
     };
 
@@ -148,7 +144,7 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
 
             // The catalog's own listing: what a client's tools/list returns, read-only hint set.
             var listed = tools.Where(tool => tool.Describe().Annotations?.ReadOnlyHint == true).OrderBy(tool => tool.Name, StringComparer.Ordinal).ToList();
-            Assert.True(listed.Count > 45, "the full profile lists " + listed.Count + " read tools");
+            Assert.True(listed.Count > 40, "the full profile lists " + listed.Count + " read tools");
 
             var subjects = new[]
             {

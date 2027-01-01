@@ -109,16 +109,6 @@ public sealed class ToolSurfaceTests
     }
 
     [Fact]
-    public void HandAnalysisCheckIsTheOnlyHandAnalysisToolAndNoWriterIsCatalogued()
-    {
-        var command = Assert.Single(CommandCatalog.All, item => item.Name.StartsWith("hand-analysis ", StringComparison.Ordinal));
-        Assert.Equal("hand-analysis check", command.Name);
-        Assert.True(command.IsAgentTool);
-        Assert.Equal(["motif_hand_analysis_check"], AgentTools.All
-            .Where(tool => tool.Name.StartsWith("motif_hand_analysis", StringComparison.Ordinal)).Select(tool => tool.Name));
-    }
-
-    [Fact]
     public void EveryCatalogVerbIsAnMcpToolOrOnThePinnedNotOnMcpList()
     {
         var notOnMcp = CommandCatalog.All.Where(command => !command.IsAgentTool)

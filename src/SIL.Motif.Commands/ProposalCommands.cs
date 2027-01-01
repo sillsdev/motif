@@ -773,11 +773,6 @@ public static partial class ProposalCommands
                     FailureReason.Refused, "This Draft is being tried. Wait for the try to finish, then discard it.",
                     Fact(("draftName", request.DraftName))));
             }
-            catch (ProposalRetainedByExampleSetException exception)
-            {
-                return CommandOutcome<DraftDiscardedResponse>.Refused(new Refusal(RefusalCodes.DraftRetainedByExampleSet,
-                    FailureReason.Refused, exception.Message, Fact(("draftName", request.DraftName))));
-            }
             catch (ProposalEvidenceRetainedException exception)
             {
                 return CommandOutcome<DraftDiscardedResponse>.Refused(new Refusal(RefusalCodes.DraftEvidenceRetained,

@@ -387,7 +387,7 @@ public sealed class CliOptionParserTests : IDisposable
     {
         var migrated = new[]
         {
-            "hand-analysis check", "progress", "new", "find-composer", "label", "finalize", "discard-draft",
+            "progress", "new", "find-composer", "label", "finalize", "discard-draft",
             "remove-operations", "defer", "undefer", "supersede", "log", "id convert",
             "source list", "source show", "source passage", "source where", "source set-folder", "source clear-folder", "source clear",
             "warnings",
@@ -586,7 +586,6 @@ public sealed class CliOptionParserTests : IDisposable
             "parsimony status", "parsimony measures",
             "parsimony expectations", "parsimony record-types", "parsimony dispose",
             "selection show", "selection set-default", "selection set-limits",
-            "phonology-examples save", "phonology-examples show", "phonology-examples check",
             "issue add", "issue list", "issue show", "issue edit",
             "issue label add", "issue label remove",
         ];

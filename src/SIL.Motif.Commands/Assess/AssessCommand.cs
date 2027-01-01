@@ -404,8 +404,7 @@ public static class AssessCommand
             IReadOnlyList<ProducedAssessment> produced;
             try
             {
-                var supportedKinds = assessor.SupportedKinds
-                    .Where(kind => kind != AssessmentKind.PhonologyExamples).ToArray();
+                var supportedKinds = assessor.SupportedKinds.ToArray();
                 var collectPlan = AssessPlanner.ResolveCollect(
                     request.Collect, configured.Collect, supportedKinds, followScopeCollect);
                 if (collectPlan.Collect is null)
@@ -761,7 +760,7 @@ public static class AssessCommand
             try
             {
                 var expectedKinds = (scope.Collect.Count == 0
-                    ? assessor.SupportedKinds.Where(kind => kind != AssessmentKind.PhonologyExamples).ToArray()
+                    ? assessor.SupportedKinds.ToArray()
                     : scope.Collect).ToArray();
                 if (produced is null || produced.Count != expectedKinds.Length ||
                     produced.Select(item => item.Kind).Distinct().Count() != produced.Count ||

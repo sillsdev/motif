@@ -33,20 +33,6 @@ public sealed class PanGlossAssessorTests : IDisposable
     }
 
     [Fact]
-    public async Task GrowingSupportedKindsDoesNotRequestExamplesForTheWordDefaultCollection()
-    {
-        var invoker = new FakeInvoker { Respond = request =>
-        {
-            Assert.IsType<PanGlossRequest.Batch>(request);
-            return new PanGlossOutcome.Unavailable("absent");
-        } };
-        var assessor = new PanGlossAssessor(_paths, invoker);
-        Assert.Contains(AssessmentKind.PhonologyExamples, assessor.SupportedKinds);
-        await Assert.ThrowsAsync<AssessorUnavailableException>(() => assessor.ProduceAsync(
-            new AssessmentScope.Words(["word"], [], TimeSpan.FromSeconds(1)), _candidate, CancellationToken.None));
-    }
-
-    [Fact]
     public async Task DefaultCollectionSharesOneCapturedBatchWithoutInventedReportMetadata()
     {
         using var invoker = RealFakeInvoker();

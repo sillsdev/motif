@@ -2,7 +2,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Assess;
-using SIL.Motif.Contract.Phonology;
 
 namespace SIL.Motif.Host.Assess;
 
@@ -15,8 +14,6 @@ namespace SIL.Motif.Host.Assess;
 public abstract record StoredScope
 {
     private StoredScope() { }
-
-    public sealed record PhonologyExamples(PhonologyRevisionReference Revision, PhonologyLimits Limits) : StoredScope;
 
     /// <summary>
     /// What a Trial told an Assessor to do, for any of the kinds a Trial run collects (<c>Coverage</c>
@@ -44,7 +41,6 @@ public static class ScopeCodec
     /// <summary>Writes a scope in the shape <see cref="ReadTrial"/> reads back.</summary>
     public static string Write(StoredScope scope) => scope switch
     {
-        StoredScope.PhonologyExamples examples => JsonSerializer.Serialize(examples, PhonologyJson.CreateOptions()),
         StoredScope.Trial trial => JsonSerializer.Serialize(new TrialWire(
             trial.Query, trial.Words,
             trial.Collect.Select(kind => kind.ToString()).ToArray(),
@@ -57,17 +53,6 @@ public static class ScopeCodec
     public static StoredScope.Trial ReadTrial(string scopeJson, string reportKind) =>
         Read(scopeJson, reportKind) as StoredScope.Trial
             ?? throw Unreadable(reportKind);
-
-    public static StoredScope.PhonologyExamples ReadPhonologyExamples(string scopeJson, string reportKind)
-    {
-        try
-        {
-            return JsonSerializer.Deserialize<StoredScope.PhonologyExamples>(
-                scopeJson, PhonologyJson.CreateOptions())
-                ?? throw Unreadable(reportKind);
-        }
-        catch (JsonException) { throw Unreadable(reportKind); }
-    }
 
     private static StoredScope Read(string scopeJson, string reportKind)
     {

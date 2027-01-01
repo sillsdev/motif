@@ -1,4 +1,3 @@
-using SIL.Motif.Contract.Phonology;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Contract.Assess;
@@ -18,9 +17,6 @@ public enum AssessmentKind
 
     /// <summary>Correctness of parses against manual analysis.</summary>
     Correctness,
-
-    /// <summary>Generation evidence for explicit underlying and expected forms.</summary>
-    PhonologyExamples,
 }
 
 /// <summary>
@@ -109,9 +105,6 @@ public abstract record AssessmentScope
         /// <summary>The per-word parser work limit, or an explicit request for none.</summary>
         public ParserWorkLimit PerWordParserWorkLimit { get; }
     }
-
-    public sealed record PhonologyExamples(PhonologyRevisionReference Revision,
-        IReadOnlyList<PhonologyExample> Examples, PhonologyLimits Limits) : AssessmentScope;
 }
 
 /// <summary>
@@ -129,8 +122,6 @@ public abstract record AssessmentRaw
 
     /// <summary>A full batch run: per-word elapsed time and outcome, over the words a scope named.</summary>
     public sealed record Batch(BatchAnalysis Analysis) : AssessmentRaw;
-
-    public sealed record PhonologyExamples(PhonologyAssessmentOutcome Outcome) : AssessmentRaw;
 }
 
 /// <summary>

@@ -126,7 +126,7 @@ public sealed class PublishedBaselineRecoveryCallerTests : IDisposable
         {
             "baseline.busy", "baseline.copy-unloadable", "baseline.newer-layout", "baseline.owned-root-violation", "baseline.source-incomplete",
             "baseline.text-words-unreadable", "query.baseline-same-grammar",
-            "query.trial-baseline-moved", "assess.baseline-changed", "phonology-examples.baseline-changed",
+            "query.trial-baseline-moved", "assess.baseline-changed",
             "job.baseline-assessment-mismatch", "job.baseline-staging-unavailable", "word-context.baseline-changed",
             "guide.baseline-changed", "guide.at-baseline-only", "trial.review-baseline-changed", "trial.baseline-unavailable",
         };

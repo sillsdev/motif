@@ -99,12 +99,6 @@ public static class PanGlossInterfaceVersions
     public const int FactsResultSchemaVersion = 1;
     /// <summary>The schema id of the grammar facts context a caller writes for <c>--facts-context</c> and <c>facts --context</c>.</summary>
     public const string FactsContextSchemaId = "pangloss.facts-context";
-    /// <summary>The schema id of the phonology-examples result.</summary>
-    public const string PhonologyExamplesSchemaId = "pangloss.phonology-examples";
-    /// <summary>The version of the phonology-examples result.</summary>
-    public const int PhonologyExamplesSchemaVersion = 3;
-    /// <summary>The <c>schemaVersion</c> Motif writes in a phonology-examples request.</summary>
-    public const int PhonologyExamplesRequestSchemaVersion = 2;
     /// <summary>The grammar facts schema version reported by <c>pangloss --describe</c>.</summary>
     public const int FactsSchemaVersion = 10;
     /// <summary>The grammar facts context version reported by <c>pangloss --describe</c>.</summary>
