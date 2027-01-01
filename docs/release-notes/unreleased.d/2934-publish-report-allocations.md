@@ -1,0 +1,1 @@
+- Publishing a Trial report allocates less memory by loading project text occurrence counts only for changed or held words, avoiding temporary sets and normalization copies when comparing readings, and serializing `lossKind` directly without copying the case facts JSON (#2934).

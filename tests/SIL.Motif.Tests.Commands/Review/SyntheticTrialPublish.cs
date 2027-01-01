@@ -63,7 +63,7 @@ internal static class SyntheticTrialPublish
     /// Saves the report as <c>review-v8</c> did, with no counted changes, and returns what a refresh of it gives.
     /// </param>
     internal static async Task<Published> RunAsync(int words, Func<int, ParseAnalysis[]> before,
-        Func<int, ParseAnalysis[]?> after, bool refreshedFromTheEarlierRule = false)
+        Func<int, ParseAnalysis[]?> after, bool refreshedFromTheEarlierRule = false, TrialPhaseLog? phases = null)
     {
         var root = MachineScope.UniqueScratch("motif-publish-work-");
         Directory.CreateDirectory(root);
@@ -107,7 +107,7 @@ internal static class SyntheticTrialPublish
             ReviewReportRepository.Work.Value = work;
             var built = ReadingSignature.CountBuilds();
             TrialReviewPublisher.AlgorithmForTests.Value = refreshedFromTheEarlierRule ? "review-v8" : null;
-            var id = await new TrialReviewPublisher(database)
+            var id = await new TrialReviewPublisher(database) { Phases = phases }
                 .PublishAsync(new ReviewPublishRequest("job/work"), ledger, CancellationToken.None);
             var builds = built.Value;
             var reports = new ReviewReportRepository(database);

@@ -1,0 +1,1 @@
+- Trial receipts now record `report-publish` sub-stage timings (`load`, `classify`, `digest`, `store`) and work counts (`rows`, `statements`, `casesRead`, `readingsBuilt`), and publishing a large Trial report serializes and compresses detail payloads in bounded parallel batches with identical stored output (#2867).

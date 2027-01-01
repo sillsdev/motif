@@ -1664,6 +1664,20 @@ public sealed partial class TrialJobHandlerTests : IDisposable
         Assert.Equal(new EffectsSummary(expectedCount, true), report.Summary.Effects);
         Assert.Contains(report.Limitations, item => item.Code == "effects-detail-unavailable");
         Assert.DoesNotContain(report.Limitations, item => item.Code == "dry-run-unreadable");
+
+        using var jobResult = JsonDocument.Parse(finished.ResultJson!);
+        var reportPublish = jobResult.RootElement.GetProperty("phases").EnumerateArray()
+            .Single(phase => phase.GetProperty("name").GetString() == TrialPhaseNames.ReportPublish);
+        Assert.True(reportPublish.TryGetProperty("stages", out var stages));
+        Assert.True(stages.TryGetProperty(TrialPhaseNames.Load, out _));
+        Assert.True(stages.TryGetProperty(TrialPhaseNames.Classify, out _));
+        Assert.True(stages.TryGetProperty(TrialPhaseNames.Digest, out _));
+        Assert.True(stages.TryGetProperty(TrialPhaseNames.Store, out _));
+        Assert.True(reportPublish.TryGetProperty("counts", out var counts));
+        Assert.True(counts.GetProperty("rows").GetInt64() > 0);
+        Assert.True(counts.GetProperty("statements").GetInt64() > 0);
+        Assert.True(counts.TryGetProperty("casesRead", out _));
+        Assert.True(counts.TryGetProperty("readingsBuilt", out _));
     }
 
     [Fact]

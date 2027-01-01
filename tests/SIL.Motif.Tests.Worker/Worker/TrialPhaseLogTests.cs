@@ -78,5 +78,35 @@ public sealed class TrialPhaseLogTests
         Assert.Equal("grammar changed", parseBefore.GetProperty("reason").GetString());
         Assert.False(parseBefore.TryGetProperty("projectLoads", out _));
         Assert.False(parseBefore.TryGetProperty("stages", out _));
+        Assert.False(parseBefore.TryGetProperty("counts", out _));
+    }
+
+    [Fact]
+    public void ReportPublishPreservesStagesAndCountsThroughSnapshotJson()
+    {
+        var publish = new TrialPhaseLog();
+        publish.Add(TrialPhaseNames.Load, 0.1234);
+        publish.Add(TrialPhaseNames.Classify, 0.4567);
+        publish.AddCount(TrialPhaseNames.ReportPublish, "rows", 93);
+        publish.AddCount(TrialPhaseNames.ReportPublish, "statements", 11);
+        publish.AddCount(TrialPhaseNames.ReportPublish, "casesRead", 10);
+        publish.AddCount(TrialPhaseNames.ReportPublish, "readingsBuilt", 0);
+
+        var log = new TrialPhaseLog();
+        log.Add(TrialPhaseNames.ReportPublish, 0.6);
+        log.SetDetails(TrialPhaseNames.ReportPublish,
+            publish.SnapshotStages(TrialPhaseNames.Refresh),
+            publish.SnapshotCounts(TrialPhaseNames.ReportPublish));
+
+        var json = JsonSerializer.Serialize(log.Snapshot());
+        using var document = JsonDocument.Parse(json);
+        var reportPublish = document.RootElement.EnumerateArray()
+            .Single(element => element.GetProperty("name").GetString() == TrialPhaseNames.ReportPublish);
+        Assert.Equal(0.123, reportPublish.GetProperty("stages").GetProperty("load").GetDouble());
+        Assert.Equal(0.457, reportPublish.GetProperty("stages").GetProperty("classify").GetDouble());
+        Assert.Equal(93, reportPublish.GetProperty("counts").GetProperty("rows").GetInt64());
+        Assert.Equal(11, reportPublish.GetProperty("counts").GetProperty("statements").GetInt64());
+        Assert.Equal(10, reportPublish.GetProperty("counts").GetProperty("casesRead").GetInt64());
+        Assert.Equal(0, reportPublish.GetProperty("counts").GetProperty("readingsBuilt").GetInt64());
     }
 }

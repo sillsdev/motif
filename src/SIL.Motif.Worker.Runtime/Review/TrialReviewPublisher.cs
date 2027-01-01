@@ -87,16 +87,16 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
 
     private const int MaxAttempts = 3;
 
-    // Running words per form in the counted Texts of the Trial's own Baseline; null when Motif cannot say.
+    // Running words per requested form in the Trial's Baseline; null when unavailable.
     private (IReadOnlyDictionary<string, long>? Uses, string? DefaultWritingSystem) UsesByWord(string projectKey,
-        string baselineSemanticDigest)
+        string baselineSemanticDigest, IReadOnlySet<string> neededFormD)
     {
         try
         {
             if (new BaselineRepository(_database).GetCurrentEvidence(projectKey) is not { } evidence ||
                 evidence.Baseline.Token.SemanticSnapshotDigest != baselineSemanticDigest || evidence.Summary.Texts.Count == 0)
                 return default;
-            return (evidence.Summary.TokensByWord(), evidence.Summary.WritingSystems
+            return (evidence.Summary.TokensForWords(neededFormD), evidence.Summary.WritingSystems
                 .FirstOrDefault(item => item.IsDefault && item.Kind == WritingSystemKind.Vernacular)?.Id);
         }
         // A missing count is said to be missing; it never stops a report.
@@ -140,6 +140,29 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
 
     private async Task<ReviewReportId> BuildAndStoreAsync(ReviewPublishRequest request, TrialReviewLedger? ledger, CancellationToken ct,
         bool allowFastRefresh = true)
+    {
+        using var readingBuildsScope = ReadingSignature.TrackBuilds(out var readingBuilds);
+        var reportWork = new ReviewReportWork();
+        var previousWork = ReviewReportRepository.Work.Value;
+        ReviewReportRepository.Work.Value = reportWork;
+        try
+        {
+            return await BuildAndStoreCoreAsync(request, ledger, ct, allowFastRefresh, reportWork, readingBuilds).ConfigureAwait(false);
+        }
+        finally
+        {
+            ReviewReportRepository.Work.Value = previousWork;
+            if (previousWork is not null)
+            {
+                previousWork.Rows += reportWork.Rows;
+                previousWork.Statements += reportWork.Statements;
+                previousWork.CasesRead += reportWork.CasesRead;
+            }
+        }
+    }
+
+    private async Task<ReviewReportId> BuildAndStoreCoreAsync(ReviewPublishRequest request, TrialReviewLedger? ledger, CancellationToken ct,
+        bool allowFastRefresh, ReviewReportWork reportWork, System.Runtime.CompilerServices.StrongBox<long> readingBuilds)
     {
         var mark = System.Diagnostics.Stopwatch.GetTimestamp();
         void Timed(string phase)
@@ -521,8 +544,26 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var materialCases = new List<ReviewCaseDelta>();
         var materialEstimateBytes = 0L;
         var measuredCount = 0;
-        var (uses, defaultWritingSystem) = UsesByWord(job.ProjectKey, baseline.SemanticSnapshotDigest);
-        var changes = new TrialChangeCounter(uses, merges, defaultWritingSystem);
+        HashSet<string>? nonDefaultWords = null;
+        string? nonDefaultBuiltFor = null;
+        var changes = new TrialChangeCounter(
+            needed => UsesByWord(job.ProjectKey, baseline.SemanticSnapshotDigest, needed), merges,
+            (wordFormC, defaultWs) =>
+            {
+                if (!string.Equals(nonDefaultBuiltFor, defaultWs, StringComparison.Ordinal))
+                {
+                    nonDefaultWords = new HashSet<string>(StringComparer.Ordinal);
+                    nonDefaultBuiltFor = defaultWs;
+                    for (var i = 0; i < casesToProcess.Count; i++)
+                    {
+                        var candidate = casesToProcess[i];
+                        if (candidate.WritingSystemId is { Length: > 0 } ws && ws != defaultWs)
+                            nonDefaultWords.Add(candidate.Word.IsNormalized(NormalizationForm.FormC)
+                                ? candidate.Word : candidate.Word.Normalize(NormalizationForm.FormC));
+                    }
+                }
+                return nonDefaultWords!.Contains(wordFormC);
+            });
         var parsedBeforeCount = 0;
         var goldParsedBeforeCount = 0;
         foreach (var rawItem in Classify(casesToProcess, before, after, retargets, merges, skipUnchangedReadings: isDeltaIndexed).Select(item => WithStops(WithTwins(item))))
@@ -651,7 +692,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var facts = accumulator?.Snapshot();
         if (fastRefresh && inputs.DeclaredGate is { WordSets.Count: > 0 } declaredGateCheck &&
             declaredGateCheck.WordSets.Any(pin => !provingSets.Contains(pin.Id)))
-            return await BuildAndStoreAsync(request, ledger, ct, allowFastRefresh: false).ConfigureAwait(false);
+            return await BuildAndStoreCoreAsync(request, ledger, ct, allowFastRefresh: false, reportWork, readingBuilds).ConfigureAwait(false);
         // Each later declaration, with who made it and when, is part of what the report was built from.
         var declaredLines = declaredAfter.Select(item => item.Line).Order(StringComparer.Ordinal).ToArray();
         Timed(TrialPhaseNames.Classify);
@@ -1015,6 +1056,13 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             StreamCases(materialCases, ct), ct).ConfigureAwait(false);
         TrialScratchRetention.TrySweepReviewInputs(_database);
         Timed(TrialPhaseNames.Store);
+        if (Phases is not null)
+        {
+            Phases.AddCount(TrialPhaseNames.ReportPublish, "rows", reportWork.Rows);
+            Phases.AddCount(TrialPhaseNames.ReportPublish, "statements", reportWork.Statements);
+            Phases.AddCount(TrialPhaseNames.ReportPublish, "casesRead", reportWork.CasesRead);
+            Phases.AddCount(TrialPhaseNames.ReportPublish, "readingsBuilt", System.Threading.Volatile.Read(ref readingBuilds.Value));
+        }
         return id;
     }
 
