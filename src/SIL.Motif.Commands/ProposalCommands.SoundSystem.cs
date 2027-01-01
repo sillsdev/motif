@@ -636,6 +636,7 @@ public static partial class ProposalCommands
                 var nearDuplicateAdvisories = new List<ComposeAdvisory>();
                 var simultaneousOverlapAdvisories = new List<ComposeAdvisory>();
                 var freeVariationAdvisories = new List<ComposeAdvisory>();
+                var categoryMoveDropAdvisories = new List<ComposeAdvisory>();
                 var nothingStagedAdvisories = new List<ComposeAdvisory>();
                 for (var index = 0; index < steps.Count; index++)
                 {
@@ -815,6 +816,7 @@ public static partial class ProposalCommands
                             simultaneousOverlapAdvisories.Add(overlapAdvisory);
                         if (AlternateFormBreaksFreeVariationAdvisory(cache, index, step.Verb, added) is { } freeVarAdvisory)
                             freeVariationAdvisories.Add(freeVarAdvisory);
+                        categoryMoveDropAdvisories.AddRange(CategoryMoveDropsAdvisories(cache, index, step.Verb, added));
                         // Later steps read the project as a later single call would, after this step's changes.
                         if (index < steps.Count - 1)
                         {
@@ -876,6 +878,7 @@ public static partial class ProposalCommands
                     ? StemClassFeatureConflictAdvisories(cache, steps, composedResults, ref lastApplied)
                     : [];
                 entryAdvisories = [.. nearDuplicateAdvisories, .. simultaneousOverlapAdvisories, .. freeVariationAdvisories,
+                    .. categoryMoveDropAdvisories,
                     .. stemClassAdvisories,
                     .. UnslottedInflectionalAffixAdvisories(steps, composedResults),
                     .. SlotlessTemplateAdvisories(composedResults),

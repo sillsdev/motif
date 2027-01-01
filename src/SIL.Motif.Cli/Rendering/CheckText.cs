@@ -89,6 +89,10 @@ internal static class CheckText
                 $"no {row.Feature} on {row.Added} new ({string.Join(", ", row.Entries)}" +
                 $"{(row.Added > row.Entries.Count ? $" and {row.Added - row.Entries.Count} more" : "")}); " +
                 $"{row.WithValue} of {row.Stems} other live stems have one.");
+        if (check.CategoryMoveDrops is { } drops)
+            Rows("Notices, metadata dropped by a part-of-speech change", drops, row =>
+                $"'{row.Stem}' [{row.AnalysisId}]: dropped {row.ItemKind} {row.Name}" +
+                (row.Value is { Length: > 0 } value ? $"={value}" : "") + ".");
         if (check.MeaningLosses is { TotalChanges: > 0 } meaningLosses)
         {
             static string UsesText(long? uses) => uses switch

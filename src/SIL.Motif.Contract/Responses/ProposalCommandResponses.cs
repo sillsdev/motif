@@ -211,6 +211,12 @@ public static class ComposeAdvisoryCodes
     /// so it attaches freely outside templates. Advisory only.
     /// </summary>
     public const string UnslottedInflectionalAffix = "compose.unslotted-inflectional-affix";
+
+    /// <summary>
+    /// Moving a stem analysis to a new part of speech drops an inflection class, feature or slot that the new category
+    /// cannot keep. Advisory only.
+    /// </summary>
+    public const string CategoryMoveDropsMetadata = "compose.category-move-drops-metadata";
 }
 
 /// <summary>

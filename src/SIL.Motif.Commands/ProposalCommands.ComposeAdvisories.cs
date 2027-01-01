@@ -187,6 +187,41 @@ public static partial class ProposalCommands
         return advisories;
     }
 
+    // Reports inflection classes or features that a stem category move genuinely drops (not kept or restored).
+    private static List<ComposeAdvisory> CategoryMoveDropsAdvisories(LcmCache cache, int stepIndex, string? verb,
+        IReadOnlyList<OperationEnvelope> added)
+    {
+        if (verb is not ("compose-set-stem-part-of-speech" or "compose-set-stem-part-of-speech-by-query"))
+            return [];
+        var advisories = new List<ComposeAdvisory>();
+        var repository = cache.ServiceLocator.ObjectRepository;
+        foreach (var op in added.Where(operation =>
+                     operation.Kind == Runner.Operations.MoStemMsaPartOfSpeechOperationKinds.SetPartOfSpeech &&
+                     operation.Target is not null))
+        {
+            if (!repository.TryGetObject(op.Target!.Value.ToGuid(), out var found) ||
+                found is not IMoStemMsa msa) continue;
+            if (op.After is not { ValueKind: JsonValueKind.Object } after ||
+                !after.TryGetProperty("ref", out var refElement) ||
+                refElement.GetString() is not { } refText ||
+                !CanonicalId.TryParse(refText, out var categoryId) ||
+                !repository.TryGetObject(categoryId.ToGuid(), out var categoryFound) ||
+                categoryFound is not IPartOfSpeech category) continue;
+            var drops = SetStemPartOfSpeechComposer.UnrestorableDrops(msa, category);
+            if (drops.Count == 0) continue;
+            var stem = drops[0].Stem;
+            var msaId = drops[0].MsaId.Value;
+            var details = string.Join(", ", drops.Select(drop => drop.Value is { Length: > 0 } value
+                ? $"{drop.ItemKind} {drop.Name}={value}"
+                : $"{drop.ItemKind} {drop.Name}"));
+            advisories.Add(new(ComposeAdvisoryCodes.CategoryMoveDropsMetadata,
+                $"Stem '{stem}' [{msaId}]: moving to '{category.ShortName}' drops {details}, " +
+                "which neither the new category nor its ancestors hold; moving the stem back does not restore them.",
+                [stepIndex]));
+        }
+        return advisories;
+    }
+
     // Advises when appending after AF[-1] separates an unconditioned AF[-1]/LF free-variation pair.
     private static ComposeAdvisory? AlternateFormBreaksFreeVariationAdvisory(LcmCache cache, int index,
         string? verb, IReadOnlyList<OperationEnvelope> added)

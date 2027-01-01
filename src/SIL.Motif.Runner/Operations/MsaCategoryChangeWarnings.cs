@@ -33,7 +33,7 @@ internal static class MsaCategoryChangeWarnings
         MoDerivAffMsaToPartOfSpeechOperationKinds.ClearToPartOfSpeech,
     ];
 
-    internal sealed record Held(string Kind, Guid Id, string Name);
+    internal sealed record Held(string Kind, Guid Id, string Name, string? Value = null);
 
     internal sealed record Before(Guid? PartOfSpeech, IReadOnlyList<Held> Items);
 
@@ -83,7 +83,9 @@ internal static class MsaCategoryChangeWarnings
                 new Dictionary<string, string> { ["warning"] = warning.TrimEnd() },
                 JsonSerializer.SerializeToElement(new
                 {
-                    warning = warning.TrimEnd(), analysis = CanonicalId.FromGuid(msa.Guid).Value, side = side.Length == 0 ? null : side,
+                    warning = warning.TrimEnd(), analysis = CanonicalId.FromGuid(msa.Guid).Value,
+                    stem = (msa.Owner as ILexEntry)?.HeadWord?.Text ?? CanonicalId.FromGuid(msa.Guid).Value,
+                    side = side.Length == 0 ? null : side,
                     before = Ref(old), after = Ref(now),
                     senses = senses.Select(sense => new { id = sense.Id, gloss = sense.Text }).ToArray(),
                     dropped = dropped.Select(Describe).ToArray(), outside = outside.Select(Describe).ToArray(), notes,
@@ -112,7 +114,11 @@ internal static class MsaCategoryChangeWarnings
         {
             if (structure is null) return;
             foreach (var spec in structure.FeatureSpecsOC)
-                if (spec.FeatureRA is { } feature) items.Add(new(label, feature.Guid, Name(feature.Name)));
+                if (spec.FeatureRA is { } feature)
+                {
+                    var value = spec is IFsClosedValue { ValueRA: { } closedValue } ? Name(closedValue.Name) : null;
+                    items.Add(new(label, feature.Guid, Name(feature.Name), value));
+                }
         }
         void Slots(IEnumerable<IMoInflAffixSlot> slots)
         {
@@ -135,7 +141,8 @@ internal static class MsaCategoryChangeWarnings
         if (!repository.TryGetObject(item.Id, out var found)) return true;
         switch (found)
         {
-            case IMoInflClass inflectionClass: return category.AllInflectionClasses.Contains(inflectionClass);
+            case IMoInflClass inflectionClass:
+                return category.AllInflectionClasses.Contains(SetStemPartOfSpeechComposer.TopLevelClass(inflectionClass));
             case IFsFeatDefn feature:
                 for (var current = category; current is not null; current = current.Owner as IPartOfSpeech)
                     if (current.InflectableFeatsRC.Contains(feature)) return true;
@@ -172,7 +179,8 @@ internal static class MsaCategoryChangeWarnings
     {
         var output = CompoundRule.OutputCategory(rule);
         var result = (rule as IMoExoCompound)?.ToMsaOA ?? (rule as IMoEndoCompound)?.OverridingMsaOA;
-        if (result?.InflectionClassRA is { } resultClass && output is not null && !output.AllInflectionClasses.Contains(resultClass))
+        if (result?.InflectionClassRA is { } resultClass && output is not null &&
+            !output.AllInflectionClasses.Contains(SetStemPartOfSpeechComposer.TopLevelClass(resultClass)))
             yield return $"The compound's own category is now {Name(output)}, which does not carry its result inflection class {Name(resultClass.Name)}; set another with compose-edit-compound-rule.";
         if (rule is IMoBinaryCompoundRule binary && rule.Owner is IMoMorphData data)
             foreach (var other in data.CompoundRulesOS.OfType<IMoBinaryCompoundRule>().Where(other => other.Guid != rule.Guid &&
@@ -182,12 +190,17 @@ internal static class MsaCategoryChangeWarnings
                 yield return $"The rule now joins the same member categories as compound rule '{Name(other.Name)}' [{CanonicalId.FromGuid(other.Guid).Value}].";
     }
 
-    private static object Describe(Held item) => new { kind = item.Kind, id = CanonicalId.FromGuid(item.Id).Value, name = item.Name };
+    private static object Describe(Held item) => new
+    {
+        kind = item.Kind, id = CanonicalId.FromGuid(item.Id).Value, name = item.Name, value = item.Value,
+    };
 
     private static object? Ref(IPartOfSpeech? category) =>
         category is null ? null : new { id = CanonicalId.FromGuid(category.Guid).Value, name = Name(category) };
 
-    private static string Text(Held item) => $"{item.Kind} {item.Name}";
+    private static string Text(Held item) => item.Value is { Length: > 0 } value
+        ? $"{item.Kind} {item.Name}={value}"
+        : $"{item.Kind} {item.Name}";
 
     private static string List(IEnumerable<string> items, int count)
     {
