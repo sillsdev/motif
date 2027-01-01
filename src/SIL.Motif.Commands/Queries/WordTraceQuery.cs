@@ -168,26 +168,38 @@ public static class WordTraceQuery
             var elapsedMs = (int)clock.GetElapsedTime(started).TotalMilliseconds;
             var result = Shape(outcome, request, elapsedMs);
             // FieldWorks' lowercase second pass: its own wordform, parsed even when this one parsed (ADR 0019).
-            if (result.Succeeded && LowercasePass.ForOwnCopyIfNeeded(baseline.FwDataPath, [tracedWord]).LowercaseOf(tracedWord) is { } lower)
+            if (result.Succeeded)
             {
-                started = clock.GetTimestamp();
-                var lowerOutcome = Trace(lower);
-                if (lowerOutcome is PanGlossTraceOutcome.Cancelled)
-                    return Shape(lowerOutcome, request, 0);
-                var lowerResult = Shape(lowerOutcome, request, (int)clock.GetElapsedTime(started).TotalMilliseconds);
-                if (!lowerResult.Succeeded)
+                var casingLookup = LowercasePass.TryForOwnCopyIfNeeded(baseline.FwDataPath, [tracedWord]);
+                if (casingLookup is LowercasePassLookup.Unavailable unavailable)
+                {
                     result = CommandOutcome<WordTraceResponse>.Success(result.Value! with
                     {
-                        LowercaseFailure = $"The trace of the lowercase form '{lower}' failed: {lowerResult.Refusal!.Message}",
+                        LowercaseFailure = $"Could not read the project's lowercase rules for '{tracedWord}': {unavailable.Reason}",
                     });
-                else
-                    result = CommandOutcome<WordTraceResponse>.Success(result.Value! with
-                    {
-                        Lowercase = lowerResult.Value! with
+                }
+                else if (casingLookup is LowercasePassLookup.Resolved resolvedCasing &&
+                    resolvedCasing.Pass.LowercaseOf(tracedWord) is { } lower)
+                {
+                    started = clock.GetTimestamp();
+                    var lowerOutcome = Trace(lower);
+                    if (lowerOutcome is PanGlossTraceOutcome.Cancelled)
+                        return Shape(lowerOutcome, request, 0);
+                    var lowerResult = Shape(lowerOutcome, request, (int)clock.GetElapsedTime(started).TotalMilliseconds);
+                    if (!lowerResult.Succeeded)
+                        result = CommandOutcome<WordTraceResponse>.Success(result.Value! with
                         {
-                            ParserWork = lowerOutcome.ParserWork ?? lowerResult.Value.ParserWork,
-                        },
-                    });
+                            LowercaseFailure = $"The trace of the lowercase form '{lower}' failed: {lowerResult.Refusal!.Message}",
+                        });
+                    else
+                        result = CommandOutcome<WordTraceResponse>.Success(result.Value! with
+                        {
+                            Lowercase = lowerResult.Value! with
+                            {
+                                ParserWork = lowerOutcome.ParserWork ?? lowerResult.Value.ParserWork,
+                            },
+                        });
+                }
             }
 
             if (result.Succeeded && outcome.ParserWork is not null)

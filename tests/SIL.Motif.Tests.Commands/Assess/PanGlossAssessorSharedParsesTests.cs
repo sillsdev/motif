@@ -50,7 +50,7 @@ public sealed class PanGlossAssessorSharedParsesTests : IDisposable
 
     private async Task<(WordAnalysis[] Rows, BatchInvocationEvidence Evidence)> RunAsync(int workLimit, params string[] words)
     {
-        var assessor = new PanGlossAssessor(_paths, _invoker, BatchInvocationEvidence.DigestFile, (_, _) => _casing);
+        var assessor = new PanGlossAssessor(_paths, _invoker, BatchInvocationEvidence.DigestFile, (_, _) => new LowercasePassLookup.Resolved(_casing));
         var produced = await assessor.ProduceAsync(new AssessmentScope.Words(words, [AssessmentKind.Coverage],
             TimeSpan.FromMilliseconds(700), workLimit), _candidate, CancellationToken.None);
         var coverage = produced.Single(item => item.Kind == AssessmentKind.Coverage);
@@ -98,7 +98,7 @@ public sealed class PanGlossAssessorSharedParsesTests : IDisposable
     public async Task AParseIsNotOfferedBeforeItsCallerCommitsIt()
     {
         using var shared = SharedParses.Begin();
-        var assessor = new PanGlossAssessor(_paths, _invoker, BatchInvocationEvidence.DigestFile, (_, _) => _casing);
+        var assessor = new PanGlossAssessor(_paths, _invoker, BatchInvocationEvidence.DigestFile, (_, _) => new LowercasePassLookup.Resolved(_casing));
         var scope = new AssessmentScope.Words(["balay"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(700), 123);
         (await assessor.ProduceAsync(scope, _candidate, CancellationToken.None))[0].ArtifactLease!.Dispose();
 
@@ -201,7 +201,7 @@ public sealed class PanGlossAssessorSharedParsesTests : IDisposable
             (new AssessedWord("kaon", "no-analysis", []) { Morphology = badMorph with { Word = "kaon" }, ParserWork = 10 }, priorRun),
         ]);
 
-        var assessor = new PanGlossAssessor(_paths, _invoker, BatchInvocationEvidence.DigestFile, (_, _) => _casing);
+        var assessor = new PanGlossAssessor(_paths, _invoker, BatchInvocationEvidence.DigestFile, (_, _) => new LowercasePassLookup.Resolved(_casing));
         var produced = await assessor.ProduceAsync(new AssessmentScope.Words(["balay", "dula", "kaon"], [AssessmentKind.Coverage],
             TimeSpan.FromMilliseconds(700), 123), _candidate, null, null, CancellationToken.None,
             null, null, null, stored);

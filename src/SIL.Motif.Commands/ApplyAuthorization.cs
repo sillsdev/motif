@@ -393,7 +393,10 @@ internal static class ApplyAuthorization
             var decision = Host.Assess.Readiness.Evaluate(
                 candidate?.ToCorrectness(), currentCorrectness, currentBaselineToken,
                 candidateBaselineToken, configuration.GateOnRegression, demanded, exemptionReason, dropped,
-                word => (lowercasePass?.Value ?? SIL.Motif.Host.Parser.LowercasePass.ForProjectIfNeeded(project.FullFwDataPath, [word])).LowercaseOf(word),
+                word => (lowercasePass?.Value ??
+                    (SIL.Motif.Host.Parser.LowercasePass.TryForProjectIfNeeded(project.FullFwDataPath, [word]) is SIL.Motif.Host.Parser.LowercasePassLookup.Resolved resolved
+                        ? resolved.Pass
+                        : SIL.Motif.Host.Parser.LowercasePass.None)).LowercaseOf(word),
                 retargets.Value, expectedCappedWords, gateJudges, gateHeldWords, currentJoinCheckOnly);
             if (!decision.CorrectnessAssessmentRequired || gateJudges)
                 return decision;
