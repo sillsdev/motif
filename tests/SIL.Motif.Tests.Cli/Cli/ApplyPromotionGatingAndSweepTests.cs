@@ -659,6 +659,7 @@ public sealed class ApplyPromotionGatingAndSweepTests
     [InlineData("missing-report")]
     [InlineData("loss")]
     [InlineData("failed-latest")]
+    [InlineData("setting-changed")]
     public void AutonomousApplyRequiresTheGateTrialsCurrentGreenGate(string scenario)
     {
         var proposalId = UseGatedMeasured();
@@ -669,7 +670,7 @@ public sealed class ApplyPromotionGatingAndSweepTests
         }
         var result = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Agent,
             new ApplyAttribution("Review confirmed")));
-        if (scenario is "old-revision" or "old-baseline" or "missing-report" or "parser-changed" or "parser-missing")
+        if (scenario is "old-revision" or "old-baseline" or "missing-report" or "parser-changed" or "parser-missing" or "setting-changed")
         {
             Assert.False(result.Succeeded);
             Assert.Equal("apply.trial-stale", result.Refusal!.Code);

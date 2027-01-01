@@ -722,7 +722,7 @@ public sealed class StaleTrialCopyVerbTests(
 
     // A Completed Trial whose pins are recorded against the Proposal as it is now.
     private (string JobId, string CopyPath, IDisposable Scratch) CompletedTrial(string path, string proposalId,
-        string parserPath, FrozenProposalRevision? prerequisite = null)
+        string parserPath, FrozenProposalRevision? prerequisite = null, bool refusedListedStems = false)
     {
         var jobId = "done-" + Guid.NewGuid().ToString("N");
         var scratch = new RemoveOnDispose(TrialScratchPath.ForJob(jobId));
@@ -736,7 +736,7 @@ public sealed class StaleTrialCopyVerbTests(
             var digest = IntentDigest.Compute(ProposalJsonParser.Parse(proposalJson));
             var token = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project))!.Token;
             var tokenJson = JsonSerializer.Serialize(token, MotifJson.CreateOptions());
-            var parser = ParserIdentity.KeyOf(parserPath)!;
+            var parser = ListedStemGuesses.ParserKey(ParserIdentity.KeyOf(parserPath)!, refusedListedStems);
             BatchInvocationEvidence Invocation(string id) => new("invocation-" + id, "source", "source-hash", parser,
                 "words", "words-hash", "tsv", "tsv-hash", "stderr", "stderr-hash", null, ParserWorkLimit.Default, 1);
             NewAssessmentRecord Record(string id, bool before) => new(
@@ -856,6 +856,20 @@ public sealed class StaleTrialCopyVerbTests(
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal(["parser-changed"], outcome.Value!.Reasons);
         Assert.True(outcome.Value.IsTrialCopy);
+        Assert.Equal(jobId, outcome.Value.TrialJobId);
+    }
+
+    [Fact]
+    public void ATrialMadeWithTheOtherListedStemSettingNamesTheSettingAndNotTheParser()
+    {
+        var (path, proposalId) = MutablePlainProjectWithStaleRecord();
+        var (jobId, _, scratch) = CompletedTrial(path, proposalId, FakeParser.ExecutablePath, refusedListedStems: true);
+        using var _ = scratch;
+
+        var outcome = ResolveWith(path, proposalId, FakeParser.ExecutablePath);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Equal([ListedStemGuesses.ChangedCode], outcome.Value!.Reasons);
         Assert.Equal(jobId, outcome.Value.TrialJobId);
     }
 

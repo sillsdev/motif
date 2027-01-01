@@ -281,13 +281,17 @@ internal static class ProgressEventFacts
             return new GrammarCoverage.Outcome(ProgressUnavailable.GrammarNotTrialled,
                 "The Trial recorded no grammar digests.");
         var identity = trialled.Identity;
-        if (saved.ParserPath is null || !File.Exists(saved.ParserPath) ||
-            BatchInvocationEvidence.DigestFile(saved.ParserPath) != identity.Parser)
-            return new GrammarCoverage.Outcome(ProgressUnavailable.NoBase, "The parser changed since the Trial.");
+        var current = saved.ParserPath is not null && File.Exists(saved.ParserPath)
+            ? ListedStemGuesses.ParserKeyFor(project.FullFwDataPath, saved.ParserPath) : null;
+        if (current != identity.Parser)
+            return new GrammarCoverage.Outcome(ProgressUnavailable.NoBase,
+                ListedStemGuesses.OnlySettingDiffers(identity.Parser, current)
+                    ? "Since the Trial, " + ListedStemGuesses.ChangedReason + "."
+                    : "The parser changed since the Trial.");
         var list = GrammarCoverage.ReadList(database, project, SourceList.Read(saved.Cache));
         if (list is null)
             return new GrammarCoverage.Outcome(ProgressUnavailable.NoWordList, "The project names no readable word list.");
-        var applied = ProposalCommands.ReadAppliedDigest(saved.ParserPath, project.FullFwDataPath,
+        var applied = ProposalCommands.ReadAppliedDigest(saved.ParserPath!, project.FullFwDataPath,
             "apply-coverage-digest", CancellationToken.None);
         return GrammarCoverage.ForApplied(database, list, trialled, applied, () => Universe(saved.Cache));
     }

@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Config;
 using System.Text.Json;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Commands;
@@ -481,6 +482,13 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
             : Freshness(pins, newest, currentIntent, currentBaseline, Tried);
     }
 
+    // A read answers over an unreadable settings file; Apply reads the file itself and fails on it.
+    private static bool RefusedWhenReading(string fwDataPath)
+    {
+        try { return ListedStemGuesses.RefusedFor(fwDataPath); }
+        catch (ProjectConfigurationException) { return false; }
+    }
+
     private Freshness Freshness(ReportPins pins, TrialJobListing? newest = null,
         Func<string, string?>? currentIntent = null, Func<BaselineToken?>? currentBaseline = null,
         Func<TrialJobInput?>? triedInput = null)
@@ -516,7 +524,7 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         else if (!baseline.HasSameSemanticIdentity(pins.BaselineToken)) reasons.Add("baseline-changed");
         var (parser, detail) = _parser.Value;
         var expected = parser is null ? null
-            : ListedStemGuesses.ParserKey(parser, ListedStemGuesses.RefusedFor(_database.Project.FullFwDataPath));
+            : ListedStemGuesses.ParserKey(parser, RefusedWhenReading(_database.Project.FullFwDataPath));
         foreach (var pin in pins.Checkpoints)
         {
             if (expected is null || string.IsNullOrWhiteSpace(pin.ParserDigest) || pin.ParserDigest == expected) continue;

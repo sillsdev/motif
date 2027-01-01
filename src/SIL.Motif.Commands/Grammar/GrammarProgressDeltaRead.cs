@@ -1,3 +1,4 @@
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Projection.Store;
 using SIL.Motif.Contract.Responses;
 
@@ -108,6 +109,8 @@ internal static class GrammarProgressDeltaRead
         if (first.ListHash is null || last.ListHash is null)
             return (ProgressComparability.Unverified, "a row records no word list, parser or limits");
         var differs = first.ListHash != last.ListHash ? "the word list or its counts differ"
+            : ListedStemGuesses.OnlySettingDiffers(first.Parser, last.Parser)
+                ? "the [parser] refuse-listed-stem-guesses setting differs"
             : first.Parser != last.Parser ? "the parser build differs"
             : first.WorkLimit != last.WorkLimit ? "the parser work limit differs"
             // A time limit changes a share only through the words that stopped.

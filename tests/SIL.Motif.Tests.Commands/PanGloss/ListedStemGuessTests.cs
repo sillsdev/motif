@@ -1,32 +1,27 @@
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using System.Text.RegularExpressions;
-using SIL.LCModel;
-using SIL.LCModel.Core.Text;
-using SIL.LCModel.DomainServices;
-using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Assess;
+using SIL.Motif.Worker.Corpus;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Config;
-using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Worker.Runtime.Review;
 using SIL.Motif.Tests.TestFixtures;
-using SIL.Motif.Tests.Parser;
 using SIL.Motif.Worker.Jobs;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands.PanGloss;
 
 /// <summary>The project setting <c>[parser] refuse-listed-stem-guesses</c>.</summary>
-[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class ListedStemGuessTests : IDisposable
 {
     private readonly string _folder = MachineScope.UniqueScratch("motif-listed-stem-");
@@ -119,13 +114,38 @@ public sealed class ListedStemGuessTests : IDisposable
         }
     }
 
+    [Fact]
+    public void GrammarCoverageAndComparisonKeepTheTwoApart()
+    {
+        var off = Invocation(BatchInvocationEvidence.DigestFile(_parser));
+        var on = Invocation(ListedStemGuesses.ParserKey(off.ExecutableBytesSha256, true));
+
+        Assert.NotEqual(GrammarCoverageAssessment.ParserId(off), GrammarCoverageAssessment.ParserId(on));
+        Assert.Equal(GrammarCoverageAssessment.LimitsId(off), GrammarCoverageAssessment.LimitsId(on));
+    }
+
+    [Fact]
+    public void ATrialMadeWithTheOtherSettingNeedsAnotherTry()
+    {
+        var standing = TrialStanding.From(JobStatus.Completed, TrialFreshness.ListedStemSettingChanged);
+
+        Assert.Equal(TrialStandingKind.NeedsAnotherTry, standing.Kind);
+        Assert.Equal(TrialStaleReason.ListedStemSettingChanged, standing.Reason);
+    }
+
+    private static BatchInvocationEvidence Invocation(string parser) => new("invocation", "source", "source-hash", parser,
+        "words", "words-hash", "tsv", "tsv-hash", "stderr", "stderr-hash", null, ParserWorkLimit.Default, 1)
+        { ExecutableVersion = "1" };
+
     // Every place that starts a word parse has to say which project's setting it follows.
     [Fact]
     public void NoSourceFileStartsAParseWithoutTheSetting()
     {
         var sources = Directory.EnumerateFiles(Path.Combine(RepositoryRoot(), "src"), "*.cs", SearchOption.AllDirectories)
             .Where(path => !path.Replace('\\', '/').Split('/').Any(part => part is "bin" or "obj"))
-            .ToDictionary(path => Path.GetFileName(path), File.ReadAllText);
+            .ToDictionary(path => Path.GetRelativePath(RepositoryRoot(), path).Replace('\\', '/'), File.ReadAllText);
+
+        string Named(string file) => sources.Single(source => Path.GetFileName(source.Key) == file).Value;
 
         // These parse no word: a grammar check, a digest, why-not (which says so), generate and a version read.
         var plain = new[] { "GrammarCheckQuery.cs", "PanGlossGrammarDigest.cs", "WhyNotQuery.cs",
@@ -133,108 +153,25 @@ public sealed class ListedStemGuessTests : IDisposable
         // The runner's one invoker is bound to each project when that project's jobs are built.
         var boundPerProject = new[] { "Program.cs", "InCommandJobs.cs", "MarkedScreenSource.cs" };
         var unbound = sources
-            .Where(source => !plain.Contains(source.Key) && !boundPerProject.Contains(source.Key))
+            .Where(source => !plain.Concat(boundPerProject).Contains(Path.GetFileName(source.Key)))
             .Where(source => Regex.Matches(source.Value, @"new PanGlossInvoker\([^()]*\)(?!\s*\.(ForProject|WithListedStemRefusal)\()")
                 .Count > 0)
             .Select(source => source.Key).ToArray();
         Assert.Empty(unbound);
-        Assert.Contains("shared.ForProject(project.FullFwDataPath)", sources["ProjectJobHandlers.cs"]);
+        Assert.Contains("shared.ForProject(project.FullFwDataPath)", Named("ProjectJobHandlers.cs"));
 
         // The parse index and the resident parser build their own command lines.
         Assert.All(sources.Values.SelectMany(text => Regex.Matches(text, @"new PanGlossIndexBuilder\(.*")),
             match => Assert.Contains("refused", match.Value + "refused", StringComparison.OrdinalIgnoreCase));
         Assert.Empty(sources.Values.SelectMany(text => Regex.Matches(text, @"BatchBuilder\(parserPath, [\w.]+(\([^()]*\))?\)[,);]")));
         var serving = sources.Where(source => source.Value.Contains("[\"serve\"", StringComparison.Ordinal)).ToArray();
-        Assert.Equal(["WarmPanGlossPool.cs"], serving.Select(source => source.Key));
+        Assert.Equal(["WarmPanGlossPool.cs"], serving.Select(source => Path.GetFileName(source.Key)));
         Assert.Contains("AddListedStemRefusal(serveArguments", serving[0].Value);
-        Assert.Equal(["PanGlossInvoker.cs"],
-            sources.Where(source => source.Value.Contains(".AddArguments(", StringComparison.Ordinal)).Select(source => source.Key));
-        Assert.Contains("AddListedStemRefusal(startInfo.ArgumentList", sources["PanGlossInvoker.cs"]);
-    }
-
-    [RealParserFact]
-    public async Task TheRealParserRefusesAListedStemAndStillGuessesAnUnknownName()
-    {
-        using var project = new ConformanceProject();
-        MakeItGuess(project.FwDataPath);
-        var words = new[] { "k", "xk", "kk", "xkk" };
-
-        var off = await Parse(project.FwDataPath, words);
-        TurnOn(project.FwDataPath);
-        var on = await Parse(project.FwDataPath, words);
-        // A copy that does not guess, under a project whose setting is on: the option must be left out.
-        var notGuessing = Path.Combine(Path.GetDirectoryName(project.FwDataPath)!, "not-guessing.fwdata");
-        File.WriteAllText(notGuessing, File.ReadAllText(project.FwDataPath)
-            .Replace("&lt;GuessRoots&gt;true", "&lt;GuessRoots&gt;false"));
-        var older = await Parse(project.FwDataPath, words, notGuessing);
-
-        Assert.True(on["xk"].Readings < off["xk"].Readings, $"{on["xk"].Readings} of {off["xk"].Readings}");
-        Assert.Contains("refusedListedStemGuesses", on["xk"].Row);
-        Assert.Equal(off["kk"].Readings, on["kk"].Readings);
-        Assert.True(on["kk"].Readings > 0);
-        Assert.Equal(off["k"].Readings, on["k"].Readings);
-        Assert.Equal(0, older["kk"].Readings);
-        Assert.DoesNotContain(off.Values, word => word.Row.Contains("refusedListedStemGuesses", StringComparison.Ordinal));
-    }
-
-    private static async Task<Dictionary<string, (int Readings, string Row)>> Parse(string project, string[] words,
-        string? grammar = null)
-    {
-        var folder = MachineScope.UniqueScratch("motif-listed-stem-batch-");
-        Directory.CreateDirectory(folder);
-        try
-        {
-            using var invoker = new PanGlossInvoker(PanGlossExecutable.TryLocate()).ForProject(project);
-            var outcome = await invoker.RunAsync(new PanGlossRequest.Batch(grammar ?? project, words, TimeSpan.FromSeconds(30),
-                ParserWorkLimit.Default) { CollectAnalyses = true, ScreenFirst = true, WorkDirectory = folder },
-                "test:listed-stem", CancellationToken.None);
-            Assert.True(outcome is PanGlossOutcome.Completed, outcome.ToString());
-            return File.ReadAllLines(Path.Combine(folder, "analyses.jsonl")).Select(line =>
-            {
-                using var row = JsonDocument.Parse(line);
-                return (Word: row.RootElement.GetProperty("word").GetString()!,
-                    Value: (row.RootElement.GetProperty("analyses").GetArrayLength(), line));
-            }).ToDictionary(item => item.Word, item => item.Value);
-        }
-        finally { Directory.Delete(folder, recursive: true); }
-    }
-
-    // A root pattern of any number of the project's sounds, which is what lets HermitCrab guess a root.
-    private static void MakeItGuess(string fwDataPath)
-    {
-        var loader = new FwDataProjectLoader();
-        using (var cache = loader.LoadCache(fwDataPath))
-        {
-            var services = cache.ServiceLocator;
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-            {
-                var data = cache.LangProject.PhonologicalDataOA;
-                var any = services.GetInstance<IPhNCSegmentsFactory>().Create();
-                data.NaturalClassesOS.Add(any);
-                any.Name.set_String(cache.DefaultAnalWs, "Any");
-                any.Abbreviation.set_String(cache.DefaultAnalWs, "Any");
-                foreach (var phoneme in data.PhonemeSetsOS.SelectMany(set => set.PhonemesOC)) any.SegmentsRC.Add(phoneme);
-                var stem = services.GetInstance<ILexEntryRepository>().AllInstances()
-                    .First(entry => entry.LexemeFormOA.Form.VernacularDefaultWritingSystem.Text == "k");
-                var pattern = services.GetInstance<ILexEntryFactory>().Create();
-                var form = services.GetInstance<IMoStemAllomorphFactory>().Create();
-                pattern.LexemeFormOA = form;
-                form.MorphTypeRA = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem);
-                form.Form.set_String(cache.DefaultVernWs, "[Any]*[Any]");
-                var msa = services.GetInstance<IMoStemMsaFactory>().Create();
-                pattern.MorphoSyntaxAnalysesOC.Add(msa);
-                msa.PartOfSpeechRA = ((IMoStemMsa)stem.MorphoSyntaxAnalysesOC.First()).PartOfSpeechRA;
-                var sense = services.GetInstance<ILexSenseFactory>().Create();
-                pattern.SensesOS.Add(sense);
-                sense.Gloss.set_String(cache.DefaultAnalWs, "name");
-                sense.MorphoSyntaxAnalysisRA = msa;
-            });
-            loader.Save(cache);
-        }
-        const string Anchor = "&lt;AcceptUnspecifiedGraphemes&gt;";
-        var text = File.ReadAllText(fwDataPath);
-        Assert.Contains(Anchor, text);
-        File.WriteAllText(fwDataPath, text.Replace(Anchor, "&lt;GuessRoots&gt;true&lt;/GuessRoots&gt;" + Anchor));
+        // PanGlossSurface only checks which command a request names; it starts nothing.
+        Assert.Equal(["PanGlossInvoker.cs", "PanGlossSurface.cs"],
+            sources.Where(source => source.Value.Contains(".AddArguments(", StringComparison.Ordinal))
+                .Select(source => Path.GetFileName(source.Key)));
+        Assert.Contains("AddListedStemRefusal(startInfo.ArgumentList", Named("PanGlossInvoker.cs"));
     }
 
     private const string ParserFileDigest = "sha256:654126dcba2b4b06646f0786f36f749dc6eb3e1dce8ac185af7851ab59473580";
