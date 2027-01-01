@@ -80,6 +80,64 @@ public sealed class BoundedReviewSummaryTests
     }
 
     [Fact]
+    public async Task LargeAdvisoryChangeListsShrinkWithinBudgetAndCapRemovedSenseIds()
+    {
+        static string Cid(int n, short k) => SIL.Motif.Contract.Ids.CanonicalId.FromGuid(new Guid(n, k, 0, new byte[8])).Value;
+        var published = await RunAsync(4, _ => [Reading(1, 1)], _ => null);
+        var featureChanges = Enumerable.Range(1, 10)
+            .Select(i => new FeatureChangeGroup(Cid(i, 1), Cid(i, 2), Cid(i, 3), "removed", i, "word" + i))
+            .ToArray();
+        var allomorphChanges = Enumerable.Range(1, 10)
+            .Select(i => new AllomorphChangeGroup(Cid(i, 1), Cid(i, 2), Cid(i, 3), Cid(i, 4), i, "word" + i))
+            .ToArray();
+        var senseChanges = Enumerable.Range(1, 10)
+            .Select(i => new SenseReducedGroup(Cid(i, 1), Cid(i, 2),
+                [.. Enumerable.Range(1, 12).Select(s => Cid(s + i * 20, 5))], i, "word" + i))
+            .ToArray();
+        var report = published.Report with
+        {
+            Losses = new TrialLosses([], [], [])
+            {
+                PartialLosses = new TrialPartialLosses(3, 2)
+                {
+                    FeatureOnly = new TrialFeatureOnlyChanges(10, featureChanges),
+                    AllomorphOnly = new TrialAllomorphOnlyChanges(10, allomorphChanges),
+                    SenseReduced = new TrialSenseReducedChanges(10, senseChanges),
+                },
+            },
+        };
+        var alertRows = featureChanges.Select(c => new ReadingAlert(
+            c.ExampleWord, "c1", "informational", ReadingAlertKinds.DisapprovedGained)).ToArray();
+        var alertSummary = new ReadingAlertSummary(0, 10, new Dictionary<string, long> { [ReadingAlertKinds.DisapprovedGained] = 10 },
+            0, 10, 0, 0.0) { FeatureChanges = featureChanges };
+        var alerts = new AlertRead(new ReadingAlertTable.Result(
+            new ReadingAlerts(alertSummary, alertRows), new Dictionary<string, string>()), null);
+
+        var result = BoundedReviewSummary.Project(
+            new AvailableTrialResult(report),
+            alerts,
+            facts: null,
+            page: null,
+            coverageNotice: null,
+            request: null,
+            BoundedReviewSummary.SummaryBudget.Default(ProposalTrialRequest.DefaultLimit));
+
+        Assert.Null(result.Refusal);
+        Assert.NotNull(result.Json);
+        Assert.True(Encoding.UTF8.GetByteCount(result.Json!) <= ProposalTrialRequest.BudgetBytes,
+            $"Expected <= {ProposalTrialRequest.BudgetBytes} bytes, got {Encoding.UTF8.GetByteCount(result.Json!)}");
+        var counts = JsonNode.Parse(result.Json!)!["counts"]!;
+        Assert.Equal(10, counts["featureOnlyChanges"]!["words"]!.GetValue<long>());
+        Assert.Equal(10, counts["allomorphOnlyChanges"]!["words"]!.GetValue<long>());
+        Assert.Equal(10, counts["senseReducedChanges"]!["words"]!.GetValue<long>());
+        foreach (var row in counts["senseReducedChanges"]!["changes"]!.AsArray())
+        {
+            Assert.Equal(5, row!["removedSenseIds"]!.AsArray().Count);
+            Assert.Equal(7, row["removedSenseIdsOmitted"]!.GetValue<int>());
+        }
+    }
+
+    [Fact]
     public async Task LargeLaterDeclarationsAndMeaningLossesStayWithinBudget()
     {
         var published = await RunAsync(4, _ => [Reading(1, 1)], _ => null);

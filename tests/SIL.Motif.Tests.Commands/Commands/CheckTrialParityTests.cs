@@ -576,6 +576,96 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
         Assert.Equal(1, available.Report.Losses.PartialLosses.SenseReduced!.WordCount);
     }
 
+    [Fact]
+    public void CheckCompareFailsClosedWhenEvidenceAnalysesArePartiallyUnsigned()
+    {
+        static string Cid(int n, short k) => CanonicalId.FromGuid(new Guid(n, k, 0, new byte[8])).Value;
+        var beforeSig = new SIL.Motif.Contract.HandAnalysis.ReadingSignature([
+            new SIL.Motif.Contract.HandAnalysis.ReadingMorpheme(Cid(1, 1), Cid(1, 4), [],
+                SIL.Motif.Contract.HandAnalysis.ReadingSenseStatus.Resolved, Cid(1, 2), Cid(1, 3), null, true, null, []),
+            new SIL.Motif.Contract.HandAnalysis.ReadingMorpheme(Cid(10, 1), null, [],
+                SIL.Motif.Contract.HandAnalysis.ReadingSenseStatus.Unresolved, Cid(10, 2), Cid(100, 3), null, false, null, []),
+        ]);
+        var afterSig = new SIL.Motif.Contract.HandAnalysis.ReadingSignature([
+            beforeSig.Morphemes[0],
+            beforeSig.Morphemes[1] with { AllomorphId = Cid(101, 3) },
+        ]);
+        var signedBefore = new ParseAnalysis([]) { Signature = beforeSig };
+        var signedAfter = new ParseAnalysis([]) { Signature = afterSig };
+        var unsignedAfter = new ParseAnalysis([]) { Signature = null };
+        var before = new Dictionary<string, CheckCommand.Answer>
+        {
+            ["w"] = new([new CheckCommand.Reading("k", "t", "s", signedBefore)], null, null)
+            {
+                Evidence = new ParseWordEvidence("pangloss.parse-analysis", 0, "w", 1, false, false, false, [signedBefore], []),
+            },
+        };
+        var after = new Dictionary<string, CheckCommand.Answer>
+        {
+            ["w"] = new([new CheckCommand.Reading("k", "t", "s", signedAfter)], null, null)
+            {
+                Evidence = new ParseWordEvidence("pangloss.parse-analysis", 0, "w", 1, false, false, false, [signedAfter, unsignedAfter], []),
+            },
+        };
+
+        var check = CheckCommand.Compare(["w"], [], LowercasePass.ForTag("qaa"), before, after, []);
+        Assert.Null(check.AllomorphChanges);
+        Assert.Null(check.SenseReduced);
+    }
+
+    [Fact]
+    public void CheckCompareSkipsUnmeasuredWordsBeforePartialTally()
+    {
+        static string Cid(int n, short k) => CanonicalId.FromGuid(new Guid(n, k, 0, new byte[8])).Value;
+        var beforeSig = new SIL.Motif.Contract.HandAnalysis.ReadingSignature([
+            new SIL.Motif.Contract.HandAnalysis.ReadingMorpheme(Cid(1, 1), Cid(1, 4), [],
+                SIL.Motif.Contract.HandAnalysis.ReadingSenseStatus.Resolved, Cid(1, 2), Cid(1, 3), null, true, null, []),
+            new SIL.Motif.Contract.HandAnalysis.ReadingMorpheme(Cid(10, 1), null, [],
+                SIL.Motif.Contract.HandAnalysis.ReadingSenseStatus.Unresolved, Cid(10, 2), Cid(100, 3), null, false, null, []),
+        ]);
+        var afterSig = new SIL.Motif.Contract.HandAnalysis.ReadingSignature([
+            beforeSig.Morphemes[0],
+            beforeSig.Morphemes[1] with { AllomorphId = Cid(101, 3) },
+        ]);
+        var morphBefore = new ParseMorph(new Guid(100, 3, 0, new byte[8]).ToString("D"),
+            new Guid(10, 2, 0, new byte[8]).ToString("D"), null, null);
+        var morphAfter = new ParseMorph(new Guid(101, 3, 0, new byte[8]).ToString("D"),
+            new Guid(10, 2, 0, new byte[8]).ToString("D"), null, null);
+        var aBefore = new ParseAnalysis([morphBefore]) { Signature = beforeSig, MorphemeAcceptance = [ReadingAcceptance.LexiconBacked] };
+        var aAfter = new ParseAnalysis([morphAfter]) { Signature = afterSig, MorphemeAcceptance = [ReadingAcceptance.LexiconBacked] };
+        var before = new Dictionary<string, CheckCommand.Answer>
+        {
+            ["Walked"] = new([], "not-segmentable", null)
+            {
+                Evidence = new ParseWordEvidence("pangloss.parse-analysis", 0, "Walked", 1, false, false, true, [], []),
+            },
+            ["walked"] = new([new CheckCommand.Reading("k1", "t", "s", aBefore)], null, null)
+            {
+                Evidence = new ParseWordEvidence("pangloss.parse-analysis", 0, "walked", 1, false, false, false, [aBefore], []),
+            },
+        };
+        var after = new Dictionary<string, CheckCommand.Answer>
+        {
+            ["Walked"] = new([new CheckCommand.Reading("k2", "t", "s", aAfter)], null, null)
+            {
+                Evidence = new ParseWordEvidence("pangloss.parse-analysis", 0, "Walked", 1, false, false, false, [aAfter], []),
+            },
+            ["walked"] = new([], "capped", null)
+            {
+                Evidence = new ParseWordEvidence("pangloss.parse-analysis", 0, "walked", 1, true, false, false, [], []),
+            },
+        };
+        var cases = new[]
+        {
+            new ReviewPlannedCase("c/1", "k/1", "Walked", "qaa", null,
+                [new ReviewMembership("gold", "Walked", "regression", 1, null, null, [])], []),
+        };
+
+        var check = CheckCommand.Compare(["Walked"], [], LowercasePass.ForTag("qaa"), before, after, cases);
+        Assert.Equal("capped", Assert.Single(check.Unknown.Rows).Why);
+        Assert.Null(check.AllomorphChanges);
+    }
+
     private (string Path, Dictionary<string, ParseMorph[]> Readings) Project(bool baseline = true,
         string? capitalApproved = null, Action<LcmCache, Dictionary<string, ParseMorph[]>>? seed = null)
     {

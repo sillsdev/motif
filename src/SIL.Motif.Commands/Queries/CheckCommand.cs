@@ -834,21 +834,17 @@ public static class CheckCommand
         var silent = new List<string>();
         var open = new List<string>();
         var partialTally = new PartialLossTally();
-        static SIL.Motif.Contract.HandAnalysis.ReadingSignature[]? SignaturesOf(Answer answer) =>
-            answer.Evidence?.Analyses is { Count: > 0 } analyses && analyses.All(a => a.Signature is not null)
-                ? [.. analyses.Select(a => a.Signature!)]
-                : answer.Readings.Count > 0 && answer.Readings.All(r => r.Analysis?.Signature is not null)
-                    ? [.. answer.Readings.Select(r => r.Analysis!.Signature!)]
-                    : null;
+        static SIL.Motif.Contract.HandAnalysis.ReadingSignature[]? SignaturesOf(Answer answer)
+        {
+            if (answer.Evidence?.Analyses is { Count: > 0 } analyses)
+                return analyses.All(a => a.Signature is not null) ? [.. analyses.Select(a => a.Signature!)] : null;
+            return answer.Readings.Count > 0 && answer.Readings.All(r => r.Analysis?.Signature is not null)
+                ? [.. answer.Readings.Select(r => r.Analysis!.Signature!)]
+                : null;
+        }
         foreach (var word in words)
         {
             var (old, now) = (Of(before, word), Of(after, word));
-            if (old.Unknown is null && now.Unknown is null &&
-                SignaturesOf(old) is { } oldSigs && SignaturesOf(now) is { } nowSigs)
-            {
-                var wordPairing = WordComparisonEngine.PairReadings(oldSigs, nowSigs, merges);
-                partialTally.Add(word, wordPairing);
-            }
             var goneReadings = old.Readings.ExceptBy(now.Readings.Select(r => r.Key), r => r.Key).ToList();
             var approved = !lostExpected.TryGetValue(word, out var morphologies) ? [] : goneReadings
                 .Where(reading => morphologies.Any(expected => AnalysisMorphologyMatcher.Matches(reading.Analysis!, expected)))
@@ -896,6 +892,16 @@ public static class CheckCommand
                 continue;
             }
             if (old.Readings.Count == 0 && now.Readings.Count == 0) silent.Add(word);
+            if (SignaturesOf(old) is { } oldSigs && SignaturesOf(now) is { } nowSigs)
+            {
+                if (before.GetValueOrDefault(word) is not { Readings.Count: > 0 } &&
+                    casing.LowercaseOf(word) is { } lowerForm &&
+                    after.GetValueOrDefault(word) is { Readings.Count: > 0 } &&
+                    after.GetValueOrDefault(lowerForm) is { Unknown: null, Readings.Count: > 0 } lowerAfter &&
+                    SignaturesOf(lowerAfter) is { } lowerSigs)
+                    nowSigs = [.. nowSigs, .. lowerSigs];
+                partialTally.Add(word, WordComparisonEngine.PairReadings(oldSigs, nowSigs, merges));
+            }
             var newReadings = now.Readings.ExceptBy(old.Readings.Select(r => r.Key), r => r.Key).ToList();
             // Lowercase readings belong to the lowercase wordform: one it still has is not gone.
             if (before.GetValueOrDefault(word) is not { Readings.Count: > 0 } && casing.LowercaseOf(word) is { } lowercase &&

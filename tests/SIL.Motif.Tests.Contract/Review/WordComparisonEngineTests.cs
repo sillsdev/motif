@@ -336,4 +336,85 @@ public sealed class WordComparisonEngineTests
         Assert.True(text.IndexOf("splits a listed word", StringComparison.Ordinal) <
             text.IndexOf("no exact identity", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void AffixAllomorphSwapWithNarrowedOrLostUnresolvedStemSensesRemainsLost()
+    {
+        string s1 = Id(1, 4), s2 = Id(2, 4), s3 = Id(3, 4), s99 = Id(99, 4);
+        var before = Sig(Stem(1, 1, 1, candidates: [s1, s2, s3]), Affix(10, 10, 100));
+        var goldMembership = new[] { new ReviewMembership("gold", "gold", "regression", 1, null, null, []) };
+        var rules = new WordRules(EntryMergeMap.Empty, new HashSet<string>(StringComparer.Ordinal) { "gold" }, new HashSet<string>());
+
+        foreach (var after in new[]
+        {
+            Sig(Stem(1, 1, 1, candidates: [s1, s2]), Affix(10, 10, 101)),
+            Sig(Stem(1, 1, 1), Affix(10, 10, 101)),
+            Sig(Stem(1, 1, 1, senseId: s99), Affix(10, 10, 101)),
+        })
+        {
+            var pairing = WordComparisonEngine.PairReadings([before], [after]);
+            Assert.Single(pairing.Lost);
+            Assert.Single(pairing.Added);
+            Assert.Empty(pairing.Pairs);
+
+            var compared = WordComparisonEngine.CompareCase(new WordComparisonInput(
+                Case([ExactRow(Side.Before, before), ExactRow(Side.After, after)], goldMembership),
+                rules,
+                RetiredBefore: [new ParseAnalysis([]) { Signature = before }],
+                RetiredAfter: [new ParseAnalysis([]) { Signature = after }]));
+            Assert.Single(compared.Verdict.LostReadings);
+
+            var tally = new PartialLossTally();
+            tally.Add("combo", pairing);
+            var summary = tally.Summary([]);
+            Assert.Equal(1, summary.WordCount);
+            Assert.Null(summary.AllomorphOnly);
+            Assert.Null(summary.SenseReduced);
+        }
+    }
+
+    [Fact]
+    public void GoldWordWithNarrowedUnresolvedStemSensesHoldsViaLostReadings()
+    {
+        string s1 = Id(1, 4), s2 = Id(2, 4), s3 = Id(3, 4);
+        var before = Sig(Stem(1, 1, 1, candidates: [s1, s2, s3]));
+        var after = Sig(Stem(1, 1, 1, candidates: [s1, s2]));
+        var goldMembership = new[] { new ReviewMembership("gold", "gold", "regression", 1, null, null, []) };
+        var rules = new WordRules(EntryMergeMap.Empty, new HashSet<string>(StringComparer.Ordinal) { "gold" }, new HashSet<string>());
+
+        var compared = WordComparisonEngine.CompareCase(new WordComparisonInput(
+            Case([ExactRow(Side.Before, before), ExactRow(Side.After, after)], goldMembership),
+            rules,
+            RetiredBefore: [new ParseAnalysis([]) { Signature = before }],
+            RetiredAfter: [new ParseAnalysis([]) { Signature = after }]));
+
+        Assert.Single(compared.Verdict.LostReadings);
+        Assert.True(compared.PartialPairing!.HasSenseReduced);
+    }
+
+    [Fact]
+    public void EntryMergeMapRemapPairsMergedReadingAsMerge()
+    {
+        var merges = EntryMergeMap.From([new EntryMergeStep(
+            Id(1, 1),
+            Id(2, 1),
+            new Dictionary<string, string> { [Id(1, 2)] = Id(2, 2) },
+            new Dictionary<string, string> { [Id(1, 3)] = Id(2, 3) },
+            new Dictionary<string, string> { [Id(1, 4)] = Id(2, 4) })]);
+        var oldSig = Sig(Stem(1, 1, 1, senseId: Id(1, 4)));
+        var mergedSig = Sig(Stem(2, 2, 2, senseId: Id(2, 4)));
+
+        // Survivor added: old=[oldSig] -> [mergedSig].
+        var added = WordComparisonEngine.PairReadings([oldSig], [mergedSig], merges);
+        Assert.Empty(added.Lost);
+        Assert.Empty(added.Added);
+        Assert.Equal(ReadingPairKind.Merge, Assert.Single(added.Pairs).Kind);
+
+        // Survivor already exact: old=[oldSig, mergedSig] -> [mergedSig].
+        var existing = WordComparisonEngine.PairReadings([oldSig, mergedSig], [mergedSig], merges);
+        Assert.Empty(existing.Lost);
+        Assert.Empty(existing.Added);
+        Assert.Contains(existing.Pairs, p => p.Before == mergedSig && p.Kind == ReadingPairKind.Exact);
+        Assert.Contains(existing.Pairs, p => p.Before == oldSig && p.Kind == ReadingPairKind.Merge);
+    }
 }

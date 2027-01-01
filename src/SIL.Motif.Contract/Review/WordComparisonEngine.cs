@@ -218,10 +218,10 @@ public static class WordComparisonEngine
             (left, right) => SameMorphemes(left, right, checkFeatures: false, requireSameAllomorph: true, allomorphScope) &&
                 ReadingDeltaBuilder.ListedSensesKept(left, right));
 
-        // Pass 6: AllomorphChange (same analysis and features; resolved senses kept; allomorph changed within scope).
+        // Pass 6: AllomorphChange (same analysis, features and kept senses; allomorph changed).
         PairPass(lostCandidates, added, pairs, ReadingPairKind.AllomorphChange,
             (left, right) => SameMorphemes(left, right, checkFeatures: true, requireSameAllomorph: false, allomorphScope) &&
-                SensesPreservingResolved(left, right));
+                ReadingDeltaBuilder.ListedSensesKept(left, right));
 
         return new ReadingPairingResult(pairs, lostCandidates, added);
     }

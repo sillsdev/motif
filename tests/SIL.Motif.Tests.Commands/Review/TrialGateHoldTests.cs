@@ -1320,6 +1320,61 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
         Assert.Contains("Allomorph changed: ", text, StringComparison.Ordinal);
         Assert.Contains("Senses narrowed: ", text, StringComparison.Ordinal);
         Assert.Contains("1 sense removed from reading, 1 word (not a lost reading; e.g. narrowed)", text, StringComparison.Ordinal);
+        Assert.Equal(TrialGateState.Unmeasured, report.Report.Gate!.State);
+        var lostGold = Assert.Single(report.Report.Gate.Holds!, hold => hold.Kind == TrialHoldKind.LostGoldReadings);
+        Assert.Contains("narrowed", lostGold.Words);
+        Assert.DoesNotContain("affixswap", lostGold.Words);
+    }
+
+    [Fact]
+    public void ResolvePartialNamesResolvesRealEntryAllomorphAndSenseNames()
+    {
+        using var cache = pristine.NewScratch();
+        ILexEntry affixEntry = null!, stemEntry = null!;
+        IMoAffixAllomorph alloA = null!, alloB = null!;
+        ILexSense sense1 = null!, sense2 = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            affixEntry = services.GetInstance<ILexEntryFactory>().Create();
+            alloA = services.GetInstance<IMoAffixAllomorphFactory>().Create();
+            affixEntry.LexemeFormOA = alloA;
+            alloA.Form.set_String(cache.DefaultVernWs, "-a");
+            alloB = services.GetInstance<IMoAffixAllomorphFactory>().Create();
+            affixEntry.AlternateFormsOS.Add(alloB);
+            alloB.Form.set_String(cache.DefaultVernWs, "-b");
+            var affixSense = services.GetInstance<ILexSenseFactory>().Create();
+            affixEntry.SensesOS.Add(affixSense);
+            affixSense.Gloss.set_String(cache.DefaultAnalWs, "PL");
+
+            stemEntry = services.GetInstance<ILexEntryFactory>().Create();
+            var stemForm = services.GetInstance<IMoStemAllomorphFactory>().Create();
+            stemEntry.LexemeFormOA = stemForm;
+            stemForm.Form.set_String(cache.DefaultVernWs, "kat");
+            sense1 = services.GetInstance<ILexSenseFactory>().Create();
+            stemEntry.SensesOS.Add(sense1);
+            sense1.Gloss.set_String(cache.DefaultAnalWs, "cat");
+            sense2 = services.GetInstance<ILexSenseFactory>().Create();
+            stemEntry.SensesOS.Add(sense2);
+            sense2.Gloss.set_String(cache.DefaultAnalWs, "kitty");
+        });
+
+        var partial = new TrialPartialLosses(0, 0)
+        {
+            AllomorphOnly = new TrialAllomorphOnlyChanges(2, [new AllomorphChangeGroup(
+                CanonicalId.FromGuid(affixEntry.Guid).Value, "msa",
+                CanonicalId.FromGuid(alloA.Guid).Value, CanonicalId.FromGuid(alloB.Guid).Value, 2, "w")]),
+            SenseReduced = new TrialSenseReducedChanges(1, [new SenseReducedGroup(
+                CanonicalId.FromGuid(stemEntry.Guid).Value, "msa",
+                [CanonicalId.FromGuid(sense1.Guid).Value, CanonicalId.FromGuid(sense2.Guid).Value], 1, "kat")]),
+        };
+
+        var named = TrialAlertReader.ResolvePartialNames(cache, partial);
+        var allo = Assert.Single(named.AllomorphOnly!.Changes);
+        Assert.Equal(("-a (PL)", "-a", "-b"), (allo.EntryId, allo.OldAllomorphId, allo.NewAllomorphId));
+        var sense = Assert.Single(named.SenseReduced!.Changes);
+        Assert.Equal("kat (cat)", sense.EntryId);
+        Assert.Equal(["cat", "kitty"], sense.RemovedSenseIds);
     }
 
     [Fact]
