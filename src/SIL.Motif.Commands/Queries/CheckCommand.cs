@@ -390,7 +390,7 @@ public static class CheckCommand
         }
     }
 
-    internal static Dictionary<string, Answer> Stored(MotifDatabase database, BaselineRecord baseline,
+    private static Dictionary<string, Answer> Stored(MotifDatabase database, BaselineRecord baseline,
         IReadOnlyList<string> words, LowercasePass casing, TrialLimits limits, LcmCache cache, string parserPath,
         ProjectLocator project, CancellationToken cancellationToken)
     {
@@ -407,6 +407,30 @@ public static class CheckCommand
                 if (row.Morphology is { } evidence && reuse.ServedWords.Contains(row.Word))
                     answers.TryAdd(row.Word, names.Read(evidence, row.ParserWork));
         return answers;
+    }
+
+    // Only the ids, of finished stored parses: naming every reading costs seconds on thousands of words.
+    internal static Dictionary<string, HashSet<string>> StoredReadingIds(MotifDatabase database, BaselineRecord baseline,
+        IReadOnlyList<string> words, LowercasePass casing, TrialLimits limits, LcmCache cache, string parserPath,
+        CancellationToken cancellationToken)
+    {
+        var ids = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        var assessments = new AssessmentRepository(database);
+        var scope = new AssessmentScope.Words(words, [AssessmentKind.Coverage, AssessmentKind.Correctness],
+            limits.PerWordLimit, limits.PerWordParserWorkLimit) { Casing = casing, SecondPass = limits.SecondPass };
+        if (BeforeAssessmentReuse.FindPartial(database, assessments, baseline.Token, scope, cache, parserPath,
+                cancellationToken) is not { } reuse)
+            return ids;
+        var signatures = new ReadingSignatureReader(cache);
+        var served = reuse.ServedWords.ToHashSet(StringComparer.Ordinal);
+        foreach (var assessment in reuse.AssessmentIds)
+            foreach (var row in assessments.StreamMorphology(assessment, served))
+                if (row.Morphology is { } evidence && UnknownOf(evidence) is null)
+                    ids.TryAdd(row.Word, evidence.Analyses
+                        .Select(analysis => (analysis.MorphemeAcceptance is null
+                            ? signatures.CaptureVerified(analysis) : analysis).Signature?.Id)
+                        .OfType<string>().ToHashSet(StringComparer.Ordinal));
+        return ids;
     }
 
     // One batch of the words, and one more under the second-pass limits for those the first left unfinished.

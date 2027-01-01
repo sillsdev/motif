@@ -118,8 +118,7 @@ internal static class TrialDeclarationCheck
         var causes = new List<Cause>();
         for (var index = 0; index < lines.Count; index++)
         {
-            // Blank lines in front keep the parser's line number the file's own.
-            var (parsed, error) = LostReadingCauses.Parse([.. Enumerable.Repeat("", index), lines[index]], name);
+            var (parsed, error) = LostReadingCauses.Parse([lines[index]], name);
             if (error is not null)
                 bad.Add((name, index + 1, error[(error.IndexOf(": ", StringComparison.Ordinal) + 2)..]));
             else
@@ -159,15 +158,13 @@ internal static class TrialDeclarationCheck
         var words = losses.Select(loss => (Loss: loss, Word: Spelled(loss.Word))).ToArray();
         var limits = request.Limits ??
             JobCommands.ResolveTrialLimits(database, project, null, parserPath)?.Limits ?? CheckCommand.DefaultLimits();
-        var stored = CheckCommand.Stored(database, baseline,
+        var stored = CheckCommand.StoredReadingIds(database, baseline,
             words.Select(item => item.Word).Distinct(StringComparer.Ordinal).ToArray(), casing, limits, cache,
-            parserPath, project, cancellationToken);
+            parserPath, cancellationToken);
         foreach (var (loss, word) in words)
         {
             var forms = casing.Expand([word]).Words;
-            if (!forms.All(form => stored.TryGetValue(form, out var answer) && answer.Unknown is null)) continue;
-            if (forms.Any(form => stored[form].Evidence!.Analyses.Any(analysis => analysis.Signature?.Id == loss.Id)))
-                continue;
+            if (!forms.All(stored.ContainsKey) || forms.Any(form => stored[form].Contains(loss.Id))) continue;
             bad.Add((lossName, loss.Line, $"the analysis id {Quote(loss.Id)} is not a reading the Baseline has for " +
                 $"{Quote(loss.Word)}. Copy the id from a report of this word."));
         }
