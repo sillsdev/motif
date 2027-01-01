@@ -1,0 +1,1 @@
+- Added an advisory `unreachedMeanings` report to `grammar check` (saved readings only, zero parses) listing entries with meanings on an analysis that reads no word while another analysis of the same entry reads words without those meanings, sorted largest-first by running words. (#2931)

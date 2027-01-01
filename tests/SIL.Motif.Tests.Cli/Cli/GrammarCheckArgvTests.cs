@@ -74,12 +74,39 @@ public sealed class GrammarCheckArgvTests(PristineProjectFixture pristine) : IDi
         var human = Run("grammar", "check", "--project", project);
 
         Assert.Null(before.MultiReadingTypes);
+        Assert.Null(before.UnreachedMeanings);
         Assert.Equal(0, json.ExitCode);
         var after = ProjectionJson.Deserialize<GrammarCheckResponse>(json.Output)!;
         Assert.Equal(1, after.MultiReadingTypes!.MeasuredTypes);
         Assert.Equal(0, after.MultiReadingTypes.Types);
+        Assert.NotNull(after.UnreachedMeanings);
+        Assert.Empty(after.UnreachedMeanings.Entries);
         JsonAssert.HasKey(json.Output, "multiReadingTypes");
+        JsonAssert.HasKey(json.Output, "unreachedMeanings");
         Assert.Contains("Word types with more than one reading: 0 of 1", human.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RenderGrammarCheckPrintsAdvisoryUnreachedMeaningsWithoutChangingFindings()
+    {
+        var response = new GrammarCheckResponse([], HasBaseline: true)
+        {
+            UnreachedMeanings = new UnreachedMeaningsReport(
+            [
+                new UnreachedMeaningEntry(
+                    "entry-1", "uganda", 11_635, ["Uganda"],
+                    new UnreachedMeaningAnalysis("msa-1", "n:Country", ["Uganda"]),
+                    new UnreachedMeaningAnalysis("msa-2", "n:People", ["Ugandan"]),
+                    ["uganda"]),
+            ]),
+        };
+
+        var text = SIL.Motif.Cli.Rendering.DiagnosticsTextRenderer.RenderGrammarCheck(response);
+
+        Assert.Contains("Grammar findings: 0", text, StringComparison.Ordinal);
+        Assert.Contains("Unreached meanings (advisory): 1 entry (11,635 running words)", text, StringComparison.Ordinal);
+        Assert.Contains("uganda: \"Uganda\" on n:Country (0 words) unreached; 11,635 running words read through n:People (\"Ugandan\")",
+            text, StringComparison.Ordinal);
     }
 
     [Fact]

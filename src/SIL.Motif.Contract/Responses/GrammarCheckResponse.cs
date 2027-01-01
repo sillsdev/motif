@@ -49,6 +49,13 @@ public sealed record GrammarCheckResponse(IReadOnlyList<GrammarWarning> Findings
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public MultiReadingTypes? MultiReadingTypes { get; init; }
 
+    /// <summary>
+    /// Advisory list of entries with a meaning on one analysis through which no word in the saved readings is read,
+    /// while words are read through another analysis of the same entry lacking that meaning; null when unavailable.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public UnreachedMeaningsReport? UnreachedMeanings { get; init; }
+
     /// <summary>The parser's per-code summary rows, used to group findings for display.</summary>
     public IReadOnlyList<GrammarWarningSummary> Summary { get; init; } = [];
 

@@ -159,6 +159,7 @@ public static class GrammarCheckQuery
 
             BaselineReadCache? reader = null;
             GrammarCheckResponse response;
+            IReadOnlyList<EntryAnalysisCandidate>? entryAnalyses;
             try
             {
                 LcmCache Cache() => (reader ??= BaselineReadCache.Open(baseline.FwDataPath)).Cache;
@@ -195,6 +196,7 @@ public static class GrammarCheckQuery
                     projected = StoredAnalysisBundleWarnings.AddTo(projected, Cache());
                 projected = ReduplicationOrderWarnings.AddTo(projected, Cache());
                 projected = OverlappingSimultaneousFocusWarnings.AddTo(projected, Cache());
+                entryAnalyses = UnreachedMeaningsReader.ReadEntries(Cache());
                 response = projected with
                 {
                     Findings = projected.Findings.Select(finding => WithReach(finding, Cache)).ToArray(),
@@ -209,7 +211,7 @@ public static class GrammarCheckQuery
                 reader?.Dispose();
             }
             return CommandOutcome<GrammarCheckResponse>.Success(
-                WarningWordsQuery.WithYourWords(database, project, response, baseline.Token));
+                WarningWordsQuery.WithYourWords(database, project, response, baseline.Token, entryAnalyses));
         });
     }
 

@@ -19,6 +19,9 @@ public sealed class TrialPhaseLogTests
         var snapshot = log.Snapshot();
 
         Assert.Equal(TrialPhaseNames.All, snapshot.Select(phase => phase.Name));
+        Assert.Contains(TrialPhaseNames.Setup, TrialPhaseNames.All);
+        Assert.Contains(TrialPhaseNames.ReuseCheck, TrialPhaseNames.All);
+        Assert.Contains(TrialPhaseNames.Commit, TrialPhaseNames.All);
         Assert.Equal(5, snapshot.Single(phase => phase.Name == TrialPhaseNames.ParseAfter).Seconds);
         Assert.Equal(TrialPhaseNames.Reused, snapshot.Single(phase => phase.Name == TrialPhaseNames.ParseBefore).Note);
         Assert.Equal(TrialPhaseNames.NotRun, snapshot.Single(phase => phase.Name == TrialPhaseNames.Cleanup).Note);

@@ -328,6 +328,7 @@ internal static class DiagnosticsTextRenderer
             text.AppendLine($"Advisory: {advisory.Message}");
         if (response.TranslationReadiness is { } readiness) AppendTranslationReadiness(text, readiness);
         if (response.MultiReadingTypes is { } multi) AppendMultiReadingTypes(text, multi);
+        if (response.UnreachedMeanings is { Entries.Count: > 0 } unreached) AppendUnreachedMeanings(text, unreached);
         foreach (var summary in response.Summary.Take(CliTextFormatting.KindRowLimit))
             text.AppendLine($"  {summary.Code}: {summary.Count:N0} {summary.Level.ToWireValue()}");
         AppendMoreKinds(text, response.Summary.Count);
@@ -344,6 +345,23 @@ internal static class DiagnosticsTextRenderer
             text.AppendLine($"  {group.Pattern}: {group.Types:N0} ({string.Join(", ", group.Examples)})");
         if (multi.Groups.Count > CliTextFormatting.KindRowLimit)
             text.AppendLine($"  and {multi.Groups.Count - CliTextFormatting.KindRowLimit:N0} more patterns; --json lists every one");
+    }
+
+    private static void AppendUnreachedMeanings(StringBuilder text, UnreachedMeaningsReport report)
+    {
+        var noun = report.Entries.Count == 1 ? "entry" : "entries";
+        text.AppendLine($"Unreached meanings (advisory): {report.Entries.Count:N0} {noun} ({report.TotalRunningWords:N0} running words)");
+        foreach (var entry in report.Entries.Take(CliTextFormatting.KindRowLimit))
+        {
+            var hidden = string.Join(", ", entry.HiddenMeanings.Select(meaning => $"\"{meaning}\""));
+            var reached = entry.ReachedAnalysis.Meanings.Count == 0
+                ? "no gloss"
+                : string.Join(", ", entry.ReachedAnalysis.Meanings.Select(meaning => $"\"{meaning}\""));
+            text.AppendLine($"  {entry.Headword}: {hidden} on {entry.UnreachedAnalysis.Label} (0 words) unreached; " +
+                $"{entry.RunningWords:N0} running words read through {entry.ReachedAnalysis.Label} ({reached})");
+        }
+        if (report.Entries.Count > CliTextFormatting.KindRowLimit)
+            text.AppendLine($"  and {report.Entries.Count - CliTextFormatting.KindRowLimit:N0} more entries; --json lists every one");
     }
 
     private static void AppendTranslationReadiness(StringBuilder text, TranslationReadinessReport readiness)

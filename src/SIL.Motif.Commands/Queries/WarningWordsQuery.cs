@@ -20,7 +20,8 @@ public static class WarningWordsQuery
     /// Baseline and default Selection; words remain unknown when matching context is unavailable.
     /// </summary>
     internal static GrammarCheckResponse WithYourWords(MotifDatabase database, ProjectLocator project,
-        GrammarCheckResponse check, BaselineToken checkedBaseline)
+        GrammarCheckResponse check, BaselineToken checkedBaseline,
+        IReadOnlyList<EntryAnalysisCandidate>? entryAnalyses = null)
     {
         SIL.Motif.Contract.Commands.CommandOutcome<CurrentEvidenceSnapshot> current;
         try
@@ -43,6 +44,9 @@ public static class WarningWordsQuery
         check = StoredParseWarnings.Merge(check, current.Value) with
         {
             MultiReadingTypes = MultiReadingTypesReader.Read(assessment.Words),
+            UnreachedMeanings = entryAnalyses is null
+                ? null
+                : UnreachedMeaningsReader.Read(entryAnalyses, assessment.Words, current.Value.Selection?.RankCounts),
         };
         return WithYourWords(check, assessment.Words, includeResolvedReadings: true);
     }

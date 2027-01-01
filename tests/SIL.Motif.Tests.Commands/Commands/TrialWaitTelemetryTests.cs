@@ -109,6 +109,51 @@ public sealed class TrialWaitTelemetryTests
 
         Assert.Equal(434.0, timing.TotalSeconds, precision: 3);
         Assert.Equal(406.8, timing.ParserWaitSeconds);
-        Assert.DoesNotContain(timing.Phases, phase => phase.Name == TrialPhaseNames.Other);
+        Assert.Equal(0, timing.NotNamedSeconds);
+        Assert.DoesNotContain(timing.Phases, phase => TrialPhaseNames.IsResidual(phase.Name));
+    }
+
+    [Fact]
+    public void TrialTimesSurfacesUnaccountedTimeAsNotNamedAndClampsNegativeResidualToZero()
+    {
+        var phases = new[]
+        {
+            new TrialPhase(TrialPhaseNames.Setup, 2.5),
+            new TrialPhase(TrialPhaseNames.ReuseCheck, 1.5),
+            new TrialPhase(TrialPhaseNames.ParseAfter, 20.0),
+            new TrialPhase(TrialPhaseNames.Commit, 3.0),
+            new TrialPhase(TrialPhaseNames.ParserOverlap, 5.0),
+        };
+
+        var withGap = TrialTimes.Totalled(phases, totalSeconds: 30.2, parsedAgain: null);
+        Assert.Equal(3.2, withGap.NotNamedSeconds, precision: 3);
+        var residual = Assert.Single(withGap.Phases, phase => phase.Name == TrialPhaseNames.NotNamed);
+        Assert.Equal(3.2, residual.Seconds, precision: 3);
+        Assert.Equal("Took 30 s: after parse 20 s, not named 3 s",
+            TrialTimes.Line(withGap.TotalSeconds, withGap.Phases, parsedAgain: null));
+
+        var table = TrialPhaseTable.Render(withGap.Phases);
+        Assert.Contains("not named", table, StringComparison.Ordinal);
+        Assert.Contains("setup", table, StringComparison.Ordinal);
+        Assert.Contains("reuse-check", table, StringComparison.Ordinal);
+        Assert.Contains("commit", table, StringComparison.Ordinal);
+
+        var clamped = TrialTimes.Totalled(phases, totalSeconds: 25.0, parsedAgain: null);
+        Assert.Equal(0, clamped.NotNamedSeconds);
+        Assert.DoesNotContain(clamped.Phases, phase => TrialPhaseNames.IsResidual(phase.Name));
+
+        var legacyOther = TrialTimes.Line(30, [new TrialPhase(TrialPhaseNames.Other, 4)], parsedAgain: null);
+        Assert.Equal("Took 30 s: not named 4 s", legacyOther);
+    }
+
+    [Fact]
+    public void TrialTimesSerializesNotNamedPhaseInJson()
+    {
+        var timing = TrialTimes.Totalled([new TrialPhase(TrialPhaseNames.ParseAfter, 10)], 14.5, null);
+        var json = JsonSerializer.Serialize(timing.Phases);
+        using var document = JsonDocument.Parse(json);
+        var notNamed = document.RootElement.EnumerateArray()
+            .Single(phase => phase.GetProperty("name").GetString() == TrialPhaseNames.NotNamed);
+        Assert.Equal(4.5, notNamed.GetProperty("seconds").GetDouble(), precision: 3);
     }
 }

@@ -1,0 +1,1 @@
+- Named Trial worker `setup`, `reuse-check`, and `commit` phases, moved store compaction out of `report-publish` into `cleanup`, and surfaced unaccounted Trial time as `not-named` (`not named` in text output). (#2876)

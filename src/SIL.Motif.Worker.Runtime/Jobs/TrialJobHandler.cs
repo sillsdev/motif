@@ -505,6 +505,7 @@ internal sealed class TrialJobHandler
         phases.AddRange(TrialJobInput.Parse(claim.Job.InputJson).CliPhases);
         phases.Add(TrialPhaseNames.QueueWait, (DateTimeOffset.UtcNow - DateTimeOffset.Parse(claim.Job.CreatedUtc,
             System.Globalization.CultureInfo.InvariantCulture)).TotalSeconds);
+        var setupStarted = Stopwatch.GetTimestamp();
         var heldLease = TakeHeldParseLease?.Invoke();
         if (heldLease is null)
         {
@@ -572,13 +573,16 @@ internal sealed class TrialJobHandler
                 // A working-set Trial measured only a chosen word list, so it says nothing about the grammar.
                 Parsimony is not null && !TrialSampleKind.IsWorkingSet(input.Sample),
                 cancellationToken).ConfigureAwait(false);
+            phases.Add(TrialPhaseNames.Setup, Math.Max(0, TrialPhaseLog.Since(setupStarted) - candidate.PrepareSeconds));
             phases.Add(TrialPhaseNames.ScratchPrepare, candidate.PrepareSeconds);
+            var bindStarted = Stopwatch.GetTimestamp();
             review?.BindCandidate(candidate.GrammarPath);
             review?.BindEntryMerges(candidate.DryRun.ExpectedEffects);
             // Until the candidate is parsed, a report can only say the Guide's example words are not measured.
             review?.SetGdrSync(candidate.GuidePlan is { } unjudged
                 ? GdrSyncAdvisory(claim.JobId, () => unjudged.Judge(NoExamples.Instance, NoExamples.Instance)) : null,
                 candidate.GdrClaimScopes);
+            phases.Add(TrialPhaseNames.Report, TrialPhaseLog.Since(bindStarted));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -639,6 +643,8 @@ internal sealed class TrialJobHandler
             {
             if (_grammarHealth is not null)
             {
+                var grammarBlockStarted = Stopwatch.GetTimestamp();
+                var grammarChecksWall = 0.0;
                 var grammarPhase = new JobStageProgress("grammar-health", 1, 2, "grammar-health");
                 claim.PublishStageProgress(grammarPhase);
                 // Each check waits for its own slot, and one scope reports only one wait.
@@ -669,10 +675,12 @@ internal sealed class TrialJobHandler
                     try { return await CheckTimed(path, name, ObserveWait, token).ConfigureAwait(false); }
                     finally
                     {
+                        var elapsed = TrialPhaseLog.Since(checkStarted);
+                        grammarChecksWall += elapsed;
                         var waited = checkWait.ElapsedSeconds;
                         var isBaseline = path == baseline.FwDataPath;
                         phases.Add(isBaseline ? TrialPhaseNames.GrammarHealthBaseline
-                            : TrialPhaseNames.GrammarHealthCandidate, Math.Max(0, TrialPhaseLog.Since(checkStarted) - waited));
+                            : TrialPhaseNames.GrammarHealthCandidate, Math.Max(0, elapsed - waited));
                         if (waited > 0)
                             phases.Add(TrialPhaseNames.ParserSlotWait, waited,
                                 isBaseline ? TrialPhaseNames.GrammarHealthBaseline : TrialPhaseNames.GrammarHealthCandidate);
@@ -727,6 +735,7 @@ internal sealed class TrialJobHandler
                 else
                     grammarCheckWarning = string.Join(" ", new[] { grammarCheckWarning, dropped.NotCheckedReason }
                         .Where(text => !string.IsNullOrEmpty(text)));
+                phases.Add(TrialPhaseNames.Report, Math.Max(0, TrialPhaseLog.Since(grammarBlockStarted) - grammarChecksWall));
             }
             else
             {
@@ -830,6 +839,7 @@ internal sealed class TrialJobHandler
                     List<string> ToParse, HashSet<string> ReusedKeys)>();
                 try
                 {
+                    var reuseCheckStarted = Stopwatch.GetTimestamp();
                     using var sharedParses = SharedParses.Begin();
                     var parsedEarlier = new HashSet<string>(StringComparer.Ordinal);
                     if (!reuseGateFromBaseline && assessor is PanGlossAssessor)
@@ -884,6 +894,7 @@ internal sealed class TrialJobHandler
                             .OrderByDescending(partition => allBaselineByKindByPartition[partition].ToParse.Count > 0)
                             .ToArray();
                     }
+                    phases.Add(TrialPhaseNames.ReuseCheck, TrialPhaseLog.Since(reuseCheckStarted));
                     var trialBatchLease = (assessor as PanGlossAssessor)?.BeginBatchLeaseScope();
                     try
                     {
@@ -927,6 +938,7 @@ internal sealed class TrialJobHandler
                         }
                         if (skipParseForReuse)
                         {
+                            var reusedReportStarted = Stopwatch.GetTimestamp();
                             var copied = BuildReusedRecords(partition, partitionBaseRecords!, baselineByKind!,
                                 anyBaselineRow!, reusedKeys!, proposal, candidate.DryRun, scopeConfiguration,
                                 assessor.Name, baseline.Token, candidate.GrammarPath);
@@ -938,6 +950,7 @@ internal sealed class TrialJobHandler
                             parseNeutralReusedWords.UnionWith(reusedKeys!);
                             completedEarlier += freshWords;
                             parsedEarlier.UnionWith(partition.Scope.ParsedWords);
+                            phases.Add(TrialPhaseNames.Report, TrialPhaseLog.Since(reusedReportStarted));
                             continue;
                         }
                         void WordProgress(TrialWordProgress wordProgress)
@@ -1266,6 +1279,7 @@ internal sealed class TrialJobHandler
                 reviewArtifact = null;
                 var assessmentIds = records.Select(record => record.AssessmentId).ToArray();
                 phases.Add(TrialPhaseNames.Report, TrialPhaseLog.Since(finishStarted));
+                var commitStarted = Stopwatch.GetTimestamp();
                 var completionJson = JsonSerializer.Serialize(
                     new TrialCompletion(baseline.Token, assessmentIds, input.AllWords, grammarCheckWarning,
                         droppedGrammar, hasReview ? reviewAfter : null,
@@ -1321,6 +1335,8 @@ internal sealed class TrialJobHandler
 
                 published = true;
                 committed = true;
+                phases.Add(TrialPhaseNames.Commit, TrialPhaseLog.Since(commitStarted));
+                cleanupStarted = Stopwatch.GetTimestamp();
                 foreach (var ((resumeDir, resumeKey), consumedWords) in resumeKeysToRemove)
                     ParseResumeStore.RemoveConsumed(resumeDir, resumeKey, consumedWords);
                 if (parsimony?.QueryRows is { } queryRows) PublishQueryRows(claim.Database, claim.JobId, queryRows);
@@ -1328,7 +1344,6 @@ internal sealed class TrialJobHandler
                 completionJson = null!;
                 if (claim.StopHeartbeatAsync is { } stopHeartbeat)
                     await stopHeartbeat().ConfigureAwait(false);
-                cleanupStarted = Stopwatch.GetTimestamp();
                 var retainRunArtifacts = assessor is not PanGlossAssessor panGlossAssessor || panGlossAssessor.RetainArtifacts;
                 foreach (var lease in artifactLeases)
                 {
@@ -1353,6 +1368,7 @@ internal sealed class TrialJobHandler
                 catch (Exception exception) { ReportTrialMaintenanceFailure(claim.JobId, "sweep source copies", exception); }
                 var afterCommitStarted = Stopwatch.GetTimestamp();
                 var publishPhases = new TrialPhaseLog();
+                double publishSeconds = 0;
                 if (review is not null)
                 {
                     try
@@ -1360,16 +1376,17 @@ internal sealed class TrialJobHandler
                         await new Runtime.Review.TrialReviewPublisher(claim.Database) { Phases = publishPhases }
                             .PublishAsync(new Runtime.Review.ReviewPublishRequest(claim.JobId), review.Ledger, CancellationToken.None)
                             .ConfigureAwait(false);
+                        publishSeconds = TrialPhaseLog.Since(afterCommitStarted);
                         StoreCompaction.TryCheckpointAndIncrementalVacuum(claim.Database);
                     }
                     catch (Exception exception) when (exception is not OperationCanceledException)
                     {
+                        if (publishSeconds == 0) publishSeconds = TrialPhaseLog.Since(afterCommitStarted);
                         AfterPublishFailed?.Invoke(claim.JobId, exception);
                         ReportTrialMaintenanceFailure(claim.JobId, "publish Trial review report", exception);
                     }
                 }
-                var publishSeconds = TrialPhaseLog.Since(afterCommitStarted);
-                var cleanedSeconds = TrialPhaseLog.Since(cleanupStarted) - publishSeconds;
+                var cleanedSeconds = Math.Max(0, TrialPhaseLog.Since(cleanupStarted) - publishSeconds);
                 phases.Add(TrialPhaseNames.ReportPublish, publishSeconds);
                 phases.SetDetails(TrialPhaseNames.ReportPublish,
                     publishPhases.SnapshotStages(TrialPhaseNames.Refresh),
