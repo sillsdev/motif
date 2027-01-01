@@ -157,6 +157,8 @@ internal static class TrialPage
         var notes = new List<string>();
         if (applied) notes.Add("This Proposal is already applied.");
         else if (!closed) notes.Add("This holds for now: Apply checks the project again when it runs.");
+        if (verdict.NoNotebook && !closed && !applied)
+            notes.Add("This project has no Research Notebook, so Apply with --note is refused.");
         if (coverageNotice is not null) notes.Add(coverageNotice);
         if (report.HermitCrabDrops is { Introduced.Count: > 0 } dropped)
             notes.Add("FieldWorks's HermitCrab would drop " + Number(dropped.Introduced.Count + dropped.Omitted) +

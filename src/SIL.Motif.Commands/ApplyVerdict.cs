@@ -40,7 +40,9 @@ internal static class ApplyVerdict
     /// <param name="Refusal">Apply's first refusal.</param>
     /// <param name="Unknown">Why the answer is not known.</param>
     /// <param name="Status">The Proposal's stored status, when it could be read.</param>
-    internal sealed record Answer(Refusal? Refusal, string? Unknown = null, string? Status = null);
+    /// <param name="NoNotebook">The project has nowhere to write the note an Apply may be asked to leave.</param>
+    internal sealed record Answer(Refusal? Refusal, string? Unknown = null, string? Status = null,
+        bool NoNotebook = false);
 
     internal static Answer Read(string projectPath, string proposalId, Actor actor, string? parserPath = null)
     {
@@ -150,7 +152,7 @@ internal static class ApplyVerdict
             return new(null, "FieldWorks has the project open, or left its lock file, and Apply needs it closed.");
         var reviewed = authorization.BoundDryRun ?? ProposalCommands.FindAnchoredDryRun(database, project, manifest);
         var change = Change(cache, project, proposalId, content, manifest.Anchor, actor, reviewed);
-        return new(change);
+        return new(change, NoNotebook: !ApplyNoteWriter.CanWrite(cache));
     }
 
     // Last, because running the operations changes the private copy. Nothing saves it.

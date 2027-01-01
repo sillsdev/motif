@@ -110,7 +110,7 @@ public sealed class ApplyVerdictAgreesWithApplyTests(PristineProjectFixture pris
         (Why: "It is about what the caller of apply types",
             Codes: new[] { RefusalCodes.ApplyAutonomousForce, RefusalCodes.ApplyMessageInvalid, RefusalCodes.ApplyMessageRequired }),
         (Why: "Checked only for an Apply asked to leave a note, which the page's command does not; the page says " +
-                "the Notebook is missing",
+                "the Notebook is missing, pinned by AProjectWithNoNotebookIsSaidBeforeAnApplyIsAskedForANote",
             Codes: new[] { RefusalCodes.ApplyNoteUnavailable }),
         (Why: "Asked beforehand through the applied log; no state built here records one Proposal with other content",
             Codes: new[] { RefusalCodes.ApplyAppliedContentMismatch }),
@@ -212,6 +212,28 @@ public sealed class ApplyVerdictAgreesWithApplyTests(PristineProjectFixture pris
         }
         foreach (var cause in causes) Add(proposalId, cause);
         return proposalId;
+    }
+
+    [Fact]
+    public void AProjectWithNoNotebookIsSaidBeforeAnApplyIsAskedForANote()
+    {
+        using var parser = AmbientEnvironment.Push(new Dictionary<string, string?>
+            { [PanGlossExecutable.PathVariable] = FakeParser.ExecutablePath });
+        Edit(cache => SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
+            () => cache.LangProject.ResearchNotebookOA = null));
+        Capture();
+        var proposalId = Arrange("green");
+
+        var answer = ApplyVerdict.Read(_fwDataPath, proposalId, TestActors.Person);
+        var shown = SIL.Motif.Commands.Review.ProposalTrialReads.Run(
+            new ProposalTrialRequest(_fwDataPath, proposalId), TestActors.Person);
+        var refused = PendingChangesWorkflow.Apply(new ApplyProposalRequest(
+            _fwDataPath, proposalId, null, TestActors.Person, new ApplyAttribution("Apply", WriteNote: true)));
+
+        Assert.True(answer.NoNotebook);
+        Assert.Null(answer.Refusal);
+        Assert.Contains("no Research Notebook", JsonNode.Parse(shown.Value!.Json)!["page"]!["notes"]!.ToJsonString());
+        Assert.Equal(RefusalCodes.ApplyNoteUnavailable, refused.Refusal?.Code);
     }
 
     // A Guide section with one ambiguity pattern over three stems, applied, then a Proposal beside it.
