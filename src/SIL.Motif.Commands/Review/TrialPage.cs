@@ -127,7 +127,7 @@ internal static class TrialPage
             var holds = held ? writer.Held().ToList() : [];
             var stale = writer.Stale();
             // The gate's own questions are how its refusal is settled, for the Trial this report is of.
-            var asked = verdict.Refusal?.Code == RefusalCodes.ApplyTrialGate && holds.Count > 0 && stale is null;
+            var asked = verdict.Refusal is { } gate && ApplyAdmission.IsGateHold(gate) && holds.Count > 0 && stale is null;
             if (verdict.Refusal is { } refusal && !asked) decisions.Add(writer.Refused(refusal));
             else if (verdict.Refusal is null && stale is not null) decisions.Add(stale);
             var notChecked = alerts.Result is not null ? null : "what people approved and marked could not be checked. " +
@@ -275,12 +275,8 @@ internal static class TrialPage
                 " --project <fwdata> --text \"<your question>\"")];
 
         internal JsonNode Closed(string status) => Decision(
-            "This Proposal is " + status switch
-            {
-                ManifestStatus.Rejected => "declined",
-                ManifestStatus.Withdrawn => "withdrawn",
-                _ => "superseded by another",
-            } + ", so Apply will refuse it.",
+            "This Proposal is " + (status == ManifestStatus.Rejected ? "declined" : status) +
+                (status == ManifestStatus.Superseded ? " by another" : "") + ", so Apply will refuse it.",
             status == ManifestStatus.Superseded ? []
                 : [("Reopen it", "motif reopen --proposal " + Proposal + " --project <fwdata>")]);
 
@@ -295,7 +291,6 @@ internal static class TrialPage
 
         private (string, string)[] Settles(string code)
         {
-            var apply = "motif apply --proposal " + Proposal + " --project <fwdata>";
             var declarable = report.StoppedDeclarableWords ?? 0;
             return code switch
             {
@@ -304,19 +299,11 @@ internal static class TrialPage
                     [($"Meant for {Number(declarable)} of them: accept that they stay unfinished",
                         Refresh(" --expect-capped <file>")), RunAgain()],
                 RefusalCodes.ApplyRegression => [RunAgain(), SendBack()],
-                "apply.trial-missing" or "apply.trial-stale" or RefusalCodes.ApplyTrialBuildDiffers or
-                    RefusalCodes.ApplyUnmeasuredWords or RefusalCodes.ApplyDroppedGrammar or RefusalCodes.ApplyNotReady or
-                    RefusalCodes.ApplyTrialGate => [RunAgain()],
-                RefusalCodes.ApplyPendingChanges =>
-                    [("Apply the pending changes first", "motif apply --all-pending --project <fwdata>")],
-                RefusalCodes.ApplyPersonApprovalsNeedPerson or RefusalCodes.ApplyTextDeleteNeedsPerson or
-                    RefusalCodes.ApplyAgentChangesUncited or RefusalCodes.GuidePatternApprovedPersonOnly =>
-                    [("Ask the person to apply it", apply)],
-                RefusalCodes.ApplyGuideSectionMissing =>
-                    [("See the sections that exist", "motif guide list --project <fwdata>")],
+                "apply.trial-missing" or "apply.trial-stale" or RefusalCodes.ApplyUnmeasuredWords or
+                    RefusalCodes.ApplyDroppedGrammar or RefusalCodes.ApplyNotReady => [RunAgain()],
                 "proposal.rationale-empty" => [("Write the Rationale",
                     "motif proposal rationale " + Proposal + " --project <fwdata> --text <markdown>")],
-                _ => [],
+                _ => ApplyAdmission.Settles(code, Proposal, RunAgain()),
             };
         }
 

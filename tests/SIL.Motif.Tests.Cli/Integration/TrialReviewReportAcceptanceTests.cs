@@ -64,7 +64,8 @@ public sealed class TrialReviewReportAcceptanceTests
         Assert.True(exit == 0, error);
         var lines = output.TrimEnd().Split('\n');
         Assert.InRange(lines.Length, 2, 25);
-        Assert.Matches("^(Nothing needs you|One decision for you|\\d+ decisions for you)\\.", lines[0]);
+        // This fixture's store holds no Proposal content, so no one can say whether Apply would go through.
+        Assert.StartsWith("Not known whether Apply would go through: ", lines[0]);
         Assert.Contains("What this change does:", output);
         Assert.StartsWith("Full report: motif proposal trial", lines[^1]);
     }

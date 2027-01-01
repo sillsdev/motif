@@ -828,7 +828,10 @@ public sealed partial class TrialReadingDeltaTests
         Assert.Equal(10, alerts["featureChanges"]!.AsArray().Count);
         Assert.Equal(90, (int)alerts["featureChangesOmitted"]!);
         alerts.Remove("rows");
-        Assert.True(System.Text.Encoding.UTF8.GetByteCount(summary.ToJsonString()) <= ProposalTrialRequest.BudgetBytes);
+        // Measured as the answer is written, which does not escape the <...> of its commands.
+        var written = new System.Text.Json.JsonSerializerOptions
+            { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(summary.ToJsonString(written)) <= ProposalTrialRequest.BudgetBytes);
 
         var full = TrialReadingDelta.ReadAlerts(fixture.Project, "job/acceptance");
         Assert.True(full.Succeeded, full.Refusal?.Message);
