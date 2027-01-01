@@ -170,7 +170,7 @@ public sealed class ListedStemGuessTests : IDisposable
         // PanGlossSurface only checks which command a request names; it starts nothing.
         Assert.Equal(["PanGlossInvoker.cs", "PanGlossSurface.cs"],
             sources.Where(source => source.Value.Contains(".AddArguments(", StringComparison.Ordinal))
-                .Select(source => Path.GetFileName(source.Key)));
+                .Select(source => Path.GetFileName(source.Key)).Order(StringComparer.Ordinal));
         Assert.Contains("AddListedStemRefusal(startInfo.ArgumentList", Named("PanGlossInvoker.cs"));
     }
 
