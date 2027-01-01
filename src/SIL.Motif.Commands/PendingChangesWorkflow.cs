@@ -458,7 +458,7 @@ public static class PendingChangesWorkflow
         // One read of the Trial: its record is judged and its Dry Run, parsed while the record was built, is bound.
         var read = Trials.GateTrialReadFor(database, project, proposalId, parserPath);
         var refusal = CheckTrial(read?.Record, projectPath, proposalId, parserPath);
-        // A Guide-only or Notes-only Proposal needs no Trial; it applies the Dry Run already bound by dryrun.
+        // Parse-neutral Proposals (Guide, Notes, gloss/sense, Motif decisions) use the bound Dry Run.
         if (refusal is not null && TrialExempt(() => AutonomousTrialGate.ExemptProposal(project,
                 finalized ?? new ProposalRepository(database).Get(canonical), live)))
             return (null, null);

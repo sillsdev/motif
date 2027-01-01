@@ -25,8 +25,9 @@ namespace SIL.Motif.Commands;
 /// Three intentional differences remain between the Trial gate (no Dry Run) and Readiness (bound Dry Run):
 /// <list type="bullet">
 /// <item><c>guide/pattern/*</c> stays Trial-gated per ADR 0044 while remaining Readiness-exempt.</item>
-/// <item><c>scripture/source/{approveOccurrence,clearOccurrence}</c> (and paired chosen-analysis ops) are
-/// analysis changes, so they stay Trial-gated; Readiness exempts them for a person's Apply.</item>
+/// <item><c>scripture/source/{approveOccurrence,clearOccurrence}</c>, paired chosen-analysis ops, and human
+/// word-decision gate-membership ops (<c>analysis/wfiAnalysis/{add,remove}RefEvaluations</c>,
+/// <c>analysis/wfiWordform/setSpellingStatus</c>) stay Trial-gated; Readiness exempts them for a person's Apply.</item>
 /// <item>Non-Guide <c>text/setParagraphs</c> and <c>text/setRichString</c> (other than
 /// <c>MoInflClass.Description</c>) stay Trial-gated unless targeting a Guide section (or one created in
 /// the Proposal), while Readiness exempts them when the Dry Run matches the parsed payload's field.</item>
@@ -62,6 +63,14 @@ internal static class OperationParseImpact
         "The bound Dry Run shows only parse-neutral metadata, gloss, bibliography, or grammar display-label edits, " +
         "which no parse reads.";
 
+    public const string SensesExemptionReason =
+        "Every operation edits only definitions, sense order, subsenses, or parse-neutral new senses, " +
+        "which no parse reads.";
+
+    public const string WordDecisionExemptionReason =
+        "The bound Dry Run shows only Motif word-decision text, tag, wordform, candidate analysis, or agent " +
+        "evaluation effects, which change no grammar.";
+
     public const string MixedExemptionReason =
         "Every operation and bound Dry Run effect is parse-neutral, so no parse can change.";
 
@@ -77,6 +86,8 @@ internal static class OperationParseImpact
         ActiveParser = 32,
         GuideNotes = 64,
         Metadata = 128,
+        Senses = 256,
+        WordDecision = 512,
     }
 
     private enum TrialClassification { NonExempt, ExemptWithoutProject, NeedsProjectRead }
@@ -87,7 +98,8 @@ internal static class OperationParseImpact
         TrialClassification Classification,
         bool NeedsWsCheck,
         IReadOnlyList<CanonicalId> GuideTargets,
-        IReadOnlySet<string> CreatedGuides);
+        IReadOnlySet<string> CreatedGuides,
+        IReadOnlyList<OperationEnvelope> SenseOps);
 
     private sealed record SlotExpectation(
         string Target,
@@ -140,6 +152,23 @@ internal static class OperationParseImpact
             [GdrSectionOperationKinds.Move] = new(SnapshotFields.GuideSections, Family.Prose),
             [GuideSourceOperationKinds.Create] = new(SnapshotFields.GuideSections, Family.Prose),
             [StyleCreateOperationKinds.Create] = new(SnapshotFields.StyleDefinitions, Family.Prose),
+
+            // Parse-neutral sense edits (definitions, subsenses, and sense order)
+            [LexSenseDefinitionOperationKinds.SetDefinition] = new(SnapshotFields.LexSenseDefinition, Family.Senses),
+            [LexSenseDefinitionOperationKinds.ClearDefinition] = new(SnapshotFields.LexSenseDefinition, Family.Senses),
+            [LexSenseSensesOperationKinds.Create] = new(SnapshotFields.LexSenseSubsenses, Family.Senses),
+            [LexEntrySensesMoveOperationKinds.MoveSenses] = new(SnapshotFields.LexEntrySenses, Family.Senses),
+        };
+
+    // Trial-exempt word-decision ops (kept off AlwaysNeutralSpecs since MarkRules marks them DirectWords).
+    private static readonly IReadOnlyDictionary<string, NeutralSpec> WordDecisionSpecs =
+        new Dictionary<string, NeutralSpec>(StringComparer.Ordinal)
+        {
+            [LangProjectTextsTagOperationKinds.Add] = new(LangProjectTextsTagOperationKinds.Field, Family.WordDecision),
+            [LangProjectWordformsOperationKinds.Create] = new(SnapshotFields.LangProjectWordforms, Family.WordDecision),
+            [WfiAnalysisOperationKinds.CreateAnalysis] = new(SnapshotFields.WfiWordformAnalyses, Family.WordDecision),
+            [WfiAnalysisAgentEvaluationOperationKinds.Add] = new(SnapshotFields.WfiAnalysisEvaluations, Family.WordDecision),
+            [WfiAnalysisAgentEvaluationOperationKinds.Remove] = new(SnapshotFields.WfiAnalysisEvaluations, Family.WordDecision),
         };
 
     // Per ADR 0044, guide/pattern/* is exempt from Readiness Assessment but remains Trial-gated.
@@ -190,19 +219,64 @@ internal static class OperationParseImpact
         var plan = ClassifyForTrialGate(operations);
         if (plan.Classification == TrialClassification.NonExempt) return false;
         if (plan.Classification == TrialClassification.ExemptWithoutProject) return true;
-        if (plan.NeedsWsCheck && !HasExistingVernacularWritingSystem(project, live)) return false;
-        if (plan.GuideTargets.Count == 0) return true;
 
-        var sections = LoadGuideSectionIds(project, live, gdrSummaries);
-        sections.UnionWith(plan.CreatedGuides);
-        return plan.GuideTargets.All(target => sections.Contains(OperationSlotRegistry.ByGuid(target).Value));
+        bool CheckAgainstCache(LcmCache cache)
+        {
+            if (plan.NeedsWsCheck && !cache.ServiceLocator.WritingSystems.CurrentVernacularWritingSystems.Any())
+                return false;
+            if (plan.SenseOps.Count > 0)
+            {
+                var (entrySenses, subsenseParents) = CreatedSenseMaps(operations);
+                if (plan.SenseOps.Any(op => !IsParseSafeSenseOperation(cache, op, entrySenses, subsenseParents)))
+                    return false;
+            }
+            if (plan.GuideTargets.Count == 0) return true;
+            var sections = LoadGuideSectionIds(project, cache, gdrSummaries);
+            sections.UnionWith(plan.CreatedGuides);
+            return plan.GuideTargets.All(target => sections.Contains(OperationSlotRegistry.ByGuid(target).Value));
+        }
+
+        if (live is not null) return CheckAgainstCache(live);
+        if (!plan.NeedsWsCheck && plan.SenseOps.Count == 0)
+        {
+            var sections = LoadGuideSectionIds(project, null, gdrSummaries);
+            sections.UnionWith(plan.CreatedGuides);
+            return plan.GuideTargets.All(target => sections.Contains(OperationSlotRegistry.ByGuid(target).Value));
+        }
+        return ProjectReadCache.ReadSaved(project, (_, cache) => CheckAgainstCache(cache));
+    }
+
+    /// <summary>
+    /// The operation IDs of project-read-guarded sense operations (<c>lexEntry/createSenses</c> and
+    /// <c>lexSense/setMorphoSyntaxAnalysis</c>) that are provably parse-neutral against the project.
+    /// </summary>
+    internal static IReadOnlySet<string> SafeSenseOperationIds(ProjectLocator project,
+        IReadOnlyList<OperationEnvelope> operations, LcmCache? live = null)
+    {
+        var candidates = operations.Where(NeedsSenseCheck).ToArray();
+        if (candidates.Length == 0) return new HashSet<string>(StringComparer.Ordinal);
+        var (entrySenses, subsenseParents) = CreatedSenseMaps(operations);
+        var eligible = candidates.Where(op =>
+            op.Target is not null &&
+            (op.Kind == LexEntrySensesOperationKinds.Create ||
+             (IsCreatedSenseKey(op.Target.Value, entrySenses, subsenseParents) && TryParseMsaRef(op, out _))))
+            .ToArray();
+        if (eligible.Length == 0) return new HashSet<string>(StringComparer.Ordinal);
+
+        HashSet<string> Evaluate(LcmCache cache) => eligible
+            .Where(op => IsParseSafeSenseOperation(cache, op, entrySenses, subsenseParents))
+            .Select(op => op.OperationId.Value)
+            .ToHashSet(StringComparer.Ordinal);
+
+        return live is not null ? Evaluate(live) : ProjectReadCache.ReadSaved(project, (_, cache) => Evaluate(cache));
     }
 
     /// <summary>
     /// Why a bound Dry Run shows that a Proposal needs no Correctness Assessment, or null when it needs one.
     /// </summary>
     internal static string? ExemptionReasonFor(Proposal proposal, IReadOnlyList<ExpectedEffect> expected,
-        Func<OperationEnvelope, bool>? isGdrTitle = null)
+        Func<OperationEnvelope, bool>? isGdrTitle = null,
+        Func<OperationEnvelope, bool>? isParseSafeSenseOp = null)
     {
         var operations = proposal.Operations;
         if (operations.Count == 0) return null;
@@ -249,11 +323,39 @@ internal static class OperationParseImpact
                 families |= Family.SourceApproval;
                 continue;
             }
+            if (IsMotifGenreTextOp(operation, out var motifTextField))
+            {
+                expectations.Add(new(targetKey, motifTextField, HasMotifGenreEffect));
+                families |= Family.WordDecision;
+                continue;
+            }
             if (AlwaysNeutralSpecs.TryGetValue(operation.Kind, out var spec) ||
                 ReadinessOnlyGuidePatternSpecs.TryGetValue(operation.Kind, out spec))
             {
                 expectations.Add(new(targetKey, spec.EffectField));
                 families |= spec.Family;
+                continue;
+            }
+            if (WordDecisionSpecs.TryGetValue(operation.Kind, out var wordDecisionSpec))
+            {
+                expectations.Add(new(targetKey, wordDecisionSpec.EffectField));
+                families |= wordDecisionSpec.Family;
+                continue;
+            }
+            if (TryHumanWordDecisionField(operation, out var humanField))
+            {
+                expectations.Add(new(targetKey, humanField));
+                families |= Family.SourceApproval;
+                continue;
+            }
+            if (NeedsSenseCheck(operation))
+            {
+                if (isParseSafeSenseOp?.Invoke(operation) != true) return null;
+                var senseField = operation.Kind == LexEntrySensesOperationKinds.Create
+                    ? SnapshotFields.LexEntrySenses
+                    : SnapshotFields.LexSenseMorphoSyntaxAnalysis;
+                expectations.Add(new(targetKey, senseField));
+                families |= Family.Senses;
                 continue;
             }
             if (TryProseEffectField(operation, isGdrTitle, createdGuides, out var proseField, out var proseFamily))
@@ -282,13 +384,15 @@ internal static class OperationParseImpact
 
     private static TrialPlan ClassifyForTrialGate(IReadOnlyList<OperationEnvelope> operations)
     {
-        var nonExempt = new TrialPlan(TrialClassification.NonExempt, false, [], new HashSet<string>(StringComparer.Ordinal));
+        var nonExempt = new TrialPlan(TrialClassification.NonExempt, false, [], new HashSet<string>(StringComparer.Ordinal), []);
         if (operations.Count == 0) return nonExempt;
 
         var judgment = new List<OperationEnvelope>();
         var needsWsCheck = false;
         var guideTargets = new List<CanonicalId>();
+        var senseOps = new List<OperationEnvelope>();
         var created = CreatedGuideSectionIds(operations);
+        var (entrySenses, subsenseParents) = CreatedSenseMaps(operations);
         foreach (var operation in operations)
         {
             if (JudgmentOperationFields.ContainsKey(operation.Kind))
@@ -297,10 +401,21 @@ internal static class OperationParseImpact
                 continue;
             }
             if (TryAlwaysNeutralFamily(operation, out _)) continue;
+            if (operation.Target is not null && WordDecisionSpecs.ContainsKey(operation.Kind)) continue;
+            if (operation.Target is not null && IsMotifGenreTextOp(operation, out _)) continue;
             if (IsWritingSystemAdd(operation))
             {
                 if (operation.Target is null) return nonExempt;
                 needsWsCheck = true;
+                continue;
+            }
+            if (NeedsSenseCheck(operation))
+            {
+                if (operation.Target is not { } target) return nonExempt;
+                if (operation.Kind == LexSenseMorphoSyntaxAnalysisOperationKinds.SetMorphoSyntaxAnalysis &&
+                    (!IsCreatedSenseKey(target, entrySenses, subsenseParents) || !TryParseMsaRef(operation, out _)))
+                    return nonExempt;
+                senseOps.Add(operation);
                 continue;
             }
             if (IsGuideTargetDependent(operation))
@@ -312,10 +427,10 @@ internal static class OperationParseImpact
             return nonExempt;
         }
         if (judgment.Count > 0 && !ValidateJudgmentRecords(judgment, out _)) return nonExempt;
-        var classification = needsWsCheck || guideTargets.Count > 0
+        var classification = needsWsCheck || guideTargets.Count > 0 || senseOps.Count > 0
             ? TrialClassification.NeedsProjectRead
             : TrialClassification.ExemptWithoutProject;
-        return new TrialPlan(classification, needsWsCheck, guideTargets, created);
+        return new TrialPlan(classification, needsWsCheck, guideTargets, created, senseOps);
     }
 
     // Sets aside each rule's notation effect that a rename here explains; any other fails the exact match.
@@ -401,6 +516,8 @@ internal static class OperationParseImpact
         Family.ActiveParser => ActiveParserExemptionReason,
         Family.GuideNotes => GuideNotesExemptionReason,
         Family.Metadata => MetadataExemptionReason,
+        Family.Senses => SensesExemptionReason,
+        Family.WordDecision => WordDecisionExemptionReason,
         _ => MixedExemptionReason,
     };
 
@@ -475,6 +592,149 @@ internal static class OperationParseImpact
         return false;
     }
 
+    private static bool TryHumanWordDecisionField(OperationEnvelope operation, out string field)
+    {
+        if (operation.Kind is WfiAnalysisOperationKinds.AddRefEvaluations or WfiAnalysisOperationKinds.RemoveRefEvaluations)
+        {
+            field = SnapshotFields.WfiAnalysisEvaluations;
+            return true;
+        }
+        if (operation.Kind == WfiWordformSpellingStatusOperationKinds.SetSpellingStatus)
+        {
+            field = SnapshotFields.WfiWordformSpellingStatus;
+            return true;
+        }
+        field = "";
+        return false;
+    }
+
+    private static bool IsMotifGenreTextOp(OperationEnvelope operation, out string field)
+    {
+        field = "";
+        if (operation.After is not { } after) return false;
+        try
+        {
+            if (operation.Kind == LangProjectTextsOperationKinds.Create)
+            {
+                if (!LangProjectTextsCreatePayload.Parse(after).MotifGenre) return false;
+                field = SnapshotFields.LangProjectTexts;
+                return true;
+            }
+            if (operation.Kind == LangProjectTextsAppendOperationKinds.Append)
+            {
+                if (!TextAppendPayload.Parse(after).MotifGenre) return false;
+                field = LangProjectTextsAppendOperationKinds.Field;
+                return true;
+            }
+            return false;
+        }
+        catch (ContractParseException)
+        {
+            return false;
+        }
+    }
+
+    private static bool HasMotifGenreEffect(ExpectedEffect effect) =>
+        effect.After.TryGetValue("genre", out var genre) && genre == MotifGenre.Name;
+
+    private static bool NeedsSenseCheck(OperationEnvelope operation) =>
+        operation.Kind is LexEntrySensesOperationKinds.Create or
+            LexSenseMorphoSyntaxAnalysisOperationKinds.SetMorphoSyntaxAnalysis;
+
+    private static (Dictionary<string, CanonicalId> EntrySenses, Dictionary<string, CanonicalId> SubsenseParents)
+        CreatedSenseMaps(IReadOnlyList<OperationEnvelope> operations)
+    {
+        var entrySenses = new Dictionary<string, CanonicalId>(StringComparer.Ordinal);
+        var subsenseParents = new Dictionary<string, CanonicalId>(StringComparer.Ordinal);
+        foreach (var operation in operations)
+        {
+            if (operation.EntityId is not { } entityId || operation.Target is not { } target) continue;
+            var key = OperationSlotRegistry.ByGuid(entityId).Value;
+            if (operation.Kind == LexEntrySensesOperationKinds.Create)
+                entrySenses[key] = target;
+            else if (operation.Kind == LexSenseSensesOperationKinds.Create)
+                subsenseParents[key] = target;
+        }
+        return (entrySenses, subsenseParents);
+    }
+
+    private static bool IsCreatedSenseKey(CanonicalId senseId,
+        Dictionary<string, CanonicalId> entrySenses, Dictionary<string, CanonicalId> subsenseParents)
+    {
+        var key = OperationSlotRegistry.ByGuid(senseId).Value;
+        return entrySenses.ContainsKey(key) || subsenseParents.ContainsKey(key);
+    }
+
+    private static bool TryParseMsaRef(OperationEnvelope operation, out CanonicalId msaId)
+    {
+        msaId = default;
+        if (operation.After is not { } after) return false;
+        try
+        {
+            msaId = LexSenseMorphoSyntaxAnalysisSetPayload.Parse(after);
+            return true;
+        }
+        catch (ContractParseException)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsParseSafeSenseOperation(LcmCache cache, OperationEnvelope operation,
+        Dictionary<string, CanonicalId> entrySenses, Dictionary<string, CanonicalId> subsenseParents)
+    {
+        if (operation.Target is not { } target) return false;
+        var repository = cache.ServiceLocator.ObjectRepository;
+        if (operation.Kind == LexEntrySensesOperationKinds.Create)
+        {
+            if (!repository.TryGetObject(target.ToGuid(), out var obj) || obj is not ILexEntry entry)
+                return false;
+            // Senseless entries with EntryRefsOS toggle variant inheritance when their first sense is added.
+            return entry.SensesOS.Count > 0 || entry.EntryRefsOS.Count == 0;
+        }
+        if (operation.Kind == LexSenseMorphoSyntaxAnalysisOperationKinds.SetMorphoSyntaxAnalysis)
+        {
+            if (!IsCreatedSenseKey(target, entrySenses, subsenseParents) || !TryParseMsaRef(operation, out var msaId))
+                return false;
+            var owningEntry = ResolveOwningEntry(cache, target, entrySenses, subsenseParents);
+            if (owningEntry is null) return false;
+            if (!repository.TryGetObject(msaId.ToGuid(), out var msaObj) || msaObj is not IMoMorphSynAnalysis msa)
+                return false;
+            if (msa.OwnerOfClass<ILexEntry>() is not { } msaOwner || msaOwner.Guid != owningEntry.Guid)
+                return false;
+            // Under HC MergeMSAs, adding a first sense beside an equal sibling shifts RepresentativeMSA.
+            return !AffixMaxApps.MergesAnalyses(cache)
+                || owningEntry.SenseWithMsa(msa) is not null
+                || !owningEntry.MorphoSyntaxAnalysesOC.Any(other =>
+                    other.Guid != msa.Guid && other.ClassID == msa.ClassID && other.EqualsMsa(msa));
+        }
+        return false;
+    }
+
+    private static ILexEntry? ResolveOwningEntry(LcmCache cache, CanonicalId senseId,
+        Dictionary<string, CanonicalId> entrySenses, Dictionary<string, CanonicalId> subsenseParents)
+    {
+        var repository = cache.ServiceLocator.ObjectRepository;
+        var currentKey = OperationSlotRegistry.ByGuid(senseId).Value;
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        while (visited.Add(currentKey))
+        {
+            if (entrySenses.TryGetValue(currentKey, out var entryId))
+                return repository.TryGetObject(entryId.ToGuid(), out var entryObj) ? entryObj as ILexEntry : null;
+            if (subsenseParents.TryGetValue(currentKey, out var parentId))
+            {
+                currentKey = OperationSlotRegistry.ByGuid(parentId).Value;
+                if (!entrySenses.ContainsKey(currentKey) && !subsenseParents.ContainsKey(currentKey))
+                    return repository.TryGetObject(parentId.ToGuid(), out var parentObj) && parentObj is ILexSense parentSense
+                        ? parentSense.OwnerOfClass<ILexEntry>()
+                        : null;
+                continue;
+            }
+            return null;
+        }
+        return null;
+    }
+
     private static bool TryProseEffectField(OperationEnvelope operation, Func<OperationEnvelope, bool>? isGdrTitle,
         ISet<string> createdGuides, out string field, out Family family)
     {
@@ -518,12 +778,6 @@ internal static class OperationParseImpact
             value.StartsWith("current@", StringComparison.Ordinal) &&
             int.TryParse(value.AsSpan("current@".Length), NumberStyles.None, CultureInfo.InvariantCulture, out var position) &&
             position > 0);
-
-    private static bool HasExistingVernacularWritingSystem(ProjectLocator project, LcmCache? live) =>
-        live is not null
-            ? live.ServiceLocator.WritingSystems.CurrentVernacularWritingSystems.Any()
-            : ProjectReadCache.ReadSaved(project, (_, cache) =>
-                cache.ServiceLocator.WritingSystems.CurrentVernacularWritingSystems.Any());
 
     private static HashSet<string> CreatedGuideSectionIds(IReadOnlyList<OperationEnvelope> operations)
     {

@@ -109,6 +109,12 @@ public sealed class OperationParseImpactTests
             { GdrSectionOperationKinds.Move, SnapshotFields.GuideSections, OperationParseImpact.ProseExemptionReason },
             { GuideSourceOperationKinds.Create, SnapshotFields.GuideSections, OperationParseImpact.ProseExemptionReason },
             { StyleCreateOperationKinds.Create, SnapshotFields.StyleDefinitions, OperationParseImpact.ProseExemptionReason },
+
+            // #2910 unconditional parse-neutral sense edits
+            { LexSenseDefinitionOperationKinds.SetDefinition, SnapshotFields.LexSenseDefinition, OperationParseImpact.SensesExemptionReason },
+            { LexSenseDefinitionOperationKinds.ClearDefinition, SnapshotFields.LexSenseDefinition, OperationParseImpact.SensesExemptionReason },
+            { LexSenseSensesOperationKinds.Create, SnapshotFields.LexSenseSubsenses, OperationParseImpact.SensesExemptionReason },
+            { LexEntrySensesMoveOperationKinds.MoveSenses, SnapshotFields.LexEntrySenses, OperationParseImpact.SensesExemptionReason },
         };
 
         // #2745 grammar display-label renames
@@ -264,8 +270,10 @@ public sealed class OperationParseImpactTests
                 Effect(wordTarget, SnapshotFields.WfiWordformAnalyses),
                 Effect(analysisTarget, SnapshotFields.WfiAnalysisEvaluations),
             ]));
-        // Without Approve, analysis creation alone is never exempt.
-        Assert.Null(OperationParseImpact.ExemptionReasonFor(Of(createAnalysis), [Effect(wordTarget, SnapshotFields.WfiWordformAnalyses)]));
+        // Without Approve, analysis creation alone is now exempt as a Motif word-decision operation (#2910).
+        Assert.True(OperationParseImpact.IsExemptWithoutProject([createAnalysis]));
+        Assert.Equal(OperationParseImpact.WordDecisionExemptionReason,
+            OperationParseImpact.ExemptionReasonFor(Of(createAnalysis), [Effect(wordTarget, SnapshotFields.WfiWordformAnalyses)]));
         // Any injected Source-family or grammar effect beside a Source op must fail Readiness.
         var sourceEffect = Effect(sourceTarget, SnapshotFields.ScriptureSourceItems);
         Assert.Null(OperationParseImpact.ExemptionReasonFor(Of(sourceCreate),
@@ -393,6 +401,183 @@ public sealed class OperationParseImpactTests
                 Effect(bibliography.Target!.Value, SnapshotFields.LexEntryBibliography),
                 Effect(citationForm.Target!.Value, "lexical/lexEntry/citationForm"),
             ]));
+    }
+
+    [Theory]
+    [InlineData(LexSenseDefinitionOperationKinds.SetDefinition, SnapshotFields.LexSenseDefinition)]
+    [InlineData(LexSenseDefinitionOperationKinds.ClearDefinition, SnapshotFields.LexSenseDefinition)]
+    [InlineData(LexSenseSensesOperationKinds.Create, SnapshotFields.LexSenseSubsenses)]
+    [InlineData(LexEntrySensesMoveOperationKinds.MoveSenses, SnapshotFields.LexEntrySenses)]
+    public void UnconditionalSenseOpsFailClosedOnExtraUnexpectedEffect(string kind, string effectField)
+    {
+        var target = CanonicalId.Mint();
+        var op = Op(kind, target);
+        var effect = Effect(target, effectField);
+        var unexpected = Effect(CanonicalId.Mint(), SnapshotFields.MoStemMsaMsFeatures);
+
+        Assert.Equal(OperationParseImpact.SensesExemptionReason, OperationParseImpact.ExemptionReasonFor(Of(op), [effect]));
+        Assert.Null(OperationParseImpact.ExemptionReasonFor(Of(op), [effect, unexpected]));
+    }
+
+    [Fact]
+    public void SenseMsaOnExistingOrClearOrWithoutCallbackFailsClosed()
+    {
+        var entryId = CanonicalId.Mint();
+        var newSenseId = CanonicalId.Mint();
+        var existingSenseId = CanonicalId.Mint();
+        var msaId = CanonicalId.Mint();
+        var createSense = Op(LexEntrySensesOperationKinds.Create, entryId, entityId: newSenseId);
+        var msaOnNew = Op(LexSenseMorphoSyntaxAnalysisOperationKinds.SetMorphoSyntaxAnalysis, newSenseId,
+            new { @ref = msaId.Value });
+        var msaOnExisting = Op(LexSenseMorphoSyntaxAnalysisOperationKinds.SetMorphoSyntaxAnalysis, existingSenseId,
+            new { @ref = msaId.Value });
+        var clearMsa = Op(LexSenseMorphoSyntaxAnalysisOperationKinds.ClearMorphoSyntaxAnalysis, existingSenseId, new { });
+        var citation = Op(LexEntryCitationFormOperationKinds.SetCitationForm, entryId);
+
+        // Without project callback, project-read-guarded sense ops fail closed.
+        Assert.Null(OperationParseImpact.ExemptionReasonFor(
+            Of(createSense), [Effect(entryId, SnapshotFields.LexEntrySenses)]));
+        Assert.Null(OperationParseImpact.ExemptionReasonFor(
+            Of(createSense, msaOnNew),
+            [Effect(entryId, SnapshotFields.LexEntrySenses), Effect(newSenseId, SnapshotFields.LexSenseMorphoSyntaxAnalysis)]));
+
+        // Existing-sense MSA edit, clearMorphoSyntaxAnalysis, and mixed grammar ops never pass Trial gate.
+        Assert.False(OperationParseImpact.IsExemptWithoutProject([msaOnExisting]));
+        Assert.False(OperationParseImpact.NeedsProjectRead([msaOnExisting]));
+        Assert.False(OperationParseImpact.IsExemptWithoutProject([createSense, msaOnExisting]));
+        Assert.False(OperationParseImpact.NeedsProjectRead([createSense, msaOnExisting]));
+        Assert.False(OperationParseImpact.IsExemptWithoutProject([clearMsa]));
+        Assert.False(OperationParseImpact.NeedsProjectRead([clearMsa]));
+        Assert.False(OperationParseImpact.IsExemptWithoutProject([createSense, msaOnNew, citation]));
+        Assert.False(OperationParseImpact.NeedsProjectRead([createSense, msaOnNew, citation]));
+    }
+
+    [Fact]
+    public void WordDecisionTextOpsRequireMotifGenreInPayloadAndEffect()
+    {
+        var lpId = CanonicalId.Mint();
+        var textId = CanonicalId.Mint();
+        var contentsId = CanonicalId.Mint();
+        var paraId = CanonicalId.Mint();
+        var segId = CanonicalId.Mint();
+        var wordId = CanonicalId.Mint();
+
+        object CreateTextAfter(bool includeMotifGenre) => includeMotifGenre
+            ? new
+            {
+                name = new { ws = "en", text = "Motif decisions" },
+                contents = contentsId.Value,
+                genre = "motif",
+                paragraphs = new[]
+                {
+                    new
+                    {
+                        id = paraId.Value, ws = "qaa",
+                        segments = new[] { new { id = segId.Value, words = new[] { wordId.Value } } },
+                    },
+                },
+            }
+            : new
+            {
+                name = new { ws = "en", text = "Corpus text" },
+                contents = contentsId.Value,
+                paragraphs = new[]
+                {
+                    new
+                    {
+                        id = paraId.Value, ws = "qaa",
+                        segments = new[] { new { id = segId.Value, words = new[] { wordId.Value } } },
+                    },
+                },
+            };
+
+        object AppendAfter(bool includeMotifGenre) => includeMotifGenre
+            ? new
+            {
+                genre = "motif",
+                paragraphs = new[]
+                {
+                    new
+                    {
+                        id = paraId.Value, ws = "qaa", text = "tok",
+                        segments = new[] { new { id = segId.Value, beginOffset = 0, words = new[] { wordId.Value } } },
+                    },
+                },
+            }
+            : new
+            {
+                paragraphs = new[]
+                {
+                    new
+                    {
+                        id = paraId.Value, ws = "qaa", text = "tok",
+                        segments = new[] { new { id = segId.Value, beginOffset = 0, words = new[] { wordId.Value } } },
+                    },
+                },
+            };
+
+        var createMotif = Op(LangProjectTextsOperationKinds.Create, lpId, CreateTextAfter(true), entityId: textId);
+        var createCorpus = Op(LangProjectTextsOperationKinds.Create, lpId, CreateTextAfter(false), entityId: textId);
+        var appendMotif = Op(LangProjectTextsAppendOperationKinds.Append, textId, AppendAfter(true));
+        var appendCorpus = Op(LangProjectTextsAppendOperationKinds.Append, textId, AppendAfter(false));
+
+        var motifGenreEffect = new Dictionary<string, string> { ["genre"] = MotifGenre.Name };
+        var corpusGenreEffect = new Dictionary<string, string> { ["genre"] = MotifCorpusGenre.Name };
+
+        Assert.True(OperationParseImpact.IsExemptWithoutProject([createMotif]));
+        Assert.Equal(OperationParseImpact.WordDecisionExemptionReason,
+            OperationParseImpact.ExemptionReasonFor(Of(createMotif), [Effect(lpId, SnapshotFields.LangProjectTexts, motifGenreEffect)]));
+        Assert.Null(OperationParseImpact.ExemptionReasonFor(Of(createMotif), [Effect(lpId, SnapshotFields.LangProjectTexts, corpusGenreEffect)]));
+        Assert.Null(OperationParseImpact.ExemptionReasonFor(Of(createMotif), [Effect(lpId, SnapshotFields.LangProjectTexts)]));
+
+        Assert.False(OperationParseImpact.IsExemptWithoutProject([createCorpus]));
+        Assert.False(OperationParseImpact.NeedsProjectRead([createCorpus]));
+        Assert.Null(OperationParseImpact.ExemptionReasonFor(Of(createCorpus), [Effect(lpId, SnapshotFields.LangProjectTexts, corpusGenreEffect)]));
+
+        Assert.True(OperationParseImpact.IsExemptWithoutProject([appendMotif]));
+        Assert.Equal(OperationParseImpact.WordDecisionExemptionReason,
+            OperationParseImpact.ExemptionReasonFor(Of(appendMotif), [Effect(textId, LangProjectTextsAppendOperationKinds.Field, motifGenreEffect)]));
+        Assert.Null(OperationParseImpact.ExemptionReasonFor(Of(appendMotif), [Effect(textId, LangProjectTextsAppendOperationKinds.Field, corpusGenreEffect)]));
+        Assert.Null(OperationParseImpact.ExemptionReasonFor(Of(appendMotif), [Effect(textId, LangProjectTextsAppendOperationKinds.Field)]));
+
+        Assert.False(OperationParseImpact.IsExemptWithoutProject([appendCorpus]));
+        Assert.False(OperationParseImpact.NeedsProjectRead([appendCorpus]));
+        Assert.Null(OperationParseImpact.ExemptionReasonFor(Of(appendCorpus), [Effect(textId, LangProjectTextsAppendOperationKinds.Field, corpusGenreEffect)]));
+    }
+
+    [Theory]
+    [InlineData(LangProjectTextsTagOperationKinds.Add, LangProjectTextsTagOperationKinds.Field)]
+    [InlineData(LangProjectWordformsOperationKinds.Create, SnapshotFields.LangProjectWordforms)]
+    [InlineData(WfiAnalysisOperationKinds.CreateAnalysis, SnapshotFields.WfiWordformAnalyses)]
+    [InlineData(WfiAnalysisAgentEvaluationOperationKinds.Add, SnapshotFields.WfiAnalysisEvaluations)]
+    [InlineData(WfiAnalysisAgentEvaluationOperationKinds.Remove, SnapshotFields.WfiAnalysisEvaluations)]
+    public void NonHumanWordDecisionOpsAreTrialAndReadinessExempt(string kind, string effectField)
+    {
+        var target = CanonicalId.Mint();
+        var op = Op(kind, target);
+        var effect = Effect(target, effectField);
+
+        Assert.True(OperationParseImpact.IsExemptWithoutProject([op]), kind);
+        Assert.False(OperationParseImpact.NeedsProjectRead([op]), kind);
+        Assert.True(AutonomousTrialGate.ExemptOperations(UnusedProject, [op]), kind);
+        Assert.Equal(OperationParseImpact.WordDecisionExemptionReason,
+            OperationParseImpact.ExemptionReasonFor(Of(op), [effect]));
+    }
+
+    [Theory]
+    [InlineData(WfiAnalysisOperationKinds.AddRefEvaluations, SnapshotFields.WfiAnalysisEvaluations)]
+    [InlineData(WfiAnalysisOperationKinds.RemoveRefEvaluations, SnapshotFields.WfiAnalysisEvaluations)]
+    [InlineData(WfiWordformSpellingStatusOperationKinds.SetSpellingStatus, SnapshotFields.WfiWordformSpellingStatus)]
+    public void HumanWordDecisionGateOpsStayTrialGatedForAgentsButAreReadinessExemptForPersons(string kind, string effectField)
+    {
+        var target = CanonicalId.Mint();
+        var op = Op(kind, target);
+        var effect = Effect(target, effectField);
+
+        Assert.False(OperationParseImpact.IsExemptWithoutProject([op]), kind);
+        Assert.False(OperationParseImpact.NeedsProjectRead([op]), kind);
+        Assert.False(AutonomousTrialGate.ExemptOperations(UnusedProject, [op]), kind);
+        Assert.NotNull(OperationParseImpact.ExemptionReasonFor(Of(op), [effect]));
     }
 
     [Fact]
