@@ -28,8 +28,9 @@ public readonly record struct ParseEnding
     public const string DepthCause = "the parser's compound depth";
 
     /// <summary>What can help a word stopped at <see cref="Depth"/>, which a larger limit cannot.</summary>
-    public const string DepthWayOut = "No limit changes a stop at the compound depth: list the affixed form as its own " +
-        "entry or narrow the compounding rule, or declare an intended stop with --expect-capped.";
+    public const string DepthWayOut = "No limit changes a stop at the compound depth: turn off deriving before " +
+        "compounding, or narrow the compounding rule (either changes the grammar for all words), or declare an " +
+        "intended stop with --expect-capped.";
 
     private ParseEnding(bool hitMemory, bool hitWork, bool hitTime, bool hasCompleteEvidence, bool hitDepth = false)
     {
