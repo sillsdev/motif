@@ -123,7 +123,7 @@ public sealed record GuideEvidenceTable(IReadOnlyList<string> Columns, IReadOnly
         if (incomplete is null)
             return (true, null);
         var parts = new List<string>();
-        if (incomplete.Capped > 0) parts.Add(Number(incomplete.Capped) + " words stopped at the parser's work limit");
+        if (incomplete.Capped > 0) parts.Add(Number(incomplete.Capped) + " words stopped at the parser's work limit or compound depth");
         if (incomplete.MemoryCapped > 0) parts.Add(Number(incomplete.MemoryCapped) + " words stopped at the parser's memory limit");
         if (incomplete.TimedOut > 0) parts.Add(Number(incomplete.TimedOut) + " timed out");
         if (incomplete.CappedAndTimedOut > 0) parts.Add(Number(incomplete.CappedAndTimedOut) + " hit both the work limit and the timeout");

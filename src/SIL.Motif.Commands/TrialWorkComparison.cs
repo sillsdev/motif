@@ -54,7 +54,8 @@ public static class TrialWorkComparison
     {
         var before = baseline.ToDictionary(word => word.Word, StringComparer.Ordinal);
         var stops = trial.Select(word => (word.Word, Limit: ParseEnding.Of(word.Outcome, word.Morphology).StoppedBy)).ToArray();
-        var workWords = stops.Where(stop => stop.Limit is ParseEnding.Work or ParseEnding.Memory or ParseEnding.Both).Select(stop => stop.Word).ToArray();
+        var workWords = stops.Where(stop => stop.Limit is ParseEnding.Work or ParseEnding.Memory or ParseEnding.Both
+            or ParseEnding.Depth).Select(stop => stop.Word).ToArray();
         var timeWords = stops.Where(stop => stop.Limit is ParseEnding.Time).Select(stop => stop.Word).ToArray();
         var workStops = workWords.Length;
         var timeStops = timeWords.Length;

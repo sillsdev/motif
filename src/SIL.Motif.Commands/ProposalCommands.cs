@@ -2724,7 +2724,8 @@ public static partial class ProposalCommands
                     $"Proposal {id} is not ready to apply: {string.Join("; ", readiness.Reasons)}. {guidance}" +
                     SIL.Motif.Contract.Review.ReportView.StoppedWayOut(
                         Queries.TrialAdvice.ProjectArg(project.FullFwDataPath), id, readiness.RefusedStops.Count,
-                        readiness.RefusedStops.Count(stop => stop.ExpectCappedExcuses)) +
+                        readiness.RefusedStops.Count(stop => stop.ExpectCappedExcuses),
+                        readiness.RefusedStops.Count(stop => stop.AtCompoundDepth)) +
                     DescribeCandidate(candidate, authorization.Considered, authorization.Unread,
                         authorization.JudgedTogether, authorization.CountsTrials) +
                     (readiness.Orphans.Count > 0 ? " Next: " + Readiness.RetireNext + "." : ""),

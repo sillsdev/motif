@@ -392,7 +392,7 @@ public sealed class BaselineCompareQueryTests : IDisposable
         var response = Ok(Run("change.kind = gained"));
         Assert.False(response.ReadingsInfo!.Complete);
         Assert.Contains("change.kind = unknown", response.ReadingsInfo.Note);
-        Assert.Contains("1 words stopped at the work limit, 1 at the word timeout", response.ReadingsInfo.Note);
+        Assert.Contains("1 words stopped at the work limit or compound depth, 1 at the word timeout", response.ReadingsInfo.Note);
         Assert.False(response.BaselineInfo!.Complete);
         Assert.Equal((1, 1), (response.BaselineInfo.Capped, response.BaselineInfo.TimedOut));
     }

@@ -57,6 +57,28 @@ public sealed class TrialGateEvidenceTests
     }
 
     [Fact]
+    public void DepthStopsBeyondTheListedWordsAreStillKnown()
+    {
+        var evidence = new TrialGateEvidence();
+        var words = Enumerable.Range(0, 30).Select(number => "w" + number.ToString("D2")).ToArray();
+        foreach (var (word, number) in words.Select((word, number) => (word, number)))
+        {
+            evidence.Add(Case(word, false) with
+            {
+                After = ReviewCaseSideFacts.NotMeasured with
+                {
+                    Completion = Completion.Stopped, Parsed = false,
+                    StopReasons = [number < 25 ? "time-limit" : "compound-depth"],
+                },
+            }, null);
+        }
+
+        Assert.Equal(words.Skip(25), evidence.DepthStoppedWords.Order(StringComparer.Ordinal));
+        Assert.True(evidence.HasBudgetStop);
+        Assert.DoesNotContain(evidence.StoppedWords, row => row.Reasons.Contains("compound-depth"));
+    }
+
+    [Fact]
     public void StoppedWordInBothCorpusAndGateSetIsCountedAndListedOncePerSide()
     {
         var evidence = new TrialGateEvidence();

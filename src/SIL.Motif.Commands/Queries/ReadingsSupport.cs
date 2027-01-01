@@ -436,7 +436,7 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
                 ? unowned.Select(run => new UnattributedSpan(run.Start, run.Start + run.Text.Length, run.Reason)).ToList() : null,
             Occurrences: analysis.Occurrences?.Select(list => (IReadOnlyList<ShownMorph>)list
                 .Select(morph => new ShownMorph(morph.Form, morph.Msa, morph.InflType, morph.GuessedString)).ToList()).ToList(),
-            OccurrenceForms: OtherForms(analysis));
+            OccurrenceForms: OtherForms(analysis), SplitOfListedEntry: analysis.SplitOfListedEntry);
         return catalog?.IsApproved(word, reading, foldCase) == true ? reading with { Approved = true } : reading;
     }
 
@@ -517,8 +517,8 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
         var notes = new List<string>();
         if (capped + memoryCapped + timedOut + cappedAndTimedOut + failed > 0)
             notes.Add(memoryCapped == 0 && cappedAndTimedOut == 0
-                ? $"{capped} words stopped at the parser's work limit, {timedOut} at its word timeout and {failed} got no answer, so their reading counts, cause groups and retire estimates may be low or missing."
-                : $"{capped} words stopped at the parser's work limit, {memoryCapped} at its memory limit, {timedOut} at its word timeout, {cappedAndTimedOut} at both the work limit and the word timeout and {failed} got no answer, so their reading counts, cause groups and retire estimates may be low or missing.");
+                ? $"{capped} words stopped at the parser's work limit or compound depth, {timedOut} at its word timeout and {failed} got no answer, so their reading counts, cause groups and retire estimates may be low or missing."
+                : $"{capped} words stopped at the parser's work limit or compound depth, {memoryCapped} at its memory limit, {timedOut} at its word timeout, {cappedAndTimedOut} at both the work limit and the word timeout and {failed} got no answer, so their reading counts, cause groups and retire estimates may be low or missing.");
         if (notParsed > 0)
             notes.Add(NotParsedNote ?? $"{notParsed} words were not parsed due to the max-words limit.");
         if (unknown.Count > 0)

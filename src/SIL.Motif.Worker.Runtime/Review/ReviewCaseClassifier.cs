@@ -140,7 +140,7 @@ public static class ReviewCaseClassifier
             else unknown.Add(assertion.Id);
         }
         var reasons = new List<string>();
-        if (evidence?.Capped == true) reasons.Add(outcome == "memory-capped" ? "memory-limit" : "work-limit");
+        if (evidence?.Capped == true) reasons.Add(outcome == "memory-capped" ? "memory-limit" : evidence.DepthCapped ? ParseEnding.Depth : "work-limit");
         if (evidence?.TimedOut == true) reasons.Add("time-limit");
         if (outcome == KilledOutcome) reasons.Add(KilledReason);
         if (evidence is not null && !observed.Complete && reasons.Count == 0) reasons.Add("invalid-evidence");
@@ -170,7 +170,9 @@ public static class ReviewCaseClassifier
         if (evidence.ElapsedMs < 0) details.Add("Negative elapsed milliseconds.");
         if (evidence.Attempts < 0) details.Add("Negative attempt count.");
         if (evidence.Capped)
-            details.Add(outcome == "memory-capped" ? "The parser reached the word's memory limit." : "The parser reached the word's work limit.");
+            details.Add(outcome == "memory-capped" ? "The parser reached the word's memory limit." :
+                evidence.DepthCapped ? "The parser stopped the word at its compound depth. " + ParseEnding.DepthWayOut :
+                "The parser reached the word's work limit.");
         if (evidence.TimedOut) details.Add("The parser reached the word's time limit.");
         details.AddRange(evidence.Unavailable ?? ["Missing unavailable-projection list."]);
         if (evidence.Analyses is null) details.Add("Missing morphology analyses.");

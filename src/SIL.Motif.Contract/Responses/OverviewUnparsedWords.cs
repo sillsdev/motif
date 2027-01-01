@@ -65,6 +65,9 @@ public static class UnparsedKind
     /// <summary>The search stopped at the work limit.</summary>
     public const string WorkLimit = ParseEnding.Work;
 
+    /// <summary>The search stopped at the parser's compound depth, which no limit changes.</summary>
+    public const string CompoundDepth = ParseEnding.Depth;
+
     /// <summary>The parser reached its memory limit for the word.</summary>
     public const string MemoryLimit = ParseEnding.Memory;
 

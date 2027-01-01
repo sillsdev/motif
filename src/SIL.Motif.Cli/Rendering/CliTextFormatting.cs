@@ -15,6 +15,9 @@ internal static class CliTextFormatting
 
     internal const int KindRowLimit = 20;
 
+    // The parser's mark, worded so it says nothing about whether the split is right.
+    internal const string SplitsListedEntry = "Splits a listed entry into its parts.";
+
     internal static void AppendTextListOverflow(StringBuilder text, int total, int shown)
     {
         if (total > shown) text.AppendLine($"  and {total - shown:N0} more; use --json for all");

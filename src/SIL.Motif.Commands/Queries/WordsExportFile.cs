@@ -150,7 +150,8 @@ internal sealed class ExportReadings(WordsExportFile.Content export, SignatureFo
         if (occurrences is null && export.Header.RecordsRepeats == true && word.RepeatsUnrecorded != true)
             occurrences = [[.. morphs.Select(morph => new ShownMorph(morph.Form, morph.Msa, morph.InflType, morph.GuessedString))]];
         return new WordReading(morphs, exported.Reading.Signature, byMorphs ? exported.IdentityByMorphs : exported.Reading.Identity,
-            byMorphs ? ParsedReadings.ShapeOf(morphs) : null, Occurrences: occurrences);
+            byMorphs ? ParsedReadings.ShapeOf(morphs) : null, Occurrences: occurrences,
+            SplitOfListedEntry: exported.Reading.SplitOfListedEntry);
     })]);
 
     /// <summary>What the export covers of these words; a word it lacks counts as having no answer.</summary>
@@ -176,8 +177,8 @@ internal sealed class ExportReadings(WordsExportFile.Content export, SignatureFo
         var parts = new List<string>();
         if (absent + capped + memoryCapped + timedOut + cappedAndTimedOut + failed > 0)
             parts.Add(memoryCapped == 0 && cappedAndTimedOut == 0
-                ? $"The export, written by {export.Header.Build}: {absent} of these words are not in it, {capped} stopped at the work limit and {timedOut} at the word timeout."
-                : $"The export, written by {export.Header.Build}: {absent} of these words are not in it, {capped} stopped at the work limit, {memoryCapped} at the memory limit, {timedOut} at the word timeout and {cappedAndTimedOut} at both the work limit and the word timeout.");
+                ? $"The export, written by {export.Header.Build}: {absent} of these words are not in it, {capped} stopped at the work limit or compound depth and {timedOut} at the word timeout."
+                : $"The export, written by {export.Header.Build}: {absent} of these words are not in it, {capped} stopped at the work limit or compound depth, {memoryCapped} at the memory limit, {timedOut} at the word timeout and {cappedAndTimedOut} at both the work limit and the word timeout.");
         if (notParsed > 0)
             parts.Add($"{notParsed} words in the export were not parsed due to a max-words limit.");
         return new ReadingsReport(complete, words.Count, capped, timedOut, failed, unsegmentable, 0, "export",

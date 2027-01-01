@@ -19,8 +19,22 @@ public readonly record struct ParseEnding
     /// <summary>The <see cref="StoppedBy"/> name for the work limit and the time safety net both firing inside one search.</summary>
     public const string Both = "both";
 
-    private ParseEnding(bool hitMemory, bool hitWork, bool hitTime, bool hasCompleteEvidence)
+    /// <summary>
+    /// The <see cref="StoppedBy"/> name of the parser's fixed depth for a compound's affixed member. No limit changes it.
+    /// </summary>
+    public const string Depth = "compound-depth";
+
+    /// <summary>How a sentence names <see cref="Depth"/>.</summary>
+    public const string DepthCause = "the parser's compound depth";
+
+    /// <summary>What can help a word stopped at <see cref="Depth"/>, which a larger limit cannot.</summary>
+    public const string DepthWayOut = "No limit changes a stop at the compound depth: turn off deriving before " +
+        "compounding, or narrow the compounding rule (either changes the grammar for all words), or declare an " +
+        "intended stop with --expect-capped.";
+
+    private ParseEnding(bool hitMemory, bool hitWork, bool hitTime, bool hasCompleteEvidence, bool hitDepth = false)
     {
+        HitDepthLimit = hitDepth;
         HitMemoryLimit = hitMemory;
         HitWorkLimit = hitWork;
         HitTimeLimit = hitTime;
@@ -37,6 +51,12 @@ public readonly record struct ParseEnding
     public bool HitTimeLimit { get; }
 
     /// <summary>
+    /// Whether the search stopped at the compound depth. <see cref="HitWorkLimit"/> is then true too, as the parser
+    /// reports the word capped, so every count and gate treats it as a capped word.
+    /// </summary>
+    public bool HitDepthLimit { get; }
+
+    /// <summary>
     /// Whether the search finished and left evidence to rely on: analysed or not, with a readable shape and nothing
     /// the parser reported unavailable. An invalid or unevidenced word is not. The evidence's Refusal is not read.
     /// </summary>
@@ -48,6 +68,7 @@ public readonly record struct ParseEnding
 
     /// <summary>The limit that stopped the search, as written into Assess and Trial JSON, or null when none did.</summary>
     public string? StoppedBy => HitMemoryLimit ? Memory
+        : HitDepthLimit ? Depth
         : HitWorkLimit && HitTimeLimit ? Both : HitWorkLimit ? Work : HitTimeLimit ? Time : null;
 
     /// <summary>Reads how a word's parse ended.</summary>
@@ -58,7 +79,8 @@ public readonly record struct ParseEnding
         var limits = Of(outcome, timedOut: evidence?.TimedOut == true, capped: evidence?.Capped == true);
         var complete = !limits.Stopped && outcome is "analysed" or "no-analysis" &&
             evidence is { InvalidShape: false, Unavailable.Count: 0 };
-        return new(limits.HitMemoryLimit, limits.HitWorkLimit, limits.HitTimeLimit, complete);
+        return new(limits.HitMemoryLimit, limits.HitWorkLimit, limits.HitTimeLimit, complete,
+            !limits.HitMemoryLimit && evidence?.DepthCapped == true);
     }
 
     /// <summary>

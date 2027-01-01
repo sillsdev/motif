@@ -321,6 +321,7 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
             ("controls", "Reference and regression controls", "reference-reading-lost", "reference-reading-lost"),
             ("negative-controls", "Negative controls", "negative-now-parsing", "negative-now-parsing"),
             ("incomplete", "Incomplete", "incomplete/work-limit", "incomplete/work-limit"),
+            ("incomplete", "Incomplete", "incomplete/compound-depth", "incomplete/compound-depth"),
             ("incomplete", "Incomplete", "incomplete/time-limit", "incomplete/time-limit"),
             ("incomplete", "Incomplete", "incomplete/not-measured", "incomplete/not-measured"),
             ("incomplete", "Incomplete", "incomplete/invalid-evidence", "incomplete/invalid-evidence"),

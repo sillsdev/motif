@@ -179,6 +179,69 @@ public sealed class TrialGateReasonTextTests
         Assert.Equal(TrialHoldKind.UncheckedGrammar, Assert.Single(green.Holds!).Kind);
     }
 
+    [Fact]
+    public void AStopAtTheCompoundDepthIsNeverAnsweredWithALargerLimit()
+    {
+        var facts = Build("stopped-budget");
+        facts = facts with
+        {
+            Report = facts.Report with { StoppedWords = [new TrialStoppedWord("c", "budget", Side.After, ["compound-depth"], [])] },
+        };
+
+        var hold = Assert.Single(TrialGateEvaluation.GateOf(new AvailableTrialResult(facts.Report), facts.Expected, facts.Words)
+            .Holds!, item => item.Kind == TrialHoldKind.StoppedWords);
+
+        Assert.Contains("--expect-capped", hold.Remedy);
+        Assert.Contains("compound depth", hold.Remedy);
+        Assert.DoesNotContain("larger limit", hold.Remedy);
+    }
+
+    [Fact]
+    public void AnOpenWordStoppedAtTheCompoundDepthIsNeverAnsweredWithALargerLimit()
+    {
+        var facts = Build("stopped-budget");
+        facts = facts with
+        {
+            Report = facts.Report with { StoppedWords = [new TrialStoppedWord("c", "budget", Side.After, ["compound-depth"], [])] },
+            Words = facts.Words with { UnjudgedOpenWords = ["budget"] },
+        };
+
+        var gate = TrialGateEvaluation.GateOf(new AvailableTrialResult(facts.Report), facts.Expected, facts.Words);
+
+        Assert.Contains("compound depth", gate.Reason);
+        Assert.DoesNotContain("larger limit", gate.Reason);
+    }
+
+    // The report keeps only the first stopped words, so the remedy comes from the gate's complete lists.
+    [Theory]
+    [InlineData(30)]
+    [InlineData(5)]
+    public void TheStoppedRemedyCountsDepthStopsTheReportDoesNotList(int atDepth)
+    {
+        var words = Enumerable.Range(0, 30).Select(number => "w" + number.ToString("D2")).ToArray();
+        var facts = Build("stopped-budget");
+        facts = facts with
+        {
+            Report = facts.Report with
+            {
+                StoppedWords = [.. words.Take(ReportView.StoppedWordsShown).Select(word =>
+                    new TrialStoppedWord(word, word, Side.After, [atDepth == 30 ? "compound-depth" : "time-limit"], []))],
+                StoppedWordsTotal = words.Length,
+            },
+            Words = facts.Words with
+            {
+                StoppedWords = words, DepthStoppedWords = words.TakeLast(atDepth).ToHashSet(), HasBudgetStop = true,
+            },
+        };
+
+        var hold = Assert.Single(TrialGateEvaluation.GateOf(new AvailableTrialResult(facts.Report), facts.Expected, facts.Words)
+            .Holds!, item => item.Kind == TrialHoldKind.StoppedWords);
+
+        Assert.Contains("compound depth", hold.Remedy);
+        Assert.Contains("--expect-capped", hold.Remedy);
+        Assert.Equal(atDepth < 30, hold.Remedy.Contains("larger limit", StringComparison.Ordinal));
+    }
+
     private static TrialGate Gate(string names)
     {
         var facts = Build(names);

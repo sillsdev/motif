@@ -33,6 +33,7 @@ public static class ParserReadingReader
             .Select(analysis => new ParserReading(ReadMorphs(cache, objects, projectName, analysis.Morphs, liveLink))
             {
                 Signature = analysis.Signature,
+                SplitOfListedEntry = analysis.SplitOfListedEntry,
                 Occurrences = analysis.Occurrences?
                     .Select(list => ReadMorphs(cache, objects, projectName, list, liveLink)).ToArray(),
             })

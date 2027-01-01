@@ -294,7 +294,7 @@ public static class ReadStateCommands
             morphology.Capped,
             morphology.TimedOut,
             morphology.InvalidShape,
-            morphology.Analyses,
+            Analyses = morphology.Analyses.Select(analysis => analysis with { SplitOfListedEntry = null }).ToArray(),
             morphology.Unavailable,
         } : null,
         correctness = word.Correctness is { } correctness ? new

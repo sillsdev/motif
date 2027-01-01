@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.HandAnalysis;
 using SIL.Motif.Contract.Review;
 
@@ -23,13 +24,14 @@ internal sealed class TrialGateEvidence
     private readonly HashSet<(string Word, Side Side, string? WritingSystemId)> _stoppedSeen = [];
     private long _stoppedTotal;
     private readonly HashSet<string> _blockingStopped = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _depthStopped = new(StringComparer.Ordinal);
     private readonly HashSet<string> _declaredCapped;
     private readonly Dictionary<string, string> _expectedCapped = new(StringComparer.Ordinal);
     private readonly Dictionary<string, SortedSet<string>> _expectedCappedReasons = new(StringComparer.Ordinal);
     private readonly HashSet<string> _declaredSeen = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (string Word, string Status)> _gainTargets;
 
-    /// <param name="declaredCapped">The words the author declared as expected to stop on a parser budget (work or memory limit).</param>
+    /// <param name="declaredCapped">The words the author declared as expected to stop on a parser budget (work limit, memory limit or compound depth).</param>
     /// <param name="declaredGain">The words the author declared as expected to be gained.</param>
     internal TrialGateEvidence(IEnumerable<string>? declaredCapped = null, IEnumerable<string>? declaredGain = null)
     {
@@ -40,7 +42,7 @@ internal sealed class TrialGateEvidence
 
     private static string Key(string word) => TrialWordKey.Spelling(word);
 
-    /// <summary>True when the word was declared expected-capped and every unmeasured side stopped on a parser budget (work or memory limit) alone.</summary>
+    /// <summary>True when the word was declared expected-capped and every unmeasured side stopped on a parser budget (work limit, memory limit or compound depth) alone.</summary>
     internal bool ExcusesIncomplete(ReviewCaseDelta item, bool beforeRejected) =>
         WordTrialVerdict.ExcusesIncomplete(item, _declaredCapped, beforeRejected);
 
@@ -100,6 +102,8 @@ internal sealed class TrialGateEvidence
     private void NoteStopped(TrialStoppedWord stopped, string? writingSystemId)
     {
         var entry = (stopped, writingSystemId);
+        if (stopped.Reasons.Contains(ParseEnding.Depth)) _depthStopped.Add(stopped.Word);
+        HasBudgetStop |= TrialGateEvaluation.IsBudgetStop(stopped.Reasons);
         if (_stoppedSeen.Add((stopped.Word, stopped.Side, writingSystemId)))
         {
             _stoppedTotal++;
@@ -217,13 +221,19 @@ internal sealed class TrialGateEvidence
         _readings.OrderBy(item => item.Word, StringComparer.Ordinal).ThenBy(item => item.ReadingIdentity, StringComparer.Ordinal).ToArray());
     internal IReadOnlyList<TrialStoppedWord> StoppedWords => _stopped.Select(entry => entry.Row).ToArray();
     internal long StoppedTotal => _stoppedTotal;
-    /// <summary>Declared words that stopped at the parser work limit or memory limit, each with the limit it hit; they do not fail the gate.</summary>
+    /// <summary>Declared words that stopped at the parser work limit, memory limit or compound depth, each with the limit it hit; they do not fail the gate.</summary>
     internal IReadOnlyList<string> ExpectedCappedWords =>
         _expectedCapped.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Key + "\t" + string.Join('+', _expectedCappedReasons[pair.Key]) + "; " + pair.Value).ToArray();
 
     /// <summary>Declared words that were measured and did not stop on a parser budget; reported, never a failure.</summary>
     internal IReadOnlyList<string> DeclaredCappedButParsed =>
         _declaredSeen.Where(key => !_expectedCapped.Keys.Any(word => Key(word) == key)).Order(StringComparer.Ordinal).ToArray();
+
+    /// <summary>Every word with a side stopped at the compound depth, not only those the report keeps.</summary>
+    internal IReadOnlySet<string> DepthStoppedWords => _depthStopped;
+
+    /// <summary>Whether any stopped side is one a declaration excuses.</summary>
+    internal bool HasBudgetStop { get; private set; }
 
     internal IReadOnlyList<string> BlockingStoppedWords => _blockingStopped.Order(StringComparer.Ordinal).ToArray();
 }

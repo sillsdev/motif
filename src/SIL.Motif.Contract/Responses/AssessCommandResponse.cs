@@ -152,7 +152,8 @@ public sealed record AssessmentWordResult(
     /// <summary>
     /// Which limit ended a stopped word's search, from its outcome and the parser's evidence together:
     /// <see cref="ParseEnding.Work"/> for the deterministic step or work cap, <see cref="ParseEnding.Time"/> for the
-    /// wall-clock safety net, <see cref="ParseEnding.Both"/> when both fired, or <see langword="null"/> for a word
+    /// wall-clock safety net, <see cref="ParseEnding.Both"/> when both fired,
+    /// <see cref="ParseEnding.Depth"/> for the compound depth, which no limit changes, or <see langword="null"/> for a word
     /// that was not stopped.
     /// </summary>
     public string? StoppedBy => ParseEnding.Of(Outcome, Morphology).StoppedBy;

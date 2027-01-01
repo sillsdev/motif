@@ -30,7 +30,7 @@ public static class Readiness
     }
 
     /// <summary>A stopped word among the reasons, and whether declaring it expected-capped would excuse it.</summary>
-    public sealed record RefusedStop(string Word, bool ExpectCappedExcuses);
+    public sealed record RefusedStop(string Word, bool ExpectCappedExcuses, bool AtCompoundDepth = false);
 
     /// <summary>One approved analysis no parse can match, and what its bundles lack.</summary>
     /// <param name="Word">The word the analysis belongs to.</param>
@@ -211,7 +211,8 @@ public static class Readiness
             Orphans = orphans,
             RefusedStops = lacking.Where(StoppedAtALimit).GroupBy(word => Nfd(word.Word), StringComparer.Ordinal)
                 .Select(group => new RefusedStop(group.Key,
-                    group.All(word => Excuses(word, new HashSet<string>(StringComparer.Ordinal) { group.Key }))))
+                    group.All(word => Excuses(word, new HashSet<string>(StringComparer.Ordinal) { group.Key })),
+                    group.Any(word => word.Morphology is { DepthCapped: true })))
                 .ToArray(),
         };
     }
@@ -253,7 +254,7 @@ public static class Readiness
     internal static bool IsUnaskedInvalidShape(AssessedWord word, HashSet<string> typed) =>
         word.Morphology is { InvalidShape: true } && !typed.Contains(Nfd(word.Word));
 
-    /// <summary>True when a word stopped on a work or memory limit alone and the Trial excused it.</summary>
+    /// <summary>True when a word stopped on a work limit, memory limit or compound depth alone and the Trial excused it.</summary>
     internal static bool IsExpectedCapped(AssessedWord word, IReadOnlySet<string>? expectedCappedWords) =>
         expectedCappedWords is { Count: > 0 } &&
         expectedCappedWords.Contains(Nfd(word.Word)) &&
@@ -287,6 +288,8 @@ public static class Readiness
                 ? "not a single parseable word (a line with spaces is the usual cause); put one word per line with no spaces in the Trial's word list"
                 : word.Outcome == "memory-capped"
                     ? "the parser reached its memory limit for the word before finishing; review the word and grammar, then rerun the Trial"
+                : word.Morphology.DepthCapped
+                    ? $"the parser stopped at its compound depth before finishing. {ParseEnding.DepthWayOut.TrimEnd('.')}"
                 : word.Morphology.Capped || word.Morphology.TimedOut
                     ? "the parser stopped at its work or time limit before finishing; raise the limit or rerun the Trial when the machine is quieter"
                     : "an approved reading lacks a lexicon Form or MSA identity, or the parser reported its result unavailable; check the approved analysis";

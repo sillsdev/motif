@@ -97,7 +97,7 @@ public sealed record UnboundBeforeRun(
 /// <param name="ReportDigest">That report's digest.</param>
 /// <param name="ExpectedLosses">The words declared as intended losses.</param>
 /// <param name="GoldDoubled">The gold words declared as allowed to gain a Reading, each as the word, a tab and the reason.</param>
-/// <param name="ExpectedCapped">The declared words that stopped on a parser budget (work or memory limit) and were let through (expected-capped).</param>
+/// <param name="ExpectedCapped">The declared words that stopped on a parser budget (work limit, memory limit or compound depth) and were let through (expected-capped).</param>
 /// <param name="ExpectedOpen">The words declared as meant to stay without a reading, each as the word, a tab and the reason; null when none.</param>
 /// <param name="ExpectedWork">The declared reason for parser work above the limit; null when nothing needed one.</param>
 /// <param name="LostReadings">The declared causes of lost gold-word readings, each with its number of words; null when none.</param>

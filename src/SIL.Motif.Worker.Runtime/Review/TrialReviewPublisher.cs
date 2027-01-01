@@ -803,7 +803,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 UnjudgedOpenWords = [.. unjudgedOpen], LostReadingWords = lostReadings.Held,
                 DeclaredReadingWords = [.. lostReadings.Covered.Except(losses.NewNoParseWords, StringComparer.Ordinal)],
                 PolicyReason = DeclaredTrialGateEvaluation.Reason(inputs, summary, requiredIncomplete, unmeasuredForms, accepted,
-                    provingSets, parsimony) });
+                    provingSets, parsimony),
+                DepthStoppedWords = named.DepthStoppedWords, HasBudgetStop = named.HasBudgetStop });
         if (inputs.UnlistedWordSets is { Count: > 0 } unlistedSets)
             gate = gate with { UnlistedWordSets = unlistedSets };
         report = report with { Gate = gate };

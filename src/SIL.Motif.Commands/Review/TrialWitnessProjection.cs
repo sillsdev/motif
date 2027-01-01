@@ -306,6 +306,7 @@ internal sealed class TrialWitnessReader
         var (status, reason) = row.Outcome == "killed" ? (TrialWitnessStatus.Killed, "parser-killed") :
             ending.HitTimeLimit ? (TrialWitnessStatus.Timeout, "time-limit") :
             ending.HitMemoryLimit ? (TrialWitnessStatus.Capped, "memory-limit") :
+            ending.HitDepthLimit ? (TrialWitnessStatus.Capped, ParseEnding.Depth) :
             ending.HitWorkLimit ? (TrialWitnessStatus.Capped, "work-limit") :
             morphology is { InvalidShape: true } || morphology?.Unavailable?.Count > 0 ?
                 (TrialWitnessStatus.InvalidEvidence, "invalid-evidence") :
