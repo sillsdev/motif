@@ -3553,7 +3553,7 @@ public sealed partial class TrialJobHandlerTests : IDisposable
         var invoker = new PanGlossInvoker(parserPath);
         handler.Parsimony = new TrialParsimonyRun(invoker, parserPath);
         var proposalId = CanonicalId.Mint("proposal/");
-        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "trial parsimony text");
+        var proposalJson = BuildOrderedRuleCreateProposalJson(proposalId, _phonologicalDataId).Json;
         SaveCommittedProposal(proposalId, proposalJson);
         return (handler, proposalId, proposalJson, lanes, invoker);
     }
@@ -3609,7 +3609,7 @@ public sealed partial class TrialJobHandlerTests : IDisposable
                 path, name, snapshot, contextJson, token, wait);
 
         var proposalId = CanonicalId.Mint("proposal/");
-        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "fused parsimony text");
+        var proposalJson = BuildOrderedRuleCreateProposalJson(proposalId, _phonologicalDataId).Json;
         SaveCommittedProposal(proposalId, proposalJson);
 
         var trial = RunAndFinish(handler, CreateTrialJob(proposalJson));

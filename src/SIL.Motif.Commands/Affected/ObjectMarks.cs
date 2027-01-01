@@ -20,6 +20,12 @@ internal sealed class MarkContext(LcmCache before, LcmCache after)
     /// <summary>Whether a natural class an operation only names stays in its query even when it did not change.</summary>
     public bool KeepNamedClasses { get; init; }
 
+    /// <summary>Senses created within the enclosing Proposal/batch, for pre-apply safe-sense checks.</summary>
+    public CreatedSenseMap CreatedSenses { get; init; } = CreatedSenseMap.Empty;
+
+    /// <summary>Whether StratumNames can move; null means conservative.</summary>
+    public bool? StrataCanMove { get; init; }
+
     public IEnumerable<LcmCache> Sides => [Before, After];
 }
 

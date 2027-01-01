@@ -42,215 +42,34 @@ public sealed record MarkRule(MarkFamily Family, string? Reason = null);
 /// </summary>
 public static class MarkRules
 {
-    private sealed record ClassRule(MarkFamily Family, string? Reason, IReadOnlySet<string>? InertFields = null);
-
-    private static ClassRule Follow(params string[] inertFields) => new(MarkFamily.Follow, null,
-        InertFields: inertFields.ToHashSet(StringComparer.Ordinal));
-
-    private static ClassRule Inert(string reason) => new(MarkFamily.Inert, reason);
-
-    private static ClassRule Unmarkable(string reason) => new(MarkFamily.Unmarkable, reason);
-
-    private static ClassRule Direct() => new(MarkFamily.DirectWords, null);
-
-    private const string Alphabet = "alphabet: a change to the sound inventory or a writing system changes how every word segments";
-
-    private const string UnlistedName = "a name is read by a parse only through Strata, which is checked for the whole Proposal";
-
-    private static readonly IReadOnlyDictionary<string, ClassRule> Classes = new Dictionary<string, ClassRule>(StringComparer.Ordinal)
-    {
-        // Lexicon. Glosses, notes and examples are read by no parse; StratumNames covers headwords that Strata lists.
-        ["lexical/lexEntry"] = Follow("bibliography", "citationForm", "comment", "summaryDefinition", "literalMeaning",
-            "restrictions", "dialectLabels", "doNotPublishIn", "doNotShowMainEntryIn", "etymology", "pronunciations"),
-        // A sense reaches HC through its MSA; only glosses, notes and classifications are listed as read by no parse.
-        ["lexical/lexSense"] = Follow("anthroCodes", "anthroNote", "definition", "dialectLabels", "discourseNote", "doNotPublishIn",
-            "domainTypes", "examples", "generalNote", "gloss", "grammarNote", "phonologyNote", "semanticDomains",
-            "semanticsNote", "senseType", "socioLinguisticsNote", "status", "usageTypes"),
-        ["lexical/lexDb"] = Follow(),
-        ["lexical/lexEntryRef"] = Follow(),
-        ["lexical/lexEntryInflType"] = Follow("glossAppend", "glossPrepend"),
-        ["lexical/moAffixProcess"] = Follow(),
-        ["lexical/lexEtymology"] = Inert("an etymology is read by no parse"),
-        ["lexical/lexPronunciation"] = Inert("a pronunciation is read by no parse"),
-        ["lexical/lexExampleSentence"] = Inert("an example sentence is read by no parse"),
-        ["lexical/reversalIndexEntry"] = Inert("a reversal index entry is read by no parse"),
-
-        // Morphology.
-        ["grammar/moForm"] = Follow(),
-        ["grammar/moAffixForm"] = Follow(),
-        ["grammar/moAffixAllomorph"] = Follow(),
-        ["grammar/moStemAllomorph"] = Follow(),
-        ["grammar/moAffixProcess"] = Follow(),
-        ["grammar/moCopyFromInput"] = Follow(),
-        ["grammar/moInsertNC"] = Follow(),
-        ["grammar/moInsertPhones"] = Follow(),
-        ["grammar/moModifyFromInput"] = Follow(),
-        ["grammar/moStemMsa"] = Follow(),
-        ["grammar/moDerivAffMsa"] = Follow(),
-        ["grammar/moInflAffMsa"] = Follow(),
-        ["grammar/moUnclassifiedAffixMsa"] = Follow(),
-        ["grammar/moAdhocProhib"] = Follow(),
-        ["grammar/moAlloAdhocProhib"] = Follow(),
-        ["grammar/moMorphAdhocProhib"] = Follow(),
-        ["grammar/moCompoundRule"] = Follow(),
-        ["grammar/moEndoCompound"] = Follow(),
-        ["grammar/moInflClass"] = Follow("name", "abbreviation"),
-        ["grammar/moInflAffixSlot"] = Follow("name"),
-        ["grammar/moInflAffixTemplate"] = Follow(),
-        ["grammar/moStemName"] = Follow("name", "abbreviation"),
-        ["grammar/moMorphData"] = Follow(),
-        ["grammar/partOfSpeech"] = Follow("name", "abbreviation", "inflectableFeats"),
-        ["grammar/moStratum"] = Unmarkable("stratum: a stratum's rules and order bound no referrer"),
-
-        // Phonology, other than the alphabet.
-        ["grammar/phPhonData"] = Follow(),
-        ["grammar/phEnvironment"] = Follow("name"),
-        ["grammar/phNaturalClass"] = Follow("name"),
-        ["grammar/phNCSegments"] = Follow(),
-        ["grammar/phNCFeatures"] = Follow(),
-        ["grammar/phSegmentRule"] = Follow(),
-        ["grammar/phRegularRule"] = Follow(),
-        ["grammar/phMetathesisRule"] = Follow(),
-        ["grammar/phSegRuleRHS"] = Follow(),
-        ["grammar/phPhonRuleFeat"] = Follow(),
-        ["grammar/phFeatureConstraint"] = Follow(),
-        ["grammar/phIterationContext"] = Follow(),
-        ["grammar/phSequenceContext"] = Follow(),
-        ["grammar/phSimpleContextNC"] = Follow(),
-        ["grammar/phSimpleContextSeg"] = Follow(),
-        ["grammar/phSimpleContextBdry"] = Follow(),
-        ["grammar/phPhoneme"] = Unmarkable(Alphabet),
-        ["grammar/phPhonemeSet"] = Unmarkable(Alphabet),
-        ["grammar/phCode"] = Unmarkable(Alphabet),
-        ["grammar/phTerminalUnit"] = Unmarkable(Alphabet),
-        ["writingSystems/langProject"] = Unmarkable(Alphabet),
-
-        // Features.
-        ["grammar/fsFeatureSystem"] = Follow(),
-        ["grammar/fsFeatDefn"] = Follow("name"),
-        ["grammar/fsClosedFeature"] = Follow(),
-        ["grammar/fsSymFeatVal"] = Follow("name"),
-        ["grammar/fsFeatStruc"] = Follow(),
-        ["grammar/fsFeatStrucType"] = Follow(),
-        ["grammar/fsClosedValue"] = Follow(),
-        ["grammar/fsFeatureSpecification"] = Follow(),
-
-        // Lists. A list item reaches a parse only as an exception feature.
-        ["lists/cmPossibility"] = Follow("name", "abbreviation", "description", "motifSourceKind", "motifSourceStatus",
-            "motifSourceVersification"),
-        ["lists/cmPossibilityList"] = Follow("abbreviation"),
-
-        // Words and texts name their words directly.
-        ["analysis/answer"] = Inert("an Answer record changes nothing a parse reads"),
-        ["analysis/decisionEvidence"] = Direct(),
-        ["analysis/langProject"] = Direct(),
-        ["analysis/stTxtPara"] = Direct(),
-        ["analysis/wfiAnalysis"] = Direct(),
-        ["analysis/wfiMorphBundle"] = Direct(),
-        ["analysis/wfiWordform"] = Direct(),
-        ["texts/langProject"] = Direct(),
-        ["system/stText"] = Direct(),
-        ["text/setParagraphs"] = Direct(),
-        ["text/setRichString"] = Direct(),
-        ["texts/segment"] = Inert("a text note is read by no parse"),
-
-        // Sources and everything else a parse does not read.
-        ["customField/addReference"] = Inert("HC reads no custom field"),
-        ["customField/clearAlternative"] = Inert("HC reads no custom field"),
-        ["customField/clearInteger"] = Inert("HC reads no custom field"),
-        ["customField/clearReference"] = Inert("HC reads no custom field"),
-        ["customField/clearString"] = Inert("HC reads no custom field"),
-        ["customField/removeReference"] = Inert("HC reads no custom field"),
-        ["customField/setAlternative"] = Inert("HC reads no custom field"),
-        ["customField/setInteger"] = Inert("HC reads no custom field"),
-        ["customField/setReference"] = Inert("HC reads no custom field"),
-        ["customField/setString"] = Inert("HC reads no custom field"),
-        ["guide/section"] = Inert("a Grammar Guide section is read by no parse"),
-        ["guide/pattern"] = Inert("an ambiguity pattern in the Grammar Guide is read by no parse"),
-        ["guide/source"] = Inert("a typed source in the Grammar Guide Sources list is read by no parse"),
-        ["project/langProject"] = Inert("a project description is read by no parse"),
-        ["styles/style"] = Inert("a style is read by no parse"),
-        ["system/rnGenericRec"] = Inert("a notebook record is read by no parse"),
-        ["system/rnResearchNbk"] = Inert("a notebook record is read by no parse"),
-    };
-
-    private static readonly IReadOnlyDictionary<string, MarkRule> Kinds = new Dictionary<string, MarkRule>(StringComparer.Ordinal)
-    {
-        ["grammar/moMorphData/setNoDefaultCompounding"] = new(MarkFamily.Unmarkable,
-            "noDefaultCompounding: the setting turns the default compounding rules on or off, and no query member names it"),
-        ["grammar/moMorphData/setMaxRoots"] = new(MarkFamily.Unmarkable,
-            "maxRoots: the setting bounds how many stems any word holds, and no query member names it"),
-        ["grammar/moMorphData/setDelReapps"] = new(MarkFamily.Unmarkable,
-            "delReapps: the setting bounds how many extra times a deletion rule may reapply, and no query member names it"),
-        ["grammar/catalogSourceId/set"] = new(MarkFamily.Inert,
-            "catalogSourceId is glossing and export metadata read by no parse"),
-        ["grammar/catalogSourceId/clear"] = new(MarkFamily.Inert,
-            "catalogSourceId is glossing and export metadata read by no parse"),
-        [TextOccurrenceAnalysisOperationKinds.Set] = new(MarkFamily.Inert,
-            "setting a Segment occurrence's analysis or gloss changes interlinear display and is read by no parse"),
-        [WfiMorphBundleSenseOperationKinds.Set] = new(MarkFamily.Inert,
-            "a morph bundle's sense link changes interlinear glossing and is read by no parse"),
-        ["grammar/moMorphData/setCompoundRuleMaxApps"] = new(MarkFamily.Unmarkable,
-            "compoundRuleMaxApps: the count bounds how often a rule applies inside one word, and no query member asks that"),
-        ["writingSystems/langProject/setHomographWs"] = new(MarkFamily.Inert,
-            "homograph numbers reach a parse only through Strata, which is checked for the whole Proposal"),
-        ["lexical/lexEntry/moveSenses"] = new(MarkFamily.Inert, "sense order changes display only, not parsing"),
-        [LexSenseSensesOperationKinds.Create] = new(MarkFamily.Inert,
-            "a subsense belongs to an existing sense, so it cannot alter variant inheritance or MSA presence"),
-        ["grammar/partOfSpeech/moveAffixTemplates"] = new(MarkFamily.Inert, "template list order is read by no parse"),
-        ["grammar/moInflAffixTemplate/setName"] = new(MarkFamily.Inert, UnlistedName),
-        ["grammar/moInflAffixTemplate/clearName"] = new(MarkFamily.Inert, UnlistedName),
-        ["grammar/phSegmentRule/setName"] = new(MarkFamily.Inert, UnlistedName),
-        ["grammar/phSegmentRule/clearName"] = new(MarkFamily.Inert, UnlistedName),
-        ["grammar/phPhonData/movePhonRules"] = new(MarkFamily.RuleOrder),
-        ["grammar/phPhonData/createPhonemeSets"] = new(MarkFamily.Unmarkable, Alphabet),
-        [LangProjectTextsAppendOperationKinds.Append] = new(MarkFamily.AppendedText),
-        [LangProjectTextsTagOperationKinds.Add] = new(MarkFamily.Inert, "a Text tag is read by no parse"),
-        [LangProjectTextsGenreOperationKinds.Restore] = new(MarkFamily.Inert, "a Text's Genre is read by no parse"),
-        [LangProjectTextsDeleteOperationKinds.Delete] = new(MarkFamily.Inert, "a Text is no grammar"),
-        ["scripture/source/approveOccurrence"] = new(MarkFamily.SourceApproval),
-        ["scripture/source/clearOccurrence"] = new(MarkFamily.Unmarkable, "a cleared Source approval names no word"),
-        ["scripture/source/create"] = new(MarkFamily.Inert, "a Source's metadata is read by no parse"),
-        ["scripture/source/setName"] = new(MarkFamily.Inert, "a Source's metadata is read by no parse"),
-        ["scripture/source/setContext"] = new(MarkFamily.Inert, "a Source's metadata is read by no parse"),
-        ["scripture/source/setPath"] = new(MarkFamily.Inert, "a Source's metadata is read by no parse"),
-        ["scripture/source/setStatus"] = new(MarkFamily.Inert, "a Source's metadata is read by no parse"),
-        ["scripture/source/setVersification"] = new(MarkFamily.Inert, "a Source's metadata is read by no parse"),
-    };
-
-    private static readonly string[] VerbPrefixes =
-        ["addRef", "removeRef", "replaceRef", "retarget", "append", "create", "delete", "clear", "move", "set"];
-
     /// <summary>The rule for <paramref name="kind"/>; null when its class has no rule.</summary>
-    public static MarkRule? For(string kind)
-    {
-        if (Kinds.TryGetValue(kind, out var exact)) return exact;
-        var (key, verb) = Split(kind);
-        if (!Classes.TryGetValue(key, out var rule)) return null;
-        var field = Field(verb);
-        if (rule.Family == MarkFamily.Follow && rule.InertFields is { } inert && inert.Contains(field))
-            return new(MarkFamily.Inert, field + " is read by no parse");
-        return new(rule.Family, rule.Reason);
-    }
+    public static MarkRule? For(string kind) =>
+        ParseImpactRegistry.ForKindOrNull(kind) is { } impact
+            ? new MarkRule(ToMarkFamily(impact.MarkAction), impact.Reason)
+            : null;
 
     /// <summary>The <c>group/class</c> part of every kind the table names a class for.</summary>
-    internal static IEnumerable<string> ClassKeys => Classes.Keys;
+    internal static IEnumerable<string> ClassKeys => ParseImpactRegistry.ClassKeys;
 
     /// <summary>Every exact kind the table overrides a class rule for.</summary>
-    internal static IEnumerable<string> KindKeys => Kinds.Keys;
+    internal static IEnumerable<string> KindKeys => ParseImpactRegistry.KindKeys;
+
+    private static MarkFamily ToMarkFamily(GrammarMarkAction action) => action switch
+    {
+        GrammarMarkAction.Follow => MarkFamily.Follow,
+        GrammarMarkAction.Inert => MarkFamily.Inert,
+        GrammarMarkAction.Unmarkable => MarkFamily.Unmarkable,
+        GrammarMarkAction.DirectWords => MarkFamily.DirectWords,
+        GrammarMarkAction.RuleOrder => MarkFamily.RuleOrder,
+        GrammarMarkAction.SourceApproval => MarkFamily.SourceApproval,
+        GrammarMarkAction.AppendedText => MarkFamily.AppendedText,
+        _ => throw new ArgumentOutOfRangeException(nameof(action)),
+    };
 
     private static (string Key, string Verb) Split(string kind)
     {
         var parts = kind.Split('/');
         return parts.Length >= 3 ? (parts[0] + "/" + parts[1], string.Join('/', parts[2..])) : (kind, "");
-    }
-
-    private static string Field(string verb)
-    {
-        foreach (var prefix in VerbPrefixes)
-            if (verb.StartsWith(prefix, StringComparison.Ordinal) && verb.Length > prefix.Length && char.IsUpper(verb[prefix.Length]))
-                return char.ToLowerInvariant(verb[prefix.Length]) + verb[(prefix.Length + 1)..];
-        return verb;
     }
 
     /// <summary>Marks one operation against both sides.</summary>
@@ -261,6 +80,10 @@ public static class MarkRules
             new(operation.OperationId.Value, operation.Kind, disposition, reason, query,
                 [.. (words ?? []).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)]);
         if (rule is null) return Done(OperationDisposition.Unmarkable, "no mark rule for operation kind " + operation.Kind);
+        // Evaluate pre-apply carve-outs against Before only.
+        var impact = ParseImpactRegistry.Classify(operation, context.Before, context.CreatedSenses,
+            strataCanMove: context.StrataCanMove);
+        if (impact.IsInert) return Done(OperationDisposition.Inert, impact.Reason ?? rule.Reason);
         var written = operation.Kind == LangProjectTextsOperationKinds.Create ? operation.EntityId
             : rule.Family == MarkFamily.AppendedText ? operation.Target : null;
         if (written is { } textId &&

@@ -2429,4 +2429,127 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
         Assert.Null(set.WholeCorpusReason);
         Assert.Empty(set.Rows);
     }
+
+    [Fact]
+    public void SafeAddSenseReusingExistingMsaEmitsZeroMarksWhileUnsafeSenseAndNewMsaStillEmitMarks()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var existingEntryId = pristine.Seed.FirstEntryId;
+        var existingMsaId = StemMsa(before, existingEntryId).Guid;
+        var safeSenseId = Guid.NewGuid();
+
+        Edit(after, () =>
+        {
+            var entry = after.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(existingEntryId);
+            var sense = after.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+            entry.SensesOS.Add(sense);
+            sense.Gloss.SetAnalysisDefaultWritingSystem("extra");
+            sense.MorphoSyntaxAnalysisRA = after.ServiceLocator.GetInstance<IMoStemMsaRepository>().GetObject(existingMsaId);
+        });
+
+        var safeOps = new[]
+        {
+            Op(LexEntrySensesOperationKinds.Create, existingEntryId, safeSenseId, new { }),
+            Op(LexicalSenseOperationKinds.SetGloss, safeSenseId, after: new { ws = "en", text = "extra" }),
+            Op(LexSenseMorphoSyntaxAnalysisOperationKinds.SetMorphoSyntaxAnalysis, safeSenseId,
+                after: new { @ref = Id(existingMsaId) }),
+        };
+        var safeMarks = AffectedMarks.Compute(safeOps, before, after);
+        Assert.Empty(safeMarks.Queries);
+        Assert.Empty(safeMarks.Unmarkable);
+        Assert.All(safeMarks.Operations, op => Assert.Equal(OperationDisposition.Inert, op.Disposition));
+
+        // Unsafe: senseless entry with EntryRefsOS must still emit a mark.
+        Guid variantId = Guid.Empty;
+        Edit(before, () =>
+        {
+            var variant = before.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+            var entryRef = before.ServiceLocator.GetInstance<ILexEntryRefFactory>().Create();
+            variant.EntryRefsOS.Add(entryRef);
+            entryRef.RefType = LexEntryRefTags.krtVariant;
+            entryRef.ComponentLexemesRS.Add(before.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(existingEntryId));
+            variantId = variant.Guid;
+        });
+        Edit(after, () =>
+        {
+            var variant = after.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+            var entryRef = after.ServiceLocator.GetInstance<ILexEntryRefFactory>().Create();
+            variant.EntryRefsOS.Add(entryRef);
+            entryRef.RefType = LexEntryRefTags.krtVariant;
+            entryRef.ComponentLexemesRS.Add(after.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(existingEntryId));
+            variant.SensesOS.Add(after.ServiceLocator.GetInstance<ILexSenseFactory>().Create());
+        });
+        var variantMarks = AffectedMarks.Compute([Op(LexEntrySensesOperationKinds.Create, variantId, Guid.NewGuid(), new { })], before, after);
+        Assert.NotEmpty(variantMarks.Queries);
+
+        // Unsafe: new sense assigned a NEW MSA created in the same batch (not present in before) must still emit marks.
+        Guid newMsaId = Guid.Empty;
+        Edit(after, () =>
+        {
+            var entry = after.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(existingEntryId);
+            var msa = after.ServiceLocator.GetInstance<IMoStemMsaFactory>().Create();
+            entry.MorphoSyntaxAnalysesOC.Add(msa);
+            newMsaId = msa.Guid;
+            var s = after.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+            entry.SensesOS.Add(s);
+            s.MorphoSyntaxAnalysisRA = msa;
+        });
+        var newSense2 = Guid.NewGuid();
+        var newMsaMarks = AffectedMarks.Compute(
+        [
+            Op("lexical/lexEntry/createMorphoSyntaxAnalyses", existingEntryId, newMsaId, new { @class = "MoStemMsa" }),
+            Op(LexEntrySensesOperationKinds.Create, existingEntryId, newSense2, new { }),
+            Op(LexSenseMorphoSyntaxAnalysisOperationKinds.SetMorphoSyntaxAnalysis, newSense2,
+                after: new { @ref = Id(newMsaId) }),
+        ], before, after);
+        Assert.NotEmpty(newMsaMarks.Queries);
+    }
+
+    [Fact]
+    public void NewSenseReusingUnusedEqualSiblingMsaUnderMergeMsasEmitsMarks()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var entryId = pristine.Seed.FirstEntryId;
+        Guid unusedEqualMsaId = Guid.Empty;
+        void SeedSibling(LcmCache cache)
+        {
+            Edit(cache, () =>
+            {
+                cache.LangProject.MorphologicalDataOA.ParserParameters =
+                    "<ParserParameters><HC><MergeMSAs>true</MergeMSAs></HC></ParserParameters>";
+                var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entryId);
+                var existing = entry.MorphoSyntaxAnalysesOC.OfType<IMoStemMsa>().First();
+                var sibling = cache.ServiceLocator.GetInstance<IMoStemMsaFactory>().Create();
+                entry.MorphoSyntaxAnalysesOC.Add(sibling);
+                sibling.PartOfSpeechRA = existing.PartOfSpeechRA;
+                unusedEqualMsaId = sibling.Guid;
+            });
+        }
+        SeedSibling(before);
+        var beforeSibling = unusedEqualMsaId;
+        Edit(after, () =>
+        {
+            after.LangProject.MorphologicalDataOA.ParserParameters =
+                "<ParserParameters><HC><MergeMSAs>true</MergeMSAs></HC></ParserParameters>";
+            var entry = after.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(entryId);
+            var existing = entry.MorphoSyntaxAnalysesOC.OfType<IMoStemMsa>().First();
+            var sibling = after.ServiceLocator.GetInstance<IMoStemMsaFactory>().Create(beforeSibling);
+            entry.MorphoSyntaxAnalysesOC.Add(sibling);
+            sibling.PartOfSpeechRA = existing.PartOfSpeechRA;
+            var s = after.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+            entry.SensesOS.Add(s);
+            s.MorphoSyntaxAnalysisRA = sibling;
+        });
+
+        var newSenseId = Guid.NewGuid();
+        var marks = AffectedMarks.Compute(
+        [
+            Op(LexEntrySensesOperationKinds.Create, entryId, newSenseId, new { }),
+            Op(LexSenseMorphoSyntaxAnalysisOperationKinds.SetMorphoSyntaxAnalysis, newSenseId,
+                after: new { @ref = Id(beforeSibling) }),
+        ], before, after);
+        Assert.NotEmpty(marks.Queries);
+    }
 }

@@ -56,16 +56,39 @@ internal static class ScreenCostRule
             notice, times.Missing);
     }
 
-    /// <summary>As the overload that reads the store, with the full parse time and the last screen it gives.</summary>
-    internal static MarkedScreenRun Run(IMarkedScreenSource source, MarkedScreenInput input, TimeSpan? parse, RecordedScreen? last,
-        CancellationToken cancellationToken, Action<string>? notice = null, string? missing = null)
+    /// <summary>
+    /// Evaluates the cost-skip decision before building the after-grammar. Returns a skipped run when no screen
+    /// will run (no stored parse times, or last screen of an unambiguous <paramref name="unambiguousClass"/> did not
+    /// pay and has retries remaining); returns null when the caller must build the after-grammar and decide with exact marks.
+    /// </summary>
+    internal static MarkedScreenRun? TrySkipBeforeBuild(ICostedScreenSource source, IReadOnlyList<string> words,
+        string? unambiguousClass, MotifDatabase database, TrialLimits? limits)
+    {
+        var times = source.ParserSha256 is { } sha
+            ? StoredParse(new AssessmentRepository(database), words, limits, sha)
+            : new StoredTimes(null, NoTimes);
+        if (times.Parse is not { } full)
+        {
+            return new MarkedScreenRun([], [], AffectedFallbacks.ScreenSkippedCost, "none (cost)", 0)
+            {
+                Cost = new TrialScreenCost(TrialScreenCost.Skipped, times.Missing ?? NoTimes, null, null)
+                {
+                    Class = unambiguousClass,
+                },
+            };
+        }
+        if (unambiguousClass is null) return null;
+        var last = LastScreen(database, source.ParserVersion, unambiguousClass);
+        return TrySkipCostDecision(full, last, unambiguousClass, times.Missing);
+    }
+
+    private static MarkedScreenRun? TrySkipCostDecision(TimeSpan? parse, RecordedScreen? last, string markClass,
+        string? missing)
     {
         double? parseSeconds = parse is { } time ? Math.Round(time.TotalSeconds, 1) : null;
-        var markClass = ClassOf(input.Marks);
         var changes = markClass == TrialScreenCost.Lexical ? "word and affix changes" : "grammar changes";
         TrialScreenCost Cost(string decision, string line) =>
             new(decision, line, parseSeconds, last?.Seconds) { Class = markClass };
-
         MarkedScreenRun Skip(TrialScreenCost cost) =>
             new([], [], AffectedFallbacks.ScreenSkippedCost, "none (cost)", 0) { Cost = cost };
 
@@ -73,7 +96,6 @@ internal static class ScreenCostRule
             return Skip(Cost(TrialScreenCost.Skipped, missing ?? NoTimes));
 
         var cap = full * Share;
-        var parsing = $"parsing everything takes about {Seconds(full.TotalSeconds)}";
         double? saved = last?.Share is { } share ? full.TotalSeconds * (1 - share) : null;
         var paid = last is not null && saved is { } gain && last.Seconds < gain && last.Seconds < cap.TotalSeconds;
         var outcome = last is null ? "" : saved is { } worth
@@ -88,6 +110,29 @@ internal static class ScreenCostRule
             return Skip(Cost(TrialScreenCost.Skipped, $"Parsed everything: the last look-up for {changes} {outcome}{over}; {again}.")
                 with { Share = last.Share, Skips = last.Skips + 1 });
         }
+        return null;
+    }
+
+    /// <summary>As the overload that reads the store, with the full parse time and the last screen it gives.</summary>
+    internal static MarkedScreenRun Run(IMarkedScreenSource source, MarkedScreenInput input, TimeSpan? parse, RecordedScreen? last,
+        CancellationToken cancellationToken, Action<string>? notice = null, string? missing = null)
+    {
+        var markClass = ClassOf(input.Marks);
+        if (TrySkipCostDecision(parse, last, markClass, missing) is { } skipped) return skipped;
+
+        var full = parse!.Value;
+        double? parseSeconds = Math.Round(full.TotalSeconds, 1);
+        var changes = markClass == TrialScreenCost.Lexical ? "word and affix changes" : "grammar changes";
+        TrialScreenCost Cost(string decision, string line) =>
+            new(decision, line, parseSeconds, last?.Seconds) { Class = markClass };
+
+        var cap = full * Share;
+        var parsing = $"parsing everything takes about {Seconds(full.TotalSeconds)}";
+        double? saved = last?.Share is { } share ? full.TotalSeconds * (1 - share) : null;
+        var paid = last is not null && saved is { } gain && last.Seconds < gain && last.Seconds < cap.TotalSeconds;
+        var outcome = last is null ? "" : saved is { } worth
+            ? $"took {Seconds(last.Seconds)} and saved {Seconds(worth)}"
+            : $"did not finish in {Seconds(last.Seconds)}";
 
         var screen = source.Screen(input with { CostCap = cap }, notice ?? (_ => { }), cancellationToken);
         if (ScreenRecords.Failed(screen.WholeCorpusReason))
