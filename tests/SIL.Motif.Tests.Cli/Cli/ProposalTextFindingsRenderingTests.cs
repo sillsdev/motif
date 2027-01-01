@@ -1,5 +1,6 @@
 using SIL.Motif.Cli.Rendering;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Runner.Composers;
 using Xunit;
 
 namespace SIL.Motif.Tests.Cli;
@@ -40,5 +41,23 @@ public sealed class ProposalTextFindingsRenderingTests
         Assert.Equal($"Rationale is clean.{Environment.NewLine}", clean);
         Assert.Contains("would be normalized", normalized, StringComparison.Ordinal);
         Assert.Contains("warning: line 2: bad block", normalized, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RenderComposedOperationsPrintsToExceptionFeaturesOverwriteAsAWarningWithoutSlotHeader()
+    {
+        const string msaId = "00000000-0000-0000-0000-000000000001";
+        const string warning =
+            "This derivational affix (00000000-0000-0000-0000-000000000001) had no To Exception Features, " +
+            "and stems in the project carry exception features. Non-empty To Exception Features replace " +
+            "(overwrite) the stem's existing exception features in PanGloss rather than adding to them, " +
+            "so derived forms will lose those stem features. Check affected stems in a Trial before Apply.";
+        var rendered = ProposalTextRenderer.RenderComposedOperations(new ComposedOperationsResponse(
+            "d-1", "AddExceptionFeatures", [], 1,
+            [new ComposedRelatedObject(ToExceptionFeaturesOverwriteWarning.Kind, msaId, warning)]));
+
+        Assert.Contains($"Warning: {warning}", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain("The changed slot is used by:", rendered, StringComparison.Ordinal);
+        Assert.DoesNotContain($"({msaId}){Environment.NewLine}", rendered, StringComparison.Ordinal);
     }
 }
