@@ -142,20 +142,18 @@ internal static class RealizesQuery
                         {
                             IReadOnlyList<string> parsedForms = [.. corpus.Select(word => word.Form)];
                             var activeIndexBuilder = context.IndexBuilder();
-                            Func<string, IReadOnlyList<string>, IReadOnlyDictionary<string, IndexedWord>>? assessmentFallback =
-                                context.NoParse && !string.IsNullOrWhiteSpace(context.ProjectPath)
-                                    ? (digest, missing) => SavedAssessmentReadings.Read(
-                                        context.ProjectPath, context.GrammarPath, digest, missing, activeIndexBuilder, includeTransient: true)
-                                    : null;
-                            var fetched = RealizesParseIndexCache.GetOrBuild(context.CacheRoot, context.GrammarPath, parsedForms,
-                                activeIndexBuilder, context.Notice, cancellationToken, context.ProjectPath,
-                                waiting: context.NoWait ? BuildWaiting.Default with { NoWait = true } : null,
-                                vernacularWritingSystem: RealizesParseIndexCache.TryReadDefaultVernacular(context.GrammarPath)
-                                    ?? RealizesParseIndexCache.TryReadDefaultVernacular(context.ProjectPath),
-                                storedOnly: context.StoredOnly,
-                                assessmentFallback: assessmentFallback,
-                                side: "realizes",
-                                forNoParse: context.NoParse);
+                            var fetched = WordReadingStore.Resolve(
+                                context.CacheRoot, context.GrammarPath, parsedForms, activeIndexBuilder,
+                                new ReadingRequirements(RequiresSpans: !context.NoParse, IncludeTransient: context.NoParse),
+                                new ReadingBuildPolicy(
+                                    ProjectPath: context.ProjectPath,
+                                    Waiting: context.NoWait ? BuildWaiting.Default with { NoWait = true } : null,
+                                    VernacularWritingSystem: RealizesParseIndexCache.TryReadDefaultVernacular(context.GrammarPath)
+                                        ?? RealizesParseIndexCache.TryReadDefaultVernacular(context.ProjectPath),
+                                    StoredOnly: context.StoredOnly,
+                                    ForNoParse: context.NoParse,
+                                    Side: "realizes"),
+                                context.Notice, cancellationToken);
                             // A later page parses nothing, so it is refused rather than answered over fewer words.
                             if (context.StoredOnly && parsedForms.Any(word => fetched.Index.Get(word) is null))
                                 throw new QueryRefusalException(PageMark.Changed(fetched.Note));
@@ -167,9 +165,7 @@ internal static class RealizesQuery
                     var (variants, parse) = RealizesCorpusSource.Collect(index.Index, (index.Built, index.Seconds),
                         target, corpus, cancellationToken);
                     parts.Add(variants);
-                    var assessmentNote = index.FromAssessment > 0
-                        ? $"{index.FromAssessment:N0} word type(s) were read from saved Assessment readings without morph spans or template slots."
-                        : null;
+                    var assessmentNote = WordReadingStore.AssessmentReuseNote(index);
                     var combinedNote = index.Note is null ? assessmentNote
                         : assessmentNote is null ? index.Note
                         : index.Note + " " + assessmentNote;

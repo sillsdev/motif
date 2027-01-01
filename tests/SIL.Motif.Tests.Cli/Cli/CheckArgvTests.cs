@@ -273,4 +273,37 @@ public sealed class CheckArgvTests
         Assert.Contains("Senses narrowed (not a lost reading): 1", text, StringComparison.Ordinal);
         Assert.Contains("e2: 2 senses removed from reading, 1 word (e.g. stem)", text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void TheTextShowsReuseCountsReasonAndPhaseBreakdown()
+    {
+        var check = new CheckResponse("d", "r", "baseline", 5, 3,
+            new CheckRows<CheckGained>(0, []), new CheckRows<CheckReadings>(0, []), 0,
+            new CheckRows<CheckDoubled>(0, []), new CheckNever(0, 0, [], []), new CheckRows<CheckUnknown>(0, []),
+            new CheckRows<string>(0, []), [],
+            new CheckParserWork(10, 12, 5, new(0, 0, 0, 0, 0, 0), false), 1.5, 0.25)
+        {
+            WordsParsedBefore = 2,
+            WordsReusedBefore = 3,
+            WordsParsedAfter = 5,
+            BeforeReuseReason = "partial (3 of 5 forms in store)",
+            Phases =
+            [
+                new TrialPhase(CheckPhaseNames.Load, 0.4),
+                new TrialPhase(CheckPhaseNames.ApplyDraft, 0.1),
+                new TrialPhase(CheckPhaseNames.ParseBefore, 0.5),
+                new TrialPhase(CheckPhaseNames.ParseAfter, 0.3),
+                new TrialPhase(CheckPhaseNames.GrammarChecks, 0.2),
+                new TrialPhase(CheckPhaseNames.Waiting, 0.0),
+            ],
+        };
+
+        var text = global::SIL.Motif.Cli.Rendering.CheckText.Render(check);
+
+        Assert.Contains("before forms: 3 reused, 2 parsed", text, StringComparison.Ordinal);
+        Assert.Contains("after forms parsed: 5", text, StringComparison.Ordinal);
+        Assert.Contains("before reuse: partial (3 of 5 forms in store)", text, StringComparison.Ordinal);
+        Assert.Contains("Cost: 1.5 s, 0.25 MB written [load 0.4s, apply 0.1s, before 0.5s, after 0.3s, checks 0.2s, wait 0s].",
+            text, StringComparison.Ordinal);
+    }
 }

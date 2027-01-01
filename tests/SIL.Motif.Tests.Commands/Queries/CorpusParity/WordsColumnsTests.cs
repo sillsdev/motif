@@ -402,8 +402,18 @@ public sealed class WordsColumnsTests(PristineProjectFixture pristine)
             if (BaselineSet.IsColumn(column.EngineColumn))
                 Assert.Equal(column.Kind == SubjectColumnKind.Number, BaselineSet.IsNumeric(column.EngineColumn));
             if (ReadingColumns.IsColumn(column.EngineColumn) || column.Name == ReadingColumns.Realizes)
+            {
                 Assert.Equal(column.Kind == SubjectColumnKind.Multi, ReadingColumns.IsMulti(column.EngineColumn));
+                Assert.True(ReadingColumns.Descriptors.TryGetValue(column.EngineColumn, out var descriptor),
+                    $"Missing ReadingColumns.Descriptors entry for '{column.EngineColumn}'.");
+                Assert.Equal(descriptor.RequiresSpans, ReadingColumns.RequiresSpans(column.EngineColumn));
+            }
         }
+        Assert.True(ReadingColumns.Descriptors.ContainsKey(ReadingColumns.Realizes));
+        Assert.All(ReadingColumns.Descriptors.Keys.Where(key => key != ReadingColumns.Realizes),
+            key => Assert.True(ReadingColumns.IsColumn(key)));
+        Assert.False(ReadingColumns.IsColumn(ReadingColumns.Realizes));
+        Assert.False(ReadingColumns.RequiresSpans(ReadingColumns.Stem));
 
         Assert.Equal(words.Columns.Where(column => column.Name.StartsWith("twin.", StringComparison.Ordinal)).Select(column => column.EngineColumn["twin.".Length..]),
             TwinSet.ColumnParts);

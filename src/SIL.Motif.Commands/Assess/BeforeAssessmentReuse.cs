@@ -272,18 +272,29 @@ internal static class BeforeAssessmentReuse
     /// </summary>
     internal static PartialReuse? FindPartial(MotifDatabase database, AssessmentRepository assessments, BaselineToken baseline,
         AssessmentScope.Words scope, LcmCache cache, string parserPath, CancellationToken cancellationToken,
-        EarlierSave? earlierSave = null)
+        EarlierSave? earlierSave = null, bool morphologyOnly = false, Action<string>? onMiss = null)
     {
+        string? closest = null;
+        void Reject(string reason) => closest ??= reason;
         try
         {
             var parserHash = ListedStemGuesses.ParserKeyFor(database.Project.FullFwDataPath, parserPath);
             var version = ParserExecutableIdentity.CheckVersion(parserPath, fresh: true).Version;
-            if (version == "unavailable") return null;
+            if (version == "unavailable")
+            {
+                onMiss?.Invoke("parser version unavailable");
+                return null;
+            }
             var primaryKind = PrimaryKind(scope.Collect);
             var (bound, candidates) = BoundFirst(database, assessments, baseline, primaryKind);
             candidates = MeasuredHereFirst(candidates, baseline);
             var wanted = scope.ParsedWords.ToHashSet(StringComparer.Ordinal);
             if (wanted.Count == 0) return null;
+            if (candidates.Count == 0)
+            {
+                onMiss?.Invoke("no earlier assessment for this baseline");
+                return null;
+            }
             var rejected = RejectedBeforeRuns.Read(database, baseline.SemanticIdentity);
             var qualified = new List<PartialReuseCandidate>();
             foreach (var record in candidates)
@@ -292,30 +303,60 @@ internal static class BeforeAssessmentReuse
                 if (record.Assessor != PanGlossAssessor.AssessorName) continue;
                 var token = JsonSerializer.Deserialize<BaselineToken>(record.BaselineToken, MotifJson.CreateOptions());
                 var otherSave = !bound.Contains(record.AssessmentId) && !baseline.HasSameSemanticIdentity(token);
-                if (otherSave && earlierSave?.SameGrammar(record, token, baseline, cancellationToken) != true) continue;
-                if (HeaderRefusal(record, parserHash, version, cache, scope, null, null, wordByWord: true) is not null)
+                if (otherSave && earlierSave?.SameGrammar(record, token, baseline, cancellationToken) != true)
+                {
+                    Reject("different baseline save" + Named(record));
                     continue;
+                }
+                if (HeaderRefusal(record, parserHash, version, cache, scope, null, null, wordByWord: true) is { } headerReason)
+                {
+                    Reject(headerReason + Named(record));
+                    continue;
+                }
                 var stored = ScopeCodec.ReadTrial(record.ScopeJson, "reuse");
-                if (!AssessPlanner.CollectMatchesExact(stored.Collect, scope.Collect)) continue;
+                if (!morphologyOnly && !AssessPlanner.CollectMatchesExact(stored.Collect, scope.Collect))
+                {
+                    Reject("different collect kinds" + Named(record));
+                    continue;
+                }
                 var invocation = record.Invocation!;
-                if (rejected.Contains(invocation.InvocationId) || !EvidenceIntact(record, invocation)) continue;
+                if (rejected.Contains(invocation.InvocationId))
+                {
+                    Reject("rejected before run" + Named(record));
+                    continue;
+                }
+                if (!morphologyOnly && !EvidenceIntact(record, invocation))
+                {
+                    Reject("sidecar evidence missing or changed" + Named(record));
+                    continue;
+                }
                 var limits = new TrialLimits(scope.PerWordLimit, scope.PerWordParserWorkLimit) { SecondPass = scope.SecondPass };
                 var detail = assessments.ReadWordReuseFacts(record.AssessmentId, wanted,
                     (elapsed, work) => StoredParseRules.WordServes(invocation, limits, elapsed, work));
-                if (detail is null) continue;
+                if (detail is null)
+                {
+                    Reject("word reuse facts unavailable" + Named(record));
+                    continue;
+                }
                 // Every reader of a before run sees all its rows, so a slower word would outrank its fresh parse.
                 if (ParserTimeLimitRule.Shortens(invocation.PerWordTimeoutMs, (int?)scope.PerWordLimit?.TotalMilliseconds) &&
                     detail.Words.Count(wanted.Contains) != detail.CompleteWords!.Count)
+                {
+                    Reject("time limit shortened and not all words fit" + Named(record));
                     continue;
+                }
                 // The stored digest covers the run's own rows, so the current approvals are read over those same words.
-                if (scope.Collect.Contains(AssessmentKind.Correctness) && !ApprovedExpectationsDigest.Matches(
+                if (!morphologyOnly && scope.Collect.Contains(AssessmentKind.Correctness) && !ApprovedExpectationsDigest.Matches(
                     invocation.ApprovedExpectationsSha256,
                     ApprovedMorphologyReader.Read(cache, ApprovedMorphologyReader.FormsOf(detail.Words))))
+                {
+                    Reject("approved expectations changed" + Named(record));
                     continue;
+                }
                 var served = detail.CompleteWords!;
                 var ids = new List<string> { record.AssessmentId };
                 string? separateCorrectness = null;
-                if (scope.Collect.Contains(AssessmentKind.Correctness))
+                if (!morphologyOnly && scope.Collect.Contains(AssessmentKind.Correctness))
                 {
                     if (record.Kind == AssessmentKinds.Correctness)
                     {
@@ -325,7 +366,11 @@ internal static class BeforeAssessmentReuse
                     {
                         var sibling = assessments.ListByInvocationAndKind(invocation.InvocationId, AssessmentKinds.Correctness)
                             .FirstOrDefault(item => item.Selection.Sha256 == record.Selection.Sha256);
-                        if (sibling is null) continue;
+                        if (sibling is null)
+                        {
+                            Reject("missing correctness sibling" + Named(record));
+                            continue;
+                        }
                         if (assessments.WordSetOwnerOf(sibling.AssessmentId) == assessments.WordSetOwnerOf(record.AssessmentId))
                         {
                             served.IntersectWith(detail.CompleteWithCorrectnessWords!);
@@ -333,7 +378,11 @@ internal static class BeforeAssessmentReuse
                         else
                         {
                             var correct = assessments.ReadWordReuseFacts(sibling.AssessmentId, wanted);
-                            if (correct is null) continue;
+                            if (correct is null)
+                            {
+                                Reject("correctness word facts unavailable" + Named(record));
+                                continue;
+                            }
                             served.IntersectWith(correct.CompleteWithCorrectnessWords!);
                             separateCorrectness = sibling.AssessmentId;
                         }
@@ -342,7 +391,11 @@ internal static class BeforeAssessmentReuse
                 }
                 if (served.Count == 0 ||
                     otherSave && (!earlierSave!.SameOpinions(assessments, record.AssessmentId, baseline, cache) ||
-                        separateCorrectness is not null && !earlierSave.SameOpinions(assessments, separateCorrectness, baseline, cache))) continue;
+                        separateCorrectness is not null && !earlierSave.SameOpinions(assessments, separateCorrectness, baseline, cache)))
+                {
+                    Reject(served.Count == 0 ? "no matching words completed" + Named(record) : "different opinions across saves" + Named(record));
+                    continue;
+                }
                 // A run measured on this very Baseline leads like a bound one, and ahead of it.
                 var isBound = bound.Contains(record.AssessmentId) || MeasuredHere(record, baseline);
                 // A run that covers everything stands alone only when no newer bound run serves any word.
@@ -350,14 +403,22 @@ internal static class BeforeAssessmentReuse
                     return new PartialReuse(ids, served);
                 qualified.Add(new PartialReuseCandidate(ids, served, isBound));
             }
-            return AssessPlanner.SelectPartialReuse(wanted, qualified) is { } selected
-                ? new PartialReuse(selected.AssessmentIds, selected.ServedWords)
-                : null;
+            var selected = AssessPlanner.SelectPartialReuse(wanted, qualified);
+            if (selected is null)
+            {
+                onMiss?.Invoke(closest ?? "no earlier assessment matched");
+                return null;
+            }
+            if (selected.ServedWords.Count < wanted.Count)
+                onMiss?.Invoke($"partial ({selected.ServedWords.Count} of {wanted.Count} forms in store)" +
+                    (closest is null ? "" : $"; {closest}"));
+            return new PartialReuse(selected.AssessmentIds, selected.ServedWords);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
             InvalidDataException or JsonException or ArgumentException or KeyNotFoundException or ReportRefusalException or
             AssessmentExpiredException)
         {
+            onMiss?.Invoke(exception.Message);
             return null;
         }
     }

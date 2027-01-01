@@ -278,4 +278,24 @@ public sealed record CheckResponse(string Draft, string Revision, string Compare
 
     /// <summary>The line every check ends on.</summary>
     public string Authorizes { get; init; } = "Nothing was stored; this check authorizes nothing.";
+
+    /// <summary>Per-step wall timings for this check; <see cref="CheckPhaseNames.Waiting"/> overlaps parsing and checks.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<TrialPhase>? Phases { get; init; }
+
+    /// <summary>Expanded word forms actually sent to PanGloss on the before side (0 when all were reused).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? WordsParsedBefore { get; init; }
+
+    /// <summary>Expanded word forms sent to PanGloss on the after side.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? WordsParsedAfter { get; init; }
+
+    /// <summary>Expanded word forms served from stored Assessments or the check-before cache on the before side.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? WordsReusedBefore { get; init; }
+
+    /// <summary>Why before-side reuse missed or was partial; null when all before-side forms were reused.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? BeforeReuseReason { get; init; }
 }

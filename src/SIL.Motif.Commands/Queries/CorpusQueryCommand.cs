@@ -501,21 +501,23 @@ public static class CorpusQueryCommand
                 var atParseWords = atCasing.Expand(atWords).Words;
                 var coveringWords = budgetSelection.IsLimited ? allCorpusWords : (approvedOnly ? [.. corpus.Words.Select(word => word.Form)] : null);
                 var needsSpans = NeedsSpans(where, groupsColumns, request, signatureForm);
-                Func<string, IReadOnlyList<string>, IReadOnlyDictionary<string, IndexedWord>>? AssessmentFallbackFor(string grammarPath) =>
-                    needsSpans || string.IsNullOrWhiteSpace(request.ProjectPath)
-                        ? null
-                        : (digest, missing) => SavedAssessmentReadings.Read(
-                            request.ProjectPath, grammarPath, digest, missing, activeBuilder, includeTransient: request.NoParse);
+                var requirements = new ReadingRequirements(needsSpans, IncludeTransient: request.NoParse);
                 ParseIndexAt built;
                 var indexStart = clock.Elapsed.TotalMilliseconds;
                 try
                 {
-                    built = RealizesParseIndexCache.GetOrBuild(activeCacheRoot, request.GrammarPath!, atParseWords,
-                        activeBuilder, notice ?? (_ => { }), cancellationToken, request.ProjectPath,
-                        waiting: Waiting(request), covering: coveringWords,
-                        vernacularWritingSystem: catalogUsed?.VernacularWritingSystem, known: laterPage ? null : lendable, storedOnly: laterPage,
-                        assessmentFallback: AssessmentFallbackFor(request.GrammarPath!),
-                        side: "at", forNoParse: request.NoParse);
+                    built = WordReadingStore.Resolve(activeCacheRoot, request.GrammarPath!, atParseWords,
+                        activeBuilder, requirements,
+                        new ReadingBuildPolicy(
+                            ProjectPath: request.ProjectPath,
+                            Waiting: Waiting(request),
+                            Covering: coveringWords,
+                            VernacularWritingSystem: catalogUsed?.VernacularWritingSystem,
+                            Known: laterPage ? null : lendable,
+                            StoredOnly: laterPage,
+                            ForNoParse: request.NoParse,
+                            Side: "at"),
+                        notice ?? (_ => { }), cancellationToken);
                 }
                 catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
                 Phase(built.Built ? "index-build" : "index-load", indexStart);
@@ -590,13 +592,17 @@ public static class CorpusQueryCommand
                     ParseIndexAt before;
                     try
                     {
-                        before = RealizesParseIndexCache.GetOrBuild(activeCacheRoot, request.BaselineGrammarPath!, vsParseWords,
-                            activeBuilder, notice ?? (_ => { }), cancellationToken, request.ProjectPath,
-                            waiting: Waiting(request), covering: budgetSelection.IsLimited ? allCorpusWords : null,
-                            vernacularWritingSystem: vsWritingSystem,
-                            storedOnly: laterPage,
-                            assessmentFallback: AssessmentFallbackFor(request.BaselineGrammarPath!),
-                            side: "vs", forNoParse: request.NoParse);
+                        before = WordReadingStore.Resolve(activeCacheRoot, request.BaselineGrammarPath!, vsParseWords,
+                            activeBuilder, requirements,
+                            new ReadingBuildPolicy(
+                                ProjectPath: request.ProjectPath,
+                                Waiting: Waiting(request),
+                                Covering: budgetSelection.IsLimited ? allCorpusWords : null,
+                                VernacularWritingSystem: vsWritingSystem,
+                                StoredOnly: laterPage,
+                                ForNoParse: request.NoParse,
+                                Side: "vs"),
+                            notice ?? (_ => { }), cancellationToken);
                     }
                     catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed("The baseline grammar: " + failed.Message); }
                     markStates.AddRange(PageMark.States("vs", before.GrammarDigest, vsParseWords, before.Index));
@@ -627,9 +633,7 @@ public static class CorpusQueryCommand
                         : BaselineCells.Bind(allCorpusWords, beforeReadings, readings, word => (pairing.IsPaired(word), pairing.AtForm(word), pairing.VsForm(word)));
                     readingsReport = WithBaseline(readingsReport, baselineReport, allCorpusWords.Count(word => baseline.Cell(word)?.ChangeKind == BaselineSet.Unknown));
                     if (before.Note is { } unread) readingsReport = ReadInPart(readingsReport, "The baseline grammar: " + unread);
-                    if (before.FromAssessment > 0)
-                        readingsReport = Noted(readingsReport,
-                            $"The baseline grammar: {before.FromAssessment:N0} word type(s) were read from saved Assessment readings without morph spans or template slots.");
+                    readingsReport = Noted(readingsReport, WordReadingStore.AssessmentReuseNote(before, "The baseline grammar: "));
                 }
                 else
                 {
@@ -640,9 +644,7 @@ public static class CorpusQueryCommand
                     : ParsedReadings.UnrecordedRepeats(Unrecorded(readings, request.NamedList ? allCorpusWords
                         : allCorpusWords.Where(CollectExplicitWords(where, request.ExplicitWords, null, allCorpusWords).Contains)));
                 readingsReport = Noted(readingsReport, repeatsNote);
-                if (built.FromAssessment > 0)
-                    readingsReport = Noted(readingsReport,
-                        $"{built.FromAssessment:N0} word type(s) were read from saved Assessment readings without morph spans or template slots.");
+                readingsReport = Noted(readingsReport, WordReadingStore.AssessmentReuseNote(built));
                 if (approvedOnly)
                 {
                     const string scope = "This covers only the approved words that occur in the source, and no others.";
@@ -953,16 +955,18 @@ public static class CorpusQueryCommand
                 var twinBuilder = noParse && innerTwinBuilder.CanBuild
                     ? new NoBuildIndexBuilder(() => innerTwinBuilder)
                     : innerTwinBuilder;
-                Func<string, IReadOnlyList<string>, IReadOnlyDictionary<string, IndexedWord>>? twinFallback =
-                    needsSpans || string.IsNullOrWhiteSpace(projectPath)
-                        ? null
-                        : (digest, missing) => SavedAssessmentReadings.Read(
-                            projectPath, grammarPath, digest, missing, twinBuilder, includeTransient: noParse);
-                var built = RealizesParseIndexCache.GetOrBuild(Path.Combine(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, RealizesParseIndexCache.TwinsFolder), grammarPath, absentParseWords,
-                    twinBuilder, notice ?? (_ => { }), cancellationToken,
-                    waiting: noWait ? BuildWaiting.Default with { NoWait = true } : null,
-                    vernacularWritingSystem: catalog?.VernacularWritingSystem, storedOnly: storedOnly,
-                    assessmentFallback: twinFallback, side: "twin", forNoParse: noParse);
+                var built = WordReadingStore.Resolve(
+                    Path.Combine(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, RealizesParseIndexCache.TwinsFolder),
+                    grammarPath, absentParseWords, twinBuilder,
+                    new ReadingRequirements(needsSpans, IncludeTransient: noParse),
+                    new ReadingBuildPolicy(
+                        ProjectPath: projectPath,
+                        Waiting: noWait ? BuildWaiting.Default with { NoWait = true } : null,
+                        VernacularWritingSystem: catalog?.VernacularWritingSystem,
+                        StoredOnly: storedOnly,
+                        ForNoParse: noParse,
+                        Side: "twin"),
+                    notice ?? (_ => { }), cancellationToken);
                 markStates.AddRange(PageMark.States("twin", built.GrammarDigest, absentParseWords, built.Index));
                 extra = new ParsedReadings(built.Index, catalog, foldCase: foldCase) { Note = built.Note, LowercaseOf = twinCasing.LowercaseOf };
             }
@@ -988,11 +992,7 @@ public static class CorpusQueryCommand
         signatureForm == SignatureForm.Morphs ||
         request.WithExport ||
         (RealizesLowering.Has(where) && !request.NoParse) ||
-        NamedReadingColumns(where, groupColumns, request).Any(column => column is
-            ReadingColumns.Cause or ReadingColumns.CauseDetail or
-            ReadingColumns.Ambiguity or ReadingColumns.AmbiguityIds or
-            ReadingColumns.MorphSeq or ReadingColumns.StemAllomorph or
-            ReadingColumns.StemPrev or ReadingColumns.StemNext);
+        NamedReadingColumns(where, groupColumns, request).Any(ReadingColumns.RequiresSpans);
 
     // The cause and morphSeq columns the expression, the groups or the rows name, each once.
     private static List<string> NamedReadingColumns(QueryExpr? where, IReadOnlyList<string>? groupColumns, CorpusFormsRequest request) =>

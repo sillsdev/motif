@@ -102,7 +102,7 @@ public static class ProposalTrialReads
     public static Refusal? AppliedRefusal(string projectPath, string proposalId) =>
         ProjectStoreCommand.ReadExisting(projectPath, CommandOutcome<string>.Success(proposalId), (database, _) =>
             ProposalAppliedRecord.ReadTrial(database, proposalId) is { } applied
-                ? CommandOutcome<string>.Refused(ProposalAppliedRecord.NoTrialRows(applied))
+                ? CommandOutcome<string>.Refused(ProposalAppliedRecord.NoTrialRows(database, applied))
                 : CommandOutcome<string>.Success(proposalId)).Refusal;
 
     /// <summary>The refusal a flag combination earns before anything is read, or null.</summary>
@@ -334,7 +334,7 @@ public static class ProposalTrialReads
         if (OutFileGuard.Check(request.Out!, request.Force, request.ProjectPath, actor) is { } confined) return Refuse(confined);
         var read = TrialReviewReads.ReadStoredWhole(request.ProjectPath, review, parserPath);
         if (!read.Succeeded) return Refuse(read.Refusal!);
-        if (read.Value is AppliedTrialResult applied) return Refuse(ProposalAppliedRecord.NoTrialRows(applied));
+        if (read.Value is AppliedTrialResult applied) return Refuse(ProposalAppliedRecord.NoTrialRows(request.ProjectPath, applied));
         if (read.Value is not AvailableTrialResult { Report: { } report }) return Refuse(new Refusal(RefusalCodes.DifferenceNoTrial,
             FailureReason.NotFound, "The Proposal has no saved Trial report to read."));
         if (report.OpenWords is null && report.OpenWaivedWords is null) return Refuse(new Refusal(

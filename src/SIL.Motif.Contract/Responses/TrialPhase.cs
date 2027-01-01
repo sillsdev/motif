@@ -133,3 +133,29 @@ public static class TrialPhaseNames
         ParserStoodAside, Report, Cleanup, ReportPublish,
     ];
 }
+
+/// <summary>The stable phase names reported on <see cref="CheckResponse.Phases"/>.</summary>
+public static class CheckPhaseNames
+{
+    /// <summary>Opening the project copy and reading configuration, Baseline, cases, and retargets.</summary>
+    public const string Load = "load";
+
+    /// <summary>Applying the Draft to the project copy and reading Draft metadata.</summary>
+    public const string ApplyDraft = "apply-draft";
+
+    /// <summary>Reading stored/cached before-side evidence and parsing missing before-side forms.</summary>
+    public const string ParseBefore = "parse-before";
+
+    /// <summary>Parsing after-side forms and checking already-built complex forms.</summary>
+    public const string ParseAfter = "parse-after";
+
+    /// <summary>Running dropped-grammar and meaning-loss checks.</summary>
+    public const string GrammarChecks = "grammar-checks";
+
+    /// <summary>Time spent waiting for parser admission slots; overlaps the parsing and check phases.</summary>
+    public const string Waiting = "waiting";
+
+    /// <summary>Every check phase name, in reporting order.</summary>
+    public static IReadOnlyList<string> All { get; } =
+        [Load, ApplyDraft, ParseBefore, ParseAfter, GrammarChecks, Waiting];
+}

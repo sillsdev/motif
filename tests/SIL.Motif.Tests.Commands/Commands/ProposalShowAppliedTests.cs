@@ -129,12 +129,44 @@ public sealed class ProposalShowAppliedTests(PristineProjectFixture pristine)
                 Select: "open"), TestActors.Person);
 
             Assert.Equal("proposal.already-applied", written.Refusal?.Code);
+            Assert.Contains("query words --project <fwdata> --in <corpus> --at baseline --select form,+parse --no-parse", written.Refusal!.Message, StringComparison.Ordinal);
+            Assert.Contains("motif show --project <fwdata> " + id, written.Refusal.Message, StringComparison.Ordinal);
             Assert.Equal("proposal.already-applied", open.Refusal?.Code);
         }
         finally
         {
             if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
         }
+    }
+
+    [Fact]
+    public void RowsOfAnAppliedProposalWithRetainedReportNamesItsJobFlag()
+    {
+        var (path, id, sense) = Finalized("applied-trial-kept-report");
+        RecordApply(path, id, sense, "person");
+        using (var database = ProjectMotifDatabase.Open(path))
+        {
+            var key = ProjectWorkspaceKey.Compute(new ProjectLocator(path, Path.GetFileNameWithoutExtension(path)));
+            using var connection = database.OpenConnection();
+            using var insert = connection.CreateCommand();
+            insert.CommandText = """
+                INSERT INTO ReviewReports (
+                    ReportId, ProjectKey, ProposalId, TrialJobId, ManifestDigest, SummaryJson,
+                    SummaryDigest, InputReferencesJson, DetailAvailable, DetailBytes, CreatedUtc)
+                VALUES (
+                    'rep/kept', $key, $proposalId, 'job/kept-rows', 'sha256:m', '{}',
+                    'sha256:s', '{}', 1, 2, '2026-11-18T10:00:00Z');
+                """;
+            insert.Parameters.AddWithValue("$key", key);
+            insert.Parameters.AddWithValue("$proposalId", id);
+            insert.ExecuteNonQuery();
+        }
+
+        var refusal = ProposalTrialReads.AppliedRefusal(path, id);
+
+        Assert.NotNull(refusal);
+        Assert.Equal("proposal.already-applied", refusal!.Code);
+        Assert.Contains("--job job/kept-rows --select rows --out <file>", refusal.Message, StringComparison.Ordinal);
     }
 
     [Theory]

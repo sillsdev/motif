@@ -122,11 +122,62 @@ internal static class ProposalAppliedRecord
     }
 
     /// <summary>The refusal of a read that needs Trial rows an applied Proposal no longer answers from.</summary>
-    internal static Refusal NoTrialRows(AppliedTrialResult applied) => new(RefusalCodes.ProposalAlreadyApplied,
-        FailureReason.Refused, "Proposal " + applied.ProposalId + " was applied" +
-        (applied.AppliedUtc is null ? "" : " at " + applied.AppliedUtc) +
-        ", so its Trial is read from its Receipt. Read it with: motif show --project <fwdata> " +
-        applied.ProposalId);
+    internal static Refusal NoTrialRows(string projectPath, AppliedTrialResult applied) =>
+        ProjectStoreCommand.ReadExisting(projectPath, CommandOutcome<Refusal>.Success(NoTrialRows(applied)),
+            (database, _) => CommandOutcome<Refusal>.Success(NoTrialRows(database, applied))).Value!;
+
+    /// <summary>The refusal of a read that needs Trial rows an applied Proposal no longer answers from.</summary>
+    internal static Refusal NoTrialRows(MotifDatabase database, AppliedTrialResult applied)
+    {
+        string? retainedJobId = null;
+        string? retainedAssessmentId = null;
+        using (var connection = database.OpenConnection())
+        {
+            using (var reportCommand = connection.CreateCommand())
+            {
+                reportCommand.CommandText = """
+                    SELECT TrialJobId FROM ReviewReports
+                    WHERE ProposalId = $id
+                    ORDER BY CreatedUtc DESC LIMIT 1;
+                    """;
+                reportCommand.Parameters.AddWithValue("$id", applied.ProposalId);
+                retainedJobId = reportCommand.ExecuteScalar() as string;
+            }
+            if (retainedJobId is null)
+            {
+                using var assessmentCommand = connection.CreateCommand();
+                assessmentCommand.CommandText = """
+                    SELECT AssessmentId FROM Assessments
+                    WHERE ProposalId = $id
+                    ORDER BY SavedUtc DESC LIMIT 1;
+                    """;
+                assessmentCommand.Parameters.AddWithValue("$id", applied.ProposalId);
+                retainedAssessmentId = assessmentCommand.ExecuteScalar() as string;
+            }
+        }
+        return NoTrialRows(applied, retainedJobId, retainedAssessmentId);
+    }
+
+    /// <summary>The refusal of a read that needs Trial rows an applied Proposal no longer answers from.</summary>
+    internal static Refusal NoTrialRows(
+        AppliedTrialResult applied,
+        string? retainedJobId = null,
+        string? retainedAssessmentId = null)
+    {
+        var appliedAt = applied.AppliedUtc is null ? "" : " at " + applied.AppliedUtc;
+        if (!string.IsNullOrWhiteSpace(retainedJobId))
+            return new(RefusalCodes.ProposalAlreadyApplied, FailureReason.Refused,
+                $"Proposal {applied.ProposalId} was applied{appliedAt}. Its last Trial report is still retained; read its rows with: " +
+                $"motif proposal trial --project <fwdata> {applied.ProposalId} --job {retainedJobId} --select rows --out <file>.");
+
+        var batchHint = "motif query words --project <fwdata> --in <corpus> --at baseline --select form,+parse --no-parse --out <file> (or --at file:<fwdata> before Baseline recapture)";
+        var wordHint = string.IsNullOrWhiteSpace(retainedAssessmentId)
+            ? ""
+            : $" Single word: motif report --project <fwdata> --assessment {retainedAssessmentId} --kind correctness --word <word>.";
+        return new(RefusalCodes.ProposalAlreadyApplied, FailureReason.Refused,
+            $"Proposal {applied.ProposalId} was applied{appliedAt}, so its Trial report rows were released. " +
+            $"Batch readings: {batchHint}.{wordHint} Receipt: motif show --project <fwdata> {applied.ProposalId}.");
+    }
 
     /// <summary>The composers each applied Proposal's Receipt recorded; a Receipt from before composers were kept has none.</summary>
     internal static IReadOnlyDictionary<string, IReadOnlyList<AppliedComposerView>> ReadComposers(MotifDatabase database)
