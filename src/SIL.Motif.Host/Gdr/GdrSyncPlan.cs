@@ -40,17 +40,48 @@ public sealed class GdrSyncPlan
             [.. _coverage, .. coverage], _records, _sections, _links);
 
     /// <summary>
+    /// The words (including lowercase variants) this plan will ask <see cref="IGdrExampleEvidence"/> for, grouped by
+    /// writing system.
+    /// </summary>
+    public IReadOnlyDictionary<string, string[]> AskedByWritingSystem() =>
+        _groups.SelectMany(group => group.Examples).GroupBy(example => example.WritingSystem)
+            .ToDictionary(system => system.Key, system => system.Select(example => _spellings[example.Word])
+                .SelectMany(form => _casing.LowercaseOf(form) is { } lower ? [form, lower] : new[] { form })
+                .Distinct(StringComparer.Ordinal).ToArray());
+
+    /// <summary>
+    /// The example words (and their lowercase variants) for which <paramref name="evidence"/> does not yet settle a
+    /// verdict.
+    /// </summary>
+    public IReadOnlyList<string> UnmeasuredWords(IGdrExampleEvidence evidence)
+    {
+        ArgumentNullException.ThrowIfNull(evidence);
+        var asked = AskedByWritingSystem();
+        var bySystem = asked.ToDictionary(system => system.Key, system => evidence.Read(system.Value, system.Key));
+        var missing = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var group in _groups)
+            foreach (var example in group.Examples)
+            {
+                var form = _spellings[example.Word];
+                var side = bySystem[example.WritingSystem];
+                if (Read(side, form).Verdict != Verdict.NotMeasured) continue;
+                if (seen.Add(form)) missing.Add(form);
+                if (_casing.LowercaseOf(form) is { } lower && seen.Add(lower)) missing.Add(lower);
+            }
+        return missing;
+    }
+
+    /// <summary>
     /// The check, with each example word judged by <paramref name="evidence"/>. A Trial passes its candidate's results
     /// there and its Baseline's as <paramref name="before"/>, so a word the change breaks is told apart from one that
     /// did not parse before either.
     /// </summary>
-    public GdrCheckResponse Judge(IGdrExampleEvidence evidence, IGdrExampleEvidence? before = null)
+    public GdrCheckResponse Judge(IGdrExampleEvidence evidence, IGdrExampleEvidence? before = null,
+        string? unmeasuredSubject = null)
     {
         ArgumentNullException.ThrowIfNull(evidence);
-        var asked = _groups.SelectMany(group => group.Examples).GroupBy(example => example.WritingSystem)
-            .ToDictionary(system => system.Key, system => system.Select(example => _spellings[example.Word])
-                .SelectMany(form => _casing.LowercaseOf(form) is { } lower ? [form, lower] : new[] { form })
-                .Distinct(StringComparer.Ordinal).ToArray());
+        var asked = AskedByWritingSystem();
         var afterBySystem = asked.ToDictionary(system => system.Key, system => evidence.Read(system.Value, system.Key));
         var earlierBySystem = before is null ? null
             : asked.ToDictionary(system => system.Key, system => before.Read(system.Value, system.Key));
@@ -110,8 +141,10 @@ public sealed class GdrSyncPlan
             Add(GdrSyncCodes.ExampleNowParses, nowParses,
                 "word(s) listed as not parsing now parse. Update the section or the rule that lets them through.");
             Add(GdrSyncCodes.ExampleUnverified, unverified, before is null
-                ? "example word(s) were not measured: no parse of them by this Baseline's grammar. Run " +
-                  "'assess <project> --words <file>' on them; nothing was parsed."
+                ? (unmeasuredSubject is null
+                    ? "example word(s) were not measured: no parse of them by this Baseline's grammar. Run " +
+                      "'assess <project> --words <file>' on them; nothing was parsed."
+                    : $"example word(s) were not measured: no parse of them by {unmeasuredSubject}.")
                 : "example word(s) were not measured by this Trial: not among its words, or the parser stopped before an answer.");
         }
         var findings = _findings.ToList();

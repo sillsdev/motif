@@ -1,12 +1,18 @@
 using System.Text.Json;
+using SIL.LCModel;
+using SIL.LCModel.Core.Text;
+using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Baselines;
+using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Jobs;
+using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
@@ -19,8 +25,11 @@ using SIL.Motif.Host.Store;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
+using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
+using SIL.TextEditing;
+using SIL.TextEditing.Markdown;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -90,6 +99,200 @@ public sealed class GdrExampleCheckEvidenceTests(PristineProjectFixture pristine
         Assert.Empty(Check(path));
     }
 
+    [Fact]
+    public void GuideCheckAtProposalNoRunDoesNotReuseBaselineNoAnalysisForDoesNotParse()
+    {
+        var (path, proposalId, _) = ProjectWithDoesNotParseAndProposal("sac", "benimkisi");
+        // Baseline recorded both as not parsing; no Trial exists for the Proposal yet.
+        Record(path, "baseline-run", null, Current, Row("sac", "no-analysis"), Row("benimkisi", "no-analysis"));
+
+        var outcome = GdrQuery.Check(
+            new GdrCheckRequest(path, RunBlocks: false, At: proposalId),
+            TestActors.Person, null, new ProposalAfterGrammar.TrialCopyLookup(null, _ => null));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var unverified = Assert.Single(outcome.Value!.Findings, finding => finding.Code == GdrSyncCodes.ExampleUnverified);
+        Assert.Equal(["benimkisi", "sac"], unverified.Subjects.Order(StringComparer.Ordinal).ToArray());
+        Assert.Contains("this Proposal's grammar", unverified.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(outcome.Value.Findings, finding => finding.Code == GdrSyncCodes.ExampleNowParses);
+        Assert.Equal(0, outcome.Value.Counts.ExamplesChecked);
+    }
+
+    [Fact]
+    public void GuideCheckAtProposalParsesUnmeasuredDoesNotParseExamplesOnScratchBuild()
+    {
+        var (path, proposalId, _) = ProjectWithDoesNotParseAndProposal("sac", "benimkisi");
+        Record(path, "baseline-run", null, Current, Row("sac", "no-analysis"), Row("benimkisi", "no-analysis"));
+        var parsedGrammars = new List<string>();
+        var parsedWords = new List<string>();
+
+        var outcome = GdrQuery.Check(
+            new GdrCheckRequest(path, RunBlocks: true, At: proposalId),
+            TestActors.Person, null, new ProposalAfterGrammar.TrialCopyLookup(null, _ => null),
+            (grammar, words, _) =>
+            {
+                parsedGrammars.Add(grammar);
+                parsedWords.AddRange(words);
+                return words.ToDictionary(word => word, _ => new GdrExampleReading("scratch", true, true, []),
+                    StringComparer.Ordinal);
+            });
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Single(parsedGrammars);
+        Assert.Equal(["benimkisi", "sac"], parsedWords.Order(StringComparer.Ordinal).ToArray());
+        var nowParses = Assert.Single(outcome.Value!.Findings, finding => finding.Code == GdrSyncCodes.ExampleNowParses);
+        Assert.Equal(["benimkisi", "sac"], nowParses.Subjects.Order(StringComparer.Ordinal).ToArray());
+        Assert.DoesNotContain(outcome.Value.Findings, finding => finding.Code == GdrSyncCodes.ExampleUnverified);
+        Assert.Equal(2, outcome.Value.Counts.ExamplesChecked);
+    }
+
+    [Fact]
+    public void GuideCheckAtProposalUsesCurrentTrialCandidateRowsForDoesNotParse()
+    {
+        var (path, proposalId, intentDigest) = ProjectWithDoesNotParseAndProposal("sac");
+        BaselineToken baselineToken = null!;
+        InDatabase(path, (_, current) => baselineToken = current);
+        // Old Baseline says no-analysis; current Trial's candidate Assessment says analysed.
+        Record(path, "baseline-run", null, Current, Row("sac", "no-analysis"));
+        Record(path, "trial-candidate", CanonicalId.Parse(proposalId), Current, [Row("sac", "analysed")],
+            intentDigest: intentDigest);
+
+        var trialCopy = Path.Combine(Path.GetDirectoryName(path)!, "trial-copy.fwdata");
+        File.Copy(path, trialCopy, overwrite: true);
+        var trial = new TrialRecord("trial-1", proposalId, intentDigest, baselineToken, null,
+            new Dictionary<string, string>(), [], false, null, JobStatus.Completed,
+            DateTimeOffset.UtcNow, TrialFreshness.Current);
+        var outcome = GdrQuery.Check(
+            new GdrCheckRequest(path, RunBlocks: false, At: proposalId),
+            TestActors.Person, null, new ProposalAfterGrammar.TrialCopyLookup(trial, _ => trialCopy));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var nowParses = Assert.Single(outcome.Value!.Findings, finding => finding.Code == GdrSyncCodes.ExampleNowParses);
+        Assert.Equal(["sac"], nowParses.Subjects);
+        Assert.DoesNotContain(outcome.Value.Findings, finding => finding.Code == GdrSyncCodes.ExampleUnverified);
+        Assert.Equal(1, outcome.Value.Counts.ExamplesChecked);
+    }
+
+    [Fact]
+    public void GuideCheckReusesFullRunAcrossGuideOnlyApplyAndNewBaseline()
+    {
+        var path = ProjectWithExamples("zzevone", "zzevtwo", "zzevthree");
+        Record(path, "full-before", null, Current,
+            Row("zzevone", "analysed"), Row("zzevtwo", "analysed"), Row("zzevthree", "analysed"));
+
+        var before = GdrQuery.Check(new GdrCheckRequest(path, RunBlocks: false), TestActors.Person);
+        Assert.True(before.Succeeded, before.Refusal?.Message);
+        Assert.Equal(3, before.Value!.Counts.ExamplesChecked);
+        Assert.Contains("full-before", before.Value.Counts.EvidenceAssessments);
+
+        // Guide-only Apply + new Baseline: same SemanticSnapshotDigest, new BundleDigest.
+        InDatabase(path, (database, current) =>
+        {
+            var newBundle = "sha256:" + new string('f', 64);
+            using (var connection = database.OpenConnection())
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "UPDATE Baselines SET BundleDigest = $bundle;";
+                command.Parameters.AddWithValue("$bundle", newBundle);
+                Assert.Equal(1, command.ExecuteNonQuery());
+            }
+            var afterToken = new BaselineToken(current.ProjectIdentity, current.SemanticSnapshotDigest,
+                current.ProjectionVersion, "2026-11-02T00:00:00Z", newBundle);
+            // Newer partial run plus enough small runs to exceed AssessmentCap on the new BundleDigest.
+            var repo = new AssessmentRepository(database);
+            repo.Record(new NewAssessmentRecord(
+                "partial-after", null, null, "pangloss", AssessmentKind.Correctness.ToStoredKind(), "{}", "scope",
+                new AssessmentSubject.Words(Selection.Create("examples", ["zzevone"]), "t", "1"),
+                JsonSerializer.Serialize(afterToken, MotifJson.CreateOptions()), "o", "s", "g", "f", "p", 0,
+                new AssessmentRecordMaterial.Words([Row("zzevone", "analysed")])));
+            for (var i = 0; i < GdrExampleEvidenceRepository.AssessmentCap + 2; i++)
+                repo.Record(new NewAssessmentRecord(
+                    $"small-{i:D2}", null, null, "pangloss", AssessmentKind.Correctness.ToStoredKind(), "{}", "scope",
+                    new AssessmentSubject.Words(Selection.Create("examples", [$"other-{i}"]), "t", "1"),
+                    JsonSerializer.Serialize(afterToken, MotifJson.CreateOptions()), "o", "s", "g", "f", "p", 0,
+                    new AssessmentRecordMaterial.Words([Row($"other-{i}", "analysed")])));
+
+            using var lease = ProjectParseLease.TryAcquire(database)!;
+            using var sweepConn = database.OpenConnection();
+            using var tx = sweepConn.BeginTransaction();
+            AssessmentRetention.SweepStandalone(sweepConn, tx, lease,
+                AssessmentRetention.StandaloneRetainedPerKind, ["partial-after"]);
+            tx.Commit();
+        });
+
+        var after = GdrQuery.Check(new GdrCheckRequest(path, RunBlocks: false), TestActors.Person);
+        Assert.True(after.Succeeded, after.Refusal?.Message);
+        Assert.Equal(3, after.Value!.Counts.ExamplesChecked);
+        Assert.Contains("full-before", after.Value.Counts.EvidenceAssessments);
+        Assert.DoesNotContain(after.Value.Findings, finding => finding.Code == GdrSyncCodes.ExampleUnverified);
+    }
+
+    private (string Path, string ProposalId, string IntentDigest) ProjectWithDoesNotParseAndProposal(params string[] words)
+    {
+        string path;
+        string ws;
+        using (var cache = pristine.NewScratch())
+        {
+            ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+            SeedDoesNotParse(cache, words);
+            path = cache.ProjectId.Path;
+            new FwDataProjectLoader().SavePrivate(cache);
+        }
+        var root = Path.Combine(Path.GetDirectoryName(path)!, "gdr-evidence-root");
+        Directory.CreateDirectory(root);
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
+
+        var started = ProposalCommands.New(new(path, MotifProductVersion.CurrentText, "add-word", "Adds lexical item"),
+            TestActors.Person);
+        Assert.True(started.Succeeded, started.Refusal?.Message);
+        var input = JsonSerializer.Serialize(new
+        {
+            title = "After", ws,
+            paragraphs = new[] { new { segments = new[] { new { text = words[0] + ".", freeTranslation = "t", notes = Array.Empty<string>() } } } },
+        });
+        var staged = ProposalCommands.ComposeIntent(
+            new ComposeIntentRequest(path, MotifProductVersion.CurrentText, "add-word", "compose-author-text", input),
+            TestActors.Person);
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        var finalized = DraftRationale.Write(path, MotifProductVersion.CurrentText, "add-word", "Adds the word.")
+            .Succeeded
+            ? DraftRationale.Finalize(new(path, MotifProductVersion.CurrentText, "add-word"))
+            : throw new InvalidOperationException("Failed to write rationale.");
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        var proposalId = finalized.Value!.ProposalId;
+        string intentDigest = null!;
+        InDatabase(path, (database, _) =>
+        {
+            var record = new ProposalRepository(database).Get(CanonicalId.Parse(proposalId));
+            intentDigest = IntentDigest.Compute(ProposalJsonParser.Parse(JobCommands.CanonicalProposalJson(record)));
+        });
+        return (path, proposalId, intentDigest);
+    }
+
+    private static void SeedDoesNotParse(LcmCache cache, params string[] words) =>
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var list = cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>()
+                .CreateUnowned(GdrReader.ListName, cache.DefaultAnalWs);
+            var record = cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create();
+            list.PossibilitiesOS.Add(record);
+            record.Abbreviation.set_String(cache.DefaultAnalWs, "GDR-1");
+            record.Name.set_String(cache.DefaultAnalWs, "Does not parse test");
+            var stText = cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+            record.DiscussionOA = stText;
+            var heading = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+            stText.ParagraphsOS.Add(heading);
+            heading.Contents = TsStringUtils.MakeString("Does not parse", cache.DefaultAnalWs);
+            heading.StyleName = new MarkdownStyleNames().Heading2;
+            foreach (var word in words)
+            {
+                var para = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+                stText.ParagraphsOS.Add(para);
+                para.Contents = TsStringUtils.MakeString(word, cache.DefaultVernWs);
+                para.StyleName = "Normal";
+            }
+        });
+
     private static BaselineToken Current(BaselineToken current) => current;
 
     private static AssessedWord Row(string word, string outcome) => new(word, outcome, []);
@@ -117,13 +320,16 @@ public sealed class GdrExampleCheckEvidenceTests(PristineProjectFixture pristine
     }
 
     private static void Record(string path, string id, CanonicalId? proposal, Func<BaselineToken, BaselineToken> measured,
-        params AssessedWord[] rows) => InDatabase(path, (database, current) =>
+        params AssessedWord[] rows) => Record(path, id, proposal, measured, rows, intentDigest: "intent");
+
+    private static void Record(string path, string id, CanonicalId? proposal, Func<BaselineToken, BaselineToken> measured,
+        AssessedWord[] rows, string intentDigest) => InDatabase(path, (database, current) =>
     {
-        if (proposal is { } trialled)
-            new ProposalRepository(database).SaveRevision(new ProposalRevisionRecord(trialled, "intent", "{}", "proposed",
+        if (proposal is { } trialled && !new ProposalRepository(database).ListIds().Contains(trialled))
+            new ProposalRepository(database).SaveRevision(new ProposalRevisionRecord(trialled, intentDigest, "{}", "proposed",
                 null, null, null), TestActors.Person.Identity);
         new AssessmentRepository(database).Record(new NewAssessmentRecord(
-            id, proposal, proposal is null ? null : "intent", "pangloss", AssessmentKind.Correctness.ToStoredKind(), "{}", "scope",
+            id, proposal, proposal is null ? null : intentDigest, "pangloss", AssessmentKind.Correctness.ToStoredKind(), "{}", "scope",
             new AssessmentSubject.Words(Selection.Create("examples", [.. rows.Select(row => row.Word)]), "t", "1"),
             JsonSerializer.Serialize(measured(current), MotifJson.CreateOptions()), "o", "s", "g", "f", "p", 0,
             new AssessmentRecordMaterial.Words(rows)));

@@ -1,0 +1,1 @@
+- `guide check` now retains and reuses saved Assessment runs whose `semanticSnapshotDigest` matches the current Baseline even after a Guide-only Apply changes `bundleDigest`, keeps the widest matching runs alongside the newest 25 so smaller runs never hide a full run, and skips runs from a stale parser key when a parser is available (#2808).

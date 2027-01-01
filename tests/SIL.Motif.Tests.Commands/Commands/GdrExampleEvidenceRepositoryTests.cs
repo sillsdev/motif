@@ -8,6 +8,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Corpus;
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
@@ -39,14 +40,34 @@ public sealed class GdrExampleEvidenceRepositoryTests : IDisposable
     }
 
     private void Assessment(string id, string saved, IReadOnlyList<AssessedWord> words, string kind = "Coverage",
-        string? baseId = null)
+        string? baseId = null, BaselineToken? token = null, string? parserKey = null)
     {
+        string? invocationId = null;
+        if (parserKey is not null)
+        {
+            invocationId = "inv-" + id;
+            using var connection = _database.OpenConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "INSERT INTO AssessmentInvocations (InvocationId, EvidenceJson) VALUES ($inv, $json);";
+            command.Parameters.AddWithValue("$inv", invocationId);
+            command.Parameters.AddWithValue("$json", JsonSerializer.Serialize(new { ExecutableBytesSha256 = parserKey }));
+            command.ExecuteNonQuery();
+        }
         new AssessmentRepository(_database).Record(new NewAssessmentRecord(
             id, null, null, "test", kind, "{}", "d",
             new AssessmentSubject.Words(Selection.Create("sel", [.. words.Select(word => word.Word)]), "t", "1"),
-            JsonSerializer.Serialize(Measured, MotifJson.CreateOptions()), "o", "s", "g", "f", "p", 0,
+            JsonSerializer.Serialize(token ?? Measured, MotifJson.CreateOptions()), "o", "s", "g", "f", "p", 0,
             new AssessmentRecordMaterial.Words(words))
         { BaseAssessmentId = baseId });
+        if (invocationId is not null)
+        {
+            using var connection = _database.OpenConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE Assessments SET InvocationId = $inv WHERE AssessmentId = $id;";
+            command.Parameters.AddWithValue("$inv", invocationId);
+            command.Parameters.AddWithValue("$id", id);
+            Assert.Equal(1, command.ExecuteNonQuery());
+        }
         Saved(id, saved);
     }
 
@@ -180,5 +201,50 @@ public sealed class GdrExampleEvidenceRepositoryTests : IDisposable
         var rawIds = Assert.Single(found["palit"].Analyses);
         Assert.Contains(rawAllomorph, rawIds);
         Assert.Contains(rawMsa, rawIds);
+    }
+
+    [Fact]
+    public void OlderFullRunSurvivesPastAssessmentCapWhenSmallerNewerRunsFollow()
+    {
+        var allWords = Enumerable.Range(0, 30).Select(i => Word($"w{i:D2}", "analysed")).ToArray();
+        Assessment("full", "2026-11-01T00:00:00Z", allWords);
+        for (var i = 0; i < GdrExampleEvidenceRepository.AssessmentCap + 3; i++)
+            Assessment($"small-{i:D2}", $"2026-11-02T00:{i:D2}:00Z", [Word($"other-{i}", "analysed")]);
+
+        var found = new GdrExampleEvidenceRepository(_database, Measured)
+            .Read([.. allWords.Select(word => word.Word)]);
+
+        Assert.Equal(allWords.Length, found.Count);
+        Assert.All(found.Values, reading => Assert.Equal("full", reading.AssessmentId));
+    }
+
+    [Fact]
+    public void RunsWithSameSemanticSnapshotDigestAndDifferentBundleDigestAreReused()
+    {
+        var oldToken = new BaselineToken("project", Measured.SemanticSnapshotDigest, "1",
+            "2026-11-01T00:00:00Z", "sha256:" + new string('c', 64));
+        var newToken = new BaselineToken("project", Measured.SemanticSnapshotDigest, "1",
+            "2026-11-02T00:00:00Z", "sha256:" + new string('d', 64));
+        Assessment("before-guide-apply", "2026-11-01T00:00:00Z", [Word("alpha", "analysed"), Word("beta", "analysed")],
+            token: oldToken);
+
+        var found = new GdrExampleEvidenceRepository(_database, newToken).Read(["alpha", "beta"]);
+
+        Assert.Equal(2, found.Count);
+        Assert.All(found.Values, reading => Assert.Equal("before-guide-apply", reading.AssessmentId));
+    }
+
+    [Fact]
+    public void StaleParserKeyRunIsSkippedWhenEffectiveParserKeyIsSupplied()
+    {
+        var currentParser = EffectiveParserKey.FromDigest("sha256:" + new string('1', 64), false);
+        var oldParser = EffectiveParserKey.FromDigest("sha256:" + new string('2', 64), false);
+        Assessment("old-parser", "2026-11-02T00:00:00Z", [Word("alpha", "no-analysis")], parserKey: oldParser.Value);
+        Assessment("current-parser", "2026-11-01T00:00:00Z", [Word("alpha", "analysed")], parserKey: currentParser.Value);
+
+        var found = new GdrExampleEvidenceRepository(_database, Measured, currentParser).Read(["alpha"]);
+
+        Assert.True(found["alpha"].Parsed);
+        Assert.Equal("current-parser", found["alpha"].AssessmentId);
     }
 }

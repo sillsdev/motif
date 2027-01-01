@@ -5,6 +5,7 @@ using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Gdr;
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Runtime.Review;
@@ -24,15 +25,44 @@ public sealed class GdrExampleEvidenceRepository : IGdrExampleEvidence
     private readonly MotifDatabase _database;
     private readonly BaselineToken? _baseline;
     private readonly IReadOnlyCollection<string>? _only;
+    private readonly CanonicalId? _proposalId;
+    private readonly string? _intentDigest;
+    private readonly EffectiveParserKey? _parserKey;
 
     /// <summary>
     /// Reads the newest Assessments that measured <paramref name="baseline"/>'s grammar, at most
-    /// <see cref="AssessmentCap"/> of them. A Trial's candidate rows are of another grammar until an Apply binds them.
+    /// <see cref="AssessmentCap"/> of them plus the widest matching runs. A Trial's candidate rows are of another
+    /// grammar until an Apply binds them.
     /// </summary>
-    public GdrExampleEvidenceRepository(MotifDatabase database, BaselineToken baseline)
+    public GdrExampleEvidenceRepository(MotifDatabase database, BaselineToken baseline,
+        EffectiveParserKey? parserKey = null)
     {
         _database = database ?? throw new ArgumentNullException(nameof(database));
         _baseline = baseline ?? throw new ArgumentNullException(nameof(baseline));
+        _parserKey = parserKey;
+    }
+
+    /// <summary>
+    /// Reads the newest candidate Assessments that measured <paramref name="proposalId"/> at
+    /// <paramref name="intentDigest"/> on <paramref name="baseline"/>'s grammar.
+    /// </summary>
+    public static GdrExampleEvidenceRepository ForProposal(MotifDatabase database, BaselineToken baseline,
+        CanonicalId proposalId, string intentDigest, EffectiveParserKey? parserKey = null)
+    {
+        ArgumentNullException.ThrowIfNull(database);
+        ArgumentNullException.ThrowIfNull(baseline);
+        ArgumentException.ThrowIfNullOrWhiteSpace(intentDigest);
+        return new GdrExampleEvidenceRepository(database, baseline, proposalId, intentDigest, parserKey);
+    }
+
+    private GdrExampleEvidenceRepository(MotifDatabase database, BaselineToken baseline,
+        CanonicalId proposalId, string intentDigest, EffectiveParserKey? parserKey)
+    {
+        _database = database;
+        _baseline = baseline;
+        _proposalId = proposalId;
+        _intentDigest = intentDigest;
+        _parserKey = parserKey;
     }
 
     /// <summary>Reads the <paramref name="only"/> Assessments alone, in that order.</summary>
@@ -70,25 +100,89 @@ public sealed class GdrExampleEvidenceRepository : IGdrExampleEvidence
         return found;
     }
 
+    private sealed record CandidateRow(string Id, bool Candidate, string Token, long? LayerId, string? ParserKey);
+
     private List<string> Measured(SqliteConnection connection, BaselineToken baseline)
     {
+        if (_proposalId is { } proposalId && _intentDigest is { } intentDigest)
+            return MeasuredForProposal(connection, baseline, proposalId, intentDigest);
         var bindings = new BeforeAssessmentBindingRepository(_database);
-        var rows = new List<(string Id, bool Candidate, string Token)>();
+        var rows = new List<CandidateRow>();
         using (var list = connection.CreateCommand())
         {
-            list.CommandText = "SELECT AssessmentId, ProposalId IS NOT NULL, BaselineToken FROM Assessments " +
-                "WHERE SubjectKind = 'words' AND Kind IN ($a, $b) ORDER BY SavedUtc DESC, AssessmentId DESC;";
+            list.CommandText = "SELECT a.AssessmentId, a.ProposalId IS NOT NULL, a.BaselineToken, a.LayerId, " +
+                "COALESCE(json_extract(i.EvidenceJson, '$.ExecutableBytesSha256'), json_extract(i.EvidenceJson, '$.executableBytesSha256')) " +
+                "FROM Assessments a LEFT JOIN AssessmentInvocations i ON i.InvocationId = a.InvocationId " +
+                "WHERE a.SubjectKind = 'words' AND a.Kind IN ($a, $b) ORDER BY a.SavedUtc DESC, a.AssessmentId DESC;";
             list.Parameters.AddWithValue("$a", AssessmentKind.Coverage.ToStoredKind());
             list.Parameters.AddWithValue("$b", AssessmentKind.Correctness.ToStoredKind());
             using var reader = list.ExecuteReader();
-            while (reader.Read()) rows.Add((reader.GetString(0), reader.GetBoolean(1), reader.GetString(2)));
+            while (reader.Read())
+                rows.Add(new CandidateRow(
+                    reader.GetString(0),
+                    reader.GetBoolean(1),
+                    reader.GetString(2),
+                    reader.IsDBNull(3) ? null : reader.GetInt64(3),
+                    reader.IsDBNull(4) ? null : reader.GetString(4)));
         }
         var options = MotifJson.CreateOptions();
         bool SameGrammar(string token) =>
             baseline.HasSameSemanticIdentity(JsonSerializer.Deserialize<BaselineToken>(token, options));
-        return rows.Where(row => (!row.Candidate && SameGrammar(row.Token)) ||
-                bindings.Contains(row.Id, baseline.SemanticIdentity))
-            .Take(AssessmentCap).Select(row => row.Id).ToList();
+        var matching = rows.Where(row =>
+            ParserMatches(row.ParserKey) &&
+            ((!row.Candidate && SameGrammar(row.Token)) || bindings.Contains(row.Id, baseline.SemanticIdentity)))
+            .ToList();
+        return SelectNewestAndWidest(connection, matching);
+    }
+
+    private List<string> MeasuredForProposal(SqliteConnection connection, BaselineToken baseline,
+        CanonicalId proposalId, string intentDigest)
+    {
+        var rows = new List<CandidateRow>();
+        using (var list = connection.CreateCommand())
+        {
+            list.CommandText = "SELECT a.AssessmentId, a.BaselineToken, a.LayerId, " +
+                "COALESCE(json_extract(i.EvidenceJson, '$.ExecutableBytesSha256'), json_extract(i.EvidenceJson, '$.executableBytesSha256')) " +
+                "FROM Assessments a LEFT JOIN AssessmentInvocations i ON i.InvocationId = a.InvocationId " +
+                "WHERE a.ProposalId = $proposalId AND a.ProposalIntentDigest = $digest " +
+                "AND a.SubjectKind = 'words' AND a.Kind IN ($a, $b) ORDER BY a.SavedUtc DESC, a.AssessmentId DESC;";
+            list.Parameters.AddWithValue("$proposalId", proposalId.Value);
+            list.Parameters.AddWithValue("$digest", intentDigest);
+            list.Parameters.AddWithValue("$a", AssessmentKind.Coverage.ToStoredKind());
+            list.Parameters.AddWithValue("$b", AssessmentKind.Correctness.ToStoredKind());
+            using var reader = list.ExecuteReader();
+            while (reader.Read())
+                rows.Add(new CandidateRow(
+                    reader.GetString(0),
+                    Candidate: true,
+                    reader.GetString(1),
+                    reader.IsDBNull(2) ? null : reader.GetInt64(2),
+                    reader.IsDBNull(3) ? null : reader.GetString(3)));
+        }
+        var options = MotifJson.CreateOptions();
+        var matching = rows.Where(row =>
+            ParserMatches(row.ParserKey) &&
+            baseline.HasSameSemanticIdentity(JsonSerializer.Deserialize<BaselineToken>(row.Token, options)))
+            .ToList();
+        return SelectNewestAndWidest(connection, matching);
+    }
+
+    private bool ParserMatches(string? recordedKey) =>
+        _parserKey is null || string.IsNullOrWhiteSpace(recordedKey) || _parserKey.Compare(recordedKey).IsCurrent;
+
+    // Keeps newest and widest matching runs, ordered newest-first so newer conclusive rows win.
+    private static List<string> SelectNewestAndWidest(SqliteConnection connection, List<CandidateRow> matching)
+    {
+        if (matching.Count <= AssessmentCap)
+            return matching.Select(row => row.Id).ToList();
+        var selected = new HashSet<string>(matching.Take(AssessmentCap).Select(row => row.Id), StringComparer.Ordinal);
+        var widest = matching
+            .Select((row, index) => (row.Id, Index: index, Words: row.LayerId is { } layerId ? WordLayers.Count(connection, null, layerId) : 0L))
+            .OrderByDescending(item => item.Words)
+            .ThenBy(item => item.Index)
+            .Take(AssessmentCap);
+        foreach (var item in widest) selected.Add(item.Id);
+        return matching.Where(row => selected.Contains(row.Id)).Select(row => row.Id).ToList();
     }
 
     /// <summary>

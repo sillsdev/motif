@@ -166,6 +166,16 @@ internal static class AssessmentRetention
                    CASE
                        WHEN NOT EXISTS (SELECT 1 FROM Baselines) THEN 1
                        WHEN json_valid(a.BaselineToken)
+                            AND COALESCE(json_extract(a.BaselineToken, '$.SemanticSnapshotDigest'), json_extract(a.BaselineToken, '$.semanticSnapshotDigest')) IS NOT NULL
+                            AND EXISTS (
+                                SELECT 1 FROM Baselines b
+                                WHERE b.SemanticSnapshotDigest = COALESCE(json_extract(a.BaselineToken, '$.SemanticSnapshotDigest'), json_extract(a.BaselineToken, '$.semanticSnapshotDigest'))
+                                  AND (COALESCE(json_extract(a.BaselineToken, '$.ProjectIdentity'), json_extract(a.BaselineToken, '$.projectIdentity')) IS NULL
+                                       OR b.ProjectIdentity = COALESCE(json_extract(a.BaselineToken, '$.ProjectIdentity'), json_extract(a.BaselineToken, '$.projectIdentity')))
+                                  AND (COALESCE(json_extract(a.BaselineToken, '$.ProjectionVersion'), json_extract(a.BaselineToken, '$.projectionVersion')) IS NULL
+                                       OR b.ProjectionVersion = COALESCE(json_extract(a.BaselineToken, '$.ProjectionVersion'), json_extract(a.BaselineToken, '$.projectionVersion')))
+                            ) THEN 1
+                       WHEN json_valid(a.BaselineToken)
                             AND COALESCE(json_extract(a.BaselineToken, '$.BundleDigest'), json_extract(a.BaselineToken, '$.bundleDigest')) IS NOT NULL
                             AND COALESCE(json_extract(a.BaselineToken, '$.BundleDigest'), json_extract(a.BaselineToken, '$.bundleDigest'))
                                 NOT IN (SELECT BundleDigest FROM Baselines) THEN 0
