@@ -18,7 +18,7 @@ internal sealed record BaselineRowRepairRun(BaselineToken Screened)
         current is null || current.Token != Screened ||
         File.GetLastWriteTimeUtc(project.FullFwDataPath).Ticks != current.SourceLastWriteUtc.UtcDateTime.Ticks
             ? CommandOutcome<BaselineCaptureResponse>.Refused(new Refusal(
-                "assess.baseline-changed", FailureReason.StoreInconsistent,
+                "assess.baseline-changed", FailureReason.Refused,
                 "The project was saved, or its Baseline replaced, after the screen read it."))
             : CommandOutcome<BaselineCaptureResponse>.Success(new BaselineCaptureResponse(
                 current.Token, current.FwDataPath, current.SourceLastWriteUtc,

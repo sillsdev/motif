@@ -38,7 +38,8 @@ public static partial class RefusalCatalog
     [
         Spec(RefusalCodes.AssessAssessmentNotFound, FailureReason.NotFound,
             Command("overview", Caller("project"))),
-        Spec(RefusalCodes.AssessBaselineChanged, FailureReason.StoreInconsistent),
+        Spec(RefusalCodes.AssessBaselineChanged, FailureReason.Refused,
+            Command("assess", Caller("project"))),
         Spec(RefusalCodes.AssessCollectEmpty, FailureReason.InvalidArgument),
         Spec(RefusalCodes.AssessInvalidLimit, FailureReason.InvalidArgument),
         Spec(RefusalCodes.AssessInvocationInconsistent, FailureReason.Refused),

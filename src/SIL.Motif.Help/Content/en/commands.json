@@ -105,7 +105,7 @@
   },
   "compose-add-morphosyntax-analysis": {
     "title": "Add a grammatical analysis",
-    "description": "Stages one more grammatical analysis on an entry that already has one, as FieldWorks holds it: an entry owns any number of analyses, each sense points at one, and the parser loads each as its own rule or stem. The new analysis can take existing senses, a new sense with a gloss, or neither; a derivational one can name its one From inflection class. It refuses a stem analysis on an affix, an affix analysis on a stem, and a sense of another entry, and a person reviews the Dry Run and Trial before Apply.",
+    "description": "Stages one more grammatical analysis on an entry that already has one, as FieldWorks holds it: an entry owns any number of analyses, each sense points at one, and the parser loads each as its own rule or stem. The new analysis can take existing senses, a new sense with a gloss, or neither; a derivational one can name its From and To inflection classes. It refuses a stem analysis on an affix, an affix analysis on a stem, and a sense of another entry, and a person reviews the Dry Run and Trial before Apply.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
@@ -115,7 +115,8 @@
       "gloss": "Optional gloss for a new sense that points at the new analysis; goes with analysisWs.",
       "analysisWs": "Analysis writing system tag of the new sense's gloss and definition.",
       "definition": "Optional definition of the new sense; needs gloss.",
-      "fromInflectionClass": "Optional id of the one inflection class, of the derivational analysis's From category or an ancestor, that stems must belong to."
+      "fromInflectionClass": "Optional id of the one inflection class, of the derivational analysis's From category or an ancestor, that stems must belong to.",
+      "toInflectionClass": "Optional id of the one inflection class, of the derivational analysis's To category or an ancestor, that derived stems receive."
     },
     "goals": [
       "Let a verb suffix also serve as a copula suffix",

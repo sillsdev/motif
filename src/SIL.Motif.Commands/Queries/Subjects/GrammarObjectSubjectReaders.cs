@@ -58,6 +58,7 @@ public sealed class GrammarObjectSubjectReaders(LcmCache cache, string? projectN
                     IPhNCSegments segments => new JsonArray([.. segments.SegmentsRC.Select(member => Label(member.Name) ?? Id(member))
                         .Order(StringComparer.Ordinal).Select(name => (JsonNode?)name)]),
                     IPhNCFeatures defined => FeatureEntries(defined.FeaturesOA),
+                    IFsClosedFeature closed when found.Class == "inflection_feature" => ClosedFeatureValues(closed),
                     _ => null,
                 };
             if (needed.Contains("member-count"))
@@ -132,6 +133,17 @@ public sealed class GrammarObjectSubjectReaders(LcmCache cache, string? projectN
     private JsonArray SlotNames(IEnumerable<IMoInflAffixSlot> slots) =>
         new([.. slots.Select(slot => Label(slot.Name) ?? Id(slot))
             .Order(StringComparer.Ordinal).Select(name => (JsonNode?)name)]);
+
+    private JsonArray ClosedFeatureValues(IFsClosedFeature feature) =>
+        new([.. feature.ValuesOC
+            .OrderBy(value => Label(value.Name) ?? "", StringComparer.Ordinal)
+            .ThenBy(value => value.Guid)
+            .Select(value => (JsonNode)new JsonObject
+            {
+                ["id"] = Id(value),
+                ["name"] = Label(value.Name),
+                ["abbreviation"] = Label(value.Abbreviation),
+            })]);
 
     // Each feature spec as name:value in name order; a blank value reads *, a complex one [...], any other ?.
     private JsonArray FeatureEntries(IFsFeatStruc? structure)
