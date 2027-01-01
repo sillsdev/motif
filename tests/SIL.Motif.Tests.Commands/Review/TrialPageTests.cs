@@ -267,4 +267,33 @@ public sealed class TrialPageTests
         Assert.Equal(["b", "a", "c"], group.Top.Select(word => word.Word));
         Assert.Equal(0, group.Top[2].Uses);
     }
+
+    [Fact]
+    public async Task StaleAndDanglingPatternLinksOfferCommandsTheAskerCanRun()
+    {
+        var report = (await RunAsync(4, _ => [Reading(1, 1)], _ => [Reading(1, 1)])).Report;
+        var stale = new ApplyVerdict.Answer(new SIL.Motif.Contract.Commands.Refusal(
+            SIL.Motif.Contract.Commands.RefusalCodes.ApplyStaleLinks, FailureReason.Refused, "Stale."));
+        var dangling = new ApplyVerdict.Answer(new SIL.Motif.Contract.Commands.Refusal(
+            SIL.Motif.Contract.Commands.RefusalCodes.ApplyDanglingLinks, FailureReason.Refused, "Dangling.",
+            new Dictionary<string, string> { ["pattern"] = "pat123" }));
+
+        var stalePerson = TrialPage.Of(NoProject, new AvailableTrialResult(report), NoAlerts, stale, TestActors.Person)!;
+        var stalePersonCommands = stalePerson["decisions"]![0]!["answers"]!.AsArray()
+            .Select(item => (string)item!["command"]!).ToArray();
+        Assert.Contains(stalePersonCommands, command => command.StartsWith("motif guide reaffirm ", StringComparison.Ordinal));
+        Assert.Contains(stalePersonCommands, command => command.StartsWith("motif reject --proposal ", StringComparison.Ordinal));
+        Assert.DoesNotContain(stalePersonCommands, command => command.StartsWith("motif reopen ", StringComparison.Ordinal));
+
+        var staleAgent = TrialPage.Of(NoProject, new AvailableTrialResult(report), NoAlerts, stale, TestActors.Agent)!;
+        var staleAgentCommands = staleAgent["decisions"]![0]!["answers"]!.AsArray()
+            .Select(item => (string)item!["command"]!).ToArray();
+        Assert.Contains(staleAgentCommands, command => command.StartsWith("motif reopen --proposal ", StringComparison.Ordinal));
+
+        var danglingPage = TrialPage.Of(NoProject, new AvailableTrialResult(report), NoAlerts, dangling, TestActors.Person)!;
+        var danglingCommands = danglingPage["decisions"]![0]!["answers"]!.AsArray()
+            .Select(item => (string)item!["command"]!).ToArray();
+        Assert.Contains(danglingCommands, command =>
+            command.StartsWith("motif guide pattern retire pat123 --project ", StringComparison.Ordinal));
+    }
 }

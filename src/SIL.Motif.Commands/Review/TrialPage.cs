@@ -302,24 +302,47 @@ internal static class TrialPage
             var message = refusal.Message.Replace(report.StoppedProjectArg ?? "<fwdata>", "<fwdata>", StringComparison.Ordinal);
             if (message.Length > detail.Message)
                 message = message[..detail.Message] + "... (shortened; " + Number(message.Length) + " letters in all)";
-            return Decision("Apply will refuse this change: " + message, Settles(refusal.Code, asker));
+            return Decision("Apply will refuse this change: " + message, Settles(refusal, asker));
         }
 
-        private (string, string)[] Settles(string code, Actor asker)
+        private (string, string)[] Settles(Refusal refusal, Actor asker)
         {
             var declarable = report.StoppedDeclarableWords ?? 0;
-            return code switch
+            return refusal.Code switch
             {
                 RefusalCodes.ApplyTrialLimited => [RunAgain(" --max-words all")],
                 RefusalCodes.ApplyNotReady when declarable > 0 =>
                     [($"Meant for {Number(declarable)} of them: accept that they stay unfinished",
                         Refresh(" --expect-capped <file>")), RunAgain()],
                 RefusalCodes.ApplyRegression => [RunAgain(), SendBack()],
+                RefusalCodes.ApplyStaleLinks => asker.IsAgent && asker.McpCaller is null
+                    ?
+                    [
+                        ("Reopen it and reaffirm the patterns",
+                            "motif reopen --proposal " + Proposal + " --project <fwdata>"),
+                        ("Reaffirm the patterns in a Draft",
+                            "motif guide reaffirm --project <fwdata> --reason \"<why they still hold>\""),
+                        SendBack(),
+                    ]
+                    :
+                    [
+                        ("Reaffirm the patterns in a Draft",
+                            "motif guide reaffirm --project <fwdata> --reason \"<why they still hold>\""),
+                        SendBack("Decline it and replace it with a Draft that reaffirms them"),
+                    ],
+                RefusalCodes.ApplyDanglingLinks =>
+                    [
+                        ("Retire the dangling pattern in a Draft",
+                            "motif guide pattern retire " +
+                            (refusal.Facts.TryGetValue("pattern", out var pattern) ? pattern : "<pattern-id>") +
+                            " --project <fwdata>"),
+                        SendBack(),
+                    ],
                 "apply.trial-missing" or "apply.trial-stale" or RefusalCodes.ApplyUnmeasuredWords or
                     RefusalCodes.ApplyDroppedGrammar or RefusalCodes.ApplyNotReady => [RunAgain()],
                 "proposal.rationale-empty" => [("Write the Rationale",
                     "motif proposal rationale " + Proposal + " --project <fwdata> --text <markdown>")],
-                _ => ApplyAdmission.Settles(code, Proposal, RunAgain(), asker.IsAgent),
+                _ => ApplyAdmission.Settles(refusal.Code, Proposal, RunAgain(), asker.IsAgent),
             };
         }
 

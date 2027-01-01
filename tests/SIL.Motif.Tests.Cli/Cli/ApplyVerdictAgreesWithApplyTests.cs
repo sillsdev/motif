@@ -449,4 +449,87 @@ public sealed class ApplyVerdictAgreesWithApplyTests(PristineProjectFixture pris
         .Order(StringComparer.Ordinal)
         .Select(path => path + " " + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path))))
         .ToArray();
+
+    [Fact]
+    public void TryingAProposalThatAddsAWritingSystemLeavesProjectAndSharedWritingSystemsUnchanged()
+    {
+        var analyses = new List<string>();
+        var langProjectId = Guid.Empty;
+        Edit(cache =>
+        {
+            langProjectId = cache.LangProject.Guid;
+            SeededGdrs.Seed(cache);
+            SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                foreach (var form in new[] { "tt", "t", "ttt" })
+                {
+                    var entry = cache.ServiceLocator.GetInstance<SIL.LCModel.ILexEntryFactory>().Create();
+                    var allomorph = cache.ServiceLocator.GetInstance<SIL.LCModel.IMoStemAllomorphFactory>().Create();
+                    entry.LexemeFormOA = allomorph;
+                    allomorph.Form.set_String(cache.DefaultVernWs, form);
+                    var analysis = cache.ServiceLocator.GetInstance<SIL.LCModel.IMoStemMsaFactory>().Create();
+                    entry.MorphoSyntaxAnalysesOC.Add(analysis);
+                    analyses.Add(CanonicalId.FromGuid(analysis.Guid).Value);
+                }
+            });
+        });
+        Capture();
+        var added = GuidePatternCommands.Add(new GuidePatternAddRequest(_fwDataPath, "GDR-2",
+            [analyses[0] + "+" + analyses[1], analyses[2]]), TestActors.Person);
+        Assert.True(added.Succeeded, added.Refusal?.Message);
+        var applied = PendingChangesWorkflow.Apply(new ApplyPendingRequest(_fwDataPath, null, null, TestActors.Person, null));
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        Capture();
+
+        var proposal = FinalizeAndTrial("add-ws", draft =>
+        {
+            using var database = ProjectMotifDatabase.Open(_fwDataPath);
+            var repository = new ProposalRepository(database);
+            var document = ProposalCommands.DeserializeDraft(repository.GetDraft(draft).ProposalJson!);
+            document.ContractVersions.TryAdd("writingSystems", "1.0");
+            document.Operations.Add(new DraftOperation
+            {
+                OperationId = CanonicalId.Mint("operation/").Value,
+                Kind = SIL.Motif.Runner.Operations.LangProjectVernacularWritingSystemOperationKinds.AddVernacular,
+                Target = CanonicalId.FromGuid(langProjectId).Value,
+                After = new Dictionary<string, System.Text.Json.JsonElement>(StringComparer.Ordinal)
+                {
+                    ["ws"] = System.Text.Json.JsonSerializer.SerializeToElement("qaa-Latn"),
+                },
+            });
+            repository.SaveDraft(draft, ProposalCommands.SerializeDraft(document));
+        });
+        using (var database = ProjectMotifDatabase.Open(_fwDataPath))
+            RecordAssessment(proposal, new ProposalRepository(database)
+                .Get(CanonicalId.Parse(proposal)).IntentDigest!, "Correctness", ("alpha", true));
+        RecordGate(proposal, "green");
+
+        var projectWsDir = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "WritingSystemStore");
+        var sharedWsDir = (SIL.LCModel.Utils.SingletonsContainer.Item(
+            typeof(SIL.LCModel.Core.WritingSystems.CoreGlobalWritingSystemRepository).FullName!) as
+            SIL.LCModel.Core.WritingSystems.CoreGlobalWritingSystemRepository)?.PathToWritingSystems;
+        Assert.NotNull(sharedWsDir);
+        var projectBefore = SnapshotDirectory(projectWsDir);
+        var sharedBefore = SnapshotDirectory(sharedWsDir!);
+
+        var verdict = ApplyVerdict.Read(_fwDataPath, proposal, TestActors.Person);
+
+        Assert.Null(verdict.Unknown);
+        Assert.True(verdict.Refusal is null, verdict.Refusal?.Code + ": " + verdict.Refusal?.Message);
+        Assert.Equal(projectBefore, SnapshotDirectory(projectWsDir));
+        Assert.Equal(sharedBefore, SnapshotDirectory(sharedWsDir!));
+        Assert.False(File.Exists(Path.Combine(projectWsDir, "qaa-Latn.ldml")));
+        Assert.False(File.Exists(Path.Combine(sharedWsDir!, "qaa-Latn.ldml")));
+    }
+
+    private static Dictionary<string, string> SnapshotDirectory(string directory)
+    {
+        if (!Directory.Exists(directory)) return [];
+        return Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
+            .Order(StringComparer.Ordinal)
+            .ToDictionary(
+                path => Path.GetRelativePath(directory, path),
+                path => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path))),
+                StringComparer.Ordinal);
+    }
 }
