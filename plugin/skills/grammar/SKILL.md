@@ -70,6 +70,21 @@ speed may decide and the wording of an exception (its mechanism ladder).
 Group the words the grammar does not parse yet: the unparsed and Open types. Those clusters show the next
 pattern worth a rule. Words that already parse are the place to check a rule for overgeneration, not to mine.
 
+## When progress stalls
+
+Stop before starting another Proposal or Trial if you see any of these signals:
+
+- Two or more recent Trials failed, needed splits or retries, or moved only a handful of words while substantial corpus words remain unparsed.
+- The largest open item is small while many corpus words remain unread.
+- A quality or meaning check failed and the same kind of error keeps returning.
+- Work is drifting into one-off lists or isolated small Proposals.
+
+When any signal trips, pause and ask the person in plain language:
+
+> "I seem to be making poor progress: [one plain-language sentence on what happened]. Can I pause and do a review and troubleshooting pass to figure out what's slowing us down and replan how to finish?"
+
+Load [references/unstuck.md](references/unstuck.md) only after the person says yes, or when they ask why progress is slow or how to get unstuck.
+
 ## Pick the skill by the request
 
 | The request | Start with |
@@ -83,6 +98,7 @@ pattern worth a rule. Words that already parse are the place to check a rule for
 | Does the grammar need simplifying? | `parsimony-review` |
 | A linguistic judgement or a question for speakers | `linguistic-consultant` |
 | Where something lives in FLEx | `fieldworks-expert` |
+| Progress is slow, stalled, or looping | [references/unstuck.md](references/unstuck.md) |
 
 ## Anti-pattern: listing forms
 
