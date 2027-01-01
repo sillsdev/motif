@@ -76,10 +76,6 @@ public static class ProposalLifecycleCommand
             TrialScratchRetention.DeleteJobs(trials.Select(job => job.JobId), ProjectWorkspaceKey.Compute(project));
             TrialScratchRetention.TrySweepReviewInputs(database);
         }
-        catch (ProposalRetainedByExampleSetException exception)
-        {
-            return Refuse<ProposalDeletedResponse>("proposal.retained-by-example-set", id, exception.Message);
-        }
         catch (ProposalEvidenceRetainedException exception)
         {
             return Refuse<ProposalDeletedResponse>(RefusalCodes.ProposalEvidenceRetained, id, exception.Message);

@@ -693,10 +693,6 @@
     "why": "The Draft's Trial results are still pinned, kept as current evidence, or cited by another Proposal's report, so it was not discarded and nothing changed. Release what keeps them, then discard it again.",
     "source": "Hand-written for Proposal Difference retention."
   },
-  "draft.retained-by-example-set": {
-    "why": "A saved phonology Example Set cites this Draft, so it was not discarded and nothing changed. Delete the Example Set first, or keep the Draft.",
-    "source": "Hand-written for Proposal Difference retention."
-  },
   "draft.discard-pending-changes": {
     "why": "The pending-changes Draft holds a person's unapplied changes, so the CLI did not discard it and nothing changed. Apply it, or take its changes out with remove-pending-change.",
     "source": "Hand-written for the Autonomous audience."
@@ -922,14 +918,6 @@
   "phoneme.retire-in-use": {
     "why": "Rules, environments or natural classes still use this phoneme, so it was not retired. Repoint or remove those users, merge the phoneme with compose-merge-phoneme, or pass dropReferences to stage removing the references.",
     "source": "Hand-written from Refusals.Phoneme.cs and RetirePhonemeComposer."
-  },
-  "phonology-examples.entry-not-found": {
-    "why": "An example names a FieldWorks entry or stem analysis that is not in the current Baseline, so nothing was saved. Check the entry and analysis GUIDs against the Baseline, or capture a fresh Baseline if the entry was just added.",
-    "source": "Hand-written from PhonologyExampleCommands."
-  },
-  "phonology-examples.no-baseline": {
-    "why": "No Baseline is recorded for this project, so the phonology examples cannot be checked against a grammar yet.",
-    "source": "Hand-written from PhonologyExampleCommands."
   },
   "project.copy-not-registered": {
     "why": "Motif could not choose or record a project tag in the machine store for the copy, so no copy was kept. Ask the person to free or assign a tag with motif project tag --set, or check access to the machine store.",

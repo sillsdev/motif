@@ -203,11 +203,6 @@ public sealed class HandAnalysisSchemaTests
         var parsed = SIL.Motif.Contract.HandAnalyses.HandAnalysisJson.Parse(input.ToJsonString());
         Assert.Empty(parsed.Errors);
         Assert.Equal(id, parsed.Input!.Expected.ProjectGuid);
-        var response = new SIL.Motif.Contract.HandAnalyses.HandAnalysisCheckResponse(parsed.Input.RequestId, id, [], null, [], []);
-        var node = SIL.Motif.Contract.Responses.ProjectionJson.ToNode(response)!;
-        Assert.True(Definition("CheckResponse").Evaluate(JsonSerializer.SerializeToElement(node)).IsValid);
-        node["auditId"] = "invented";
-        Assert.False(Definition("CheckResponse").Evaluate(JsonSerializer.SerializeToElement(node)).IsValid);
     }
 
     [Fact]

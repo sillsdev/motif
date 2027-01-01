@@ -2,7 +2,6 @@ using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
-using SIL.Motif.Contract.Phonology;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host;
@@ -69,22 +68,6 @@ public sealed class SlotsBusyRouteTests(PristineProjectFixture pristine) : IDisp
 
         Busy(GenerateBatchQuery.Generate(new GenerateBatchRequest("p", "b", Path.Combine(_root, "out.jsonl")),
             TestActors.Person, Invoker(), "0.35.6", "g.fwdata", "sha256:ab", "baseline", plan, CancellationToken.None));
-    }
-
-    [Fact]
-    public async Task APhonologyAssessmentProducesNothing()
-    {
-        var candidate = Directory.CreateDirectory(Path.Combine(_root, "candidate")).FullName;
-        File.WriteAllText(Path.Combine(candidate, "project.fwdata"), "fake grammar bytes");
-        var assessor = new PanGlossAssessor(
-            new AssessmentRunStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "worker"))), Invoker());
-
-        var refused = await Assert.ThrowsAsync<AssessorUnavailableException>(() => assessor.ProduceAsync(
-            new AssessmentScope.PhonologyExamples(null!,
-                [new PhonologyExample("front", "a-ku", ["e-ki"], new PhonologyGenerationContext.HcXmlEntry("entry-17"))],
-                PhonologyExampleValidation.DefaultLimits), candidate, CancellationToken.None));
-
-        Assert.Equal(Told, refused.SlotsBusyDetail);
     }
 
     private static PanGlossOutcome Outcome() => new PanGlossOutcome.Unavailable(Told) { SlotsBusy = true };

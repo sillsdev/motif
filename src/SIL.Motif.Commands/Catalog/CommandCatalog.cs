@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using SIL.Motif.Contract.Query.Subjects;
-using SIL.Motif.Contract.HandAnalyses;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Requests;
@@ -27,7 +26,6 @@ namespace SIL.Motif.Commands.Catalog;
 /// <see cref="ProjectSetupCommands"/>, <see cref="Queries.TextInventoryQuery"/>, <see cref="OverviewCommand"/>,
 /// <see cref="Queries.GrammarCheckQuery"/>,
 /// <see cref="JobCommands"/>, <see cref="PendingChangesWorkflow"/>, <see cref="ReadStateCommands"/>,
-/// <see cref="PhonologyExampleCommands"/>,
 /// <see cref="Queries.WordContextQuery"/>, <see cref="Queries.WordTraceQuery"/>, <see cref="Queries.ObjectUsesQuery"/>,
 /// and <see cref="Queries.InspectQuery"/>.
 /// The project setup group reaches <see cref="ProjectCreateCommand"/> and <see cref="ProjectInitializationCommand"/>.
@@ -216,13 +214,6 @@ public static class CommandCatalog
         {
             Cli = CliCommandMetadata.FromSyntax("Commands", "open", new CliCommandSyntax(
                 "open", [CliCommandSyntax.Pos("<fwdata>", required: true), CliCommandSyntax.Flag("delete-saved-results")]), positionalArgument: "path"),
-        },
-        new CommandDescriptor("hand-analysis check", typeof(HandAnalysisCheckRequest), typeof(HandAnalysisCheckResponse),
-            CommandSurface.Released, AgentClass.Read)
-        {
-            Cli = CliCommandMetadata.FromSyntax("Project", "hand-analysis", new CliCommandSyntax(
-                "hand-analysis check",
-                [CliCommandSyntax.Opt("project", "<project>", required: true), CliCommandSyntax.Opt("input", "<file.json>", required: true)])),
         },
         new CommandDescriptor("progress", typeof(ProgressRequest), typeof(ProgressResponse), CommandSurface.Released, AgentClass.Read)
         {
@@ -1129,76 +1120,6 @@ public static class CommandCatalog
                         new CliOptionSpec("unread", CliOptionKind.Flag)),
                     CliCommandSyntax.Opt("occurrences", "<paragraphId>/<segmentId>/<wordIndex>[,...]"),
                     CliCommandSyntax.Opt("expected-context", "<json>"),
-                ]),
-            },
-        },
-
-        new CommandDescriptor("phonology-examples save", typeof(SavePhonologyExamplesRequest),
-            typeof(PhonologyExamplesSavedResponse), CommandSurface.Released, AgentClass.Draft)
-        {
-            Cli = CliCommandMetadata.FromSyntax("Project", "phonology-examples", new CliCommandSyntax(
-                "phonology-examples save",
-                [
-                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
-                    CliCommandSyntax.Opt("file", "<examples.json>", required: true),
-                ])),
-        },
-        new CommandDescriptor("phonology-examples list", typeof(ListPhonologyExamplesRequest),
-            typeof(PhonologyExamplesListResponse), CommandSurface.Released, AgentClass.Read)
-        {
-            Cli = new CliCommandMetadata("Project", "phonology-examples", new[] { "phonology-examples list --project <fwdata> [--limit <1-100>] " +
-                "[--cursor <c>] [--limit <rows>] [--json]" })
-            {
-                Syntax = new CliCommandSyntax("phonology-examples list",
-                [
-                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
-                    CliCommandSyntax.Opt("limit", "<1-100>"),
-                    CliCommandSyntax.Opt("cursor", "<c>"),
-                ]),
-            },
-        },
-        new CommandDescriptor("phonology-examples show", typeof(ShowPhonologyExamplesRequest),
-            typeof(PhonologyExamplesPageResponse), CommandSurface.Released, AgentClass.Read)
-        {
-            Cli = CliCommandMetadata.FromSyntax("Project", "phonology-examples", new CliCommandSyntax(
-                "phonology-examples show",
-                [
-                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
-                    CliCommandSyntax.Pos("<revisionId>", required: true),
-                    CliCommandSyntax.Opt("limit", "<1-100>"),
-                    CliCommandSyntax.Opt("cursor", "<c>"),
-                ])),
-        },
-        new CommandDescriptor("phonology-examples check", typeof(PhonologyCheckRequest),
-            typeof(JobEnqueuedResponse), CommandSurface.Released, AgentClass.Evaluate)
-        {
-            Cli = CliCommandMetadata.FromSyntax("Project", "phonology-examples", new CliCommandSyntax(
-                "phonology-examples check",
-                [
-                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
-                    CliCommandSyntax.Pos("<revisionId>", required: true),
-                    CliCommandSyntax.Opt("work-cap", "<n>"),
-                    CliCommandSyntax.Opt("timeout-ms", "<ms>"),
-                    CliCommandSyntax.Flag("wait"),
-                    CliCommandSyntax.Opt("wait-timeout-ms", "<ms>"),
-                ])),
-        },
-        new CommandDescriptor("phonology-examples results", typeof(PhonologyResultsRequest),
-            typeof(PhonologyResultsResponse), CommandSurface.Released, AgentClass.Read)
-        {
-            Cli = new CliCommandMetadata("Project", "phonology-examples", new[] { "phonology-examples results --project <fwdata> <assessmentId> [--limit <1-100>] " +
-                "[--cursor <c>] [--json]",
-                "phonology-examples results --project <fwdata> <assessmentId> --example <exampleId> " +
-                "[--out <path.json>] [--json]" })
-            {
-                Syntax = new CliCommandSyntax("phonology-examples results",
-                [
-                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
-                    CliCommandSyntax.Pos("<assessmentId>", required: true),
-                    CliCommandSyntax.Opt("limit", "<1-100>"),
-                    CliCommandSyntax.Opt("cursor", "<c>"),
-                    CliCommandSyntax.Opt("example", "<exampleId>"),
-                    CliCommandSyntax.Opt("out", "<path.json>"),
                 ]),
             },
         },

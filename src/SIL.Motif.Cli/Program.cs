@@ -32,11 +32,9 @@ using SIL.Motif.Contract;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
-using SIL.Motif.Contract.HandAnalyses;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Contract.Query;
-using SIL.Motif.Contract.Phonology;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.Output;
@@ -680,7 +678,7 @@ try
 
     // A named project is upserted into the machine store (ADR 0023 decision 4), never by a Read verb.
     if (flags.TryGetValue("project", out var projectForRegistry) && command?.Agent != AgentClass.Read &&
-        commandName is not ("project initialize" or "project copy" or "project publish" or "project tag" or "project tag --set" or "store relocate" or "hand-analysis check") &&
+        commandName is not ("project initialize" or "project copy" or "project publish" or "project tag" or "project tag --set" or "store relocate") &&
         !(commandName == "proposal rationale" && flags.ContainsKey("check")))
     {
         var recordFailure = RecordKnownProject(projectForRegistry, ResolveRoot());
@@ -2428,31 +2426,6 @@ try
             alreadyRendered = true;
             break;
 
-        case "hand-analysis":
-            if (!positionals.SequenceEqual(new[] { "check" }))
-                return Usage(UsageLineFor("hand-analysis check"), asJson);
-            var handParsed = CliOptionParser.Parse(SyntaxFor("hand-analysis check"), rest, commandWordCount: 1);
-            if (!handParsed.Ok)
-                return Usage(UsageLineFor("hand-analysis check"), asJson);
-            var handProject = handParsed.GetValue("project")!;
-            var handInput = handParsed.GetValue("input")!;
-            if (GuardInputRead(handInput, handProject, "input") is { } handRefused)
-            {
-                result = RenderCommand(CommandOutcome<HandAnalysisCheckResponse>.Refused(handRefused));
-                break;
-            }
-            string handJson;
-            try { handJson = File.ReadAllText(handInput); }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
-            {
-                result = RenderCommand(CommandOutcome<HandAnalysisCheckResponse>.Refused(new(
-                    RefusalCodes.HandAnalysisInvalidLink, FailureReason.InvalidArgument,
-                    "The hand-analysis input file cannot be read.", new Dictionary<string, string> { ["input"] = handInput })));
-                break;
-            }
-            result = RenderCommand(HandAnalysisCommands.Check(new HandAnalysisCheckRequest(handProject, handJson)));
-            break;
-
         case "writing-systems":
             var writingSystemsParsed = CliOptionParser.Parse(SyntaxFor("writing-systems"), rest);
             if (!writingSystemsParsed.Ok)
@@ -3072,136 +3045,6 @@ try
             }
             break;
         }
-
-        case "phonology-examples":
-            if (positionals.Count < 1)
-                return Usage(UsageLineFor("phonology-examples save") + " OR " +
-                    UsageLineFor("phonology-examples list") + " OR " +
-                    UsageLineFor("phonology-examples show") + " OR " +
-                    UsageLineFor("phonology-examples check") + " OR " +
-                    UsageLineFor("phonology-examples results"), asJson);
-            switch (positionals[0])
-            {
-                case "save":
-                    var peSaveParsed = CliOptionParser.Parse(SyntaxFor("phonology-examples save"), rest, commandWordCount: 1);
-                    if (!peSaveParsed.Ok)
-                        return Usage(UsageLineFor("phonology-examples save"), asJson);
-                    var peSaveProject = peSaveParsed.GetValue("project")!;
-                    var peSaveFile = peSaveParsed.GetValue("file")!;
-                    if (GuardInputRead(peSaveFile, peSaveProject, "file") is { } phonologyRefused)
-                    {
-                        result = RenderCommand(CommandOutcome<object>.Refused(phonologyRefused));
-                        break;
-                    }
-                    if (!File.Exists(peSaveFile))
-                        return Usage(UsageLineFor("phonology-examples save"), asJson);
-                    try
-                    {
-                        var payload = ReadBoundedUtf8File(peSaveFile,
-                            PhonologyExampleValidation.MaxPayloadUtf8Bytes);
-                        var request = PhonologyExampleValidation.ParseSaveFile(payload, peSaveProject);
-                        result = RenderCommand(PhonologyExampleCommands.Save(request));
-                    }
-                    catch (Exception exception) when (exception is ArgumentException or IOException or
-                        DecoderFallbackException)
-                    {
-                        return Usage("The Example Set file is invalid: " + exception.Message, asJson);
-                    }
-                    break;
-                case "list":
-                    var peListParsed = CliOptionParser.Parse(SyntaxFor("phonology-examples list"), rest, commandWordCount: 1);
-                    if (!peListParsed.Ok)
-                        return Usage(UsageLineFor("phonology-examples list"), asJson);
-                    if (!PagingFlags.TryOptionalLimit(peListParsed.GetValue("limit"), out var phonologyListLimit))
-                        return PagingUsage(PagingFlags.LimitMessage);
-                    result = RenderCommand(PhonologyExampleCommands.List(new ListPhonologyExamplesRequest(
-                        peListParsed.GetValue("project")!, phonologyListLimit, peListParsed.GetValue("cursor"))));
-                    break;
-                case "show":
-                    var peShowParsed = CliOptionParser.Parse(SyntaxFor("phonology-examples show"), rest, commandWordCount: 1);
-                    if (!peShowParsed.Ok)
-                        return Usage(UsageLineFor("phonology-examples show"), asJson);
-                    if (!PagingFlags.TryOptionalLimit(peShowParsed.GetValue("limit"), out var peShowLimit))
-                        return PagingUsage(PagingFlags.LimitMessage);
-                    result = RenderCommand(PhonologyExampleCommands.Show(new ShowPhonologyExamplesRequest(
-                        peShowParsed.GetValue("project")!, peShowParsed.Positionals[0], peShowLimit, peShowParsed.GetValue("cursor"))));
-                    break;
-                case "check":
-                    var peCheckParsed = CliOptionParser.Parse(SyntaxFor("phonology-examples check"), rest, commandWordCount: 1);
-                    if (!peCheckParsed.Ok)
-                        return Usage(UsageLineFor("phonology-examples check"), asJson);
-                    var peCheckProject = peCheckParsed.GetValue("project")!;
-                    var checkLimits = PhonologyExampleValidation.DefaultLimits;
-                    if (!TryReadCheckCeiling(peCheckParsed.GetValue("work-cap"), checkLimits.WorkCap, out var checkWorkCap) ||
-                        !TryReadCheckCeiling(peCheckParsed.GetValue("timeout-ms"), checkLimits.TimeoutMs, out var checkTimeout) ||
-                        checkTimeout > uint.MaxValue)
-                        return Usage("--work-cap and --timeout-ms must be whole numbers.", asJson);
-                    var checkWaitTimeout = JobCommands.DefaultWaitTimeout;
-                    if (peCheckParsed.GetFlag("wait") && ParseWaitTimeoutValue(peCheckParsed.GetValue("wait-timeout-ms"),
-                        UsageLineFor("phonology-examples check"), asJson, out checkWaitTimeout) is { } checkUsage)
-                        return checkUsage;
-                    var queuedCheck = PhonologyExampleCommands.Check(new PhonologyCheckRequest(peCheckProject,
-                        peCheckParsed.Positionals[0], null, new PhonologyLimits(checkWorkCap, (uint)checkTimeout)),
-                        SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate());
-                    result = RenderCommand(queuedCheck);
-                    if (queuedCheck.Succeeded)
-                    {
-                        startRunner(peCheckProject, Warn);
-                        if (peCheckParsed.GetFlag("wait"))
-                            result = RenderCommand(JobCommands.WaitForJob(new WaitForJobRequest(peCheckProject,
-                                queuedCheck.Value!.JobId, CliProductVersion(), checkWaitTimeout),
-                                reportStall: Progress));
-                    }
-                    break;
-                case "results":
-                    var peResultsParsed = CliOptionParser.Parse(SyntaxFor("phonology-examples results"), rest, commandWordCount: 1);
-                    if (!peResultsParsed.Ok)
-                        return Usage(UsageLineFor("phonology-examples results"), asJson);
-                    if (!PagingFlags.TryOptionalLimit(peResultsParsed.GetValue("limit"), out var phonologyLimit))
-                        return PagingUsage(PagingFlags.LimitMessage);
-                    var phonologyProject = peResultsParsed.GetValue("project")!;
-                    var phonologyCursor = peResultsParsed.GetValue("cursor");
-                    PhonologyResultsRead resultsRead;
-                    if (peResultsParsed.TryGetValue("example", out var resultsExample))
-                    {
-                        if (peResultsParsed.HasOption("limit") || peResultsParsed.HasOption("cursor") ||
-                            string.IsNullOrWhiteSpace(resultsExample))
-                            return Usage("--example reads one complete example and cannot be combined with " +
-                                "--limit or --cursor.", asJson);
-                        resultsRead = new PhonologyResultsRead.Example(resultsExample);
-                    }
-                    else
-                    {
-                        resultsRead = new PhonologyResultsRead.Page(phonologyLimit, phonologyCursor);
-                    }
-                    var resultsOutcome = PhonologyExampleCommands.Results(new PhonologyResultsRequest(
-                        phonologyProject, peResultsParsed.Positionals[0], resultsRead));
-                    if (peResultsParsed.TryGetValue("out", out var resultsOut) && resultsOutcome.Succeeded)
-                    {
-                        try
-                        {
-                            if (OutFileGuard.WriteFile(resultsOut, new UTF8Encoding(false).GetBytes(ProjectionJson.Serialize(resultsOutcome.Value!) +
-                                Environment.NewLine), true, phonologyProject, actor) is { } resultsBlocked)
-                            {
-                                result = RenderCommand(CommandOutcome<PhonologyResultsResponse>.Refused(resultsBlocked));
-                                break;
-                            }
-                        }
-                        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-                        {
-                            return Usage("--out could not be written: " + exception.Message, asJson);
-                        }
-                    }
-                    result = RenderCommand(resultsOutcome);
-                    break;
-                default:
-                    return Usage(UsageLineFor("phonology-examples save") + " OR " +
-                        UsageLineFor("phonology-examples list") + " OR " +
-                        UsageLineFor("phonology-examples show") + " OR " +
-                        UsageLineFor("phonology-examples check") + " OR " +
-                        UsageLineFor("phonology-examples results"), asJson);
-            }
-            break;
 
         case "delete":
             var deleteParsed = CliOptionParser.Parse(SyntaxFor("delete --proposal"), rest);
@@ -4501,12 +4344,6 @@ static IDisposable? RegisterSignal(System.Runtime.InteropServices.PosixSignal si
 
 static string JobsMoveUsage() => UsageLineFor("jobs move");
 
-static bool TryReadCheckCeiling(string? text, ulong fallback, out ulong value)
-{
-    value = fallback;
-    return text is null || ulong.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value);
-}
-
 /// <summary>The printed usage line <see cref="CommandCatalog"/> holds for a command name.</summary>
 static string UsageLineFor(string commandName, int index = 0)
 {
@@ -4637,24 +4474,6 @@ static IEnumerable<string> WithoutPageFlags(IReadOnlyList<string> words)
     }
 }
 
-static string ReadBoundedUtf8File(string path, int maximumBytes)
-{
-    using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-    if (stream.Length > maximumBytes)
-        throw new InvalidDataException($"The file exceeds the {maximumBytes} byte limit.");
-    var buffer = new byte[maximumBytes + 1];
-    var total = 0;
-    while (total < buffer.Length)
-    {
-        var read = stream.Read(buffer, total, buffer.Length - total);
-        if (read == 0) break;
-        total += read;
-    }
-    if (total > maximumBytes)
-        throw new InvalidDataException($"The file exceeds the {maximumBytes} byte limit.");
-    return new UTF8Encoding(false, true).GetString(buffer, 0, total);
-}
-
 static ApplyAttribution ApplyAttributionFromFlags(Dictionary<string, string> flags) =>
     new(flags.GetValueOrDefault("message"), flags.TryGetValue("note", out var note) && IsTruthyFlag(note));
 
@@ -4687,7 +4506,6 @@ static Exception? RecordKnownProject(string fwDataPath, string root)
 static bool QueuesJobs(string verb, IReadOnlyList<string> positionals) => verb switch
 {
     "dry-run" or "trial" or "parsimony" => true,
-    "phonology-examples" => positionals.Count > 0 && positionals[0] == "check",
     "jobs" => positionals.Count > 0 && positionals[0] == "requeue",
     _ => false,
 };

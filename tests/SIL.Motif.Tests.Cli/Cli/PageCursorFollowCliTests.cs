@@ -21,8 +21,8 @@ public sealed class PageCursorFollowCliTests : IDisposable
         "activity", "assess", "disposition list", "evidence export", "evidence list", "evidence show", "explain",
         "grammar check", "grammar duplication", "grammar progress", "guide check", "guide list", "guide show",
         "guide source list", "import", "import lexicon-document", "issue list", "jobs list", "jobs show", "log",
-        "parsimony expectations", "phonology-examples list", "phonology-examples results",
-        "phonology-examples show", "progress", "source list", "source passage", "source show", "source where",
+        "parsimony expectations",
+        "progress", "source list", "source passage", "source show", "source where",
         "texts list", "warnings",
     ];
 

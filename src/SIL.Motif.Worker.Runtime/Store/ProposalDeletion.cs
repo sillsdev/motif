@@ -45,11 +45,9 @@ internal static class ProposalDeletion
     /// Removes the Reports, removable Assessments, grammar checks, revisions, Comments and pictures of a Proposal, or a Draft that
     /// was never finalized, on the caller's transaction, and throws when a result is still kept for another reason.
     /// </summary>
-    /// <exception cref="ProposalRetainedByExampleSetException">A phonology Example Set cites the Proposal.</exception>
     /// <exception cref="ProposalEvidenceRetainedException">An Assessment of the Proposal is pinned or retained.</exception>
     internal static void RemoveEvidence(SqliteConnection connection, SqliteTransaction transaction, string proposalId)
     {
-        RefuseIfRetainedByExampleSet(connection, transaction, proposalId);
         foreach (var sql in new[] { "DELETE FROM Reports WHERE ProposalId = $id;",
             "DELETE FROM ReviewReports WHERE ProposalId = $id;" })
             Execute(connection, transaction, sql, proposalId);
@@ -64,7 +62,6 @@ internal static class ProposalDeletion
                 throw new ProposalEvidenceRetainedException("This Proposal has Assessment results that are still " +
                     "pinned, retained, current, cited by another Proposal's Report, or replaced by a kept result, so it is kept.");
         }
-        RefuseIfRetainedByExampleSet(connection, transaction, proposalId);
         ProposalDiscussionRepository.RemoveAll(connection, transaction, proposalId);
         foreach (var sql in new[] { "DELETE FROM GrammarChecks WHERE ProposalId = $id;",
             // The labels and links a Proposal carries are Backlog rows keyed by its id (ADR 0047); they go with it.
@@ -81,13 +78,6 @@ internal static class ProposalDeletion
         command.CommandText = sql;
         command.Parameters.AddWithValue("$id", proposalId);
         command.ExecuteNonQuery();
-    }
-
-    private static void RefuseIfRetainedByExampleSet(SqliteConnection connection, SqliteTransaction transaction,
-        string proposalId)
-    {
-        var count = AssessmentRetention.CountPhonologyExampleSetReferences(connection, transaction, proposalId);
-        if (count > 0) throw new ProposalRetainedByExampleSetException(count);
     }
 }
 

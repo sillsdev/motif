@@ -134,8 +134,6 @@ public static class ProjectJobHandlers
             [DryRunKind] = (job, token) => dryRun.RunAsync(job, project, token),
             [ParsimonyKind] = (job, token) => new ParsimonyJobHandler(database, baselines, workspaceKey,
                 project, options, invoker).RunAsync(job, token),
-            [PhonologyCheckJobHandler.JobKind] = (job, token) =>
-                new PhonologyCheckJobHandler(database, baselines, workspaceKey, invoker).RunAsync(job, token),
         };
 
         if (options.ParserPath is { } parserPath)
@@ -218,7 +216,7 @@ public static class ProjectJobHandlers
     }
 
     // The kinds whose handlers publish no parser wait themselves.
-    private static readonly string[] SilentWaitKinds = [PhonologyCheckJobHandler.JobKind, BaselineSummaryJob.JobKind];
+    private static readonly string[] SilentWaitKinds = [BaselineSummaryJob.JobKind];
 
     /// <summary>Gives a job that publishes no parser wait of its own the "waiting-for-parser-slot" progress.</summary>
     internal static JobRunnerLoop.Handler ReportingSlotWaits(string stage, JobRunnerLoop.Handler handler) =>

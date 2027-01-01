@@ -1,7 +1,6 @@
 using SIL.Motif.Commands;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Commands;
-using SIL.Motif.Contract.Phonology;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
@@ -25,11 +24,8 @@ namespace SIL.Motif.Tests.Scripture.Fixtures;
 internal static class GroupBReadSeeds
 {
     internal const int Texts = 150;
-    internal const int Sets = 61;
-    internal const int Examples = 150;
     internal const int Places = 501;
     internal const int Passages = 400;
-    private static readonly string BareHash = new('a', 64);
 
     internal static (string Path, IReadOnlyList<Guid> TextIds) ProgressTexts(PristineProjectFixture pristine)
     {
@@ -48,53 +44,6 @@ internal static class GroupBReadSeeds
         });
         if (!seeded.Succeeded) throw new InvalidOperationException(seeded.Refusal?.Message);
         return (path, texts.Select(text => text.Id).ToArray());
-    }
-
-    /// <summary>A project with <see cref="Sets"/> Example Sets, one of <see cref="Examples"/> examples, and a stored Assessment of them.</summary>
-    internal static (string Path, string RevisionId, string AssessmentId, string[] ExampleIds, string[] SetIds) Phonology(PristineProjectFixture pristine)
-    {
-        var path = pristine.CopyProjectFile();
-        var ids = Enumerable.Range(0, Examples).Select(index => "example" + index.ToString("D3")).ToArray();
-        var saved = PhonologyExampleCommands.Save(new SavePhonologyExamplesRequest(path, "Set",
-            [.. ids.Select(id => new PhonologyExample(id, "a-ku-" + id, ["e-ki", "e-ka", "o-ku"],
-                new PhonologyGenerationContext.HcXmlEntry("entry-17"), new CitationView("Field notes " + new string('c', 60), "example " + id)))]));
-        if (!saved.Succeeded) throw new InvalidOperationException(saved.Refusal?.Message);
-        var setIds = new List<string> { saved.Value!.ExampleSet.Revision.SetId };
-        for (var set = 1; set < Sets; set++)
-        {
-            var more = PhonologyExampleCommands.Save(new SavePhonologyExamplesRequest(path, "Set " + set + " " + new string('n', 100),
-                [new PhonologyExample("x", "a", ["b"], new PhonologyGenerationContext.HcXmlEntry("entry-17"))]));
-            if (!more.Succeeded) throw new InvalidOperationException(more.Refusal?.Message);
-            setIds.Add(more.Value!.ExampleSet.Revision.SetId);
-        }
-        var revision = saved.Value.ExampleSet.Revision;
-        return (path, revision.RevisionId, StoreCheck(path, revision, ids), ids, [.. setIds]);
-    }
-
-    private static string StoreCheck(string projectPath, PhonologyRevisionReference revision, string[] ids)
-    {
-        var baseline = new SIL.Motif.Contract.Baselines.BaselineToken("project", "sha256:" + new string('b', 64), "projection",
-            "2026-01-01T00:00:00Z", "sha256:" + new string('c', 64));
-        var limits = new PhonologyLimits(200, 100);
-        var rows = ids.Select((id, index) => new PhonologyMeasuredRow(id,
-            new PhonologyGenerationContext.HcXmlEntry("entry-17"), new PhonologyGenerationContext.HcXmlEntry("entry-17"),
-            "a-ku-" + id, ["e-ki", "e-ka", "o-ku"], new PhonologyLimits(limits.WorkCap / (ulong)ids.Length + ((ulong)index < limits.WorkCap % (ulong)ids.Length ? 1UL : 0UL), limits.TimeoutMs),
-            PhonologyDisposition.Agree, PhonologyCompletion.Complete, [true], "e-ki", null, 1, false, false, ["r1"], ["r1"], ["r1"]) { ParserWork = 1 }).ToArray();
-        var measurement = new PhonologyMeasurement(BareHash, [new("WritingSystemStore/ws.ldml", BareHash)],
-            new string('e', 64), new string('f', 64), "producer-build", new string('d', 64), BareHash, 1024, limits, 9, rows);
-        var assessmentId = "assessment/phonology-budget";
-        var record = new NewAssessmentRecord(assessmentId, null, null, "pangloss", "PhonologyExamples",
-            ScopeCodec.Write(new StoredScope.PhonologyExamples(revision, limits)), "sha256:scope",
-            new AssessmentSubject.PhonologyExamples(revision),
-            System.Text.Json.JsonSerializer.Serialize(baseline, MotifJson.CreateOptions()), null, null, "sha256:" + BareHash, null, null, null,
-            new AssessmentRecordMaterial.PhonologyExamples(new PhonologyBaselineSource(baseline), limits,
-                new PhonologyAssessmentOutcome.Produced(measurement)));
-        ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, _) =>
-        {
-            new AssessmentRepository(database).Record(record);
-            return CommandOutcome<string>.Success("ok");
-        });
-        return assessmentId;
     }
 
     /// <summary>A saved-file placeholder whose Source index holds <see cref="Places"/> places in MAT 1 and <see cref="Passages"/> Passages.</summary>

@@ -74,7 +74,6 @@ internal static class Program
 
     private static readonly Command[] Dispatch =
     [
-        new("phonology-examples", ["grammar", "request.json"], [new("--out", true)], RunPhonologyExamples),
         new("batch", ["grammar", "words.txt"],
             [new("--out", true), new("--word-timeout-ms", true), new("--work-cap", true), new("--capture-cap-mib", true), new("--threads", true),
                 new("--work-columns", false), new("--analyses", true), new("--morph-occurrences", false), new("--max-words", true), new("--screen-first", true)], RunBatch),
@@ -256,8 +255,6 @@ internal static class Program
                 contextSchemaVersion = FactsArtifact.ContextVersion,
             },
             commands = Dispatch.Where(command => !omissions.Contains(command.Name))
-                .Where(command => command.Name != "phonology-examples" ||
-                    File.Exists(Path.Combine(AppContext.BaseDirectory, "_fake-pangloss-phonology-v1")))
                 .Select(command => new
             {
                 name = command.Name,
@@ -274,12 +271,6 @@ internal static class Program
             }),
         }));
         return 0;
-    }
-
-    private static int RunPhonologyExamples(string[] args)
-    {
-        RecordArgv(AppContext.BaseDirectory, args);
-        return PhonologyExamples.Run(args);
     }
 
     // Described so the interface pin finds generate; the fake answers no batch.

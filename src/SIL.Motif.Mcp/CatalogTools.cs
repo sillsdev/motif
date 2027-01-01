@@ -8,7 +8,6 @@ using SIL.Motif.Commands;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Queries;
-using SIL.Motif.Contract.HandAnalyses;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Dispositions;
 using SIL.Motif.Contract.Query;
@@ -136,16 +135,11 @@ internal static class CatalogTools
     // Arguments named as the CLI flag is, where that differs from the property's snake_case.
     private static readonly Dictionary<Type, IReadOnlyDictionary<string, string?>> CliArguments = new()
     {
-        [typeof(HandAnalysisCheckRequest)] = new Dictionary<string, string?> { ["InputJson"] = "input" },
         [typeof(GenerateBatchRequest)] = new Dictionary<string, string?> { ["BatchPath"] = "batch", ["OutPath"] = "out" },
         [typeof(FormsTransduceRequest)] = new Dictionary<string, string?>(),
     };
 
-    // JSON documents held as text; the tool takes them inline where the CLI reads a file.
-    private static readonly HashSet<(Type, string)> InlineJson =
-        [(typeof(HandAnalysisCheckRequest), "InputJson")];
-
-    /// <summary>Renames a call's arguments to the request's own fields: the CLI-flag names back to properties, and an inline document to its text.</summary>
+    /// <summary>Renames a call's arguments to the request's own fields: the CLI-flag names back to properties.</summary>
     internal static void ToRequestKeys(Type request, JsonObject json)
     {
         foreach (var property in request.GetProperties())
@@ -153,8 +147,6 @@ internal static class CatalogTools
             var key = JsonNamingPolicy.CamelCase.ConvertName(property.Name);
             if (CliArguments.GetValueOrDefault(request)?.GetValueOrDefault(property.Name) is { } named &&
                 json.Remove(Schema.Camel(named), out var renamed)) json[key] = renamed;
-            if (InlineJson.Contains((request, property.Name)) && json[key] is JsonNode document and not JsonValue)
-                json[key] = document.ToJsonString();
         }
     }
 
@@ -168,15 +160,8 @@ internal static class CatalogTools
         CliArguments.GetValueOrDefault(request)?.GetValueOrDefault(property.Name) ??
         Schema.Snake(JsonNamingPolicy.CamelCase.ConvertName(property.Name));
 
-    private static JsonObject ArgumentSchema(Type request, PropertyInfo property)
-    {
-        if (!InlineJson.Contains((request, property.Name))) return FieldSchema(property.PropertyType);
-        return new JsonObject
-        {
-            ["description"] = "The JSON document itself, as an object or as text; the CLI reads it from a file.",
-            ["oneOf"] = new JsonArray(new JsonObject { ["type"] = "string" }, new JsonObject { ["type"] = "object" }),
-        };
-    }
+    private static JsonObject ArgumentSchema(Type request, PropertyInfo property) =>
+        FieldSchema(property.PropertyType);
 
     private static bool IsContext(string name) => name is "ProjectPath" or "FwDataPath" or "ProductVersion";
 

@@ -2,7 +2,6 @@ using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Jobs;
-using SIL.Motif.Contract.Phonology;
 using SIL.Motif.Contract.Responses;
 using Microsoft.Data.Sqlite;
 using System.Text.Json;
@@ -82,40 +81,6 @@ public sealed class ProposalDeleteTests : IDisposable
 
         Assert.Equal("proposal.trial-running", deleted.Refusal?.Code);
         Assert.Equal(JobStatus.Running, new JobRepository(fixture.Database).Get("running")!.Status);
-    }
-
-    [Fact]
-    public void AnExampleSetReferenceRefusesDeletionWithoutChangingEvidence()
-    {
-        using var fixture = new TrialsTests.ProjectFixture(_root);
-        var proposal = fixture.SaveProposal();
-        fixture.RecordAssessment(proposal, "retained-assessment", AssessmentKinds.Coverage);
-        fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "retained-trial", ["retained-assessment"]);
-        new ProposalRepository(fixture.Database).SetStatus(proposal.Id, "rejected", null);
-        var exampleSet = new PhonologyExampleSetRepository(fixture.Database).Save("Retained examples",
-            [new PhonologyExample("example-1", "underlying", ["surface"],
-                new PhonologyGenerationContext.HcXmlEntry("entry-1"))], null, proposal.Id.Value);
-        ReviewMarks.Put(fixture.Database, proposal.Id.Value, "entry-1", "content-digest", "evidence-digest");
-        InsertReport(fixture.Database, proposal.Id.Value, "retained-assessment", "retained-report");
-        var proposalBefore = new ProposalRepository(fixture.Database).Get(proposal.Id);
-        var jobBefore = new JobRepository(fixture.Database).Get("retained-trial");
-        var assessmentBefore = new AssessmentRepository(fixture.Database).Get("retained-assessment");
-        var reportBefore = ReadReport(fixture.Database, "retained-report");
-        var reviewMarkBefore = ReviewMarks.Read(fixture.Database, proposal.Id.Value)["entry-1"];
-
-        var deleted = ProposalLifecycleCommand.Delete(fixture.Database, fixture.Project, proposal.Id.Value);
-
-        Assert.Equal("proposal.retained-by-example-set", deleted.Refusal?.Code);
-        Assert.Contains("phonology Example Set", deleted.Refusal!.Message, StringComparison.Ordinal);
-        Assert.Equal(JsonSerializer.Serialize(proposalBefore), JsonSerializer.Serialize(
-            new ProposalRepository(fixture.Database).Get(proposal.Id)));
-        Assert.Equal(jobBefore, new JobRepository(fixture.Database).Get("retained-trial"));
-        Assert.Equal(JsonSerializer.Serialize(assessmentBefore), JsonSerializer.Serialize(
-            new AssessmentRepository(fixture.Database).Get("retained-assessment")));
-        Assert.Equal(reportBefore, ReadReport(fixture.Database, "retained-report"));
-        Assert.Equal(reviewMarkBefore, ReviewMarks.Read(fixture.Database, proposal.Id.Value)["entry-1"]);
-        Assert.Equal(exampleSet, new PhonologyExampleSetRepository(fixture.Database).Read(
-            exampleSet.Revision.RevisionId, 20, null).ExampleSet);
     }
 
     [Fact]

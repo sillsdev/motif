@@ -3294,11 +3294,6 @@
       "cursor": "The cursor a previous page returned; omit to start at the beginning."
     }
   },
-  "hand-analysis check": {
-    "title": "Check a Hand Analysis",
-    "description": "Validates a hand-analysis JSON file and resolves its saved FieldWorks identities without changing project records. Reports matching wordforms and allomorphs, marker defaults and type-mismatch consequences; Home and external Source guards remain unverified.",
-    "source": "Hand-written from the hand-analysis contract and read-only project resolver."
-  },
   "id convert": {
     "title": "Convert ids",
     "description": "Prints each id in both forms: the canonical id a Proposal names and the guid a project file stores. It needs no project, and every command that takes an object id accepts either form.",
@@ -3540,31 +3535,6 @@
     "title": "Read Parsimony status",
     "description": "Says what Parsimony found in a Proposal's latest Trial: not set up, not yet run, ready or stale, with a Grammar group and a Text group. It reads stored jobs only and never starts a run, and Parsimony is advisory and never changes the Trial, Readiness or Apply.",
     "source": "Hand-written from command behavior."
-  },
-  "phonology-examples check": {
-    "title": "Check phonology examples",
-    "description": "Queues an advisory check of one saved Example Set revision against the current Baseline's grammar and records the result as an Assessment. It never changes the FieldWorks project, Readiness or Apply.",
-    "source": "The shared command catalog and typed request contract."
-  },
-  "phonology-examples list": {
-    "title": "List phonology examples",
-    "description": "Lists the current revision of each saved advisory phonology Example Set in stable order. Use the returned cursor to read another page.",
-    "source": "The shared command catalog and typed request contract."
-  },
-  "phonology-examples results": {
-    "title": "Read phonology check results",
-    "description": "Reads the stored result of one advisory phonology check as a page of per-example summaries or one complete example. It reads stored evidence without capturing a project or running PanGloss.",
-    "source": "The shared command catalog and typed request contract."
-  },
-  "phonology-examples save": {
-    "title": "Save phonology examples",
-    "description": "Saves underlying forms, expected surface forms and their context, with optional citations, as an immutable advisory Example Set revision. Saving does not change the FieldWorks project.",
-    "source": "The shared command catalog and typed request contract."
-  },
-  "phonology-examples show": {
-    "title": "Show phonology examples",
-    "description": "Reads a bounded page from one exact saved Example Set revision, including its citations. It reads stored evidence without capturing a project or running PanGloss.",
-    "source": "The shared command catalog and typed request contract."
   },
   "progress": {
     "title": "Read Progress",

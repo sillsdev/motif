@@ -1456,7 +1456,6 @@ public sealed class ProposalRepository : IProposalRepository
     /// records the store does not link to the Proposal (its Trial jobs).
     /// </param>
     /// <param name="emptyDraftId">When supplied, requires this never-finalized Draft with no authored content.</param>
-    /// <exception cref="ProposalRetainedByExampleSetException">A phonology Example Set cites the Draft.</exception>
     /// <exception cref="ProposalEvidenceRetainedException">A result of the Draft is pinned or retained.</exception>
     internal bool DiscardDraft(string draftName, string? expectedJson,
         Action<SqliteConnection, SqliteTransaction, CanonicalId>? beforeEvidenceRemoved, CanonicalId? emptyDraftId = null,

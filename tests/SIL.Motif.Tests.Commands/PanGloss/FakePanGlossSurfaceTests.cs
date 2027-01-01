@@ -252,7 +252,7 @@ public sealed class FakePanGlossSurfaceTests
         // Trace and why-not requests are checked elsewhere; the fake parser does not advertise why-not.
         var requestTypes = typeof(PanGlossRequest).GetNestedTypes()
             .Where(type => typeof(PanGlossRequest).IsAssignableFrom(type) && type != typeof(PanGlossRequest.Trace) &&
-                type != typeof(PanGlossRequest.RejectionTrace) && type != typeof(PanGlossRequest.PhonologyExamples) &&
+                type != typeof(PanGlossRequest.RejectionTrace) &&
                 type != typeof(PanGlossRequest.WhyNot))
             .Where(type => includeFacts || type != typeof(PanGlossRequest.Facts))
             .Where(type => includeGenerate || type != typeof(PanGlossRequest.GenerateRequests))

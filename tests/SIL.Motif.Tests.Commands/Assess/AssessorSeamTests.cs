@@ -31,13 +31,13 @@ public sealed class AssessorSeamTests
     [Fact]
     public async Task AskingForAnUndeclaredKind_RefusesNamingTheKindAndTheReason()
     {
-        var assessor = new FakeAssessor("fake", [AssessmentKind.Coverage, AssessmentKind.Correctness]);
+        var assessor = new FakeAssessor("fake", [AssessmentKind.Coverage]);
 
         var failure = await Assert.ThrowsAsync<AssessorRefusalException>(() => assessor.ProduceAsync(
-            Scope(AssessmentKind.Coverage, AssessmentKind.PhonologyExamples), "unused", CancellationToken.None));
+            Scope(AssessmentKind.Coverage, AssessmentKind.Correctness), "unused", CancellationToken.None));
 
-        Assert.Equal(AssessmentKind.PhonologyExamples, failure.Kind);
-        Assert.Contains("PhonologyExamples", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(AssessmentKind.Correctness, failure.Kind);
+        Assert.Contains("Correctness", failure.Message, StringComparison.Ordinal);
         Assert.Contains("not configured to declare", failure.Message, StringComparison.Ordinal);
     }
 
@@ -53,7 +53,7 @@ public sealed class AssessorSeamTests
     [Fact]
     public async Task SupportedKindsAndProduceAsyncNeverDisagree()
     {
-        var assessor = new FakeAssessor("fake", [AssessmentKind.Coverage, AssessmentKind.Correctness]);
+        var assessor = new FakeAssessor("fake", [AssessmentKind.Coverage]);
 
         // Collecting exactly SupportedKinds must succeed, whatever a scope's Collect happens to be.
         var produced = await assessor.ProduceAsync(

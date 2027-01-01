@@ -146,7 +146,7 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
                 limit.TotalMilliseconds * batch.Words.Count <= SmallBatchTimeLimit.TotalMilliseconds) =>
             PanGlossJobClass.Small,
         PanGlossRequest.Trace or PanGlossRequest.RejectionTrace or PanGlossRequest.WhyNot => PanGlossJobClass.Diagnostic,
-        PanGlossRequest.ImportDigest or PanGlossRequest.PhonologyExamples => PanGlossJobClass.Small,
+        PanGlossRequest.ImportDigest => PanGlossJobClass.Small,
         PanGlossRequest.GrammarHealth { StoredAnalyses: not StoredAnalysisComparison.All } => PanGlossJobClass.Small,
         PanGlossRequest.GenerateRequests { Lines.Count: <= SmallBatchWordLimit } => PanGlossJobClass.Small,
         _ => PanGlossJobClass.Batch,
@@ -175,7 +175,7 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
             .ConfigureAwait(false);
         // A big grammar can need more than the small lane allows; these have no finished words to keep.
         if (jobClass == PanGlossJobClass.Small && request is PanGlossRequest.GrammarHealth or PanGlossRequest.ImportDigest
-                or PanGlossRequest.PhonologyExamples or PanGlossRequest.GenerateRequests &&
+                or PanGlossRequest.GenerateRequests &&
             // As for a batch, a probe that ran out of memory first is the run's failure, not the lane's.
             LeftSmallLane(outcome, boundReached: false, dispatched: ran) is { } why)
         {
@@ -313,12 +313,10 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
     {
         ArgumentNullException.ThrowIfNull(request);
         if (string.IsNullOrWhiteSpace(label)) throw new ArgumentException("Required.", nameof(label));
-        if (request is PanGlossRequest.PhonologyExamples phonology)
-            request = PhonologyInvocationInputs.Freeze(phonology);
         cap = ResolveWallClockCap(request, wallClockCap);
         if (cap != Timeout.InfiniteTimeSpan && cap <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(wallClockCap), "A cap must be positive or infinite.");
-        if (request is not PanGlossRequest.PhonologyExamples) request.Validate();
+        request.Validate();
 
         if (_executable is null)
             return new PanGlossOutcome.Unavailable(MissingExecutableMessage) { ExecutableMissing = true };
@@ -450,7 +448,6 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
         {
             PanGlossRequest.Batch { PerWordLimit: null } => Timeout.InfiniteTimeSpan,
             PanGlossRequest.Batch { PerWordLimit: { } limit } batch => BatchDeadline(batch.Words.Count, limit),
-            PanGlossRequest.PhonologyExamples phonology => DefaultWallClockCap + TimeSpan.FromMilliseconds(phonology.Limits.TimeoutMs),
             _ => DefaultWallClockCap,
         };
 
@@ -616,9 +613,6 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
                 if (request is PanGlossRequest.GrammarHealth health &&
                     (health.SnapshotPath is not null || health.FactsContextJson is not null))
                     sourceDigest = BatchInvocationEvidence.DigestFile(health.GrammarPath);
-                if (request is PanGlossRequest.PhonologyExamples phonology)
-                    request = await PhonologyInvocationInputs.PrepareAsync(phonology, scratch, executable, cancellationToken)
-                        .ConfigureAwait(false);
                 await request.PrepareAsync(scratch, cancellationToken).ConfigureAwait(false);
                 if (retained && request is PanGlossRequest.Batch)
                     wordsDigest = BatchInvocationEvidence.DigestFile(Path.Combine(scratch, "words.txt"));
@@ -750,8 +744,6 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
                                 (PanGlossError.DescribeExit(exited.ExitCode) is { } meaning ? $" ({meaning})" : string.Empty) +
                                 ":" + Environment.NewLine + standardError.Trim()) { TerminationSignal = exited.Signal };
                 }
-                if (request is PanGlossRequest.PhonologyExamples { Inputs: { } inputs } && !inputs.Unchanged(executable))
-                    return new PanGlossOutcome.Incomplete("The staged phonology inputs or executable changed during invocation.", standardError);
                 var outcome = request.Finish(scratch, standardOutput, standardError, clock,
                     out var batchFileDigests);
                 if (request is PanGlossRequest.Batch checkedBatch && outcome is PanGlossOutcome.Completed)

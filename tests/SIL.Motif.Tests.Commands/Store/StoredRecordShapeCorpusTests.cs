@@ -6,7 +6,6 @@ using SIL.Motif.Contract;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Jobs;
-using SIL.Motif.Contract.Phonology;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Store;
@@ -39,7 +38,6 @@ public sealed class StoredRecordShapeCorpusTests
     private static readonly JsonSerializerOptions Motif = MotifJson.CreateOptions();
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
     private static readonly JsonSerializerOptions Plain = new();
-    private static readonly JsonSerializerOptions Phonology = PhonologyJson.CreateOptions();
 
     private static Func<string, object?> J<T>(JsonSerializerOptions options) =>
         json => JsonSerializer.Deserialize<T>(json, options) ?? throw new JsonException("The stored value is null.");
@@ -95,11 +93,9 @@ public sealed class StoredRecordShapeCorpusTests
         new("AssessmentInvocations.EvidenceJson", J<BatchInvocationEvidence>(Invocation)),
         new("AssessmentInvocations.InputProfileJson", J<BatchInputProfile>(Invocation)),
         new("Assessments.BaselineToken", J<BaselineToken>(Motif)),
-        new("Assessments.ScopeJson", Static("ScopeCodec", "ReadTrial", "trial"),
-            Static("ScopeCodec", "ReadPhonologyExamples", "phonology")),
+        new("Assessments.ScopeJson", Static("ScopeCodec", "ReadTrial", "trial")),
         new("Assessments.SelectionWordsJson", J<List<string>>(Plain)),
         new("Assessments.SelectionProvenanceJson", J<CorpusProvenance>(Plain)),
-        new("Assessments.SubjectJson", J<PhonologyRevisionReference>(PhonologyJson.CreateOptions())),
         new("BaselineSummaries.SummaryJson", J<ProjectSummarySnapshot>(Motif)),
         new("BaselineTextReadIndex.IndexJson", J<BaselineTextReadIndex>(TextWords)),
         new("BaselineTextWords.TextJson", J<TextWordsProjectedText>(TextWords)),
@@ -121,12 +117,6 @@ public sealed class StoredRecordShapeCorpusTests
         new("IndexedCorpusGenerations.BindingJson", Named("CorpusSourceBinding", Plain)),
         new("IndexedCorpusGenerations.InventoryJson", Named("CorpusFileVersion[]", Plain)),
         new("PendingChangeFits.FitSummaryJson", J<IReadOnlyList<ChangeFit>>(Motif)),
-        new("PhonologyAssessmentBindings.HeaderJson", J<PhonologyAssessmentHeader>(Phonology)),
-        new("PhonologyAssessmentRows.EvidenceJson", J<PhonologyExampleDetail>(Phonology)),
-        new("PhonologyAssessmentRows.SummaryJson", J<PhonologyExampleSummary>(Phonology)),
-        new("PhonologyExamples.ExpectedJson", J<string[]>(Phonology)),
-        new("PhonologyExamples.ContextJson", J<PhonologyGenerationContext>(Phonology)),
-        new("PhonologyExamples.CitationJson", J<CitationView>(Phonology)),
         new("Proposals.DraftJson", J<DraftDocument>(Web)),
         new("Proposals.BlackJson", J<BlackRecordView>(Web)),
         new("ReadOccurrences.FingerprintJson", Named("ReadOccurrenceFingerprint", Web)),
@@ -163,7 +153,6 @@ public sealed class StoredRecordShapeCorpusTests
     {
         ["JobPayloads.InputJson/trial"] = [J<TrialJobInput>(Motif)],
         ["JobPayloads.InputJson/dry-run"] = [J<DryRunJobInput>(Motif)],
-        ["JobPayloads.InputJson/phonology-check"] = [J<PhonologyCheckJobInput>(Motif)],
         ["JobPayloads.InputJson/parsimony-report"] = [J<ParsimonyJobInput>(Motif)],
         ["Jobs.ProgressJson/trial"] = [J<TrialWordProgress>(Motif)],
         ["Jobs.ProgressJson/parsimony-report"] = [J<JobStageProgress>(Motif)],
@@ -191,6 +180,13 @@ public sealed class StoredRecordShapeCorpusTests
         ["Reports.ReportJson"] = "One column for every report kind, each read by its own report contract.",
         ["Reports.EvidenceJson"] = "One column for every report kind, each read by its own evidence contract.",
         ["ProposalRevisions.ProposalJson"] = "The authored Proposal document, parsed by the Proposal reader and the Runner, not one record.",
+        ["Assessments.SubjectJson"] = "Unused legacy phonology-examples column kept in the current schema until removed.",
+        ["PhonologyAssessmentBindings.HeaderJson"] = "Unused legacy phonology-examples column kept in the current schema until removed.",
+        ["PhonologyAssessmentRows.EvidenceJson"] = "Unused legacy phonology-examples column kept in the current schema until removed.",
+        ["PhonologyAssessmentRows.SummaryJson"] = "Unused legacy phonology-examples column kept in the current schema until removed.",
+        ["PhonologyExamples.CitationJson"] = "Unused legacy phonology-examples column kept in the current schema until removed.",
+        ["PhonologyExamples.ContextJson"] = "Unused legacy phonology-examples column kept in the current schema until removed.",
+        ["PhonologyExamples.ExpectedJson"] = "Unused legacy phonology-examples column kept in the current schema until removed.",
     };
 
     // Columns with a reader above but no stored row in any lane store copy yet; the first sample removes the entry.
@@ -201,11 +197,9 @@ public sealed class StoredRecordShapeCorpusTests
         "NamedSelections.ExcludedTextIdsJson",
         "ParserRefusals.RefusalJson",
         "Morphs.MorphJson", "Judgements.JudgementJson", "WordResults.ExtraJson",
-        "Assessments.SubjectJson", "Assessments.SelectionProvenanceJson",
+        "Assessments.SelectionProvenanceJson",
         "ReadOccurrences.FingerprintJson",
-        "PendingChangeFits.FitSummaryJson", "PhonologyAssessmentBindings.HeaderJson", "PhonologyAssessmentRows.EvidenceJson",
-        "PhonologyAssessmentRows.SummaryJson", "PhonologyExamples.ExpectedJson", "PhonologyExamples.ContextJson",
-        "PhonologyExamples.CitationJson",
+        "PendingChangeFits.FitSummaryJson",
         "ReviewReports.ProvenanceJson", "ProgressEvents.EventJson",
         "Corpora.ProvenanceJson", "CorpusDocuments.CapabilitiesJson", "CorpusDocuments.AttributesJson",
         "CorpusScreenSummaries.SummaryJson", "IndexedCorpusGenerations.BindingJson", "IndexedCorpusGenerations.InventoryJson",

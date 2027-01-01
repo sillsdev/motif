@@ -33,7 +33,7 @@ internal static class CommandsGolden
             "add-set-gloss" or "order-allomorphs" or "remove-operations" or "remove-pending-change"
                 or "retire-allomorph" or "retire-redundant-zero-affix" => "compose",
             "grammar" or "warnings" or "overview" or "progress" or "coverage" or "report"
-                or "forms" or "find-composer" or "hand-analysis" or "phonology-examples" => "grammar",
+                or "forms" or "find-composer" => "grammar",
             "guide" => "guide",
             "issue" => "issue",
             "jobs" or "worker" or "activity" => "jobs",

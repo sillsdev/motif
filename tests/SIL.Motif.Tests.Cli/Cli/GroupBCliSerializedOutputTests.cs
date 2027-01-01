@@ -74,29 +74,6 @@ public sealed class GroupBCliSerializedOutputTests(PristineProjectFixture pristi
     }
 
     [Fact]
-    public void PhonologyExamplesListShowAndResultsPageToEveryRowWithinTheBudget()
-    {
-        var seeds = GroupBReadSeeds.Phonology(pristine);
-        var listed = new List<string>();
-        string? cursor = null;
-        do
-        {
-            var (bytes, answer) = Run(With(["phonology-examples", "list", "--project", seeds.Path, "--json"], cursor));
-            Assert.True(bytes <= 8192);
-            listed.AddRange(answer["items"]!.AsArray().Select(item => item!["revision"]!["setId"]!.GetValue<string>()));
-            cursor = answer["nextCursor"]?.GetValue<string>();
-        }
-        while (cursor is not null);
-        Assert.Equal(seeds.SetIds.Order(StringComparer.Ordinal), listed.Order(StringComparer.Ordinal));
-        Assert.Equal(listed.Count, listed.Distinct().Count());
-
-        GroupBReadSeeds.WalkEveryRowOnce(next => Run(With(["phonology-examples", "show", "--project", seeds.Path, seeds.RevisionId, "--json"], next)),
-            "items", row => row["id"]!.GetValue<string>(), seeds.ExampleIds);
-        GroupBReadSeeds.WalkEveryRowOnce(next => Run(With(["phonology-examples", "results", "--project", seeds.Path, seeds.AssessmentId, "--json"], next)),
-            "items", row => row["example"]!["id"]!.GetValue<string>(), seeds.ExampleIds);
-    }
-
-    [Fact]
     public void AssessSummaryWithNoLimitFillsAPageWithinTheBudget()
     {
         var response = new AssessCommandResponse(null!, null!, ["a-1"], "")

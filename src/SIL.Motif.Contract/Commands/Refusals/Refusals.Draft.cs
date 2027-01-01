@@ -33,8 +33,6 @@ public static partial class RefusalCodes
     public const string DraftNameCollision = "draft.name-collision";
     /// <summary>No Draft has that name.</summary>
     public const string DraftNotFound = "draft.not-found";
-    /// <summary>A phonology Example Set keeps the Draft's results.</summary>
-    public const string DraftRetainedByExampleSet = "draft.retained-by-example-set";
     /// <summary>The pending-changes Draft belongs to the person's window and is not discarded by name from the CLI.</summary>
     public const string DraftDiscardPendingChanges = "draft.discard-pending-changes";
     /// <summary>Another caller created this Draft or Proposal, so an MCP caller may not discard, reject, defer or supersede it; the CLI may.</summary>
@@ -63,7 +61,6 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.DraftEvidenceRetained, FailureReason.Refused),
         Spec(RefusalCodes.DraftNameCollision, FailureReason.Refused),
         Spec(RefusalCodes.DraftNotFound, FailureReason.NotFound),
-        Spec(RefusalCodes.DraftRetainedByExampleSet, FailureReason.Refused),
         Spec(RefusalCodes.DraftDiscardPendingChanges, FailureReason.Refused),
         Spec(RefusalCodes.DraftTrialRunning, FailureReason.Refused),
         Spec(RefusalCodes.ProposalNotYours, FailureReason.Refused),

@@ -9,11 +9,9 @@ using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Commands;
-using SIL.Motif.Contract.HandAnalyses;
 using SIL.Motif.Contract.HumanJudgments;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Parsimony;
-using SIL.Motif.Contract.Phonology;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
@@ -181,15 +179,7 @@ public static class CommandTextRenderer
             ReportProblemResponse r => StoreAndProjectTextRenderer.RenderReportProblem(r),
             ActivitySummary r => AssessmentTextRenderer.RenderActivity(r),
 
-            // Diagnostics, forms queries, phonology examples, traces, warnings, grammar checks, and inspection
-            PhonologyExamplesSavedResponse r => DiagnosticsTextRenderer.RenderPhonologyExamplesSaved(r),
-            PhonologyExamplesListResponse r => DiagnosticsTextRenderer.RenderPhonologyExamplesList(r),
-            PhonologyExamplesPageResponse r => DiagnosticsTextRenderer.RenderPhonologyExamplesPage(r),
-            PhonologyResultsPageResponse r => DiagnosticsTextRenderer.RenderPhonologyResultsPage(r),
-            PhonologyExampleResultResponse r => DiagnosticsTextRenderer.RenderPhonologyExampleResult(r),
-            HandAnalysisCheckResponse r => "Hand analysis checked; no records changed.\n" +
-                string.Join("\n", r.Pieces.Select(piece => $"  {piece.PieceKey}: type {piece.EffectiveMorphTypeId}; allomorph {piece.AllomorphId}")) +
-                "\n" + string.Join("\n", r.Diagnostics.Select(diagnostic => $"  {diagnostic.Pointer}: {diagnostic.Message}")) + "\n",
+            // Diagnostics, forms queries, traces, warnings, grammar checks, and inspection
             GrammarCheckResponse r => DiagnosticsTextRenderer.RenderGrammarCheck(r),
             WarningsResponse r => DiagnosticsTextRenderer.RenderWarnings(r),
             CheckResponse r => CheckText.Render(r),

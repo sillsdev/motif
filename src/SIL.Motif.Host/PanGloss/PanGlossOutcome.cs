@@ -33,8 +33,6 @@ public abstract record PanGlossOutcome
 
         /// <summary>Retained batch evidence when the caller requested an artifact directory.</summary>
         public BatchInvocationEvidence? BatchEvidence { get; init; }
-        /// <summary>Validated phonology evidence with independent invocation bindings.</summary>
-        public Assess.PhonologyMeasurement? Phonology { get; init; }
         public string? MorphologyOutput { get; init; }
 
         /// <summary>The failure kinds the parser declared it answers, kept with a why-not report.</summary>

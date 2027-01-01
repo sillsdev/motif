@@ -47,7 +47,7 @@ internal sealed class FakeAssessor : IAssessor
         AssessmentScope scope, string exportedCandidate, CancellationToken cancellationToken)
     {
         var words = scope as AssessmentScope.Words
-            ?? throw new AssessorRefusalException(Name, AssessmentKind.PhonologyExamples, "This fixture measures words.");
+            ?? throw new ArgumentOutOfRangeException(nameof(scope), "This fixture measures words.");
         var wanted = words.Collect.Count == 0 ? _declaredKinds : words.Collect;
         foreach (var kind in wanted)
         {

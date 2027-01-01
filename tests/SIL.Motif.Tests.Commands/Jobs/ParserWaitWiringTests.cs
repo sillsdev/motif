@@ -5,7 +5,6 @@ using SIL.Motif.Commands.Assess;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Jobs;
-using SIL.Motif.Contract.Phonology;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
@@ -33,12 +32,6 @@ public sealed class ParserWaitWiringTests(PristineProjectFixture pristine)
         var projectPath = pristine.CopyProjectFile();
         var root = Path.Combine(Path.GetDirectoryName(projectPath)!, "wiring-root");
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), root).Succeeded);
-        var saved = PhonologyExampleCommands.Save(new SavePhonologyExamplesRequest(projectPath, "Set",
-            [new PhonologyExample("front", "a-ku", ["e-ki"], new PhonologyGenerationContext.HcXmlEntry("entry-17"))]));
-        Assert.True(saved.Succeeded, saved.Refusal?.Message);
-        var check = PhonologyExampleCommands.Check(new PhonologyCheckRequest(projectPath,
-            saved.Value!.ExampleSet.Revision.RevisionId));
-        Assert.True(check.Succeeded, check.Refusal?.Message);
 
         var project = new ProjectLocator(Path.GetFullPath(projectPath), Path.GetFileNameWithoutExtension(projectPath));
         var workspaceKey = ProjectWorkspaceKey.Compute(project);
@@ -66,15 +59,9 @@ public sealed class ParserWaitWiringTests(PristineProjectFixture pristine)
 
         await loop.RunUntilIdleAsync(CancellationToken.None);
 
-        Assert.True(said[nameof(PanGlossRequest.PhonologyExamples)]);
         Assert.True(said[nameof(PanGlossRequest.GrammarHealth)]);
         var summary = jobs.Get(summaryJob)!;
         Assert.Equal((JobStatus.Failed, JobFailureCategory.SlotsBusy), (summary.Status, summary.FailureCategory));
-        var checkJob = jobs.Get(check.Value!.JobId)!;
-        Assert.Equal((JobStatus.Failed, JobFailureCategory.SlotsBusy), (checkJob.Status, checkJob.FailureCategory));
-        Assert.Contains("The slots stayed busy.", checkJob.ResultJson);
-        Assert.DoesNotContain("A Trial reuses words", checkJob.ResultJson);
-        Assert.DoesNotContain("assessmentId", checkJob.ResultJson);
     }
 
     [Theory]

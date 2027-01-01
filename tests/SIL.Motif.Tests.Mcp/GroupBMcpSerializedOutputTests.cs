@@ -125,34 +125,6 @@ public sealed class GroupBMcpSerializedOutputTests(PristineProjectFixture pristi
     }
 
     [Fact]
-    public void PhonologyExamplesListShowAndResultsPageToEveryRowWithinTheBudget()
-    {
-        var seeds = GroupBReadSeeds.Phonology(pristine);
-        var listed = new List<string>();
-        string? cursor = null;
-        do
-        {
-            var (bytes, answer) = Call(seeds.Path, "motif_phonology_examples_list", With(new JsonObject(), cursor));
-            Assert.True(bytes <= 8192);
-            listed.AddRange(answer["items"]!.AsArray().Select(item => item!["revision"]!["setId"]!.GetValue<string>()));
-            cursor = answer["nextCursor"]?.GetValue<string>();
-        }
-        while (cursor is not null);
-        Assert.Equal(seeds.SetIds.Order(StringComparer.Ordinal), listed.Order(StringComparer.Ordinal));
-        Assert.Equal(listed.Count, listed.Distinct().Count());
-
-        GroupBReadSeeds.WalkEveryRowOnce(next => Call(seeds.Path, "motif_phonology_examples_show",
-                With(new JsonObject { ["revision_id"] = seeds.RevisionId }, next)),
-            "items", row => row["id"]!.GetValue<string>(), seeds.ExampleIds);
-        GroupBReadSeeds.WalkEveryRowOnce(next => Call(seeds.Path, "motif_phonology_examples_results", new JsonObject
-            {
-                ["assessment_id"] = seeds.AssessmentId,
-                ["read"] = next is null ? new JsonObject { ["kind"] = "page" } : new JsonObject { ["kind"] = "page", ["cursor"] = next },
-            }),
-            "items", row => row["example"]!["id"]!.GetValue<string>(), seeds.ExampleIds);
-    }
-
-    [Fact]
     public void AssessWithNoLimitShowsEveryWordUpToTheCursorWithinTheBudget()
     {
         var tool = Tools.Single(candidate => candidate.Name == "motif_assess");

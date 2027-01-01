@@ -94,15 +94,6 @@ public sealed class WorkerVerbParityTests : IDisposable
     }
 
     [Fact]
-    public async Task HandAnalysisCheckAnswersAsTheCliDoesForAnInlineDocument()
-    {
-        const string document = "{\"schema\":\"motif.hand-analysis/1\"}";
-        var file = Write("hand.json", document);
-        var cli = Cli("hand-analysis", "check", "--project", _project, "--input", file);
-        SameAnswer(cli, await Mcp(_root, _project, "motif_hand_analysis_check", new JsonObject { ["input"] = JsonNode.Parse(document) }));
-    }
-
-    [Fact]
     public async Task GenerateBatchAnswersAsTheCliDoes()
     {
         var rows = Write("rows.jsonl", "{\"id\":\"r1\",\"entry\":\"missing\"}\n");

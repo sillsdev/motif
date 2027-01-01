@@ -1424,33 +1424,6 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     }
 
     [Fact]
-    public void DefaultCollectionIsWordKindsEvenWhenTheAssessorAlsoSupportsPhonologyExamples()
-    {
-        using var seeded = NewSeededScratch();
-        AssessmentScope.Words? observedScope = null;
-        var assessor = new FakeAssessor("fake-assessor", [.. CollectedKinds, AssessmentKind.PhonologyExamples], kind =>
-            kind == AssessmentKind.Coverage
-                ? new AssessmentRaw.Batch(new SIL.Motif.Host.Parser.BatchAnalysis(
-                    [new(0, "motifa", 12, SIL.Motif.Host.Parser.WordOutcome.Analysed, "complete")],
-                    null, seeded.FwDataPath, []) { PerWordParserWorkLimit = ParserWorkLimit.Unbounded })
-                : new AssessmentRaw.WordMeasurements([]))
-        {
-            CaptureEvidence = (scope, candidate) =>
-            {
-                observedScope = (AssessmentScope.Words)scope;
-                return FakeAssessmentEvidence.Capture(_managedRootsParent, scope, candidate);
-            },
-        };
-
-        var assessed = AssessCommand.Run(new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["motifa"],
-            false, null), null, null), NewManagedRoot(), assessor, NewInvoker(), null, CancellationToken.None);
-
-        Assert.True(assessed.Succeeded, assessed.Refusal?.Message);
-        Assert.DoesNotContain(AssessmentKind.PhonologyExamples, observedScope!.Collect);
-        Assert.Contains(AssessmentKind.Coverage, observedScope.Collect);
-    }
-
-    [Fact]
     public void SetLimitsPreservesSelectionInputsAndRefusesAStaleRevision()
     {
         using var seeded = NewSeededScratch();

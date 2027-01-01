@@ -344,7 +344,7 @@ public sealed class HelpCatalogTests
         Assert.All(new[]
         {
             "proposal", "trial", "dry-run", "assessment", "baseline", "preflight", "drift",
-            "default-selection", "overview", "text-coverage", "phonology-examples",
+            "default-selection", "overview", "text-coverage",
         }, code => Assert.NotNull(catalog.Find(HelpEntryKind.Term, code)));
         Assert.Empty(catalog.ValidateLinks());
     }

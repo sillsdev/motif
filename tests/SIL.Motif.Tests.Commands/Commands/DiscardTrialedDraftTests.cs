@@ -4,7 +4,6 @@ using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
-using SIL.Motif.Contract.Phonology;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
@@ -94,22 +93,6 @@ public sealed class DiscardTrialedDraftTests : IDisposable
         Assert.True(new ProposalRepository(fixture.Database).DraftNameExists("d"));
         Assert.NotNull(new JobRepository(fixture.Database).Get("trial-1"));
         Assert.Equal(1, Count(fixture, "SELECT COUNT(*) FROM Reports WHERE ReportId = 'other-report';"));
-    }
-
-    [Fact]
-    public void ADraftAnExampleSetRetainsIsKeptWithANamedRefusal()
-    {
-        using var fixture = new TrialsTests.ProjectFixture(_root);
-        var draft = Trialed(fixture, "d", "trial-1", "draft-assessment");
-        new PhonologyExampleSetRepository(fixture.Database).Save("Retained examples",
-            [new PhonologyExample("example-1", "underlying", ["surface"], new PhonologyGenerationContext.HcXmlEntry("entry-1"))],
-            null, draft.Id.Value);
-
-        var discarded = Discard(fixture, "d");
-
-        Assert.Equal("draft.retained-by-example-set", discarded.Refusal?.Code);
-        Assert.True(new ProposalRepository(fixture.Database).DraftNameExists("d"));
-        Assert.NotNull(new JobRepository(fixture.Database).Get("trial-1"));
     }
 
     private static CommandOutcome<DraftDiscardedResponse> Discard(TrialsTests.ProjectFixture fixture, string name) =>

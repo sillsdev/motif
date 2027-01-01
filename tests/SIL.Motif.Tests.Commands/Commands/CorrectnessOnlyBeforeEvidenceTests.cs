@@ -220,40 +220,6 @@ public sealed partial class CorrectnessOnlyBeforeEvidenceTests(
     }
 
     [Fact]
-    public async Task UnsupportedScopeCollectReportsNeitherCoverageNorCorrectness()
-    {
-        var (path, pending, _, parser) = await RunTriedProposalAsync(["Correctness"]);
-        Assert.True(DraftRationale.Finalize(new FinalizeRequest(path, ProductVersion,
-            PendingChanges.DraftName, pending.Revision)).Succeeded);
-        Assert.True(DryRunJobRunner.Run(path, ProductVersion, pending.DraftId!).Succeeded);
-        using (var database = ProjectMotifDatabase.Open(path))
-        {
-            var assessments = new AssessmentRepository(database);
-            var trialCorrectness = Assert.Single(
-                assessments.ListByProposal(CanonicalId.Parse(pending.DraftId!)),
-                record => record.Kind == AssessmentKinds.Correctness);
-            var originalScope = ScopeCodec.ReadTrial(trialCorrectness.ScopeJson, "test");
-            var emptyCollectScope = ScopeCodec.Write(originalScope with { Collect = [AssessmentKind.PhonologyExamples] });
-            using var conn = database.OpenConnection();
-            using var cmd = conn.CreateCommand();
-            cmd.CommandText = "UPDATE Assessments SET ScopeJson = $scope, ScopePayload = NULL WHERE AssessmentId = $id;";
-            cmd.Parameters.AddWithValue("$scope", emptyCollectScope);
-            cmd.Parameters.AddWithValue("$id", trialCorrectness.AssessmentId);
-            cmd.ExecuteNonQuery();
-        }
-
-        var applied = await Wait.Bound(Task.Run(() => ProposalCommands.Apply(
-            new ApplyRequest(path, ProductVersion, pending.DraftId!, TestActors.Person, Force: true))),
-            "Apply to report accurate scope reason", StepBound);
-
-        Assert.True(applied.Succeeded, applied.Refusal?.Message);
-        var report = applied.Value!.BeforeEvidence!;
-        Assert.False(report.Bound);
-        Assert.Contains("collected neither coverage nor correctness", report.Reason, StringComparison.Ordinal);
-        Assert.DoesNotContain("coverage assessment was not found", report.Reason, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
     public async Task MissingCoverageSiblingInCombinedTrialStillReportsCoverageNotFound()
     {
         var (path, pending, _, parser) = await RunTriedProposalAsync(["Coverage", "Correctness"]);

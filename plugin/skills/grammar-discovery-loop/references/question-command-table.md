@@ -10,7 +10,7 @@ The answer is the tool's JSON. How and whether an agent may use the command line
 
 | Tool | Profile |
 |---|---|
-| `motif_query`, `motif_explain`, `motif_hand_analysis_check` | default |
+| `motif_query`, `motif_explain` | default |
 | `motif_forms_transduce`, `motif_activity` (`log`), `motif_id_convert` | full |
 | `motif_transduce_forms`, `motif_set_default_vernacular`: the route to a phonemic default writing system for a script project (add the writing system, transduce, merge and retire phonemes, set the default, rewrite environments) | default, full |
 
