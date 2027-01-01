@@ -31,10 +31,10 @@ public sealed class ApplyCandidateChoiceTests
         SavedUtc: "2026-10-15T00:00:00Z",
         Details: new AssessmentRecordDetails.Unloaded());
 
-    private static ProposalCommands.CandidateTrial[] Trials(IEnumerable<string> ids) =>
-        [.. ids.Select(id => new ProposalCommands.CandidateTrial([new ProposalCommands.CandidateRecord(id)]))];
+    private static ProposalApplyRunner.CandidateTrial[] Trials(IEnumerable<string> ids) =>
+        [.. ids.Select(id => new ProposalApplyRunner.CandidateTrial([new ProposalApplyRunner.CandidateRecord(id)]))];
 
-    private static ProposalCommands.CandidateChoice Choose(string[] newestFirst,
+    private static ProposalApplyRunner.CandidateChoice Choose(string[] newestFirst,
         Func<AssessmentRecord, Readiness.Decision> evaluate) => ProposalCommands.ChooseCandidate(Trials(newestFirst),
         id => Record(id, id == "text-trial" ? "Hadithi" : "word list", "sita"),
         (candidate, _) => candidate is null ? NotReady("no Assessment") : evaluate(candidate), []);

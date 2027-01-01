@@ -103,7 +103,8 @@ internal static class OperationParseImpact
 
     /// <summary>True when every operation is exempt from the Trial gate, reading the project only if needed.</summary>
     internal static bool IsExempt(ProjectLocator project, IReadOnlyList<OperationEnvelope> operations,
-        LcmCache? live = null, Lazy<IReadOnlyList<GdrSummary>>? gdrSummaries = null)
+        LcmCache? live = null, Lazy<IReadOnlyList<GdrSummary>>? gdrSummaries = null,
+        SavedProjectRead? saved = null)
     {
         var plan = ClassifyForTrialGate(operations);
         if (plan.Classification == TrialClassification.NonExempt) return false;
@@ -120,7 +121,7 @@ internal static class OperationParseImpact
                     return false;
             }
             if (plan.GuideTargets.Count == 0) return true;
-            var sections = LoadGuideSectionIds(project, cache, gdrSummaries);
+            var sections = LoadGuideSectionIds(project, cache, gdrSummaries, saved);
             sections.UnionWith(plan.CreatedGuides);
             return plan.GuideTargets.All(target => sections.Contains(OperationSlotRegistry.ByGuid(target).Value));
         }
@@ -128,11 +129,11 @@ internal static class OperationParseImpact
         if (live is not null) return CheckAgainstCache(live);
         if (!plan.NeedsWsCheck && plan.SenseOps.Count == 0)
         {
-            var sections = LoadGuideSectionIds(project, null, gdrSummaries);
+            var sections = LoadGuideSectionIds(project, null, gdrSummaries, saved);
             sections.UnionWith(plan.CreatedGuides);
             return plan.GuideTargets.All(target => sections.Contains(OperationSlotRegistry.ByGuid(target).Value));
         }
-        return ProjectReadCache.ReadSaved(project, (_, cache) => CheckAgainstCache(cache));
+        return ReadSaved(project, saved, CheckAgainstCache);
     }
 
     /// <summary>
@@ -140,7 +141,7 @@ internal static class OperationParseImpact
     /// <c>lexSense/setMorphoSyntaxAnalysis</c>) that are provably parse-neutral against the project.
     /// </summary>
     internal static IReadOnlySet<string> SafeSenseOperationIds(ProjectLocator project,
-        IReadOnlyList<OperationEnvelope> operations, LcmCache? live = null)
+        IReadOnlyList<OperationEnvelope> operations, LcmCache? live = null, SavedProjectRead? saved = null)
     {
         var createdSenses = CreatedSenseMap.From(operations);
         var eligible = operations.Where(op =>
@@ -157,7 +158,7 @@ internal static class OperationParseImpact
             .Select(op => op.OperationId.Value)
             .ToHashSet(StringComparer.Ordinal);
 
-        return live is not null ? Evaluate(live) : ProjectReadCache.ReadSaved(project, (_, cache) => Evaluate(cache));
+        return live is not null ? Evaluate(live) : ReadSaved(project, saved, Evaluate);
     }
 
     /// <summary>
@@ -413,14 +414,18 @@ internal static class OperationParseImpact
         return created;
     }
 
+    private static T ReadSaved<T>(ProjectLocator project, SavedProjectRead? saved, Func<LcmCache, T> read) =>
+        saved is not null ? saved.Read((_, cache) => read(cache))
+            : ProjectReadCache.ReadSaved(project, (_, cache) => read(cache));
+
     private static HashSet<string> LoadGuideSectionIds(ProjectLocator project, LcmCache? live,
-        Lazy<IReadOnlyList<GdrSummary>>? gdrSummaries)
+        Lazy<IReadOnlyList<GdrSummary>>? gdrSummaries, SavedProjectRead? saved = null)
     {
         var items = gdrSummaries is not null
             ? gdrSummaries.Value
             : live is not null
                 ? GdrReader.List(live)
-                : ProjectReadCache.ReadSaved(project, (_, cache) => GdrReader.List(cache));
+                : ReadSaved(project, saved, GdrReader.List);
         return items
             .Select(item => OperationSlotRegistry.ByGuid(CanonicalId.Parse(item.Id)).Value)
             .ToHashSet(StringComparer.Ordinal);

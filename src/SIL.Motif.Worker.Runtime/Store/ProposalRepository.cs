@@ -868,6 +868,7 @@ public sealed class ProposalRepository : IProposalRepository
         {
             RationaleIntentDigest = Text(reader, 7), RationaleUpdatedUtc = Text(reader, 8),
         };
+        RepositoryReadCounters.FinalizedProposalRead();
         return (record, envelope);
     }
 

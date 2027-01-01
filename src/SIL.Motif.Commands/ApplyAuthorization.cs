@@ -206,21 +206,32 @@ internal static class ApplyAuthorization
     internal static ApplyAuthorizationDecision Evaluate(MotifDatabase database, ProjectLocator project,
         ProposalRecord record, SIL.Motif.Contract.Model.Proposal content, ManifestDocument manifest, Actor actor,
         string? parserPath, Trials.TrialRead? gateTrial, ApplyAdmissionPhase admission = ApplyAdmissionPhase.Standing,
-        SavedProjectRead? saved = null, bool judgeGate = true, bool gateAlreadyAdmitted = false,
-        SIL.LCModel.LcmCache? live = null, ProjectConfiguration? configuration = null,
-        bool admissionAlreadyChecked = false)
+        SavedProjectRead? saved = null, bool judgeGate = true,
+        SIL.LCModel.LcmCache? live = null, ProjectConfiguration? configuration = null)
+    {
+        var contentDigest = ApplyLoadMemo.ContentDigestOf(record);
+        var trimmed = ApplyLoadMemo.WithoutProposalJson(record);
+        using var memo = new ApplyLoadMemo(database, project, trimmed.ProposalId, live: live, saved: saved,
+            knownGateTrial: gateTrial, contentDigest: contentDigest);
+        return EvaluateCore(database, project, trimmed, content, manifest, actor, parserPath,
+            admission, memo, judgeGate, configuration);
+    }
+
+    internal static ApplyAuthorizationDecision EvaluateCore(MotifDatabase database, ProjectLocator project,
+        ProposalRecord record, SIL.Motif.Contract.Model.Proposal content, ManifestDocument manifest, Actor actor,
+        string? parserPath, ApplyAdmissionPhase admission, ApplyLoadMemo memo,
+        bool judgeGate = true, ProjectConfiguration? configuration = null)
     {
         var projectKey = ProjectWorkspaceKey.Compute(project);
-        var trialListings = new Lazy<IReadOnlyList<TrialJobListing>>(() => Trials.OrderedListingsFor(database, projectKey));
-        var proposalTrialJobs = new Lazy<IReadOnlyList<JobRecord>>(() => Host.CostTally.Time("trials-read-jobs",
-            () => Trials.ReadJobsFor(database, trialListings.Value, record.ProposalId.Value)));
-        var trialJobsById = new Lazy<Dictionary<string, JobRecord>>(() =>
-            proposalTrialJobs.Value.ToDictionary(job => job.JobId, StringComparer.Ordinal));
+        var live = memo.Live;
+        var trialListings = memo.TrialListings;
+        var proposalTrialJobs = memo.ProposalTrialJobs;
+        var trialJobsById = memo.TrialJobsById;
 
-        var admitted = admissionAlreadyChecked ? null
+        var admitted = admission == 0 ? null
             : ApplyAdmission.Check(new ApplyAdmissionContext(database, project, record.ProposalId,
                 () => content.Operations, actor, record.IsPendingChanges,
-                record.Status == ManifestStatus.Applied, Envelope: content, Saved: saved), admission);
+                record.Status == ManifestStatus.Applied, Envelope: content, Saved: memo.SharedSaved, Cache: live), admission);
         var pendingRefusal = admitted ?? PendingCorrectionsRefusal(content) ?? OrphanedAnswersRefusal(content) ??
             (record.Status == ManifestStatus.Applied ? null
                 : UnmeasuredWordsRefusal(database, project, record.ProposalId, trialListings.Value,
@@ -243,20 +254,24 @@ internal static class ApplyAuthorization
 
         var unreadable = new List<string>();
         var boundDryRun = Host.CostTally.Time("find-dry-run", () =>
-            ProposalCommands.FindCurrentBoundDryRun(database, project, record.ProposalJson!, manifest,
+        {
+            // Reuse the Dry Run already parsed by JudgeTrialBinding when it matches this anchor and digest.
+            if (memo.KnownBoundDryRun is { } prebound && prebound.Anchor == manifest.Anchor &&
+                !ProposalCommands.EffectDigestIsStale(prebound))
+                return (DryRun: (DryRunModel?)prebound, Stale: false);
+            return ProposalCommands.FindCurrentBoundDryRunByDigest(database, project, memo.ContentDigest, manifest,
                 content, out var digestStaleLocal, unreadable) is { } currentDryRun
                 ? (DryRun: (DryRunModel?)currentDryRun, Stale: digestStaleLocal)
-                : (DryRun: ProposalCommands.FindTrialBoundDryRun(database, project, record.ProposalId, manifest, parserPath, gateTrial),
-                    Stale: digestStaleLocal));
+                : (DryRun: ProposalCommands.FindTrialBoundDryRun(database, project, record.ProposalId, manifest, parserPath, memo.KnownGateTrial),
+                    Stale: digestStaleLocal);
+        });
         var digestStale = boundDryRun.Stale;
-        var gdrSummaries = new Lazy<IReadOnlyList<GdrSummary>>(() => live is not null
-            ? GdrReader.List(live)
-            : ProjectReadCache.ReadSaved(project, (_, cache) => GdrReader.List(cache)));
+        var gdrSummaries = memo.GdrSummaries;
         var gdrTitles = new Lazy<HashSet<string>>(() =>
             gdrSummaries.Value.Select(item => OperationSlotRegistry.ByGuid(CanonicalId.Parse(item.Id)).Value)
                 .ToHashSet(StringComparer.Ordinal));
         var safeSenseOps = new Lazy<IReadOnlySet<string>>(() =>
-            OperationParseImpact.SafeSenseOperationIds(project, content.Operations, live));
+            OperationParseImpact.SafeSenseOperationIds(project, content.Operations, live, memo.SharedSaved));
         var exemptionReason = boundDryRun.DryRun is null
             ? null
             : OperationParseImpact.ExemptionReasonFor(content, boundDryRun.DryRun.ExpectedEffects,
@@ -265,18 +280,22 @@ internal static class ApplyAuthorization
         var changedWords = ProposalCommands.ChangedWords(content);
         // apply --all-pending has no Trial, so its door passes no gate to judge for a person.
         var exemptProposal = judgeGate && record.Status != ManifestStatus.Applied && configuration.GateWordSets is not null
-            && OperationParseImpact.IsExemptProposal(project, record, live, gdrSummaries);
+            && OperationParseImpact.IsExempt(project, content.Operations, live, gdrSummaries, memo.SharedSaved);
         var gateJudges = judgeGate && record.Status != ManifestStatus.Applied && configuration.GateWordSets is not null &&
             !exemptProposal;
         var gatesApply = gateJudges && (actor.IsAgent || exemptionReason is null);
-        AutonomousTrialGate.GateStop? gateStop = null;
-        SIL.Motif.Model.Receipts.TrialGateWaiver? gateWaiver = null;
-        (string JobId, string Gate)? checkedTrial = null;
-        var gateRefusal = gatesApply && !gateAlreadyAdmitted
-            ? AutonomousTrialGate.Check(database, project, record, out gateWaiver, out checkedTrial, live: live, forPerson: !actor.IsAgent,
-                onStop: stop => gateStop = stop, configuration: configuration, exempt: exemptProposal,
-                trialListings: trialListings.Value, gdrSummaries: gdrSummaries)
-            : null;
+        AutonomousTrialGate.GateStop? gateStop = memo.Gate?.Stop;
+        SIL.Motif.Model.Receipts.TrialGateWaiver? gateWaiver = memo.Gate?.Waiver;
+        (string JobId, string Gate)? checkedTrial = memo.Gate?.CheckedTrial;
+        Refusal? gateRefusal = memo.Gate?.Refusal;
+        if (gatesApply && memo.Gate is null)
+        {
+            gateRefusal = AutonomousTrialGate.Check(database, project, record, out gateWaiver, out checkedTrial,
+                live: live, forPerson: !actor.IsAgent, onStop: stop => gateStop = stop,
+                configuration: configuration, exempt: exemptProposal,
+                trialListings: trialListings.Value, gdrSummaries: gdrSummaries);
+            memo.Gate = new CheckedGate(gateRefusal, gateStop, gateWaiver, checkedTrial, CheckedOnCache: live is not null);
+        }
         // Only the words the gate itself holds are left to it; Readiness still judges every other stopped word.
         var gateHeldWords = gateStop?.Holds.SelectMany(hold => hold.Words)
             .Select(word => word.Normalize(System.Text.NormalizationForm.FormD)).ToHashSet(StringComparer.Ordinal);
@@ -305,10 +324,11 @@ internal static class ApplyAuthorization
                     index.TryAdd(assessmentId, item);
             return index;
         });
-        var retargets = new Lazy<DeclaredRetargets?>(() => SavedRetargets(project, content, live));
+        var retargets = new Lazy<DeclaredRetargets?>(() => SavedRetargets(project, content, live, memo.SharedSaved));
         var lowercasePass = live is not null
             ? new Lazy<SIL.Motif.Host.Parser.LowercasePass>(() => SIL.Motif.Host.Parser.LowercasePass.ForCache(live))
-            : null;
+            : new Lazy<SIL.Motif.Host.Parser.LowercasePass>(() =>
+                SIL.Motif.Host.Parser.LowercasePass.ForCache(memo.ReadProject(cache => cache)));
 
         Readiness.Decision EvaluateFor(AssessmentRecord? candidate, IReadOnlyCollection<string> demanded)
         {
@@ -399,7 +419,8 @@ internal static class ApplyAuthorization
                 candidateBaselineToken, configuration.GateOnRegression, demanded, exemptionReason, dropped,
                 word =>
                 {
-                    if (lowercasePass is not null) return lowercasePass.Value.LowercaseOf(word);
+                    if (live is not null || memo.HasOpenCache)
+                        return lowercasePass.Value.LowercaseOf(word);
                     var lookup = SIL.Motif.Host.Parser.LowercasePass.TryForProjectIfNeeded(project.FullFwDataPath, [word]);
                     if (lookup is SIL.Motif.Host.Parser.LowercasePassLookup.Resolved resolved) return resolved.Pass.LowercaseOf(word);
                     if (lookup is SIL.Motif.Host.Parser.LowercasePassLookup.Unavailable unavailable)
@@ -530,8 +551,12 @@ internal static class ApplyAuthorization
         var trial = Trials.GateTrialReadFor(database, project, id.Value, parserPath);
         // Apply binds the Trial's Dry Run first, so the question is asked as though it were bound.
         manifest.Anchor ??= trial is null ? null : ProposalCommands.BoundDryRunOf(trial)?.Anchor;
-        return Evaluate(database, project, record, content, manifest, actor, parserPath,
-            trial, ApplyAdmissionPhase.Standing, gateAlreadyAdmitted: true).Readiness.RefusedStops;
+        var spec = new ApplyRequestSpec(project.FullFwDataPath, id.Value, actor, ApplyDryRunSource.Trial,
+            ParserPath: parserPath);
+        return ProposalApplyEvaluator.Evaluate(database, project, spec, ApplyInspectionDepth.ReadinessOnly,
+            preloaded: new ApplyPreloaded(Record: record, Envelope: content, Manifest: manifest,
+                KnownGateTrial: trial, Admission: ApplyAdmissionPhase.Standing, SkipGateInvocation: true))
+            .Decision!.Readiness.RefusedStops;
     }
 
     // Excuses only words that this Trial's own report adjudicated (or start-time input if no report exists).
@@ -571,9 +596,10 @@ internal static class ApplyAuthorization
 
     /// <summary>The replacements the Proposal declares, read against the saved project.</summary>
     internal static DeclaredRetargets? SavedRetargets(ProjectLocator project, Proposal content,
-        SIL.LCModel.LcmCache? live = null) =>
+        SIL.LCModel.LcmCache? live = null, SavedProjectRead? saved = null) =>
         !ProposalRetargets.Declares(content) ? null
             : live is not null ? ProposalRetargets.Read(live, content)
+            : saved is not null ? saved.Read((_, cache) => ProposalRetargets.Read(cache, content))
             : ProjectReadCache.ReadSaved(project, (_, cache) => ProposalRetargets.Read(cache, content));
 
     /// <summary>The replacements a stored Proposal declares, or null when it declares none or cannot be read.</summary>

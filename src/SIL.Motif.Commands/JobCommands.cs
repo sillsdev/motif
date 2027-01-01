@@ -696,6 +696,7 @@ public static class JobCommands
                 SIL.Motif.Contract.Model.Proposal? proposal = null;
                 try { proposal = dryRunInput.Load(database).Proposal.Validate(); }
                 catch (ProposalContentUnavailableException) { }
+                RepositoryReadCounters.DryRunParsed();
                 var dryRun = PublishedDryRunCodec.ReadPublished(job.DryRunJson);
 
                 var completion = DryRunJobCompletion.Parse(job.ResultJson
