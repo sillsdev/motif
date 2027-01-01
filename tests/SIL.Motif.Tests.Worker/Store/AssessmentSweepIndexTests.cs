@@ -119,6 +119,31 @@ public sealed class AssessmentSweepIndexTests : IDisposable
         Assert.Contains("repair", Strings(connection, "SELECT AssessmentId FROM Assessments;"));
     }
 
+    [Fact]
+    public void CompressedProposalRevisionHoldsReferencedAssessment()
+    {
+        using var lease = ProjectParseLease.TryAcquire(_database)!;
+        using var connection = _database.OpenConnection();
+        using (var insert = connection.CreateCommand())
+        {
+            insert.CommandText = """
+                INSERT INTO Proposals (ProposalId, CurrentIntentDigest, Status) VALUES ('prop-gzip', 'd1', 'applied');
+                INSERT INTO ProposalRevisions (ProposalId, IntentDigest, ProposalJson, CreatedUtc)
+                VALUES ('prop-gzip', 'd1', $bytes, '2026-12-01T00:00:00Z');
+                """;
+            insert.Parameters.AddWithValue("$bytes",
+                ProposalRevisionStorage.Encode(System.Text.Encoding.UTF8.GetBytes("{\"assessmentId\":\"run-00\"}")));
+            insert.ExecuteNonQuery();
+        }
+        using (var transaction = connection.BeginTransaction())
+        {
+            AssessmentRetention.SweepStandalone(connection, transaction, lease, Keep, [], out _);
+            transaction.Commit();
+        }
+
+        Assert.Contains("run-00", Strings(connection, "SELECT AssessmentId FROM Assessments;"));
+    }
+
     private static NewAssessmentRecord NewRun(string id, int run, DateTimeOffset saved)
     {
         var words = Enumerable.Range(0, WordsPerRun)

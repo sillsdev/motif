@@ -1809,6 +1809,56 @@ public sealed class StorePruneCommandTests : IClassFixture<StorePruneCommandTest
         return directory;
     }
 
+    [Fact]
+    public void CompactPruneCompressesLegacyPlainRevisionsAndShrinksStoreFile()
+    {
+        var (project, data) = SeedStores("compact-backfill", assessments: 0);
+        var proposalId = SIL.Motif.Contract.Ids.CanonicalId.Mint("proposal/").Value;
+        var plainBytes = System.Text.Encoding.UTF8.GetBytes("{\"pad\":\"" + new string('a', 20 * 1024 * 1024) + "\"}");
+        var seeded = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
+        {
+            using (var connection = database.OpenConnection())
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = """
+                    INSERT INTO Proposals (ProposalId, CurrentIntentDigest, Status) VALUES ($id, 'd1', 'proposed');
+                    INSERT INTO ProposalRevisions (ProposalId, IntentDigest, ProposalJson, CreatedUtc) VALUES ($id, 'd1', $bytes, '2026-12-01T00:00:00Z');
+                    """;
+                command.Parameters.AddWithValue("$id", proposalId);
+                command.Parameters.AddWithValue("$bytes", plainBytes);
+                command.ExecuteNonQuery();
+            }
+
+            using var lease = ProjectParseLease.TryAcquire(database)!;
+            var locator = new SIL.Motif.Contract.Projects.ProjectLocator(project, Path.GetFileNameWithoutExtension(project));
+            var nonCompact = StorePruneCommand.RunHeld(database, locator, lease,
+                AssessmentRetention.StandaloneRetainedPerKind, data, compact: false);
+            Assert.True(nonCompact.Succeeded, nonCompact.Refusal?.Message);
+            Assert.True(nonCompact.Value!.BytesAfter > 16L * 1024 * 1024);
+            Assert.False(ProposalRevisionStorage.IsCompressed(ReadRevisionBlob(database, proposalId)));
+
+            var compacted = StorePruneCommand.RunHeld(database, locator, lease,
+                AssessmentRetention.StandaloneRetainedPerKind, data, compact: true);
+            Assert.True(compacted.Succeeded, compacted.Refusal?.Message);
+            Assert.True(compacted.Value!.CheckpointComplete);
+            var stored = ReadRevisionBlob(database, proposalId);
+            Assert.True(ProposalRevisionStorage.IsCompressed(stored));
+            Assert.Equal(plainBytes, ProposalRevisionStorage.Decode(stored));
+            Assert.True(compacted.Value.BytesAfter < compacted.Value.BytesBefore / 2);
+            return CommandOutcome<string>.Success("ok");
+        });
+        Assert.True(seeded.Succeeded, seeded.Refusal?.Message);
+    }
+
+    private static byte[] ReadRevisionBlob(MotifDatabase database, string proposalId)
+    {
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT ProposalJson FROM ProposalRevisions WHERE ProposalId = $id;";
+        command.Parameters.AddWithValue("$id", proposalId);
+        return (byte[])command.ExecuteScalar()!;
+    }
+
     private static string[] Query(MotifDatabase database, string sql)
     {
         using var connection = database.OpenConnection();

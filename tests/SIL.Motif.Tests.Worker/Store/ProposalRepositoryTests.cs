@@ -717,6 +717,191 @@ public sealed class ProposalRepositoryTests : IDisposable
         Assert.Throws<KeyNotFoundException>(() => repository.DiscardDraft("nope"));
     }
 
+    [Fact]
+    public void SaveRevisionWritesGzipBlobAndRoundTripsExactBytesAndIntentDigest()
+    {
+        var project = new ProjectLocator(Path.Combine(_root, "gzip-roundtrip.fwdata"), "gzip-roundtrip");
+        using var database = MotifDatabase.OpenOwned(Path.Combine(_root, "gzip-roundtrip.motif.db"), project,
+            MotifSchema.CurrentSchema, new Version(1, 0));
+        var repository = new ProposalRepository(database);
+        var id = CanonicalId.Mint("proposal/");
+        var json = "{\n  \"contractVersions\": {},\n  \"proposalId\": \"" + id.Value +
+            "\",\n  \"operations\": []\n}\n";
+        byte[] rawBytes = [.. System.Text.Encoding.UTF8.Preamble, .. System.Text.Encoding.UTF8.GetBytes(json)];
+        var parsed = SIL.Motif.Contract.Parsing.ProposalJsonParser.Parse(json);
+        var digest = SIL.Motif.Contract.Canonicalization.IntentDigest.Compute(parsed);
+
+        repository.SaveRevision(new ProposalRevisionRecord(
+            id, digest, json, "proposed", "Label", "Rationale", null, ProposalJsonBytes: rawBytes),
+            TestActors.Person.Identity);
+
+        using (var connection = database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT ProposalJson FROM ProposalRevisions WHERE ProposalId = $id;";
+            command.Parameters.AddWithValue("$id", id.Value);
+            var stored = (byte[])command.ExecuteScalar()!;
+            Assert.True(ProposalRevisionStorage.IsCompressed(stored));
+        }
+
+        var got = repository.Get(id);
+        Assert.Equal(rawBytes, got.ProposalJsonBytes);
+        Assert.Equal(json, got.ProposalJson);
+        Assert.Equal(digest, got.IntentDigest);
+
+        var (forList, content) = repository.GetForList(id);
+        Assert.Equal(digest, forList.IntentDigest);
+        Assert.Equal(System.Text.Encoding.UTF8.GetBytes(json), content!.Value.ToArray());
+
+        var (finalized, envelope) = repository.GetFinalized(id);
+        Assert.Equal(rawBytes, finalized.ProposalJsonBytes);
+        Assert.Equal(digest, SIL.Motif.Contract.Canonicalization.IntentDigest.Compute(envelope));
+
+        var revisionContent = repository.GetRevisionContent(id, digest);
+        Assert.NotNull(revisionContent);
+        Assert.Equal(digest, SIL.Motif.Contract.Canonicalization.IntentDigest.Compute(revisionContent));
+    }
+
+    [Fact]
+    public void MixedPlainAndCompressedRevisionsSupportSaveChecksAndListAppliedEntityIds()
+    {
+        var project = new ProjectLocator(Path.Combine(_root, "mixed.fwdata"), "mixed");
+        using var database = MotifDatabase.OpenOwned(Path.Combine(_root, "mixed.motif.db"), project,
+            MotifSchema.CurrentSchema, new Version(1, 0));
+        var repository = new ProposalRepository(database);
+        var appliedId = CanonicalId.Mint("proposal/");
+        var openId = CanonicalId.Mint("proposal/");
+        var entityPlain = CanonicalId.Mint().Value;
+        var entityOldGzip = CanonicalId.Mint().Value;
+        var entityBomGzip = CanonicalId.Mint().Value;
+        var entityNested = CanonicalId.Mint().Value;
+        var entityOpen = CanonicalId.Mint().Value;
+
+        var plainJson = "{\"proposalId\":\"" + appliedId.Value + "\",\"operations\":[{\"entityId\":\"" + entityPlain +
+            "\"},{\"entityId\":123},{\"entityId\":null},{\"payload\":{\"entityId\":\"" + entityNested + "\"}}]}";
+        var plainBytes = System.Text.Encoding.UTF8.GetBytes(plainJson);
+        var oldGzipBytes = ProposalRevisionStorage.Encode(System.Text.Encoding.UTF8.GetBytes(
+            "{\"proposalId\":\"" + appliedId.Value + "\",\"operations\":[{\"entityId\":\"" + entityOldGzip + "\"}]}"));
+        var bomGzipBytes = ProposalRevisionStorage.Encode(
+            [.. System.Text.Encoding.UTF8.Preamble, .. System.Text.Encoding.UTF8.GetBytes(
+                "{\"proposalId\":\"" + appliedId.Value + "\",\"operations\":[{\"entityId\":\"" + entityBomGzip + "\"}]}")]);
+        var openBytes = ProposalRevisionStorage.Encode(System.Text.Encoding.UTF8.GetBytes(
+            "{\"proposalId\":\"" + openId.Value + "\",\"operations\":[{\"entityId\":\"" + entityOpen + "\"}]}"));
+
+        using (var connection = database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                INSERT INTO Proposals (ProposalId, CurrentIntentDigest, Status) VALUES ($applied, 'd-plain', 'applied');
+                INSERT INTO Proposals (ProposalId, CurrentIntentDigest, Status) VALUES ($open, 'd-open', 'proposed');
+                INSERT INTO ProposalRevisions (ProposalId, IntentDigest, ProposalJson, CreatedUtc) VALUES ($applied, 'd-plain', $bPlain, '2026-12-01T00:00:00Z');
+                INSERT INTO ProposalRevisions (ProposalId, IntentDigest, ProposalJson, CreatedUtc) VALUES ($applied, 'd-old', $bOld, '2026-12-01T00:01:00Z');
+                INSERT INTO ProposalRevisions (ProposalId, IntentDigest, ProposalJson, CreatedUtc) VALUES ($applied, 'd-bom', $bBom, '2026-12-01T00:02:00Z');
+                INSERT INTO ProposalRevisions (ProposalId, IntentDigest, ProposalJson, CreatedUtc) VALUES ($open, 'd-open', $bOpen, '2026-12-01T00:03:00Z');
+                """;
+            command.Parameters.AddWithValue("$applied", appliedId.Value);
+            command.Parameters.AddWithValue("$open", openId.Value);
+            command.Parameters.AddWithValue("$bPlain", plainBytes);
+            command.Parameters.AddWithValue("$bOld", oldGzipBytes);
+            command.Parameters.AddWithValue("$bBom", bomGzipBytes);
+            command.Parameters.AddWithValue("$bOpen", openBytes);
+            command.ExecuteNonQuery();
+        }
+
+        // SaveRevision compares decoded content against legacy plain-JSON rows.
+        repository.SaveRevision(new ProposalRevisionRecord(
+            appliedId, "d-plain", plainJson, "applied", null, null, null, ProposalJsonBytes: plainBytes),
+            TestActors.Person.Identity);
+        Assert.Throws<InvalidDataException>(() => repository.SaveRevision(new ProposalRevisionRecord(
+            appliedId, "d-plain", plainJson + " ", "applied", null, null, null),
+            TestActors.Person.Identity));
+
+        var entityIds = repository.ListAppliedEntityIds();
+        Assert.Contains(entityPlain, entityIds);
+        Assert.Contains(entityOldGzip, entityIds);
+        Assert.Contains(entityBomGzip, entityIds);
+        Assert.DoesNotContain(entityNested, entityIds);
+        Assert.DoesNotContain(entityOpen, entityIds);
+    }
+
+    [Fact]
+    public void ListAppliedEntityIdsHandlesLargeMultiChunkGzipSiblingAfterNestedObjectAndMalformedJson()
+    {
+        var project = new ProjectLocator(Path.Combine(_root, "streaming-ids.fwdata"), "streaming-ids");
+        using var database = MotifDatabase.OpenOwned(Path.Combine(_root, "streaming-ids.motif.db"), project,
+            MotifSchema.CurrentSchema, new Version(1, 0));
+        var repository = new ProposalRepository(database);
+        var appliedId = CanonicalId.Mint("proposal/");
+        var entityAfterChunk = CanonicalId.Mint().Value;
+        var entityAfterNested = CanonicalId.Mint().Value;
+        var entityNested = CanonicalId.Mint().Value;
+        var padding = new string('p', 80 * 1024);
+        var largeJson = "{\"proposalId\":\"" + appliedId.Value + "\",\"operations\":[" +
+            "{\"meta\":{\"x\":1,\"entityId\":\"" + entityNested + "\"},\"entityId\":\"" + entityAfterNested + "\"}," +
+            "{\"pad\":\"" + padding + "\",\"entityId\":\"" + entityAfterChunk + "\"}]}";
+        byte[] bomLargeBytes = [.. System.Text.Encoding.UTF8.Preamble, .. System.Text.Encoding.UTF8.GetBytes(largeJson)];
+        var encodedLarge = ProposalRevisionStorage.Encode(bomLargeBytes);
+
+        using (var connection = database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                INSERT INTO Proposals (ProposalId, CurrentIntentDigest, Status) VALUES ($id, 'd-large', 'applied');
+                INSERT INTO ProposalRevisions (ProposalId, IntentDigest, ProposalJson, CreatedUtc) VALUES ($id, 'd-large', $bytes, '2026-12-01T00:00:00Z');
+                """;
+            command.Parameters.AddWithValue("$id", appliedId.Value);
+            command.Parameters.AddWithValue("$bytes", encodedLarge);
+            command.ExecuteNonQuery();
+        }
+
+        var entityIds = repository.ListAppliedEntityIds();
+        Assert.Contains(entityAfterNested, entityIds);
+        Assert.Contains(entityAfterChunk, entityIds);
+        Assert.DoesNotContain(entityNested, entityIds);
+
+        var splitFound = new HashSet<string>(StringComparer.Ordinal);
+        using (var oneByte = new OneByteReadStream(bomLargeBytes))
+            ProposalRepository.ReadAppliedEntityIds(oneByte, splitFound);
+        Assert.Contains(entityAfterNested, splitFound);
+        Assert.Contains(entityAfterChunk, splitFound);
+        Assert.DoesNotContain(entityNested, splitFound);
+
+        using (var connection = database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                INSERT INTO ProposalRevisions (ProposalId, IntentDigest, ProposalJson, CreatedUtc)
+                VALUES ($id, 'd-bad', $bytes, '2026-12-01T00:01:00Z');
+                """;
+            command.Parameters.AddWithValue("$id", appliedId.Value);
+            command.Parameters.AddWithValue("$bytes", ProposalRevisionStorage.Encode(System.Text.Encoding.UTF8.GetBytes("{not json")));
+            command.ExecuteNonQuery();
+        }
+
+        Assert.Throws<InvalidDataException>(() => repository.ListAppliedEntityIds());
+    }
+
+    private sealed class OneByteReadStream(byte[] data) : Stream
+    {
+        private int _offset;
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (_offset >= data.Length || count == 0) return 0;
+            buffer[offset] = data[_offset++];
+            return 1;
+        }
+    }
+
     public void Dispose()
     {
         // Windows cannot delete a SQLite file that a connection still holds open.

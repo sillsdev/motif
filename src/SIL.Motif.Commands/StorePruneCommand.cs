@@ -465,6 +465,7 @@ public static class StorePruneCommand
             first = Checkpoint(connection);
             try
             {
+                if (compact) ProposalRevisionStorage.CompressPlainRevisions(connection);
                 using var vacuum = connection.CreateCommand();
                 vacuum.CommandText = "PRAGMA incremental_vacuum;";
                 vacuum.ExecuteNonQuery();

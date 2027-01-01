@@ -681,6 +681,67 @@ public sealed class UserDataSweepTests : IDisposable
     }
 
     [Fact]
+    public void CompressedRevisionOnOpenProposalRetainsSourceWhileClosedDoesNot()
+    {
+        var openSource = new string('c', 64);
+        var closedSource = new string('d', 64);
+        var store = AddLiveProject("gzip-refs", "run-live-gzip");
+        using (var connection = new SqliteConnection("Data Source=" + store + ";Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                INSERT INTO Proposals (ProposalId, Status) VALUES ('prop-open', 'proposed');
+                INSERT INTO Proposals (ProposalId, Status) VALUES ('prop-closed', 'applied');
+                INSERT INTO ProposalRevisions (ProposalId, IntentDigest, ProposalJson, CreatedUtc) VALUES ('prop-open', 'd1', $open, '2026-12-01T00:00:00Z');
+                INSERT INTO ProposalRevisions (ProposalId, IntentDigest, ProposalJson, CreatedUtc) VALUES ('prop-closed', 'd2', $closed, '2026-12-01T00:00:00Z');
+                """;
+            command.Parameters.AddWithValue("$open",
+                SIL.Motif.Host.Store.ProposalRevisionStorage.Encode(
+                    System.Text.Encoding.UTF8.GetBytes("{\"source\":\"" + openSource + "\"}")));
+            command.Parameters.AddWithValue("$closed",
+                SIL.Motif.Host.Store.ProposalRevisionStorage.Encode(
+                    System.Text.Encoding.UTF8.GetBytes("{\"source\":\"" + closedSource + "\"}")));
+            command.ExecuteNonQuery();
+        }
+        NewSource(Path.Combine(Data, "assessment-sources"), openSource, ".fwdata", "kept");
+        NewSource(Path.Combine(Data, "assessment-sources"), closedSource, ".fwdata", "closed");
+
+        var result = Sweep();
+
+        Assert.Equal(1, result.SourcesRemoved);
+        Assert.True(Directory.Exists(Path.Combine(Data, "assessment-sources", openSource)));
+        Assert.False(Directory.Exists(Path.Combine(Data, "assessment-sources", closedSource)));
+    }
+
+    [Fact]
+    public void CorruptCompressedRevisionMarksStoreUnreadableAndProtectsSources()
+    {
+        var source = new string('e', 64);
+        var store = AddLiveProject("corrupt-gzip", "run-live-corrupt-gzip");
+        using (var connection = new SqliteConnection("Data Source=" + store + ";Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                INSERT INTO Proposals (ProposalId, Status) VALUES ('prop-corrupt', 'proposed');
+                INSERT INTO ProposalRevisions (ProposalId, IntentDigest, ProposalJson, CreatedUtc) VALUES ('prop-corrupt', 'd1', $bad, '2026-12-01T00:00:00Z');
+                """;
+            command.Parameters.AddWithValue("$bad", new byte[] { 0x1F, 0x8B, 0x08, 0x00, 0xDE, 0xAD });
+            command.ExecuteNonQuery();
+        }
+        var (sourceFile, _) = NewSource(Path.Combine(Data, "assessment-sources"), source, ".fwdata", "kept");
+        EntryOwners.Record(Data, "assessment-sources", source, store);
+
+        var result = Sweep();
+
+        Assert.Equal(1, result.UnreadableStores);
+        Assert.Equal(0, result.SourcesRemoved);
+        Assert.Equal(1, result.Kept!["ownerStoreUnreadable"]);
+        Assert.True(File.Exists(sourceFile));
+    }
+
+    [Fact]
     public void CompactionIsStampedOnlyOnceAnOpenStoreWasVisited()
     {
         var store = AddLiveProject("compact", "run-compact-0017");

@@ -401,6 +401,52 @@ public sealed class GdrStaleSectionAdviceTests(PristineProjectFixture pristine) 
         Assert.Equal([ruleEdit], stale.Subjects);
     }
 
+    [Fact]
+    public void CompressedReceiptTriggersStaleFindingAndCorruptGzipIsSkipped()
+    {
+        var (cache, _, rule, db) = Seed();
+        using var owned = cache;
+        using var ownedDb = db;
+        var baseTime = new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero);
+        var pCompressed = CanonicalId.Mint().Value;
+        var pCorrupt = CanonicalId.Mint().Value;
+        var digest = "sha256:" + new string('b', 64);
+        var op = Op("grammar/phSegmentRule/setDisabled", target: rule.Guid, after: new { disabled = false });
+        RecordReceipt(db, pCompressed, baseTime, op);
+        var compressedBytes = ProposalRevisionStorage.Encode(GetRawRevisionBytes(db, pCompressed));
+        using (var connection = db.OpenConnection())
+        using (var cmd = connection.CreateCommand())
+        {
+            cmd.CommandText = """
+                UPDATE ProposalRevisions SET ProposalJson = $b1 WHERE ProposalId = $id1;
+                INSERT INTO Proposals (ProposalId, CurrentIntentDigest, Status) VALUES ($id2, $d, 'applied');
+                INSERT INTO ProposalRevisions (ProposalId, IntentDigest, ProposalJson, CreatedUtc) VALUES ($id2, $d, $b2, $utc);
+                INSERT INTO Receipts (ReceiptId, ProposalId, IntentDigest, ReceiptJson, RecordedUtc) VALUES ($r2, $id2, $d, '{}', $utc);
+                """;
+            cmd.Parameters.AddWithValue("$id1", pCompressed);
+            cmd.Parameters.AddWithValue("$id2", pCorrupt);
+            cmd.Parameters.AddWithValue("$d", digest);
+            cmd.Parameters.AddWithValue("$b1", compressedBytes);
+            cmd.Parameters.AddWithValue("$b2", new byte[] { 0x1F, 0x8B, 0x08, 0x00, 0xDE, 0xAD });
+            cmd.Parameters.AddWithValue("$r2", CanonicalId.Mint().Value);
+            cmd.Parameters.AddWithValue("$utc", baseTime.ToUniversalTime().ToString("O"));
+            cmd.ExecuteNonQuery();
+        }
+
+        var stale = Assert.Single(GdrStaleSectionAdvice.Findings(cache, db));
+        Assert.Equal("GDR-1", stale.Gdr);
+        Assert.Equal([pCompressed], stale.Subjects);
+    }
+
+    private static byte[] GetRawRevisionBytes(MotifDatabase db, string proposalId)
+    {
+        using var connection = db.OpenConnection();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "SELECT ProposalJson FROM ProposalRevisions WHERE ProposalId = $id;";
+        cmd.Parameters.AddWithValue("$id", proposalId);
+        return (byte[])cmd.ExecuteScalar()!;
+    }
+
     public void Dispose()
     {
         try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }

@@ -290,7 +290,8 @@ public sealed class ReopenAmendTests
         command.Parameters.AddWithValue("$id", proposalId);
         command.Parameters.AddWithValue("$digest", intentDigest);
         var bytes = (byte[])command.ExecuteScalar()!;
-        return System.Text.Encoding.UTF8.GetString(bytes);
+        Assert.True(SIL.Motif.Host.Store.ProposalRevisionStorage.IsCompressed(bytes));
+        return System.Text.Encoding.UTF8.GetString(SIL.Motif.Host.Store.ProposalRevisionStorage.Decode(bytes));
     }
 
     private int CountRevisions(string proposalId)

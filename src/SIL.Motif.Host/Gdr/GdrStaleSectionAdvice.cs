@@ -175,11 +175,13 @@ public static class GdrStaleSectionAdvice
                 ? parsed : DateTimeOffset.MinValue;
             try
             {
-                var json = reader[3] is byte[] bytes ? Utf8NoBom.GetString(bytes).TrimStart('\uFEFF') : reader.GetString(3);
+                var json = reader[3] is byte[] bytes
+                    ? Utf8NoBom.GetString(ProposalRevisionStorage.Decode(bytes)).TrimStart('\uFEFF')
+                    : reader.GetString(3);
                 var proposal = ProposalJsonParser.Parse(json);
                 results.Add((proposalId, rawUtc, utc, receiptId, proposal.Operations));
             }
-            catch (Exception ex) when (ex is ContractParseException or System.Text.Json.JsonException or DecoderFallbackException)
+            catch (Exception ex) when (ex is ContractParseException or System.Text.Json.JsonException or DecoderFallbackException or InvalidDataException)
             {
             }
         }

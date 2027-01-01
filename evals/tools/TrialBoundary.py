@@ -2,7 +2,9 @@
 import argparse
 import ast
 from collections import deque
+import gzip
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -484,9 +486,14 @@ def export(config):
             connection.execute("PRAGMA query_only=ON")
             rows = connection.execute("SELECT r.ProposalJson FROM Proposals p JOIN ProposalRevisions r ON r.ProposalId=p.ProposalId AND r.IntentDigest=p.CurrentIntentDigest WHERE p.DraftName IS NULL").fetchall()
             for (blob,) in rows:
-                if len(blob) > MAX_FILE:
+                if blob[:3] == b"\x1f\x8b\x08":
+                    with gzip.GzipFile(fileobj=io.BytesIO(blob)) as handle:
+                        raw = handle.read(MAX_FILE + 1)
+                else:
+                    raw = blob
+                if len(raw) > MAX_FILE:
                     raise ValueError("Oversized Proposal")
-                documents.append(json.loads(blob))
+                documents.append(json.loads(raw))
     if len(documents) > 1:
         raise ValueError("This task requires at most one finalized Proposal")
     write_json(frozen / "intent.json", documents[0] if documents else None)

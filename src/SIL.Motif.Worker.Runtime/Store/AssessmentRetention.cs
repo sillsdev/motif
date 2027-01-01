@@ -379,14 +379,14 @@ internal static class AssessmentRetention
         reports.UnionWith(ReadJsonReferences(connection, transaction,
             $"SELECT ProvenanceJson FROM ReviewReports WHERE ProvenanceJson IS NOT NULL AND TrialJobId NOT IN ({supersededSql});", all));
         var record = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var sql in new[]
+        foreach (var (sql, mayBeGzip) in new[]
         {
-            "SELECT ProposalJson FROM ProposalRevisions;",
-            "SELECT DraftJson FROM Proposals WHERE DraftJson IS NOT NULL;",
-            "SELECT AnchorJson FROM Proposals WHERE AnchorJson IS NOT NULL;",
-            "SELECT ReceiptJson FROM Receipts;",
+            ("SELECT ProposalJson FROM ProposalRevisions;", true),
+            ("SELECT DraftJson FROM Proposals WHERE DraftJson IS NOT NULL;", false),
+            ("SELECT AnchorJson FROM Proposals WHERE AnchorJson IS NOT NULL;", false),
+            ("SELECT ReceiptJson FROM Receipts;", false),
         })
-            record.UnionWith(ReadJsonReferences(connection, transaction, sql, all));
+            record.UnionWith(ReadJsonReferences(connection, transaction, sql, all, mayBeGzip));
         var holding = TrialJobsThatHold(superseded);
         var trials = ReadJsonReferences(connection, transaction, $"SELECT {JobRepository.InputJsonOf("j.JobId")} {holding};", all);
         trials.UnionWith(ReadJsonReferences(connection, transaction,
@@ -644,14 +644,14 @@ internal static class AssessmentRetention
                 "SELECT ReportId, TrialJobId, InputReferencesJson FROM ReviewReports WHERE InputReferencesJson != '[]';");
             ReadKeyedReviewReportRefs(_reviewReportRefs,
                 "SELECT ReportId, TrialJobId, ProvenanceJson FROM ReviewReports WHERE ProvenanceJson IS NOT NULL;");
-            foreach (var sql in new[]
+            foreach (var (sql, mayBeGzip) in new[]
             {
-                "SELECT ProposalJson FROM ProposalRevisions;",
-                "SELECT DraftJson FROM Proposals WHERE DraftJson IS NOT NULL;",
-                "SELECT AnchorJson FROM Proposals WHERE AnchorJson IS NOT NULL;",
-                "SELECT ReceiptJson FROM Receipts;",
+                ("SELECT ProposalJson FROM ProposalRevisions;", true),
+                ("SELECT DraftJson FROM Proposals WHERE DraftJson IS NOT NULL;", false),
+                ("SELECT AnchorJson FROM Proposals WHERE AnchorJson IS NOT NULL;", false),
+                ("SELECT ReceiptJson FROM Receipts;", false),
             })
-                _proposalRecord.UnionWith(ReadJsonReferences(connection, transaction, sql, _all));
+                _proposalRecord.UnionWith(ReadJsonReferences(connection, transaction, sql, _all, mayBeGzip));
             var holdingFrom = $"""
                 FROM Jobs j WHERE j.Kind = 'trial'
                     AND (j.Status IN {ActiveJobStatuses} OR NOT EXISTS (
@@ -747,7 +747,7 @@ internal static class AssessmentRetention
     }
 
     private static HashSet<string> ReadJsonReferences(SqliteConnection connection, SqliteTransaction transaction,
-        string sql, HashSet<string> assessmentIds)
+        string sql, HashSet<string> assessmentIds, bool mayBeGzip = false)
     {
         var references = new HashSet<string>(StringComparer.Ordinal);
         if (assessmentIds.Count == 0) return references;
@@ -757,7 +757,7 @@ internal static class AssessmentRetention
         while (reader.Read())
         {
             if (reader.IsDBNull(0)) continue;
-            ScanColumnReferences(reader, 0, matcher, references);
+            ScanColumnReferences(reader, 0, matcher, references, mayBeGzip);
         }
         return references;
     }
@@ -770,14 +770,15 @@ internal static class AssessmentRetention
     }
 
     private static void ScanColumnReferences(SqliteDataReader reader, int ordinal, ReferenceMatcher matcher,
-        HashSet<string> references)
+        HashSet<string> references, bool mayBeGzip = false)
     {
         try
         {
             var fieldType = reader.GetFieldType(ordinal);
             if (fieldType == typeof(string) || fieldType == typeof(byte[]))
             {
-                using var stream = reader.GetStream(ordinal);
+                using var raw = reader.GetStream(ordinal);
+                using var stream = mayBeGzip ? ProposalRevisionStorage.OpenDecodeStream(raw) : raw;
                 ScanJsonStream(stream, matcher, references);
                 return;
             }
