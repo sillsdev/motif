@@ -246,8 +246,13 @@ internal static class BoundedReviewSummary
                 partialCounts["partialLosses"] = fallbackPartial.WordCount;
                 partialCounts["undeclaredPartialLosses"] = fallbackPartial.UndeclaredWordCount;
             }
-            if ((available.Report.Losses?.PartialLosses ?? facts?.PartialLosses)?.FeatureOnly is { } restated)
+            var partialSource = available.Report.Losses?.PartialLosses ?? facts?.PartialLosses;
+            if (partialSource?.FeatureOnly is { } restated)
                 partialCounts["featureOnlyChanges"] = FeatureOnlyOf(restated, budget.MaxFeatureChanges);
+            if (partialSource?.AllomorphOnly is { } allomorphOnly)
+                partialCounts["allomorphOnlyChanges"] = AllomorphOnlyOf(allomorphOnly, budget.MaxFeatureChanges);
+            if (partialSource?.SenseReduced is { } senseReduced)
+                partialCounts["senseReducedChanges"] = SenseReducedOf(senseReduced, budget.MaxFeatureChanges);
         }
         JsonArray? alertRows = null;
         summary = WithAlertsFirst(summary,
@@ -602,6 +607,45 @@ internal static class BoundedReviewSummary
         };
         if (changed.Changes.Count > maxFeatureChanges)
             shown["changesOmitted"] = changed.Changes.Count - maxFeatureChanges;
+        return shown;
+    }
+
+    private static JsonObject AllomorphOnlyOf(TrialAllomorphOnlyChanges changed, int maxChanges)
+    {
+        var shown = new JsonObject
+        {
+            ["words"] = changed.WordCount,
+            ["changes"] = new JsonArray([.. changed.Changes.Take(maxChanges).Select(item => (JsonNode)new JsonObject
+            {
+                ["entryId"] = item.EntryId,
+                ["msaId"] = item.MsaId,
+                ["oldAllomorphId"] = item.OldAllomorphId,
+                ["newAllomorphId"] = item.NewAllomorphId,
+                ["words"] = item.Count,
+                ["exampleWord"] = item.ExampleWord,
+            })]),
+        };
+        if (changed.Changes.Count > maxChanges)
+            shown["changesOmitted"] = changed.Changes.Count - maxChanges;
+        return shown;
+    }
+
+    private static JsonObject SenseReducedOf(TrialSenseReducedChanges changed, int maxChanges)
+    {
+        var shown = new JsonObject
+        {
+            ["words"] = changed.WordCount,
+            ["changes"] = new JsonArray([.. changed.Changes.Take(maxChanges).Select(item => (JsonNode)new JsonObject
+            {
+                ["entryId"] = item.EntryId,
+                ["msaId"] = item.MsaId,
+                ["removedSenseIds"] = new JsonArray([.. item.RemovedSenseIds.Select(id => (JsonNode)id)]),
+                ["words"] = item.Count,
+                ["exampleWord"] = item.ExampleWord,
+            })]),
+        };
+        if (changed.Changes.Count > maxChanges)
+            shown["changesOmitted"] = changed.Changes.Count - maxChanges;
         return shown;
     }
 

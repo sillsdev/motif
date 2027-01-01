@@ -249,4 +249,28 @@ public sealed class CheckArgvTests
         Assert.Contains("1 open", summary, StringComparison.Ordinal);
         Assert.Contains("1 of 1 word you gave has no reading before or after", summary, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void CheckTextRendersAllomorphChangesAndSenseReducedAndOmitsThemWhenNull()
+    {
+        var bare = new CheckResponse("d", "r", "baseline", 1, 0,
+            new CheckRows<CheckGained>(0, []), new CheckRows<CheckReadings>(0, []), 0,
+            new CheckRows<CheckDoubled>(0, []), new CheckNever(0, 0, [], []), new CheckRows<CheckUnknown>(0, []),
+            new CheckRows<string>(0, []), [],
+            new CheckParserWork(0, 0, 0, new(0, 0, 0, 0, 0, 0), false), 0, null);
+        var bareText = global::SIL.Motif.Cli.Rendering.CheckText.Render(bare);
+        Assert.DoesNotContain("Allomorph changed", bareText, StringComparison.Ordinal);
+        Assert.DoesNotContain("Senses narrowed", bareText, StringComparison.Ordinal);
+
+        var populated = bare with
+        {
+            AllomorphChanges = new(1, [new SIL.Motif.Contract.Review.AllomorphChangeGroup("e1", "m1", "a1", "a2", 2, "word")]),
+            SenseReduced = new(1, [new SIL.Motif.Contract.Review.SenseReducedGroup("e2", "m2", ["s1", "s2"], 1, "stem")]),
+        };
+        var text = global::SIL.Motif.Cli.Rendering.CheckText.Render(populated);
+        Assert.Contains("Allomorph changed (not a lost reading): 1", text, StringComparison.Ordinal);
+        Assert.Contains("e1: a1 -> a2, 2 words (e.g. word)", text, StringComparison.Ordinal);
+        Assert.Contains("Senses narrowed (not a lost reading): 1", text, StringComparison.Ordinal);
+        Assert.Contains("e2: 2 senses removed from reading, 1 word (e.g. stem)", text, StringComparison.Ordinal);
+    }
 }

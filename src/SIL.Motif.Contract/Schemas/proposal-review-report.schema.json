@@ -380,7 +380,9 @@
       "properties": {
         "wordCount": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
         "undeclaredWordCount": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "featureOnly": { "$ref": "#/$defs/TrialFeatureOnlyChanges" }
+        "featureOnly": { "$ref": "#/$defs/TrialFeatureOnlyChanges" },
+        "allomorphOnly": { "$ref": "#/$defs/TrialAllomorphOnlyChanges" },
+        "senseReduced": { "$ref": "#/$defs/TrialSenseReducedChanges" }
       },
       "required": ["wordCount", "undeclaredWordCount"],
       "additionalProperties": false
@@ -406,6 +408,51 @@
         "exampleWord": { "type": "string" }
       },
       "required": ["morpheme", "feature", "value", "change", "count", "exampleWord"],
+      "additionalProperties": false
+    },
+    "TrialAllomorphOnlyChanges": {
+      "type": "object",
+      "description": "Words whose readings swapped only an affix allomorph of the same entry and MSA, which are not partial losses. Absent when there is none.",
+      "properties": {
+        "wordCount": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "changes": { "type": "array", "items": { "$ref": "#/$defs/TrialAllomorphChange" } }
+      },
+      "required": ["wordCount", "changes"],
+      "additionalProperties": false
+    },
+    "TrialAllomorphChange": {
+      "type": "object",
+      "properties": {
+        "entryId": { "type": "string" },
+        "msaId": { "type": "string" },
+        "oldAllomorphId": { "type": "string" },
+        "newAllomorphId": { "type": "string" },
+        "count": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "exampleWord": { "type": "string" }
+      },
+      "required": ["entryId", "msaId", "oldAllomorphId", "newAllomorphId", "count", "exampleWord"],
+      "additionalProperties": false
+    },
+    "TrialSenseReducedChanges": {
+      "type": "object",
+      "description": "Words whose readings narrowed unresolved stem sense candidates while keeping every resolved sense, which are not partial losses. Absent when there is none.",
+      "properties": {
+        "wordCount": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "changes": { "type": "array", "items": { "$ref": "#/$defs/TrialSenseReducedChange" } }
+      },
+      "required": ["wordCount", "changes"],
+      "additionalProperties": false
+    },
+    "TrialSenseReducedChange": {
+      "type": "object",
+      "properties": {
+        "entryId": { "type": "string" },
+        "msaId": { "type": "string" },
+        "removedSenseIds": { "type": "array", "items": { "type": "string" } },
+        "count": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "exampleWord": { "type": "string" }
+      },
+      "required": ["entryId", "msaId", "removedSenseIds", "count", "exampleWord"],
       "additionalProperties": false
     },
     "TrialRetirementAttestation": {

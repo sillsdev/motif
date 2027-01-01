@@ -35,7 +35,12 @@ internal sealed class TrialChangeCounter(
         word.IsNormalized(NormalizationForm.FormD) ? word : word.Normalize(NormalizationForm.FormD);
 
     /// <summary>Counts one case, and says what a word that keeps a reading lost.</summary>
-    internal TrialChangeKind? Add(ReviewCaseDelta item, ParseWordEvidence? before, ParseWordEvidence? after)
+    internal TrialChangeKind? Add(ReviewCaseDelta item, ParseWordEvidence? before, ParseWordEvidence? after) =>
+        Add(item, before, after, precomputed: null);
+
+    /// <summary>Counts one case, reusing a <see cref="WordComparisonResult"/> computed by <see cref="WordComparisonEngine"/>.</summary>
+    internal TrialChangeKind? Add(ReviewCaseDelta item, ParseWordEvidence? before, ParseWordEvidence? after,
+        WordComparisonResult? precomputed)
     {
         var key = AsFormC(item.Word);
         if (item.WritingSystemId is { Length: > 0 } writingSystem)
@@ -66,7 +71,12 @@ internal sealed class TrialChangeCounter(
             _incomplete = true;
             return null;
         }
-        else (kind, loss) = Compare(old, current);
+        else if (precomputed is { PartialPairing: not null })
+        {
+            kind = precomputed.ChangeKind;
+            loss = precomputed.LossKind;
+        }
+        else (kind, loss, _) = WordComparisonEngine.CompareAnalyses(old, current, merges);
         if (kind is not { } found) return null;
         Keep(key, found, item.WritingSystemId, old, current);
         return loss;
@@ -96,115 +106,6 @@ internal sealed class TrialChangeCounter(
     {
         if (!_changes.TryGetValue(word, out var held) || kind < held.Kind)
             _changes[word] = new(word, kind, writingSystemId, before, after);
-    }
-
-    private static ReadingSignature[] ExtractSignatures(IReadOnlyList<ParseAnalysis> readings)
-    {
-        var result = new ReadingSignature[readings.Count];
-        for (var i = 0; i < readings.Count; i++)
-            result[i] = readings[i].Signature!;
-        return result;
-    }
-
-    private static bool ContainsId(ReadingSignature[] signatures, string id)
-    {
-        for (var i = 0; i < signatures.Length; i++)
-            if (string.Equals(signatures[i].Id, id, StringComparison.Ordinal)) return true;
-        return false;
-    }
-
-    private static int DistinctIdCount(ReadingSignature[] signatures)
-    {
-        if (signatures.Length <= 1) return signatures.Length;
-        var count = 0;
-        for (var i = 0; i < signatures.Length; i++)
-        {
-            var id = signatures[i].Id;
-            var seen = false;
-            for (var j = 0; j < i; j++)
-            {
-                if (string.Equals(signatures[j].Id, id, StringComparison.Ordinal))
-                {
-                    seen = true;
-                    break;
-                }
-            }
-            if (!seen) count++;
-        }
-        return count;
-    }
-
-    private static bool SameIdSet(ReadingSignature[] left, ReadingSignature[] right)
-    {
-        for (var i = 0; i < left.Length; i++)
-            if (!ContainsId(right, left[i].Id)) return false;
-        for (var i = 0; i < right.Length; i++)
-            if (!ContainsId(left, right[i].Id)) return false;
-        return true;
-    }
-
-    private (TrialChangeKind? Kind, TrialChangeKind? Loss) Compare(IReadOnlyList<ParseAnalysis> old,
-        IReadOnlyList<ParseAnalysis> current)
-    {
-        var oldSignatures = ExtractSignatures(old);
-        var currentSignatures = ExtractSignatures(current);
-        int oldDistinct, currentDistinct;
-        HashSet<string>? oldIds = null;
-        if (oldSignatures.Length <= 8 && currentSignatures.Length <= 8)
-        {
-            if (SameIdSet(oldSignatures, currentSignatures)) return (null, null);
-            oldDistinct = DistinctIdCount(oldSignatures);
-            currentDistinct = DistinctIdCount(currentSignatures);
-        }
-        else
-        {
-            oldIds = new HashSet<string>(oldSignatures.Length, StringComparer.Ordinal);
-            for (var i = 0; i < oldSignatures.Length; i++) oldIds.Add(oldSignatures[i].Id);
-            var currentIds = new HashSet<string>(currentSignatures.Length, StringComparer.Ordinal);
-            for (var i = 0; i < currentSignatures.Length; i++) currentIds.Add(currentSignatures[i].Id);
-            if (oldIds.SetEquals(currentIds)) return (null, null);
-            oldDistinct = oldIds.Count;
-            currentDistinct = currentIds.Count;
-        }
-        var (lost, featureOnly) = LostReadingPairing.Split(oldSignatures, currentSignatures);
-        var fewer = currentDistinct < oldDistinct;
-        // A reading that only a merge of entries or senses took away left its duplicate behind.
-        if (lost.Count > 0 && !merges.IsEmpty &&
-            LostReadingPairing.Split(oldSignatures, currentSignatures, merges).Lost.Count == 0)
-            return fewer ? (TrialChangeKind.DuplicateGone, TrialChangeKind.DuplicateGone) : (null, null);
-        bool InOld(string id) => oldIds is not null ? oldIds.Contains(id) : ContainsId(oldSignatures, id);
-        TrialChangeKind AddedKind(out ReadingSignature[]? addedSigs)
-        {
-            var splitsAll = true;
-            var anyAdded = false;
-            List<ReadingSignature>? sigs = lost.Count > 0 ? new List<ReadingSignature>() : null;
-            for (var i = 0; i < current.Count; i++)
-            {
-                var sig = currentSignatures[i];
-                if (InOld(sig.Id)) continue;
-                anyAdded = true;
-                if (string.IsNullOrWhiteSpace(current[i].SplitOfListedEntry)) splitsAll = false;
-                sigs?.Add(sig);
-            }
-            addedSigs = sigs?.ToArray();
-            return anyAdded && splitsAll
-                ? TrialChangeKind.SecondReadingSplitsListedWord
-                : TrialChangeKind.SecondReadingAdded;
-        }
-        if (lost.Count > 0)
-        {
-            var kind = LostReadingKinds.Of(lost, currentSignatures);
-            var addedKind = AddedKind(out var added);
-            // A word that also gets a reading it did not have is said to gain, not only to lose a duplicate.
-            var gains = kind == TrialChangeKind.DuplicateGone && added is { Length: > 0 } &&
-                LostReadingKinds.Of(added, oldSignatures) != TrialChangeKind.DuplicateGone;
-            return (gains ? addedKind : kind, kind);
-        }
-        if (currentDistinct > oldDistinct)
-            return (AddedKind(out _), null);
-        if (fewer) return (TrialChangeKind.DuplicateGone, TrialChangeKind.DuplicateGone);
-        // Readings that came back with other feature values keep their entries and senses.
-        return featureOnly.Count > 0 ? (TrialChangeKind.OtherGrammar, TrialChangeKind.OtherGrammar) : (null, null);
     }
 
     /// <summary>The facts to store: each kind's words, and the words behind the gate's holds.</summary>

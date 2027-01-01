@@ -276,12 +276,13 @@ public static class ProposalTrialReads
     // A missing block would read as no Alerts, so every failure becomes an unavailable one.
     private static TrialPartialLosses Named(string projectPath, TrialPartialLosses partial)
     {
-        if (partial.FeatureOnly is not { } changed) return partial;
+        if (partial.FeatureOnly is null && partial.AllomorphOnly is null && partial.SenseReduced is null)
+            return partial;
         var read = ProjectStoreCommand.ReadExisting(projectPath,
-            CommandOutcome<IReadOnlyList<FeatureChangeGroup>>.Success(changed.Changes), (database, project) =>
-                CommandOutcome<IReadOnlyList<FeatureChangeGroup>>.Success(
-                    TrialAlertReader.NamedFeatureChanges(database, project, changed.Changes)));
-        return partial with { FeatureOnly = changed with { Changes = read.Value ?? changed.Changes } };
+            CommandOutcome<TrialPartialLosses>.Success(partial), (database, project) =>
+                CommandOutcome<TrialPartialLosses>.Success(
+                    TrialAlertReader.NamedPartialChanges(database, project, partial)));
+        return read.Value ?? partial;
     }
 
     private static AlertRead AlertsFor(string projectPath, TrialReviewResult result)

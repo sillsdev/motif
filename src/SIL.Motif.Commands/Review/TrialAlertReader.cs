@@ -58,6 +58,122 @@ internal static class TrialAlertReader
         }
     }
 
+    /// <summary>The partial-loss advisory groups with the project's names for their ids, or the ids when it cannot be read.</summary>
+    internal static TrialPartialLosses NamedPartialChanges(MotifDatabase database, ProjectLocator project,
+        TrialPartialLosses partial)
+    {
+        if (partial.FeatureOnly is null && partial.AllomorphOnly is null && partial.SenseReduced is null)
+            return partial;
+        try
+        {
+            if (TrialProjectRead.Current is { } shared)
+                return shared.ReadSaved(database, project, cache => ResolvePartialNames(cache, partial));
+            using var reader = SavedProjectReader.Open(database, project, CancellationToken.None);
+            return ResolvePartialNames(reader.Cache, partial);
+        }
+        // Display-name lookup must never suppress what it names.
+        catch (Exception exception) when (exception is not OperationCanceledException) { return partial; }
+    }
+
+    internal static TrialPartialLosses ResolvePartialNames(SIL.LCModel.LcmCache cache, TrialPartialLosses partial)
+    {
+        var repository = cache.ServiceLocator.ObjectRepository;
+        var entryCache = new Dictionary<string, string>(StringComparer.Ordinal);
+        var formCache = new Dictionary<string, string>(StringComparer.Ordinal);
+        var senseCache = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        string BestText(SIL.LCModel.IMultiAccessorBase? multi)
+        {
+            if (multi is null) return "";
+            var best = multi.BestAnalysisAlternative?.Text;
+            if (!string.IsNullOrWhiteSpace(best) && best != "***") return best;
+            for (var i = 0; i < multi.StringCount; i++)
+            {
+                var candidate = multi.GetStringFromIndex(i, out _).Text;
+                if (!string.IsNullOrWhiteSpace(candidate) && candidate != "***") return candidate;
+            }
+            return "";
+        }
+
+        string BestVernText(SIL.LCModel.IMultiAccessorBase? multi)
+        {
+            if (multi is null) return "";
+            var best = multi.BestVernacularAlternative?.Text;
+            if (!string.IsNullOrWhiteSpace(best) && best != "***") return best;
+            return BestText(multi);
+        }
+
+        string EntryName(string id)
+        {
+            if (entryCache.TryGetValue(id, out var cached)) return cached;
+            var name = id;
+            if (CanonicalId.TryParse(id, out var cid) && repository.TryGetObject(cid.ToGuid(), out var obj) &&
+                obj is SIL.LCModel.ILexEntry entry)
+            {
+                var form = BestVernText(entry.LexemeFormOA?.Form);
+                if (string.IsNullOrEmpty(form)) form = entry.HeadWord?.Text ?? "";
+                var gloss = entry.SensesOS.Count > 0 ? BestText(entry.SensesOS[0].Gloss) : "";
+                if (!string.IsNullOrEmpty(form))
+                    name = string.IsNullOrEmpty(gloss) ? form : $"{form} ({gloss})";
+            }
+            return entryCache[id] = name;
+        }
+
+        string AllomorphName(string id)
+        {
+            if (formCache.TryGetValue(id, out var cached)) return cached;
+            var name = id;
+            if (CanonicalId.TryParse(id, out var cid) && repository.TryGetObject(cid.ToGuid(), out var obj) &&
+                obj is SIL.LCModel.IMoForm moForm)
+            {
+                var form = BestVernText(moForm.Form);
+                if (!string.IsNullOrEmpty(form)) name = form;
+            }
+            return formCache[id] = name;
+        }
+
+        string SenseName(string id)
+        {
+            if (senseCache.TryGetValue(id, out var cached)) return cached;
+            var name = id;
+            if (CanonicalId.TryParse(id, out var cid) && repository.TryGetObject(cid.ToGuid(), out var obj) &&
+                obj is SIL.LCModel.ILexSense sense)
+            {
+                var gloss = BestText(sense.Gloss);
+                if (!string.IsNullOrEmpty(gloss)) name = gloss;
+            }
+            return senseCache[id] = name;
+        }
+
+        return partial with
+        {
+            FeatureOnly = partial.FeatureOnly is { } featureOnly
+                ? featureOnly with { Changes = ResolveNames(cache, featureOnly.Changes) }
+                : null,
+            AllomorphOnly = partial.AllomorphOnly is { } allomorphOnly
+                ? allomorphOnly with
+                {
+                    Changes = allomorphOnly.Changes.Select(change => change with
+                    {
+                        EntryId = EntryName(change.EntryId),
+                        OldAllomorphId = AllomorphName(change.OldAllomorphId),
+                        NewAllomorphId = AllomorphName(change.NewAllomorphId),
+                    }).ToArray(),
+                }
+                : null,
+            SenseReduced = partial.SenseReduced is { } senseReduced
+                ? senseReduced with
+                {
+                    Changes = senseReduced.Changes.Select(change => change with
+                    {
+                        EntryId = EntryName(change.EntryId),
+                        RemovedSenseIds = change.RemovedSenseIds.Select(SenseName).ToArray(),
+                    }).ToArray(),
+                }
+                : null,
+        };
+    }
+
     /// <summary>The groups with the project's names for their ids, or the ids when it cannot be read.</summary>
     internal static IReadOnlyList<FeatureChangeGroup> NamedFeatureChanges(MotifDatabase database, ProjectLocator project,
         IReadOnlyList<FeatureChangeGroup> rawChanges)

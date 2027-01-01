@@ -114,6 +114,15 @@ public static class TrialReviewTextRenderer
                 foreach (var change in restated.Changes)
                     text.AppendLine($"Reading changed: {change.Morpheme}: {change.Feature}={change.Value} {change.Change}, " +
                         $"{change.Count} word{(change.Count == 1 ? "" : "s")} (not a lost reading; e.g. {change.ExampleWord})");
+            if (losses.PartialLosses?.AllomorphOnly is { } allomorphOnly)
+                foreach (var change in allomorphOnly.Changes)
+                    text.AppendLine($"Allomorph changed: {change.EntryId}: {change.OldAllomorphId} -> {change.NewAllomorphId}, " +
+                        $"{change.Count} word{(change.Count == 1 ? "" : "s")} (not a lost reading; e.g. {change.ExampleWord})");
+            if (losses.PartialLosses?.SenseReduced is { } senseReduced)
+                foreach (var change in senseReduced.Changes)
+                    text.AppendLine($"Senses narrowed: {change.EntryId}: {change.RemovedSenseIds.Count} " +
+                        $"sense{(change.RemovedSenseIds.Count == 1 ? "" : "s")} removed from reading, " +
+                        $"{change.Count} word{(change.Count == 1 ? "" : "s")} (not a lost reading; e.g. {change.ExampleWord})");
             foreach (var reading in losses.NewlyLostReadings)
                 text.AppendLine("Lost reading: " + reading.Word + "; " + reading.ReadingIdentity +
                     (reading.Count is { } copies ? "; " + copies + " lost, " + reading.RemainingReadingCount + " lexicon-backed remaining" : ""));

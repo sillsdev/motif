@@ -833,9 +833,22 @@ public static class CheckCommand
         var sameText = 0;
         var silent = new List<string>();
         var open = new List<string>();
+        var partialTally = new PartialLossTally();
+        static SIL.Motif.Contract.HandAnalysis.ReadingSignature[]? SignaturesOf(Answer answer) =>
+            answer.Evidence?.Analyses is { Count: > 0 } analyses && analyses.All(a => a.Signature is not null)
+                ? [.. analyses.Select(a => a.Signature!)]
+                : answer.Readings.Count > 0 && answer.Readings.All(r => r.Analysis?.Signature is not null)
+                    ? [.. answer.Readings.Select(r => r.Analysis!.Signature!)]
+                    : null;
         foreach (var word in words)
         {
             var (old, now) = (Of(before, word), Of(after, word));
+            if (old.Unknown is null && now.Unknown is null &&
+                SignaturesOf(old) is { } oldSigs && SignaturesOf(now) is { } nowSigs)
+            {
+                var wordPairing = WordComparisonEngine.PairReadings(oldSigs, nowSigs, merges);
+                partialTally.Add(word, wordPairing);
+            }
             var goneReadings = old.Readings.ExceptBy(now.Readings.Select(r => r.Key), r => r.Key).ToList();
             var approved = !lostExpected.TryGetValue(word, out var morphologies) ? [] : goneReadings
                 .Where(reading => morphologies.Any(expected => AnalysisMorphologyMatcher.Matches(reading.Analysis!, expected)))
@@ -965,6 +978,7 @@ public static class CheckCommand
             .OfType<CheckRefusedGuess>()
             .ToArray();
 
+        var partialSummary = partialTally.Summary([]);
         return new CheckResponse("", "", "", words.Count, 0, Rows(gained), Rows(lost), sameText, Rows(doubled),
             new CheckNever(never.Count, judged, parsing, neverUnknown), Rows(unknown), Rows(silent),
             before.Values.Concat(after.Values).SelectMany(answer => answer.Warnings).Distinct(StringComparer.Ordinal)
@@ -974,6 +988,10 @@ public static class CheckCommand
             StoppedParsing = Rows(stoppedRows),
             LostApproved = Rows(lostApproved),
             SameReading = Rows(same),
+            AllomorphChanges = partialSummary.AllomorphOnly is { Changes.Count: > 0 } allomorphOnly
+                ? Rows(allomorphOnly.Changes) : null,
+            SenseReduced = partialSummary.SenseReduced is { Changes.Count: > 0 } senseReduced
+                ? Rows(senseReduced.Changes) : null,
             OpenWords = Rows(open),
             Hold = HoldsOf(gate, sum),
             NegativeSetConflicts = negativeConflicts.Length == 0 ? null : Rows(negativeConflicts),
@@ -1001,26 +1019,7 @@ public static class CheckCommand
         if (lostReadings.Held.Count > 0) holds.Add(TrialGateEvaluation.LostReadingsHold(lostReadings.Causes, lostReadings.Held));
         if (work.OverLimit == true) holds.Add(TrialGateEvaluation.WorkHold());
 
-        static string Named(TrialHold hold, string what, string remedy)
-        {
-            var more = hold.Count - hold.Words.Count;
-            return $"{hold.Count} word(s) {what}: {string.Join(", ", hold.Words)}{(more > 0 ? $" and {more} more" : "")}. {remedy}";
-        }
-
-        const string Declare = "A Trial holds on each unless its --expect-gold-doubled file declares it.";
-        return holds.Count == 0 ? null : string.Join(" ", holds.Select(hold => hold.Kind switch
-        {
-            TrialHoldKind.HeldWords => Named(hold, "have a new competing reading", Declare),
-            TrialHoldKind.DoubledWords => Named(hold, "outside the approved words have a new double reading", Declare),
-            TrialHoldKind.SplitListedWords => Named(hold, "have a new second reading that splits a listed word",
-                "A Trial holds on the group unless --expect-split-listed \"<reason>\" declares it."),
-            TrialHoldKind.UnidentifiedReading => Named(hold, "may have a new second reading, but a reading has no exact identity",
-                "Approve the added reading to settle it."),
-            TrialHoldKind.LostGoldReadings => TrialGateEvaluation.LostReadingsReason(lostReadings.Causes, lostReadings.Held, int.MaxValue),
-            TrialHoldKind.ParserWork => TrialGateEvaluation.WorkRise(work) +
-                " A Trial holds on it unless its --expect-work \"<reason>\" declares the rise.",
-            _ => throw new InvalidOperationException("A check does not judge the hold " + hold.Kind + "."),
-        }));
+        return WordComparisonEngine.FormatHolds(holds, lostReadings.Causes, lostReadings.Held, work);
     }
 
     private static CheckRows<T> Rows<T>(IReadOnlyList<T> rows) =>
