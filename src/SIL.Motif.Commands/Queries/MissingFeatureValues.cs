@@ -63,9 +63,9 @@ internal static class MissingFeatureValues
             .Where(msa => msa.PartOfSpeechRA is not null && msa.Owner is ILexEntry { DoNotUseForParsing: false })
             .ToLookup(msa => created.Contains(msa.Owner.Guid));
         if (!stems[true].Any()) return [];
-        var added = stems[true].Select(Of).ToArray();
+        var added = stems[true].Select(msa => Of(msa, named: true)).ToArray();
         var compared = added.Select(stem => stem.PartOfSpeech).ToHashSet();
-        var others = stems[false].Where(msa => compared.Contains(msa.PartOfSpeechRA.Guid)).Select(Of).ToArray();
+        var others = stems[false].Where(msa => compared.Contains(msa.PartOfSpeechRA.Guid)).Select(msa => Of(msa, named: false)).ToArray();
 
         var objects = cache.ServiceLocator.ObjectRepository;
         string Name(Guid id) => objects.GetObject(id) switch
@@ -85,11 +85,13 @@ internal static class MissingFeatureValues
             .ThenBy(row => row.InflectionClass, StringComparer.Ordinal)
             .ThenBy(row => row.Feature, StringComparer.Ordinal).ToArray();
 
-        static Stem Of(IMoStemMsa msa)
+        // A headword costs a read of the entry, and only added stems are named.
+        static Stem Of(IMoStemMsa msa, bool named)
         {
             var values = new List<string>();
             Collect(msa.MsFeaturesOA, "", values);
-            return new Stem(msa.Owner.Guid, ((ILexEntry)msa.Owner).HeadWord?.Text ?? msa.Owner.Guid.ToString("D"),
+            var headword = named ? ((ILexEntry)msa.Owner).HeadWord?.Text ?? msa.Owner.Guid.ToString("D") : "";
+            return new Stem(msa.Owner.Guid, headword,
                 msa.PartOfSpeechRA.Guid, (msa.InflectionClassRA ?? DefaultClass(msa.PartOfSpeechRA))?.Guid, values);
         }
     }

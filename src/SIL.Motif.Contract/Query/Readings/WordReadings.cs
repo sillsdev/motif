@@ -53,6 +53,10 @@ public static class ReadingStates
 /// <param name="Outline">The sense's number within its entry as FieldWorks shows it (<c>3.1</c> is the first sub-sense of the third sense); null when it was not read.</param>
 public sealed record LexiconSense(string Id, IReadOnlyDictionary<string, string?> Glosses, string? Outline = null)
 {
+    /// <summary>Whether the sense belongs to the entry itself rather than to another sense; true when its number was not read.</summary>
+    [JsonIgnore]
+    public bool IsTopLevel => Outline?.Contains('.') != true;
+
     /// <summary>The gloss in one writing system; null when the sense has none there, or the project has no such writing system.</summary>
     public string? GlossIn(string writingSystem) => Glosses.GetValueOrDefault(writingSystem);
 }
@@ -70,7 +74,7 @@ public sealed record LexiconSense(string Id, IReadOnlyDictionary<string, string?
 /// <param name="FromCategory">For a derivational analysis, the part of speech it attaches to.</param>
 /// <param name="ToCategory">For a derivational analysis, the part of speech it makes.</param>
 /// <param name="RootClasses">For a stem, the names and abbreviations of its part of speech and of every category above it; null otherwise.</param>
-/// <param name="Senses">Every sense of the entry that uses this analysis, in FieldWorks order: one is resolved, several are ambiguous, none means the analysis has no sense.</param>
+/// <param name="Senses">Every sense of the entry that uses this analysis, sub-senses included, in FieldWorks order: what a reading shows.</param>
 /// <param name="GlossWritingSystem">The analysis writing system a one-line view reads <see cref="Gloss"/> in (the project's first); null when the project has none.</param>
 public sealed record MorphLexicon(bool Found, string? Entry = null, string? Headword = null, string? Kind = null, string? MorphType = null, string? Category = null,
     string? FromCategory = null, string? ToCategory = null, [property: JsonIgnore] IReadOnlyList<string>? RootClasses = null, IReadOnlyList<LexiconSense>? Senses = null,
@@ -79,13 +83,18 @@ public sealed record MorphLexicon(bool Found, string? Entry = null, string? Head
     /// <summary>A lexicon that was read and has no analysis with the morph's id.</summary>
     public static MorphLexicon NotFound { get; } = new(false);
 
-    /// <summary>The first sense's gloss in <see cref="GlossWritingSystem"/> for a one-line view; null when there is no sense or it has no gloss there.</summary>
+    // Saved files and queries match these labels, so sub-senses shown in Senses must not reach them.
+    /// <summary>The top-level senses of <see cref="Senses"/>, which labels, comparisons and filters read.</summary>
     [JsonIgnore]
-    public string? Gloss => GlossWritingSystem is { } writingSystem && Senses is { Count: > 0 } senses ? senses[0].GlossIn(writingSystem) : null;
+    public IReadOnlyList<LexiconSense> LabelSenses => Senses?.Where(sense => sense.IsTopLevel).ToArray() ?? [];
 
-    /// <summary>The gloss as a one-line view shows it: the first sense's gloss, then <c>(+n)</c> for the n other senses that use the analysis; empty when there is neither.</summary>
+    /// <summary>The first label sense's gloss in <see cref="GlossWritingSystem"/>; null when there is none.</summary>
     [JsonIgnore]
-    public string GlossLabel => (Gloss ?? "") + (Senses is { Count: > 1 } senses ? $"(+{senses.Count - 1})" : "");
+    public string? Gloss => GlossWritingSystem is { } writingSystem && LabelSenses is [var first, ..] ? first.GlossIn(writingSystem) : null;
+
+    /// <summary>The gloss as a one-line view shows it: <see cref="Gloss"/>, then <c>(+n)</c> for the n other label senses; empty when there is neither.</summary>
+    [JsonIgnore]
+    public string GlossLabel => (Gloss ?? "") + (LabelSenses.Count is var count and > 1 ? $"(+{count - 1})" : "");
 }
 
 /// <summary>One run of a morph's surface text: half-open UTF-16 code-unit offsets into the row's NFD lower-case surface.</summary>

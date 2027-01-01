@@ -3,6 +3,7 @@ using SIL.LCModel.Core.Text;
 using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands.Queries;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Query.Readings;
@@ -72,12 +73,51 @@ public sealed class ReadingSubSenseTests(PristineProjectFixture pristine)
 
         Assert.Equal(["1.1", "1.1.1", "2"], built.Verb.Select(sense => sense.Outline));
         Assert.Equal(built.Verb, verb.Senses!.Select(sense => (sense.Id, sense.Outline!, sense.GlossIn("en")!)));
-        Assert.Equal("see(+2)", verb.GlossLabel);
+        Assert.Equal("meet", verb.GlossLabel);
         Assert.Equal(["1"], catalog.Lexicon(built.NounMsa).Senses!.Select(sense => sense.Outline));
         var morph = new ReadingMorph(built.Form, built.VerbMsa, "tolu", MorphPlace.NotRecorded, Lexicon: verb);
         var json = ParseJson.Of(RowParse.Of("tolu", new WordReadings(ReadingStates.Parsed, [new WordReading([morph])])), ["en"]);
         var senses = json["readings"]![0]!["morphs"]![0]!["lexicon"]!["senses"]!.AsArray();
         Assert.Equal(["1.1", "1.1.1", "2"], senses.Select(sense => (string)sense!["outline"]!));
+    }
+
+    [Fact]
+    public void SubSensesAreShownButDoNotLabelCompareFilterOrGroup()
+    {
+        var built = Build();
+        var lexicon = FwdataLexicon.Read(built.Path, withForms: true);
+        var verb = MorphCatalog.FromFwdata(built.Path, withForms: false).Lexicon(built.VerbMsa);
+        var morph = new ReadingMorph(built.Form, built.VerbMsa, "tolu", MorphPlace.NotRecorded, Lexicon: verb);
+        var reading = new WordReading([morph]);
+        var readings = new WordReadings(ReadingStates.Parsed, [reading]);
+
+        Assert.Equal(3, verb.Senses!.Count);
+        Assert.Equal("tolu/meet", ReadingColumns.Label(morph));
+        var report = ApprovedReadingsComparison.Compare(
+            new(new Dictionary<string, IReadOnlyList<string>> { ["tolu"] = ["tolu/meet"] }, 0),
+            CorpusWordList.FromCounts([new CorpusEntry("tolu", 1)]), new OneWord(readings), complete: true);
+        var row = Assert.Single(report.Words);
+        Assert.True(row.AllApprovedKept);
+        Assert.Empty(row.Extra);
+        Assert.Equal(["tolu/meet"], ReadingColumns.Values(readings, ReadingColumns.MorphSeq));
+        Assert.True(MorphSeq("meet")(morph));
+        Assert.False(MorphSeq("see")(morph));
+        Assert.Null(WhyNot("tolu:meet").Refusal);
+        Assert.NotNull(WhyNot("tolu:see").Refusal);
+
+        static Func<ReadingMorph, bool> MorphSeq(string gloss) => new MorphItem("class", gloss, gloss).Matcher();
+
+        (IReadOnlyList<WhyNotCandidate>? Candidates, Refusal? Refusal) WhyNot(string spec)
+        {
+            Assert.True(WhyNotExpectation.TryParse(spec, out var sequence, out var error), error);
+            return WhyNotExpectation.Resolve([sequence!], lexicon.Forms!, lexicon.Analyses,
+                lexicon.AnalysisWritingSystems.FirstOrDefault());
+        }
+    }
+
+    private sealed class OneWord(WordReadings readings) : IReadingSource
+    {
+        public WordReadings? Get(string word) => readings;
     }
 
     [Fact]
