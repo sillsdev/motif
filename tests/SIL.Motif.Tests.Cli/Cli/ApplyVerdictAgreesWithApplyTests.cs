@@ -106,7 +106,10 @@ public sealed class ApplyVerdictAgreesWithApplyTests(PristineProjectFixture pris
     {
         (Why: "It happens only to a running Apply: another Apply or FieldWorks takes the project, the Proposal " +
                 "changes under it, or a save, a reopen or a store write fails",
-            Codes: new[] { RefusalCodes.ApplyInProgress, RefusalCodes.ApplyProjectInUse, RefusalCodes.ApplyChangesChanged, RefusalCodes.ApplyNotSaved, RefusalCodes.ApplyReopenFailed, RefusalCodes.ApplyDrift }),
+            Codes: new[] { RefusalCodes.ApplyInProgress, RefusalCodes.ApplyProjectInUse, RefusalCodes.ApplyChangesChanged, RefusalCodes.ApplyNotSaved, RefusalCodes.ApplyReopenFailed }),
+        (Why: "Apply's answer to an operation that throws. The shared fit check asks the custom-field cases " +
+                "beforehand; where the page runs the operations, a throw is said as Not known",
+            Codes: new[] { RefusalCodes.ApplyDrift }),
         (Why: "It is about what the caller of apply types",
             Codes: new[] { RefusalCodes.ApplyAutonomousForce, RefusalCodes.ApplyMessageInvalid, RefusalCodes.ApplyMessageRequired }),
         (Why: "Checked only for an Apply asked to leave a note, which the page's command does not; the page says " +
