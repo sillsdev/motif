@@ -123,17 +123,8 @@ public static class OutFileGuard
         var (full, temporary, refusal) = Begin(path, force, project, actor);
         if (refusal is not null) return refusal;
         try { fill(temporary); }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        {
-            Abandon(temporary);
-            return Unwritable(path, exception);
-        }
         catch { Abandon(temporary); throw; }
-        try { return Commit(full, temporary, force, project, actor); }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return Unwritable(path, exception);
-        }
+        return Commit(full, temporary, force, project, actor);
     }
 
     /// <summary>
@@ -145,14 +136,7 @@ public static class OutFileGuard
         ArgumentNullException.ThrowIfNull(actor);
         var (full, refusal) = Prepare(path, force, project, actor);
         if (refusal is not null) return (full, "", refusal);
-        if (createFolder && Path.GetDirectoryName(full) is { Length: > 0 } folder)
-        {
-            try { Directory.CreateDirectory(folder); }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                return (full, "", Unwritable(path, exception));
-            }
-        }
+        if (createFolder && Path.GetDirectoryName(full) is { Length: > 0 } folder) Directory.CreateDirectory(folder);
         return (full, full + "." + Guid.NewGuid().ToString("N") + ".tmp", null);
     }
 
@@ -462,9 +446,11 @@ public static class OutFileGuard
         $"--out '{full}' exists. Pass --force to replace it, or name another file.", Facts(("out", full)));
 
     private static Refusal Unwritable(string path, Exception exception) =>
-        exception is UnauthorizedAccessException
-            ? Unwritable($"--out '{path}' could not be written because the operating system refused write access: {exception.Message} Choose a folder you can write to.")
-            : Unwritable($"--out '{path}' could not be written: {exception.Message}");
+        new(RefusalCodes.ReadOutUnwritable, FailureReason.InvalidArgument,
+            exception is UnauthorizedAccessException
+                ? $"--out '{path}' could not be written because the operating system refused write access: {exception.Message} Choose a folder you can write to."
+                : $"--out '{path}' could not be written: {exception.Message}",
+            Facts(("out", path)));
 
     private static Refusal Unwritable(string message) =>
         new(RefusalCodes.ReadOutUnwritable, FailureReason.InvalidArgument, message);

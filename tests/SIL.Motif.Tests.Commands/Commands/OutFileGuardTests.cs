@@ -166,10 +166,16 @@ public sealed class OutFileGuardTests : IDisposable
         File.SetUnixFileMode(readOnly, UnixFileMode.UserRead | UnixFileMode.UserExecute);
         try
         {
-            var refused = Measures(Path.Combine(readOnly, "blocked.json"), TestActors.Agent);
+            var blocked = Path.Combine(readOnly, "blocked.json");
+            var refused = Measures(blocked, TestActors.Agent);
             Assert.Equal(RefusalCodes.ReadOutUnwritable, refused.Refusal!.Code);
+            Assert.Equal(blocked, refused.Refusal.Facts["out"]);
             Assert.Contains("refused write access", refused.Refusal.Message, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("Choose a folder you can write to", refused.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Throws<UnauthorizedAccessException>(() =>
+                OutFileGuard.WriteWith(blocked, true, null, TestActors.Agent, temp => File.WriteAllBytes(temp, [1])));
+            Assert.Throws<UnauthorizedAccessException>(() =>
+                OutFileGuard.Begin(Path.Combine(readOnly, "sub", "blocked.json"), true, null, TestActors.Agent));
         }
         finally
         {
