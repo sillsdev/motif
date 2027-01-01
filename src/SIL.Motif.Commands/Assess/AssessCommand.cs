@@ -959,7 +959,7 @@ public static class AssessCommand
                 var currentBaseline = baselines.GetCurrentPublished(workspaceKey);
                 if (currentBaseline is null || currentBaseline.Token != baseline.Token)
                     return CommandOutcome<AssessCommandResponse>.Refused(new Refusal(
-                        "assess.baseline-changed", FailureReason.StoreInconsistent,
+                        "assess.baseline-changed", FailureReason.Refused,
                         "The Baseline changed while the Assessment was running."));
                 var retained = new RetainedInvocationRecord(
                     invocation.InvocationId, workspaceKey, baseline.Token,

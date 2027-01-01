@@ -297,6 +297,10 @@
     "why": "A parse is already running for this project, so a second cannot start. Wait a minute.",
     "source": "Hand-written from the Motif MCP refusal advice."
   },
+  "assess.baseline-changed": {
+    "why": "Another command captured a Baseline while the Assessment was running. Nothing in the project or store is damaged.",
+    "source": "Hand-written for concurrent Baseline capture during assess."
+  },
   "assess.collect-empty": {
     "why": "Name at least one collector, or leave collect unset for the default. For example Coverage and Correctness.",
     "source": "Hand-written for the Assess collect option."

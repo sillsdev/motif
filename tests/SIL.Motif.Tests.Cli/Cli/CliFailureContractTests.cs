@@ -117,6 +117,22 @@ public sealed class CliFailureContractTests
     }
 
     [Fact]
+    public void AssessBaselineChangedAdvisesRerunningAssessWithoutClaimingDamage()
+    {
+        var envelope = CliNext.Envelope(FailureReason.Refused,
+            "The Baseline changed while the Assessment was running.",
+            code: RefusalCodes.AssessBaselineChanged);
+
+        Assert.Equal(RefusalCodes.AssessBaselineChanged, envelope.Code);
+        Assert.NotNull(envelope.Next);
+        Assert.Contains("Baseline", envelope.Next, StringComparison.Ordinal);
+        Assert.Contains("motif assess", envelope.Next, StringComparison.Ordinal);
+        Assert.DoesNotContain("is damaged", envelope.Next.Replace("Nothing in the project or store is damaged.", "", StringComparison.Ordinal),
+            StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Stop and tell the linguist", envelope.Next, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void ExitCodeSixIsDocumentedAsTheTrialLoss()
     {
         var guide = SIL.Motif.Help.HelpCatalog.Load().Entries
