@@ -80,16 +80,22 @@ internal sealed class TrialChangeCounter(IReadOnlyDictionary<string, long>? uses
         if (lost.Count > 0 && !merges.IsEmpty &&
             LostReadingPairing.Split(oldSignatures, currentSignatures, merges).Lost.Count == 0)
             return fewer ? (TrialChangeKind.DuplicateGone, TrialChangeKind.DuplicateGone) : (null, null);
+        static TrialChangeKind AddedKind(ParseAnalysis[] added) =>
+            added.Length > 0 && added.All(reading => !string.IsNullOrWhiteSpace(reading.SplitOfListedEntry))
+                ? TrialChangeKind.SecondReadingSplitsListedWord
+                : TrialChangeKind.SecondReadingAdded;
         if (lost.Count > 0)
         {
             var kind = LostReadingKinds.Of(lost, currentSignatures);
-            var added = currentSignatures.Where(reading => !oldIds.Contains(reading.Id)).ToArray();
+            var addedAnalyses = current.Where(reading => !oldIds.Contains(reading.Signature!.Id)).ToArray();
+            var added = addedAnalyses.Select(reading => reading.Signature!).ToArray();
             // A word that also gets a reading it did not have is said to gain, not only to lose a duplicate.
             var gains = kind == TrialChangeKind.DuplicateGone && added.Length > 0 &&
                 LostReadingKinds.Of(added, oldSignatures) != TrialChangeKind.DuplicateGone;
-            return (gains ? TrialChangeKind.SecondReadingAdded : kind, kind);
+            return (gains ? AddedKind(addedAnalyses) : kind, kind);
         }
-        if (currentIds.Count > oldIds.Count) return (TrialChangeKind.SecondReadingAdded, null);
+        if (currentIds.Count > oldIds.Count)
+            return (AddedKind(current.Where(reading => !oldIds.Contains(reading.Signature!.Id)).ToArray()), null);
         if (fewer) return (TrialChangeKind.DuplicateGone, TrialChangeKind.DuplicateGone);
         // Readings that came back with other feature values keep their entries and senses.
         return featureOnly.Count > 0 ? (TrialChangeKind.OtherGrammar, TrialChangeKind.OtherGrammar) : (null, null);

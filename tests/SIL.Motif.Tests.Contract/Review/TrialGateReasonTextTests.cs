@@ -61,6 +61,7 @@ public sealed class TrialGateReasonTextTests
         ("unjudged", f => f with { Words = f.Words with { UnjudgedOpenWords = ["slow"] } }),
         ("open", f => f with { Report = f.Report with { OpenWords = ["silent"] } }),
         ("doubled", f => f with { Report = f.Report with { DoubledWords = ["twice"] } }),
+        ("split-listed", f => f with { Report = f.Report with { SplitListedWords = ["compound"] } }),
         ("work", f => Summary(f, s => s with
         {
             ParserWork = new ParserWorkChange
@@ -102,7 +103,7 @@ public sealed class TrialGateReasonTextTests
 
         var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
         // An assertion on the two strings would cut both off before the end.
-        Assert.True(hash == "0ff3d64f697c3166296354eccbf3ccb1065fbdda2d66607a3e55acf852d66f18",
+        Assert.True(hash == "f2f47a0591a243a001e97ba01b9fcc4eefbedaa81f662df69d7ce6bc0ec61ac5",
             "The pair texts now hash to " + hash);
     }
 
@@ -142,6 +143,8 @@ public sealed class TrialGateReasonTextTests
         // A report that judges lost readings names its losses, so this kind never sits beside unnamed lost words.
         var lostReading = Assert.Single(Gate("lost-reading").Holds!);
         Assert.Equal((TrialHoldKind.LostGoldReadings, "--expect-lost-reading"), (lostReading.Kind, lostReading.Waiver));
+        var splitListed = Assert.Single(Gate("split-listed").Holds!);
+        Assert.Equal((TrialHoldKind.SplitListedWords, "--expect-split-listed"), (splitListed.Kind, splitListed.Waiver));
         Assert.Equal("--expect-capped", Assert.Single(Gate("stopped-budget").Holds!).Waiver);
         Assert.Null(Assert.Single(Gate("stopped").Holds!).Waiver);
     }

@@ -87,6 +87,14 @@ internal static class LaterDeclarations
                 request.DeclaredBy ?? throw new InvalidOperationException("A declaration needs the identity that makes it."),
                 now, [reason], []));
         }
+        if (request.ExpectedSplitListed?.Trim() is { Length: > 0 } splitReason && queued.ExpectedSplitListed is null &&
+            !Lines(result, TrialDeclarationKinds.ExpectedSplitListed).SequenceEqual([splitReason], StringComparer.Ordinal))
+        {
+            result.RemoveAll(item => item.Kind == TrialDeclarationKinds.ExpectedSplitListed);
+            result.Add(new TrialLaterDeclaration(TrialDeclarationKinds.ExpectedSplitListed,
+                request.DeclaredBy ?? throw new InvalidOperationException("A declaration needs the identity that makes it."),
+                now, [splitReason], []));
+        }
         return result;
     }
 }

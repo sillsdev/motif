@@ -270,6 +270,18 @@ public sealed record ReportView(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? DoubledWords { get; init; }
 
+    /// <summary>Words whose every new second reading carries the parser's <c>splitOfListedEntry</c> mark; kept visible even when declared with <c>--expect-split-listed</c>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? SplitListedWords { get; init; }
+
+    /// <summary>The reason declared with <c>--expect-split-listed</c> for new second readings that split a listed word; null when none applies.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ExpectedSplitListedReason { get; init; }
+
+    /// <summary>The reason declared with <c>--expect-split-listed</c> when the Trial had no such words; a note, not a failure.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? UnusedSplitListedReason { get; init; }
+
     /// <summary>The doubled words no hold names because an approved ambiguity pattern accepts them.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<TrialPatternExcused>? PatternExcused { get; init; }
@@ -407,7 +419,7 @@ public sealed record ReportView(
 
     private void Validate()
     {
-        if (HeldWords?.Any(item => item is null) == true || DoubledWords?.Any(item => item is null) == true || PatternExcused?.Any(item => item?.Words is null) == true || ExpectedCappedWords?.Any(item => item is null) == true ||
+        if (HeldWords?.Any(item => item is null) == true || DoubledWords?.Any(item => item is null) == true || SplitListedWords?.Any(item => item is null) == true || PatternExcused?.Any(item => item?.Words is null) == true || ExpectedCappedWords?.Any(item => item is null) == true ||
             DeclaredCappedButParsed?.Any(item => item is null) == true || OpenWords?.Any(item => item is null) == true ||
             OpenWaivedWords?.Any(item => item is null) == true || DeclaredOpenButRead?.Any(item => item is null) == true || GainTargets?.Any(item => item is null) == true || StoppedWords?.Any(item => item is null) == true ||
             Schema is null ||
@@ -1952,6 +1964,9 @@ public static class TrialDeclarationKinds
 
     /// <summary>The reason for a meant rise in parser work, from <c>--expect-work</c>.</summary>
     public const string ExpectedWork = "expected-work";
+
+    /// <summary>The reason for accepting new second readings that split a listed word, from <c>--expect-split-listed</c>.</summary>
+    public const string ExpectedSplitListed = "expected-split-listed";
 }
 
 /// <summary>The lines one refresh declared on a finished Trial for one kind.</summary>

@@ -339,7 +339,7 @@ public sealed class ReviewReportExpandedTests
     {
         var expected = new Dictionary<string, string>
         {
-            ["ReportView"] = "schema schemaVersion reportId reportDigest detail pins freshness summary flagEvidence limitations detailAvailability sections page word trace links stoppedWords stoppedWordsTotal stoppedRefusedWords stoppedDeclarableWords stoppedDepthWords gate losses regressions heldWords declaredGate lossDeclarations laterDeclarations judgedUtc droppedGrammar hermitCrabDrops guideSections reaffirmations sample sampleWords wordListDigest affected canary build heldWaivedWords doubledWords patternExcused patternExcusedTotal openWords openWaivedWords declaredOpenButRead expectedCappedWords expectedWorkReason unusedWorkReason declaredCappedButParsed gainTargets changeFacts",
+            ["ReportView"] = "schema schemaVersion reportId reportDigest detail pins freshness summary flagEvidence limitations detailAvailability sections page word trace links stoppedWords stoppedWordsTotal stoppedRefusedWords stoppedDeclarableWords stoppedDepthWords gate losses regressions heldWords declaredGate lossDeclarations laterDeclarations judgedUtc droppedGrammar hermitCrabDrops guideSections reaffirmations sample sampleWords wordListDigest affected canary build heldWaivedWords doubledWords splitListedWords expectedSplitListedReason unusedSplitListedReason patternExcused patternExcusedTotal openWords openWaivedWords declaredOpenButRead expectedCappedWords expectedWorkReason unusedWorkReason declaredCappedButParsed gainTargets changeFacts",
             ["ReviewSummary"] = "notice flags incomplete wordforms approved sampledTokens paradigmCells controls negatives parserWork parseCost parseReuse warnings parsimony effects sectionCounts gains ruleAttempts",
             ["FlagFact"] = "id text wordCount readingCount evidenceState sectionIds sampleEventIds facts",
             ["ParserWorkChange"] = "kind wordsCompared wordsWithIncrease workBefore workAfter ratio limitRatio overLimit leftOut grammarLoadedInPart largestIncreases",
@@ -351,7 +351,7 @@ public sealed class ReviewReportExpandedTests
             ["FindingRow"] = "rowKind eventId measureId findingId change group unit tier disposition evidenceDigest links",
             ["EffectRow"] = "rowKind operationId summary detail",
             ["EvidenceRow"] = "rowKind id kind pins limitations",
-            ["ReadingRow"] = "rowKind identityDigest side identityState morphs occurrences observed expectationIds sourceRefs signature",
+            ["ReadingRow"] = "rowKind identityDigest side identityState morphs occurrences observed expectationIds sourceRefs signature splitOfListedEntry",
             ["ExpectationRow"] = "rowKind id assertion reference actorId revisionId readingIdentityDigest context sourceRefs before after",
             ["TraceNode"] = "id parentId kind label reasonCode objectRefs children detailTruncated",
             ["SourceRow"] = "rowKind id citation locator excerpt excerptComplete actorId",

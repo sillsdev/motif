@@ -9,6 +9,7 @@ internal sealed class TrialGateEvidence
 {
     private readonly HashSet<string> _held = new(StringComparer.Ordinal);
     private readonly HashSet<string> _doubled = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _splitListed = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ReadingPatternCover> _patterned = new(StringComparer.Ordinal);
     private readonly HashSet<string> _undecided = new(StringComparer.Ordinal);
     private readonly List<(string Word, ReadingSignature Lost, bool Approved, IReadOnlyList<ReadingSignature> Remaining)> _lost = [];
@@ -71,6 +72,7 @@ internal sealed class TrialGateEvidence
         {
             case SecondReading.HeldApproved: _held.Add(item.Word); break;
             case SecondReading.Doubled: _doubled.Add(item.Word); break;
+            case SecondReading.SplitListed: _splitListed.Add(item.Word); break;
             case SecondReading.Undecided: _undecided.Add(item.Word); break;
             case SecondReading.PatternExcused: _patterned.TryAdd(item.Word, verdict.Pattern!); break;
         }
@@ -201,7 +203,7 @@ internal sealed class TrialGateEvidence
 
     /// <summary>The words no hold names because a pattern accepts their double, grouped by that pattern.</summary>
     internal IReadOnlyList<TrialPatternExcused> PatternExcused =>
-        [.. _patterned.Where(pair => !_held.Contains(pair.Key) && !_doubled.Contains(pair.Key))
+        [.. _patterned.Where(pair => !_held.Contains(pair.Key) && !_doubled.Contains(pair.Key) && !_splitListed.Contains(pair.Key))
             .GroupBy(pair => (pair.Value.PatternId, pair.Value.Name))
             .OrderBy(group => group.Key.PatternId, StringComparer.Ordinal)
             .Select(group => new TrialPatternExcused(group.Key.PatternId, group.Key.Name, group.Count(),
@@ -210,6 +212,15 @@ internal sealed class TrialGateEvidence
     internal IReadOnlyList<string> HeldWords => _held.Order(StringComparer.Ordinal).ToArray();
     /// <summary>Words outside the approved and gold words that parsed before and gained more Readings after, in no case held as approved.</summary>
     internal IReadOnlyList<string> DoubledWords => _doubled.Except(_held).Order(StringComparer.Ordinal).ToArray();
+    /// <summary>Words whose every new second reading splits a listed word, in no case held for an unmarked second reading.</summary>
+    internal IReadOnlyList<string> SplitListedWords
+    {
+        get
+        {
+            var other = _held.Concat(_doubled).Select(Key).ToHashSet(StringComparer.Ordinal);
+            return _splitListed.Where(word => !other.Contains(Key(word))).Order(StringComparer.Ordinal).ToArray();
+        }
+    }
 
     internal bool HoldIdentityUnavailable => _undecided.Count > 0;
 

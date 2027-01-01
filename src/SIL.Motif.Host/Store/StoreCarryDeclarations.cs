@@ -22,6 +22,7 @@ internal static class StoreCarryDeclarations
         ("expectedOpen", TrialDeclarationKinds.Open),
         ("expectedWork", TrialDeclarationKinds.ExpectedWork),
         ("expectedLostReadings", TrialDeclarationKinds.LostReading),
+        ("expectedSplitListed", TrialDeclarationKinds.ExpectedSplitListed),
     ];
 
     private const string Gain = "gain";
@@ -138,7 +139,7 @@ internal static class StoreCarryDeclarations
             try
             {
                 using var document = JsonDocument.Parse(reader.GetString(1));
-                var read = StartLists.Select((list, index) => (list.Kind, Lines: list.Kind == TrialDeclarationKinds.ExpectedWork
+                var read = StartLists.Select((list, index) => (list.Kind, Lines: list.Kind is TrialDeclarationKinds.ExpectedWork or TrialDeclarationKinds.ExpectedSplitListed
                         ? Reason(document.RootElement[index]) : Strings(document.RootElement[index])))
                     .ToArray();
                 if (proposal is not null)
@@ -160,7 +161,7 @@ internal static class StoreCarryDeclarations
             SELECT TrialJobId, ProposalId, MIN(CreatedUtc) OVER (PARTITION BY TrialJobId),
                 CASE WHEN json_valid(SummaryJson) THEN json_extract(SummaryJson, '$.laterDeclarations',
                     '$.lossDeclarations', '$.gate.expectedLosses', '$.expectedCappedWords', '$.heldWaivedWords',
-                    '$.gainTargets', '$.openWaivedWords', '$.expectedWorkReason', '$.unusedWorkReason', '$.losses.lostGoldReadings') END
+                    '$.gainTargets', '$.openWaivedWords', '$.expectedWorkReason', '$.unusedWorkReason', '$.losses.lostGoldReadings', '$.expectedSplitListedReason', '$.unusedSplitListedReason') END
             FROM old.ReviewReports WHERE ProposalId IN ({OpenProposals})
             ORDER BY TrialJobId, COALESCE(json_extract({summary}, '$.judgedUtc'), CreatedUtc) DESC, ReportId DESC;
             """;
@@ -237,6 +238,7 @@ internal static class StoreCarryDeclarations
         Add(TrialDeclarationKinds.GoldDoubled, Strings(root[4]), Since(TrialDeclarationKinds.GoldDoubled));
         Add(TrialDeclarationKinds.Open, Strings(root[6]), Since(TrialDeclarationKinds.Open));
         Add(TrialDeclarationKinds.ExpectedWork, Reason(root[7]).Concat(Reason(root[8])), Since(TrialDeclarationKinds.ExpectedWork));
+        Add(TrialDeclarationKinds.ExpectedSplitListed, Reason(root[10]).Concat(Reason(root[11])), Since(TrialDeclarationKinds.ExpectedSplitListed));
         if (root[9].ValueKind != JsonValueKind.Null)
             Add(TrialDeclarationKinds.LostReading, root[9].Deserialize<IReadOnlyList<TrialLostCause>>(ReviewJson.Options)!
                 .Where(group => group.Reason is not null).Select(group => group.DeclarationLine(group.Reason!)),
@@ -272,6 +274,7 @@ internal static class StoreCarryDeclarations
         TrialDeclarationKinds.Open => "Words meant to stay without a reading (--expect-open)",
         TrialDeclarationKinds.ExpectedWork => "Why parser work was meant to rise (--expect-work)",
         TrialDeclarationKinds.LostReading => "Causes of lost readings meant to happen (--expect-lost-reading)",
+        TrialDeclarationKinds.ExpectedSplitListed => "Why new second readings that split a listed word were accepted (--expect-split-listed)",
         _ => kind,
     };
 

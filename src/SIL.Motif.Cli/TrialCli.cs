@@ -9,7 +9,7 @@ internal static class TrialCli
     private static readonly HashSet<string> Allowed = new(StringComparer.Ordinal)
     {
         "project", "job", "report", "latest", "limit", "out", "select", "refresh-report", "expect-loss", "expect-declared-sets",
-        "expect-capped", "expect-gold-doubled", "expect-open", "expect-work", "expect-lost-reading", "force",
+        "expect-capped", "expect-gold-doubled", "expect-open", "expect-work", "expect-split-listed", "expect-lost-reading", "force",
         "json", "autonomous",
     };
 
@@ -23,7 +23,7 @@ internal static class TrialCli
             return null;
         }
         foreach (var name in new[] { "job", "report", "out", "select", "expect-loss", "expect-declared-sets",
-                     "expect-gold-doubled", "expect-open", "expect-work", "expect-lost-reading", "expect-capped", "limit" })
+                     "expect-gold-doubled", "expect-open", "expect-work", "expect-split-listed", "expect-lost-reading", "expect-capped", "limit" })
             if (flags.TryGetValue(name, out var value) && value is "true" or "")
             {
                 problem = $"--{name} needs a value.";
@@ -45,6 +45,7 @@ internal static class TrialCli
             flags.GetValueOrDefault("expect-gold-doubled"),
             flags.TryGetValue("force", out var forceValue) && !string.Equals(forceValue, "false", StringComparison.OrdinalIgnoreCase),
             flags.GetValueOrDefault("expect-capped"), flags.GetValueOrDefault("expect-open"),
-            flags.GetValueOrDefault("expect-work"), flags.GetValueOrDefault("expect-lost-reading"));
+            flags.GetValueOrDefault("expect-work"), flags.GetValueOrDefault("expect-lost-reading"),
+            flags.GetValueOrDefault("expect-split-listed"));
     }
 }

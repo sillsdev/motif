@@ -28,6 +28,8 @@ public enum SecondReading
     [JsonStringEnumMemberName("undecided")] Undecided,
     /// <summary>A hold that an accepting Guide pattern excuses.</summary>
     [JsonStringEnumMemberName("pattern-excused")] PatternExcused,
+    /// <summary>Every new second reading carries the parser's mark that it splits a listed word.</summary>
+    [JsonStringEnumMemberName("split-listed")] SplitListed,
 }
 
 /// <summary>What one Trial's declarations and change bring to judging a word.</summary>
@@ -149,8 +151,6 @@ public static class WordTrialVerdict
     private static (SecondReading Result, ReadingPatternCover? Pattern) JudgeSecondReading(ReviewCaseDelta item,
         IReadOnlyList<ReadingRow> readings, IReadOnlySet<string>? declaredSets, Func<ReadingPatternCover?>? pattern)
     {
-        (SecondReading, ReadingPatternCover?) Hold(SecondReading held) =>
-            pattern?.Invoke() is { Accepts: true } found ? (SecondReading.PatternExcused, found) : (held, null);
         var approved = ApprovedIds(item);
         // An approved word, or one of a declared gold set, is judged as approved; any other only for a doubled reading.
         var outside = approved.Count == 0 &&
@@ -166,6 +166,19 @@ public static class WordTrialVerdict
             !exactBefore.Any(exact => SameMorphology(exact, reading))));
         var novelUnsignedAfter = DistinctMorphology(after.Where(reading => !HasExactIdentity(reading) &&
             !exactAfter.Any(exact => SameMorphology(exact, reading))));
+        bool AllAddedSplit()
+        {
+            var beforeIds = exactBefore.Select(old => old.IdentityDigest).ToHashSet(StringComparer.Ordinal);
+            var addedExact = exactAfter.Where(now => !beforeIds.Contains(now.IdentityDigest)).ToArray();
+            var addedTotal = addedExact.Length + novelUnsignedAfter.Length;
+            return addedTotal > 0 &&
+                addedExact.All(reading => !string.IsNullOrWhiteSpace(reading.SplitOfListedEntry)) &&
+                novelUnsignedAfter.All(reading => !string.IsNullOrWhiteSpace(reading.SplitOfListedEntry));
+        }
+        (SecondReading, ReadingPatternCover?) Hold(SecondReading held) =>
+            pattern?.Invoke() is { Accepts: true } found ? (SecondReading.PatternExcused, (ReadingPatternCover?)found)
+            : AllAddedSplit() ? (SecondReading.SplitListed, null)
+            : (held, null);
         var unapprovedBefore = exactBefore.Count(Unapproved);
         var unapprovedAfter = exactAfter.Count(Unapproved);
         // An unsigned Reading may or may not be a new identity, so it widens the count it sits in.

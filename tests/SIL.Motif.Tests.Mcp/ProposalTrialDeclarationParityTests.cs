@@ -181,4 +181,69 @@ public sealed class ProposalTrialDeclarationParityTests(PristineProjectFixture p
         Assert.Contains(refresh ? "--" + argument.Replace('_', '-') : "--refresh-report", shared.Refusal!.Message, StringComparison.Ordinal);
         Assert.Equal((shared.Refusal.Code, shared.Refusal.Message), (outcome.Refusal?.Code, outcome.Refusal?.Message));
     }
+
+    [Fact]
+    public async Task ExpectSplitListedWithReasonRecordsUnderMcpAndBlankReasonRefusesEqually()
+    {
+        var projectPath = pristine.CopyProjectFile();
+        using var privateRoot = PrivateManagedRoot.UseTemporary("SIL.Motif.Tests.ReadTools");
+        var managedRoot = RunnerOptions.ResolveRoot();
+        var locator = new ProjectLocator(projectPath, Path.GetFileNameWithoutExtension(projectPath));
+        var key = ProjectWorkspaceKey.Compute(locator);
+        using (var machine = MachineDatabase.Open(managedRoot))
+            new KnownProjectRegistry(machine).Record(key, projectPath, DateTimeOffset.UtcNow);
+        RecordCappedTrial(projectPath, key);
+        var context = new ServerContext(projectPath, "1.0", new NoRunnerLauncher(new JobRunnerLaunchOptions(managedRoot, null)),
+            new ActivityLog(), ToolProfile.Builtin, TextWriter.Null).ForActor(TestActors.Mcp);
+        var tool = AgentTools.All.Single(item => item.Name == "motif_proposal_trial");
+
+        var blankArgs = new JsonObject
+        {
+            ["proposal_id"] = Proposal, ["project"] = projectPath, ["refresh_report"] = true, ["expect_split_listed"] = "   ",
+        };
+        var blankOutcome = await tool.Run(context, new ToolArgs(blankArgs, tool.ArgumentNames), CancellationToken.None);
+        var sharedBlank = ProposalTrialReads.Run(
+            new ProposalTrialRequest(projectPath, Proposal, RefreshReport: true, ExpectSplitListed: "   "), TestActors.Mcp);
+        Assert.False(sharedBlank.Succeeded);
+        Assert.Equal((sharedBlank.Refusal!.Code, sharedBlank.Refusal.Message), (blankOutcome.Refusal?.Code, blankOutcome.Refusal?.Message));
+
+        var okArgs = new JsonObject
+        {
+            ["proposal_id"] = Proposal, ["project"] = projectPath, ["refresh_report"] = true,
+            ["expect_split_listed"] = "compounds intentionally split",
+        };
+        var okOutcome = await tool.Run(context, new ToolArgs(okArgs, tool.ArgumentNames), CancellationToken.None);
+        Assert.Null(okOutcome.Refusal);
+        using var database = ProjectMotifDatabase.Open(projectPath);
+        var read = new TrialReviewCommands(database).Read(new ReviewReadRequest(key, Proposal));
+        var declared = Assert.Single(Assert.IsType<AvailableTrialResult>(read.Value).Report.LaterDeclarations!);
+        Assert.Equal(TrialDeclarationKinds.ExpectedSplitListed, declared.Kind);
+        Assert.Equal(TestActors.Mcp.Identity, declared.DeclaredBy);
+        Assert.Equal(["compounds intentionally split"], declared.Lines);
+    }
+
+    [Fact]
+    public async Task MotifTrialRefusesBlankExpectSplitListedReason()
+    {
+        var projectPath = pristine.CopyProjectFile();
+        using var privateRoot = PrivateManagedRoot.UseTemporary("SIL.Motif.Tests.ReadTools");
+        var managedRoot = RunnerOptions.ResolveRoot();
+        var locator = new ProjectLocator(projectPath, Path.GetFileNameWithoutExtension(projectPath));
+        var key = ProjectWorkspaceKey.Compute(locator);
+        using (var machine = MachineDatabase.Open(managedRoot))
+            new KnownProjectRegistry(machine).Record(key, projectPath, DateTimeOffset.UtcNow);
+        var context = new ServerContext(projectPath, "1.0", new NoRunnerLauncher(new JobRunnerLaunchOptions(managedRoot, null)),
+            new ActivityLog(), ToolProfile.Builtin, TextWriter.Null).ForActor(TestActors.Mcp);
+        var tool = AgentTools.All.Single(item => item.Name == "motif_trial");
+        var arguments = new JsonObject
+        {
+            ["proposal"] = Proposal, ["project"] = projectPath, ["expect_split_listed"] = "   ",
+        };
+
+        var outcome = await tool.Run(context, new ToolArgs(arguments, tool.ArgumentNames), CancellationToken.None);
+
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal("tool.invalid-argument", outcome.Refusal!.Code);
+        Assert.Contains("expect_split_listed", outcome.Refusal.Message, StringComparison.Ordinal);
+    }
 }
