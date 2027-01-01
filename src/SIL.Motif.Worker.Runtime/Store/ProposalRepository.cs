@@ -254,7 +254,7 @@ internal sealed class DraftAuthoredContentException()
     : InvalidOperationException("This Draft has a Rationale or Comments or pictures; its authored content is kept.");
 
 /// <summary>A Proposal's identity and label, read without its revision content.</summary>
-public sealed record ProposalListing(CanonicalId ProposalId, string? Label);
+public sealed record ProposalListing(CanonicalId ProposalId, string? Label, string? Status = null);
 
 /// <summary>Selection options for current Proposal rows.</summary>
 public sealed record ProposalListFilter(string? Status = null, bool IncludeArchived = false);
@@ -361,13 +361,16 @@ public sealed class ProposalRepository : IProposalRepository
         using var command = connection.CreateCommand();
         var archived = filter.IncludeArchived ? "" :
             " AND (p.Status NOT IN ('applied', 'rejected', 'superseded', 'withdrawn') OR p.DraftName IS NOT NULL)";
-        command.CommandText = "SELECT p.ProposalId, p.Label FROM Proposals p WHERE ($status IS NULL OR p.Status = $status)" +
+        command.CommandText = "SELECT p.ProposalId, p.Label, p.Status FROM Proposals p WHERE ($status IS NULL OR p.Status = $status)" +
             archived + " ORDER BY p.ProposalId;";
         command.Parameters.AddWithValue("$status", (object?)filter.Status ?? DBNull.Value);
         using var reader = command.ExecuteReader();
         var listings = new List<ProposalListing>();
         while (reader.Read())
-            listings.Add(new ProposalListing(CanonicalId.Parse(reader.GetString(0)), reader.IsDBNull(1) ? null : reader.GetString(1)));
+            listings.Add(new ProposalListing(
+                CanonicalId.Parse(reader.GetString(0)),
+                reader.IsDBNull(1) ? null : reader.GetString(1),
+                reader.IsDBNull(2) ? null : reader.GetString(2)));
         return listings;
     }
 

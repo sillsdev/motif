@@ -44,6 +44,19 @@ public sealed class MemoryBudgetTests(ITestOutputHelper output)
         Assert.Contains("'motif query affected'", text);
         Assert.Contains("reading the parse of 50000 word types", text);
         Assert.Contains("1200 MB of managed memory in use against a budget of 1024 MB", text);
+        Assert.Contains("such as 2G", text);
+    }
+
+    [Theory]
+    [InlineData(2L << 30, "4G")]
+    [InlineData(3L << 30, "6G")]
+    [InlineData(4L << 30, "8G")]
+    public void GoingOverAtOrAboveTwoGigabytesSuggestsALargerBudget(long limitBytes, string expectedSuggestion)
+    {
+        var ledger = new MemoryBudgetLedger(limitBytes);
+        var text = ledger.Refusal("motif proposals", "listing Proposals", limitBytes);
+        Assert.DoesNotContain("such as 2G", text, StringComparison.Ordinal);
+        Assert.Contains(expectedSuggestion, text, StringComparison.Ordinal);
     }
 
     [Fact]
