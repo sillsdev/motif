@@ -1,5 +1,7 @@
 using System.Text.Json;
+using SIL.LCModel;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Commands.Catalog;
 
@@ -44,4 +46,9 @@ internal sealed class EditDerivationalAffixRestrictionDefinition : ComposerDefin
     /// <inheritdoc />
     public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, EditDerivationalAffixRestrictionIntent intent) =>
         EditDerivationalAffixRestrictionComposer.Build(context.Cache, intent);
+
+    /// <inheritdoc />
+    public override IReadOnlyList<ComposedRelatedObject>? RelatedObjects(
+        LcmCache cache, EditDerivationalAffixRestrictionIntent intent) =>
+        ToExceptionFeaturesOverwriteWarning.ReadForEdit(cache, intent);
 }
