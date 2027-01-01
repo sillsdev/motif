@@ -101,6 +101,7 @@ public static class WordTraceQuery
         {
             return CommandOutcome<WordTraceResponse>.Refused(ProjectWorkLimit.InvalidConfiguration(request.ProjectPath, exception));
         }
+        using var setting = ListedStemGuesses.Hold(request.ProjectPath);
         using var invoker = new PanGlossInvoker(parserPath).ForProject(request.ProjectPath);
         if (!warm) return Said(Query(request, new PanGlossTracer(invoker, limit.Limit), cancellationToken, onProgress, notice: notice), limit);
         using var tracer = TryWordSessions.TracerFor(parserPath, invoker, limit.Limit);

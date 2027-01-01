@@ -735,6 +735,20 @@ public static class CheckCommand
                 .OfType<CheckNegativeConflict>()
                 .ToArray()
             : [];
+        var refusedGuesses = words
+            .Select(word =>
+            {
+                var now = Of(after, word);
+                var evidence = now.Evidence;
+                if (RefusedListedStemGuess.StemsOf(evidence?.RefusedListedStemGuesses).Count == 0 &&
+                    after.GetValueOrDefault(word) is { Unknown: "not-segmentable" } &&
+                    casing.Expand([word]).Words.ElementAtOrDefault(1) is { } lower)
+                    evidence = after.GetValueOrDefault(lower)?.Evidence ?? evidence;
+                var stems = RefusedListedStemGuess.StemsOf(evidence?.RefusedListedStemGuesses);
+                return stems.Count == 0 ? null : new CheckRefusedGuess(word, stems) { NoReading = now.Readings.Count == 0 };
+            })
+            .OfType<CheckRefusedGuess>()
+            .ToArray();
 
         return new CheckResponse("", "", "", words.Count, 0, Rows(gained), Rows(lost), sameText, Rows(doubled),
             new CheckNever(never.Count, judged, parsing, neverUnknown), Rows(unknown), Rows(silent),
@@ -748,6 +762,7 @@ public static class CheckCommand
             OpenWords = Rows(open),
             Hold = HoldsOf(gate, sum),
             NegativeSetConflicts = negativeConflicts.Length == 0 ? null : Rows(negativeConflicts),
+            RefusedListedStemGuesses = refusedGuesses.Length == 0 ? null : Rows(refusedGuesses),
             PatternsNotRead = excuses?.Unavailable == true
                 ? "The Baseline's ambiguity patterns or the project's opinions could not be read, so every double is listed."
                 : null,

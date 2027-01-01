@@ -28,6 +28,9 @@ public sealed record PanGlossTraceDetails(
     public bool ReportedCompleted { get; init; } = true;
     public bool SearchCompleted => ReportedCompleted && !Capped && !TimedOut && !InvalidShape;
 
+    /// <summary>Candidate guessed roots refused because they matched a listed stem; null when off or empty.</summary>
+    public IReadOnlyList<SIL.Motif.Contract.Responses.RefusedListedStemGuess>? RefusedListedStemGuesses { get; init; }
+
     /// <summary>
     /// Which limit ended the search, in words: the work limit counts parser work (<see cref="ParserWork"/>) when
     /// recorded; the time safety net depends on how fast this computer is. <see langword="null"/> when neither

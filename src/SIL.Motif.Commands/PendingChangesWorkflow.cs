@@ -20,6 +20,7 @@ using SIL.Motif.Host.Analysis;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Config;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
@@ -495,6 +496,9 @@ public static class PendingChangesWorkflow
         if (trial.FreshnessReasons?.Contains("parser-unavailable") != true &&
             TrialBuildCheck.Refuse(trial.Build, projectPath, proposalId, trial.JobId, parserPath) is { } differs)
             return differs;
+        if (trial.Freshness == TrialFreshness.ListedStemSettingChanged)
+            return new Refusal("apply.trial-stale", FailureReason.Refused,
+                "Since the Trial, " + ListedStemGuesses.ChangedReason + ".");
         return trial.Freshness == TrialFreshness.Current ? null : TrialStale();
     }
 

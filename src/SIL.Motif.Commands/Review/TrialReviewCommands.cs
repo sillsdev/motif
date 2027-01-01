@@ -474,13 +474,13 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         if (LatestReport(job.ProjectKey, proposal, job.JobId) is { } identity)
         {
             var saved = new ReviewReportRepository(_database).ReadPins(new ReviewReportId(identity.Id));
-            if (saved is not null) return Freshness(saved, newest, currentIntent, currentBaseline, Tried);
+            if (saved is not null) return Freshness(saved, newest, currentIntent, currentBaseline, Tried, job.ResultJson);
         }
         var pins = TrialJobPins.ReadPins(job, Tried(),
             new AssessmentRepository(_database), readBefore,
             parsed is { } given ? (given.Proposal.ProposalId.Value, given.IntentDigest) : null);
         return pins is null ? new Freshness(FreshnessRelation.Unknown, ["freshness-unavailable"])
-            : Freshness(pins, newest, currentIntent, currentBaseline, Tried);
+            : Freshness(pins, newest, currentIntent, currentBaseline, Tried, job.ResultJson);
     }
 
     // A read answers over an unreadable settings file; Apply reads the file itself and fails on it.
@@ -492,7 +492,7 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
 
     private Freshness Freshness(ReportPins pins, TrialJobListing? newest = null,
         Func<string, string?>? currentIntent = null, Func<BaselineToken?>? currentBaseline = null,
-        Func<TrialJobInput?>? triedInput = null)
+        Func<TrialJobInput?>? triedInput = null, string? trialResultJson = null)
     {
         var reasons = new List<string>();
         try
@@ -524,12 +524,19 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         if (baseline is null) unknown = true;
         else if (!baseline.HasSameSemanticIdentity(pins.BaselineToken)) reasons.Add("baseline-changed");
         var (parser, detail) = _parser.Value;
-        var expected = parser is null ? null
-            : ListedStemGuesses.ParserKey(parser, RefusedWhenReading(_database.Project.FullFwDataPath));
+        var refused = RefusedWhenReading(_database.Project.FullFwDataPath);
+        var expected = parser is null ? null : ListedStemGuesses.ParserKey(parser, refused);
+        var beforeMatchesExpected = expected is not null && pins.Checkpoints.Any(pin =>
+            pin.Side == Side.Before && !string.IsNullOrWhiteSpace(pin.ParserDigest) && pin.ParserDigest == expected);
         foreach (var pin in pins.Checkpoints)
         {
             if (expected is null || string.IsNullOrWhiteSpace(pin.ParserDigest) || pin.ParserDigest == expected) continue;
             var setting = ListedStemGuesses.OnlySettingDiffers(pin.ParserDigest, expected);
+            // A Proposal may turn GuessRoots off on its candidate while the setting is on for the live project.
+            if (setting && refused && pin.Side == Side.After && beforeMatchesExpected &&
+                ListedStemGuesses.CandidateTurnedGuessRootsOff(trialResultJson ??
+                    new JobRepository(_database).GetWithoutDryRun(pins.TrialJobId)?.ResultJson))
+                continue;
             reasons.Add(setting ? ListedStemGuesses.ChangedCode : "parser-changed");
             if (setting) detail = ListedStemGuesses.ChangedReason + ".";
         }

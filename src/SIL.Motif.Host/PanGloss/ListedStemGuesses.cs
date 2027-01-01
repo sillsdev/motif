@@ -70,6 +70,23 @@ public static class ListedStemGuesses
         first is not null && second is not null &&
         (first == ParserKey(second, true) || second == ParserKey(first, true));
 
+    /// <summary>Whether a completed Trial's result JSON recorded that its candidate grammar turned <c>GuessRoots</c> off.</summary>
+    public static bool CandidateTurnedGuessRootsOff(string? resultJson)
+    {
+        if (string.IsNullOrWhiteSpace(resultJson)) return false;
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(resultJson);
+            return document.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object &&
+                document.RootElement.TryGetProperty("candidateGuessRootsOff", out var value) &&
+                value.ValueKind == System.Text.Json.JsonValueKind.True;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>The freshness reason of a Trial made with the other value of the setting.</summary>
     public const string ChangedCode = "listed-stem-setting-changed";
 

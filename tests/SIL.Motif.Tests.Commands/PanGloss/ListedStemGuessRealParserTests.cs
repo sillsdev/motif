@@ -3,13 +3,21 @@ using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
+using SIL.Motif.Cli.Rendering;
+using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Assess;
+using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Contract.Query.Readings;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Tests.Parser;
+using SIL.Motif.Worker.Jobs;
+using SIL.Motif.Worker.Store;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands.PanGloss;
@@ -50,6 +58,121 @@ public sealed class ListedStemGuessRealParserTests
         Assert.Equal(0, olderUnadmitted["xkkk"].Readings);
         Assert.All(older.Values, word => Assert.DoesNotContain("refusedListedStemGuesses", word.Row));
         Assert.DoesNotContain(off.Values, word => word.Row.Contains("refusedListedStemGuesses", StringComparison.Ordinal));
+    }
+
+    [RealParserFact]
+    public async Task RefusedListedStemIsPersistedAndSurfacedInWordsCheckAndTrace()
+    {
+        using var project = new ConformanceProject();
+        MakeItGuess(project.FwDataPath);
+        TurnOn(project.FwDataPath);
+        var words = new[] { "k", "kkk", "xkkk", "xkk" };
+        var folder = MachineScope.UniqueScratch("motif-listed-stem-surface-");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            using var invoker = new PanGlossInvoker(PanGlossExecutable.TryLocate()).ForProject(project.FwDataPath);
+            var outcome = await invoker.RunAsync(new PanGlossRequest.Batch(project.FwDataPath, words, TimeSpan.FromSeconds(30),
+                ParserWorkLimit.Default) { CollectAnalyses = true, ScreenFirst = true, WorkDirectory = folder },
+                "test:listed-stem-surface", CancellationToken.None);
+            Assert.True(outcome is PanGlossOutcome.Completed, outcome.ToString());
+
+            var analysesPath = Path.Combine(folder, "analyses.jsonl");
+            var evidence = ParseMorphEvidence.ReadFile(analysesPath, words).ToDictionary(row => row.Word);
+            Assert.Equal(["kkk"], RefusedListedStemGuess.StemsOf(evidence["xkkk"].RefusedListedStemGuesses));
+            Assert.Null(evidence["xkk"].RefusedListedStemGuesses);
+
+            // WordLayers keeps refusedListedStemGuesses and leaves rows without one compact.
+            var dbPath = Path.Combine(folder, "layers.sqlite");
+            using (var db = MotifDatabase.OpenOwned(dbPath,
+                new Contract.Projects.ProjectLocator(project.FwDataPath, "test"), MotifSchema.CurrentSchema, new Version(1, 0)))
+            using (var connection = db.OpenConnection())
+            using (var transaction = connection.BeginTransaction())
+            {
+                var assessed = words.Select(word => new AssessedWord(word,
+                    evidence[word].Analyses.Count > 0 ? WordOutcome.Analysed.ToStoredOutcome() : WordOutcome.NoAnalysis.ToStoredOutcome(),
+                    [], 0) { Morphology = evidence[word] }).ToArray();
+                var layerId = WordLayers.Write(connection, transaction, null, assessed);
+                var loaded = WordLayers.Read(connection, transaction, layerId).ToDictionary(row => row.Word);
+                Assert.Equal(["kkk"], RefusedListedStemGuess.StemsOf(loaded["xkkk"].Morphology?.RefusedListedStemGuesses));
+                Assert.Null(loaded["xkk"].Morphology?.RefusedListedStemGuesses);
+                using var extraCmd = connection.CreateCommand();
+                extraCmd.Transaction = transaction;
+                extraCmd.CommandText = "SELECT ExtraJson FROM WordResults WHERE Word = 'xkk';";
+                Assert.DoesNotContain("refusedListedStemGuesses", extraCmd.ExecuteScalar() as string ?? string.Empty,
+                    StringComparison.Ordinal);
+                extraCmd.CommandText = "SELECT ExtraJson FROM WordResults WHERE Word = 'xkkk';";
+                Assert.Contains("refusedListedStemGuesses", extraCmd.ExecuteScalar() as string ?? string.Empty,
+                    StringComparison.Ordinal);
+                transaction.Commit();
+            }
+
+            // query words parse index + JSON projection round-trips refusedListedStemGuesses.
+            var built = RealizesParseIndex.FromBatch(analysesPath, words);
+            using var buffer = new MemoryStream();
+            built.Write(buffer);
+            buffer.Position = 0;
+            var reloaded = RealizesParseIndex.Read(buffer)!;
+            Assert.Equal(["kkk"], reloaded.Get("xkkk")!.RefusedListedStemGuesses);
+            Assert.Null(reloaded.Get("xkk")!.RefusedListedStemGuesses);
+            var parseNode = ParseJson.Of(RowParse.Of("xkkk", new WordReadings(
+                reloaded.Get("xkkk")!.Analyses.Count > 0 ? ReadingStates.Parsed : ReadingStates.None, [],
+                reloaded.Get("xkkk")!.RefusedListedStemGuesses)), ["en"]);
+            Assert.Equal(["kkk"], parseNode["refusedListedStemGuesses"]!.AsArray().Select(item => item!.GetValue<string>()));
+            var offNode = ParseJson.Of(RowParse.Of("xkk", new WordReadings(ReadingStates.Parsed, [])), ["en"]);
+            Assert.Null(offNode["refusedListedStemGuesses"]);
+
+            // check JSON + CLI text name the refused listed stem.
+            var before = words.ToDictionary(w => w, _ => new CheckCommand.Answer([], null, 0));
+            var after = words.ToDictionary(w => w, w => new CheckCommand.Answer([], null, 0) { Evidence = evidence[w] });
+            var check = CheckCommand.Compare(words, [], LowercasePass.None, before, after);
+            Assert.NotNull(check.RefusedListedStemGuesses);
+            var row = Assert.Single(check.RefusedListedStemGuesses!.Rows);
+            Assert.Equal("xkkk", row.Word);
+            Assert.Equal(["kkk"], row.Stems);
+            Assert.Contains("kkk", CommandTextRenderer.Render(
+                Contract.Commands.CommandOutcome<CheckResponse>.Success(check), asJson: false).Output);
+
+            // Real WarmPanGlossPool serve launch with --refuse-listed-stem-guesses returns trace-details naming kkk.
+            using var pool = new WarmPanGlossPool(PanGlossExecutable.TryLocate()!);
+            using var tracer = new WarmFirstTracer(pool, new PanGlossTracer(invoker));
+            var traceOutcome = await tracer.TraceAsync(project.FwDataPath, "t1", project.FwDataPath, "xkkk", CancellationToken.None);
+            var completed = Assert.IsType<PanGlossTraceOutcome.Completed>(traceOutcome);
+            Assert.NotNull(completed.Document);
+            Assert.Equal(["kkk"], RefusedListedStemGuess.StemsOf(completed.Document!.Details.RefusedListedStemGuesses));
+            var traceResponse = TraceDiagnosticProjection.Build(completed.Document, complete: true, stopReason: null, elapsedMs: 1);
+            // Exercise TraceDiagnosticCapture.Attach directly (the live motif trace path).
+            var locator = new Contract.Projects.ProjectLocator(project.FwDataPath, "test");
+            var baseline = new Worker.Baselines.BaselineRecord(
+                "test",
+                new Contract.Baselines.BaselineToken("test", "sha256:" + new string('1', 64), "projection-v1",
+                    "2026-10-05T00:00:00Z", "sha256:" + new string('2', 64)),
+                Path.GetDirectoryName(project.FwDataPath)!,
+                project.FwDataPath,
+                DateTimeOffset.UtcNow,
+                DateTimeOffset.UtcNow);
+            var attached = TraceDiagnosticCapture.Attach(traceResponse, baseline, locator, wallElapsedMs: 1);
+            Assert.Equal(["kkk"], RefusedListedStemGuess.StemsOf(attached.Reading.RefusedListedStemGuesses));
+            Assert.Contains("kkk", CommandTextRenderer.Render(
+                Contract.Commands.CommandOutcome<WordTraceResponse>.Success(attached), asJson: false).Output);
+            var traceJson = CommandTextRenderer.Render(
+                Contract.Commands.CommandOutcome<WordTraceResponse>.Success(attached), asJson: true).Output;
+            Assert.Contains("refusedListedStemGuesses", traceJson, StringComparison.Ordinal);
+            Assert.Contains("kkk", traceJson, StringComparison.Ordinal);
+            var explainJson = ExplainOutput.Document(attached).ToJsonString();
+            Assert.Contains("refusedListedStemGuesses", explainJson, StringComparison.Ordinal);
+            Assert.Contains("kkk", explainJson, StringComparison.Ordinal);
+            // Also verify TraceDiagnosticCapture.Attach preserves refused guesses when unparsed with no attempts.
+            var unparsed = attached with
+            {
+                Parsed = false,
+                Reading = attached.Reading with { Attempts = [], Analyses = [], NoParseReasons = [] },
+            };
+            var attachedUnparsed = TraceDiagnosticCapture.Attach(unparsed, baseline, locator, wallElapsedMs: 1);
+            Assert.Equal(["kkk"], RefusedListedStemGuess.StemsOf(attachedUnparsed.Reading.RefusedListedStemGuesses));
+            Assert.Contains(attachedUnparsed.Reading.NoParseReasons, reason => reason.Contains("kkk", StringComparison.Ordinal));
+        }
+        finally { Directory.Delete(folder, recursive: true); }
     }
 
     private static async Task<Dictionary<string, (int Readings, string Row)>> ParseUnadmitted(string grammar, string[] words,

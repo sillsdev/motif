@@ -102,7 +102,7 @@ refuse-listed-stem-guesses = true
 
 It is off by default. A person turns it on or off by editing `<project>.motif.toml`; no Motif command writes it, Motif never writes it into the FieldWorks project, and agents never edit it. `config show` reports it. It has no effect when the project's root guessing is off.
 
-Every parse Motif starts uses it, and answers saved with one value are never used with the other: after a change the words are parsed again, and a Trial made before the change does not stand for an Apply after it. While it is on, an Affected Set is the whole word list, because no screen applies the setting, and `why-not` runs without it and says so.
+Every parse Motif starts uses it, and answers saved with one value are never used with the other: after a change the words are parsed again, and a Trial made before the change does not stand for an Apply after it. While it is on, an Affected Set is the whole word list, because no screen applies the setting, and `why-not` runs without it and says so. When a guess is refused, `query words` (`+parse`) and `check` show the refused guessed stem form(s) (`refusedListedStemGuesses`), and `trace` includes the full `refusedListedStemGuesses` record with the matched listed stem.
 
 ## Trial canary
 

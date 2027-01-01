@@ -221,8 +221,8 @@ public sealed class ReadingSpansTests : IDisposable
         var builder = new FixedBatchBuilder("{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"word\":\"a\","
             + "\"capped\":false,\"timedOut\":false,\"invalidShape\":false,\"analyses\":[]}\n");
         Assert.True(RealizesParseIndexCache.GetOrBuild(cache, grammar, ["a"], builder, _ => { }, default).Built);
-        var kept = Assert.Single(Directory.GetFiles(cache, "*.v10.gz"));
-        File.Move(kept, kept.Replace(".v10.gz", ".v9.gz", StringComparison.Ordinal));
+        var kept = Assert.Single(Directory.GetFiles(cache, "*.v11.gz"));
+        File.Move(kept, kept.Replace(".v11.gz", ".v10.gz", StringComparison.Ordinal));
 
         Assert.True(RealizesParseIndexCache.GetOrBuild(cache, grammar, ["a"], builder, _ => { }, default).Built);
         Assert.True(File.Exists(kept));
@@ -238,7 +238,7 @@ public sealed class ReadingSpansTests : IDisposable
         var trCustomKey = RealizesParseIndexCache.KeyFor(digest, ["IŞIK"], id, "tr-x-custom");
         Assert.NotEqual(invariantKey, trKey);
         Assert.Equal(trKey, trCustomKey);
-        Assert.EndsWith(".v10.gz", trKey, StringComparison.Ordinal);
+        Assert.EndsWith(".v11.gz", trKey, StringComparison.Ordinal);
 
         var dotlessSurface = "ışık".Normalize(NormalizationForm.FormD);
         var jsonl = "{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"word\":\"I\\u015eIK\""

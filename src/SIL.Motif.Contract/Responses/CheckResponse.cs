@@ -26,6 +26,16 @@ public sealed record CheckNegativeConflict(string Word, IReadOnlyList<string> Se
 /// <summary>A word a Trial would hold for <c>--expect-gold-doubled</c>, with its reading counts.</summary>
 public sealed record CheckDoubled(string Word, int Before, int After);
 
+/// <summary>A word where a guessed root was refused because it matched a listed stem.</summary>
+/// <param name="Word">The word.</param>
+/// <param name="Stems">The distinct refused guessed stem surface form(s), in order.</param>
+public sealed record CheckRefusedGuess(string Word, IReadOnlyList<string> Stems)
+{
+    /// <summary>Whether the word had no reading after the guess was refused.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NoReading { get; init; }
+}
+
 /// <summary>A word whose answer is not known on one side.</summary>
 /// <param name="Word">The word.</param>
 /// <param name="Side"><c>before</c>, <c>after</c> or <c>both</c>.</param>
@@ -141,6 +151,12 @@ public sealed record CheckResponse(string Draft, string Revision, string Compare
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public CheckRows<CheckMissingValue>? MissingValues { get; init; }
+
+    /// <summary>
+    /// Words where a guessed root was refused because it matched a listed stem; omitted when none.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public CheckRows<CheckRefusedGuess>? RefusedListedStemGuesses { get; init; }
 
     /// <summary>
     /// Gained words that belong to a declared negative review word set in <c>.motif.toml</c>, each naming its set id(s).

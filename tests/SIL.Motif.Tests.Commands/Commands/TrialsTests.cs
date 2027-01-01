@@ -451,6 +451,54 @@ public sealed class TrialsTests : IDisposable
     }
 
     [Fact]
+    public void TheApplyTrialCheckNamesTheListedStemSettingWhenItChanged()
+    {
+        using var fixture = new ProjectFixture(_root);
+        var proposal = fixture.SaveProposal();
+        var before = fixture.RecordPinnedAssessmentPair(proposal, "setting-root", AssessmentKinds.Coverage);
+        fixture.CreateJob(proposal.Json, "2026-09-24T12:00:00Z", "setting", ["setting-root"], baselineAssessmentIds: [before]);
+        File.WriteAllText(Path.ChangeExtension(fixture.Project.FullFwDataPath, ".motif.toml"),
+            "[parser]\nrefuse-listed-stem-guesses = true\n");
+
+        var refusal = PendingChangesWorkflow.CheckTrial(fixture.Database, fixture.Project, proposal.Id,
+            FakeParser.ExecutablePath);
+
+        Assert.Equal("apply.trial-stale", refusal?.Code);
+        Assert.Contains("refuse-listed-stem-guesses", refusal!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheApplyTrialCheckAcceptsAfterDifferingBySettingOnlyWhenCandidateGuessRootsOffIsRecorded()
+    {
+        using var fixture = new ProjectFixture(_root);
+        File.WriteAllText(Path.ChangeExtension(fixture.Project.FullFwDataPath, ".motif.toml"),
+            "[parser]\nrefuse-listed-stem-guesses = true\n");
+        var raw = ParserIdentity.KeyOf(FakeParser.ExecutablePath)!;
+        var hashed = SIL.Motif.Host.PanGloss.ListedStemGuesses.ParserKey(raw, true);
+
+        SIL.Motif.Contract.Commands.Refusal? Run(bool recordGuessRootsOff)
+        {
+            var proposal = fixture.SaveProposal();
+            BatchInvocationEvidence Inv(string id, string digest) => new("inv-" + id, "src", "src-h", digest,
+                "w", "w-h", "t", "t-h", "e", "e-h", null, ParserWorkLimit.Default, 1);
+            var afterId = (recordGuessRootsOff ? "off-" : "plain-") + "after";
+            var beforeId = (recordGuessRootsOff ? "off-" : "plain-") + "before";
+            fixture.RecordAssessment(proposal, afterId, AssessmentKinds.Coverage, invocation: Inv(afterId, raw));
+            fixture.RecordProjectAssessment(beforeId, AssessmentKinds.Coverage, Inv(beforeId, hashed),
+                [new AssessedWord("cat", "analysed", [])]);
+            fixture.CreateJob(proposal.Json, "2026-09-24T12:00:00Z", "job-" + afterId, [afterId],
+                baselineAssessmentIds: [beforeId], candidateGuessRootsOff: recordGuessRootsOff ? true : null);
+            return PendingChangesWorkflow.CheckTrial(fixture.Database, fixture.Project, proposal.Id,
+                FakeParser.ExecutablePath);
+        }
+
+        Assert.Null(Run(recordGuessRootsOff: true));
+        var refusal = Run(recordGuessRootsOff: false);
+        Assert.Equal("apply.trial-stale", refusal?.Code);
+        Assert.Contains("refuse-listed-stem-guesses", refusal!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AProposalWithNoTrialIsNotTried()
     {
         using var fixture = new ProjectFixture(_root);
@@ -965,7 +1013,7 @@ public sealed class TrialsTests : IDisposable
             IReadOnlyList<string> assessmentIds, bool allWords = false,
             IReadOnlyList<SIL.Motif.Model.Effects.ExpectedEffect>? effects = null, BaselineToken? baseline = null,
             IReadOnlyList<string>? baselineAssessmentIds = null, DroppedGrammar? droppedGrammar = null,
-            bool recordDroppedGrammar = true, string? sample = null)
+            bool recordDroppedGrammar = true, string? sample = null, bool? candidateGuessRootsOff = null)
         {
             var job = CreateRunningJob(proposalJson, createdUtc, jobId, ["cat"], allWords, baselineAssessmentIds, sample);
             var dryRun = PublishedDryRun(ProposalJsonParser.Parse(proposalJson), effects);
@@ -977,6 +1025,7 @@ public sealed class TrialsTests : IDisposable
                 allWords,
                 droppedGrammar = recordDroppedGrammar ? droppedGrammar ?? new DroppedGrammar([], 0) : null,
                 build = TrialBuildIdentity.Running(PanGlossExecutable.TryLocate()),
+                candidateGuessRootsOff,
             }, MotifJson.CreateOptions());
             _jobs.Transition(job.JobId, JobStatus.Completed, completion);
             return jobId;
@@ -1109,7 +1158,7 @@ public sealed class TrialsTests : IDisposable
         public void RecordProjectAssessment(string assessmentId, string kind, params AssessedWord[] words) =>
             RecordProjectAssessment(assessmentId, kind, null, words);
 
-        private void RecordProjectAssessment(string assessmentId, string kind, BatchInvocationEvidence? invocation,
+        internal void RecordProjectAssessment(string assessmentId, string kind, BatchInvocationEvidence? invocation,
             AssessedWord[] words)
         {
             _assessments.Record(new NewAssessmentRecord(

@@ -154,18 +154,36 @@ public sealed class ListedStemGuessTests : IDisposable
         var boundPerProject = new[] { "Program.cs", "InCommandJobs.cs", "MarkedScreenSource.cs" };
         var unbound = sources
             .Where(source => !plain.Concat(boundPerProject).Contains(Path.GetFileName(source.Key)))
-            .Where(source => Regex.Matches(source.Value, @"new PanGlossInvoker\([^()]*\)(?!\s*\.(ForProject|WithListedStemRefusal)\()")
-                .Count > 0)
+            .Where(source => CallSites(source.Value, "new PanGlossInvoker(")
+                .Any(site => !Regex.IsMatch(site.After, @"^\s*\.(ForProject|WithListedStemRefusal)\(")))
             .Select(source => source.Key).ToArray();
         Assert.Empty(unbound);
+        var targetTyped = sources
+            .Where(source => Regex.IsMatch(source.Value, @"\bPanGlossInvoker\s+\w+\s*=\s*new\("))
+            .Select(source => source.Key).ToArray();
+        Assert.Empty(targetTyped);
         Assert.Contains("shared.ForProject(project.FullFwDataPath)", Named("ProjectJobHandlers.cs"));
+
+        // Direct RunUnadmittedAsync calls must only come from the index builder (which sets RefuseListedStemGuesses).
+        var unadmitted = sources
+            .Where(source => Regex.IsMatch(source.Value, @"\bRunUnadmittedAsync\("))
+            .Select(source => Path.GetFileName(source.Key)).Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(["PanGlossInvoker.cs", "RealizesParseIndex.cs"], unadmitted);
 
         // The parse index and the resident parser build their own command lines.
         var indexCalls = sources.Values.SelectMany(text => ConstructorCalls(text, "new PanGlossIndexBuilder(")).ToArray();
         Assert.NotEmpty(indexCalls);
         Assert.All(indexCalls, call => Assert.True(TopLevelCommas(call) >= 2,
             $"PanGlossIndexBuilder call omits the listed-stem setting: {call}"));
-        Assert.Empty(sources.Values.SelectMany(text => Regex.Matches(text, @"BatchBuilder\(parserPath, [\w.]+(\([^()]*\))?\)[,);]")));
+        // Every BatchBuilder call, including NoBuildIndexBuilder, must pass projectPath.
+        var batchBuilders = sources
+            .Where(source => !source.Key.EndsWith("RealizesQuery.cs", StringComparison.Ordinal))
+            .SelectMany(source => CallSites(source.Value, "BatchBuilder(")
+                .Select(site => (source.Key, site.Arguments)))
+            .ToArray();
+        Assert.NotEmpty(batchBuilders);
+        Assert.All(batchBuilders, call => Assert.True(TopLevelCommas(call.Arguments) >= 2,
+            $"BatchBuilder call in {call.Key} omits projectPath: {call.Arguments}"));
         var serving = sources.Where(source => source.Value.Contains("[\"serve\"", StringComparison.Ordinal)).ToArray();
         Assert.Equal(["WarmPanGlossPool.cs"], serving.Select(source => Path.GetFileName(source.Key)));
         Assert.Contains("AddListedStemRefusal(serveArguments", serving[0].Value);
@@ -176,7 +194,7 @@ public sealed class ListedStemGuessTests : IDisposable
         Assert.Contains("AddListedStemRefusal(startInfo.ArgumentList", Named("PanGlossInvoker.cs"));
     }
 
-    private static IEnumerable<string> ConstructorCalls(string source, string marker)
+    private static IEnumerable<(string Before, string Arguments, string After)> CallSites(string source, string marker)
     {
         var at = 0;
         while ((at = source.IndexOf(marker, at, StringComparison.Ordinal)) >= 0)
@@ -190,10 +208,14 @@ public sealed class ListedStemGuessTests : IDisposable
                 else if (source[index] == ')') depth--;
                 index++;
             }
-            yield return source[start..(index - 1)];
+            var beforeStart = Math.Max(0, at - 80);
+            yield return (source[beforeStart..at], source[start..(index - 1)], source[index..]);
             at = index;
         }
     }
+
+    private static IEnumerable<string> ConstructorCalls(string source, string marker) =>
+        CallSites(source, marker).Select(site => site.Arguments);
 
     private static int TopLevelCommas(string arguments)
     {
@@ -213,6 +235,20 @@ public sealed class ListedStemGuessTests : IDisposable
     private const string IndexIdentityBefore = "sha256:f5d425cef09cef8ae888404f44584fd9065e1eaaeb01952a4ce3b904e1be5c87";
 
     private PanGlossRequest.Batch Request() => new(_project, ["k"], null, ParserWorkLimit.Default) { CollectAnalyses = true };
+
+    [Fact]
+    public void NoBuildIndexBuilderSeparatesRefusedAndPlainIndexIdentities()
+    {
+        var limits = new ParseLimitsUsed(ParserWorkLimit.Default, null, "default");
+        var plain = new NoBuildIndexBuilder(() => new PanGlossIndexBuilder(_parser, limits, refusesListedStemGuesses: false));
+        TurnOn(_project);
+        var refused = new NoBuildIndexBuilder(() => new PanGlossIndexBuilder(_parser, limits,
+            ListedStemGuesses.RefusedFor(_project)));
+
+        Assert.False(plain.CanBuild);
+        Assert.False(refused.CanBuild);
+        Assert.NotEqual(plain.Identity, refused.Identity);
+    }
 
     private PanGlossIndexBuilder Index(bool refused) =>
         new(_parser, new ParseLimitsUsed(ParserWorkLimit.Default, null, "default"), refused);

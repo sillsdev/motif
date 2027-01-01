@@ -365,8 +365,11 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
         {
             var surface = await VerifySurfaceAsync(executable, containment, token).ConfigureAwait(false);
             // PanGloss fails the option on a grammar that does not guess, such as a copy older than the live project.
-            if (request.ParsedGrammar is { } grammar && RefusesListedStemGuesses && ListedStemGuesses.GuessesRoots(grammar))
-                request = request with { RefuseListedStemGuesses = true };
+            if (request.ParsedGrammar is { } grammar)
+                request = request with
+                {
+                    RefuseListedStemGuesses = RefusesListedStemGuesses && ListedStemGuesses.GuessesRoots(grammar),
+                };
             var effectiveRequest = request is PanGlossRequest.Batch batch &&
                 surface.Capabilities?.Commands.TryGetValue("batch", out var batchCommand) == true
                     ? batch with

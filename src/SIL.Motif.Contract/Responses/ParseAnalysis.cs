@@ -116,6 +116,33 @@ public sealed record ParseWordEvidence(
     /// <summary>Whether the PanGloss sound screen rejected this word without running a full parse.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Screened { get; init; }
+    /// <summary>
+    /// Candidate guessed roots refused because their surface form matched a listed stem; omitted when off or empty.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<RefusedListedStemGuess>? RefusedListedStemGuesses { get; init; }
+}
+
+/// <summary>The listed stem a refused guessed root matched.</summary>
+public sealed record MatchedListedStem(string Kind, string EntryId)
+{
+    /// <summary>The matched grammar stem allomorph id when <see cref="Kind"/> is <c>grammar</c>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AllomorphId { get; init; }
+
+    /// <summary>The matched overlay realization id when <see cref="Kind"/> is <c>supplied</c>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? RealizationId { get; init; }
+}
+
+/// <summary>One candidate guessed root refused because its case-sensitive NFD form matched a listed stem.</summary>
+public sealed record RefusedListedStemGuess(string Guess, MatchedListedStem Matched, int Stratum, string Reason)
+{
+    /// <summary>The distinct refused guess forms in order.</summary>
+    public static IReadOnlyList<string> StemsOf(IReadOnlyList<RefusedListedStemGuess>? refused) =>
+        refused is { Count: > 0 }
+            ? [.. refused.Select(item => item.Guess).Distinct(StringComparer.Ordinal)]
+            : [];
 }
 
 /// <summary>A parser refusal code and its recorded explanation, independent of parse completion.</summary>

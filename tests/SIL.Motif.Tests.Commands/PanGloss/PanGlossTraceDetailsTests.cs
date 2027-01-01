@@ -44,4 +44,26 @@ public sealed class PanGlossTraceDetailsTests
     [Fact]
     public void ASearchThatNoLimitStoppedHasNoStopReason() =>
         Assert.Null(Details(capped: false, timedOut: false, parserWork: 9_000).LimitStopReason);
+
+    [Theory]
+    [InlineData("{\"bad\":true}")]
+    [InlineData("[null]")]
+    [InlineData("[{\"guess\":\"\",\"matched\":{\"kind\":\"grammar\",\"entryId\":\"e\"},\"stratum\":0,\"reason\":\"matches_listed_stem\"}]")]
+    [InlineData("[{\"guess\":\"kkk\",\"matched\":{\"kind\":\"grammar\",\"entryId\":\"\"},\"stratum\":0,\"reason\":\"matches_listed_stem\"}]")]
+    public void MalformedRefusedListedStemGuessesInTraceDetailsIsRefused(string value)
+    {
+        var json = $$"""
+            {
+              "schema": "{{PanGlossTraceDiagnosticReader.SchemaId}}",
+              "schemaVersion": {{PanGlossTraceDiagnosticReader.SchemaVersion}},
+              "word": "xkkk",
+              "search": { "capped": false, "timedOut": false, "invalidShape": false, "elapsedNs": 1, "completed": true },
+              "result": { "signature": "-", "guessed": false, "refusedListedStemGuesses": {{value}} },
+              "categories": {},
+              "trace": null
+            }
+            """;
+
+        Assert.Throws<PanGlossTraceDiagnosticFormatException>(() => PanGlossTraceDiagnosticReader.Read(json));
+    }
 }

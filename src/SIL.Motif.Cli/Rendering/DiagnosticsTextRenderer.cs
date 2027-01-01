@@ -667,6 +667,10 @@ internal static class DiagnosticsTextRenderer
             if (reading.NoParseReasons.Count == 0 && reading.StopGroups.Count == 0)
                 text.AppendLine("  No reason for the lack of a parse was recorded.");
         }
+        else if (RefusedListedStemGuess.StemsOf(reading.RefusedListedStemGuesses) is { Count: > 0 } refusedStems)
+        {
+            text.AppendLine("  Refused listed stem guess: " + string.Join(", ", refusedStems));
+        }
         foreach (var analysis in reading.Analyses)
         {
             foreach (var list in ShownMorphs.Of(analysis.Morphs, analysis.Occurrences))

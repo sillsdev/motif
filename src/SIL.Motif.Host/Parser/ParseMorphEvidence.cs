@@ -185,6 +185,18 @@ public static class ParseMorphEvidence
         if (row.Screened && (row.InvalidShape || row.Capped || row.TimedOut || row.Analyses.Count != 0 || row.Unavailable.Count != 0))
             throw new JsonException("A screened word cannot contain search findings, limits or an invalid shape.");
         if (row.Unavailable.Any(string.IsNullOrWhiteSpace)) throw new JsonException("Missing projection reason.");
+        var refused = row.RefusedListedStemGuesses;
+        if (refused is not null)
+        {
+            foreach (var item in refused)
+            {
+                if (item is null || string.IsNullOrEmpty(item.Guess) || item.Matched is null ||
+                    string.IsNullOrWhiteSpace(item.Matched.Kind) || string.IsNullOrWhiteSpace(item.Matched.EntryId) ||
+                    string.IsNullOrWhiteSpace(item.Reason))
+                    throw new JsonException("Invalid refusedListedStemGuesses entry.");
+            }
+            if (refused.Count == 0) refused = null;
+        }
         var analyses = row.Analyses;
         var internedAnalyses = guidPool is null || analyses.Count == 0 ? null : new ParseAnalysis[analyses.Count];
         for (var a = 0; a < analyses.Count; a++)
@@ -199,8 +211,8 @@ public static class ParseMorphEvidence
                 internedAnalyses[a] = analysis with { Morphs = morphs, Occurrences = occurrences };
         }
         return internedAnalyses is not null
-            ? row with { Schema = Schema, Analyses = internedAnalyses }
-            : row with { Schema = Schema };
+            ? row with { Schema = Schema, Analyses = internedAnalyses, RefusedListedStemGuesses = refused }
+            : row with { Schema = Schema, RefusedListedStemGuesses = refused };
     }
 
     // The list itself without a pool, else a copy that shares its GUID texts.

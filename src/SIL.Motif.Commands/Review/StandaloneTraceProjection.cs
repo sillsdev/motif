@@ -15,7 +15,9 @@ public sealed record StandaloneTraceProjection(
     IReadOnlyList<TraceNode> Nodes, IReadOnlyList<StandaloneNodeDetail> NodeDetails, bool NodesComplete, TraceBaselineSource? Baseline,
     TraceProvenanceComparison? Provenance, string? ParserName, string? ParserVersion, string? GrammarHash,
     int? LexiconEntryCount, IReadOnlyList<TraceWritingSystem> WritingSystems,
-    TraceSubject? Subject = null, TraceBeforeReading? Before = null)
+    TraceSubject? Subject = null, TraceBeforeReading? Before = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<RefusedListedStemGuess>? RefusedListedStemGuesses = null)
 {
     /// <summary>Projects only known linguistic facts; raw diagnostics and performance measurements stay private.</summary>
     public static StandaloneTraceProjection From(WordTraceResponse response)
@@ -48,7 +50,8 @@ public sealed record StandaloneTraceProjection(
                         null, null, null, null, m.FieldWorksLink)).ToArray())).ToArray(),
             reading.RulesOnBestPath, reading.Refs, nodes, details, complete, response.HostCapture?.Baseline,
             response.Provenance, response.ParserName, response.ParserVersion, response.GrammarHash,
-            response.HostCapture?.LexiconEntryCount, response.HostCapture?.WritingSystems ?? [], response.Subject, response.Before);
+            response.HostCapture?.LexiconEntryCount, response.HostCapture?.WritingSystems ?? [], response.Subject, response.Before,
+            reading.RefusedListedStemGuesses is { Count: > 0 } refused ? refused : null);
     }
 
     private static string? Operand(JsonElement? payload, string name) =>
