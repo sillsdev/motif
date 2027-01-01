@@ -5,6 +5,7 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using SIL.Motif.Cli.Rendering;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
@@ -24,6 +25,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Cli;
 
 /// <summary>Checks Report handlers over a paired store, including refusal and persisted rendering.</summary>
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class ReportCommandsTests : IDisposable
 {
     private const string ProductVersion = "1.0";
@@ -31,10 +33,12 @@ public sealed class ReportCommandsTests : IDisposable
 
     private readonly string _root =
         MachineScope.UniqueScratch("motif-report-cmd-");
-    private readonly string _project;
+    private readonly PristineProjectFixture _pristine;
+    private string _project;
 
-    public ReportCommandsTests()
+    public ReportCommandsTests(PristineProjectFixture pristine)
     {
+        _pristine = pristine;
         Directory.CreateDirectory(_root);
         _project = Path.Combine(_root, "sample.fwdata");
         File.WriteAllText(_project, "<languageproject/>");
@@ -255,15 +259,87 @@ public sealed class ReportCommandsTests : IDisposable
         Assert.Equal(state != "missing", File.Exists(storePath));
     }
 
-    private string RecordAssessment(string kind, params (string Word, bool Analysed)[] words)
+    [Theory]
+    [InlineData("truncated")]
+    [InlineData("unsupported-model-version")]
+    public void ACoverageReportThatNeedsTheCasingOfAProjectItCannotOpenRefusesWithNoFigure(string damage)
     {
-        var selection = Selection.Create("test", words.Select(w => w.Word));
-        var assessmentId = CanonicalId.Mint("assessment/").Value;
-        var assessedWords = words
+        _project = _pristine.CopyProjectFile();
+        var assessmentId = RecordAssessment("Coverage", ("Motifa", false), ("Motifb", false), ("motifc", true));
+        var content = File.ReadAllText(_project);
+        File.WriteAllText(_project, damage == "truncated"
+            ? content[..(content.Length / 2)]
+            : new Regex("version=\"[0-9]{7}\"").Replace(content, "version=\"9999999\"", 1));
+
+        var result = ReportCommands.Produce(
+            new ProduceReportRequest(_project, ProductVersion, assessmentId, "coverage", null, null), TestActors.Person);
+
+        Assert.False(result.Succeeded, result.Value?.Text);
+        Assert.Equal("report.refused", result.Refusal!.Code);
+        Assert.Contains("the project could not be opened", result.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("run this report again", result.Refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("click", result.Refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("%", result.Refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACoverageReportCountsAWordThroughTheLowercaseFormByTheProjectsCasing()
+    {
+        _project = _pristine.CopyProjectFile();
+        var assessmentId = RecordAssessment("Coverage", ["Motifa", "MOTIFA"],
+        [
+            new AssessedWord("Motifa", "no-analysis", []),
+            new AssessedWord("MOTIFA", "no-analysis", []),
+            new AssessedWord("motifa", "analysed", []) { LowercaseOf = "Motifa" },
+        ]);
+
+        var result = ReportCommands.Produce(
+            new ProduceReportRequest(_project, ProductVersion, assessmentId, "coverage", null, null), TestActors.Person);
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        Assert.Contains("2 of the listed words parsed only through a lowercase form", result.Value!.Text,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACoverageReportWhoseWordsNeedNoCasingAnswersWithoutOpeningTheProject()
+    {
+        var assessmentId = RecordAssessment("Coverage", ("Motifa", true), ("motifb", false));
+
+        var result = ReportCommands.Produce(
+            new ProduceReportRequest(_project, ProductVersion, assessmentId, "coverage", null, null), TestActors.Person);
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        Assert.Contains("50", result.Value!.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACoverageReportListsOnlyTheWordsItCounts()
+    {
+        var assessmentId = RecordAssessment("Coverage", ["Motifa"],
+        [
+            new AssessedWord("Motifa", "no-analysis", []),
+            new AssessedWord("motifa", "analysed", []) { LowercaseOf = "Motifa" },
+        ]);
+
+        var result = ReportCommands.Produce(
+            new ProduceReportRequest(_project, ProductVersion, assessmentId, "coverage", null, null), TestActors.Person);
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        Assert.Equal(["Motifa"], result.Value!.SelectionWords);
+    }
+
+    private string RecordAssessment(string kind, params (string Word, bool Analysed)[] words) =>
+        RecordAssessment(kind, words.Select(w => w.Word).ToArray(), words
             .Select(w => kind == "Correctness"
                 ? SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word(w.Word, w.Analysed)
                 : new AssessedWord(w.Word, w.Analysed ? "analysed" : "no-analysis", []))
-            .ToArray();
+            .ToArray());
+
+    private string RecordAssessment(string kind, string[] selected, AssessedWord[] assessedWords)
+    {
+        var selection = Selection.Create("test", selected);
+        var assessmentId = CanonicalId.Mint("assessment/").Value;
 
         var result = ProjectStoreCommand.Run<string>(_project, ProductVersion, (database, _) =>
         {

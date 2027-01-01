@@ -70,9 +70,20 @@ Each Assessment has a whole-run time limit, including retries; it is a time on t
 
 ## A large list
 
-`--words <file>` reads a UTF-8 file with one word per line, so a list of thousands of words needs no other preparation. The full JSON result grows with the list. Add `--summary` to print only the counts and one page of words, each with its outcome, whether its reading was accepted or guess-only, its `parserWork` when the parser counted them (a skipped word has none) and its `stoppedBy` when a limit stopped it; `--cursor <nextCursor>` and `--limit <n>` choose the page (by default as many words from the start as fit the 8 KB read budget; `--limit` is exact), and the output says which words it shows, such as “showing 1-25 of 7206”. The Assessment is stored whole either way.
+`--words <file>` reads a UTF-8 file with one word per line, so a list of thousands of words needs no other preparation. The full JSON result grows with the list. Add `--summary` to print only the counts and one page of words, each with its outcome, whether its reading was accepted or guess-only, its `parserWork` when the parser counted them (a skipped word has none) and its `stoppedBy` when a limit stopped it; `--limit <n>` sets how many (by default as many words from the start as fit the 8 KB read budget; `--limit` is exact), and the output says which words it shows, such as “showing 1-25 of 7206”. The Assessment is stored whole either way.
 
-An agent reads the same summary through the `motif_assess` tool. It returns the counts, one page of words and the stored Assessment id, and pages through that Assessment with `assessment`, `cursor` and `limit` rather than measuring again. `wordsFile` names the word file as `--words` does, and giving both `words` and `wordsFile` is refused with `assess.words-ambiguous`. A file that is missing or unreadable is refused with `assess.words-file-unreadable`, and one with no words with `assess.words-file-empty`.
+## Read a stored Assessment again
+
+`--assessment <id>` reads the words of an Assessment Motif already stored, by the id an `assess` run or `overview` returned. It parses nothing, and takes no other option than the ones below, `--json` and `--summary`.
+
+```powershell
+motif assess "C:\FieldWorks\Projects\Koro\Koro.fwdata" --assessment <id> --cursor <nextCursor>
+motif assess "C:\FieldWorks\Projects\Koro\Koro.fwdata" --assessment <id> --out words.json
+```
+
+To read the next page, pass `--assessment <id>` with `--cursor <nextCursor>` from the page before; `--limit <n>` sets the page size of a read with `--assessment` as it does for `--summary`. `--out <file>` with `--assessment <id>` writes the words to a JSON file instead, all of them unless `--limit` is given, and answers with the file's path, size and sha256; `--force` with `--out` replaces a file that exists. Without `--assessment`, `--cursor`, `--out` and `--force` are refused.
+
+An agent reads the same summary through the `motif_assess` tool. It returns the counts, one page of words and the stored Assessment id, and pages through that Assessment with `assessment`, `cursor` and `limit` rather than measuring again. With `assessment`, `out` writes its words to a file and `force` replaces a file that exists, as `--out` and `--force` do with `--assessment`. `wordsFile` names the word file as `--words` does, and giving both `words` and `wordsFile` is refused with `assess.words-ambiguous`. A file that is missing or unreadable is refused with `assess.words-file-unreadable`, and one with no words with `assess.words-file-empty`.
 
 Word files must be at most 8 MiB of valid UTF-8 text without NUL bytes; an initial UTF-8 signature is accepted. A larger file is refused with `assess.words-file-too-large`; invalid UTF-8 or NUL bytes with `assess.words-file-not-text`. Split a large list into smaller files, or save a non-text file as UTF-8 with one word per line, then repeat the call.
 

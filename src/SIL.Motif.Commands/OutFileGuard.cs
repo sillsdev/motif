@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
@@ -25,7 +26,7 @@ public static class OutFileGuard
     public static (OutReceipt? Receipt, Refusal? Refusal) WriteJson<T>(string path, bool force, T whole, int rows, string? project, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(actor);
-        if (path is "true" or "") return (null, Invalid("--out needs a file path."));
+        if (path is "true" or "") return (null, Unwritable("--out needs a file path."));
         try
         {
             var bytes = ReadFile.JsonBytes(whole);
@@ -35,7 +36,56 @@ public static class OutFileGuard
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            return (null, Invalid($"--out '{path}' could not be written: {exception.Message}"));
+            return (null, Unwritable($"--out '{path}' could not be written: {exception.Message}"));
+        }
+    }
+
+    /// <summary>
+    /// Writes <paramref name="header"/> as a JSON object with <paramref name="rows"/> under <paramref name="rowsName"/>, one row
+    /// at a time so a long list is never held as text, and receipts the file.
+    /// </summary>
+    public static (OutReceipt? Receipt, Refusal? Refusal) WriteJsonRows(string path, bool force, JsonObject header,
+        string rowsName, IEnumerable<JsonNode> rows, int count, string? project, Actor actor)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        ArgumentNullException.ThrowIfNull(header);
+        ArgumentNullException.ThrowIfNull(rows);
+        if (path is "true" or "") return (null, Unwritable("--out needs a file path."));
+        try
+        {
+            var digest = "";
+            var refusal = WriteWith(path, force, project, actor, temporary =>
+            {
+                using (var stream = File.Create(temporary))
+                {
+                    using var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true, NewLine = "\n" });
+                    writer.WriteStartObject();
+                    foreach (var (name, value) in header)
+                    {
+                        writer.WritePropertyName(name);
+                        if (value is null) writer.WriteNullValue();
+                        else value.WriteTo(writer);
+                    }
+                    writer.WriteStartArray(rowsName);
+                    foreach (var row in rows)
+                    {
+                        row.WriteTo(writer);
+                        if (writer.BytesPending > 64 * 1024) writer.Flush();
+                    }
+                    writer.WriteEndArray();
+                    writer.WriteEndObject();
+                    writer.Flush();
+                    stream.Write("\n"u8);
+                }
+                using var written = File.OpenRead(temporary);
+                digest = "sha256:" + Convert.ToHexStringLower(SHA256.HashData(written));
+            });
+            return refusal is not null ? (null, refusal)
+                : (new OutReceipt(MachineScope.FullPath(path), "json", count, digest), null);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return (null, Unwritable($"--out '{path}' could not be written: {exception.Message}"));
         }
     }
 
@@ -43,7 +93,7 @@ public static class OutFileGuard
     public static (OutReceipt? Receipt, Refusal? Refusal) WriteText(string path, bool force, string text, int rows, string? project, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(actor);
-        if (path is "true" or "") return (null, Invalid("--out needs a file path."));
+        if (path is "true" or "") return (null, Unwritable("--out needs a file path."));
         try
         {
             var bytes = new UTF8Encoding(false).GetBytes(text);
@@ -52,7 +102,7 @@ public static class OutFileGuard
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            return (null, Invalid($"--out '{path}' could not be written: {exception.Message}"));
+            return (null, Unwritable($"--out '{path}' could not be written: {exception.Message}"));
         }
     }
 
@@ -107,7 +157,7 @@ public static class OutFileGuard
                 if (Prepare(full, force, project, actor).Refusal is { } again) return again;
                 if (RecordLedger(full, temporary) is { } ledger) return ledger;
             }
-            else if (File.Exists(full) && !force) return Invalid($"--out '{full}' exists. Pass --force to replace it.");
+            else if (File.Exists(full) && !force) return Exists(full);
             File.Move(temporary, full, overwrite: force);
             return null;
         }
@@ -195,9 +245,9 @@ public static class OutFileGuard
                 $"--out '{full}' is a directory. Name a file inside it.", Facts(("out", full))), false);
         if (Forbidden(full, project, actor) is { } forbidden) return (full, forbidden, false);
         if (!actor.IsAgent)
-            return File.Exists(full) && !force ? (full, Invalid($"--out '{full}' exists. Pass --force to replace it."), true) : (full, null, false);
+            return File.Exists(full) && !force ? (full, Exists(full), true) : (full, null, false);
         var real = RealPath(full);
-        if (File.Exists(real) && !force) return (full, Invalid($"--out '{full}' exists. Pass --force to replace it."), true);
+        if (File.Exists(real) && !force) return (full, Exists(full), true);
         if (File.Exists(real) && !IsUnchangedMotifFile(real))
             return (full, new Refusal(RefusalCodes.ReadOutNotMotifFile, FailureReason.Refused,
                 $"'{real}' exists and Motif did not write it or it has changed since, so an agent may not replace it. Choose another file.", Facts(("out", full))), false);
@@ -384,7 +434,11 @@ public static class OutFileGuard
         return ($@"{prefix}{server}\{share}\", index);
     }
 
-    private static Refusal Invalid(string message) => new(RefusalCodes.PagingInvalid, FailureReason.InvalidArgument, message);
+    private static Refusal Exists(string full) => new(RefusalCodes.ReadOutExists, FailureReason.InvalidArgument,
+        $"--out '{full}' exists. Pass --force to replace it, or name another file.", Facts(("out", full)));
+
+    private static Refusal Unwritable(string message) =>
+        new(RefusalCodes.ReadOutUnwritable, FailureReason.InvalidArgument, message);
 
     private static Dictionary<string, string> Facts(params (string Name, string Value)[] facts) => facts.ToDictionary(f => f.Name, f => f.Value);
 }

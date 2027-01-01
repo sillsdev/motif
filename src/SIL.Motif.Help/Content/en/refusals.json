@@ -405,6 +405,10 @@
     "why": "The words file at {wordsFile} exceeds 8 MiB, including any initial UTF-8 signature. Split it into smaller word lists, then repeat the call for each file.",
     "source": "Word-list file input contract."
   },
+  "assess.assessment-not-found": {
+    "why": "This project holds no Assessment of words with the id {assessmentId}. Read the project's overview for the latest Assessment id, then read that one.",
+    "source": "Stored Assessment read contract."
+  },
   "assess.words-file-bad-row": {
     "why": "A line of the words file at {wordsFile} is not a word, or a word and a count. Write one word per line, optionally followed by a tab and a whole-number count, with no header line, then repeat the call.",
     "source": "Word-list file input contract."
@@ -986,6 +990,10 @@
     "why": "An agent may read input files only under the project's folder, the working directory, the allowed --out folders, or folders listed in MOTIF_ALLOWED_READ_ROOTS. Move the file into an allowed folder or configure MOTIF_ALLOWED_READ_ROOTS.",
     "source": "Hand-written from Refusals.ReadOut.cs and ReadFileGuard."
   },
+  "read.out-exists": {
+    "why": "The --out file already exists, and nothing was written. Pass --force (force over MCP) to replace it, or name another file.",
+    "source": "Hand-written from Refusals.ReadOut.cs and OutFileGuard."
+  },
   "read.out-is-directory": {
     "why": "The --out path points to an existing directory, and no command replaces a directory with an output file. Name a file path instead.",
     "source": "Hand-written from Refusals.ReadOut.cs and OutFileGuard."
@@ -1004,6 +1012,10 @@
   },
   "read.out-reserved-name": {
     "why": "The --out path names Motif's own .motif-out-receipts.json ledger file or a Windows NTFS alternate data stream (a ':' after the drive), and no command may write there. Choose a plain file name.",
+    "source": "Hand-written from Refusals.ReadOut.cs and OutFileGuard."
+  },
+  "read.out-unwritable": {
+    "why": "The --out path is empty or could not be written, and nothing was written. Name another file in a folder you can write to; the refusal gives the cause.",
     "source": "Hand-written from Refusals.ReadOut.cs and OutFileGuard."
   },
   "request.not-found": {

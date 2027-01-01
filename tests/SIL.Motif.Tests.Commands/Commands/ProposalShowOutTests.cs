@@ -88,7 +88,7 @@ public sealed class ProposalShowOutTests(PristineProjectFixture pristine)
         var refused = ProposalCommands.Show(new ShowProposalRequest(path, Version, id, OutPath: file), TestActors.Person);
 
         Assert.False(refused.Succeeded);
-        Assert.Equal(RefusalCodes.PagingInvalid, refused.Refusal!.Code);
+        Assert.Equal(RefusalCodes.ReadOutExists, refused.Refusal!.Code);
         Assert.Contains("--force", refused.Refusal.Message, StringComparison.Ordinal);
         Assert.Equal("keep", File.ReadAllText(file));
         var forced = ProposalCommands.Show(new ShowProposalRequest(path, Version, id, OutPath: file, Force: true), TestActors.Person);

@@ -45,6 +45,14 @@
         "minimum": 1,
         "maximum": 200
       },
+      "out": {
+        "type": "string",
+        "description": "With assessment: a file for every word from the cursor on (limit caps it), in the page\u0027s shape; the answer carries the file\u0027s path, size and sha256."
+      },
+      "force": {
+        "type": "boolean",
+        "description": "With out: replace an existing file."
+      },
       "project": {
         "type": "string",
         "description": "Known project name or recorded .fwdata path."

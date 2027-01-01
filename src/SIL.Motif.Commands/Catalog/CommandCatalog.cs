@@ -898,7 +898,8 @@ public static class CommandCatalog
                 "assess <project> [--texts <guid,guid>] [--all-wordforms] [--words <file>] " +
                 "[--retry-failed] [--retry-work-over <parser-work>] [--retry-source-assessment <id>] " +
                 "[--replaces <assessment-id>] " +
-                "[--collect <name>[,<name>...]] [--time-limit-ms <ms>] [--parser-work-limit <work|unbounded>] [--max-words <n|all>] [--max-seconds <seconds>] [--summary [--cursor <c>] [--limit <n>]] [--no-background] [--json]",
+                "[--collect <name>[,<name>...]] [--time-limit-ms <ms>] [--parser-work-limit <work|unbounded>] [--max-words <n|all>] [--max-seconds <seconds>] [--summary [--limit <n>]] [--no-background] [--assessment <id> [--cursor <c>] [--limit <n>] [--out <file> [--force]]] [--json]",
+                "--assessment <id> reads a stored Assessment's words a page at a time (--limit sets the size) and parses nothing; with --out, every word from the cursor on goes to that file.",
                 "The default per-word limit is 20,000,000 parser work.",
                 "--all-wordforms measures the project's wordform inventory, every wordform with a vernacular spelling, whether or not a Text uses it. A Trial measures its Affected Set plus a canary, or every word of the Texts and the corpus (with --scope all, or when finding the set would not pay), so its count can differ from the inventory. Both report their population (name, count, source); a long inventory run is bounded by --max-seconds.",
                 "--collect names the collectors for this run and wins over the project's .motif.toml collect, which wins over the built-in default; Coverage is always collected.",
@@ -922,8 +923,11 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("max-seconds", "<seconds>"),
                     CliCommandSyntax.Nested(false,
                         new CliOptionSpec("summary", CliOptionKind.Flag),
-                        new CliOptionSpec("cursor", CliOptionKind.Value, Placeholder: "<c>"),
                         new CliOptionSpec("limit", CliOptionKind.Value, Placeholder: "<n>")),
+                    CliCommandSyntax.Opt("assessment", "<id>"),
+                    CliCommandSyntax.Opt("cursor", "<c>"),
+                    CliCommandSyntax.Opt("out", "<file>"),
+                    CliCommandSyntax.Flag("force"),
                     CliCommandSyntax.Flag("no-background"),
                 ]),
             },

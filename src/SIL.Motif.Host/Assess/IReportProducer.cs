@@ -17,7 +17,11 @@ public sealed record ReportableAssessment(
     IReadOnlyList<string> SelectionWords,
     string SelectionSha256,
     string GrammarSourceSha256,
-    IReadOnlyList<Parser.AssessedWord> Words);
+    IReadOnlyList<Parser.AssessedWord> Words)
+{
+    /// <summary>The project's lowercase form of a word, for a word whose form no stored row names.</summary>
+    public Func<string, string?>? LowercaseOf { get; init; }
+}
 
 /// <summary>A closed input family a Report producer can evaluate.</summary>
 public abstract record ReportInput
@@ -134,6 +138,9 @@ public sealed record RenderedReport(string Kind, string Text)
 {
     public int? TotalSearches { get; init; }
     public int? CompletedSearches { get; init; }
+
+    /// <summary>The words the text counts, when that is not every stored word.</summary>
+    public IReadOnlyList<string>? CountedWords { get; init; }
 
     /// <summary>The typed advice rows carried by a Parsimony report.</summary>
     public IReadOnlyList<ParsimonyFinding>? ParsimonyFindings { get; init; }

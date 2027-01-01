@@ -557,6 +557,86 @@ public sealed class AssessRoundTripArgvTests : IClassFixture<AssessRoundTripArgv
     }
 
     [Fact]
+    public async Task AStoredAssessmentIsPagedAndWrittenWithoutParsingAgain()
+    {
+        var (project, workerRoot) = _shared.RestoreBaselineProject();
+        var wordsPath = Path.Combine(_root, "stored-words.txt");
+        File.WriteAllLines(wordsPath, ["motifa", "motifb", "motifc"]);
+        var parser = CopyFakeParser(new
+        {
+            words = new[]
+            {
+                new { word = "motifa", outcome = "complete" },
+                new { word = "motifb", outcome = "complete" },
+                new { word = "motifc", outcome = "complete" },
+            },
+        });
+        var first = await CliInProcess.RunAsync(workerRoot, parser, false,
+            "assess", project, "--words", wordsPath, "--summary", "--limit", "1", "--json");
+        Assert.True(first.ExitCode == 0, first.FailureDetails);
+        using var firstPage = JsonDocument.Parse(first.Output);
+        var id = firstPage.RootElement.GetProperty("assessment").GetString()!;
+        var cursor = firstPage.RootElement.GetProperty("nextCursor").GetString()!;
+        var stored = StoredAssessments(project);
+
+        // No parser is configured from here on, so a parse could not succeed.
+        var second = await CliInProcess.RunAsync(workerRoot, null, false,
+            "assess", project, "--assessment", id, "--cursor", cursor, "--limit", "1", "--json");
+        Assert.True(second.ExitCode == 0, second.FailureDetails);
+        using var secondPage = JsonDocument.Parse(second.Output);
+        Assert.Equal("motifb", secondPage.RootElement.GetProperty("words")[0].GetProperty("word").GetString());
+
+        var unlimited = await CliInProcess.RunAsync(workerRoot, null, false, "assess", project, "--assessment", id);
+        Assert.True(unlimited.ExitCode == 0, unlimited.FailureDetails);
+        Assert.Contains("motifc", unlimited.Output, StringComparison.Ordinal);
+
+        var outPath = Path.Combine(_root, "all-words.json");
+        var written = await CliInProcess.RunAsync(workerRoot, null, false,
+            "assess", project, "--assessment", id, "--out", outPath, "--json");
+        Assert.True(written.ExitCode == 0, written.FailureDetails);
+        using var receipt = JsonDocument.Parse(written.Output);
+        Assert.Equal(3, receipt.RootElement.GetProperty("out").GetProperty("rows").GetInt32());
+        using var file = JsonDocument.Parse(File.ReadAllText(outPath));
+        var rows = file.RootElement.GetProperty("words").EnumerateArray().ToArray();
+        Assert.Equal(new[] { "motifa", "motifb", "motifc" }, rows.Select(row => row.GetProperty("word").GetString()!));
+        Assert.True(JsonElement.DeepEquals(secondPage.RootElement.GetProperty("words")[0], rows[1]));
+
+        var bare = await CliInProcess.RunAsync(workerRoot, parser, false,
+            "assess", project, "--words", wordsPath, "--summary", "--cursor", cursor);
+        Assert.NotEqual(0, bare.ExitCode);
+        Assert.Contains("--assessment", bare.FailureDetails, StringComparison.Ordinal);
+        var malformed = await CliInProcess.RunAsync(workerRoot, parser, false,
+            "assess", project, "--words", wordsPath, "--cursor", "x");
+        Assert.NotEqual(0, malformed.ExitCode);
+        Assert.Contains("--assessment", malformed.FailureDetails, StringComparison.Ordinal);
+
+        var unpaired = await CliInProcess.RunAsync(workerRoot, null, false,
+            "assess", project, "--assessment", id, "--force");
+        Assert.NotEqual(0, unpaired.ExitCode);
+        Assert.Contains("--out", unpaired.FailureDetails, StringComparison.Ordinal);
+
+        var again = await CliInProcess.RunAsync(workerRoot, null, false,
+            "assess", project, "--assessment", id, "--out", outPath, "--json");
+        Assert.NotEqual(0, again.ExitCode);
+        Assert.Contains("read.out-exists", again.FailureDetails, StringComparison.Ordinal);
+        var unwritable = await CliInProcess.RunAsync(workerRoot, null, false,
+            "assess", project, "--assessment", id, "--out", Path.Combine(outPath, "under-a-file.json"), "--json");
+        Assert.NotEqual(0, unwritable.ExitCode);
+        Assert.Contains("read.out-unwritable", unwritable.FailureDetails, StringComparison.Ordinal);
+        Assert.Equal(stored, StoredAssessments(project));
+    }
+
+    private static long StoredAssessments(string project)
+    {
+        var database = Directory.EnumerateFiles(Path.GetDirectoryName(project)!, "*.motif.db").Single();
+        using var connection = new SqliteConnection($"Data Source={database};Mode=ReadOnly;Pooling=False");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM Assessments;";
+        return (long)command.ExecuteScalar()!;
+    }
+
+    [Fact]
     public async Task AssessWithAWordsFileMeasuresOnlyThoseWords()
     {
         var (project, workerRoot) = _shared.RestoreBaselineProject();

@@ -51,8 +51,6 @@ public static class HostRefusalCodes
     public const string ToolInvalidArgument = "tool.invalid-argument";
     /// <summary>A required MCP tool argument is absent.</summary>
     public const string ToolMissingArgument = "tool.missing-argument";
-    /// <summary>An MCP tool named a Difference that does not exist.</summary>
-    public const string ToolNotFound = "tool.not-found";
     /// <summary>An MCP call named a tool that does not exist.</summary>
     public const string ToolUnknown = "tool.unknown";
     /// <summary>An MCP tool was given an argument it does not have.</summary>
@@ -86,7 +84,6 @@ public static partial class RefusalCatalog
         Spec(HostRefusalCodes.ToolInvalidArgument, FailureReason.InvalidArgument),
         Spec(HostRefusalCodes.ToolMissingArgument, FailureReason.InvalidArgument,
             NextStep.Repeat()),
-        Spec(HostRefusalCodes.ToolNotFound, FailureReason.NotFound),
         Spec(HostRefusalCodes.ToolUnknown, FailureReason.InvalidArgument),
         Spec(HostRefusalCodes.ToolUnknownArgument, FailureReason.InvalidArgument,
             NextStep.Repeat()),

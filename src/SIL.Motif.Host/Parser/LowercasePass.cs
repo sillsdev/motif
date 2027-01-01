@@ -97,31 +97,47 @@ public sealed class LowercasePass
     private static LowercasePass Open(string fwDataPath, bool ownCopy)
     {
         ArgumentException.ThrowIfNullOrEmpty(fwDataPath);
-        var info = new FileInfo(fwDataPath);
-        if (!info.Exists) return None;
-        var key = $"{info.FullName}|{info.Length}|{info.LastWriteTimeUtc.Ticks}";
-        lock (CacheGate)
-            if (_lastProject is { } last && last.Key == key) return last.Pass;
-        LowercasePass pass;
         try
         {
-            var loader = new FwDataProjectLoader();
-            if (ownCopy)
-            {
-                using var scratch = ScratchCopies.Lend("lowercase-pass", fwDataPath);
-                using var baselineLease = PanGloss.AssessmentRunLock.AcquireForBaseline(fwDataPath);
-                using var cache = new ScratchCacheFactory(loader).CreateFromFileCopy(fwDataPath, scratch.Path);
-                pass = new LowercasePass(cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem);
-            }
-            else
-            {
-                using var cache = loader.LoadLiveReadCache(fwDataPath);
-                pass = new LowercasePass(cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem);
-            }
+            return Load(fwDataPath, ownCopy);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             return None;
+        }
+    }
+
+    /// <summary>
+    /// Lowercase forms by the project's casing, for an answer that would be wrong without them. The project is opened at
+    /// most once, and only for a word that could change. Unlike <see cref="ForProject"/>, a failure to open is thrown,
+    /// at that word and every later one, without trying again.
+    /// </summary>
+    public static Func<string, string?> LowercaseByProject(string fwDataPath)
+    {
+        var pass = new Lazy<LowercasePass>(() => Load(fwDataPath, ownCopy: false));
+        return word => MayChange(word) ? pass.Value.LowercaseOf(word) : null;
+    }
+
+    private static LowercasePass Load(string fwDataPath, bool ownCopy)
+    {
+        var info = new FileInfo(fwDataPath);
+        if (!info.Exists) throw new FileNotFoundException($"The project file '{info.Name}' is missing.", info.FullName);
+        var key = $"{info.FullName}|{info.Length}|{info.LastWriteTimeUtc.Ticks}";
+        lock (CacheGate)
+            if (_lastProject is { } last && last.Key == key) return last.Pass;
+        LowercasePass pass;
+        var loader = new FwDataProjectLoader();
+        if (ownCopy)
+        {
+            using var scratch = ScratchCopies.Lend("lowercase-pass", fwDataPath);
+            using var baselineLease = PanGloss.AssessmentRunLock.AcquireForBaseline(fwDataPath);
+            using var cache = new ScratchCacheFactory(loader).CreateFromFileCopy(fwDataPath, scratch.Path);
+            pass = new LowercasePass(cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem);
+        }
+        else
+        {
+            using var cache = loader.LoadLiveReadCache(fwDataPath);
+            pass = new LowercasePass(cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem);
         }
         lock (CacheGate) _lastProject = (key, pass);
         return pass;
@@ -153,11 +169,16 @@ public sealed class LowercasePass
     /// parse, its lowercase form's. <c>Lowered</c> is null when the word's own answer parses, when it has no lowercase
     /// form, or when that form has no answer.
     /// </summary>
-    public (T? Own, T? Lowered) AnswersFor<T>(string word, Func<string, T?> read, Func<T, bool> parses) where T : class
+    public (T? Own, T? Lowered) AnswersFor<T>(string word, Func<string, T?> read, Func<T, bool> parses) where T : class =>
+        AnswersFor(word, LowercaseOf, read, parses);
+
+    /// <summary>The same rule for a caller that holds each word's lowercase form itself, as stored rows do.</summary>
+    public static (T? Own, T? Lowered) AnswersFor<T>(
+        string word, Func<string, string?> lowercaseOf, Func<string, T?> read, Func<T, bool> parses) where T : class
     {
         var own = read(word);
         if (own is not null && parses(own)) return (own, null);
-        return (own, LowercaseOf(word) is { } lower ? read(lower) : null);
+        return (own, lowercaseOf(word) is { } lower ? read(lower) : null);
     }
 
     /// <summary>

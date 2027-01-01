@@ -620,7 +620,9 @@ internal static class AgentTools
                 ("no_background", Schema.Boolean("True runs any Baseline recapture in the foreground only: no Source index or Parsimony job is queued and no runner is woken, so nothing commits after the tool returns."), false),
                 ("max_words", Schema.String("Maximum number of words to parse (positive whole number or 'all'); overrides [parser] max-words, defaulting to 1000."), false),
                 ("detail", Schema.String("'concise' (default) gives each word's outcome; 'detailed' adds its readings.", "concise", "detailed"), false),
-                ("limit", Schema.Integer("Words in a page. Leave it out and the page fills the 8 KB read budget and names the total.", 1, 200), false)]), false, false, true, true,
+                ("limit", Schema.Integer("Words in a page. Leave it out and the page fills the 8 KB read budget and names the total.", 1, 200), false),
+                ("out", Schema.String("With assessment: a file for every word from the cursor on (limit caps it), in the page's shape; the answer carries the file's path, size and sha256."), false),
+                ("force", Schema.Boolean("With out: replace an existing file."), false)]), false, false, true, true,
             (c, a, ct) => Task.Run(() => AssessWords(c, a, ct), ct))
             { Requests = [typeof(AssessRequest)], BudgetPaged = true,
                 FieldNames = new Dictionary<string, string?>
@@ -1030,6 +1032,12 @@ internal static class AgentTools
         var limit = args.OptionalInt("limit");
         var stored = args.Optional("assessment");
         var wordsFile = args.Optional("words_file");
+        var outPath = args.Optional("out");
+        if (stored is null && (outPath is not null || args.Flag("force")))
+            throw new ToolArgumentException("tool.invalid-argument",
+                "out writes a stored Assessment's words; name it with assessment.");
+        if (outPath is null && args.Flag("force"))
+            throw new ToolArgumentException("tool.invalid-argument", "force replaces the file out names; give out too.");
         if (wordsFile is not null && ReadFileGuard.Check(wordsFile, context.ProjectPath, context.Actor, argument: "words_file") is { } wordsRefused)
             return ToolOutcome.Refused(wordsRefused);
         var named = WordListFile.Resolve(args.List("words"), wordsFile, args.WordsFileContent);
@@ -1039,51 +1047,24 @@ internal static class AgentTools
             if (named.Value!.Count > 0)
                 throw new ToolArgumentException("tool.invalid-argument",
                     "Give either an assessment id to page or words to measure, not both.");
-            var absent = CommandOutcome<JsonObject>.Refused(new Refusal("tool.not-found", FailureReason.NotFound,
-                $"There is no Assessment '{stored}'. Use an id motif_assess returned."));
-            return ToolOutcome.From(ProjectStoreCommand.ReadExisting(context.ProjectPath, absent, (database, _) =>
-            {
-                AssessmentRecord record;
-                try { record = new AssessmentRepository(database).Get(stored); }
-                catch (KeyNotFoundException)
-                {
-                    throw new ToolArgumentException("tool.not-found",
-                        $"There is no Assessment '{stored}'. Use an id motif_assess returned.", FailureReason.NotFound);
-                }
-                if (record.Words is null)
-                    throw new ToolArgumentException("tool.invalid-argument", $"'{stored}' holds no word results.");
-                using var bound = PageCursorBinding.Also(AssessmentCursorKey(stored));
-                return CommandOutcome<JsonObject>.Success(
-                    AssessSummary.PageStored(stored, record.Words, offset, limit, detailed));
-            }), AssessNext(stored));
+            return ToolOutcome.From(StoredAssessmentRead.Read(context.ProjectPath, stored, offset, limit, detailed,
+                outPath, args.Flag("force"), outPath is null ? null : context.Actor), outPath is null ? AssessNext(stored) : null);
         }
         var outcome = TrialResults.Assess(context, named.Value!, cancellation, args.Flag("no_background"), args.Optional("max_words"));
         if (!outcome.Succeeded) return ToolOutcome.Refused(outcome.Refusal!);
         SIL.Motif.Host.TestPoints.AssessParsed.Value?.Invoke();
         if (outcome.Value!.InvocationId.Length == 0 && outcome.Value.AssessmentIds.FirstOrDefault() is { } reused)
         {
-            var absent = CommandOutcome<JsonObject>.Refused(new Refusal("tool.not-found", FailureReason.NotFound,
-                $"There is no Assessment '{reused}'. Use an id motif_assess returned."));
-            return ToolOutcome.From(ProjectStoreCommand.ReadExisting(context.ProjectPath, absent, (database, _) =>
-            {
-                var record = new AssessmentRepository(database).Get(reused);
-                using var bound = PageCursorBinding.Also(AssessmentCursorKey(reused));
-                var reusedPage = AssessSummary.PageStored(reused, record.Words ?? [], offset, limit, detailed);
-                if (record.Invocation is { } invocation) reusedPage["invocation"] = invocation.InvocationId;
-                return CommandOutcome<JsonObject>.Success(reusedPage);
-            }), AssessNext(reused));
+            return ToolOutcome.From(StoredAssessmentRead.Read(context.ProjectPath, reused, offset, limit, detailed,
+                outPath: null, force: false, actor: null), AssessNext(reused));
         }
         // A run cut by max_words saves no Assessment, and its pages are read by repeating the call.
         using var boundPage = outcome.Value!.AssessmentIds.FirstOrDefault() is { } saved
-            ? PageCursorBinding.Also(AssessmentCursorKey(saved))
+            ? PageCursorBinding.Also(StoredAssessmentRead.CursorKey(saved))
             : null;
         var page = AssessSummary.Page(outcome.Value!, offset, limit, detailed);
         return ToolOutcome.Ok(page, AssessNext(page["assessment"]?.GetValue<string>()));
     }
-
-    /// <summary>A page of an Assessment is read back by its id, so its cursor is bound to the id and not to the words measured.</summary>
-    internal static string AssessmentCursorKey(string assessment) =>
-        PageCursorBinding.KeyOf("assessment", [KeyValuePair.Create("assessment", assessment)]);
 
     private static string AssessNext(string? assessment) => assessment is null
         ? "No Assessment was saved: for more words, repeat this call with the same arguments and the nextCursor as cursor."

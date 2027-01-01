@@ -570,10 +570,14 @@ try
         unreadableInput = true;
         return null;
     }
-    var cursorKey = new Lazy<string>(() => CliCursorBinding.KeyOf(resolvedUsageCommand, parsedPositionals, flags,
-        usageArguments.Forwarded, rest, KeyQueryDocument, () => unreadableInput = true));
+    var cursorKey = new Lazy<string>(() => resolvedUsageCommand == "assess" && flags.TryGetValue("assessment", out var paged)
+        ? StoredAssessmentRead.CursorKey(paged)
+        : CliCursorBinding.KeyOf(resolvedUsageCommand, parsedPositionals, flags,
+            usageArguments.Forwarded, rest, KeyQueryDocument, () => unreadableInput = true));
     using var boundCursors = PageCursorBinding.Begin(() => cursorKey.Value);
-    if (CliCursorBinding.Refusal(resolvedUsageCommand, flags, () => cursorKey.Value, () => unreadableInput) is { } otherQuery)
+    // A cursor without --assessment is left to assess, whose refusal names the command that follows it.
+    var cursorChecked = resolvedUsageCommand != "assess" || flags.ContainsKey("assessment");
+    if (cursorChecked && CliCursorBinding.Refusal(resolvedUsageCommand, flags, () => cursorKey.Value, () => unreadableInput) is { } otherQuery)
     {
         var refused = CommandTextRenderer.Render(CommandOutcome<object>.Refused(otherQuery), flags.ContainsKey("json") || asJson);
         error.Write(refused.Output);
@@ -4004,6 +4008,34 @@ try
             var assessParsed = CliOptionParser.Parse(SyntaxFor("assess"), rest, enforceGroups: false);
             if (!assessParsed.Ok) return Usage(AssessUsage(), asJson);
             var assessProject = assessParsed.Positionals[0];
+            var storedRead = assessParsed.TryGetValue("assessment", out var storedAssessment);
+            if (!storedRead && assessParsed.HasOption("cursor"))
+                return PagingUsage("--cursor reads a further page of a stored Assessment, and measuring again would parse " +
+                    $"every word. Run: motif assess \"{assessProject}\" --assessment <id> --cursor <c>, with the id and " +
+                    "nextCursor the first page gave.");
+            var assessPageOffset = 0;
+            if (assessParsed.TryGetValue("cursor", out var assessCursorRaw) &&
+                    (assessCursorRaw == "true" || !ResultPaging.TryOffset(assessCursorRaw, out assessPageOffset)))
+                return PagingUsage(PagingFlags.CursorMessage);
+            if (!PagingFlags.TryOptionalLimit(assessParsed.GetValue("limit"), out var assessPageLimit) || assessPageLimit < 1)
+                return PagingUsage(PagingFlags.LimitMessage);
+            if (storedRead)
+            {
+                if (flags.Keys.Any(key => key is not ("assessment" or "cursor" or "limit" or "out" or "force" or "json" or "summary" or "autonomous")))
+                    return Usage("--assessment reads a stored Assessment and measures nothing, so it takes only " +
+                        "--cursor, --limit, --out, --force and --json.", asJson);
+                var storedOut = assessParsed.GetValue("out");
+                if (storedOut is null && assessParsed.HasOption("force"))
+                    return Usage("--force replaces the file --out names; give --out <file> too.", asJson);
+                var read = StoredAssessmentRead.Read(assessProject, storedAssessment!, assessPageOffset, assessPageLimit,
+                    detailed: false, storedOut, assessParsed.GetFlag("force"), actor);
+                if (!read.Succeeded) { result = RenderCommand(read); break; }
+                alreadyRendered = true;
+                result = AssessmentTextRenderer.RenderAssessSummary(read.Value!, assessProject, asJson || storedOut is not null);
+                break;
+            }
+            if (assessParsed.HasOption("out") || assessParsed.HasOption("force"))
+                return Usage("--out writes a stored Assessment's words; name it with --assessment <id>.", asJson);
             var assessReplaces = assessParsed.GetValue("replaces");
             if (assessReplaces is not null && !CanonicalId.TryParse(assessReplaces, out _))
                 return Usage(AssessUsage(), asJson);
@@ -4030,15 +4062,8 @@ try
             }
             var assessWords = assessWordList.Value!;
             var assessSummary = assessParsed.GetFlag("summary");
-            var assessPageOffset = 0;
-            int? assessPageLimit;
-            if ((assessParsed.HasOption("cursor") || assessParsed.HasOption("limit")) && !assessSummary)
+            if (assessParsed.HasOption("limit") && !assessSummary)
                 return Usage(AssessUsage(), asJson);
-            if (assessParsed.TryGetValue("cursor", out var assessCursorRaw) &&
-                    (assessCursorRaw == "true" || !ResultPaging.TryOffset(assessCursorRaw, out assessPageOffset)))
-                return PagingUsage(PagingFlags.CursorMessage);
-            if (!PagingFlags.TryOptionalLimit(assessParsed.GetValue("limit"), out assessPageLimit) || assessPageLimit < 1)
-                return PagingUsage(PagingFlags.LimitMessage);
             long? assessRetryWorkOver = null;
             if (hasAssessRetryWorkOver)
             {
@@ -4120,8 +4145,11 @@ try
                         : assess(request);
                     if (!assessSummary || !assessed.Succeeded) return RenderCommand(assessed);
                     alreadyRendered = true;
-                    return AssessmentTextRenderer.RenderAssessSummary(
-                        AssessSummary.Page(assessed.Value!, assessPageOffset, assessPageLimit, detailed: false), asJson);
+                    // A page that saved its Assessment is followed by its id, never by measuring again.
+                    using var storedCursor = assessed.Value!.AssessmentIds.FirstOrDefault() is { } saved
+                        ? PageCursorBinding.Also(StoredAssessmentRead.CursorKey(saved)) : null;
+                    var page = AssessSummary.Page(assessed.Value!, 0, assessPageLimit, detailed: false);
+                    return AssessmentTextRenderer.RenderAssessSummary(page, assessProject, asJson);
                 });
             }
             break;
