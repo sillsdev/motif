@@ -5,6 +5,7 @@ using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Requests;
+using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
@@ -21,6 +22,7 @@ using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.DryRun;
 using SIL.Motif.Tests.Parser;
 using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Jobs;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -522,6 +524,197 @@ public sealed class CheckCommandTests(PristineProjectFixture pristine) : IDispos
         Assert.Equal(("Ana", false, "A"), (introduced.Form, introduced.Affix, introduced.Letter));
         Assert.Equal(1, drops.AlreadyThere);
         Assert.Equal(TrialGateState.Green, outcome.Value.Verdict);
+    }
+
+    [Fact]
+    public void RepeatCheckReusesCheckBeforeCacheWithZeroBeforeWordsParsedAndAllSixPhases()
+    {
+        var path = pristine.CopyProjectFile();
+        Assert.True(ProposalCommands.New(new(path, Version, "repeat-check", "Nothing"), TestActors.Person).Succeeded);
+        var cacheDir = Path.Combine(_root, "check-before-cache");
+        var batches = new List<IReadOnlyList<string>>();
+        using var rootHook = CheckBeforeCache.TestRoot.Set(cacheDir);
+        using var digestHook = CheckBeforeCache.TestGrammarDigest.Set(_ => "sha256:repeat-check-grammar");
+        using var identityHook = CheckBeforeCache.TestParserIdentity.Set((_, _) => ("sha256:parser-a", "0.50.0"));
+        var recording = new FakeInvoker
+        {
+            Respond = request =>
+            {
+                if (request is PanGlossRequest.Batch batch)
+                {
+                    batches.Add([.. batch.Words]);
+                    var workDir = batch.WorkDirectory!;
+                    Directory.CreateDirectory(workDir);
+                    File.WriteAllText(Path.Combine(workDir, "out.tsv"), "0\tsag\t2\tok\t-\t7\n");
+                    File.WriteAllText(Path.Combine(workDir, "analyses.jsonl"),
+                        """{"schema":"pangloss.parse-analysis","schemaVersion":1,"index":0,"word":"sag","elapsedMs":2,"capped":false,"timedOut":false,"invalidShape":false,"unavailable":[],"analyses":[]}""" + "\n");
+                    return new PanGlossOutcome.Completed("", "", TimeSpan.FromMilliseconds(2));
+                }
+                return new PanGlossOutcome.Refused(1, "unexpected", "", "unexpected");
+            },
+        };
+
+        var first = CheckCommand.Run(new CheckRequest(path, "repeat-check", ["sag"]), "pangloss",
+            CancellationToken.None, recording);
+        Assert.True(first.Succeeded, first.Refusal?.Message);
+        Assert.Equal(1, first.Value!.WordsParsedBefore);
+        Assert.Equal(0, first.Value.WordsReusedBefore);
+        Assert.Equal(7, first.Value.ParserWork.Before);
+        Assert.Equal(CheckPhaseNames.All, first.Value.Phases!.Select(p => p.Name).ToArray());
+        Assert.Equal(2, batches.Count);
+
+        // Repeat check serves before from CheckBeforeCache with ParserWork intact.
+        batches.Clear();
+        var second = CheckCommand.Run(new CheckRequest(path, "repeat-check", ["sag"]), "pangloss",
+            CancellationToken.None, recording);
+        Assert.True(second.Succeeded, second.Refusal?.Message);
+        Assert.Equal(0, second.Value!.WordsParsedBefore);
+        Assert.Equal(1, second.Value.WordsReusedBefore);
+        Assert.Equal(1, second.Value.BeforeFromStore);
+        Assert.Equal(first.Value.ParserWork.Before, second.Value.ParserWork.Before);
+        Assert.Equal(1, second.Value.ParserWork.Words);
+        Assert.Null(second.Value.BeforeReuseReason);
+        Assert.Equal(CheckPhaseNames.All, second.Value.Phases!.Select(p => p.Name).ToArray());
+        // Only the after-side batch should have run.
+        Assert.Single(batches);
+
+        // Changing the grammar digest must fail closed and miss the cache.
+        using var changedDigest = CheckBeforeCache.TestGrammarDigest.Set(_ => "sha256:other-grammar");
+        batches.Clear();
+        var third = CheckCommand.Run(new CheckRequest(path, "repeat-check", ["sag"]), "pangloss",
+            CancellationToken.None, recording);
+        Assert.True(third.Succeeded, third.Refusal?.Message);
+        Assert.Equal(1, third.Value!.WordsParsedBefore);
+        Assert.Equal(0, third.Value.WordsReusedBefore);
+        Assert.Equal(2, batches.Count);
+
+        // Changing the parser key (e.g., refuse-listed-stem-guesses) must miss the cache.
+        using var changedParser = CheckBeforeCache.TestParserIdentity.Set((_, _) => ("sha256:parser-b", "0.50.0"));
+        batches.Clear();
+        var fourth = CheckCommand.Run(new CheckRequest(path, "repeat-check", ["sag"]), "pangloss",
+            CancellationToken.None, recording);
+        Assert.True(fourth.Succeeded, fourth.Refusal?.Message);
+        Assert.Equal(1, fourth.Value!.WordsParsedBefore);
+        Assert.Equal(2, batches.Count);
+    }
+
+    [Fact]
+    public void CheckBatchMemoryCappedWordIsNotCachedInCheckBeforeCache()
+    {
+        var path = pristine.CopyProjectFile();
+        Assert.True(ProposalCommands.New(new(path, Version, "memcap-check", "Nothing"), TestActors.Person).Succeeded);
+        var cacheDir = Path.Combine(_root, "check-before-memcap");
+        var batches = new List<IReadOnlyList<string>>();
+        using var rootHook = CheckBeforeCache.TestRoot.Set(cacheDir);
+        using var digestHook = CheckBeforeCache.TestGrammarDigest.Set(_ => "sha256:memcap-grammar");
+        using var identityHook = CheckBeforeCache.TestParserIdentity.Set((_, _) => ("sha256:parser-memcap", "0.50.0"));
+        var invoker = new FakeInvoker
+        {
+            Respond = request =>
+            {
+                if (request is PanGlossRequest.Batch batch)
+                {
+                    batches.Add([.. batch.Words]);
+                    var workDir = batch.WorkDirectory!;
+                    Directory.CreateDirectory(workDir);
+                    File.WriteAllText(Path.Combine(workDir, "out.tsv"), "0\tsag\t50\tMEMCAP\t-\t100\n");
+                    File.WriteAllText(Path.Combine(workDir, "analyses.jsonl"),
+                        """{"schema":"pangloss.parse-analysis","schemaVersion":1,"index":0,"word":"sag","elapsedMs":50,"capped":true,"timedOut":false,"invalidShape":false,"unavailable":[],"analyses":[]}""" + "\n");
+                    return new PanGlossOutcome.Completed("", "", TimeSpan.FromMilliseconds(50));
+                }
+                return new PanGlossOutcome.Refused(1, "unexpected", "", "unexpected");
+            },
+        };
+
+        var first = CheckCommand.Run(new CheckRequest(path, "memcap-check", ["sag"]), "pangloss",
+            CancellationToken.None, invoker);
+        Assert.True(first.Succeeded, first.Refusal?.Message);
+        Assert.Equal(1, first.Value!.WordsParsedBefore);
+
+        batches.Clear();
+        var second = CheckCommand.Run(new CheckRequest(path, "memcap-check", ["sag"]), "pangloss",
+            CancellationToken.None, invoker);
+        Assert.True(second.Succeeded, second.Refusal?.Message);
+        Assert.Equal(1, second.Value!.WordsParsedBefore);
+        Assert.Equal(0, second.Value.WordsReusedBefore);
+        // Pass 1 + Pass 2 run for both before and after because MEMCAP is not cached.
+        Assert.Equal(4, batches.Count);
+    }
+
+    [Fact]
+    public void CheckBeforeCacheFailsClosedOnSecondPassTimeoutShorteningAndMidReadDigestChange()
+    {
+        var cacheDir = Path.Combine(_root, "check-before-second-pass");
+        var memoDir = Path.Combine(_root, "check-before-memo");
+        using var rootHook = CheckBeforeCache.TestRoot.Set(cacheDir);
+        using var digestHook = CheckBeforeCache.TestGrammarDigest.Set(_ => "sha256:sp-grammar");
+        using var identityHook = CheckBeforeCache.TestParserIdentity.Set((_, _) => ("sha256:parser-sp", "0.50.0"));
+        var project = pristine.CopyProjectFile();
+        var limits60 = new TrialLimits(TimeSpan.FromSeconds(10), ParserWorkLimit.Default)
+        {
+            SecondPass = new TrialLimits(TimeSpan.FromSeconds(60), new ParserWorkLimit(40_000_000)),
+        };
+        var limits15 = limits60 with
+        {
+            SecondPass = new TrialLimits(TimeSpan.FromSeconds(15), new ParserWorkLimit(40_000_000)),
+        };
+        var key60 = CheckBeforeCache.TryResolveKey(project, project, "pangloss", limits60, LowercasePass.None, CancellationToken.None)!;
+        var key15 = CheckBeforeCache.TryResolveKey(project, project, "pangloss", limits15, LowercasePass.None, CancellationToken.None)!;
+        Assert.NotEqual(key60.Path, key15.Path);
+
+        var okEvidence = new ParseWordEvidence(ParseMorphEvidence.Schema, 0, "alpha", 500, false, false, false, [], []);
+        CheckBeforeCache.Write(key60, [new CheckBeforeCache.Entry("alpha", okEvidence, 12, 500, 10_000, 40_000_000, 60_000)]);
+        Assert.Single(CheckBeforeCache.Read(key60, ["alpha"]));
+        // Shortening SecondPassTimeoutMs on Read must fail closed even on the same file path.
+        Assert.Empty(CheckBeforeCache.Read(key60 with { SecondPassTimeoutMs = 15_000 }, ["alpha"]));
+
+        // A file mutated during ReadGrammarDigest must return null (fail closed) and not memoize.
+        var fakeParser = Path.Combine(_root, "fake-parser.bin");
+        File.WriteAllText(fakeParser, "parser-bytes");
+        var source = Path.Combine(_root, "live.fwdata");
+        File.WriteAllText(source, "v1");
+        var digest = CheckBeforeCache.ResolveGrammarDigest(source, fakeParser, CancellationToken.None,
+            readDigest: p =>
+            {
+                File.WriteAllText(p, "v2-changed-mid-read");
+                return ("sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", true);
+            },
+            memoRootOverride: memoDir);
+        Assert.Null(digest);
+    }
+
+    [Fact]
+    public void CheckBeforeCacheFailsClosedOnNonDeterministicShortenedTimeAndHcRsl()
+    {
+        var cacheDir = Path.Combine(_root, "check-before-guards");
+        using var rootHook = CheckBeforeCache.TestRoot.Set(cacheDir);
+        using var digestHook = CheckBeforeCache.TestGrammarDigest.Set(_ => "sha256:guard-grammar");
+        using var identityHook = CheckBeforeCache.TestParserIdentity.Set((_, _) => ("sha256:parser-guard", "0.50.0"));
+        var project = pristine.CopyProjectFile();
+        var limits = new TrialLimits(TimeSpan.FromSeconds(10), ParserWorkLimit.Default);
+        var key = CheckBeforeCache.TryResolveKey(project, project, "pangloss", limits, LowercasePass.None, CancellationToken.None);
+        Assert.NotNull(key);
+
+        var okEvidence = new ParseWordEvidence(ParseMorphEvidence.Schema, 0, "alpha", 500, false, false, false, [], []);
+        var timedOut = okEvidence with { TimedOut = true };
+        var memoryCapped = okEvidence with { MemoryCapped = true };
+        var refused = okEvidence with { Refusal = new ParserRefusal("refused", "refused") };
+        var unavailable = okEvidence with { Unavailable = ["rule-missing"] };
+        Assert.True(CheckBeforeCache.IsDeterministic(okEvidence));
+        Assert.False(CheckBeforeCache.IsDeterministic(timedOut));
+        Assert.False(CheckBeforeCache.IsDeterministic(memoryCapped));
+        Assert.False(CheckBeforeCache.IsDeterministic(refused));
+        Assert.False(CheckBeforeCache.IsDeterministic(unavailable));
+
+        CheckBeforeCache.Write(key!, [new CheckBeforeCache.Entry("alpha", okEvidence, 12, 500, 10_000, null, null)]);
+        Assert.Single(CheckBeforeCache.Read(key!, ["alpha"]));
+        // Shortening timeout below recorded ElapsedMs must fail closed.
+        var shorterKey = key! with { TimeoutMs = 200 };
+        Assert.Empty(CheckBeforeCache.Read(shorterKey, ["alpha"]));
+
+        // HC_RSL must disable CheckBeforeCache completely.
+        using (TestProcessEnvironment.Set("HC_RSL", "1"))
+            Assert.Null(CheckBeforeCache.TryResolveKey(project, project, "pangloss", limits, LowercasePass.None, CancellationToken.None));
     }
 
     private static (string Vernacular, string Analysis) WritingSystems(string path)

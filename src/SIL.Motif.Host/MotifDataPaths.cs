@@ -124,6 +124,10 @@ public static class MotifDataPaths
     public static string RealizesParseIndexCache =>
         Path.Combine(UserRoot(Host.UserDataHome.Path), "cache", "realizes-parse-index");
 
+    /// <summary>The per-user advisory <c>check</c> before-side parse cache folder.</summary>
+    public static string CheckBeforeCache =>
+        Path.Combine(UserRoot(Host.UserDataHome.Path), "cache", "check-before");
+
     /// <summary>The per-user SLDR cache folder under the active <see cref="Host.UserDataHome"/>.</summary>
     public static string SldrCache => Path.Combine(RequireUserRoot(), "cache", "sldr");
 

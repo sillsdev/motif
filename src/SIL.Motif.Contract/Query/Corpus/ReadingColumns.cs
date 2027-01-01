@@ -39,8 +39,34 @@ public static class ReadingColumns
     /// <summary>Joins the morphs of a sequence.</summary>
     public const string MorphSeparator = " + ";
 
+    /// <summary>Declarative metadata for one reading column.</summary>
+    /// <param name="Name">The engine column name.</param>
+    /// <param name="RequiresSpans">Whether computing this column requires surface morph spans.</param>
+    public sealed record Descriptor(string Name, bool RequiresSpans);
+
+    /// <summary>Every reading column and whether it requires surface morph spans.</summary>
+    public static IReadOnlyDictionary<string, Descriptor> Descriptors { get; } =
+        new Dictionary<string, Descriptor>(StringComparer.Ordinal)
+        {
+            [Cause] = new(Cause, RequiresSpans: true),
+            [CauseDetail] = new(CauseDetail, RequiresSpans: true),
+            [Ambiguity] = new(Ambiguity, RequiresSpans: true),
+            [AmbiguityIds] = new(AmbiguityIds, RequiresSpans: true),
+            [MorphSeq] = new(MorphSeq, RequiresSpans: true),
+            [Stem] = new(Stem, RequiresSpans: false),
+            [StemAllomorph] = new(StemAllomorph, RequiresSpans: true),
+            [StemPrev] = new(StemPrev, RequiresSpans: true),
+            [StemNext] = new(StemNext, RequiresSpans: true),
+            [Realizes] = new(Realizes, RequiresSpans: true),
+        };
+
     /// <summary>Whether a name is one of these columns.</summary>
-    public static bool IsColumn(string column) => column is Cause or CauseDetail or MorphSeq or Ambiguity or AmbiguityIds or Stem or StemAllomorph or StemNext or StemPrev;
+    public static bool IsColumn(string column) =>
+        column != Realizes && Descriptors.ContainsKey(column);
+
+    /// <summary>Whether computing <paramref name="column"/> requires surface morph spans.</summary>
+    public static bool RequiresSpans(string column) =>
+        Descriptors.TryGetValue(column, out var descriptor) && descriptor.RequiresSpans;
 
 
     /// <summary>Whether a word can have several values in the column, so a grouping counts it under each.</summary>

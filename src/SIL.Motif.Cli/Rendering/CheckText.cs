@@ -23,7 +23,15 @@ internal static class CheckText
         }
 
         Line($"Check of {check.Draft} ({check.Revision}) against the {(check.ComparedWith == "baseline" ? "Baseline" : "saved project")}.");
-        Line($"{check.Words} words; before readings from stored evidence: {check.BeforeFromStore}.");
+        var reuseDetails = new List<string>();
+        if (check.WordsParsedBefore is { } parsedBefore && check.WordsReusedBefore is { } reusedBefore)
+            reuseDetails.Add($"before forms: {reusedBefore} reused, {parsedBefore} parsed");
+        if (check.WordsParsedAfter is { } parsedAfter)
+            reuseDetails.Add($"after forms parsed: {parsedAfter}");
+        if (!string.IsNullOrWhiteSpace(check.BeforeReuseReason))
+            reuseDetails.Add($"before reuse: {check.BeforeReuseReason}");
+        var reuseSuffix = reuseDetails.Count == 0 ? "" : $" ({string.Join("; ", reuseDetails)})";
+        Line($"{check.Words} words; before readings from stored evidence: {check.BeforeFromStore}{reuseSuffix}.");
         if (check.GateSetsNotRead.Count > 0)
             Line($"Gate sets not read without a Baseline: {string.Join(", ", check.GateSetsNotRead)}.");
         if (check.PatternsNotRead is { } unread) text.AppendLine(unread);
@@ -158,9 +166,22 @@ internal static class CheckText
         text.AppendLine(check.Authorizes);
         var written = check.MegabytesWritten is { } megabytes
             ? megabytes.ToString("0.##", CultureInfo.InvariantCulture) + " MB written" : "MB written not measured here";
-        Line($"Cost: {check.Seconds} s, {written}.");
+        var phaseSummary = check.Phases is { Count: > 0 } phases
+            ? " [" + string.Join(", ", phases.Select(phase => $"{ShortPhaseName(phase.Name)} {phase.Seconds.ToString("0.##", CultureInfo.InvariantCulture)}s")) + "]"
+            : "";
+        Line($"Cost: {check.Seconds} s, {written}{phaseSummary}.");
         return text.ToString();
     }
+
+    private static string ShortPhaseName(string name) => name switch
+    {
+        CheckPhaseNames.ApplyDraft => "apply",
+        CheckPhaseNames.ParseBefore => "before",
+        CheckPhaseNames.ParseAfter => "after",
+        CheckPhaseNames.GrammarChecks => "checks",
+        CheckPhaseNames.Waiting => "wait",
+        _ => name,
+    };
 
     private static string Readings(CheckReadings row) => row.Word + ": " + string.Join(" | ", row.Readings);
 }

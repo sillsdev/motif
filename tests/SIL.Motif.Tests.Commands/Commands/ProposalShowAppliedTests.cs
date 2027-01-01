@@ -129,12 +129,71 @@ public sealed class ProposalShowAppliedTests(PristineProjectFixture pristine)
                 Select: "open"), TestActors.Person);
 
             Assert.Equal("proposal.already-applied", written.Refusal?.Code);
+            Assert.Contains("query words --project <fwdata> --in <corpus> --at baseline --select form,+parse --no-parse", written.Refusal!.Message, StringComparison.Ordinal);
+            Assert.Contains("motif show --project <fwdata> " + id, written.Refusal.Message, StringComparison.Ordinal);
             Assert.Equal("proposal.already-applied", open.Refusal?.Code);
         }
         finally
         {
             if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
         }
+    }
+
+    [Fact]
+    public void RowsOfAnAppliedProposalWithRetainedReportNamesItsJobFlag()
+    {
+        var (path, id, sense) = Finalized("applied-trial-kept-report");
+        RecordApply(path, id, sense, "person");
+        using (var database = ProjectMotifDatabase.Open(path))
+        {
+            var key = ProjectWorkspaceKey.Compute(new ProjectLocator(path, Path.GetFileNameWithoutExtension(path)));
+            using var connection = database.OpenConnection();
+            using var insert = connection.CreateCommand();
+            insert.CommandText = """
+                INSERT INTO ReviewReports (
+                    ReportId, ProjectKey, ProposalId, TrialJobId, ManifestDigest, SummaryJson,
+                    SummaryDigest, InputReferencesJson, DetailAvailable, DetailBytes, CreatedUtc)
+                VALUES (
+                    'rep/kept', $key, $proposalId, 'job/kept-rows', 'sha256:m', '{}',
+                    'sha256:s', '{}', 1, 2, '2026-11-18T10:00:00Z');
+                """;
+            insert.Parameters.AddWithValue("$key", key);
+            insert.Parameters.AddWithValue("$proposalId", id);
+            insert.ExecuteNonQuery();
+        }
+
+        var refusal = ProposalTrialReads.AppliedRefusal(path, id);
+
+        Assert.NotNull(refusal);
+        Assert.Equal("proposal.already-applied", refusal!.Code);
+        Assert.Contains("--job job/kept-rows --select rows --out <file>", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NoTrialRowsDoesNotSuggestCorrectnessReportForCoverageOnlyAssessment()
+    {
+        var (path, id, sense) = Finalized("applied-trial-cov-only");
+        RecordApply(path, id, sense, "person");
+        using (var database = ProjectMotifDatabase.Open(path))
+        {
+            var proposalId = CanonicalId.Parse(id);
+            var scope = SIL.Motif.Host.Assess.ScopeCodec.Write(
+                new SIL.Motif.Host.Assess.StoredScope.Trial("words", ["sag"], [SIL.Motif.Host.Assess.AssessmentKind.Coverage], null,
+                    SIL.Motif.Contract.Assess.ParserWorkLimit.Default));
+            new AssessmentRepository(database).Record(new NewAssessmentRecord(
+                "assess-cov-only", proposalId, null, "pangloss",
+                SIL.Motif.Contract.Responses.AssessmentKinds.Coverage, scope, "sha256:scope",
+                new SIL.Motif.Host.Assess.AssessmentSubject.Words(SIL.Motif.Host.Corpus.Selection.Create("run", ["sag"]), "whitespace", "1"),
+                "{}", "sha256:out", "sha256:sem", "sha256:gram", "fp", "pipe", 0,
+                new AssessmentRecordMaterial.Words([], null), "2026-11-18T10:00:00Z"));
+        }
+
+        var refusal = ProposalTrialReads.AppliedRefusal(path, id);
+
+        Assert.NotNull(refusal);
+        Assert.Equal("proposal.already-applied", refusal!.Code);
+        Assert.DoesNotContain("--kind correctness", refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("assess-cov-only", refusal.Message, StringComparison.Ordinal);
     }
 
     [Theory]

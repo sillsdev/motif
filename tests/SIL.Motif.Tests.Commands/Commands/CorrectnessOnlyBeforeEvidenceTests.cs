@@ -220,6 +220,44 @@ public sealed partial class CorrectnessOnlyBeforeEvidenceTests(
     }
 
     [Fact]
+    public async Task MorphologyOnlyFindPartialReusesCombinedRunForCoverageWhileDefaultStaysStrict()
+    {
+        const string word = ListedWord;
+        var (path, pending, _, parser) = await RunTriedProposalAsync(["Coverage", "Correctness"]);
+        var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
+            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: parser)),
+            "Apply to finish", StepBound);
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+
+        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path));
+        Assert.True(captured.Succeeded, captured.Refusal?.Message);
+        var token = captured.Value!.Token;
+        using var database = ProjectMotifDatabase.Open(path);
+        var assessments = new AssessmentRepository(database);
+        var boundId = new BeforeAssessmentBindingRepository(database).Find(token.SemanticIdentity, AssessmentKinds.Coverage)!;
+        var boundRecord = assessments.Get(boundId);
+        var boundScope = ScopeCodec.ReadTrial(boundRecord.ScopeJson, "test");
+        var coverageScope = new AssessmentScope.Words([word], [AssessmentKind.Coverage], boundScope.PerWordLimit, boundScope.PerWordParserWorkLimit);
+
+        using var readScope = BaselineReadScope.Open(captured.Value.FwDataPath);
+        string? defaultMiss = null;
+        // Default morphologyOnly: false must not accept combined runs for [Coverage].
+        Assert.Null(BeforeAssessmentReuse.FindPartial(
+            database, assessments, token, coverageScope, readScope.Cache, parser, CancellationToken.None,
+            onMiss: reason => defaultMiss = reason));
+        Assert.NotNull(defaultMiss);
+        Assert.Contains("different collect kinds", defaultMiss, StringComparison.Ordinal);
+
+        // morphologyOnly: true (used only by advisory check) accepts the combined run.
+        var reused = BeforeAssessmentReuse.FindPartial(
+            database, assessments, token, coverageScope, readScope.Cache, parser, CancellationToken.None,
+            morphologyOnly: true);
+        Assert.NotNull(reused);
+        Assert.Contains(word, reused!.ServedWords);
+        Assert.Contains(boundId, reused.AssessmentIds);
+    }
+
+    [Fact]
     public async Task MissingCoverageSiblingInCombinedTrialStillReportsCoverageNotFound()
     {
         var (path, pending, _, parser) = await RunTriedProposalAsync(["Coverage", "Correctness"]);

@@ -322,7 +322,7 @@ internal static class TestHygiene
             "an operating-system variable, not a Motif setting: the search path"),
         new("src/SIL.Motif.Cli/Program.cs", "Environment.GetEnvironmentVariables()",
             "Main copies the whole process environment, to hand a command the environment it was started with"),
-        new("src/SIL.Motif.Commands/Queries/RealizesParseIndex.cs", "Environment.GetEnvironmentVariable(name)",
+        new("src/SIL.Motif.Commands/Queries/PanGlossIndexBuilder.cs", "Environment.GetEnvironmentVariable(name)",
             "it fingerprints the parse-affecting variables a run inherited, whichever they are"),
         new("src/SIL.Motif.Generator/Descriptions/Harvest/FieldWorksPathResolver.cs", "Environment.GetEnvironmentVariable(EnvironmentVariable)",
             "the generator is a build-time tool below Host, so it cannot reach MotifSettings"),

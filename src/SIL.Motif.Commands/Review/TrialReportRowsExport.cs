@@ -4,6 +4,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
@@ -45,7 +46,7 @@ public static class TrialReportRowsExport
             var read = TrialReviewReads.ReadReport(database, parserPath, request with { ProjectKey = key });
             if (!read.Succeeded) return CommandOutcome<TrialReportRowsSummary>.Refused(read.Refusal!);
             if (read.Value is not AvailableTrialResult { Report: { } report })
-                return CommandOutcome<TrialReportRowsSummary>.Refused(NotFound(read));
+                return CommandOutcome<TrialReportRowsSummary>.Refused(NotFound(read, database));
             var losses = report.Losses;
             string? temporary = null;
             var moved = false;
@@ -261,8 +262,10 @@ public static class TrialReportRowsExport
 
     private static string Wire<T>(T value) => JsonSerializer.Serialize(value, ReviewJson.Options).Trim('"');
 
-    private static Refusal NotFound(CommandOutcome<TrialReviewResult> outcome) =>
-        outcome.Refusal ?? (outcome.Value is AppliedTrialResult applied ? ProposalAppliedRecord.NoTrialRows(applied) : null) ?? new Refusal(RefusalCodes.DifferenceNoTrial, FailureReason.NotFound,
+    private static Refusal NotFound(CommandOutcome<TrialReviewResult> outcome, MotifDatabase? database = null) =>
+        outcome.Refusal ?? (outcome.Value is AppliedTrialResult applied
+            ? (database is null ? ProposalAppliedRecord.NoTrialRows(applied) : ProposalAppliedRecord.NoTrialRows(database, applied))
+            : null) ?? new Refusal(RefusalCodes.DifferenceNoTrial, FailureReason.NotFound,
             "The Proposal has no saved Trial report to read rows from.");
 }
 
