@@ -739,7 +739,12 @@ public static class CheckCommand
             .Select(word =>
             {
                 var now = Of(after, word);
-                var stems = RefusedListedStemGuess.StemsOf(now.Evidence?.RefusedListedStemGuesses);
+                var evidence = now.Evidence;
+                if (RefusedListedStemGuess.StemsOf(evidence?.RefusedListedStemGuesses).Count == 0 &&
+                    after.GetValueOrDefault(word) is { Unknown: "not-segmentable" } &&
+                    casing.Expand([word]).Words.ElementAtOrDefault(1) is { } lower)
+                    evidence = after.GetValueOrDefault(lower)?.Evidence ?? evidence;
+                var stems = RefusedListedStemGuess.StemsOf(evidence?.RefusedListedStemGuesses);
                 return stems.Count == 0 ? null : new CheckRefusedGuess(word, stems) { NoReading = now.Readings.Count == 0 };
             })
             .OfType<CheckRefusedGuess>()

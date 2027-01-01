@@ -959,8 +959,10 @@ internal sealed class TrialJobHandler
                 review?.FreezeReadings();
                 var expectedParserBytes = groups.SelectMany(group => group.Records)
                     .FirstOrDefault(record => record.Invocation is not null)?.Invocation?.ExecutableBytesSha256;
+                var candidateGuessRootsOff = File.Exists(candidate.GrammarPath) &&
+                    !ListedStemGuesses.GuessesRoots(candidate.GrammarPath);
                 var candidateRefused = ListedStemGuesses.RefusedFor(claim.Database.Project.FullFwDataPath) &&
-                    ListedStemGuesses.GuessesRoots(candidate.GrammarPath);
+                    !candidateGuessRootsOff;
                 var parserDigestBefore = assessor is PanGlossAssessor &&
                     expectedParserBytes is not null &&
                     File.Exists(candidate.GrammarPath) && File.Exists(_parserPath)
@@ -1070,6 +1072,7 @@ internal sealed class TrialJobHandler
                             ReviewAfterReuse = afterReuse,
                             Coverage = coverageIdentity,
                             Parsimony = parsimony?.Comparison,
+                            CandidateGuessRootsOff = candidateGuessRootsOff ? true : null,
                         },
                     MotifJson.CreateOptions());
                 // Held from before the job reads as completed, so a waiting command reads this report and builds none.
@@ -1806,5 +1809,7 @@ internal sealed class TrialJobHandler
         public TrialCoverageIdentity? Coverage { get; init; }
         [JsonPropertyName("parsimony"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public TrialParsimony? Parsimony { get; init; }
+        [JsonPropertyName("candidateGuessRootsOff"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? CandidateGuessRootsOff { get; init; }
     }
 }

@@ -175,11 +175,10 @@ public sealed class ListedStemGuessTests : IDisposable
         Assert.NotEmpty(indexCalls);
         Assert.All(indexCalls, call => Assert.True(TopLevelCommas(call) >= 2,
             $"PanGlossIndexBuilder call omits the listed-stem setting: {call}"));
-        // NoBuildIndexBuilder never runs a parse; every other BatchBuilder call must pass projectPath.
+        // Every BatchBuilder call, including NoBuildIndexBuilder, must pass projectPath.
         var batchBuilders = sources
             .Where(source => !source.Key.EndsWith("RealizesQuery.cs", StringComparison.Ordinal))
             .SelectMany(source => CallSites(source.Value, "BatchBuilder(")
-                .Where(site => !site.Before.TrimEnd().EndsWith("NoBuildIndexBuilder(() => inner ?? RealizesQuery.", StringComparison.Ordinal))
                 .Select(site => (source.Key, site.Arguments)))
             .ToArray();
         Assert.NotEmpty(batchBuilders);
@@ -236,6 +235,20 @@ public sealed class ListedStemGuessTests : IDisposable
     private const string IndexIdentityBefore = "sha256:f5d425cef09cef8ae888404f44584fd9065e1eaaeb01952a4ce3b904e1be5c87";
 
     private PanGlossRequest.Batch Request() => new(_project, ["k"], null, ParserWorkLimit.Default) { CollectAnalyses = true };
+
+    [Fact]
+    public void NoBuildIndexBuilderSeparatesRefusedAndPlainIndexIdentities()
+    {
+        var limits = new ParseLimitsUsed(ParserWorkLimit.Default, null, "default");
+        var plain = new NoBuildIndexBuilder(() => new PanGlossIndexBuilder(_parser, limits, refusesListedStemGuesses: false));
+        TurnOn(_project);
+        var refused = new NoBuildIndexBuilder(() => new PanGlossIndexBuilder(_parser, limits,
+            ListedStemGuesses.RefusedFor(_project)));
+
+        Assert.False(plain.CanBuild);
+        Assert.False(refused.CanBuild);
+        Assert.NotEqual(plain.Identity, refused.Identity);
+    }
 
     private PanGlossIndexBuilder Index(bool refused) =>
         new(_parser, new ParseLimitsUsed(ParserWorkLimit.Default, null, "default"), refused);

@@ -181,11 +181,20 @@ public static class PanGlossTraceDiagnosticReader
 
     private static IReadOnlyList<RefusedListedStemGuess>? ReadRefusedGuesses(JsonElement result)
     {
-        if (!result.TryGetProperty("refusedListedStemGuesses", out var element) ||
-            element.ValueKind != JsonValueKind.Array)
+        if (!result.TryGetProperty("refusedListedStemGuesses", out var element))
             return null;
+        if (element.ValueKind != JsonValueKind.Array)
+            throw new PanGlossTraceDiagnosticFormatException("\"result.refusedListedStemGuesses\" must be a JSON array.");
         var list = element.Deserialize<List<RefusedListedStemGuess>>(Parser.ParseMorphEvidence.StoredJsonOptions);
-        return list is { Count: > 0 } ? list : null;
+        if (list is null) return null;
+        foreach (var item in list)
+        {
+            if (item is null || string.IsNullOrEmpty(item.Guess) || item.Matched is null ||
+                string.IsNullOrWhiteSpace(item.Matched.Kind) || string.IsNullOrWhiteSpace(item.Matched.EntryId) ||
+                string.IsNullOrWhiteSpace(item.Reason))
+                throw new PanGlossTraceDiagnosticFormatException("Invalid \"result.refusedListedStemGuesses\" entry.");
+        }
+        return list.Count > 0 ? list : null;
     }
 
     private static IReadOnlyList<PanGlossTraceAnalysis> ReadAnalyses(JsonElement result)

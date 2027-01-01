@@ -141,9 +141,36 @@ public sealed class ListedStemGuessRealParserTests
             Assert.NotNull(completed.Document);
             Assert.Equal(["kkk"], RefusedListedStemGuess.StemsOf(completed.Document!.Details.RefusedListedStemGuesses));
             var traceResponse = TraceDiagnosticProjection.Build(completed.Document, complete: true, stopReason: null, elapsedMs: 1);
-            Assert.Equal(["kkk"], RefusedListedStemGuess.StemsOf(traceResponse.Reading.RefusedListedStemGuesses));
+            // Exercise TraceDiagnosticCapture.Attach directly (the live motif trace path).
+            var locator = new Contract.Projects.ProjectLocator(project.FwDataPath, "test");
+            var baseline = new Worker.Baselines.BaselineRecord(
+                "test",
+                new Contract.Baselines.BaselineToken("test", "sha256:" + new string('1', 64), "projection-v1",
+                    "2026-10-05T00:00:00Z", "sha256:" + new string('2', 64)),
+                Path.GetDirectoryName(project.FwDataPath)!,
+                project.FwDataPath,
+                DateTimeOffset.UtcNow,
+                DateTimeOffset.UtcNow);
+            var attached = TraceDiagnosticCapture.Attach(traceResponse, baseline, locator, wallElapsedMs: 1);
+            Assert.Equal(["kkk"], RefusedListedStemGuess.StemsOf(attached.Reading.RefusedListedStemGuesses));
             Assert.Contains("kkk", CommandTextRenderer.Render(
-                Contract.Commands.CommandOutcome<WordTraceResponse>.Success(traceResponse), asJson: false).Output);
+                Contract.Commands.CommandOutcome<WordTraceResponse>.Success(attached), asJson: false).Output);
+            var traceJson = CommandTextRenderer.Render(
+                Contract.Commands.CommandOutcome<WordTraceResponse>.Success(attached), asJson: true).Output;
+            Assert.Contains("refusedListedStemGuesses", traceJson, StringComparison.Ordinal);
+            Assert.Contains("kkk", traceJson, StringComparison.Ordinal);
+            var explainJson = ExplainOutput.Document(attached).ToJsonString();
+            Assert.Contains("refusedListedStemGuesses", explainJson, StringComparison.Ordinal);
+            Assert.Contains("kkk", explainJson, StringComparison.Ordinal);
+            // Also verify TraceDiagnosticCapture.Attach preserves refused guesses when unparsed with no attempts.
+            var unparsed = attached with
+            {
+                Parsed = false,
+                Reading = attached.Reading with { Attempts = [], Analyses = [], NoParseReasons = [] },
+            };
+            var attachedUnparsed = TraceDiagnosticCapture.Attach(unparsed, baseline, locator, wallElapsedMs: 1);
+            Assert.Equal(["kkk"], RefusedListedStemGuess.StemsOf(attachedUnparsed.Reading.RefusedListedStemGuesses));
+            Assert.Contains(attachedUnparsed.Reading.NoParseReasons, reason => reason.Contains("kkk", StringComparison.Ordinal));
         }
         finally { Directory.Delete(folder, recursive: true); }
     }

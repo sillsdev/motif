@@ -110,6 +110,7 @@ internal static class TraceDiagnosticCapture
         {
             Refs = reading.Refs.Select(Link).ToArray(),
             NoParseReasons = response.Reading.NoParseReasons,
+            RefusedListedStemGuesses = response.Reading.RefusedListedStemGuesses,
         };
         capture = capture with
         {

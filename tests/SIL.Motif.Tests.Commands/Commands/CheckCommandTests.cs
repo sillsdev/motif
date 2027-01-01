@@ -288,6 +288,38 @@ public sealed class CheckCommandTests(PristineProjectFixture pristine) : IDispos
         Assert.Equal(TrialGateState.Green, response.Verdict);
     }
 
+    [Fact]
+    public void ACapitalizedNotSegmentableWordReportsRefusedListedStemGuessesFromItsLowercaseForm()
+    {
+        var refused = new[]
+        {
+            new RefusedListedStemGuess("kkk", new MatchedListedStem("grammar", "e1") { AllomorphId = "a1" }, 0,
+                "matches_listed_stem"),
+        };
+        var lowerEvidence = new ParseWordEvidence(ParseMorphEvidence.Schema, 0, "xkkk", 0, false, false, false, [], [])
+        {
+            RefusedListedStemGuesses = refused,
+        };
+        var before = new Dictionary<string, CheckCommand.Answer>(StringComparer.Ordinal)
+        {
+            ["Xkkk"] = new([], "not-segmentable", null),
+            ["xkkk"] = new([], null, null),
+        };
+        var after = new Dictionary<string, CheckCommand.Answer>(StringComparer.Ordinal)
+        {
+            ["Xkkk"] = new([], "not-segmentable", null),
+            ["xkkk"] = new([], null, null) { Evidence = lowerEvidence },
+        };
+
+        var response = CheckCommand.Compare(["Xkkk"], [], LowercasePass.ForTag("en"), before, after);
+
+        Assert.NotNull(response.RefusedListedStemGuesses);
+        var row = Assert.Single(response.RefusedListedStemGuesses!.Rows);
+        Assert.Equal("Xkkk", row.Word);
+        Assert.Equal(["kkk"], row.Stems);
+        Assert.True(row.NoReading);
+    }
+
     [Theory]
     [InlineData(1, 2)]
     [InlineData(2, 1)]

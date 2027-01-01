@@ -13,6 +13,7 @@ using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker;
 using SIL.Motif.Worker.Jobs;
@@ -231,6 +232,62 @@ public sealed class ProposalParsimonyStatusTests : IDisposable
         Assert.Equal(ProposalParsimonyState.Stale, status.State);
         Assert.Equal([ProposalParsimonyStaleReason.ParserChanged], status.Stale!.Reasons);
         Assert.Contains("refuse-listed-stem-guesses", status.StateReason!.Text);
+    }
+
+    [Fact]
+    public void ACandidateTurningGuessRootsOffKeepsParsimonyReadyOnlyWhenRecorded()
+    {
+        File.WriteAllText(Path.ChangeExtension(_fwData, ".motif.toml"), "[parser]\nrefuse-listed-stem-guesses = true\n");
+        var raw = SIL.Motif.Host.PanGloss.ParserIdentity.KeyOf(_parser)!;
+        var hashed = SIL.Motif.Host.PanGloss.ListedStemGuesses.ParserKey(raw, true);
+
+        ProposalParsimonyStatus Run(bool recordGuessRootsOff)
+        {
+            var proposalId = CanonicalId.Mint("proposal/").Value;
+            using var database = OpenDatabase();
+            var jobs = new JobRepository(database);
+            var assessments = new AssessmentRepository(database);
+            var proposalJson = ProposalJson(proposalId: proposalId);
+            var revision = StoredProposalRevision.Content(database, proposalJson);
+            new ProposalRepository(database).SaveRevision(new ProposalRevisionRecord(
+                CanonicalId.Parse(proposalId), revision.IntentDigest, proposalJson, "proposed", null, null, null),
+                TestActors.Person.Identity);
+            var input = new TrialJobInput(revision, null, ["word"], false, [],
+                BaselineAssessmentIds: ["before-" + proposalId]);
+            var subject = new SIL.Motif.Host.Assess.AssessmentSubject.Words(
+                SIL.Motif.Host.Corpus.Selection.Create("Default", ["word"]), "whitespace", "1");
+            var tokenJson = JsonSerializer.Serialize(_token, Options);
+            SIL.Motif.Host.PanGloss.BatchInvocationEvidence Inv(string id, string digest) =>
+                new("inv-" + id, "src", "src-h", digest, "w", "w-h", "t", "t-h", "e", "e-h", null, ParserWorkLimit.Default, 1);
+            assessments.Record(new NewAssessmentRecord(
+                "before-" + proposalId, null, null, "pangloss", AssessmentKinds.Coverage, "{}", "sha256:scope",
+                subject, tokenJson, "sha256:outcome", "sha256:semantic", "sha256:grammar", "fp", "pipeline", 0,
+                new AssessmentRecordMaterial.Words([new AssessedWord("word", "analysed", [])])
+                    { Invocation = Inv("before-" + proposalId, hashed) }, "2026-10-05T00:00:00Z"));
+            assessments.Record(new NewAssessmentRecord(
+                "after-" + proposalId, CanonicalId.Parse(proposalId), revision.IntentDigest, "pangloss",
+                AssessmentKinds.Coverage, "{}", "sha256:scope", subject, tokenJson, "sha256:outcome",
+                "sha256:semantic", "sha256:grammar", "fp", "pipeline", 0,
+                new AssessmentRecordMaterial.Words([new AssessedWord("word", "analysed", [])])
+                    { Invocation = Inv("after-" + proposalId, raw) }, "2026-10-05T00:00:00Z"));
+            var created = new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero).AddTicks(++_trialSequence);
+            var trial = jobs.Create(CanonicalId.Mint("job/").Value, _projectKey, TrialJobHandler.TrialKind,
+                JobParserPin.Stamp(JsonSerializer.Serialize(input, Options), _parser), JobTimestamp.FormatUtc(created));
+            Finish(jobs, trial, JobStatus.Completed, JsonSerializer.Serialize(new
+            {
+                baselineToken = _token,
+                assessmentIds = new[] { "after-" + proposalId },
+                allWords = false,
+                parsimony = Compared(),
+                candidateGuessRootsOff = recordGuessRootsOff ? (bool?)true : null,
+            }, Options));
+            return Read(_parser, proposalId);
+        }
+
+        Assert.Equal(ProposalParsimonyState.Ready, Run(recordGuessRootsOff: true).State);
+        var unrecorded = Run(recordGuessRootsOff: false);
+        Assert.Equal(ProposalParsimonyState.Stale, unrecorded.State);
+        Assert.Equal([ProposalParsimonyStaleReason.ParserChanged], unrecorded.Stale!.Reasons);
     }
 
     [Fact]
