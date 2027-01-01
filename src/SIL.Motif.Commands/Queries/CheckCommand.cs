@@ -390,7 +390,7 @@ public static class CheckCommand
         }
     }
 
-    private static Dictionary<string, Answer> Stored(MotifDatabase database, BaselineRecord baseline,
+    internal static Dictionary<string, Answer> Stored(MotifDatabase database, BaselineRecord baseline,
         IReadOnlyList<string> words, LowercasePass casing, TrialLimits limits, LcmCache cache, string parserPath,
         ProjectLocator project, CancellationToken cancellationToken)
     {
@@ -766,7 +766,7 @@ public static class CheckCommand
     private static CheckRows<T> Rows<T>(IReadOnlyList<T> rows) =>
         new(rows.Count, rows);
 
-    private static TrialLimits DefaultLimits()
+    internal static TrialLimits DefaultLimits()
     {
         var rate = ParserWorkLimitEstimator.TypicalMachineRate;
         var first = ParseRunLimits.Resolve(SelectionLimitPolicy.Estimated(ParserWorkLimit.Default), rate);

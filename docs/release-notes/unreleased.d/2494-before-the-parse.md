@@ -1,0 +1,1 @@
+- `check` and `finalize` name a word that a negative review word set holds and say how to settle it. A Trial refuses, before it parses, every `--expect-loss` and `--expect-lost-reading` line whose id cannot match, with its file and line number, and says how many approved or gold words have no reading in the Baseline and are not in `--expect-open`.

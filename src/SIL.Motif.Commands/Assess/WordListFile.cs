@@ -85,13 +85,23 @@ public static class WordListFile
     /// </summary>
     public static CommandOutcome<IReadOnlyList<ExpectationLine>> ResolveLossDeclarations(string file)
     {
-        var lines = new List<(ExpectationLine Line, string? Bad)>();
-        var contents = ResolveWithCounts(null, file, allowEmpty: true, isExpectation: true, lines);
-        if (!contents.Succeeded) return CommandOutcome<IReadOnlyList<ExpectationLine>>.Refused(contents.Refusal!);
+        var read = ReadLossLines(file);
+        if (!read.Succeeded) return CommandOutcome<IReadOnlyList<ExpectationLine>>.Refused(read.Refusal!);
+        var lines = read.Value!;
         if (lines.FirstOrDefault(item => item.Bad is not null) is { Bad: { } bad } first)
             return CommandOutcome<IReadOnlyList<ExpectationLine>>.Refused(Refused(RefusalCodes.AssessWordsFileBadRow,
                 $"Line {first.Line.Line} of the words file '{Path.GetFileName(file)}' {bad}", file).Refusal!);
         return CommandOutcome<IReadOnlyList<ExpectationLine>>.Success(lines.Select(item => item.Line).ToArray());
+    }
+
+    /// <summary>Every line of an <c>--expect-loss</c> file, each with what is wrong with its id, if anything.</summary>
+    internal static CommandOutcome<IReadOnlyList<(ExpectationLine Line, string? Bad)>> ReadLossLines(string file)
+    {
+        var lines = new List<(ExpectationLine Line, string? Bad)>();
+        var contents = ResolveWithCounts(null, file, allowEmpty: true, isExpectation: true, lines);
+        return contents.Succeeded
+            ? CommandOutcome<IReadOnlyList<(ExpectationLine Line, string? Bad)>>.Success(lines)
+            : CommandOutcome<IReadOnlyList<(ExpectationLine Line, string? Bad)>>.Refused(contents.Refusal!);
     }
 
     private static CommandOutcome<WordListContents> ResolveWithCounts(
@@ -242,7 +252,7 @@ public static class WordListFile
 
     private static bool LooksLikeId(string text) =>
         text.StartsWith("sha256", StringComparison.OrdinalIgnoreCase) ||
-        text.Length == 64 && text.All(char.IsAsciiHexDigit);
+        text.Length == 64 && text.All(char.IsAsciiHexDigit) || Guid.TryParse(text, out _);
 
     private static bool TryExpectationHeader(string[] columns, out int wordCol)
     {

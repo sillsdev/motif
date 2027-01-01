@@ -77,6 +77,16 @@ Add `--verbose` to print the Trial's phase timings (where the time went, and whe
 
 A Trial compares with the Baseline, so without a usable one it does not start, for `motif trial` as for `motif_trial`, and no option goes round this. It takes a new Baseline itself when it has none or the one it has is behind the project. When that capture or the parse of the Baseline side fails, the refusal begins `Trial not started: no usable Baseline.`, keeps the code of its cause and says what repairs it. A parse stopped before any word has a result is refused the same way; one stopped after some words is recorded as a stopped Trial. A refused start queues no job.
 
+## Declaration lines are checked before the parse
+
+A Trial reads every `--expect-loss` and `--expect-lost-reading` line (MCP: `expect_loss`, `expect_lost_reading`) before it parses. It refuses the whole call (`trial.declaration-lines-invalid`), naming each bad line with its file and number, when an id has the wrong form, names nothing in the Baseline, names an object of another kind, or is not a reading of the word on the line. A project GUID is answered with the Motif id it stands for when there is exactly one. At most 20 lines are shown, with the count of the rest. Nothing is parsed and no Trial is recorded.
+
+Some lines cannot be judged before the parse and are left to the report: a bare word, an id the Draft creates, an `@reading:` identity, a reading identity of a word with no finished stored Baseline parse, and every reading identity when the Draft merges entries or senses or replaces an analysis. The files of `proposal trial --refresh-report` are not checked this way.
+
+## Words with no reading are counted before the parse
+
+Once the Baseline side is measured, and before the changed grammar is parsed, a Trial says how many approved or gold words have no reading in the Baseline and are not in `--expect-open`. The line is on the progress output, is sent as an MCP progress message, and is `openWords` in the `motif_trial` answer. It is a notice, not a refusal, since the change may give such a word its first reading. It names the command that writes the file once the Trial has ended.
+
 ## The command does the work
 
 `motif trial` and `motif_trial` run the Trial themselves and return when it has ended. No option waits or leaves it running in the background. Ctrl+C, SIGTERM or a closed terminal stops the parse and records the Trial as cancelled. A cancelled or timed-out `motif_trial` call does the same. A rerun reuses only the finished words that the parser had written when it stopped, which can be none; `motif trial` says how many words this run kept. A process that is killed outright leaves its record saying `running`; `motif proposal trial <proposalId> --project <fwdata> --latest` reports it as interrupted, and the next command that writes to the project records that. Reuse also needs the grammar snapshot that the grammar check leaves; the Trial's output says when it did not.

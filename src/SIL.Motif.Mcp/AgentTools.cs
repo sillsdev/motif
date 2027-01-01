@@ -1090,8 +1090,6 @@ internal static class AgentTools
             if (stayOpen.Count > 0 && SIL.Motif.Contract.Review.CompetingParse.ParseWaivers(stayOpen, "--expect-open").Error is { } openProblem)
                 return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, openProblem);
             var lostReadings = args.List("expect_lost_reading");
-            if (SIL.Motif.Contract.Review.LostReadingCauses.Parse(lostReadings, "expect_lost_reading").Error is { } causeProblem)
-                return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, causeProblem);
             var meantWork = args.Optional("expect_work");
             if (args.Has("expect_work") &&
                 TrialGateEvaluation.WorkReasonProblem(meantWork ?? "", "expect_work") is { } workProblem)

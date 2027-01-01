@@ -106,6 +106,8 @@ public static class TrialWorkflow
             // The Baseline and the queue for this project's parse do not use up the wait for a parser slot.
             using var beforeWait = SIL.Motif.Host.PanGloss.PanGlossSlotWait.BeginRenewingDeadline(
                 "trial before-assess", request.FwDataPath);
+            if (TrialDeclarationCheck.Check(request, parser, cancellationToken) is { } badLines)
+                return CommandOutcome<TrialEnqueued>.Refused(badLines);
             BeforeSideForTests.Value?.Invoke();
             var expectations = ResolveExpectations(request);
             if (!expectations.Succeeded) return CommandOutcome<TrialEnqueued>.Refused(expectations.Refusal!);

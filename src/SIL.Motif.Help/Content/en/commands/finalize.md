@@ -12,6 +12,8 @@ Finalize also refuses (`source.path-missing`) a Draft that would leave an Active
 
 A Draft that creates entries citing a licensed source (a citation source of the form `<source>@<revision> <licence>`) and writes no Attribution tag for that source into their Bibliography finalizes, with a warning that counts them. The Dry Run carries the same warning. Add the tags with [`compose-set-entry-attribution`](cmd:compose-set-entry-attribution).
 
+A new entry whose lexeme or citation form is in a `negative` review word set of `.motif.toml` is also named, with the set's id. Finalize does not refuse it, since it may be a real name and the list wrong: change the Draft, or correct the list.
+
 ## The issue it writes
 
 Finalize also tracks the Proposal in the project's [issues](cmd:issue%20list), which writes and saves the project file. A Proposal that resolves no issue gets one filed, marked `filedBy: finalize`, linked with `resolves`, carrying the record as its rung and rungs tried; its text is public if the project file is published. A Proposal that already resolves an issue gets no second one: a Mechanism record is written onto it, and nothing is saved when the issue already says the same. The person's own pending changes are not tracked.
