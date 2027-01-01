@@ -959,10 +959,12 @@ internal sealed class TrialJobHandler
                 review?.FreezeReadings();
                 var expectedParserBytes = groups.SelectMany(group => group.Records)
                     .FirstOrDefault(record => record.Invocation is not null)?.Invocation?.ExecutableBytesSha256;
+                var candidateRefused = ListedStemGuesses.RefusedFor(claim.Database.Project.FullFwDataPath) &&
+                    ListedStemGuesses.GuessesRoots(candidate.GrammarPath);
                 var parserDigestBefore = assessor is PanGlossAssessor &&
                     expectedParserBytes is not null &&
                     File.Exists(candidate.GrammarPath) && File.Exists(_parserPath)
-                    ? ListedStemGuesses.ParserKeyFor(claim.Database.Project.FullFwDataPath, _parserPath) : null;
+                    ? ListedStemGuesses.ParserKeyOfFile(_parserPath, candidateRefused) : null;
                 var afterGrammarDigest = parserDigestBefore is not null &&
                     string.Equals(parserDigestBefore, expectedParserBytes, StringComparison.Ordinal)
                     ? candidateGrammarDigest ?? await PanGlossGrammarDigest.ReadAsync(_parserPath,

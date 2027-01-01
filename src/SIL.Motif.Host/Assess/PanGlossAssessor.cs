@@ -635,6 +635,9 @@ public sealed class PanGlossAssessor : IAssessor
         {
             executableDigest = _invoker.ExecutableSha256;
             if (executableDigest is null) return (null, null, null, null, empty);
+            if (_invoker.RefusesListedStemGuesses && !ListedStemGuesses.GuessesRoots(source) &&
+                _invoker.ExecutablePath is { } executablePath && File.Exists(executablePath))
+                executableDigest = ListedStemGuesses.ParserKeyOfFile(executablePath, false);
             fwDataDigest = _sourceDigest(source);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)

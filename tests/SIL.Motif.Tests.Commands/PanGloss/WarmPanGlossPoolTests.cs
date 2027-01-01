@@ -751,4 +751,26 @@ public sealed class WarmPanGlossPoolTests : IDisposable
 
         Assert.Equal("unknown_entry", answer.Code);
     }
+
+    [Fact]
+    public async Task TogglingRefuseListedStemGuessesReplacesTheResidentSession()
+    {
+        var argvLog = Path.Combine(_root, "toggle", "argv.log");
+        var (grammar, startLog, requestLog) = Project("toggle", new { ServeArgvLog = argvLog });
+        using var pool = Pool();
+
+        Assert.IsType<WarmParseResult.Completed>(
+            await pool.TryWordAsync(grammar, "t1", grammar, "motifa", true, CancellationToken.None));
+        Assert.Single(Lines(startLog));
+        Assert.DoesNotContain("--refuse-listed-stem-guesses", Lines(argvLog).Single());
+
+        File.WriteAllText(Path.ChangeExtension(grammar, ".motif.toml"), "[parser]\nrefuse-listed-stem-guesses = true\n");
+        Assert.IsType<WarmParseResult.Completed>(
+            await pool.TryWordAsync(grammar, "t1", grammar, "motifa", true, CancellationToken.None));
+        var argvs = Lines(argvLog);
+        Assert.Equal(2, Lines(startLog).Length);
+        Assert.Equal(2, argvs.Length);
+        Assert.Contains("--refuse-listed-stem-guesses", argvs[1]);
+        Assert.Equal(2, Lines(requestLog).Length);
+    }
 }

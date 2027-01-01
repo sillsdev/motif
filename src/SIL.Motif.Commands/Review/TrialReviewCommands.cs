@@ -523,12 +523,16 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         if (baseline is null) unknown = true;
         else if (!baseline.HasSameSemanticIdentity(pins.BaselineToken)) reasons.Add("baseline-changed");
         var (parser, detail) = _parser.Value;
-        var expected = parser is null ? null
-            : ListedStemGuesses.ParserKey(parser, RefusedWhenReading(_database.Project.FullFwDataPath));
+        var refused = RefusedWhenReading(_database.Project.FullFwDataPath);
+        var expected = parser is null ? null : ListedStemGuesses.ParserKey(parser, refused);
+        var beforeMatchesExpected = expected is not null && pins.Checkpoints.Any(pin =>
+            pin.Side == Side.Before && !string.IsNullOrWhiteSpace(pin.ParserDigest) && pin.ParserDigest == expected);
         foreach (var pin in pins.Checkpoints)
         {
             if (expected is null || string.IsNullOrWhiteSpace(pin.ParserDigest) || pin.ParserDigest == expected) continue;
             var setting = ListedStemGuesses.OnlySettingDiffers(pin.ParserDigest, expected);
+            // A Proposal may turn GuessRoots off on its candidate while the setting is on for the live project.
+            if (setting && refused && pin.Side == Side.After && beforeMatchesExpected) continue;
             reasons.Add(setting ? ListedStemGuesses.ChangedCode : "parser-changed");
             if (setting) detail = ListedStemGuesses.ChangedReason + ".";
         }

@@ -92,19 +92,54 @@ public static class ProposalParsimonyStatusCommand
                 "Parsimony is not available for the latest Trial: " + unavailable));
 
         var grammar = ReadGrammar(compared);
-        var measuredParser = JobParserPin.KeyOf(trial.InputJson) ?? "";
+        var effectiveParserKey = ListedStemGuesses.ParserKey(parserKey, ListedStemGuesses.RefusedFor(project.FullFwDataPath));
+        var measuredParser = MeasuredParserKey(database, projectKey, proposalId, trial)
+            ?? JobParserPin.KeyOf(trial.InputJson) ?? "";
         var current = new BaselineRepository(database).GetCurrentPublished(projectKey)?.Token ?? baseline;
         var reasons = new List<ProposalParsimonyStaleReason>();
         if (current != baseline) reasons.Add(ProposalParsimonyStaleReason.BaselineChanged);
-        if (measuredParser != parserKey) reasons.Add(ProposalParsimonyStaleReason.ParserChanged);
+        if (measuredParser != effectiveParserKey) reasons.Add(ProposalParsimonyStaleReason.ParserChanged);
         if (reasons.Count > 0)
+        {
+            var onlySetting = reasons.Count == 1 && reasons[0] == ProposalParsimonyStaleReason.ParserChanged &&
+                ListedStemGuesses.OnlySettingDiffers(measuredParser, effectiveParserKey);
             return Make(ProposalParsimonyState.Stale, new ProposalParsimonyReason("status-stale",
-                    "These results were measured against inputs that have since changed."),
+                    onlySetting ? "Since the Trial, " + ListedStemGuesses.ChangedReason + "."
+                        : "These results were measured against inputs that have since changed."),
                 new ProposalParsimonyStale(reasons, baseline?.BundleDigest + "|" + measuredParser,
-                    current?.BundleDigest + "|" + parserKey), grammar);
+                    current?.BundleDigest + "|" + effectiveParserKey), grammar);
+        }
         return Make(ProposalParsimonyState.Ready, new ProposalParsimonyReason("status-freshness-partial",
             "Checked against the Baseline and PanGloss. An edit to the Proposal or to a human judgment since the " +
             "Trial is not checked; run the Trial again after either."), grammar: grammar);
+    }
+
+    private static string? MeasuredParserKey(MotifDatabase database, string projectKey, string proposalId, JobRecord trial)
+    {
+        try
+        {
+            using var connection = database.OpenConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = $"""
+                SELECT ReportId FROM ReviewReports
+                WHERE ProjectKey=$project AND ProposalId=$proposal AND TrialJobId=$job
+                ORDER BY {ReviewReportRepository.JudgedAtSql()} DESC, ReportId DESC LIMIT 1;
+                """;
+            command.Parameters.AddWithValue("$project", projectKey);
+            command.Parameters.AddWithValue("$proposal", proposalId);
+            command.Parameters.AddWithValue("$job", trial.JobId);
+            var reportId = command.ExecuteScalar() as string;
+            var pins = reportId is not null
+                ? new ReviewReportRepository(database).ReadPins(new SIL.Motif.Contract.Review.ReviewReportId(reportId))
+                : Review.TrialJobPins.ReadPins(trial, TrialJobInput.Parse(trial.InputJson), new AssessmentRepository(database));
+            return pins?.Checkpoints.FirstOrDefault(pin => pin.Side == SIL.Motif.Contract.Review.Side.After &&
+                !string.IsNullOrWhiteSpace(pin.ParserDigest))?.ParserDigest
+                ?? pins?.Checkpoints.FirstOrDefault(pin => !string.IsNullOrWhiteSpace(pin.ParserDigest))?.ParserDigest;
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException or ArgumentException)
+        {
+            return null;
+        }
     }
 
     private static (TrialParsimony? Compared, BaselineToken? Baseline) ReadTrial(JobRecord trial)

@@ -110,7 +110,9 @@ public sealed partial class PanGlossInvoker
             .ConfigureAwait(false);
         if (done == 0 || outcome is not PanGlossOutcome.Completed completed) return outcome;
         // A run that stages no evidence has no check of its own that its files held still until it ended.
-        if (batch.ArtifactDirectory is null && ParseInputs.TryRead(_executable!, batch, RefusesListedStemGuesses) != resumed)
+        var effectiveRefused = RefusesListedStemGuesses &&
+            (batch.ParsedGrammar is not { } grammar || ListedStemGuesses.GuessesRoots(grammar));
+        if (batch.ArtifactDirectory is null && ParseInputs.TryRead(_executable!, batch, effectiveRefused) != resumed)
         {
             TellDropped(batch.Words.Count);
             return await AdmitBatchAsync(batch, label, cap, cancellationToken).ConfigureAwait(false);

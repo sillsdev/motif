@@ -451,6 +451,23 @@ public sealed class TrialsTests : IDisposable
     }
 
     [Fact]
+    public void TheApplyTrialCheckNamesTheListedStemSettingWhenItChanged()
+    {
+        using var fixture = new ProjectFixture(_root);
+        var proposal = fixture.SaveProposal();
+        var before = fixture.RecordPinnedAssessmentPair(proposal, "setting-root", AssessmentKinds.Coverage);
+        fixture.CreateJob(proposal.Json, "2026-09-24T12:00:00Z", "setting", ["setting-root"], baselineAssessmentIds: [before]);
+        File.WriteAllText(Path.ChangeExtension(fixture.Project.FullFwDataPath, ".motif.toml"),
+            "[parser]\nrefuse-listed-stem-guesses = true\n");
+
+        var refusal = PendingChangesWorkflow.CheckTrial(fixture.Database, fixture.Project, proposal.Id,
+            FakeParser.ExecutablePath);
+
+        Assert.Equal("apply.trial-stale", refusal?.Code);
+        Assert.Contains("refuse-listed-stem-guesses", refusal!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AProposalWithNoTrialIsNotTried()
     {
         using var fixture = new ProjectFixture(_root);

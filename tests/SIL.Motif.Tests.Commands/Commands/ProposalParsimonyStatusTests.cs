@@ -221,6 +221,19 @@ public sealed class ProposalParsimonyStatusTests : IDisposable
     }
 
     [Fact]
+    public void TogglingRefuseListedStemGuessesMakesTheComparisonStale()
+    {
+        using (var database = OpenDatabase()) _ = CommitTrial(database, parsimony: Compared());
+        File.WriteAllText(Path.ChangeExtension(_fwData, ".motif.toml"), "[parser]\nrefuse-listed-stem-guesses = true\n");
+
+        var status = Read(_parser);
+
+        Assert.Equal(ProposalParsimonyState.Stale, status.State);
+        Assert.Equal([ProposalParsimonyStaleReason.ParserChanged], status.Stale!.Reasons);
+        Assert.Contains("refuse-listed-stem-guesses", status.StateReason!.Text);
+    }
+
+    [Fact]
     public void ASavedParsimonySelectionMovesTheTextGroupFromNotSetUpToNotYetRun()
     {
         using (var database = OpenDatabase())
