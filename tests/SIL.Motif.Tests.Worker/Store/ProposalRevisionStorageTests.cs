@@ -80,6 +80,49 @@ public sealed class ProposalRevisionStorageTests : IDisposable
 
         using var limited = ProposalRevisionStorage.OpenDecodeStream(new OneByteNonSeekableStream(encoded), maxBytes: 100);
         Assert.Throws<InvalidDataException>(() => ReadAll(limited));
+
+        var corruptHeader = new byte[] { 0x1F, 0x8B, 0x08, 0x00, 0xDE, 0xAD };
+        using (var corruptStream = ProposalRevisionStorage.OpenDecodeStream(new OneByteNonSeekableStream(corruptHeader)))
+            Assert.Throws<InvalidDataException>(() => ReadAll(corruptStream));
+
+        using (var truncatedStream = ProposalRevisionStorage.OpenDecodeStream(new OneByteNonSeekableStream(encoded[..^4])))
+            Assert.Throws<InvalidDataException>(() => ReadAll(truncatedStream));
+
+        var flipped = (byte[])encoded.Clone();
+        flipped[^1] ^= 0xFF;
+        using (var flippedStream = ProposalRevisionStorage.OpenDecodeStream(new OneByteNonSeekableStream(flipped)))
+            Assert.Throws<InvalidDataException>(() => ReadAll(flippedStream));
+    }
+
+    [Fact]
+    public void CompressPlainRevisionsSerializesPerRowWithImmediateTransaction()
+    {
+        var project = new ProjectLocator(Path.Combine(_root, "lock.fwdata"), "lock");
+        using var database = MotifDatabase.OpenOwned(Path.Combine(_root, "lock.motif.db"), project,
+            MotifSchema.CurrentSchema, new Version(1, 0));
+        var p1 = CanonicalId.Mint("proposal/").Value;
+        var plainLarge = Encoding.UTF8.GetBytes("{\"operations\":[\"" + new string('a', 1024) + "\"]}");
+        using (var seed = database.OpenConnection())
+        using (var insert = seed.CreateCommand())
+        {
+            insert.CommandText = """
+                INSERT INTO Proposals (ProposalId, CurrentIntentDigest, Status) VALUES ($id, 'd1', 'proposed');
+                INSERT INTO ProposalRevisions (ProposalId, IntentDigest, ProposalJson, CreatedUtc) VALUES ($id, 'd1', $b, '2026-12-01T00:00:00Z');
+                """;
+            insert.Parameters.AddWithValue("$id", p1);
+            insert.Parameters.AddWithValue("$b", plainLarge);
+            insert.ExecuteNonQuery();
+        }
+
+        using var writer = database.OpenConnection();
+        using var tx = writer.BeginTransaction(deferred: false);
+        using var backfill = database.OpenConnection();
+        using (SqliteConnections.TemporaryBusyTimeout(backfill, SqliteConnections.NoWaitBusyTimeoutMilliseconds))
+        {
+            var busy = Assert.Throws<SqliteException>(() => ProposalRevisionStorage.CompressPlainRevisions(backfill));
+            Assert.True(SqliteConnections.IsBusy(busy));
+        }
+        tx.Commit();
     }
 
     [Fact]

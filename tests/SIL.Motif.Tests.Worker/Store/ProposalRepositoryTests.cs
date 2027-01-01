@@ -824,6 +824,84 @@ public sealed class ProposalRepositoryTests : IDisposable
         Assert.DoesNotContain(entityOpen, entityIds);
     }
 
+    [Fact]
+    public void ListAppliedEntityIdsHandlesLargeMultiChunkGzipSiblingAfterNestedObjectAndMalformedJson()
+    {
+        var project = new ProjectLocator(Path.Combine(_root, "streaming-ids.fwdata"), "streaming-ids");
+        using var database = MotifDatabase.OpenOwned(Path.Combine(_root, "streaming-ids.motif.db"), project,
+            MotifSchema.CurrentSchema, new Version(1, 0));
+        var repository = new ProposalRepository(database);
+        var appliedId = CanonicalId.Mint("proposal/");
+        var entityAfterChunk = CanonicalId.Mint().Value;
+        var entityAfterNested = CanonicalId.Mint().Value;
+        var entityNested = CanonicalId.Mint().Value;
+        var padding = new string('p', 80 * 1024);
+        var largeJson = "{\"proposalId\":\"" + appliedId.Value + "\",\"operations\":[" +
+            "{\"meta\":{\"x\":1,\"entityId\":\"" + entityNested + "\"},\"entityId\":\"" + entityAfterNested + "\"}," +
+            "{\"pad\":\"" + padding + "\",\"entityId\":\"" + entityAfterChunk + "\"}]}";
+        byte[] bomLargeBytes = [.. System.Text.Encoding.UTF8.Preamble, .. System.Text.Encoding.UTF8.GetBytes(largeJson)];
+        var encodedLarge = ProposalRevisionStorage.Encode(bomLargeBytes);
+
+        using (var connection = database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                INSERT INTO Proposals (ProposalId, CurrentIntentDigest, Status) VALUES ($id, 'd-large', 'applied');
+                INSERT INTO ProposalRevisions (ProposalId, IntentDigest, ProposalJson, CreatedUtc) VALUES ($id, 'd-large', $bytes, '2026-12-01T00:00:00Z');
+                """;
+            command.Parameters.AddWithValue("$id", appliedId.Value);
+            command.Parameters.AddWithValue("$bytes", encodedLarge);
+            command.ExecuteNonQuery();
+        }
+
+        var entityIds = repository.ListAppliedEntityIds();
+        Assert.Contains(entityAfterNested, entityIds);
+        Assert.Contains(entityAfterChunk, entityIds);
+        Assert.DoesNotContain(entityNested, entityIds);
+
+        var splitFound = new HashSet<string>(StringComparer.Ordinal);
+        using (var oneByte = new OneByteReadStream(bomLargeBytes))
+            ProposalRepository.ReadAppliedEntityIds(oneByte, splitFound);
+        Assert.Contains(entityAfterNested, splitFound);
+        Assert.Contains(entityAfterChunk, splitFound);
+        Assert.DoesNotContain(entityNested, splitFound);
+
+        using (var connection = database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                INSERT INTO ProposalRevisions (ProposalId, IntentDigest, ProposalJson, CreatedUtc)
+                VALUES ($id, 'd-bad', $bytes, '2026-12-01T00:01:00Z');
+                """;
+            command.Parameters.AddWithValue("$id", appliedId.Value);
+            command.Parameters.AddWithValue("$bytes", ProposalRevisionStorage.Encode(System.Text.Encoding.UTF8.GetBytes("{not json")));
+            command.ExecuteNonQuery();
+        }
+
+        Assert.Throws<InvalidDataException>(() => repository.ListAppliedEntityIds());
+    }
+
+    private sealed class OneByteReadStream(byte[] data) : Stream
+    {
+        private int _offset;
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (_offset >= data.Length || count == 0) return 0;
+            buffer[offset] = data[_offset++];
+            return 1;
+        }
+    }
+
     public void Dispose()
     {
         // Windows cannot delete a SQLite file that a connection still holds open.

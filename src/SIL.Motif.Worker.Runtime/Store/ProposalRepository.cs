@@ -1277,7 +1277,7 @@ public sealed class ProposalRepository : IProposalRepository
         return found;
     }
 
-    private static void ReadAppliedEntityIds(Stream stream, HashSet<string> found)
+    internal static void ReadAppliedEntityIds(Stream stream, HashSet<string> found)
     {
         var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(64 * 1024);
         try

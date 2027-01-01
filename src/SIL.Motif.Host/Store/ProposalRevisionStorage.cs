@@ -63,17 +63,19 @@ public static class ProposalRevisionStorage
         return table;
     }
 
-    private static uint ComputeCrc32(ReadOnlySpan<byte> data)
+    private static uint ComputeCrc32(ReadOnlySpan<byte> data) => ~UpdateCrc32(0xFFFFFFFFu, data);
+
+    private static uint UpdateCrc32(uint crc, ReadOnlySpan<byte> data)
     {
-        var crc = 0xFFFFFFFFu;
         foreach (var b in data)
             crc = Crc32Table[(crc ^ b) & 0xFF] ^ (crc >> 8);
-        return ~crc;
+        return crc;
     }
 
     /// <summary>
     /// Returns a readable stream over the decoded revision bytes without requiring <paramref name="rawStream"/>
-    /// to support seeking. Gzip streams are decompressed with a <paramref name="maxBytes"/> cap.
+    /// to support seeking. Gzip streams are decompressed with a <paramref name="maxBytes"/> cap and verified
+    /// against the RFC 1952 trailer on EOF.
     /// </summary>
     public static Stream OpenDecodeStream(Stream rawStream, int maxBytes = MaxDecompressedBytes)
     {
@@ -89,13 +91,15 @@ public static class ProposalRevisionStorage
         }
         var prefixed = new PrefixedStream(rawStream, header, read);
         if (read == 3 && IsCompressed(header))
-            return new BoundedReadStream(new GZipStream(prefixed, CompressionMode.Decompress), maxBytes);
+            return new BoundedReadStream(new GZipStream(prefixed, CompressionMode.Decompress), maxBytes, prefixed);
         return prefixed;
     }
 
     /// <summary>
     /// Compresses legacy plain-JSON rows in <c>ProposalRevisions</c> one row at a time, skipping rows that are
-    /// already compressed or would not shrink. The caller holds the project's parse lease.
+    /// already compressed or would not shrink. Each row's read, encode, and update run in an immediate SQLite
+    /// transaction so concurrent amendments cannot be overwritten. The connection must not already have an active
+    /// transaction.
     /// </summary>
     public static ProposalRevisionCompressionResult CompressPlainRevisions(SqliteConnection connection)
     {
@@ -123,24 +127,52 @@ public static class ProposalRevisionStorage
 
         foreach (var (proposalId, intentDigest) in keys)
         {
+            using var transaction = connection.BeginTransaction(deferred: false);
+            select.Transaction = transaction;
+            update.Transaction = transaction;
             selectId.Value = proposalId;
             selectDigest.Value = intentDigest;
-            if (select.ExecuteScalar() is not byte[] raw || IsCompressed(raw)) continue;
+            if (select.ExecuteScalar() is not byte[] raw || IsCompressed(raw))
+            {
+                transaction.Commit();
+                continue;
+            }
             var compressed = Encode(raw);
-            if (compressed.Length >= raw.Length) continue;
+            if (compressed.Length >= raw.Length)
+            {
+                transaction.Commit();
+                continue;
+            }
             updateId.Value = proposalId;
             updateDigest.Value = intentDigest;
             updateBytes.Value = compressed;
             update.ExecuteNonQuery();
+            transaction.Commit();
             compressedRows++;
             bytesSaved += raw.Length - compressed.Length;
         }
         return new ProposalRevisionCompressionResult(compressedRows, bytesSaved);
     }
 
-    private sealed class PrefixedStream(Stream inner, byte[] prefix, int prefixLength) : Stream
+    private sealed class PrefixedStream : Stream
     {
+        private readonly Stream _inner;
+        private readonly byte[] _prefix;
+        private readonly int _prefixLength;
+        private readonly byte[] _tail = new byte[8];
+        private int _tailCount;
+        private long _totalInputBytes;
+        private bool _sawEof;
         private int _position;
+
+        public PrefixedStream(Stream inner, byte[] prefix, int prefixLength)
+        {
+            _inner = inner;
+            _prefix = prefix;
+            _prefixLength = prefixLength;
+            if (prefixLength > 0) AppendTail(prefix.AsSpan(0, prefixLength));
+            if (prefixLength < 3) _sawEof = true;
+        }
 
         public override bool CanRead => true;
         public override bool CanSeek => false;
@@ -161,18 +193,90 @@ public static class ProposalRevisionStorage
         public override int Read(Span<byte> buffer)
         {
             if (buffer.IsEmpty) return 0;
-            if (_position < prefixLength)
+            if (_position < _prefixLength)
             {
-                var copy = Math.Min(buffer.Length, prefixLength - _position);
-                prefix.AsSpan(_position, copy).CopyTo(buffer);
+                var copy = Math.Min(buffer.Length, _prefixLength - _position);
+                _prefix.AsSpan(_position, copy).CopyTo(buffer);
                 _position += copy;
                 return copy;
             }
-            return inner.Read(buffer);
+            var read = _inner.Read(buffer);
+            if (read == 0) _sawEof = true;
+            else AppendTail(buffer[..read]);
+            return read;
         }
 
-        public override int ReadByte() =>
-            _position < prefixLength ? prefix[_position++] : inner.ReadByte();
+        public override int ReadByte()
+        {
+            if (_position < _prefixLength) return _prefix[_position++];
+            var value = _inner.ReadByte();
+            if (value < 0)
+            {
+                _sawEof = true;
+            }
+            else
+            {
+                Span<byte> single = [(byte)value];
+                AppendTail(single);
+            }
+            return value;
+        }
+
+        public bool DrainAndTryGetTrailer(out uint crc32, out uint size)
+        {
+            const int maxExtraBytes = 64;
+            if (!_sawEof)
+            {
+                var buffer = new byte[64];
+                var extra = 0;
+                while (true)
+                {
+                    var read = _inner.Read(buffer, 0, Math.Min(buffer.Length, maxExtraBytes + 1 - extra));
+                    if (read == 0)
+                    {
+                        _sawEof = true;
+                        break;
+                    }
+                    AppendTail(buffer.AsSpan(0, read));
+                    extra += read;
+                    if (extra > maxExtraBytes)
+                    {
+                        crc32 = 0;
+                        size = 0;
+                        return false;
+                    }
+                }
+            }
+            if (_totalInputBytes < 18 || _tailCount < 8)
+            {
+                crc32 = 0;
+                size = 0;
+                return false;
+            }
+            crc32 = BinaryPrimitives.ReadUInt32LittleEndian(_tail.AsSpan(0, 4));
+            size = BinaryPrimitives.ReadUInt32LittleEndian(_tail.AsSpan(4, 4));
+            return true;
+        }
+
+        private void AppendTail(ReadOnlySpan<byte> bytes)
+        {
+            _totalInputBytes += bytes.Length;
+            if (bytes.Length >= 8)
+            {
+                bytes.Slice(bytes.Length - 8, 8).CopyTo(_tail);
+                _tailCount = 8;
+                return;
+            }
+            var total = _tailCount + bytes.Length;
+            if (total > 8)
+            {
+                var drop = total - 8;
+                _tail.AsSpan(drop, _tailCount - drop).CopyTo(_tail);
+                _tailCount -= drop;
+            }
+            bytes.CopyTo(_tail.AsSpan(_tailCount));
+            _tailCount += bytes.Length;
+        }
 
         public override void Flush() { }
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
@@ -181,14 +285,16 @@ public static class ProposalRevisionStorage
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) inner.Dispose();
+            if (disposing) _inner.Dispose();
             base.Dispose(disposing);
         }
     }
 
-    private sealed class BoundedReadStream(Stream inner, int maxBytes) : Stream
+    private sealed class BoundedReadStream(Stream inner, int maxBytes, PrefixedStream source) : Stream
     {
         private long _totalRead;
+        private uint _crc = 0xFFFFFFFFu;
+        private bool _verified;
 
         public override bool CanRead => true;
         public override bool CanSeek => false;
@@ -208,23 +314,44 @@ public static class ProposalRevisionStorage
 
         public override int Read(Span<byte> buffer)
         {
+            if (buffer.IsEmpty) return 0;
             var read = inner.Read(buffer);
-            RecordBytes(read);
+            if (read == 0) VerifyTrailer();
+            else RecordBytes(buffer[..read]);
             return read;
         }
 
         public override int ReadByte()
         {
             var value = inner.ReadByte();
-            if (value >= 0) RecordBytes(1);
+            if (value >= 0)
+            {
+                Span<byte> single = [(byte)value];
+                RecordBytes(single);
+            }
+            else
+            {
+                VerifyTrailer();
+            }
             return value;
         }
 
-        private void RecordBytes(int read)
+        private void RecordBytes(ReadOnlySpan<byte> bytes)
         {
-            _totalRead += read;
+            _totalRead += bytes.Length;
             if (_totalRead > maxBytes)
                 throw new InvalidDataException($"Compressed payload exceeds the {maxBytes}-byte decompressed limit.");
+            _crc = UpdateCrc32(_crc, bytes);
+        }
+
+        private void VerifyTrailer()
+        {
+            if (_verified) return;
+            _verified = true;
+            // .NET's GZipStream can return EOF silently when a single-member trailer is truncated.
+            if (!source.DrainAndTryGetTrailer(out var expectedCrc, out var expectedSize) ||
+                ~_crc != expectedCrc || unchecked((uint)_totalRead) != expectedSize)
+                throw new InvalidDataException("Compressed Proposal revision is truncated or corrupted.");
         }
 
         public override void Flush() { }
