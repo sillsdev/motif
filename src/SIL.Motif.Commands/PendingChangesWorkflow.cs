@@ -330,8 +330,11 @@ public static class PendingChangesWorkflow
         if (identity.PendingTrialRefusal is { } trialRefusal &&
             !TrialExempt(() => AutonomousTrialGate.ExemptOperations(project, identity.Content!.Operations, cache)))
             return trialRefusal;
-        return identity.ContentWithProvenance is { } content
-            ? ProposalCommands.CheckGdrTitleExpectations(content, cache) : null;
+        return identity.ContentWithProvenance is { } draft
+            ? ProposalCommands.CheckGdrTitleExpectations(draft, cache)
+            : identity.Content is { } proposal
+                ? ProposalCommands.CheckGdrTitleExpectations(proposal, cache)
+                : null;
     }
 
     /// <summary>The refusal for changes that no longer fit the project, or null when all still do.</summary>

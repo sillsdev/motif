@@ -17,6 +17,7 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Config;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Parser;
@@ -69,80 +70,33 @@ public sealed class ProposalApplyEvaluatorTests : IDisposable
         Assert.Equal(record.IntentDigest, trimmed.IntentDigest);
     }
 
-    [Fact]
-    public void PendingApplyOfFinalizedProposalLoadsProposalOnceAndParsesDryRunAtMostOnce()
-    {
-        using var fixture = new TrialsTests.ProjectFixture(_root);
-        using var parser = AmbientEnvironment.Push(new Dictionary<string, string?>
-        {
-            [PanGlossExecutable.PathVariable] = FakeParser.ExecutablePath,
-        });
-        var proposal = fixture.SaveProposal();
-        var before = fixture.RecordPinnedAssessmentPair(proposal, "after", AssessmentKinds.Correctness);
-        fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["after"], baselineAssessmentIds: [before]);
-
-        RepositoryReadCount reads;
-        using (var scope = RepositoryReadCounters.BeginScope())
-        {
-            _ = PendingChangesWorkflow.Apply(new ApplyProposalRequest(
-                fixture.Project.FullFwDataPath, proposal.Id.Value, null, TestActors.Person,
-                new ApplyAttribution("Apply"), Force: false), parserPath: FakeParser.ExecutablePath);
-            reads = scope.Snapshot();
-        }
-
-        Assert.Equal(1, reads.FinalizedProposals);
-        Assert.True(reads.DryRunsParsed <= 1, $"Expected <= 1 DryRun parse, saw {reads.DryRunsParsed}.");
-    }
-
-    [Fact]
-    public void VerdictOnCopyLoadsFinalizedProposalOnceAndParsesDryRunAtMostOnce()
-    {
-        using var fixture = new TrialsTests.ProjectFixture(_root);
-        using var parser = AmbientEnvironment.Push(new Dictionary<string, string?>
-        {
-            [PanGlossExecutable.PathVariable] = FakeParser.ExecutablePath,
-        });
-        var proposal = fixture.SaveProposal();
-        var before = fixture.RecordPinnedAssessmentPair(proposal, "after", AssessmentKinds.Correctness);
-        fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["after"], baselineAssessmentIds: [before]);
-
-        RepositoryReadCount reads;
-        using (var scope = RepositoryReadCounters.BeginScope())
-        {
-            _ = ApplyVerdict.Read(fixture.Project.FullFwDataPath, proposal.Id.Value, TestActors.Person,
-                FakeParser.ExecutablePath);
-            reads = scope.Snapshot();
-        }
-
-        Assert.Equal(1, reads.FinalizedProposals);
-        Assert.True(reads.DryRunsParsed <= 1, $"Expected <= 1 DryRun parse, saw {reads.DryRunsParsed}.");
-        Assert.True(reads.SavedProjectReads <= 1, $"Expected <= 1 SavedProjectRead open, saw {reads.SavedProjectReads}.");
-    }
-
     public void Dispose()
     {
         if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
     }
 }
 
-/// <summary>Real-project test proving mixed Guide + guarded sense evaluation shares one <see cref="SavedProjectRead"/>.</summary>
+/// <summary>Real-project tests pinning single-load / single-parse budgets and shared <see cref="SavedProjectRead"/>.</summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
 public sealed class ProposalApplyEvaluatorSavedReadTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _root = MachineScope.UniqueScratch("proposal-apply-evaluator-saved-");
 
-    [Fact]
-    public void MixedGuideAndGuardedSenseEvaluationSharesOneSavedProjectRead()
+    private (TrialsTests.ProjectFixture Fixture, Guid EntryGuid, Guid SenseGuid) CreateRealProjectFixture()
     {
         Directory.CreateDirectory(_root);
-        using var fixture = new TrialsTests.ProjectFixture(_root);
-        Guid entryGuid = Guid.Empty;
+        var fixture = new TrialsTests.ProjectFixture(_root);
+        var entryGuid = Guid.Empty;
+        var senseGuid = Guid.Empty;
         using (var cache = pristine.NewScratch())
         {
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
                 var entry = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+                var sense = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+                entry.SensesOS.Add(sense);
                 entryGuid = entry.Guid;
+                senseGuid = sense.Guid;
             });
             new FwDataProjectLoader().Save(cache, cache.ProjectId.Path);
             var sourceDir = Path.GetDirectoryName(cache.ProjectId.Path)!;
@@ -157,6 +111,119 @@ public sealed class ProposalApplyEvaluatorSavedReadTests(PristineProjectFixture 
                     File.Copy(file, Path.Combine(targetWs, Path.GetFileName(file)), overwrite: true);
             }
         }
+        return (fixture, entryGuid, senseGuid);
+    }
+
+    private static (TrialsTests.SavedProposal Proposal, Proposal Content) SaveFinalizedGlossProposal(
+        TrialsTests.ProjectFixture fixture, Guid senseGuid)
+    {
+        var proposalId = CanonicalId.Mint("proposal/");
+        var opId = CanonicalId.Mint("operation/");
+        var proposalJson = JsonSerializer.Serialize(new
+        {
+            contractVersions = new Dictionary<string, string> { ["lexical"] = "1.0" },
+            proposalId = proposalId.Value,
+            operations = new[]
+            {
+                new
+                {
+                    operationId = opId.Value,
+                    kind = "lexical/lexSense/setGloss",
+                    target = CanonicalId.FromGuid(senseGuid).Value,
+                    after = new { ws = "en", text = "updated" },
+                },
+            },
+        });
+        var content = ProposalJsonParser.Parse(proposalJson);
+        var digest = IntentDigest.Compute(content);
+        new ProposalRepository(fixture.Database).SaveRevision(
+            new ProposalRevisionRecord(proposalId, digest, proposalJson, "proposed", null, null, null),
+            TestActors.Person.Identity);
+        return (new TrialsTests.SavedProposal(proposalId, proposalJson, digest), content);
+    }
+
+    [Fact]
+    public void PendingApplyOfFinalizedProposalLoadsProposalOnceAndParsesDryRunOnce()
+    {
+        var (fixture, _, senseGuid) = CreateRealProjectFixture();
+        using var fixtureScope = fixture;
+        using var parser = AmbientEnvironment.Push(new Dictionary<string, string?>
+        {
+            [PanGlossExecutable.PathVariable] = FakeParser.ExecutablePath,
+        });
+        var (proposal, _) = SaveFinalizedGlossProposal(fixture, senseGuid);
+        var before = fixture.RecordPinnedAssessmentPair(proposal, "after", AssessmentKinds.Correctness);
+        WriteValidScopeJson(fixture, "after", before);
+        fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["after"], baselineAssessmentIds: [before]);
+
+        RepositoryReadCount reads;
+        CommandOutcome<ApplyPendingResult> outcome;
+        using (var scope = RepositoryReadCounters.BeginScope())
+        {
+            outcome = PendingChangesWorkflow.Apply(new ApplyProposalRequest(
+                fixture.Project.FullFwDataPath, proposal.Id.Value, null, TestActors.Person,
+                new ApplyAttribution("Apply"), Force: false), parserPath: FakeParser.ExecutablePath);
+            reads = scope.Snapshot();
+        }
+
+        // Proves the real project opened and BindTrialDryRun -> EvaluateLiveCommit -> Commit ran.
+        Assert.NotEqual("project.writing-systems-unavailable", outcome.Refusal?.Code);
+        Assert.NotEqual("apply.change-no-longer-fits", outcome.Refusal?.Code);
+        Assert.Equal(1, reads.FinalizedProposals);
+        Assert.Equal(1, reads.DryRunsParsed);
+        Assert.True(reads.SavedProjectReads <= 1, $"Expected <= 1 SavedProjectRead open, saw {reads.SavedProjectReads}.");
+    }
+
+    [Fact]
+    public void VerdictOnCopyLoadsFinalizedProposalOnceAndParsesDryRunOnce()
+    {
+        var (fixture, _, senseGuid) = CreateRealProjectFixture();
+        using var fixtureScope = fixture;
+        using var parser = AmbientEnvironment.Push(new Dictionary<string, string?>
+        {
+            [PanGlossExecutable.PathVariable] = FakeParser.ExecutablePath,
+        });
+        var (proposal, _) = SaveFinalizedGlossProposal(fixture, senseGuid);
+        var before = fixture.RecordPinnedAssessmentPair(proposal, "after", AssessmentKinds.Correctness);
+        WriteValidScopeJson(fixture, "after", before);
+        fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial", ["after"], baselineAssessmentIds: [before]);
+
+        RepositoryReadCount reads;
+        ApplyVerdict.Answer verdict;
+        using (var scope = RepositoryReadCounters.BeginScope())
+        {
+            verdict = ApplyVerdict.Read(fixture.Project.FullFwDataPath, proposal.Id.Value, TestActors.Person,
+                FakeParser.ExecutablePath);
+            reads = scope.Snapshot();
+        }
+
+        Assert.Null(verdict.Unknown);
+        Assert.Equal(1, reads.FinalizedProposals);
+        Assert.Equal(1, reads.DryRunsParsed);
+        Assert.Equal(1, reads.SavedProjectReads);
+    }
+
+    private static void WriteValidScopeJson(TrialsTests.ProjectFixture fixture, params string[] assessmentIds)
+    {
+        var scopeJson = ScopeCodec.Write(new StoredScope.Trial(
+            "cat", ["cat"], [AssessmentKind.Correctness], null, ParserWorkLimit.Default));
+        using var connection = fixture.Database.OpenConnection();
+        using var command = connection.CreateCommand();
+        foreach (var id in assessmentIds)
+        {
+            command.CommandText = "UPDATE Assessments SET ScopeJson = $scope WHERE AssessmentId = $id;";
+            command.Parameters.Clear();
+            command.Parameters.AddWithValue("$scope", scopeJson);
+            command.Parameters.AddWithValue("$id", id);
+            command.ExecuteNonQuery();
+        }
+    }
+
+    [Fact]
+    public void MixedGuideAndGuardedSenseEvaluationSharesOneSavedProjectRead()
+    {
+        var (fixture, entryGuid, _) = CreateRealProjectFixture();
+        using var fixtureScope = fixture;
         var realLocator = fixture.Project;
         var realProjectPath = fixture.Project.FullFwDataPath;
 

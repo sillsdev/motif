@@ -193,10 +193,17 @@ public static partial class ProposalCommands
         operation.Target is { } actual && CanonicalId.ByGuid.Equals(actual, target) && operation.After is { } after &&
         string.Equals(after.GetProperty("ws").GetString(), ws, StringComparison.OrdinalIgnoreCase);
 
-    internal static Refusal? CheckGdrTitleExpectations(DraftDocument draft, LcmCache cache)
+    internal static Refusal? CheckGdrTitleExpectations(DraftDocument draft, LcmCache cache) =>
+        CheckGdrTitleExpectations(ProposalJsonParser.Parse(BuildProposalJson(draft)).Operations,
+            draft.ComposerProvenance, cache);
+
+    internal static Refusal? CheckGdrTitleExpectations(SIL.Motif.Contract.Model.Proposal proposal, LcmCache cache) =>
+        CheckGdrTitleExpectations(proposal.Operations, ExtractComposerProvenance(proposal.Extensions), cache);
+
+    private static Refusal? CheckGdrTitleExpectations(IReadOnlyList<OperationEnvelope> operations,
+        IReadOnlyList<JsonElement> composerProvenance, LcmCache cache)
     {
-        var operations = ProposalJsonParser.Parse(BuildProposalJson(draft)).Operations;
-        foreach (var entry in draft.ComposerProvenance)
+        foreach (var entry in composerProvenance)
         {
             if (!entry.TryGetProperty("composer", out var composer) || composer.GetString() != "SetGdrTitle" ||
                 !entry.TryGetProperty("input", out var input) || !input.TryGetProperty("expected", out var expected)) continue;

@@ -1320,7 +1320,7 @@ internal static class ProposalApplyRunner
                 {
                     liveGateRefusal = AutonomousTrialGate.Check(database, project, record, out gateWaiver, out checkedTrial,
                         cache, forPerson: !actor.IsAgent, onStop: stop => liveStop = stop,
-                        exempt: authorization.GatesApply ? false : OperationParseImpact.IsExempt(project, envelope.Operations, cache));
+                        exempt: authorization.GatesApply ? false : null, operations: envelope.Operations);
                 }
                 if (liveGateRefusal is not null && (!force || liveStop is { Unmeasured: true }))
                     return CommandOutcome<ApplyProjection>.Refused(liveGateRefusal);
@@ -1398,7 +1398,10 @@ internal static class ProposalApplyRunner
                 // Release evaluation-only Dry Run / Assessment word buffers before mutating the project.
                 var candidateForBind = candidate is null ? null
                     : candidate with { Details = new AssessmentRecordDetails.Unloaded(candidate.Invocation) };
+                candidate = candidateForBind;
                 reviewed = null;
+                prepared = null!;
+                evaluation = null!;
                 authorization = authorization with { BoundDryRun = null, Candidate = candidateForBind };
                 var countsBefore = CostTally.Time("progress-event", () => ProgressEventFacts.Count(cache));
                 var receipt = CostTally.Time("apply-ops", () => ProposalApplier.Apply(cache, envelope, manifest.Anchor!, string.Empty, description,

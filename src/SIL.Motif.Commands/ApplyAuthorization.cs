@@ -327,7 +327,8 @@ internal static class ApplyAuthorization
         var retargets = new Lazy<DeclaredRetargets?>(() => SavedRetargets(project, content, live, memo.SharedSaved));
         var lowercasePass = live is not null
             ? new Lazy<SIL.Motif.Host.Parser.LowercasePass>(() => SIL.Motif.Host.Parser.LowercasePass.ForCache(live))
-            : null;
+            : new Lazy<SIL.Motif.Host.Parser.LowercasePass>(() =>
+                SIL.Motif.Host.Parser.LowercasePass.ForCache(memo.ReadProject(cache => cache)));
 
         Readiness.Decision EvaluateFor(AssessmentRecord? candidate, IReadOnlyCollection<string> demanded)
         {
@@ -418,9 +419,8 @@ internal static class ApplyAuthorization
                 candidateBaselineToken, configuration.GateOnRegression, demanded, exemptionReason, dropped,
                 word =>
                 {
-                    if (lowercasePass is not null) return lowercasePass.Value.LowercaseOf(word);
-                    if (memo.HasOpenCache)
-                        return SIL.Motif.Host.Parser.LowercasePass.ForCache(memo.ReadProject(cache => cache)).LowercaseOf(word);
+                    if (live is not null || memo.HasOpenCache)
+                        return lowercasePass.Value.LowercaseOf(word);
                     var lookup = SIL.Motif.Host.Parser.LowercasePass.TryForProjectIfNeeded(project.FullFwDataPath, [word]);
                     if (lookup is SIL.Motif.Host.Parser.LowercasePassLookup.Resolved resolved) return resolved.Pass.LowercaseOf(word);
                     if (lookup is SIL.Motif.Host.Parser.LowercasePassLookup.Unavailable unavailable)
