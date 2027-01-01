@@ -58,7 +58,7 @@ public static partial class RefusalCatalog
     [
         Spec(RefusalCodes.TrialLatestTooLarge, FailureReason.Refused),
         Spec(RefusalCodes.TrialProposalGone, FailureReason.NotFound),
-        Spec(RefusalCodes.TrialDeclarationLinesInvalid, FailureReason.InvalidArgument),
+        Spec(RefusalCodes.TrialDeclarationLinesInvalid, FailureReason.InvalidArgument, NextStep.Repeat()),
         Spec(RefusalCodes.TrialReviewBaselineChanged, FailureReason.Refused),
         Spec(RefusalCodes.TrialRowsOutUnwritable, FailureReason.InvalidArgument),
         Spec(RefusalCodes.TrialLossListIncomplete, FailureReason.Refused),
