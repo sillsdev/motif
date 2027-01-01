@@ -94,6 +94,32 @@ public sealed partial class TrialReadingDeltaTests
         Assert.Equal(1, read.Counts.Unmeasured);
     }
 
+    // A before side stored without the parser's split mark against an after side that holds it.
+    [Fact]
+    public void AMarkOnlyTheAfterSideStoresChangesNoReading()
+    {
+        var fixture = sharedAcceptance.Restore();
+        var plain = Row("one", "complete");
+        var marked = plain with
+        {
+            Morphology = plain.Morphology! with
+            {
+                Analyses = [.. plain.Morphology.Analyses.Select(analysis =>
+                    analysis with { SplitOfListedEntry = Guid.NewGuid().ToString("D") })],
+            },
+        };
+
+        var read = ReadReusedBefore(fixture, [Case("t1", "one", null)], [plain], [plain], [marked], [marked]);
+
+        Assert.Equal(1, read.Counts.Measured);
+        Assert.Equal(0, read.Counts.Lost);
+        Assert.Equal(0, read.Counts.Gained);
+        Assert.Equal(0, read.Counts.Doubled);
+        Assert.Equal(0, read.Counts.Changed);
+        Assert.Equal(0, read.Counts.ReadingChanges);
+        Assert.Equal(0, read.Counts.Unmeasured);
+    }
+
     private static ReviewPlannedCase Case(string key, string word, string? writingSystem) =>
         new(key, "wk-" + key, word, writingSystem, null, [], []);
 

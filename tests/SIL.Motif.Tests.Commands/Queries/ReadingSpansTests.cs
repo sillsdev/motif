@@ -213,6 +213,22 @@ public sealed class ReadingSpansTests : IDisposable
     }
 
     [Fact]
+    public void AnIndexKeptUnderThePreviousTagIsBuiltAgain()
+    {
+        var cache = Path.Combine(_folder, "retagged");
+        var grammar = Path.Combine(_folder, "retagged.json");
+        File.WriteAllText(grammar, "{}");
+        var builder = new FixedBatchBuilder("{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"word\":\"a\","
+            + "\"capped\":false,\"timedOut\":false,\"invalidShape\":false,\"analyses\":[]}\n");
+        Assert.True(RealizesParseIndexCache.GetOrBuild(cache, grammar, ["a"], builder, _ => { }, default).Built);
+        var kept = Assert.Single(Directory.GetFiles(cache, "*.v10.gz"));
+        File.Move(kept, kept.Replace(".v10.gz", ".v9.gz", StringComparison.Ordinal));
+
+        Assert.True(RealizesParseIndexCache.GetOrBuild(cache, grammar, ["a"], builder, _ => { }, default).Built);
+        Assert.True(File.Exists(kept));
+    }
+
+    [Fact]
     public void CacheKeysIsolateCulturesAndDefaultToTheProjectVernacularWritingSystem()
     {
         var digest = "sha256:0123456789abcdef0123456789abcdef";
