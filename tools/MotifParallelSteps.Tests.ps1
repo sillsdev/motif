@@ -34,6 +34,40 @@ try {
         Assert-True (@(Invoke-MotifParallelSteps -Step $step 6>$null)[0].ExitCode -ne 0) 'a script stopped half way fails'
     }
 
+    # Through the wrapper a script passes or fails as it does under `pwsh -File`, also one that never starts to run.
+    $cases = [ordered]@{
+        parse = 'if ('; req = "#Requires -Modules NoSuchModuleX`n'ran'"; bind = 'param([int]$n) $n'; missing = $null; ok = "'ok'"
+        nonterm = 'Write-Error x'; throw = 'throw "x"'; stop = "`$ErrorActionPreference = 'Stop'; Write-Error x"
+        e0 = 'exit 0'; e3 = 'exit 3'; native = 'sh -c "exit 5"; "after"'; natlast = '"x"; sh -c "exit 5"'
+        natnonterm = 'sh -c "exit 5"; "x"; Write-Error y'; natthrow = 'sh -c "exit 5"; throw "x"'
+        args = 'param([switch] $Full, [string] $Name) if ($Full -and $Name -ceq "a b") { exit 7 }; exit 8'
+    }
+    if ($IsWindows) { foreach ($name in @($cases.Keys -like 'nat*')) { $cases[$name] = $cases[$name] -replace 'sh -c', 'cmd /c' } }
+    $runs = @(foreach ($name in $cases.Keys) {
+        $file = Join-Path $root "$name.ps1"
+        if ($null -ne $cases[$name]) { Set-Content -LiteralPath $file -Value $cases[$name] }
+        $given = @(if ($name -ceq 'bind') { '-n', 'abc' } elseif ($name -ceq 'args') { '-Full', '-Name', 'a b' })
+        $start = Get-MotifScriptStart -Script $file -Argument $given
+        @{ Name = $name; Way = 'direct'; Arguments = @('-NoProfile', '-File', $file) + $given }
+        @{ Name = $name; Way = 'wrapped'; Arguments = $start.Arguments; Proof = $start.Proof }
+    })
+    $codes = @{}
+    $runs | ForEach-Object -ThrottleLimit 10 -Parallel {
+        $arguments = $_.Arguments
+        $null = & pwsh @arguments 2>&1
+        @{ Run = $_; Code = $LASTEXITCODE }
+    } | ForEach-Object {
+        $code = $_.Code
+        if ($_.Run.Way -ceq 'wrapped') { $code = Get-MotifScriptExit -ExitCode $code -Proof $_.Run.Proof -What $_.Run.Name 6>$null }
+        $codes["$($_.Run.Name) $($_.Run.Way)"] = $code
+    }
+    $differing = @(foreach ($name in $cases.Keys) {
+        $direct, $wrapped = $codes["$name direct"], $codes["$name wrapped"]
+        $agree = if ($name -cin 'e0', 'e3', 'args') { $direct -eq $wrapped } else { ($direct -eq 0) -eq ($wrapped -eq 0) }
+        if (-not $agree) { "$name direct=$direct wrapped=$wrapped" }
+    })
+    Assert-True ($differing.Count -eq 0) "the wrapper changes the outcome: $($differing -join '; ')"
+
     # Every place on the pre-push path that names PowerShell, each of them started through the wrapper.
     $repo = Split-Path -Parent $PSScriptRoot
     $path = @('build.ps1', 'tools/Check-GrammarData.ps1', 'tools/DocsHygiene/Check-Docs.ps1', 'tools/Report-Costs.ps1') +
