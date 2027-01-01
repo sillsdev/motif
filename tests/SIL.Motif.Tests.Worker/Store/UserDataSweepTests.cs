@@ -681,6 +681,40 @@ public sealed class UserDataSweepTests : IDisposable
     }
 
     [Fact]
+    public void CompressedRevisionOnOpenProposalRetainsSourceWhileClosedDoesNot()
+    {
+        var openSource = new string('c', 64);
+        var closedSource = new string('d', 64);
+        var store = AddLiveProject("gzip-refs", "run-live-gzip");
+        using (var connection = new SqliteConnection("Data Source=" + store + ";Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                INSERT INTO Proposals (ProposalId, Status) VALUES ('prop-open', 'proposed');
+                INSERT INTO Proposals (ProposalId, Status) VALUES ('prop-closed', 'applied');
+                INSERT INTO ProposalRevisions (ProposalId, IntentDigest, ProposalJson, CreatedUtc) VALUES ('prop-open', 'd1', $open, '2026-12-01T00:00:00Z');
+                INSERT INTO ProposalRevisions (ProposalId, IntentDigest, ProposalJson, CreatedUtc) VALUES ('prop-closed', 'd2', $closed, '2026-12-01T00:00:00Z');
+                """;
+            command.Parameters.AddWithValue("$open",
+                SIL.Motif.Host.Store.ProposalRevisionStorage.Encode(
+                    System.Text.Encoding.UTF8.GetBytes("{\"source\":\"" + openSource + "\"}")));
+            command.Parameters.AddWithValue("$closed",
+                SIL.Motif.Host.Store.ProposalRevisionStorage.Encode(
+                    System.Text.Encoding.UTF8.GetBytes("{\"source\":\"" + closedSource + "\"}")));
+            command.ExecuteNonQuery();
+        }
+        NewSource(Path.Combine(Data, "assessment-sources"), openSource, ".fwdata", "kept");
+        NewSource(Path.Combine(Data, "assessment-sources"), closedSource, ".fwdata", "closed");
+
+        var result = Sweep();
+
+        Assert.Equal(1, result.SourcesRemoved);
+        Assert.True(Directory.Exists(Path.Combine(Data, "assessment-sources", openSource)));
+        Assert.False(Directory.Exists(Path.Combine(Data, "assessment-sources", closedSource)));
+    }
+
+    [Fact]
     public void CompactionIsStampedOnlyOnceAnOpenStoreWasVisited()
     {
         var store = AddLiveProject("compact", "run-compact-0017");

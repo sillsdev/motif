@@ -319,7 +319,7 @@ public sealed class ProposalRepository : IProposalRepository
         RepositoryReadCounters.ProposalDocumentsRead(1);
         if (!reader.IsDBNull(9)) return (ReadRecord(reader), null);
 
-        ReadOnlyMemory<byte> content = CommittedBytes(reader);
+        ReadOnlyMemory<byte> content = ProposalRevisionStorage.Decode(CommittedBytes(reader));
         if (!Utf8.IsValid(content.Span)) throw NotUtf8(null);
         if (content.Span.StartsWith(Encoding.UTF8.Preamble)) content = content[Encoding.UTF8.Preamble.Length..];
         return (Record(reader, null, null), content);
@@ -437,7 +437,7 @@ public sealed class ProposalRepository : IProposalRepository
             {
                 if (reader[0] is not byte[] existingBytes)
                     throw new InvalidDataException("Proposal revision JSON is not stored as a BLOB.");
-                if (!existingBytes.SequenceEqual(bytes))
+                if (!ProposalRevisionStorage.Decode(existingBytes).SequenceEqual(bytes))
                     throw new InvalidDataException(
                         $"Proposal revision '{revision.IntentDigest}' already exists with different content.");
                 transaction.Commit();
@@ -451,7 +451,7 @@ public sealed class ProposalRepository : IProposalRepository
                 (ProposalId, IntentDigest, ProposalJson, CreatedUtc)
             VALUES ($id, $digest, $bytes, $created);
             """;
-        AddParameters(insert, revision, bytes, created);
+        AddParameters(insert, revision, ProposalRevisionStorage.Encode(bytes), created);
         insert.ExecuteNonQuery();
         transaction.Commit();
     }
@@ -740,7 +740,7 @@ public sealed class ProposalRepository : IProposalRepository
             existing.Parameters.AddWithValue("$digest", intentDigest);
             stored = existing.ExecuteScalar();
         }
-        if (stored is byte[] storedBytes && !storedBytes.SequenceEqual(bytes))
+        if (stored is byte[] storedBytes && !ProposalRevisionStorage.Decode(storedBytes).SequenceEqual(bytes))
         {
             // Same intent digest, so only review metadata changed: the revision takes the new bytes.
             using var amend = connection.CreateCommand();
@@ -749,7 +749,7 @@ public sealed class ProposalRepository : IProposalRepository
                 "UPDATE ProposalRevisions SET ProposalJson = $bytes WHERE ProposalId = $id AND IntentDigest = $digest;";
             amend.Parameters.AddWithValue("$id", proposalId);
             amend.Parameters.AddWithValue("$digest", intentDigest);
-            amend.Parameters.AddWithValue("$bytes", bytes);
+            amend.Parameters.AddWithValue("$bytes", ProposalRevisionStorage.Encode(bytes));
             amend.ExecuteNonQuery();
         }
         else if (stored is null || stored is DBNull)
@@ -762,7 +762,7 @@ public sealed class ProposalRepository : IProposalRepository
                 """;
             revision.Parameters.AddWithValue("$id", proposalId);
             revision.Parameters.AddWithValue("$digest", intentDigest);
-            revision.Parameters.AddWithValue("$bytes", bytes);
+            revision.Parameters.AddWithValue("$bytes", ProposalRevisionStorage.Encode(bytes));
             revision.Parameters.AddWithValue(
                 "$created", _clock.GetUtcNow().ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
             revision.ExecuteNonQuery();
@@ -822,12 +822,13 @@ public sealed class ProposalRepository : IProposalRepository
         }
 
         var digest = reader.IsDBNull(0) ? null : reader.GetString(0);
-        if (digest is null || reader[1] is not byte[] bytes)
+        if (digest is null || reader[1] is not byte[] storedBytes)
         {
             throw new InvalidDataException(
                 $"Proposal '{proposalId.Value}' manifest points at intentDigest '{digest}', but no " +
                 "matching revision is recorded (store inconsistency).");
         }
+        var bytes = ProposalRevisionStorage.Decode(storedBytes);
 
         var status = reader.GetString(2);
         var label = reader.IsDBNull(3) ? null : reader.GetString(3);
@@ -1042,7 +1043,7 @@ public sealed class ProposalRepository : IProposalRepository
         command.Parameters.AddWithValue("$id", proposalId.Value);
         command.Parameters.AddWithValue("$digest", intentDigest);
         if (command.ExecuteScalar() is not byte[] bytes) return null;
-        return ProposalJsonParser.Parse(new UTF8Encoding(false, true).GetString(bytes).TrimStart('\uFEFF'));
+        return ProposalJsonParser.Parse(new UTF8Encoding(false, true).GetString(ProposalRevisionStorage.Decode(bytes)).TrimStart('\uFEFF'));
     }
 
     private string Now() => _clock.GetUtcNow().ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
@@ -1259,16 +1260,137 @@ public sealed class ProposalRepository : IProposalRepository
         using var connection = _database.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT DISTINCT json_extract(operation.value, '$.entityId')
+            SELECT r.ProposalJson
             FROM Proposals p
-            JOIN ProposalRevisions r ON r.ProposalId = p.ProposalId,
-                 json_each(CAST(r.ProposalJson AS TEXT), '$.operations') operation
-            WHERE p.Status = 'applied' AND json_type(operation.value, '$.entityId') = 'text';
+            JOIN ProposalRevisions r ON r.ProposalId = p.ProposalId
+            WHERE p.Status = 'applied';
             """;
         using var reader = command.ExecuteReader();
         var found = new HashSet<string>(StringComparer.Ordinal);
-        while (reader.Read()) found.Add(reader.GetString(0));
+        while (reader.Read())
+        {
+            if (reader.IsDBNull(0)) continue;
+            using var raw = reader.GetStream(0);
+            using var stream = ProposalRevisionStorage.OpenDecodeStream(raw);
+            ReadAppliedEntityIds(stream, found);
+        }
         return found;
+    }
+
+    private static void ReadAppliedEntityIds(Stream stream, HashSet<string> found)
+    {
+        var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(64 * 1024);
+        try
+        {
+            var state = new JsonReaderState();
+            var bytesInBuffer = 0;
+            var isFinalBlock = false;
+            var checkedBom = false;
+            var depth = 0;
+            var expectingOperationsArray = false;
+            var inOperationsArray = false;
+            var inOperationObject = false;
+            var expectingEntityId = false;
+
+            while (true)
+            {
+                if (!isFinalBlock)
+                {
+                    if (bytesInBuffer == buffer.Length)
+                    {
+                        var grown = System.Buffers.ArrayPool<byte>.Shared.Rent(buffer.Length * 2);
+                        buffer.AsSpan(0, bytesInBuffer).CopyTo(grown);
+                        System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
+                        buffer = grown;
+                    }
+                    var read = stream.Read(buffer, bytesInBuffer, buffer.Length - bytesInBuffer);
+                    if (read == 0) isFinalBlock = true;
+                    else bytesInBuffer += read;
+                }
+
+                if (!checkedBom)
+                {
+                    if (!isFinalBlock && bytesInBuffer < Encoding.UTF8.Preamble.Length) continue;
+                    if (bytesInBuffer >= Encoding.UTF8.Preamble.Length &&
+                        buffer.AsSpan(0, Encoding.UTF8.Preamble.Length).SequenceEqual(Encoding.UTF8.Preamble))
+                    {
+                        bytesInBuffer -= Encoding.UTF8.Preamble.Length;
+                        buffer.AsSpan(Encoding.UTF8.Preamble.Length, bytesInBuffer).CopyTo(buffer);
+                    }
+                    checkedBom = true;
+                }
+
+                var reader = new Utf8JsonReader(buffer.AsSpan(0, bytesInBuffer), isFinalBlock, state);
+                while (reader.Read())
+                {
+                    switch (reader.TokenType)
+                    {
+                        case JsonTokenType.StartObject:
+                            expectingOperationsArray = false;
+                            if (inOperationObject && depth == 3) expectingEntityId = false;
+                            depth++;
+                            if (inOperationsArray && depth == 3) inOperationObject = true;
+                            break;
+                        case JsonTokenType.EndObject:
+                            if (inOperationObject && depth == 3)
+                            {
+                                inOperationObject = false;
+                                expectingEntityId = false;
+                            }
+                            depth--;
+                            break;
+                        case JsonTokenType.StartArray:
+                            if (expectingOperationsArray && depth == 1)
+                            {
+                                inOperationsArray = true;
+                                expectingOperationsArray = false;
+                            }
+                            else
+                            {
+                                expectingOperationsArray = false;
+                                if (inOperationObject && depth == 3) expectingEntityId = false;
+                            }
+                            depth++;
+                            break;
+                        case JsonTokenType.EndArray:
+                            if (inOperationsArray && depth == 2) inOperationsArray = false;
+                            depth--;
+                            break;
+                        case JsonTokenType.PropertyName:
+                            if (depth == 1) expectingOperationsArray = reader.ValueTextEquals("operations"u8);
+                            else if (inOperationObject && depth == 3) expectingEntityId = reader.ValueTextEquals("entityId"u8);
+                            break;
+                        case JsonTokenType.String:
+                            expectingOperationsArray = false;
+                            if (inOperationObject && depth == 3 && expectingEntityId)
+                            {
+                                found.Add(reader.GetString()!);
+                                expectingEntityId = false;
+                            }
+                            break;
+                        default:
+                            expectingOperationsArray = false;
+                            if (inOperationObject && depth == 3) expectingEntityId = false;
+                            break;
+                    }
+                }
+                state = reader.CurrentState;
+                var consumed = (int)reader.BytesConsumed;
+                if (isFinalBlock) break;
+                var leftover = bytesInBuffer - consumed;
+                if (leftover > 0 && consumed > 0)
+                    buffer.AsSpan(consumed, leftover).CopyTo(buffer);
+                bytesInBuffer = leftover;
+            }
+        }
+        catch (JsonException exception)
+        {
+            throw new InvalidDataException("Stored Proposal JSON is malformed; its applied entity ids are unknown.", exception);
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     /// <summary>The <c>recordFiles</c> array of every Receipt that recorded one, read in one query that returns only that array, not the whole Receipt.</summary>
@@ -1554,7 +1676,7 @@ public sealed class ProposalRepository : IProposalRepository
         // A reopened Draft keeps its committed digest, but reads must show its editable content.
         if (!reader.IsDBNull(9)) return Record(reader, reader.IsDBNull(10) ? null : reader.GetString(10), null);
 
-        var bytes = CommittedBytes(reader);
+        var bytes = ProposalRevisionStorage.Decode(CommittedBytes(reader));
         try
         {
             return Record(reader, new UTF8Encoding(false, true).GetString(bytes).TrimStart('\uFEFF'), bytes);

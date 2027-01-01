@@ -1140,7 +1140,10 @@ public sealed class UserDataSweep
                         var fieldType = reader.GetFieldType(0);
                         if (fieldType == typeof(string) || fieldType == typeof(byte[]))
                         {
-                            using var stream = reader.GetStream(0);
+                            using var raw = reader.GetStream(0);
+                            using var stream = source.Table == "ProposalRevisions" && source.Column == "ProposalJson"
+                                ? ProposalRevisionStorage.OpenDecodeStream(raw)
+                                : raw;
                             ScanMatchingTokens(stream, matcher, source.Table, recordId, onMatch);
                         }
                         else
@@ -1157,7 +1160,7 @@ public sealed class UserDataSweep
             }
             return true;
         }
-        catch (SqliteException)
+        catch (Exception exception) when (exception is SqliteException or InvalidDataException)
         {
             return false;
         }
