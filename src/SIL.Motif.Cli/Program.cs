@@ -1974,7 +1974,7 @@ try
                     next => PagingFlags.NextCommand("parsimony measures", [], measureNextFlags, next, measureLimit)), actor));
                 break;
             }
-            if (flags.ContainsKey("group") && !flags.ContainsKey("dry-run"))
+            if (flags.ContainsKey("group"))
             {
                 const string groupUsage = "Usage: motif parsimony --project <fwdata> --group grammar|text|all " +
                     "[--measure <measure-id>] [--assessment <Coverage-id> ...] [--wait-timeout-ms <ms>] [--json]";
