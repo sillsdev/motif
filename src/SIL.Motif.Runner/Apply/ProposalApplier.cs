@@ -144,60 +144,7 @@ public static class ProposalApplier
         // Idempotence first: reading the applied-log needs no unit of work (docs/adr/0017 decision 3).
         if (FindAlreadyApplied(cache, proposal) is { } alreadyApplied) return alreadyApplied;
 
-        var appliedProposalIds = new HashSet<Guid>(
-            ProjectAppliedLog.ReadAll(cache).Select(entry => entry.ProposalId));
-        var missingPrerequisites = proposal.Requires
-            .Where(required => !appliedProposalIds.Contains(required.ToGuid()))
-            .Select(required => required.Value)
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(required => required, StringComparer.Ordinal)
-            .ToArray();
-        if (missingPrerequisites.Length > 0)
-        {
-            throw new PreconditionRefusal(
-                PreconditionKind.PrerequisiteMissing,
-                "Apply refused because the live project's applied history is missing prerequisite " +
-                $"Proposal(s): {string.Join(", ", missingPrerequisites)}. This dependency/order " +
-                "error cannot be forced; apply every prerequisite first.");
-        }
-
-        // One-use authorization (see BoundDryRunAnchor.IntentDigest): reject a substitute Proposal outright.
-        if (!string.Equals(anchor.IntentDigest, fullIntentDigest, StringComparison.Ordinal))
-        {
-            throw new PreconditionRefusal(
-                PreconditionKind.AnchorMismatch,
-                "This anchor was not bound to the Proposal presented here: its intent digest is " +
-                $"{anchor.IntentDigest}, but the supplied Proposal's is {fullIntentDigest}. An anchor " +
-                "authorizes apply only for the exact content its DryRun evaluated -- run DryRun again " +
-                "against this Proposal and apply with the anchor it produces.");
-        }
-
-        if (!string.Equals(anchor.ProjectionVersion, SnapshotFields.ProjectionVersion, StringComparison.Ordinal))
-        {
-            throw new PreconditionRefusal(
-                PreconditionKind.ProjectionVersion,
-                $"This Dry Run was recorded with semantic snapshot projection version {anchor.ProjectionVersion}, " +
-                $"but this Motif reads version {SnapshotFields.ProjectionVersion}, so its effects cannot be " +
-                "compared with the project. Run a fresh Dry Run and apply with the anchor it produces.");
-        }
-
-        // Drift check (docs/adr/0017 decision 4): re-read footprint, hard-stop if it no longer matches the anchor.
-        var currentFootprintDigest = FootprintProbe.ComputeCurrentFootprintDigest(cache, proposal);
-        if (!string.Equals(currentFootprintDigest, anchor.FootprintDigest, StringComparison.Ordinal))
-        {
-            // Name both sides and where each came from, so a stale scratch copy is distinguishable from real drift.
-            throw new PreconditionRefusal(
-                PreconditionKind.FootprintDrift,
-                "Footprint drift detected: the pre-mutation state of the objects this Proposal touches " +
-                "is not what the bound DryRun measured." + Environment.NewLine +
-                $"  bound DryRun baseline (measured {anchor.DryRunAtUtc} against a scratch copy of the " +
-                $"project file): {anchor.FootprintDigest}" + Environment.NewLine +
-                $"  live project now:  {currentFootprintDigest}" + Environment.NewLine +
-                "Either something changed the project after the dry run — re-run it and review the new " +
-                "effects — or the project was never saved before the dry run copied it, in which case " +
-                "the copy was stale and nothing actually drifted. An older Motif may also have made this Dry Run; " +
-                "a fresh one settles that too.");
-        }
+        RequirePreconditions(cache, proposal, anchor);
 
         // Build and validate the entry before opening a unit of work: bad input fails fast, nothing to roll back.
         var logEntry = new AppliedLogEntry(
@@ -288,6 +235,74 @@ public static class ProposalApplier
             effects,
             effectDigest,
             logEntry);
+    }
+
+    /// <summary>
+    /// What Apply requires of the project before it changes anything: the prerequisites in the applied log, and an anchor
+    /// bound to this Proposal, this projection version and the footprint the project still holds. Reads only.
+    /// </summary>
+    /// <exception cref="PreconditionRefusal">The first requirement not met.</exception>
+    public static void RequirePreconditions(LcmCache cache, Proposal proposal, BoundDryRunAnchor anchor)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        ArgumentNullException.ThrowIfNull(proposal);
+        ArgumentNullException.ThrowIfNull(anchor);
+        var fullIntentDigest = ContractIntentDigest.Compute(proposal);
+
+        var appliedProposalIds = new HashSet<Guid>(
+            ProjectAppliedLog.ReadAll(cache).Select(entry => entry.ProposalId));
+        var missingPrerequisites = proposal.Requires
+            .Where(required => !appliedProposalIds.Contains(required.ToGuid()))
+            .Select(required => required.Value)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(required => required, StringComparer.Ordinal)
+            .ToArray();
+        if (missingPrerequisites.Length > 0)
+        {
+            throw new PreconditionRefusal(
+                PreconditionKind.PrerequisiteMissing,
+                "Apply refused because the live project's applied history is missing prerequisite " +
+                $"Proposal(s): {string.Join(", ", missingPrerequisites)}. This dependency/order " +
+                "error cannot be forced; apply every prerequisite first.");
+        }
+
+        // One-use authorization (see BoundDryRunAnchor.IntentDigest): reject a substitute Proposal outright.
+        if (!string.Equals(anchor.IntentDigest, fullIntentDigest, StringComparison.Ordinal))
+        {
+            throw new PreconditionRefusal(
+                PreconditionKind.AnchorMismatch,
+                "This anchor was not bound to the Proposal presented here: its intent digest is " +
+                $"{anchor.IntentDigest}, but the supplied Proposal's is {fullIntentDigest}. An anchor " +
+                "authorizes apply only for the exact content its DryRun evaluated -- run DryRun again " +
+                "against this Proposal and apply with the anchor it produces.");
+        }
+
+        if (!string.Equals(anchor.ProjectionVersion, SnapshotFields.ProjectionVersion, StringComparison.Ordinal))
+        {
+            throw new PreconditionRefusal(
+                PreconditionKind.ProjectionVersion,
+                $"This Dry Run was recorded with semantic snapshot projection version {anchor.ProjectionVersion}, " +
+                $"but this Motif reads version {SnapshotFields.ProjectionVersion}, so its effects cannot be " +
+                "compared with the project. Run a fresh Dry Run and apply with the anchor it produces.");
+        }
+
+        // Drift check (docs/adr/0017 decision 4): re-read footprint, hard-stop if it no longer matches the anchor.
+        var currentFootprintDigest = FootprintProbe.ComputeCurrentFootprintDigest(cache, proposal);
+        if (!string.Equals(currentFootprintDigest, anchor.FootprintDigest, StringComparison.Ordinal))
+        {
+            // Name both sides and where each came from, so a stale scratch copy is distinguishable from real drift.
+            throw new PreconditionRefusal(
+                PreconditionKind.FootprintDrift,
+                "Footprint drift detected: the pre-mutation state of the objects this Proposal touches " +
+                "is not what the bound DryRun measured." + Environment.NewLine +
+                $"  bound DryRun baseline (measured {anchor.DryRunAtUtc} against a scratch copy of the " +
+                $"project file): {anchor.FootprintDigest}" + Environment.NewLine +
+                $"  live project now:  {currentFootprintDigest}" + Environment.NewLine +
+                "Either something changed the project after the dry run — re-run it and review the new " +
+                "effects — or the project was never saved before the dry run copied it, in which case " +
+                "the copy was stale and nothing actually drifted. An older Motif may also have made this Dry Run; " +
+                "a fresh one settles that too.");
+        }
     }
 
     /// <summary>

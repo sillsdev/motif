@@ -2294,7 +2294,7 @@ public static partial class ProposalCommands
     }
 
     /// <summary>The stored Dry Run the bound anchor names, whether or not it is still current.</summary>
-    private static SIL.Motif.Model.DryRun.DryRun? FindAnchoredDryRun(
+    internal static SIL.Motif.Model.DryRun.DryRun? FindAnchoredDryRun(
         MotifDatabase database, ProjectLocator project, ManifestDocument manifest)
     {
         if (manifest.Anchor is not { } anchor) return null;
@@ -2653,6 +2653,14 @@ public static partial class ProposalCommands
             $"Proposal {id} is {closed.StatusWord} and cannot be applied. {closed.NextStep}",
             Fact(("proposalId", id), ("status", record.Status), ("supersededBy", record.SupersededBy)));
     }
+
+    internal static Refusal AppliedContentMismatchRefusal(ProjectLocator project, string id,
+        AppliedContentMismatchException mismatch) => new(
+        "apply.applied-content-mismatch", FailureReason.Refused,
+        mismatch.Message + (ProjectReconciliationMarker.Exists(project.FullFwDataPath)
+            ? " The project carries a reconciliation warning: inspect the project, then choose Refresh in the Motif window to acknowledge it."
+            : ""),
+        Fact(("proposalId", id)));
 
     internal static Refusal DryRunMissingRefusal(string id) => new(
         "apply.dry-run-missing", FailureReason.Refused,
@@ -3227,12 +3235,7 @@ public static partial class ProposalCommands
         }
         catch (AppliedContentMismatchException ex)
         {
-            return CommandOutcome<ApplyProjection>.Refused(new Refusal(
-                "apply.applied-content-mismatch", FailureReason.Refused,
-                ex.Message + (ProjectReconciliationMarker.Exists(project.FullFwDataPath)
-                    ? " The project carries a reconciliation warning: inspect the project, then choose Refresh in the Motif window to acknowledge it."
-                    : ""),
-                Fact(("proposalId", proposalId))));
+            return CommandOutcome<ApplyProjection>.Refused(AppliedContentMismatchRefusal(project, proposalId, ex));
         }
         catch (ProposalRefusalException ex)
         {

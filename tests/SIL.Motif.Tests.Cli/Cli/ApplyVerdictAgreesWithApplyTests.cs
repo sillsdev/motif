@@ -13,6 +13,7 @@ using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Store;
 using Xunit;
 
 namespace SIL.Motif.Tests.Cli;
@@ -84,6 +85,16 @@ public sealed class ApplyVerdictAgreesWithApplyTests(PristineProjectFixture pris
         ("restored", true, "apply.applied-not-in-project"),
         ("sense-gone", false, "apply.trial-gate"),
         ("sense-gone", true, "apply.trial-gate"),
+        ("pattern-kept", false, null),
+        ("pattern-kept", true, null),
+        ("pattern-stale", false, "apply.stale-links"),
+        ("pattern-stale", true, "apply.stale-links"),
+        ("pattern-dangling", false, "apply.dangling-links"),
+        ("pattern-dangling", true, "apply.dangling-links"),
+        ("pattern-already-stale", false, null),
+        ("pattern-already-stale", true, null),
+        ("missing-prerequisite", false, "apply.precondition-failed"),
+        ("missing-prerequisite", true, "apply.precondition-failed"),
         ("draft", false, "draft.invalid"),
         ("draft", true, "draft.invalid"),
         ("draft-with-rationale", false, "apply.dry-run-missing"),
@@ -93,14 +104,20 @@ public sealed class ApplyVerdictAgreesWithApplyTests(PristineProjectFixture pris
     // Refusals of apply no row can ask for, each with why.
     private static readonly Dictionary<string, string> NotAsked = new[]
     {
-        (Why: "Apply gives it only while it runs; the page says Apply checks again",
-            Codes: new[] { RefusalCodes.ApplyAppliedContentMismatch, RefusalCodes.ApplyChangeUncertain, RefusalCodes.ApplyChangesChanged, RefusalCodes.ApplyDrift, RefusalCodes.ApplyDanglingLinks, RefusalCodes.ApplyStaleLinks, RefusalCodes.ApplyInProgress, RefusalCodes.ApplyNotSaved, RefusalCodes.ApplyNoteUnavailable, RefusalCodes.ApplyPreconditionFailed, RefusalCodes.ApplyProjectInUse, RefusalCodes.ApplyReopenFailed }),
+        (Why: "It happens only to a running Apply: another Apply or FieldWorks takes the project, the Proposal " +
+                "changes under it, or a save, a reopen or a store write fails",
+            Codes: new[] { RefusalCodes.ApplyInProgress, RefusalCodes.ApplyProjectInUse, RefusalCodes.ApplyChangesChanged, RefusalCodes.ApplyNotSaved, RefusalCodes.ApplyReopenFailed, RefusalCodes.ApplyDrift }),
         (Why: "It is about what the caller of apply types",
             Codes: new[] { RefusalCodes.ApplyAutonomousForce, RefusalCodes.ApplyMessageInvalid, RefusalCodes.ApplyMessageRequired }),
+        (Why: "Checked only for an Apply asked to leave a note, which the page's command does not; the page says " +
+                "the Notebook is missing",
+            Codes: new[] { RefusalCodes.ApplyNoteUnavailable }),
+        (Why: "Asked beforehand through the applied log; no state built here records one Proposal with other content",
+            Codes: new[] { RefusalCodes.ApplyAppliedContentMismatch }),
         (Why: "Only the one shared call that weighs the evidence gives it, so no order of it is written twice",
             Codes: new[] { RefusalCodes.ApplyDroppedGrammar, RefusalCodes.ApplyOrphanedAnswerOperations, RefusalCodes.ApplyPendingCorrections, RefusalCodes.ApplyRegression, RefusalCodes.ApplyTrialLimited, RefusalCodes.ApplyUnmeasuredWords }),
         (Why: "The shared fit check gives it; no state built here passes the checks before it",
-            Codes: new[] { RefusalCodes.ApplyChangeNoLongerFits }),
+            Codes: new[] { RefusalCodes.ApplyChangeNoLongerFits, RefusalCodes.ApplyChangeUncertain }),
     }.SelectMany(group => group.Codes, (group, code) => (code, group.Why))
         .ToDictionary(pair => pair.code, pair => pair.Why, StringComparer.Ordinal);
 
@@ -170,6 +187,16 @@ public sealed class ApplyVerdictAgreesWithApplyTests(PristineProjectFixture pris
         var causes = state.Split('+');
         var proposalId = causes[0] switch
         {
+            _ when causes[0].StartsWith("pattern", StringComparison.Ordinal) => PatternProposal(causes[0]),
+            "missing-prerequisite" => AfterARestore(required => FinalizeAndTrial("verdict", draft =>
+            {
+                GlossOnly(draft);
+                using var database = ProjectMotifDatabase.Open(_fwDataPath);
+                var repository = new ProposalRepository(database);
+                var document = ProposalCommands.DeserializeDraft(repository.GetDraft(draft).ProposalJson!);
+                document.Requires.Add(required);
+                repository.SaveDraft(draft, ProposalCommands.SerializeDraft(document));
+            })),
             "green" or "never-tried" or "old-baseline" or "old-revision" or "loss" or "unmeasured" or "working-set" or
                 "failed-latest" or "running-latest" or "other-build" or "no-build" or "declined" or "applied" or
                 "marker" or "no-evidence" or "regression" or "gate-undeclared" or "restored" or
@@ -179,11 +206,121 @@ public sealed class ApplyVerdictAgreesWithApplyTests(PristineProjectFixture pris
         if (causes[0] is not ("never-tried" or "uncited" or "text-delete-person" or "text-selected" or "missing-guide"))
         {
             using (var database = ProjectMotifDatabase.Open(_fwDataPath))
-                if (causes[0] != "no-evidence") RecordAssessment(proposalId, new SIL.Motif.Worker.Store.ProposalRepository(database)
+                if (causes[0] != "no-evidence") RecordAssessment(proposalId, new ProposalRepository(database)
                     .Get(CanonicalId.Parse(proposalId)).IntentDigest!, "Correctness", ("alpha", true));
             RecordGate(proposalId, "green");
         }
         foreach (var cause in causes) Add(proposalId, cause);
+        return proposalId;
+    }
+
+    // A Guide section with one ambiguity pattern over three stems, applied, then a Proposal beside it.
+    private string PatternProposal(string state)
+    {
+        var entries = new List<Guid>();
+        var analyses = new List<string>();
+        var lexicon = Guid.Empty;
+        Edit(cache =>
+        {
+            lexicon = cache.LangProject.LexDbOA.Guid;
+            SeededGdrs.Seed(cache);
+            SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                foreach (var form in new[] { "tt", "t", "ttt" })
+                {
+                    var entry = cache.ServiceLocator.GetInstance<SIL.LCModel.ILexEntryFactory>().Create();
+                    var allomorph = cache.ServiceLocator.GetInstance<SIL.LCModel.IMoStemAllomorphFactory>().Create();
+                    entry.LexemeFormOA = allomorph;
+                    allomorph.Form.set_String(cache.DefaultVernWs, form);
+                    var analysis = cache.ServiceLocator.GetInstance<SIL.LCModel.IMoStemMsaFactory>().Create();
+                    entry.MorphoSyntaxAnalysesOC.Add(analysis);
+                    entries.Add(entry.Guid);
+                    analyses.Add(CanonicalId.FromGuid(analysis.Guid).Value);
+                }
+            });
+        });
+        Capture();
+        var added = GuidePatternCommands.Add(new GuidePatternAddRequest(_fwDataPath, "GDR-2",
+            [analyses[0] + "+" + analyses[1], analyses[2]]), TestActors.Person);
+        Assert.True(added.Succeeded, added.Refusal?.Message);
+        var applied = PendingChangesWorkflow.Apply(new ApplyPendingRequest(_fwDataPath, null, null, TestActors.Person, null));
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        Assert.True(applied.Value!.Applied, applied.Value.Summary);
+        if (state == "pattern-already-stale") Edit(cache => SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(
+            cache.ActionHandlerAccessor, () => AddClaim(cache, "A claim changed outside Motif.")));
+        Capture();
+
+        return FinalizeAndTrial("verdict", draft =>
+        {
+            if (state == "pattern-stale")
+            {
+                var edit = GdrEditCommands.Edit(new GdrEditRequest(_fwDataPath, "GDR-2",
+                    "## How it works\n\nThe claim changed.", draft), TestActors.Person);
+                Assert.True(edit.Succeeded, edit.Refusal?.Message);
+            }
+            GlossOnly(draft);
+            if (state != "pattern-dangling") return;
+            using var database = ProjectMotifDatabase.Open(_fwDataPath);
+            var repository = new ProposalRepository(database);
+            var document = ProposalCommands.DeserializeDraft(repository.GetDraft(draft).ProposalJson!);
+            document.Operations.Add(new DraftOperation
+            {
+                OperationId = CanonicalId.Mint("operation/").Value,
+                Kind = "lexical/lexEntry/remove",
+                Target = CanonicalId.FromGuid(entries[2]).Value,
+                After = new Dictionary<string, System.Text.Json.JsonElement>(StringComparer.Ordinal)
+                {
+                    ["lexicon"] = System.Text.Json.JsonSerializer.SerializeToElement(CanonicalId.FromGuid(lexicon).Value),
+                },
+            });
+            repository.SaveDraft(draft, ProposalCommands.SerializeDraft(document));
+        });
+    }
+
+    private void GlossOnly(string draft) => Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath,
+        ProductVersion, draft, CanonicalId.FromGuid(_seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag,
+        "verdict gloss"), TestActors.Person).Succeeded);
+
+    private static void AddClaim(SIL.LCModel.LcmCache cache, string text)
+    {
+        var section = cache.ServiceLocator.GetInstance<SIL.LCModel.ICmPossibilityRepository>().AllInstances()
+            .Single(item => item.Abbreviation.get_String(cache.DefaultAnalWs).Text == "GDR-2");
+        section.DiscussionOA ??= cache.ServiceLocator.GetInstance<SIL.LCModel.IStTextFactory>().Create();
+        var paragraph = cache.ServiceLocator.GetInstance<SIL.LCModel.IStTxtParaFactory>().Create();
+        section.DiscussionOA.ParagraphsOS.Add(paragraph);
+        paragraph.Contents = SIL.LCModel.Core.Text.TsStringUtils.MakeString(text, cache.DefaultAnalWs);
+    }
+
+    private void Capture()
+    {
+        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath));
+        Assert.True(captured.Succeeded, captured.Refusal?.Message);
+    }
+
+    private void Edit(Action<SIL.LCModel.LcmCache> edit)
+    {
+        var loader = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader();
+        using var lease = ProjectApplyLease.TryAcquire(_fwDataPath)!;
+        using var cache = loader.LoadCacheForWrite(_fwDataPath, lease);
+        edit(cache);
+        loader.Save(cache);
+    }
+
+    // A Proposal tried while its prerequisite was applied, on a project then restored from before that Apply.
+    private string AfterARestore(Func<string, string> make)
+    {
+        var before = File.ReadAllBytes(_fwDataPath);
+        var required = FinalizeAndTrial("required", "required gloss");
+        using (var database = ProjectMotifDatabase.Open(_fwDataPath))
+            RecordAssessment(required, new ProposalRepository(database).Get(CanonicalId.Parse(required)).IntentDigest!,
+                "Correctness", ("alpha", true));
+        RecordGate(required, "green");
+        var applied = PendingChangesWorkflow.Apply(new ApplyProposalRequest(
+            _fwDataPath, required, null, TestActors.Person, new ApplyAttribution("Apply")));
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        Capture();
+        var proposalId = make(required);
+        File.WriteAllBytes(_fwDataPath, before);
         return proposalId;
     }
 
@@ -257,7 +394,7 @@ public sealed class ApplyVerdictAgreesWithApplyTests(PristineProjectFixture pris
             case "pending":
                 var pending = ProjectStoreCommand.Run(_fwDataPath, ProductVersion, (database, _) =>
                     CommandOutcome<string>.Success(PendingChanges.EnsurePendingDraft(database,
-                        new SIL.Motif.Worker.Store.ProposalRepository(database), TestActors.Person))).Value!;
+                        new ProposalRepository(database), TestActors.Person))).Value!;
                 Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, pending,
                     CanonicalId.FromGuid(_seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "pending gloss"),
                     TestActors.Person).Succeeded);

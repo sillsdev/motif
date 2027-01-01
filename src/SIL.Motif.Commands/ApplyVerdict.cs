@@ -12,6 +12,7 @@ using SIL.Motif.Host.Parser;
 using SIL.Motif.Contract.Settings;
 using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Runner.Apply;
+using SIL.Motif.Runner.Execution;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Projection.Store;
@@ -27,8 +28,11 @@ namespace SIL.Motif.Commands;
 /// checks Apply calls, in Apply's order, on the store and a private copy of the saved project, and writes neither.
 /// </summary>
 /// <remarks>
-/// A check Apply can only make while it runs (a lock taken meanwhile, the note, links the change would strand) is not
-/// made. Pinned by <c>ApplyVerdictAgreesWithApplyTests</c>.
+/// Where the Guide holds an ambiguity pattern, or the Proposal touches one, it also runs the operations on that copy, so
+/// the links Apply would strand are found. Without a pattern the operations are not run, and what only running them shows
+/// (a removal the Dry Run did not list, effects that differ from it) is not checked. Nor is what only happens to a
+/// running Apply: a lock or another Apply taken meanwhile, a failing save or store write. Pinned by
+/// <c>ApplyVerdictAgreesWithApplyTests</c>.
 /// </remarks>
 internal static class ApplyVerdict
 {
@@ -141,7 +145,49 @@ internal static class ApplyVerdict
             judgeGate: true, gateAlreadyAdmitted: actor.IsAgent, live: cache,
             configuration: new ProjectConfigurationReader().Read(project), admissionAlreadyChecked: true);
         var refusal = ProposalCommands.AuthorizationRefusal(authorization, project, id, applied: false, force: false);
-        if (refusal is not null || !File.Exists(path + ".lock")) return new(refusal);
-        return new(null, "FieldWorks has the project open, or left its lock file, and Apply needs it closed.");
+        if (refusal is not null) return new(refusal);
+        if (File.Exists(path + ".lock"))
+            return new(null, "FieldWorks has the project open, or left its lock file, and Apply needs it closed.");
+        var reviewed = authorization.BoundDryRun ?? ProposalCommands.FindAnchoredDryRun(database, project, manifest);
+        var change = Change(cache, project, proposalId, content, manifest.Anchor, actor, reviewed);
+        return new(change);
+    }
+
+    // Last, because running the operations changes the private copy. Nothing saves it.
+    private static Refusal? Change(LcmCache cache, ProjectLocator project, string proposalId, Proposal content,
+        SIL.Motif.Model.DryRun.BoundDryRunAnchor anchor, Actor actor, SIL.Motif.Model.DryRun.DryRun? reviewed)
+    {
+        var id = ProposalCommands.NormalizeId(proposalId);
+        try
+        {
+            if (ProposalApplier.FindAlreadyApplied(cache, content) is not null) return null;
+            var patterns = ApplyStaleLinks.Snapshot(cache);
+            if (patterns.Count == 0 && !content.Operations.Any(operation =>
+                    operation.Kind.StartsWith("guide/pattern/", StringComparison.Ordinal)))
+            {
+                ProposalApplier.RequirePreconditions(cache, content, anchor);
+                return null;
+            }
+            try
+            {
+                ProposalApplier.Apply(cache, content, anchor, string.Empty, "Apply", ApplyModes.Of(actor), null,
+                    reviewed?.ExpectedEffects, checkAfterState: after => ApplyStaleLinks.Verify(id, patterns, after));
+            }
+            catch (Exception exception) when (exception is not (ProposalRefusalException or
+                AppliedContentMismatchException or OperationCanceledException))
+            {
+                throw new InvalidOperationException(
+                    "The change could not be tried on a copy of the project: " + exception.Message, exception);
+            }
+            return null;
+        }
+        catch (AppliedContentMismatchException mismatch)
+        {
+            return ProposalCommands.AppliedContentMismatchRefusal(project, proposalId, mismatch);
+        }
+        catch (ProposalRefusalException refused)
+        {
+            return ProposalRefusals.ToRefusal(refused, ("proposalId", proposalId));
+        }
     }
 }
