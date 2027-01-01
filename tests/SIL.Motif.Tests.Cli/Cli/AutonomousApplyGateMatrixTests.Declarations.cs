@@ -163,6 +163,8 @@ public sealed partial class AutonomousApplyGateMatrixTests
     }
 
     private static readonly string AnId = "sha256:" + new string('a', 64);
+    private static readonly string AMotifId =
+        CanonicalId.FromGuid(new Guid("11111111-2222-3333-4444-555555555555")).Value;
 
     // What each --expect-loss line declares, as word, id and reason; null when the file is refused.
     public static TheoryData<string, string?> LossLines => new()
@@ -181,6 +183,13 @@ public sealed partial class AutonomousApplyGateMatrixTests
         { "beta\t\t" + AnId, null },
         { "beta\t" + AnId + "\t" + AnId, null },
         { "word\treason\nbeta\t" + AnId, null },
+        { "beta\t@allomorph:" + AMotifId, null },
+        { "beta\tmsa:" + AMotifId, null },
+        { "beta\t0123456789abcdef", null },
+        { "beta\t" + new string('a', 40), null },
+        // Words that only could be Motif ids, and name nothing, stay reasons.
+        { "beta\tcounterrevolutionaries", "beta\t\tcounterrevolutionaries" },
+        { "beta\t" + AMotifId, "beta\t\t" + AMotifId },
     };
 
     [Theory]
