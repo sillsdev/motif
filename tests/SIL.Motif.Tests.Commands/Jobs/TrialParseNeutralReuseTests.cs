@@ -21,6 +21,7 @@ using SIL.Motif.Host.Store;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Jobs;
+using SIL.Motif.Worker.Runtime.Review;
 using SIL.Motif.Worker.Store;
 using Xunit;
 
@@ -281,6 +282,208 @@ public sealed class TrialParseNeutralReuseTests : IDisposable
 
         Assert.Contains(logged, w => GateWords.Any(g => w.Contains(g, StringComparison.Ordinal)));
         Assert.True(afterReuse is null || afterReuse.ParsedWords > 0);
+    }
+
+    [Fact]
+    public async Task CitationZeroReusedRecordsKeepNullGrammarDigestClearArtifactPathsAndShareSiblingInvocationId()
+    {
+        WriteConfig(canary: 0);
+        var proposalId = CreateProposal("citation-provenance",
+            new OperationEnvelope(CanonicalId.Mint(), LexEntryCitationFormOperationKinds.SetCitationForm,
+                target: CanonicalId.FromGuid(_entryId),
+                after: JsonSerializer.SerializeToElement(new { ws = _vernWs, text = "alt" })));
+
+        var (jobId, _, canaryWords, afterReuse, report) = await RunTrialAsync(proposalId, "citation-provenance.log");
+
+        Assert.Empty(canaryWords);
+        Assert.Equal(0, afterReuse!.ParsedWords);
+        Assert.Equal(GateWords.Length, afterReuse.ReusedWords);
+        Assert.Equal(FreshnessRelation.Current, report.Freshness.Relation);
+
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        var job = new JobRepository(database).Get(jobId)!;
+        var ids = JsonNode.Parse(job.ResultJson!)!["assessmentIds"]!.AsArray()
+            .Select(node => node!.GetValue<string>()).ToArray();
+        Assert.NotEmpty(ids);
+        var repo = new AssessmentRepository(database);
+        var headers = ids.Select(id => repo.GetHeader(id)!).ToArray();
+        Assert.All(headers, h =>
+        {
+            Assert.NotNull(h.Invocation);
+            Assert.Null(h.Invocation!.GrammarDigest);
+            Assert.Null(h.Invocation.SourcePath);
+            Assert.Null(h.Invocation.WordsPath);
+            Assert.Null(h.Invocation.TsvPath);
+            Assert.Null(h.Invocation.AnalysesPath);
+            Assert.Null(h.Invocation.StoppedWordRetry);
+            Assert.Null(h.Invocation.TakenOver);
+            Assert.Null(h.OutcomeDigest);
+            Assert.Null(h.SemanticDigest);
+        });
+        // Sibling Coverage / Correctness records share a single InvocationId.
+        Assert.Single(headers.Select(h => h.Invocation!.InvocationId).Distinct(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task RejectedBaselineRunIsNeverReusedForParseNeutralTrial()
+    {
+        WriteConfig(canary: 0);
+        var log = Path.Combine(_managedRoot, "gloss-rejected-baseline.log");
+        if (File.Exists(log)) File.Delete(log);
+        FakeParser.BehaveBesideExecutable(_parser, new { batchWordsLogPath = log });
+
+        var proposalId = CreateProposal("gloss-rejected-baseline",
+            new OperationEnvelope(CanonicalId.Mint(), LexicalSenseOperationKinds.SetGloss,
+                target: CanonicalId.FromGuid(_senseId),
+                after: JsonSerializer.SerializeToElement(new { ws = _analWs, text = "after-reject" })));
+
+        await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(_managedRoot, _parser));
+        var trial = TrialWorkflow.Enqueue(
+            new EnqueueTrialRequest(_fwDataPath, MotifProductVersion.CurrentText, proposalId, NoBackground: true),
+            _managedRoot, _parser, CancellationToken.None);
+        Assert.True(trial.Succeeded, trial.Refusal?.Message);
+
+        // Reject every Baseline/Before run recorded so far (after Enqueue's Before side ran).
+        using (var database = ProjectMotifDatabase.Open(_fwDataPath))
+        {
+            var baseline = new SIL.Motif.Worker.Baselines.BaselineRepository(database)
+                .GetCurrent(SIL.Motif.Worker.Projects.ProjectWorkspaceKey.Compute(
+                    new SIL.Motif.Contract.Projects.ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath))))!;
+            using var connection = database.OpenConnection();
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = "SELECT DISTINCT InvocationId FROM AssessmentInvocations";
+            var runIds = new List<string>();
+            using (var reader = cmd.ExecuteReader())
+                while (reader.Read())
+                    if (!reader.IsDBNull(0)) runIds.Add(reader.GetString(0));
+            Assert.NotEmpty(runIds);
+            RejectedBeforeRuns.Reject(database, runIds, baseline.Token.SemanticIdentity);
+        }
+
+        if (File.Exists(log)) File.Delete(log);
+        runner.Start(_fwDataPath);
+        var waited = JobCommands.WaitForJob(
+            new WaitForJobRequest(_fwDataPath, trial.Value!.Job.JobId, MotifProductVersion.CurrentText, TimeSpan.FromMinutes(5)),
+            () => runner.Start(_fwDataPath));
+        Assert.True(waited.Value!.Status == JobStatus.Completed,
+            $"Expected Completed, got {waited.Value.Status}: {waited.Value.FailureDetail}");
+
+        using (var database = ProjectMotifDatabase.Open(_fwDataPath))
+        {
+            var job = new JobRepository(database).Get(trial.Value.Job.JobId)!;
+            var reuseNode = JsonNode.Parse(job.ResultJson!) is { } res ? res["reviewAfterReuse"] ?? res["ReviewAfterReuse"] : null;
+            var afterReuse = reuseNode is null ? null
+                : JsonSerializer.Deserialize<SideReuseCounts>(reuseNode.ToJsonString(), MotifJson.CreateOptions());
+            Assert.NotNull(afterReuse);
+            Assert.Equal(0, afterReuse!.ReusedWords);
+            Assert.True(afterReuse.ParsedWords >= GateWords.Length);
+        }
+        var logged = File.Exists(log) ? File.ReadAllLines(log).Where(l => !string.IsNullOrWhiteSpace(l)).ToArray() : [];
+        Assert.Contains(logged, w => GateWords.Any(g => w.Contains(g, StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task CanaryDisagreementRejectsBaselineRunAndFallsBackToParsingGateWords()
+    {
+        WriteConfig(canary: 1);
+        var log = Path.Combine(_managedRoot, "canary-disagree.log");
+        if (File.Exists(log)) File.Delete(log);
+        FakeParser.BehaveBesideExecutable(_parser, new { batchWordsLogPath = log });
+
+        var proposalId = CreateProposal("gloss-canary-disagree",
+            new OperationEnvelope(CanonicalId.Mint(), LexicalSenseOperationKinds.SetGloss,
+                target: CanonicalId.FromGuid(_senseId),
+                after: JsonSerializer.SerializeToElement(new { ws = _analWs, text = "disagree" })));
+
+        await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(_managedRoot, _parser));
+        var trial = TrialWorkflow.Enqueue(
+            new EnqueueTrialRequest(_fwDataPath, MotifProductVersion.CurrentText, proposalId, NoBackground: true),
+            _managedRoot, _parser, CancellationToken.None);
+        Assert.True(trial.Succeeded, trial.Refusal?.Message);
+
+        // Now flip FakeParser so After's canary parse disagrees with the Baseline/Before rows recorded during Enqueue.
+        if (File.Exists(log)) File.Delete(log);
+        FakeParser.BehaveBesideExecutable(_parser, new
+        {
+            batchWordsLogPath = log,
+            words = GateWords.Concat(CanaryPool).Select(w => new { word = w, outcome = "capped" }).ToArray(),
+        });
+
+        runner.Start(_fwDataPath);
+        var waited = JobCommands.WaitForJob(
+            new WaitForJobRequest(_fwDataPath, trial.Value!.Job.JobId, MotifProductVersion.CurrentText, TimeSpan.FromMinutes(5)),
+            () => runner.Start(_fwDataPath));
+        Assert.True(waited.Value!.Status == JobStatus.Completed,
+            $"Expected Completed, got {waited.Value.Status}: {waited.Value.FailureDetail}");
+
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        var job = new JobRepository(database).Get(trial.Value.Job.JobId)!;
+        var input = TrialJobInput.Parse(job.InputJson);
+        var canaryWords = input.CanaryList is { } list ? JobWordLists.Read(database, list).ToArray() : [];
+        Assert.Single(canaryWords);
+
+        var logged = File.Exists(log) ? File.ReadAllLines(log).Where(l => !string.IsNullOrWhiteSpace(l)).ToArray() : [];
+        var reuseNode = JsonNode.Parse(job.ResultJson!) is { } res ? res["reviewAfterReuse"] ?? res["ReviewAfterReuse"] : null;
+        var afterReuse = reuseNode is null ? null
+            : JsonSerializer.Deserialize<SideReuseCounts>(reuseNode.ToJsonString(), MotifJson.CreateOptions());
+        Assert.NotNull(afterReuse);
+        Assert.NotNull(afterReuse!.ReuseRefusedReason);
+        Assert.Contains("disagreed", afterReuse.ReuseRefusedReason, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, afterReuse.ReusedWords);
+        Assert.Contains(logged, w => GateWords.Any(g => w.Contains(g, StringComparison.Ordinal)));
+        var baseline = new SIL.Motif.Worker.Baselines.BaselineRepository(database)
+            .GetCurrent(SIL.Motif.Worker.Projects.ProjectWorkspaceKey.Compute(
+                new SIL.Motif.Contract.Projects.ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath))))!;
+        Assert.NotEmpty(RejectedBeforeRuns.Read(database, baseline.Token.SemanticIdentity));
+    }
+
+    [Fact]
+    public async Task StoredParseRulesLimitMismatchFallsBackToParsingGateWords()
+    {
+        WriteConfig(canary: 0);
+        var proposalId = CreateProposal("gloss-limit-mismatch",
+            new OperationEnvelope(CanonicalId.Mint(), LexicalSenseOperationKinds.SetGloss,
+                target: CanonicalId.FromGuid(_senseId),
+                after: JsonSerializer.SerializeToElement(new { ws = _analWs, text = "limit-mismatch" })));
+
+        var log = Path.Combine(_managedRoot, "gloss-limit-mismatch.log");
+        if (File.Exists(log)) File.Delete(log);
+        FakeParser.BehaveBesideExecutable(_parser, new { batchWordsLogPath = log });
+        await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(_managedRoot, _parser));
+        var trial = TrialWorkflow.Enqueue(
+            new EnqueueTrialRequest(_fwDataPath, MotifProductVersion.CurrentText, proposalId, NoBackground: true),
+            _managedRoot, _parser, CancellationToken.None);
+        Assert.True(trial.Succeeded, trial.Refusal?.Message);
+
+        // Mutate stored Before EvidenceJson work limit to differ from the Trial limit.
+        using (var database = ProjectMotifDatabase.Open(_fwDataPath))
+        {
+            using var connection = database.OpenConnection();
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = "UPDATE AssessmentInvocations SET EvidenceJson = json_set(EvidenceJson, '$.PerWordParserWorkLimit.work', 1)";
+            Assert.True(cmd.ExecuteNonQuery() > 0);
+        }
+
+        if (File.Exists(log)) File.Delete(log);
+        runner.Start(_fwDataPath);
+        var waited = JobCommands.WaitForJob(
+            new WaitForJobRequest(_fwDataPath, trial.Value!.Job.JobId, MotifProductVersion.CurrentText, TimeSpan.FromMinutes(5)),
+            () => runner.Start(_fwDataPath));
+        Assert.True(waited.Value!.Status == JobStatus.Completed,
+            $"Expected Completed, got {waited.Value.Status}: {waited.Value.FailureDetail}");
+
+        using (var database = ProjectMotifDatabase.Open(_fwDataPath))
+        {
+            var job = new JobRepository(database).Get(trial.Value.Job.JobId)!;
+            var reuseNode = JsonNode.Parse(job.ResultJson!) is { } res ? res["reviewAfterReuse"] ?? res["ReviewAfterReuse"] : null;
+            var afterReuse = reuseNode is null ? null
+                : JsonSerializer.Deserialize<SideReuseCounts>(reuseNode.ToJsonString(), MotifJson.CreateOptions());
+            Assert.NotNull(afterReuse);
+            Assert.Equal(0, afterReuse!.ReusedWords);
+            Assert.True(afterReuse.ParsedWords >= GateWords.Length);
+        }
+        var logged = File.Exists(log) ? File.ReadAllLines(log).Where(l => !string.IsNullOrWhiteSpace(l)).ToArray() : [];
+        Assert.Contains(logged, w => GateWords.Any(g => w.Contains(g, StringComparison.Ordinal)));
     }
 
     private sealed class MarkedAllNoSource : IMarkedScreenSource

@@ -69,12 +69,11 @@ internal static class ScreenCostRule
             : new StoredTimes(null, NoTimes);
         if (times.Parse is not { } full)
         {
-            var markClass = unambiguousClass ?? TrialScreenCost.Grammar;
             return new MarkedScreenRun([], [], AffectedFallbacks.ScreenSkippedCost, "none (cost)", 0)
             {
                 Cost = new TrialScreenCost(TrialScreenCost.Skipped, times.Missing ?? NoTimes, null, null)
                 {
-                    Class = markClass,
+                    Class = unambiguousClass,
                 },
             };
         }

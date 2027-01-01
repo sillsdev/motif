@@ -31,6 +31,7 @@ using SIL.Motif.Host.Timing;
 using SIL.Motif.Runner.DryRun;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Projects;
+using SIL.Motif.Worker.Runtime.Review;
 using SIL.Motif.Worker.Scheduling;
 using SIL.Motif.Worker.Store;
 using DryRunModel = SIL.Motif.Model.DryRun.DryRun;
@@ -779,6 +780,37 @@ internal sealed class TrialJobHandler
                 string? candidateGrammarDigest = null;
                 var reuseGateFromBaseline = candidate.GrammarUnchanged &&
                     input.Affected is { Universe: TrialUniverse.Affected, Count: 0, NoBaselineRow: 0 };
+                var rejectedBaselineRuns = reuseGateFromBaseline
+                    ? new HashSet<string>(RejectedBeforeRuns.Read(claim.Database, baseline.Token.SemanticIdentity), StringComparer.Ordinal)
+                    : new HashSet<string>(StringComparer.Ordinal);
+                string? reuseExpectedParserHash = null;
+                string? reuseExpectedParserVersion = null;
+                GrammarExportFormat? reuseExpectedExportFormat = null;
+                TrialLimits? reuseLimits = null;
+                if (reuseGateFromBaseline && assessor is PanGlossAssessor)
+                {
+                    if (!File.Exists(_parserPath) || !File.Exists(candidate.GrammarPath))
+                    {
+                        reuseGateFromBaseline = false;
+                    }
+                    else
+                    {
+                        reuseExpectedParserVersion = new PanGlossInvoker(_parserPath).ReadExecutableVersion();
+                        if (reuseExpectedParserVersion is null)
+                        {
+                            reuseGateFromBaseline = false;
+                        }
+                        else
+                        {
+                            reuseExpectedParserHash = ListedStemGuesses.ParserKeyFor(claim.Database.Project.FullFwDataPath, _parserPath);
+                            reuseExpectedExportFormat = GrammarExportFormats.ForPath(candidate.GrammarPath);
+                            reuseLimits = new TrialLimits(candidate.Scope.PerWordLimit, candidate.Scope.PerWordParserWorkLimit)
+                            {
+                                SecondPass = candidate.Scope.SecondPass,
+                            };
+                        }
+                    }
+                }
                 var canaryWords = reuseGateFromBaseline && input.CanaryList is { } canaryList
                     ? JobWordLists.Read(claim.Database, canaryList)
                         .Select(word => word.Normalize(NormalizationForm.FormD))
@@ -786,6 +818,8 @@ internal sealed class TrialJobHandler
                     : new HashSet<string>(StringComparer.Ordinal);
                 var parseNeutralReused = 0;
                 var parseNeutralParsed = 0;
+                string? parseNeutralRefused = null;
+                var unverifiedReusedAssessmentIds = new HashSet<string>(StringComparer.Ordinal);
                 try
                 {
                     using var sharedParses = SharedParses.Begin();
@@ -817,16 +851,31 @@ internal sealed class TrialJobHandler
                     {
                         var freshWords = partition.Scope.ParsedWords.Count(word => !parsedEarlier.Contains(word));
                         var scopeToParse = partition.Scope;
-                        Dictionary<string, Dictionary<string, AssessedWord>>? baselineByKind = null;
-                        Dictionary<string, AssessedWord>? anyBaselineRow = null;
+                        Dictionary<string, Dictionary<string, (AssessedWord Row, BatchInvocationEvidence? Run)>>? baselineByKind = null;
+                        Dictionary<string, (AssessedWord Row, BatchInvocationEvidence? Run)>? anyBaselineRow = null;
                         AssessmentRecord[]? partitionBaseRecords = null;
                         HashSet<string>? reusedKeys = null;
                         var skipParseForReuse = false;
                         if (reuseGateFromBaseline)
                         {
                             var baseHeaders = BaselineHeadersForPartition(input, partition);
-                            partitionBaseRecords = LoadDistinctWordSetRecords(baseHeaders.Select(h => h.AssessmentId).ToArray());
-                            (baselineByKind, anyBaselineRow) = IndexUsableBaselineRows(partitionBaseRecords);
+                            var eligibleHeaders = baseHeaders.Where(header =>
+                            {
+                                if (header.Invocation is { } inv && rejectedBaselineRuns.Contains(inv.InvocationId))
+                                    return false;
+                                if (assessor is PanGlossAssessor)
+                                {
+                                    return header.Invocation is { } run &&
+                                        StoredParseRules.HeaderRefusal(ReuseInvocationFacts.Of(run),
+                                            reuseExpectedParserHash!, reuseExpectedParserVersion!, reuseExpectedExportFormat,
+                                            partition.Scope.Collect, reuseLimits!, expectedApprovedExpectationsSha256: null,
+                                            wordByWord: true) is null;
+                                }
+                                return true;
+                            }).ToArray();
+                            partitionBaseRecords = LoadDistinctWordSetRecords(eligibleHeaders.Select(h => h.AssessmentId).ToArray());
+                            (baselineByKind, anyBaselineRow) = IndexUsableBaselineRows(partitionBaseRecords,
+                                assessor is PanGlossAssessor ? reuseLimits : null);
                             var (toParse, reused) = SplitParseNeutralPartition(partition.Scope, canaryWords, anyBaselineRow);
                             reusedKeys = reused;
                             if (partition.Scope.WordForms.Count == 0)
@@ -836,11 +885,11 @@ internal sealed class TrialJobHandler
                                 parsedEarlier.UnionWith(partition.Scope.ParsedWords);
                                 continue;
                             }
-                            if (toParse.Count == 0)
+                            if (toParse.Count == 0 && reusedKeys.Count > 0)
                             {
                                 skipParseForReuse = true;
                             }
-                            else
+                            else if (toParse.Count > 0)
                             {
                                 scopeToParse = new AssessmentScope.Words(toParse, partition.Scope.Collect,
                                     partition.Scope.PerWordLimit, partition.Scope.PerWordParserWorkLimit)
@@ -854,7 +903,9 @@ internal sealed class TrialJobHandler
                         {
                             var copied = BuildReusedRecords(partition, partitionBaseRecords!, baselineByKind!,
                                 anyBaselineRow!, reusedKeys!, proposal, candidate.DryRun, scopeConfiguration,
-                                assessor.Name, baseline.Token);
+                                assessor.Name, baseline.Token, candidate.GrammarPath);
+                            foreach (var record in copied)
+                                unverifiedReusedAssessmentIds.Add(record.AssessmentId);
                             groups.Add((partition, copied));
                             if (review is not null)
                                 review.Add(partition.CaseKeys, DistinctWords(copied));
@@ -964,11 +1015,42 @@ internal sealed class TrialJobHandler
                             scopeConfiguration, assessor.Name, baseline.Token, candidate.ProjectStandings);
                         if (reuseGateFromBaseline && reusedKeys is { Count: > 0 })
                         {
-                            measured = MergeReusedRows(measured, baselineByKind!, anyBaselineRow!, reusedKeys);
-                            parseNeutralReused += reusedKeys.Count;
+                            var (disagreements, offendingRuns) = FindBaselineDisagreements(measured, anyBaselineRow!);
+                            if (disagreements > 0)
+                            {
+                                if (offendingRuns.Count > 0)
+                                {
+                                    RejectedBeforeRuns.Reject(claim.Database, offendingRuns, baseline.Token.SemanticIdentity);
+                                    rejectedBaselineRuns.UnionWith(offendingRuns);
+                                }
+                                parseNeutralRefused = $"{disagreements:N0} canary word(s) disagreed with stored Baseline parses";
+                                var fallbackProduced = assessor is PanGlossAssessor fallbackPanGloss
+                                    ? await fallbackPanGloss.ProduceAsync(partition.Scope, candidate.ExportedDirectory, WordProgress,
+                                        ObserveBatchWait, cancellationToken, importedSnapshot, rows =>
+                                        {
+                                            if (review is null) return;
+                                            review.Add(partition.CaseKeys, rows.Select(TrialReviewEvidence.PartialWord).ToArray());
+                                        }, null, null, candidate.Scratch is null ? null : candidate.Scratch.TryBorrow)
+                                        .ConfigureAwait(false)
+                                    : await assessor.ProduceAsync(partition.Scope, candidate.ExportedDirectory, WordProgress,
+                                        ObserveBatchWait, cancellationToken).ConfigureAwait(false);
+                                artifactLeases.AddRange(fallbackProduced.Select(item => item.ArtifactLease).OfType<AssessmentArtifactLease>()
+                                    .Where(lease => !artifactLeases.Contains(lease)));
+                                measured = PrepareAll(fallbackProduced, proposal, candidate.DryRun, partition.Selection, partition.Scope,
+                                    scopeConfiguration, assessor.Name, baseline.Token, candidate.ProjectStandings);
+                                parseNeutralParsed += partition.Scope.ParsedWords.Count;
+                            }
+                            else
+                            {
+                                measured = MergeReusedRows(measured, baselineByKind!, anyBaselineRow!, reusedKeys);
+                                parseNeutralReused += reusedKeys.Count;
+                                parseNeutralParsed += scopeToParse.ParsedWords.Count;
+                            }
                         }
-                        if (reuseGateFromBaseline)
-                            parseNeutralParsed += scopeToParse.WordForms.Count;
+                        else if (reuseGateFromBaseline)
+                        {
+                            parseNeutralParsed += scopeToParse.ParsedWords.Count;
+                        }
                         groups.Add((partition, measured));
                         if (review is not null)
                         {
@@ -988,8 +1070,12 @@ internal sealed class TrialJobHandler
                     if (reuseGateFromBaseline && (parseNeutralReused > 0 || parseNeutralParsed > 0))
                     {
                         phases.Add(TrialPhaseNames.ParseAfter, 0, parseNeutralParsed == 0 ? TrialPhaseNames.Reused : null,
-                            $"parse-neutral: {parseNeutralReused:N0} taken from before, {parseNeutralParsed:N0} parsed");
-                        afterReuse = new SideReuseCounts(parseNeutralReused, parseNeutralParsed);
+                            $"parse-neutral: {parseNeutralReused:N0} taken from before, {parseNeutralParsed:N0} parsed" +
+                            (parseNeutralRefused is { } refused ? "; " + refused : ""));
+                        afterReuse = new SideReuseCounts(parseNeutralReused, parseNeutralParsed)
+                        {
+                            ReuseRefusedReason = parseNeutralRefused,
+                        };
                     }
                     else
                     {
@@ -1065,7 +1151,8 @@ internal sealed class TrialJobHandler
                     var part = group.Records.Select(record =>
                     {
                         var updated = record;
-                        if (afterGrammarDigest is not null && updated.Invocation is { } afterInvocation &&
+                        if (afterGrammarDigest is not null && !unverifiedReusedAssessmentIds.Contains(updated.AssessmentId) &&
+                            updated.Invocation is { } afterInvocation &&
                             string.Equals(parserDigestBefore, afterInvocation.ExecutableBytesSha256, StringComparison.Ordinal))
                             updated = updated with
                             {
@@ -1411,24 +1498,28 @@ internal sealed class TrialJobHandler
     internal static bool IsGrammarUnchanged(DryRunModel dryRun, LcmCache? cache, bool hasPrerequisites) =>
         ParseImpactRegistry.AreEffectsOutsideGrammar(dryRun.ExpectedEffects, cache, hasPrerequisites);
 
-    private static (Dictionary<string, Dictionary<string, AssessedWord>> ByKind, Dictionary<string, AssessedWord> Any)
-        IndexUsableBaselineRows(AssessmentRecord[] baseRecords)
+    private static (Dictionary<string, Dictionary<string, (AssessedWord Row, BatchInvocationEvidence? Run)>> ByKind,
+        Dictionary<string, (AssessedWord Row, BatchInvocationEvidence? Run)> Any)
+        IndexUsableBaselineRows(AssessmentRecord[] baseRecords, TrialLimits? limits)
     {
-        var byKind = new Dictionary<string, Dictionary<string, AssessedWord>>(StringComparer.Ordinal);
-        var any = new Dictionary<string, AssessedWord>(StringComparer.Ordinal);
+        var byKind = new Dictionary<string, Dictionary<string, (AssessedWord Row, BatchInvocationEvidence? Run)>>(StringComparer.Ordinal);
+        var any = new Dictionary<string, (AssessedWord Row, BatchInvocationEvidence? Run)>(StringComparer.Ordinal);
         foreach (var record in baseRecords)
         {
             if (record.Words is not { } words) continue;
+            var run = record.Invocation;
             if (!byKind.TryGetValue(record.Kind, out var map))
-                byKind[record.Kind] = map = new Dictionary<string, AssessedWord>(StringComparer.Ordinal);
+                byKind[record.Kind] = map = new Dictionary<string, (AssessedWord Row, BatchInvocationEvidence? Run)>(StringComparer.Ordinal);
             foreach (var word in words)
             {
                 if (!word.Outcome.TryParseStoredOutcome(out _)) continue;
+                if (word.IsIncomplete || ParseEnding.Of(word.Outcome, word.Morphology).Stopped) continue;
+                if (limits is not null && (run is null ||
+                    !StoredParseRules.WordServes(run, limits, word.Morphology?.ElapsedMs ?? word.ElapsedMs, word.ParserWork)))
+                    continue;
                 var key = word.Word.Normalize(NormalizationForm.FormD);
-                if (!map.TryGetValue(key, out var existing) || (existing.IsIncomplete && !word.IsIncomplete))
-                    map[key] = word;
-                if (!any.TryGetValue(key, out var anyExisting) || (anyExisting.IsIncomplete && !word.IsIncomplete))
-                    any[key] = word;
+                map.TryAdd(key, (word, run));
+                any.TryAdd(key, (word, run));
             }
         }
         return (byKind, any);
@@ -1437,7 +1528,7 @@ internal sealed class TrialJobHandler
     private static (List<string> ToParse, HashSet<string> ReusedKeys) SplitParseNeutralPartition(
         AssessmentScope.Words scope,
         HashSet<string> canaryWords,
-        Dictionary<string, AssessedWord> anyBaselineRow)
+        Dictionary<string, (AssessedWord Row, BatchInvocationEvidence? Run)> anyBaselineRow)
     {
         var toParse = new List<string>();
         var toParseKeys = new HashSet<string>(StringComparer.Ordinal);
@@ -1449,6 +1540,7 @@ internal sealed class TrialJobHandler
             var key = rawWord.Normalize(NormalizationForm.FormD);
             var lower = casing?.LowercaseOf(key)?.Normalize(NormalizationForm.FormD);
             var mustParse = canaryWords.Contains(key) ||
+                (lower is not null && canaryWords.Contains(lower)) ||
                 !anyBaselineRow.ContainsKey(key) ||
                 (lower is not null && !anyBaselineRow.ContainsKey(lower));
             if (mustParse)
@@ -1467,10 +1559,43 @@ internal sealed class TrialJobHandler
         return (toParse, reusedKeys);
     }
 
+    private static (int Disagreements, HashSet<string> OffendingRunIds) FindBaselineDisagreements(
+        IReadOnlyList<NewAssessmentRecord> parsed,
+        Dictionary<string, (AssessedWord Row, BatchInvocationEvidence? Run)> anyBaselineRow)
+    {
+        var disagreements = 0;
+        var offending = new HashSet<string>(StringComparer.Ordinal);
+        var checkedWords = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var record in parsed)
+        {
+            foreach (var fresh in record.Words)
+            {
+                var key = fresh.Word.Normalize(NormalizationForm.FormD);
+                if (!checkedWords.Add(key)) continue;
+                if (!anyBaselineRow.TryGetValue(key, out var baselineEntry)) continue;
+                if (!fresh.Outcome.TryParseStoredOutcome(out var freshOutcome) ||
+                    freshOutcome is WordOutcome.TimedOut or WordOutcome.MemoryCapped)
+                    continue;
+                if (fresh.Morphology is { InvalidShape: true }) continue;
+                if (baselineEntry.Row.Outcome == fresh.Outcome &&
+                    ReadingsOf(baselineEntry.Row).SetEquals(ReadingsOf(fresh)))
+                    continue;
+                disagreements++;
+                if (baselineEntry.Run is { } run) offending.Add(run.InvocationId);
+            }
+        }
+        return (disagreements, offending);
+    }
+
+    private static HashSet<string> ReadingsOf(AssessedWord row) => (row.Morphology?.Analyses ?? [])
+        .Select(analysis => string.Join('\u001e', analysis.Morphs.Select(morph =>
+            string.Join('\u001f', morph.Form, morph.Msa, morph.InflType, morph.GuessedString))))
+        .ToHashSet(StringComparer.Ordinal);
+
     private static IReadOnlyList<NewAssessmentRecord> MergeReusedRows(
         IReadOnlyList<NewAssessmentRecord> produced,
-        Dictionary<string, Dictionary<string, AssessedWord>> baselineByKind,
-        Dictionary<string, AssessedWord> anyBaselineRow,
+        Dictionary<string, Dictionary<string, (AssessedWord Row, BatchInvocationEvidence? Run)>> baselineByKind,
+        Dictionary<string, (AssessedWord Row, BatchInvocationEvidence? Run)> anyBaselineRow,
         HashSet<string> reusedKeys)
     {
         var merged = new List<NewAssessmentRecord>(produced.Count);
@@ -1485,8 +1610,8 @@ internal sealed class TrialJobHandler
             foreach (var key in reusedKeys.Order(StringComparer.Ordinal))
             {
                 if (existing.Contains(key)) continue;
-                if (map.TryGetValue(key, out var row) || anyBaselineRow.TryGetValue(key, out row))
-                    added.Add(row);
+                if (map.TryGetValue(key, out var entry) || anyBaselineRow.TryGetValue(key, out entry))
+                    added.Add(entry.Row);
             }
             merged.Add(record with { Material = material with { Rows = added } });
         }
@@ -1496,14 +1621,15 @@ internal sealed class TrialJobHandler
     private static IReadOnlyList<NewAssessmentRecord> BuildReusedRecords(
         CandidatePartition partition,
         AssessmentRecord[] baseRecords,
-        Dictionary<string, Dictionary<string, AssessedWord>> baselineByKind,
-        Dictionary<string, AssessedWord> anyBaselineRow,
+        Dictionary<string, Dictionary<string, (AssessedWord Row, BatchInvocationEvidence? Run)>> baselineByKind,
+        Dictionary<string, (AssessedWord Row, BatchInvocationEvidence? Run)> anyBaselineRow,
         HashSet<string> reusedKeys,
         Contract.Model.Proposal proposal,
         DryRunModel dryRun,
         AssessmentScopeConfiguration scopeConfiguration,
         string assessorName,
-        BaselineToken baselineToken)
+        BaselineToken baselineToken,
+        string candidateGrammarPath)
     {
         var scopeJson = ScopeCodec.Write(new StoredScope.Trial(
             scopeConfiguration.Query, partition.Scope.WordForms, partition.Scope.Collect,
@@ -1511,6 +1637,10 @@ internal sealed class TrialJobHandler
         var scopeDigest = AssessmentMaterial.Digest(scopeJson);
         var baselineTokenJson = JsonSerializer.Serialize(baselineToken, MotifJson.CreateOptions());
         var subject = new AssessmentSubject.Words(partition.Selection, "none", "1");
+        var sharedInvocationId = Guid.NewGuid().ToString("N");
+        var grammarSha = File.Exists(candidateGrammarPath)
+            ? BatchInvocationEvidence.DigestSource(candidateGrammarPath)
+            : baseRecords[0].GrammarSourceSha256;
         var records = new List<NewAssessmentRecord>();
         var seenKinds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var baseRecord in baseRecords)
@@ -1520,13 +1650,24 @@ internal sealed class TrialJobHandler
             var rows = new List<AssessedWord>(reusedKeys.Count);
             foreach (var key in reusedKeys.Order(StringComparer.Ordinal))
             {
-                if (map.TryGetValue(key, out var row) || anyBaselineRow.TryGetValue(key, out row))
-                    rows.Add(row);
+                if (map.TryGetValue(key, out var entry) || anyBaselineRow.TryGetValue(key, out entry))
+                    rows.Add(entry.Row);
             }
             var invocation = baseRecord.Invocation is { } baseInv
                 ? baseInv with
                 {
-                    InvocationId = Guid.NewGuid().ToString("N"),
+                    InvocationId = sharedInvocationId,
+                    SourcePath = null,
+                    WordsPath = null,
+                    TsvPath = null,
+                    StandardErrorPath = null,
+                    AnalysesPath = null,
+                    AnalysesSha256 = null,
+                    ImportedSnapshotPath = null,
+                    ImportedSnapshotSha256 = null,
+                    StoppedWordRetry = null,
+                    SecondPassScreen = null,
+                    TakenOver = null,
                     GrammarDigest = null,
                     GrammarDigestSemantics = null,
                     ResumedWords = 0,
@@ -1542,12 +1683,12 @@ internal sealed class TrialJobHandler
                 ScopeDigest: scopeDigest,
                 Subject: subject,
                 BaselineToken: baselineTokenJson,
-                OutcomeDigest: baseRecord.OutcomeDigest,
-                SemanticDigest: baseRecord.SemanticDigest,
-                GrammarSourceSha256: baseRecord.GrammarSourceSha256,
+                OutcomeDigest: null,
+                SemanticDigest: null,
+                GrammarSourceSha256: grammarSha,
                 ModelFingerprint: baseRecord.ModelFingerprint,
                 Pipeline: baseRecord.Pipeline,
-                DiagnosticCount: baseRecord.DiagnosticCount,
+                DiagnosticCount: null,
                 Material: new AssessmentRecordMaterial.Words(rows, invocation)));
         }
         return records;
@@ -1614,7 +1755,7 @@ internal sealed class TrialJobHandler
                 var preApplyOps = plan.Prerequisites.SelectMany(p => p.Operations).Concat(plan.Requested.Operations).ToArray();
                 var preApplyImpact = ParseImpactRegistry.ClassifyBatch(
                     preApplyOps, scratch?.PeekCache(), hasPrerequisites: plan.Prerequisites.Count > 0);
-                var stratumBefore = scratch?.PeekCache() is { } beforeStratum
+                var stratumBefore = preApplyImpact.HasStratumGuardedName && scratch?.PeekCache() is { } beforeStratum
                     ? StratumNames.Capture(beforeStratum) : null;
                 var dryRun = await _runDryRun(scratch, plan, laneToken).ConfigureAwait(false);
                 var rulings = saved is null ? null : saved.With(ReadRulings(scratch?.PeekCache()));

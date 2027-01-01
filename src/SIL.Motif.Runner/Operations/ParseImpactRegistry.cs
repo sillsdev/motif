@@ -192,6 +192,27 @@ public sealed record BatchParseImpact(
     public bool AllInert =>
         Impacts.All(impact => impact.IsInert);
 
+    /// <summary>True when any operation carries a <see cref="ParseInertCondition.StratumGuardedName"/> guard.</summary>
+    public bool HasStratumGuardedName =>
+        Impacts.Any(impact => impact.Condition == ParseInertCondition.StratumGuardedName);
+
+    /// <summary>
+    /// True when any non-inert operation can still resolve to <c>Inert</c> during the grammar walk
+    /// (disabled template / empty slot, unreferenced context, MSA-less sense, or unused grammar object).
+    /// </summary>
+    public bool MayHaveWalkTimeInert
+    {
+        get
+        {
+            for (var i = 0; i < Operations.Count; i++)
+            {
+                if (Impacts[i].IsInert) continue;
+                if (ParseImpactRegistry.MayResolveInertDuringWalk(Operations[i].Kind)) return true;
+            }
+            return false;
+        }
+    }
+
     /// <summary>
     /// Unambiguous mark class for pre-build screen cost checks, or null when operations mix lexical and grammar marks
     /// or depend on runtime object resolution.
@@ -568,20 +589,33 @@ public static class ParseImpactRegistry
 
     private static readonly HashSet<string> LexicalScreenClasses =
     [
-        "lexical/lexEntry",
         "lexical/lexSense",
         "lexical/lexDb",
         "lexical/lexEntryRef",
-        "lexical/moAffixProcess",
-        "grammar/moForm",
-        "grammar/moAffixForm",
-        "grammar/moAffixAllomorph",
-        "grammar/moStemAllomorph",
-        "grammar/moAffixProcess",
         "grammar/moStemMsa",
         "grammar/moDerivAffMsa",
-        "grammar/moInflAffMsa",
         "grammar/moUnclassifiedAffixMsa",
+    ];
+
+    private static readonly HashSet<string> WalkTimeInertClasses =
+    [
+        "lexical/lexSense",
+        "grammar/moInflClass",
+        "grammar/moStemName",
+        "grammar/moInflAffixSlot",
+        "grammar/moInflAffixTemplate",
+        "grammar/phEnvironment",
+        "grammar/phNaturalClass",
+        "grammar/phIterationContext",
+        "grammar/phSequenceContext",
+        "grammar/phSimpleContextNC",
+        "grammar/phSimpleContextSeg",
+        "grammar/phSimpleContextBdry",
+        "grammar/fsFeatDefn",
+        "grammar/fsSymFeatVal",
+        "grammar/fsFeatStrucType",
+        "grammar/partOfSpeech",
+        "lists/cmPossibility",
     ];
 
     private static readonly HashSet<string> GrammarScreenClasses =
@@ -1165,6 +1199,13 @@ public static class ParseImpactRegistry
     {
         var (classKey, _) = Split(kind);
         return GrammarScreenClasses.Contains(classKey);
+    }
+
+    internal static bool MayResolveInertDuringWalk(string kind)
+    {
+        if (kind == "grammar/phPhonData/createContexts") return true;
+        var (classKey, _) = Split(kind);
+        return WalkTimeInertClasses.Contains(classKey);
     }
 
     private static bool IsSafeEntryCreateSense(LcmCache beforeCache, CanonicalId entryId)

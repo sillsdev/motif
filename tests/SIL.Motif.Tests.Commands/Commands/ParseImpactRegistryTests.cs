@@ -189,4 +189,42 @@ public sealed class ParseImpactRegistryTests(PristineProjectFixture pristine)
             after: new { @ref = CanonicalId.FromGuid(brandNewMsaId).Value });
         Assert.False(ParseImpactRegistry.ClassifyBatch([createMsa, safeCreate, newMsaAssign], cache).AllParseNeutral);
     }
+
+    [Fact]
+    public void UnambiguousScreenClassExcludesOpsThatCanEmitGrammarMarksAndFlagsWalkTimeInert()
+    {
+        using var cache = pristine.NewScratch();
+        var id = pristine.Seed.FirstEntryId;
+
+        // Ops that can emit Environment / Slot / Template marks must NOT classify as unambiguously lexical.
+        Assert.Null(ParseImpactRegistry.ClassifyBatch(
+            [Op("grammar/moAffixAllomorph/addRefPhoneEnv", id, after: new { member = CanonicalId.FromGuid(id).Value })], cache)
+            .UnambiguousScreenClass);
+        Assert.Null(ParseImpactRegistry.ClassifyBatch(
+            [Op("grammar/moInflAffMsa/addRefSlots", id, after: new { member = CanonicalId.FromGuid(id).Value })], cache)
+            .UnambiguousScreenClass);
+        Assert.Null(ParseImpactRegistry.ClassifyBatch(
+            [Op("lexical/lexEntry/deleteLexemeForm", id)], cache)
+            .UnambiguousScreenClass);
+
+        // Strictly stem/derivational MSA edits stay unambiguously lexical.
+        Assert.Equal("lexical", ParseImpactRegistry.ClassifyBatch(
+            [Op("grammar/moStemMsa/setPartOfSpeech", id)], cache)
+            .UnambiguousScreenClass);
+
+        // Walk-time inert ops must NOT be preempted by ListedStemGuessesRefused / cost pre-skip.
+        Assert.True(ParseImpactRegistry.ClassifyBatch(
+            [Op("grammar/moInflAffixTemplate/addRefPrefixSlots", id)], cache)
+            .MayHaveWalkTimeInert);
+        Assert.True(ParseImpactRegistry.ClassifyBatch(
+            [Op("grammar/phPhonData/createContexts", id, Guid.NewGuid(), new { })], cache)
+            .MayHaveWalkTimeInert);
+        Assert.True(ParseImpactRegistry.ClassifyBatch(
+            [Op(LexSenseMorphoSyntaxAnalysisOperationKinds.SetMorphoSyntaxAnalysis, pristine.Seed.FirstSenseId,
+                after: new { @ref = CanonicalId.FromGuid(id).Value })], cache)
+            .MayHaveWalkTimeInert);
+        Assert.False(ParseImpactRegistry.ClassifyBatch(
+            [Op("lexical/lexEntry/deleteLexemeForm", id)], cache)
+            .MayHaveWalkTimeInert);
+    }
 }

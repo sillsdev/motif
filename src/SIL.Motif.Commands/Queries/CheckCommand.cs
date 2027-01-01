@@ -162,7 +162,7 @@ public static class CheckCommand
                 var unreadableBefore = HermitCrabUnreadableForms.Read(proposed.Cache);
                 var preApplyImpact = ParseImpactRegistry.ClassifyBatch(proposal.Operations, proposed.Cache,
                     hasPrerequisites: prerequisites.Count > 0);
-                var stratumBefore = StratumNames.Capture(proposed.Cache);
+                var stratumBefore = preApplyImpact.HasStratumGuardedName ? StratumNames.Capture(proposed.Cache) : null;
                 var applied = proposed.Apply(proposal, prerequisites, cancellationToken);
                 expectedEffects = applied.ExpectedEffects;
                 hermitCrabDrops = HermitCrabUnreadableForms.Compare(unreadableBefore,

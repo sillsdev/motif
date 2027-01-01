@@ -128,6 +128,7 @@ internal static class AffectedRunner
         MarkedScreenRun? screen = null;
         var marksSent = 0;
         ProposalAfterGrammar? afterGrammar = null;
+        IMarkedScreenSource? reusableSource = null;
         try
         {
         using (var before = BaselineReadScope.Open(baseline.FwDataPath))
@@ -176,9 +177,10 @@ internal static class AffectedRunner
 
             var maySendQueries = batchImpact.Impacts.Any(impact =>
                 !impact.IsInert && impact.MarkAction is GrammarMarkAction.Follow or GrammarMarkAction.RuleOrder);
+            var canPreSkipScreen = universe.Count > 0 && maySendQueries && !batchImpact.MayHaveWalkTimeInert;
 
             // Short-circuit 5: listed stem guesses refused skips the after-grammar and screen.
-            if (universe.Count > 0 && maySendQueries && ListedStemGuesses.RefusedFor(project.FullFwDataPath))
+            if (canPreSkipScreen && ListedStemGuesses.RefusedFor(project.FullFwDataPath))
             {
                 marks = BuildStaticMarks(batchImpact);
                 screen = new MarkedScreenRun([], [], AffectedFallbacks.ListedStemGuessesRefused, NoMarkedScreenSource.Name, 0);
@@ -187,24 +189,22 @@ internal static class AffectedRunner
             }
 
             // Short-circuit 6: --scope auto cost check before building the after-grammar.
-            if (universe.Count > 0 && maySendQueries && scope == TrialUniverse.ScopeAuto)
+            if (canPreSkipScreen && scope == TrialUniverse.ScopeAuto)
             {
                 var probe = AffectedSubject.OpenSource();
-                try
+                if (probe is ICostedScreenSource costedProbe)
                 {
-                    if (probe is ICostedScreenSource costedProbe)
+                    var forms = universe.Select(word => word.Form).ToArray();
+                    if (ScreenCostRule.TrySkipBeforeBuild(costedProbe, forms, batchImpact.UnambiguousScreenClass,
+                            database, limits) is { } costSkipped)
                     {
-                        var forms = universe.Select(word => word.Form).ToArray();
-                        if (ScreenCostRule.TrySkipBeforeBuild(costedProbe, forms, batchImpact.UnambiguousScreenClass,
-                                database, limits) is { } costSkipped)
-                        {
-                            marks = BuildStaticMarks(batchImpact);
-                            return CommandOutcome<AffectedRun>.Success(BuildRun(database, baseline, limits, universe, lowered,
-                                marks, costSkipped, 0, tracedAgainst, "skipped (cost)", requireBaselineRows));
-                        }
+                        (probe as IDisposable)?.Dispose();
+                        marks = BuildStaticMarks(batchImpact);
+                        return CommandOutcome<AffectedRun>.Success(BuildRun(database, baseline, limits, universe, lowered,
+                            marks, costSkipped, 0, tracedAgainst, "skipped (cost)", requireBaselineRows));
                     }
                 }
-                finally { (probe as IDisposable)?.Dispose(); }
+                reusableSource = probe;
             }
 
             CommandOutcome<ProposalAfterGrammar> resolved;
@@ -260,7 +260,8 @@ internal static class AffectedRunner
                 budget.MarkExceeded("setup");
                 screen = new MarkedScreenRun([], [], AffectedBudget.TotalReason, "none (time budget)", 0);
             }
-            var backend = noSlot ? null : AffectedSubject.OpenSource();
+            var backend = noSlot ? null : reusableSource ?? AffectedSubject.OpenSource();
+            reusableSource = null;
             try
             {
                 if (backend is not null)
@@ -287,6 +288,7 @@ internal static class AffectedRunner
         }
         finally
         {
+            (reusableSource as IDisposable)?.Dispose();
             afterGrammar?.Dispose();
         }
     }
