@@ -242,6 +242,8 @@ public abstract class ApplyPromotionGatingFixtureBase
                 {
                     "parser-changed" => "sha256:" + new string('0', 64),
                     "parser-missing" => null,
+                    // The same parser, read with [parser] refuse-listed-stem-guesses on.
+                    "setting-changed" => ListedStemGuesses.ParserKey(parser!, true),
                     _ => parser,
                 } : parser }).ToArray() } };
             if (scenario == "legacy") report = report with { Gate = null, Losses = null, DeclaredGate = null };

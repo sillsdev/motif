@@ -962,14 +962,14 @@ internal sealed class TrialJobHandler
                 var parserDigestBefore = assessor is PanGlossAssessor &&
                     expectedParserBytes is not null &&
                     File.Exists(candidate.GrammarPath) && File.Exists(_parserPath)
-                    ? BatchInvocationEvidence.DigestFile(_parserPath) : null;
+                    ? ListedStemGuesses.ParserKeyFor(claim.Database.Project.FullFwDataPath, _parserPath) : null;
                 var afterGrammarDigest = parserDigestBefore is not null &&
                     string.Equals(parserDigestBefore, expectedParserBytes, StringComparison.Ordinal)
                     ? candidateGrammarDigest ?? await PanGlossGrammarDigest.ReadAsync(_parserPath,
                         candidate.GrammarPath, "trial-after-grammar-digest", cancellationToken).ConfigureAwait(false)
                     : null;
                 var coverageIdentity = assessor is PanGlossAssessor && File.Exists(_parserPath)
-                    ? await CoverageIdentityAsync(baseline, expectedParserBytes, afterGrammarDigest ?? candidateGrammarDigest,
+                    ? await CoverageIdentityAsync(claim.Database.Project.FullFwDataPath, baseline, expectedParserBytes, afterGrammarDigest ?? candidateGrammarDigest,
                         candidate, cancellationToken).ConfigureAwait(false)
                     : null;
                 var records = new List<NewAssessmentRecord>();
@@ -1223,13 +1223,13 @@ internal sealed class TrialJobHandler
     private static readonly ConcurrentDictionary<(string Bundle, string Parser), string> BaselineDigests = new();
 
     // Null, never a failed Trial, when a digest could not be read: the Apply then records no coverage and says why.
-    private async Task<TrialCoverageIdentity?> CoverageIdentityAsync(BaselineRecord baseline, string? parserSha,
+    private async Task<TrialCoverageIdentity?> CoverageIdentityAsync(string fwDataPath, BaselineRecord baseline, string? parserSha,
         string? after, CandidateRun candidate, CancellationToken cancellationToken)
     {
         if (after is null) return null;
         try
         {
-            var parser = parserSha ?? BatchInvocationEvidence.DigestFile(_parserPath);
+            var parser = parserSha ?? ListedStemGuesses.ParserKeyFor(fwDataPath, _parserPath);
             if (!BaselineDigests.TryGetValue((baseline.Token.BundleDigest, parser), out var before))
             {
                 before = await PanGlossGrammarDigest.ReadAsync(_parserPath, baseline.FwDataPath,

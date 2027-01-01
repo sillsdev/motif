@@ -295,6 +295,8 @@ internal static class GrammarCoverage
     {
         if (held.FirstOrDefault(state => state.Grammar == identity.GrammarBefore) is { } same)
         {
+            if (ListedStemGuesses.OnlySettingDiffers(same.Parser, identity.Parser))
+                return "Since the grammar was last measured, " + ListedStemGuesses.ChangedReason + ".";
             if (same.Parser != identity.Parser) return "The parser build changed since the grammar was last measured.";
             if (same.WorkLimit != identity.WorkLimit) return "The parser work limit changed since the grammar was last measured.";
             return "The word list changed since the grammar was last measured.";

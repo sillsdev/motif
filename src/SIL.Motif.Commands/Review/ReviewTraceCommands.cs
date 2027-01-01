@@ -53,10 +53,12 @@ public sealed class ReviewTraceCommands(MotifDatabase database)
                 TrialScratchPath.ProjectFileForJob(pins.TrialJobId, request.ProjectKey);
             var parser = PanGlossExecutable.TryLocate();
             if (grammar is null || !File.Exists(grammar) || HashFile(grammar) != grammarDigest || parser is null ||
-                !File.Exists(parser) || !string.Equals(HashFile(parser), parserDigest, StringComparison.Ordinal))
+                !File.Exists(parser) || !ListedStemGuesses.NamesFile(parserDigest, parser))
                 return Refuse("The exact grammar or parser for this report is unavailable.");
             var outcome = WordTraceQuery.QueryExact(grammar, word.Word, parser, cancellationToken,
-                input.Limits.PerWordParserWorkLimit, input.Limits.PerWordLimit);
+                input.Limits.PerWordParserWorkLimit, input.Limits.PerWordLimit,
+                // The trace runs as the report's own parse did, whatever the project says now.
+                refuseListedStemGuesses: parserDigest != HashFile(parser));
             if (!outcome.Succeeded) return CommandOutcome<TracePage>.Refused(outcome.Refusal!);
             var diagnostic = outcome.Value!;
             var (nodes, complete) = ReviewTraceProjection.Capture(diagnostic.Reading.Root);

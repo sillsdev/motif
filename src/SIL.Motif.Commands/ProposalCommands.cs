@@ -2534,9 +2534,10 @@ public static partial class ProposalCommands
         }
         if (parserPath is null)
             return Unbound("no parser is available to confirm the applied project matches the Trial");
-        if (!File.Exists(parserPath) ||
-            BatchInvocationEvidence.DigestFile(parserPath) != invocation.ExecutableBytesSha256)
+        if (!File.Exists(parserPath) || !ListedStemGuesses.NamesFile(invocation.ExecutableBytesSha256, parserPath))
             return Unbound("the parser changed since the Trial measured it");
+        if (ListedStemGuesses.ParserKeyFor(current.ProjectId.Path, parserPath) != invocation.ExecutableBytesSha256)
+            return Unbound(ListedStemGuesses.ChangedReason);
         var version = parserVersion!.Value;
         if (version == "unavailable" || version != invocation.ExecutableVersion)
             return Unbound("the parser version changed since the Trial measured it");

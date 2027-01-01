@@ -1,3 +1,4 @@
+using SIL.Motif.Host.PanGloss;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -755,6 +756,8 @@ public static class Trials
             FreshnessRelation.Historical when freshness.Reasons.Contains("baseline-changed") => TrialFreshness.BaselineMoved,
             FreshnessRelation.Historical when freshness.Reasons.Contains("proposal-changed") => TrialFreshness.ProposalChanged,
             FreshnessRelation.Historical when freshness.Reasons.Contains("parser-changed") => TrialFreshness.ParserChanged,
+            FreshnessRelation.Historical when freshness.Reasons.Contains(ListedStemGuesses.ChangedCode) =>
+                TrialFreshness.ListedStemSettingChanged,
             FreshnessRelation.Historical => TrialFreshness.Historical,
             _ => TrialFreshness.Unknown,
         };

@@ -57,6 +57,7 @@ public sealed class ParsimonyJobHandler
         _pipeline = new EvidenceBundlePipeline(options, _projectKey, checks, digests)
         {
             LexemeFold = ProjectFoldRules.Read(project),
+            ProjectPath = project.FullFwDataPath,
         };
     }
 

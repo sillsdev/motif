@@ -5,6 +5,7 @@ using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host.Config;
+using SIL.Motif.Host.PanGloss;
 
 namespace SIL.Motif.Commands;
 
@@ -52,5 +53,10 @@ public static class ConfigCommands
             AffectedBudgetMs = configuration.AffectedBudgetMs,
             MaxWords = configuration.MaxWords,
             MayRemoveUnknownAuthor = configuration.MayRemoveUnknownAuthor,
+            RefuseListedStemGuesses = configuration.RefuseListedStemGuesses,
+            RefuseListedStemGuessesNoEffect =
+                configuration.RefuseListedStemGuesses && !ListedStemGuesses.GuessesRoots(project.FullFwDataPath)
+                    ? "The project's root guessing is off, so there is no guess to refuse."
+                    : null,
         };
 }

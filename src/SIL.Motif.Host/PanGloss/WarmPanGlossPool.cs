@@ -424,13 +424,15 @@ public sealed class WarmPanGlossPool : IDisposable
     private Session Acquire(string projectKey, string token, string grammarPath, bool retryFailed, bool reserveWord = false)
     {
         var key = Normalize(projectKey);
+        // A resident parser takes the option when it starts, so a changed setting replaces it.
+        var refused = ListedStemGuesses.RefusedFor(projectKey);
         Session? stale = null;
         Session session;
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (_sessions.TryGetValue(key, out var existing) &&
-                (existing.Token != token || existing.GrammarPath != grammarPath))
+                (existing.Token != token || existing.GrammarPath != grammarPath || existing.Refused != refused))
             {
                 stale = existing;
                 _sessions.Remove(key);
@@ -450,7 +452,7 @@ public sealed class WarmPanGlossPool : IDisposable
             }
             if (existing is null)
             {
-                existing = new Session(this, key, token, grammarPath);
+                existing = new Session(this, key, token, grammarPath) { Refused = refused };
                 _sessions[key] = existing;
             }
             session = existing;
@@ -515,6 +517,9 @@ public sealed class WarmPanGlossPool : IDisposable
         public string ProjectKey { get; } = projectKey;
         public string Token { get; } = token;
         public string GrammarPath { get; } = grammarPath;
+
+        /// <summary>Whether the resident parser starts with the listed-stem guess option.</summary>
+        public bool Refused { get; init; }
         public Task<WarmSessionState> Loaded => _loaded.Task;
 
         /// <summary>What the parser's <c>--describe</c> declared when the session loaded; null before then.</summary>
@@ -683,6 +688,7 @@ public sealed class WarmPanGlossPool : IDisposable
             Capabilities = surface.Capabilities;
             // Each parse sends its own limit, which can only tighten the server's, so the server's is lifted.
             List<string> serveArguments = ["serve", "--project", GrammarPath, "--work-cap", "unbounded"];
+            PanGlossRequest.AddListedStemRefusal(serveArguments, Refused && ListedStemGuesses.GuessesRoots(GrammarPath));
             var spec = new ProcessSpec(executable, serveArguments);
             ResidentChild child;
             using var record = PanGlossSpawnRecord.Begin("serve", "serve", spec.ToStartInfo(), frame);

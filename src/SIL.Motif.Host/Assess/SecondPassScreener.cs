@@ -46,6 +46,8 @@ internal static class SecondPassScreener
         Result Failed(string reason) => new([], new SecondPassScreen(words.Count, 0, 0, words.Count,
             System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalSeconds, secondPass.PerWordParserWorkLimit, string.Empty) { Failure = reason });
 
+        // A new stem can take a guessed reading from an unlisted word: parse all.
+        if (invoker.RefusesListedStemGuesses) return Failed("setting:" + ListedStemGuesses.SettingName);
         if (!File.Exists(grammarPath) || BatchInvocationEvidence.DigestSource(grammarPath) != grammarSha256) return Failed("source-changed");
         var scratch = paths.DirectoryFor(Guid.NewGuid().ToString("N"));
         try

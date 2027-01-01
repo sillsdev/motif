@@ -68,6 +68,24 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
         _queue = queue ?? throw new ArgumentNullException(nameof(queue));
     }
 
+    // The project whose setting these parses follow; none for an invoker that parses no words.
+    private string? _project;
+
+    /// <summary>
+    /// An invoker for one project's parses, on the same parser and queue, following that project's
+    /// <see cref="ListedStemGuesses"/> setting.
+    /// </summary>
+    public PanGlossInvoker ForProject(string fwDataPath) => new(_executable, _queue) { _project = fwDataPath };
+
+    // Set to reproduce saved answers under the setting they were made with, whatever the project says now.
+    private bool? _refusal;
+
+    internal PanGlossInvoker WithListedStemRefusal(bool refused) => new(_executable, _queue) { _refusal = refused };
+
+    /// <inheritdoc />
+    public bool RefusesListedStemGuesses =>
+        _refusal ?? (_project is { } project && ListedStemGuesses.RefusedFor(project));
+
     /// <inheritdoc />
     public bool ExecutableMissing => _executable is null;
 
@@ -77,7 +95,12 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
         get
         {
             if (_executable is null) return null;
-            try { return File.Exists(_executable) ? BatchInvocationEvidence.DigestFile(_executable) : null; }
+            try
+            {
+                return File.Exists(_executable)
+                    ? ListedStemGuesses.ParserKeyOfFile(_executable, RefusesListedStemGuesses)
+                    : null;
+            }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return null; }
         }
     }
@@ -256,6 +279,9 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
         CancellationToken cancellationToken, TimeSpan wallClockCap)
     {
         request.Validate();
+        // PanGloss fails the option on a grammar that does not guess, such as a copy older than the live project.
+        if (request.ParsedGrammar is { } grammar && request.RefuseListedStemGuesses && !ListedStemGuesses.GuessesRoots(grammar))
+            request = request with { RefuseListedStemGuesses = false };
         OpenProjects.WatchedForTests.Value?.AtParserWait(label);
         var frame = PanGlossInvocationStore.Capture();
         PanGlossContainmentJob job;
@@ -338,13 +364,18 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
         try
         {
             var surface = await VerifySurfaceAsync(executable, containment, token).ConfigureAwait(false);
+            // PanGloss fails the option on a grammar that does not guess, such as a copy older than the live project.
+            if (request.ParsedGrammar is { } grammar && RefusesListedStemGuesses && ListedStemGuesses.GuessesRoots(grammar))
+                request = request with { RefuseListedStemGuesses = true };
             var effectiveRequest = request is PanGlossRequest.Batch batch &&
                 surface.Capabilities?.Commands.TryGetValue("batch", out var batchCommand) == true
                     ? batch with
                     {
                         WorkColumns = surface.Capabilities.BatchTsv >= PanGlossInterfaceVersions.BatchTsvWorkColumnsVersion &&
                             batchCommand.Flags.ContainsKey("--work-columns"),
-                        ScreenFirst = batch.ScreenFirst && batchCommand.Flags.ContainsKey("--screen-first"),
+                        // PanGloss fails --screen-first together with the option, so the whole list is parsed.
+                        ScreenFirst = batch.ScreenFirst && !batch.RefuseListedStemGuesses &&
+                            batchCommand.Flags.ContainsKey("--screen-first"),
                     }
                     : request;
             if (request is PanGlossRequest.WhyNot whyNot && surface.IsValid && surface.Capabilities is { } described)
@@ -555,7 +586,7 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
                     }
                     request = batch with { ProjectFilePath = stagedSource, ImportedSnapshot = importedSnapshot };
                     sourceDigest = SourceDigest(stagedSource);
-                    executableDigest = BatchInvocationEvidence.DigestFile(executable);
+                    executableDigest = ListedStemGuesses.ParserKeyOfFile(executable, batch.RefuseListedStemGuesses);
                     if (batch.KeepStoppedRowsIn is not null)
                         request = (PanGlossRequest.Batch)request with
                         {
@@ -567,7 +598,7 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
                 if (request is PanGlossRequest.Batch laneBatch && (laneBatch.WordsFor ?? (object?)laneBatch.WordsIfStale) is not null)
                 {
                     var inputs = executableDigest is null
-                        ? ParseInputs.TryRead(executable, laneBatch)
+                        ? ParseInputs.TryRead(executable, laneBatch, laneBatch.RefuseListedStemGuesses)
                         : ParseInputs.Of(laneBatch.ImportedSnapshot?.SnapshotSha256 ?? sourceDigest!, executableDigest,
                             laneBatch);
                     request = laneBatch with
@@ -616,6 +647,8 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
             var turnTask = Task.CompletedTask;
             var startInfo = new ProcessStartInfo(executable);
             request.AddArguments(startInfo, scratch);
+            if (request.ParsedGrammar is not null)
+                PanGlossRequest.AddListedStemRefusal(startInfo.ArgumentList, request.RefuseListedStemGuesses);
             var spec = new ProcessSpec(executable, [.. startInfo.ArgumentList])
             {
                 WorkingDirectory = MachineScope.CurrentDirectory,
@@ -774,7 +807,7 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
                 if (capturedBatch.ImportedSnapshot is { } batchSnapshot && !batchSnapshot.Matches(capturedBatch.ProjectFilePath))
                     return new PanGlossOutcome.Incomplete("The imported snapshot changed during the batch.", standardError);
                 if (sourceDigest != SourceDigest(capturedBatch.ProjectFilePath) ||
-                    executableDigest != BatchInvocationEvidence.DigestFile(executable) ||
+                    executableDigest != ListedStemGuesses.ParserKeyOfFile(executable, capturedBatch.RefuseListedStemGuesses) ||
                     wordsDigest != BatchInvocationEvidence.DigestFile(Path.Combine(scratch, "words.txt")))
                     return new PanGlossOutcome.Incomplete(
                         "The grammar source, word list, or parser executable changed during the invocation.", standardError);

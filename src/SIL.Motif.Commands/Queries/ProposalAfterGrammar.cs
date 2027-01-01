@@ -1,3 +1,4 @@
+using SIL.Motif.Host.PanGloss;
 using SIL.LCModel;
 using SIL.Motif.Host;
 using SIL.Motif.Projection;
@@ -83,7 +84,8 @@ internal sealed class ProposalAfterGrammar : IDisposable
     /// </summary>
     internal static bool TrialCopyDescribesProposal(TrialRecord trial) =>
         trial.Freshness is not (TrialFreshness.Incomplete or TrialFreshness.None) &&
-        (trial.FreshnessReasons ?? []).All(reason => reason is "parser-changed" or "parser-unavailable");
+        (trial.FreshnessReasons ?? []).All(reason => reason is
+            "parser-changed" or "parser-unavailable" or ListedStemGuesses.ChangedCode);
 
     /// <summary>
     /// What the latest Trial left behind: its record and the saved project in a Trial's copy folder, if one is kept.

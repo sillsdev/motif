@@ -102,7 +102,7 @@ public static class CorpusQueryCommand
         if (!allowIndexBuild)
         {
             var inner = indexBuilder;
-            indexBuilder = new NoBuildIndexBuilder(() => inner ?? RealizesQuery.BatchBuilder(parserPath, readLimits.Value));
+            indexBuilder = new NoBuildIndexBuilder(() => inner ?? RealizesQuery.BatchBuilder(parserPath, readLimits.Value, request.ProjectPath));
         }
         var clock = System.Diagnostics.Stopwatch.StartNew();
         void Phase(string name, double since) { if (phases is not null) phases[name] = Math.Round((phases.TryGetValue(name, out var spent) ? spent : 0) + clock.Elapsed.TotalMilliseconds - since, 1); }
@@ -312,7 +312,7 @@ public static class CorpusQueryCommand
             var allomorphCatalog = new Lazy<MorphCatalog?>(() => catalog ?? (read ?? new CatalogRead()).Load(request.ProjectPath, request.GrammarPath, out _, false));
             var context = new RealizesContext(corpus, string.IsNullOrWhiteSpace(request.GrammarPath) ? null : request.GrammarPath,
                 string.IsNullOrWhiteSpace(request.ProjectPath) ? null : request.ProjectPath, request.FoldCase,
-                () => indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, readLimits.Value), cacheRoot ?? RealizesParseIndexCache.DefaultRoot,
+                () => indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, readLimits.Value, request.ProjectPath), cacheRoot ?? RealizesParseIndexCache.DefaultRoot,
                 notice ?? (_ => { }),
                 string.IsNullOrWhiteSpace(request.GrammarPath) && realizesGrammar is null ? null
                     : () => realizesGrammar ?? new ResidentRealizesGrammar(request.GrammarPath!, parserPath), false, catalog is null ? null : catalog.MsasOf, request.NoWait,
@@ -409,7 +409,7 @@ public static class CorpusQueryCommand
                 if (laterPage && !request.InnerRead && !string.IsNullOrWhiteSpace(request.GrammarPath) &&
                     (request.PageMark ?? ResultPaging.StampOf(request.Cursor)) is null)
                     return CommandOutcome<CorpusFormsResponse>.Refused(PageMark.Changed(null));
-                var activeBuilder = indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, readLimits.Value);
+                var activeBuilder = indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, readLimits.Value, request.ProjectPath);
                 HashSet<string>? ambiguousFromCache = null;
                 HashSet<string>? parsedFromCache = null;
                 if (!effectiveMaxWords.IsAll && allCorpusWords.Count > effectiveMaxWords.Count!.Value)
@@ -541,7 +541,7 @@ public static class CorpusQueryCommand
                 }
                 var reported = allCorpusWords;
                 if (twins is not null)
-                    reported = [.. allCorpusWords, .. BindTwins(twins, corpus, readings, catalogUsed, request.GrammarPath!, cacheRoot, indexBuilder, parserPath, readLimits.Value, notice, cancellationToken, request.NoWait, request.FoldCase, laterPage, markStates)];
+                    reported = [.. allCorpusWords, .. BindTwins(twins, corpus, readings, catalogUsed, request.GrammarPath!, cacheRoot, indexBuilder, parserPath, readLimits.Value, notice, cancellationToken, request.NoWait, request.FoldCase, laterPage, markStates, request.ProjectPath)];
                 if (request.BaselineExportPath is { } exportPath)
                 {
                     var exported = WordsExportFile.Read(exportPath, string.IsNullOrWhiteSpace(request.ProjectPath) ? null : FwDataProjectGuid.TryRead(request.ProjectPath));
@@ -891,7 +891,8 @@ public static class CorpusQueryCommand
 
     // A twin of a corpus word reads the corpus index; one the corpus lacks is parsed by a cached batch of its own.
     private static IReadOnlyList<string> BindTwins(TwinSet twins, CorpusWordList corpus, ParsedReadings readings, MorphCatalog? catalog, string grammarPath, string? cacheRoot,
-        IRealizesIndexBuilder? indexBuilder, string? parserPath, ParseLimitsUsed limits, Action<string>? notice, CancellationToken cancellationToken, bool noWait, bool foldCase, bool storedOnly, List<string> markStates)
+        IRealizesIndexBuilder? indexBuilder, string? parserPath, ParseLimitsUsed limits, Action<string>? notice, CancellationToken cancellationToken, bool noWait, bool foldCase, bool storedOnly, List<string> markStates,
+        string? projectPath)
     {
         var absent = twins.AbsentForms(corpus);
         if (absent.Count > AbsentTwinLimit)
@@ -906,7 +907,7 @@ public static class CorpusQueryCommand
                 var twinCasing = CasingFor(grammarPath, catalog?.VernacularWritingSystem, absent);
                 var absentParseWords = twinCasing.Expand(absent).Words;
                 var built = RealizesParseIndexCache.GetOrBuild(Path.Combine(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, RealizesParseIndexCache.TwinsFolder), grammarPath, absentParseWords,
-                    indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, limits), notice ?? (_ => { }), cancellationToken,
+                    indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, limits, projectPath), notice ?? (_ => { }), cancellationToken,
                     waiting: noWait ? BuildWaiting.Default with { NoWait = true } : null,
                     vernacularWritingSystem: catalog?.VernacularWritingSystem, storedOnly: storedOnly);
                 markStates.AddRange(PageMark.States("twin", built.GrammarDigest, absentParseWords, built.Index));

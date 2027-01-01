@@ -66,7 +66,7 @@ internal static class TrialStoredParses
         if (!File.Exists(grammarPath) || !File.Exists(parserPath)) return null;
         var version = new PanGlossInvoker(parserPath).ReadExecutableVersion();
         if (version is null) return null;
-        var parser = BatchInvocationEvidence.DigestFile(parserPath);
+        var parser = ListedStemGuesses.ParserKeyFor(database.Project.FullFwDataPath, parserPath);
         var limits = new TrialLimits(scope.PerWordLimit, scope.PerWordParserWorkLimit) { SecondPass = scope.SecondPass };
         bool Serves(BatchInvocationEvidence run) => StoredParseRules.HeaderRefusal(ReuseInvocationFacts.Of(run),
             parser, version, GrammarExportFormats.ForPath(grammarPath), scope.Collect, limits, null,

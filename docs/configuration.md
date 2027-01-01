@@ -91,6 +91,19 @@ max-words = 1000
 
 Explicitly named words (`--words`, `--where form is/in ...`, declared gate words, negatives) are always parsed even when there are more of them than the limit. Words settled without a full parse (such as screen `no` or valid cached rows) cost nothing. A limited `assess` run leaves unparsed words as `not-parsed` and never replaces a full Coverage Assessment. A limited `trial` is never green (`unmeasured`) and is refused by Apply (`apply.trial-limited`).
 
+## Refuse a guess spelled like a listed stem
+
+With this setting on, PanGloss does not guess an unknown root that is spelled like a stem the lexicon already lists, so a wrong form of a known word is not taken for a name. A word left with no other reading then has none. The match is case-sensitive: with only `lumi` listed, a guess `Lumi` is not refused, so a name spelled like a common word but capitalised still gets through. FieldWorks itself does not refuse these guesses, so its own parser can show readings that Motif does not.
+
+```toml
+[parser]
+refuse-listed-stem-guesses = true
+```
+
+It is off by default. A person turns it on or off by editing `<project>.motif.toml`; no Motif command writes it, Motif never writes it into the FieldWorks project, and agents never edit it. `config show` reports it. It has no effect when the project's root guessing is off.
+
+Every parse Motif starts uses it, and answers saved with one value are never used with the other: after a change the words are parsed again, and a Trial made before the change does not stand for an Apply after it. While it is on, an Affected Set is the whole word list, because no screen applies the setting, and `why-not` runs without it and says so.
+
 ## Trial canary
 
 `[trial] canary = 200` sets how many words from outside the Affected Set a Trial also parses, chosen by a seed from the Proposal's revision and the Baseline. Any change in one is a `canary-changed` Alert, shown in the receipt and the Trial's alerts; it blocks an autonomous Apply only once the autonomous gate reads the alert table. `0` measures none; a negative value is refused.

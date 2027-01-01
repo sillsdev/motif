@@ -16,6 +16,19 @@ motif config show --project "C:\FieldWorks\Projects\Koro\Koro.fwdata"
 
 The command prints the saved project settings, or their structured form when `--json` is supplied. It reads configuration and does not run PanGloss.
 
+## Refuse a guess spelled like a listed stem
+
+With this setting on, PanGloss does not guess an unknown root that is spelled like a stem the lexicon already lists, so a wrong form of a known word is not taken for a name. A word left with no other reading then has none. The match is case-sensitive: with only `lumi` listed, a guess `Lumi` is not refused, so a name spelled like a common word but capitalised still gets through. FieldWorks itself does not refuse these guesses, so its own parser can show readings that Motif does not.
+
+```toml
+[parser]
+refuse-listed-stem-guesses = true
+```
+
+It is off by default. A person turns it on or off by editing `<project>.motif.toml`; no Motif command writes it, Motif never writes it into the FieldWorks project, and agents never edit it. `config show` reports it. It has no effect when the project's root guessing is off.
+
+Every parse Motif starts uses it, and answers saved with one value are never used with the other: after a change the words are parsed again, and a Trial made before the change does not stand for an Apply after it. While it is on, an Affected Set is the whole word list, because no screen applies the setting, and `why-not` runs without it and says so.
+
 ## Set a parser work limit for the project
 
 A word that needs more parser work than the limit stops, and a Trial reports it as capped, so the gate cannot measure it. A word that

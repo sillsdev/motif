@@ -14,9 +14,10 @@ internal sealed record CorpusGrammar(string Digest, string Parser)
     internal static CorpusGrammar? Read(string fwDataPath)
     {
         if (PanGlossExecutable.TryLocate() is not { } executable) return null;
-        using var prepared = new PanGlossIndexBuilder(executable, ParseReadLimits.For(fwDataPath, null, executable))
+        var refused = ListedStemGuesses.RefusedFor(fwDataPath);
+        using var prepared = new PanGlossIndexBuilder(executable, ParseReadLimits.For(fwDataPath, null, executable), refused)
             .Prepare(fwDataPath, RealizesParseIndexCache.DefaultRoot, CancellationToken.None);
-        return new CorpusGrammar(prepared.Digest, BatchInvocationEvidence.DigestFile(executable));
+        return new CorpusGrammar(prepared.Digest, ListedStemGuesses.ParserKeyOfFile(executable, refused));
     }
 }
 

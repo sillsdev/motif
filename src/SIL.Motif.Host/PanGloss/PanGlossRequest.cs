@@ -28,6 +28,22 @@ public abstract record PanGlossRequest
     /// <summary>Variables set for the child over the parser's allowlisted environment.</summary>
     internal IReadOnlyDictionary<string, string>? EnvironmentSet { get; init; }
 
+    /// <summary>
+    /// Whether this parse runs with the project's listed-stem guess option. The invoker sets it from the project's setting;
+    /// it reaches the command line only of a request that parses words.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool RefuseListedStemGuesses { get; init; }
+
+    /// <summary>The grammar this request parses words against, or null when it parses none and takes no parse option.</summary>
+    internal virtual string? ParsedGrammar => null;
+
+    /// <summary>Appends the option the project's setting becomes, for the one-shot and the resident parser alike.</summary>
+    internal static void AddListedStemRefusal(ICollection<string> arguments, bool refused)
+    {
+        if (refused) arguments.Add(ListedStemGuesses.Option);
+    }
+
     /// <summary>The subcommand this request runs, as the binary spells it.</summary>
     public abstract string Subcommand { get; }
 
@@ -187,6 +203,8 @@ public abstract record PanGlossRequest
 
         public override string Subcommand => "batch";
 
+        internal override string? ParsedGrammar => ProjectFilePath;
+
         internal override void Validate()
         {
             if (string.IsNullOrWhiteSpace(ProjectFilePath)) throw new ArgumentException("Required.", nameof(ProjectFilePath));
@@ -313,6 +331,8 @@ public abstract record PanGlossRequest
 
         public override string Subcommand => "parse";
 
+        internal override string? ParsedGrammar => GrammarPath;
+
         internal override void Validate()
         {
             if (string.IsNullOrWhiteSpace(GrammarPath)) throw new ArgumentException("Required.", nameof(GrammarPath));
@@ -371,6 +391,8 @@ public abstract record PanGlossRequest
         public int? WordTimeoutMs { get; init; }
 
         public override string Subcommand => "parse";
+
+        internal override string? ParsedGrammar => GrammarPath;
 
         internal override void Validate()
         {

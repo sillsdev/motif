@@ -31,6 +31,8 @@ public enum TrialStaleReason
     DroppedGrammarNotChecked,
     /// <summary>The selected parser differs from the Trial's parser.</summary>
     ParserChanged,
+    /// <summary>The project's [parser] refuse-listed-stem-guesses setting changed after the Trial.</summary>
+    ListedStemSettingChanged,
     /// <summary>The current inputs could not all be matched to the Trial's evidence.</summary>
     EvidenceUnverified,
     /// <summary>The Trial's Proposal content cannot be read, so it can't be compared or applied.</summary>
@@ -105,6 +107,8 @@ public sealed record TrialStanding(
                 NeedsAnotherTry(TrialStaleReason.ContentUnreadable),
             TrialFreshness.ParserChanged when status == JobStatus.Completed =>
                 NeedsAnotherTry(TrialStaleReason.ParserChanged),
+            TrialFreshness.ListedStemSettingChanged when status == JobStatus.Completed =>
+                NeedsAnotherTry(TrialStaleReason.ListedStemSettingChanged),
             TrialFreshness.Historical or TrialFreshness.Unknown when status == JobStatus.Completed =>
                 NeedsAnotherTry(TrialStaleReason.EvidenceUnverified),
             TrialFreshness.None => NotTried,
