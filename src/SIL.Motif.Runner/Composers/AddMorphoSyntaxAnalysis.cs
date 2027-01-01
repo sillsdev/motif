@@ -18,6 +18,7 @@ namespace SIL.Motif.Runner.Composers;
 /// <param name="AnalysisWritingSystem">The writing system tag of the new sense's gloss and definition.</param>
 /// <param name="Definition">The new sense's optional definition.</param>
 /// <param name="FromInflectionClass">For a derivational analysis, the one inflection class stems must belong to.</param>
+/// <param name="ToInflectionClass">For a derivational analysis, the one inflection class derived stems receive.</param>
 public sealed record AddMorphoSyntaxAnalysisIntent(
     CanonicalId Entry,
     LexicalEntryMsa Msa,
@@ -25,7 +26,8 @@ public sealed record AddMorphoSyntaxAnalysisIntent(
     string? Gloss = null,
     string? AnalysisWritingSystem = null,
     string? Definition = null,
-    CanonicalId? FromInflectionClass = null);
+    CanonicalId? FromInflectionClass = null,
+    CanonicalId? ToInflectionClass = null);
 
 /// <summary>Parses the closed JSON intent for adding a grammatical info to an entry.</summary>
 public static class AddMorphoSyntaxAnalysisIntentParser
@@ -36,7 +38,7 @@ public static class AddMorphoSyntaxAnalysisIntentParser
     public static AddMorphoSyntaxAnalysisIntent Parse(JsonElement authored)
     {
         SoundSystemIntentParsing.Object(authored, ConstructName, "entry", "msa", "senses", "gloss", "analysisWs",
-            "definition", "fromInflectionClass");
+            "definition", "fromInflectionClass", "toInflectionClass");
         var gloss = authored.TryGetProperty("gloss", out _) ? SoundSystemIntentParsing.Text(authored, "gloss") : null;
         var analysisWs = authored.TryGetProperty("analysisWs", out _)
             ? SoundSystemIntentParsing.Text(authored, "analysisWs") : null;
@@ -50,10 +52,15 @@ public static class AddMorphoSyntaxAnalysisIntentParser
             AuthorLexicalEntryIntentParser.ParseMsa(authored, ConstructName, allowExceptionFeatures: true),
             AuthorLexicalEntryIntentParser.NonEmptyIds(authored, "senses"), gloss, analysisWs, definition,
             authored.TryGetProperty("fromInflectionClass", out _)
-                ? SoundSystemIntentParsing.Id(authored, "fromInflectionClass") : null);
+                ? SoundSystemIntentParsing.Id(authored, "fromInflectionClass") : null,
+            authored.TryGetProperty("toInflectionClass", out _)
+                ? SoundSystemIntentParsing.Id(authored, "toInflectionClass") : null);
         if (intent.FromInflectionClass is not null && intent.Msa.Kind != LexicalEntryMsaKind.Derivational)
             throw new ContractParseException(
                 $"'{ConstructName}': only a derivational msa takes 'fromInflectionClass'.");
+        if (intent.ToInflectionClass is not null && intent.Msa.Kind != LexicalEntryMsaKind.Derivational)
+            throw new ContractParseException(
+                $"'{ConstructName}': only a derivational msa takes 'toInflectionClass'.");
         return intent;
     }
 }
@@ -111,11 +118,22 @@ public static class AddMorphoSyntaxAnalysisComposer
                 throw new InvalidOperationException($"'{ConstructName}': only a derivational msa takes 'fromInflectionClass'.");
             fromClass = LexicalFormAuthoring.RequireInflectionClasses(cache, [classId], [category], ConstructName)[0];
         }
+        CanonicalId? toClass = null;
+        if (intent.ToInflectionClass is { } toClassId)
+        {
+            if (msa.Kind != LexicalEntryMsaKind.Derivational)
+                throw new InvalidOperationException($"'{ConstructName}': only a derivational msa takes 'toInflectionClass'.");
+            if (msa.ToCategory is not { } toCategoryId)
+                throw new InvalidOperationException(
+                    $"'{ConstructName}': a derivational msa with no 'toCategory' has no category to take 'toInflectionClass' from.");
+            var toCategory = LexicalFormAuthoring.Resolve<IPartOfSpeech>(cache, toCategoryId, ConstructName);
+            toClass = LexicalFormAuthoring.RequireInflectionClasses(cache, [toClassId], [toCategory], ConstructName)[0];
+        }
 
         if ((intent.Senses is null || intent.Senses.Count == 0) && intent.Gloss is null)
             throw new InvalidOperationException(
                 $"'{ConstructName}': give 'senses' or 'gloss', because an analysis no sense uses is removed by FieldWorks the next time the project is checked or opened.");
-        RequireNotDuplicate(entry, msa, fromClass, intent);
+        RequireNotDuplicate(entry, msa, fromClass, toClass, intent);
 
         var senseIds = (intent.Senses ?? []).Select(LexicalFormAuthoring.Normalize).ToArray();
         if (senseIds.Select(id => id.ToGuid()).Distinct().Count() != senseIds.Length)
@@ -147,6 +165,9 @@ public static class AddMorphoSyntaxAnalysisComposer
         if (fromClass is { } wanted)
             Add(MoDerivAffMsaFromInflectionClassOperationKinds.SetFromInflectionClass, msaId,
                 new { @ref = wanted.Value }, dependsOn: afterMsa);
+        if (toClass is { } wantedTo)
+            Add(MoDerivAffMsaToInflectionClassOperationKinds.SetToInflectionClass, msaId,
+                new { @ref = wantedTo.Value }, dependsOn: afterMsa);
         foreach (var senseId in senseIds)
             Add(LexSenseMorphoSyntaxAnalysisOperationKinds.SetMorphoSyntaxAnalysis, senseId, new { @ref = msaId.Value },
                 dependsOn: afterMsa, rationale: goneNote.TryGetValue(senseId.ToGuid(), out var note) ? note : null);
@@ -179,7 +200,7 @@ public static class AddMorphoSyntaxAnalysisComposer
     }
 
     private static void RequireNotDuplicate(
-        ILexEntry entry, LexicalEntryMsa msa, CanonicalId? fromClass, AddMorphoSyntaxAnalysisIntent intent)
+        ILexEntry entry, LexicalEntryMsa msa, CanonicalId? fromClass, CanonicalId? toClass, AddMorphoSyntaxAnalysisIntent intent)
     {
         var slots = (msa.Slots ?? []).Select(id => id.ToGuid()).Order().ToArray();
         var wantedFeatures = (msa.ExceptionFeatures ?? []).Select(id => id.ToGuid()).ToHashSet();
@@ -195,7 +216,8 @@ public static class AddMorphoSyntaxAnalysisComposer
             IMoDerivAffMsa deriv => msa.Kind == LexicalEntryMsaKind.Derivational
                 && deriv.FromPartOfSpeechRA?.Guid == msa.Category.ToGuid()
                 && deriv.ToPartOfSpeechRA?.Guid == msa.ToCategory?.ToGuid()
-                && deriv.FromInflectionClassRA?.Guid == fromClass?.ToGuid(),
+                && deriv.FromInflectionClassRA?.Guid == fromClass?.ToGuid()
+                && deriv.ToInflectionClassRA?.Guid == toClass?.ToGuid(),
             IMoUnclassifiedAffixMsa plain => msa.Kind == LexicalEntryMsaKind.Unclassified
                 && plain.PartOfSpeechRA?.Guid == msa.Category.ToGuid(),
             _ => false,

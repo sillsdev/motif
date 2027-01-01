@@ -33,7 +33,8 @@ internal sealed class AddMorphoSyntaxAnalysisDefinition : ComposerDefinition<Add
         Field.Text("gloss"),
         Field.Text("analysisWs"),
         Field.Text("definition"),
-        Field.Id("fromInflectionClass", IdRole.Reference));
+        Field.Id("fromInflectionClass", IdRole.Reference),
+        Field.Id("toInflectionClass", IdRole.Reference));
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =

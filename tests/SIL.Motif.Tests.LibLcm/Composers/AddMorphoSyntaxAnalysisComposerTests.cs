@@ -233,6 +233,13 @@ public sealed class AddMorphoSyntaxAnalysisComposerTests : IClassFixture<AddMorp
         var parsed = JsonSerializer.SerializeToElement(new { entry = _suffix.Value,
             msa = new { kind = "unclassified", category = _verb.Value }, fromInflectionClass = hostClass.Value });
         Assert.Throws<ContractParseException>(() => AddMorphoSyntaxAnalysisIntentParser.Parse(parsed));
+        var parsedTo = JsonSerializer.SerializeToElement(new { entry = _suffix.Value,
+            msa = new { kind = "unclassified", category = _verb.Value }, toInflectionClass = copulaClass.Value });
+        Assert.Throws<ContractParseException>(() => AddMorphoSyntaxAnalysisIntentParser.Parse(parsedTo));
+        var validTo = JsonSerializer.SerializeToElement(new { entry = _suffix.Value,
+            msa = new { kind = "derivational", category = _verb.Value, toCategory = _copula.Value },
+            toInflectionClass = copulaClass.Value });
+        Assert.Equal(copulaClass, AddMorphoSyntaxAnalysisIntentParser.Parse(validTo).ToInflectionClass);
     }
 
     [Fact]
@@ -284,6 +291,29 @@ public sealed class AddMorphoSyntaxAnalysisComposerTests : IClassFixture<AddMorp
             new(_suffix, derivational, Gloss: "two", AnalysisWritingSystem: gloss, FromInflectionClass: two)));
         Assert.Equal(two.ToGuid(), Get<IMoDerivAffMsa>(_cache, Created(other,
             LexEntryMorphoSyntaxAnalysesOperationKinds.Create)).FromInflectionClassRA.Guid);
+
+        var toOne = AddInflectionClassDirect(_cache, _copula, "To Class 1");
+        var toTwo = AddInflectionClassDirect(_cache, _copula, "To Class 2");
+        var firstTo = ApplyDirect(_cache, AddMorphoSyntaxAnalysisComposer.Build(_cache,
+            new(_suffix, derivational, Gloss: "to one", AnalysisWritingSystem: gloss, FromInflectionClass: one,
+                ToInflectionClass: toOne)));
+        Assert.Equal(toOne.ToGuid(), Get<IMoDerivAffMsa>(_cache, Created(firstTo,
+            LexEntryMorphoSyntaxAnalysesOperationKinds.Create)).ToInflectionClassRA.Guid);
+        Assert.Throws<InvalidOperationException>(() => AddMorphoSyntaxAnalysisComposer.Build(_cache,
+            new(_suffix, derivational, Gloss: "to one again", AnalysisWritingSystem: gloss, FromInflectionClass: one,
+                ToInflectionClass: toOne)));
+        var secondTo = ApplyDirect(_cache, AddMorphoSyntaxAnalysisComposer.Build(_cache,
+            new(_suffix, derivational, Gloss: "to two", AnalysisWritingSystem: gloss, FromInflectionClass: one,
+                ToInflectionClass: toTwo)));
+        Assert.Equal(toTwo.ToGuid(), Get<IMoDerivAffMsa>(_cache, Created(secondTo,
+            LexEntryMorphoSyntaxAnalysesOperationKinds.Create)).ToInflectionClassRA.Guid);
+
+        Assert.Throws<InvalidOperationException>(() => AddMorphoSyntaxAnalysisComposer.Build(_cache,
+            new(_suffix, new LexicalEntryMsa(LexicalEntryMsaKind.Derivational, _verb, ToCategory: null),
+                Gloss: "no to category", AnalysisWritingSystem: gloss, ToInflectionClass: toOne)));
+        Assert.Throws<InvalidOperationException>(() => AddMorphoSyntaxAnalysisComposer.Build(_cache,
+            new(_suffix, new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, _verb),
+                Gloss: "wrong kind", AnalysisWritingSystem: gloss, ToInflectionClass: toOne)));
     }
 
     [Fact]
