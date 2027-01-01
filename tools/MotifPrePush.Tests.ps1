@@ -247,6 +247,12 @@ try {
         $env:NUGET_PACKAGES = $origNuget
     }
 
+    # A stopped PowerShell exits 0, so the hygiene child must show that it reached its end.
+    if ($IsLinux) {
+        Set-Content -LiteralPath (Join-Path $rootCfgRepo 'build.ps1') -Value 'param([switch]$HygieneOnly) & /bin/kill -INT $PID; Start-Sleep -Seconds 5'
+        if ((Invoke-MotifPrePush -RepoRoot $rootCfgRepo) -eq 0) { throw 'An interrupted hygiene run must fail the check.' }
+    }
+
     # A package bump that came from main is in no change of the branch, so only a restore sees that obj is stale.
     if ($IsLinux) {
         $staleRepo = Join-Path $root 'stale-assets'

@@ -12,9 +12,7 @@ Set-StrictMode -Version Latest
 
 # Global and unforced: the scripts that import this also import the gate stamps, and neither may unload the other.
 Import-Module (Join-Path $PSScriptRoot 'MotifGateStamp.psm1') -Global
-
-# Set in the check a keyed run starts: the token and the file Complete-MotifPrePush writes it to.
-$script:Attest = $null
+Import-Module (Join-Path $PSScriptRoot 'MotifParallelSteps.psm1') -Global
 
 # What a keyed check gets to see. Every MSBuild property can come from the environment, so nothing else passes.
 $script:Passed = '^(HOME|USER|LOGNAME|PATH|LANG|LANGUAGE|LC_[A-Z_]+|TZ|DOTNET_ROOT|DOTNET_CLI_TELEMETRY_OPTOUT|' +
@@ -264,8 +262,8 @@ function Get-MotifReceiptSource {
   Called twice: first to ask stile for the run, then inside that run, where the check runs in the cleaned environment
   with gate stamps off and MOTIF_PREPUSH_REBUILD set. STILE_RUN_VOID's file exists from before PowerShell starts and
   is removed only for a pass that may be reused. It stays when the inputs are not the key's, something was written
-  during the check, a test did not run, or the check did not finish. A stopped PowerShell can exit 0, so exit 0 is a
-  pass only when the check also wrote this run's token through Complete-MotifPrePush.
+  during the check, a test did not run, or the check did not finish. A stopped PowerShell can exit 0, so both child
+  PowerShells must show that they reached their end.
 #>
 function Invoke-MotifKeyedPrePush {
     param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)][string] $Configuration,
@@ -274,12 +272,6 @@ function Invoke-MotifKeyedPrePush {
     $switches = @('-Configuration', $Configuration)
     if ($FullGrammarScan) { $switches += '-FullGrammarScan' }
     if ($NoProcessSweep) { $switches += '-NoProcessSweep' }
-    if ($env:MOTIF_PREPUSH_ATTEST) {
-        # Taken out of the environment, so nothing the check starts can attest for it.
-        $script:Attest = $env:MOTIF_PREPUSH_ATTEST
-        $env:MOTIF_PREPUSH_ATTEST = $null
-        return $null
-    }
     $script = Join-Path $RepoRoot 'build.ps1'
     $expected = $env:MOTIF_PREPUSH_KEY
     if (-not $expected) {
@@ -295,9 +287,15 @@ function Invoke-MotifKeyedPrePush {
         $env:PYTHONCOERCECLOCALE = '0'
         $reuse = @(if (-not $Force) { '--reuse-pass', '24h' })
         try {
-            # sh writes the void file, so no stop of PowerShell can come before it.
-            $guarded = 'echo "the check did not finish" > "$STILE_RUN_VOID" && exec "$@"'
-            & stile run --class normal --name pre-push --key $key @reuse -- sh -c $guarded sh pwsh -NoProfile -File $script -PrePush @switches | Out-Host
+            # sh writes the void file before PowerShell starts, and refuses an exit 0 without the proof file.
+            $guarded = 'echo "the check did not finish" > "$STILE_RUN_VOID" || exit 1; ' +
+                'proof="$0.$$"; shell=$1; wrapper=$2; shift 2; rm -f "$proof"; ' +
+                '"$shell" -NoProfile -File "$wrapper" "$proof" "$@"; code=$?; ' +
+                'if [ "$code" -eq 0 ] && [ ! -e "$proof" ]; then code=1; ' +
+                'echo "pre-push: the check did not finish, so this is not a pass."; fi; rm -f "$proof"; exit "$code"'
+            $null = [IO.Directory]::CreateDirectory("$RepoRoot/bin/.cache")
+            $wrapper = Join-Path $PSScriptRoot 'Invoke-MotifScript.ps1'
+            & stile run --class normal --name pre-push --key $key @reuse -- sh -c $guarded "$RepoRoot/bin/.cache/pre-push-reached" pwsh $wrapper $script -PrePush @switches | Out-Host
             return $LASTEXITCODE
         }
         finally {
@@ -323,16 +321,12 @@ function Invoke-MotifKeyedPrePush {
         $clean = Get-MotifCheckEnvironment -RepoRoot $RepoRoot -Environment $environment `
             -PropertyNames (Get-MotifBuildPropertyNames -Snapshot $snapshot)
         $assignments = @($clean.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" })
-        $token = [guid]::NewGuid().ToString('N')
-        $proof = "$RepoRoot/bin/.cache/pre-push-done"
         # UNKEYED keeps the child from asking for a key again.
-        $assignments += 'MOTIF_GATE_STAMPS=0', 'MOTIF_PREPUSH_REBUILD=1', 'MOTIF_PREPUSH_UNKEYED=1', "MOTIF_PREPUSH_ATTEST=$token $proof"
-        & env -i @assignments "$PSHOME/pwsh" -NoProfile -File $script -PrePush @switches | Out-Host
-        $code = $LASTEXITCODE
-        if ($code -eq 0 -and (-not [IO.File]::Exists($proof) -or [IO.File]::ReadAllText($proof) -cne $token)) {
-            Write-Host 'pre-push: the check did not finish, so this is not a pass.'
-            return 1
-        }
+        $assignments += 'MOTIF_GATE_STAMPS=0', 'MOTIF_PREPUSH_REBUILD=1', 'MOTIF_PREPUSH_UNKEYED=1'
+        $start = Get-MotifScriptStart -Script $script -Argument (@('-PrePush') + $switches)
+        $arguments = $start.Arguments
+        & env -i @assignments "$PSHOME/pwsh" @arguments | Out-Host
+        $code = Get-MotifScriptExit -ExitCode $LASTEXITCODE -Proof $start.Proof -What 'pre-push: the check'
         $skipped = @(Get-ChildItem -Path "$RepoRoot/bin/.cache/guard-results/*.trx" -ErrorAction Ignore |
             Where-Object { $_.LastWriteTimeUtc -ge $started } |
             Select-String -SimpleMatch 'outcome="NotExecuted"')
@@ -349,12 +343,4 @@ function Invoke-MotifKeyedPrePush {
     return $code
 }
 
-# The check's last act: says that it reached its end and passed.
-function Complete-MotifPrePush {
-    param([Parameter(Mandatory)][int] $ExitCode)
-    if ($ExitCode -ne 0 -or -not $script:Attest) { return }
-    $token, $proof = $script:Attest -split ' ', 2
-    [IO.File]::WriteAllText($proof, $token)
-}
-
-Export-ModuleMember -Function Get-MotifCheckKey, Get-MotifReceiptSource, Invoke-MotifKeyedPrePush, Complete-MotifPrePush
+Export-ModuleMember -Function Get-MotifCheckKey, Get-MotifReceiptSource, Invoke-MotifKeyedPrePush

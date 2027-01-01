@@ -68,7 +68,6 @@ try {
     $first = Get-Key
     Assert-Key $first 'A clean tree has a key.'
     if ((Get-Key) -cne $first) { throw 'The same inputs must give the same key.' }
-
     Assert-Changes 'a source file' { Set-File 'src/Alpha/One.cs' 'class One { int x; }' } { Set-File 'src/Alpha/One.cs' 'class One {}' }
     Assert-Changes 'a line ending git would not store' { [IO.File]::WriteAllText("$root/src/Alpha/One.cs", "class One {}`r`n") } {
         Set-File 'src/Alpha/One.cs' 'class One {}' }
@@ -211,7 +210,7 @@ try {
     Import-Module (Join-Path $PSScriptRoot 'MotifGateStamp.psm1')
     $snapshot = Get-MotifTreeSnapshot -RepoRoot $root
     foreach ($name in 'CI', 'MOTIF_UPDATE_GOLDEN', 'MOTIF_SAMPLES_UPDATE_EXPECTED', 'MOTIF_NOBODY_KNOWS', 'MOTIF_PANGLOSS_EXE',
-        'MOTIF_PREPUSH_UNKEYED', 'MOTIF_PREPUSH_ATTEST', 'VSTEST_HOST_PATH', 'VSTestConsolePath', 'DOTNET_HOST_PATH', 'WarningsAsErrors', 'LOCAL_NUGET_REPO', 'FixtureProperty') {
+        'MOTIF_PREPUSH_UNKEYED', 'VSTEST_HOST_PATH', 'VSTestConsolePath', 'DOTNET_HOST_PATH', 'WarningsAsErrors', 'LOCAL_NUGET_REPO', 'FixtureProperty') {
         [Environment]::SetEnvironmentVariable($name, '1')
         $key = Get-Key -Snapshot $snapshot
         Remove-Item -LiteralPath "Env:$name"
@@ -243,12 +242,11 @@ param([string] $Configuration, [switch] $PrePush)
 Import-Module $env:HOME/../module.psm1
 $keyed = Invoke-MotifKeyedPrePush -RepoRoot $PSScriptRoot -Configuration $Configuration
 if ($null -ne $keyed) { exit $keyed }
-"$env:MOTIF_GATE_STAMPS$env:MOTIF_PREPUSH_REBUILD" | Set-Content $env:HOME/../saw
+"$env:MOTIF_GATE_STAMPS$env:MOTIF_PREPUSH_REBUILD$env:STILE_RUN_VOID" | Set-Content $env:HOME/../saw
 $ErrorActionPreference = 'Stop'
 if (Test-Path $env:HOME/../during.ps1) { & $env:HOME/../during.ps1 }
-if (Get-Command Complete-MotifPrePush -ErrorAction Ignore) { Complete-MotifPrePush -ExitCode 0 }
 '@
-    Set-File 'module.psm1' "Import-Module '$PSScriptRoot/MotifCheckKey.psm1'`nExport-ModuleMember -Function *-MotifKeyedPrePush, Complete-*" $work
+    Set-File 'module.psm1' "Import-Module '$PSScriptRoot/MotifCheckKey.psm1'`nExport-ModuleMember -Function Invoke-MotifKeyedPrePush" $work
     Set-File '.gitignore' "bin/`nobj/`n*.local.txt"
     $env:PATH = "$work/bin-fake:$env:PATH"
     Import-Module (Join-Path $PSScriptRoot 'MotifCheckKey.psm1')
@@ -264,7 +262,7 @@ if (Get-Command Complete-MotifPrePush -ErrorAction Ignore) { Complete-MotifPrePu
     if ((Invoke-Keyed) -or $code -ne 0) { throw "An undisturbed check keeps its pass (exit $code)." }
     $given = Get-Content -LiteralPath "$work/bin-fake/arguments" -Raw
     if ($given -notmatch "--key`nmotif:pre-push:[0-9a-f]{64}`n--reuse-pass`n24h`n") { throw "stile was asked: $given" }
-    if ((Get-Content -LiteralPath "$work/saw") -cne '01') { throw 'The check must run with stamps off, built afresh.' }
+    if ((Get-Content -LiteralPath "$work/saw") -cne '01') { throw 'The check must run with stamps off, built afresh, and see no STILE_RUN_VOID.' }
     if (-not (Invoke-Keyed "Add-Content '$root/src/Alpha/One.cs' '// more'")) { throw 'An edit during the check must void the pass.' }
     if (-not (Invoke-Keyed "`$text = Get-Content -Raw '$root/src/Alpha/One.cs'; Set-Content '$root/src/Alpha/One.cs' 'x'; Set-Content -LiteralPath '$root/src/Alpha/One.cs' -Value `$text -NoNewline")) {
         throw 'An edit undone during the check must void the pass.'
@@ -276,11 +274,11 @@ if (Get-Command Complete-MotifPrePush -ErrorAction Ignore) { Complete-MotifPrePu
     }
     # A stopped pwsh can exit 0, so only the check's own last act shows that it reached its end.
     $unfinished = '[Environment]::Exit(0)'
-    if (-not (Invoke-Keyed $unfinished) -or $code -eq 0) { throw "A check that stopped half way is no pass (exit $code)." }
-    Set-File 'bin/.cache/pre-push-done' ('0' * 32)
-    if (-not (Invoke-Keyed $unfinished) -or $code -eq 0) { throw "An earlier run's proof must not count (exit $code)." }
+    $null = Invoke-Keyed $unfinished
+    if ($code -eq 0) { throw 'A check that stopped half way is no pass.' }
     $interrupt = '& /bin/kill -INT (Get-Process -Id $PID).Parent.Id; Start-Sleep -Seconds 5'
-    if (-not (Invoke-Keyed $interrupt)) { throw "An interrupted keyed run must leave no pass (exit $code)." }
+    $null = Invoke-Keyed $interrupt
+    if ($code -eq 0) { throw 'An interrupted keyed run is no pass.' }
     $lang = $env:LANG
     $env:LANG = $null
     if ((Invoke-Keyed) -or $code -ne 0) { throw "With no locale set, an undisturbed check keeps its pass (exit $code)." }

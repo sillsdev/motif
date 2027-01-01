@@ -462,12 +462,13 @@ function Invoke-MotifPrePush {
     )
 
     $buildScript = Join-Path $RepoRoot 'build.ps1'
-    $hygieneArgs = @('-NoProfile', '-File', $buildScript, '-HygieneOnly')
+    $hygieneArgs = @('-HygieneOnly')
     if ($FullGrammarScan) { $hygieneArgs += '-FullGrammarScan' }
     if ($NoProcessSweep) { $hygieneArgs += '-NoProcessSweep' }
     if ($Force) { $hygieneArgs += '-Force' }
-    & pwsh @hygieneArgs | Out-Host
-    if ($LASTEXITCODE -ne 0) { return [int] $LASTEXITCODE }
+    Import-Module (Join-Path $PSScriptRoot 'MotifParallelSteps.psm1') -Global
+    $hygiene = Invoke-MotifScript -Script $buildScript -Argument $hygieneArgs
+    if ($hygiene -ne 0) { return $hygiene }
 
     $changedPaths = @(Get-MotifChangedPaths -RepoRoot $RepoRoot -Base $Base)
     $rootConfigChanged = @($changedPaths | Where-Object {

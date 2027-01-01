@@ -181,7 +181,6 @@ if ($PrePush -or $CompileTouched) {
             buildSeconds = 0.0; totalSeconds = [Math]::Round($runClock.Elapsed.TotalSeconds, 1); exitCode = $prePushExit
         } + (Stop-MotifCompileCount $compileCount -Known ($prePushExit -eq 0)))
     }
-    Complete-MotifPrePush -ExitCode $prePushExit
     Exit-Run $prePushExit
 }
 $compilerPipe = $null
