@@ -48,7 +48,7 @@ internal static class TrialOpenWords
                     !finished.TryGetValue(item.Word, out var hasReading) || hasReading ||
                     !WordTrialVerdict.MeantToParse(item.Memberships, item.Assertions))
                     continue;
-                // A sentence-initial spelling reads when its lowercase form does; an unfinished or absent twin does not hide it.
+                // A lowercase twin with a reading covers this form; an unfinished or absent one does not.
                 if (request.ReviewBeforeExpansions?.TryGetValue(caseKey, out var form) == true &&
                     finished.TryGetValue(form, out var twinHasReading) && twinHasReading)
                     continue;
