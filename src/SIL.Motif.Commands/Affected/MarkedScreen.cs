@@ -54,6 +54,12 @@ internal sealed record MarkedScreenRun(IReadOnlyList<MarkedWord> Words, IReadOnl
 
     /// <summary>What the cost rule decided; null when it was not asked.</summary>
     public SIL.Motif.Contract.Responses.TrialScreenCost? Cost { get; init; }
+
+    /// <summary>Unique queries actually sent to the screens across sides that ran; null when the backend does not report it.</summary>
+    public int? MarksSent { get; init; }
+
+    /// <summary>Unique sent queries refused by a screen across sides that ran; null when the backend does not report it.</summary>
+    public int? MarksRefused { get; init; }
 }
 
 /// <summary>The one seam of an Affected Set: marks and two grammars in, an answer per word out.</summary>

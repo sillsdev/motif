@@ -181,7 +181,7 @@ internal static class AffectedRunner
                         ? ScreenCostRule.Run(costed, input, database, limits, cancellationToken, onProgress)
                         : backend.Screen(input, onProgress ?? (_ => { }), cancellationToken);
                     if (screen.WholeCorpusReason is not (AffectedFallbacks.ScreenSkippedCost or AffectedFallbacks.ListedStemGuessesRefused))
-                        marksSent = marks.Queries.Count() * 2;
+                        marksSent = screen.MarksSent ?? marks.Queries.Count() * 2;
                 }
             }
             catch (AffectedScratchException exception)

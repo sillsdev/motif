@@ -360,7 +360,7 @@ internal static class TrialAffectedFreeze
     private static TrialAffected Record(string scope, AffectedSetResult set, int universeWords, MarkedScreenRun? screen, int marksSent)
     {
         var whole = set.WholeCorpusReason is not null;
-        var refused = screen?.Fallbacks.Count ?? 0;
+        var refused = screen?.MarksRefused ?? screen?.Fallbacks.Count ?? 0;
         return new TrialAffected(scope, whole ? TrialUniverse.WholeCorpus : TrialUniverse.Affected, set.Rows.Count, universeWords,
             AffectedSet.Digest(set.Rows.Select(row => row.Form)), set.WholeCorpusReason,
             [.. (screen?.Fallbacks ?? []).Select(item => new TrialAffectedFallback(item.Query, item.Side, item.Code))],

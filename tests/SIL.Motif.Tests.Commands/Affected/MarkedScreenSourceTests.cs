@@ -23,11 +23,13 @@ public sealed class MarkedScreenSourceTests(PristineProjectFixture pristine)
     private sealed class Canned(Func<string, PanGlossRequest.Screen, (string[] Rows, string Summary)> write) : IPanGlossInvoker
     {
         public List<string> Queries { get; } = [];
+        public List<TimeSpan?> Caps { get; } = [];
 
         public Task<PanGlossOutcome> RunAsync(PanGlossRequest request, string label, CancellationToken cancellationToken, TimeSpan? wallClockCap = null)
         {
             var screen = (PanGlossRequest.Screen)request;
             Queries.Add(File.ReadAllText(screen.QueriesPath!));
+            Caps.Add(wallClockCap);
             var (rows, summary) = write(label, screen);
             File.WriteAllLines(screen.RowsPath, rows);
             File.WriteAllText(screen.SummaryPath, summary);
@@ -476,6 +478,191 @@ public sealed class MarkedScreenSourceTests(PristineProjectFixture pristine)
         Assert.True(MarkedScreenSource.WallClockCap(154_004, 1_413) > TimeSpan.FromHours(1));
         Assert.Equal(baseCap, MarkedScreenSource.WallClockCap(0, 5000));
         Assert.Equal(Timeout.InfiniteTimeSpan, MarkedScreenSource.WallClockCap(10_000_000, 5_000));
+    }
+
+    private static OperationMarks MarkedOp(string opId, string primaryGuid, IReadOnlyList<MarkedObject> before, IReadOnlyList<MarkedObject> after)
+    {
+        var query = new MarkQuery($"{opId}/{primaryGuid}", opId, before, after);
+        return new OperationMarks(opId, "lexical/lexEntry/synthetic", OperationDisposition.Marked, null, query, []);
+    }
+
+    private static string[] SentQueryNames(string queriesJson)
+    {
+        using var document = JsonDocument.Parse(queriesJson);
+        return [.. document.RootElement.GetProperty("queries").EnumerateArray().Select(item => item.GetProperty("name").GetString()!)];
+    }
+
+    private static string SummaryMany(Dictionary<string, Dictionary<string, object?>> queries) =>
+        JsonSerializer.Serialize(new Dictionary<string, object?>
+        {
+            ["build"] = new Dictionary<string, object?> { ["status"] = "built", ["reason"] = null },
+            ["queries"] = queries,
+        });
+
+    [Fact]
+    public void SixOpsSharingOneNewRootSendOneQueryPerSideAndFanOutRowsAndOperationCounts()
+    {
+        var rootId = Guid.NewGuid().ToString("D");
+        var ops = Enumerable.Range(0, 6).Select(i => MarkedOp($"op-{i}", Guid.NewGuid().ToString("D"),
+            [new MarkedObject("root", rootId, true)],
+            [new MarkedObject("root", rootId, false)])).ToArray();
+        var marks = new AffectedMarks(ops);
+        var expectedNames = ops.Select(op => op.Query!.Name).Order(StringComparer.Ordinal).ToArray();
+        var canonical = ops[0].Query!.Name;
+
+        var invoker = new Canned((label, _) =>
+        {
+            if (label.EndsWith("before"))
+                return (LinesFor(Words, (i, w) => Row(i, w, "undecided", "no", reason: "screen.not-asked")).ToArray(),
+                    SummaryMany(new() { [canonical] = new() { ["status"] = "absent" } }));
+            return (LinesFor(Words, (i, w) => w is "maybe" or "gone"
+                ? Row(i, w, "yes", "maybe", [canonical])
+                : Row(i, w, "no", "no")).ToArray(),
+                SummaryMany(new() { [canonical] = new() { ["status"] = "followed" } }));
+        });
+
+        var run = Run(invoker, marks);
+        var set = AffectedSet.Compute(AffectedSet.Universe(Words, []), marks, run);
+
+        Assert.Equal(2, invoker.Queries.Count);
+        Assert.Equal([canonical], SentQueryNames(invoker.Queries[0]));
+        Assert.Equal([canonical], SentQueryNames(invoker.Queries[1]));
+        Assert.Equal(2, run.MarksSent);
+        Assert.Equal(0, run.MarksRefused);
+        Assert.Null(run.WholeCorpusReason);
+        Assert.Empty(run.Fallbacks);
+        Assert.Equal(expectedNames, set.Rows.Single(row => row.Form == "maybe").Objects);
+        Assert.Equal(expectedNames, set.Rows.Single(row => row.Form == "gone").Objects);
+        Assert.All(set.Operations, op => Assert.Equal(2, op.Words));
+    }
+
+    [Fact]
+    public void RefusalAndEnvGateFanOutToEveryAliasedQueryNameAndKeepMarksRefusedUnique()
+    {
+        var rootId = Guid.NewGuid().ToString("D");
+        var ops = Enumerable.Range(0, 6).Select(i => MarkedOp($"op-{i}", Guid.NewGuid().ToString("D"),
+            [new MarkedObject("root", rootId, true)],
+            [new MarkedObject("root", rootId, false)])).ToArray();
+        var marks = new AffectedMarks(ops);
+        var canonical = ops[0].Query!.Name;
+
+        var invoker = new Canned((label, _) => label.EndsWith("after")
+            ? (["{not json"], SummaryMany(new()
+            {
+                [canonical] = new()
+                {
+                    ["status"] = "refused",
+                    ["code"] = AffectedFallbacks.NonHeadRestriction,
+                    ["envGate"] = new Dictionary<string, object?> { ["status"] = "wide", ["reason"] = "wide.circumfix" },
+                },
+            }))
+            : (LinesFor(Words, (i, w) => Row(i, w, "no", "no")).ToArray(),
+                SummaryMany(new()
+                {
+                    [canonical] = new()
+                    {
+                        ["status"] = "absent",
+                        ["envGate"] = new Dictionary<string, object?> { ["status"] = "applied" },
+                    },
+                })));
+
+        var run = Run(invoker, marks);
+        var set = AffectedSet.Compute(AffectedSet.Universe(Words, []), marks, run);
+
+        Assert.Equal(2, run.MarksSent);
+        Assert.Equal(1, run.MarksRefused);
+        Assert.Equal(ops.Select(op => new MarkedFallback(op.Query!.Name, "after", AffectedFallbacks.NonHeadRestriction)), run.Fallbacks);
+        Assert.Equal(
+            ops.Select(op => new MarkedEnvGate(op.Query!.Name, "before", "applied", null))
+                .Concat(ops.Select(op => new MarkedEnvGate(op.Query!.Name, "after", "wide", "wide.circumfix"))),
+            run.EnvGates);
+        Assert.Equal(AffectedFallbacks.QueryRefused, set.WholeCorpusReason);
+        Assert.All(set.Operations, op =>
+        {
+            Assert.Equal("unmarkable", op.Disposition);
+            Assert.Equal(AffectedFallbacks.NonHeadRestriction, op.Reason);
+            Assert.Null(op.Words);
+        });
+    }
+
+    [Fact]
+    public void DistinctPayloadsAreNotCollapsedAndPerSideDeduplicationTracksEachSideIndependently()
+    {
+        var idA = Guid.NewGuid().ToString("D");
+        var idB = Guid.NewGuid().ToString("D");
+        var ops = new[]
+        {
+            // Shares before payload with op-1, differs on after payload.
+            MarkedOp("op-0", idA, [new MarkedObject("root", idA, true)], [new MarkedObject("root", idA, false)]),
+            MarkedOp("op-1", idB, [new MarkedObject("root", idA, true)], [new MarkedObject("root", idB, false)]),
+            // Differs by mayBeAbsent, kind, null id vs empty id, and object list length on both sides.
+            MarkedOp("op-2", idA, [new MarkedObject("root", idA, false)], [new MarkedObject("root", idA, true)]),
+            MarkedOp("op-3", idA, [new MarkedObject("affix", idA, false)], [new MarkedObject("affix", idA, false)]),
+            MarkedOp("op-4", idA, [new MarkedObject("compound-default", null, false)], [new MarkedObject("compound-default", null, false)]),
+            MarkedOp("op-5", idA, [new MarkedObject("compound-default", "", false)], [new MarkedObject("compound-default", "", false)]),
+            MarkedOp("op-6", idA, [new MarkedObject("root", idA, false), new MarkedObject("root", idB, false)],
+                [new MarkedObject("root", idA, false), new MarkedObject("root", idB, false)]),
+        };
+        var marks = new AffectedMarks(ops);
+
+        var invoker = new Canned((label, _) =>
+        {
+            var queries = label.EndsWith("before")
+                ? new[] { ops[0], ops[2], ops[3], ops[4], ops[5], ops[6] }
+                : ops;
+            return (LinesFor(Words, (i, w) => (label.EndsWith("before"), w) switch
+            {
+                (true, "maybe") => Row(i, w, "yes", "maybe", [ops[0].Query!.Name]),
+                (true, "gone") => Row(i, w, "yes", "maybe", [ops[0].Query!.Name, ops[3].Query!.Name]),
+                (false, "no") => Row(i, w, "yes", "maybe", [ops[1].Query!.Name]),
+                _ => Row(i, w, "no", "no"),
+            }).ToArray(),
+                SummaryMany(queries.ToDictionary(op => op.Query!.Name, _ => new Dictionary<string, object?> { ["status"] = "followed" })));
+        });
+
+        var run = Run(invoker, marks);
+        var set = AffectedSet.Compute(AffectedSet.Universe(Words, []), marks, run);
+
+        Assert.Equal(6, SentQueryNames(invoker.Queries[0]).Length);
+        Assert.Equal(7, SentQueryNames(invoker.Queries[1]).Length);
+        Assert.Equal(13, run.MarksSent);
+        Assert.Equal(0, run.MarksRefused);
+        Assert.Equal(
+            new[] { ops[0].Query!.Name, ops[1].Query!.Name }.Order(StringComparer.Ordinal),
+            set.Rows.Single(row => row.Form == "maybe").Objects);
+        Assert.Equal(
+            new[] { ops[0].Query!.Name, ops[1].Query!.Name, ops[3].Query!.Name }.Order(StringComparer.Ordinal),
+            set.Rows.Single(row => row.Form == "gone").Objects);
+        Assert.Equal([ops[1].Query!.Name], set.Rows.Single(row => row.Form == "no").Objects);
+        Assert.Equal(2, set.Operations.Single(op => op.Operation == "op-0").Words);
+        Assert.Equal(3, set.Operations.Single(op => op.Operation == "op-1").Words);
+        Assert.Equal(1, set.Operations.Single(op => op.Operation == "op-3").Words);
+    }
+
+    [Fact]
+    public void WallClockCapUsesTheDeduplicatedQueryCountForEachSide()
+    {
+        var rootId = Guid.NewGuid().ToString("D");
+        // 150 ops collapse to 1 query on before and stay 150 distinct queries on after.
+        var ops = Enumerable.Range(0, 150).Select(i =>
+        {
+            var uniqueId = Guid.NewGuid().ToString("D");
+            return MarkedOp($"op-{i}", uniqueId,
+                [new MarkedObject("root", rootId, true)],
+                [new MarkedObject("root", uniqueId, false)]);
+        }).ToArray();
+        var marks = new AffectedMarks(ops);
+
+        var invoker = new Canned((label, _) => (LinesFor(Words, (i, w) => Row(i, w, "no", "no")).ToArray(),
+            SummaryMany((label.EndsWith("before") ? ops.Take(1) : ops)
+                .ToDictionary(op => op.Query!.Name, _ => new Dictionary<string, object?> { ["status"] = "followed" }))));
+
+        var run = Run(invoker, marks);
+
+        Assert.Equal(2, invoker.Caps.Count);
+        Assert.Equal(MarkedScreenSource.WallClockCap(Words.Length, 1), invoker.Caps[0]);
+        Assert.Equal(MarkedScreenSource.WallClockCap(Words.Length, 150), invoker.Caps[1]);
+        Assert.Equal(151, run.MarksSent);
     }
 
     private sealed class Cancelling : IPanGlossInvoker

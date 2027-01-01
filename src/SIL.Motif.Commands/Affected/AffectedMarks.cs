@@ -111,13 +111,16 @@ public sealed class AffectedMarks
     public IReadOnlyList<string> DirectWords =>
         [.. Operations.SelectMany(op => op.Words).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
 
+    /// <summary>One object as the screen reads it: <c>{kind, mayBeAbsent}</c> or <c>{kind, id, mayBeAbsent}</c>.</summary>
+    internal static object WireObject(MarkedObject item) => item.Id is null
+        ? new { kind = item.Kind, mayBeAbsent = item.MayBeAbsent }
+        : new { kind = item.Kind, id = item.Id, mayBeAbsent = item.MayBeAbsent };
+
     /// <summary>The queries as the screen reads them for one side: <c>[{name, objects: [{kind, id, mayBeAbsent}]}]</c>.</summary>
     public string QueriesJson(bool after) => JsonSerializer.Serialize(Queries.Select(query => new
     {
         name = query.Name,
-        objects = (after ? query.After : query.Before).Select(item => item.Id is null
-            ? (object)new { kind = item.Kind, mayBeAbsent = item.MayBeAbsent }
-            : new { kind = item.Kind, id = item.Id, mayBeAbsent = item.MayBeAbsent }),
+        objects = (after ? query.After : query.Before).Select(WireObject),
     }));
 
     /// <summary>
