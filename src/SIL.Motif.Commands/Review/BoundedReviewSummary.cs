@@ -735,7 +735,7 @@ internal static class BoundedReviewSummary
     private static JsonObject WithAlertsFirst(JsonObject summary, JsonObject alerts)
     {
         var ordered = new JsonObject();
-        var entries = summary.ToList();
+        var entries = summary.Where(pair => pair.Key != "alerts").ToList();
         summary.Clear();
         foreach (var (key, value) in entries.Take(2)) ordered[key] = value;
         ordered["alerts"] = alerts;

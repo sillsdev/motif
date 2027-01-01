@@ -126,7 +126,8 @@ public sealed class BoundedReviewSummaryTests
         Assert.NotNull(result.Json);
         Assert.True(Encoding.UTF8.GetByteCount(result.Json!) <= ProposalTrialRequest.BudgetBytes,
             $"Expected <= {ProposalTrialRequest.BudgetBytes} bytes, got {Encoding.UTF8.GetByteCount(result.Json!)}");
-        var counts = JsonNode.Parse(result.Json!)!["counts"]!;
+        var root = JsonNode.Parse(result.Json!)!.AsObject();
+        var counts = root["counts"]!;
         Assert.Equal(10, counts["featureOnlyChanges"]!["words"]!.GetValue<long>());
         Assert.Equal(10, counts["allomorphOnlyChanges"]!["words"]!.GetValue<long>());
         Assert.Equal(10, counts["senseReducedChanges"]!["words"]!.GetValue<long>());
@@ -135,6 +136,11 @@ public sealed class BoundedReviewSummaryTests
             Assert.Equal(5, row!["removedSenseIds"]!.AsArray().Count);
             Assert.Equal(7, row["removedSenseIdsOmitted"]!.GetValue<int>());
         }
+        var shrunkAlerts = root["alerts"]!["featureChanges"]!.AsArray();
+        Assert.True(shrunkAlerts.Count < 10,
+            $"Expected alerts.featureChanges to shrink under the 8 KB budget, got {shrunkAlerts.Count} items");
+        Assert.Equal(10 - shrunkAlerts.Count, root["alerts"]!["featureChangesOmitted"]!.GetValue<int>());
+        Assert.Equal(shrunkAlerts.Count, counts["featureOnlyChanges"]!["changes"]!.AsArray().Count);
     }
 
     [Fact]
