@@ -149,8 +149,8 @@ public sealed class ParserWorkGuardTests(PristineProjectFixture pristine, ITestO
             var (_, secondCost) = await CommandCost.OfAsync(() => Task.FromResult(Query()), () => [root]);
             var afterSecond = SnapshotBytes(root);
 
-            output.WriteLine("first:  " + firstCost.Line("firstQuery"));
-            output.WriteLine("second: " + secondCost.Line("repeatQuery"));
+            output.WriteLine($"first:  projectLoads={firstCost.ProjectLoads} grammarExports={firstCost.GrammarExports} keptBytes={firstCost.KeptBytes} parserProcesses={firstCost.ParserProcesses}");
+            output.WriteLine($"second: projectLoads={secondCost.ProjectLoads} grammarExports={secondCost.GrammarExports} keptBytes={secondCost.KeptBytes} parserProcesses={secondCost.ParserProcesses}");
             Assert.True(firstCost.ParserProcesses > 0, "expected the first query to start a parser process");
             Assert.Equal(0, secondCost.ParserProcesses);
             Assert.Equal(0, secondCost.GrammarExports);

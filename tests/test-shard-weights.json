@@ -1475,7 +1475,6 @@
   "SIL.Motif.Tests.RecordStore.StorageContractTests": 12.9,
   "SIL.Motif.Tests.RecordStore.StoreCoreTests": 13.0,
   "SIL.Motif.Tests.RecordStore.TemporaryStoreTests": 0.5,
-  "SIL.Motif.Tests.Retirement.AllomorphReferenceFootprintSampleSurveyTests": 0.0,
   "SIL.Motif.Tests.Retirement.AllomorphReferenceFootprintTests": 0.2,
   "SIL.Motif.Tests.Retirement.AllomorphRetargetOperationsTests": 10.8,
   "SIL.Motif.Tests.Retirement.AllomorphRuleRetirementAcceptanceTests": 43.1,
