@@ -47,10 +47,6 @@ public static class ParsimonyCommands
     public const string ReviewedNegativeRetractionConfirmationPhrase =
         "I confirm this reviewed negative should be withdrawn.";
 
-    /// <summary>Reads the current retirement Draft's Dry Run and any stored paired evidence.</summary>
-    public static CommandOutcome<RetirementReviewQueryResponse> ReadRetirementReview(
-        ReadRetirementReviewRequest request) => RetirementProposalReviewQuery.Read(request);
-
     /// <summary>
     /// Queues the requested fixed measure. A Grammar-group measure, or <c>all</c>, captures a Baseline first when
     /// none is current; an existing Baseline is never refreshed.
@@ -229,125 +225,6 @@ public static class ParsimonyCommands
         });
     }
 
-    /// <summary>Queues candidate evidence for the exact completed Dry Run named by the request.</summary>
-    /// <param name="request">The candidate evidence to queue.</param>
-    /// <param name="parserPath">The parser the woken runner will use, recorded on the job; null records none.</param>
-    public static CommandOutcome<JobEnqueuedResponse> EnqueueCandidate(EnqueueParsimonyCandidateRequest request,
-        string? parserPath = null)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        var admission = ParsimonyAdmission.Check(request.MeasureId, request.EvidenceScope, request.AssessmentIds) ??
-            ParsimonyAdmission.CheckDryRunJobId(request.DryRunJobId);
-        if (admission is not null) return CommandOutcome<JobEnqueuedResponse>.Refused(admission);
-        var assessmentIds = request.AssessmentIds ?? [];
-
-        return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
-        {
-            JobProposalContent dryRunInput;
-            DryRunSourceBinding sourceBinding;
-            ParsimonyCandidateSource? candidateSource;
-            try
-            {
-                candidateSource = ParsimonyCandidateSource.Read(database, request.DryRunJobId);
-                if (candidateSource is null)
-                    return CommandOutcome<JobEnqueuedResponse>.Refused(new Refusal(
-                        ParsimonyRefusalCodes.DryRunRequired, FailureReason.Refused,
-                        ParsimonyAdmission.DryRunRequiredMessage));
-                dryRunInput = candidateSource.DryRunInput;
-                sourceBinding = candidateSource.Source;
-            }
-            catch (Exception exception) when (exception is InvalidDataException or ArgumentException or IOException or
-                ProposalContentUnavailableException)
-            {
-                return CommandOutcome<JobEnqueuedResponse>.Refused(new Refusal(
-                    ParsimonyRefusalCodes.DryRunEvidenceMissing, FailureReason.Refused,
-                    "This Dry Run lacks frozen source or prerequisite evidence. Rerun its Dry Run."));
-            }
-            var dryRun = candidateSource.Job;
-            if (assessmentIds.Count > 0)
-            {
-                var invalid = ValidateAssessmentReferences(database, assessmentIds, sourceBinding.Token,
-                    sourceSha256: null, dryRunInput.Proposal.ProposalId,
-                    dryRunInput.Proposal.IntentDigest);
-                if (invalid is not null)
-                    return CommandOutcome<JobEnqueuedResponse>.Refused(new Refusal(
-                        ParsimonyRefusalCodes.InvalidAssessment, FailureReason.Refused, invalid));
-            }
-            ParsimonyScopeBinding scopeBinding;
-            if (request.EvidenceScope == ParsimonyEvidenceScopeKind.ProjectApproved)
-            {
-                scopeBinding = new ParsimonyScopeBinding(ParsimonyEvidenceScopeKind.ProjectApproved, null);
-            }
-            else
-            {
-                var current = new BaselineRepository(database).GetCurrentEvidence(dryRun.ProjectKey);
-                if (current is null || current.Baseline.Token != sourceBinding.Token)
-                    return CommandOutcome<JobEnqueuedResponse>.Refused(new Refusal(
-                        ParsimonyRefusalCodes.SelectionUnavailable, FailureReason.Refused,
-                        "The original Baseline's Default Selection is no longer available. Use 'project-approved' " +
-                        "scope or rerun the Dry Run against the current Baseline."));
-                var saved = new NamedSelectionRepository(database).GetDefault();
-                if (saved is null)
-                    return CommandOutcome<JobEnqueuedResponse>.Refused(new Refusal(
-                        ParsimonyRefusalCodes.SelectionUnavailable, FailureReason.Refused,
-                        "No Default Selection is saved for this project."));
-                var resolved = CurrentEvidenceQuery.ResolveSelection(current.Summary, saved);
-                if (!resolved.Succeeded) return CommandOutcome<JobEnqueuedResponse>.Refused(resolved.Refusal!);
-                var selection = resolved.Value!.Selection;
-                scopeBinding = new ParsimonyScopeBinding(request.EvidenceScope,
-                    new ParsimonySelectionSnapshot(selection.Name, resolved.Value!.ChosenTextIds, saved.AddedWords,
-                        selection.Words, selection.Sha256));
-            }
-
-            RetirementExpectationTranslation? retirementTranslation;
-            try
-            {
-                retirementTranslation = CaptureRetirementTranslation(database, dryRunInput, sourceBinding,
-                    scopeBinding, dryRun.DryRunJson);
-            }
-            catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or
-                                               InvalidDataException or JsonException or FormatException or
-                                               IOException or NotSupportedException)
-            {
-                return CommandOutcome<JobEnqueuedResponse>.Refused(new Refusal(
-                    ParsimonyRefusalCodes.RetirementExpectationsUnavailable, FailureReason.Refused,
-                    "Frozen retirement expectations could not be captured from the Dry Run source: " +
-                    exception.Message));
-            }
-
-            var input = new ParsimonyCandidateJobInput(ParsimonyCandidateJobInput.CurrentSchemaVersion,
-                dryRun.JobId, request.MeasureId, scopeBinding, assessmentIds, retirementTranslation);
-            var jobId = CanonicalId.Mint("job/").Value;
-            var json = JsonSerializer.Serialize(input, MotifJson.CreateOptions());
-            var created = new JobRepository(database).CreateWithAssessments(jobId, dryRun.ProjectKey,
-                ParsimonyCandidateEvidenceBuilder.JobKind, JobParserPin.Stamp(json, parserPath),
-                DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture), assessmentIds);
-            return CommandOutcome<JobEnqueuedResponse>.Success(
-                new JobEnqueuedResponse(created.JobId, created.Kind, created.ProjectKey));
-        });
-    }
-
-    private static RetirementExpectationTranslation? CaptureRetirementTranslation(MotifDatabase database,
-        JobProposalContent dryRunInput, DryRunSourceBinding sourceBinding, ParsimonyScopeBinding scopeBinding,
-        string? publishedDryRunJson)
-    {
-        var proposalId = CanonicalId.Parse(dryRunInput.Proposal.ProposalId);
-        var draftRecord = new ProposalRepository(database).ListDrafts()
-            .SingleOrDefault(item => item.ProposalId == proposalId);
-        if (draftRecord?.ProposalJson is not { } draftJson) return null;
-        var draft = JsonSerializer.Deserialize<DraftDocument>(draftJson, new JsonSerializerOptions(JsonSerializerDefaults.Web))
-            ?? throw new InvalidDataException("The retirement Draft is empty.");
-        var proposal = dryRunInput.Proposal.Validate();
-        var retirement = RetirementReviewEvidenceCapture.FindRetirementComposition(draft, proposal);
-        if (retirement is null) return null;
-        if (publishedDryRunJson is null)
-            throw new InvalidDataException("The completed retirement Dry Run has no published effects.");
-
-        using var source = BaselineReadCache.Open(sourceBinding.FwDataPath);
-        return RetirementReviewEvidenceCapture.CaptureTranslation(draftJson, proposal, sourceBinding.Token,
-            source.Cache, PublishedDryRunCodec.ReadPublished(publishedDryRunJson), scopeBinding);
-    }
-
     private static string? ValidateAssessmentReferences(MotifDatabase database,
         IReadOnlyList<string> assessmentIds, BaselineToken baselineToken, string? sourceSha256,
         string? proposalId, string? proposalIntentDigest)
@@ -384,55 +261,6 @@ public static class ParsimonyCommands
                 return $"Parser Assessment '{assessmentId}' was measured against different .fwdata bytes.";
         }
         return null;
-    }
-
-    /// <summary>Waits for candidate evidence and returns the stored before and after Reports.</summary>
-    public static CommandOutcome<ParsimonyCandidateEvidenceResponse> WaitCandidate(
-        WaitForParsimonyCandidateRequest request) => WaitCandidate(request, CancellationToken.None);
-
-    /// <summary>Waits for candidate evidence; cancelling the token cancels the job and ends the wait.</summary>
-    public static CommandOutcome<ParsimonyCandidateEvidenceResponse> WaitCandidate(
-        WaitForParsimonyCandidateRequest request, CancellationToken cancellation, Action? wakeRunner = null)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        var waited = JobWait.WaitAsync(request.FwDataPath, request.JobId, null, cancellation,
-            request.Timeout, request.ProductVersion, wakeRunner: wakeRunner, startsJob: true).GetAwaiter().GetResult();
-        if (!waited.Succeeded) return CommandOutcome<ParsimonyCandidateEvidenceResponse>.Refused(waited.Refusal!);
-        if (waited.Value!.Status != JobStatus.Completed)
-        {
-            var detail = ProjectStoreCommand.ReadExisting(request.FwDataPath,
-                CommandOutcome<string>.Success("The candidate Parsimony job did not complete."),
-                (database, _) =>
-                CommandOutcome<string>.Success(ReadJobFailure(database, request.JobId)));
-            return CommandOutcome<ParsimonyCandidateEvidenceResponse>.Refused(new Refusal(
-                ParsimonyRefusalCodes.CandidateFailed, FailureReason.Refused,
-                detail.Succeeded ? detail.Value! : "The candidate Parsimony job did not complete."));
-        }
-
-        return ProjectStoreCommand.ReadExisting(request.FwDataPath,
-            CommandOutcome<ParsimonyCandidateEvidenceResponse>.Refused(new Refusal(ParsimonyRefusalCodes.CandidateResultMissing, FailureReason.StoreInconsistent, "The completed candidate job has no stored evidence response.")),
-            (database, _) =>
-        {
-            var resultJson = new JobRepository(database).Get(request.JobId)?.ResultJson;
-            if (resultJson is null)
-                return CommandOutcome<ParsimonyCandidateEvidenceResponse>.Refused(new Refusal(
-                    ParsimonyRefusalCodes.CandidateResultMissing, FailureReason.StoreInconsistent,
-                    "The completed candidate job has no stored evidence response."));
-            try
-            {
-                var response = JsonSerializer.Deserialize<ParsimonyCandidateEvidenceResponse>(resultJson,
-                    MotifJson.CreateOptions());
-                if (response is null || response.SchemaVersion != 1 || response.Candidate.DryRunJobId.Length == 0)
-                    throw new JsonException("The candidate response shape is incomplete.");
-                return CommandOutcome<ParsimonyCandidateEvidenceResponse>.Success(response);
-            }
-            catch (Exception exception) when (exception is JsonException or ArgumentException or InvalidOperationException)
-            {
-                return CommandOutcome<ParsimonyCandidateEvidenceResponse>.Refused(new Refusal(
-                    ParsimonyRefusalCodes.CandidateResultInvalid, FailureReason.StoreInconsistent,
-                    "The stored candidate evidence response is malformed."));
-            }
-        });
     }
 
     /// <summary>Waits for one report job and returns the report recorded by that job.</summary>

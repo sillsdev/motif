@@ -8,7 +8,6 @@
     { "tool": "motif_parsimony_measures" },
     { "tool": "motif_run_parsimony_measure" },
     { "tool": "motif_parsimony_status" },
-    { "tool": "motif_retirement_review" },
     { "tool": "motif_proposal_black" },
     { "tool": "motif_parsimony_record_types" },
     { "tool": "motif_dispose_parsimony_finding" },

@@ -42,7 +42,6 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
         ["motif_progress"] = "needs a Text scope and mode",
         ["motif_query"] = "the request needs a typed argument the generic fixture value cannot supply",
         ["motif_report"] = "needs a registered report kind",
-        ["motif_retirement_review"] = "needs a stored Draft Proposal",
         ["motif_source_passage"] = "needs a Source and passage reference",
     };
 

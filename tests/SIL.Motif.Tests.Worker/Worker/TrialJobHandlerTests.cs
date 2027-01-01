@@ -3531,9 +3531,6 @@ public sealed partial class TrialJobHandlerTests : IDisposable
         return [$"{prefix}-0", $"{prefix}-1"];
     }
 
-    private JobRecord[] CandidateJobs() => _jobs.ListByProjectAndKind(ProjectWorkspaceKey.Compute(_project),
-        ParsimonyCandidateEvidenceBuilder.JobKind).ToArray();
-
     private (TrialJobHandler Handler, CanonicalId ProposalId, string ProposalJson, ProjectLaneRegistry Lanes,
         PanGlossInvoker Invoker) ParsimonyHandler(string parserPath)
     {
@@ -3564,7 +3561,7 @@ public sealed partial class TrialJobHandlerTests : IDisposable
         var trial = RunAndFinish(handler, CreateTrialJob(proposalJson));
 
         Assert.Equal(JobStatus.Completed, trial.Status);
-        Assert.Empty(CandidateJobs());
+        Assert.Empty(_jobs.ListByProjectAndKind(ProjectWorkspaceKey.Compute(_project), "parsimony-report"));
         var compared = StoredParsimony(trial)!;
         Assert.Null(compared.NotAvailableReason);
         Assert.Equal(ParsimonyWarningLimits.Defaults.Keys, compared.Checks.Select(check => check.MeasureId));
@@ -3650,10 +3647,10 @@ public sealed partial class TrialJobHandlerTests : IDisposable
     }
 
     [Fact]
-    public void AParseQueuedLaterIsClaimedBeforeAQueuedParsimonyJob()
+    public void AParseQueuedLaterIsClaimedBeforeAQueuedBaselineSummaryJob()
     {
         var project = ProjectWorkspaceKey.Compute(_project);
-        var parsimony = _jobs.Create(Guid.NewGuid().ToString("N"), project, ParsimonyCandidateEvidenceBuilder.JobKind,
+        var summary = _jobs.Create(Guid.NewGuid().ToString("N"), project, BaselineSummaryJob.JobKind,
             "{}", "2026-08-29T00:00:00Z");
         var later = _jobs.Create(Guid.NewGuid().ToString("N"), project, "parsimony-report",
             "{\"measureId\":\"all\",\"scopeBinding\":null}", "2099-01-01T00:00:00Z");
@@ -3662,7 +3659,7 @@ public sealed partial class TrialJobHandlerTests : IDisposable
         var now = DateTimeOffset.UtcNow.ToString("O");
         Assert.Equal(later.JobId, claims.PeekHead(project, now)!.Value.JobId);
         Assert.Equal(later.JobId, claims.Claim(project, "runner", now, TimeSpan.FromMinutes(1))!.JobId);
-        Assert.Equal(parsimony.JobId, claims.Claim(project, "runner", now, TimeSpan.FromMinutes(1))!.JobId);
+        Assert.Equal(summary.JobId, claims.Claim(project, "runner", now, TimeSpan.FromMinutes(1))!.JobId);
     }
 
     private JobRecord RunAndFinish(TrialJobHandler handler, JobRecord job)

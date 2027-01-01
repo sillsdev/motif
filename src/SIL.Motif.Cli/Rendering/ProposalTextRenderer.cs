@@ -495,30 +495,6 @@ internal static class ProposalTextRenderer
         text.AppendLine("    Summary: " + entry.Summary);
         foreach (var effect in entry.Effects.Take(CliTextFormatting.TextListLimit)) CliTextFormatting.RenderEffectView(text, "    Effect", effect);
         CliTextFormatting.AppendTextListOverflow(text, entry.Effects.Count, CliTextFormatting.TextListLimit);
-        foreach (var reading in entry.AffectedReadings.Take(CliTextFormatting.TextListLimit)) RenderAffectedReading(text, reading);
-        CliTextFormatting.AppendTextListOverflow(text, entry.AffectedReadings.Count, CliTextFormatting.TextListLimit);
-        foreach (var part in entry.Parts.Take(CliTextFormatting.TextListLimit)) RenderReviewPart(text, part);
-        CliTextFormatting.AppendTextListOverflow(text, entry.Parts.Count, CliTextFormatting.TextListLimit);
-    }
-
-    private static void RenderAffectedReading(StringBuilder text, RetirementAffectedReading reading)
-    {
-        text.AppendLine($"    Affected reading {reading.CaseId} for {reading.Word} ({reading.WordformId ?? "no wordform id"}): " +
-            $"{reading.SurfaceBefore} → {reading.SurfaceAfter ?? "(none)"}; {reading.Opinion}; {reading.VerificationStatus}.");
-        text.AppendLine($"      Rule attribution: {reading.RuleAttributionStatus}" +
-            (reading.RuleId is null ? "." : $" ({reading.RuleId})."));
-        if (reading.AttributionDetail is not null) text.AppendLine("      Attribution detail: " + reading.AttributionDetail);
-    }
-
-    private static void RenderReviewPart(StringBuilder text, RetirementReviewPart part)
-    {
-        text.AppendLine($"    Part {part.Title} ({part.Id}):");
-        CliTextFormatting.RenderLimitedValues(text, "      operations", part.OperationIds, id => id);
-        foreach (var effect in part.Effects.Take(CliTextFormatting.TextListLimit)) CliTextFormatting.RenderEffectView(text, "      Effect", effect);
-        CliTextFormatting.AppendTextListOverflow(text, part.Effects.Count, CliTextFormatting.TextListLimit);
-        foreach (var detail in part.Details.Take(CliTextFormatting.TextListLimit))
-            text.AppendLine($"      Detail {detail.Kind} {detail.Label}: {detail.BeforeText ?? "(none)"} → {detail.AfterText ?? "(none)"}");
-        CliTextFormatting.AppendTextListOverflow(text, part.Details.Count, CliTextFormatting.TextListLimit);
     }
 
     internal static string RenderProposalStandings(ProposalStandings standings)

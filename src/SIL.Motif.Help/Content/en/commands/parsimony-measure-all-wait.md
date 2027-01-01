@@ -18,7 +18,7 @@ Add `--trend <file.tsv>` to append one row per counted class (date, class, eligi
 
 Motif installs no scheduled task. To run the sweep weekly, schedule the same command yourself, for example a Windows Task Scheduler weekly trigger that runs `motif parsimony --project "<fwdata>" --measure all --wait --trend "<folder>\parsimony-trend.tsv"`, or on Linux or macOS a crontab line `0 6 * * 1 motif parsimony --project "<fwdata>" --measure all --wait --trend "<folder>/parsimony-trend.tsv"`. Capture a Baseline first when the project has none current.
 
-`--measure all` applies to a Baseline review only. With `--dry-run`, name one measure.
+`--measure all` applies to a Baseline review only.
 
 Add `--out <file>` to write every finding to a file when the answer is over the 8 KB read budget; `--force` replaces one.
 

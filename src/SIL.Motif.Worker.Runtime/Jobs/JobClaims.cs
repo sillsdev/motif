@@ -69,12 +69,11 @@ public sealed class JobClaims : IJobClaimProtocol
     }
 
     /// <summary>
-    /// Trials and every other kind come first, then the candidate Parsimony job, and the Baseline's summary last: it
+    /// Trials and every other kind come first, and the Baseline's summary last: it
     /// is queued as soon as Capture completes, so it must never start ahead of queued work someone waits for.
     /// </summary>
     internal const string ClaimOrder =
-        "(CASE Kind WHEN 'parsimony-candidate' THEN 1 " +
-        "WHEN '" + SIL.Motif.Worker.Parsimony.BaselineSummaryJob.JobKind + "' THEN 2 ELSE 0 END), QueueOrder, JobId";
+        "(CASE Kind WHEN '" + SIL.Motif.Worker.Parsimony.BaselineSummaryJob.JobKind + "' THEN 1 ELSE 0 END), QueueOrder, JobId";
 
     /// <summary>Reads the identity and position of one project's next claimable row, without claiming it.</summary>
     /// <remarks>

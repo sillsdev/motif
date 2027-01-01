@@ -1905,15 +1905,6 @@ try
                         next => PagingFlags.NextCommand("parsimony expectations", [], expectationNextFlags, next, expectationLimit)), actor));
                 break;
             }
-            if (positionals.Count == 2 && positionals[0] == "retirement-review")
-            {
-                var retirementParsed = CliOptionParser.Parse(SyntaxFor("parsimony retirement-review"), rest, commandWordCount: 1);
-                if (!retirementParsed.Ok)
-                    return Usage(UsageLineFor("parsimony retirement-review"), asJson);
-                result = RenderCommand(ParsimonyCommands.ReadRetirementReview(
-                    new ReadRetirementReviewRequest(retirementParsed.GetValue("project")!, CliProductVersion(), retirementParsed.Positionals[0])));
-                break;
-            }
             if (positionals.Count == 2 && positionals[0] == "negative" &&
                 positionals[1] is "confirm" or "retract")
             {
@@ -1953,50 +1944,6 @@ try
                         disposeParsed.GetValue("reason"), disposeParsed.GetValue("question")), actor));
                 break;
             }
-            if (flags.ContainsKey("dry-run"))
-            {
-                var candidateHasWait = rest.TakeWhile(token => token != "--").Contains("--wait", StringComparer.Ordinal);
-                var candidateParsed = CliOptionParser.Parse(
-                    SyntaxFor(candidateHasWait ? "parsimony --dry-run --wait" : "parsimony --dry-run"), rest);
-                if (!candidateParsed.Ok)
-                    return Usage("Usage: motif parsimony --project <fwdata> --dry-run <job-id> " +
-                        "[--measure <measure-id>] [--evidence-scope project-approved|default-selection] " +
-                        "[--assessment <Coverage-id> ...] [--wait] [--wait-timeout-ms <ms>] [--json]", asJson);
-                var candidateProject = candidateParsed.GetValue("project")!;
-                var candidateDryRunJobId = candidateParsed.GetValue("dry-run")!;
-                var candidateScope = candidateParsed.GetValue("evidence-scope") switch
-                {
-                    null or "project-approved" => ParsimonyEvidenceScopeKind.ProjectApproved,
-                    "default-selection" => ParsimonyEvidenceScopeKind.DefaultSelection,
-                    _ => (ParsimonyEvidenceScopeKind?)null,
-                };
-                if (candidateScope is null)
-                    return Usage("--evidence-scope must be 'default-selection' or 'project-approved'.", asJson);
-                var candidateTimeout = JobCommands.DefaultWaitTimeout;
-                if (candidateHasWait && ParseWaitTimeoutValue(candidateParsed.GetValue("wait-timeout-ms"),
-                    "Usage: motif parsimony --project <fwdata> --dry-run <job-id> --wait " +
-                    "[--measure <measure-id>] [--evidence-scope project-approved|default-selection] " +
-                    "[--wait-timeout-ms <ms>] [--json]", asJson, out candidateTimeout) is { } candidateUsage)
-                    return candidateUsage;
-                var queuedCandidate = ParsimonyCommands.EnqueueCandidate(new EnqueueParsimonyCandidateRequest(
-                    candidateProject, CliProductVersion(), candidateDryRunJobId,
-                    candidateParsed.GetValue("measure") ?? "P-adhoc-duplicate", candidateScope.Value,
-                    CleanRepeatedValues(candidateParsed.GetValues("assessment"))), SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate());
-                result = RenderCommand(queuedCandidate);
-                if (queuedCandidate.Succeeded)
-                {
-                    startRunner(candidateProject, Warn);
-                    if (candidateHasWait)
-                    {
-                        var candidateWakeWarnings = RunnerWarnings.Once(Warn);
-                        result = RunWithConsoleCancellation(cancellationToken => RenderCommand(
-                            ParsimonyCommands.WaitCandidate(new WaitForParsimonyCandidateRequest(candidateProject,
-                                CliProductVersion(), queuedCandidate.Value!.JobId, candidateTimeout),
-                                cancellationToken, () => startRunner(candidateProject, candidateWakeWarnings))));
-                    }
-                }
-                break;
-            }
             if (positionals.FirstOrDefault() == "status")
             {
                 var statusParsed = CliOptionParser.Parse(SyntaxFor("parsimony status"), rest, commandWordCount: 1);
@@ -2027,7 +1974,7 @@ try
                     next => PagingFlags.NextCommand("parsimony measures", [], measureNextFlags, next, measureLimit)), actor));
                 break;
             }
-            if (flags.ContainsKey("group") && !flags.ContainsKey("dry-run"))
+            if (flags.ContainsKey("group"))
             {
                 const string groupUsage = "Usage: motif parsimony --project <fwdata> --group grammar|text|all " +
                     "[--measure <measure-id>] [--assessment <Coverage-id> ...] [--wait-timeout-ms <ms>] [--json]";

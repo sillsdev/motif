@@ -149,14 +149,6 @@ internal static class ParsimonyTools
                 new ReadProposalParsimonyStatusRequest(c.ProjectPath, c.ProductVersion, a.Required("proposal")),
                 c.JobParserPath)))) { Requests = [typeof(ReadProposalParsimonyStatusRequest)] },
 
-        new("motif_retirement_review",
-            "Reads the review state for one staged rule-based allomorph retirement Draft. It returns its latest " +
-            "matching Dry Run and names evidence that is not available yet; it never invents a finding or parser result.",
-            AgentClass.Read, Schema.Object(("draft_id", Schema.String("Exact staged Draft Proposal id."), true)),
-            true, true, false, true,
-            (c, a, ct) => Task.FromResult(ToolOutcome.From(ParsimonyCommands.ReadRetirementReview(
-                new ReadRetirementReviewRequest(c.ProjectPath, c.ProductVersion, a.Required("draft_id")))))) { Requests = [typeof(ReadRetirementReviewRequest)] },
-
         new("motif_revise_parsimony_disposition",
             string.Empty,
             AgentClass.Draft,

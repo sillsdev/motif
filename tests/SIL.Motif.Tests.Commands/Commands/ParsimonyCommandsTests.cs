@@ -58,18 +58,14 @@ public sealed class ParsimonyCommandsTests : IDisposable
     }
 
     [Fact]
-    public void EnqueueAcceptsAllMeasuresForABaselineReportAndRefusesItForACandidate()
+    public void EnqueueAcceptsAllMeasuresForABaselineReport()
     {
         var fwDataPath = CreateProjectWithBaseline("enqueue-all");
 
         var queued = ParsimonyCommands.Enqueue(new EnqueueParsimonyReportRequest(fwDataPath, "1.0",
             ParsimonyAdmission.AllMeasures));
-        var candidate = ParsimonyCommands.EnqueueCandidate(new EnqueueParsimonyCandidateRequest(fwDataPath, "1.0",
-            "job/dry-run", ParsimonyAdmission.AllMeasures));
 
         Assert.True(queued.Succeeded, queued.Refusal?.Message);
-        Assert.False(candidate.Succeeded);
-        Assert.Equal("parsimony.invalid-measure", candidate.Refusal!.Code);
     }
 
     [Fact]

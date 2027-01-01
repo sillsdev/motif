@@ -726,41 +726,6 @@ public static class CommandCatalog
                 ]),
             },
         },
-        new CommandDescriptor("parsimony --dry-run", typeof(EnqueueParsimonyCandidateRequest), typeof(JobEnqueuedResponse), CommandSurface.Released, AgentClass.Evaluate)
-        {
-            NeverRecapturesBaseline = true,
-            Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony --project <fwdata> --dry-run <job-id> [--measure <measure-id>] " +
-                "[--evidence-scope project-approved|default-selection] [--assessment <Coverage-id> ...] [--json]" })
-            {
-                Syntax = new CliCommandSyntax("parsimony",
-                [
-                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
-                    CliCommandSyntax.Opt("dry-run", "<job-id>", required: true),
-                    CliCommandSyntax.Opt("measure", "<measure-id>"),
-                    CliCommandSyntax.Opt("evidence-scope", "project-approved|default-selection"),
-                    CliCommandSyntax.Repeatable("assessment", "<Coverage-id>"),
-                ]),
-            },
-        },
-        new CommandDescriptor("parsimony --dry-run --wait", typeof(WaitForParsimonyCandidateRequest), typeof(ParsimonyCandidateEvidenceResponse), CommandSurface.Released, AgentClass.Evaluate)
-        {
-            NeverRecapturesBaseline = true,
-            Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony --project <fwdata> --dry-run <job-id> --wait [--measure <measure-id>] " +
-                "[--evidence-scope project-approved|default-selection] [--assessment <Coverage-id> ...] " +
-                "[--wait-timeout-ms <ms>] [--json]" })
-            {
-                Syntax = new CliCommandSyntax("parsimony",
-                [
-                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
-                    CliCommandSyntax.Opt("dry-run", "<job-id>", required: true),
-                    CliCommandSyntax.Flag("wait", required: true),
-                    CliCommandSyntax.Opt("measure", "<measure-id>"),
-                    CliCommandSyntax.Opt("evidence-scope", "project-approved|default-selection"),
-                    CliCommandSyntax.Repeatable("assessment", "<Coverage-id>"),
-                    CliCommandSyntax.Opt("wait-timeout-ms", "<ms>"),
-                ]),
-            },
-        },
         new CommandDescriptor("parsimony status", typeof(ReadProposalParsimonyStatusRequest), typeof(ProposalParsimonyStatus), CommandSurface.Released, AgentClass.Read)
         {
             Cli = CliCommandMetadata.FromSyntax("Reports", "parsimony", new CliCommandSyntax(
@@ -768,16 +733,6 @@ public static class CommandCatalog
                 [
                     CliCommandSyntax.Opt("project", "<fwdata>", required: true),
                     CliCommandSyntax.Opt("proposal", "<id>", required: true),
-                ])),
-        },
-        new CommandDescriptor("parsimony retirement-review", typeof(ReadRetirementReviewRequest),
-            typeof(RetirementReviewQueryResponse), CommandSurface.Released, AgentClass.Read)
-        {
-            Cli = CliCommandMetadata.FromSyntax("Reports", "parsimony", new CliCommandSyntax(
-                "parsimony retirement-review",
-                [
-                    CliCommandSyntax.Pos("<draft-id>", required: true),
-                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
                 ])),
         },
         new CommandDescriptor("parsimony measures", typeof(ListParsimonyMeasuresRequest), typeof(ParsimonyMeasureCatalogResponse), CommandSurface.Released, AgentClass.Read)

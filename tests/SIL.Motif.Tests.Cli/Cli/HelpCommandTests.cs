@@ -692,7 +692,7 @@ public sealed class HelpCommandTests : HelpTestBase
         var commands = help.RootElement.GetProperty("entries").EnumerateArray()
             .Where(entry => entry.GetProperty("kind").GetString() == "command")
             .ToDictionary(entry => entry.GetProperty("code").GetString()!, StringComparer.Ordinal);
-        foreach (var name in new[] { "parsimony --dry-run --wait" })
+        foreach (var name in new[] { "parsimony --wait" })
             Assert.Contains("--wait", commands[name].GetRawText(), StringComparison.Ordinal);
     }
 

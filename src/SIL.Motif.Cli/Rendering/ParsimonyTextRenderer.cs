@@ -30,7 +30,7 @@ using SIL.Motif.Worker.Jobs;
 
 namespace SIL.Motif.Cli.Rendering;
 
-/// <summary>Human text renderers for Parsimony, retirement-review, notebook record-type, and composer-search responses.</summary>
+/// <summary>Human text renderers for Parsimony, notebook record-type, and composer-search responses.</summary>
 internal static class ParsimonyTextRenderer
 {
     private static string ParsimonyThresholdOperatorText(ParsimonyThresholdOperator threshold) => threshold switch
@@ -50,71 +50,6 @@ internal static class ParsimonyTextRenderer
             text.AppendLine($"  {type.Name} ({type.Id})");
         CliTextFormatting.AppendTextListOverflow(text, response.RecordTypes.Count, CliTextFormatting.TextListLimit);
         return text.ToString();
-    }
-
-    internal static string RenderParsimonyCandidateEvidence(ParsimonyCandidateEvidenceResponse response)
-    {
-        var text = new StringBuilder();
-        text.AppendLine($"Parsimony comparison for Proposal {response.Candidate.ProposalId}, measure {response.MeasureId}: " +
-            $"{response.FindingChanges.Count:N0} finding change(s).");
-        text.AppendLine($"Approved analyses preserved: {response.ApprovedAnalysisPreservation.PreservedCount:N0}/" +
-            $"{response.ApprovedAnalysisPreservation.BaselineCount:N0} ({response.ApprovedAnalysisPreservation.Status}).");
-        foreach (var tuple in response.ApprovedAnalysisPreservation.UnmatchedBaselineTuples.Take(CliTextFormatting.TextListLimit))
-            text.AppendLine($"  Unmatched Approved analysis: wordform {tuple.WordformGuid}; " +
-                $"analysis {tuple.AnalysisGuid}; content sha256 {tuple.ContentSha256}.");
-        CliTextFormatting.AppendTextListOverflow(text, response.ApprovedAnalysisPreservation.UnmatchedBaselineTuples.Count, CliTextFormatting.TextListLimit);
-        foreach (var change in response.FindingChanges.Take(CliTextFormatting.TextListLimit))
-        {
-            text.AppendLine($"  Finding {change.Change}: {change.FindingId}");
-            RenderCandidateFinding(text, "    Before", change.Before);
-            RenderCandidateFinding(text, "    After", change.After);
-        }
-        CliTextFormatting.AppendTextListOverflow(text, response.FindingChanges.Count, CliTextFormatting.TextListLimit);
-        foreach (var measure in (response.MoreMeasures ?? []).Take(CliTextFormatting.TextListLimit))
-        {
-            text.AppendLine($"  Additional measure: {measure.MeasureId} ({measure.FindingChanges.Count:N0} changes).");
-            foreach (var change in measure.FindingChanges.Take(CliTextFormatting.TextListLimit))
-            {
-                text.AppendLine($"    Finding {change.Change}: {change.FindingId}");
-                RenderCandidateFinding(text, "      Before", change.Before);
-                RenderCandidateFinding(text, "      After", change.After);
-            }
-            CliTextFormatting.AppendTextListOverflow(text, measure.FindingChanges.Count, CliTextFormatting.TextListLimit);
-        }
-        CliTextFormatting.AppendTextListOverflow(text, response.MoreMeasures?.Count ?? 0, CliTextFormatting.TextListLimit);
-        foreach (var timing in (response.StageTimings ?? []).Take(CliTextFormatting.TextListLimit))
-            text.AppendLine($"  Stage {timing.Stage} {timing.Side}: {timing.Milliseconds:N0} ms.");
-        CliTextFormatting.AppendTextListOverflow(text, response.StageTimings?.Count ?? 0, CliTextFormatting.TextListLimit);
-        return text.ToString();
-    }
-
-    private static void RenderCandidateFinding(StringBuilder text, string label, ParsimonyFinding? finding)
-    {
-        if (finding is null)
-        {
-            text.AppendLine(label + ": no finding.");
-            return;
-        }
-        text.AppendLine($"{label}: {finding.Description ?? finding.MeasureId} ({finding.MeasureId}; {finding.Axis}; {finding.Tier}); " +
-            $"{finding.Number.Numerator:N0}/{finding.Number.Denominator:N0} {finding.Number.Unit}; " +
-            $"threshold {ParsimonyThresholdOperatorText(finding.Threshold.Operator)} " +
-            $"{finding.Threshold.Value?.ToString("G", CultureInfo.CurrentCulture) ?? "ranked only"} " +
-            $"({finding.Threshold.Version}).");
-        text.AppendLine($"      Attached to {finding.AttachesTo.Kind} {finding.AttachesTo.Identity}" +
-            (finding.GroupKey is null ? "." : $"; group {finding.GroupKey}."));
-        text.AppendLine($"      Evidence digest: {finding.EvidenceDigest}; verification: {finding.Verification}; recipe: {finding.RecipeLink}.");
-        CliTextFormatting.RenderLimitedValues(text, "      item names", finding.ItemNames, name => name);
-        CliTextFormatting.RenderLimitedValues(text, "      limitations", finding.Limitations, limitation => limitation);
-        foreach (var item in finding.EvidenceObjects.Take(CliTextFormatting.TextListLimit))
-            text.AppendLine($"      Evidence object: {FormatEvidenceObject(item)}.");
-        CliTextFormatting.AppendTextListOverflow(text, finding.EvidenceObjects.Count, CliTextFormatting.TextListLimit);
-    }
-
-    private static string FormatEvidenceObject(ParsimonyEvidenceObject item)
-    {
-        var label = item.StatementKind is null ? item.Kind : $"{item.Kind} ({item.StatementKind})";
-        var identity = item.ObjectGuid ?? item.CaseKey;
-        return identity is null ? label : $"{label} {identity}";
     }
 
     internal static string RenderParsimonyMeasureCatalog(ParsimonyMeasureCatalogResponse response)
@@ -224,22 +159,6 @@ internal static class ParsimonyTextRenderer
                     text.AppendLine($"    unavailable: {reading.UnavailableReason}");
             }
         }
-    }
-
-    internal static string RenderRetirementReview(RetirementReviewQueryResponse response)
-    {
-        if (!response.Applicable)
-            return "This Draft does not contain a rule-based allomorph retirement.\n";
-
-        var text = new StringBuilder();
-        text.AppendLine("Sound-rule replacement review");
-        if (response.DryRun is { } dryRun)
-            text.Append(ProjectionTextRenderer.Render(dryRun));
-        foreach (var item in response.Unavailable)
-            text.AppendLine(item);
-        if (response.Review is { } review)
-            text.Append(ProjectionTextRenderer.Render(review));
-        return text.ToString();
     }
 
     internal static string RenderFindComposer(FindComposerResponse found)

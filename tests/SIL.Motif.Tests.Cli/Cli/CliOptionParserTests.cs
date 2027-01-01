@@ -583,7 +583,7 @@ public sealed class CliOptionParserTests : IDisposable
     {
         string[] migrated =
         [
-            "parsimony status", "parsimony retirement-review", "parsimony measures",
+            "parsimony status", "parsimony measures",
             "parsimony expectations", "parsimony record-types", "parsimony dispose",
             "selection show", "selection set-default", "selection set-limits",
             "phonology-examples save", "phonology-examples show", "phonology-examples check",

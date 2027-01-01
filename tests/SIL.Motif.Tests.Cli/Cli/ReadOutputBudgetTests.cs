@@ -192,7 +192,6 @@ public sealed class ReadOutputBudgetTests(
         ["report --list-kinds"] = "prints the fixed list of report kinds",
         ["parsimony --rule-attempts"] = "needs a stored parsimony report",
         ["parsimony status"] = "needs a Proposal with a parsimony run",
-        ["parsimony retirement-review"] = "needs a Draft retirement review",
         ["phonology-examples show"] = "needs a stored phonology example revision",
         ["phonology-examples results"] = "needs a stored phonology assessment",
         ["guide show"] = "needs a Guide section; measured by TheGuideReadsFitTheBudgetAndPageToTheEnd",

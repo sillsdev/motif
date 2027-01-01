@@ -42,11 +42,6 @@ internal static class RetainedFacts
         new(database, baselines, projectKey, project, options, invoker,
             Checks(factsIntegrity, captureDir), FileDigestCache.Shared);
 
-    public static ParsimonyCandidateEvidenceBuilder Builder(MotifDatabase database, string projectKey,
-        ProjectLocator project, RunnerOptions options, IPanGlossInvoker invoker, ProjectLaneRegistry lanes,
-        Action<string>? factsIntegrity = null) =>
-        new(database, projectKey, project, options, invoker, lanes, Checks(factsIntegrity), FileDigestCache.Shared);
-
     public static ParsimonyBundleRecord LoadCaptured(MotifDatabase database, string resultJson, string captureDir)
     {
         using var result = JsonDocument.Parse(resultJson);

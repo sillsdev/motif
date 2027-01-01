@@ -121,7 +121,6 @@ public sealed class ProposalReviewTests : IDisposable
         var review = Read(fixture, id);
 
         var entry = Assert.IsType<GrammarChangeEntry>(Assert.Single(review.Entries));
-        Assert.Empty(entry.Parts);
         Assert.Equal(2, entry.OperationIds.Count);
     }
 

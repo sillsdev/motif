@@ -136,9 +136,6 @@ public static class ProjectJobHandlers
                 project, options, invoker).RunAsync(job, token),
             [PhonologyCheckJobHandler.JobKind] = (job, token) =>
                 new PhonologyCheckJobHandler(database, baselines, workspaceKey, invoker).RunAsync(job, token),
-            [ParsimonyCandidateEvidenceBuilder.JobKind] = (job, token) =>
-                new ParsimonyCandidateEvidenceBuilder(database, workspaceKey, project, options, invoker, lanes)
-                    .RunAsync(job, token),
         };
 
         if (options.ParserPath is { } parserPath)
