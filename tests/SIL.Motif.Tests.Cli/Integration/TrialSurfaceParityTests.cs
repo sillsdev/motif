@@ -280,9 +280,10 @@ public sealed class TrialSurfaceParityPart3Tests : TrialSurfaceParityBase
             foreach (var work in limitations.Where(item => item!["code"]!.GetValue<string>() == "work-unavailable").ToArray())
                 limitations.Remove(work);
         }
-        // The counted changes are newer than the old golden too.
+        // The counted changes and newly accepted negative words are newer than the old golden too.
         Assert.NotNull(reportLine["report"]!["changeFacts"]);
         reportLine["report"]!.AsObject().Remove("changeFacts");
+        reportLine["report"]!["summary"]!["negatives"]!.AsObject().Remove("newlyAccepted");
         // Same-shape additions are a hint only, so the report no longer says whether they hold anything.
         var oldShapes = oldReport["report"]!["summary"]!["ruleAttempts"]!.AsObject();
         oldShapes.Remove("optedIn");

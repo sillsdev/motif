@@ -60,7 +60,7 @@ public sealed class BaselinePairingTests : IDisposable
 
     private string Grammar(string name, string kind)
     {
-        var path = Path.Combine(_folder, name + ".fwdata");
+        var path = Path.Combine(_folder, name + ".txt");
         File.WriteAllText(path, kind);
         return path;
     }
@@ -95,7 +95,7 @@ public sealed class BaselinePairingTests : IDisposable
         : throw new Xunit.Sdk.XunitException(outcome.Refusal.Code + ": " + outcome.Refusal.Message);
 
     private Func<string, WordformInventory> Inventories(bool switched = true) =>
-        path => path.EndsWith("at.fwdata", StringComparison.Ordinal) ? After(switched) : Before();
+        path => path.EndsWith("at.txt", StringComparison.Ordinal) ? After(switched) : Before();
 
     private static readonly (string, int)[] Tamil = [(House, 10), (Tree, 8), (Water, 6), (Flower, 4)];
 
@@ -156,7 +156,7 @@ public sealed class BaselinePairingTests : IDisposable
     [Fact]
     public void AWordformOnOneSideOnlyIsUnpaired()
     {
-        var response = Ok(Run(null, path => path.EndsWith("at.fwdata", StringComparison.Ordinal) ? After() : Without(Before(), "tree"), words: Tamil));
+        var response = Ok(Run(null, path => path.EndsWith("at.txt", StringComparison.Ordinal) ? After() : Without(Before(), "tree"), words: Tamil));
         Assert.Equal(BaselineSet.Unpaired, Assert.Single(response.Rows, row => row.Form == Tree).Vs!.ChangeKind);
         Assert.DoesNotContain(response.Rows, row => row.Vs!.ChangeKind == BaselineSet.Lost);
     }
