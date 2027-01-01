@@ -168,7 +168,7 @@ public sealed class ListedStemGuessTests : IDisposable
         var unadmitted = sources
             .Where(source => Regex.IsMatch(source.Value, @"\bRunUnadmittedAsync\("))
             .Select(source => Path.GetFileName(source.Key)).Order(StringComparer.Ordinal).ToArray();
-        Assert.Equal(["PanGlossInvoker.cs", "RealizesParseIndex.cs"], unadmitted);
+        Assert.Equal(["PanGlossIndexBuilder.cs", "PanGlossInvoker.cs"], unadmitted);
 
         // The parse index and the resident parser build their own command lines.
         var indexCalls = sources.Values.SelectMany(text => ConstructorCalls(text, "new PanGlossIndexBuilder(")).ToArray();
