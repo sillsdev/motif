@@ -86,10 +86,14 @@ public sealed partial class TrialBaselineRowRepairTests
             new MachinePanGlossQueue(MachineScope.PanGlossSlots("check-" + Guid.NewGuid().ToString("N"))));
         var free = new OpenProjects();
         OpenProjects.WatchedForTests.Value = free;
-        var unhurried = CheckCommand.Run(request, _parser, CancellationToken.None, invoker);
+        CommandOutcome<CheckResponse> unhurried;
+        using (CheckBeforeCache.TestRoot.Set(Path.Combine(_managedRoot, "check-before-free")))
+            unhurried = CheckCommand.Run(request, _parser, CancellationToken.None, invoker);
         var busy = new OpenProjects { FindsSlotsBusy = true };
         OpenProjects.WatchedForTests.Value = busy;
-        var waited = CheckCommand.Run(request, _parser, CancellationToken.None, invoker);
+        CommandOutcome<CheckResponse> waited;
+        using (CheckBeforeCache.TestRoot.Set(Path.Combine(_managedRoot, "check-before-busy")))
+            waited = CheckCommand.Run(request, _parser, CancellationToken.None, invoker);
 
         Assert.True(unhurried.Succeeded, unhurried.Refusal?.Message);
         Assert.True(waited.Succeeded, waited.Refusal?.Message);
@@ -99,7 +103,8 @@ public sealed partial class TrialBaselineRowRepairTests
         Assert.Equal(1, free.Loads);
         Assert.Equal(3, busy.Loads);
         static string Answer(CheckResponse response) => JsonSerializer.Serialize(
-            response with { Seconds = 0, MegabytesWritten = null, ParserWarnings = [] }, MotifJson.CreateOptions());
+            response with { Seconds = 0, MegabytesWritten = null, ParserWarnings = [], Phases = null },
+            MotifJson.CreateOptions());
         Assert.Equal(Answer(unhurried.Value!), Answer(waited.Value!));
     }
 
