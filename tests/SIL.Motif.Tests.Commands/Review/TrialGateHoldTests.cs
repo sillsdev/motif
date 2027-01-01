@@ -1255,6 +1255,129 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
     }
 
     [Fact]
+    public void NarrowedUnresolvedStemSensesAndAffixAllomorphSwapsAreReportedApartFromPartialLosses()
+    {
+        using var fixture = new SqliteProjectFixture();
+        static string Cid(int n, short k) => CanonicalId.FromGuid(new Guid(n, k, 0, new byte[8])).Value;
+        string s1 = Cid(1, 4), s2 = Cid(2, 4), s3 = Cid(3, 4);
+        ParseAnalysis WithMorphemes(int stemEntry, int stemMsa, int stemAllo, string? stemSense, string[] stemCands,
+            int? affixEntry = null, int? affixMsa = null, int? affixAllo = null)
+        {
+            var stem = new ReadingMorpheme(Cid(stemEntry, 1), stemSense, [.. stemCands],
+                stemSense is not null ? ReadingSenseStatus.Resolved
+                    : stemCands.Length > 1 ? ReadingSenseStatus.Ambiguous : ReadingSenseStatus.Unresolved,
+                Cid(stemMsa, 2), Cid(stemAllo, 3), null, IsStem: true, Derivation: null, []);
+            var morphs = new List<ReadingMorpheme> { stem };
+            var parseMorphs = new List<ParseMorph> { new(Morph(stemEntry, 1), Morph(stemMsa, 2), null, null) };
+            var acceptance = new List<ReadingAcceptance> { ReadingAcceptance.LexiconBacked };
+            if (affixEntry is { } ae && affixMsa is { } am && affixAllo is { } aa)
+            {
+                morphs.Add(new ReadingMorpheme(Cid(ae, 1), null, [], ReadingSenseStatus.Unresolved,
+                    Cid(am, 2), Cid(aa, 3), null, IsStem: false, Derivation: null, []));
+                parseMorphs.Add(new ParseMorph(Morph(aa, 3), Morph(am, 2), null, null));
+                acceptance.Add(ReadingAcceptance.LexiconBacked);
+            }
+            return new ParseAnalysis(parseMorphs)
+            {
+                Signature = new ReadingSignature([.. morphs]),
+                MorphemeAcceptance = acceptance,
+            };
+        }
+
+        var proposal = PublishGold(fixture.Project,
+            Changed("narrowed",
+                [WithMorphemes(1, 1, 1, null, [s1, s2, s3])],
+                [WithMorphemes(1, 1, 1, null, [s1, s2])]),
+            Changed("affixswap",
+                [WithMorphemes(2, 2, 2, s1, [], affixEntry: 10, affixMsa: 10, affixAllo: 100)],
+                [WithMorphemes(2, 2, 2, s1, [], affixEntry: 10, affixMsa: 10, affixAllo: 101)]),
+            Changed("both",
+                [WithMorphemes(4, 4, 4, s1, []), WithMorphemes(5, 5, 5, s2, [])],
+                [WithMorphemes(4, 4, 4, s1, [])]));
+
+        var report = ReadHeld(fixture.Project, proposal);
+        var partial = report.Report.Losses!.PartialLosses!;
+        Assert.Equal(1, partial.WordCount);
+        Assert.Equal(1, partial.AllomorphOnly!.WordCount);
+        var allo = Assert.Single(partial.AllomorphOnly.Changes);
+        Assert.Equal((Cid(10, 1), Cid(10, 2), Cid(100, 3), Cid(101, 3), 1L, "affixswap"),
+            (allo.EntryId, allo.MsaId, allo.OldAllomorphId, allo.NewAllomorphId, allo.Count, allo.ExampleWord));
+
+        Assert.Equal(1, partial.SenseReduced!.WordCount);
+        var sense = Assert.Single(partial.SenseReduced.Changes);
+        Assert.Equal((Cid(1, 1), Cid(1, 2), 1L, "narrowed"),
+            (sense.EntryId, sense.MsaId, sense.Count, sense.ExampleWord));
+        Assert.Equal([s3], sense.RemovedSenseIds);
+
+        AssertPublishedSchema(JsonSerializer.Serialize<TrialReviewResult>(report, ReviewJson.Options));
+        var summary = JsonNode.Parse(ProposalTrialReads.Run(new ProposalTrialRequest(fixture.Project, proposal), TestActors.Person)
+            .Value!.Json)!["counts"]!;
+        Assert.Equal(1, summary["partialLosses"]!.GetValue<long>());
+        Assert.Equal(1, summary["allomorphOnlyChanges"]!["words"]!.GetValue<long>());
+        Assert.Equal(1, summary["senseReducedChanges"]!["words"]!.GetValue<long>());
+
+        var text = SIL.Motif.Cli.Rendering.TrialReviewTextRenderer.Render(report);
+        Assert.Contains("Allomorph changed: ", text, StringComparison.Ordinal);
+        Assert.Contains("Senses narrowed: ", text, StringComparison.Ordinal);
+        Assert.Contains("1 sense removed from reading, 1 word (not a lost reading; e.g. narrowed)", text, StringComparison.Ordinal);
+        Assert.Equal(TrialGateState.Unmeasured, report.Report.Gate!.State);
+        var lostGold = Assert.Single(report.Report.Gate.Holds!, hold => hold.Kind == TrialHoldKind.LostGoldReadings);
+        Assert.Contains("narrowed", lostGold.Words);
+        Assert.DoesNotContain("affixswap", lostGold.Words);
+    }
+
+    [Fact]
+    public void ResolvePartialNamesResolvesRealEntryAllomorphAndSenseNames()
+    {
+        using var cache = pristine.NewScratch();
+        ILexEntry affixEntry = null!, stemEntry = null!;
+        IMoAffixAllomorph alloA = null!, alloB = null!;
+        ILexSense sense1 = null!, sense2 = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            affixEntry = services.GetInstance<ILexEntryFactory>().Create();
+            alloA = services.GetInstance<IMoAffixAllomorphFactory>().Create();
+            affixEntry.LexemeFormOA = alloA;
+            alloA.Form.set_String(cache.DefaultVernWs, "-a");
+            alloB = services.GetInstance<IMoAffixAllomorphFactory>().Create();
+            affixEntry.AlternateFormsOS.Add(alloB);
+            alloB.Form.set_String(cache.DefaultVernWs, "-b");
+            var affixSense = services.GetInstance<ILexSenseFactory>().Create();
+            affixEntry.SensesOS.Add(affixSense);
+            affixSense.Gloss.set_String(cache.DefaultAnalWs, "PL");
+
+            stemEntry = services.GetInstance<ILexEntryFactory>().Create();
+            var stemForm = services.GetInstance<IMoStemAllomorphFactory>().Create();
+            stemEntry.LexemeFormOA = stemForm;
+            stemForm.Form.set_String(cache.DefaultVernWs, "kat");
+            sense1 = services.GetInstance<ILexSenseFactory>().Create();
+            stemEntry.SensesOS.Add(sense1);
+            sense1.Gloss.set_String(cache.DefaultAnalWs, "cat");
+            sense2 = services.GetInstance<ILexSenseFactory>().Create();
+            stemEntry.SensesOS.Add(sense2);
+            sense2.Gloss.set_String(cache.DefaultAnalWs, "kitty");
+        });
+
+        var partial = new TrialPartialLosses(0, 0)
+        {
+            AllomorphOnly = new TrialAllomorphOnlyChanges(2, [new AllomorphChangeGroup(
+                CanonicalId.FromGuid(affixEntry.Guid).Value, "msa",
+                CanonicalId.FromGuid(alloA.Guid).Value, CanonicalId.FromGuid(alloB.Guid).Value, 2, "w")]),
+            SenseReduced = new TrialSenseReducedChanges(1, [new SenseReducedGroup(
+                CanonicalId.FromGuid(stemEntry.Guid).Value, "msa",
+                [CanonicalId.FromGuid(sense1.Guid).Value, CanonicalId.FromGuid(sense2.Guid).Value], 1, "kat")]),
+        };
+
+        var named = TrialAlertReader.ResolvePartialNames(cache, partial);
+        var allo = Assert.Single(named.AllomorphOnly!.Changes);
+        Assert.Equal(("-a (PL)", "-a", "-b"), (allo.EntryId, allo.OldAllomorphId, allo.NewAllomorphId));
+        var sense = Assert.Single(named.SenseReduced!.Changes);
+        Assert.Equal("kat (cat)", sense.EntryId);
+        Assert.Equal(["cat", "kitty"], sense.RemovedSenseIds);
+    }
+
+    [Fact]
     public void AWordStoppedOnBothSidesWithAReadingIsNotSaidToHaveFinishedInTheBaseline()
     {
         using var fixture = new SqliteProjectFixture();
@@ -1297,12 +1420,17 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
         Assert.Equal(("number", "sg", "removed", 2L), (named.Feature, named.Value, named.Change, named.Count));
     }
 
-    private static void AssertPublishedSchema(string json)
+    private static readonly Lazy<Json.Schema.JsonSchema> PublishedReportSchema = new(() =>
     {
         using var stream = typeof(ReportView).Assembly.GetManifestResourceStream(
             "SIL.Motif.Contract.Schemas.proposal-review-report.schema.json")!;
+        return Json.Schema.JsonSchema.FromText(new StreamReader(stream).ReadToEnd());
+    });
+
+    private static void AssertPublishedSchema(string json)
+    {
         using var document = JsonDocument.Parse(json);
-        var result = Json.Schema.JsonSchema.FromText(new StreamReader(stream).ReadToEnd())
+        var result = PublishedReportSchema.Value
             .Evaluate(document.RootElement, new Json.Schema.EvaluationOptions { OutputFormat = Json.Schema.OutputFormat.List });
         Assert.True(result.IsValid, string.Join("; ", (result.Details ?? []).Where(detail => !detail.IsValid && detail.Errors is not null)
             .Select(detail => detail.InstanceLocation + " " + detail.EvaluationPath + " " + string.Join(",", detail.Errors!.Values))));

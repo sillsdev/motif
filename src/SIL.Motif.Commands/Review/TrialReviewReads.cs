@@ -64,23 +64,18 @@ public static class TrialReviewReads
             : read;
     }
 
-    // The stored report names a changed feature by id, because it is written without the project's objects.
+    // The stored report names changed features, allomorphs, and senses by id without project objects.
     internal static CommandOutcome<TrialReviewResult> WithFeatureNames(CommandOutcome<TrialReviewResult> read,
         SIL.Motif.Host.Store.MotifDatabase database, SIL.Motif.Contract.Projects.ProjectLocator project) =>
-        read.Value is AvailableTrialResult { Report.Losses.PartialLosses.FeatureOnly: { } changed } available
+        read.Value is AvailableTrialResult { Report.Losses.PartialLosses: { } partial } available &&
+        (partial.FeatureOnly is not null || partial.AllomorphOnly is not null || partial.SenseReduced is not null)
             ? CommandOutcome<TrialReviewResult>.Success(available with
             {
                 Report = available.Report with
                 {
                     Losses = available.Report.Losses with
                     {
-                        PartialLosses = available.Report.Losses.PartialLosses! with
-                        {
-                            FeatureOnly = changed with
-                            {
-                                Changes = TrialAlertReader.NamedFeatureChanges(database, project, changed.Changes),
-                            },
-                        },
+                        PartialLosses = TrialAlertReader.NamedPartialChanges(database, project, partial),
                     },
                 },
             })

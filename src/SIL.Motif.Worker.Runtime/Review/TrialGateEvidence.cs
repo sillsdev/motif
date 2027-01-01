@@ -56,6 +56,9 @@ internal sealed class TrialGateEvidence
     /// <summary>The merges the change makes; a reading carried into a merged entry is not lost.</summary>
     internal EntryMergeMap Merges { get; init; } = EntryMergeMap.Empty;
 
+    /// <summary>Builds the <see cref="WordRules"/> matching this evidence collector for <see cref="WordComparisonEngine"/>.</summary>
+    internal WordRules RulesFor(IReadOnlySet<string>? declaredSets) => new(Merges, declaredSets, _declaredCapped);
+
     /// <param name="item">The judged case.</param>
     /// <param name="declaredSets">The word sets the gate names.</param>
     /// <param name="lost">What each side gives to judge lost readings by (<see cref="LostReadingSides"/>); null judges the case's own readings.</param>
@@ -64,10 +67,13 @@ internal sealed class TrialGateEvidence
     internal void Add(ReviewCaseDelta item, IReadOnlySet<string>? declaredSets,
         (IReadOnlyList<ReadingRow>? Before, IReadOnlyList<ReadingRow>? After)? lost = null,
         Func<ReadingPatternCover?>? pattern = null,
-        bool beforeRejected = false)
+        bool beforeRejected = false) =>
+        AddVerdict(item, WordComparisonEngine.CompareCase(new WordComparisonInput(
+            item, new WordRules(Merges, declaredSets, _declaredCapped), lost, pattern, beforeRejected)).Verdict);
+
+    /// <summary>Records one case using a precomputed <see cref="WordVerdict"/> from <see cref="WordComparisonEngine"/>.</summary>
+    internal void AddVerdict(ReviewCaseDelta item, WordVerdict verdict)
     {
-        var verdict = WordTrialVerdict.Decide(item, new WordRules(Merges, declaredSets, _declaredCapped),
-            lost, pattern, beforeRejected);
         switch (verdict.SecondReading)
         {
             case SecondReading.HeldApproved: _held.Add(item.Word); break;

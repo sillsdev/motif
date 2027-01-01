@@ -453,8 +453,221 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
         Assert.Equal(0, check.Lost.Total);
     }
 
+    [Fact]
+    public void CheckAndATrialAgreeOnAffixAllomorphSwapAndOneToTwoCountIncrease()
+    {
+        var (project, readings) = Project(seed: (cache, map) =>
+        {
+            var entries = cache.ServiceLocator.GetInstance<ILexEntryRepository>();
+            var first = entries.GetObject(pristine.Seed.FirstEntryId);
+            var affixEntry = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+            var affixA = cache.ServiceLocator.GetInstance<IMoAffixAllomorphFactory>().Create();
+            affixEntry.LexemeFormOA = affixA;
+            affixA.Form.set_String(cache.DefaultVernWs, TsStringUtils.MakeString("-a", cache.DefaultVernWs));
+            var affixB = cache.ServiceLocator.GetInstance<IMoAffixAllomorphFactory>().Create();
+            affixEntry.AlternateFormsOS.Add(affixB);
+            affixB.Form.set_String(cache.DefaultVernWs, TsStringUtils.MakeString("-b", cache.DefaultVernWs));
+            var affixMsa = cache.ServiceLocator.GetInstance<IMoInflAffMsaFactory>().Create();
+            affixEntry.MorphoSyntaxAnalysesOC.Add(affixMsa);
+            var sense = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+            affixEntry.SensesOS.Add(sense);
+            sense.MorphoSyntaxAnalysisRA = affixMsa;
+            sense.Gloss.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("SFX", cache.DefaultAnalWs));
+            var stem = new ParseMorph(first.LexemeFormOA.Guid.ToString("D"),
+                first.MorphoSyntaxAnalysesOC.First().Guid.ToString("D"), null, null);
+            map["affixA"] = [stem, new ParseMorph(affixA.Guid.ToString("D"), affixMsa.Guid.ToString("D"), null, null)];
+            map["affixB"] = [stem, new ParseMorph(affixB.Guid.ToString("D"), affixMsa.Guid.ToString("D"), null, null)];
+        });
+
+        string[] words = [SeededProject.UnanalysedWordForm];
+        // Case 2: 1-to-1 affix allomorph replacement -> Green in both check and Trial, surfaced in AllomorphChanges.
+        var swapCheck = Check(project, words, readings, ["affixA"], ["affixB"]);
+        var swapTrial = TrialOf(project, words, readings, ["affixA"], ["affixB"]);
+        Assert.Equal(TrialGateState.Green, swapCheck.Verdict);
+        Assert.Equal(TrialGateState.Green, swapTrial.State);
+        Assert.Equal(0, swapCheck.Lost.Total);
+        Assert.Equal(0, swapCheck.Gained.Total);
+        Assert.Equal(1, swapCheck.AllomorphChanges!.Total);
+
+        // 1 -> 2 count increase (A -> A + B) stays Unmeasured/Doubled in both check and Trial.
+        var twoCheck = Check(project, words, readings, ["affixA"], ["affixA affixB"]);
+        var twoTrial = TrialOf(project, words, readings, ["affixA"], ["affixA affixB"]);
+        Assert.Equal(TrialGateState.Unmeasured, twoCheck.Verdict);
+        Assert.Equal(TrialGateState.Unmeasured, twoTrial.State);
+        Assert.Single(twoCheck.Doubled.Rows);
+    }
+
+    [Fact]
+    public void CheckAndATrialAgreeOnNarrowedUnresolvedStemSenses()
+    {
+        string stemEntryId = "", stemMsaId = "", stemAlloId = "", s1 = "", s2 = "", s3 = "";
+        var (project, _) = Project(seed: (cache, _) =>
+        {
+            var entries = cache.ServiceLocator.GetInstance<ILexEntryRepository>();
+            var first = entries.GetObject(pristine.Seed.FirstEntryId);
+            var msa = first.MorphoSyntaxAnalysesOC.First();
+            while (first.SensesOS.Count < 3)
+            {
+                var sense = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+                first.SensesOS.Add(sense);
+                sense.MorphoSyntaxAnalysisRA = msa;
+                sense.Gloss.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("g" + first.SensesOS.Count, cache.DefaultAnalWs));
+            }
+            stemEntryId = CanonicalId.FromGuid(first.Guid).Value;
+            stemMsaId = CanonicalId.FromGuid(msa.Guid).Value;
+            stemAlloId = CanonicalId.FromGuid(first.LexemeFormOA.Guid).Value;
+            s1 = CanonicalId.FromGuid(first.SensesOS[0].Guid).Value;
+            s2 = CanonicalId.FromGuid(first.SensesOS[1].Guid).Value;
+            s3 = CanonicalId.FromGuid(first.SensesOS[2].Guid).Value;
+        });
+
+        CheckCommand.Answer SignedAnswer(string word, params string[] cands)
+        {
+            var sig = new SIL.Motif.Contract.HandAnalysis.ReadingSignature([
+                new SIL.Motif.Contract.HandAnalysis.ReadingMorpheme(
+                    stemEntryId, null, [.. cands],
+                    SIL.Motif.Contract.HandAnalysis.ReadingSenseStatus.Ambiguous,
+                    stemMsaId, stemAlloId, null, IsStem: true, Derivation: null, []),
+            ]);
+            var morph = new ParseMorph(CanonicalId.Parse(stemAlloId).ToGuid().ToString("D"),
+                CanonicalId.Parse(stemMsaId).ToGuid().ToString("D"), null, null);
+            var analysis = new ParseAnalysis([morph])
+            {
+                Signature = sig,
+                MorphemeAcceptance = [ReadingAcceptance.LexiconBacked],
+            };
+            return new CheckCommand.Answer([new CheckCommand.Reading("k", "t", "s", analysis)], null, null)
+            {
+                Evidence = new ParseWordEvidence("pangloss.parse-analysis", 0, word, 1, false, false, false, [analysis], []),
+            };
+        }
+
+        // Non-gold word: narrowed stem sense candidates are Green and listed in senseReduced.
+        var word = SeededProject.UnanalysedWordForm;
+        var check = CheckCommand.Compare([word], [], LowercasePass.ForTag("qaa"),
+            new Dictionary<string, CheckCommand.Answer> { [word] = SignedAnswer(word, s1, s2, s3) },
+            new Dictionary<string, CheckCommand.Answer> { [word] = SignedAnswer(word, s1, s2) },
+            []);
+        Assert.Equal(TrialGateState.Green, check.Verdict);
+        Assert.Null(check.Hold);
+        Assert.Equal(0, check.Lost.Total);
+        Assert.Equal(1, check.SenseReduced!.Total);
+
+        // Matching Trial check via WordComparisonEngine.
+        using var fixture = new SqliteProjectFixture();
+        AssessedWord Row(CheckCommand.Answer a) => new(word, "analysed", []) { Morphology = a.Evidence };
+        string proposal = null!;
+        Assert.True(ProjectStoreCommand.Run(fixture.Project, MotifProductVersion.CurrentText, (database, at) =>
+        {
+            proposal = ProposalCompareExports.AddTrial(database, at,
+                [new ProposalCompareExports.FormSpec(word, [], [])
+                {
+                    Rows = (Row(SignedAnswer(word, s1, s2, s3)), Row(SignedAnswer(word, s1, s2))),
+                }],
+                jobId: "job/sense-narrow");
+            return CommandOutcome<string>.Success(proposal);
+        }).Succeeded);
+        var read = TrialReviewReads.ReadJobAfterWait(fixture.Project, MotifProductVersion.CurrentText, proposal, "job/sense-narrow",
+            TimeSpan.FromMinutes(1));
+        Assert.True(read.Succeeded, read.Refusal?.Message);
+        var available = Assert.IsType<AvailableTrialResult>(read.Value);
+        Assert.Equal(TrialGateState.Green, available.Gate!.State);
+        Assert.Equal(0, available.Report.Losses!.PartialLosses!.WordCount);
+        Assert.Equal(1, available.Report.Losses.PartialLosses.SenseReduced!.WordCount);
+    }
+
+    [Fact]
+    public void CheckCompareFailsClosedWhenEvidenceAnalysesArePartiallyUnsigned()
+    {
+        static string Cid(int n, short k) => CanonicalId.FromGuid(new Guid(n, k, 0, new byte[8])).Value;
+        var beforeSig = new SIL.Motif.Contract.HandAnalysis.ReadingSignature([
+            new SIL.Motif.Contract.HandAnalysis.ReadingMorpheme(Cid(1, 1), Cid(1, 4), [],
+                SIL.Motif.Contract.HandAnalysis.ReadingSenseStatus.Resolved, Cid(1, 2), Cid(1, 3), null, true, null, []),
+            new SIL.Motif.Contract.HandAnalysis.ReadingMorpheme(Cid(10, 1), null, [],
+                SIL.Motif.Contract.HandAnalysis.ReadingSenseStatus.Unresolved, Cid(10, 2), Cid(100, 3), null, false, null, []),
+        ]);
+        var afterSig = new SIL.Motif.Contract.HandAnalysis.ReadingSignature([
+            beforeSig.Morphemes[0],
+            beforeSig.Morphemes[1] with { AllomorphId = Cid(101, 3) },
+        ]);
+        var signedBefore = new ParseAnalysis([]) { Signature = beforeSig };
+        var signedAfter = new ParseAnalysis([]) { Signature = afterSig };
+        var unsignedAfter = new ParseAnalysis([]) { Signature = null };
+        var before = new Dictionary<string, CheckCommand.Answer>
+        {
+            ["w"] = new([new CheckCommand.Reading("k", "t", "s", signedBefore)], null, null)
+            {
+                Evidence = new ParseWordEvidence("pangloss.parse-analysis", 0, "w", 1, false, false, false, [signedBefore], []),
+            },
+        };
+        var after = new Dictionary<string, CheckCommand.Answer>
+        {
+            ["w"] = new([new CheckCommand.Reading("k", "t", "s", signedAfter)], null, null)
+            {
+                Evidence = new ParseWordEvidence("pangloss.parse-analysis", 0, "w", 1, false, false, false, [signedAfter, unsignedAfter], []),
+            },
+        };
+
+        var check = CheckCommand.Compare(["w"], [], LowercasePass.ForTag("qaa"), before, after, []);
+        Assert.Null(check.AllomorphChanges);
+        Assert.Null(check.SenseReduced);
+    }
+
+    [Fact]
+    public void CheckCompareSkipsUnmeasuredWordsBeforePartialTally()
+    {
+        static string Cid(int n, short k) => CanonicalId.FromGuid(new Guid(n, k, 0, new byte[8])).Value;
+        var beforeSig = new SIL.Motif.Contract.HandAnalysis.ReadingSignature([
+            new SIL.Motif.Contract.HandAnalysis.ReadingMorpheme(Cid(1, 1), Cid(1, 4), [],
+                SIL.Motif.Contract.HandAnalysis.ReadingSenseStatus.Resolved, Cid(1, 2), Cid(1, 3), null, true, null, []),
+            new SIL.Motif.Contract.HandAnalysis.ReadingMorpheme(Cid(10, 1), null, [],
+                SIL.Motif.Contract.HandAnalysis.ReadingSenseStatus.Unresolved, Cid(10, 2), Cid(100, 3), null, false, null, []),
+        ]);
+        var afterSig = new SIL.Motif.Contract.HandAnalysis.ReadingSignature([
+            beforeSig.Morphemes[0],
+            beforeSig.Morphemes[1] with { AllomorphId = Cid(101, 3) },
+        ]);
+        var morphBefore = new ParseMorph(new Guid(100, 3, 0, new byte[8]).ToString("D"),
+            new Guid(10, 2, 0, new byte[8]).ToString("D"), null, null);
+        var morphAfter = new ParseMorph(new Guid(101, 3, 0, new byte[8]).ToString("D"),
+            new Guid(10, 2, 0, new byte[8]).ToString("D"), null, null);
+        var aBefore = new ParseAnalysis([morphBefore]) { Signature = beforeSig, MorphemeAcceptance = [ReadingAcceptance.LexiconBacked] };
+        var aAfter = new ParseAnalysis([morphAfter]) { Signature = afterSig, MorphemeAcceptance = [ReadingAcceptance.LexiconBacked] };
+        var before = new Dictionary<string, CheckCommand.Answer>
+        {
+            ["Walked"] = new([], "not-segmentable", null)
+            {
+                Evidence = new ParseWordEvidence("pangloss.parse-analysis", 0, "Walked", 1, false, false, true, [], []),
+            },
+            ["walked"] = new([new CheckCommand.Reading("k1", "t", "s", aBefore)], null, null)
+            {
+                Evidence = new ParseWordEvidence("pangloss.parse-analysis", 0, "walked", 1, false, false, false, [aBefore], []),
+            },
+        };
+        var after = new Dictionary<string, CheckCommand.Answer>
+        {
+            ["Walked"] = new([new CheckCommand.Reading("k2", "t", "s", aAfter)], null, null)
+            {
+                Evidence = new ParseWordEvidence("pangloss.parse-analysis", 0, "Walked", 1, false, false, false, [aAfter], []),
+            },
+            ["walked"] = new([], "capped", null)
+            {
+                Evidence = new ParseWordEvidence("pangloss.parse-analysis", 0, "walked", 1, true, false, false, [], []),
+            },
+        };
+        var cases = new[]
+        {
+            new ReviewPlannedCase("c/1", "k/1", "Walked", "qaa", null,
+                [new ReviewMembership("gold", "Walked", "regression", 1, null, null, [])], []),
+        };
+
+        var check = CheckCommand.Compare(["Walked"], [], LowercasePass.ForTag("qaa"), before, after, cases);
+        Assert.Equal("capped", Assert.Single(check.Unknown.Rows).Why);
+        Assert.Null(check.AllomorphChanges);
+    }
+
     private (string Path, Dictionary<string, ParseMorph[]> Readings) Project(bool baseline = true,
-        string? capitalApproved = null)
+        string? capitalApproved = null, Action<LcmCache, Dictionary<string, ParseMorph[]>>? seed = null)
     {
         string path;
         var readings = new Dictionary<string, ParseMorph[]>(StringComparer.Ordinal);
@@ -497,6 +710,8 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
                     }
                     cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions.approves);
                 });
+            if (seed is not null)
+                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => seed(cache, readings));
             new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(cache);
             path = cache.ProjectId.Path;
         }

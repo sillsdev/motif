@@ -138,6 +138,14 @@ public sealed record CheckResponse(string Draft, string Revision, string Compare
     /// <summary>Readings replaced one for one by a reading of the same entries, senses and categories.</summary>
     public CheckRows<CheckReplaced> SameReading { get; init; } = new(0, []);
 
+    /// <summary>Words whose readings swapped only an affix allomorph (not a lost reading); omitted when none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public CheckRows<AllomorphChangeGroup>? AllomorphChanges { get; init; }
+
+    /// <summary>Words whose readings narrowed unresolved stem senses (not a lost reading); omitted when none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public CheckRows<SenseReducedGroup>? SenseReduced { get; init; }
+
     /// <summary>
     /// Gold or approved words with no reading before or after. A Trial holds on them unless <c>--expect-open</c>
     /// declares them; <c>check</c> only lists them, because the Draft did not cause it.

@@ -246,15 +246,41 @@ internal static class BoundedReviewSummary
                 partialCounts["partialLosses"] = fallbackPartial.WordCount;
                 partialCounts["undeclaredPartialLosses"] = fallbackPartial.UndeclaredWordCount;
             }
-            if ((available.Report.Losses?.PartialLosses ?? facts?.PartialLosses)?.FeatureOnly is { } restated)
-                partialCounts["featureOnlyChanges"] = FeatureOnlyOf(restated, budget.MaxFeatureChanges);
         }
+        var partialSource = available.Report.Losses?.PartialLosses ?? facts?.PartialLosses;
+        void ApplyAdvisory(int maxAdvisory)
+        {
+            if (summary["counts"] is JsonObject advisoryCounts)
+            {
+                advisoryCounts.Remove("featureOnlyChanges");
+                advisoryCounts.Remove("allomorphOnlyChanges");
+                advisoryCounts.Remove("senseReducedChanges");
+                if (partialSource?.FeatureOnly is { } restated)
+                    advisoryCounts["featureOnlyChanges"] = FeatureOnlyOf(restated, maxAdvisory);
+                if (partialSource?.AllomorphOnly is { } allomorphOnly)
+                    advisoryCounts["allomorphOnlyChanges"] = AllomorphOnlyOf(allomorphOnly, maxAdvisory);
+                if (partialSource?.SenseReduced is { } senseReduced)
+                    advisoryCounts["senseReducedChanges"] = SenseReducedOf(senseReduced, maxAdvisory);
+            }
+        }
+        ApplyAdvisory(budget.MaxFeatureChanges);
         JsonArray? alertRows = null;
-        summary = WithAlertsFirst(summary,
-            AlertsOf(alerts ?? new AlertRead(null, "The Alerts are not raised for this answer; read them with proposal trial."),
-                out alertRows, budget.MaxFeatureChanges));
+        var alertRead = alerts ?? new AlertRead(null, "The Alerts are not raised for this answer; read them with proposal trial.");
+        summary = WithAlertsFirst(summary, AlertsOf(alertRead, out alertRows, budget.MaxFeatureChanges));
         if (coverageNotice is not null) summary["coverageNotice"] = coverageNotice;
         var headerBytes = Bytes(summary, budget);
+        if (headerBytes > budget.MaxBytes)
+        {
+            // Shrink advisory change lists before refusing the header as over budget.
+            for (var maxAdvisory = budget.MaxFeatureChanges / 2; headerBytes > budget.MaxBytes;)
+            {
+                ApplyAdvisory(maxAdvisory);
+                summary = WithAlertsFirst(summary, AlertsOf(alertRead, out alertRows, maxAdvisory));
+                headerBytes = Bytes(summary, budget);
+                if (maxAdvisory == 0) break;
+                maxAdvisory = maxAdvisory / 2;
+            }
+        }
         if (headerBytes > budget.MaxBytes)
         {
             var biggest = summary.Where(pair => pair.Key is not ("counts" or "pins" or "gate"))
@@ -602,6 +628,53 @@ internal static class BoundedReviewSummary
         };
         if (changed.Changes.Count > maxFeatureChanges)
             shown["changesOmitted"] = changed.Changes.Count - maxFeatureChanges;
+        return shown;
+    }
+
+    private static JsonObject AllomorphOnlyOf(TrialAllomorphOnlyChanges changed, int maxChanges)
+    {
+        var shown = new JsonObject
+        {
+            ["words"] = changed.WordCount,
+            ["changes"] = new JsonArray([.. changed.Changes.Take(maxChanges).Select(item => (JsonNode)new JsonObject
+            {
+                ["entryId"] = item.EntryId,
+                ["msaId"] = item.MsaId,
+                ["oldAllomorphId"] = item.OldAllomorphId,
+                ["newAllomorphId"] = item.NewAllomorphId,
+                ["words"] = item.Count,
+                ["exampleWord"] = item.ExampleWord,
+            })]),
+        };
+        if (changed.Changes.Count > maxChanges)
+            shown["changesOmitted"] = changed.Changes.Count - maxChanges;
+        return shown;
+    }
+
+    private const int MaxRemovedSenseIdsShown = 5;
+
+    private static JsonObject SenseReducedOf(TrialSenseReducedChanges changed, int maxChanges)
+    {
+        var shown = new JsonObject
+        {
+            ["words"] = changed.WordCount,
+            ["changes"] = new JsonArray([.. changed.Changes.Take(maxChanges).Select(item =>
+            {
+                var row = new JsonObject
+                {
+                    ["entryId"] = item.EntryId,
+                    ["msaId"] = item.MsaId,
+                    ["removedSenseIds"] = new JsonArray([.. item.RemovedSenseIds.Take(MaxRemovedSenseIdsShown).Select(id => (JsonNode)id)]),
+                    ["words"] = item.Count,
+                    ["exampleWord"] = item.ExampleWord,
+                };
+                if (item.RemovedSenseIds.Count > MaxRemovedSenseIdsShown)
+                    row["removedSenseIdsOmitted"] = item.RemovedSenseIds.Count - MaxRemovedSenseIdsShown;
+                return (JsonNode)row;
+            })]),
+        };
+        if (changed.Changes.Count > maxChanges)
+            shown["changesOmitted"] = changed.Changes.Count - maxChanges;
         return shown;
     }
 

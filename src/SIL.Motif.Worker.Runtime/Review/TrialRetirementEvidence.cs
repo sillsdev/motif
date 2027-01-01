@@ -92,17 +92,24 @@ internal sealed class TrialRetirementEvidence(IEnumerable<string> waivedWords)
 }
 
 /// <summary>
-/// Counts distinct spellings that lost at least one reading (excluding pure sense-only widenings and feature-only changes)
-/// and still emitted at least one reading after the change. Advisory only; never a hold.
+/// Counts distinct spellings that lost at least one reading (excluding pure sense-only widenings, narrowed unresolved
+/// stem senses, feature-only changes, and affix allomorph swaps) and still emitted at least one reading after the
+/// change. Advisory only; never a hold.
 /// </summary>
 internal sealed class TrialPartialLossCounter
 {
     private readonly PartialLossTally _tally = new();
     private bool _incomplete;
 
-    internal void Add(ReviewCaseDelta item, ParseWordEvidence? before, ParseWordEvidence? after)
+    internal void Add(ReviewCaseDelta item, ParseWordEvidence? before, ParseWordEvidence? after,
+        ReadingPairingResult? precomputed = null)
     {
         if (item.Before.Completion != Completion.Complete || item.After.Completion != Completion.Complete) return;
+        if (precomputed is not null)
+        {
+            _tally.Add(item.Word, precomputed);
+            return;
+        }
         var old = ReviewCaseClassifier.Observe(before, item.Word).Readings;
         var current = ReviewCaseClassifier.Observe(after, item.Word).Readings;
         if (old.Count == 0 || current.Count == 0) return;

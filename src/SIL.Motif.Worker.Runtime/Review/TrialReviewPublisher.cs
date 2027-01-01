@@ -611,8 +611,26 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                     goldParsedBeforeCount++;
             }
             var beforeRejected = Rejected(beforeObs);
-            named.Add(item, required, sameCompleteNonEmpty ? null : LostSides(item),
-                () => excuses.For(item.Word, item.CaseKey, afterObs?.Morphology), beforeRejected: beforeRejected);
+            var retired = LostReadingSides.Evidence(beforeObs, Lowercased(item, extraBeforeWords, before),
+                afterObs, Lowercased(item, extraAfterWords, after));
+            var unsegmentedBefore = ReviewCaseClassifier.InventoryRejected(retired.Before, item.Word);
+            var unsegmentedAfter = ReviewCaseClassifier.InventoryRejected(retired.After, item.Word);
+            var compareRetired = !sameCompleteNonEmpty && !unsegmentedAfter &&
+                item.After.Completion == Completion.Complete &&
+                (unsegmentedBefore || item.Before.Completion == Completion.Complete);
+            var retiredBeforeReadings = compareRetired
+                ? ReviewCaseClassifier.Observe(retired.Before, item.Word).Readings : null;
+            var retiredAfterReadings = compareRetired
+                ? ReviewCaseClassifier.Observe(retired.After, item.Word).Readings : null;
+            var compared = WordComparisonEngine.CompareCase(new WordComparisonInput(
+                item,
+                named.RulesFor(required),
+                sameCompleteNonEmpty ? null : LostSides(item),
+                () => excuses.For(item.Word, item.CaseKey, afterObs?.Morphology),
+                BeforeRejected: beforeRejected,
+                RetiredBefore: retiredBeforeReadings,
+                RetiredAfter: retiredAfterReadings));
+            named.AddVerdict(item, compared.Verdict);
             // A word meant to parse that has no reading in either spelling; a lost reading is judged as a loss.
             var meantToParse = WordTrialVerdict.MeantToParse(item);
             var declaredAsOpen = declaredOpen.ContainsKey(item.Word.Normalize(System.Text.NormalizationForm.FormC));
@@ -637,15 +655,11 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                     }
                 }
             }
-            var beforeMorph = beforeObs?.Judged;
-            var afterMorph = afterObs?.Judged;
-            var retired = LostReadingSides.Evidence(beforeObs, Lowercased(item, extraBeforeWords, before),
-                afterObs, Lowercased(item, extraAfterWords, after));
             retirement.Add(item, retired.Before, retired.After);
-            if (!sameCompleteNonEmpty && changes.Add(item, retired.Before, retired.After) is { } lossKind)
+            if (!sameCompleteNonEmpty && changes.Add(item, retired.Before, retired.After, compared) is { } lossKind)
                 item = item with { LossKind = lossKind };
             if (!isDeltaIndexed || isMaterial) materialCases.Add(item);
-            if (!sameCompleteNonEmpty) partialLosses.Add(item, beforeMorph, afterMorph);
+            if (!sameCompleteNonEmpty) partialLosses.Add(item, retired.Before, retired.After, compared.PartialPairing);
             var afterRejected = Rejected(afterObs);
             var rejectedBoth = beforeRejected && afterRejected;
             var negative = item.Memberships.Any(member => member.Role == "negative");

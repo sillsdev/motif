@@ -178,7 +178,8 @@ public sealed record TrialRetirementAttestation(
 
 /// <summary>
 /// Counts distinct spellings that lost at least one reading (or copy) and still have at least one reading left. A reading
-/// that changed only its feature values is not lost. Advisory only; never a hold.
+/// that changed only its feature values, swapped an affix allomorph, or narrowed unresolved stem senses is not lost.
+/// Advisory only; never a hold.
 /// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record TrialPartialLosses(
@@ -191,6 +192,20 @@ public sealed record TrialPartialLosses(
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TrialFeatureOnlyChanges? FeatureOnly { get; init; }
+
+    /// <summary>
+    /// The words whose readings swapped only an affix allomorph of the same entry and MSA. Null when there is none, and
+    /// on a report that counted them as partial losses.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TrialAllomorphOnlyChanges? AllomorphOnly { get; init; }
+
+    /// <summary>
+    /// The words whose readings narrowed or changed unresolved stem sense candidates while keeping every resolved sense.
+    /// Null when there is none, and on a report that counted them as partial losses.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TrialSenseReducedChanges? SenseReduced { get; init; }
 
     void IJsonOnDeserialized.OnDeserialized() => Validate();
     void IJsonOnSerializing.OnSerializing() => Validate();
@@ -211,6 +226,94 @@ public sealed record TrialPartialLosses(
 public sealed record TrialFeatureOnlyChanges(
     [property: JsonRequired] long WordCount,
     [property: JsonRequired] IReadOnlyList<FeatureChangeGroup> Changes);
+
+/// <summary>One affix allomorph swap grouped across words.</summary>
+/// <param name="EntryId">The lexical entry id (or display name after read-time naming).</param>
+/// <param name="MsaId">The morphosyntactic analysis id.</param>
+/// <param name="OldAllomorphId">The replaced allomorph id (or display form after read-time naming).</param>
+/// <param name="NewAllomorphId">The replacement allomorph id (or display form after read-time naming).</param>
+/// <param name="Count">The distinct words affected.</param>
+/// <param name="ExampleWord">The ordinally smallest example word.</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record AllomorphChangeGroup(
+    [property: JsonRequired] string EntryId,
+    [property: JsonRequired] string MsaId,
+    [property: JsonRequired] string OldAllomorphId,
+    [property: JsonRequired] string NewAllomorphId,
+    [property: JsonRequired] long Count,
+    [property: JsonRequired] string ExampleWord) : IJsonOnDeserialized, IJsonOnSerializing
+{
+    void IJsonOnDeserialized.OnDeserialized() => Validate();
+    void IJsonOnSerializing.OnSerializing() => Validate();
+
+    private void Validate()
+    {
+        if (EntryId is null || MsaId is null || OldAllomorphId is null || NewAllomorphId is null ||
+            ExampleWord is null || Count is < 0 or > 9007199254740991L)
+            throw new JsonException("Invalid AllomorphChangeGroup.");
+    }
+}
+
+/// <summary>Words whose readings swapped only an affix allomorph.</summary>
+/// <param name="WordCount">The words, each counted once.</param>
+/// <param name="Changes">Each distinct allomorph swap; the count is of words.</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record TrialAllomorphOnlyChanges(
+    [property: JsonRequired] long WordCount,
+    [property: JsonRequired] IReadOnlyList<AllomorphChangeGroup> Changes) : IJsonOnDeserialized, IJsonOnSerializing
+{
+    void IJsonOnDeserialized.OnDeserialized() => Validate();
+    void IJsonOnSerializing.OnSerializing() => Validate();
+
+    private void Validate()
+    {
+        if (WordCount is < 0 or > 9007199254740991L || Changes is null || Changes.Any(item => item is null))
+            throw new JsonException("Invalid TrialAllomorphOnlyChanges.");
+    }
+}
+
+/// <summary>One unresolved sense-candidate narrowing grouped across words.</summary>
+/// <param name="EntryId">The lexical entry id (or display name after read-time naming).</param>
+/// <param name="MsaId">The morphosyntactic analysis id.</param>
+/// <param name="RemovedSenseIds">The sense ids removed from the candidate set (or display glosses after read-time naming).</param>
+/// <param name="Count">The distinct words affected.</param>
+/// <param name="ExampleWord">The ordinally smallest example word.</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SenseReducedGroup(
+    [property: JsonRequired] string EntryId,
+    [property: JsonRequired] string MsaId,
+    [property: JsonRequired] IReadOnlyList<string> RemovedSenseIds,
+    [property: JsonRequired] long Count,
+    [property: JsonRequired] string ExampleWord) : IJsonOnDeserialized, IJsonOnSerializing
+{
+    void IJsonOnDeserialized.OnDeserialized() => Validate();
+    void IJsonOnSerializing.OnSerializing() => Validate();
+
+    private void Validate()
+    {
+        if (EntryId is null || MsaId is null || RemovedSenseIds is null || RemovedSenseIds.Any(item => item is null) ||
+            ExampleWord is null || Count is < 0 or > 9007199254740991L)
+            throw new JsonException("Invalid SenseReducedGroup.");
+    }
+}
+
+/// <summary>Words whose readings narrowed unresolved stem senses.</summary>
+/// <param name="WordCount">The words, each counted once.</param>
+/// <param name="Changes">Each distinct sense-candidate narrowing; the count is of words.</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record TrialSenseReducedChanges(
+    [property: JsonRequired] long WordCount,
+    [property: JsonRequired] IReadOnlyList<SenseReducedGroup> Changes) : IJsonOnDeserialized, IJsonOnSerializing
+{
+    void IJsonOnDeserialized.OnDeserialized() => Validate();
+    void IJsonOnSerializing.OnSerializing() => Validate();
+
+    private void Validate()
+    {
+        if (WordCount is < 0 or > 9007199254740991L || Changes is null || Changes.Any(item => item is null))
+            throw new JsonException("Invalid TrialSenseReducedChanges.");
+    }
+}
 
 /// <summary>Exact named losses retained with the summary when optional detail rows are unavailable.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

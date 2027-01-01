@@ -40,16 +40,48 @@ public sealed class ReviewReportExpandedTests
     [Fact]
     public void PartialLossesRoundTripStrictlyAndMatchTheSchema()
     {
-        var losses = new TrialLosses([], [], []) { PartialLosses = new TrialPartialLosses(25, 23) };
+        var losses = new TrialLosses([], [], [])
+        {
+            PartialLosses = new TrialPartialLosses(25, 23)
+            {
+                AllomorphOnly = new TrialAllomorphOnlyChanges(2,
+                    [new AllomorphChangeGroup("e1", "m1", "a1", "a2", 2, "word")]),
+                SenseReduced = new TrialSenseReducedChanges(1,
+                    [new SenseReducedGroup("e2", "m2", ["s3"], 1, "stem")]),
+            },
+        };
         var json = JsonSerializer.Serialize(losses, ReviewJson.Options);
         AssertSchema(json, "TrialLosses");
         var back = JsonSerializer.Deserialize<TrialLosses>(json, ReviewJson.Options)!;
-        Assert.Equal(new TrialPartialLosses(25, 23), back.PartialLosses);
+        Assert.Equal(25, back.PartialLosses!.WordCount);
+        Assert.Equal(23, back.PartialLosses.UndeclaredWordCount);
+        Assert.Equal("a2", Assert.Single(back.PartialLosses.AllomorphOnly!.Changes).NewAllomorphId);
+        Assert.Equal(["s3"], Assert.Single(back.PartialLosses.SenseReduced!.Changes).RemovedSenseIds);
+
         var extra = JsonNode.Parse(json)!.AsObject();
         extra["partialLosses"]!["extra"] = 1;
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<TrialLosses>(extra.ToJsonString(), ReviewJson.Options));
+        var extraAllo = JsonNode.Parse(json)!.AsObject();
+        extraAllo["partialLosses"]!["allomorphOnly"]!["changes"]![0]!["extra"] = 1;
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<TrialLosses>(extraAllo.ToJsonString(), ReviewJson.Options));
+        var extraSense = JsonNode.Parse(json)!.AsObject();
+        extraSense["partialLosses"]!["senseReduced"]!["changes"]![0]!["extra"] = 1;
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<TrialLosses>(extraSense.ToJsonString(), ReviewJson.Options));
+
+        var bare = JsonSerializer.Serialize(new TrialPartialLosses(2, 1), ReviewJson.Options);
+        Assert.DoesNotContain("allomorphOnly", bare);
+        Assert.DoesNotContain("senseReduced", bare);
+
         Assert.Throws<JsonException>(() => JsonSerializer.Serialize(new TrialPartialLosses(-1, 0), ReviewJson.Options));
         Assert.Throws<JsonException>(() => JsonSerializer.Serialize(new TrialPartialLosses(1, 2), ReviewJson.Options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Serialize(
+            new TrialAllomorphOnlyChanges(-1, []), ReviewJson.Options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Serialize(
+            new AllomorphChangeGroup("e", "m", "a", "b", -1, "w"), ReviewJson.Options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Serialize(
+            new TrialSenseReducedChanges(-1, []), ReviewJson.Options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Serialize(
+            new SenseReducedGroup("e", "m", ["s"], -1, "w"), ReviewJson.Options));
     }
 
     [Fact]

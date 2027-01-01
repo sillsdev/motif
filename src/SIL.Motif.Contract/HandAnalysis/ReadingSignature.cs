@@ -117,7 +117,7 @@ public sealed record ReadingSignature
     }
 
     // Both lists are normalised, so equal content is equal position by position.
-    private static bool SameFeatures(ImmutableArray<ReadingFeatureValue> left, ImmutableArray<ReadingFeatureValue> right)
+    internal static bool SameFeatures(ImmutableArray<ReadingFeatureValue> left, ImmutableArray<ReadingFeatureValue> right)
     {
         if (left.Length != right.Length) return false;
         for (var index = 0; index < left.Length; index++)

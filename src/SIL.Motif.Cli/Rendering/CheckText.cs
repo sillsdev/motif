@@ -48,6 +48,12 @@ internal static class CheckText
         Rows("No reading before or after; a Trial holds on these unless --expect-open declares them", check.OpenWords,
             word => word);
         Rows("Same reading, other form", check.SameReading, row => $"{row.Word}: {row.Before} -> {row.After}");
+        if (check.AllomorphChanges is { Total: > 0 } allomorphChanges)
+            Rows("Allomorph changed (not a lost reading)", allomorphChanges,
+                row => $"{row.EntryId}: {row.OldAllomorphId} -> {row.NewAllomorphId}, {row.Count} word{(row.Count == 1 ? "" : "s")} (e.g. {row.ExampleWord})");
+        if (check.SenseReduced is { Total: > 0 } senseReduced)
+            Rows("Senses narrowed (not a lost reading)", senseReduced,
+                row => $"{row.EntryId}: {row.RemovedSenseIds.Count} sense{(row.RemovedSenseIds.Count == 1 ? "" : "s")} removed from reading, {row.Count} word{(row.Count == 1 ? "" : "s")} (e.g. {row.ExampleWord})");
         Rows("Words that gained other readings", check.Gained,
             row => $"{row.Word} ({row.Before} -> {row.After}{(row.Note is null ? "" : $"; {row.Note}")}): " + string.Join(" | ", row.Readings));
         if (check.NegativeSetConflicts is { Total: > 0 } conflicts)
