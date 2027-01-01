@@ -17,7 +17,11 @@ public sealed record ReportableAssessment(
     IReadOnlyList<string> SelectionWords,
     string SelectionSha256,
     string GrammarSourceSha256,
-    IReadOnlyList<Parser.AssessedWord> Words);
+    IReadOnlyList<Parser.AssessedWord> Words)
+{
+    /// <summary>The project's lowercase form of a word, for a word whose form no stored row names.</summary>
+    public Func<string, string?>? LowercaseOf { get; init; }
+}
 
 /// <summary>A closed input family a Report producer can evaluate.</summary>
 public abstract record ReportInput

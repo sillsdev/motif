@@ -51,14 +51,59 @@ public sealed class CoverageReportProducer : IReportProducer
         }
 
         var scope = ScopeCodec.ReadTrial(assessment.ScopeJson, KindName);
-        var words = assessment.Words.Select((word, index) => new WordAnalysis(
-            index, word.Word, 0, StoredWordOutcome.Parse(word.Outcome, KindName), string.Empty)).ToList();
+        var given = assessment.Words.Where(word => word.LowercaseOf is null).ToArray();
+        if (!assessment.SelectionWords.ToHashSet(StringComparer.Ordinal).SetEquals(given.Select(word => word.Word)))
+            throw new ReportRefusalException(KindName,
+                $"This Assessment's word list and its stored words do not match ({assessment.SelectionWords.Count:N0} " +
+                $"listed, {given.Length:N0} stored), so no coverage figure can be stated. Measure again: " +
+                "motif assess <fwdata>.");
+        var (words, throughLowercase) = GivenOutcomes(assessment, given);
         var batch = new BatchAnalysis(words,
             scope.PerWordLimit is { } limit ? (int?)limit.TotalMilliseconds : null,
             string.Empty, Array.Empty<string>()) { PerWordParserWorkLimit = scope.PerWordParserWorkLimit };
         var selection = new Selection(assessment.SelectionName, assessment.SelectionWords, assessment.SelectionSha256);
         var figure = GrammarCoverageFigure.Compute(batch, selection, assessment.GrammarSourceSha256);
-        return new RenderedReport(KindName, figure.Describe(assessment.SelectionSha256, assessment.GrammarSourceSha256));
+        var text = figure.Describe(assessment.SelectionSha256, assessment.GrammarSourceSha256);
+        var added = assessment.Words.Count - given.Length;
+        if (added > 0)
+            text += $" Motif added {added:N0} lowercase {(added == 1 ? "form" : "forms")} to the word list, which " +
+                $"{(added == 1 ? "is" : "are")} not counted as words; {throughLowercase:N0} of the listed words " +
+                "parsed only through a lowercase form.";
+        return new RenderedReport(KindName, text);
+    }
+
+    // Each given word's outcome as FieldWorks reads it (ADR 0019).
+    private static (List<WordAnalysis> Words, int ThroughLowercase) GivenOutcomes(
+        ReportableAssessment assessment, IReadOnlyList<AssessedWord> given)
+    {
+        var rows = assessment.Words.GroupBy(word => word.Word, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        var named = assessment.Words.Where(word => word.LowercaseOf is not null)
+            .GroupBy(word => word.LowercaseOf!, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First().Word, StringComparer.Ordinal);
+        var throughLowercase = 0;
+        var words = new List<WordAnalysis>(given.Count);
+        foreach (var word in given)
+        {
+            var outcome = Outcome(word);
+            var (_, lowered) = LowercasePass.AnswersFor(word.Word,
+                form => named.GetValueOrDefault(form) ?? assessment.LowercaseOf?.Invoke(form),
+                form => form == word.Word ? word : rows.GetValueOrDefault(form),
+                row => Outcome(row) == WordOutcome.Analysed);
+            if (lowered is not null)
+            {
+                var other = Outcome(lowered);
+                if (other == WordOutcome.Analysed) { outcome = other; throughLowercase++; }
+                // As in a check, a word rejected as written stays unfinished when its lowercase search did.
+                else if (outcome is WordOutcome.NoAnalysis or WordOutcome.Skipped && other != WordOutcome.NoAnalysis &&
+                    other != WordOutcome.Skipped)
+                    outcome = other;
+            }
+            words.Add(new WordAnalysis(words.Count, word.Word, 0, outcome, string.Empty));
+        }
+        return (words, throughLowercase);
+
+        static WordOutcome Outcome(AssessedWord row) => StoredWordOutcome.Parse(row.Outcome, KindName);
     }
 }
 

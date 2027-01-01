@@ -153,11 +153,16 @@ public sealed class LowercasePass
     /// parse, its lowercase form's. <c>Lowered</c> is null when the word's own answer parses, when it has no lowercase
     /// form, or when that form has no answer.
     /// </summary>
-    public (T? Own, T? Lowered) AnswersFor<T>(string word, Func<string, T?> read, Func<T, bool> parses) where T : class
+    public (T? Own, T? Lowered) AnswersFor<T>(string word, Func<string, T?> read, Func<T, bool> parses) where T : class =>
+        AnswersFor(word, LowercaseOf, read, parses);
+
+    /// <summary>The same rule for a caller that holds each word's lowercase form itself, as stored rows do.</summary>
+    public static (T? Own, T? Lowered) AnswersFor<T>(
+        string word, Func<string, string?> lowercaseOf, Func<string, T?> read, Func<T, bool> parses) where T : class
     {
         var own = read(word);
         if (own is not null && parses(own)) return (own, null);
-        return (own, LowercaseOf(word) is { } lower ? read(lower) : null);
+        return (own, lowercaseOf(word) is { } lower ? read(lower) : null);
     }
 
     /// <summary>

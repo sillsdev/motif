@@ -126,7 +126,11 @@ public static class ReportCommands
                 rendered = producer.Produce(
                     record is null
                         ? ReportInput.MissingCapability("Assessment")
-                        : ReportInput.FromAssessment(record.ToReportable()),
+                        : ReportInput.FromAssessment(record.ToReportable() with
+                        {
+                            LowercaseOf = word => SIL.Motif.Host.Parser.LowercasePass
+                                .ForProjectIfNeeded(project.FullFwDataPath, [word]).LowercaseOf(word),
+                        }),
                     new ReportQuery(queryWord, request.Text), AssessorCatalog.Empty);
             }
             catch (ReportRefusalException exception)
