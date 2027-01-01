@@ -90,9 +90,63 @@ internal static class WhyNotExpectation
                 }
                 positions.Add(choices);
             }
-            resolved.Add(new WhyNotCandidate(positions));
+            var (collapsed, refusal) = CollapseCircumfixes(positions, forms);
+            if (refusal is not null) return (null, refusal);
+            resolved.Add(new WhyNotCandidate(collapsed!));
         }
         return (resolved, null);
+    }
+
+    // A reading lists a circumfix twice (left and right halves), while the parser expects one morpheme position.
+    private static (IReadOnlyList<IReadOnlyList<WhyNotChoice>>? Positions, Refusal? Refusal) CollapseCircumfixes(
+        List<IReadOnlyList<WhyNotChoice>> positions, LexiconForms forms)
+    {
+        bool IsCircumfix(WhyNotChoice choice) =>
+            choice.EntryGuid is { } entryGuid &&
+            string.Equals(forms.Entry(entryGuid)?.MorphType, "circumfix", StringComparison.OrdinalIgnoreCase);
+
+        string NameOf(string entryGuid) =>
+            forms.Entry(entryGuid) is { } entry ? Label(entry) : Canonical(entryGuid);
+
+        var singleCounts = new Dictionary<(string Entry, string Msa), int>(
+            EqualityComparer<(string, string)>.Default);
+        foreach (var position in positions)
+        {
+            if (position.Count != 1 || !IsCircumfix(position[0])) continue;
+            var key = (position[0].EntryGuid!, position[0].MsaGuid!);
+            var count = singleCounts.GetValueOrDefault(key) + 1;
+            if (count > 2)
+                return (null, new Refusal(RefusalCodes.ExplainExpectInvalid, FailureReason.InvalidArgument,
+                    $"Circumfix '{NameOf(key.Item1)}' appears {count.ToString(CultureInfo.InvariantCulture)} times in one --expect candidate; a circumfix has only two halves. Write it once or twice."));
+            singleCounts[key] = count;
+        }
+
+        var seenMultiCircumfixes = new HashSet<(string Entry, string Msa)>();
+        foreach (var position in positions)
+        {
+            if (position.Count <= 1) continue;
+            foreach (var choice in position)
+            {
+                if (!IsCircumfix(choice)) continue;
+                var key = (choice.EntryGuid!, choice.MsaGuid!);
+                if (singleCounts.ContainsKey(key) || !seenMultiCircumfixes.Add(key))
+                    return (null, new Refusal(RefusalCodes.ExplainExpectInvalid, FailureReason.InvalidArgument,
+                        $"Circumfix '{NameOf(key.Item1)}' appears in a multi-choice '|' position and elsewhere in the same --expect candidate. Write the circumfix once, or split the alternatives into separate --expect values."));
+            }
+        }
+
+        var seen = new HashSet<(string Entry, string Msa)>();
+        var collapsed = new List<IReadOnlyList<WhyNotChoice>>(positions.Count);
+        foreach (var position in positions)
+        {
+            if (position.Count == 1 && IsCircumfix(position[0]))
+            {
+                var key = (position[0].EntryGuid!, position[0].MsaGuid!);
+                if (!seen.Add(key)) continue;
+            }
+            collapsed.Add(position);
+        }
+        return (collapsed, null);
     }
 
     private readonly record struct One(WhyNotChoice? Choice, Refusal? Refusal);

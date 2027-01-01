@@ -191,4 +191,81 @@ public sealed class WhyNotExpectationTests
                 WhyNotExpectation.Resolve([seq!], forms, Analyses(), "en").Refusal!.Code);
         }
     }
+
+    [Fact]
+    public void CircumfixHalvesCollapseWhileNonCircumfixesAndInvalidRepeatsDoNot()
+    {
+        var circEntry = "15555555-5555-5555-5555-555555555555";
+        var circMsa = "25555555-5555-5555-5555-555555555551";
+        var circMsa2 = "25555555-5555-5555-5555-555555555552";
+        var forms = new LexiconForms(
+        [
+            new LexiconEntry(KibEntry, "kib", ["kib"], [(KibMsa, "MoStemMsa")], [(KibSense, KibMsa)], [KibForm], MorphType: "stem"),
+            new LexiconEntry(EkEntry, "-ek", ["-ek"], [(EkMsa, "MoInflAffMsa")], [], [], MorphType: "suffix"),
+            new LexiconEntry(circEntry, "ka- -an", ["ka-", "-an"], [(circMsa, "MoInflAffMsa"), (circMsa2, "MoInflAffMsa")], [], [], MorphType: "circumfix"),
+        ], _ => true);
+        var analyses = new[]
+        {
+            Row(KibMsa, KibEntry, "stem", "book"),
+            Row(EkMsa, EkEntry, "suffix", "ERG"),
+            Row(circMsa, circEntry, "circumfix", "NOM"),
+            Row(circMsa2, circEntry, "circumfix", "LOC"),
+        };
+
+        (IReadOnlyList<WhyNotCandidate>? Candidates, Refusal? Refusal) ResolveWithCirc(string spec)
+        {
+            Assert.True(WhyNotExpectation.TryParse(spec, out var sequence, out var error), error);
+            return WhyNotExpectation.Resolve([sequence!], forms, analyses, "en");
+        }
+
+        var c1 = $"{Canon(circEntry)}:{Canon(circMsa)}";
+        var c2 = $"{Canon(circEntry)}:{Canon(circMsa2)}";
+        var r = Canon(KibEntry);
+        var s = Canon(EkEntry);
+
+        var (collapsed, collapsedRefusal) = ResolveWithCirc($"{c1},{r},{c1},{s}");
+        Assert.Null(collapsedRefusal);
+        Assert.Equal([circMsa, KibMsa, EkMsa], collapsed!.Single().Positions.Select(p => p.Single().MsaGuid));
+
+        var (once, onceRefusal) = ResolveWithCirc($"{c1},{r},{s}");
+        Assert.Null(onceRefusal);
+        Assert.Equal([circMsa, KibMsa, EkMsa], once!.Single().Positions.Select(p => p.Single().MsaGuid));
+
+        var (ends, endsRefusal) = ResolveWithCirc($"{c1},{r},{s},{c1}");
+        Assert.Null(endsRefusal);
+        Assert.Equal([circMsa, KibMsa, EkMsa], ends!.Single().Positions.Select(p => p.Single().MsaGuid));
+
+        var (twoOnly, twoOnlyRefusal) = ResolveWithCirc($"{c1},{r},{c1}");
+        Assert.Null(twoOnlyRefusal);
+        Assert.Equal([circMsa, KibMsa], twoOnly!.Single().Positions.Select(p => p.Single().MsaGuid));
+
+        // Different MSAs of the same circumfix entry are distinct analyses and stay separate.
+        var (distinctMsas, distinctRefusal) = ResolveWithCirc($"{c1},{r},{c2}");
+        Assert.Null(distinctRefusal);
+        Assert.Equal([circMsa, KibMsa, circMsa2], distinctMsas!.Single().Positions.Select(p => p.Single().MsaGuid));
+
+        // Non-circumfix repeats stay untouched.
+        var (repeatSuffix, suffixRefusal) = ResolveWithCirc($"{s},{r},{s}");
+        Assert.Null(suffixRefusal);
+        Assert.Equal([EkMsa, KibMsa, EkMsa], repeatSuffix!.Single().Positions.Select(p => p.Single().MsaGuid));
+
+        var (redup, redupRefusal) = ResolveWithCirc($"{r},{r}");
+        Assert.Null(redupRefusal);
+        Assert.Equal([KibMsa, KibMsa], redup!.Single().Positions.Select(p => p.Single().MsaGuid));
+
+        // 3 occurrences and ambiguous multi-choice repeats refuse with explain.expect-invalid.
+        foreach (var invalid in new[]
+        {
+            $"{c1},{r},{c1},{c1}",
+            $"{c1}|{s},{r},{c1},{s}",
+            $"{c1},{r},{c1}|{s},{s}",
+            $"{c1}|{s},{r},{c1}|{s},{s}",
+        })
+        {
+            var (candidates, refusal) = ResolveWithCirc(invalid);
+            Assert.Null(candidates);
+            Assert.NotNull(refusal);
+            Assert.Equal(RefusalCodes.ExplainExpectInvalid, refusal.Code);
+        }
+    }
 }

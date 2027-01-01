@@ -492,11 +492,12 @@ internal sealed class FwdataLexicon
         if (!analysisWss.Contains("en")) analysisWss.Add("en");
         var rows = new List<LexiconAnalysis>();
         var headwords = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var morphTypes = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in entries)
         {
             var own = Numbered(entry.Senses, senses, "").ToList();
             var headword = headwords[entry.Guid] = HeadWordOf(entry, forms, affixMarks, vernacularWss);
-            var morphType = entry.Lexeme is { } lexemeId && forms.TryGetValue(lexemeId, out var lexemeForm) && lexemeForm.MorphType is { } typeId
+            var morphType = morphTypes[entry.Guid] = entry.Lexeme is { } lexemeId && forms.TryGetValue(lexemeId, out var lexemeForm) && lexemeForm.MorphType is { } typeId
                 ? morphTypeNames.GetValueOrDefault(typeId) : null;
             foreach (var msa in entry.Msas)
             {
@@ -540,7 +541,8 @@ internal sealed class FwdataLexicon
                     .Where(entryRef => entryRef is not null)
                     .SelectMany(entryRef => entryRef!.Components)
                     .Distinct(StringComparer.OrdinalIgnoreCase)]
-                : [])).ToList();
+                : [],
+            morphTypes.GetValueOrDefault(entry.Guid))).ToList();
         return new FwdataLexicon
         {
             Analyses = rows, Allomorphs = allomorphs, Categories = allCategories, InflTypes = resolvedInflTypes, Forms = new LexiconForms(known, KnownIds(objectIds!)),
@@ -774,9 +776,10 @@ internal sealed class UnsupportedModelVersionException(string? version) : Except
 /// <param name="Senses">Each sense id with the analysis it names, when it names one; empty when the reader did not collect them.</param>
 /// <param name="AllomorphIds">The ids of the entry's lexeme form and alternate forms; empty when the reader did not collect them.</param>
 /// <param name="VariantTargets">The main entries or senses named by the entry's variant references; null or empty when it is not a variant.</param>
+/// <param name="MorphType">The English name of the entry's lexeme form morph type (for example <c>circumfix</c>), when known.</param>
 internal sealed record LexiconEntry(string Guid, string HeadWord, IReadOnlyList<string> Forms, IReadOnlyList<(string Msa, string Class)> Msas,
     IReadOnlyList<(string Sense, string? Msa)>? Senses = null, IReadOnlyList<string>? AllomorphIds = null,
-    IReadOnlyList<string>? VariantTargets = null);
+    IReadOnlyList<string>? VariantTargets = null, string? MorphType = null);
 
 /// <summary>
 /// Names a morpheme of the project by what a person types, as <see cref="FormsMorphemeResolver"/> does through LibLCM:
