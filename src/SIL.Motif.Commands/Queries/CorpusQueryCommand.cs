@@ -807,8 +807,8 @@ public static class CorpusQueryCommand
         var parts = new List<string>();
         if (baseline.Capped + baseline.MemoryCapped + baseline.TimedOut + baseline.CappedAndTimedOut + baseline.Failed > 0 || unknownWords > 0)
             parts.Add((baseline.MemoryCapped == 0 && baseline.CappedAndTimedOut == 0
-                ? $"The baseline grammar's parse: {baseline.Capped} words stopped at the work limit, {baseline.TimedOut} at the word timeout and {baseline.Failed} got no answer. "
-                : $"The baseline grammar's parse: {baseline.Capped} words stopped at the work limit, {baseline.MemoryCapped} at the memory limit, {baseline.TimedOut} at the word timeout, {baseline.CappedAndTimedOut} at both the work limit and the word timeout and {baseline.Failed} got no answer. ") +
+                ? $"The baseline grammar's parse: {baseline.Capped} words stopped at the work limit or compound depth, {baseline.TimedOut} at the word timeout and {baseline.Failed} got no answer. "
+                : $"The baseline grammar's parse: {baseline.Capped} words stopped at the work limit or compound depth, {baseline.MemoryCapped} at the memory limit, {baseline.TimedOut} at the word timeout, {baseline.CappedAndTimedOut} at both the work limit and the word timeout and {baseline.Failed} got no answer. ") +
                 $"{unknownWords} word types therefore have change.kind = unknown: they are neither gained nor lost.");
         if (baseline.NotParsed > 0)
             parts.Add($"The baseline grammar left {baseline.NotParsed} words not-parsed due to the max-words limit.");

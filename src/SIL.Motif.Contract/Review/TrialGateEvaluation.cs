@@ -237,10 +237,15 @@ public static class TrialGateEvaluation
             yield return new(Hold(TrialHoldKind.ChangedCanaryWords, words.ChangedCanaryWords.Count, CanaryRemedy,
                 Sample(words.ChangedCanaryWords)), CanaryReason(words.ChangedCanaryWords, ChangedCanary));
         var budget = report.StoppedWords?.Any(word => word.Reasons.Count > 0 &&
-            word.Reasons.All(reason => reason is "work-limit" or "memory-limit")) == true;
-        var stoppedRemedy = (budget
-            ? "Declare an intended budget stop: `" + RefreshReport + " --expect-capped <file>`, or rerun with a larger limit."
-            : "Rerun the Trial with a larger limit, or change the Proposal.");
+            word.Reasons.All(reason => reason is "work-limit" or "memory-limit" or Responses.ParseEnding.Depth)) == true;
+        var atDepth = DepthStoppedWords(report);
+        var declare = "Declare an intended budget stop: `" + RefreshReport + " --expect-capped <file>`";
+        var stoppedRemedy = atDepth.Count > 0 && report.StoppedWords!.All(word => atDepth.Contains(word.Word))
+            ? (budget ? declare + ". " : "Change the Proposal. ") + Responses.ParseEnding.DepthWayOut
+            : (budget
+                ? declare + ", or rerun with a larger limit."
+                : "Rerun the Trial with a larger limit, or change the Proposal.") +
+              (atDepth.Count > 0 ? " " + Responses.ParseEnding.DepthWayOut : "");
         string StoppedSentence() =>
             (gate.StoppedWords.Count > 0 ? gate.StoppedWords.Count + " word(s)" : "Some words") +
             " that had a Reading or finished in the Baseline were stopped before they finished, so their outcome is not measured." +
@@ -271,9 +276,12 @@ public static class TrialGateEvaluation
                 "Change the Proposal, the declared word sets or the gate policy, then run a fresh Trial."), policy);
         if (words.UnjudgedOpenWords.Count > 0)
             yield return new(Hold(TrialHoldKind.UnjudgedOpenWords, words.UnjudgedOpenWords.Count,
-                    "Declare an intended budget stop with --expect-capped, or parse them with a larger limit, then run a fresh Trial.",
+                    words.UnjudgedOpenWords.All(atDepth.Contains)
+                        ? Responses.ParseEnding.DepthWayOut + " Then run a fresh Trial."
+                        : "Declare an intended budget stop with --expect-capped, or parse them with a larger limit, then run a fresh Trial." +
+                          (words.UnjudgedOpenWords.Any(atDepth.Contains) ? " " + Responses.ParseEnding.DepthWayOut : ""),
                     Sample(words.UnjudgedOpenWords), "--expect-capped"),
-                UnjudgedOpenReason(words.UnjudgedOpenWords));
+                UnjudgedOpenReason(words.UnjudgedOpenWords, atDepth));
         if (report.OpenWords is { Count: > 0 } open)
             yield return new(Hold(TrialHoldKind.OpenWords, open.Count,
                     "Give each a reading, or declare it: `" + RefreshReport + " --expect-open <file>`.", Sample(open),
@@ -457,10 +465,17 @@ public static class TrialGateEvaluation
 
     private const string UnjudgedOpen = " parse of each did not finish, so they are not judged and cannot be declared open: ";
 
-    private static string UnjudgedOpenReason(IReadOnlyList<string> words) =>
+    private static string UnjudgedOpenReason(IReadOnlyList<string> words, IReadOnlySet<string> atDepth) =>
         words.Count + " approved or gold word(s) have no reading and a Baseline or changed" + UnjudgedOpen +
-        Named(words) + ". Declare an intended budget stop with --expect-capped, or parse them with a larger limit, " +
+        Named(words) + ". " + (words.All(atDepth.Contains)
+            ? Responses.ParseEnding.DepthWayOut + " "
+            : (words.Any(atDepth.Contains) ? Responses.ParseEnding.DepthWayOut + " For the others: " : "") +
+              "Declare an intended budget stop with --expect-capped, or parse them with a larger limit, ") +
         NoLossWaiverRemedy;
+
+    private static HashSet<string> DepthStoppedWords(ReportView report) =>
+        (report.StoppedWords ?? []).Where(word => word.Reasons.Contains(Responses.ParseEnding.Depth))
+            .Select(word => word.Word).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>Whether a gate holds words with no reading whose parse did not finish.</summary>
     public static bool HoldsOnUnjudgedOpenWords(TrialGate? gate) =>

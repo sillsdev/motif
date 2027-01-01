@@ -3,6 +3,7 @@ using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
@@ -76,6 +77,14 @@ public sealed class CompoundMarksRealParserTests(PristineProjectFixture pristine
         Assert.False(evidence[0].DepthCapped);
         Assert.True(evidence[1].DepthCapped);
         Assert.True(evidence[1].Capped);
+        var ending = ParseEnding.Of("capped", evidence[1]);
+        Assert.Equal(ParseEnding.Depth, ending.StoppedBy);
+
+        var traced = RejectionTraceQuery.Run(invoker, path, path, words[1], 8, "test", cancellation.Token);
+        Assert.True(traced.Succeeded, traced.Refusal?.Message);
+        var explained = traced.Value!.Search;
+        Assert.Contains(RejectionTraceSearch.DepthStopReason, explained.StopReasons);
+        Assert.Equal("search stopped at the parser's compound depth", explained.Description);
     }
 
     private string Prepare(out string ws, out string analysisWs)

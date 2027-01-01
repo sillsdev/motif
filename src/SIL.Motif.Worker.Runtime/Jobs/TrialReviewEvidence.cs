@@ -26,7 +26,7 @@ public sealed record TrialReviewObservation(string CaseKey, string Word, string 
         (Morphology?.TimedOut == true || Outcome == "timed-out" ? new[] { "time-limit" } : [])
         // A word that hit both limits is stored as timed out. The time reason keeps it from counting as capped only.
         .Concat(Outcome == "capped" || ParseEnding.Of(Outcome, Morphology) is { HitTimeLimit: true, HitWorkLimit: true }
-            ? ["work-limit"] : [])
+            ? [Morphology?.DepthCapped == true ? ParseEnding.Depth : "work-limit"] : [])
         .Concat(Outcome == "memory-capped" ? ["memory-limit"] : [])
         .Concat(Morphology?.Refusal is not null ? ["parser-refused"] : [])
         .Concat(Morphology?.InvalidShape == true ? ["invalid-evidence"] : []).ToArray();

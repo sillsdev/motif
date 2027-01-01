@@ -610,6 +610,7 @@
         "stoppedWordsTotal": { "type": "integer", "minimum": 0 },
         "stoppedRefusedWords": { "type": "integer", "minimum": 1 },
         "stoppedDeclarableWords": { "type": "integer", "minimum": 0 },
+        "stoppedDepthWords": { "type": "integer", "minimum": 1 },
         "heldWords": { "type": "array", "items": { "type": "string" } },
         "heldWaivedWords": { "type": "array", "items": { "type": "string" } },
         "doubledWords": { "type": "array", "items": { "type": "string" } },

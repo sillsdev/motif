@@ -1,0 +1,1 @@
+- A word whose compound member needs more affixes than the parser unapplies is now named as stopped at the parser's compound depth (`compound-depth`), in Assess and Trial words, Trial reports, Apply refusals and `explain`, and is not told to raise a limit: no limit changes it. It is still capped for every count and gate, and `--expect-capped` still declares it. (#2906)

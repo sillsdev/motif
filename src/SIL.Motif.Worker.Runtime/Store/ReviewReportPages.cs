@@ -1534,6 +1534,7 @@ public sealed partial class ReviewReportRepository
                 "incomplete" => "(json_extract(c.FactsJson,'$.before.completion')!='complete' OR json_extract(c.FactsJson,'$.after.completion')!='complete')",
                 "incomplete/not-measured" => "(json_extract(c.FactsJson,'$.before.completion')='not-measured' OR json_extract(c.FactsJson,'$.after.completion')='not-measured')",
                 "incomplete/work-limit" => StopReason("work-limit"),
+                "incomplete/compound-depth" => StopReason(Contract.Responses.ParseEnding.Depth),
                 "incomplete/time-limit" => StopReason("time-limit"),
                 "incomplete/invalid-evidence" => StopReason("invalid-evidence"),
                 _ => throw new ArgumentException("Unknown outcome filter.")

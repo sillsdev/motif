@@ -92,8 +92,8 @@ internal static class RealizesCorpusSource
         var list = new List<RealizesReason>();
         if (capped + memoryCapped + timedOut + cappedAndTimedOut > 0)
             list.Add(new RealizesReason(RealizesReasons.ParseStopped, memoryCapped == 0 && cappedAndTimedOut == 0
-                ? Format($"{capped} words stopped at the parser's work limit and {timedOut} at its word timeout, so analyses may be missing.")
-                : Format($"{capped} words stopped at the parser's work limit, {memoryCapped} at its memory limit, {timedOut} at its word timeout and {cappedAndTimedOut} at both the work limit and the word timeout, so analyses may be missing.")));
+                ? Format($"{capped} words stopped at the parser's work limit or compound depth and {timedOut} at its word timeout, so analyses may be missing.")
+                : Format($"{capped} words stopped at the parser's work limit or compound depth, {memoryCapped} at its memory limit, {timedOut} at its word timeout and {cappedAndTimedOut} at both the work limit and the word timeout, so analyses may be missing.")));
         if (unsegmentable > 0)
             list.Add(new RealizesReason(RealizesReasons.Unsegmentable, Format($"{unsegmentable} words could not be segmented with the grammar's characters, so they were not parsed.")));
         if (failed > 0)

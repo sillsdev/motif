@@ -119,8 +119,12 @@ public sealed record RejectionTraceSearch(
     /// <summary>The stop reason the parser records for a search that used up its work limit.</summary>
     public const string WorkLimitStopReason = "work_limit";
 
+    /// <summary>The stop reason the parser records for a search stopped at its compound depth.</summary>
+    public const string DepthStopReason = "depth_limit";
+
     /// <summary>
-    /// How the search ended in words: <c>work limit reached</c> when the parser recorded that stop, and never
+    /// How the search ended in words: <c>work limit reached</c> or <c>compound depth reached</c> when the parser
+    /// recorded that stop, and never
     /// <c>complete</c> for a search the parser did not finish. It gives no work count.
     /// </summary>
     public string Description
@@ -128,6 +132,7 @@ public sealed record RejectionTraceSearch(
         get
         {
             if (WorkLimitReached) return "work limit reached (used 100% of the work limit)";
+            if (StopReasons.Contains(DepthStopReason)) return "search stopped at " + ParseEnding.DepthCause;
             return StopReasons.Count > 0 && Status != "complete"
                 ? $"search {Status} ({string.Join(", ", StopReasons)})"
                 : $"search {Status}";

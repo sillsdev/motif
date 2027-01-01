@@ -179,6 +179,39 @@ public sealed class TrialGateReasonTextTests
         Assert.Equal(TrialHoldKind.UncheckedGrammar, Assert.Single(green.Holds!).Kind);
     }
 
+    [Fact]
+    public void AStopAtTheCompoundDepthIsNeverAnsweredWithALargerLimit()
+    {
+        var facts = Build("stopped-budget");
+        facts = facts with
+        {
+            Report = facts.Report with { StoppedWords = [new TrialStoppedWord("c", "budget", Side.After, ["compound-depth"], [])] },
+        };
+
+        var hold = Assert.Single(TrialGateEvaluation.GateOf(new AvailableTrialResult(facts.Report), facts.Expected, facts.Words)
+            .Holds!, item => item.Kind == TrialHoldKind.StoppedWords);
+
+        Assert.Contains("--expect-capped", hold.Remedy);
+        Assert.Contains("compound depth", hold.Remedy);
+        Assert.DoesNotContain("larger limit", hold.Remedy);
+    }
+
+    [Fact]
+    public void AnOpenWordStoppedAtTheCompoundDepthIsNeverAnsweredWithALargerLimit()
+    {
+        var facts = Build("stopped-budget");
+        facts = facts with
+        {
+            Report = facts.Report with { StoppedWords = [new TrialStoppedWord("c", "budget", Side.After, ["compound-depth"], [])] },
+            Words = facts.Words with { UnjudgedOpenWords = ["budget"] },
+        };
+
+        var gate = TrialGateEvaluation.GateOf(new AvailableTrialResult(facts.Report), facts.Expected, facts.Words);
+
+        Assert.Contains("compound depth", gate.Reason);
+        Assert.DoesNotContain("larger limit", gate.Reason);
+    }
+
     private static TrialGate Gate(string names)
     {
         var facts = Build(names);

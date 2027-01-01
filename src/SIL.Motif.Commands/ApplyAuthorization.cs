@@ -471,6 +471,7 @@ internal static class ApplyAuthorization
                     StoppedProjectArg = Queries.TrialAdvice.ProjectArg(database.Project.FullFwDataPath),
                     StoppedRefusedWords = refused.Count,
                     StoppedDeclarableWords = refused.Count(stop => stop.ExpectCappedExcuses),
+                    StoppedDepthWords = refused.Count(stop => stop.AtCompoundDepth) is var deep and > 0 ? deep : null,
                 },
             });
         }

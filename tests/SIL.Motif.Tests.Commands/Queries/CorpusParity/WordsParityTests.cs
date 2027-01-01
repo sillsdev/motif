@@ -215,6 +215,9 @@ public sealed class WordsParityTests
     // The new path and value of one golden line; an empty list drops it.
     private static IEnumerable<(string Path, string Value)> Map(string path, string value, string[] columns, bool estimate)
     {
+        // An aggregate count cannot tell the two stops apart, so each note names both.
+        if (path.EndsWith("Info.note", StringComparison.Ordinal))
+            value = value.Replace("work limit, ", "work limit or compound depth, ", StringComparison.Ordinal);
         if (path is "schema" or "where" || path.StartsWith("written.", StringComparison.Ordinal) || path.StartsWith("whatIfDraft.written.", StringComparison.Ordinal)) yield break;
         if (estimate && (path.StartsWith("rows[", StringComparison.Ordinal) || path.StartsWith("whatIfDraft.words[", StringComparison.Ordinal))) yield break;
         if (path == "matched") { yield return ("total", value); yield break; }

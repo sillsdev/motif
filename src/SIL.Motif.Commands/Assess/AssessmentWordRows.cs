@@ -34,6 +34,7 @@ internal static class AssessmentWordRows
         ParseEnding.Of(outcome, morphology).StoppedBy switch
         {
             ParseEnding.Memory => "INCOMPLETE — the parser reached its memory limit for the word",
+            ParseEnding.Depth => "INCOMPLETE — parsing did not finish (" + ParseEnding.DepthCause + "; no limit changes this)",
             ParseEnding.Both => "INCOMPLETE — parsing did not finish (work limit and time safety net)",
             ParseEnding.Work => ParserWorkLimited,
             ParseEnding.Time => TimeLimited,

@@ -60,6 +60,9 @@ public static class WordTrialVerdict
     /// <summary>The stop reason a word that hit the parser memory limit carries.</summary>
     public const string MemoryLimitReason = "memory-limit";
 
+    /// <summary>The stop reason a word stopped at the parser's compound depth carries.</summary>
+    public const string CompoundDepthReason = Responses.ParseEnding.Depth;
+
     /// <summary>An expected-capped word that was also capped before.</summary>
     public const string CappedBeforeToo = "capped before too";
 
@@ -131,7 +134,7 @@ public static class WordTrialVerdict
 
     private static bool CappedOnly(ReviewCaseSideFacts facts) =>
         facts.Completion == Completion.Stopped && facts.StopReasons.Count > 0 &&
-        facts.StopReasons.All(reason => reason is WorkLimitReason or MemoryLimitReason);
+        facts.StopReasons.All(reason => reason is WorkLimitReason or MemoryLimitReason or CompoundDepthReason);
 
     private static bool Finished(ReviewCaseSideFacts side) => side.Completion == Completion.Complete || CappedOnly(side);
 

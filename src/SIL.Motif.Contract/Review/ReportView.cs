@@ -330,6 +330,10 @@ public sealed record ReportView(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? StoppedDeclarableWords { get; init; }
 
+    /// <summary>How many of <see cref="StoppedRefusedWords"/> stopped at the compound depth, which no limit changes.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? StoppedDepthWords { get; init; }
+
     /// <summary>The project as <see cref="StoppedUnheldLine"/> writes it in a command; null writes a placeholder.</summary>
     [JsonIgnore]
     public string? StoppedProjectArg { get; init; }
@@ -340,7 +344,8 @@ public sealed record ReportView(
         if (Gate?.State != TrialGateState.Green || StoppedRefusedWords is not { } refused) return null;
         return $"Apply will refuse this Proposal ({Commands.RefusalCodes.ApplyNotReady}): {refused} word(s) were stopped " +
             "at a limit and the gate does not hold them." +
-            StoppedWayOut(StoppedProjectArg ?? "<fwdata>", Pins.ProposalId, refused, StoppedDeclarableWords ?? 0);
+            StoppedWayOut(StoppedProjectArg ?? "<fwdata>", Pins.ProposalId, refused, StoppedDeclarableWords ?? 0,
+                StoppedDepthWords ?? 0);
     }
 
     /// <summary>
@@ -350,7 +355,17 @@ public sealed record ReportView(
     /// <param name="proposalId">The Proposal.</param>
     /// <param name="refused">How many stopped words stand in the way.</param>
     /// <param name="declarable">How many of them <c>--expect-capped</c> would excuse.</param>
-    public static string StoppedWayOut(string projectArg, string proposalId, long refused, long declarable) =>
+    /// <param name="atDepth">How many of them stopped at the compound depth, which no limit changes.</param>
+    public static string StoppedWayOut(string projectArg, string proposalId, long refused, long declarable,
+        long atDepth = 0) =>
+        atDepth > 0 && atDepth >= refused
+            ? $" {atDepth} of them stopped at {Responses.ParseEnding.DepthCause}. {Responses.ParseEnding.DepthWayOut}" +
+              (declarable > 0
+                  ? $" Declare with `motif proposal trial --project {projectArg} {proposalId} --refresh-report --expect-capped <file>`."
+                  : "")
+            : (atDepth > 0
+                ? $" {atDepth} of them stopped at {Responses.ParseEnding.DepthCause}. {Responses.ParseEnding.DepthWayOut} For the others:"
+                : "") +
         (declarable > 0
             ? $" For {declarable} of them, if the stop is intended, declare it with " +
               $"`motif proposal trial --project {projectArg} {proposalId} --refresh-report --expect-capped <file>`; " +

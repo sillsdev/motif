@@ -46,6 +46,8 @@ public static class RejectionTraceProjection
             notes.Add("The search did not run to completion, so a path with no recorded stop is not a proven dead end.");
         if (StopReasonsOf(search).Contains(RejectionTraceSearch.WorkLimitStopReason))
             notes.Add("PanGloss stopped this word at its work limit, so the paths shown are partial; a higher limit may find more.");
+        if (StopReasonsOf(search).Contains(RejectionTraceSearch.DepthStopReason))
+            notes.Add("PanGloss stopped this word at its compound depth, so the paths shown are partial. " + ParseEnding.DepthWayOut);
         if (terminal.Count == 0)
             notes.Add("PanGloss kept no terminal path for this word.");
         if (shown.Any(p => p.EarliestRejection?.Reason == RejectionTraceSentences.CutUnattributed))
