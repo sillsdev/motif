@@ -76,6 +76,36 @@ public sealed class MachinePanGlossQueueTests
         Assert.Contains(scope.Notices, notice => notice.Kind == NoticeKinds.Wait);
     }
 
+    [Fact]
+    public async Task AJobWhoseAdmissionThrowsFailsAloneAndFreesTheSlotItHeld()
+    {
+        var slotNames = UniqueSlotNames(2);
+        using var elsewhere = new WorkerMutexOwner(slotNames[1], machineWide: true);
+        Assert.True(elsewhere.TryAcquire());
+        using var queue = new MachinePanGlossQueue(slotNames);
+        queue.NoticeDelay = TimeSpan.Zero;
+        var heldAtTheThrow = false;
+        var thrown = new InvalidOperationException("the notice sink is broken");
+        queue.WaitNotice = _ =>
+        {
+            using var probe = new WorkerMutexOwner(slotNames[0], machineWide: true);
+            heldAtTheThrow = !probe.TryAcquire();
+            throw thrown;
+        };
+        var limit = TimeSpan.FromSeconds(30);
+
+        var failing = queue.RunAsync("failing", (_, _) => Task.FromResult(1), CancellationToken.None);
+        var failure = await Wait.Bound(Assert.ThrowsAsync<InvalidOperationException>(() => failing),
+            "the job whose admission threw settled", limit);
+
+        Assert.Same(thrown, failure);
+        Assert.True(heldAtTheThrow);
+        queue.WaitNotice = _ => { };
+        elsewhere.Release();
+        Assert.Equal(2, await Wait.Bound(queue.RunAsync("next", (_, _) => Task.FromResult(2), CancellationToken.None),
+            "the next job in the lane ran", limit));
+    }
+
     private sealed class FirstLine : StringWriter
     {
         private readonly TaskCompletionSource<string> _first = new(TaskCreationOptions.RunContinuationsAsynchronously);

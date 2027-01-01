@@ -376,20 +376,15 @@ public sealed class MachinePanGlossQueue : IDisposable
                     job.WaitObserver, job.Scope, job.Waiter, job.OneSlot, job.Output, job.Status, job.Watched)
                     .ConfigureAwait(false);
             }
-            catch (PanGlossSlotsBusyException exception)
-            {
-                linked.Dispose();
-                job.Fail(exception);
-                continue;
-            }
             catch (OperationCanceledException)
             {
                 job.Cancel(linked.Token);
                 linked.Dispose();
                 continue;
             }
-            catch (IOException exception)
+            catch (Exception exception)
             {
+                // This ends the one job: a lane that stops leaves it and every later job waiting forever.
                 linked.Dispose();
                 job.Fail(exception);
                 continue;
