@@ -526,6 +526,12 @@ public sealed class EvidenceSetReadsTests : IDisposable
 
     public void Dispose()
     {
-        if (Directory.Exists(_root)) Directory.Delete(_root, true);
+        if (!Directory.Exists(_root)) return;
+        foreach (var database in Directory.EnumerateFiles(_root, "*.motif.db", SearchOption.AllDirectories))
+        {
+            try { StoreFiles.Quiesce(database); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        Directory.Delete(_root, true);
     }
 }

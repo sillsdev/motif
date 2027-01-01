@@ -32,12 +32,22 @@ public static class MotifIssueFileReader
     /// <summary>The issues as saved, or null when only LibLCM can say what the file holds.</summary>
     /// <exception cref="SavedProjectChangedException">The file is incomplete, as one being written is.</exception>
     /// <exception cref="ProjectWritingSystemsUnavailableException">The project folder has no writing system store.</exception>
+    /// <exception cref="ProjectFileHeldException">Another process holds the project file open.</exception>
     public static MotifIssueTree? TryRead(string fwDataPath)
     {
         ArgumentNullException.ThrowIfNull(fwDataPath);
         FwDataProjectLoader.Init();
-        using var stream = new FileStream(fwDataPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete,
-            1 << 16, FileOptions.SequentialScan);
+        FileStream stream;
+        try
+        {
+            stream = new FileStream(fwDataPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete,
+                1 << 16, FileOptions.SequentialScan);
+        }
+        catch (IOException exception) when (ProjectFileHeldException.IsSharingViolation(exception))
+        {
+            throw new ProjectFileHeldException(fwDataPath);
+        }
+        using var opened = stream;
         if (!SavedProjectFileCopier.CapturedFiles(fwDataPath).Any(file =>
                 file.Relative.StartsWith("WritingSystemStore/", StringComparison.Ordinal)))
             throw ProjectWritingSystemsUnavailableException.MissingStore(fwDataPath);

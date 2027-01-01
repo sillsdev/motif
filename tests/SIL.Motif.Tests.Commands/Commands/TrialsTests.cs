@@ -1196,7 +1196,11 @@ public sealed class TrialsTests : IDisposable
                 new SIL.Motif.Model.DryRun.DryRun(digest, "baseline", effectList, effectDigest, anchor));
         }
 
-        public void Dispose() => Database.Dispose();
+        public void Dispose()
+        {
+            Database.Dispose();
+            StoreFiles.Quiesce(Path.Combine(_root, "project.motif.db"));
+        }
     }
 
     internal sealed record SavedProposal(CanonicalId Id, string Json, string Digest);

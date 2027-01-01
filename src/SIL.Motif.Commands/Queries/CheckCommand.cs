@@ -179,6 +179,7 @@ public static class CheckCommand
                 AlreadyBuiltWords.Read(proposed.Cache, proposal), MaxWords - words.Count - never.Count);
             var added = Added();
             var missingValues = MissingFeatureValues.Read(proposed.Cache, proposal);
+            var categoryMoveDrops = ReadCategoryMoveDrops(expectedEffects);
             var after = Parse(invoker, proposed, forms.Union(casing.Expand(never).Words, StringComparer.Ordinal)
                     .Union(casing.Expand(added.Where(word => word.NotJudged is null).Select(word => word.Form).ToArray()).Words, StringComparer.Ordinal).ToArray(),
                 limits, project, cancellationToken);
@@ -206,6 +207,7 @@ public static class CheckCommand
                 AlreadyBuilt = new(built.Count, built),
                 AlreadyBuiltNotTold = new(notTold.Count, notTold),
                 MissingValues = missingValues.Count == 0 ? null : new(missingValues.Count, missingValues),
+                CategoryMoveDrops = categoryMoveDrops.Count == 0 ? null : new(categoryMoveDrops.Count, categoryMoveDrops),
                 Revision = IntentDigest.Compute(proposal),
                 ComparedWith = baseline is null ? "saved-project" : "baseline",
                 BeforeFromStore = words.Count(word => casing.Expand([word]).Words.All(stored.ContainsKey)),
@@ -412,6 +414,33 @@ public static class CheckCommand
         .Select(effect => effect.Field == Model.Effects.ExpectedEffect.WarningField ? effect.After["warning"] : "")
         .Where(warning => warning.StartsWith(GrammarFindingCodes.TemplateHasNoSlots, StringComparison.Ordinal))
         .ToArray();
+
+    private static List<CheckCategoryMoveDrop> ReadCategoryMoveDrops(IReadOnlyList<Model.Effects.ExpectedEffect> effects)
+    {
+        var drops = new List<CheckCategoryMoveDrop>();
+        foreach (var effect in effects)
+        {
+            if (effect.Field != Model.Effects.ExpectedEffect.WarningField || effect.Preview is not { ValueKind: JsonValueKind.Object } preview)
+                continue;
+            if (!preview.TryGetProperty("dropped", out var dropped) || dropped.ValueKind != JsonValueKind.Array || dropped.GetArrayLength() == 0)
+                continue;
+            var analysisId = preview.TryGetProperty("analysis", out var analysisElement) && analysisElement.ValueKind == JsonValueKind.String
+                ? analysisElement.GetString() ?? effect.CanonicalId.Value
+                : effect.CanonicalId.Value;
+            var stem = preview.TryGetProperty("stem", out var stemElement) && stemElement.ValueKind == JsonValueKind.String
+                ? stemElement.GetString() ?? analysisId
+                : analysisId;
+            foreach (var item in dropped.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object) continue;
+                var kind = item.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String ? k.GetString() ?? "" : "";
+                var name = item.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? "" : "";
+                var value = item.TryGetProperty("value", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+                drops.Add(new CheckCategoryMoveDrop(analysisId, stem, kind, name, value));
+            }
+        }
+        return drops;
+    }
 
     // The Trial's comparison, over the copy with the Draft in; a Baseline check run here is not stored.
     private static DroppedGrammar DroppedSince(MotifDatabase database, ProjectLocator project, BaselineRecord baseline,

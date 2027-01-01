@@ -1,0 +1,1 @@
+- `issue show` and `issue list` now return retry-safe `project.busy` (`FailureReason.Busy`) instead of an internal error when `.fwdata` is held open (for example during an Apply) or locked by LibLCM, and internal issue-tree lookups degrade cleanly to `null` (#2907).

@@ -26,6 +26,20 @@ public sealed record CheckNegativeConflict(string Word, IReadOnlyList<string> Se
 /// <summary>A word a Trial would hold for <c>--expect-gold-doubled</c>, with its reading counts.</summary>
 public sealed record CheckDoubled(string Word, int Before, int After);
 
+/// <summary>An inflection class, feature or slot dropped when a Draft changed an analysis's part of speech.</summary>
+/// <param name="AnalysisId">The canonical id of the analysis whose category changed.</param>
+/// <param name="Stem">The stem headword (or analysis id when unnamed).</param>
+/// <param name="ItemKind">The kind of dropped item (<c>inflection class</c>, <c>feature</c>, or <c>slot</c>).</param>
+/// <param name="Name">The dropped item's name.</param>
+/// <param name="Value">The dropped feature's value name when known; null otherwise.</param>
+public sealed record CheckCategoryMoveDrop(
+    string AnalysisId,
+    string Stem,
+    string ItemKind,
+    string Name,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Value = null);
+
 /// <summary>A word where a guessed root was refused because it matched a listed stem.</summary>
 /// <param name="Word">The word.</param>
 /// <param name="Stems">The distinct refused guessed stem surface form(s), in order.</param>
@@ -151,6 +165,13 @@ public sealed record CheckResponse(string Draft, string Revision, string Compare
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public CheckRows<CheckMissingValue>? MissingValues { get; init; }
+
+    /// <summary>
+    /// Advice: inflection classes, features or slots dropped when the Draft changed an analysis's part of speech; null
+    /// when nothing was dropped. Changes neither <see cref="Verdict"/> nor the exit code.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public CheckRows<CheckCategoryMoveDrop>? CategoryMoveDrops { get; init; }
 
     /// <summary>
     /// Words where a guessed root was refused because it matched a listed stem; omitted when none.

@@ -88,4 +88,59 @@ public sealed class SetStemPartOfSpeechByQueryTests(PristineProjectFixture prist
         Assert.Throws<SIL.Motif.Contract.Parsing.ContractParseException>(() => SetStemPartOfSpeechByQueryIntentParser.Parse(
             JsonSerializer.SerializeToElement(new { query = new { }, partOfSpeech = b, extra = 1 })));
     }
+
+    [Fact]
+    public void ByQueryInheritsSubcategoryRestoreForNestedClassAndUnborneFeature()
+    {
+        using var cache = pristine.NewScratch();
+        var noun = AddCategory(cache, "Noun");
+        var nounPos = Get<IPartOfSpeech>(cache, noun);
+        IPartOfSpeech kin = null!;
+        IMoInflClass nested = null!;
+        Guid featureGuid = default;
+        Guid valueGuid = default;
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            kin = services.GetInstance<IPartOfSpeechFactory>().Create();
+            nounPos.SubPossibilitiesOS.Add(kin);
+            kin.Name.set_String(cache.DefaultAnalWs, "Kin");
+            var parent = services.GetInstance<IMoInflClassFactory>().Create();
+            nounPos.InflectionClassesOC.Add(parent);
+            parent.Name.set_String(cache.DefaultAnalWs, "G1/2");
+            nested = services.GetInstance<IMoInflClassFactory>().Create();
+            parent.SubclassesOC.Add(nested);
+            nested.Name.set_String(cache.DefaultAnalWs, "G1/2 m-V");
+            var feature = services.GetInstance<IFsClosedFeatureFactory>().Create();
+            cache.LangProject.MsFeatureSystemOA.FeaturesOC.Add(feature);
+            feature.Name.set_String(cache.DefaultAnalWs, "gen");
+            var value = services.GetInstance<IFsSymFeatValFactory>().Create();
+            feature.ValuesOC.Add(value);
+            value.Name.set_String(cache.DefaultAnalWs, "g9/10");
+            featureGuid = feature.Guid;
+            valueGuid = value.Guid;
+        });
+        var (_, msaId, _) = AddStem(cache, "baba", noun);
+        var msa = Get<IMoStemMsa>(cache, msaId);
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            msa.InflectionClassRA = nested;
+            var structure = cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create();
+            msa.MsFeaturesOA = structure;
+            var spec = cache.ServiceLocator.GetInstance<IFsClosedValueFactory>().Create();
+            structure.FeatureSpecsOC.Add(spec);
+            spec.FeatureRA = cache.ServiceLocator.GetObject(featureGuid) as IFsClosedFeature;
+            spec.ValueRA = cache.ServiceLocator.GetObject(valueGuid) as IFsSymFeatVal;
+        });
+
+        var operations = SetStemPartOfSpeechByQueryComposer.Build(cache,
+            new(new StemQuery(Category: noun), Id(kin), ExpectedCount: 1));
+        ApplyOps(cache, operations);
+
+        Assert.Equal(kin.Guid, msa.PartOfSpeechRA!.Guid);
+        Assert.Equal(nested.Guid, msa.InflectionClassRA!.Guid);
+        var kept = Assert.IsAssignableFrom<IFsClosedValue>(Assert.Single(msa.MsFeaturesOA!.FeatureSpecsOC));
+        Assert.Equal(featureGuid, kept.FeatureRA!.Guid);
+        Assert.Equal(valueGuid, kept.ValueRA!.Guid);
+    }
 }

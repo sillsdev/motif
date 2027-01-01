@@ -45,6 +45,7 @@ A JSON answer stops at 8 KB. Counts and totals are always whole; rows are trimme
 ## Writing an expected candidate
 
 - `,` separates positions, in surface order. `|` offers several choices at one position, and the answer says which one worked.
+- A circumfix may be written once or twice (both halves, as readings list it, e.g. `C,R,C,S` collapses to `C,R,S`). Three or more occurrences of the same circumfix, or a circumfix repeated alongside a `|` choice, are refused with `explain.expect-invalid`.
 - A morph is named the way every other Motif read names it, never by a `grammar.xml` id. Give a Motif canonical id (22 characters) of the entry, the sense, the analysis (MSA) or the allomorph, as `query entries --select id,...` prints them; `entry-id:msa-id` names one analysis exactly; or give the morph's name as the project shows it, its form (`-ak`, written with or without the affix marker) or `form:gloss` (`-ak:PL`). A guid works wherever a Motif id does. Motif maps each to the parser's own identity.
 - A name or an id that matches more than one analysis (two homograph entries, an entry with two analyses) is refused with `explain.morpheme-ambiguous`, listing each candidate as `form:gloss = entry-id:msa-id`; name one by `entry-id:msa-id` or add the gloss. One that matches nothing is refused with `explain.morpheme-unresolved`, and its `next` says how to find ids: `motif query entries --project <fwdata> --select id,headword,+forms`.
 - `@` to pin an allomorph is refused with `explain.allomorph-pin-unsupported` for now; omit it and PanGloss chooses the allomorph.

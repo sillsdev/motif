@@ -1,0 +1,1 @@
+- `explain --expect` now accepts circumfix halves written the way readings list them (for example `C,R,C,S`), collapsing a single repeated circumfix analysis to one position (`C,R,S`) while refusing 3+ occurrences or ambiguous `|` multi-choice repeats with `explain.expect-invalid` (#2909).
