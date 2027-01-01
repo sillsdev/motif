@@ -310,60 +310,12 @@ public static class CheckCommand
         if (declared.Length > 0)
             ReviewTrialCapture.ReadGateSets(database, project, configuration, summary, expectations, sets, [], [], [],
                 declared);
-        var negativeSetsByWord = NegativeSetsByWord(database, project, configuration, sets, summary, published);
+        var negativeSetsByWord = DeclaredNegativeWords.ByWord(database, project, configuration, sets, summary, published);
         var named = words.ToHashSet(StringComparer.Ordinal);
         var inputs = ReviewInputCapture.CaptureAsync(ProjectWorkspaceKey.Compute(project), proposal.ProposalId.Value,
             null, sets, declared, words, expectations.Identities, expectations.Assertions, expectations.Negatives)
             .GetAwaiter().GetResult();
         return (inputs.Cases.Where(item => named.Contains(item.Word)).ToArray(), unread, negativeSetsByWord);
-    }
-
-    private static IReadOnlyDictionary<string, IReadOnlyList<string>> NegativeSetsByWord(
-        MotifDatabase database, ProjectLocator project, ProjectConfiguration configuration,
-        IReadOnlyList<ReviewCaptureSet> capturedSets, ProjectSummarySnapshot? summary, bool published)
-    {
-        var configured = configuration.ReviewWordSets.Where(set => set.Role == "negative").ToArray();
-        if (configured.Length == 0)
-            return new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
-        var byWord = new Dictionary<string, SortedSet<string>>(StringComparer.Ordinal);
-        void Add(string word, string setId)
-        {
-            var key = word.Trim().Normalize(NormalizationForm.FormD);
-            if (key.Length == 0) return;
-            if (!byWord.TryGetValue(key, out var ids)) byWord[key] = ids = new SortedSet<string>(StringComparer.Ordinal);
-            ids.Add(setId);
-        }
-        var alreadyRead = capturedSets.Where(set => set.Role == "negative").ToDictionary(set => set.Id, StringComparer.Ordinal);
-        var configurationPath = ProjectConfigurationReader.PathFor(project);
-        foreach (var set in configured)
-        {
-            if (alreadyRead.TryGetValue(set.Id, out var captured))
-            {
-                foreach (var member in captured.Members) Add(member.Word, set.Id);
-                continue;
-            }
-            if (set.Manifest is not null)
-            {
-                // Skip unreadable or malformed unlisted negative manifests, matching missing Selections below.
-                try
-                {
-                    var manifest = ReviewWordSetManifestReader.Read(set.ResolveManifestPath(configurationPath)!, set.Role);
-                    foreach (var member in manifest.Members) Add(member.Word, set.Id);
-                }
-                catch (Exception ex) when (ex is ProjectConfigurationException or IOException or InvalidDataException
-                    or UnauthorizedAccessException or InvalidOperationException)
-                {
-                }
-                continue;
-            }
-            if (!published || summary is null) continue;
-            var selection = new NamedSelectionRepository(database).Get(set.Selection!);
-            if (selection is null) continue;
-            var resolved = CurrentEvidenceQuery.ResolveSelection(summary, selection);
-            if (!resolved.Succeeded) continue;
-            foreach (var word in resolved.Value!.Selection.Words) Add(word, set.Id);
-        }
-        return byWord.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<string>)pair.Value.ToArray(), StringComparer.Ordinal);
     }
 
     // Shape names what a reading is made of (entry, sense and category), whatever its morphemes are spelled like.

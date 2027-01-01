@@ -207,7 +207,8 @@ public sealed record CheckResponse(string Draft, string Revision, string Compare
             if (Hold is not null) issues.Add("held");
             if (Doubled.Total > 0) issues.Add($"{Doubled.Total} with a further reading a Trial would hold");
             if (NegativeSetConflicts is { Total: > 0 } conflicts)
-                issues.Add($"{conflicts.Total} negative-set {(conflicts.Total == 1 ? "conflict" : "conflicts")}");
+                issues.Add($"{conflicts.Total} negative-set {(conflicts.Total == 1 ? "conflict" : "conflicts")} " +
+                    "(change the Draft, or correct the list)");
             if (Unknown.Total > 0) issues.Add($"{Unknown.Total} unknown");
             if (OpenWords.Total > 0) issues.Add($"{OpenWords.Total} open");
             if (NoReading.Total > 0)
