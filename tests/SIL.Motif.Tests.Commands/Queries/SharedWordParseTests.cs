@@ -189,12 +189,12 @@ public sealed class SharedWordParseTests : IDisposable
     }
 
     [Fact]
-    public void AListAnsweredByItsOwnStoredParseCountsNoWordAsTakenFromAnother()
+    public void AListAnsweredByItsOwnStoredParseCountsItsReusedWords()
     {
         var builder = new Builder();
 
         Assert.Equal(0, Parse(builder, ["a", "b"]).Borrowed);
-        Assert.Equal(0, Parse(builder, ["a", "b"]).Borrowed);
+        Assert.Equal(2, Parse(builder, ["a", "b"]).Borrowed);
     }
 
     [Fact]

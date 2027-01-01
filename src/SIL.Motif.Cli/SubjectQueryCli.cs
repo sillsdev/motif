@@ -27,7 +27,7 @@ internal static class SubjectQueryCli
     {
         ArgumentNullException.ThrowIfNull(actor);
         if (positionals.Count != 1 || flags.Keys.Any(name => !Names.Contains(name)) ||
-            flags.Any(pair => pair.Value == "true" && pair.Key is not ("force" or "fold-case" or "no-wait" or "split-hyphens" or "affected" or "json" or "schema"))) return null;
+            flags.Any(pair => pair.Value == "true" && pair.Key is not ("force" or "fold-case" or "no-wait" or "no-parse" or "split-hyphens" or "affected" or "json" or "schema"))) return null;
         var subject = positionals[0];
         if (flags.ContainsKey("schema"))
             return flags.Keys.All(name => name is "schema" or "json") ? new CommandResult(0, SubjectSchema.Describe(ReadSubjects.Find(subject)!).ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }) + "\n") : null;
@@ -56,7 +56,7 @@ internal static class SubjectQueryCli
             flags.GetValueOrDefault("pair"), flags.GetValueOrDefault("x"), flags.GetValueOrDefault("with"), flags.ContainsKey("max-x") ? maxX : null,
             flags.GetValueOrDefault("segments"), flags.ContainsKey("split-hyphens"), flags.ContainsKey("affected"), budgetMs,
             flags.GetValueOrDefault("expect-loss"), flags.GetValueOrDefault("expect-changed"), flags.GetValueOrDefault("expect-gold-doubled"),
-            flags.GetValueOrDefault("scope"), flags.GetValueOrDefault("max-words"));
+            flags.GetValueOrDefault("scope"), flags.GetValueOrDefault("max-words"), flags.ContainsKey("no-parse"));
         var outcome = SubjectQueryCommand.Run(request, actor, cancellationToken,
             line => InvocationOutput.Notice(NoticeKinds.Progress, line));
         return Finish(outcome, asJson, flags, positionals);

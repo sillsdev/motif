@@ -83,7 +83,7 @@ public sealed record MaxWordsReport(
     bool Limited,
     bool Saved = true)
 {
-    /// <summary>How many words came from the stored parse of earlier queries over other word lists; 0 when this list's own parse answered.</summary>
+    /// <summary>How many words came from stored parse indexes (this list's cache hit or earlier queries over other word lists) or matching saved Assessments.</summary>
     [JsonPropertyName("reused")]
     public int Reused { get; init; }
 }

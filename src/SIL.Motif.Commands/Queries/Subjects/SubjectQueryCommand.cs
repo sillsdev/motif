@@ -53,8 +53,8 @@ public static class SubjectQueryCommand
             return Refuse(request.Subject, "--max-words limits the words --in parses: add --in file:<words>, corpus:<paths> or texts, or drop --max-words.", "max-words");
         if (request.Scope is not null && request.Subject != ReadSubjects.Affected.Name)
             return Refuse(request.Subject, $"--scope is read by affected only, not by {request.Subject}.", "scope");
-        if (!isWords && (request.Twin is { Count: > 0 } || request.NoWait || request.Sample is not null))
-            return Refuse(request.Subject, $"--twin, --no-wait and --sample are read by words only, not by {request.Subject}.", request.Twin is { Count: > 0 } ? "twin" : request.NoWait ? "no-wait" : "sample");
+        if (!isWords && (request.Twin is { Count: > 0 } || request.NoWait || request.NoParse || request.Sample is not null))
+            return Refuse(request.Subject, $"--twin, --no-wait, --no-parse and --sample are read by words only, not by {request.Subject}.", request.Twin is { Count: > 0 } ? "twin" : request.NoWait ? "no-wait" : request.NoParse ? "no-parse" : "sample");
         if (request.Signature is not null && !isWords)
             return Refuse(request.Subject, $"--signature is read by words only, not by {request.Subject}.", "signature");
         if (!SIL.Motif.Contract.Query.Readings.SignatureForms.TryParse(request.Signature, out _))

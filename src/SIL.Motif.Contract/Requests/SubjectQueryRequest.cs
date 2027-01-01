@@ -49,6 +49,7 @@ namespace SIL.Motif.Contract.Requests;
 /// <param name="ExpectChanged">For <c>words</c> with <c>--vs</c>: a file of the words whose readings are meant to change: any change to a word that parsed before except a loss or a second reading.</param>
 /// <param name="ExpectGoldDoubled">For <c>words</c> with <c>--vs</c>: a file of word, tab, reason lines for the words meant to gain a second reading, read as <c>motif trial --expect-gold-doubled</c> reads it.</param>
 /// <param name="MaxWords">For <c>words</c> and for <c>entries</c> with a word source: maximum number of words to parse (positive whole number or <c>all</c>). Without it a <c>file:</c> list is parsed completely and another source takes <c>[parser] max-words</c>, defaulting to 1000.</param>
+/// <param name="NoParse">For <c>words</c>: answer only from saved readings (cached parse indexes and matching Assessments) and never run PanGloss; refuse with <c>query.parse-index-cold</c> if any word is missing.</param>
 public sealed record SubjectQueryRequest(
     string? ProjectPath,
     string Subject,
@@ -83,4 +84,5 @@ public sealed record SubjectQueryRequest(
     string? ExpectChanged = null,
     string? ExpectGoldDoubled = null,
     string? Scope = null,
-    string? MaxWords = null);
+    string? MaxWords = null,
+    bool NoParse = false);
