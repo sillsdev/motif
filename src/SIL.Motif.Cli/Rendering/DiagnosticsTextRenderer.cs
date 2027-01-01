@@ -621,7 +621,7 @@ internal static class DiagnosticsTextRenderer
         return text.ToString();
     }
 
-    internal static string TraceJson(WordTraceResponse response) => ProjectionJson.Serialize(StandaloneTraceProjection.From(response));
+    internal static string TraceJson(WordTraceResponse response) => ProjectionJson.Serialize(StandaloneTraceProjection.ToJsonNode(response));
 
     // The reading the window shows, in the same order: the answer, why attempts stopped, the path, then every name.
     internal static string RenderTrace(WordTraceResponse response)

@@ -1,0 +1,2 @@
+- Centralized effective parser key derivation and Trial checkpoint freshness comparison in `EffectiveParserKey`, keeping the `sha256:` key format unchanged while unifying the setting-only and candidate `GuessRoots` exemption rules across callers.
+- Deepened `TraceReadingBuilder.Resummarize` so `TraceDiagnosticCapture.Attach` preserves every producer-supplied field on `WordTraceReading` by construction, unified JSON projection through `StandaloneTraceProjection.ToJsonNode`, and added reflection completeness checks.

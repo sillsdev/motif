@@ -91,9 +91,6 @@ internal static class TraceDiagnosticCapture
                 Steps = candidate.Steps.Select(ResolveStep).ToArray(),
             };
         }
-        var reading = TraceReadingBuilder.Summarize(response.Word, ResolveStep(response.Reading.Root),
-            response.Reading.Attempts.Select(ResolveCandidate).ToArray(),
-            response.Reading.Analyses.Select(analysis => TraceReadingBuilder.WithMorphs(analysis, Resolve)).ToArray());
         TraceRef Link(TraceRef reference)
         {
             if (reference.IdentityQuality != "authored" ||
@@ -106,12 +103,12 @@ internal static class TraceDiagnosticCapture
                 FieldWorks = navigation.TargetFor(cache, found),
             };
         }
-        reading = reading with
-        {
-            Refs = reading.Refs.Select(Link).ToArray(),
-            NoParseReasons = response.Reading.NoParseReasons,
-            RefusedListedStemGuesses = response.Reading.RefusedListedStemGuesses,
-        };
+        var reading = TraceReadingBuilder.Resummarize(
+            response.Reading,
+            ResolveStep(response.Reading.Root),
+            response.Reading.Attempts.Select(ResolveCandidate).ToArray(),
+            response.Reading.Analyses.Select(analysis => TraceReadingBuilder.WithMorphs(analysis, Resolve)).ToArray(),
+            refs => refs.Select(Link).ToArray());
         capture = capture with
         {
             TraceLabels = reading.Refs.Where(reference => reference.CapturedFieldWorksLabel is not null)

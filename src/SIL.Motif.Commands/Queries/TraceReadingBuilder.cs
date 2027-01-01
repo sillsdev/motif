@@ -75,6 +75,32 @@ public static class TraceReadingBuilder
     public static WordTraceReading Build(string word, TraceStep root,
         IReadOnlyList<TraceCandidate> attempts, IReadOnlyList<TraceAnalysis> analyses) => Summarize(word, root, attempts, analyses);
 
+    /// <summary>
+    /// Rebuilds derived collections from updated <paramref name="root"/>, <paramref name="attempts"/>, and
+    /// <paramref name="analyses"/> while preserving every producer-supplied field on <paramref name="existing"/>.
+    /// </summary>
+    internal static WordTraceReading Resummarize(
+        WordTraceReading existing,
+        TraceStep root,
+        IReadOnlyList<TraceCandidate> attempts,
+        IReadOnlyList<TraceAnalysis> analyses,
+        Func<IReadOnlyList<TraceRef>, IReadOnlyList<TraceRef>>? mapRefs = null)
+    {
+        ArgumentNullException.ThrowIfNull(existing);
+        var rebuilt = Summarize(existing.Word, root, attempts, analyses);
+        return existing with
+        {
+            Root = rebuilt.Root,
+            Attempts = rebuilt.Attempts,
+            Analyses = rebuilt.Analyses,
+            StopGroups = rebuilt.StopGroups,
+            ClosestAttempts = rebuilt.ClosestAttempts,
+            RulesOnBestPath = rebuilt.RulesOnBestPath,
+            Refs = mapRefs is null ? rebuilt.Refs : mapRefs(rebuilt.Refs),
+            LogicalAnalyses = rebuilt.LogicalAnalyses,
+        };
+    }
+
     internal static WordTraceReading Summarize(string word, TraceStep root,
         IReadOnlyList<TraceCandidate> attempts, IReadOnlyList<TraceAnalysis> analyses)
     {

@@ -282,11 +282,13 @@ internal static class ProgressEventFacts
                 "The Trial recorded no grammar digests.");
         var identity = trialled.Identity;
         var current = saved.ParserPath is not null && File.Exists(saved.ParserPath)
-            ? ListedStemGuesses.ParserKeyFor(project.FullFwDataPath, saved.ParserPath) : null;
-        if (current != identity.Parser)
+            ? EffectiveParserKey.ForProject(project.FullFwDataPath, saved.ParserPath) : null;
+        var parserFreshness = current is not null ? current.Compare(identity.Parser)
+            : new ParserFreshness(ParserFreshnessKind.Unavailable, "parser-unavailable", null);
+        if (!parserFreshness.IsCurrent)
             return new GrammarCoverage.Outcome(ProgressUnavailable.NoBase,
-                ListedStemGuesses.OnlySettingDiffers(identity.Parser, current)
-                    ? "Since the Trial, " + ListedStemGuesses.ChangedReason + "."
+                parserFreshness.Kind == ParserFreshnessKind.SettingOnlyChanged
+                    ? "Since the Trial, " + parserFreshness.Reason + "."
                     : "The parser changed since the Trial.");
         var list = GrammarCoverage.ReadList(database, project, SourceList.Read(saved.Cache));
         if (list is null)

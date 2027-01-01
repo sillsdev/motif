@@ -33,7 +33,7 @@ public static class ExplainOutput
 
     private static JsonObject StepsDocument(SIL.Motif.Contract.Responses.WordTraceResponse trace)
     {
-        var document = (JsonObject)ProjectionJson.ToNode(StandaloneTraceProjection.From(trace))!;
+        var document = StandaloneTraceProjection.ToJsonNode(trace);
         document["tracedAgainst"] = trace.Subject is { } subject ? subject.TracedAgainst + ", built from " + subject.BuiltFrom : "baseline";
         if (trace.Before is { } before) document["before"] = JsonSerializer.SerializeToNode(before);
         return document;

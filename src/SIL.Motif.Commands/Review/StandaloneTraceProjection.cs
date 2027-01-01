@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
@@ -53,6 +54,10 @@ public sealed record StandaloneTraceProjection(
             response.HostCapture?.LexiconEntryCount, response.HostCapture?.WritingSystems ?? [], response.Subject, response.Before,
             reading.RefusedListedStemGuesses is { Count: > 0 } refused ? refused : null);
     }
+
+    /// <summary>Serializes the privacy-filtered standalone trace projection as a mutable JSON object.</summary>
+    internal static JsonObject ToJsonNode(WordTraceResponse response) =>
+        (JsonObject)ProjectionJson.ToNode(From(response))!;
 
     private static string? Operand(JsonElement? payload, string name) =>
         payload is { ValueKind: JsonValueKind.Object } value && value.TryGetProperty(name, out var operand) &&
