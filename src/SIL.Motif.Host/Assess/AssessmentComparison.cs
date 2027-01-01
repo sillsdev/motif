@@ -164,7 +164,11 @@ public static class AssessmentComparer
         var parserMismatch = from.ParserSha256 is not null && to.ParserSha256 is not null &&
             !string.Equals(from.ParserSha256, to.ParserSha256, StringComparison.Ordinal);
         string? parserWarning = parserMismatch
-            ? $"'{from.AssessmentId}' was parsed by {ParserIdentity.Describe(from.ParserVersion, from.ParserSha256)}; " +
+            ? ListedStemGuesses.OnlySettingDiffers(from.ParserSha256, to.ParserSha256)
+            ? $"'{from.AssessmentId}' and '{to.AssessmentId}' were parsed with different values of the project's " +
+              "[parser] refuse-listed-stem-guesses setting. A word that differs below may differ because of the setting, " +
+              "not the grammar."
+            : $"'{from.AssessmentId}' was parsed by {ParserIdentity.Describe(from.ParserVersion, from.ParserSha256)}; " +
               $"'{to.AssessmentId}' by {ParserIdentity.Describe(to.ParserVersion, to.ParserSha256)}. A word that " +
               "differs below may differ because the parser changed, not the grammar."
             : null;

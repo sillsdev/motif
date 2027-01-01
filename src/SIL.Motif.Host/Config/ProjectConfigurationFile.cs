@@ -45,7 +45,7 @@ public static class ProjectConfigurationFile
     private static readonly HashSet<string> RegressionKeys = new(StringComparer.Ordinal) { "gate" };
     private static readonly HashSet<string> GainGateKeys = new(StringComparer.Ordinal) { "mode", "min-attested-per-object" };
     private static readonly HashSet<string> ParsimonyKeys = new(StringComparer.Ordinal) { "block-on", "fold" };
-    private static readonly HashSet<string> ParserKeys = new(StringComparer.Ordinal) { "work-limit", "second-pass-work-limit", "affected-budget-ms", "max-words" };
+    private static readonly HashSet<string> ParserKeys = new(StringComparer.Ordinal) { "work-limit", "second-pass-work-limit", "affected-budget-ms", "max-words", "refuse-listed-stem-guesses" };
     private static readonly HashSet<string> AgentsKeys = new(StringComparer.Ordinal) { "may-remove-unknown-author" };
     private static readonly HashSet<string> AlertsKeys = new(StringComparer.Ordinal) { "doubled-slop" };
 
@@ -73,6 +73,7 @@ public static class ProjectConfigurationFile
         MaxWordsLimit? maxWords = null;
         double? doubledSlop = null;
         bool? mayRemoveUnknownAuthor = null;
+        bool? refuseListedStemGuesses = null;
         int? trialCanary = null;
         int? retentionBackups = null;
         var declaredGate = false;
@@ -143,6 +144,12 @@ public static class ProjectConfigurationFile
                     break;
                 case ParserTable:
                     if (!ParserKeys.Contains(key)) throw UnknownKey(path, lineNumber, key, "[parser]");
+                    if (key == "refuse-listed-stem-guesses")
+                    {
+                        if (refuseListedStemGuesses is not null) throw Malformed(path, lineNumber, $"duplicate key '{key}'");
+                        refuseListedStemGuesses = ParseBool(path, lineNumber, key, rawValue);
+                        break;
+                    }
                     if ((key switch { "work-limit" => projectWorkLimit is not null, "affected-budget-ms" => affectedBudgetMs is not null, "max-words" => maxWords is not null, _ => secondPassWorkLimit is not null }))
                         throw Malformed(path, lineNumber, $"duplicate key '{key}'");
                     if (key == "affected-budget-ms")
@@ -237,7 +244,7 @@ public static class ProjectConfigurationFile
             new GainGatePolicy(gateMode ?? GainGatePolicy.Default.Mode,
                 gateMinimum ?? GainGatePolicy.Default.MinAttestedPerObject),
             blockOn, fold, gateSets) { ParserWorkLimit = projectWorkLimit, SecondPassWorkLimit = secondPassWorkLimit, AffectedBudgetMs = affectedBudgetMs,
-            MaxWords = maxWords,
+            MaxWords = maxWords, RefuseListedStemGuesses = refuseListedStemGuesses ?? false,
             DoubledSlop = doubledSlop ?? ProjectConfiguration.DefaultDoubledSlop,
             MayRemoveUnknownAuthor = mayRemoveUnknownAuthor ?? false, TrialCanary = trialCanary ?? ProjectConfiguration.DefaultTrialCanary,
             RetentionBackups = retentionBackups ?? ProjectConfiguration.DefaultRetentionBackups };
@@ -252,7 +259,8 @@ public static class ProjectConfigurationFile
         sb.AppendLine($"gate = {Bool(configuration.GateOnRegression)}");
         sb.AppendLine();
 
-        if (configuration.ParserWorkLimit is not null || configuration.SecondPassWorkLimit is not null || configuration.AffectedBudgetMs is not null || configuration.MaxWords is not null)
+        if (configuration.ParserWorkLimit is not null || configuration.SecondPassWorkLimit is not null || configuration.AffectedBudgetMs is not null || configuration.MaxWords is not null ||
+            configuration.RefuseListedStemGuesses)
         {
             sb.AppendLine();
             sb.AppendLine($"[{ParserTable}]");
@@ -263,6 +271,7 @@ public static class ProjectConfigurationFile
                 sb.AppendLine($"affected-budget-ms = {affectedBudget.ToString(CultureInfo.InvariantCulture)}");
             if (configuration.MaxWords is { } configuredMaxWords)
                 sb.AppendLine($"max-words = {configuredMaxWords.ToArgument()}");
+            if (configuration.RefuseListedStemGuesses) sb.AppendLine($"refuse-listed-stem-guesses = {Bool(true)}");
         }
 
         if (configuration.DoubledSlop != ProjectConfiguration.DefaultDoubledSlop)

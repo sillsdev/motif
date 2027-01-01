@@ -123,7 +123,7 @@ internal static class FormsQuerySides
             {
                 var trial = states.TrialIds.TryGetValue(name, out var frozenBy) ? "trial:" + frozenBy : null;
                 built = RealizesParseIndexCache.GetOrBuild(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, side.Path, words,
-                    indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, ParseReadLimits.For(request.FwDataPath, trial, parserPath)),
+                    indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, ParseReadLimits.For(request.FwDataPath, trial, parserPath), request.FwDataPath),
                     _ => { }, CancellationToken.None, project?.FullFwDataPath,
                     vernacularWritingSystem: catalog?.VernacularWritingSystem);
             }

@@ -50,7 +50,7 @@ public static class WhyLostQuery
     {
         ArgumentNullException.ThrowIfNull(request);
         if (Check(request) is { } invalid) return invalid;
-        using var invoker = new PanGlossInvoker(parserPath);
+        using var invoker = new PanGlossInvoker(parserPath).ForProject(request.ProjectPath);
         return Compare(request, invoker, cancellationToken, notice);
     }
 

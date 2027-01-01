@@ -66,7 +66,7 @@ internal static class BeforeAssessmentReuse
         try
         {
             var storedKind = kind ?? (collect is not null ? PrimaryKind(collect) : AssessmentKind.Coverage.ToStoredKind());
-            var parserHash = BatchInvocationEvidence.DigestFile(parserPath);
+            var parserHash = ListedStemGuesses.ParserKeyFor(database.Project.FullFwDataPath, parserPath);
             var assessments = new AssessmentRepository(database);
             // Apply-bound evidence leads, longest limit first: that limit lets every bound run serve.
             var (bound, candidates) = BoundFirst(database, assessments, baseline, storedKind, longestLimitFirst: true);
@@ -132,7 +132,7 @@ internal static class BeforeAssessmentReuse
         string? closest = null;
         try
         {
-            var parserHash = BatchInvocationEvidence.DigestFile(parserPath);
+            var parserHash = ListedStemGuesses.ParserKeyFor(database.Project.FullFwDataPath, parserPath);
             var check = ParserExecutableIdentity.CheckVersion(parserPath, fresh: true);
             var version = check.Version;
             if (version == "unavailable") return new(null, check.Reason is { } why
@@ -276,7 +276,7 @@ internal static class BeforeAssessmentReuse
     {
         try
         {
-            var parserHash = BatchInvocationEvidence.DigestFile(parserPath);
+            var parserHash = ListedStemGuesses.ParserKeyFor(database.Project.FullFwDataPath, parserPath);
             var version = ParserExecutableIdentity.CheckVersion(parserPath, fresh: true).Version;
             if (version == "unavailable") return null;
             var primaryKind = PrimaryKind(scope.Collect);

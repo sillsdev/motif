@@ -50,7 +50,9 @@ internal static class StoredParseRules
     {
         if (invocation is null) return "has no recorded invocation";
         if (invocation.ExecutableBytesSha256 != expectedParserHash || invocation.ExecutableVersion != expectedParserVersion)
-            return "was parsed by a different parser";
+            return ListedStemGuesses.OnlySettingDiffers(invocation.ExecutableBytesSha256, expectedParserHash)
+                ? "was made before " + ListedStemGuesses.ChangedReason
+                : "was parsed by a different parser";
         if (invocation.GrammarExportFormat is null || invocation.GrammarExportFormat != expectedExportFormat)
             return "used a different grammar export format";
         if (invocation.PerWordParserWorkLimit != limits.PerWordParserWorkLimit)

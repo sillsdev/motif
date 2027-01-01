@@ -27,6 +27,10 @@ public static class WhyNotQuery
 {
     private const int MaxWordScalars = 256;
 
+    internal const string ListedStemNotApplied =
+        "The project's [parser] refuse-listed-stem-guesses setting is on, and why-not does not apply it: " +
+        "PanGloss takes no such option here, so a guess the project's parses refuse can show as accepted.";
+
     /// <summary>Explains a word with the located parser.</summary>
     public static CommandOutcome<WhyNotResponse> Explain(WhyNotRequest request, CancellationToken cancellationToken = default) =>
         Explain(request, PanGlossExecutable.TryLocate(), cancellationToken);
@@ -65,11 +69,12 @@ public static class WhyNotQuery
             parseLease.Release();
             var answered = Run(invoker, traced.FwDataPath, request.ProjectPath, lookup.Word, candidates,
                 traced.Described, cancellationToken);
-            return answered.Succeeded
-                ? CommandOutcome<WhyNotResponse>.Success(
-                    NameTraceStops(invoker, traced.FwDataPath, request.ProjectPath, lookup.Word, answered.Value!,
-                        traced.Described, cancellationToken) with { ScriptSpelling = lookup.ScriptSpelling })
-                : answered;
+            if (!answered.Succeeded) return answered;
+            var response = NameTraceStops(invoker, traced.FwDataPath, request.ProjectPath, lookup.Word, answered.Value!,
+                traced.Described, cancellationToken);
+            if (ListedStemGuesses.RefusedFor(project.FullFwDataPath))
+                response = response with { Notes = [.. response.Notes, ListedStemNotApplied] };
+            return CommandOutcome<WhyNotResponse>.Success(response with { ScriptSpelling = lookup.ScriptSpelling });
         });
     }
 

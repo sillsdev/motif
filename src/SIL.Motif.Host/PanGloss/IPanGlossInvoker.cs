@@ -9,7 +9,12 @@ public interface IPanGlossInvoker
     /// <summary>Whether this invoker could not locate the parser executable.</summary>
     bool ExecutableMissing => false;
 
-    /// <summary>The SHA-256 digest of the parser executable bytes, or null when unavailable.</summary>
+    /// <summary>Whether this invoker's parses refuse a guess spelled like a listed stem.</summary>
+    bool RefusesListedStemGuesses => false;
+
+    /// <summary>
+    /// The key that names the parser in saved answers (<see cref="ListedStemGuesses.ParserKey"/>), or null when unavailable.
+    /// </summary>
     string? ExecutableSha256 => null;
 
     /// <summary>The full path to the parser executable, or null when unavailable.</summary>

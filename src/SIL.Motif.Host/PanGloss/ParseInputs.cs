@@ -16,14 +16,14 @@ internal sealed record ParseInputs(string SourceSha256, string ExecutableSha256,
             batch.PerWordLimit is { } limit ? (int)limit.TotalMilliseconds : null, batch.CollectMorphSpans);
 
     /// <summary>Hashes what <paramref name="batch"/> reads and runs now, or null when either cannot be read.</summary>
-    internal static ParseInputs? TryRead(string executable, PanGlossRequest.Batch batch)
+    internal static ParseInputs? TryRead(string executable, PanGlossRequest.Batch batch, bool refused)
     {
         try
         {
             var source = batch.ImportedSnapshot is { } snapshot
                 ? BatchInvocationEvidence.DigestFile(snapshot.Path)
                 : PanGlossInvoker.SourceDigest(batch.ProjectFilePath);
-            return Of(source, BatchInvocationEvidence.DigestFile(executable), batch);
+            return Of(source, ListedStemGuesses.ParserKeyOfFile(executable, refused), batch);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

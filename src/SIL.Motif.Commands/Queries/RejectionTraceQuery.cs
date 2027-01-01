@@ -37,7 +37,7 @@ public static class RejectionTraceQuery
     {
         ArgumentNullException.ThrowIfNull(request);
         if (Check(request.Word, request.At, request.MaxPaths, request.WordTimeoutMs) is { } invalid) return invalid;
-        using var invoker = new PanGlossInvoker(parserPath);
+        using var invoker = new PanGlossInvoker(parserPath).ForProject(request.ProjectPath);
         return Parse(request, invoker, cancellationToken, notice);
     }
 

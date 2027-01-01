@@ -23,9 +23,9 @@ public static class WordTraceQuery
     /// <summary>Traces one word against an already verified, explicitly named grammar and parser.</summary>
     public static CommandOutcome<WordTraceResponse> QueryExact(string grammarPath, string word, string parserPath,
         CancellationToken cancellationToken = default, SIL.Motif.Contract.Assess.ParserWorkLimit? workLimit = null,
-        TimeSpan? timeout = null)
+        TimeSpan? timeout = null, bool refuseListedStemGuesses = false)
     {
-        using var invoker = new PanGlossInvoker(parserPath);
+        using var invoker = new PanGlossInvoker(parserPath).WithListedStemRefusal(refuseListedStemGuesses);
         return QueryExact(grammarPath, word, new PanGlossTracer(invoker, workLimit), cancellationToken, timeout);
     }
 
@@ -101,7 +101,7 @@ public static class WordTraceQuery
         {
             return CommandOutcome<WordTraceResponse>.Refused(ProjectWorkLimit.InvalidConfiguration(request.ProjectPath, exception));
         }
-        using var invoker = new PanGlossInvoker(parserPath);
+        using var invoker = new PanGlossInvoker(parserPath).ForProject(request.ProjectPath);
         if (!warm) return Said(Query(request, new PanGlossTracer(invoker, limit.Limit), cancellationToken, onProgress, notice: notice), limit);
         using var tracer = TryWordSessions.TracerFor(parserPath, invoker, limit.Limit);
         return Said(Query(request, tracer, cancellationToken, onProgress, notice: notice), limit);

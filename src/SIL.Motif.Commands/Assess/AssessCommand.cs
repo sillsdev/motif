@@ -106,7 +106,8 @@ public static class AssessCommand
         bool followScopeCollect = false)
     {
         var ownership = WorkspaceOwnership.Bootstrap(managedRoot);
-        using var invoker = new PanGlossInvoker(parserPath);
+        using var setting = ListedStemGuesses.Hold(request.ProjectPath);
+        using var invoker = new PanGlossInvoker(parserPath).ForProject(request.ProjectPath);
         var assessor = new LazyPanGlossAssessor(() => new PanGlossAssessor(
             new AssessmentRunStore(ownership, Path.ChangeExtension(MachineScope.FullPath(request.ProjectPath), ".motif.db"),
                 line => ProjectDiagnosticLog.AppendLine(request.ProjectPath, line)),
@@ -1365,7 +1366,7 @@ public static class AssessCommand
         try
         {
             if (!File.Exists(parserPath) || !File.Exists(invocation.SourcePath) ||
-                BatchInvocationEvidence.DigestFile(parserPath) != invocation.ExecutableBytesSha256) return records;
+                !ListedStemGuesses.NamesFile(invocation.ExecutableBytesSha256, parserPath)) return records;
             var digest = ProposalCommands.ReadAppliedDigest(parserPath, invocation.SourcePath!, "assess-grammar-digest",
                 cancellationToken);
             if (digest is null) return records;

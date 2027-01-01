@@ -113,7 +113,8 @@ public static class CheckCommand
             return CommandOutcome<CheckResponse>.Refused(ProjectWorkLimit.InvalidConfiguration(project, exception));
         }
 
-        using var owned = given is null ? new PanGlossInvoker(parserPath) : null;
+        using var setting = ListedStemGuesses.Hold(project.FullFwDataPath);
+        using var owned = given is null ? new PanGlossInvoker(parserPath).ForProject(project.FullFwDataPath) : null;
         var invoker = given ?? owned!;
         ProposedProject? opened = null;
         // A check starts in the small lane beside a whole-corpus job.

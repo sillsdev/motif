@@ -101,7 +101,8 @@ internal static class ReviewTrialCapture
                     if (selectedIds is not null) selectedIds = selectedIds.Append(probeSetId).ToArray();
                 }
                 var inputs = ReviewInputCapture.CaptureAsync(ProjectWorkspaceKey.Compute(project), request.ProposalId,
-                    ParserIdentity.Read(parserPath)?.Sha256, sets, selectedIds, ordinary, identities,
+                    ParserIdentity.Read(parserPath)?.Sha256 is { } parserSha
+                        ? ListedStemGuesses.ParserKey(parserSha, ListedStemGuesses.RefusedFor(project.FullFwDataPath)) : null, sets, selectedIds, ordinary, identities,
                     assertions, negatives, policyDigest: policyDigest, explicitWords: request.Words,
                     corpusWords: evidence.ProjectSummary.Texts.SelectMany(text => text.OccurrencesByWord.Keys)
                         .Select(word => word.Normalize(NormalizationForm.FormD)).ToHashSet(StringComparer.OrdinalIgnoreCase),

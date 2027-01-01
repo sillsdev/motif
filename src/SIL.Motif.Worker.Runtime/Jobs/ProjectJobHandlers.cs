@@ -91,6 +91,8 @@ public static class ProjectJobHandlers
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(baselines);
         ArgumentNullException.ThrowIfNull(project);
+        // Every parse of this project's jobs follows its settings.
+        if (invoker is PanGlossInvoker shared) invoker = shared.ForProject(project.FullFwDataPath);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(invoker);
         ArgumentNullException.ThrowIfNull(lanes);
@@ -166,8 +168,8 @@ public static class ProjectJobHandlers
         }
 
         foreach (var kind in handlers.Keys.ToArray())
-            handlers[kind] = NamingProject(project.FullFwDataPath, ReportingGiveWay(SilentWaitKinds.Contains(kind)
-                ? ReportingSlotWaits(kind, handlers[kind]) : handlers[kind]));
+            handlers[kind] = ReadingOneSetting(project.FullFwDataPath, NamingProject(project.FullFwDataPath, ReportingGiveWay(SilentWaitKinds.Contains(kind)
+                ? ReportingSlotWaits(kind, handlers[kind]) : handlers[kind])));
 
         var loop = new JobRunnerLoop(new JobClaims(database, parserKey: ParserIdentity.KeyOf(options.ParserPath)), workspaceKey, ownerId: ownerId,
             lease: options.Lease, poll: TimeSpan.Zero, handlers: handlers);
@@ -193,6 +195,14 @@ public static class ProjectJobHandlers
         };
         return loop;
     }
+
+    // Both sides of a Trial parse under the value the job started with.
+    private static JobRunnerLoop.Handler ReadingOneSetting(string fwDataPath, JobRunnerLoop.Handler handler) =>
+        async (job, token) =>
+        {
+            using var held = ListedStemGuesses.Hold(fwDataPath);
+            return await handler(job, token).ConfigureAwait(false);
+        };
 
     private static bool HasActiveForegroundJob(MotifDatabase database, string workspaceKey) =>
         new JobRepository(database).ListActive(workspaceKey).Any(job => IsForeground(job.InputJson));

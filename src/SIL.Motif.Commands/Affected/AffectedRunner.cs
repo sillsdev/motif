@@ -1,3 +1,4 @@
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Scripture;
 using SIL.LCModel;
 using SIL.Motif.Commands.Queries;
@@ -173,10 +174,14 @@ internal static class AffectedRunner
                 {
                     var input = new MarkedScreenInput(baseline.FwDataPath, after.FwDataPath, marks,
                         [.. universe.Select(word => word.Form)], project.FullFwDataPath) { Budget = budget };
-                    screen = scope == TrialUniverse.ScopeAuto && backend is ICostedScreenSource costed
+                    // A new stem can take a guessed reading from a word the screen does not list.
+                    screen = ListedStemGuesses.RefusedFor(project.FullFwDataPath)
+                        ? new MarkedScreenRun([], [], AffectedFallbacks.ListedStemGuessesRefused, NoMarkedScreenSource.Name, 0)
+                        : scope == TrialUniverse.ScopeAuto && backend is ICostedScreenSource costed
                         ? ScreenCostRule.Run(costed, input, database, limits, cancellationToken, onProgress)
                         : backend.Screen(input, onProgress ?? (_ => { }), cancellationToken);
-                    if (screen.WholeCorpusReason != AffectedFallbacks.ScreenSkippedCost) marksSent = marks.Queries.Count() * 2;
+                    if (screen.WholeCorpusReason is not (AffectedFallbacks.ScreenSkippedCost or AffectedFallbacks.ListedStemGuessesRefused))
+                        marksSent = marks.Queries.Count() * 2;
                 }
             }
             catch (AffectedScratchException exception)

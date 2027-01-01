@@ -145,6 +145,12 @@ public sealed record ProjectConfiguration
     /// <summary>The resolved <c>[parser] max-words</c> limit, defaulting to <see cref="MaxWordsLimit.Default"/>.</summary>
     public MaxWordsLimit EffectiveMaxWords => MaxWords ?? MaxWordsLimit.Default;
 
+    /// <summary>
+    /// Whether parses refuse a guessed root spelled like a listed stem, from <c>[parser] refuse-listed-stem-guesses</c>. Off by
+    /// default. FieldWorks does not know the setting, and no Motif command writes it.
+    /// </summary>
+    public bool RefuseListedStemGuesses { get; init; }
+
     /// <summary>The longest <c>affected-budget-ms</c> (24 hours); a larger value is malformed.</summary>
     public const int AffectedBudgetMaximumMs = 24 * 60 * 60 * 1000;
 

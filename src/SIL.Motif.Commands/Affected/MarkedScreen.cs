@@ -79,6 +79,9 @@ internal static class AffectedFallbacks
     /// <summary>No record says a screen would cost under half of parsing the words, so none ran.</summary>
     public const string ScreenSkippedCost = "screen-skipped:cost";
 
+    /// <summary>The project's listed-stem setting is on, and only a parse applies it, so no screen ran.</summary>
+    public const string ListedStemGuessesRefused = "screen-skipped:refuse-listed-stem-guesses";
+
     /// <summary>The screen ran for half as long as parsing the words takes and was stopped.</summary>
     public const string ScreenStoppedCost = "screen-stopped:cost";
 

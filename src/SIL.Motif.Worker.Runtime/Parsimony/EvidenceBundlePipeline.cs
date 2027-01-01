@@ -1,3 +1,4 @@
+using SIL.Motif.Host.PanGloss;
 using System.Text;
 using System.Text.Json;
 using System.Security.Cryptography;
@@ -115,6 +116,9 @@ internal sealed class EvidenceBundlePipeline
         _digests = digests;
     }
 
+    /// <summary>The project whose setting is part of the parser's key; set by the handler that builds the pipeline.</summary>
+    public required string ProjectPath { get; init; }
+
     /// <summary>The cached digest of the project file, so an unchanged frozen project is hashed once.</summary>
     public string ProjectDigest(string path) => _digests.OfSource(path);
 
@@ -122,7 +126,8 @@ internal sealed class EvidenceBundlePipeline
     /// <param name="fresh">True to read the executable through again, as the after-the-run check requires.</param>
     public string? ParserIdentity(bool fresh = false) =>
         _options.ParserPath is { } parserPath && File.Exists(parserPath)
-            ? fresh ? _digests.Fresh(parserPath) : _digests.Of(parserPath) : null;
+            ? ListedStemGuesses.ParserKey(fresh ? _digests.Fresh(parserPath) : _digests.Of(parserPath),
+                ListedStemGuesses.RefusedFor(ProjectPath)) : null;
 
     /// <summary>Strips the <c>sha256:</c> prefix a digest may carry.</summary>
     public static string RemoveDigestPrefix(string digest) =>

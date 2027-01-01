@@ -515,9 +515,15 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         if (baseline is null) unknown = true;
         else if (!baseline.HasSameSemanticIdentity(pins.BaselineToken)) reasons.Add("baseline-changed");
         var (parser, detail) = _parser.Value;
-        if (parser is not null && pins.Checkpoints.Any(pin =>
-            !string.IsNullOrWhiteSpace(pin.ParserDigest) && pin.ParserDigest != parser))
-            reasons.Add("parser-changed");
+        var expected = parser is null ? null
+            : ListedStemGuesses.ParserKey(parser, ListedStemGuesses.RefusedFor(_database.Project.FullFwDataPath));
+        foreach (var pin in pins.Checkpoints)
+        {
+            if (expected is null || string.IsNullOrWhiteSpace(pin.ParserDigest) || pin.ParserDigest == expected) continue;
+            var setting = ListedStemGuesses.OnlySettingDiffers(pin.ParserDigest, expected);
+            reasons.Add(setting ? "listed-stem-setting-changed" : "parser-changed");
+            if (setting) detail = ListedStemGuesses.ChangedReason + ".";
+        }
         // A parser that cannot be launched is its own reason, with the paths probed and the fix, not a bare unknown.
         var parserUnavailable = parser is null;
         static bool NoBeforeRun(CheckpointPin pin) =>

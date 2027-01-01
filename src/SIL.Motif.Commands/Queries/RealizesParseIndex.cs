@@ -840,7 +840,8 @@ internal interface IRealizesIndexBuilder
 }
 
 /// <summary>The real builder: one <c>pangloss batch</c> child process with a few threads, under the given parse limits.</summary>
-internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed limits) : IRealizesIndexBuilder
+internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed limits, bool refusesListedStemGuesses = false)
+    : IRealizesIndexBuilder
 {
     // The batch options that can change an answer; the time net is not one.
     private readonly string[] _answerOptions = ["--work-cap", limits.Work.ToWorkCapArgument(), "--morph-spans", "--rules-fired"];
@@ -857,7 +858,7 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
 
     /// <summary>The parser's bytes, the batch options and the environment settings that shape an answer, so changing any rebuilds the index.</summary>
     public string Identity => _identity ??= "sha256:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
-        ParserDigest() + "\n" + string.Join(' ', _answerOptions) + "\n" +
+        ListedStemGuesses.ParserKey(ParserDigest(), refusesListedStemGuesses) + "\n" + string.Join(' ', _answerOptions) + "\n" +
         (limits.SecondPass is { } pass ? "second-pass --work-cap " + pass.Work.ToWorkCapArgument() + "\n" : "") +
         string.Join(' ', ParseSettingEnvironment.Select(name => name + "=" + Environment.GetEnvironmentVariable(name))))));
 
@@ -1208,6 +1209,7 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         {
             CollectAnalyses = true,
             CollectMorphSpans = true,
+            RefuseListedStemGuesses = refusesListedStemGuesses,
             ThreadCount = Math.Clamp(Environment.ProcessorCount / 2, 1, 4),
             WorkDirectory = folder,
             EnvironmentSet = ParseSettings(),
