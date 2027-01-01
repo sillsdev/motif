@@ -1036,6 +1036,8 @@ internal static class AgentTools
         if (stored is null && (outPath is not null || args.Flag("force")))
             throw new ToolArgumentException("tool.invalid-argument",
                 "out writes a stored Assessment's words; name it with assessment.");
+        if (outPath is null && args.Flag("force"))
+            throw new ToolArgumentException("tool.invalid-argument", "force replaces the file out names; give out too.");
         if (wordsFile is not null && ReadFileGuard.Check(wordsFile, context.ProjectPath, context.Actor, argument: "words_file") is { } wordsRefused)
             return ToolOutcome.Refused(wordsRefused);
         var named = WordListFile.Resolve(args.List("words"), wordsFile, args.WordsFileContent);
@@ -1053,16 +1055,8 @@ internal static class AgentTools
         SIL.Motif.Host.TestPoints.AssessParsed.Value?.Invoke();
         if (outcome.Value!.InvocationId.Length == 0 && outcome.Value.AssessmentIds.FirstOrDefault() is { } reused)
         {
-            var absent = CommandOutcome<JsonObject>.Refused(new Refusal("tool.not-found", FailureReason.NotFound,
-                $"There is no Assessment '{reused}'. Use an id motif_assess returned."));
-            return ToolOutcome.From(ProjectStoreCommand.ReadExisting(context.ProjectPath, absent, (database, _) =>
-            {
-                var record = new AssessmentRepository(database).Get(reused);
-                using var bound = PageCursorBinding.Also(StoredAssessmentRead.CursorKey(reused));
-                var reusedPage = AssessSummary.PageStored(reused, record.Words ?? [], offset, limit, detailed);
-                if (record.Invocation is { } invocation) reusedPage["invocation"] = invocation.InvocationId;
-                return CommandOutcome<JsonObject>.Success(reusedPage);
-            }), AssessNext(reused));
+            return ToolOutcome.From(StoredAssessmentRead.Read(context.ProjectPath, reused, offset, limit, detailed,
+                outPath: null, force: false, actor: null), AssessNext(reused));
         }
         // A run cut by max_words saves no Assessment, and its pages are read by repeating the call.
         using var boundPage = outcome.Value!.AssessmentIds.FirstOrDefault() is { } saved

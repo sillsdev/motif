@@ -31,8 +31,11 @@ public static class StoredAssessmentRead
             if (record.Words is null) return absent;
             using var bound = PageCursorBinding.Also(CursorKey(assessmentId));
             if (outPath is null)
-                return CommandOutcome<JsonObject>.Success(
-                    AssessSummary.PageStored(assessmentId, record.Words, offset, limit, detailed));
+            {
+                var page = AssessSummary.PageStored(assessmentId, record.Words, offset, limit, detailed);
+                if (record.Invocation is { } invocation) page["invocation"] = invocation.InvocationId;
+                return CommandOutcome<JsonObject>.Success(page);
+            }
             var (header, rows, count) = AssessSummary.StoredRows(assessmentId, record.Words, offset, limit, detailed);
             var (receipt, refusal) = OutFileGuard.WriteJsonRows(outPath, force, header, "words", rows, count, fwDataPath, actor!);
             if (refusal is not null) return CommandOutcome<JsonObject>.Refused(refusal);

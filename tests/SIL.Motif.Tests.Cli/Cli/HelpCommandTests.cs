@@ -650,6 +650,23 @@ public sealed class HelpCommandTests : HelpTestBase
     }
 
     [Fact]
+    public void AssessHelpNeverOffersAStoredReadOptionWithoutTheAssessmentItReads()
+    {
+        var page = File.ReadAllText(Path.Combine(FindRepositoryRoot(), "src", "SIL.Motif.Help", "Content", "en",
+            "commands", "assess.md"));
+
+        // `motif query words` has an --out of its own.
+        var own = Regex.Replace(page.ReplaceLineEndings("\n"), "`motif query [^`]*`", "");
+        var alone = own.Split("\n\n")
+            .Where(paragraph => Regex.IsMatch(paragraph, "--(cursor|out|force)(?![a-z0-9-])"))
+            .Where(paragraph => !paragraph.Contains("--assessment", StringComparison.Ordinal))
+            .ToArray();
+
+        Assert.Contains("--assessment <id>", page, StringComparison.Ordinal);
+        Assert.True(alone.Length == 0, string.Join("\n\n", alone));
+    }
+
+    [Fact]
     public void HelpAllListsEntriesByKindThenOrdinalCode()
     {
         var result = Run("help", "--all", "--json");

@@ -75,6 +75,11 @@ public sealed class ReadonlyAuxiliaryStoreTests(PristineProjectFixture pristine)
             Assert.Null(result.Value!["words"]);
             var written = JsonNode.Parse(File.ReadAllText(outPath))!;
             Assert.Equal("first", written["words"]![0]!["word"]!.GetValue<string>());
+
+            var unpaired = new JsonObject { ["assessment"] = "before", ["force"] = true };
+            var refused = await Assert.ThrowsAsync<ToolArgumentException>(async () =>
+                await tool.Run(context, new ToolArgs(unpaired, tool.ArgumentNames), CancellationToken.None));
+            Assert.Contains("out", refused.Message, StringComparison.Ordinal);
         }
         finally { File.Delete(outPath); }
     }

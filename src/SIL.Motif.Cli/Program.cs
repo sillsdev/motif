@@ -4008,29 +4008,32 @@ try
             var assessParsed = CliOptionParser.Parse(SyntaxFor("assess"), rest, enforceGroups: false);
             if (!assessParsed.Ok) return Usage(AssessUsage(), asJson);
             var assessProject = assessParsed.Positionals[0];
+            var storedRead = assessParsed.TryGetValue("assessment", out var storedAssessment);
+            if (!storedRead && assessParsed.HasOption("cursor"))
+                return PagingUsage("--cursor reads a further page of a stored Assessment, and measuring again would parse " +
+                    $"every word. Run: motif assess \"{assessProject}\" --assessment <id> --cursor <c>, with the id and " +
+                    "nextCursor the first page gave.");
             var assessPageOffset = 0;
             if (assessParsed.TryGetValue("cursor", out var assessCursorRaw) &&
                     (assessCursorRaw == "true" || !ResultPaging.TryOffset(assessCursorRaw, out assessPageOffset)))
                 return PagingUsage(PagingFlags.CursorMessage);
             if (!PagingFlags.TryOptionalLimit(assessParsed.GetValue("limit"), out var assessPageLimit) || assessPageLimit < 1)
                 return PagingUsage(PagingFlags.LimitMessage);
-            if (assessParsed.TryGetValue("assessment", out var storedAssessment))
+            if (storedRead)
             {
                 if (flags.Keys.Any(key => key is not ("assessment" or "cursor" or "limit" or "out" or "force" or "json" or "summary" or "autonomous")))
                     return Usage("--assessment reads a stored Assessment and measures nothing, so it takes only " +
                         "--cursor, --limit, --out, --force and --json.", asJson);
                 var storedOut = assessParsed.GetValue("out");
-                var read = StoredAssessmentRead.Read(assessProject, storedAssessment, assessPageOffset, assessPageLimit,
+                if (storedOut is null && assessParsed.HasOption("force"))
+                    return Usage("--force replaces the file --out names; give --out <file> too.", asJson);
+                var read = StoredAssessmentRead.Read(assessProject, storedAssessment!, assessPageOffset, assessPageLimit,
                     detailed: false, storedOut, assessParsed.GetFlag("force"), actor);
                 if (!read.Succeeded) { result = RenderCommand(read); break; }
                 alreadyRendered = true;
                 result = AssessmentTextRenderer.RenderAssessSummary(read.Value!, assessProject, asJson || storedOut is not null);
                 break;
             }
-            if (assessParsed.HasOption("cursor"))
-                return PagingUsage("--cursor reads a further page of a stored Assessment, and measuring again would parse " +
-                    $"every word. Run: motif assess \"{assessProject}\" --assessment <id> --cursor <c>, with the id and " +
-                    "nextCursor the first page gave.");
             if (assessParsed.HasOption("out") || assessParsed.HasOption("force"))
                 return Usage("--out writes a stored Assessment's words; name it with --assessment <id>.", asJson);
             var assessReplaces = assessParsed.GetValue("replaces");

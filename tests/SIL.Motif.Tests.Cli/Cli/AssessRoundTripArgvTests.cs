@@ -605,6 +605,24 @@ public sealed class AssessRoundTripArgvTests : IClassFixture<AssessRoundTripArgv
             "assess", project, "--words", wordsPath, "--summary", "--cursor", cursor);
         Assert.NotEqual(0, bare.ExitCode);
         Assert.Contains("--assessment", bare.FailureDetails, StringComparison.Ordinal);
+        var malformed = await CliInProcess.RunAsync(workerRoot, parser, false,
+            "assess", project, "--words", wordsPath, "--cursor", "x");
+        Assert.NotEqual(0, malformed.ExitCode);
+        Assert.Contains("--assessment", malformed.FailureDetails, StringComparison.Ordinal);
+
+        var unpaired = await CliInProcess.RunAsync(workerRoot, null, false,
+            "assess", project, "--assessment", id, "--force");
+        Assert.NotEqual(0, unpaired.ExitCode);
+        Assert.Contains("--out", unpaired.FailureDetails, StringComparison.Ordinal);
+
+        var again = await CliInProcess.RunAsync(workerRoot, null, false,
+            "assess", project, "--assessment", id, "--out", outPath, "--json");
+        Assert.NotEqual(0, again.ExitCode);
+        Assert.Contains("read.out-exists", again.FailureDetails, StringComparison.Ordinal);
+        var unwritable = await CliInProcess.RunAsync(workerRoot, null, false,
+            "assess", project, "--assessment", id, "--out", Path.Combine(outPath, "under-a-file.json"), "--json");
+        Assert.NotEqual(0, unwritable.ExitCode);
+        Assert.Contains("read.out-unwritable", unwritable.FailureDetails, StringComparison.Ordinal);
         Assert.Equal(stored, StoredAssessments(project));
     }
 
