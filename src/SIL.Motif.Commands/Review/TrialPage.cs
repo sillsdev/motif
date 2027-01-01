@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.Baselines;
 using SIL.Motif.Projection.Store;
@@ -249,7 +250,8 @@ internal static class TrialPage
 
     // A command is only of use whole.
     private static string Clip(string text) =>
-        text.Length <= 240 || text.Contains("motif ", StringComparison.Ordinal) ? text : text[..237] + "...";
+        text.Length <= 240 || text.Contains("motif ", StringComparison.Ordinal) ||
+            text.Contains(ParseEnding.DepthWayOut, StringComparison.Ordinal) ? text : text[..237] + "...";
 
     private static JsonNode Decision(string ask, (string Say, string Command)[] answers) => new JsonObject
     {
@@ -394,7 +396,8 @@ internal static class TrialPage
                     case TrialHoldKind.StoppedWords:
                         yield return Question(hold.Count, [hold],
                             " could not be finished by the parser, so the result is not known.",
-                            " The file has one word per line." + Replaces(TrialDeclarationKinds.ExpectedCapped),
+                            DepthAdvice(hold) + " The file has one word per line." +
+                            Replaces(TrialDeclarationKinds.ExpectedCapped),
                             ("Intended: accept that they stay unfinished", Refresh(" --expect-capped <file>")), SendBack());
                         break;
                     case TrialHoldKind.ParserWork:
@@ -407,6 +410,10 @@ internal static class TrialPage
                 }
             }
         }
+
+        // The gate's words for a depth stop, which no limit changes.
+        private static string DepthAdvice(TrialHold hold) =>
+            hold.Remedy.Contains(ParseEnding.DepthWayOut, StringComparison.Ordinal) ? " " + ParseEnding.DepthWayOut : "";
 
         private string Replaces(string kind) => report.LaterDeclarations?.Any(item => item.Kind == kind) == true
             ? " A new file replaces the one given before, so keep its lines." : "";

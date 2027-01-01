@@ -149,6 +149,32 @@ public sealed class TrialPageTruthTests
         Assert.Contains(Asks(Summary(report)), ask => ask.Contains("cannot be relied on"));
     }
 
+    [Fact]
+    public async Task WordsStoppedAtTheCompoundDepthAreCountedAndAdvisedAsTheGateDoes()
+    {
+        var published = (await OnlyGains()).Report;
+        string[] stopped = ["word0", "word1"];
+        var report = Current(published) with
+        {
+            StoppedWords = [.. stopped.Select(word =>
+                new TrialStoppedWord(word, word, Side.After, [ParseEnding.Depth], []))],
+        };
+        var gate = TrialGateEvaluation.GateOf(new AvailableTrialResult(report), [],
+            new TrialGateEvaluation.GateWords([], stopped)
+            {
+                DepthStoppedWords = stopped.ToHashSet(), HasBudgetStop = true,
+            });
+        var hold = Assert.Single(gate.Holds!, item => item.Kind == TrialHoldKind.StoppedWords);
+
+        var summary = Summary(report with { Gate = gate });
+        var ask = Assert.Single(Asks(summary), text => text.Contains("could not be finished", StringComparison.Ordinal));
+
+        Assert.StartsWith(hold.Count + " words could not be finished", ask);
+        Assert.Contains(ParseEnding.DepthWayOut, hold.Remedy);
+        Assert.Contains(ParseEnding.DepthWayOut, ask);
+        Assert.DoesNotContain("larger limit", summary["page"]!.ToJsonString());
+    }
+
     [Theory]
     [InlineData(8)]
     [InlineData(24)]
