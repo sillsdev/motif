@@ -66,6 +66,8 @@ public sealed class WordsParseOutParityTests
         Assert.True(expectedOutcome.Succeeded, expectedOutcome.Refusal?.Message);
         var expected = expectedOutcome.Value!;
 
+        // Reset cache so cold-build maxWords.reused matches on both sides of the byte-parity check.
+        if (Directory.Exists(f.Cache)) Directory.Delete(f.Cache, true);
         var outPath = Path.Combine(f.Folder, $"out.{format}");
         var outOutcome = WordsSubject.Run(request with { Limit = null }, new SubjectOut(outPath, format, true), TestActors.Person, default, Engine(f));
         Assert.True(outOutcome.Succeeded, outOutcome.Refusal?.Message);
@@ -90,6 +92,8 @@ public sealed class WordsParseOutParityTests
 
         var nonOutPage1 = WordsSubject.Run(request, null, TestActors.Person, default, Engine(f)).Value!;
         var cursor1 = nonOutPage1["nextCursor"]!.GetValue<string>();
+        // Finish the one-time failed-word retry so fullOut and p1Out both read a settled cache (same maxWords.reused).
+        _ = WordsSubject.Run(request, null, TestActors.Person, default, Engine(f));
 
         var fullPath = Path.Combine(f.Folder, $"full.{format}");
         var page1Path = Path.Combine(f.Folder, $"page1.{format}");
@@ -154,6 +158,8 @@ public sealed class WordsParseOutParityTests
         var expected = WordsSubject.Run(request, null, TestActors.Person, default, Engine(f)).Value!;
         var expectedRows = expected["rows"]!.AsArray().Select(row => row!.AsObject()).ToList();
 
+        // Reset cache so cold-build maxWords.reused matches on both sides of the byte-parity check.
+        if (Directory.Exists(f.Cache)) Directory.Delete(f.Cache, true);
         var outPath = Path.Combine(f.Folder, $"dedup.{format}");
         var outcome = WordsSubject.Run(request with { Limit = null }, new SubjectOut(outPath, format, true), TestActors.Person, default, Engine(f));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
