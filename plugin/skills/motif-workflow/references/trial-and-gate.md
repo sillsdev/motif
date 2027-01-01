@@ -11,6 +11,7 @@
    `motif baseline capture --project <p>.fwdata`, then run the Trial again.
 4. Read the report with `motif proposal trial --project <p>.fwdata <proposalId>`. As text it is one page: what needs a
    decision, then what the change does; give a linguist that page as it is, and write no script to re-count it.
+   A page that does not say `Nothing needs you.` is not ready to Apply.
    `--json` adds it as `page` to an 8 KB summary (red flags, Incomplete evidence, limitations, named losses). No red flags means only not bad, never good. An incomplete
    search is not a rejection. `--out <file.jsonl>` writes every list and word to a file; `--limit` sizes the summary lists.
 5. Page failures and retained cases, unchanged ones included: `motif query readings --project <p>.fwdata --in trial:<jobId> --at trial:<jobId> --vs baseline` for Reading changes.
