@@ -47,6 +47,7 @@ $hints = @{
     projectLoads = 'open the project once'
     grammarExports = 'reuse the exported grammar'
     keptBytes = 'keep less on disk'
+    parserProcesses = 'start fewer parser processes'
 }
 
 function Show([double] $value) { [string]::Format($culture, '{0:N0}', $value) }
@@ -107,11 +108,12 @@ function Read-TestResults([System.Collections.IDictionary] $figures, [System.Col
             $total += $seconds
             $name = $result.testName.Split('(')[0]
             if (-not $tests.Contains($name) -or $tests[$name] -lt $seconds) { $tests[$name] = [math]::Round($seconds, 2) }
-            foreach ($match in [regex]::Matches([string] $result.Output.StdOut, 'cost: (\w+) projectLoads=(\d+) grammarExports=(\d+) keptBytes=(\d+)')) {
+            foreach ($match in [regex]::Matches([string] $result.Output.StdOut, '(?m)^cost: (\w+) projectLoads=(\d+) grammarExports=(\d+) keptBytes=(\d+)(?: parserProcesses=(\d+))?')) {
                 $command = $match.Groups[1].Value
                 $figures["$command.projectLoads"] = [long] $match.Groups[2].Value
                 $figures["$command.grammarExports"] = [long] $match.Groups[3].Value
                 $figures["$command.keptBytes"] = [long] $match.Groups[4].Value
+                if ($match.Groups[5].Success) { $figures["$command.parserProcesses"] = [long] $match.Groups[5].Value }
             }
         }
     }

@@ -10,9 +10,9 @@
   "buildOutputBytes": 400000000,
   "duplicateLibraryBytes": 150000000,
   "commands": {
-    "capture": { "projectLoads": 1, "grammarExports": 0, "keptBytes": 1080000 },
-    "trial": { "projectLoads": 3, "grammarExports": 0, "keptBytes": 1250000 },
-    "apply": { "projectLoads": 1, "grammarExports": 0, "keptBytes": 1220000 },
-    "firstQuery": { "projectLoads": 1, "grammarExports": 0, "keptBytes": 1120000 }
+    "capture": { "projectLoads": 1, "grammarExports": 0, "keptBytes": 1080000, "parserProcesses": 0 },
+    "trial": { "projectLoads": 3, "grammarExports": 0, "keptBytes": 1250000, "parserProcesses": 8 },
+    "apply": { "projectLoads": 1, "grammarExports": 0, "keptBytes": 1220000, "parserProcesses": 1 },
+    "firstQuery": { "projectLoads": 1, "grammarExports": 0, "keptBytes": 1120000, "parserProcesses": 2 }
   }
 }

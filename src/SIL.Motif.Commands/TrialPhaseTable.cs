@@ -18,7 +18,11 @@ public static class TrialPhaseTable
             table.Append("  ").Append(DisplayName(phase.Name).PadRight(width)).Append(' ')
                 .Append(phase.Seconds.ToString("0.000", CultureInfo.InvariantCulture).PadLeft(9))
                 .Append(phase.Note is null ? string.Empty : "  (" + phase.Note + ")")
-                .Append(phase.Detail is null ? string.Empty : "  [" + phase.Detail + "]").Append('\n');
+                .Append(phase.Detail is null ? string.Empty : "  [" + phase.Detail + "]")
+                .Append(phase.Counts is { Count: > 0 } counts
+                    ? "  {" + string.Join(", ", counts.OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                        .Select(pair => pair.Key + "=" + pair.Value.ToString(CultureInfo.InvariantCulture))) + "}"
+                    : string.Empty).Append('\n');
         var total = all.Where(phase => !TrialPhaseNames.IsPartOfAnother(phase.Name)).Sum(phase => phase.Seconds);
         table.Append("  ").Append("total".PadRight(width)).Append(' ')
             .Append(total.ToString("0.000", CultureInfo.InvariantCulture).PadLeft(9)).Append('\n');

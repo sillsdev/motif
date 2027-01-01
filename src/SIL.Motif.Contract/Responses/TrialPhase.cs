@@ -33,7 +33,7 @@ public sealed record TrialPhase(
     [JsonPropertyName("stages"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<string, double>? Stages { get; init; }
 
-    /// <summary>Schema-additive work counts performed during this phase (for example <c>rows</c>, <c>statements</c>, <c>readingsBuilt</c>, <c>casesRead</c>); populated on <see cref="TrialPhaseNames.ReportPublish"/>.</summary>
+    /// <summary>Schema-additive work counts performed during this phase (for example <c>parserProcesses</c>, <c>wordsParsed</c>, <c>wordsScreened</c>, <c>screenQueries</c>, or <c>rows</c>, <c>statements</c>, <c>readingsBuilt</c>, <c>casesRead</c> on <see cref="TrialPhaseNames.ReportPublish"/>).</summary>
     [JsonPropertyName("counts"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<string, long>? Counts { get; init; }
 }

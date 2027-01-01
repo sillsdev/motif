@@ -2,8 +2,8 @@ using SIL.Motif.Host;
 
 namespace SIL.Motif.Tests.TestFixtures;
 
-/// <summary>What one command did: its project loads, grammar exports and the bytes of the files it left changed.</summary>
-public sealed record CommandCost(int ProjectLoads, int GrammarExports, long KeptBytes)
+/// <summary>What one command did: its project loads, grammar exports, kept bytes and parser processes started.</summary>
+public sealed record CommandCost(int ProjectLoads, int GrammarExports, long KeptBytes, int ParserProcesses = 0)
 {
     /// <summary>
     /// Runs <paramref name="command"/> and measures it. Only files under <paramref name="roots"/> are counted, asked
@@ -18,7 +18,7 @@ public sealed record CommandCost(int ProjectLoads, int GrammarExports, long Kept
         // -1 leaves the line unreadable to the report, which then names the figure as not measured.
         var kept = before is null || after is null ? -1
             : after.Where(file => !before.TryGetValue(file.Key, out var was) || was != file.Value).Sum(file => file.Value.Length);
-        return (result, new CommandCost(tally.ProjectLoads, tally.GrammarExports, kept));
+        return (result, new CommandCost(tally.ProjectLoads, tally.GrammarExports, kept, tally.ParserProcesses));
     }
 
     /// <summary>
@@ -26,7 +26,7 @@ public sealed record CommandCost(int ProjectLoads, int GrammarExports, long Kept
     /// <paramref name="command"/>. No test fails on a cost.
     /// </summary>
     public string Line(string command) =>
-        $"cost: {command} projectLoads={ProjectLoads} grammarExports={GrammarExports} keptBytes={KeptBytes}";
+        $"cost: {command} projectLoads={ProjectLoads} grammarExports={GrammarExports} keptBytes={KeptBytes} parserProcesses={ParserProcesses}";
 
     // A measurement that cannot be taken must not fail the test that carries it.
     private static Dictionary<string, (long Length, DateTime Written)>? TrySnapshot(Func<IEnumerable<string>> roots)

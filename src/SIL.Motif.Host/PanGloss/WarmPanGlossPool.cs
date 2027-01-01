@@ -699,6 +699,7 @@ public sealed class WarmPanGlossPool : IDisposable
                 Fail("serve-start-failed", $"Could not start '{executable}': {exception.Message}");
                 return false;
             }
+            CostTally.CountParserProcess();
             record.Resident(child.Id);
             _serveArgv = serveArguments.Prepend(executable).ToArray();
             _serveVersion = ParserExecutableIdentity.CachedVersion(executable);

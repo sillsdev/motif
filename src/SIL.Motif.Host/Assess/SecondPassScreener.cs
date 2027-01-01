@@ -60,7 +60,7 @@ internal static class SecondPassScreener
                 .ConfigureAwait(false);
             var outcome = await invoker.RunAsync(
                 new PanGlossRequest.Screen(grammarPath, wordsPath, null, rowsPath, summaryPath)
-                { OnAdmissionWait = onAdmissionWait },
+                { OnAdmissionWait = onAdmissionWait, WordCount = words.Count, QueryCount = 0 },
                 "assess:second-pass-screen", cancellationToken, WallClockCap(words.Count)).ConfigureAwait(false);
             if (outcome is PanGlossOutcome.Cancelled) throw new OperationCanceledException(cancellationToken);
             if (outcome is not PanGlossOutcome.Completed) return Failed(FailureReason(outcome));

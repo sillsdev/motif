@@ -661,6 +661,14 @@ public abstract record PanGlossRequest
         [JsonIgnore]
         public string? KeptScratch { get; init; }
 
+        /// <summary>How many words the caller placed in <see cref="WordsPath"/>, for parser-work counting without rereading the file.</summary>
+        [JsonIgnore]
+        public int WordCount { get; init; }
+
+        /// <summary>How many unique screen queries the caller placed in <see cref="QueriesPath"/>, for parser-work counting.</summary>
+        [JsonIgnore]
+        public int QueryCount { get; init; }
+
         internal override void Validate()
         {
             foreach (var (name, value) in new[] { (nameof(WordsPath), WordsPath), (nameof(RowsPath), RowsPath),

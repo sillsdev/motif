@@ -240,6 +240,7 @@ public static class JobCommands
                 Detail = detail,
                 ProjectLoads = request.PrequeueCost?.ProjectLoads,
                 Stages = stages.Count == 0 ? null : stages,
+                Counts = request.PrequeueCost?.SnapshotParserCounts(request.BeforeParsePhase?.Counts),
             };
         var waitPhase = beforeWait > 0
             ? new TrialPhase(TrialPhaseNames.ParserSlotWait, Math.Round(beforeWait, 3)) { Note = "before" }

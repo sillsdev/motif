@@ -666,6 +666,7 @@ internal sealed class TrialJobHandler
                 {
                     var checkStarted = Stopwatch.GetTimestamp();
                     var checkWait = new SlotWaitTimer();
+                    using var checkCost = CostTally.Start(mergeIntoOuter: true);
                     using var observeCheckWait = PanGlossSlotWait.ObserveAdmissionWaits(checkWait.Observe);
                     void ObserveWait(bool waiting)
                     {
@@ -679,11 +680,14 @@ internal sealed class TrialJobHandler
                         grammarChecksWall += elapsed;
                         var waited = checkWait.ElapsedSeconds;
                         var isBaseline = path == baseline.FwDataPath;
-                        phases.Add(isBaseline ? TrialPhaseNames.GrammarHealthBaseline
-                            : TrialPhaseNames.GrammarHealthCandidate, Math.Max(0, elapsed - waited));
+                        var checkPhase = isBaseline ? TrialPhaseNames.GrammarHealthBaseline
+                            : TrialPhaseNames.GrammarHealthCandidate;
+                        phases.Add(checkPhase, Math.Max(0, elapsed - waited));
+                        if (checkCost.SnapshotParserCounts() is { } checkCounts)
+                            foreach (var (key, value) in checkCounts)
+                                phases.AddCount(checkPhase, key, value);
                         if (waited > 0)
-                            phases.Add(TrialPhaseNames.ParserSlotWait, waited,
-                                isBaseline ? TrialPhaseNames.GrammarHealthBaseline : TrialPhaseNames.GrammarHealthCandidate);
+                            phases.Add(TrialPhaseNames.ParserSlotWait, waited, checkPhase);
                     }
                 }
                 async Task<GrammarCheckResponse?> CheckTimed(string path, string name, Action<bool>? wait, CancellationToken token)
@@ -751,6 +755,7 @@ internal sealed class TrialJobHandler
             if (candidate.Rulings is { } rulings)
             {
                 var parsimonyStarted = Stopwatch.GetTimestamp();
+                using var parsimonyCost = CostTally.Start(mergeIntoOuter: true);
                 parsimony = rulings.Unreadable is { } unreadable
                     ? new TrialParsimonyResult(TrialParsimonyRun.NotAvailable(unreadable), null)
                     : await Parsimony!.RunAsync(claim.JobId, new TrialParsimonySides(baseline.FwDataPath,
@@ -759,6 +764,9 @@ internal sealed class TrialJobHandler
                         prefetchedCandidateFacts: prefetchedCandidateFacts,
                         candidateGrammarUnchanged: skipCandidateFacts).ConfigureAwait(false);
                 phases.Add(TrialPhaseNames.Parsimony, TrialPhaseLog.Since(parsimonyStarted));
+                if (parsimonyCost.SnapshotParserCounts() is { } parsimonyCounts)
+                    foreach (var (key, value) in parsimonyCounts)
+                        phases.AddCount(TrialPhaseNames.Parsimony, key, value);
             }
             }
             finally
@@ -974,6 +982,7 @@ internal sealed class TrialJobHandler
                             claim.PublishTrialProgress(wordProgress with { Completed = completed, Total = totalWords, PerWordLimitMs = limitMs });
                         }
                         var produceStarted = Stopwatch.GetTimestamp();
+                        using var parseAfterCost = CostTally.Start(mergeIntoOuter: true);
                         long? parserStarted = null;
                         double? waitBeforeDispatch = null;
                         var stoodAside = TimeSpan.Zero;
@@ -1028,6 +1037,9 @@ internal sealed class TrialJobHandler
                             ? Math.Max(0, Stopwatch.GetElapsedTime(produceStarted, started).TotalSeconds - exportWait - asideBeforeDispatch.TotalSeconds) : 0);
                         phases.Add(TrialPhaseNames.ParseAfter,
                             Math.Max(0, (Stopwatch.GetElapsedTime(parserStarted ?? produceStarted, produceEnded) - (stoodAside - asideBeforeDispatch)).TotalSeconds - parseAfterWait));
+                        if (parseAfterCost.SnapshotParserCounts() is { } parseAfterCounts)
+                            foreach (var (key, value) in parseAfterCounts)
+                                phases.AddCount(TrialPhaseNames.ParseAfter, key, value);
                         if (totalWait > 0)
                             phases.Add(TrialPhaseNames.ParserSlotWait, totalWait);
                         if (stoodAside > TimeSpan.Zero)
