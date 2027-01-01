@@ -68,6 +68,8 @@ public sealed class QueryWordsReuseAssessmentTests : IDisposable
 
         public ParseLimitsUsed? Limits => BuilderLimits;
 
+        public long? TimeNetMs => BuilderLimits?.TimeoutMs;
+
         public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
         {
             Builds++;
@@ -173,38 +175,54 @@ public sealed class QueryWordsReuseAssessmentTests : IDisposable
             },
         };
 
-    private static AssessedWord CappedWord(string word, bool depthCapped = false) =>
-        new(word, WordOutcome.Capped.ToStoredOutcome(), [], 5)
+    private static AssessedWord CappedWord(string word, bool depthCapped = false)
+    {
+        var outcome = WordOutcome.Capped.ToStoredOutcome();
+        var morphology = new ParseWordEvidence(ParseMorphEvidence.Schema, 0, word, 0, Capped: true, TimedOut: false, InvalidShape: false,
+            [new ParseAnalysis([new ParseMorph(FormA, MsaA, null, null)])], [])
+        {
+            SchemaVersion = ParseMorphEvidence.SchemaVersion,
+            DepthCapped = depthCapped,
+        };
+        return new AssessedWord(word, outcome, [], 5)
         {
             ParserWork = 100,
-            Morphology = new ParseWordEvidence(ParseMorphEvidence.Schema, 0, word, 0, Capped: true, TimedOut: false, InvalidShape: false,
-                [new ParseAnalysis([new ParseMorph(FormA, MsaA, null, null)])], [])
-            {
-                SchemaVersion = ParseMorphEvidence.SchemaVersion,
-                DepthCapped = depthCapped,
-            },
+            Morphology = morphology,
+            // Match AssessmentMaterial.From: all stopped rows carry IsIncomplete = true.
+            IsIncomplete = ParseEnding.Of(outcome, morphology).Stopped,
         };
+    }
 
-    private static AssessedWord TimedOutWord(string word) =>
-        new(word, WordOutcome.TimedOut.ToStoredOutcome(), [], 5000)
+    private static AssessedWord TimedOutWord(string word)
+    {
+        var outcome = WordOutcome.TimedOut.ToStoredOutcome();
+        var morphology = new ParseWordEvidence(ParseMorphEvidence.Schema, 0, word, 0, Capped: false, TimedOut: true, InvalidShape: false, [], [])
+        {
+            SchemaVersion = ParseMorphEvidence.SchemaVersion,
+        };
+        return new AssessedWord(word, outcome, [], 5000)
         {
             ParserWork = 100,
-            Morphology = new ParseWordEvidence(ParseMorphEvidence.Schema, 0, word, 0, Capped: false, TimedOut: true, InvalidShape: false, [], [])
-            {
-                SchemaVersion = ParseMorphEvidence.SchemaVersion,
-            },
+            Morphology = morphology,
+            IsIncomplete = ParseEnding.Of(outcome, morphology).Stopped,
         };
+    }
 
-    private static AssessedWord MemoryCappedWord(string word) =>
-        new(word, WordOutcome.MemoryCapped.ToStoredOutcome(), [], 50)
+    private static AssessedWord MemoryCappedWord(string word)
+    {
+        var outcome = WordOutcome.MemoryCapped.ToStoredOutcome();
+        var morphology = new ParseWordEvidence(ParseMorphEvidence.Schema, 0, word, 0, Capped: true, TimedOut: false, InvalidShape: false, [], [])
+        {
+            SchemaVersion = ParseMorphEvidence.SchemaVersion,
+            MemoryCapped = true,
+        };
+        return new AssessedWord(word, outcome, [], 50)
         {
             ParserWork = 100,
-            Morphology = new ParseWordEvidence(ParseMorphEvidence.Schema, 0, word, 0, Capped: true, TimedOut: false, InvalidShape: false, [], [])
-            {
-                SchemaVersion = ParseMorphEvidence.SchemaVersion,
-                MemoryCapped = true,
-            },
+            Morphology = morphology,
+            IsIncomplete = ParseEnding.Of(outcome, morphology).Stopped,
         };
+    }
 
     private static void RecordAssessment(
         OverviewMeasuresFixture fixture,
@@ -215,16 +233,17 @@ public sealed class QueryWordsReuseAssessmentTests : IDisposable
         string parserKey = ParserDigest,
         ParserWorkLimit? firstPassWork = null,
         ParserWorkLimit? secondPassWork = null,
+        bool unboundedStoppedWordRetry = false,
         string? grammarWarnings = null)
     {
         var id = "assess-" + Guid.NewGuid().ToString("N")[..8];
         var work = firstPassWork ?? ParserWorkLimit.Default;
         var selected = selectionWords ?? words.Where(w => w.LowercaseOf is null).Select(w => w.Word).ToArray();
         var scope = ScopeCodec.Write(new StoredScope.Trial("words", selected, [AssessmentKind.Coverage], null, work));
-        var retry = secondPassWork is null ? null
+        var retry = secondPassWork is null && !unboundedStoppedWordRetry ? null
             : new StoppedWordRetry(10_000, 1, 1, 0, 1, id + "-retry", "sha256:t1", "sha256:a1", "sha256:t2", "sha256:a2", "")
             {
-                SecondPassWorkLimit = secondPassWork,
+                SecondPassWorkLimit = unboundedStoppedWordRetry ? null : secondPassWork,
             };
         var evidence = new BatchInvocationEvidence(id, null, "sha256:src", parserKey, null, "sha256:words", null,
             "sha256:tsv", null, "sha256:err", null, work, 1)
@@ -315,7 +334,7 @@ public sealed class QueryWordsReuseAssessmentTests : IDisposable
     }
 
     [Fact]
-    public void PartialHydrationNeverWritesSpanlessAssessmentRowsIntoCache()
+    public void PartialHydrationNeverWritesSpanlessAssessmentRowsOrPoisonsFullCacheKey()
     {
         using var project = CreateProject();
         var grammar = WriteGrammar();
@@ -333,10 +352,62 @@ public sealed class QueryWordsReuseAssessmentTests : IDisposable
 
         var cacheFiles = Directory.EnumerateFiles(CacheRoot, "*.v11.gz").ToArray();
         Assert.Single(cacheFiles);
-        using var stream = File.OpenRead(cacheFiles[0]);
-        var cached = RealizesParseIndex.Read(stream)!;
-        Assert.NotNull(cached.Get("fresh"));
-        Assert.Null(cached.Get("saved"));
+        var fullKey = RealizesParseIndexCache.KeyFor(GrammarDigest, ["saved", "fresh"], builder.Identity);
+        Assert.NotEqual(fullKey, Path.GetFileName(cacheFiles[0]));
+        using (var stream = File.OpenRead(cacheFiles[0]))
+        {
+            var cached = RealizesParseIndex.Read(stream)!;
+            Assert.NotNull(cached.Get("fresh"));
+            Assert.Null(cached.Get("saved"));
+        }
+
+        // Second run (normal): reuses fresh from cache + saved from Assessment with zero parses and no failed rows.
+        var second = CorpusQueryCommand.Forms(Request(project.FwDataPath, corpus, grammar),
+            TestActors.Person, null, default, builder, CacheRoot);
+        Assert.True(second.Succeeded, second.Refusal?.Message);
+        Assert.Equal(1, builder.Builds);
+        Assert.Equal(2, second.Value!.MaxWords!.Reused);
+        Assert.All(second.Value.Rows, row => Assert.Equal(ReadingStates.Parsed, row.ParseState));
+
+        // Second run (--no-parse): same success, zero parses, no failed rows.
+        var noParse = CorpusQueryCommand.Forms(Request(project.FwDataPath, corpus, grammar, noParse: true),
+            TestActors.Person, null, default, builder, CacheRoot);
+        Assert.True(noParse.Succeeded, noParse.Refusal?.Message);
+        Assert.Equal(1, builder.Builds);
+        Assert.Equal(2, noParse.Value!.MaxWords!.Reused);
+        Assert.All(noParse.Value.Rows, row => Assert.Equal(ReadingStates.Parsed, row.ParseState));
+
+        var morphs = CorpusQueryCommand.Forms(Request(project.FwDataPath, corpus, grammar, noParse: true, signature: "morphs"),
+            TestActors.Person, null, default, builder, CacheRoot);
+        Assert.False(morphs.Succeeded);
+        Assert.Equal(RefusalCodes.QueryParseIndexCold, morphs.Refusal!.Code);
+        Assert.Equal("1", morphs.Refusal.Facts["unparsedWords"]);
+        Assert.Equal("1", morphs.Refusal.Facts["savedWords"]);
+        Assert.Equal("2", morphs.Refusal.Facts["totalWords"]);
+    }
+
+    [Fact]
+    public void IncompleteCacheFileAtFullKeyIsIgnoredRatherThanReturningFailedRows()
+    {
+        using var project = CreateProject();
+        var grammar = WriteGrammar();
+        var corpus = WriteCorpus("saved", "fresh");
+        RecordAssessment(project, [AnalysedWord("saved", FormA, MsaA)]);
+
+        var builder = new FakeBuilder();
+        Directory.CreateDirectory(CacheRoot);
+        var fullPath = Path.Combine(CacheRoot, RealizesParseIndexCache.KeyFor(GrammarDigest, ["saved", "fresh"], builder.Identity));
+        using (var stream = File.Create(fullPath))
+            new RealizesParseIndex(new Dictionary<string, IndexedWord>(StringComparer.Ordinal)
+            {
+                ["fresh"] = new(IndexedStatus.Ok, [new([new(FormA, MsaA)])]),
+            }).Write(stream);
+
+        var outcome = CorpusQueryCommand.Forms(Request(project.FwDataPath, corpus, grammar, noParse: true),
+            TestActors.Person, null, default, builder, CacheRoot);
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Equal(0, builder.Builds);
+        Assert.All(outcome.Value!.Rows, row => Assert.Equal(ReadingStates.Parsed, row.ParseState));
     }
 
     [Theory]
@@ -375,6 +446,171 @@ public sealed class QueryWordsReuseAssessmentTests : IDisposable
         Assert.Equal(RefusalCodes.QueryParseIndexCold, outcome.Refusal!.Code);
         Assert.Equal("1", outcome.Refusal.Facts["unparsedWords"]);
         Assert.Equal(0, builder.Builds);
+    }
+
+    [Fact]
+    public void UnboundedStoppedWordRetryFailsClosedAndDoesNotReuse()
+    {
+        using var project = CreateProject();
+        var grammar = WriteGrammar();
+        var corpus = WriteCorpus("alpha");
+        RecordAssessment(project, [AnalysedWord("alpha")], unboundedStoppedWordRetry: true);
+
+        var builder = new FakeBuilder();
+        var outcome = CorpusQueryCommand.Forms(Request(project.FwDataPath, corpus, grammar, noParse: true),
+            TestActors.Person, null, default, builder, CacheRoot);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(RefusalCodes.QueryParseIndexCold, outcome.Refusal!.Code);
+        Assert.Equal(0, builder.Builds);
+    }
+
+    [Fact]
+    public void AnalysedRowMarkedIncompleteIsRejected()
+    {
+        using var project = CreateProject();
+        var grammar = WriteGrammar();
+        var corpus = WriteCorpus("alpha");
+        var incomplete = AnalysedWord("alpha") with { IsIncomplete = true };
+        RecordAssessment(project, [incomplete]);
+
+        var builder = new FakeBuilder();
+        var outcome = CorpusQueryCommand.Forms(Request(project.FwDataPath, corpus, grammar, noParse: true),
+            TestActors.Person, null, default, builder, CacheRoot);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(RefusalCodes.QueryParseIndexCold, outcome.Refusal!.Code);
+        Assert.Equal(0, builder.Builds);
+    }
+
+    [Fact]
+    public void RealStoppedAssessmentRowsAreReturnedUnderNoParseAndDepthCappedStaysSettled()
+    {
+        var timedOut = TimedOutWord("slow");
+        var memoryCapped = MemoryCappedWord("oom");
+        var depthCapped = CappedWord("depth", depthCapped: true);
+        Assert.True(timedOut.IsIncomplete);
+        Assert.True(memoryCapped.IsIncomplete);
+        Assert.True(depthCapped.IsIncomplete);
+
+        using var project = CreateProject();
+        var grammar = WriteGrammar();
+        var corpus = WriteCorpus("slow", "oom", "depth");
+        RecordAssessment(project, [timedOut, memoryCapped, depthCapped]);
+
+        var builder = new FakeBuilder
+        {
+            BuilderLimits = new(ParserWorkLimit.Default, 5_000, "test")
+            {
+                SecondPass = new ParsePassLimits(new ParserWorkLimit(50_000L), 10_000),
+            },
+        };
+        var noParse = CorpusQueryCommand.Forms(Request(project.FwDataPath, corpus, grammar, noParse: true),
+            TestActors.Person, null, default, builder, CacheRoot);
+        Assert.True(noParse.Succeeded, noParse.Refusal?.Message);
+        Assert.Equal(0, builder.Builds);
+        Assert.Equal(ReadingStates.TimedOut, noParse.Value!.Rows.Single(r => r.Form == "slow").ParseState);
+        Assert.Equal(ReadingStates.MemoryCapped, noParse.Value.Rows.Single(r => r.Form == "oom").ParseState);
+        Assert.Equal(ReadingStates.Capped, noParse.Value.Rows.Single(r => r.Form == "depth").ParseState);
+    }
+
+    [Fact]
+    public void PartialTimeoutWideningCountsUnchangedWordsAsReused()
+    {
+        var grammar = WriteGrammar();
+        var shortBuilder = new FakeBuilder
+        {
+            BuilderLimits = new(ParserWorkLimit.Default, 1_000, "short"),
+            Responses = { ["slow"] = (false, true, FormA, MsaA) },
+        };
+        var first = RealizesParseIndexCache.GetOrBuild(CacheRoot, grammar, ["fast", "slow"], shortBuilder, _ => { }, default);
+        Assert.True(first.Built);
+        Assert.Equal(1, shortBuilder.Builds);
+
+        var longBuilder = new FakeBuilder
+        {
+            BuilderLimits = new(ParserWorkLimit.Default, 10_000, "long"),
+        };
+        var widened = RealizesParseIndexCache.GetOrBuild(CacheRoot, grammar, ["fast", "slow"], longBuilder, _ => { }, default);
+        Assert.False(widened.Built);
+        Assert.Equal(1, longBuilder.Builds);
+        Assert.Equal(["slow"], longBuilder.Batches.Single());
+        Assert.Equal(1, widened.Borrowed);
+    }
+
+    [Theory]
+    [InlineData("cause")]
+    [InlineData("cause.detail")]
+    [InlineData("ambiguity")]
+    [InlineData("ambiguity.ids")]
+    [InlineData("morph-seq")]
+    [InlineData("stem-allomorph")]
+    [InlineData("stem-prev")]
+    [InlineData("stem-next")]
+    public void SpanDependentColumnsSkipAssessmentHydration(string column)
+    {
+        using var project = CreateProject();
+        var grammar = WriteGrammar();
+        var corpus = WriteCorpus("alpha");
+        RecordAssessment(project, [AnalysedWord("alpha")]);
+
+        var builder = new FakeBuilder();
+        var catalog = MorphCatalog.From([(MsaA, FormA, "stem", "gloss-a")]);
+        var req = Request(project.FwDataPath, corpus, grammar, noParse: true, where: $"{column} exists");
+        var outcome = CorpusQueryCommand.Forms(req, TestActors.Person, null, default, builder, CacheRoot, catalog: catalog);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(RefusalCodes.QueryParseIndexCold, outcome.Refusal!.Code);
+        Assert.Equal(0, builder.Builds);
+    }
+
+    [Fact]
+    public void NoParseVsAndTwinReportExactSideAndCounts()
+    {
+        using var project = CreateProject();
+        var atGrammar = WriteGrammar("at.fwdata");
+        var vsGrammar = WriteGrammar("vs.fwdata");
+        var corpus = WriteCorpus("alpha");
+        RecordAssessment(project, [AnalysedWord("alpha")]);
+
+        using var hook = ReadingIdentities.OpenHook.Set(_ => new StubIdentity());
+        var atBuilder = new FakeBuilder { Digest = GrammarDigest };
+        var vsOutcome = CorpusQueryCommand.Forms(
+            new CorpusFormsRequest(corpus, null, atGrammar, ProjectPath: project.FwDataPath, Sum: "tokens", NoParse: true, BaselineGrammarPath: vsGrammar)
+            {
+                ReadParse = true,
+                MaxWords = "all",
+                NamedList = true,
+            },
+            TestActors.Person, null, default, new SplitDigestBuilder(atGrammar, GrammarDigest, vsGrammar, OtherDigest), CacheRoot);
+        Assert.False(vsOutcome.Succeeded);
+        Assert.Equal(RefusalCodes.QueryParseIndexCold, vsOutcome.Refusal!.Code);
+        Assert.Equal("vs", vsOutcome.Refusal.Facts["side"]);
+        Assert.Equal("1", vsOutcome.Refusal.Facts["unparsedWords"]);
+
+        var twinOutcome = CorpusQueryCommand.Forms(
+            new CorpusFormsRequest(corpus, "form ~ \"^a(.*)$\"", atGrammar, ProjectPath: project.FwDataPath, Sum: "tokens", NoParse: true, Twin: ["b$1"])
+            {
+                ReadParse = true,
+                MaxWords = "all",
+                NamedList = true,
+            },
+            TestActors.Person, null, default, atBuilder, CacheRoot);
+        Assert.False(twinOutcome.Succeeded);
+        Assert.Equal(RefusalCodes.QueryParseIndexCold, twinOutcome.Refusal!.Code);
+        Assert.Equal("twin", twinOutcome.Refusal.Facts["side"]);
+        Assert.Equal("1", twinOutcome.Refusal.Facts["unparsedWords"]);
+    }
+
+    private sealed class SplitDigestBuilder(string atPath, string atDigest, string vsPath, string vsDigest) : IRealizesIndexBuilder
+    {
+        public string Identity => "sha256:" + ParserDigest[(ParserDigest.IndexOf(':') + 1)..];
+        public string? ParserKeyFor(string grammarPath) => ParserDigest;
+        public ParseLimitsUsed? Limits => new(ParserWorkLimit.Default, 5_000, "test");
+        public PreparedGrammar Prepare(string grammarPath, string cacheRoot, CancellationToken cancellationToken) =>
+            new(grammarPath == atPath ? atDigest : grammarPath == vsPath ? vsDigest : OtherDigest, grammarPath, null);
+        public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Must not build under --no-parse.");
     }
 
     [Fact]
@@ -581,7 +817,7 @@ public sealed class QueryWordsReuseAssessmentTests : IDisposable
         var grammar = WriteGrammar();
         var corpus = WriteCorpus("alpha");
         var builder = new FakeBuilder();
-        var outcome = CorpusQueryCommand.Forms(Request(project.FwDataPath, corpus, grammar, noParse: true, readParse: false, where: "phon(C V)"),
+        var outcome = CorpusQueryCommand.Forms(Request(project.FwDataPath, corpus, grammar, noParse: true, readParse: true, where: "phon(C V)"),
             TestActors.Person, null, default, builder, CacheRoot);
 
         Assert.False(outcome.Succeeded);

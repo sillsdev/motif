@@ -75,6 +75,10 @@ internal static class SavedAssessmentReadings
                     invocation.PerWordParserWorkLimit.Work != expectedFirstWork)
                     continue;
 
+                // Unbounded time retries may settle words past the first-pass limit.
+                if (invocation.StoppedWordRetry is { SecondPassWorkLimit: null })
+                    continue;
+
                 // Second-pass work limit must match when the run executed a second pass.
                 var expectedSecondWork = limits.SecondPass?.Work.Work;
                 if (invocation.SecondPassWorkLimit is { } runSecond && runSecond.Work != expectedSecondWork)
@@ -150,7 +154,7 @@ internal static class SavedAssessmentReadings
     private static IndexedWord? TryMapWord(AssessedWord word, bool missingSecondPass, bool includeTransient, out int rank)
     {
         rank = int.MaxValue;
-        if (word.IsIncomplete || word.Morphology is not { } evidence) return null;
+        if (word.Morphology is not { } evidence) return null;
         if (evidence.Refusal is not null || evidence.Unavailable.Count > 0) return null;
 
         // Invalid shape is always settled (unsegmentable), even though Outcome is "skipped".
@@ -164,6 +168,7 @@ internal static class SavedAssessmentReadings
         if (string.Equals(word.Outcome, WordOutcome.Skipped.ToStoredOutcome(), StringComparison.Ordinal))
             return null;
 
+        // Check stopped outcomes before IsIncomplete: AssessmentMaterial sets IsIncomplete on all stopped rows.
         var isMemoryCapped = evidence.MemoryCapped ||
             string.Equals(word.Outcome, WordOutcome.MemoryCapped.ToStoredOutcome(), StringComparison.Ordinal);
         var isTimedOut = evidence.TimedOut ||
@@ -197,6 +202,8 @@ internal static class SavedAssessmentReadings
             rank = 0;
             return MapAnalyses(evidence, IndexedStatus.Capped);
         }
+
+        if (word.IsIncomplete) return null;
 
         // Screened rows rely on PanGloss's sound screen (no false negatives).
         if (evidence.Screened)

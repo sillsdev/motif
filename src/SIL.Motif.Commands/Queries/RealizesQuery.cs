@@ -167,7 +167,13 @@ internal static class RealizesQuery
                     var (variants, parse) = RealizesCorpusSource.Collect(index.Index, (index.Built, index.Seconds),
                         target, corpus, cancellationToken);
                     parts.Add(variants);
-                    report = index.Note is null ? parse : parse with { Note = index.Note };
+                    var assessmentNote = index.FromAssessment > 0
+                        ? $"{index.FromAssessment:N0} word type(s) were read from saved Assessment readings without morph spans or template slots."
+                        : null;
+                    var combinedNote = index.Note is null ? assessmentNote
+                        : assessmentNote is null ? index.Note
+                        : index.Note + " " + assessmentNote;
+                    report = combinedNote is null ? parse : parse with { Note = combinedNote };
                     finding.Add($"none of the {parse.Parsed} parsed word types has an analysis that contains it");
                 }
                 var merged = Merge(parts, resolved is not null);

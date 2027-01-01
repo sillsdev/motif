@@ -345,6 +345,15 @@ public static class CorpusQueryCommand
         var comparing = request.BaselineGrammarPath is not null || request.BaselineExportPath is not null;
         var readingColumns = NamedReadingColumns(where, groupsColumns, request);
         var readsForMore = comparing || readingColumns.Count > 0 || request.ReadParse && !string.IsNullOrWhiteSpace(request.GrammarPath) || request.WithExport || readingsOnly || OnlyViaLowering.UsesReadings(where) || liveState || groupsRead || seqItems.Count > 0 || twinParse;
+        // Fail fast under --no-parse when phon/env requires launching PanGloss.
+        if (request.NoParse && QueryExprTools.HasPatterns(realizes is null ? where : realizes.Lowered))
+            return CommandOutcome<CorpusFormsResponse>.Refused(new Refusal(RefusalCodes.QueryParseIndexCold, FailureReason.Refused,
+                "no parse run (--no-parse): phon/env pattern matching requires launching PanGloss.",
+                new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["side"] = "phon",
+                    ["next"] = "rerun without --no-parse",
+                }));
         var usesReadings = readsForMore || approvedWords is not null;
         // An approved comparison reads no other word's parse, so it parses no other word unless something else does.
         var approvedOnly = approvedWords is not null && !readsForMore && !request.ParseAllWords && request.Out is null
@@ -491,8 +500,7 @@ public static class CorpusQueryCommand
                 var atCasing = CasingFor(request.GrammarPath!, catalogUsed?.VernacularWritingSystem, atWords);
                 var atParseWords = atCasing.Expand(atWords).Words;
                 var coveringWords = budgetSelection.IsLimited ? allCorpusWords : (approvedOnly ? [.. corpus.Words.Select(word => word.Form)] : null);
-                var needsSpans = signatureForm == SignatureForm.Morphs || request.WithExport ||
-                    (RealizesLowering.Has(where) && !request.NoParse);
+                var needsSpans = NeedsSpans(where, groupsColumns, request, signatureForm);
                 Func<string, IReadOnlyList<string>, IReadOnlyDictionary<string, IndexedWord>>? AssessmentFallbackFor(string grammarPath) =>
                     needsSpans || string.IsNullOrWhiteSpace(request.ProjectPath)
                         ? null
@@ -975,6 +983,16 @@ public static class CorpusQueryCommand
     private static ReadingsReport Noted(ReadingsReport report, string? note) => note is null || report.Note?.Contains(note, StringComparison.Ordinal) == true
         ? report
         : report with { Note = report.Note is { } told ? told + " " + note : note };
+
+    private static bool NeedsSpans(QueryExpr? where, IReadOnlyList<string>? groupColumns, CorpusFormsRequest request, SignatureForm signatureForm) =>
+        signatureForm == SignatureForm.Morphs ||
+        request.WithExport ||
+        (RealizesLowering.Has(where) && !request.NoParse) ||
+        NamedReadingColumns(where, groupColumns, request).Any(column => column is
+            ReadingColumns.Cause or ReadingColumns.CauseDetail or
+            ReadingColumns.Ambiguity or ReadingColumns.AmbiguityIds or
+            ReadingColumns.MorphSeq or ReadingColumns.StemAllomorph or
+            ReadingColumns.StemPrev or ReadingColumns.StemNext);
 
     // The cause and morphSeq columns the expression, the groups or the rows name, each once.
     private static List<string> NamedReadingColumns(QueryExpr? where, IReadOnlyList<string>? groupColumns, CorpusFormsRequest request) =>
