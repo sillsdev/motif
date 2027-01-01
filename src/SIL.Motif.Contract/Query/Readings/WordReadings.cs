@@ -242,7 +242,10 @@ public static class SignatureForms
 /// <summary>Every reading of one word type with the state of its parse.</summary>
 /// <param name="State">One of <see cref="ReadingStates"/>.</param>
 /// <param name="Readings">The readings the parse produced.</param>
-public sealed record WordReadings(string State, IReadOnlyList<WordReading> Readings)
+/// <param name="RefusedListedStemGuesses">Guessed roots refused because they matched a listed stem; null when off or none.</param>
+public sealed record WordReadings(string State, IReadOnlyList<WordReading> Readings,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<string>? RefusedListedStemGuesses = null)
 {
     private readonly IReadOnlyList<WordReading> _readings = EqualReadings.Once(Readings, EqualReadings.Words, EqualReadings.Merge).Readings;
 

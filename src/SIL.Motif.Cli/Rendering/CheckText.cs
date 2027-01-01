@@ -69,6 +69,11 @@ internal static class CheckText
         }
         Rows("Unknown, in neither list above", check.Unknown, row => $"{row.Word}: {row.Why} ({row.Side})");
         Rows("Words with no reading before (or unsegmentable before) and after", check.NoReading, word => word);
+        if (check.RefusedListedStemGuesses is { Total: > 0 } refusedGuesses)
+            Rows("Words with a guess refused (matched a listed stem)", refusedGuesses,
+                row => row.NoReading
+                    ? $"{row.Word}: no reading; refused guess matched listed stem {string.Join(", ", row.Stems)}"
+                    : $"{row.Word}: refused guess matched listed stem {string.Join(", ", row.Stems)}");
         if (check.AlreadyBuilt.Total > 0)
             Rows("Warnings, not abstract but already built", check.AlreadyBuilt, row =>
                 $"'{row.Word}' is not abstract, but the grammar already builds it from {string.Join(" + ", row.Components)} " +

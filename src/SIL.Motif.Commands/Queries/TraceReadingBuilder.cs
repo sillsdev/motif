@@ -36,6 +36,8 @@ public static class TraceReadingBuilder
             RichMorphs = attempt.RichMorphs.Select(ScopeMorph).ToArray() }).ToArray();
         analyses = analyses.Select(analysis => WithMorphs(analysis, ScopeMorph)).ToArray();
         var reading = Summarize(document.Word, root, attempts, analyses);
+        if (document.Details.RefusedListedStemGuesses is { Count: > 0 } refused)
+            reading = reading with { RefusedListedStemGuesses = refused };
         return document.Details.InvalidShape ? reading with
         {
             NoParseReasons = [ParserRefusals.InvalidShape.Reason],
@@ -57,6 +59,14 @@ public static class TraceReadingBuilder
             {
                 NoParseReasons = [$"No lexical root matched '{response.Word}'; the traced grammar's lexicon has 0 entries."],
             };
+        }
+        if (RefusedListedStemGuess.StemsOf(reading.RefusedListedStemGuesses) is { Count: > 0 } stems)
+        {
+            var reason = stems.Count == 1
+                ? $"Guessed root refused because it matched listed stem '{stems[0]}'."
+                : $"Guessed roots refused because they matched listed stems: {string.Join(", ", stems)}.";
+            if (!reading.NoParseReasons.Contains(reason, StringComparer.Ordinal))
+                reading = reading with { NoParseReasons = [.. reading.NoParseReasons, reason] };
         }
         return response with { Reading = reading };
     }

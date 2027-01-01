@@ -120,7 +120,8 @@ internal sealed record IndexedAnalysis(IReadOnlyList<IndexedMorph> Morphs, strin
     string? SplitOfListedEntry = null);
 
 /// <summary>One word's answer in the index.</summary>
-internal sealed record IndexedWord(IndexedStatus Status, IReadOnlyList<IndexedAnalysis> Analyses)
+internal sealed record IndexedWord(IndexedStatus Status, IReadOnlyList<IndexedAnalysis> Analyses,
+    IReadOnlyList<string>? RefusedListedStemGuesses = null)
 {
     /// <summary>The readings, equal ones held once.</summary>
     public IReadOnlyList<IndexedAnalysis> Analyses { get; } =
@@ -240,7 +241,7 @@ internal static class Utf8Lines
 
 // One --analyses line without its analyses, which are left where they are to be read one at a time.
 internal readonly record struct BatchRow(string? Schema, int SchemaVersion, string? Word, bool InvalidShape, bool TimedOut, bool Capped,
-    int AnalysesAt, bool NotParsed)
+    int AnalysesAt, bool NotParsed, int RefusedAt = -1)
 {
     public static BatchRow Read(ReadOnlySpan<byte> line)
     {
@@ -249,7 +250,7 @@ internal readonly record struct BatchRow(string? Schema, int SchemaVersion, stri
         string? schema = null, word = null;
         int? version = null;
         bool invalidShape = false, timedOut = false, capped = false, notParsed = false;
-        var analysesAt = -1;
+        int analysesAt = -1, refusedAt = -1;
         while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
         {
             var name = reader.GetString();
@@ -262,11 +263,12 @@ internal readonly record struct BatchRow(string? Schema, int SchemaVersion, stri
             else if (name == "capped") capped = reader.TokenType == JsonTokenType.True;
             else if (name == "notParsed") notParsed = reader.TokenType == JsonTokenType.True;
             else if (name == "analyses" && reader.TokenType == JsonTokenType.StartArray) analysesAt = (int)reader.TokenStartIndex;
+            else if (name == "refusedListedStemGuesses" && reader.TokenType == JsonTokenType.StartArray) refusedAt = (int)reader.TokenStartIndex;
             reader.Skip();
         }
         // Anything after the object is refused.
         reader.Read();
-        return new(schema, version ?? throw new KeyNotFoundException("schemaVersion"), word, invalidShape, timedOut, capped, analysesAt, notParsed);
+        return new(schema, version ?? throw new KeyNotFoundException("schemaVersion"), word, invalidShape, timedOut, capped, analysesAt, notParsed, refusedAt);
     }
 }
 
@@ -277,10 +279,10 @@ internal readonly record struct BatchRow(string? Schema, int SchemaVersion, stri
 internal sealed class RealizesParseIndex
 {
     /// <summary>The format tag; a file with another header is not read, so an index of an older format is rebuilt, never misread.</summary>
-    internal const string Header = "motif-realizes-parse-index/v10";
+    internal const string Header = "motif-realizes-parse-index/v11";
 
     /// <summary>The cache file suffix for this format, so older formats are never opened under the same key.</summary>
-    internal const string FileTag = "v10";
+    internal const string FileTag = "v11";
 
     public RealizesParseIndex(IReadOnlyDictionary<string, IndexedWord> words) => Words = words;
 
@@ -413,7 +415,26 @@ internal sealed class RealizesParseIndex
                         if (!ParseMorphEvidence.IsOnSuppliedRoot(one.RootElement)) (analyses ??= []).Add(ReadAnalysis(word, one.RootElement, pool, culture));
                     }
                 }
-                all[word] = analyses is null ? EmptyWord(status) : new IndexedWord(status, analyses.ToArray());
+                IReadOnlyList<string>? refused = null;
+                if (row.RefusedAt >= 0)
+                {
+                    var items = new Utf8JsonReader(line.Span[row.RefusedAt..]);
+                    items.Read();
+                    var stems = new List<string>();
+                    while (items.Read() && items.TokenType != JsonTokenType.EndArray)
+                    {
+                        using var one = JsonDocument.ParseValue(ref items);
+                        if (one.RootElement.ValueKind == JsonValueKind.Object &&
+                            one.RootElement.TryGetProperty("guess", out var guess) &&
+                            guess.ValueKind == JsonValueKind.String &&
+                            guess.GetString() is { Length: > 0 } stem &&
+                            !stems.Contains(stem, StringComparer.Ordinal))
+                            stems.Add(pool.Text(stem)!);
+                    }
+                    if (stems.Count > 0) refused = stems.ToArray();
+                }
+                all[word] = analyses is null && refused is null ? EmptyWord(status)
+                    : new IndexedWord(status, analyses is null ? [] : analyses.ToArray(), refused);
             }
             catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException or ArgumentException)
             {
@@ -635,6 +656,12 @@ internal sealed class RealizesParseIndex
                 if (json.BytesPending > 1 << 16) Drain();
             }
             json.WriteEndArray();
+            if (entry.RefusedListedStemGuesses is { Count: > 0 } refused)
+            {
+                json.WriteStartArray("r");
+                foreach (var stem in refused) json.WriteStringValue(stem);
+                json.WriteEndArray();
+            }
             json.WriteEndObject();
             json.Flush();
             buffer.Write("\n"u8);
@@ -697,6 +724,7 @@ internal sealed class RealizesParseIndex
                 string? word = null;
                 int? status = null;
                 List<IndexedAnalysis>? analyses = null;
+                List<string>? refused = null;
                 var take = true;
                 if (!row.Read() || row.TokenType != JsonTokenType.StartObject) throw new InvalidOperationException("not an object");
                 while (row.Read() && row.TokenType != JsonTokenType.EndObject)
@@ -720,12 +748,22 @@ internal sealed class RealizesParseIndex
                             analyses.Add(ReadStored(document.RootElement, pool));
                         }
                     }
+                    else if (name == "r" && row.TokenType == JsonTokenType.StartArray && take)
+                    {
+                        refused = [];
+                        while (row.Read() && row.TokenType != JsonTokenType.EndArray)
+                            if (row.TokenType == JsonTokenType.String && row.GetString() is { Length: > 0 } stem)
+                                refused.Add(pool.Text(stem)!);
+                    }
                     else row.Skip();
                 }
                 if (status is not { } code || analyses is null || !Enum.IsDefined((IndexedStatus)code)) return null;
                 if (!take) continue;
                 words[word ?? throw new KeyNotFoundException("w")] =
-                    analyses.Count == 0 ? EmptyWord((IndexedStatus)code) : new IndexedWord((IndexedStatus)code, analyses.ToArray());
+                    analyses.Count == 0 && refused is not { Count: > 0 }
+                        ? EmptyWord((IndexedStatus)code)
+                        : new IndexedWord((IndexedStatus)code, analyses.ToArray(),
+                            refused is { Count: > 0 } ? refused.ToArray() : null);
             }
             if (!headed) return null;
         }

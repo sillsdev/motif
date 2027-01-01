@@ -15,6 +15,8 @@ internal static class TraceDiagnosticProjection
     {
         complete = complete && document.Details.SearchCompleted;
         var reading = TraceReadingBuilder.Build(document);
+        if (document.Details.RefusedListedStemGuesses is { Count: > 0 } refused)
+            reading = reading with { RefusedListedStemGuesses = refused };
         var candidates = reading.Attempts;
         var searchStatus = document.Details.InvalidShape
             ? "invalid-shape"

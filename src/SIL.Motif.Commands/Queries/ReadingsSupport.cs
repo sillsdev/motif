@@ -421,7 +421,8 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
             IndexedStatus.Failed => ReadingStates.Failed,
             _ => indexed.Analyses.Count > 0 ? ReadingStates.Parsed : ReadingStates.None,
         };
-        return new WordReadings(state, [.. indexed.Analyses.Select(analysis => Reading(word, analysis))]);
+        return new WordReadings(state, [.. indexed.Analyses.Select(analysis => Reading(word, analysis))],
+            indexed.RefusedListedStemGuesses);
     }
 
     private WordReading Reading(string word, IndexedAnalysis analysis)

@@ -837,6 +837,7 @@ internal static class WordLayers
                         Attempts = extra.EvidenceAttempts,
                         Screened = (row.Ending & Screened) != 0,
                         DepthCapped = (row.Ending & DepthCapped) != 0,
+                        RefusedListedStemGuesses = extra.RefusedListedStemGuesses,
                     });
                 if (!_judgements.TryGetValue(row.JudgementId, out var judgement))
                     throw new InvalidDataException($"Judgement {row.JudgementId} is missing.");
@@ -933,6 +934,8 @@ internal static class WordLayers
                 ? [.. evidence.Analyses.Select(RepeatsOf)] : null,
             Splits = derivable && evidence?.Analyses.Any(analysis => analysis.SplitOfListedEntry is not null) == true
                 ? [.. evidence.Analyses.Select(analysis => analysis.SplitOfListedEntry)] : null,
+            RefusedListedStemGuesses = derivable && evidence?.RefusedListedStemGuesses is { Count: > 0 } refused
+                ? refused : null,
         };
         var json = Serialize(extra, ParseMorphEvidence.StoredJsonOptions);
         return (ending, readings, json == "{}" ? null : json, extra.Whole is not null);
@@ -1156,6 +1159,10 @@ internal static class WordLayers
         // In step with the readings, beside them so their bytes stay the same; null when none is marked.
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyList<string?>? Splits { get; init; }
+
+        // Guessed roots refused for matching a listed stem; null when off or none.
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<RefusedListedStemGuess>? RefusedListedStemGuesses { get; init; }
     }
 
     // A reading's signature morpheme without its nulls and empty lists.

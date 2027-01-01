@@ -22,9 +22,15 @@ public sealed record RowParse(string State, string Surface, IReadOnlyList<WordRe
     /// <summary>The surface of a word, as PanGloss reads it.</summary>
     public static string SurfaceOf(string word) => word.Normalize(NormalizationForm.FormD).ToLowerInvariant();
 
+    /// <summary>Guessed roots refused because they matched a listed stem; null when off or none.</summary>
+    public IReadOnlyList<string>? RefusedListedStemGuesses { get; init; }
+
     /// <summary>The parse of a word: its readings, or the absent state when the index has none.</summary>
     public static RowParse Of(string word, WordReadings? readings) =>
-        new(readings?.State ?? Absent, SurfaceOf(word), readings?.Readings ?? []);
+        new(readings?.State ?? Absent, SurfaceOf(word), readings?.Readings ?? [])
+        {
+            RefusedListedStemGuesses = readings?.RefusedListedStemGuesses is { Count: > 0 } refused ? refused : null,
+        };
 }
 
 /// <summary>What a <c>+parse</c> read says once, for the answer's header rather than every row.</summary>
@@ -61,13 +67,19 @@ public sealed record ParseInfo(IReadOnlyList<string> GlossWritingSystems, string
 public static class ParseJson
 {
     /// <summary>The <c>parse</c> object of a row: <c>state</c>, <c>complete</c>, <c>surface</c> and <c>readings</c>, each reading's glosses in <paramref name="glossWritingSystems"/>.</summary>
-    public static JsonObject Of(RowParse parse, IReadOnlyList<string> glossWritingSystems) => new()
+    public static JsonObject Of(RowParse parse, IReadOnlyList<string> glossWritingSystems)
     {
-        ["state"] = parse.State,
-        ["complete"] = parse.Complete,
-        ["surface"] = parse.Surface,
-        ["readings"] = new JsonArray([.. parse.Readings.Select(reading => (JsonNode?)Reading(reading, glossWritingSystems))]),
-    };
+        var node = new JsonObject
+        {
+            ["state"] = parse.State,
+            ["complete"] = parse.Complete,
+            ["surface"] = parse.Surface,
+            ["readings"] = new JsonArray([.. parse.Readings.Select(reading => (JsonNode?)Reading(reading, glossWritingSystems))]),
+        };
+        if (parse.RefusedListedStemGuesses is { Count: > 0 } refused)
+            node["refusedListedStemGuesses"] = new JsonArray([.. refused.Select(stem => (JsonNode?)stem)]);
+        return node;
+    }
 
     private static JsonObject Reading(WordReading reading, IReadOnlyList<string> glossWritingSystems)
     {
@@ -148,6 +160,12 @@ public static class ParseJson
         writer.WriteStartArray("readings");
         foreach (var reading in parse.Readings) WriteReading(writer, reading, glossWritingSystems);
         writer.WriteEndArray();
+        if (parse.RefusedListedStemGuesses is { Count: > 0 } refused)
+        {
+            writer.WriteStartArray("refusedListedStemGuesses");
+            foreach (var stem in refused) writer.WriteStringValue(stem);
+            writer.WriteEndArray();
+        }
         writer.WriteEndObject();
     }
 

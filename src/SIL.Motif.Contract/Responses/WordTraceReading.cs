@@ -25,6 +25,10 @@ public sealed record WordTraceReading(
     /// <summary>Optional compact summaries; positions address the ordered source records in Analyses.</summary>
     public IReadOnlyList<TraceLogicalAnalysis> LogicalAnalyses { get; init; } = [];
     public IReadOnlyList<string> NoParseReasons { get; init; } = [];
+
+    /// <summary>Candidate guessed roots refused because they matched a listed stem; omitted when off or empty.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<RefusedListedStemGuess>? RefusedListedStemGuesses { get; init; }
 }
 
 /// <summary>

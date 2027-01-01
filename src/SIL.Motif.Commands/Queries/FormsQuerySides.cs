@@ -147,7 +147,10 @@ internal static class FormsQuerySides
         var kept = retire.Count == 0 ? word.Readings
             : [.. word.Readings.Where(reading => !reading.Morphs.Any(morph => retire.Any(target => target.Matches(morph))))];
         var state = kept.Count == 0 && word.Readings.Count > 0 ? ReadingStates.None : word.State;
-        return new RowParse(state, RowParse.SurfaceOf(row.Form.Form), kept);
+        return new RowParse(state, RowParse.SurfaceOf(row.Form.Form), kept)
+        {
+            RefusedListedStemGuesses = word.RefusedListedStemGuesses is { Count: > 0 } refused ? refused : null,
+        };
     }
 
     private static List<ReadingTarget> Targets(IReadOnlyList<string> ids, MorphCatalog? catalog, string? failure)

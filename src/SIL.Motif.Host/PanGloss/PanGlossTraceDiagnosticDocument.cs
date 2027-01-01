@@ -162,6 +162,7 @@ public static class PanGlossTraceDiagnosticReader
         {
             ReportedCompleted = RequiredBool(search, "completed"),
             ParserWork = OptionalLong(search, "workSteps"),
+            RefusedListedStemGuesses = ReadRefusedGuesses(result),
         };
 
         var analyses = ReadAnalyses(result);
@@ -176,6 +177,15 @@ public static class PanGlossTraceDiagnosticReader
             analyses,
             attempts,
             rawJson);
+    }
+
+    private static IReadOnlyList<RefusedListedStemGuess>? ReadRefusedGuesses(JsonElement result)
+    {
+        if (!result.TryGetProperty("refusedListedStemGuesses", out var element) ||
+            element.ValueKind != JsonValueKind.Array)
+            return null;
+        var list = element.Deserialize<List<RefusedListedStemGuess>>(Parser.ParseMorphEvidence.StoredJsonOptions);
+        return list is { Count: > 0 } ? list : null;
     }
 
     private static IReadOnlyList<PanGlossTraceAnalysis> ReadAnalyses(JsonElement result)
