@@ -39,7 +39,7 @@ try {
         Assert-True (@(Invoke-MotifParallelSteps -Step $step 6>$null)[0].ExitCode -ne 0) 'a script stopped half way fails'
     }
 
-    # Through the wrapper a script passes or fails as it does under `pwsh -File`, also one that never starts to run.
+    # Through the wrapper a script passes or fails as under pwsh -File, also if it never starts.
     $cases = [ordered]@{
         parse = 'if ('; req = "#Requires -Modules NoSuchModuleX`n'ran'"; bind = 'param([int]$n) $n'; missing = $null; ok = "'ok'"
         nonterm = 'Write-Error x'; throw = 'throw "x"'; stop = "`$ErrorActionPreference = 'Stop'; Write-Error x"
@@ -73,7 +73,7 @@ try {
     })
     Assert-True ($differing.Count -eq 0) "the wrapper changes the outcome: $($differing -join '; ')"
 
-    # Every script a hygiene step may run in this process or start; a new PowerShell start goes through the wrapper.
+    # Any tool script may be a hygiene step; a new PowerShell start goes through the wrapper.
     $repo = Split-Path -Parent $PSScriptRoot
     $path = @('build.ps1') + @(Get-ChildItem -Path $PSScriptRoot -Recurse -Include *.ps1, *.psm1 |
         Where-Object Name -NotMatch '^Test-|\.Tests\.ps1$' | ForEach-Object { [IO.Path]::GetRelativePath($repo, $_.FullName) -replace '\\', '/' })
