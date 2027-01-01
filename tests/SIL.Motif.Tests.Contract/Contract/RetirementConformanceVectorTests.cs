@@ -39,7 +39,6 @@ public class RetirementConformanceVectorTests
     [InlineData("allomorph-retirement", "ReplacementIntent")]
     [InlineData("retire-allomorph", "RetireAllomorphIntent")]
     [InlineData("frozen-expectations", "FrozenExpectationSet")]
-    [InlineData("allomorph-retirement-review", "ReviewStatistics")]
     [InlineData("retire-redundant-zero-affix", "RetireRedundantZeroAffixIntent")]
     public void PortableSchemasAreEmbeddedAndClosed(string resource, string type)
     {

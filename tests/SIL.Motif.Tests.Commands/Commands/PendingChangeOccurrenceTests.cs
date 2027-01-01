@@ -413,28 +413,6 @@ public sealed class PendingChangeOccurrenceTests(
                 TimeSpan.FromMinutes(2)));
             Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
 
-            DryRunJobCompletion dryRunCompletion;
-            using (var database = ProjectMotifDatabase.Open(project.Path))
-                dryRunCompletion = DryRunJobCompletion.Parse(
-                    new JobRepository(database).Get(queued.Value.JobId)!.ResultJson!);
-            var missingBaselinePath = dryRunCompletion.SourceBaseline.FwDataPath;
-            var movedBaselinePath = missingBaselinePath + ".temporarily-missing";
-            File.Move(missingBaselinePath, movedBaselinePath);
-            CommandOutcome<JobEnqueuedResponse> candidate;
-            try
-            {
-                candidate = ParsimonyCommands.EnqueueCandidate(new EnqueueParsimonyCandidateRequest(
-                    project.Path, ProductVersion, queued.Value.JobId, "P-adhoc-duplicate",
-                    ParsimonyEvidenceScopeKind.ProjectApproved));
-            }
-            finally
-            {
-                File.Move(movedBaselinePath, missingBaselinePath);
-            }
-            Assert.False(candidate.Succeeded);
-            Assert.Equal("parsimony.dry-run-evidence-missing", candidate.Refusal?.Code);
-            Assert.Contains("Rerun its Dry Run", candidate.Refusal!.Message, StringComparison.Ordinal);
-
             var applied = ProposalCommands.Apply(new ApplyRequest(
                 project.Path, ProductVersion, finalized.Value.ProposalId, TestActors.Person, Force: true));
             Assert.True(applied.Succeeded, applied.Refusal?.Message);
@@ -444,39 +422,6 @@ public sealed class PendingChangeOccurrenceTests(
             // Ensure the worker exits before the next test deletes the shared workDir.
             IsolatedRunner.TryWaitUntilExited(project.Root);
         }
-    }
-
-    [Fact]
-    public void CandidateEnqueueRefusesOlderDryRunEvidenceWithRerunInstruction()
-    {
-        var project = shared.RestoreBaseCaptured(pristine);
-        using var database = ProjectMotifDatabase.Open(project.Path);
-        var projectKey = ProjectWorkspaceKey.Compute(
-            new ProjectLocator(project.Path, Path.GetFileNameWithoutExtension(project.Path)));
-        var now = JobTimestamp.FormatUtc(DateTimeOffset.UtcNow);
-        var jobs = new JobRepository(database);
-        var oldDryRun = jobs.Create(CanonicalId.Mint("job/").Value, projectKey, JobCommands.DryRunKind,
-            "{}", now);
-        var claims = new JobClaims(database);
-        var claimed = claims.Claim(projectKey, "legacy-dry-run-test", now, TimeSpan.FromMinutes(5));
-        // Capture queues the Source index job ahead of this Dry Run; finish it so the claim reaches the Dry Run.
-        while (claimed is not null && claimed.JobId != oldDryRun.JobId)
-        {
-            Assert.True(claims.Finish(claimed.JobId, claimed.ClaimToken!, JobStatus.Completed, JobFailureCategory.None, "{}"));
-            claimed = claims.Claim(projectKey, "legacy-dry-run-test", now, TimeSpan.FromMinutes(5));
-        }
-        Assert.NotNull(claimed);
-        jobs.PublishDryRun(oldDryRun.JobId, "{}", claimed.Version);
-        Assert.True(claims.Finish(oldDryRun.JobId, claimed.ClaimToken!, JobStatus.CompletedDryRunOnly,
-            JobFailureCategory.None, "{}"));
-
-        var refused = ParsimonyCommands.EnqueueCandidate(new EnqueueParsimonyCandidateRequest(
-            project.Path, ProductVersion, oldDryRun.JobId, "P-adhoc-duplicate",
-            ParsimonyEvidenceScopeKind.ProjectApproved));
-
-        Assert.False(refused.Succeeded);
-        Assert.Equal("parsimony.dry-run-evidence-missing", refused.Refusal?.Code);
-        Assert.Contains("Rerun its Dry Run", refused.Refusal!.Message, StringComparison.Ordinal);
     }
 
     [Fact]

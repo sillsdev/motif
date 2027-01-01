@@ -83,10 +83,6 @@
       "class": "Evaluate"
     },
     {
-      "name": "motif_retirement_review",
-      "class": "Read"
-    },
-    {
       "name": "motif_revise_parsimony_disposition",
       "class": "Draft"
     },

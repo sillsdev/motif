@@ -1,6 +1,5 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using SIL.Motif.Commands.Retirement;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Canonicalization;
@@ -268,7 +267,6 @@ public static class ProposalReview
             .ToArray();
         var headwords = headwordOps.Length == 0 ? new Dictionary<string, string>(StringComparer.Ordinal)
             : ReviewHeadwords.Of(saved, headwordOps, out savedProjectNotice);
-        var retirement = isDraft && !isPending ? ReadRetirement(database, project, id) : null;
         var dryRunEffects = trial?.DryRun?.Effects;
         var members = dryRunEffects is { Count: > 0 }
             ? drafts.ToDictionary(entry => entry.Key, entry => entry.OperationIds.ToHashSet(StringComparer.Ordinal),
@@ -297,9 +295,7 @@ public static class ProposalReview
                 entries.Add(new GrammarChangeEntry(item.Key, ordinal, TitleWithHeadword(item, headwords), item.OperationIds, depends, digest,
                     lookedAt, item.Composer!, ChangeVocabulary.Summary(operations),
                     members is null ? [] : dryRunEffects!.Where(effect => effect.OperationIds.Any(members[item.Key].Contains))
-                        .ToArray(),
-                    retirement is not null && item.Composer == "RetireAllomorph" ? retirement.AffectedReadings : [],
-                    retirement is not null && item.Composer == "RetireAllomorph" ? retirement.Parts : [])
+                        .ToArray())
                 { Citations = citations });
         }
 
@@ -363,15 +359,6 @@ public static class ProposalReview
                 ApplyAdmissionPhase.Standing, judgeGate: false).ToProjection(false);
             return partial with { IsReady = false, Reasons = [.. partial.Reasons, reason] };
         }
-    }
-
-    private static RetirementProposalReviewProjection? ReadRetirement(MotifDatabase database,
-        ProjectLocator project, string draftId)
-    {
-        var response = RetirementProposalReviewQuery.ReadFrom(database, project,
-            new ReadRetirementReviewRequest(project.FullFwDataPath, MotifProductVersion.CurrentText, draftId),
-            CanonicalId.Parse(draftId));
-        return response.Value?.Review;
     }
 
     // Matches AllEdges (last creator wins, no self-edges) in one O(|ops| + |edges|) pass.

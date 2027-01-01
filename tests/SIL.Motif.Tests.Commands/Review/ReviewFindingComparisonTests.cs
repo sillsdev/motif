@@ -49,13 +49,6 @@ public sealed class ReviewFindingComparisonTests
     }
 
     [Fact]
-    public void MissingOrMalformedRetainedEvidenceIsUnavailable()
-    {
-        Assert.Null(RetainedParsimonyReportReader.Read(null));
-        Assert.Null(RetainedParsimonyReportReader.Read("{"));
-    }
-
-    [Fact]
     public void EqualTotalsWithDifferentWarningsStillFindsNewWarning()
     {
         var delta = ReviewFindingComparison.Compare(Inputs([Warning("old")], [Warning("new")]));

@@ -20,7 +20,6 @@ public sealed class ParsimonyToolSurfaceTests
         "motif_parsimony_measures",
         "motif_run_parsimony_measure",
         "motif_parsimony_status",
-        "motif_retirement_review",
         "motif_proposal_black",
         "motif_parsimony_record_types",
         "motif_dispose_parsimony_finding",

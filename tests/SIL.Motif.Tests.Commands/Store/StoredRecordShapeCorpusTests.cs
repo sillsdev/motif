@@ -165,10 +165,8 @@ public sealed class StoredRecordShapeCorpusTests
         ["JobPayloads.InputJson/dry-run"] = [J<DryRunJobInput>(Motif)],
         ["JobPayloads.InputJson/phonology-check"] = [J<PhonologyCheckJobInput>(Motif)],
         ["JobPayloads.InputJson/parsimony-report"] = [J<ParsimonyJobInput>(Motif)],
-        ["JobPayloads.InputJson/parsimony-candidate"] = [J<ParsimonyCandidateJobInput>(Motif)],
         ["Jobs.ProgressJson/trial"] = [J<TrialWordProgress>(Motif)],
         ["Jobs.ProgressJson/parsimony-report"] = [J<JobStageProgress>(Motif)],
-        ["Jobs.ProgressJson/parsimony-candidate"] = [J<JobStageProgress>(Motif)],
         ["Jobs.ResultJson/trial"] = [Named("Trials+TrialCompletion", Motif)],
     };
 
@@ -180,7 +178,6 @@ public sealed class StoredRecordShapeCorpusTests
         ["Jobs.ResultJson/source-index"] = "The result is a refusal reason and retry marker read by property name.",
         ["Jobs.ResultJson/dry-run"] = "The result is a retry marker the handler reads by property name.",
         ["Jobs.ResultJson/parsimony-report"] = "The result is a detail message the job runner stores on failure.",
-        ["Jobs.ResultJson/parsimony-candidate"] = "The result is a detail message the job runner stores on failure.",
     };
 
     // Columns kept as JSON that no one record type reads whole; each has a reason.

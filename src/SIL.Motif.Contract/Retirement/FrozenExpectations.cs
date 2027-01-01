@@ -57,34 +57,3 @@ public sealed record FrozenBundleText(string WritingSystem, string Text, string 
 public sealed record FrozenReviewedNegative(
     string CaseId, string Revision, string ContentDigest, string WritingSystem, string Surface, string Context,
     string Target, IReadOnlyList<FrozenExpectationMorph> Morphs);
-
-/// <summary>
-/// Complete distinct review counts derived from enumerated scratch records, not author-supplied estimates.
-/// Partitions are disjoint per counted entity; a wordform with different reading Opinions belongs to mixed.
-/// </summary>
-public sealed record RetirementReviewStatistics(
-    RetirementOpinionCounts BundlesRepointed,
-    RetirementOpinionCounts AnalysesRepointed,
-    RetirementOpinionCounts WordformsRepointed,
-    int AssessedFormCases,
-    IReadOnlyList<RetirementAdhocCounts> Adhoc,
-    int OtherReferences,
-    int OwnedObjectsDeleted,
-    int BundleTextAlternativesChanged,
-    int BundleTextAlternativesCleared,
-    RetirementDetectorCounts Detector,
-    string DetailManifestDigest);
-
-/// <summary>Distinct ids, including an explicit mixed/contradictory category; Total is the partition sum.</summary>
-public sealed record RetirementOpinionCounts(int Approved, int Disapproved, int Unknown, int Mixed)
-{
-    public long Total() => (long)Approved + Disapproved + Unknown + Mixed;
-}
-
-/// <summary>Distinct rule ids and target occurrence counts, partitioned by grouping and enabled state.</summary>
-public sealed record RetirementAdhocCounts(bool Grouped, bool Enabled, int Rules, int TargetOccurrences);
-
-/// <summary>Exact before/after detector n/N and item-relevant evidence; resolution is separate from parse preservation.</summary>
-public sealed record RetirementDetectorCounts(
-    string FindingId, int BeforeNumerator, int BeforeDenominator, int AfterNumerator, int AfterDenominator,
-    string BeforeEvidenceDigest, string AfterEvidenceDigest, bool Resolved);

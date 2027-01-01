@@ -332,17 +332,6 @@ public sealed class ParsimonyArgvTests : IDisposable, IClassFixture<ParsimonyArg
     }
 
     [Fact]
-    public async Task MeasureAllIsRefusedForACandidateComparison()
-    {
-
-        var result = await CliInProcess.RunDrainingAsync(StartWithParser(null,
-            "parsimony", "--project", _project, "--dry-run", "job/none", "--measure", "all", "--json"));
-
-        Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains("parsimony.invalid-measure", result.Output + result.Error, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void TheWholeReportCommandRepeatsARepeatedFlagOncePerValue()
     {
         var command = PagingFlags.OutCommand("parsimony", new Dictionary<string, string>

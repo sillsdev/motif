@@ -57,20 +57,6 @@ public sealed class ParsimonyAdmissionTests
         Assert.Null(ParsimonyAdmission.Check(Known, ParsimonyEvidenceScopeKind.DefaultSelection, ids));
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("  ")]
-    public void ABlankDryRunIdIsRefusedAsTheDryRunTheCandidateRequires(string? dryRunJobId)
-    {
-        var refusal = ParsimonyAdmission.CheckDryRunJobId(dryRunJobId);
-
-        Assert.NotNull(refusal);
-        Assert.Equal("parsimony.dry-run-required", refusal.Code);
-        Assert.Equal(ParsimonyAdmission.DryRunRequiredMessage, refusal.Message);
-        Assert.Null(ParsimonyAdmission.CheckDryRunJobId("job/x"));
-    }
-
     [Fact]
     public void GroupsExpandToTheSeventeenGrammarAndNineTextMeasures()
     {
@@ -107,8 +93,6 @@ public sealed class ParsimonyAdmissionTests
     public void RefusalCodesKeepTheirWireSpelling()
     {
         Assert.Equal("parsimony.measure-unavailable", ParsimonyRefusalCodes.MeasureUnavailable);
-        Assert.Equal("parsimony.retirement-expectations-unavailable",
-            ParsimonyRefusalCodes.RetirementExpectationsUnavailable);
         Assert.All(typeof(ParsimonyRefusalCodes).GetFields(), field =>
             Assert.Equal("parsimony." + System.Text.RegularExpressions.Regex
                 .Replace(field.Name, "(?<!^)([A-Z])", "-$1").ToLowerInvariant(),

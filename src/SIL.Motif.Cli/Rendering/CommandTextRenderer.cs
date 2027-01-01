@@ -70,7 +70,6 @@ public static class CommandTextRenderer
             CorpusDetailProjection p => ProjectionTextRenderer.Render(p),
             ProjectConfigurationProjection p => ProjectionTextRenderer.Render(p),
             DryRunProjection p => ProjectionTextRenderer.Render(p, includeEffects),
-            RetirementProposalReviewProjection p => ProjectionTextRenderer.Render(p),
             ApplyProjection p => ProjectionTextRenderer.Render(p, includeEffects),
             ApplyPendingResult { Receipt: { } receipt } => ProjectionTextRenderer.Render(receipt, includeEffects),
             ApplyPendingResult => "Nothing to apply." + Environment.NewLine,
@@ -149,11 +148,9 @@ public static class CommandTextRenderer
             RecordExportResponse r => StoreAndProjectTextRenderer.RenderRecordExport(r),
             LexiconDocumentImportResponse r => StoreAndProjectTextRenderer.RenderLexiconDocumentImport(r),
 
-            // Parsimony, retirement-review, notebook record-types, and composer discovery
-            RetirementReviewQueryResponse r => ParsimonyTextRenderer.RenderRetirementReview(r),
+            // Parsimony, notebook record-types, and composer discovery
             ParsimonyReportResponse r => ParsimonyTextRenderer.RenderParsimonyReport(r),
             ParsimonyReportSetResponse r => ParsimonyTextRenderer.RenderParsimonyReportSet(r),
-            ParsimonyCandidateEvidenceResponse r => ParsimonyTextRenderer.RenderParsimonyCandidateEvidence(r),
             ParsimonyMeasureCatalogResponse r => ParsimonyTextRenderer.RenderParsimonyMeasureCatalog(r),
             NotebookRecordTypesResponse r => ParsimonyTextRenderer.RenderNotebookRecordTypes(r),
             ProposalParsimonyStatus r => ParsimonyStatusText.Render(r),

@@ -89,8 +89,8 @@ public sealed record WordChangeEntry(
 
 /// <summary>
 /// A change to the grammar or lexicon, one composer call or one unclaimed operation. It names the composer (or the
-/// operation kind when none produced it), a summary sentence, the effects the Trial's Dry Run observed for its
-/// operations, and, for a retirement, the approved readings it affects and its connected parts.
+/// operation kind when none produced it), a summary sentence, and the effects the Trial's Dry Run observed for its
+/// operations.
 /// </summary>
 public sealed record GrammarChangeEntry(
     string EntryKey,
@@ -102,9 +102,7 @@ public sealed record GrammarChangeEntry(
     bool LookedAt,
     string Composer,
     string Summary,
-    IReadOnlyList<EffectView> Effects,
-    IReadOnlyList<RetirementAffectedReading> AffectedReadings,
-    IReadOnlyList<RetirementReviewPart> Parts)
+    IReadOnlyList<EffectView> Effects)
     : ReviewEntry(EntryKey, Ordinal, Title, OperationIds, DependsOnEntries, ContentDigest, LookedAt);
 
 /// <summary>The outcome of marking one review entry looked at, or clearing the mark.</summary>

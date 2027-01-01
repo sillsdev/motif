@@ -74,12 +74,8 @@ public sealed class CommandTextRendererReviewFindingsTests
         var word = new WordChangeEntry("change/one", 0, "Word entry", ["op/word"], [], "digest/word", false,
             change, fit, new Paired<ParserReading?>(beforeReading, afterReading, true, true, true, null));
         var effect = new EffectView("object/one", "Abbreviation", [new EffectChange("en", "effect-before", "effect-after")]);
-        var reading = new RetirementAffectedReading("case/one", "reading/one", "wordform/affected", "affected-word",
-            "en", "surface-before", "surface-after", "Approved", "✓", "verified", true, true, false,
-            "attributed", "rule/one", "digest/attribution", "attribution-detail");
-        var part = new RetirementReviewPart("part/one", "part-title", ["op/grammar"], [effect]);
         var grammar = new GrammarChangeEntry("grammar/one", 1, "Grammar entry", ["op/grammar"], [], "digest/grammar",
-            false, "compose-natural-class", "grammar-summary", [effect], [reading], [part]);
+            false, "compose-natural-class", "grammar-summary", [effect]);
         var response = new ProposalReviewResponse("proposal/one", "intent/one", "revision/one", [word, grammar], null,
             null, [fit], 0);
 
@@ -91,8 +87,6 @@ public sealed class CommandTextRendererReviewFindingsTests
         Assert.Contains("fit-reason", text, StringComparison.Ordinal);
         Assert.Contains("grammar-summary", text, StringComparison.Ordinal);
         Assert.Contains("effect-before", text, StringComparison.Ordinal);
-        Assert.Contains("affected-word", text, StringComparison.Ordinal);
-        Assert.Contains("part-title", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -138,30 +132,6 @@ public sealed class CommandTextRendererReviewFindingsTests
         Assert.Contains("shape-00", text, StringComparison.Ordinal);
         Assert.Contains("and 2 more; use --json for all", text, StringComparison.Ordinal);
         Assert.DoesNotContain("shape-10", text, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void ParsimonyCandidateTextShowsBeforeAfterFindingsAndUnmatchedApprovedIdentities()
-    {
-        var before = CandidateFinding("before-description", "before-evidence", 2);
-        var after = CandidateFinding("after-description", "after-evidence", 1);
-        var binding = new ParsimonyCandidateBinding("identity-digest", Baseline(), "dry-run/one", "proposal/one",
-            "intent-digest", "content-digest", [], "effect-digest", "anchor-digest", "baseline-source",
-            "candidate-source", "judgment-digest");
-        var response = new ParsimonyCandidateEvidenceResponse(1, "measure/one", binding, null!, null!,
-            [new ParsimonyCandidateFindingChange("finding/one", "changed", before, after)],
-            new ParsimonyApprovedAnalysisPreservation("partial", 3, 2,
-                [new ParsimonyApprovedAnalysisTuple("wordform-guid/one", "analysis-guid/one", "analysis-content/one")]));
-
-        var text = CommandTextRenderer.Render(CommandOutcome<ParsimonyCandidateEvidenceResponse>.Success(response),
-            asJson: false).Output;
-
-        Assert.Contains("before-description", text, StringComparison.Ordinal);
-        Assert.Contains("after-description", text, StringComparison.Ordinal);
-        Assert.Contains("before-evidence", text, StringComparison.Ordinal);
-        Assert.Contains("after-evidence", text, StringComparison.Ordinal);
-        Assert.Contains("wordform-guid/one", text, StringComparison.Ordinal);
-        Assert.Contains("analysis-guid/one", text, StringComparison.Ordinal);
     }
 
     [Fact]

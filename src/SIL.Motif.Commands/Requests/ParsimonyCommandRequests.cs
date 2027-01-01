@@ -21,25 +21,6 @@ public sealed record EnqueueParsimonyReportRequest(string FwDataPath, string Pro
 public sealed record EnqueueParsimonyGroupRequest(string FwDataPath, string ProductVersion, string Group,
     string? MeasureId = null, IReadOnlyList<string>? AssessmentIds = null);
 
-/// <summary>Selects a measure over the candidate grammar from a completed Dry Run.</summary>
-/// <param name="FwDataPath">The recorded project path.</param>
-/// <param name="ProductVersion">The Motif product version writing the store.</param>
-/// <param name="DryRunJobId">The completed Dry Run supplying the candidate grammar.</param>
-/// <param name="MeasureId">The registered Parsimony measure to run.</param>
-/// <param name="EvidenceScope">The declared source of word evidence for the measure.</param>
-/// <param name="AssessmentIds">The exact retained Assessments supplying evidence, when supplied.</param>
-public sealed record EnqueueParsimonyCandidateRequest(string FwDataPath, string ProductVersion, string DryRunJobId,
-    string MeasureId, ParsimonyEvidenceScopeKind EvidenceScope = ParsimonyEvidenceScopeKind.ProjectApproved,
-    IReadOnlyList<string>? AssessmentIds = null);
-
-/// <summary>Waits for queued candidate Parsimony evidence.</summary>
-/// <param name="FwDataPath">The recorded project path.</param>
-/// <param name="ProductVersion">The Motif product version writing the store.</param>
-/// <param name="JobId">The queued job whose result to read.</param>
-/// <param name="Timeout">The maximum wait for this call; the job continues after the wait ends.</param>
-public sealed record WaitForParsimonyCandidateRequest(string FwDataPath, string ProductVersion, string JobId,
-    TimeSpan Timeout);
-
 /// <summary>Waits for a queued Baseline Parsimony report.</summary>
 /// <param name="FwDataPath">The recorded project path.</param>
 /// <param name="ProductVersion">The Motif product version writing the store.</param>
@@ -105,12 +86,6 @@ public sealed record ListNotebookRecordTypesRequest(string FwDataPath, string Pr
 /// <param name="NextStep">Builds the command that reads the page after this one from its cursor; the page is cut to fit the budget with that command in it.</param>
 public sealed record ReadParsimonyExpectationsRequest(string FwDataPath, string ProductVersion, int? Limit = null, string? Cursor = null,
     string? Out = null, bool Force = false, [property: System.Text.Json.Serialization.JsonIgnore] Func<string, string>? NextStep = null);
-
-/// <summary>Selects one staged rule-based allomorph retirement Draft for review.</summary>
-/// <param name="FwDataPath">The recorded project path.</param>
-/// <param name="ProductVersion">The Motif product version writing the store.</param>
-/// <param name="DraftId">The exact staged Draft Proposal identity.</param>
-public sealed record ReadRetirementReviewRequest(string FwDataPath, string ProductVersion, string DraftId);
 
 public sealed record ConfirmReviewedNegativeRequest(
     string FwDataPath,

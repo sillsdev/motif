@@ -30,7 +30,7 @@ public sealed class ReadVerbScopeWiringTests : IDisposable
         var expected = new[]
         {
             "check", "dry-run", "explain", "grammar check", "jobs cancel", "jobs move", "jobs requeue",
-            "parsimony --dry-run", "parsimony --dry-run --wait", "parsimony --measure all --wait", "parsimony --wait",
+            "parsimony --measure all --wait", "parsimony --wait",
             "trial",
         };
         var actual = CommandCatalog.All.Where(command => command.Agent != AgentClass.Read && command.NeverRecapturesBaseline)

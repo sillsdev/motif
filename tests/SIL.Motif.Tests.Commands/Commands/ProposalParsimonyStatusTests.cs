@@ -162,8 +162,7 @@ public sealed class ProposalParsimonyStatusTests : IDisposable
         Assert.Equal("status-not-compared", status.StateReason!.Code);
         Assert.Equal(trialId, status.TrialJobId);
         using var after = OpenDatabase();
-        Assert.Empty(new JobRepository(after).ListByProjectAndKind(_projectKey,
-            ParsimonyCandidateEvidenceBuilder.JobKind));
+        Assert.Empty(new JobRepository(after).ListByProjectAndKind(_projectKey, "parsimony-report"));
     }
 
     [Fact]

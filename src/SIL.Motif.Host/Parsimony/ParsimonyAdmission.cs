@@ -11,10 +11,6 @@ namespace SIL.Motif.Host.Parsimony;
 /// </summary>
 public static class ParsimonyAdmission
 {
-    /// <summary>The sentence for a candidate request whose Dry Run is absent, unfinished or unpublished.</summary>
-    public const string DryRunRequiredMessage =
-        "Candidate evidence requires a completed Dry Run job with published effects.";
-
     /// <summary>The measure value that asks for every measure this build supports, in one job.</summary>
     public const string AllMeasures = "all";
 
@@ -59,7 +55,7 @@ public static class ParsimonyAdmission
         return null;
     }
 
-    /// <summary>Checks the request fields common to the report and candidate measures; null means admissible.</summary>
+    /// <summary>Checks the request fields of a Parsimony measure request; null means admissible.</summary>
     /// <param name="measureId">The requested measure id.</param>
     /// <param name="evidenceScope">The requested evidence scope, or null when the request names none.</param>
     /// <param name="assessmentIds">The parser Assessment references, or null for none.</param>
@@ -87,7 +83,6 @@ public static class ParsimonyAdmission
 
     /// <summary>
     /// As the four-argument check for a Baseline report request, which may also name <see cref="AllMeasures"/>.
-    /// A candidate request never does: its comparison is built for one named measure.
     /// </summary>
     public static Refusal? CheckReport(string? measureId, ParsimonyEvidenceScopeKind? evidenceScope,
         IReadOnlyList<string>? assessmentIds, Func<string, bool> supportsMeasure)
@@ -113,10 +108,4 @@ public static class ParsimonyAdmission
                 "Assessment references must be nonblank and unique.")
             : null;
     }
-
-    /// <summary>Checks that a candidate request names a Dry Run job at all; null means admissible.</summary>
-    public static Refusal? CheckDryRunJobId(string? dryRunJobId) =>
-        string.IsNullOrWhiteSpace(dryRunJobId)
-            ? new Refusal(ParsimonyRefusalCodes.DryRunRequired, FailureReason.Refused, DryRunRequiredMessage)
-            : null;
 }

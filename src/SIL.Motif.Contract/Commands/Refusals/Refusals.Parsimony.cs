@@ -11,15 +11,10 @@ namespace SIL.Motif.Contract.Parsimony
     {
         public const string AssessmentBaselineMismatch = "parsimony.assessment-baseline-mismatch";
         public const string AutomaticFailed = "parsimony.automatic-failed";
-        public const string CandidateFailed = "parsimony.candidate-failed";
-        public const string CandidateResultInvalid = "parsimony.candidate-result-invalid";
-        public const string CandidateResultMissing = "parsimony.candidate-result-missing";
         public const string DecisionAlreadyStaged = "parsimony.decision-already-staged";
         public const string DispositionRequestInvalid = "parsimony.disposition-request-invalid";
         public const string DispositionRetractionRequestInvalid = "parsimony.disposition-retraction-request-invalid";
         public const string DispositionRevisionRequestInvalid = "parsimony.disposition-revision-request-invalid";
-        public const string DryRunEvidenceMissing = "parsimony.dry-run-evidence-missing";
-        public const string DryRunRequired = "parsimony.dry-run-required";
         public const string FindingAmbiguous = "parsimony.finding-ambiguous";
         public const string FindingNotInReport = "parsimony.finding-not-in-report";
         public const string InvalidGroup = "parsimony.invalid-group";
@@ -39,8 +34,6 @@ namespace SIL.Motif.Contract.Parsimony
         public const string ReportNotFound = "parsimony.report-not-found";
         public const string ResultInvalid = "parsimony.result-invalid";
         public const string ResultMissing = "parsimony.result-missing";
-        public const string RetirementExpectationsUnavailable = "parsimony.retirement-expectations-unavailable";
-        public const string SelectionUnavailable = "parsimony.selection-unavailable";
     }
 }
 
@@ -52,15 +45,10 @@ namespace SIL.Motif.Contract.Commands
         [
             Spec(ParsimonyRefusalCodes.AssessmentBaselineMismatch, FailureReason.Refused),
             Spec(ParsimonyRefusalCodes.AutomaticFailed, FailureReason.Refused),
-            Spec(ParsimonyRefusalCodes.CandidateFailed, FailureReason.Refused),
-            Spec(ParsimonyRefusalCodes.CandidateResultInvalid, FailureReason.StoreInconsistent),
-            Spec(ParsimonyRefusalCodes.CandidateResultMissing, FailureReason.StoreInconsistent),
             Spec(ParsimonyRefusalCodes.DecisionAlreadyStaged, FailureReason.Refused),
             Spec(ParsimonyRefusalCodes.DispositionRequestInvalid, FailureReason.InvalidArgument),
             Spec(ParsimonyRefusalCodes.DispositionRetractionRequestInvalid, FailureReason.InvalidArgument),
             Spec(ParsimonyRefusalCodes.DispositionRevisionRequestInvalid, FailureReason.InvalidArgument),
-            Spec(ParsimonyRefusalCodes.DryRunEvidenceMissing, FailureReason.Refused),
-            Spec(ParsimonyRefusalCodes.DryRunRequired, FailureReason.Refused),
             Spec(ParsimonyRefusalCodes.FindingAmbiguous, FailureReason.Refused),
             Spec(ParsimonyRefusalCodes.FindingNotInReport, FailureReason.NotFound),
             Spec(ParsimonyRefusalCodes.InvalidAssessment, FailureReason.Refused),
@@ -80,8 +68,6 @@ namespace SIL.Motif.Contract.Commands
             Spec(ParsimonyRefusalCodes.ReportNotFound, FailureReason.NotFound),
             Spec(ParsimonyRefusalCodes.ResultInvalid, FailureReason.Refused),
             Spec(ParsimonyRefusalCodes.ResultMissing, FailureReason.StoreInconsistent),
-            Spec(ParsimonyRefusalCodes.RetirementExpectationsUnavailable, FailureReason.Refused),
-            Spec(ParsimonyRefusalCodes.SelectionUnavailable, FailureReason.Refused),
         ];
     }
 }

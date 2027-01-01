@@ -85,7 +85,7 @@ internal static class AssessmentRetention
         removable.ExceptWith(ReadJsonReferences(connection, transaction,
             "SELECT ProvenanceJson FROM ReviewReports WHERE ProvenanceJson IS NOT NULL;", all));
         removable.ExceptWith(ReadJsonReferences(connection, transaction,
-            "SELECT InputJson FROM Jobs JOIN JobPayloads USING (JobId) WHERE Kind IN ('trial', 'parsimony-report', 'parsimony-candidate') " +
+            "SELECT InputJson FROM Jobs JOIN JobPayloads USING (JobId) WHERE Kind IN ('trial', 'parsimony-report') " +
             "AND Status IN ('queued', 'running', 'waiting-for-baseline', 'waiting-for-project-host');", all));
         var replacements = ReadPairs(connection, transaction,
             "SELECT AssessmentId, ReplacesAssessmentId FROM Assessments WHERE ReplacesAssessmentId IS NOT NULL;");
@@ -412,7 +412,7 @@ internal static class AssessmentRetention
             ("report", reports),
             ("openTrial", trials),
             ("activeJob", ReadJsonReferences(connection, transaction,
-                $"SELECT InputJson FROM Jobs JOIN JobPayloads USING (JobId) WHERE Kind IN ('parsimony-report', 'parsimony-candidate') AND Status IN {ActiveJobStatuses};",
+                $"SELECT InputJson FROM Jobs JOIN JobPayloads USING (JobId) WHERE Kind = 'parsimony-report' AND Status IN {ActiveJobStatuses};",
                 all)),
             ("proposalRecord", record),
             ("beforeBinding", ReadIds(connection, transaction, "SELECT AssessmentId FROM BeforeAssessmentBinding;")),
@@ -676,7 +676,7 @@ internal static class AssessmentRetention
             ReadKeyedJobRefs(_jobRefs, isTrial: true,
                 $"SELECT j.JobId, j.ResultJson {holdingFrom} AND j.ResultJson IS NOT NULL;");
             ReadKeyedJobRefs(_jobRefs, isTrial: false,
-                $"SELECT JobId, InputJson FROM Jobs JOIN JobPayloads USING (JobId) WHERE Kind IN ('parsimony-report', 'parsimony-candidate') AND Status IN {ActiveJobStatuses};");
+                $"SELECT JobId, InputJson FROM Jobs JOIN JobPayloads USING (JobId) WHERE Kind = 'parsimony-report' AND Status IN {ActiveJobStatuses};");
         }
 
         private void ReadKeyedReviewReportRefs(List<(string ReportId, string TrialJobId, HashSet<string> Refs)> target, string sql)

@@ -67,8 +67,6 @@ internal static class CliCommandNames
         "current set" => flags.ContainsKey("clear") ? "current set --clear" : prefix,
         "report" => flags.ContainsKey("list-kinds") ? "report --list-kinds" : prefix,
         "parsimony" => flags.ContainsKey("rule-attempts") ? "parsimony --rule-attempts"
-            : flags.ContainsKey("dry-run")
-                ? (flags.ContainsKey("wait") ? "parsimony --dry-run --wait" : "parsimony --dry-run")
             : flags.ContainsKey("group") ? "parsimony --group"
             : flags.ContainsKey("wait")
                 ? (flags.GetValueOrDefault("measure") == ParsimonyAdmission.AllMeasures

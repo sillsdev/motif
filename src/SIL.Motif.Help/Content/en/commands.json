@@ -3473,18 +3473,8 @@
   },
   "parsimony": {
     "title": "Review grammar parsimony",
-    "description": "Runs a registered Parsimony measure, every measure with --measure all, or a whole group with --group grammar|text|all, over the current Baseline, or compares a completed Proposal Dry Run against that Baseline. Candidate evidence uses a private copy and stores before and after Reports. Use parsimony measures to list checks and their evidence needs.",
+    "description": "Runs a registered Parsimony measure, every measure with --measure all, or a whole group with --group grammar|text|all, over the current Baseline. Use parsimony measures to list checks and their evidence needs.",
     "source": "Hand-written from command behavior."
-  },
-  "parsimony --dry-run": {
-    "title": "Parsimony dry run",
-    "description": "Queues a comparison of one measure before and after the Proposal behind a completed Dry Run job, on a private copy of the project. It does not change the FieldWorks project.",
-    "source": "Authored from the typed command contract."
-  },
-  "parsimony --dry-run --wait": {
-    "title": "Parsimony dry run wait",
-    "description": "Queues the before and after comparison for a completed Dry Run job and waits for its two stored Reports. It does not change the FieldWorks project.",
-    "source": "Authored from the typed command contract."
   },
   "parsimony --group": {
     "title": "Run a Parsimony group",
@@ -3534,11 +3524,6 @@
   "parsimony record-types": {
     "title": "List Notebook record types",
     "description": "Lists the saved Notebook record types with their portable IDs and readable names. Use the ID when you stage a Parsimony ruling.",
-    "source": "Hand-written from command behavior."
-  },
-  "parsimony retirement-review": {
-    "title": "Read a retirement review",
-    "description": "Reads the review state for one staged rule-based allomorph retirement Draft. It returns its latest matching Dry Run and names evidence that is not available yet; it never invents a finding or parser result.",
     "source": "Hand-written from command behavior."
   },
   "parsimony retract": {

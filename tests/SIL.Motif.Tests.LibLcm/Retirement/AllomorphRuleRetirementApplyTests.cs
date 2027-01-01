@@ -119,18 +119,6 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests
             item => item.Kind == AssessmentKinds.Coverage && item.AssessmentId == afterId);
         output.WriteLine("Trial kinds: " + string.Join(", ", trialAssessments.Value.Assessments.Select(item => item.Kind)));
 
-        var candidateJob = ParsimonyCommands.EnqueueCandidate(new EnqueueParsimonyCandidateRequest(projectPath,
-            productVersion, dryRunJob.Value.JobId, "P-allo-alternation-family",
-            ParsimonyEvidenceScopeKind.ProjectApproved, [afterAssessment.AssessmentId]));
-        Assert.True(candidateJob.Succeeded, candidateJob.Refusal?.Message);
-        runner.Start(projectPath);
-        await Wait.Bound(runner.WhenIdleAsync(), "the in-process runner to finish candidate parsimony", TimeSpan.FromMinutes(10));
-        var paired = ParsimonyCommands.WaitCandidate(new WaitForParsimonyCandidateRequest(projectPath,
-            productVersion, candidateJob.Value!.JobId, TimeSpan.FromMinutes(1)));
-        Assert.True(paired.Succeeded, paired.Refusal?.Message);
-        Assert.Contains(paired.Value!.Before.Findings, item => item.FindingId == boundFinding.FindingId);
-        Assert.DoesNotContain(paired.Value.After.Findings, item => item.FindingId == boundFinding.FindingId);
-
         // The frozen expectations and the stored Proposal come from the saved project before Apply.
         Proposal stored;
         SIL.Motif.Model.DryRun.DryRun storedDryRun;

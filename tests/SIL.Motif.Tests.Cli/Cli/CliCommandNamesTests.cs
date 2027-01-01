@@ -25,8 +25,6 @@ public sealed class CliCommandNamesTests
     [InlineData("import", new[] { "lexicon-document" }, new string[0], "import lexicon-document")]
     [InlineData("apply", new string[0], new[] { "all-pending=true" }, "apply --all-pending")]
     [InlineData("apply", new string[0], new[] { "proposal=p/1" }, "apply --proposal")]
-    [InlineData("parsimony", new string[0], new[] { "dry-run=j1" }, "parsimony --dry-run")]
-    [InlineData("parsimony", new string[0], new[] { "dry-run=j1", "wait=true" }, "parsimony --dry-run --wait")]
     [InlineData("parsimony", new string[0], new[] { "measure=all", "wait=true" }, "parsimony --measure all --wait")]
     [InlineData("current", new[] { "set", "src" }, new[] { "clear=true" }, "current set --clear")]
     [InlineData("project", new[] { "tag" }, new[] { "set=t" }, "project tag --set")]
