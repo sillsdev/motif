@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Review;
 
 namespace SIL.Motif.Cli.Rendering;
 
@@ -88,6 +89,47 @@ internal static class CheckText
                 $"no {row.Feature} on {row.Added} new ({string.Join(", ", row.Entries)}" +
                 $"{(row.Added > row.Entries.Count ? $" and {row.Added - row.Entries.Count} more" : "")}); " +
                 $"{row.WithValue} of {row.Stems} other live stems have one.");
+        if (check.MeaningLosses is { TotalChanges: > 0 } meaningLosses)
+        {
+            static string UsesText(long? uses) => uses switch
+            {
+                null => "uses unknown",
+                1 => "1 use",
+                { } count => $"{count.ToString(CultureInfo.InvariantCulture)} uses",
+            };
+            static string KindText(MeaningLossKind kind) => kind switch
+            {
+                MeaningLossKind.RemovedEntry => "Entry removed",
+                MeaningLossKind.RemovedSense => "Sense removed",
+                _ => "Sense gloss dropped",
+            };
+            static string PartsText(IReadOnlyList<MeaningLossGlossPart> parts) =>
+                string.Join(", ", parts.Select(p => $"{p.Ws}:\"{p.Text}\""));
+            if (!meaningLosses.ReadingsAvailable)
+                Line($"Meaning changes (advisory; saved readings unavailable): {meaningLosses.TotalChanges}");
+            else
+                Line($"Meaning changes (advisory): {meaningLosses.TotalChanges} change(s), {meaningLosses.TotalWords} word(s) ({UsesText(meaningLosses.TotalUses)}), {meaningLosses.NowhereElseWords} nowhere else ({UsesText(meaningLosses.NowhereElseUses)})");
+            foreach (var change in meaningLosses.Changes.Take(CheckResponse.RowsShown))
+            {
+                Line($"  {KindText(change.Kind)} on {change.Headword} ({change.TargetId}) — dropped {PartsText(change.Dropped)}: {change.TotalWords} word(s) ({UsesText(change.TotalUses)}), {change.NowhereElseWords} nowhere else");
+                foreach (var word in change.Words.Take(CheckResponse.RowsShown))
+                {
+                    var texts = word.Texts.Count == 0 ? "unknown source"
+                        : string.Join(", ", word.Texts.Select(t => $"{t.Title} ({t.Uses.ToString(CultureInfo.InvariantCulture)})")) +
+                          (word.TextsTotal > word.Texts.Count ? $" and {word.TextsTotal - word.Texts.Count} more" : "");
+                    var status = word.NowhereElse ? "nowhere else" : "supplied elsewhere";
+                    var estimated = word.AfterMeasured ? "" : ", estimated";
+                    var droppedText = word.Dropped.Count == 0 ? "" : $" dropped [{PartsText(word.Dropped)}]";
+                    text.AppendLine($"    {word.Word} ({UsesText(word.Uses)}, {status}{estimated}):{droppedText} from {texts}");
+                }
+                if (change.TotalWords > Math.Min(change.Words.Count, CheckResponse.RowsShown))
+                    Line($"    and {change.TotalWords - Math.Min(change.Words.Count, CheckResponse.RowsShown)} more; --json lists every one");
+            }
+            if (meaningLosses.OmittedChanges > 0)
+                Line($"  and {meaningLosses.OmittedChanges} more meaning change(s); --json lists every one");
+            if (meaningLosses.SourceNote is { } note)
+                text.AppendLine("  Note: " + note);
+        }
         foreach (var warning in check.ParserWarnings.Take(CheckResponse.RowsShown)) text.AppendLine(warning);
         if (check.ParserWarnings.Count > CheckResponse.RowsShown)
             Line($"and {check.ParserWarnings.Count - CheckResponse.RowsShown} more parser warnings; --json lists every one");

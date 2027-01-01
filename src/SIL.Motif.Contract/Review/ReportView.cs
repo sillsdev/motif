@@ -410,6 +410,13 @@ public sealed record ReportView(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TrialChangeFacts? ChangeFacts { get; init; }
 
+    /// <summary>
+    /// Informational summary of words reading through senses or entries removed or gloss-shortened by the Proposal;
+    /// null when the Proposal removes no entry/sense and drops no gloss part. Never gates Trial or Apply.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public MeaningLossSummary? MeaningLosses { get; init; }
+
     /// <summary>When this report was last produced again from its retained evidence and so made the one Apply judges; null when it never was. <c>CreatedUtc</c> is never overwritten.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? JudgedUtc { get; init; }

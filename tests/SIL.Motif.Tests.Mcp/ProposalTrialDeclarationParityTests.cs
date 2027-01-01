@@ -1,8 +1,12 @@
+using SIL.LCModel;
+using SIL.LCModel.Core.Text;
+using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.HandAnalysis;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Model;
@@ -16,12 +20,16 @@ using SIL.Motif.Contract;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Config;
 using SIL.Motif.Host.Corpus;
+using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Platform;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host;
 using SIL.Motif.Mcp;
+using SIL.Motif.Model.DryRun;
+using SIL.Motif.Model.Effects;
+using SIL.Motif.Model.Snapshot;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Jobs;
@@ -245,5 +253,145 @@ public sealed class ProposalTrialDeclarationParityTests(PristineProjectFixture p
         Assert.NotNull(outcome.Refusal);
         Assert.Equal("tool.invalid-argument", outcome.Refusal!.Code);
         Assert.Contains("expect_split_listed", outcome.Refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task MeaningLossesAppearUnderChangesOverMcpWithinBudgetWithoutHoldingGate()
+    {
+        string entryId = "", senseId = "", analWs = "", projectPath;
+        using (var cache = pristine.NewScratch())
+        {
+            analWs = cache.ServiceLocator.WritingSystems.DefaultAnalysisWritingSystem.Id;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var entry = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+                var sense = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+                entry.SensesOS.Add(sense);
+                sense.Gloss.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("about, right", cache.DefaultAnalWs));
+                var ex = cache.ServiceLocator.GetInstance<ILexExampleSentenceFactory>().Create();
+                sense.ExamplesOS.Add(ex);
+                ex.Example.set_String(cache.DefaultVernWs, TsStringUtils.MakeString("hakmcp", cache.DefaultVernWs));
+                entryId = CanonicalId.FromGuid(entry.Guid).Value;
+                senseId = CanonicalId.FromGuid(sense.Guid).Value;
+            });
+            new FwDataProjectLoader().SavePrivate(cache);
+            projectPath = cache.ProjectId.Path;
+        }
+
+        using var privateRoot = PrivateManagedRoot.UseTemporary("SIL.Motif.Tests.ReadTools");
+        var managedRoot = RunnerOptions.ResolveRoot();
+        var locator = new ProjectLocator(projectPath, Path.GetFileNameWithoutExtension(projectPath));
+        var key = ProjectWorkspaceKey.Compute(locator);
+        using (var machine = MachineDatabase.Open(managedRoot))
+            new KnownProjectRegistry(machine).Record(key, projectPath, DateTimeOffset.UtcNow);
+
+        using (var database = ProjectMotifDatabase.Open(projectPath))
+        {
+            var proposalJson = JsonSerializer.Serialize(new
+            {
+                contractVersions = new Dictionary<string, string> { ["lexical"] = "1.0" },
+                proposalId = Proposal,
+                operations = new[]
+                {
+                    new
+                    {
+                        operationId = CanonicalId.Mint("op/").Value,
+                        kind = "lexical/lexSense/setGloss",
+                        entityId = senseId,
+                        target = senseId,
+                        after = new { ws = analWs, text = "right" },
+                    },
+                },
+            }, MotifJson.CreateOptions());
+            var intentDigest = IntentDigest.Compute(ProposalJsonParser.Parse(proposalJson));
+            using (var connection = database.OpenConnection())
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "INSERT INTO Proposals (ProposalId,CurrentIntentDigest,Status) VALUES ($id,$digest,'proposed');";
+                command.Parameters.AddWithValue("$id", Proposal);
+                command.Parameters.AddWithValue("$digest", intentDigest);
+                command.ExecuteNonQuery();
+            }
+            var effects = new[]
+            {
+                new ExpectedEffect(CanonicalId.Parse(senseId), SnapshotFields.LexSenseGloss,
+                    new Dictionary<string, string> { [analWs] = "about, right" },
+                    new Dictionary<string, string> { [analWs] = "right" }),
+            };
+            var anchor = new BoundDryRunAnchor(intentDigest, "sha256:fp", "sha256:ef", "1.0", "1.0", "v1", "2026-01-01T00:00:00Z");
+            var dryRunJson = PublishedDryRunCodec.WritePublished(new DryRun(intentDigest, "note", effects, "sha256:ef", anchor));
+            var digest = "sha256:" + new string('b', 64);
+            var baseline = new BaselineToken(locator.FieldWorksProjectIdentity, digest, "1", "2026-01-01T00:00:00Z", digest);
+            var inputs = new FrozenReviewInputs(key, Proposal, "scope", "manifest", null, [], [],
+                [new ReviewPlannedCase("hakmcp", "hakmcp", "hakmcp", "ws", null, [], [])]);
+            var reference = ReviewInputArtifacts.Store(database,
+                new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>()) { Baseline = baseline, BaselineFile = projectPath });
+            var sig = new ReadingSignature([new ReadingMorpheme(entryId, senseId, [], ReadingSenseStatus.Resolved, null, null, null, true, null, [])]);
+            var ev = new ParseWordEvidence(ParseMorphEvidence.Schema, 0, "hakmcp", 0, false, false, false,
+                [new ParseAnalysis([new ParseMorph(null, null, null, null)]) { Signature = sig, MorphemeAcceptance = [ReadingAcceptance.LexiconBacked] }], [])
+            { SchemaVersion = ParseMorphEvidence.SchemaVersion };
+            var beforeAssessment = "assessment/" + Guid.NewGuid().ToString("N");
+            var afterAssessment = "assessment/" + Guid.NewGuid().ToString("N");
+            var assessments = new AssessmentRepository(database);
+            assessments.Record(new NewAssessmentRecord(beforeAssessment, null, null, "pangloss", "Coverage", "{}",
+                "scope", new AssessmentSubject.Words(Selection.Create("scope", ["hakmcp"]), "none", "1"),
+                JsonSerializer.Serialize(baseline, MotifJson.CreateOptions()), null, null, "grammar", null, null, null,
+                new AssessmentRecordMaterial.Words([new AssessedWord("hakmcp", "analysed", []) { Morphology = ev }], null)));
+            assessments.Record(new NewAssessmentRecord(afterAssessment, null, null, "pangloss", "Coverage", "{}",
+                "scope", new AssessmentSubject.Words(Selection.Create("scope", ["hakmcp"]), "none", "1"),
+                JsonSerializer.Serialize(baseline, MotifJson.CreateOptions()), null, null, "grammar", null, null, null,
+                new AssessmentRecordMaterial.Words([new AssessedWord("hakmcp", "analysed", []) { Morphology = ev }], null)));
+            var input = new TrialJobInput(StoredProposalRevision.Content(database, proposalJson), null, ReviewInputs: reference)
+            {
+                Build = TrialBuildCheck.Running(null),
+                ReviewBaselines = [new ReviewBaselinePartition("ws", ["hakmcp"], [beforeAssessment])],
+            };
+            var jobs = new JobRepository(database);
+            var job = jobs.Create("ml-" + Guid.NewGuid().ToString("N"), key, "trial",
+                JsonSerializer.Serialize(input, MotifJson.CreateOptions()), JobTimestamp.FormatUtc(DateTimeOffset.UtcNow));
+            jobs.Transition(jobs.Transition(job.JobId, JobStatus.Running).JobId, JobStatus.Completed, JsonSerializer.Serialize(new
+            {
+                build = input.Build,
+                baselineToken = baseline,
+                assessmentIds = new[] { afterAssessment },
+                allWords = false,
+                droppedGrammar = new DroppedGrammar([], 0),
+                reviewAfter = new[] { new ReviewAfterPartition("ws", ["hakmcp"], [afterAssessment]) },
+            }, MotifJson.CreateOptions()));
+            using (var connection = database.OpenConnection())
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "UPDATE JobPayloads SET DryRunJson = $dryrun WHERE JobId = $id; UPDATE Jobs SET DryRunPublished = 1 WHERE JobId = $id;";
+                command.Parameters.AddWithValue("$dryrun", dryRunJson);
+                command.Parameters.AddWithValue("$id", job.JobId);
+                command.ExecuteNonQuery();
+            }
+            await new TrialReviewPublisher(database).PublishAsync(new ReviewPublishRequest(job.JobId), CancellationToken.None);
+        }
+
+        var context = new ServerContext(projectPath, "1.0", new NoRunnerLauncher(new JobRunnerLaunchOptions(managedRoot, null)),
+            new ActivityLog(), ToolProfile.Builtin, TextWriter.Null).ForActor(TestActors.Mcp);
+        var response = await MotifMcpServer.CallAsync(context, MotifMcpServer.Expose(ToolProfile.Load("full")),
+            "motif_proposal_trial", new Dictionary<string, JsonElement>
+            {
+                ["proposal_id"] = JsonSerializer.SerializeToElement(Proposal),
+                ["project"] = JsonSerializer.SerializeToElement(projectPath),
+            }, CancellationToken.None);
+
+        var content = Assert.IsType<ModelContextProtocol.Protocol.TextContentBlock>(response.Content[0]).Text;
+        var envelope = content.Split("\nNext: ")[0];
+        var result = JsonNode.Parse(envelope)!["result"]!;
+        Assert.Equal("green", (string)result["gate"]!["state"]!);
+        var page = result["page"]!;
+        var decisions = string.Join("\n", page["decisions"]!.AsArray().Select(n => n!.ToJsonString()));
+        Assert.DoesNotContain("hakmcp", decisions, StringComparison.Ordinal);
+        Assert.DoesNotContain("gloss", decisions, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("meaning", decisions, StringComparison.OrdinalIgnoreCase);
+        var changes = string.Join("\n", page["changes"]!.AsArray().Select(n => (string)n!));
+        Assert.Contains("Sense gloss dropped (\"about\")", changes, StringComparison.Ordinal);
+        Assert.Contains("hakmcp", changes, StringComparison.Ordinal);
+        Assert.Contains("dictionary examples", changes, StringComparison.Ordinal);
+        var bytes = Encoding.UTF8.GetByteCount(result.ToJsonString());
+        Assert.True(bytes <= 8192, $"motif_proposal_trial: the summary is {bytes} bytes, over 8192.");
     }
 }
