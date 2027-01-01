@@ -153,7 +153,7 @@ public static class WhyLostQuery
     {
         if (string.IsNullOrWhiteSpace(request.ProposalId) || request.ProposalId == "baseline")
             return Refuse("Give the Proposal's id with --at; 'baseline' has no Trial copy to compare.");
-        if (QueryState.TryParse("at", request.At, [QueryStateKind.Proposal], "motif proposal why-lost <word> --at <proposalId> --project <fwdata>",
+        if (QueryState.TryParse("at", request.At, [QueryStateKind.Proposal], "motif explain --word <word> --at <proposal-id> --vs baseline --project <fwdata>",
                 out _, out var atRefusal) is false)
             return CommandOutcome<WhyLostResponse>.Refused(atRefusal);
         if (!CanonicalId.TryParse(request.ProposalId, out _))

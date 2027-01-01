@@ -44,6 +44,33 @@ public sealed class WhyLostArgvTests : IDisposable
     }
 
     [Fact]
+    public async Task TheWhyLostAtRefusalSuggestsACommandTheCliParses()
+    {
+        var outcome = SIL.Motif.Commands.Queries.WhyLostQuery.Compare(
+            new SIL.Motif.Commands.Queries.WhyLostRequest("never-opened.fwdata", "w", "trial:abc"), parserPath: null);
+
+        Assert.False(outcome.Succeeded);
+        var suggested = outcome.Refusal!.Facts["next"];
+        var tokens = suggested.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal("motif", tokens[0]);
+        var args = tokens.Skip(1).Select(token => token switch
+        {
+            "<word>" => "w",
+            "<proposal-id>" or "<proposalId>" => "not-a-canonical-id",
+            "<fwdata>" => "never-opened.fwdata",
+            _ => token,
+        }).ToArray();
+
+        var result = await CliInProcess.RunAsync(_workerRoot, null, false, [.. args, "--json"]);
+
+        var combined = result.Error + result.Output;
+        Assert.DoesNotContain("unknown command", combined, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("unknown proposal verb", combined, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Usage:", combined, StringComparison.Ordinal);
+        Assert.Contains("explain.vs-invalid", combined, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheTextNamesTheCountsTheLostReadingAndEachCause()
     {
         var search = new RejectionTraceSearch("complete", "complete", 1, 1, []);
