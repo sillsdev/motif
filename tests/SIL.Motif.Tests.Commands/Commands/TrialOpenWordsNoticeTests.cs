@@ -2,11 +2,19 @@ using SIL.LCModel;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Requests;
+using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Review;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Config;
+using SIL.Motif.Host.Corpus;
+using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Parser;
 using SIL.Motif.Tests.Parser;
 using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Store;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -60,5 +68,59 @@ public sealed class TrialOpenWordsNoticeTests(PristineProjectFixture pristine) :
         Assert.Contains(expected, trial.Value!.OpenWordsNotice, StringComparison.Ordinal);
         Assert.Contains("--select open", trial.Value.OpenWordsNotice, StringComparison.Ordinal);
         Assert.Contains(trial.Value.OpenWordsNotice, said);
+    }
+
+    [Fact]
+    public void UnfinishedWordsAreNotCountedAsOpenAndUnfinishedOrAbsentLowercaseTwinsDoNotHideCapitalizedWords()
+    {
+        var path = pristine.CopyProjectFile();
+        var assessmentId = "assessment/" + Guid.NewGuid().ToString("N");
+        var analysis = new ParseAnalysis([new ParseMorph(
+            pristine.Seed.FirstLexemeFormId.ToString("D"),
+            Guid.NewGuid().ToString("D"), null, null)]);
+        AssessedWord Word(string form, string outcome, bool hasReading = false) =>
+            new(form, outcome, [])
+            {
+                Morphology = new ParseWordEvidence("pangloss.parse-analysis", 0, form, 0, false, false, false,
+                    hasReading ? [analysis] : [], []),
+            };
+        using (var database = ProjectMotifDatabase.Open(path))
+        {
+            new AssessmentRepository(database).Record(new NewAssessmentRecord(
+                assessmentId, null, null, "pangloss", "Coverage", "{}", "scope",
+                new AssessmentSubject.Words(Selection.Create("scope", ["open", "memcap", "skipped", "CapOpen", "capopen", "CapRead", "capread", "CapAbsent"]), "none", "1"),
+                "{}", null, null, "grammar", null, null, null,
+                new AssessmentRecordMaterial.Words(
+                [
+                    Word("open", "no-analysis"),
+                    Word("memcap", "memory-capped"),
+                    Word("skipped", "skipped"),
+                    Word("CapOpen", "no-analysis"),
+                    Word("capopen", "memory-capped"),
+                    Word("CapRead", "no-analysis"),
+                    Word("capread", "analysed", hasReading: true),
+                    Word("CapAbsent", "no-analysis"),
+                ], null)));
+        }
+        var cases = new[] { "open", "memcap", "skipped", "CapOpen", "CapRead", "CapAbsent" }
+            .Select(word => new ReviewPlannedCase(word, word, word, "ws", null,
+                [new ReviewMembership("good", word, "regression", 1, null, null, [])], []))
+            .ToArray();
+        var snapshot = new FrozenReviewInputs("ws-key", "prop", "scope", "manifest", null, [], [], cases);
+        var request = new EnqueueTrialRequest(path, Version, "prop")
+        {
+            ReviewSnapshot = snapshot,
+            ReviewBeforeExpansions = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["CapOpen"] = "capopen",
+                ["CapRead"] = "capread",
+                ["CapAbsent"] = "capabsent",
+            },
+        };
+
+        var notice = TrialOpenWords.Notice(request, [(cases.Select(item => item.CaseKey).ToArray(), [assessmentId])]);
+
+        Assert.NotNull(notice);
+        Assert.Contains("3 approved or gold words have no reading", notice, StringComparison.Ordinal);
     }
 }

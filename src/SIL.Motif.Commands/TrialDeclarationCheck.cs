@@ -49,8 +49,9 @@ internal static class TrialDeclarationCheck
         var lossName = sources?.LossFile ?? "expect_loss";
         var lostName = sources?.LostReadingFile ?? "expect_lost_reading";
         var bad = new List<(string Source, int Line, string Why)>();
-        var losses = Losses(request, sources, lossName, bad);
-        var reasons = Reasons(request, sources);
+        var parsedLosses = sources?.Losses ?? ReadInlineLosses(request.ExpectedLosses, lostName: lossName, bad);
+        var losses = Losses(parsedLosses, lossName, bad);
+        var reasons = Reasons(parsedLosses);
         var causes = Causes(sources?.LostReadings ?? request.ExpectedLostReadings ?? [], lostName, bad);
         if (losses.Count > 0 || causes.Count > 0 || reasons.Count > 0)
         {
@@ -84,49 +85,31 @@ internal static class TrialDeclarationCheck
         return "'" + (one.Length > MaxQuoted ? one[..MaxQuoted] + "..." : one) + "'";
     }
 
-    private static List<Loss> Losses(EnqueueTrialRequest request, DeclarationSources? sources, string name,
+    private static IReadOnlyList<(ExpectationLine Line, string? Bad)> ReadInlineLosses(
+        IReadOnlyList<string>? rawLines, string lostName, List<(string, int, string)> bad)
+    {
+        if (rawLines is null || rawLines.Count == 0) return [];
+        var read = WordListFile.ReadLossLines(rawLines, lostName);
+        if (read.Succeeded) return read.Value!;
+        bad.Add((lostName, 0, read.Refusal!.Message));
+        return [];
+    }
+
+    private static List<Loss> Losses(IReadOnlyList<(ExpectationLine Line, string? Bad)> read, string name,
         List<(string, int, string)> bad)
     {
         var losses = new List<Loss>();
-        if (sources?.Losses is { } read)
-        {
-            foreach (var (line, problem) in read)
-                if (problem is not null) bad.Add((name, line.Line, problem));
-                else if (line.AnalysisId is { } id) losses.Add(new(line.Line, line.Word, id));
-            return losses;
-        }
-        var lines = WordListFile.WithoutInlineReasons(request.ExpectedLosses ?? []);
-        // A header row names the columns of every line after it, as the report reads it.
-        var header = lines.FirstOrDefault(line => !string.IsNullOrWhiteSpace(line)) is { } first &&
-            AfterTrialLossDeclaration.Parse([first]).Count == 0 ? first : "";
-        var number = 0;
-        foreach (var line in lines)
-        {
-            number++;
-            if (ReferenceEquals(line, header)) continue;
-            // The report reads these lines with the same parser.
-            foreach (var item in AfterTrialLossDeclaration.Parse([header, line]))
-            {
-                if (item.AnalysisId is not { } id) continue;
-                if (Sha256Value.IsCanonical(id)) losses.Add(new(number, item.Word, id));
-                else bad.Add((name, number, $"names the analysis id {Quote(id)}, which is not sha256: and 64 hex " +
-                    "digits. Copy the id from the report, or leave its column empty."));
-            }
-        }
+        foreach (var (line, problem) in read)
+            if (problem is not null) bad.Add((name, line.Line, problem));
+            else if (line.AnalysisId is { } id) losses.Add(new(line.Line, line.Word, id));
         return losses;
     }
 
     // Reasons of one unbroken run of text, which may turn out to be the Motif id of a Baseline object.
-    private static List<Loss> Reasons(EnqueueTrialRequest request, DeclarationSources? sources)
-    {
-        IEnumerable<Loss> all = sources?.Losses is { } read
-            ? read.Where(item => item.Bad is null && item.Line is { AnalysisId: null, Reason: not null })
-                .Select(item => new Loss(item.Line.Line, item.Line.Word, item.Line.Reason!))
-            : (request.ExpectedLosses ?? []).Select((line, index) => line.Split('\t') is [var word, var second]
-                ? new Loss(index + 1, word, second.Trim()) : null).OfType<Loss>();
-        return [.. all.Where(item => !WordListFile.IsNoReason(item.Id) && !item.Id.Any(char.IsWhiteSpace) &&
-            CanonicalId.TryParse(item.Id, out _))];
-    }
+    private static List<Loss> Reasons(IReadOnlyList<(ExpectationLine Line, string? Bad)> read) =>
+        [.. read.Where(item => item.Bad is null && item.Line is { AnalysisId: null, Reason: { } reason } &&
+                WordListFile.IsCandidateMotifId(reason))
+            .Select(item => new Loss(item.Line.Line, item.Line.Word, item.Line.Reason!))];
 
     private static List<Cause> Causes(IReadOnlyList<string> lines, string name, List<(string, int, string)> bad)
     {
@@ -166,8 +149,7 @@ internal static class TrialDeclarationCheck
             if (WhyNot(cache, cause.What, created) is { } why) bad.Add((lostName, cause.Line, why));
         foreach (var reason in reasons)
             if (cache.ServiceLocator.ObjectRepository.IsValidObjectId(CanonicalId.Parse(reason.Id).ToGuid()))
-                bad.Add((lossName, reason.Line, $"{Quote(reason.Id)} is a Motif id, not a reason, and no analysis " +
-                    "id, which is sha256: and 64 hex digits. Copy the id from a report, or write the reason in words."));
+                bad.Add((lossName, reason.Line, WordListFile.BadBaselineReason(reason.Id)));
 
         // Only a Dry Run knows merged or replaced identities, and supplied Assessments stand in for stored runs.
         if (losses.Count == 0 || parserPath is null || request.BaselineAssessmentIds is not null ||
