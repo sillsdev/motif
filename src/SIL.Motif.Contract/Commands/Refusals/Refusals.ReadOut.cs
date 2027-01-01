@@ -21,6 +21,12 @@ public static partial class RefusalCodes
 
     /// <summary>Motif could not record an agent's file in the folder's ledger, so it wrote nothing.</summary>
     public const string ReadOutLedgerUnwritable = "read.out-ledger-unwritable";
+
+    /// <summary><c>--out</c> names an existing file and <c>--force</c> was not given.</summary>
+    public const string ReadOutExists = "read.out-exists";
+
+    /// <summary><c>--out</c> names no file, or the file could not be written there.</summary>
+    public const string ReadOutUnwritable = "read.out-unwritable";
 }
 
 public static partial class RefusalCatalog
@@ -33,5 +39,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.ReadOutIsDirectory, FailureReason.InvalidArgument, NextStep.Repeat()),
         Spec(RefusalCodes.ReadOutReservedName, FailureReason.InvalidArgument, NextStep.Repeat()),
         Spec(RefusalCodes.ReadOutLedgerUnwritable, FailureReason.Refused, NextStep.Repeat()),
+        Spec(RefusalCodes.ReadOutExists, FailureReason.InvalidArgument, NextStep.Repeat()),
+        Spec(RefusalCodes.ReadOutUnwritable, FailureReason.InvalidArgument, NextStep.Repeat()),
     ];
 }
