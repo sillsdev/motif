@@ -25,8 +25,25 @@ public sealed record ProjectSummarySnapshot(
         foreach (var text in Texts)
             foreach (var (word, count) in text.OccurrencesByWord)
             {
-                var key = word.Normalize(System.Text.NormalizationForm.FormD);
+                var key = word.IsNormalized(System.Text.NormalizationForm.FormD)
+                    ? word : word.Normalize(System.Text.NormalizationForm.FormD);
                 tokens[key] = tokens.GetValueOrDefault(key) + count;
+            }
+        return tokens;
+    }
+
+    /// <summary>The running words each requested NFD spelling has in the counted Texts.</summary>
+    public IReadOnlyDictionary<string, long> TokensForWords(IReadOnlySet<string> wordsFormD)
+    {
+        var tokens = new Dictionary<string, long>(wordsFormD.Count, StringComparer.Ordinal);
+        if (wordsFormD.Count == 0) return tokens;
+        foreach (var text in Texts)
+            foreach (var (word, count) in text.OccurrencesByWord)
+            {
+                var key = word.IsNormalized(System.Text.NormalizationForm.FormD)
+                    ? word : word.Normalize(System.Text.NormalizationForm.FormD);
+                if (wordsFormD.Contains(key))
+                    tokens[key] = tokens.GetValueOrDefault(key) + count;
             }
         return tokens;
     }

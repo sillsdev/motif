@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.Store;
@@ -82,11 +83,12 @@ public sealed class ReviewReportMovedException() : Exception(
 public sealed record ReviewSectionItem(string Section, ReviewRow Row, string? Set = null, string? Outcome = null,
     IReadOnlyList<ReviewFlagId>? Flags = null, bool Changed = false, bool Incomplete = false, string? Group = null);
 
-/// <summary>What publishing a report did: the rows it wrote and the statements it prepared to write them.</summary>
+/// <summary>What publishing a report did: the rows it wrote, the statements it prepared, and the cases it read.</summary>
 internal sealed class ReviewReportWork
 {
     public long Rows { get; set; }
     public long Statements { get; set; }
+    public long CasesRead { get; set; }
 }
 
 /// <summary>The stored summary and retained input references for a report.</summary>
@@ -287,20 +289,59 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
             long detailBytes = 0;
             var explicitCaseKeys = publication.ExplicitCaseKeys is { Count: > 0 } explicitList
                 ? new HashSet<string>(explicitList, StringComparer.Ordinal) : null;
-            (byte[] Hash, string Digest) WriteRowPayload(ReviewRow row)
+            const int PayloadBatchSize = 256;
+            const int ParallelPayloadThreshold = 16;
+            var maxParallelism = Math.Max(1, Math.Min(Environment.ProcessorCount, 8));
+            var pendingPayloads = new List<PendingEventPayload>(PayloadBatchSize);
+            void FlushPayloads()
             {
-                var bytes = JsonSerializer.SerializeToUtf8Bytes(row, ReviewJson.Options);
-                var (hash, payload, digest) = StoredPayload.CompressWithDigest(bytes);
-                detailBytes = checked(detailBytes + payload.Length);
-                rows.Execute(
-                    "INSERT INTO AssessmentWordPayloads (Hash, Payload) VALUES ($hash, $payload) ON CONFLICT(Hash) DO UPDATE SET Payload = CASE WHEN Payload = excluded.Payload THEN Payload ELSE NULL END;",
-                    ("$hash", hash), ("$payload", payload));
-                return (hash, digest);
+                if (pendingPayloads.Count == 0) return;
+                cancellationToken.ThrowIfCancellationRequested();
+                var count = pendingPayloads.Count;
+                var prepared = new (byte[] Hash, byte[] Payload, string Digest)[count];
+                if (count >= ParallelPayloadThreshold && maxParallelism > 1)
+                {
+                    Parallel.For(0, count, new ParallelOptions { MaxDegreeOfParallelism = maxParallelism, CancellationToken = cancellationToken },
+                        index => prepared[index] = PrepareRowPayload(pendingPayloads[index].Row));
+                }
+                else
+                {
+                    for (var index = 0; index < count; index++)
+                        prepared[index] = PrepareRowPayload(pendingPayloads[index].Row);
+                }
+                // Write in original order so stored output stays deterministic.
+                for (var index = 0; index < count; index++)
+                {
+                    var itemPayload = pendingPayloads[index];
+                    var (hash, payload, digest) = prepared[index];
+                    detailBytes = checked(detailBytes + payload.Length);
+                    rows.Execute(
+                        "INSERT INTO AssessmentWordPayloads (Hash, Payload) VALUES ($hash, $payload) ON CONFLICT(Hash) DO UPDATE SET Payload = CASE WHEN Payload = excluded.Payload THEN Payload ELSE NULL END;",
+                        ("$hash", hash), ("$payload", payload));
+                    var json = itemPayload.SectionItem is { } sectionRow
+                        ? JsonSerializer.Serialize(new { kind = "section-row", caseKey = (sectionRow.Row as WordRow)?.CaseKey,
+                            digest, sectionRow.Set, sectionRow.Outcome,
+                            Flags = sectionRow.Flags ?? [], sectionRow.Changed, sectionRow.Incomplete, sectionRow.Group,
+                            Sets = sectionRow.Row is WordRow word ? word.SetIds : [] }, ReviewJson.Options)
+                        : JsonSerializer.Serialize(new { kind = itemPayload.Kind, digest, id = itemPayload.Id, side = itemPayload.Side }, ReviewJson.Options);
+                    detailBytes = checked(detailBytes + Cost(json));
+                    rows.Execute(
+                        "INSERT INTO ReviewReportEvents (ReportId,CaseKey,Ordinal,FactsJson,PayloadHash) VALUES ($id,$case,$ordinal,$facts,$hash);",
+                        ("$id", reportId.Value), ("$case", itemPayload.CaseKey), ("$ordinal", itemPayload.Ordinal),
+                        ("$facts", json), ("$hash", hash));
+                }
+                pendingPayloads.Clear();
+            }
+            void QueuePayload(PendingEventPayload entry)
+            {
+                pendingPayloads.Add(entry);
+                if (pendingPayloads.Count >= PayloadBatchSize) FlushPayloads();
             }
             if (available)
             {
                 await foreach (var item in cases.WithCancellation(cancellationToken))
                 {
+                    if (Work.Value is { } workCounter) workCounter.CasesRead++;
                     if (item.CaseKey.StartsWith("\u001f", StringComparison.Ordinal))
                         throw new InvalidDataException("The review case key uses a reserved prefix.");
                     if (publication.IsDeltaIndexed && !IsMaterialCase(item, explicitCaseKeys))
@@ -309,25 +350,46 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
                         .SelectMany(member => member.ExpectationIds).ToHashSet(StringComparer.Ordinal);
                     var beforeCounts = CountSide(item, item.Before, referenceIds);
                     var afterCounts = CountSide(item, item.After, referenceIds);
-                    var beforeReadings = item.Readings?.Count(r => r.Side == Side.Before);
-                    var afterReadings = item.Readings?.Count(r => r.Side == Side.After);
-                    var facts = JsonSerializer.Serialize(new { item.NewNoParse, item.NewApprovedLoss, item.NewlyAcceptedNegative,
-                        item.Flags, item.Limitations, item.Before, item.After, BeforeCounts = beforeCounts, AfterCounts = afterCounts,
-                        BeforeReadings = publication.IsDeltaIndexed ? beforeReadings : null,
-                        AfterReadings = publication.IsDeltaIndexed ? afterReadings : null,
-                        ReadingsAvailable = item.Readings is not null,
-                        ExpectationsAvailable = item.AssertionsCaptured || item.Assertions.Count > 0,
-                        SourcesAvailable = item.Sources is not null,
-                        Changed = item.Limitations.Contains(ReviewCaseClassifier.ReadingIdentityUnavailable) ? null :
+                    int? beforeReadings = null, afterReadings = null;
+                    if (publication.IsDeltaIndexed && item.Readings is { } readingsList)
+                    {
+                        var beforeCount = 0;
+                        var afterCount = 0;
+                        for (var r = 0; r < readingsList.Count; r++)
+                        {
+                            if (readingsList[r].Side == Side.Before) beforeCount++;
+                            else if (readingsList[r].Side == Side.After) afterCount++;
+                        }
+                        beforeReadings = beforeCount;
+                        afterReadings = afterCount;
+                    }
+                    var factsPayload = new CaseFactsPayload(
+                        item.NewNoParse,
+                        item.NewApprovedLoss,
+                        item.NewlyAcceptedNegative,
+                        item.Flags,
+                        item.Limitations,
+                        item.Before,
+                        item.After,
+                        beforeCounts,
+                        afterCounts,
+                        beforeReadings,
+                        afterReadings,
+                        item.Readings is not null,
+                        item.AssertionsCaptured || item.Assertions.Count > 0,
+                        item.Sources is not null,
+                        item.Limitations.Contains(ReviewCaseClassifier.ReadingIdentityUnavailable) ? null :
                             item.Changed ?? (item.NewNoParse || item.NewApprovedLoss || item.NewlyAcceptedNegative ||
-                                item.ReadingLosses.Count > 0 ? true : null) }, ReviewJson.Options);
-                    if (item.LossKind is { } lossKind)
-                        facts = facts[..^1] + ",\"lossKind\":" + JsonSerializer.Serialize(lossKind, ReviewJson.Options) + "}";
+                                item.ReadingLosses.Count > 0 ? true : null),
+                        item.LossKind);
+                    var facts = JsonSerializer.Serialize(factsPayload, ReviewJson.Options);
                     detailBytes = checked(detailBytes + Cost(item.CaseKey, item.WordKey, item.Word, item.WritingSystemId, facts));
+                    var normalizedWord = item.Word.IsNormalized(NormalizationForm.FormD)
+                        ? item.Word : item.Word.Normalize(NormalizationForm.FormD);
                     rows.Execute("INSERT INTO ReviewReportCases VALUES ($id,$case,$wordkey,$word,$ws,$wordSort,$wsSort,$facts);",
                         ("$id", reportId.Value), ("$case", item.CaseKey), ("$wordkey", item.WordKey),
                         ("$word", item.Word), ("$ws", item.WritingSystemId),
-                        ("$wordSort", Encoding.BigEndianUnicode.GetBytes(item.Word.Normalize(NormalizationForm.FormD))),
+                        ("$wordSort", Encoding.BigEndianUnicode.GetBytes(normalizedWord)),
                         ("$wsSort", Encoding.BigEndianUnicode.GetBytes(item.WritingSystemId ?? "")), ("$facts", facts));
                     var ordinal = 0;
                     foreach (var membership in item.Memberships)
@@ -353,14 +415,9 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
                     void AddArtifact(string kind, ReviewRow row)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
-                        var (hash, digest) = WriteRowPayload(row);
                         var id = row switch { ExpectationRow expectation => expectation.Id, SourceRow source => source.Id, _ => null };
                         var side = row is ReadingRow observed ? observed.Side : (Side?)null;
-                        var json = JsonSerializer.Serialize(new { kind, digest, id, side }, ReviewJson.Options);
-                        detailBytes = checked(detailBytes + Cost(json));
-                        rows.Execute(
-                            "INSERT INTO ReviewReportEvents (ReportId,CaseKey,Ordinal,FactsJson,PayloadHash) VALUES ($id,$case,$ordinal,$facts,$hash);",
-                            ("$id", reportId.Value), ("$case", item.CaseKey), ("$ordinal", ordinal++), ("$facts", json), ("$hash", hash));
+                        QueuePayload(new PendingEventPayload(item.CaseKey, ordinal++, row, kind, id, side, null));
                     }
                     foreach (var assertion in item.Assertions)
                     {
@@ -379,6 +436,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
                         foreach (var reading in item.Readings)
                             AddArtifact("reading", reading);
                 }
+                FlushPayloads();
             }
             if (available)
             {
@@ -419,22 +477,17 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
                             ("$id", reportId.Value), ("$case", key), ("$facts", "{}"));
                     }
                     if (publication.SectionItems is not null)
+                    {
                         await foreach (var item in publication.SectionItems.WithCancellation(cancellationToken))
                         {
                             if (!sectionOrdinals.TryGetValue(item.Section, out var ordinal) || !ReviewReportPages.IsSectionRow(item.Section, item.Row))
                                 throw new InvalidDataException("A section row does not match its captured section.");
-                            var (hash, digest) = WriteRowPayload(item.Row);
-                            var json = JsonSerializer.Serialize(new { kind = "section-row", caseKey = (item.Row as WordRow)?.CaseKey,
-                                digest, item.Set, item.Outcome,
-                                Flags = item.Flags ?? [], item.Changed, item.Incomplete, item.Group,
-                                Sets = item.Row is WordRow word ? word.SetIds : [] }, ReviewJson.Options);
-                            detailBytes = checked(detailBytes + Cost(json));
-                            rows.Execute(
-                                "INSERT INTO ReviewReportEvents (ReportId,CaseKey,Ordinal,FactsJson,PayloadHash) VALUES ($id,$case,$ordinal,$facts,$hash);",
-                                ("$id", reportId.Value), ("$case", ReviewReportPages.SectionKey(item.Section)),
-                                ("$ordinal", ordinal), ("$facts", json), ("$hash", hash));
+                            QueuePayload(new PendingEventPayload(ReviewReportPages.SectionKey(item.Section), ordinal, item.Row,
+                                "section-row", null, null, item));
                             sectionOrdinals[item.Section] = checked(ordinal + 1);
                         }
+                        FlushPayloads();
+                    }
                 }
             }
             if (!available)
@@ -602,6 +655,33 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
         {
             foreach (var command in _prepared.Values) command.Dispose();
         }
+    }
+
+    private readonly record struct PendingEventPayload(string CaseKey, int Ordinal, ReviewRow Row,
+        string Kind, string? Id, Side? Side, ReviewSectionItem? SectionItem);
+
+    private sealed record CaseFactsPayload(
+        bool NewNoParse,
+        bool NewApprovedLoss,
+        bool NewlyAcceptedNegative,
+        IReadOnlyList<ReviewFlagId> Flags,
+        IReadOnlyList<string> Limitations,
+        ReviewCaseSideFacts Before,
+        ReviewCaseSideFacts After,
+        SideTotals? BeforeCounts,
+        SideTotals? AfterCounts,
+        int? BeforeReadings,
+        int? AfterReadings,
+        bool ReadingsAvailable,
+        bool ExpectationsAvailable,
+        bool SourcesAvailable,
+        bool? Changed,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TrialChangeKind? LossKind);
+
+    private static (byte[] Hash, byte[] Payload, string Digest) PrepareRowPayload(ReviewRow row)
+    {
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(row, ReviewJson.Options);
+        return StoredPayload.CompressWithDigest(bytes);
     }
 
     private static SqliteCommand Command(SqliteConnection connection, SqliteTransaction transaction, string sql, params (string, object?)[] args)

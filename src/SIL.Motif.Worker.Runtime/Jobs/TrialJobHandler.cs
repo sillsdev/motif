@@ -1143,11 +1143,12 @@ internal sealed class TrialJobHandler
                 try { SupersededTrialRetention.SweepSources(claim.Database, _workerRoot, cancellationToken); }
                 catch (Exception exception) { ReportTrialMaintenanceFailure(claim.JobId, "sweep source copies", exception); }
                 var afterCommitStarted = Stopwatch.GetTimestamp();
+                var publishPhases = new TrialPhaseLog();
                 if (review is not null)
                 {
                     try
                     {
-                        await new Runtime.Review.TrialReviewPublisher(claim.Database)
+                        await new Runtime.Review.TrialReviewPublisher(claim.Database) { Phases = publishPhases }
                             .PublishAsync(new Runtime.Review.ReviewPublishRequest(claim.JobId), review.Ledger, CancellationToken.None)
                             .ConfigureAwait(false);
                         StoreCompaction.TryCheckpointAndIncrementalVacuum(claim.Database);
@@ -1161,6 +1162,9 @@ internal sealed class TrialJobHandler
                 var publishSeconds = TrialPhaseLog.Since(afterCommitStarted);
                 var cleanedSeconds = TrialPhaseLog.Since(cleanupStarted) - publishSeconds;
                 phases.Add(TrialPhaseNames.ReportPublish, publishSeconds);
+                phases.SetDetails(TrialPhaseNames.ReportPublish,
+                    publishPhases.SnapshotStages(TrialPhaseNames.Refresh),
+                    publishPhases.SnapshotCounts(TrialPhaseNames.ReportPublish));
                 phases.Add(TrialPhaseNames.Cleanup, cleanedSeconds);
                 // Recorded before the turn ends, so a command waiting for the report reads these times.
                 RecordCommittedPhases(claim, phases);

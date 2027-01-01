@@ -29,9 +29,13 @@ public sealed record TrialPhase(
     [JsonPropertyName("projectLoads"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? ProjectLoads { get; init; }
 
-    /// <summary>Schema-additive sub-stage wall timings in seconds; populated on <see cref="TrialPhaseNames.CliPrequeue"/>. Nested stages such as <c>liblcm-load</c> and <c>file-copy</c> may overlap enclosing stages.</summary>
+    /// <summary>Schema-additive sub-stage wall timings in seconds; populated on <see cref="TrialPhaseNames.CliPrequeue"/> and <see cref="TrialPhaseNames.ReportPublish"/>. Nested stages such as <c>liblcm-load</c> and <c>file-copy</c> may overlap enclosing stages.</summary>
     [JsonPropertyName("stages"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyDictionary<string, double>? Stages { get; init; }
+
+    /// <summary>Schema-additive work counts performed during this phase (for example <c>rows</c>, <c>statements</c>, <c>readingsBuilt</c>, <c>casesRead</c>); populated on <see cref="TrialPhaseNames.ReportPublish"/>.</summary>
+    [JsonPropertyName("counts"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, long>? Counts { get; init; }
 }
 
 /// <summary>The stable names of a Trial's phases, in the order they happen.</summary>

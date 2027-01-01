@@ -34,6 +34,24 @@ public sealed record ReadingSignature
     // Building one serialises and hashes it, so a step over many readings counts how many it built.
     internal static StrongBox<long> CountBuilds() => Built.Value = new StrongBox<long>();
 
+    // Counts builds within a scope and forwards the total to any enclosing counter on dispose.
+    internal static BuildScope TrackBuilds(out StrongBox<long> counter)
+    {
+        var previous = Built.Value;
+        counter = new StrongBox<long>();
+        Built.Value = counter;
+        return new BuildScope(previous, counter);
+    }
+
+    internal readonly struct BuildScope(StrongBox<long>? previous, StrongBox<long> current) : IDisposable
+    {
+        public void Dispose()
+        {
+            if (previous is not null) Interlocked.Add(ref previous.Value, Volatile.Read(ref current.Value));
+            Built.Value = previous;
+        }
+    }
+
     /// <summary>Validates and normalizes the immutable morpheme facts before deriving the summary and digest.</summary>
     public ReadingSignature(ImmutableArray<ReadingMorpheme> morphemes)
     {
