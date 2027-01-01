@@ -163,7 +163,7 @@ internal static class TrialPage
         if (coverageNotice is not null) notes.Add(coverageNotice);
         if (report.HermitCrabDrops is { Introduced.Count: > 0 } dropped)
             notes.Add("FieldWorks's HermitCrab would drop " + Number(dropped.Introduced.Count + dropped.Omitted) +
-                " form(s) because of this change; see hermitCrabDrops with --json.");
+                " form(s) because of this change; see hermitCrabDrops " + BoundedReviewSummary.WhereIs("hermitCrabDrops") + ".");
         if (report.ChangeFacts is not { } facts)
             notes.Add("What this change does was not counted in this saved report. Add --refresh-report to count it.");
         else
@@ -584,7 +584,8 @@ internal static class TrialPage
                 return "Meaning change: " + Number(summary.TotalChanges) +
                     " sense/entry change(s); saved readings were not available.";
             if (summary.Changes.Count == 0)
-                return "Meaning change: " + Number(summary.TotalChanges) + " sense/entry change(s); see meaningLosses in the full report (--out <file.jsonl> --select report).";
+                return "Meaning change: " + Number(summary.TotalChanges) + " sense/entry change(s); see meaningLosses " +
+                    BoundedReviewSummary.WhereIs("meaningLosses") + ".";
             var first = summary.Changes[0];
             var kindLabel = first.Kind switch
             {
@@ -609,7 +610,8 @@ internal static class TrialPage
                 line += " Most used: " + Quoted(top.Word) + " (" + Used(top.Uses) + where + nowhere + ").";
             }
             if (summary.TotalChanges > 1)
-                line += " +" + Number(summary.TotalChanges - 1) + " more; see meaningLosses in the full report (--out <file.jsonl> --select report).";
+                line += " +" + Number(summary.TotalChanges - 1) + " more; see meaningLosses " +
+                    BoundedReviewSummary.WhereIs("meaningLosses") + ".";
             return line;
         }
 

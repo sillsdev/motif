@@ -999,16 +999,25 @@ public sealed class PendingApplyArgvTests(
         var waitedReport = waited["report"]!;
         var expected = waitedReport["affected"]!.ToJsonString();
         var canary = waitedReport["canary"]!.ToJsonString();
+        var summaryNode = System.Text.Json.Nodes.JsonNode.Parse(summary.Output)!;
         // Whole results hold them in their report; the summary and --latest hold them at top level.
         var carriers = new (string Name, System.Text.Json.Nodes.JsonNode Node)[] { ("waited", waitedReport),
-            ("summary", System.Text.Json.Nodes.JsonNode.Parse(summary.Output)!), ("out", reportRow["report"] ?? reportRow), ("latest", latestNode) };
+            ("out", reportRow["report"] ?? reportRow), ("latest", latestNode) };
         foreach (var (name, carrier) in carriers)
         {
             Assert.True(carrier["affected"] is not null && carrier["canary"] is not null, name + ": " + carrier.ToJsonString()[..Math.Min(1500, carrier.ToJsonString().Length)]);
             Assert.Equal(expected, carrier["affected"]!.ToJsonString());
             Assert.Equal(canary, carrier["canary"]!.ToJsonString());
         }
+        var summaryAffected = summaryNode["affected"]!.AsObject();
         var affected = waitedReport["affected"]!.AsObject();
+        Assert.Equal(canary, summaryNode["canary"]!.ToJsonString());
+        Assert.False(summaryAffected.ContainsKey("fallbacks"));
+        Assert.Equal(affected["fallbacks"]!.AsArray().Count, summaryAffected["fallbackCount"]!.GetValue<int>());
+        Assert.Equal(affected["fallbacks"]!.AsArray().Count, summaryAffected["fallbacksOmitted"]!.GetValue<int>());
+        Assert.NotNull(summaryAffected["fallbacksByCode"]);
+        foreach (var field in new[] { "universe", "count", "universeWords", "digest", "gateWords", "scope", "marks", "screen" })
+            Assert.Equal(affected[field]!.ToJsonString(), summaryAffected[field]!.ToJsonString());
         foreach (var field in new[] { "universe", "count", "universeWords", "digest", "fallbacks", "gateWords", "scope", "marks", "screen" })
             Assert.True(affected.ContainsKey(field), field);
         var drawn = waitedReport["canary"]!.AsObject();
