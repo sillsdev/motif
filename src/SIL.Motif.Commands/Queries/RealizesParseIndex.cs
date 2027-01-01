@@ -109,6 +109,11 @@ internal sealed record IndexedWord(IndexedStatus Status, IReadOnlyList<IndexedAn
     /// </summary>
     internal bool FromAssessment { get; init; }
 
+    /// <summary>
+    /// In-memory provenance only: true for stopped/transient Assessment readings eligible to be upgraded by a settled reading.
+    /// </summary>
+    internal bool IsTransient { get; init; }
+
     /// <summary>The readings, equal ones held once.</summary>
     public IReadOnlyList<IndexedAnalysis> Analyses { get; } =
         Analyses.Count < 2 ? Analyses : [.. Analyses.GroupBy(analysis => analysis, SameReading.Instance).Select(Merged)];

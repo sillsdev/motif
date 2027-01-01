@@ -266,6 +266,47 @@ public sealed class WordReadingStoreTests : IDisposable
         Assert.Equal(1, second.Borrowed);
     }
 
+    [Fact]
+    public void TransientAppliedTrialReadingIsUpgradedBySettledStandaloneAssessmentUnderNoParse()
+    {
+        using var fixture = new OverviewMeasuresFixture(_root, new Dictionary<string, int> { ["seed"] = 1 }, setDefaultSelection: false);
+        var grammar = Path.Combine(_root, "g.fwdata");
+        File.WriteAllText(grammar, "grammar");
+        var builder = new FakeBuilder();
+
+        using (var database = ProjectMotifDatabase.Open(fixture.FwDataPath))
+        {
+            var proposalId = CanonicalId.Mint().Value;
+            using (var connection = database.OpenConnection())
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "INSERT INTO Proposals (ProposalId, Status) VALUES ($id, 'applied');";
+                command.Parameters.AddWithValue("$id", proposalId);
+                command.ExecuteNonQuery();
+            }
+
+            var assessments = new AssessmentRepository(database);
+            var appliedId = SaveAssessment(fixture, assessments, proposalId, "2026-12-01T00:00:00Z", ["alpha"], FormA, MsaA, timedOut: true);
+            SaveAssessment(fixture, assessments, null, "2026-12-02T00:00:00Z", ["alpha"], FormB, MsaB);
+            assessments.PromoteToCurrent(appliedId);
+        }
+
+        var result = WordReadingStore.Resolve(
+            CacheRoot, grammar, ["alpha"], builder,
+            new ReadingRequirements(RequiresSpans: false, IncludeTransient: true),
+            new ReadingBuildPolicy(ProjectPath: fixture.FwDataPath, ForNoParse: true),
+            _ => { }, CancellationToken.None);
+
+        Assert.False(result.Built);
+        Assert.Equal(0, builder.Builds);
+        Assert.Equal(1, result.FromAssessment);
+        Assert.Equal(0, result.FromAppliedTrial);
+        var alpha = result.Index.Get("alpha")!;
+        Assert.Equal(IndexedStatus.Ok, alpha.Status);
+        Assert.False(alpha.IsTransient);
+        Assert.Equal(FormB, Assert.Single(alpha.Analyses).Morphs[0].Form);
+    }
+
     private static string SaveAssessment(
         OverviewMeasuresFixture fixture,
         AssessmentRepository assessments,
@@ -273,7 +314,8 @@ public sealed class WordReadingStoreTests : IDisposable
         string savedUtc,
         IReadOnlyList<string> words,
         string form,
-        string msa)
+        string msa,
+        bool timedOut = false)
     {
         var assessmentId = "assess-" + Guid.NewGuid().ToString("N")[..12];
         var scope = ScopeCodec.Write(new StoredScope.Trial("words", words, [AssessmentKind.Coverage], null, ParserWorkLimit.Default));
@@ -285,15 +327,20 @@ public sealed class WordReadingStoreTests : IDisposable
             GrammarDigestSemantics = PanGlossInterfaceVersions.GrammarDigestSemantics,
         };
         var assessedWords = words.Select(w =>
-            new AssessedWord(w, WordOutcome.Analysed.ToStoredOutcome(), [], 5)
+        {
+            var outcome = (timedOut ? WordOutcome.TimedOut : WordOutcome.Analysed).ToStoredOutcome();
+            var morphology = new ParseWordEvidence(ParseMorphEvidence.Schema, 0, w, 0, false, timedOut, false,
+                [new ParseAnalysis([new ParseMorph(form, msa, null, null)])], [])
+            {
+                SchemaVersion = ParseMorphEvidence.SchemaVersion,
+            };
+            return new AssessedWord(w, outcome, [], timedOut ? 5_000 : 5)
             {
                 ParserWork = 10,
-                Morphology = new ParseWordEvidence(ParseMorphEvidence.Schema, 0, w, 0, false, false, false,
-                    [new ParseAnalysis([new ParseMorph(form, msa, null, null)])], [])
-                {
-                    SchemaVersion = ParseMorphEvidence.SchemaVersion,
-                },
-            }).ToArray();
+                Morphology = morphology,
+                IsIncomplete = ParseEnding.Of(outcome, morphology).Stopped,
+            };
+        }).ToArray();
         assessments.Record(new NewAssessmentRecord(
             assessmentId, proposalId is null ? null : CanonicalId.Parse(proposalId), null, "pangloss",
             AssessmentKinds.Coverage, scope, "sha256:scope",

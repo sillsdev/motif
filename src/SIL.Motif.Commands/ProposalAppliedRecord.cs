@@ -137,7 +137,7 @@ internal static class ProposalAppliedRecord
             {
                 reportCommand.CommandText = """
                     SELECT TrialJobId FROM ReviewReports
-                    WHERE ProposalId = $id
+                    WHERE ProposalId = $id AND DetailAvailable = 1
                     ORDER BY CreatedUtc DESC LIMIT 1;
                     """;
                 reportCommand.Parameters.AddWithValue("$id", applied.ProposalId);
@@ -148,10 +148,11 @@ internal static class ProposalAppliedRecord
                 using var assessmentCommand = connection.CreateCommand();
                 assessmentCommand.CommandText = """
                     SELECT AssessmentId FROM Assessments
-                    WHERE ProposalId = $id
+                    WHERE ProposalId = $id AND Kind = $kind
                     ORDER BY SavedUtc DESC LIMIT 1;
                     """;
                 assessmentCommand.Parameters.AddWithValue("$id", applied.ProposalId);
+                assessmentCommand.Parameters.AddWithValue("$kind", AssessmentKinds.Correctness);
                 retainedAssessmentId = assessmentCommand.ExecuteScalar() as string;
             }
         }

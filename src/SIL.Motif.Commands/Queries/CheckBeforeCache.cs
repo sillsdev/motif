@@ -9,6 +9,7 @@ using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Runtime.Review;
 
@@ -80,7 +81,7 @@ internal static class CheckBeforeCache
             try
             {
                 parserKey = ListedStemGuesses.ParserKeyFor(projectPath, parserPath);
-                parserVersion = ParserExecutableIdentity.CheckVersion(parserPath, fresh: false).Version;
+                parserVersion = ParserExecutableIdentity.CheckVersion(parserPath, fresh: true).Version;
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or AssessorUnavailableException)
             {
@@ -104,6 +105,8 @@ internal static class CheckBeforeCache
         var exportFormat = GrammarExportFormats.ForPath(sourcePath)?.ToString() ?? "unknown";
         var firstWork = limits.PerWordParserWorkLimit.ToWorkCapArgument();
         var secondWork = limits.SecondPass?.PerWordParserWorkLimit.ToWorkCapArgument() ?? "none";
+        var secondTimeoutMs = Milliseconds(limits.SecondPass?.PerWordLimit);
+        var secondTimeout = secondTimeoutMs?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none";
         var culture = casing.CasingLocale ?? "inv";
         var payload = string.Join('\n',
             "v1",
@@ -113,6 +116,7 @@ internal static class CheckBeforeCache
             exportFormat,
             firstWork,
             secondWork,
+            secondTimeout,
             culture);
         var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
         var path = Path.Combine(CacheRoot, hash[..32] + FileSuffix);
@@ -120,27 +124,35 @@ internal static class CheckBeforeCache
             path,
             Milliseconds(limits.PerWordLimit),
             limits.SecondPass?.PerWordParserWorkLimit.Work,
-            Milliseconds(limits.SecondPass?.PerWordLimit));
+            secondTimeoutMs);
     }
 
-    private static string? ResolveGrammarDigest(string sourcePath, string parserPath, CancellationToken cancellationToken)
+    internal static string? ResolveGrammarDigest(
+        string sourcePath,
+        string parserPath,
+        CancellationToken cancellationToken,
+        Func<string, (string Digest, bool Whole)>? readDigest = null,
+        string? memoRootOverride = null)
     {
         try
         {
-            var memoRoot = RealizesParseIndexCache.DefaultRoot;
+            var memoRoot = memoRootOverride ?? RealizesParseIndexCache.DefaultRoot;
             var parserDigest = BatchInvocationEvidence.DigestFile(parserPath);
             var identity = GrammarDigestMemo.IdentityOf(sourcePath, () => parserDigest, new Dictionary<string, string>());
             if (identity is not null && GrammarDigestMemo.Read(memoRoot, identity) is { } remembered)
                 return remembered;
 
             var stamp = GrammarDigestMemo.StampOf(sourcePath);
-            var (digest, whole) = PanGlossIndexBuilder.ReadGrammarDigest(
-                parserPath, sourcePath, "check-before-digest", cancellationToken);
+            var (digest, whole) = readDigest is not null
+                ? readDigest(sourcePath)
+                : PanGlossIndexBuilder.ReadGrammarDigest(
+                    parserPath, sourcePath, "check-before-digest", cancellationToken);
             if (!whole) return null;
-            if (identity is not null &&
-                identity == GrammarDigestMemo.IdentityOf(sourcePath, () => parserDigest, new Dictionary<string, string>()) &&
-                stamp == GrammarDigestMemo.StampOf(sourcePath))
-                GrammarDigestMemo.Write(memoRoot, identity, digest);
+            if (identity is null ||
+                identity != GrammarDigestMemo.IdentityOf(sourcePath, () => parserDigest, new Dictionary<string, string>()) ||
+                stamp != GrammarDigestMemo.StampOf(sourcePath))
+                return null;
+            GrammarDigestMemo.Write(memoRoot, identity, digest);
             return digest;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or RealizesIndexException)
@@ -175,6 +187,7 @@ internal static class CheckBeforeCache
                 if (entry is null || !wantedSet.Contains(entry.Word)) continue;
                 if (!IsDeterministic(entry.Evidence)) continue;
                 if (!ParserTimeLimitRule.WordFits(entry.TimeoutMs, key.TimeoutMs, entry.ElapsedMs)) continue;
+                if (ParserTimeLimitRule.Shortens(entry.SecondPassTimeoutMs, key.SecondPassTimeoutMs)) continue;
                 if (entry.Evidence.Capped && !entry.Evidence.DepthCapped && entry.SecondPassWork != key.SecondPassWork)
                     continue;
                 found[entry.Word] = entry;
@@ -252,10 +265,10 @@ internal static class CheckBeforeCache
         try
         {
             var files = new DirectoryInfo(directory).EnumerateFiles("*" + FileSuffix).ToList();
-            var kept = files.Where(file => file.FullName == written).ToList();
+            var kept = files.Where(file => HostPaths.Comparer.Equals(file.FullName, written)).ToList();
             var bytes = kept.Sum(file => file.Length);
             var count = kept.Count;
-            foreach (var other in files.Where(file => file.FullName != written).OrderByDescending(file => file.LastWriteTimeUtc))
+            foreach (var other in files.Where(file => !HostPaths.Comparer.Equals(file.FullName, written)).OrderByDescending(file => file.LastWriteTimeUtc))
             {
                 if (count < keepFiles && bytes + other.Length <= keepBytes)
                 {

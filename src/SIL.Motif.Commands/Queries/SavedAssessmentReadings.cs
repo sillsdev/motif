@@ -206,14 +206,14 @@ internal static class SavedAssessmentReadings
         {
             if (!includeTransient) return null;
             rank = 1;
-            return MapAnalyses(evidence, IndexedStatus.MemoryCapped);
+            return MapAnalyses(evidence, IndexedStatus.MemoryCapped, isTransient: true);
         }
 
         if (isTimedOut)
         {
             if (!includeTransient) return null;
             rank = 1;
-            return MapAnalyses(evidence, isCapped ? IndexedStatus.CappedAndTimedOut : IndexedStatus.TimedOut);
+            return MapAnalyses(evidence, isCapped ? IndexedStatus.CappedAndTimedOut : IndexedStatus.TimedOut, isTransient: true);
         }
 
         if (isCapped)
@@ -223,7 +223,7 @@ internal static class SavedAssessmentReadings
             {
                 if (!includeTransient) return null;
                 rank = 1;
-                return MapAnalyses(evidence, IndexedStatus.Capped);
+                return MapAnalyses(evidence, IndexedStatus.Capped, isTransient: true);
             }
             rank = 0;
             return MapAnalyses(evidence, IndexedStatus.Capped);
@@ -248,13 +248,17 @@ internal static class SavedAssessmentReadings
         return null;
     }
 
-    private static IndexedWord MapAnalyses(ParseWordEvidence evidence, IndexedStatus status)
+    private static IndexedWord MapAnalyses(ParseWordEvidence evidence, IndexedStatus status, bool isTransient = false)
     {
         var refused = evidence.RefusedListedStemGuesses is { Count: > 0 } stems
             ? stems.Select(item => item.Guess).Where(guess => !string.IsNullOrEmpty(guess)).Distinct(StringComparer.Ordinal).ToArray()
             : null;
         if (evidence.Analyses.Count == 0)
-            return new IndexedWord(status, [], refused is { Length: > 0 } ? refused : null) { FromAssessment = true };
+            return new IndexedWord(status, [], refused is { Length: > 0 } ? refused : null)
+            {
+                FromAssessment = true,
+                IsTransient = isTransient,
+            };
 
         var pool = new IndexPool();
         var analyses = new IndexedAnalysis[evidence.Analyses.Count];
@@ -273,7 +277,11 @@ internal static class SavedAssessmentReadings
                 SplitOfListedEntry: pool.Text(analysis.SplitOfListedEntry));
         }
 
-        return new IndexedWord(status, analyses, refused is { Length: > 0 } ? refused : null) { FromAssessment = true };
+        return new IndexedWord(status, analyses, refused is { Length: > 0 } ? refused : null)
+        {
+            FromAssessment = true,
+            IsTransient = isTransient,
+        };
     }
 
     private static IndexedMorph ToIndexedMorph(ParseMorph morph, IndexPool pool) =>

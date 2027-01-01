@@ -609,7 +609,7 @@ internal static class WordReadingStore
         IReadOnlyDictionary<string, IndexedWord>? alreadyHave)
     {
         var hydrated = new Dictionary<string, IndexedWord>(StringComparer.Ordinal);
-        var fromAppliedTrial = 0;
+        var fromApplied = new HashSet<string>(StringComparer.Ordinal);
         if (sources is null || sources.Count == 0 || missing.Count == 0)
             return (hydrated, 0);
 
@@ -619,18 +619,27 @@ internal static class WordReadingStore
         {
             if (remaining.Count == 0) break;
             var batch = source.Read(grammarDigest, remaining, builder, includeTransient, visitedIds);
-            var added = 0;
+            var changed = false;
             foreach (var (word, answer) in batch)
             {
-                if (alreadyHave?.ContainsKey(word) == true || hydrated.ContainsKey(word)) continue;
+                if (alreadyHave?.ContainsKey(word) == true) continue;
+                if (hydrated.TryGetValue(word, out var existing))
+                {
+                    if (!existing.IsTransient || answer.IsTransient) continue;
+                    hydrated[word] = answer;
+                    if (source.IsAppliedTrial) fromApplied.Add(word);
+                    else fromApplied.Remove(word);
+                    changed = true;
+                    continue;
+                }
                 hydrated[word] = answer;
-                added++;
+                if (source.IsAppliedTrial) fromApplied.Add(word);
+                changed = true;
             }
-            if (source.IsAppliedTrial) fromAppliedTrial += added;
-            if (added > 0)
-                remaining = [.. remaining.Where(word => !hydrated.ContainsKey(word))];
+            if (changed)
+                remaining = [.. remaining.Where(word => !hydrated.TryGetValue(word, out var held) || held.IsTransient)];
         }
-        return (hydrated, fromAppliedTrial);
+        return (hydrated, fromApplied.Count);
     }
 
     private static ParseIndexAt GetOrBuildOnce(string root, string grammarPath, IReadOnlyList<string> words, IRealizesIndexBuilder builder,
@@ -869,7 +878,7 @@ internal static class WordReadingStore
         try
         {
             using var buildLock = BuildLock.Acquire(path, grammarPath, project, 0, notice, waiting ?? BuildWaiting.Default, cancellationToken);
-            var current = buildLock is not null && TryRead(path, notice) is { } fresh ? fresh : hit;
+            var current = buildLock is not null && TryReadChecked(path, [.. hit.Words.Keys], notice) is { } fresh ? fresh : hit;
             var again = TimedOutUnderShorterNet(path, current, builder);
             if (again.Count == 0) return (current, 0);
             notice($"parsing again the {again.Count} word types that timed out under a shorter time limit");
@@ -904,7 +913,7 @@ internal static class WordReadingStore
         {
             using var buildLock = BuildLock.Acquire(path, grammarPath, project, TransientWords(hit, timedOut, !Retried(path)).Count, notice, waiting ?? BuildWaiting.Default, cancellationToken);
             // Another process may have parsed them again while this one waited.
-            var current = buildLock is not null && TryRead(path, notice) is { } fresh ? fresh : hit;
+            var current = buildLock is not null && TryReadChecked(path, [.. hit.Words.Keys], notice) is { } fresh ? fresh : hit;
             var again = TransientWords(current, timedOut, !Retried(path));
             if (again.Count == 0) return (current, 0);
             notice($"parsing again the {again.Count} word types of the parse index that got no answer or timed out");

@@ -169,6 +169,33 @@ public sealed class ProposalShowAppliedTests(PristineProjectFixture pristine)
         Assert.Contains("--job job/kept-rows --select rows --out <file>", refusal.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void NoTrialRowsDoesNotSuggestCorrectnessReportForCoverageOnlyAssessment()
+    {
+        var (path, id, sense) = Finalized("applied-trial-cov-only");
+        RecordApply(path, id, sense, "person");
+        using (var database = ProjectMotifDatabase.Open(path))
+        {
+            var proposalId = CanonicalId.Parse(id);
+            var scope = SIL.Motif.Host.Assess.ScopeCodec.Write(
+                new SIL.Motif.Host.Assess.StoredScope.Trial("words", ["sag"], [SIL.Motif.Host.Assess.AssessmentKind.Coverage], null,
+                    SIL.Motif.Contract.Assess.ParserWorkLimit.Default));
+            new AssessmentRepository(database).Record(new NewAssessmentRecord(
+                "assess-cov-only", proposalId, null, "pangloss",
+                SIL.Motif.Contract.Responses.AssessmentKinds.Coverage, scope, "sha256:scope",
+                new SIL.Motif.Host.Assess.AssessmentSubject.Words(SIL.Motif.Host.Corpus.Selection.Create("run", ["sag"]), "whitespace", "1"),
+                "{}", "sha256:out", "sha256:sem", "sha256:gram", "fp", "pipe", 0,
+                new AssessmentRecordMaterial.Words([], null), "2026-11-18T10:00:00Z"));
+        }
+
+        var refusal = ProposalTrialReads.AppliedRefusal(path, id);
+
+        Assert.NotNull(refusal);
+        Assert.Equal("proposal.already-applied", refusal!.Code);
+        Assert.DoesNotContain("--kind correctness", refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("assess-cov-only", refusal.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]

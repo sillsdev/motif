@@ -148,12 +148,14 @@ public static class CheckCommand
             if (baseline is null) beforeReuseReason = "no baseline";
             var missingAfterStore = forms.Where(form => !stored.ContainsKey(form)).ToArray();
             var beforeCacheKey = missingAfterStore.Length > 0
-                ? CheckBeforeCache.TryResolveKey(project.FullFwDataPath, baseline?.FwDataPath ?? project.FullFwDataPath,
+                ? CheckBeforeCache.TryResolveKey(project.FullFwDataPath, proposed.FwDataPath,
                     parserPath, limits, casing, cancellationToken)
                 : null;
+            var cacheHits = 0;
             if (missingAfterStore.Length > 0 && beforeCacheKey is not null)
             {
                 var cached = CheckBeforeCache.Read(beforeCacheKey, missingAfterStore);
+                cacheHits = cached.Count;
                 if (cached.Count > 0)
                 {
                     var cacheNames = new ReadingNames(proposed.Cache, project);
@@ -163,6 +165,9 @@ public static class CheckCommand
             }
             var missing = forms.Where(form => !stored.ContainsKey(form)).ToArray();
             if (missing.Length == 0) beforeReuseReason = null;
+            else if (baseline is not null && cacheHits > 0)
+                beforeReuseReason = (beforeReuseReason is null ? "" : beforeReuseReason + "; ") +
+                    $"{cacheHits} form(s) from check-before cache";
             var freshBefore = beforeCacheKey is null || missing.Length == 0
                 ? null
                 : new Dictionary<string, CheckBeforeCache.Entry>(StringComparer.Ordinal);
@@ -792,12 +797,15 @@ public static class CheckCommand
                 throw Failed(RefusalCodes.CheckParserRefused, outcome.Message);
         }
         var tsv = BatchTsvParser.ReadFile(Path.Combine(folder, "out.tsv"))
-            .ToDictionary(row => row.Index, row => (row.ParserWork, ElapsedMs: (int?)row.ElapsedMs));
+            .ToDictionary(row => row.Index, row => (row.ParserWork, ElapsedMs: (int?)row.ElapsedMs, row.Outcome));
         var rows = ParseMorphEvidence.ReadFile(Path.Combine(folder, "analyses.jsonl"), forms)
             .Select(row =>
             {
-                var stats = tsv.GetValueOrDefault(row.Index);
-                return (row.Word, row, stats.ParserWork, stats.ElapsedMs);
+                var hasStats = tsv.TryGetValue(row.Index, out var stats);
+                var evidence = hasStats && stats.Outcome == WordOutcome.MemoryCapped
+                    ? row with { MemoryCapped = true }
+                    : row;
+                return (evidence.Word, evidence, hasStats ? stats.ParserWork : null, hasStats ? stats.ElapsedMs : null);
             }).ToArray();
         Directory.Delete(folder, recursive: true);
         return (rows, warnings);
