@@ -25,9 +25,8 @@ namespace SIL.Motif.Commands;
 /// Three intentional differences remain between the Trial gate (no Dry Run) and Readiness (bound Dry Run):
 /// <list type="bullet">
 /// <item><c>guide/pattern/*</c> stays Trial-gated per ADR 0044 while remaining Readiness-exempt.</item>
-/// <item><c>scripture/source/{approveOccurrence,clearOccurrence}</c>, paired chosen-analysis ops, and human
-/// word-decision gate-membership ops (<c>analysis/wfiAnalysis/{add,remove}RefEvaluations</c>,
-/// <c>analysis/wfiWordform/setSpellingStatus</c>) stay Trial-gated; Readiness exempts them for a person's Apply.</item>
+/// <item><c>scripture/source/{approveOccurrence,clearOccurrence}</c> (and paired chosen-analysis ops) are
+/// analysis changes, so they stay Trial-gated; Readiness exempts them for a person's Apply.</item>
 /// <item>Non-Guide <c>text/setParagraphs</c> and <c>text/setRichString</c> (other than
 /// <c>MoInflClass.Description</c>) stay Trial-gated unless targeting a Guide section (or one created in
 /// the Proposal), while Readiness exempts them when the Dry Run matches the parsed payload's field.</item>
@@ -342,12 +341,6 @@ internal static class OperationParseImpact
                 families |= wordDecisionSpec.Family;
                 continue;
             }
-            if (TryHumanWordDecisionField(operation, out var humanField))
-            {
-                expectations.Add(new(targetKey, humanField));
-                families |= Family.SourceApproval;
-                continue;
-            }
             if (NeedsSenseCheck(operation))
             {
                 if (isParseSafeSenseOp?.Invoke(operation) != true) return null;
@@ -586,22 +579,6 @@ internal static class OperationParseImpact
             after.TryGetProperty("member", out var member) && member.GetString() == HumanEvaluationPayload.Approves)
         {
             field = SnapshotFields.WfiAnalysisEvaluations;
-            return true;
-        }
-        field = "";
-        return false;
-    }
-
-    private static bool TryHumanWordDecisionField(OperationEnvelope operation, out string field)
-    {
-        if (operation.Kind is WfiAnalysisOperationKinds.AddRefEvaluations or WfiAnalysisOperationKinds.RemoveRefEvaluations)
-        {
-            field = SnapshotFields.WfiAnalysisEvaluations;
-            return true;
-        }
-        if (operation.Kind == WfiWordformSpellingStatusOperationKinds.SetSpellingStatus)
-        {
-            field = SnapshotFields.WfiWordformSpellingStatus;
             return true;
         }
         field = "";

@@ -568,7 +568,7 @@ public sealed class OperationParseImpactTests
     [InlineData(WfiAnalysisOperationKinds.AddRefEvaluations, SnapshotFields.WfiAnalysisEvaluations)]
     [InlineData(WfiAnalysisOperationKinds.RemoveRefEvaluations, SnapshotFields.WfiAnalysisEvaluations)]
     [InlineData(WfiWordformSpellingStatusOperationKinds.SetSpellingStatus, SnapshotFields.WfiWordformSpellingStatus)]
-    public void HumanWordDecisionGateOpsStayTrialGatedForAgentsButAreReadinessExemptForPersons(string kind, string effectField)
+    public void HumanWordDecisionGateOpsStayTrialAndReadinessGated(string kind, string effectField)
     {
         var target = CanonicalId.Mint();
         var op = Op(kind, target);
@@ -577,7 +577,7 @@ public sealed class OperationParseImpactTests
         Assert.False(OperationParseImpact.IsExemptWithoutProject([op]), kind);
         Assert.False(OperationParseImpact.NeedsProjectRead([op]), kind);
         Assert.False(AutonomousTrialGate.ExemptOperations(UnusedProject, [op]), kind);
-        Assert.NotNull(OperationParseImpact.ExemptionReasonFor(Of(op), [effect]));
+        Assert.Null(OperationParseImpact.ExemptionReasonFor(Of(op), [effect]));
     }
 
     [Fact]
