@@ -236,6 +236,9 @@ try {
         Remove-Item -LiteralPath "Env:$name"
         if ($key) { throw "$name must give no key." }
     }
+    Assert-NoKey 'a tool that names no version' { Set-File 'tools/python3.version' '' $work } {
+        Set-File 'tools/python3.version' 'Python 3.0.0' $work
+    }
     Assert-NoKey 'a missing merge base' { Invoke-Git update-ref -d refs/remotes/origin/main } {
         Invoke-Git update-ref refs/remotes/origin/main HEAD~1 }
     Assert-NoKey 'an ignored source' { Set-File 'src/local/Extra.cs' 'class Extra {}' } { Remove-Item -Recurse "$root/src/local" }

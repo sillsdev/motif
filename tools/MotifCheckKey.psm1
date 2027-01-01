@@ -150,7 +150,7 @@ function Get-MotifKeyToolchain {
         $tool, $argument = $command
         if (-not (Get-Command $tool -CommandType Application -ErrorAction SilentlyContinue)) { "$tool=absent"; continue }
         $output = @(& $tool $argument 2>$null)
-        if ($LASTEXITCODE -ne 0) { throw "$tool $argument failed." }
+        if ($LASTEXITCODE -ne 0 -or -not "$output".Trim()) { throw "$tool $argument failed." }
         "$tool $argument=$($output -join ';')"
     }
     $global:LASTEXITCODE = 0
