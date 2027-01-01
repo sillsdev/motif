@@ -35,6 +35,12 @@ public static class TrialGateEvaluation
 
         /// <summary>Why the project's declared gate sets or gate policy hold the Trial; named ahead of words with no reading.</summary>
         public string? PolicyReason { get; init; }
+
+        /// <summary>Every word stopped at the compound depth; null reads the report's own list, which is cut short.</summary>
+        public IReadOnlySet<string>? DepthStoppedWords { get; init; }
+
+        /// <summary>Whether any stop is one a declaration excuses; null reads the report's own list.</summary>
+        public bool? HasBudgetStop { get; init; }
     }
 
     /// <summary>The most changed canary words the gate reason names.</summary>
@@ -236,11 +242,11 @@ public static class TrialGateEvaluation
         if (words.ChangedCanaryWords.Count > 0)
             yield return new(Hold(TrialHoldKind.ChangedCanaryWords, words.ChangedCanaryWords.Count, CanaryRemedy,
                 Sample(words.ChangedCanaryWords)), CanaryReason(words.ChangedCanaryWords, ChangedCanary));
-        var budget = report.StoppedWords?.Any(word => word.Reasons.Count > 0 &&
-            word.Reasons.All(reason => reason is "work-limit" or "memory-limit" or Responses.ParseEnding.Depth)) == true;
-        var atDepth = DepthStoppedWords(report);
+        var budget = words.HasBudgetStop ?? report.StoppedWords?.Any(word => IsBudgetStop(word.Reasons)) == true;
+        var atDepth = words.DepthStoppedWords ?? DepthStoppedWords(report);
+        var stoppedList = words.StoppedWords ?? (report.StoppedWords ?? []).Select(word => word.Word).ToArray();
         var declare = "Declare an intended budget stop: `" + RefreshReport + " --expect-capped <file>`";
-        var stoppedRemedy = atDepth.Count > 0 && report.StoppedWords!.All(word => atDepth.Contains(word.Word))
+        var stoppedRemedy = stoppedList.Count > 0 && stoppedList.All(atDepth.Contains)
             ? (budget ? declare + ". " : "Change the Proposal. ") + Responses.ParseEnding.DepthWayOut
             : (budget
                 ? declare + ", or rerun with a larger limit."
@@ -473,7 +479,11 @@ public static class TrialGateEvaluation
               "Declare an intended budget stop with --expect-capped, or parse them with a larger limit, ") +
         NoLossWaiverRemedy;
 
-    private static HashSet<string> DepthStoppedWords(ReportView report) =>
+    /// <summary>Whether a stopped side's reasons are all ones that <c>--expect-capped</c> excuses.</summary>
+    public static bool IsBudgetStop(IReadOnlyList<string> reasons) => reasons.Count > 0 &&
+        reasons.All(reason => reason is "work-limit" or "memory-limit" or Responses.ParseEnding.Depth);
+
+    private static IReadOnlySet<string> DepthStoppedWords(ReportView report) =>
         (report.StoppedWords ?? []).Where(word => word.Reasons.Contains(Responses.ParseEnding.Depth))
             .Select(word => word.Word).ToHashSet(StringComparer.Ordinal);
 

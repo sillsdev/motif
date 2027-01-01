@@ -212,6 +212,36 @@ public sealed class TrialGateReasonTextTests
         Assert.DoesNotContain("larger limit", gate.Reason);
     }
 
+    // The report keeps only the first stopped words, so the remedy comes from the gate's complete lists.
+    [Theory]
+    [InlineData(30)]
+    [InlineData(5)]
+    public void TheStoppedRemedyCountsDepthStopsTheReportDoesNotList(int atDepth)
+    {
+        var words = Enumerable.Range(0, 30).Select(number => "w" + number.ToString("D2")).ToArray();
+        var facts = Build("stopped-budget");
+        facts = facts with
+        {
+            Report = facts.Report with
+            {
+                StoppedWords = [.. words.Take(ReportView.StoppedWordsShown).Select(word =>
+                    new TrialStoppedWord(word, word, Side.After, [atDepth == 30 ? "compound-depth" : "time-limit"], []))],
+                StoppedWordsTotal = words.Length,
+            },
+            Words = facts.Words with
+            {
+                StoppedWords = words, DepthStoppedWords = words.TakeLast(atDepth).ToHashSet(), HasBudgetStop = true,
+            },
+        };
+
+        var hold = Assert.Single(TrialGateEvaluation.GateOf(new AvailableTrialResult(facts.Report), facts.Expected, facts.Words)
+            .Holds!, item => item.Kind == TrialHoldKind.StoppedWords);
+
+        Assert.Contains("compound depth", hold.Remedy);
+        Assert.Contains("--expect-capped", hold.Remedy);
+        Assert.Equal(atDepth < 30, hold.Remedy.Contains("larger limit", StringComparison.Ordinal));
+    }
+
     private static TrialGate Gate(string names)
     {
         var facts = Build(names);
