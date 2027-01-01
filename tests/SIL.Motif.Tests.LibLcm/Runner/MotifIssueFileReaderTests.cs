@@ -278,4 +278,25 @@ public sealed class MotifIssueFileReaderTests : IDisposable
 
         Assert.Equal(0, loads);
     }
+
+    [Fact]
+    public void AHeldProjectFileRefusesAsProjectBusy()
+    {
+        var project = NewProject();
+        using var held = new FileStream(project, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+        Assert.Throws<ProjectFileHeldException>(() => MotifIssueFileReader.TryRead(project));
+        var listed = IssueCommands.List(new ListIssuesRequest(project, V));
+        var shown = IssueCommands.Show(new ShowIssueRequest(project, V, "BI-1"));
+
+        Assert.False(listed.Succeeded);
+        Assert.Equal(RefusalCodes.ProjectBusy, listed.Refusal?.Code);
+        Assert.Equal(FailureReason.Busy, listed.Refusal?.Reason);
+        Assert.True(FailureEnvelope.IsRetrySafe(listed.Refusal!.Reason));
+        Assert.False(shown.Succeeded);
+        Assert.Equal(RefusalCodes.ProjectBusy, shown.Refusal?.Code);
+        Assert.Equal(FailureReason.Busy, shown.Refusal?.Reason);
+        Assert.True(FailureEnvelope.IsRetrySafe(shown.Refusal!.Reason));
+        Assert.Null(IssueCommands.TryReadTree(Located(project)));
+    }
 }

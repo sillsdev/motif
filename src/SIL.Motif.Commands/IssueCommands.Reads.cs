@@ -122,7 +122,8 @@ public static partial class IssueCommands
         {
             return ReadSavedTree(project);
         }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException or ProjectSavingException)
+        catch (Exception exception) when (exception is IOException or InvalidOperationException
+            or ProjectSavingException or LcmFileLockedException)
         {
             return null;
         }
@@ -163,7 +164,20 @@ public static partial class IssueCommands
                 "FieldWorks is saving the project. Try again in a moment.",
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["fwDataPath"] = located.Value!.FullFwDataPath }));
         }
+        catch (LcmFileLockedException)
+        {
+            return ProjectBusy(located.Value!.FullFwDataPath);
+        }
+        catch (IOException exception) when (ProjectFileHeldException.IsSharingViolation(exception))
+        {
+            return ProjectBusy(located.Value!.FullFwDataPath);
+        }
     }
+
+    private static CommandOutcome<TreeRead> ProjectBusy(string fwDataPath) =>
+        CommandOutcome<TreeRead>.Refused(new Refusal(RefusalCodes.ProjectBusy, FailureReason.Busy,
+            "The project is busy: an Apply or another process is using the project file. Try again when it finishes.",
+            new Dictionary<string, string>(StringComparer.Ordinal) { ["fwDataPath"] = fwDataPath }));
 
     private static IssueListResponse FitGroups(IssueListResponse response)
     {
