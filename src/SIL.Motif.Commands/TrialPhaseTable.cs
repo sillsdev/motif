@@ -12,10 +12,10 @@ public static class TrialPhaseTable
     {
         ArgumentNullException.ThrowIfNull(phases);
         var all = phases.Concat(extra).ToArray();
-        var width = all.Max(phase => phase.Name.Length);
+        var width = all.Max(phase => DisplayName(phase.Name).Length);
         var table = new StringBuilder("Trial phases (seconds):\n");
         foreach (var phase in all)
-            table.Append("  ").Append(phase.Name.PadRight(width)).Append(' ')
+            table.Append("  ").Append(DisplayName(phase.Name).PadRight(width)).Append(' ')
                 .Append(phase.Seconds.ToString("0.000", CultureInfo.InvariantCulture).PadLeft(9))
                 .Append(phase.Note is null ? string.Empty : "  (" + phase.Note + ")")
                 .Append(phase.Detail is null ? string.Empty : "  [" + phase.Detail + "]").Append('\n');
@@ -24,4 +24,7 @@ public static class TrialPhaseTable
             .Append(total.ToString("0.000", CultureInfo.InvariantCulture).PadLeft(9)).Append('\n');
         return table.ToString();
     }
+
+    private static string DisplayName(string name) =>
+        TrialPhaseNames.IsResidual(name) ? "not named" : name;
 }

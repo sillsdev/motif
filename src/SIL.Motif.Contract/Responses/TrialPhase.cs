@@ -53,6 +53,9 @@ public static class TrialPhaseNames
     /// <summary>From the queued job's creation to the worker starting it.</summary>
     public const string QueueWait = "queue-wait";
 
+    /// <summary>The worker's setup before preparing the candidate scratch copy: parse lease wait, loading inputs, scratch lease, and project lane wait.</summary>
+    public const string Setup = "setup";
+
     /// <summary>The worker's scratch copy of the Baseline, applying the Proposal, and saving it.</summary>
     public const string ScratchPrepare = "scratch-prepare";
 
@@ -64,6 +67,9 @@ public static class TrialPhaseNames
 
     /// <summary>The candidate's Parsimony checks, and the Baseline's when none were kept.</summary>
     public const string Parsimony = "parsimony";
+
+    /// <summary>Checking stored parses and Baseline rows for reuse, including any grammar digests read to match them.</summary>
+    public const string ReuseCheck = "reuse-check";
 
     /// <summary>Staging the candidate for the after-side parse, up to the parser starting.</summary>
     public const string Export = "export";
@@ -83,8 +89,11 @@ public static class TrialPhaseNames
     /// <summary>From the after-side parse giving its slot to a waiting run until its parser ran again.</summary>
     public const string ParserStoodAside = "parser-stood-aside";
 
-    /// <summary>Building the Assessment records, evidence and result, up to the commit.</summary>
+    /// <summary>Building the Assessment records, evidence and result, up to committing them.</summary>
     public const string Report = "report";
+
+    /// <summary>Serializing the completion record, taking the report turn, and committing the Assessment batch.</summary>
+    public const string Commit = "commit";
 
     /// <summary>The worker's work after the commit: releasing superseded Trials and pruning copies.</summary>
     public const string Cleanup = "cleanup";
@@ -93,6 +102,9 @@ public static class TrialPhaseNames
     public const string ReportPublish = "report-publish";
 
     /// <summary>The part of the total that no phase names; computed for an answer, never stored.</summary>
+    public const string NotNamed = "not-named";
+
+    /// <summary>Legacy name for <see cref="NotNamed"/>; kept so older readers and tests still compile.</summary>
     public const string Other = "other";
 
     /// <summary>A report refresh reading the Trial's retained parses.</summary>
@@ -122,14 +134,17 @@ public static class TrialPhaseNames
     /// <summary>Whether a phase's seconds are already inside another phase, so a total leaves them out.</summary>
     public static bool IsPartOfAnother(string name) => name is ParserOverlap or SecondPassBefore or SecondPassAfter;
 
+    /// <summary>Whether a phase represents unaccounted residual time (<see cref="NotNamed"/> or legacy <see cref="Other"/>).</summary>
+    public static bool IsResidual(string name) => name is NotNamed or Other;
+
     /// <summary>The phases of a report refresh, in the order an answer lists them.</summary>
     public static IReadOnlyList<string> Refresh { get; } = [Load, Classify, Digest, Store, Alerts, WriteOut];
 
     /// <summary>Every stored phase name, in the order a receipt lists them.</summary>
     public static IReadOnlyList<string> All { get; } =
     [
-        CliPrequeue, ParseBefore, SecondPassBefore, QueueWait, ScratchPrepare, GrammarHealthCandidate,
-        GrammarHealthBaseline, Parsimony, Export, ParserSlotWait, ParserOverlap, ParseAfter, SecondPassAfter,
-        ParserStoodAside, Report, Cleanup, ReportPublish,
+        CliPrequeue, ParseBefore, SecondPassBefore, QueueWait, Setup, ScratchPrepare, GrammarHealthCandidate,
+        GrammarHealthBaseline, Parsimony, ReuseCheck, Export, ParserSlotWait, ParserOverlap, ParseAfter,
+        SecondPassAfter, ParserStoodAside, Report, Commit, Cleanup, ReportPublish,
     ];
 }

@@ -7,12 +7,15 @@ namespace SIL.Motif.Commands;
 
 /// <summary>Where a Trial command's time went.</summary>
 /// <param name="TotalSeconds">Seconds from the command's start to its end.</param>
-/// <param name="Phases">The phases that took time, with the rest of the total as <see cref="TrialPhaseNames.Other"/>.</param>
+/// <param name="Phases">The phases that took time, with the rest of the total as <see cref="TrialPhaseNames.NotNamed"/>.</param>
 /// <param name="BeforeParsedAgain">Why a kept before side was refused and parsed again.</param>
 public sealed record TrialTiming(double TotalSeconds, IReadOnlyList<TrialPhase> Phases, string? BeforeParsedAgain)
 {
     /// <summary>Total non-overlapping seconds spent waiting for parser or small-lane slots.</summary>
     public double? ParserWaitSeconds { get; init; }
+
+    /// <summary>Seconds in the total not accounted for by any named phase (clamped to zero or more).</summary>
+    public double NotNamedSeconds { get; init; }
 }
 
 /// <summary>Builds and words the times a Trial's answer and its job carry.</summary>
@@ -85,15 +88,17 @@ public static class TrialTimes
     public static TrialTiming Totalled(IReadOnlyList<TrialPhase> phases, double totalSeconds, string? parsedAgain)
     {
         ArgumentNullException.ThrowIfNull(phases);
-        var named = phases.Where(phase => phase.Name != TrialPhaseNames.Other).ToList();
+        var named = phases.Where(phase => !TrialPhaseNames.IsResidual(phase.Name)).ToList();
         var waitSeconds = Math.Round(named.Where(phase => phase.Name == TrialPhaseNames.ParserSlotWait)
             .Sum(phase => phase.Seconds), 3);
-        var rest = totalSeconds - named.Where(phase => !TrialPhaseNames.IsPartOfAnother(phase.Name))
-            .Sum(phase => phase.Seconds);
-        if (rest > 0) named.Add(new TrialPhase(TrialPhaseNames.Other, Math.Round(rest, 3)));
+        var rest = Math.Max(0, totalSeconds - named.Where(phase => !TrialPhaseNames.IsPartOfAnother(phase.Name))
+            .Sum(phase => phase.Seconds));
+        var notNamedSeconds = Math.Round(rest, 3);
+        if (notNamedSeconds > 0) named.Add(new TrialPhase(TrialPhaseNames.NotNamed, notNamedSeconds));
         return new(Math.Round(totalSeconds, 3), named, parsedAgain)
         {
             ParserWaitSeconds = waitSeconds > 0 ? waitSeconds : null,
+            NotNamedSeconds = notNamedSeconds,
         };
     }
 
@@ -112,11 +117,12 @@ public static class TrialTimes
         catch (JsonException) { return 0; }
     }
 
-    /// <summary>One line: the total, then every phase over ten seconds, largest first.</summary>
+    /// <summary>One line: the total, then every phase over ten seconds and any residual of at least a second, largest first.</summary>
     public static string Line(double totalSeconds, IReadOnlyList<TrialPhase> phases, string? parsedAgain)
     {
         ArgumentNullException.ThrowIfNull(phases);
-        var parts = phases.Where(phase => phase.Seconds > WorthNaming && !TrialPhaseNames.IsPartOfAnother(phase.Name))
+        var parts = phases.Where(phase => !TrialPhaseNames.IsPartOfAnother(phase.Name) &&
+                (phase.Seconds > WorthNaming || (TrialPhaseNames.IsResidual(phase.Name) && Math.Round(phase.Seconds) >= 1)))
             .OrderByDescending(phase => phase.Seconds)
             .Select(phase => Label(phase.Name) + " " + Duration(phase.Seconds) +
                 (phase.Name == TrialPhaseNames.ParseBefore && parsedAgain is not null
@@ -131,6 +137,7 @@ public static class TrialTimes
     {
         TrialPhaseNames.ParseBefore => "before parse",
         TrialPhaseNames.ParseAfter => "after parse",
+        TrialPhaseNames.NotNamed or TrialPhaseNames.Other => "not named",
         _ => name.Replace('-', ' '),
     };
 
