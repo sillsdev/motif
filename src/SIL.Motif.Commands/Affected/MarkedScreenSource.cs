@@ -90,7 +90,7 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
 
     public MarkedScreenRun Screen(MarkedScreenInput input, Action<string> notice, CancellationToken cancellationToken)
     {
-        if (input.Words.Count == 0) return new MarkedScreenRun([], [], null, "none needed", 0);
+        if (input.Words.Count == 0) return new MarkedScreenRun([], [], null, "none needed", 0) { MarksSent = 0, MarksRefused = 0 };
         var ownedBudget = input.Budget is null ? new AffectedBudget(AffectedBudget.DefaultTotal) : null;
         var budget = input.Budget ?? ownedBudget!;
         var startedAt = budget.ActiveElapsed;
@@ -103,6 +103,8 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
         {
             var wordsPath = WriteWords(scratch, input.Words);
             var spent = TimeSpan.Zero;
+            var marksSent = 0;
+            var marksRefused = 0;
             var fallbacks = new List<MarkedFallback>();
             var gates = new List<MarkedEnvGate>();
             var sides = new List<IReadOnlyList<PanGlossScreenRow>>();
@@ -110,19 +112,22 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
             {
                 notice($"Screening the {side} grammar for {input.Words.Count} words.");
                 var left = input.CostCap - spent;
-                if (left <= TimeSpan.Zero) return Whole(AffectedFallbacks.ScreenStoppedCost, Took(), null);
+                if (left <= TimeSpan.Zero) return Whole(AffectedFallbacks.ScreenStoppedCost, Took(), null, marksSent, marksRefused);
                 var run = RunSide(side, grammar, after, input, wordsPath, scratch, keep, budget, notice, cancellationToken, left);
                 spent += run.Elapsed;
-                if (run.Whole is not null) return Whole(run.Whole, Took(), run.Detail);
+                marksSent += run.SentCount;
+                marksRefused += run.RefusedCount;
+                if (run.Whole is not null) return Whole(run.Whole, Took(), run.Detail, marksSent, marksRefused);
                 fallbacks.AddRange(run.Fallbacks);
                 gates.AddRange(run.EnvGates);
                 // A refusal makes the whole set; the other side cannot change it.
                 if (run.Fallbacks.Count > 0)
-                    return new MarkedScreenRun([], fallbacks, null, Name, Took()) { EnvGates = gates };
+                    return new MarkedScreenRun([], fallbacks, null, Name, Took())
+                    { EnvGates = gates, MarksSent = marksSent, MarksRefused = marksRefused };
                 sides.Add(run.Rows!);
             }
             return new MarkedScreenRun(Merge(input.Words, sides[0], sides[1]), fallbacks, null, Name, Took())
-            { EnvGates = gates };
+            { EnvGates = gates, MarksSent = marksSent, MarksRefused = marksRefused };
         }
         finally
         {
@@ -137,6 +142,81 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
         public string? Detail { get; init; }
         public IReadOnlyList<MarkedEnvGate> EnvGates { get; init; } = [];
         public TimeSpan Elapsed { get; init; }
+        public int SentCount { get; init; }
+        public int RefusedCount { get; init; }
+    }
+
+    /// <summary>One side's deduplicated wire payload and the map back to every original query name it stands for.</summary>
+    /// <param name="Json">The <c>pangloss.screen-queries</c> JSON holding one entry per distinct payload.</param>
+    /// <param name="UniqueCount">The number of distinct queries actually sent on this side.</param>
+    /// <param name="Aliases">Maps each sent canonical query name to every original query name sharing its payload, in input order.</param>
+    /// <param name="HasAliases">True when at least one canonical query stands for more than one original query name.</param>
+    internal sealed record SideQueries(string Json, int UniqueCount,
+        IReadOnlyDictionary<string, string[]> Aliases, bool HasAliases);
+
+    /// <summary>
+    /// Groups <paramref name="marks"/> by exact <c>objects</c> payload for one side, keeping the first query name per
+    /// distinct payload as the canonical name sent to PanGloss.
+    /// </summary>
+    internal static SideQueries BuildSideQueries(AffectedMarks marks, bool after)
+    {
+        var sent = new List<object>();
+        var aliasesByPayload = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var canonicalByPayload = new Dictionary<string, string>(StringComparer.Ordinal);
+        var hasAliases = false;
+        foreach (var query in marks.Queries)
+        {
+            var objects = (after ? query.After : query.Before).Select(AffectedMarks.WireObject).ToArray();
+            var payload = JsonSerializer.Serialize(objects);
+            if (aliasesByPayload.TryGetValue(payload, out var group))
+            {
+                group.Add(query.Name);
+                hasAliases = true;
+                continue;
+            }
+            aliasesByPayload[payload] = [query.Name];
+            canonicalByPayload[payload] = query.Name;
+            sent.Add(new { name = query.Name, objects });
+        }
+        var aliases = new Dictionary<string, string[]>(canonicalByPayload.Count, StringComparer.Ordinal);
+        foreach (var (payload, canonical) in canonicalByPayload)
+            aliases[canonical] = [.. aliasesByPayload[payload]];
+        var json = "{\"schema\":\"pangloss.screen-queries\",\"schemaVersion\":1,\"queries\":" + JsonSerializer.Serialize(sent) + "}";
+        return new SideQueries(json, sent.Count, aliases, hasAliases);
+    }
+
+    private static string[] AliasesOf(IReadOnlyDictionary<string, string[]> aliases, string name) =>
+        aliases.TryGetValue(name, out var group) ? group : [name];
+
+    private static IReadOnlyList<PanGlossScreenRow> ExpandAliases(IReadOnlyList<PanGlossScreenRow> rows, SideQueries sideQueries)
+    {
+        if (!sideQueries.HasAliases) return rows;
+        var expanded = new PanGlossScreenRow[rows.Count];
+        var aliases = sideQueries.Aliases;
+        for (var at = 0; at < rows.Count; at++)
+        {
+            var row = rows[at];
+            if (row.Uses.Count == 0)
+            {
+                expanded[at] = row;
+                continue;
+            }
+            if (row.Uses.Count == 1)
+            {
+                expanded[at] = aliases.TryGetValue(row.Uses[0], out var group) && group.Length > 1
+                    ? row with { Uses = group }
+                    : row;
+                continue;
+            }
+            var uses = new List<string>(row.Uses.Count);
+            foreach (var name in row.Uses)
+            {
+                if (aliases.TryGetValue(name, out var group)) uses.AddRange(group);
+                else uses.Add(name);
+            }
+            expanded[at] = row with { Uses = uses };
+        }
+        return expanded;
     }
 
     private Side RunSide(string side, string grammar, bool after, MarkedScreenInput input, string wordsPath, string scratch, bool keep,
@@ -151,8 +231,9 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
         var queriesPath = Path.Combine(scratch, $"queries-{side}.json");
         var rowsPath = Path.Combine(scratch, $"rows-{side}.jsonl");
         var summaryPath = Path.Combine(scratch, $"summary-{side}.json");
-        File.WriteAllText(queriesPath, QueriesFile(input.Marks, after), Utf8);
-        var cap = budget.Cap(WallClockCap(input.Words.Count, input.Marks.Queries.Count()), out var boundByBudget);
+        var sideQueries = BuildSideQueries(input.Marks, after);
+        File.WriteAllText(queriesPath, sideQueries.Json, Utf8);
+        var cap = budget.Cap(WallClockCap(input.Words.Count, sideQueries.UniqueCount), out var boundByBudget);
         var boundByCost = costCap is { } cost && (cap == Timeout.InfiniteTimeSpan || cost < cap);
         if (boundByCost) (cap, boundByBudget) = (costCap!.Value, false);
         // The deadline stops the side in the slot wait or the parser; the invoker kills the child.
@@ -200,19 +281,20 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
             if (outcome is PanGlossOutcome.Unavailable { SlotsBusy: true })
             {
                 budget.MarkExceeded("slots");
-                return new Side(null, [], AffectedBudget.SlotsReason) { Detail = outcome.Message };
+                return new Side(null, [], AffectedBudget.SlotsReason) { Detail = outcome.Message, SentCount = sideQueries.UniqueCount };
             }
             if (budget.Token.IsCancellationRequested || (outcome is PanGlossOutcome.TimedOut && boundByBudget))
             {
                 budget.MarkExceeded(side);
-                return new Side(null, [], AffectedBudget.TotalReason) { Detail = $"The affected budget ({budget}) ran out during the {side} screen." };
+                return new Side(null, [], AffectedBudget.TotalReason)
+                { Detail = $"The affected budget ({budget}) ran out during the {side} screen.", SentCount = sideQueries.UniqueCount };
             }
             if (outcome is PanGlossOutcome.TimedOut && boundByCost)
-                return new Side(null, [], AffectedFallbacks.ScreenStoppedCost) { Elapsed = elapsed };
+                return new Side(null, [], AffectedFallbacks.ScreenStoppedCost) { Elapsed = elapsed, SentCount = sideQueries.UniqueCount };
             if (outcome is PanGlossOutcome.Cancelled) throw new OperationCanceledException(cancellationToken);
         }
         if (outcome is not PanGlossOutcome.Completed)
-            return new Side(null, [], FailureReason(side, outcome)) { Detail = outcome.Message };
+            return new Side(null, [], FailureReason(side, outcome)) { Detail = outcome.Message, SentCount = sideQueries.UniqueCount };
         try
         {
             using var summary = JsonDocument.Parse(File.ReadAllText(summaryPath));
@@ -221,43 +303,58 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
             if (StoppedReason(root) is { } stopReason && (budgetStop || stopReason == DeadlineStop || !AnyQueryRefused(root)))
             {
                 if (!budgetStop && stopReason == DeadlineStop && boundByCost)
-                    return new Side(null, [], AffectedFallbacks.ScreenStoppedCost) { Elapsed = elapsed };
+                    return new Side(null, [], AffectedFallbacks.ScreenStoppedCost) { Elapsed = elapsed, SentCount = sideQueries.UniqueCount };
                 // Words without a row are undecided, never no; the deadline is the budget's if it bound the cap.
                 if (budgetStop || (stopReason == DeadlineStop && boundByBudget)) budget.MarkExceeded(side);
                 var reason = budget.Exceeded ? AffectedBudget.TotalReason
                     : stopReason == DeadlineStop ? $"{AffectedFallbacks.ScreenUnavailable}:{side}-timed-out"
                     : $"{AffectedFallbacks.ScreenUnavailable}:{side}-stopped";
-                return new Side(null, [], reason) { Detail = $"The {side} screen stopped early ({stopReason}){WordsDone(root)}." };
+                return new Side(null, [], reason)
+                { Detail = $"The {side} screen stopped early ({stopReason}){WordsDone(root)}.", SentCount = sideQueries.UniqueCount };
             }
             // A stopped build carries stopReason too, so it was labelled above.
             if (root.TryGetProperty("build", out var build) && build.ValueKind == JsonValueKind.Object && build.TryGetProperty("status", out var status)
                 && BuildFallback(side, status, build) is { } buildFallback)
-                return new Side(null, [], buildFallback);
+                return new Side(null, [], buildFallback) { SentCount = sideQueries.UniqueCount };
             var refused = new List<MarkedFallback>();
+            var refusedUnique = 0;
             var gates = new List<MarkedEnvGate>();
             if (root.TryGetProperty("queries", out var queries) && queries.ValueKind == JsonValueKind.Object)
                 foreach (var query in queries.EnumerateObject())
                 {
+                    var names = AliasesOf(sideQueries.Aliases, query.Name);
                     if (query.Value.TryGetProperty("status", out var state) && state.GetString() == "refused")
-                        refused.Add(new MarkedFallback(query.Name, side, query.Value.TryGetProperty("code", out var code) ? code.GetString() ?? "unknown" : "unknown"));
+                    {
+                        refusedUnique++;
+                        var code = query.Value.TryGetProperty("code", out var codeProp) ? codeProp.GetString() ?? "unknown" : "unknown";
+                        foreach (var name in names)
+                            refused.Add(new MarkedFallback(name, side, code));
+                    }
                     if (query.Value.TryGetProperty("envGate", out var gate) && gate.ValueKind == JsonValueKind.Object)
-                        gates.Add(new MarkedEnvGate(query.Name, side,
-                            gate.TryGetProperty("status", out var gateStatus) ? gateStatus.GetString() ?? "unknown" : "unknown",
-                            gate.TryGetProperty("reason", out var gateReason) ? gateReason.GetString() : null));
+                    {
+                        var gateStatus = gate.TryGetProperty("status", out var statusProp) ? statusProp.GetString() ?? "unknown" : "unknown";
+                        var gateReason = gate.TryGetProperty("reason", out var reasonProp) ? reasonProp.GetString() : null;
+                        foreach (var name in names)
+                            gates.Add(new MarkedEnvGate(name, side, gateStatus, gateReason));
+                    }
                 }
             // Refused rows are deleted unread.
-            if (refused.Count > 0) return new Side(null, refused, null) { EnvGates = gates, Elapsed = elapsed };
-            var rows = PanGlossScreenRows.Read(BoundedLines(File.ReadLines(rowsPath), budget, cancellationToken), input.Words);
-            return new Side(rows, refused, null) { EnvGates = gates, Elapsed = elapsed };
+            if (refused.Count > 0)
+                return new Side(null, refused, null)
+                { EnvGates = gates, Elapsed = elapsed, SentCount = sideQueries.UniqueCount, RefusedCount = refusedUnique };
+            var rows = ExpandAliases(PanGlossScreenRows.Read(BoundedLines(File.ReadLines(rowsPath), budget, cancellationToken), input.Words), sideQueries);
+            return new Side(rows, refused, null)
+            { EnvGates = gates, Elapsed = elapsed, SentCount = sideQueries.UniqueCount, RefusedCount = refusedUnique };
         }
         catch (AffectedBudgetExceededException)
         {
             budget.MarkExceeded("rows");
-            return new Side(null, [], AffectedBudget.TotalReason) { Detail = $"The affected budget ({budget}) ran out reading the {side} rows." };
+            return new Side(null, [], AffectedBudget.TotalReason)
+            { Detail = $"The affected budget ({budget}) ran out reading the {side} rows.", SentCount = sideQueries.UniqueCount };
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or ScreenRowException)
         {
-            return new Side(null, [], $"{AffectedFallbacks.ScreenUnavailable}:{side}-unreadable");
+            return new Side(null, [], $"{AffectedFallbacks.ScreenUnavailable}:{side}-unreadable") { SentCount = sideQueries.UniqueCount };
         }
         finally
         {
@@ -332,8 +429,8 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
 
     /// <summary>
     /// The longest one side may run: <see cref="CapBase"/> plus <see cref="CapMillisecondsPerWord"/> per word, times max(1, queries / <see cref="CapQueriesPerUnit"/>).
-    /// PanGloss bounds space but not time, and it answers its queries one after another, so time grows with queries times words (a replay
-    /// took over 1,400 s on 154,004 words at 1,400 queries). A cap too long for a timer is none; the caller's cancellation still ends a run.
+    /// PanGloss bounds space but not time; although it batches eligible queries before answering surviving words per query,
+    /// wall time still scales with unique queries sent times words. A cap too long for a timer is none; the caller's cancellation still ends a run.
     /// </summary>
     internal static TimeSpan WallClockCap(int words, int queries)
     {
@@ -360,9 +457,6 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
         _ => "run-failed",
     };
 
-    private static string QueriesFile(AffectedMarks marks, bool after) =>
-        "{\"schema\":\"pangloss.screen-queries\",\"schemaVersion\":1,\"queries\":" + marks.QueriesJson(after) + "}";
-
     // Maybe if a run says so, else undecided, else no; an undecided outcome voids a no unless unasked.
     internal static IReadOnlyList<MarkedWord> Merge(IReadOnlyList<string> words, IReadOnlyList<PanGlossScreenRow> before, IReadOnlyList<PanGlossScreenRow> after)
     {
@@ -388,8 +482,8 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
         return merged;
     }
 
-    private static MarkedScreenRun Whole(string reason, double seconds, string? detail) =>
-        new([], [], reason, Name, seconds) { FailureDetail = detail };
+    private static MarkedScreenRun Whole(string reason, double seconds, string? detail, int marksSent, int marksRefused) =>
+        new([], [], reason, Name, seconds) { FailureDetail = detail, MarksSent = marksSent, MarksRefused = marksRefused };
 }
 
 /// <summary>The screen's scratch folder cannot be made; the message names the folder and the fix.</summary>
