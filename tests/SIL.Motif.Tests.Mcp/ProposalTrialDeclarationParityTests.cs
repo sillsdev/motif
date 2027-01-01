@@ -73,7 +73,7 @@ public sealed class ProposalTrialDeclarationParityTests(PristineProjectFixture p
     }
 
     /// <summary>A finished Trial of one word that stopped at the work limit, with no report yet.</summary>
-    private static void RecordCappedTrial(string projectPath, string key)
+    private static void RecordCappedTrial(string projectPath, string key, string text = "beta")
     {
         using var database = ProjectMotifDatabase.Open(projectPath);
         using (var connection = database.OpenConnection())
@@ -86,24 +86,24 @@ public sealed class ProposalTrialDeclarationParityTests(PristineProjectFixture p
         var digest = "sha256:" + new string('a', 64);
         var baseline = new BaselineToken("00000000-0000-0000-0000-000000000001", digest, "1", "2026-01-01T00:00:00Z", digest);
         var inputs = new FrozenReviewInputs(key, Proposal, "scope", "manifest", null, [], [],
-            [new ReviewPlannedCase("beta", "beta", "beta", "ws", null, [], [])]);
+            [new ReviewPlannedCase("beta", "beta", text, "ws", null, [], [])]);
         var reference = ReviewInputArtifacts.Store(database,
             new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>()) { Baseline = baseline });
         var proposalJson = JsonSerializer.Serialize(new
         { contractVersions = new Dictionary<string, string>(), proposalId = Proposal, operations = Array.Empty<object>() });
         var analysis = new ParseAnalysis([new ParseMorph("11111111-1111-1111-1111-111111111111",
             "33333333-3333-3333-3333-333333333333", null, null)]);
-        var word = new ParseWordEvidence("pangloss.parse-analysis", 0, "beta", 0, false, false, false, [analysis], []);
+        var word = new ParseWordEvidence("pangloss.parse-analysis", 0, text, 0, false, false, false, [analysis], []);
         var after = word with { Capped = true };
         var assessment = "assessment/" + Guid.NewGuid().ToString("N");
         new AssessmentRepository(database).Record(new NewAssessmentRecord(assessment, null, null, "pangloss", "Coverage", "{}",
-            "scope", new AssessmentSubject.Words(Selection.Create("scope", ["beta"]), "none", "1"),
+            "scope", new AssessmentSubject.Words(Selection.Create("scope", [text]), "none", "1"),
             JsonSerializer.Serialize(baseline, MotifJson.CreateOptions()), null, null, "grammar", null, null, null,
-            new AssessmentRecordMaterial.Words([new AssessedWord("beta", "capped", []) { Morphology = after }], null)));
+            new AssessmentRecordMaterial.Words([new AssessedWord(text, "capped", []) { Morphology = after }], null)));
         var input = new TrialJobInput(StoredProposalRevision.Content(database, proposalJson), null, ReviewInputs: reference)
         {
             Build = TrialBuildCheck.Running(null),
-            ReviewBeforePartial = TrialReviewEvidence.StoreBefore(database, [new TrialReviewObservation("beta", "beta", "analysed", word)]),
+            ReviewBeforePartial = TrialReviewEvidence.StoreBefore(database, [new TrialReviewObservation("beta", text, "analysed", word)]),
         };
         var jobs = new JobRepository(database);
         var job = jobs.Create("declare-" + Guid.NewGuid().ToString("N"), key, "trial",
@@ -117,6 +117,39 @@ public sealed class ProposalTrialDeclarationParityTests(PristineProjectFixture p
             droppedGrammar = new DroppedGrammar([], 0),
             reviewAfter = new[] { new ReviewAfterPartition("ws", ["beta"], [assessment]) },
         }, MotifJson.CreateOptions()));
+    }
+
+    [Fact]
+    public async Task ThePageOverMcpWritesItsWordsAsTheyAre()
+    {
+        var projectPath = pristine.CopyProjectFile();
+        using var privateRoot = PrivateManagedRoot.UseTemporary("SIL.Motif.Tests.ReadTools");
+        var managedRoot = RunnerOptions.ResolveRoot();
+        var key = ProjectWorkspaceKey.Compute(new ProjectLocator(projectPath, Path.GetFileNameWithoutExtension(projectPath)));
+        using (var machine = MachineDatabase.Open(managedRoot))
+            new KnownProjectRegistry(machine).Record(key, projectPath, DateTimeOffset.UtcNow);
+        var text = new string('\u0915', 24);
+        RecordCappedTrial(projectPath, key, text);
+        var context = new ServerContext(projectPath, "1.0", new NoRunnerLauncher(new JobRunnerLaunchOptions(managedRoot, null)),
+            new ActivityLog(), ToolProfile.Builtin, TextWriter.Null).ForActor(TestActors.Mcp);
+
+        var response = await MotifMcpServer.CallAsync(context, MotifMcpServer.Expose(ToolProfile.Load("full")),
+            "motif_proposal_trial", new Dictionary<string, JsonElement>
+            {
+                ["proposal_id"] = JsonSerializer.SerializeToElement(Proposal),
+                ["project"] = JsonSerializer.SerializeToElement(projectPath),
+                ["refresh_report"] = JsonSerializer.SerializeToElement(true),
+            }, CancellationToken.None);
+
+        var content = Assert.IsType<ModelContextProtocol.Protocol.TextContentBlock>(response.Content[0]).Text;
+        var envelope = content.Split("\nNext: ")[0];
+        Assert.Contains("\"page\"", envelope);
+        Assert.Contains(text, envelope);
+        var bytes = Encoding.UTF8.GetByteCount(JsonNode.Parse(envelope)!["result"]!.ToJsonString(new JsonSerializerOptions
+        {
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        }));
+        Assert.True(bytes <= 8192, $"motif_proposal_trial: the summary is {bytes} bytes, over 8192.");
     }
 
     [Theory]

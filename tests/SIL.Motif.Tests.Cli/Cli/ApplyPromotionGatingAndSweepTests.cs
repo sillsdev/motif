@@ -469,7 +469,7 @@ public sealed class ApplyPromotionGatingAndSweepTests
         Assert.Contains("\"gamma\"", refused.Refusal!.Message, StringComparison.Ordinal);
         Assert.Equal("proposed", GetRecord(proposalId).Status);
         var shown = CliInProcess.Run(Path.GetDirectoryName(_fwDataPath)!, null, false,
-            "proposal", "trial", "--project", _fwDataPath, proposalId, "--job", jobId);
+            "proposal", "trial", "--project", _fwDataPath, proposalId, "--job", jobId, "--json");
         Assert.True(shown.ExitCode == 0, shown.Output + shown.Error);
         Assert.Contains("Apply will refuse", shown.Output, StringComparison.Ordinal);
         Assert.Contains("--expect-capped", shown.Output, StringComparison.Ordinal);
@@ -620,12 +620,12 @@ public sealed class ApplyPromotionGatingAndSweepTests
         var newest = RecordCorrectnessTrialWithCappedWord(proposalId, "memory-capped", cappedBefore: true,
             startTimeExpectedCapped: null, outsideWord: "gamma");
 
-        Assert.DoesNotContain("Apply will refuse", ShownTrial(proposalId, older), StringComparison.Ordinal);
+        Assert.Null(JsonNode.Parse(ShownTrial(proposalId, older))!["applyWillRefuse"]);
         Assert.Contains("Apply will refuse", ShownTrial(proposalId, newest), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void AFailureWhileWeighingTheStoppedWordsLeavesTheReportWithoutTheLine()
+    public void AFailureWhileWeighingTheStoppedWordsIsSaidInTheReport()
     {
         var proposalId = UseGatedTrial();
         var jobId = RecordCorrectnessTrialWithCappedWord(proposalId, "memory-capped", cappedBefore: true,
@@ -639,13 +639,14 @@ public sealed class ApplyPromotionGatingAndSweepTests
 
         var answer = ApplyAuthorization.WithRefusedStops(read, database, TestActors.Person, null);
 
-        Assert.Same(read, answer);
+        var line = Assert.IsType<AvailableTrialResult>(answer.Value).Report.StoppedUnheldLine();
+        Assert.Contains("could not read whether Apply would refuse", line, StringComparison.Ordinal);
     }
 
     private string ShownTrial(string proposalId, string jobId)
     {
         var shown = CliInProcess.Run(Path.GetDirectoryName(_fwDataPath)!, null, false,
-            "proposal", "trial", "--project", _fwDataPath, proposalId, "--job", jobId);
+            "proposal", "trial", "--project", _fwDataPath, proposalId, "--job", jobId, "--json");
         Assert.True(shown.ExitCode == 0, shown.Output + shown.Error);
         return shown.Output;
     }

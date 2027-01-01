@@ -14,7 +14,8 @@ internal static class TrialReviewTools
             busyPatience, cancellation, context.JobParserPath,
             reportWait: busyPatience, asker: context.Actor);
         if (!read.Succeeded) return ToolOutcome.Refused(read.Refusal!);
-        var answer = ProposalTrialReads.Summarize(context.ProjectPath, read.Value!);
+        var answer = ProposalTrialReads.Summarize(context.ProjectPath, read.Value!, context.Actor,
+            context.JobParserPath);
         return answer.Succeeded ? ToolOutcome.Ok(JsonNode.Parse(answer.Value!.Json)!, jobId: job) : ToolOutcome.Refused(answer.Refusal!);
     }
 }

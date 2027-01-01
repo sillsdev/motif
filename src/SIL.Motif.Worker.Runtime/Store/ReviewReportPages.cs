@@ -1642,6 +1642,13 @@ public sealed partial class ReviewReportRepository
             "SELECT 1 FROM ReviewReportEvents WHERE ReportId=$report AND CaseKey=$case AND json_extract(FactsJson,'$.referenceConfirmed')=1 LIMIT 1;",
             ("$report", report), ("$case", key));
         if (command.ExecuteScalar() is not null) causes.Add("reference-reading-lost");
+        if (facts.LossKind is { } lossKind) causes.Add(lossKind switch
+        {
+            TrialChangeKind.AnotherMeaning => "lost-reading/same-parts-another-meaning",
+            TrialChangeKind.DuplicateGone => "lost-reading/duplicate-gone",
+            TrialChangeKind.OtherGrammar => "lost-reading/same-parts-other-grammar",
+            _ => "lost-reading/reading-gone",
+        });
         if (facts.NewlyAcceptedNegative) causes.Add("negative-now-parsing");
         foreach (var reason in facts.Before.StopReasons.Concat(facts.After.StopReasons).Distinct(StringComparer.Ordinal))
             causes.Add("incomplete/" + reason);
@@ -1724,7 +1731,8 @@ public sealed partial class ReviewReportRepository
     private sealed record CaseIndexFacts(bool NewNoParse, bool NewApprovedLoss, bool NewlyAcceptedNegative,
         IReadOnlyList<ReviewFlagId> Flags, IReadOnlyList<string> Limitations, ReviewCaseSideFacts Before, ReviewCaseSideFacts After,
         bool ReadingsAvailable, bool ExpectationsAvailable, bool SourcesAvailable, bool? Changed,
-        SideTotals? BeforeCounts, SideTotals? AfterCounts, int? BeforeReadings = null, int? AfterReadings = null);
+        SideTotals? BeforeCounts, SideTotals? AfterCounts, int? BeforeReadings = null, int? AfterReadings = null,
+        TrialChangeKind? LossKind = null);
 }
 
 internal static class ReviewReportPages

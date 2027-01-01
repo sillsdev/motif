@@ -1,12 +1,34 @@
 # Read a Trial report
 
-`proposal trial` reads the saved report of a Proposal's Trial, with the gate's answer. It reads stored evidence, does not rerun the parser, and needs no developer setting. Every answer is JSON of at most 8 KB; a longer list is written to a file, never cut.
+`proposal trial` reads the saved report of a Proposal's Trial, with the gate's answer. It reads stored evidence, does not rerun the parser, and needs no developer setting. As text it prints one short page; with `--json` it answers at most 8 KB of JSON. A longer list is written to a file, never cut.
 
 ```powershell
 motif proposal trial --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" <proposalId> --json
 ```
 
 With no selector the command reads the gate Trial for this Proposal: the newest gating Trial. `--job <id>` or `--report <id>` picks another, and `--latest` alone reads the newest job's id, status and `reportId` without the report. A Trial that measured only a chosen word list never replaces the gate Trial; when a newer one exists the answer names it in `latestWorkingSetTrial`.
+
+## The page
+
+Without `--json`, the command prints what needs your decision, then what the change does, on at most 25 lines. The JSON carries the same page as `page` (`heading`, `decisions`, `changes`, `notes`, `fullReport`), and so does `motif_proposal_trial`.
+
+The page asks the checks `apply --proposal` itself makes, for the one reading it: a person or an agent. Its heading is one of three.
+
+- `Nothing needs you.` those checks pass now, the report is current and no [Alert](cmd:trial) marks an approved reading lost, a misspelled word now read or a disapproved reading gained.
+- `n decisions for you.` the first is Apply's refusal, in Apply's own words, with the command that settles it; Apply may have more behind it. Where the gate refuses the Trial the page reports, its holds are asked one by one instead. An out-of-date report, the Alerts and the gate's holds follow.
+- `Not known whether Apply would go through:` and why, when the project, the store or the Alerts could not be read, or FieldWorks has the project open.
+
+Where the Grammar Guide holds an ambiguity pattern, or the Proposal changes one, the page tries the change on a private copy and refuses a stale or dangling pattern link as Apply would; nothing is saved. A project with no Research Notebook gets a note, because `apply --note` is refused there. The answer holds for now: Apply checks the project again when it runs, and what only a running Apply can find (another writer, a failed save) is not checked by the page. Without an ambiguity pattern the change is not run, so a removal or effect the Dry Run did not list is found only by Apply. A declined, withdrawn or superseded Proposal gets one line and no questions about its words (an agent on the CLI is offered `reopen`); an applied one gets a note saying so. Coverage that an Apply would not record is a note.
+
+There is one question for each thing to decide, with the words it covers (the most used first) and one command per answer. A later file of one kind replaces the earlier one, so there is one question per kind of file and that file must hold every word of it, and any line you gave before. `--expect-gold-doubled` and `--expect-open` take `word<TAB>why` lines; `--expect-lost-reading` takes `word<TAB>why`, or one `cause<TAB>why` line per cause, which the question prints. A rise in parser work is accepted with `--expect-work "<reason>"`. With more than three questions the page names the command (`--limit 200`) that prints as many as fit. `Not sure` records a comment on the Proposal; the Trial stays held. The whole word lists are in the file that `--out <file.jsonl> --select report,rows` writes.
+
+What the change does is counted once per word, by its most serious change: can no longer be read; can no longer be split into the grammar's sounds; loses a reading; keeps the same parts with other grammatical information or another meaning; was not finished or not tested, so what changed is not known; gains another reading; loses a duplicate reading only; can now be read. A word that loses a duplicate and gains a reading is counted as gaining.
+
+Uses are running words in the project's Texts. A figure Motif does not have is named as unknown, never shown as 0; a word of a writing system other than the default one has unknown uses. Meanings are read from the Baseline the Trial was measured on. When that is no longer the current one, or a sense is not in it or not known, the page says so and prints no other sense in its place.
+
+The page is shortened to fit the answer: fewer words named, then clipped words and meanings, and it says how many are not named. Counts, questions and commands are never cut; if even that does not fit, the answer keeps its figures and gives only the page's heading and where to read the rest.
+
+A report saved without the counts still opens and says so; `--refresh-report` counts them. In the rows, a word that keeps a reading but lost one has the cause `lost-reading/same-parts-another-meaning`, `lost-reading/same-parts-other-grammar`, `lost-reading/duplicate-gone` or `lost-reading/reading-gone`. A duplicate has the same entries, senses and grammatical information as a reading that remains. These compare ids, so two separate entries that read alike count as a reading gone.
 
 ## Read
 

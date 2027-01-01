@@ -338,9 +338,15 @@ public sealed record ReportView(
     [JsonIgnore]
     public string? StoppedProjectArg { get; init; }
 
+    /// <summary>Why the stopped words Apply would refuse could not be read; said in words, never on the wire as a field.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? StoppedRefusalUnread { get; init; }
+
     /// <summary>That Apply will refuse a green Trial's Proposal for its stopped words, or null when it will not.</summary>
     public string? StoppedUnheldLine()
     {
+        if (StoppedRefusalUnread is { } why)
+            return "Motif could not read whether Apply would refuse the stopped words: " + why;
         if (Gate?.State != TrialGateState.Green || StoppedRefusedWords is not { } refused) return null;
         return $"Apply will refuse this Proposal ({Commands.RefusalCodes.ApplyNotReady}): {refused} word(s) were stopped " +
             "at a limit and the gate does not hold them." +
@@ -387,6 +393,10 @@ public sealed record ReportView(
     /// <summary>What was declared on the saved Trial after it finished, and by whom; null when nothing was.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<TrialLaterDeclaration>? LaterDeclarations { get; init; }
+
+    /// <summary>What the change did to the words, counted at publishing; null on a report that did not count it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TrialChangeFacts? ChangeFacts { get; init; }
 
     /// <summary>When this report was last produced again from its retained evidence and so made the one Apply judges; null when it never was. <c>CreatedUtc</c> is never overwritten.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

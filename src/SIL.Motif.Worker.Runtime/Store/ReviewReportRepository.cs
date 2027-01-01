@@ -321,6 +321,8 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
                         Changed = item.Limitations.Contains(ReviewCaseClassifier.ReadingIdentityUnavailable) ? null :
                             item.Changed ?? (item.NewNoParse || item.NewApprovedLoss || item.NewlyAcceptedNegative ||
                                 item.ReadingLosses.Count > 0 ? true : null) }, ReviewJson.Options);
+                    if (item.LossKind is { } lossKind)
+                        facts = facts[..^1] + ",\"lossKind\":" + JsonSerializer.Serialize(lossKind, ReviewJson.Options) + "}";
                     detailBytes = checked(detailBytes + Cost(item.CaseKey, item.WordKey, item.Word, item.WritingSystemId, facts));
                     rows.Execute("INSERT INTO ReviewReportCases VALUES ($id,$case,$wordkey,$word,$ws,$wordSort,$wsSort,$facts);",
                         ("$id", reportId.Value), ("$case", item.CaseKey), ("$wordkey", item.WordKey),

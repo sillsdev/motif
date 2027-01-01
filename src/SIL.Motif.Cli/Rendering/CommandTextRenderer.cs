@@ -165,7 +165,7 @@ public static class CommandTextRenderer
             GrammarProgressResponse r => GrammarProgressText.Render(r),
             GrammarDuplicationResponse r => GrammarProgressText.RenderDuplication(r),
             ReadingDelta r => ReadingDeltaText.Render(r),
-            ProposalTrialAnswer r => JsonNode.Parse(r.Json)!.ToJsonString(new JsonSerializerOptions { WriteIndented = true }),
+            ProposalTrialAnswer r => TrialReviewTextRenderer.Summary(r.Json),
             TrialRecord r => AssessmentTextRenderer.RenderTrial(r),
             TrialReviewResult r => TrialReviewTextRenderer.Render(r),
             JobEnqueuedResponse r => r.JobId + Environment.NewLine,

@@ -67,7 +67,11 @@ public sealed class ApplyAdmissionArchitectureTests
         string[] Naming(string needle) => sources.Where(item => item.Value.Contains(needle, StringComparison.Ordinal))
             .Select(item => item.Key.Split('|')[0]).Order(StringComparer.Ordinal).ToArray();
 
-        Assert.Equal(["ProposalCommands.cs"], Naming("ProposalApplier.Apply(cache"));
+        // ApplyVerdict runs the operations on a copy it never saves; only ProposalCommands writes.
+        Assert.Equal(["ApplyVerdict.cs", "ProposalCommands.cs"], Naming("ProposalApplier.Apply(cache"));
+        var verdict = sources.Single(item => item.Key.StartsWith("ApplyVerdict.cs|", StringComparison.Ordinal)).Value;
+        Assert.Contains("new SavedProjectRead(project)", verdict, StringComparison.Ordinal);
+        Assert.DoesNotContain("Save(", verdict, StringComparison.Ordinal);
         Assert.Equal(["ApplyAuthorization.cs", "AutonomousTrialGate.cs", "PendingChangesWorkflow.cs",
                 "TrialReviewCommands.cs"],
             Naming("TrialBuildCheck.Refuse"));

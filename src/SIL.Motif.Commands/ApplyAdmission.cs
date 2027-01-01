@@ -89,6 +89,26 @@ internal static class ApplyAdmission
     /// <summary>The rules in the order they run, by name.</summary>
     internal static IReadOnlyList<string> RuleNames => [.. Rules.Select(rule => rule.Name)];
 
+    /// <summary>True for the refusal whose questions are the gate's own holds.</summary>
+    internal static bool IsGateHold(Refusal refusal) => refusal.Code == RefusalCodes.ApplyTrialGate;
+
+    /// <summary>What settles a refusal of admission or of the gate, as answers a person can run; none for another code.</summary>
+    internal static (string Say, string Command)[] Settles(string code, string proposal, (string, string) runAgain,
+        bool agent) =>
+        code switch
+        {
+            RefusalCodes.ApplyTrialBuildDiffers or RefusalCodes.ApplyTrialGate => [runAgain],
+            RefusalCodes.ApplyPendingChanges =>
+                [(agent ? "Ask the person to apply the pending changes first" : "Apply the pending changes first",
+                    "motif apply --all-pending --project <fwdata>")],
+            RefusalCodes.ApplyPersonApprovalsNeedPerson or RefusalCodes.ApplyTextDeleteNeedsPerson or
+                RefusalCodes.ApplyAgentChangesUncited or RefusalCodes.GuidePatternApprovedPersonOnly =>
+                [("Ask the person to apply it", "motif apply --proposal " + proposal + " --project <fwdata>")],
+            RefusalCodes.ApplyGuideSectionMissing =>
+                [("See the sections that exist", "motif guide list --project <fwdata>")],
+            _ => [],
+        };
+
     /// <summary>The first refusal among the rules of <paramref name="phases"/>, in list order, or null when the Proposal may be applied.</summary>
     internal static Refusal? Check(ApplyAdmissionContext context, ApplyAdmissionPhase phases)
     {

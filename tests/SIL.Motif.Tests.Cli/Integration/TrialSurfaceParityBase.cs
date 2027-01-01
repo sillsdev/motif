@@ -47,6 +47,9 @@ public abstract partial class TrialSurfaceParityBase
                 : pair.Key == "bytes" && obj.ContainsKey("sha256") ? JsonValue.Create("<size>") : Mask(pair.Value)))),
         JsonArray array => new JsonArray(array.Select(Mask).ToArray()),
         JsonValue value when value.TryGetValue<string>(out var text) && (Volatile().IsMatch(text) || UnderTemp(text)) => JsonValue.Create("<id>"),
+        // A command on the page names the Proposal inside its text, and the id is new on every run.
+        JsonValue value when value.TryGetValue<string>(out var text) => JsonValue.Create(
+            System.Text.RegularExpressions.Regex.Replace(text, "proposal/[A-Za-z0-9_-]{22}", "proposal/<id>")),
         _ => node?.DeepClone(),
     };
 

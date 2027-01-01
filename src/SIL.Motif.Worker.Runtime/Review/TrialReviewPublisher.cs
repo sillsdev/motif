@@ -13,6 +13,7 @@ using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Host.Analysis;
 using SIL.Motif.Model.DryRun;
 using SIL.Motif.Worker.Jobs;
@@ -41,7 +42,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
     /// <summary>Runs between building a report and storing it, so a test can publish in that window.</summary>
     internal static readonly AsyncLocal<Action?> BeforeStoringForTests = new();
 
-    private const string Algorithm = "review-v8";
+    private const string Algorithm = "review-v9";
 
     /// <summary>Lets a test publish as an earlier counting rule did.</summary>
     internal static readonly AsyncLocal<string?> AlgorithmForTests = new();
@@ -77,6 +78,43 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
     }
 
     private const int MaxAttempts = 3;
+
+    // Running words per form in the counted Texts of the Trial's own Baseline; null when Motif cannot say.
+    private (IReadOnlyDictionary<string, long>? Uses, string? DefaultWritingSystem) UsesByWord(string projectKey,
+        string baselineSemanticDigest)
+    {
+        try
+        {
+            if (new BaselineRepository(_database).GetCurrentEvidence(projectKey) is not { } evidence ||
+                evidence.Baseline.Token.SemanticSnapshotDigest != baselineSemanticDigest || evidence.Summary.Texts.Count == 0)
+                return default;
+            return (evidence.Summary.TokensByWord(), evidence.Summary.WritingSystems
+                .FirstOrDefault(item => item.IsDefault && item.Kind == WritingSystemKind.Vernacular)?.Id);
+        }
+        // A missing count is said to be missing; it never stops a report.
+        catch (Exception exception) when (exception is BaselineSummaryMissingException or System.Text.Json.JsonException) { return default; }
+    }
+
+    // The words each hold asks a person about.
+    private static IEnumerable<(TrialHoldKind, IReadOnlyList<string>)> QuestionWords(ReportView report,
+        IReadOnlyList<string> stopped)
+    {
+        foreach (var hold in report.Gate?.Holds ?? [])
+        {
+            var words = hold.Kind switch
+            {
+                TrialHoldKind.LostGoldReadings => report.Losses?.LostGoldReadings?.Where(group => group.Reason is null)
+                    .SelectMany(group => group.Words).ToArray(),
+                TrialHoldKind.LostWords => report.Gate!.UnexpectedLosses,
+                TrialHoldKind.HeldWords => report.HeldWords,
+                TrialHoldKind.DoubledWords => report.DoubledWords,
+                TrialHoldKind.OpenWords => report.OpenWords,
+                TrialHoldKind.StoppedWords => stopped,
+                _ => null,
+            };
+            if (words is { Count: > 0 }) yield return (hold.Kind, words);
+        }
+    }
 
     // The report another publication stored under the current counting rule, for a request that declares nothing.
     private ReviewReportId? StoredBeside(ReviewPublishRequest request)
@@ -473,6 +511,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var materialCases = new List<ReviewCaseDelta>();
         var materialEstimateBytes = 0L;
         var measuredCount = 0;
+        var (uses, defaultWritingSystem) = UsesByWord(job.ProjectKey, baseline.SemanticSnapshotDigest);
+        var changes = new TrialChangeCounter(uses, merges, defaultWritingSystem);
         var parsedBeforeCount = 0;
         var goldParsedBeforeCount = 0;
         foreach (var rawItem in Classify(casesToProcess, before, after, retargets, merges, skipUnchangedReadings: isDeltaIndexed).Select(item => WithStops(WithTwins(item))))
@@ -500,7 +540,6 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                         .Concat(Readings(item.Assertions, afterObs, Side.After)).ToArray(),
                 };
             }
-            if (!isDeltaIndexed || isMaterial) materialCases.Add(item);
             if (isMaterial)
             {
                 var readingsCount = !isDeltaIndexed || ReviewReportRepository.ShouldPersistReadingEvents(item)
@@ -552,6 +591,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             var retired = LostReadingSides.Evidence(beforeObs, Lowercased(item, extraBeforeWords, before),
                 afterObs, Lowercased(item, extraAfterWords, after));
             retirement.Add(item, retired.Before, retired.After);
+            if (!sameCompleteNonEmpty && changes.Add(item, retired.Before, retired.After) is { } lossKind)
+                item = item with { LossKind = lossKind };
+            if (!isDeltaIndexed || isMaterial) materialCases.Add(item);
             if (!sameCompleteNonEmpty) partialLosses.Add(item, beforeMorph, afterMorph);
             var afterRejected = Rejected(afterObs);
             var rejectedBoth = beforeRejected && afterRejected;
@@ -808,6 +850,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         if (inputs.UnlistedWordSets is { Count: > 0 } unlistedSets)
             gate = gate with { UnlistedWordSets = unlistedSets };
         report = report with { Gate = gate };
+        report = report with { ChangeFacts = changes.Facts(gate.ExpectedLosses, QuestionWords(report, named.BlockingStoppedWords)) };
         var references = (input.BaselineAssessmentIds ?? []).Concat(input.ReviewBaselines?.SelectMany(part => part.AssessmentIds) ?? [])
             .Concat(AfterAssessments(job.ResultJson)).Concat(["sha256:" + reference.Sha256])
             .Concat(input.ReviewBeforePartial is { } partial ? ["review-before:" + partial] : [])

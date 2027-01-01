@@ -18,6 +18,19 @@ public sealed record ProjectSummarySnapshot(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<ProjectTextSummary>? UncountedTexts { get; init; }
 
+    /// <summary>The running words each spelling has in the counted Texts, keyed in NFD.</summary>
+    public IReadOnlyDictionary<string, long> TokensByWord()
+    {
+        var tokens = new Dictionary<string, long>(StringComparer.Ordinal);
+        foreach (var text in Texts)
+            foreach (var (word, count) in text.OccurrencesByWord)
+            {
+                var key = word.Normalize(System.Text.NormalizationForm.FormD);
+                tokens[key] = tokens.GetValueOrDefault(key) + count;
+            }
+        return tokens;
+    }
+
     /// <summary>Every Text of the project, for finding a Text a caller names by its id.</summary>
     public IEnumerable<ProjectTextSummary> EveryText() => Texts.Concat(UncountedTexts ?? []);
 

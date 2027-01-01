@@ -76,6 +76,10 @@ public sealed record ReviewCaseDelta(
 
     /// <summary>Whether exact complete reading identities changed, or null when that cannot be established.</summary>
     public bool? Changed { get; init; }
+
+    /// <summary>What a word that keeps a reading lost; null when it lost none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public TrialChangeKind? LossKind { get; init; }
 }
 
 /// <summary>Observed presence and the expectations that one side could establish.</summary>

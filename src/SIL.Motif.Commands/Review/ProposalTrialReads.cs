@@ -37,11 +37,13 @@ public static class ProposalTrialReads
     }
 
     /// <summary>The bounded summary of a Trial result already read, for a caller that holds the result and not the request.</summary>
-    public static CommandOutcome<ProposalTrialAnswer> Summarize(string projectPath, TrialReviewResult result)
+    /// <remarks>The page says whether an Apply by <paramref name="actor"/> would go through.</remarks>
+    public static CommandOutcome<ProposalTrialAnswer> Summarize(string projectPath, TrialReviewResult result,
+        Actor actor, string? parserPath = null, int limit = ProposalTrialRequest.DefaultLimit)
     {
-        var (alerts, facts) = AlertsAndFacts(projectPath, result, ProposalTrialRequest.DefaultLimit);
-        var summary = SummaryOf(result, ProposalTrialRequest.DefaultLimit, facts, alerts);
-        return summary.Refusal is not null ? Refuse(summary.Refusal) : Answer(Noticed(projectPath, summary.Json!));
+        var (alerts, facts) = AlertsAndFacts(projectPath, result, limit);
+        var summary = PagedSummary(projectPath, result, limit, facts, alerts, actor, parserPath);
+        return summary.Refusal is not null ? Refuse(summary.Refusal) : Answer(summary.Json!);
     }
 
     // Says before an Apply that it would record no coverage, so that the one measurement can be made first.
@@ -49,12 +51,33 @@ public static class ProposalTrialReads
     {
         var answer = JsonNode.Parse(json)!.AsObject();
         if (answer["jobId"]?.GetValue<string>() is not { } jobId) return json;
-        var notice = ProjectStoreCommand.ReadExisting(projectPath, CommandOutcome<string?>.Success(null),
-            (database, project) => CommandOutcome<string?>.Success(Grammar.GrammarCoverage.ForTrial(database, project, jobId))).Value;
-        if (notice is null) return json;
+        if (CoverageNotice(projectPath, jobId) is not { } notice) return json;
         answer["coverageNotice"] = notice;
-        return answer.ToJsonString();
+        return answer.ToJsonString(Written);
     }
+
+    private static string? CoverageNotice(string projectPath, string jobId) =>
+        ProjectStoreCommand.ReadExisting(projectPath, CommandOutcome<string?>.Success(null),
+            (database, project) => CommandOutcome<string?>.Success(Grammar.GrammarCoverage.ForTrial(database, project, jobId))).Value;
+
+    // The notice is in the summary before it is measured, and on its page.
+    private static (string? Json, Refusal? Refusal) PagedSummary(string projectPath, TrialReviewResult result, int limit,
+        DeltaFacts? facts, AlertRead alerts, Actor actor, string? parserPath)
+    {
+        if (result is not AvailableTrialResult { Report: { } report }) return SummaryOf(result, limit, facts, alerts);
+        var notice = CoverageNotice(projectPath, report.Pins.TrialJobId);
+        var verdict = ApplyVerdict.Read(projectPath, report.Pins.ProposalId, actor, parserPath);
+        using var page = new TrialPage.Source(projectPath, report, alerts, verdict, actor, notice, limit);
+        return SummaryOf(result, limit, facts, alerts, page, notice);
+    }
+
+    // Letters of every script are written as they are, so a word costs its own size.
+    private static readonly JsonSerializerOptions Written = new()
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    private static int Bytes(JsonObject summary) => System.Text.Encoding.UTF8.GetByteCount(summary.ToJsonString(Written));
 
     /// <summary>The result with the Trial's Alerts beside it, rows and all, as the report's summary carries them.</summary>
     public static CommandOutcome<TrialReviewResult> WithAlerts(string projectPath, CommandOutcome<TrialReviewResult> read)
@@ -200,8 +223,9 @@ public static class ProposalTrialReads
         if (request.Out is null)
         {
             var (alerts, facts) = Alerts();
-            var summary = SummaryOf(Timed() ?? produced.Value!, limit, facts, alerts);
-            return summary.Refusal is not null ? Refuse(summary.Refusal) : Answer(Noticed(request.ProjectPath, summary.Json!));
+            var shown = Timed() ?? produced.Value!;
+            var summary = PagedSummary(request.ProjectPath, shown, limit, facts, alerts, actor, parserPath);
+            return summary.Refusal is not null ? Refuse(summary.Refusal) : Answer(summary.Json!);
         }
         var refreshedId = ReportIdOf(produced.Value!);
         var writing = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -213,8 +237,9 @@ public static class ProposalTrialReads
         if (!written.Succeeded) return written;
         phases.Add(TrialPhaseNames.WriteOut, TrialPhaseLog.Since(writing));
         var (raised, changes) = Alerts();
-        var compact = SummaryOf(Timed() ?? produced.Value!, limit, changes, raised);
-        return compact.Refusal is not null ? written : Answer(Noticed(request.ProjectPath, compact.Json!));
+        var last = Timed() ?? produced.Value!;
+        var compact = PagedSummary(request.ProjectPath, last, limit, changes, raised, actor, parserPath);
+        return compact.Refusal is not null ? written : Answer(compact.Json!);
     }
 
     private static CommandOutcome<ProposalTrialAnswer> Summary(ProposalTrialRequest request, ReviewReadRequest review, Actor actor, string? parserPath, int limit)
@@ -222,8 +247,8 @@ public static class ProposalTrialReads
         var read = TrialReviewReads.ReadStoredWhole(request.ProjectPath, review, parserPath, asker: actor);
         if (!read.Succeeded) return Refuse(read.Refusal!);
         var (alerts, facts) = AlertsAndFacts(request.ProjectPath, read.Value!, limit);
-        var summary = SummaryOf(read.Value!, limit, facts, alerts);
-        return summary.Refusal is not null ? Refuse(summary.Refusal) : Answer(Noticed(request.ProjectPath, summary.Json!));
+        var summary = PagedSummary(request.ProjectPath, read.Value!, limit, facts, alerts, actor, parserPath);
+        return summary.Refusal is not null ? Refuse(summary.Refusal) : Answer(summary.Json!);
     }
 
     private sealed record DeltaFacts(ReadingDeltaCounts Counts, IReadOnlyList<string> Changed, IReadOnlyList<string> Gained, bool? ComparisonComplete,
@@ -380,7 +405,8 @@ public static class ProposalTrialReads
 
     internal static (string? Json, Refusal? Refusal) SummaryJson(TrialReviewResult result, int limit) => SummaryOf(result, limit);
 
-    private static (string? Json, Refusal? Refusal) SummaryOf(TrialReviewResult result, int limit, DeltaFacts? facts = null, AlertRead? alerts = null)
+    private static (string? Json, Refusal? Refusal) SummaryOf(TrialReviewResult result, int limit, DeltaFacts? facts = null, AlertRead? alerts = null,
+        TrialPage.Source? page = null, string? coverageNotice = null)
     {
         var whole = JsonNode.Parse(JsonSerializer.Serialize(result, ReviewJson.Options))!.AsObject();
         if (result is not AvailableTrialResult) return (whole.ToJsonString(), null);
@@ -403,7 +429,6 @@ public static class ProposalTrialReads
             ["freshness"] = report["freshness"]?.DeepClone(),
             ["gate"] = GateSummaryOf(report["gate"] as JsonObject),
         };
-
         static JsonObject GateSummaryOf(JsonObject? gate)
         {
             var node = new JsonObject { ["state"] = gate?["state"]?.DeepClone(), ["reason"] = gate?["reason"]?.DeepClone() };
@@ -514,8 +539,8 @@ public static class ProposalTrialReads
         }
         JsonArray? alertRows = null;
         summary = WithAlertsFirst(summary, AlertsOf(alerts ?? new AlertRead(null, "The Alerts are not raised for this answer; read them with proposal trial."), out alertRows, MaxSummaryFeatureChanges));
-        var header = summary.ToJsonString();
-        var headerBytes = System.Text.Encoding.UTF8.GetByteCount(header);
+        if (coverageNotice is not null) summary["coverageNotice"] = coverageNotice;
+        var headerBytes = Bytes(summary);
         if (headerBytes > ProposalTrialRequest.BudgetBytes)
         {
             var biggest = summary.Where(pair => pair.Key is not ("counts" or "pins" or "gate")).OrderByDescending(pair =>
@@ -537,27 +562,80 @@ public static class ProposalTrialReads
             lists["gained"] = [.. facts.Gained];
         }
         var shown = lists.ToDictionary(pair => pair.Key, pair => Math.Min(limit, pair.Value.Count), StringComparer.Ordinal);
-        while (true)
+        JsonObject Top(Func<string, int> count)
         {
             var top = new JsonObject();
             foreach (var (name, words) in lists)
                 top[name] = new JsonObject
                 {
-                    ["words"] = new JsonArray(words.Take(shown[name]).Select(word => (JsonNode?)JsonValue.Create(word)).ToArray()),
-                    ["omitted"] = TotalOf(name, words.Count, facts, report["stoppedWordsTotal"]?.GetValue<long>()) - shown[name],
+                    ["words"] = new JsonArray(words.Take(count(name)).Select(word => (JsonNode?)JsonValue.Create(word)).ToArray()),
+                    ["omitted"] = TotalOf(name, words.Count, facts, report["stoppedWordsTotal"]?.GetValue<long>()) - count(name),
                 };
-            summary["top"] = top;
-            var json = summary.ToJsonString();
+            return top;
+        }
+        if (page is not null)
+        {
+            summary["top"] = Top(_ => 0);
+            FitPage(summary, page, ((AvailableTrialResult)result).Report.Pins.ProposalId);
+        }
+        while (true)
+        {
+            summary["top"] = Top(name => shown[name]);
+            var json = summary.ToJsonString(Written);
             if (System.Text.Encoding.UTF8.GetByteCount(json) <= ProposalTrialRequest.BudgetBytes)
             {
                 // The Alert rows are never cut and are outside the budget; everything else fits it.
                 if (alertRows is not null) summary["alerts"]!["rows"] = alertRows;
-                return (summary.ToJsonString(), null);
+                return (summary.ToJsonString(Written), null);
             }
             var longest = shown.OrderByDescending(pair => pair.Value).First();
             if (longest.Value == 0) return (null, OverBudget("top", System.Text.Encoding.UTF8.GetByteCount(json)));
             shown[longest.Key] = longest.Value / 2;
         }
+    }
+
+    // Shorter names until the page fits, then the further questions asked for.
+    private static void FitPage(JsonObject summary, TrialPage.Source source, string proposal)
+    {
+        for (var level = 0; level < TrialPage.Source.Levels; level++)
+        {
+            var page = source.Build(level);
+            var decisions = page["decisions"]!.AsArray();
+            var beyond = new List<JsonNode?>();
+            while (decisions.Count > TrialPage.DecisionsShown)
+            {
+                beyond.Insert(0, decisions[^1]);
+                decisions.RemoveAt(decisions.Count - 1);
+            }
+            var unasked = (int?)page["notShown"] ?? 0;
+            var moreLine = page["moreDecisions"]?.GetValue<string>();
+            if (beyond.Count > 0) TrialPage.More(page, proposal, unasked + beyond.Count);
+            summary["page"] = page;
+            if (Bytes(summary) > ProposalTrialRequest.BudgetBytes) continue;
+            var added = 0;
+            foreach (var question in beyond)
+            {
+                decisions.Add(question);
+                var left = unasked + beyond.Count - added - 1;
+                if (left > 0) TrialPage.More(page, proposal, left);
+                else
+                {
+                    page.Remove("moreDecisions");
+                    page.Remove("notShown");
+                }
+                if (Bytes(summary) > ProposalTrialRequest.BudgetBytes)
+                {
+                    decisions.RemoveAt(decisions.Count - 1);
+                    TrialPage.More(page, proposal, unasked + beyond.Count - added);
+                    return;
+                }
+                added++;
+            }
+            return;
+        }
+        summary["page"] = source.Least();
+        // With no room for even that, answer without a page rather than refuse.
+        if (Bytes(summary) > ProposalTrialRequest.BudgetBytes) summary.Remove("page");
     }
 
     /// <summary>The most declared word sets a summary names; the report names them all.</summary>
