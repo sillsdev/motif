@@ -344,11 +344,15 @@ public static class ProposalReview
                 CurrentIntentDigest = intentDigest,
                 Anchor = ProposalCommands.BoundDryRunOf(trial)?.Anchor,
             };
+        var dryRunSource = actor.IsAgent || !record.IsPendingChanges ? ApplyDryRunSource.Trial : ApplyDryRunSource.Fresh;
+        var spec = new ApplyRequestSpec(project.FullFwDataPath, record.ProposalId.Value, actor, dryRunSource,
+            ParserPath: parserPath);
         try
         {
-            return ApplyAuthorization.Evaluate(database, project, record, content, manifest, actor, parserPath, trial,
-                ApplyAdmissionPhase.Readiness, saved, judgeGate: actor.IsAgent || !record.IsPendingChanges)
-                .ToProjection(false);
+            return ProposalApplyEvaluator.Evaluate(database, project, spec, ApplyInspectionDepth.ReadinessOnly,
+                saved: saved, preloaded: new ApplyPreloaded(Record: record, Envelope: content, Manifest: manifest,
+                    KnownGateTrial: trial, Admission: ApplyAdmissionPhase.Readiness))
+                .Decision!.ToProjection(false);
         }
         catch (ProjectSavingException)
         {

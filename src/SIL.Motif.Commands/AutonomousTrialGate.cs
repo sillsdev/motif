@@ -248,9 +248,10 @@ internal static class AutonomousTrialGate
     internal static Refusal? Check(MotifDatabase database, ProjectLocator project, ProposalRecord proposal,
         out TrialGateWaiver? waived, LcmCache? live = null, bool forPerson = false, Action<GateStop>? onStop = null,
         ProjectConfiguration? configuration = null, bool? exempt = null,
-        IReadOnlyList<TrialJobListing>? trialListings = null, Lazy<IReadOnlyList<GdrSummary>>? gdrSummaries = null) =>
+        IReadOnlyList<TrialJobListing>? trialListings = null, Lazy<IReadOnlyList<GdrSummary>>? gdrSummaries = null,
+        IReadOnlyList<OperationEnvelope>? operations = null, SavedProjectRead? saved = null) =>
         Check(database, project, proposal, out waived, out _, live, forPerson, onStop,
-            configuration, exempt, trialListings, gdrSummaries);
+            configuration, exempt, trialListings, gdrSummaries, operations, saved);
 
     /// <summary>
     /// Same check as the shorter overload, also returning the exact Trial job id and gate verdict that
@@ -260,7 +261,8 @@ internal static class AutonomousTrialGate
         out TrialGateWaiver? waived, out (string JobId, string Gate)? checkedTrial, LcmCache? live = null,
         bool forPerson = false, Action<GateStop>? onStop = null, ProjectConfiguration? configuration = null,
         bool? exempt = null, IReadOnlyList<TrialJobListing>? trialListings = null,
-        Lazy<IReadOnlyList<GdrSummary>>? gdrSummaries = null)
+        Lazy<IReadOnlyList<GdrSummary>>? gdrSummaries = null,
+        IReadOnlyList<OperationEnvelope>? operations = null, SavedProjectRead? saved = null)
     {
         waived = null;
         checkedTrial = null;
@@ -286,7 +288,9 @@ internal static class AutonomousTrialGate
         }
         try
         {
-            if (exempt ?? ExemptProposal(project, proposal, live, gdrSummaries)) return null;
+            if (exempt ?? (operations is not null
+                    ? OperationParseImpact.IsExempt(project, operations, live, gdrSummaries, saved)
+                    : ExemptProposal(project, proposal, live, gdrSummaries))) return null;
             configuration ??= new ProjectConfigurationReader().Read(project);
             if (configuration.GateWordSets is null)
             {

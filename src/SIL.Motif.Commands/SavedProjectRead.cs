@@ -15,6 +15,9 @@ internal sealed class SavedProjectRead(ProjectLocator project) : IDisposable
     private LcmCache? _cache;
     private ExceptionDispatchInfo? _failure;
 
+    /// <summary>True once the private scratch copy has actually been opened.</summary>
+    internal bool IsOpen => _cache is not null;
+
     /// <summary>Runs <paramref name="action"/> on the copy; an open that failed once fails again without a second attempt.</summary>
     internal T Read<T>(Func<SavedProjectFilesCopy, LcmCache, T> action)
     {
@@ -41,6 +44,7 @@ internal sealed class SavedProjectRead(ProjectLocator project) : IDisposable
             try
             {
                 _cache = new FwDataProjectLoader().LoadScratchCache(_copy.Copy);
+                SIL.Motif.Worker.Store.RepositoryReadCounters.SavedProjectRead();
                 SIL.Motif.Host.Baselines.BaselineReadCache.LoadedForTests.Value?.Invoke();
             }
             catch (SIL.Motif.Projection.ProjectWritingSystemsUnavailableException exception)

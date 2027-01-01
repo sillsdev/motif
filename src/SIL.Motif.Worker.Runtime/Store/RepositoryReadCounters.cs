@@ -2,14 +2,18 @@ namespace SIL.Motif.Worker.Store;
 
 internal readonly record struct RepositoryReadCount(long Queries, long RecordsDeserialized,
     long BaselineJsonPayloadBytes = 0, long BaselineOccurrenceTuples = 0,
-    long ProposalDocuments = 0, long MostProposalDocumentsAtOnce = 0, long JobPayloads = 0)
+    long ProposalDocuments = 0, long MostProposalDocumentsAtOnce = 0, long JobPayloads = 0,
+    long FinalizedProposals = 0, long DryRunsParsed = 0, long SavedProjectReads = 0)
 {
     public RepositoryReadCount Since(RepositoryReadCount earlier) =>
         new(Queries - earlier.Queries, RecordsDeserialized - earlier.RecordsDeserialized,
             BaselineJsonPayloadBytes - earlier.BaselineJsonPayloadBytes,
             BaselineOccurrenceTuples - earlier.BaselineOccurrenceTuples,
             ProposalDocuments - earlier.ProposalDocuments, MostProposalDocumentsAtOnce,
-            JobPayloads - earlier.JobPayloads);
+            JobPayloads - earlier.JobPayloads,
+            FinalizedProposals - earlier.FinalizedProposals,
+            DryRunsParsed - earlier.DryRunsParsed,
+            SavedProjectReads - earlier.SavedProjectReads);
 }
 
 internal static class RepositoryReadCounters
@@ -36,6 +40,27 @@ internal static class RepositoryReadCounters
             scope.ProposalDocumentsRead(count);
     }
 
+    /// <summary>One finalized Proposal revision was loaded and parsed.</summary>
+    public static void FinalizedProposalRead()
+    {
+        for (var scope = Current.Value; scope is not null; scope = scope.Previous)
+            scope.FinalizedProposalRead();
+    }
+
+    /// <summary>One published Dry Run JSON payload was parsed.</summary>
+    public static void DryRunParsed()
+    {
+        for (var scope = Current.Value; scope is not null; scope = scope.Previous)
+            scope.DryRunParsed();
+    }
+
+    /// <summary>One private scratch copy of the saved project was opened.</summary>
+    public static void SavedProjectRead()
+    {
+        for (var scope = Current.Value; scope is not null; scope = scope.Previous)
+            scope.SavedProjectRead();
+    }
+
     /// <summary>One job was read with its input and result.</summary>
     public static void JobPayloadRead()
     {
@@ -59,6 +84,9 @@ internal static class RepositoryReadCounters
         private long _proposalDocuments;
         private long _mostProposalDocumentsAtOnce;
         private long _jobPayloads;
+        private long _finalizedProposals;
+        private long _dryRunsParsed;
+        private long _savedProjectReads;
         private int _disposed;
 
         public RepositoryReadScope(RepositoryReadScope? previous) => Previous = previous;
@@ -67,7 +95,10 @@ internal static class RepositoryReadCounters
             new(Interlocked.Read(ref _queries), Interlocked.Read(ref _recordsDeserialized),
                 Interlocked.Read(ref _baselineJsonPayloadBytes), Interlocked.Read(ref _baselineOccurrenceTuples),
                 Interlocked.Read(ref _proposalDocuments), Interlocked.Read(ref _mostProposalDocumentsAtOnce),
-                Interlocked.Read(ref _jobPayloads));
+                Interlocked.Read(ref _jobPayloads),
+                Interlocked.Read(ref _finalizedProposals),
+                Interlocked.Read(ref _dryRunsParsed),
+                Interlocked.Read(ref _savedProjectReads));
 
         public void QueryExecuted()
         {
@@ -81,6 +112,21 @@ internal static class RepositoryReadCounters
             Interlocked.Add(ref _proposalDocuments, count);
             if (count > Interlocked.Read(ref _mostProposalDocumentsAtOnce))
                 Interlocked.Exchange(ref _mostProposalDocumentsAtOnce, count);
+        }
+
+        public void FinalizedProposalRead()
+        {
+            if (Volatile.Read(ref _disposed) == 0) Interlocked.Increment(ref _finalizedProposals);
+        }
+
+        public void DryRunParsed()
+        {
+            if (Volatile.Read(ref _disposed) == 0) Interlocked.Increment(ref _dryRunsParsed);
+        }
+
+        public void SavedProjectRead()
+        {
+            if (Volatile.Read(ref _disposed) == 0) Interlocked.Increment(ref _savedProjectReads);
         }
 
         public void JobPayloadRead()

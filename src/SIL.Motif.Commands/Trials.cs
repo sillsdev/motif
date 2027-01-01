@@ -647,7 +647,12 @@ public static class Trials
         var words = input.Words?.Select(word => word.Normalize(System.Text.NormalizationForm.FormD))
                 .Distinct(StringComparer.Ordinal).ToArray()
             ?? rows.SelectMany(record => record.Selection.Words).Distinct(StringComparer.Ordinal).ToArray();
-        var dryRunResult = job.DryRunJson is null ? null : SIL.Motif.Model.DryRun.PublishedDryRunCodec.ReadPublished(job.DryRunJson);
+        SIL.Motif.Model.DryRun.DryRun? dryRunResult = null;
+        if (job.DryRunJson is not null)
+        {
+            RepositoryReadCounters.DryRunParsed();
+            dryRunResult = SIL.Motif.Model.DryRun.PublishedDryRunCodec.ReadPublished(job.DryRunJson);
+        }
         var dryRun = dryRunResult is null ? null : DryRunProjectionBuilder.Build(proposalId, dryRunResult, proposal, ComposerVerbNames.Of)
             with
             {

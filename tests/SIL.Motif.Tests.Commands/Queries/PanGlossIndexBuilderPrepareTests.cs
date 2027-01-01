@@ -209,7 +209,7 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
         // The declaration and the one call, which serves the parse index and the digest read.
         Assert.Equal(["PanGlossInvoker.cs", "RealizesParseIndex.cs"], Naming("RunUnadmittedAsync"));
         // The digest read's declaration and three callers: the parse index, Apply and an earlier save's comparison.
-        Assert.Equal(["EarlierSave.cs", "ProposalCommands.cs", "RealizesParseIndex.cs", "RealizesParseIndex.cs"],
+        Assert.Equal(["EarlierSave.cs", "ProposalApplyRunner.cs", "RealizesParseIndex.cs", "RealizesParseIndex.cs"],
             Naming("ReadGrammarDigest("));
         Assert.Equal(TimeSpan.FromMinutes(2), PanGlossGrammarDigest.DefaultTimeout);
     }

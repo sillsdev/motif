@@ -313,7 +313,7 @@ public sealed class TwoWritingSystemReadinessTests : IDisposable
         Assert.Contains("no longer stored", Assert.Single(choice.Decision.Reasons), StringComparison.Ordinal);
     }
 
-    private ProposalCommands.CandidateChoice Choose(IReadOnlyList<ProposalCommands.CandidateTrial> trials,
+    private ProposalApplyRunner.CandidateChoice Choose(IReadOnlyList<ProposalApplyRunner.CandidateTrial> trials,
         params string[] changed) => ProposalCommands.ChooseCandidate(trials,
         new AssessmentRepository(_fixture.Database).Get,
         (candidate, demanded) => SIL.Motif.Host.Assess.Readiness.Evaluate(
@@ -335,7 +335,7 @@ public sealed class TwoWritingSystemReadinessTests : IDisposable
     {
         var english = Record(_proposal, Row("cat", true));
         var spanish = Record(_proposal, Row("gato", true));
-        ProposalCommands.CandidateTrial[] trials =
+        ProposalApplyRunner.CandidateTrial[] trials =
         [
             new([new(spanish, "es"), new(english, "en")], SeveralWritingSystems: true),
         ];

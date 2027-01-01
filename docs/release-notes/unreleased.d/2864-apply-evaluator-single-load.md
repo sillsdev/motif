@@ -1,0 +1,3 @@
+- Unified Apply evaluation (`Review` readiness, `ApplyVerdict`, and live Apply) behind `ProposalApplyEvaluator` and `ApplyLoadMemo`, removing redundant already-checked boolean flags (`gateAlreadyAdmitted`, `admissionAlreadyChecked`, `gateAlreadyCheckedOnOpenedCache`, `gatesPerson`) and shrinking `ApplyVerdict.cs` to a thin delegation wrapper.
+- Eliminated duplicate finalized Proposal loads, `DraftDocument` round-trips, and repeated Trial `DryRunJson` parses across Apply admission, binding, and execution, releasing raw `ProposalJson` buffers and evaluation-only word lists before mutating the project (`#2864`).
+- Shared a single lazy `SavedProjectRead` across GDR summary checks, safe-sense checks, and admission rules when no live cache is open.

@@ -153,7 +153,8 @@ internal static class ApplyAdmission
         if (!context.Actor.IsAgent) return null;
         AutonomousTrialGate.GateStop? stop = null;
         var refusal = AutonomousTrialGate.Check(context.Database, context.Project, record, out var waived,
-            out var checkedTrial, live: context.Cache, onStop: value => stop = value);
+            out var checkedTrial, live: context.Cache, onStop: value => stop = value,
+            operations: context.Envelope?.Operations, saved: context.Saved);
         context.OnTrialGateChecked?.Invoke(waived, checkedTrial, stop);
         return refusal;
     }

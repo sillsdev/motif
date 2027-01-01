@@ -64,7 +64,7 @@ public static class PendingChangesWorkflow
         if (request.DraftId is { } expectedDraft && expectedDraft != current.DraftId)
             return RefuseApply("apply.changes-changed", ChangesChanged(isPending: true));
         return ApplyOne(new ApplyTarget(request.ProjectPath, current.DraftId, request.Revision, Force: false,
-            DryRunSource.Fresh, request.Actor, request.Attribution, request.NoBackground, LockWait: request.LockWait,
+            ApplyDryRunSource.Fresh, request.Actor, request.Attribution, request.NoBackground, LockWait: request.LockWait,
             InputTokens: request.InputTokens, OutputTokens: request.OutputTokens),
             cancellationToken, runnerLauncher);
     }
@@ -90,7 +90,7 @@ public static class PendingChangesWorkflow
             [PanGlossExecutable.PathVariable] = parserPath,
         });
         var outcome = ApplyOne(new ApplyTarget(request.ProjectPath, request.ProposalId, request.ExpectedRevision,
-            request.Force, request.Force || request.NoTrial ? DryRunSource.Bound : DryRunSource.Trial, request.Actor, request.Attribution, request.NoBackground,
+            request.Force, request.Force || request.NoTrial ? ApplyDryRunSource.Bound : ApplyDryRunSource.Trial, request.Actor, request.Attribution, request.NoBackground,
             request.LockWait, request.InputTokens, request.OutputTokens),
             cancellationToken, null);
         return request.NoTrial && outcome.Refusal is { } refused
@@ -107,7 +107,7 @@ public static class PendingChangesWorkflow
     {
         ArgumentNullException.ThrowIfNull(request);
         return ApplyOne(new ApplyTarget(request.FwDataPath, request.ProposalId, null, request.Force,
-            DryRunSource.Bound, request.Actor, request.Attribution, request.NoBackground,
+            ApplyDryRunSource.Bound, request.Actor, request.Attribution, request.NoBackground,
             request.LockWait), CancellationToken.None, null);
     }
 
@@ -115,21 +115,8 @@ public static class PendingChangesWorkflow
     internal static readonly AsyncLocal<Action?> BeforeFinalizeForTests = new();
 
     internal sealed record ApplyTarget(string ProjectPath, string ProposalId, string? ExpectedRevision, bool Force,
-        DryRunSource DryRun, Actor Actor, ApplyAttribution? Attribution, bool NoBackground = false,
+        ApplyDryRunSource DryRun, Actor Actor, ApplyAttribution? Attribution, bool NoBackground = false,
         TimeSpan? LockWait = null, long? InputTokens = null, long? OutputTokens = null);
-
-    // Where the Dry Run Apply binds comes from; it is the only thing the front doors choose.
-    internal enum DryRunSource
-    {
-        // FieldWorks' save boundary: a Dry Run run now, so the pending changes need no Trial.
-        Fresh,
-
-        // A reviewed Proposal: the Dry Run of its current Trial.
-        Trial,
-
-        // The developer verb: the Dry Run `dryrun` already bound.
-        Bound,
-    }
 
     // The one Apply orchestration; every front door above only names the Proposal and its Dry Run source.
     private static CommandOutcome<ApplyPendingResult> ApplyOne(ApplyTarget target,
@@ -200,7 +187,7 @@ public static class PendingChangesWorkflow
         if (identity.NothingToApply) return CommandOutcome<ApplyPendingResult>.Success(ApplyPendingResult.NothingPending);
 
         // Refuse FieldWorks' lock before finalizing, and reuse this one open for preflight and Apply.
-        ProposalCommands.OpenedApplyProject? openedProject = null;
+        ProposalApplyRunner.OpenedApplyProject? openedProject = null;
         try
         {
             var canReuseOpen = identity.AlreadyApplied || !ProjectReconciliationMarker.Exists(target.ProjectPath);
@@ -239,9 +226,13 @@ public static class PendingChangesWorkflow
             if (!released.Succeeded) return CommandOutcome<ApplyPendingResult>.Refused(released.Refusal!);
             if (released.Value!.AlreadyInAppliedLog || released.Value.AlreadyApplied)
             {
+                var retryPreloaded = identity.FinalizedRecord is not null && identity.Content is not null
+                    ? new ApplyPreloaded(Record: identity.FinalizedRecord, Envelope: identity.Content,
+                        ContentDigest: identity.ContentDigest, KnownGateTrial: identity.TrialRead)
+                    : null;
                 var retry = ApplyLeased(new ApplyRequest(target.ProjectPath, version,
                     identity.ProposalId, target.Actor, target.Force, target.Attribution, target.NoBackground), lease,
-                    cancellationToken, target.DryRun != DryRunSource.Fresh, openedProject);
+                    cancellationToken, target.DryRun, openedProject, retryPreloaded);
                 return retry.Succeeded
                     ? CommandOutcome<ApplyPendingResult>.Success(ApplyPendingResult.AppliedWith(retry.Value!, Summarize(target, identity.Summary!)))
                     : CommandOutcome<ApplyPendingResult>.Refused(retry.Refusal!);
@@ -257,11 +248,12 @@ public static class PendingChangesWorkflow
             if (FitRefusal(fit.Value!.Changes) is { } unfit)
                 return CommandOutcome<ApplyPendingResult>.Refused(unfit);
             if (openedProject is not null && identity.Content is not null)
-                openedProject.Preflighted = new ProposalCommands.PreflightedEnvelope(
+                openedProject.Preflighted = new ProposalApplyRunner.PreflightedEnvelope(
                     IntentDigest.Compute(identity.Content), openedProject.CurrentBaseline);
 
             BeforeFinalizeForTests.Value?.Invoke();
             string proposalId = identity.ProposalId;
+            var finalizedRecord = identity.FinalizedRecord;
             if (identity.DraftName is { } draftName)
             {
                 var finalized = CostTally.Time("finalize", () => ProposalCommands.Finalize(new FinalizeRequest(target.ProjectPath, version, draftName,
@@ -273,21 +265,47 @@ public static class PendingChangesWorkflow
                     return CommandOutcome<ApplyPendingResult>.Refused(finalized.Refusal!);
                 }
                 proposalId = finalized.Value!.ProposalId;
+                finalizedRecord = null;
             }
 
-            var unbound = CostTally.Time("dry-run", () => target.DryRun switch
+            Trials.TrialRead? boundTrialRead = identity.TrialRead;
+            SIL.Motif.Model.DryRun.DryRun? boundDryRun = null;
+            Refusal? unbound = null;
+            CostTally.Time("dry-run", () =>
             {
-                DryRunSource.Fresh => RunFreshDryRun(target.ProjectPath, version, proposalId, cancellationToken,
-                    runnerLauncher),
-                DryRunSource.Trial => BindTrialDryRun(target.ProjectPath, version, proposalId, runnerLauncher?.Options.ParserPath,
-                    cancellationToken, openedProject?.Cache),
-                _ => null,
+                switch (target.DryRun)
+                {
+                    case ApplyDryRunSource.Fresh:
+                        unbound = RunFreshDryRun(target.ProjectPath, version, proposalId, cancellationToken,
+                            runnerLauncher);
+                        break;
+                    case ApplyDryRunSource.Trial:
+                        var bound = BindTrialDryRun(target.ProjectPath, version, proposalId,
+                            runnerLauncher?.Options.ParserPath, cancellationToken, openedProject?.Cache,
+                            finalizedRecord, identity.Content, identity.TrialRead);
+                        unbound = bound.Refusal;
+                        if (unbound is null)
+                        {
+                            boundTrialRead = bound.TrialRead;
+                            boundDryRun = bound.Bound;
+                            if (finalizedRecord is not null && bound.AnchorJson is not null)
+                                finalizedRecord = finalizedRecord with { AnchorJson = bound.AnchorJson };
+                        }
+                        break;
+                }
             });
             if (unbound is not null) return ReopenAfterRefusal(target.ProjectPath, identity, unbound);
 
+            var preloaded = finalizedRecord is not null && identity.Content is not null
+                ? new ApplyPreloaded(Record: finalizedRecord, Envelope: identity.Content,
+                    ContentDigest: identity.ContentDigest, KnownGateTrial: boundTrialRead,
+                    KnownBoundDryRun: boundDryRun)
+                : (boundTrialRead is not null || boundDryRun is not null
+                    ? new ApplyPreloaded(KnownGateTrial: boundTrialRead, KnownBoundDryRun: boundDryRun)
+                    : null);
             var applied = ApplyLeased(new ApplyRequest(target.ProjectPath, version, proposalId, target.Actor, target.Force,
-                target.Attribution, target.NoBackground), lease, cancellationToken, target.DryRun != DryRunSource.Fresh,
-                openedProject);
+                target.Attribution, target.NoBackground), lease, cancellationToken, target.DryRun,
+                openedProject, preloaded);
             if (applied.Succeeded)
                 return CommandOutcome<ApplyPendingResult>.Success(ApplyPendingResult.AppliedWith(applied.Value!,
                     Summarize(target, identity.Summary!)));
@@ -331,7 +349,7 @@ public static class PendingChangesWorkflow
     // A person's apply --all-pending has no Trial, so where a gate is declared the answer says none was judged.
     private static string Summarize(ApplyTarget target, string summary)
     {
-        if (target.DryRun != DryRunSource.Fresh || target.Actor.IsAgent) return summary;
+        if (target.DryRun != ApplyDryRunSource.Fresh || target.Actor.IsAgent) return summary;
         var path = SIL.Motif.Host.MachineScope.FullPath(target.ProjectPath);
         var project = new ProjectLocator(path, Path.GetFileNameWithoutExtension(path));
         return new ProjectConfigurationReader().Read(project).GateWordSets is null
@@ -341,9 +359,10 @@ public static class PendingChangesWorkflow
 
     // A store handle used after it closed is a Motif defect; the caller gets the CLI's unexpected-error refusal.
     private static CommandOutcome<ApplyProjection> ApplyLeased(ApplyRequest request, ProjectApplyLease? lease,
-        CancellationToken cancellationToken, bool gatesPerson, ProposalCommands.OpenedApplyProject? opened = null)
+        CancellationToken cancellationToken, ApplyDryRunSource dryRunSource,
+        ProposalApplyRunner.OpenedApplyProject? opened = null, ApplyPreloaded? preloaded = null)
     {
-        try { return ProposalCommands.ApplyWithinLease(request, lease, cancellationToken, gatesPerson, opened); }
+        try { return ProposalCommands.ApplyWithinLease(request, lease, cancellationToken, dryRunSource, opened, preloaded); }
         catch (ObjectDisposedException ex)
         {
             return CommandOutcome<ApplyProjection>.Refused(new Refusal(HostRefusalCodes.CliUnexpected,
@@ -352,7 +371,9 @@ public static class PendingChangesWorkflow
     }
 
     internal static CommandOutcome<ApplyIdentity> ReadApplyIdentity(MotifDatabase database, ProjectLocator project,
-        ApplyTarget target, string? parserPath)
+        ApplyTarget target, string? parserPath,
+        ProposalRecord? preloadedHeader = null, ProposalRecord? preloadedFinalized = null,
+        SIL.Motif.Contract.Model.Proposal? preloadedEnvelope = null, string? preloadedDigest = null)
     {
         var repository = new ProposalRepository(database);
         ProposalRecord record;
@@ -360,55 +381,80 @@ public static class PendingChangesWorkflow
         try
         {
             id = ProposalCommands.NormalizeId(target.ProposalId);
-            record = repository.Get(CanonicalId.Parse(id));
+            record = preloadedHeader ?? repository.GetWithoutRevisionContent(CanonicalId.Parse(id));
         }
         catch (Exception exception) when (exception is ArgumentException or KeyNotFoundException)
         {
             return CommandOutcome<ApplyIdentity>.Refused(ProposalCommands.ProposalLoadRefusal(exception));
         }
         IReadOnlyList<OperationEnvelope> operations = [];
-        var admission = new ApplyAdmissionContext(database, project, record.ProposalId, () => operations, target.Actor,
-            record.DraftName is not null && record.IsPendingChanges, record.Status == ManifestStatus.Applied,
-            DeferProjectReads: true);
-        if (ApplyAdmission.Check(admission, ApplyAdmissionPhase.Standing) is { } pendingRefusal)
-            return CommandOutcome<ApplyIdentity>.Refused(pendingRefusal);
         var isDraft = record.DraftName is not null;
         var isPending = isDraft && record.IsPendingChanges;
+        var admission = new ApplyAdmissionContext(database, project, record.ProposalId, () => operations, target.Actor,
+            isPending, record.Status == ManifestStatus.Applied, DeferProjectReads: true);
+        if (ApplyAdmission.Check(admission, ApplyAdmissionPhase.Standing) is { } pendingRefusal)
+            return CommandOutcome<ApplyIdentity>.Refused(pendingRefusal);
+
         string revision;
-        DraftDocument draft;
+        DraftDocument? draft = null;
+        SIL.Motif.Contract.Model.Proposal content;
+        ProposalRecord? finalizedRecord = null;
+        string? contentDigest = preloadedDigest;
         if (isDraft)
         {
             draft = ProposalCommands.DeserializeDraft(record.ProposalJson!);
             revision = DraftRevision.Compute(record.ProposalJson);
+            if (target.ExpectedRevision is { } expected && expected != revision)
+                return CommandOutcome<ApplyIdentity>.Refused(new Refusal("apply.changes-changed",
+                    FailureReason.Refused, ChangesChanged(isPending)));
+            if (draft.Operations.Count == 0)
+                return CommandOutcome<ApplyIdentity>.Success(new ApplyIdentity(id, record.DraftName, revision, null,
+                    true, isPending, record.ProposalJson));
+            content = ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(draft));
         }
         else
         {
-            var (finalized, envelope) = repository.GetFinalized(record.ProposalId);
-            draft = ProposalCommands.ToDraftDocument(id, envelope, finalized.Label);
-            revision = finalized.IntentDigest!;
+            // Finalized Proposals load and parse once directly from ProposalRevisions without a DraftDocument round-trip.
+            if (preloadedFinalized is not null && preloadedEnvelope is not null)
+            {
+                finalizedRecord = preloadedFinalized;
+                content = preloadedEnvelope;
+            }
+            else
+            {
+                (finalizedRecord, content) = repository.GetFinalized(record.ProposalId);
+            }
+            contentDigest ??= ApplyLoadMemo.ContentDigestOf(finalizedRecord);
+            finalizedRecord = ApplyLoadMemo.WithoutProposalJson(finalizedRecord);
+            revision = finalizedRecord.IntentDigest!;
+            if (target.ExpectedRevision is { } expected && expected != revision)
+                return CommandOutcome<ApplyIdentity>.Refused(new Refusal("apply.changes-changed",
+                    FailureReason.Refused, ChangesChanged(isPending)));
+            if (content.Operations.Count == 0)
+                return CommandOutcome<ApplyIdentity>.Success(new ApplyIdentity(id, null, revision, null,
+                    true, false, FinalizedRecord: finalizedRecord, ContentDigest: contentDigest));
         }
-        if (target.ExpectedRevision is { } expected && expected != revision)
-            return CommandOutcome<ApplyIdentity>.Refused(new Refusal("apply.changes-changed",
-                FailureReason.Refused, ChangesChanged(isPending)));
-        if (draft.Operations.Count == 0)
-            return CommandOutcome<ApplyIdentity>.Success(new ApplyIdentity(id, record.DraftName, revision, null,
-                true, isPending, record.ProposalJson));
+
         // A person's approvals are refused to an agent before any Trial or gate is read.
-        var content = ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(draft));
         operations = content.Operations;
         if (ApplyAdmission.Check(admission, ApplyAdmissionPhase.Content) is { } admissionRefusal)
             return CommandOutcome<ApplyIdentity>.Refused(admissionRefusal);
         Refusal? pendingTrialRefusal = null;
-        if (target.DryRun == DryRunSource.Trial && record.Status != ManifestStatus.Applied &&
-            CheckTrial(database, project, record.ProposalId, parserPath) is { } refusal)
-            pendingTrialRefusal = refusal;
-        var changes = PendingChanges.ReadChanges(draft);
+        Trials.TrialRead? trialRead = null;
+        if (target.DryRun == ApplyDryRunSource.Trial && record.Status != ManifestStatus.Applied)
+        {
+            trialRead = Trials.GateTrialReadFor(database, project, record.ProposalId.Value, parserPath);
+            if (CheckTrial(trialRead?.Record, project.FullFwDataPath, record.ProposalId.Value, parserPath) is { } refusal)
+                pendingTrialRefusal = refusal;
+        }
+        var changes = draft is null ? [] : PendingChanges.ReadChanges(draft);
         var summary = changes.Length > 0 || isPending ? SummaryOf(changes)
             : $"Applied {(string.IsNullOrWhiteSpace(record.Label) ? "the Proposal" : record.Label)}.";
         return CommandOutcome<ApplyIdentity>.Success(new ApplyIdentity(id, record.DraftName, revision, summary,
             false, isPending, isDraft ? record.ProposalJson : null,
             content, draft, AlreadyApplied: record.Status == ManifestStatus.Applied,
-            PendingTrialRefusal: pendingTrialRefusal));
+            PendingTrialRefusal: pendingTrialRefusal,
+            FinalizedRecord: finalizedRecord, ContentDigest: contentDigest, TrialRead: trialRead));
     }
 
     // The Dry Run runs inside Apply, as `dry-run` runs it, so no wait limit counts or cancels its work.
@@ -428,48 +474,66 @@ public static class PendingChangesWorkflow
     }
 
     // The Trial's runner may still hold the store's write lock, so the anchor write waits it out like a Dry Run's.
-    private static Refusal? BindTrialDryRun(string projectPath, string version, string proposalId, string? parserPath,
-        CancellationToken cancellationToken, SIL.LCModel.LcmCache? live = null) =>
-        JobWait.RunStoreWithinAsync(() => BindTrialDryRunOnce(projectPath, version, proposalId, parserPath, live), proposalId,
-            JobCommands.DefaultWaitTimeout, cancellationToken).GetAwaiter().GetResult().Refusal;
+    private static (Refusal? Refusal, SIL.Motif.Model.DryRun.DryRun? Bound, Trials.TrialRead? TrialRead, string? AnchorJson)
+        BindTrialDryRun(string projectPath, string version, string proposalId, string? parserPath,
+            CancellationToken cancellationToken, SIL.LCModel.LcmCache? live = null,
+            ProposalRecord? finalized = null, SIL.Motif.Contract.Model.Proposal? content = null,
+            Trials.TrialRead? knownTrialRead = null)
+    {
+        var wait = JobWait.RunStoreWithinAsync(
+            () => BindTrialDryRunOnce(projectPath, version, proposalId, parserPath, live, finalized, content, knownTrialRead),
+            proposalId, JobCommands.DefaultWaitTimeout, cancellationToken).GetAwaiter().GetResult();
+        return wait.Succeeded
+            ? (null, wait.Value!.Bound, wait.Value.TrialRead, wait.Value.AnchorJson)
+            : (wait.Refusal, null, null, null);
+    }
 
-    private static CommandOutcome<string> BindTrialDryRunOnce(string projectPath, string version, string proposalId,
-        string? parserPath, SIL.LCModel.LcmCache? live = null) =>
+    private sealed record BoundTrialDryRunResult(
+        SIL.Motif.Model.DryRun.DryRun? Bound, Trials.TrialRead? TrialRead, string? AnchorJson);
+
+    private static CommandOutcome<BoundTrialDryRunResult> BindTrialDryRunOnce(string projectPath, string version,
+        string proposalId, string? parserPath, SIL.LCModel.LcmCache? live = null,
+        ProposalRecord? finalized = null, SIL.Motif.Contract.Model.Proposal? content = null,
+        Trials.TrialRead? knownTrialRead = null) =>
         ProjectStoreCommand.Run(projectPath, version, (database, project) =>
         {
-            var (refusal, bound) = JudgeTrialBinding(database, project, proposalId, parserPath, live);
-            if (refusal is not null) return CommandOutcome<string>.Refused(refusal);
-            if (bound is null) return CommandOutcome<string>.Success("exempt");
-            new ProposalRepository(database).SetAnchor(CanonicalId.Parse(proposalId),
-                SIL.Motif.Model.DryRun.PublishedDryRunCodec.WriteAnchor(bound.Anchor));
-            return CommandOutcome<string>.Success("bound");
+            var (refusal, bound, trialRead) = JudgeTrialBinding(database, project, proposalId, parserPath, live,
+                finalized, content, knownTrialRead);
+            if (refusal is not null) return CommandOutcome<BoundTrialDryRunResult>.Refused(refusal);
+            if (bound is null) return CommandOutcome<BoundTrialDryRunResult>.Success(new(null, trialRead, null));
+            var anchorJson = SIL.Motif.Model.DryRun.PublishedDryRunCodec.WriteAnchor(bound.Anchor);
+            new ProposalRepository(database).SetAnchor(CanonicalId.Parse(proposalId), anchorJson);
+            return CommandOutcome<BoundTrialDryRunResult>.Success(new(bound, trialRead, anchorJson));
         });
 
     /// <summary>
     /// The Dry Run Apply would bind from the Proposal's Trial, or why it would not. Both are null for a Proposal that
     /// needs no Trial. Nothing is written.
     /// </summary>
-    internal static (Refusal? Refusal, SIL.Motif.Model.DryRun.DryRun? Bound) JudgeTrialBinding(MotifDatabase database,
-        ProjectLocator project, string proposalId, string? parserPath, SIL.LCModel.LcmCache? live = null,
-        ProposalRecord? finalized = null)
+    internal static (Refusal? Refusal, SIL.Motif.Model.DryRun.DryRun? Bound, Trials.TrialRead? TrialRead) JudgeTrialBinding(
+        MotifDatabase database, ProjectLocator project, string proposalId, string? parserPath,
+        SIL.LCModel.LcmCache? live = null, ProposalRecord? finalized = null,
+        SIL.Motif.Contract.Model.Proposal? content = null, Trials.TrialRead? knownTrialRead = null)
     {
         var canonical = CanonicalId.Parse(proposalId);
         var projectPath = project.FullFwDataPath;
         // One read of the Trial: its record is judged and its Dry Run, parsed while the record was built, is bound.
-        var read = Trials.GateTrialReadFor(database, project, proposalId, parserPath);
+        var read = knownTrialRead ?? Trials.GateTrialReadFor(database, project, proposalId, parserPath);
         var refusal = CheckTrial(read?.Record, projectPath, proposalId, parserPath);
         // Parse-neutral Proposals (Guide, Notes, gloss/sense, Motif decisions) use the bound Dry Run.
-        if (refusal is not null && TrialExempt(() => AutonomousTrialGate.ExemptProposal(project,
-                finalized ?? new ProposalRepository(database).Get(canonical), live)))
-            return (null, null);
-        if (refusal is not null) return (refusal, null);
-        if (read?.DryRun is not { } dryRun) return (TrialMissing(projectPath, proposalId), null);
-        if (dryRun.IntentDigest != read.Record.IntentDigest) return (TrialStale(), null);
+        if (refusal is not null && TrialExempt(() => content is not null
+                ? OperationParseImpact.IsExempt(project, content.Operations, live)
+                : AutonomousTrialGate.ExemptProposal(project,
+                    finalized ?? new ProposalRepository(database).Get(canonical), live)))
+            return (null, null, read);
+        if (refusal is not null) return (refusal, null, read);
+        if (read?.DryRun is not { } dryRun) return (TrialMissing(projectPath, proposalId), null, read);
+        if (dryRun.IntentDigest != read.Record.IntentDigest) return (TrialStale(), null, read);
         // A Dry Run run since the Trial is newer evidence of the same revision and Baseline, so Apply takes it.
         var newer = ProposalCommands.FindNewestDryRun(database, project, canonical.Value, read.Record.IntentDigest,
             proposalJson: null, boundAnchor: null, out _);
         return (null, newer is not null && string.CompareOrdinal(newer.Anchor.DryRunAtUtc, dryRun.Anchor.DryRunAtUtc) >= 0
-            ? newer : dryRun);
+            ? newer : dryRun, read);
     }
 
     // An exemption that cannot be read leaves the Trial's own refusal standing.
@@ -599,7 +663,8 @@ public static class PendingChangesWorkflow
     internal sealed record ApplyIdentity(string ProposalId, string? DraftName, string Revision, string? Summary,
         bool NothingToApply, bool IsPendingChanges, string? DraftJson = null,
         SIL.Motif.Contract.Model.Proposal? Content = null, DraftDocument? ContentWithProvenance = null,
-        bool AlreadyInAppliedLog = false, bool AlreadyApplied = false, Refusal? PendingTrialRefusal = null);
+        bool AlreadyInAppliedLog = false, bool AlreadyApplied = false, Refusal? PendingTrialRefusal = null,
+        ProposalRecord? FinalizedRecord = null, string? ContentDigest = null, Trials.TrialRead? TrialRead = null);
 
     private sealed record PendingDraftIdentity(string DraftId, string Revision);
 
