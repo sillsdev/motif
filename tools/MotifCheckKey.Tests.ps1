@@ -68,6 +68,12 @@ try {
     $first = Get-Key
     Assert-Key $first 'A clean tree has a key.'
     if ((Get-Key) -cne $first) { throw 'The same inputs must give the same key.' }
+    $parts = $null
+    $null = Get-MotifCheckKey -RepoRoot $root -Check 'pre-push' -PartList ([ref] $parts)
+    foreach ($whole in "head=$(& git -C $root rev-parse HEAD)", "base=$(& git -C $root merge-base HEAD origin/main)") {
+        if ($parts -cnotcontains $whole) { throw "The key must hold $whole; it holds: $(@($parts -cmatch '^(head|base)=') -join ' ')" }
+    }
+
     Assert-Changes 'a source file' { Set-File 'src/Alpha/One.cs' 'class One { int x; }' } { Set-File 'src/Alpha/One.cs' 'class One {}' }
     Assert-Changes 'a line ending git would not store' { [IO.File]::WriteAllText("$root/src/Alpha/One.cs", "class One {}`r`n") } {
         Set-File 'src/Alpha/One.cs' 'class One {}' }
@@ -193,6 +199,20 @@ try {
     Assert-Changes 'the merge base' { Invoke-Git update-ref refs/remotes/origin/main HEAD } {
         Invoke-Git update-ref refs/remotes/origin/main HEAD~1 }
     Assert-Changes 'HEAD' { Invoke-Git commit -q --allow-empty -m third } { Invoke-Git reset -q --soft HEAD~1 }
+
+    # Two commits whose ids start alike still have two keys.
+    $seen = @{}
+    $commits = 0
+    do {
+        $commits++
+        Invoke-Git commit -q --allow-empty -m "alike $commits"
+        $id = "$(& git -C $root rev-parse HEAD)"
+        $key = Get-Key
+        $twin = $seen[$id.Substring(0, 1)]
+        $seen[$id.Substring(0, 1)] = $key
+    } until ($twin)
+    if ($key -ceq $twin) { throw 'Two commits must give two keys.' }
+    Invoke-Git reset -q --soft "HEAD~$commits"
 
     # What a script leaves in its caller's shell is not the caller's choice.
     $env:DOTNET_CLI_HOME = "$root/bin/.cache/dotnet-cli-home"

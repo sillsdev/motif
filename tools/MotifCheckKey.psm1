@@ -80,6 +80,13 @@ function Get-MotifKeyMergeBase {
     return $null
 }
 
+# A commit id or a file hash goes into the key whole, or there is no key.
+function Assert-MotifFullHash {
+    param([AllowEmptyString()][string] $Value)
+    if ($Value -cnotmatch '\A([0-9A-Fa-f]{40}|[0-9A-Fa-f]{64})\z') { throw "'$Value' is not a full hash." }
+    return $Value
+}
+
 # A PATH entry as the key sees it. Claude Code puts an rm wrapper in a folder of its own; the child keeps it, and the
 # key takes a folder holding only that file as its bytes, wherever the folder is.
 function Get-MotifKeyPathEntry {
@@ -88,7 +95,7 @@ function Get-MotifKeyPathEntry {
     $held = @([IO.Directory]::GetFileSystemEntries($Entry))
     if ($held.Count -ne 1 -or (Split-Path -Leaf $held[0]) -cne 'rm') { return $Entry }
     if ((Get-Item -LiteralPath $held[0] -Force).UnixMode[0] -cne '-') { return $Entry }
-    return "<rm-guard:$((Get-FileHash -LiteralPath $held[0] -Algorithm SHA256 -ErrorAction Stop).Hash)>"
+    return "<rm-guard:$(Assert-MotifFullHash (Get-FileHash -LiteralPath $held[0] -Algorithm SHA256 -ErrorAction Stop).Hash)>"
 }
 
 # "path=hash" of each file; a link is followed. A file that cannot be read throws.
@@ -101,7 +108,7 @@ function Get-MotifKeyFileLines {
         $target = [IO.FileInfo]::new($file).ResolveLinkTarget($true)
         $real = if ($target) { $target.FullName } else { $file }
         if (-not $hashed.ContainsKey($real)) { $hashed[$real] = (Get-FileHash -LiteralPath $real -Algorithm SHA256 -ErrorAction Stop).Hash }
-        "$file=$($hashed[$real])"
+        "$file=$(Assert-MotifFullHash $hashed[$real])"
     }
 }
 
@@ -174,6 +181,9 @@ function Get-MotifCheckMarks {
 
   .PARAMETER Environment
   The environment the check was asked in; by default this process's.
+
+  .PARAMETER PartList
+  Receives what the key is the hash of.
 #>
 function Get-MotifCheckKey {
     [CmdletBinding()]
@@ -183,7 +193,8 @@ function Get-MotifCheckKey {
         [AllowEmptyCollection()][string[]] $Option = @(),
         $Snapshot,
         $Environment,
-        [ref] $Reason
+        [ref] $Reason,
+        [ref] $PartList
     )
 
     $ErrorActionPreference = 'Stop'
@@ -201,9 +212,11 @@ function Get-MotifCheckKey {
         if ($null -eq $Snapshot) { throw 'The working tree cannot be read.' }
         $clean = Get-MotifCheckEnvironment -RepoRoot $RepoRoot -Environment $Environment `
             -PropertyNames (Get-MotifBuildPropertyNames -Snapshot $Snapshot)
-        $head = (Invoke-MotifKeyGit -RepoRoot $RepoRoot -Arguments @('rev-parse', '--verify', 'HEAD'))[0]
+        # A function gives a lone line back as a string, whose [0] is one character.
+        $head = Assert-MotifFullHash @(Invoke-MotifKeyGit -RepoRoot $RepoRoot -Arguments @('rev-parse', '--verify', 'HEAD'))[0]
         $base = Get-MotifKeyMergeBase -RepoRoot $RepoRoot
         if (-not $base) { throw 'There is no merge base with main.' }
+        $null = Assert-MotifFullHash $base
         # The tree hash is of the files as git would store them, which differs from their bytes only where git converts
         # line endings (.gitattributes), so a file with a carriage return adds its own bytes. Modes are not in it either.
         $returns = @(& git -C $RepoRoot -c core.quotePath=false grep -I -l --untracked -e "`r" 2>$null)
@@ -217,7 +230,7 @@ function Get-MotifCheckKey {
         $parts.Add("check=$Check")
         foreach ($value in $Option) { $parts.Add("option=$value") }
         $parts.Add("root=$RepoRoot")
-        $parts.Add("tree=$($Snapshot.Hash)")
+        $parts.Add("tree=$(Assert-MotifFullHash $Snapshot.Hash)")
         $parts.AddRange([string[]] @(Get-MotifKeyFileLines -Path @($returns | ForEach-Object { "$RepoRoot/$_" })))
         $parts.Add("modes=$($modes -replace '^(:\d+ \d+) [^\t]*', '$1' -join ';')")
         $parts.Add("index=$($staged -join ';')")
@@ -231,6 +244,7 @@ function Get-MotifCheckKey {
         $parts.AddRange([string[]] @(Get-MotifKeyToolchain -RepoRoot $RepoRoot))
         $parts.AddRange([string[]] @(Get-MotifKeyFileLines -Path @($ignored | ForEach-Object { "$RepoRoot/$_" })))
         $parts.AddRange([string[]] @(Get-MotifKeyOutsideFiles -RepoRoot $RepoRoot -Clean $clean))
+        if ($PartList) { $PartList.Value = $parts.ToArray() }
         return "motif:${Check}:$(Get-MotifSha256 ($parts -join "`0"))"
     }
     catch {
