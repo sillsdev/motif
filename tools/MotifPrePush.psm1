@@ -214,6 +214,7 @@ function Invoke-MotifTargetBuild {
         [Parameter(Mandatory)][string] $Label,
         [string] $Analyzers,
         [string[]] $BuildArgument = @(),
+        [switch] $AlwaysRestore,
         [scriptblock] $WhileLocked
     )
 
@@ -238,7 +239,7 @@ function Invoke-MotifTargetBuild {
         foreach ($relProj in $Projects) {
             $projPath = Join-Path $RepoRoot $relProj
             $assetsPath = Join-Path (Split-Path -Parent $projPath) 'obj/project.assets.json'
-            if ($restoreInputsChanged -or -not (Test-Path -LiteralPath $assetsPath -PathType Leaf)) {
+            if ($AlwaysRestore -or $restoreInputsChanged -or -not (Test-Path -LiteralPath $assetsPath -PathType Leaf)) {
                 $restore = Invoke-MotifRestore -Target $projPath -MaxNodes $nodes
                 $restore.Output | ForEach-Object { Write-Host $_ }
                 if ($restore.ExitCode -ne 0) {
@@ -247,6 +248,12 @@ function Invoke-MotifTargetBuild {
                 }
             }
         }
+
+        # A pass that may be reused is built afresh once: output copied from another worktree can pass as up to date.
+        $rebuilt = Join-Path $RepoRoot 'bin/.cache/pre-push-rebuilt'
+        $fresh = @(if (Test-Path -LiteralPath $rebuilt) { Get-Content -LiteralPath $rebuilt })
+        $stale = $env:MOTIF_PREPUSH_REBUILD -eq '1' -and @($Projects | Where-Object { $_ -cnotin $fresh }).Count -gt 0
+        if ($stale) { $nodeArgs += '--no-incremental' }
 
         if ($Analyzers) { $env:MOTIF_ANALYZERS = $Analyzers }
         if (-not $callerCompilationId) {
@@ -289,6 +296,10 @@ function Invoke-MotifTargetBuild {
                     return 1
                 }
             }
+        }
+        if ($stale) {
+            $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $rebuilt))
+            Set-Content -LiteralPath $rebuilt -Value @($fresh + $Projects | Sort-Object -Unique)
         }
         if ($WhileLocked) { return & $WhileLocked }
         return 0
@@ -451,12 +462,13 @@ function Invoke-MotifPrePush {
     )
 
     $buildScript = Join-Path $RepoRoot 'build.ps1'
-    $hygieneArgs = @('-NoProfile', '-File', $buildScript, '-HygieneOnly')
+    $hygieneArgs = @('-HygieneOnly')
     if ($FullGrammarScan) { $hygieneArgs += '-FullGrammarScan' }
     if ($NoProcessSweep) { $hygieneArgs += '-NoProcessSweep' }
     if ($Force) { $hygieneArgs += '-Force' }
-    & pwsh @hygieneArgs | Out-Host
-    if ($LASTEXITCODE -ne 0) { return [int] $LASTEXITCODE }
+    Import-Module (Join-Path $PSScriptRoot 'MotifParallelSteps.psm1') -Global
+    $hygiene = Invoke-MotifScript -Script $buildScript -Argument $hygieneArgs
+    if ($hygiene -ne 0) { return $hygiene }
 
     $changedPaths = @(Get-MotifChangedPaths -RepoRoot $RepoRoot -Base $Base)
     $rootConfigChanged = @($changedPaths | Where-Object {
@@ -485,8 +497,10 @@ function Invoke-MotifPrePush {
     $runGuards = if ($guards.Count -gt 0) {
         { Invoke-MotifGuardTests -RepoRoot $RepoRoot -Configuration $Configuration -Guard $guards }
     }
+    # obj/ can be older than a package change that came from main, which no change of the branch shows. NuGet compares
+    # the content and leaves a current project alone.
     $code = Invoke-MotifTargetBuild -RepoRoot $RepoRoot -Configuration $Configuration -Projects $buildProjects `
-        -ChangedPaths $changedPaths -Label 'pre-push' -Analyzers '1' -WhileLocked $runGuards
+        -ChangedPaths $changedPaths -Label 'pre-push' -Analyzers '1' -AlwaysRestore -WhileLocked $runGuards
     if ($code -eq 0) {
         Write-Host ''
         Write-Host "PrePush OK: hygiene, analyzers for $($buildProjects.Count) project(s) and $($guards.Count) guard class(es) passed." -ForegroundColor Green

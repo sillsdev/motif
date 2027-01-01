@@ -2,6 +2,11 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if (-not $IsLinux) { Write-Host 'MotifCheckKey tests skipped: only Linux has keys.'; return }
+# A shell's background job ignores SIGINT, and so would the children the interrupt cases signal.
+if ((@(Get-Content /proc/self/status) -match '^SigIgn:')[0] -match '[2367aAbBeEfF]$') {
+    & env --default-signal=INT "$PSHOME/pwsh" -NoProfile -File $PSCommandPath
+    exit $LASTEXITCODE
+}
 
 Import-Module (Join-Path $PSScriptRoot 'MotifCheckKey.psm1') -Force
 
@@ -16,9 +21,9 @@ function Set-File([string] $Name, [string] $Text, [string] $In = $root) {
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $path) | Out-Null
     [IO.File]::WriteAllText($path, "$Text`n")
 }
-function Get-Key([string] $In = $root, [string[]] $Option = @('-Configuration', 'Debug'), [switch] $Force, $Snapshot) {
+function Get-Key([string] $In = $root, [string[]] $Option = @('-Configuration', 'Debug'), $Snapshot) {
     $why = $null
-    $key = Get-MotifCheckKey -RepoRoot $In -Check 'pre-push' -Option $Option -Force:$Force -Snapshot $Snapshot -Reason ([ref] $why)
+    $key = Get-MotifCheckKey -RepoRoot $In -Check 'pre-push' -Option $Option -Snapshot $Snapshot -Reason ([ref] $why)
     $script:why = $why
     return $key
 }
@@ -68,6 +73,11 @@ try {
     $first = Get-Key
     Assert-Key $first 'A clean tree has a key.'
     if ((Get-Key) -cne $first) { throw 'The same inputs must give the same key.' }
+    $parts = $null
+    $null = Get-MotifCheckKey -RepoRoot $root -Check 'pre-push' -PartList ([ref] $parts)
+    foreach ($whole in "head=$(& git -C $root rev-parse HEAD)", "base=$(& git -C $root merge-base HEAD origin/main)") {
+        if ($parts -cnotcontains $whole) { throw "The key must hold $whole; it holds: $(@($parts -cmatch '^(head|base)=') -join ' ')" }
+    }
 
     Assert-Changes 'a source file' { Set-File 'src/Alpha/One.cs' 'class One { int x; }' } { Set-File 'src/Alpha/One.cs' 'class One {}' }
     Assert-Changes 'a line ending git would not store' { [IO.File]::WriteAllText("$root/src/Alpha/One.cs", "class One {}`r`n") } {
@@ -93,36 +103,87 @@ try {
 
     # An agent's session folder for its rm wrapper is one key; anything else on PATH is itself.
     $path = $env:PATH
-    function Add-Guard([string] $Name, [string[]] $File = 'rm') {
-        foreach ($leaf in $File) { Set-File "claude/rm-guard/$Name/$leaf" 'x' $work }
+    function Add-Guard([string] $Name, [string[]] $File = 'rm', [string] $Text = 'x') {
+        foreach ($leaf in $File) { Set-File "claude/rm-guard/$Name/$leaf" $Text $work }
         $env:PATH = "$work/claude/rm-guard/${Name}:$path"
         Get-Key
     }
     $guard = Add-Guard ('a' * 32)
     Assert-Key $guard 'A key with a session guard.'
     if ((Add-Guard ('b' * 32)) -cne $guard) { throw 'Two session guards must give one key.' }
-    if ((Add-Guard ('c' * 32) 'rm', 'git') -ceq $guard) { throw 'A guard folder with a second file must give another key.' }
+    $extra = Add-Guard ('c' * 32) 'rm', 'other'
+    Assert-Key $extra 'A key with a second file in the guard folder.'
+    if ($extra -ceq $guard) { throw 'A guard folder with a second file must give another key.' }
+    $otherProgram = Add-Guard ('d' * 32) -Text 'y'
+    Assert-Key $otherProgram 'A key with another program named rm.'
+    if ($otherProgram -ceq $guard) { throw 'Another program named rm must give another key.' }
+    New-Item -ItemType Directory -Force -Path "$work/claude/rm-guard/$('e' * 32)" | Out-Null
+    New-Item -ItemType SymbolicLink -Path "$work/claude/rm-guard/$('e' * 32)/rm" -Target "$work/claude/rm-guard/$('a' * 32)/rm" | Out-Null
+    $linked = Add-Guard ('e' * 32) -File @()
+    Assert-Key $linked 'A key with a linked rm.'
+    if ($linked -ceq $guard) { throw 'A link named rm must give another key.' }
     if ((Add-Guard 'not-a-session') -ceq $guard) { throw 'Another folder shape must give another key.' }
     $env:PATH = $path
 
     # The key names package versions, not their content, which is enough only while a version names one package.
     function Get-FloatingPackage([string] $Root) {
-        foreach ($name in & git -C $Root ls-files -- '*.csproj' '*.props' '*.targets' '*nuget.config' '*NuGet.Config') {
-            # A version taken from a property is judged where the property is set.
-            $text = [IO.File]::ReadAllText((Join-Path $Root $name)) -replace '\$\([\w.]+\)', 'property'
-            if ($name -match '(?i)nuget\.config$') {
-                [regex]::Matches($text, '<add\s[^>]*value="(?!https://)[^"]*(/|\\)[^"]*"') | ForEach-Object { "${name}: $($_.Value)" }
+        $documents = foreach ($name in & git -C $Root ls-files -- '*.csproj' '*.props' '*.targets' '*nuget.config' '*NuGet.Config') {
+            [pscustomobject]@{ Name = $name; Xml = [xml] [IO.File]::ReadAllText((Join-Path $Root $name)) }
+        }
+        $versions = foreach ($document in $documents) {
+            foreach ($package in $document.Xml.SelectNodes("//*[local-name()='PackageReference' or local-name()='PackageVersion']")) {
+                foreach ($node in $package.SelectNodes("@Version | @VersionOverride | *[local-name()='Version' or local-name()='VersionOverride']")) {
+                    [pscustomobject]@{ Name = $document.Name; Value = $node.get_InnerText() }
+                }
             }
-            else {
-                [regex]::Matches($text, '<Package(Reference|Version)\s[^>]*Version(Override)?="[^"]*[*\[(,][^"]*"|<\w+Version>[^<]*\*') |
-                    ForEach-Object { "${name}: $($_.Value)" }
+        }
+        $properties = @(foreach ($document in $documents) {
+                foreach ($node in $document.Xml.SelectNodes("//*[local-name()='PropertyGroup']/*")) {
+                    [pscustomobject]@{ Name = $document.Name; Property = $node.LocalName; Value = $node.get_InnerText() }
+                }
+            })
+        # A version taken from a property is judged where that property is set.
+        $used = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        $values = @($versions | ForEach-Object Value)
+        while ($values.Count -gt 0) {
+            $names = @($values | ForEach-Object { [regex]::Matches($_, '\$\(([\w.]+)\)') } | ForEach-Object { $_.Groups[1].Value } | Where-Object { $used.Add($_) })
+            $values = @($properties | Where-Object { $_.Property -in $names } | ForEach-Object Value)
+        }
+        foreach ($entry in @($versions) + @($properties | Where-Object { $used.Contains($_.Property) })) {
+            if (($entry.Value -replace '\$\([\w.]+\)') -match '[*\[(,]') { "$($entry.Name): $($entry.Value)" }
+        }
+        foreach ($property in $properties) {
+            if ($property.Property -like '*Version' -and $property.Value.Contains('*')) { "$($property.Name): $($property.Value)" }
+        }
+        foreach ($document in $documents) {
+            foreach ($source in $document.Xml.SelectNodes("//*[local-name()='packageSources']/*[local-name()='add']")) {
+                if ($source.value -notmatch '^https://') { "$($document.Name): $($source.value)" }
+            }
+            foreach ($node in $document.Xml.SelectNodes("//*[local-name()='RestoreSources' or local-name()='RestoreAdditionalProjectSources']")) {
+                # There is no key while LOCAL_NUGET_REPO is set, so its source never reaches one.
+                if ("$($node.GetAttribute('Condition')) $($node.ParentNode.GetAttribute('Condition')) $($node.get_InnerText())" -match 'LOCAL_NUGET_REPO') { continue }
+                foreach ($value in $node.get_InnerText().Split(';').Trim()) {
+                    if ($value -and $value -notmatch '^(https://|\$\(Restore\w*Sources\)$)') { "$($document.Name): $value" }
+                }
             }
         }
     }
-    Set-File 'floating/A.csproj' '<Project><ItemGroup><PackageReference Include="X" Version="1.*" /></ItemGroup></Project>'
-    Set-File 'floating/nuget.config' '<configuration><packageSources><add key="local" value="../feed" /></packageSources></configuration>'
+    # Each file holds one way of floating, so a way the guard misses is named.
+    $floats = [ordered]@{
+        'attribute.csproj' = '<Project><ItemGroup><PackageReference Include="X" Version="1.*" /></ItemGroup></Project>'
+        'quoted.csproj' = "<Project><ItemGroup><PackageReference Include='X' Version='1.*' /></ItemGroup></Project>"
+        'element.csproj' = '<Project><ItemGroup><PackageReference Include="X"><Version>1.*</Version></PackageReference></ItemGroup></Project>'
+        'range.props' = '<Project><ItemGroup><PackageVersion Include="X"><Version>[1.0,2.0)</Version></PackageVersion></ItemGroup></Project>'
+        'property.props' = '<Project><PropertyGroup><XPin>[1.0,)</XPin><XUse>$(XPin)</XUse></PropertyGroup><ItemGroup><PackageReference Include="X" Version="$(XUse)" /></ItemGroup></Project>'
+        'sources.targets' = '<Project><PropertyGroup><RestoreAdditionalProjectSources>$(RestoreAdditionalProjectSources);feed</RestoreAdditionalProjectSources></PropertyGroup></Project>'
+        'nuget.config' = '<configuration><packageSources><add key="local" value="feed" /></packageSources></configuration>'
+    }
+    foreach ($entry in $floats.GetEnumerator()) { Set-File "floating/$($entry.Key)" $entry.Value }
     Invoke-Git add floating
-    if (@(Get-FloatingPackage $root).Count -ne 2) { throw 'A floating version and a local feed must be found.' }
+    $found = @(Get-FloatingPackage $root)
+    foreach ($name in $floats.Keys) {
+        if (-not ($found -like "floating/${name}: *")) { throw "The floating version or local feed in $name must be found: $($found -join '; ')" }
+    }
     Invoke-Git rm -q -r -f floating
     $floating = @(Get-FloatingPackage (Split-Path -Parent $PSScriptRoot))
     if ($floating.Count -gt 0) { throw "The check key needs package content hashes before this: $($floating -join '; ')" }
@@ -144,6 +205,20 @@ try {
         Invoke-Git update-ref refs/remotes/origin/main HEAD~1 }
     Assert-Changes 'HEAD' { Invoke-Git commit -q --allow-empty -m third } { Invoke-Git reset -q --soft HEAD~1 }
 
+    # Two commits whose ids start alike still have two keys.
+    $seen = @{}
+    $commits = 0
+    do {
+        $commits++
+        Invoke-Git commit -q --allow-empty -m "alike $commits"
+        $id = "$(& git -C $root rev-parse HEAD)"
+        $key = Get-Key
+        $twin = $seen[$id.Substring(0, 1)]
+        $seen[$id.Substring(0, 1)] = $key
+    } until ($twin)
+    if ($key -ceq $twin) { throw 'Two commits must give two keys.' }
+    Invoke-Git reset -q --soft "HEAD~$commits"
+
     # What a script leaves in its caller's shell is not the caller's choice.
     $env:DOTNET_CLI_HOME = "$root/bin/.cache/dotnet-cli-home"
     $env:UseSharedCompilation = 'false'
@@ -157,7 +232,6 @@ try {
     Assert-Key $other 'A second worktree has a key.'
     if ($other -ceq $first) { throw 'Another worktree must give another key.' }
 
-    if (Get-Key -Force) { throw '-Force must give no key.' }
     Import-Module (Join-Path $PSScriptRoot 'MotifGateStamp.psm1')
     $snapshot = Get-MotifTreeSnapshot -RepoRoot $root
     foreach ($name in 'CI', 'MOTIF_UPDATE_GOLDEN', 'MOTIF_SAMPLES_UPDATE_EXPECTED', 'MOTIF_NOBODY_KNOWS', 'MOTIF_PANGLOSS_EXE',
@@ -166,6 +240,9 @@ try {
         $key = Get-Key -Snapshot $snapshot
         Remove-Item -LiteralPath "Env:$name"
         if ($key) { throw "$name must give no key." }
+    }
+    Assert-NoKey 'a tool that names no version' { Set-File 'tools/python3.version' '' $work } {
+        Set-File 'tools/python3.version' 'Python 3.0.0' $work
     }
     Assert-NoKey 'a missing merge base' { Invoke-Git update-ref -d refs/remotes/origin/main } {
         Invoke-Git update-ref refs/remotes/origin/main HEAD~1 }
@@ -178,6 +255,78 @@ try {
 
     $source = Get-MotifReceiptSource -RepoRoot $root
     if ($source.tree -cnotmatch '^[0-9a-f]{64}$' -or -not $source.mergeBase) { throw 'A receipt records the tree and the merge base.' }
+
+    # The keyed run, with stand-ins; the stile one is Python, so it adds LC_CTYPE as stile does.
+    Set-File 'bin-fake/stile' @'
+#!/bin/sh
+if [ "$2" = --help ]; then cat "$(dirname "$0")/help"; exit 0; fi
+printf '%s\n' "$@" > "$(dirname "$0")/arguments"
+while [ "$1" != -- ]; do shift; done; shift
+STILE_RUN_VOID="$(dirname "$0")/void" exec /usr/bin/python3 -c 'import os, sys; os.execvp(sys.argv[1], sys.argv[1:])' "$@"
+'@ $work
+    & chmod +x "$work/bin-fake/stile"
+    Set-File 'build.ps1' @'
+param([string] $Configuration, [switch] $PrePush)
+Import-Module $env:HOME/../module.psm1
+$keyed = Invoke-MotifKeyedPrePush -RepoRoot $PSScriptRoot -Configuration $Configuration
+if ($null -ne $keyed) { exit $keyed }
+"$env:MOTIF_GATE_STAMPS$env:MOTIF_PREPUSH_REBUILD$env:STILE_RUN_VOID" | Set-Content $env:HOME/../saw
+$ErrorActionPreference = 'Stop'
+if (Test-Path $env:HOME/../during.ps1) { & $env:HOME/../during.ps1 }
+'@
+    Set-File 'module.psm1' "Import-Module '$PSScriptRoot/MotifCheckKey.psm1'`nExport-ModuleMember -Function Invoke-MotifKeyedPrePush" $work
+    Set-File '.gitignore' "bin/`nobj/`n*.local.txt"
+    $env:PATH = "$work/bin-fake:$env:PATH"
+    Import-Module (Join-Path $PSScriptRoot 'MotifCheckKey.psm1')
+    function Invoke-Keyed([string] $During) {
+        Remove-Item -LiteralPath "$work/bin-fake/void", "$work/saw", "$work/during.ps1" -ErrorAction Ignore
+        if ($During) { Set-File 'during.ps1' $During $work }
+        $script:code = Invoke-MotifKeyedPrePush -RepoRoot $root -Configuration Debug
+        return [IO.File]::Exists("$work/bin-fake/void")
+    }
+    Set-File 'help' 'stile run --class C -- cmd' "$work/bin-fake"
+    if ($null -ne (Invoke-MotifKeyedPrePush -RepoRoot $root -Configuration Debug)) { throw 'A stile without keys must not be used.' }
+    Set-File 'help' 'stile run --class C --key K --reuse-pass 24h -- cmd' "$work/bin-fake"
+    if ((Invoke-Keyed) -or $code -ne 0) { throw "An undisturbed check keeps its pass (exit $code)." }
+    $given = Get-Content -LiteralPath "$work/bin-fake/arguments" -Raw
+    if ($given -notmatch "--key`nmotif:pre-push:[0-9a-f]{64}`n--reuse-pass`n24h`n") { throw "stile was asked: $given" }
+    if ((Get-Content -LiteralPath "$work/saw") -cne '01') { throw 'The check must run with stamps off, built afresh, and see no STILE_RUN_VOID.' }
+    if (-not (Invoke-Keyed "Add-Content '$root/src/Alpha/One.cs' '// more'")) { throw 'An edit during the check must void the pass.' }
+    if (-not (Invoke-Keyed "`$text = Get-Content -Raw '$root/src/Alpha/One.cs'; Set-Content '$root/src/Alpha/One.cs' 'x'; Set-Content -LiteralPath '$root/src/Alpha/One.cs' -Value `$text -NoNewline")) {
+        throw 'An edit undone during the check must void the pass.'
+    }
+    if ((Get-Content -LiteralPath "$root/src/Alpha/One.cs" -Raw) -notmatch 'class') { throw 'The edit was not undone.' }
+    $trx = "$root/bin/.cache/guard-results"
+    if (-not (Invoke-Keyed "`$null = New-Item -ItemType Directory -Force '$trx'; Set-Content '$trx/a.trx' '<r outcome=`"NotExecuted`"/>'")) {
+        throw 'A skipped guard test must void the pass.'
+    }
+    # A stopped pwsh can exit 0, so only the check's own last act shows that it reached its end.
+    $unfinished = '[Environment]::Exit(0)'
+    $null = Invoke-Keyed $unfinished
+    if ($code -eq 0) { throw 'A check that stopped half way is no pass.' }
+    $interrupt = '& /bin/kill -INT (Get-Process -Id $PID).Parent.Id; Start-Sleep -Seconds 5'
+    $null = Invoke-Keyed $interrupt
+    if ($code -eq 0) { throw 'An interrupted keyed run is no pass.' }
+    $lang = $env:LANG
+    $env:LANG = $null
+    if ((Invoke-Keyed) -or $code -ne 0) { throw "With no locale set, an undisturbed check keeps its pass (exit $code)." }
+    $env:LANG = $lang
+    # -Force runs under the same key, so that stile records a failure against the earlier pass.
+    Remove-Item -LiteralPath "$work/saw", "$work/during.ps1" -ErrorAction Ignore
+    $null = Invoke-MotifKeyedPrePush -RepoRoot $root -Configuration Debug -Force
+    $given = Get-Content -LiteralPath "$work/bin-fake/arguments" -Raw
+    if ($given -notmatch "--key`nmotif:pre-push:[0-9a-f]{64}`n" -or $given -match '--reuse-pass') { throw "-Force asked stile: $given" }
+    if (-not (Test-Path "$work/saw")) { throw '-Force must run the check.' }
+    # A first build makes obj folders beside the projects.
+    Remove-Item -Recurse -Force "$root/src/Alpha/obj" -ErrorAction Ignore
+    if (Invoke-Keyed "`$null = New-Item -ItemType Directory -Force '$root/src/Alpha/obj/Debug'") { throw 'Build output must not void the pass.' }
+    if (-not (Invoke-Keyed "Set-Content '$root/src/Alpha/Gone.cs' 'x'; Remove-Item '$root/src/Alpha/Gone.cs'")) {
+        throw 'A file made and removed during the check must void the pass.'
+    }
+    Set-File 'docs/notes.local.txt' 'x'
+    if (-not (Invoke-Keyed "Set-Content '$root/docs/notes.local.txt' 'y'; Set-Content '$root/docs/notes.local.txt' 'x'")) {
+        throw 'An ignored input changed and restored during the check must void the pass.'
+    }
     Write-Host 'MotifCheckKey tests passed.'
 }
 finally {

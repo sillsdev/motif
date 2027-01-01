@@ -26,6 +26,12 @@ function Invoke-WarmGit {
     $output
 }
 
+# The paths git ls-files lists. Without -z git quotes a name that holds a quote or a tab, which then matches no file.
+function Get-WarmNames {
+    param([Parameter(Mandatory)][string] $Root, [string[]] $Option = @())
+    ((Invoke-WarmGit $Root (@('ls-files', '-z') + $Option)) -join "`n").Split([char] 0, [StringSplitOptions]::RemoveEmptyEntries)
+}
+
 <#
   .SYNOPSIS
   Marks a worktree's build output as being written, so no other worktree copies it; Stop removes the mark.
@@ -57,7 +63,7 @@ function Get-WarmOutputFolders {
     param([Parameter(Mandatory)][string] $Root)
     $folders = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
     [void] $folders.Add('bin/Debug')
-    foreach ($project in Invoke-WarmGit $Root @('ls-files', '--', '*.csproj')) {
+    foreach ($project in Get-WarmNames $Root '--', '*.csproj') {
         $directory = [IO.Path]::GetDirectoryName($project)
         [void] $folders.Add($(if ($directory) { "$($directory.Replace('\', '/'))/obj" } else { 'obj' }))
     }
@@ -137,7 +143,7 @@ function Find-MotifWarmDonor {
 function Get-WarmIndex {
     param([Parameter(Mandatory)][string] $Root)
     $index = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
-    foreach ($line in Invoke-WarmGit $Root @('ls-files', '-s')) {
+    foreach ($line in Get-WarmNames $Root '-s') {
         $tab = $line.IndexOf("`t")
         $index[$line.Substring($tab + 1)] = $line.Substring(0, $tab)
     }
@@ -153,7 +159,7 @@ function Set-WarmSourceTimes {
     # A worktree is checked out before the donor's last build ends, so a file that differs can look older than the
     # copied outputs. Only a file with the donor's own bytes may keep an old time; every other one is newer than all.
     $changed = [DateTime]::UtcNow
-    $untracked = @(Invoke-WarmGit $RepoRoot @('ls-files', '--others', '--exclude-standard'))
+    $untracked = @(Get-WarmNames $RepoRoot '--others', '--exclude-standard')
     # Bytes, not blobs: Git calls a CRLF working copy of an LF file unchanged, and the donor's build embedded its bytes.
     foreach ($name in @($mine.Keys) + $untracked) {
         $source = [IO.FileInfo]::new([IO.Path]::Combine($Donor, $name))
@@ -165,7 +171,7 @@ function Set-WarmSourceTimes {
     }
 
     # A deleted file leaves nothing newer behind, so its project is made to look changed.
-    $untracked = @(Invoke-WarmGit $Donor @('ls-files', '--others', '--exclude-standard'))
+    $untracked = @(Get-WarmNames $Donor '--others', '--exclude-standard')
     $projects = @{}
     foreach ($name in $mine.Keys) { if ($name.EndsWith('.csproj')) { $projects[[IO.Path]::GetDirectoryName($name).Replace('\', '/')] = $name } }
     $touched = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
@@ -314,6 +320,9 @@ function Copy-MotifWarmBuild {
         Update-WarmRoot -RepoRoot $RepoRoot -Donor $donorRoot -Stage $stage -Folder $folders
         Save-WarmCompileInputs -RepoRoot $stage -Donor $donorRoot -Folder $folders
         $deleted = Set-WarmSourceTimes -RepoRoot $RepoRoot -Donor $donorRoot
+        # The list of projects the pre-push check built afresh here says nothing about copied output.
+        $rebuilt = Join-Path $RepoRoot 'bin/.cache/pre-push-rebuilt'
+        if ([IO.File]::Exists($rebuilt)) { [IO.File]::Delete($rebuilt) }
         for ($index = 0; $index -lt $folders.Count; $index++) {
             $folder = $folders[$index]
             if ($BeforeRename) { & $BeforeRename $index }

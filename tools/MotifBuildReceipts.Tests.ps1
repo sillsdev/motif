@@ -22,6 +22,13 @@ try {
     Remove-Item -Path (Join-Path $base '.git/motif-build-receipts/runs.jsonl*')
     for ($i = 1; $i -le 25; $i++) { Add-MotifReceipt -RepoRoot $base -Log runs -Value @{ n = $i } }
     Assert-Equal 25 @(Get-Content -LiteralPath (Join-Path $base '.git/motif-build-receipts/runs.jsonl')).Count 'A small log is not reread.'
+    foreach ($record in 'not a number', '999999999999999') {
+        Remove-Item -Path (Join-Path $base '.git/motif-build-receipts/runs.jsonl*')
+        Set-Content -LiteralPath (Join-Path $base '.git/motif-build-receipts/runs.jsonl.next') -Value $record -NoNewline
+        for ($i = 1; $i -le 30; $i++) { Add-MotifReceipt -RepoRoot $base -Log runs -Value @{ n = $i; padding = ('x' * 5000) } }
+        $kept = @(Get-Content -LiteralPath (Join-Path $base '.git/motif-build-receipts/runs.jsonl')).Count
+        if ($kept -gt 20) { throw "A runs.jsonl.next holding '$record' must not stop the trimming: $kept lines." }
+    }
     # Lines added just after a trim stay past the cap, since nothing rereads them.
     Remove-Item -Path (Join-Path $base '.git/motif-build-receipts/runs.jsonl*')
     for ($i = 1; $i -le 21; $i++) { Add-MotifReceipt -RepoRoot $base -Log runs -Value @{ n = $i; padding = ('x' * 1000) } }

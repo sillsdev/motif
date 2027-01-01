@@ -12,6 +12,7 @@ Set-StrictMode -Version Latest
 
 # Global and unforced: the scripts that import this also import the gate stamps, and neither may unload the other.
 Import-Module (Join-Path $PSScriptRoot 'MotifGateStamp.psm1') -Global
+Import-Module (Join-Path $PSScriptRoot 'MotifParallelSteps.psm1') -Global
 
 # What a keyed check gets to see. Every MSBuild property can come from the environment, so nothing else passes.
 $script:Passed = '^(HOME|USER|LOGNAME|PATH|LANG|LANGUAGE|LC_[A-Z_]+|TZ|DOTNET_ROOT|DOTNET_CLI_TELEMETRY_OPTOUT|' +
@@ -79,14 +80,22 @@ function Get-MotifKeyMergeBase {
     return $null
 }
 
-# A PATH entry as the key sees it. Claude Code gives each session its own folder for an rm wrapper; the child keeps
-# it, and the key takes a folder holding only that as the same in every session.
+# A commit id or a file hash goes into the key whole, or there is no key.
+function Assert-MotifFullHash {
+    param([AllowEmptyString()][string] $Value)
+    if ($Value -cnotmatch '\A([0-9A-Fa-f]{40}|[0-9A-Fa-f]{64})\z') { throw "'$Value' is not a full hash." }
+    return $Value
+}
+
+# A PATH entry as the key sees it. Claude Code puts an rm wrapper in a folder of its own; the child keeps it, and the
+# key takes a folder holding only that file as its bytes, wherever the folder is.
 function Get-MotifKeyPathEntry {
     param([Parameter(Mandatory)][string] $Entry)
     if ($Entry -cnotmatch '/rm-guard/[0-9a-f]{32}/?$' -or -not [IO.Directory]::Exists($Entry)) { return $Entry }
     $held = @([IO.Directory]::GetFileSystemEntries($Entry))
-    if ($held.Count -eq 1 -and [IO.File]::Exists($held[0]) -and (Split-Path -Leaf $held[0]) -ceq 'rm') { return '<rm-guard>' }
-    return $Entry
+    if ($held.Count -ne 1 -or (Split-Path -Leaf $held[0]) -cne 'rm') { return $Entry }
+    if ((Get-Item -LiteralPath $held[0] -Force).UnixMode[0] -cne '-') { return $Entry }
+    return "<rm-guard:$(Assert-MotifFullHash (Get-FileHash -LiteralPath $held[0] -Algorithm SHA256 -ErrorAction Stop).Hash)>"
 }
 
 # "path=hash" of each file; a link is followed. A file that cannot be read throws.
@@ -99,7 +108,7 @@ function Get-MotifKeyFileLines {
         $target = [IO.FileInfo]::new($file).ResolveLinkTarget($true)
         $real = if ($target) { $target.FullName } else { $file }
         if (-not $hashed.ContainsKey($real)) { $hashed[$real] = (Get-FileHash -LiteralPath $real -Algorithm SHA256 -ErrorAction Stop).Hash }
-        "$file=$($hashed[$real])"
+        "$file=$(Assert-MotifFullHash $hashed[$real])"
     }
 }
 
@@ -141,10 +150,23 @@ function Get-MotifKeyToolchain {
         $tool, $argument = $command
         if (-not (Get-Command $tool -CommandType Application -ErrorAction SilentlyContinue)) { "$tool=absent"; continue }
         $output = @(& $tool $argument 2>$null)
-        if ($LASTEXITCODE -ne 0) { throw "$tool $argument failed." }
+        if ($LASTEXITCODE -ne 0 -or -not "$output".Trim()) { throw "$tool $argument failed." }
         "$tool $argument=$($output -join ';')"
     }
     $global:LASTEXITCODE = 0
+}
+
+# Write marks of what the tree snapshot does not hold: every folder outside build output, which a file made and removed
+# again writes, and every ignored file the key reads. $null when they cannot be read.
+function Get-MotifCheckMarks {
+    param([Parameter(Mandatory)][string] $RepoRoot)
+    $folders = @(& find $RepoRoot '(' -name .git -o -name bin -o -name obj -o -name node_modules -o -name __pycache__ `
+            -o -name .tmp -o -path "$RepoRoot/evals/results" ')' -prune -o -type d -printf '%P|%T@|%C@\n' 2>$null)
+    $failed = $LASTEXITCODE -ne 0
+    $global:LASTEXITCODE = 0
+    $files = Get-MotifWriteMarks -RepoRoot $RepoRoot -Name @(Get-MotifIgnoredInputNames -RepoRoot $RepoRoot -Strict)
+    if ($failed -or $null -eq $files) { return $null }
+    return (@($folders | Sort-Object -CaseSensitive) + $files) -join "`n"
 }
 
 <#
@@ -159,6 +181,9 @@ function Get-MotifKeyToolchain {
 
   .PARAMETER Environment
   The environment the check was asked in; by default this process's.
+
+  .PARAMETER PartList
+  Receives what the key is the hash of.
 #>
 function Get-MotifCheckKey {
     [CmdletBinding()]
@@ -166,17 +191,16 @@ function Get-MotifCheckKey {
         [Parameter(Mandatory)][string] $RepoRoot,
         [Parameter(Mandatory)][ValidatePattern('\A[a-z0-9-]+\z')][string] $Check,
         [AllowEmptyCollection()][string[]] $Option = @(),
-        [switch] $Force,
         $Snapshot,
         $Environment,
-        [ref] $Reason
+        [ref] $Reason,
+        [ref] $PartList
     )
 
     $ErrorActionPreference = 'Stop'
     try {
         if ($null -eq $Environment) { $Environment = Get-MotifProcessEnvironment }
         if (-not $IsLinux) { throw 'Only Linux has keys.' }
-        if ($Force) { throw '-Force runs the check.' }
         if ($Environment['CI']) { throw 'CI is set.' }
         $RepoRoot = [IO.Path]::GetFullPath($RepoRoot).TrimEnd('/')
         if ([IO.File]::Exists("$RepoRoot/.gitmodules")) { throw 'The key does not cover submodules.' }
@@ -188,9 +212,11 @@ function Get-MotifCheckKey {
         if ($null -eq $Snapshot) { throw 'The working tree cannot be read.' }
         $clean = Get-MotifCheckEnvironment -RepoRoot $RepoRoot -Environment $Environment `
             -PropertyNames (Get-MotifBuildPropertyNames -Snapshot $Snapshot)
-        $head = (Invoke-MotifKeyGit -RepoRoot $RepoRoot -Arguments @('rev-parse', '--verify', 'HEAD'))[0]
+        # A function gives a lone line back as a string, whose [0] is one character.
+        $head = Assert-MotifFullHash @(Invoke-MotifKeyGit -RepoRoot $RepoRoot -Arguments @('rev-parse', '--verify', 'HEAD'))[0]
         $base = Get-MotifKeyMergeBase -RepoRoot $RepoRoot
         if (-not $base) { throw 'There is no merge base with main.' }
+        $null = Assert-MotifFullHash $base
         # The tree hash is of the files as git would store them, which differs from their bytes only where git converts
         # line endings (.gitattributes), so a file with a carriage return adds its own bytes. Modes are not in it either.
         $returns = @(& git -C $RepoRoot -c core.quotePath=false grep -I -l --untracked -e "`r" 2>$null)
@@ -204,7 +230,7 @@ function Get-MotifCheckKey {
         $parts.Add("check=$Check")
         foreach ($value in $Option) { $parts.Add("option=$value") }
         $parts.Add("root=$RepoRoot")
-        $parts.Add("tree=$($Snapshot.Hash)")
+        $parts.Add("tree=$(Assert-MotifFullHash $Snapshot.Hash)")
         $parts.AddRange([string[]] @(Get-MotifKeyFileLines -Path @($returns | ForEach-Object { "$RepoRoot/$_" })))
         $parts.Add("modes=$($modes -replace '^(:\d+ \d+) [^\t]*', '$1' -join ';')")
         $parts.Add("index=$($staged -join ';')")
@@ -218,6 +244,7 @@ function Get-MotifCheckKey {
         $parts.AddRange([string[]] @(Get-MotifKeyToolchain -RepoRoot $RepoRoot))
         $parts.AddRange([string[]] @(Get-MotifKeyFileLines -Path @($ignored | ForEach-Object { "$RepoRoot/$_" })))
         $parts.AddRange([string[]] @(Get-MotifKeyOutsideFiles -RepoRoot $RepoRoot -Clean $clean))
+        if ($PartList) { $PartList.Value = $parts.ToArray() }
         return "motif:${Check}:$(Get-MotifSha256 ($parts -join "`0"))"
     }
     catch {
@@ -238,4 +265,96 @@ function Get-MotifReceiptSource {
     catch { return @{ tree = $null; mergeBase = $null } }
 }
 
-Export-ModuleMember -Function Get-MotifCheckKey, Get-MotifReceiptSource
+<#
+  .SYNOPSIS
+  Runs build.ps1 -PrePush through stile under its key, so an identical check that passed within a day is not repeated.
+  Returns the exit code, or $null when the caller runs the check itself.
+
+  .DESCRIPTION
+  -Force runs under the same key without --reuse-pass, so stile records its result and a failure revokes an earlier pass.
+
+  Called twice: first to ask stile for the run, then inside that run, where the check runs in the cleaned environment
+  with gate stamps off and MOTIF_PREPUSH_REBUILD set. STILE_RUN_VOID's file exists from before PowerShell starts and
+  is removed only for a pass that may be reused. It stays when the inputs are not the key's, something was written
+  during the check, a test did not run, or the check did not finish. A stopped PowerShell can exit 0, so both child
+  PowerShells must show that they reached their end.
+#>
+function Invoke-MotifKeyedPrePush {
+    param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)][string] $Configuration,
+        [switch] $FullGrammarScan, [switch] $NoProcessSweep, [switch] $Force)
+
+    $switches = @('-Configuration', $Configuration)
+    if ($FullGrammarScan) { $switches += '-FullGrammarScan' }
+    if ($NoProcessSweep) { $switches += '-NoProcessSweep' }
+    $script = Join-Path $RepoRoot 'build.ps1'
+    $expected = $env:MOTIF_PREPUSH_KEY
+    if (-not $expected) {
+        if (-not (Get-Command stile -CommandType Application -ErrorAction Ignore)) { return $null }
+        $help = "$(& stile run --help 2>&1)"
+        $global:LASTEXITCODE = 0
+        if ($help -notmatch '--key\b' -or $help -notmatch '--reuse-pass\b') { return $null }
+        $key = Get-MotifCheckKey -RepoRoot $RepoRoot -Check pre-push -Option $switches
+        if (-not $key) { return $null }
+        $env:MOTIF_PREPUSH_KEY = $key
+        # stile is Python, which adds LC_CTYPE where no locale is set, and the key inside would then differ.
+        $coerce = $env:PYTHONCOERCECLOCALE
+        $env:PYTHONCOERCECLOCALE = '0'
+        $reuse = @(if (-not $Force) { '--reuse-pass', '24h' })
+        try {
+            # sh writes the void file before PowerShell starts, and refuses an exit 0 without the proof file.
+            $guarded = 'echo "the check did not finish" > "$STILE_RUN_VOID" || exit 1; ' +
+                'proof="$0.$$"; shell=$1; wrapper=$2; shift 2; rm -f "$proof"; ' +
+                '"$shell" -NoProfile -File "$wrapper" "$proof" "$@"; code=$?; ' +
+                'if [ "$code" -eq 0 ] && [ ! -e "$proof" ]; then code=1; ' +
+                'echo "pre-push: the check did not finish, so this is not a pass."; fi; rm -f "$proof"; exit "$code"'
+            $null = [IO.Directory]::CreateDirectory("$RepoRoot/bin/.cache")
+            $wrapper = Join-Path $PSScriptRoot 'Invoke-MotifScript.ps1'
+            & stile run --class normal --name pre-push --key $key @reuse -- sh -c $guarded "$RepoRoot/bin/.cache/pre-push-reached" pwsh $wrapper $script -PrePush @switches | Out-Host
+            return $LASTEXITCODE
+        }
+        finally {
+            $env:PYTHONCOERCECLOCALE = $coerce
+            Remove-Item Env:MOTIF_PREPUSH_KEY
+        }
+    }
+
+    Remove-Item Env:MOTIF_PREPUSH_KEY
+    $started = [DateTime]::UtcNow
+    $environment = Get-MotifProcessEnvironment
+    # A first build makes obj folders, which would write the folders of their projects.
+    foreach ($project in Invoke-MotifKeyGit -RepoRoot $RepoRoot -Arguments @('ls-files', '--', '*.csproj')) {
+        $null = [IO.Directory]::CreateDirectory([IO.Path]::Combine($RepoRoot, [IO.Path]::GetDirectoryName($project), 'obj'))
+    }
+    $null = [IO.Directory]::CreateDirectory("$RepoRoot/bin/.cache")
+    $marks = Get-MotifCheckMarks -RepoRoot $RepoRoot
+    $snapshot = Get-MotifTreeSnapshot -RepoRoot $RepoRoot
+    $asked = @{ RepoRoot = $RepoRoot; Check = 'pre-push'; Option = $switches; Environment = $environment }
+    $void = if ((Get-MotifCheckKey @asked -Snapshot $snapshot) -cne $expected) { 'the inputs are not the ones the key was made from' }
+    $code = $null
+    if (-not $void) {
+        $clean = Get-MotifCheckEnvironment -RepoRoot $RepoRoot -Environment $environment `
+            -PropertyNames (Get-MotifBuildPropertyNames -Snapshot $snapshot)
+        $assignments = @($clean.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" })
+        # UNKEYED keeps the child from asking for a key again.
+        $assignments += 'MOTIF_GATE_STAMPS=0', 'MOTIF_PREPUSH_REBUILD=1', 'MOTIF_PREPUSH_UNKEYED=1'
+        $start = Get-MotifScriptStart -Script $script -Argument (@('-PrePush') + $switches)
+        $arguments = $start.Arguments
+        & env -i @assignments "$PSHOME/pwsh" @arguments | Out-Host
+        $code = Get-MotifScriptExit -ExitCode $LASTEXITCODE -Proof $start.Proof -What 'pre-push: the check'
+        $skipped = @(Get-ChildItem -Path "$RepoRoot/bin/.cache/guard-results/*.trx" -ErrorAction Ignore |
+            Where-Object { $_.LastWriteTimeUtc -ge $started } |
+            Select-String -SimpleMatch 'outcome="NotExecuted"')
+        if ($skipped.Count -gt 0) { $void = 'a guard test did not run' }
+        elseif (-not (Test-MotifSnapshotCurrent -RepoRoot $RepoRoot -Snapshot $snapshot) -or
+            $null -eq $marks -or (Get-MotifCheckMarks -RepoRoot $RepoRoot) -cne $marks -or
+            (Get-MotifCheckKey @asked) -cne $expected) { $void = 'an input was written during the check' }
+    }
+    if ($void -and $env:STILE_RUN_VOID) {
+        Write-Host "pre-push: this pass is not kept for reuse, because $void."
+        [IO.File]::WriteAllText($env:STILE_RUN_VOID, "$void`n")
+    }
+    elseif ($code -eq 0 -and $env:STILE_RUN_VOID) { [IO.File]::Delete($env:STILE_RUN_VOID) }
+    return $code
+}
+
+Export-ModuleMember -Function Get-MotifCheckKey, Get-MotifReceiptSource, Invoke-MotifKeyedPrePush

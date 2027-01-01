@@ -835,4 +835,4 @@ Export-ModuleMember -Function Get-MotifRestoreGateKey, Test-MotifGateStampsEnabl
     Get-MotifGateKey, Get-MotifFileState, Get-MotifOutputFiles, Get-MotifAssetsFiles, Start-MotifGate,
     Complete-MotifGate, Assert-MotifBuildOutputsCurrent, Get-MotifSourceFiles, Get-MotifGrammarGuardGate, Get-MotifNewestSourceTicks, Get-MotifCompileGate, Test-MotifCompileVouched, Get-MotifAmbientInputs, Write-MotifSourceSet, Invoke-MotifStampedCompile,
     Test-MotifAssemblyJitOptimized, Get-MotifUnoptimizedReleaseAssemblies, Get-MotifSolutionBuildProblem,
-    Get-MotifBuildPropertyNames, Get-MotifIgnoredInputNames
+    Get-MotifBuildPropertyNames, Get-MotifIgnoredInputNames, Get-MotifWriteMarks
