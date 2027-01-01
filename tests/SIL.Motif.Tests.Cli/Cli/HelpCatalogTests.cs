@@ -963,4 +963,29 @@ public sealed class HelpCatalogTests
                 method.GetCustomAttributes(typeof(System.Runtime.CompilerServices.ModuleInitializerAttribute), false).Length > 0);
         }
     }
+
+    [Fact]
+    public void ToExceptionFeaturesHelpStatesOverwriteBehaviourInPanGloss()
+    {
+        var catalog = HelpCatalog.Load(System.Globalization.CultureInfo.GetCultureInfo("en"));
+        foreach (var verb in new[] { "compose-add-exception-features", "compose-edit-derivational-affix-restriction" })
+        {
+            var page = catalog.Find(HelpEntryKind.Command, verb)!.HelpPage!;
+            Assert.Contains("replaces", page, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("PanGloss", page, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void OutPathHelpDistinguishesMcpConfinementFromCliAutonomous()
+    {
+        var catalog = HelpCatalog.Load(System.Globalization.CultureInfo.GetCultureInfo("en"));
+        foreach (var verb in new[] { "show", "explain", "project copy", "project publish", "project export", "record export" })
+        {
+            var page = catalog.Find(HelpEntryKind.Command, verb)!.HelpPage!;
+            Assert.Contains("MCP caller", page, StringComparison.Ordinal);
+            Assert.Contains("--autonomous", page, StringComparison.Ordinal);
+            Assert.Contains("operating system permits", page, StringComparison.Ordinal);
+        }
+    }
 }

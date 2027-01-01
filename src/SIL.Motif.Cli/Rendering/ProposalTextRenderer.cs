@@ -172,8 +172,12 @@ internal static class ProposalTextRenderer
             if (matchesEverywhere.Length > 0) sb.AppendLine("Warning: these allomorphs are left with no environment and match everywhere:");
             foreach (var item in matchesEverywhere)
                 sb.AppendLine($"  {item.Name} ({item.Id})");
+            var toOverwrite = related.Where(item => item.Kind == ToExceptionFeaturesOverwriteWarning.Kind).ToArray();
+            foreach (var item in toOverwrite)
+                sb.AppendLine($"Warning: {item.Name}");
             var others = related.Where(item => item.Kind != DerivationDirection.Kind && item.Kind != EditTextNotesComposer.NormalizedKind &&
-                item.Kind != NaturalClassMembershipChanges.ClassGrowsKind && item.Kind != DetachEnvironmentComposer.MatchesEverywhereKind).ToArray();
+                item.Kind != NaturalClassMembershipChanges.ClassGrowsKind && item.Kind != DetachEnvironmentComposer.MatchesEverywhereKind &&
+                item.Kind != ToExceptionFeaturesOverwriteWarning.Kind).ToArray();
             if (others.Length > 0) sb.AppendLine("The changed slot is used by:");
             foreach (var item in others)
             {

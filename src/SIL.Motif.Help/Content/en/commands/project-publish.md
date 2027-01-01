@@ -26,7 +26,7 @@ Every issue is left out unless `--keep-label` names a label. An issue that carri
 
 The result counts the issues left out and kept, names the kept issues whose parent was left out, and lists the kept titles and descriptions that name a left-out issue (`BI-7`). Those words are not changed: read them before publishing. Each list holds at most 100 items.
 
-`--to` is a `.fwdata` path in a folder that is missing or empty, outside the working project's folder (an agent may name one only inside the worker root or the `motif-out` folder of the system temp folder); otherwise it refuses with `project.copy-destination-exists` or `project.copy-same-project`. The folder gets the project file, its `WritingSystemStore/*.ldml` files and `SharedSettings/LexiconSettings.plsx`. A user's own settings file, the Motif store, `.motif.toml`, corpora, backups and linked files are not copied.
+`--to` is a `.fwdata` path in a folder that is missing or empty, outside the working project's folder (an MCP caller may name one only inside the worker root or the `motif-out` folder of the system temp folder; a command-line agent with `--autonomous` or a person may write wherever the operating system permits); otherwise it refuses with `project.copy-destination-exists` or `project.copy-same-project`. The folder gets the project file, its `WritingSystemStore/*.ldml` files and `SharedSettings/LexiconSettings.plsx`. A user's own settings file, the Motif store, `.motif.toml`, corpora, backups and linked files are not copied.
 
 Linked files are not copied. The copy's linked files folder is set to its own `LinkedFiles` folder, and the result counts the media links that will not resolve. The working project keeps its setting.
 

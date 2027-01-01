@@ -1,6 +1,8 @@
 using System.Text.Json;
+using SIL.LCModel;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Runner.Composers;
 
 namespace SIL.Motif.Commands;
@@ -33,4 +35,8 @@ internal sealed class AddExceptionFeaturesDefinition : ComposerDefinition<AddExc
     /// <inheritdoc />
     public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, AddExceptionFeaturesIntent intent) =>
         AddExceptionFeaturesComposer.Build(context.Cache, intent);
+
+    /// <inheritdoc />
+    public override IReadOnlyList<ComposedRelatedObject>? RelatedObjects(LcmCache cache, AddExceptionFeaturesIntent intent) =>
+        ToExceptionFeaturesOverwriteWarning.ReadForAdd(cache, intent);
 }

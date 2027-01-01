@@ -101,6 +101,21 @@ public sealed class ProjectPublishCommandTests : IDisposable
     }
 
     [Fact]
+    public void AKeptIssueAddedWithoutAParentPublishesCleanly()
+    {
+        Ok(IssueCommands.Add(new AddIssueRequest(Project, V, "zznoparent", Intent: "zznoparentintent", Labels: [Label]),
+            TestActors.Person));
+
+        var published = Publish(Label);
+
+        Assert.Equal((0, 1), (published.LeftOut, published.Kept));
+        Assert.Equal(["BI-1"], published.KeptIssues);
+        Assert.Empty(published.ParentLeftOut);
+        var checkedCopy = Check(Copy);
+        Assert.Equal((1, 0, 0), (checkedCopy.IssueCount, checkedCopy.WithOtherFields, checkedCopy.UnnumberedRecords));
+    }
+
+    [Fact]
     public void AFieldThatIsNotOnTheKeptListStaysOutAndTheCheckNamesIt()
     {
         SeedTwoIssues(out _);

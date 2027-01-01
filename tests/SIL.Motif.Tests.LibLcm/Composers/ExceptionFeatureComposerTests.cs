@@ -121,4 +121,47 @@ public sealed class ExceptionFeatureComposerTests(PristineProjectFixture pristin
         Assert.ThrowsAny<Exception>(() => AuthorExceptionFeatureIntentParser.Parse(JsonDocument.Parse(
             """{"name":"x","ws":"en","color":"red"}""").RootElement));
     }
+
+    [Fact]
+    public void SettingTheFirstToExceptionFeatureWarnsWhenStemsCarryExceptionFeatures()
+    {
+        using var cache = pristine.NewScratch();
+        var verb = AddCategory(cache, "Verb");
+        var noun = AddCategory(cache, "Noun");
+        var stem = AddStem(cache, "kaun", verb);
+        var mark = NewFeature(cache, "Stem mark");
+        var derived = NewFeature(cache, "Derived mark");
+        var suffixId = Created(ApplyOps(cache, AuthorLexicalEntryComposer.Build(cache, new AuthorLexicalEntryIntent("ish",
+            Vern(cache), MorphType(MoMorphTypeTags.kguidMorphSuffix), "ish", Anal(cache),
+            new LexicalEntryMsa(LexicalEntryMsaKind.Derivational, verb, noun)))),
+            LexEntryMorphoSyntaxAnalysesOperationKinds.Create);
+
+        // No stem carries an exception feature yet, so no warning.
+        Assert.Empty(ToExceptionFeaturesOverwriteWarning.ReadForAdd(cache, new([suffixId], [derived], "to")));
+        Assert.Empty(ToExceptionFeaturesOverwriteWarning.ReadForEdit(cache,
+            new(suffixId, ToExceptionFeatures: [derived])));
+
+        ApplyOps(cache, EditExceptionFeaturesComposer.Build(cache, new(stem.Msa, [mark])));
+
+        // Adding to From, or clearing To, does not warn.
+        Assert.Empty(ToExceptionFeaturesOverwriteWarning.ReadForAdd(cache, new([suffixId], [derived], "from")));
+        Assert.Empty(ToExceptionFeaturesOverwriteWarning.ReadForEdit(cache,
+            new(suffixId, ToExceptionFeatures: [])));
+
+        // Setting the first To feature warns for both add and edit.
+        var addWarning = Assert.Single(ToExceptionFeaturesOverwriteWarning.ReadForAdd(cache, new([suffixId], [derived], "to")));
+        Assert.Equal(ToExceptionFeaturesOverwriteWarning.Kind, addWarning.Kind);
+        Assert.Contains("replace (overwrite)", addWarning.Name, StringComparison.OrdinalIgnoreCase);
+
+        var editWarning = Assert.Single(ToExceptionFeaturesOverwriteWarning.ReadForEdit(cache,
+            new(suffixId, ToExceptionFeatures: [derived])));
+        Assert.Equal(ToExceptionFeaturesOverwriteWarning.Kind, editWarning.Kind);
+        Assert.Contains("PanGloss", editWarning.Name, StringComparison.Ordinal);
+
+        // Once the affix already has a To feature, adding another does not warn again.
+        ApplyOps(cache, AddExceptionFeaturesComposer.Build(cache, new([suffixId], [derived], "to")));
+        Assert.Empty(ToExceptionFeaturesOverwriteWarning.ReadForAdd(cache, new([suffixId], [mark], "to")));
+        Assert.Empty(ToExceptionFeaturesOverwriteWarning.ReadForEdit(cache,
+            new(suffixId, ToExceptionFeatures: [mark, derived])));
+    }
 }

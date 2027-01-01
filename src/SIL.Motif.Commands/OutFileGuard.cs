@@ -14,9 +14,9 @@ using SIL.Motif.Worker;
 namespace SIL.Motif.Commands;
 
 /// <summary>
-/// The one check every <c>--out</c> file goes through. An agent (MCP, or the CLI with <c>--autonomous</c>) may write only inside the worker
-/// root or the <c>motif-out</c> folder of the system temp folder, and may replace only a file Motif wrote and that is unchanged; a person
-/// at the CLI may write anywhere, and no caller replaces a directory.
+/// The one check every <c>--out</c> file goes through. An MCP caller may write only inside the worker root or the <c>motif-out</c>
+/// folder of the system temp folder; a command-line agent (<c>--autonomous</c>) or person may write wherever the operating system permits.
+/// Every agent (MCP or <c>--autonomous</c>) may replace only a file Motif wrote and that is unchanged, and no caller replaces a directory.
 /// </summary>
 public static class OutFileGuard
 {
@@ -36,7 +36,7 @@ public static class OutFileGuard
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            return (null, Unwritable($"--out '{path}' could not be written: {exception.Message}"));
+            return (null, Unwritable(path, exception));
         }
     }
 
@@ -85,7 +85,7 @@ public static class OutFileGuard
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            return (null, Unwritable($"--out '{path}' could not be written: {exception.Message}"));
+            return (null, Unwritable(path, exception));
         }
     }
 
@@ -102,7 +102,7 @@ public static class OutFileGuard
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            return (null, Unwritable($"--out '{path}' could not be written: {exception.Message}"));
+            return (null, Unwritable(path, exception));
         }
     }
 
@@ -152,8 +152,11 @@ public static class OutFileGuard
         {
             if (actor.IsAgent)
             {
-                var roots = AllowedRoots(project);
-                if (!Inside(RealPath(temporary), roots)) return Confined(full, RealPath(full), roots);
+                if (IsConfined(actor))
+                {
+                    var roots = AllowedRoots(project);
+                    if (!Inside(RealPath(temporary), roots)) return Confined(full, RealPath(full), roots);
+                }
                 if (Prepare(full, force, project, actor).Refusal is { } again) return again;
                 if (RecordLedger(full, temporary) is { } ledger) return ledger;
             }
@@ -184,9 +187,12 @@ public static class OutFileGuard
         ArgumentNullException.ThrowIfNull(actor);
         if (!actor.IsAgent) return null;
         var full = MachineScope.FullPath(path);
-        var roots = AllowedRoots(null);
         var real = RealPath(full);
-        if (!Inside(real, roots)) return Confined(full, real, roots, argument, isDirectory: true);
+        if (IsConfined(actor))
+        {
+            var roots = AllowedRoots(null);
+            if (!Inside(real, roots)) return Confined(full, real, roots, argument, isDirectory: true);
+        }
         if (motifOnly && Directory.Exists(real) && Directory.EnumerateFileSystemEntries(real).Any() &&
             !Directory.EnumerateFiles(real).Any(file => file.EndsWith(".motif.db", StringComparison.OrdinalIgnoreCase) ||
                 file.EndsWith(".motif.toml", StringComparison.OrdinalIgnoreCase) || Path.GetFileName(file) == LedgerFile))
@@ -229,7 +235,7 @@ public static class OutFileGuard
         if (IsLedgerName(Path.GetFileName(full)))
             return new Refusal(RefusalCodes.ReadOutReservedName, FailureReason.InvalidArgument,
                 $"--out '{full}' names Motif's own ledger file ({LedgerFile}), which no call may write. Choose another file name.", Facts(("out", full)));
-        if (!actor.IsAgent) return null;
+        if (!IsConfined(actor)) return null;
         var roots = AllowedRoots(project);
         var real = RealPath(full);
         return Inside(real, roots) ? null : Confined(full, real, roots);
@@ -262,7 +268,7 @@ public static class OutFileGuard
     internal static bool IsLedgerName(string name) =>
         (name.Contains(':') ? name[..name.IndexOf(':')] : name).TrimEnd('.', ' ').Equals(LedgerFile, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The folders an agent may write to: the worker root and the <c>motif-out</c> folder of the system temp folder.</summary>
+    /// <summary>The folders an MCP caller may write to: the worker root and the <c>motif-out</c> folder of the system temp folder.</summary>
     public static IReadOnlyList<string> AllowedRoots(string? project)
     {
         var roots = new List<string> { RealPath(MachineScope.FullPath(RunnerOptions.ResolveRoot())), RealPath(Path.Combine(MachineScope.FullPath(MachineScope.TempRoot), "motif-out")) };
@@ -312,6 +318,8 @@ public static class OutFileGuard
     private static string Digest(byte[] bytes) => "sha256:" + Convert.ToHexStringLower(SHA256.HashData(bytes));
 
 
+    private static bool IsConfined(Actor actor) => actor.McpCaller is not null;
+
     private static bool Inside(string path, IReadOnlyList<string> roots) =>
         roots.Any(root => Inside(path, root, HostPaths.IgnoreCase, Path.DirectorySeparatorChar));
 
@@ -320,7 +328,7 @@ public static class OutFileGuard
     {
         var kind = isDirectory ? "folder" : "file";
         return new(RefusalCodes.ReadOutOutsideAllowedRoots, FailureReason.Refused,
-            $"{argument} '{full}' resolves to '{real}', outside the folders an agent may write to " +
+            $"{argument} '{full}' resolves to '{real}', outside the folders an MCP caller may write to " +
             $"(the worker root or the motif-out folder in system temp): {string.Join(", ", roots)}. " +
             $"Choose a {kind} inside one of them.",
             Facts(("out", full), ("allowedRoots", string.Join(";", roots))));
@@ -436,6 +444,13 @@ public static class OutFileGuard
 
     private static Refusal Exists(string full) => new(RefusalCodes.ReadOutExists, FailureReason.InvalidArgument,
         $"--out '{full}' exists. Pass --force to replace it, or name another file.", Facts(("out", full)));
+
+    private static Refusal Unwritable(string path, Exception exception) =>
+        new(RefusalCodes.ReadOutUnwritable, FailureReason.InvalidArgument,
+            exception is UnauthorizedAccessException
+                ? $"--out '{path}' could not be written because the operating system refused write access: {exception.Message} Choose a folder you can write to."
+                : $"--out '{path}' could not be written: {exception.Message}",
+            Facts(("out", path)));
 
     private static Refusal Unwritable(string message) =>
         new(RefusalCodes.ReadOutUnwritable, FailureReason.InvalidArgument, message);

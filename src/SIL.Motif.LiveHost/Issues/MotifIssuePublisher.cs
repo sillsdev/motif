@@ -250,7 +250,8 @@ public static class MotifIssuePublisher
         switch ((CellarPropertyType)cache.MetaDataCacheAccessor.GetFieldType(flid))
         {
             case CellarPropertyType.String:
-                return !string.IsNullOrEmpty(data.get_StringProp(hvo, flid)?.Text);
+                // An empty run (such as MotifIssueParent on a top-level issue) still serialises in XML.
+                return data.get_StringProp(hvo, flid) is { } text && (!string.IsNullOrEmpty(text.Text) || text.RunCount > 0);
             case CellarPropertyType.MultiString:
             case CellarPropertyType.MultiUnicode:
                 var multi = data.get_MultiStringProp(hvo, flid);
