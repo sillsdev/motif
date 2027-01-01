@@ -391,6 +391,8 @@ public sealed class JobProgressProjectionTests(PristineProjectFixture pristine)
     [Fact]
     public async Task AStallNamesTheJobAnotherProjectHasAheadOfIt()
     {
+        // Isolate the Known project registry so parallel tests cannot add jobs ahead of this fixture.
+        using var managedRoot = PrivateManagedRoot.UseTemporary("stall-other-project");
         var ahead = CreateRunningTrial(out var aheadProject, leaveQueued: true);
         var behind = CreateRunningTrial(out var behindProject, leaveQueued: true);
         foreach (var path in new[] { aheadProject, behindProject })
