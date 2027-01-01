@@ -267,5 +267,10 @@ public sealed class WordsParseColumnTests
         Assert.False(outcome.Succeeded);
         Assert.Equal("query.invalid", outcome.Refusal!.Code);
         Assert.Contains(suggestedColumn, outcome.Refusal.Message, StringComparison.Ordinal);
+        if (at.StartsWith("draft:", StringComparison.Ordinal))
+        {
+            Assert.Contains("--at <proposalId>", outcome.Refusal.Message, StringComparison.Ordinal);
+            Assert.Contains("--at <proposalId>", outcome.Refusal.Facts["next"], StringComparison.Ordinal);
+        }
     }
 }

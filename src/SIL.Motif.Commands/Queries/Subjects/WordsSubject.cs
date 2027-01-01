@@ -264,9 +264,10 @@ internal static class WordsSubject
                     next + " --project <fwdata> --at " + request.At + " --select form,outcome,readings-via,readings-other,alternative");
             if (request.At.StartsWith("draft:", StringComparison.Ordinal))
                 return Refuse($"+{WordsAnswer.ParsePreset} cannot read post-Draft parses because --at draft: is a structural what-if without modifying the grammar. " +
-                    "Use --select form,outcome,operations with --at draft:, or run motif check <draft> --words <words>.",
+                    "Use --at <proposalId> (with the open Draft's Proposal id) to parse with the Draft applied and read post-Draft readings, " +
+                    "use --select form,outcome,operations with --at draft:, or run motif check <draft> --words <words>.",
                     "at", ["baseline", "<proposalId>", "trial:<jobId>", "file:<fwdata>"],
-                    next + " --project <fwdata> --at " + request.At + " --select form,outcome,operations");
+                    next + " --project <fwdata> --at <proposalId> --select form,+" + WordsAnswer.ParsePreset);
             if (group.Count > 0)
                 return Refuse($"+{WordsAnswer.ParsePreset} is a column of rows; drop --group, or read the groups without it.", "select", [], parsesNext);
             if (SubjectEngine.SplitList(plainSelect) is { Count: > 0 } chosenColumns && !chosenColumns.Contains("form"))
