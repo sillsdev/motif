@@ -162,7 +162,7 @@ public static class ProgressCoverageSource
 /// <param name="Carried">Words carried from the earlier measurement.</param>
 /// <param name="CountedWords">Words whose search completed, the denominator of type coverage.</param>
 /// <param name="CountedTokens">Tokens of those words, the denominator of token coverage; null without counts.</param>
-/// <param name="StoppedAtLimit">Words that stopped at a limit and are in neither share.</param>
+/// <param name="StoppedAtLimit">Words that stopped at a limit; kept in the Apply share's total when <see cref="IncludesStoppedInTotal"/> is true.</param>
 /// <param name="Skipped">Words the parser skipped, in neither share.</param>
 public sealed record ProgressCoverageFacts(string Basis, int AppliesSinceWholeList, int Words, int Measured, int Carried,
     int CountedWords, long? CountedTokens, int StoppedAtLimit, int Skipped)
@@ -184,6 +184,10 @@ public sealed record ProgressCoverageFacts(string Basis, int AppliesSinceWholeLi
 
     /// <summary>The per-word time limit in milliseconds, null when it had none.</summary>
     public int? TimeLimitMs { get; init; }
+
+    /// <summary>True when stopped words stay in the Apply share's total; null on older rows that left them out.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? IncludesStoppedInTotal { get; init; }
 }
 
 /// <summary>What a Trial measured under, so that its Apply can compose coverage without parsing.</summary>

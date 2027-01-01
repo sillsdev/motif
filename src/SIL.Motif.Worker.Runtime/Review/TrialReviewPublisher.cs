@@ -50,7 +50,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
     /// <summary>Runs between building a report and storing it, so a test can publish in that window.</summary>
     internal static readonly AsyncLocal<Action?> BeforeStoringForTests = new();
 
-    private const string Algorithm = "review-v11";
+    private const string Algorithm = "review-v12";
 
     /// <summary>Lets a test publish as an earlier counting rule did.</summary>
     internal static readonly AsyncLocal<string?> AlgorithmForTests = new();
@@ -905,12 +905,14 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 judged.Refused.Order(StringComparer.Ordinal).ToArray(),
                 later.Where(item => item.Kind == TrialDeclarationKinds.Loss).Min(item => item.DeclaredUtc) ?? job.CreatedUtc),
             LaterDeclarations = later.Count == 0 ? null : later };
+        var (policyReason, policyWords) = DeclaredTrialGateEvaluation.Evaluate(inputs, summary, requiredIncomplete, unmeasuredForms, accepted,
+            provingSets, parsimony);
         var gate = TrialGateEvaluation.GateOf(new AvailableTrialResult(report), expectedLosses,
             new TrialGateEvaluation.GateWords(losses.Words, named.BlockingStoppedWords) { ChangedCanaryWords = [.. changedCanary], UncomparableCanaryWords = [.. uncomparableCanary],
                 UnjudgedOpenWords = [.. unjudgedOpen], LostReadingWords = lostReadings.Held,
                 DeclaredReadingWords = [.. lostReadings.Covered.Except(losses.NewNoParseWords, StringComparer.Ordinal)],
-                PolicyReason = DeclaredTrialGateEvaluation.Reason(inputs, summary, requiredIncomplete, unmeasuredForms, accepted,
-                    provingSets, parsimony),
+                PolicyWords = policyWords,
+                PolicyReason = policyReason,
                 DepthStoppedWords = named.DepthStoppedWords, HasBudgetStop = named.HasBudgetStop });
         if (inputs.UnlistedWordSets is { Count: > 0 } unlistedSets)
             gate = gate with { UnlistedWordSets = unlistedSets };

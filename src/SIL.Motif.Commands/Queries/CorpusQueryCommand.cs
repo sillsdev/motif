@@ -1075,7 +1075,11 @@ public static class CorpusQueryCommand
             return LowercasePass.None;
         if (File.Exists(grammarPath) && grammarPath.EndsWith(".fwdata", StringComparison.OrdinalIgnoreCase))
         {
-            var pass = LowercasePass.ForOwnCopyIfNeeded(grammarPath, words);
+            var lookup = LowercasePass.TryForOwnCopyIfNeeded(grammarPath, words);
+            if (lookup is LowercasePassLookup.Unavailable unavailable)
+                throw RealizesRefusals.IndexFailed(
+                    $"Could not read the project's lowercase rules from '{Path.GetFileName(grammarPath)}': {unavailable.Reason}");
+            var pass = ((LowercasePassLookup.Resolved)lookup).Pass;
             if (pass.CasingLocale is not null) return pass;
         }
         return !string.IsNullOrWhiteSpace(vernacularWritingSystem)

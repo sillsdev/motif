@@ -1,8 +1,38 @@
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Core.WritingSystems;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Projection;
 
 namespace SIL.Motif.Host.Parser;
+
+/// <summary>The outcome of reading a project's lowercase rules: either resolved or explicitly unavailable.</summary>
+public abstract record LowercasePassLookup
+{
+    private LowercasePassLookup() { }
+
+    /// <summary>The project's casing rules were read (or no word could change under any ICU locale).</summary>
+    public sealed record Resolved(LowercasePass Pass) : LowercasePassLookup;
+
+    /// <summary>The project could not be opened to read its casing rules.</summary>
+    public sealed record Unavailable(Exception Cause, string Reason) : LowercasePassLookup
+    {
+        /// <summary>Builds a concise reason matching the project-open sanitization used by reports (#2919).</summary>
+        public static Unavailable From(Exception exception)
+        {
+            ArgumentNullException.ThrowIfNull(exception);
+            // LibLCM's later lines tell a person which FieldWorks dialog button to click.
+            var explained = exception is ProjectModelOlderException or ProjectWritingSystemsUnavailableException;
+            var cause = explained ? exception.Message : exception.Message.Split('\n')[0];
+            var reason = $"{cause.TrimEnd('.', ' ', '\r')}." + exception switch
+            {
+                ProjectModelOlderException => "",
+                ProjectWritingSystemsUnavailableException => " Then run this command again.",
+                _ => " Check that FieldWorks opens this project, then run this command again.",
+            };
+            return new Unavailable(exception, reason);
+        }
+    }
+}
 
 /// <summary>
 /// FieldWorks' lowercase second pass, which lives here in the host layer and never in the parser (ADR 0019).
@@ -81,36 +111,35 @@ public sealed class LowercasePass
     }
 
     /// <summary>
-    /// The pass for the project's default vernacular writing system, which is the one the parser's words are in.
-    /// A project that cannot be opened gets <see cref="None"/>: the parser reads the same file and reports the
-    /// real failure in its own words, which a casing error here would only hide. The last project read is kept,
+    /// Reads the pass for the project's default vernacular writing system, returning <see cref="LowercasePassLookup.Unavailable"/>
+    /// instead of silently falling back to <see cref="None"/> when the project cannot be opened. The last project read is kept,
     /// keyed by path, size and write time, because Try a Word asks for every word it traces.
     /// </summary>
-    public static LowercasePass ForProject(string fwDataPath) => Open(fwDataPath, ownCopy: false);
+    public static LowercasePassLookup TryForProject(string fwDataPath) => TryOpen(fwDataPath, ownCopy: false);
 
     /// <summary>
-    /// As <see cref="ForProject"/>, for a copy Motif made (a stored Baseline, a Trial's source), which may carry an older
+    /// As <see cref="TryForProject"/>, for a copy Motif made (a stored Baseline, a Trial's source), which may carry an older
     /// model and is upgraded in place like any scratch.
     /// </summary>
-    public static LowercasePass ForOwnCopy(string fwDataPath) => Open(fwDataPath, ownCopy: true);
+    public static LowercasePassLookup TryForOwnCopy(string fwDataPath) => TryOpen(fwDataPath, ownCopy: true);
 
-    private static LowercasePass Open(string fwDataPath, bool ownCopy)
+    private static LowercasePassLookup TryOpen(string fwDataPath, bool ownCopy)
     {
         ArgumentException.ThrowIfNullOrEmpty(fwDataPath);
         try
         {
-            return Load(fwDataPath, ownCopy);
+            return new LowercasePassLookup.Resolved(Load(fwDataPath, ownCopy));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            return None;
+            return LowercasePassLookup.Unavailable.From(exception);
         }
     }
 
     /// <summary>
     /// Lowercase forms by the project's casing, for an answer that would be wrong without them. The project is opened at
-    /// most once, and only for a word that could change. Unlike <see cref="ForProject"/>, a failure to open is thrown,
-    /// at that word and every later one, without trying again.
+    /// most once, and only for a word that could change. A failure to open is thrown at that word and every later one,
+    /// without trying again.
     /// </summary>
     public static Func<string, string?> LowercaseByProject(string fwDataPath)
     {
@@ -147,12 +176,12 @@ public sealed class LowercasePass
     /// The pass for <paramref name="fwDataPath"/>, opened only when some word could change. ASCII lowercase,
     /// digits and punctuation lowercase to themselves in every ICU locale, so a list of those never opens the project.
     /// </summary>
-    public static LowercasePass ForProjectIfNeeded(string fwDataPath, IEnumerable<string> words) =>
-        words.Any(MayChange) ? ForProject(fwDataPath) : None;
+    public static LowercasePassLookup TryForProjectIfNeeded(string fwDataPath, IEnumerable<string> words) =>
+        words.Any(MayChange) ? TryForProject(fwDataPath) : new LowercasePassLookup.Resolved(None);
 
-    /// <summary>As <see cref="ForProjectIfNeeded"/>, for a copy Motif made.</summary>
-    public static LowercasePass ForOwnCopyIfNeeded(string fwDataPath, IEnumerable<string> words) =>
-        words.Any(MayChange) ? ForOwnCopy(fwDataPath) : None;
+    /// <summary>As <see cref="TryForProjectIfNeeded"/>, for a copy Motif made.</summary>
+    public static LowercasePassLookup TryForOwnCopyIfNeeded(string fwDataPath, IEnumerable<string> words) =>
+        words.Any(MayChange) ? TryForOwnCopy(fwDataPath) : new LowercasePassLookup.Resolved(None);
 
     private static bool MayChange(string word) => word.Any(ch => ch >= 0x80 || char.IsAsciiLetterUpper(ch));
 

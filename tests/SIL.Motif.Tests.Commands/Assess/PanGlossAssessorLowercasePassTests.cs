@@ -51,7 +51,8 @@ public sealed class PanGlossAssessorLowercasePassTests : IDisposable
         });
         using var invoker = new PanGlossInvoker(parser,
             new MachinePanGlossQueue(["Local\\MotifLowercaseTests-" + Guid.NewGuid().ToString("N")]));
-        var assessor = new PanGlossAssessor(_paths, invoker, BatchInvocationEvidence.DigestFile, (_, _) => pass);
+        var assessor = new PanGlossAssessor(_paths, invoker, BatchInvocationEvidence.DigestFile,
+            (_, _) => new LowercasePassLookup.Resolved(pass));
         var produced = await assessor.ProduceAsync(
             new AssessmentScope.Words(words, [AssessmentKind.Coverage],
                 TimeSpan.FromMilliseconds(700), 123),
@@ -124,32 +125,61 @@ public sealed class PanGlossAssessorLowercasePassTests : IDisposable
     }
 
     [Fact]
-    public void AProjectThatCannotBeOpenedGetsNoPassSoTheParserReportsItsOwnFailure()
+    public void AProjectThatCannotBeOpenedReturnsUnavailableWithAReason()
     {
-        var pass = LowercasePass.ForProject(Path.Combine(_candidate, "project.fwdata"));
+        var lookup = LowercasePass.TryForProject(Path.Combine(_candidate, "project.fwdata"));
 
-        Assert.Null(pass.LowercaseOf("Balay"));
+        var unavailable = Assert.IsType<LowercasePassLookup.Unavailable>(lookup);
+        Assert.False(string.IsNullOrWhiteSpace(unavailable.Reason));
     }
 
     [Fact]
     public void ARealProjectsDefaultVernacularCasingDecidesTheLowercaseForm()
     {
-        var pass = LowercasePass.ForProject(_pristine.CopyProjectFile());
+        var lookup = LowercasePass.TryForProject(_pristine.CopyProjectFile());
+        var pass = Assert.IsType<LowercasePassLookup.Resolved>(lookup).Pass;
 
         Assert.Equal("balay", pass.LowercaseOf("Balay"));
         Assert.Null(pass.LowercaseOf("balay"));
     }
 
     [Fact]
-    public void ACopyMotifMadeOfAnOlderModelStillGivesItsCasingAndALiveOlderModelProjectDoesNot()
+    public void ACopyMotifMadeOfAnOlderModelStillGivesItsCasingAndALiveOlderModelProjectReturnsUnavailable()
     {
         var copy = _pristine.CopyProjectFile();
         OlderModelProject.Downgrade(copy);
         var live = _pristine.CopyProjectFile();
         var liveBytes = OlderModelProject.Downgrade(live);
 
-        Assert.Equal("balay", LowercasePass.ForOwnCopy(copy).LowercaseOf("Balay"));
-        Assert.Null(LowercasePass.ForProject(live).LowercaseOf("Balay"));
+        var copyPass = Assert.IsType<LowercasePassLookup.Resolved>(LowercasePass.TryForOwnCopy(copy)).Pass;
+        Assert.Equal("balay", copyPass.LowercaseOf("Balay"));
+        Assert.IsType<LowercasePassLookup.Unavailable>(LowercasePass.TryForProject(live));
         Assert.Equal(liveBytes, File.ReadAllBytes(live));
+    }
+
+    [Fact]
+    public async Task AnUnsupportedModelVersionIsUnavailableAndRefusedByAssessor()
+    {
+        var futureProject = _pristine.CopyProjectFile();
+        var xml = System.Xml.Linq.XDocument.Load(futureProject);
+        xml.Root!.SetAttributeValue("version", "9999999");
+        xml.Save(futureProject);
+
+        Assert.IsType<LowercasePassLookup.Unavailable>(LowercasePass.TryForProject(futureProject));
+        Assert.IsType<LowercasePassLookup.Unavailable>(LowercasePass.TryForOwnCopy(futureProject));
+
+        var dir = Path.Combine(_candidate, "future");
+        Directory.CreateDirectory(dir);
+        File.Copy(futureProject, Path.Combine(dir, "future.fwdata"), overwrite: true);
+        var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "parser-" + Guid.NewGuid().ToString("N")));
+        using var invoker = new PanGlossInvoker(parser,
+            new MachinePanGlossQueue(["Local\\MotifLowercaseTests-" + Guid.NewGuid().ToString("N")]));
+        var assessor = new PanGlossAssessor(_paths, invoker);
+        var error = await Assert.ThrowsAsync<AssessorUnavailableException>(() =>
+            assessor.ProduceAsync(
+                new AssessmentScope.Words(["Balay"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(700), 123),
+                dir,
+                CancellationToken.None));
+        Assert.Contains("lowercase rules", error.Message, StringComparison.Ordinal);
     }
 }

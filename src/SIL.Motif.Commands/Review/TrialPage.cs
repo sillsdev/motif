@@ -163,7 +163,7 @@ internal static class TrialPage
         if (coverageNotice is not null) notes.Add(coverageNotice);
         if (report.HermitCrabDrops is { Introduced.Count: > 0 } dropped)
             notes.Add("FieldWorks's HermitCrab would drop " + Number(dropped.Introduced.Count + dropped.Omitted) +
-                " form(s) because of this change; see hermitCrabDrops with --json.");
+                " form(s) because of this change; see hermitCrabDrops " + BoundedReviewSummary.WhereIs("hermitCrabDrops") + ".");
         if (report.ChangeFacts is not { } facts)
             notes.Add("What this change does was not counted in this saved report. Add --refresh-report to count it.");
         else
@@ -270,7 +270,7 @@ internal static class TrialPage
     // A command is only of use whole.
     private static string Clip(string text) =>
         text.Length <= 240 || text.Contains("motif ", StringComparison.Ordinal) ||
-            text.Contains(ParseEnding.DepthWayOut, StringComparison.Ordinal) ? text : text[..237] + "...";
+            text.Contains(ParseEnding.DepthWayOutPrefix, StringComparison.Ordinal) ? text : text[..237] + "...";
 
     private static JsonNode Decision(string ask, (string Say, string Command)[] answers) => new JsonObject
     {
@@ -460,8 +460,11 @@ internal static class TrialPage
         }
 
         // The gate's words for a depth stop, which no limit changes.
-        private static string DepthAdvice(TrialHold hold) =>
-            hold.Remedy.Contains(ParseEnding.DepthWayOut, StringComparison.Ordinal) ? " " + ParseEnding.DepthWayOut : "";
+        private static string DepthAdvice(TrialHold hold)
+        {
+            var index = hold.Remedy.IndexOf(ParseEnding.DepthWayOutPrefix, StringComparison.Ordinal);
+            return index >= 0 ? " " + hold.Remedy[index..] : "";
+        }
 
         private string Replaces(string kind) => report.LaterDeclarations?.Any(item => item.Kind == kind) == true
             ? " A new file replaces the one given before, so keep its lines." : "";
@@ -584,7 +587,8 @@ internal static class TrialPage
                 return "Meaning change: " + Number(summary.TotalChanges) +
                     " sense/entry change(s); saved readings were not available.";
             if (summary.Changes.Count == 0)
-                return "Meaning change: " + Number(summary.TotalChanges) + " sense/entry change(s); see meaningLosses in the full report (--out <file.jsonl> --select report).";
+                return "Meaning change: " + Number(summary.TotalChanges) + " sense/entry change(s); see meaningLosses " +
+                    BoundedReviewSummary.WhereIs("meaningLosses") + ".";
             var first = summary.Changes[0];
             var kindLabel = first.Kind switch
             {
@@ -609,7 +613,8 @@ internal static class TrialPage
                 line += " Most used: " + Quoted(top.Word) + " (" + Used(top.Uses) + where + nowhere + ").";
             }
             if (summary.TotalChanges > 1)
-                line += " +" + Number(summary.TotalChanges - 1) + " more; see meaningLosses in the full report (--out <file.jsonl> --select report).";
+                line += " +" + Number(summary.TotalChanges - 1) + " more; see meaningLosses " +
+                    BoundedReviewSummary.WhereIs("meaningLosses") + ".";
             return line;
         }
 

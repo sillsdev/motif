@@ -248,7 +248,7 @@ internal static class GrammarCoverage
         return Figures(list, identity, new string(states), applies, carried);
     }
 
-    private static Outcome Figures(WordList list, TrialCoverageIdentity identity, string states, int applies, int carried)
+    internal static Outcome Figures(WordList list, TrialCoverageIdentity identity, string states, int applies, int carried)
     {
         var measured = new Dictionary<string, AssessedWord>(list.Words.Count, StringComparer.Ordinal);
         for (var at = 0; at < list.Words.Count; at++)
@@ -260,16 +260,34 @@ internal static class GrammarCoverage
         var types = type.Value as GrammarProgressMeasures.CoverageValue;
         var tokens = token.Value as GrammarProgressMeasures.CoverageValue;
         var doubled = GrammarProgressMeasures.DoubledShare(parse).Value as GrammarProgressMeasures.DoubledValue;
+        var stoppedTypes = states.Count(standing => standing is CoverageWord.Stopped or CoverageWord.StoppedByClock);
+        var typeTotal = (types?.Adjudicated ?? 0) + stoppedTypes;
+        var typeShare = typeTotal == 0 ? (double?)null : (double)(types?.Analysed ?? 0) / typeTotal;
+        long? stoppedTokens = null;
+        if (tokens is not null)
+        {
+            long sum = 0;
+            if (list.Tokens is not null)
+            {
+                for (var at = 0; at < list.Words.Count; at++)
+                    if (states[at] is CoverageWord.Stopped or CoverageWord.StoppedByClock &&
+                        list.Tokens.TryGetValue(list.Words[at], out var count))
+                        sum += count;
+            }
+            stoppedTokens = sum;
+        }
+        var tokenTotal = tokens is null ? (long?)null : tokens.Adjudicated + (stoppedTokens ?? 0);
+        var tokenShare = tokenTotal is > 0 ? (double)tokens!.Analysed / tokenTotal.Value : (double?)null;
         return new Outcome(null)
         {
-            TypeShare = types?.Share,
-            TokenShare = tokens?.Share,
+            TypeShare = typeShare,
+            TokenShare = tokenShare,
             TokenReason = tokens is null ? ProgressUnavailable.NoWordCounts : null,
             DoubledShare = doubled?.TypeShare,
             Coverage = new ProgressCoverageFacts(
                 applies == 0 ? ProgressCoverageSource.WholeCorpus : ProgressCoverageSource.BaselineAndAffectedTrial,
-                applies, list.Words.Count, list.Words.Count - carried, carried, (int)(types?.Adjudicated ?? 0),
-                tokens?.Adjudicated, states.Count(standing => standing is CoverageWord.Stopped or CoverageWord.StoppedByClock),
+                applies, list.Words.Count, list.Words.Count - carried, carried, (int)typeTotal,
+                tokenTotal, stoppedTypes,
                 states.Count(standing => standing == CoverageWord.Skipped))
             {
                 ListHash = list.Hash,
@@ -277,6 +295,7 @@ internal static class GrammarCoverage
                 Parser = identity.Parser,
                 WorkLimit = identity.WorkLimit,
                 TimeLimitMs = identity.TimeLimitMs,
+                IncludesStoppedInTotal = true,
             },
             State = new CoverageState(list.Hash, identity.GrammarAfter, identity.Parser, identity.WorkLimit,
                 identity.TimeLimitMs, applies, states),

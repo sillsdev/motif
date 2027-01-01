@@ -56,7 +56,7 @@ public sealed class PanGlossAssessor : IAssessor
     private readonly IAssessorCachePathResolver _paths;
     private readonly IPanGlossInvoker _invoker;
     private readonly Func<string, string> _sourceDigest;
-    private readonly Func<string, IReadOnlyList<string>, LowercasePass> _lowercasePass;
+    private readonly Func<string, IReadOnlyList<string>, LowercasePassLookup> _lowercasePass;
 
     private readonly Action<string> _report;
     private readonly bool _retainArtifacts;
@@ -78,10 +78,10 @@ public sealed class PanGlossAssessor : IAssessor
 
     internal PanGlossAssessor(IAssessorCachePathResolver paths, IPanGlossInvoker invoker,
         Func<string, string> sourceDigest,
-        Func<string, IReadOnlyList<string>, LowercasePass>? lowercasePass = null,
+        Func<string, IReadOnlyList<string>, LowercasePassLookup>? lowercasePass = null,
         bool retainArtifacts = true)
     {
-        _lowercasePass = lowercasePass ?? ((source, words) => LowercasePass.ForOwnCopyIfNeeded(source, words));
+        _lowercasePass = lowercasePass ?? ((source, words) => LowercasePass.TryForOwnCopyIfNeeded(source, words));
         _paths = paths ?? throw new ArgumentNullException(nameof(paths));
         _invoker = invoker ?? throw new ArgumentNullException(nameof(invoker));
         _sourceDigest = sourceDigest ?? throw new ArgumentNullException(nameof(sourceDigest));
@@ -144,7 +144,13 @@ public sealed class PanGlossAssessor : IAssessor
             throw new AssessorUnavailableException(AssessorName,
                 $"The candidate must contain exactly one .fwdata source; found {sources.Length}.");
         // The one seam for Assess and Trial: appended lowercase wordforms parse in the same batch (ADR 0019).
-        var casing = wordsScope.Casing ?? _lowercasePass(sources[0], requestedWords);
+        var casingLookup = wordsScope.Casing is { } given
+            ? new LowercasePassLookup.Resolved(given)
+            : _lowercasePass(sources[0], requestedWords);
+        if (casingLookup is LowercasePassLookup.Unavailable unavailable)
+            throw new AssessorUnavailableException(AssessorName,
+                $"Could not read the project's lowercase rules from '{Path.GetFileName(sources[0])}': {unavailable.Reason}");
+        var casing = ((LowercasePassLookup.Resolved)casingLookup).Pass;
         var profile = casing is { WritingSystemId: { } writingSystem, ProfileProjectPath: { } profilePath } &&
             Path.IsPathFullyQualified(profilePath)
             ? new BatchInputProfile(writingSystem, WritingSystemProfileDigest.Read(profilePath), BatchInputProfile.WholeWordLowercase)

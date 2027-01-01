@@ -82,7 +82,20 @@ internal static class GrammarProgressDeltaRead
         var newest = applies[^1];
         var first = number.Read(held[0].Row)!.Value;
         var last = number.Read(newest.Row);
-        change = change with { First = first, Last = last };
+        var firstCov = number.OfWordList ? held[0].Row.Coverage : null;
+        var lastCov = number.OfWordList ? newest.Row.Coverage : null;
+        var firstStopped = firstCov is { StoppedAtLimit: > 0 } ? firstCov.StoppedAtLimit : (int?)null;
+        var lastStopped = lastCov is { StoppedAtLimit: > 0 } ? lastCov.StoppedAtLimit : (int?)null;
+        var legacy = (firstCov is { IncludesStoppedInTotal: not true } ||
+            (last is not null && lastCov is { IncludesStoppedInTotal: not true })) ? true : (bool?)null;
+        change = change with
+        {
+            First = first,
+            Last = last,
+            FirstStoppedAtLimit = firstStopped,
+            LastStoppedAtLimit = lastStopped,
+            LegacyShareExcludesStopped = legacy,
+        };
         if (last is null) return change with { Reason = "the latest Apply does not record it" };
         if (held.Length < 2) return change;
         var (comparability, reason) = held[0].Undone.Concat(newest.Undone).ToArray() is [var undone, ..]
@@ -113,10 +126,14 @@ internal static class GrammarProgressDeltaRead
                 ? "the [parser] refuse-listed-stem-guesses setting differs"
             : first.Parser != last.Parser ? "the parser build differs"
             : first.WorkLimit != last.WorkLimit ? "the parser work limit differs"
-            // A time limit changes a share only through the words that stopped.
-            : first.TimeLimitMs != last.TimeLimitMs && first.StoppedAtLimit + last.StoppedAtLimit > 0
-                ? "the time limit differs and words stopped at a limit"
+            : first.StoppedAtLimit + last.StoppedAtLimit > 0
+                ? first.TimeLimitMs != last.TimeLimitMs
+                    ? "the time limit differs and words stopped at a limit"
+                    : "words stopped at a limit"
             : null;
-        return differs is null ? (null, null) : (ProgressComparability.NotComparable, differs);
+        if (differs is not null) return (ProgressComparability.NotComparable, differs);
+        if (first.IncludesStoppedInTotal != true || last.IncludesStoppedInTotal != true)
+            return (ProgressComparability.Unverified, "an older row did not record whether stopped words were counted in the total");
+        return (null, null);
     }
 }

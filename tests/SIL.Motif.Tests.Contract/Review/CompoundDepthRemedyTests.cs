@@ -41,4 +41,31 @@ public sealed class CompoundDepthRemedyTests
         Assert.Contains("For the others:", line);
         Assert.Contains("raise the limit", line);
     }
+
+    [Fact]
+    public void DepthWayOutNamesBothBeforeCompoundingOptions()
+    {
+        Assert.StartsWith(ParseEnding.DepthWayOutPrefix, ParseEnding.DepthWayOut, StringComparison.Ordinal);
+        Assert.Contains("deriving before compounding", ParseEnding.DepthWayOut, StringComparison.Ordinal);
+        Assert.Contains("inflecting before compounding", ParseEnding.DepthWayOut, StringComparison.Ordinal);
+        Assert.Contains("--expect-capped", ParseEnding.DepthWayOut, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DepthWayOutForNamesOnlyActiveOptionAndCanOmitExpectCapped()
+    {
+        var onlyInflect = ParseEnding.DepthWayOutFor(deriveOn: false, inflectOn: true);
+        Assert.Contains("inflecting before compounding", onlyInflect, StringComparison.Ordinal);
+        Assert.DoesNotContain("deriving before compounding", onlyInflect, StringComparison.Ordinal);
+        Assert.Contains("--expect-capped", onlyInflect, StringComparison.Ordinal);
+
+        var onlyDerive = ParseEnding.DepthWayOutFor(deriveOn: true, inflectOn: false);
+        Assert.Contains("deriving before compounding", onlyDerive, StringComparison.Ordinal);
+        Assert.DoesNotContain("inflecting before compounding", onlyDerive, StringComparison.Ordinal);
+        Assert.Contains("--expect-capped", onlyDerive, StringComparison.Ordinal);
+
+        var noWaiver = ParseEnding.DepthWayOutFor(deriveOn: false, inflectOn: true, offerExpectCapped: false);
+        Assert.Contains("inflecting before compounding", noWaiver, StringComparison.Ordinal);
+        Assert.DoesNotContain("--expect-capped", noWaiver, StringComparison.Ordinal);
+    }
 }

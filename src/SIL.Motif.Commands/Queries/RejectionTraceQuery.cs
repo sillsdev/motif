@@ -5,9 +5,11 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Config;
+using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Runner.Operations;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
@@ -73,9 +75,80 @@ public static class RejectionTraceQuery
             var answered = Run(invoker, traced.FwDataPath, request.ProjectPath, word, maxPaths,
                 traced.Described, cancellationToken, workLimit.Limit, wordTimeoutMs);
             if (!answered.Succeeded) return answered;
-            var noted = WithLimitNote(answered.Value!, workLimit);
+            var refined = RefineDepthNote(answered.Value!, invoker, traced.FwDataPath, word, workLimit.Limit, wordTimeoutMs, cancellationToken);
+            var noted = WithLimitNote(refined, workLimit);
             return CommandOutcome<RejectionTraceResponse>.Success(request.MorphLine ? MorphLineProjection.Add(noted, traced.FwDataPath) : noted);
         });
+    }
+
+    // Names active before-compounding option(s) and drops --expect-capped when the quick screen finds no analysis.
+    private static RejectionTraceResponse RefineDepthNote(
+        RejectionTraceResponse response, IPanGlossInvoker invoker, string grammarPath, string word,
+        ParserWorkLimit workLimit, int wordTimeoutMs, CancellationToken cancellationToken)
+    {
+        if (!response.Search.StopReasons.Contains(RejectionTraceSearch.DepthStopReason)) return response;
+        var (deriveOn, inflectOn) = ReadBeforeCompoundingOptions(grammarPath);
+        var screenedNoAnalysis = ScreenedReportsNoAnalysis(invoker, grammarPath, word, workLimit, wordTimeoutMs, cancellationToken);
+        var replacement = ParseEnding.DepthWayOutFor(deriveOn, inflectOn, offerExpectCapped: !screenedNoAnalysis) +
+            (screenedNoAnalysis
+                ? " The parser's quick check already reports no analysis for this word, so --expect-capped would report declared-capped-but-parsed."
+                : "");
+        var notes = response.Notes
+            .Select(note => note.Contains(ParseEnding.DepthWayOut, StringComparison.Ordinal)
+                ? note.Replace(ParseEnding.DepthWayOut, replacement, StringComparison.Ordinal)
+                : note)
+            .ToArray();
+        return response with { Notes = notes };
+    }
+
+    private static (bool DeriveOn, bool InflectOn) ReadBeforeCompoundingOptions(string grammarPath)
+    {
+        try
+        {
+            using var cache = new FwDataProjectLoader().LoadLiveReadCache(grammarPath);
+            var morphData = cache.LangProject.MorphologicalDataOA;
+            var parameters = morphData?.ParserParameters;
+            var rules = morphData?.CompoundRulesOS;
+            if (rules is null || rules.Count == 0) return (true, true);
+            var derive = false;
+            var inflect = false;
+            foreach (var rule in rules)
+            {
+                derive |= CompoundRuleBeforeCompoundingParserParameters.Read(
+                    parameters, rule.Guid, BeforeCompoundingOption.DeriveBeforeCompounding);
+                inflect |= CompoundRuleBeforeCompoundingParserParameters.Read(
+                    parameters, rule.Guid, BeforeCompoundingOption.InflectBeforeCompounding);
+            }
+            return derive || inflect ? (derive, inflect) : (true, true);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return (true, true);
+        }
+    }
+
+    private static bool ScreenedReportsNoAnalysis(
+        IPanGlossInvoker invoker, string grammarPath, string word, ParserWorkLimit workLimit,
+        int wordTimeoutMs, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var timeout = TimeSpan.FromMilliseconds(Math.Max(1000, wordTimeoutMs));
+            var request = new PanGlossRequest.Batch(grammarPath, [word], timeout, PerWordParserWorkLimit: workLimit)
+            {
+                CollectAnalyses = true,
+                ScreenFirst = true,
+            };
+            var outcome = invoker.RunAsync(request, "rejection-trace-screen:" + word, cancellationToken)
+                .GetAwaiter().GetResult();
+            if (outcome is not PanGlossOutcome.Completed { MorphologyOutput: { Length: > 0 } output }) return false;
+            var rows = ParseMorphEvidence.Read(output, [word]);
+            return rows.Count == 1 && rows[0].Screened && rows[0].Refusal is null;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return false;
+        }
     }
 
     /// <summary>The response with a note saying which work limit the parser ran under.</summary>

@@ -761,7 +761,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
         var assessor = new PanGlossAssessor(new AssessmentRunStore(
                 WorkspaceOwnership.Bootstrap(Path.Combine(ManagedRoot, "retried-worker"))), invoker,
             BatchInvocationEvidence.DigestFile,
-            (_, _) => LowercasePass.For(new SIL.LCModel.Core.WritingSystems.CoreWritingSystemDefinition("ceb")));
+            (_, _) => new LowercasePassLookup.Resolved(LowercasePass.For(new SIL.LCModel.Core.WritingSystems.CoreWritingSystemDefinition("ceb"))));
         var attempts = 0;
         BatchInvocationEvidence? kept = null;
 

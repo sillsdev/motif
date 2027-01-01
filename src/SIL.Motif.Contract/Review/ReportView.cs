@@ -867,6 +867,22 @@ public sealed record ControlSummary(
     }
 }
 
+/// <summary>One never-form that newly parsed and the negative word sets that hold it.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record NewlyAcceptedNegativeWord(
+    [property: JsonRequired] string Word,
+    [property: JsonRequired] IReadOnlyList<string> SetIds) : IJsonOnDeserialized, IJsonOnSerializing
+{
+    void IJsonOnDeserialized.OnDeserialized() => Validate();
+    void IJsonOnSerializing.OnSerializing() => Validate();
+
+    private void Validate()
+    {
+        if (string.IsNullOrEmpty(Word) || SetIds is null || SetIds.Any(id => string.IsNullOrEmpty(id)))
+            throw new JsonException("Invalid NewlyAcceptedNegativeWord.");
+    }
+}
+
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record NegativeSummary(
     [property: JsonRequired] long SetCount,
@@ -877,6 +893,10 @@ public sealed record NegativeSummary(
     [property: JsonRequired]
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] long? UnknownWords) : IJsonOnDeserialized, IJsonOnSerializing
 {
+    /// <summary>Never-forms that newly parsed and the negative sets holding each; absent when none or when the report predates this field.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<NewlyAcceptedNegativeWord>? NewlyAccepted { get; init; }
+
     /// <summary>Never-forms that parsed before the change and no longer parse after it; absent when the report predates this field.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? NewlyRejectedWords { get; init; }
@@ -899,6 +919,7 @@ public sealed record NegativeSummary(
             AlreadyAcceptedWords is < 0 or > 9007199254740991L ||
             UnknownWords is < 0 or > 9007199254740991L ||
             NewlyRejectedWords is < 0 or > 9007199254740991L ||
+            NewlyAccepted is { } newlyAccepted && newlyAccepted.Any(item => item is null) ||
             NewlyRejected is { } rejected && rejected.Any(item => item is null) ||
             AlreadyAccepted is { } accepted && accepted.Any(item => item is null))
             throw new JsonException("Invalid NegativeSummary.");
