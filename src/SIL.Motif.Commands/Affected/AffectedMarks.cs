@@ -2,6 +2,7 @@ using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.Commands.Affected;
 
@@ -133,9 +134,15 @@ public sealed class AffectedMarks
             return new AffectedMarks([.. operations.Select(operation => new OperationMarks(operation.OperationId.Value,
                 operation.Kind, OperationDisposition.Unmarkable, StratumMoveReason, null, []))]);
 
+        var createdSenses = CreatedSenseMap.From(operations);
         OperationMarks[] Mark(bool keepNamedClasses)
         {
-            var context = new MarkContext(before, after) { KeepNamedClasses = keepNamedClasses };
+            var context = new MarkContext(before, after)
+            {
+                KeepNamedClasses = keepNamedClasses,
+                CreatedSenses = createdSenses,
+                StrataCanMove = false,
+            };
             return [.. operations.Select(operation => MarkRules.Mark(operation, context))];
         }
 

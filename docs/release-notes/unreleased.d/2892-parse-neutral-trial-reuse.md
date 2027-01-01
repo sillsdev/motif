@@ -1,0 +1,1 @@
+- Safe `compose-add-sense` (reusing an existing MSA on an entry without triggering variant inheritance or `MergeMSAs` shifts) emits no screen marks, and Trials for parse-neutral Proposals with an empty Affected Set reuse Baseline gate rows instead of re-parsing gate words, parsing only canary and any missing words (#2892).

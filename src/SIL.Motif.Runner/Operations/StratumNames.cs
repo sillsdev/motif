@@ -3,17 +3,55 @@ using System.Xml;
 using System.Xml.Linq;
 using SIL.LCModel;
 
-namespace SIL.Motif.Commands.Affected;
+namespace SIL.Motif.Runner.Operations;
 
 /// <summary>
 /// The names FieldWorks' HCLoader or PanGloss places in strata: an entry's headword, and the name of a compound rule,
 /// phonological rule or affix template. A change to what a listed name finds can move any of them, which no mark bounds.
 /// </summary>
-internal static class StratumNames
+public static class StratumNames
 {
     private static readonly char[] Separators = ['(', ')', ','];
     // The default affix markers, which PanGloss writes whatever the project's morph types hold.
     private static readonly char[] Markers = ['*', '-', '=', '~'];
+
+    /// <summary>A pre-apply snapshot of the Strata setting and the objects its listed names match.</summary>
+    public sealed class StratumSnapshot
+    {
+        private readonly string _text;
+        private readonly Func<string, bool>? _lists;
+        private readonly (Guid Id, bool Picked, string Name)[]? _found;
+
+        internal StratumSnapshot(string text, Func<string, bool>? lists, (Guid Id, bool Picked, string Name)[]? found)
+        {
+            _text = text;
+            _lists = lists;
+            _found = found;
+        }
+
+        /// <summary>True when the Strata setting lists no names and cannot move unless the setting itself changes.</summary>
+        public bool IsEmpty => _lists is null;
+
+        /// <summary>Whether the Strata setting, or what a name it lists finds, differs in <paramref name="after"/>.</summary>
+        public bool MovedSince(LcmCache after)
+        {
+            var now = Setting(after);
+            if (!string.Equals(_text, now.Text, StringComparison.Ordinal)) return true;
+            if (_lists is null) return false;
+            return !_found!.SequenceEqual(ByName(Found(after, _lists)));
+        }
+    }
+
+    /// <summary>Whether the cache's Strata setting lists any name (or cannot be parsed, which fails closed to true).</summary>
+    public static bool HasStrata(LcmCache cache) => Setting(cache).Lists is not null;
+
+    /// <summary>Captures the pre-apply Strata state so movement can be checked after apply without holding two open caches.</summary>
+    public static StratumSnapshot Capture(LcmCache before)
+    {
+        var was = Setting(before);
+        return new StratumSnapshot(was.Text, was.Lists,
+            was.Lists is null ? null : [.. ByName(Found(before, was.Lists))]);
+    }
 
     /// <summary>Whether the Strata setting, or what a name it lists finds, differs between the two sides.</summary>
     public static bool Move(LcmCache before, LcmCache after)

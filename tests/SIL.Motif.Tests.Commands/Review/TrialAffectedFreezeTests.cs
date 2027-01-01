@@ -455,4 +455,170 @@ public sealed class TrialAffectedFreezeTests(PristineProjectFixture pristine)
         Assert.False(outcome.Succeeded);
         Assert.Contains("--scope is read by affected only, not by words.", outcome.Refusal!.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void ScopeAllLoadsBaselineOnceAndExportsNoGrammarForBothAffectedRunnerAndFreeze()
+    {
+        string projectPath;
+        using (var cache = pristine.NewScratch())
+        {
+            SeededProject.SeedText(cache, pristine.Seed);
+            SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(cache, cache.ProjectId.Path, SeededProject.FirstForm);
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(cache);
+            projectPath = cache.ProjectId.Path;
+        }
+        var version = SIL.Motif.Host.MotifProductVersion.CurrentText;
+        var root = Directory.CreateTempSubdirectory("motif-freeze-scope-all-").FullName;
+        try
+        {
+            Assert.True(SIL.Motif.Commands.Baselines.BaselineCaptureCommand.Capture(
+                new SIL.Motif.Commands.Baselines.BaselineCaptureRequest(projectPath), root).Succeeded);
+            Assert.True(ProposalCommands.New(new NewDraftRequest(projectPath, version, "all", "all"), TestActors.Person).Succeeded);
+            Assert.True(ProposalCommands.AddDeleteLexemeForm(new AddDeleteLexemeFormRequest(
+                projectPath, version, "all", SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value),
+                TestActors.Person).Succeeded);
+            DraftRationale.Author(projectPath, "all", "all", "Why all is right.");
+            var finalized = DraftRationale.Finalize(new FinalizeRequest(projectPath, version, "all"));
+            Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+
+            var project = new SIL.Motif.Contract.Projects.ProjectLocator(projectPath, Path.GetFileNameWithoutExtension(projectPath));
+            using (var database = MotifDatabase.OpenOwned(ProjectDatabaseCatalog.DatabasePathFor(project), project, MotifSchema.CurrentSchema, new Version(1, 0)))
+            {
+                var baseline = new SIL.Motif.Worker.Baselines.BaselineRepository(database)
+                    .GetCurrent(SIL.Motif.Worker.Projects.ProjectWorkspaceKey.Compute(project))!;
+                var previousWatched = SIL.Motif.Host.LcmUtils.OpenProjects.WatchedForTests.Value;
+                var watched = new SIL.Motif.Host.LcmUtils.OpenProjects();
+                SIL.Motif.Host.LcmUtils.OpenProjects.WatchedForTests.Value = watched;
+                try
+                {
+                    var corpus = AffectedRunner.SourcesOf(projectPath).Value!;
+                    using var tally = CostTally.Start();
+                    using var budget = AffectedBudget.Resolve(null, null);
+                    var run = AffectedRunner.Compute(database, project, baseline, finalized.Value!.ProposalId,
+                        corpus, null, budget, parseLeaseHeld: false,
+                        requireBaselineRows: false, CancellationToken.None, scope: TrialUniverse.ScopeAll);
+                    Assert.True(run.Succeeded, run.Refusal?.Message);
+                    Assert.Equal(TrialAffectedFreeze.ScopeAll, run.Value!.Screen!.WholeCorpusReason);
+                    Assert.Equal(1, tally.ProjectLoads);
+                    Assert.Equal(0, tally.GrammarExports);
+                }
+                finally { SIL.Motif.Host.LcmUtils.OpenProjects.WatchedForTests.Value = previousWatched; }
+            }
+
+            {
+                using var shared = SIL.Motif.Host.Baselines.BaselineReadScope.Begin();
+                using var tally = CostTally.Start();
+                var frozen = TrialAffectedFreeze.Freeze(
+                    new EnqueueTrialRequest(projectPath, version, finalized.Value!.ProposalId) { Scope = TrialUniverse.ScopeAll },
+                    null, null, CancellationToken.None);
+                Assert.True(frozen.Succeeded, frozen.Refusal?.Message);
+                Assert.Equal(TrialAffectedFreeze.ScopeAll, frozen.Value!.Affected!.WholeCorpusReason);
+                Assert.Equal(1, tally.ProjectLoads);
+                Assert.Equal(0, tally.GrammarExports);
+            }
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void ParseNeutralAndCostSkippedAndListedStemRefusedSkipBuildingAfterGrammar()
+    {
+        string projectPath;
+        Guid senseId;
+        string analWs;
+        using (var cache = pristine.NewScratch())
+        {
+            SeededProject.SeedText(cache, pristine.Seed);
+            SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(cache, cache.ProjectId.Path, SeededProject.FirstForm);
+            senseId = pristine.Seed.FirstSenseId;
+            analWs = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(cache);
+            projectPath = cache.ProjectId.Path;
+        }
+        var version = SIL.Motif.Host.MotifProductVersion.CurrentText;
+        var root = Directory.CreateTempSubdirectory("motif-runner-skip-").FullName;
+        try
+        {
+            Assert.True(SIL.Motif.Commands.Baselines.BaselineCaptureCommand.Capture(
+                new SIL.Motif.Commands.Baselines.BaselineCaptureRequest(projectPath), root).Succeeded);
+
+            // 1. All-inert (gloss-only) Proposal skips after-grammar build.
+            Assert.True(ProposalCommands.New(new NewDraftRequest(projectPath, version, "gloss", "gloss"), TestActors.Person).Succeeded);
+            var project = new SIL.Motif.Contract.Projects.ProjectLocator(projectPath, Path.GetFileNameWithoutExtension(projectPath));
+            using (var database = MotifDatabase.OpenOwned(ProjectDatabaseCatalog.DatabasePathFor(project), project, MotifSchema.CurrentSchema, new Version(1, 0)))
+            {
+                var repo = new ProposalRepository(database);
+                var draft = System.Text.Json.Nodes.JsonNode.Parse(repo.GetDraft("gloss").ProposalJson!)!.AsObject();
+                draft["contractVersions"]!["lexical"] = "1.0";
+                draft["operations"]!.AsArray().Add(new System.Text.Json.Nodes.JsonObject
+                {
+                    ["operationId"] = SIL.Motif.Contract.Ids.CanonicalId.Mint().Value,
+                    ["kind"] = SIL.Motif.Runner.Operations.LexicalSenseOperationKinds.SetGloss,
+                    ["target"] = SIL.Motif.Contract.Ids.CanonicalId.FromGuid(senseId).Value,
+                    ["after"] = new System.Text.Json.Nodes.JsonObject { ["ws"] = analWs, ["text"] = "updated" },
+                });
+                repo.SaveDraft("gloss", draft.ToJsonString());
+            }
+            DraftRationale.Author(projectPath, "gloss", "gloss", "Update gloss.");
+            var glossFinal = DraftRationale.Finalize(new FinalizeRequest(projectPath, version, "gloss"));
+            Assert.True(glossFinal.Succeeded, glossFinal.Refusal?.Message);
+
+            // 2. Grammar-affecting Proposal for cost skip & listed-stem-guesses-refused.
+            Assert.True(ProposalCommands.New(new NewDraftRequest(projectPath, version, "del", "del"), TestActors.Person).Succeeded);
+            Assert.True(ProposalCommands.AddDeleteLexemeForm(new AddDeleteLexemeFormRequest(
+                projectPath, version, "del", SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value),
+                TestActors.Person).Succeeded);
+            DraftRationale.Author(projectPath, "del", "del", "Delete form.");
+            var delFinal = DraftRationale.Finalize(new FinalizeRequest(projectPath, version, "del"));
+            Assert.True(delFinal.Succeeded, delFinal.Refusal?.Message);
+
+            using (var database = MotifDatabase.OpenOwned(ProjectDatabaseCatalog.DatabasePathFor(project), project, MotifSchema.CurrentSchema, new Version(1, 0)))
+            {
+                var baseline = new SIL.Motif.Worker.Baselines.BaselineRepository(database)
+                    .GetCurrent(SIL.Motif.Worker.Projects.ProjectWorkspaceKey.Compute(project))!;
+                var corpus = AffectedRunner.SourcesOf(projectPath).Value!;
+
+                using (var tally = CostTally.Start())
+                using (var budget = AffectedBudget.Resolve(null, null))
+                {
+                    var inertRun = AffectedRunner.Compute(database, project, baseline, glossFinal.Value!.ProposalId,
+                        corpus, null, budget, false, false, CancellationToken.None);
+                    Assert.True(inertRun.Succeeded, inertRun.Refusal?.Message);
+                    Assert.Equal("skipped (parse-neutral)", inertRun.Value!.BuiltFrom);
+                    Assert.Empty(inertRun.Value.Set.Rows);
+                    Assert.Equal(1, tally.ProjectLoads);
+                    Assert.Equal(0, tally.GrammarExports);
+                }
+
+                // Cost skip (--scope auto, no stored parse times) skips after-grammar.
+                using (SIL.Motif.Commands.Queries.Subjects.AffectedSubject.Source.Set(() => new CostlySource()))
+                using (var tally = CostTally.Start())
+                using (var budget = AffectedBudget.Resolve(null, null))
+                {
+                    var costRun = AffectedRunner.Compute(database, project, baseline, delFinal.Value!.ProposalId,
+                        corpus, null, budget, false, false, CancellationToken.None, scope: TrialUniverse.ScopeAuto);
+                    Assert.True(costRun.Succeeded, costRun.Refusal?.Message);
+                    Assert.Equal("skipped (cost)", costRun.Value!.BuiltFrom);
+                    Assert.Equal(AffectedFallbacks.ScreenSkippedCost, costRun.Value.Screen!.WholeCorpusReason);
+                    Assert.Equal(1, tally.ProjectLoads);
+                    Assert.Equal(0, tally.GrammarExports);
+                }
+
+                // ListedStemGuessesRefused skips after-grammar.
+                File.WriteAllText(Path.ChangeExtension(projectPath, ".motif.toml"), "[parser]\nrefuse-listed-stem-guesses = true\n");
+                using (var tally = CostTally.Start())
+                using (var budget = AffectedBudget.Resolve(null, null))
+                {
+                    var refusedRun = AffectedRunner.Compute(database, project, baseline, delFinal.Value!.ProposalId,
+                        corpus, null, budget, false, false, CancellationToken.None, scope: TrialUniverse.ScopeAffected);
+                    Assert.True(refusedRun.Succeeded, refusedRun.Refusal?.Message);
+                    Assert.Equal("skipped (listed-stem-guesses-refused)", refusedRun.Value!.BuiltFrom);
+                    Assert.Equal(AffectedFallbacks.ListedStemGuessesRefused, refusedRun.Value.Screen!.WholeCorpusReason);
+                    Assert.Equal(1, tally.ProjectLoads);
+                    Assert.Equal(0, tally.GrammarExports);
+                }
+            }
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
 }

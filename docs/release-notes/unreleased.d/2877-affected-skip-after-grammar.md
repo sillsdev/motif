@@ -1,0 +1,1 @@
+- Affected Set computation now skips building the after-grammar and reading marks when no screen will run (`--scope all`, parse-neutral Proposals, unmarkable operations, refused listed stem guesses, and `--scope auto` cost skips) (#2877).

@@ -508,4 +508,128 @@ public sealed class SenseExemptionTests : IDisposable
         Assert.Equal(reason, readiness.CorrectnessAssessmentExemptionReason);
         Assert.Contains("Correctness Assessment not required: " + reason, receipt.ResultNote, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("true", false)]
+    [InlineData("false", true)]
+    [InlineData("malformed", false)]
+    public void SubsenseMsaAndMultipleNewSensesRespectMergeMsasAndApplyVerdictParity(string mergeSetting, bool expectExempt)
+    {
+        using var world = CreateWorld();
+        CanonicalId entryId = default, senseId = default, foreignMsaId = default, unusedEqualMsaId = default;
+        EditAndSave(world.ProjectPath, cache =>
+        {
+            cache.LangProject.MorphologicalDataOA.ParserParameters = mergeSetting == "malformed"
+                ? "<broken"
+                : $"<ParserParameters><HC><MergeMSAs>{mergeSetting}</MergeMSAs></HC></ParserParameters>";
+            var noun = EnsurePos(cache, "Noun");
+            var (entry, usedMsa, sense) = AddStemEntryWithSense(cache, "kiti", "chair", noun);
+            var (_, otherMsa, _) = AddStemEntryWithSense(cache, "meza", "table", noun);
+            var unusedSibling = cache.ServiceLocator.GetInstance<IMoStemMsaFactory>().Create();
+            entry.MorphoSyntaxAnalysesOC.Add(unusedSibling);
+            unusedSibling.PartOfSpeechRA = noun;
+            entryId = CanonicalId.FromGuid(entry.Guid);
+            senseId = CanonicalId.FromGuid(sense.Guid);
+            foreignMsaId = CanonicalId.FromGuid(otherMsa.Guid);
+            unusedEqualMsaId = CanonicalId.FromGuid(unusedSibling.Guid);
+            _ = usedMsa;
+        });
+        CaptureBaseline(world.ProjectPath);
+
+        // Two new subsenses both targeting one unused equal-sibling MSA.
+        var sub1 = CanonicalId.Mint();
+        var sub2 = CanonicalId.Mint();
+        OperationEnvelope[] ops =
+        [
+            new(CanonicalId.Mint(), LexSenseSensesOperationKinds.Create, entityId: sub1, target: senseId,
+                after: JsonSerializer.SerializeToElement(new { })),
+            new(CanonicalId.Mint(), LexSenseMorphoSyntaxAnalysisOperationKinds.SetMorphoSyntaxAnalysis, target: sub1,
+                after: JsonSerializer.SerializeToElement(new { @ref = unusedEqualMsaId.Value })),
+            new(CanonicalId.Mint(), LexSenseSensesOperationKinds.Create, entityId: sub2, target: senseId,
+                after: JsonSerializer.SerializeToElement(new { }),
+                placement: new Placement(sub1, null)),
+            new(CanonicalId.Mint(), LexSenseMorphoSyntaxAnalysisOperationKinds.SetMorphoSyntaxAnalysis, target: sub2,
+                after: JsonSerializer.SerializeToElement(new { @ref = unusedEqualMsaId.Value })),
+        ];
+        Assert.Equal(expectExempt, OperationParseImpact.IsExempt(world.Locator, ops));
+        var (proposalId, content, _) = SaveFinalized(world.ProjectPath, ops);
+        var dryRun = RunDryRun(world.ProjectPath, proposalId);
+        var safeOps = OperationParseImpact.SafeSenseOperationIds(world.Locator, content.Operations);
+        var reason = OperationParseImpact.ExemptionReasonFor(content, dryRun.ExpectedEffects,
+            isParseSafeSenseOp: op => safeOps.Contains(op.OperationId.Value));
+        Assert.Equal(expectExempt, reason is not null);
+        var verdict = ApplyVerdict.Read(world.ProjectPath, proposalId.Value, TestActors.Agent);
+        Assert.Equal(expectExempt, verdict.Refusal is null);
+
+        // Cross-entry subsense MSA is always unsafe.
+        var badSub = CanonicalId.Mint();
+        OperationEnvelope[] crossOps =
+        [
+            new(CanonicalId.Mint(), LexSenseSensesOperationKinds.Create, entityId: badSub, target: senseId,
+                after: JsonSerializer.SerializeToElement(new { })),
+            new(CanonicalId.Mint(), LexSenseMorphoSyntaxAnalysisOperationKinds.SetMorphoSyntaxAnalysis, target: badSub,
+                after: JsonSerializer.SerializeToElement(new { @ref = foreignMsaId.Value })),
+        ];
+        Assert.False(OperationParseImpact.IsExempt(world.Locator, crossOps));
+    }
+
+    [Fact]
+    public void LiveDryRun_ExemptWordDecisionOpsPassWhileSpellingStatusAndRefEvalStayGated()
+    {
+        using var world = CreateWorld();
+        CanonicalId lpId = default, wfId = default, analysisId = default;
+        string vernWs = "qaa";
+        EditAndSave(world.ProjectPath, cache =>
+        {
+            lpId = CanonicalId.FromGuid(cache.LangProject.Guid);
+            vernWs = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+            var wf = cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create();
+            wf.Form.set_String(cache.DefaultVernWs, "kazi");
+            wfId = CanonicalId.FromGuid(wf.Guid);
+            var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+            wf.AnalysesOC.Add(analysis);
+            analysisId = CanonicalId.FromGuid(analysis.Guid);
+        });
+        CaptureBaseline(world.ProjectPath);
+
+        // Exempt word-decision op: createWordforms (live DryRun).
+        var newWf = CanonicalId.Mint();
+        var wfOps = new[]
+        {
+            new OperationEnvelope(CanonicalId.Mint(), LangProjectWordformsOperationKinds.Create,
+                entityId: newWf, target: lpId,
+                after: JsonSerializer.SerializeToElement(new { ws = vernWs, text = "safi" })),
+        };
+        var (wfPropId, wfContent, _) = SaveFinalized(world.ProjectPath, wfOps);
+        var wfDry = RunDryRun(world.ProjectPath, wfPropId);
+        Assert.True(OperationParseImpact.IsExempt(world.Locator, wfOps));
+        Assert.Equal(OperationParseImpact.WordDecisionExemptionReason,
+            OperationParseImpact.ExemptionReasonFor(wfContent, wfDry.ExpectedEffects));
+
+        // Exempt word-decision op: createAnalyses (live DryRun).
+        var newAnalysis = CanonicalId.Mint();
+        var anOps = new[]
+        {
+            new OperationEnvelope(CanonicalId.Mint(), WfiAnalysisOperationKinds.CreateAnalysis,
+                entityId: newAnalysis, target: wfId,
+                after: JsonSerializer.SerializeToElement(new { morphs = new[] { new { guessedString = "safi" } } })),
+        };
+        var (anPropId, anContent, _) = SaveFinalized(world.ProjectPath, anOps);
+        var anDry = RunDryRun(world.ProjectPath, anPropId);
+        Assert.True(OperationParseImpact.IsExempt(world.Locator, anOps));
+        Assert.Equal(OperationParseImpact.WordDecisionExemptionReason,
+            OperationParseImpact.ExemptionReasonFor(anContent, anDry.ExpectedEffects));
+
+        // Negative checks (PR #2951 Round 3): setSpellingStatus and standalone addRefEvaluations stay gated.
+        var spellingOp = new OperationEnvelope(CanonicalId.Mint(), WfiWordformSpellingStatusOperationKinds.SetSpellingStatus,
+            target: wfId, after: JsonSerializer.SerializeToElement(new { value = 2 }));
+        Assert.False(OperationParseImpact.IsExempt(world.Locator, [spellingOp]));
+        var (spPropId, spContent, _) = SaveFinalized(world.ProjectPath, [spellingOp]);
+        var spDry = RunDryRun(world.ProjectPath, spPropId);
+        Assert.Null(OperationParseImpact.ExemptionReasonFor(spContent, spDry.ExpectedEffects));
+
+        var refEvalOp = new OperationEnvelope(CanonicalId.Mint(), WfiAnalysisOperationKinds.AddRefEvaluations,
+            target: analysisId, after: JsonSerializer.SerializeToElement(new { member = HumanEvaluationPayload.Approves }));
+        Assert.False(OperationParseImpact.IsExempt(world.Locator, [refEvalOp]));
+    }
 }

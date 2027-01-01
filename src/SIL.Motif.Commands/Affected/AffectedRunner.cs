@@ -22,6 +22,7 @@ using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Projection;
 using SIL.Motif.Runner.AppliedLog;
+using SIL.Motif.Runner.Operations;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Store;
 
@@ -116,26 +117,118 @@ internal static class AffectedRunner
         CancellationToken cancellationToken, string scope = TrialUniverse.ScopeAuto, Action<string>? onProgress = null)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
-        CommandOutcome<ProposalAfterGrammar> resolved;
-        try { resolved = ProposalAfterGrammar.Resolve(database, project, baseline, proposalId, linked.Token, keepOpen: true); }
-        catch (OperationCanceledException) when (budget.Token.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
-        {
-            return CommandOutcome<AffectedRun>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
-                $"The time budget ({budget.Total}) ran out building the after grammar; raise --budget-ms or set affected-budget-ms."));
-        }
-        if (!resolved.Succeeded) return CommandOutcome<AffectedRun>.Refused(resolved.Refusal!);
-        using var after = resolved.Value!;
-        var read = ReadWordsAndMarks(database, baseline, proposalId, corpus, after);
-        after.Close();
-        if (!read.Succeeded) return CommandOutcome<AffectedRun>.Refused(read.Refusal!);
-        var (marks, universe, lowered) = read.Value!;
-        // The waits below have no known end, so no loaded project may outlive the read above.
-        BaselineReadScope.ReleaseActiveCache();
+
+        IReadOnlyList<OperationEnvelope> operations;
+        IReadOnlyList<UniverseWord> universe;
+        Dictionary<string, string> lowered;
+        BatchParseImpact batchImpact;
+        AffectedMarks marks;
+        string tracedAgainst = "after Proposal " + proposalId;
+        string builtFrom;
         MarkedScreenRun? screen = null;
         var marksSent = 0;
-        if (scope == TrialUniverse.ScopeAll)
-            screen = new MarkedScreenRun([], [], TrialAffectedFreeze.ScopeAll, "none needed", 0);
-        else if (universe.Count > 0 && marks.Queries.Any() && marks.Unmarkable.FirstOrDefault() is null)
+        ProposalAfterGrammar? afterGrammar = null;
+        try
+        {
+        using (var before = BaselineReadScope.Open(baseline.FwDataPath))
+        {
+            universe = CorpusWordsOf(before.Cache, corpus);
+            lowered = LowercasedForms(universe, LowercasePass.ForCache(before.Cache));
+
+            // Short-circuit 1: scope:all never needs the after-grammar or a screen.
+            if (scope == TrialUniverse.ScopeAll)
+            {
+                screen = new MarkedScreenRun([], [], TrialAffectedFreeze.ScopeAll, "none needed", 0);
+                return CommandOutcome<AffectedRun>.Success(BuildRun(database, baseline, limits, universe, lowered,
+                    AffectedMarks.None, screen, 0, tracedAgainst, "skipped (scope:all)", requireBaselineRows));
+            }
+
+            var opsOutcome = OperationsOf(database, proposalId, before.Cache);
+            if (!opsOutcome.Succeeded)
+                return CommandOutcome<AffectedRun>.Refused(opsOutcome.Refusal!);
+            operations = opsOutcome.Value!;
+            batchImpact = ParseImpactRegistry.ClassifyBatch(operations, before.Cache);
+
+            // Short-circuit 2: all operations provably parse-inert pre-apply (including safe senses & strata-free names).
+            if (batchImpact.AllInert)
+            {
+                marks = BuildStaticMarks(batchImpact);
+                return CommandOutcome<AffectedRun>.Success(BuildRun(database, baseline, limits, universe, lowered,
+                    marks, null, 0, tracedAgainst, "skipped (parse-neutral)", requireBaselineRows));
+            }
+
+            // Short-circuit 3: any operation is statically unmarkable (wins over ListedStemGuessesRefused and cost skip).
+            if (batchImpact.FirstUnmarkable is not null)
+            {
+                marks = BuildStaticMarks(batchImpact);
+                return CommandOutcome<AffectedRun>.Success(BuildRun(database, baseline, limits, universe, lowered,
+                    marks, null, 0, tracedAgainst, "skipped (unmarkable)", requireBaselineRows));
+            }
+
+            // Short-circuit 4: empty universe with no direct-word operations skips the after-grammar and screen.
+            if (universe.Count == 0 && !batchImpact.Impacts.Any(impact =>
+                !impact.IsInert && impact.MarkAction is GrammarMarkAction.DirectWords or GrammarMarkAction.AppendedText or GrammarMarkAction.SourceApproval))
+            {
+                marks = BuildStaticMarks(batchImpact);
+                return CommandOutcome<AffectedRun>.Success(BuildRun(database, baseline, limits, universe, lowered,
+                    marks, null, 0, tracedAgainst, "skipped (empty universe)", requireBaselineRows));
+            }
+
+            var maySendQueries = batchImpact.Impacts.Any(impact =>
+                !impact.IsInert && impact.MarkAction is GrammarMarkAction.Follow or GrammarMarkAction.RuleOrder);
+
+            // Short-circuit 5: listed stem guesses refused skips the after-grammar and screen.
+            if (universe.Count > 0 && maySendQueries && ListedStemGuesses.RefusedFor(project.FullFwDataPath))
+            {
+                marks = BuildStaticMarks(batchImpact);
+                screen = new MarkedScreenRun([], [], AffectedFallbacks.ListedStemGuessesRefused, NoMarkedScreenSource.Name, 0);
+                return CommandOutcome<AffectedRun>.Success(BuildRun(database, baseline, limits, universe, lowered,
+                    marks, screen, 0, tracedAgainst, "skipped (listed-stem-guesses-refused)", requireBaselineRows));
+            }
+
+            // Short-circuit 6: --scope auto cost check before building the after-grammar.
+            if (universe.Count > 0 && maySendQueries && scope == TrialUniverse.ScopeAuto)
+            {
+                var probe = AffectedSubject.OpenSource();
+                try
+                {
+                    if (probe is ICostedScreenSource costedProbe)
+                    {
+                        var forms = universe.Select(word => word.Form).ToArray();
+                        if (ScreenCostRule.TrySkipBeforeBuild(costedProbe, forms, batchImpact.UnambiguousScreenClass,
+                                database, limits) is { } costSkipped)
+                        {
+                            marks = BuildStaticMarks(batchImpact);
+                            return CommandOutcome<AffectedRun>.Success(BuildRun(database, baseline, limits, universe, lowered,
+                                marks, costSkipped, 0, tracedAgainst, "skipped (cost)", requireBaselineRows));
+                        }
+                    }
+                }
+                finally { (probe as IDisposable)?.Dispose(); }
+            }
+
+            CommandOutcome<ProposalAfterGrammar> resolved;
+            try { resolved = ProposalAfterGrammar.Resolve(database, project, baseline, proposalId, linked.Token, keepOpen: true); }
+            catch (OperationCanceledException) when (budget.Token.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            {
+                return CommandOutcome<AffectedRun>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
+                    $"The time budget ({budget.Total}) ran out building the after grammar; raise --budget-ms or set affected-budget-ms."));
+            }
+            if (!resolved.Succeeded) return CommandOutcome<AffectedRun>.Refused(resolved.Refusal!);
+            afterGrammar = resolved.Value!;
+            tracedAgainst = afterGrammar.TracedAgainst;
+            builtFrom = afterGrammar.BuiltFrom;
+            var (afterCache, afterOwnership) = afterGrammar.BorrowRead();
+            using (afterOwnership)
+            {
+                marks = AffectedMarks.Compute(operations, before.Cache, afterCache);
+            }
+            afterGrammar.Close();
+        }
+        // The waits below have no known end, so no loaded project may outlive the read above.
+        BaselineReadScope.ReleaseActiveCache();
+
+        if (universe.Count > 0 && marks.Queries.Any() && marks.Unmarkable.FirstOrDefault() is null)
         {
             ProjectParseLease? parseLease = null;
             Refusal? leaseRefusal = null;
@@ -172,9 +265,8 @@ internal static class AffectedRunner
             {
                 if (backend is not null)
                 {
-                    var input = new MarkedScreenInput(baseline.FwDataPath, after.FwDataPath, marks,
+                    var input = new MarkedScreenInput(baseline.FwDataPath, afterGrammar!.FwDataPath, marks,
                         [.. universe.Select(word => word.Form)], project.FullFwDataPath) { Budget = budget };
-                    // A new stem can take a guessed reading from a word the screen does not list.
                     screen = ListedStemGuesses.RefusedFor(project.FullFwDataPath)
                         ? new MarkedScreenRun([], [], AffectedFallbacks.ListedStemGuessesRefused, NoMarkedScreenSource.Name, 0)
                         : scope == TrialUniverse.ScopeAuto && backend is ICostedScreenSource costed
@@ -190,35 +282,46 @@ internal static class AffectedRunner
             }
             finally { (backend as IDisposable)?.Dispose(); }
         }
+        return CommandOutcome<AffectedRun>.Success(BuildRun(database, baseline, limits, universe, lowered,
+            marks, screen, marksSent, tracedAgainst, builtFrom, requireBaselineRows));
+        }
+        finally
+        {
+            afterGrammar?.Dispose();
+        }
+    }
+
+    private static AffectedRun BuildRun(MotifDatabase database, BaselineRecord baseline, TrialLimits? limits,
+        IReadOnlyList<UniverseWord> universe, Dictionary<string, string> lowered, AffectedMarks marks,
+        MarkedScreenRun? screen, int marksSent, string tracedAgainst, string builtFrom, bool requireBaselineRows)
+    {
         var baselineBudget = screen is null ? null : BaselineBudgetOf(database, baseline.Token, limits);
         var forced = requireBaselineRows && baselineBudget is { Count: 0 } && screen is { WholeCorpusReason: null } && universe.Count > 0
             ? BaselineRowsMissing : null;
         Func<string, string?>? lowercaseOf = screen is null ? null : form => lowered.GetValueOrDefault(form);
         var set = AffectedSet.Compute(universe, marks, screen, baselineBudget, lowercaseOf, forced);
-        return CommandOutcome<AffectedRun>.Success(new AffectedRun(set, universe, screen, marksSent, after.TracedAgainst, after.BuiltFrom)
+        return new AffectedRun(set, universe, screen, marksSent, tracedAgainst, builtFrom)
         {
             Remeasure = () => AffectedSet.Compute(universe, marks, screen,
                 screen is null ? null : BaselineBudgetOf(database, baseline.Token, limits), lowercaseOf),
-        });
+        };
     }
 
-    // Everything the screen and a later Remeasure need from the two loaded projects, as plain data.
-    private sealed record WordsAndMarks(AffectedMarks Marks, IReadOnlyList<UniverseWord> Universe,
-        Dictionary<string, string> Lowered);
-
-    private static CommandOutcome<WordsAndMarks> ReadWordsAndMarks(MotifDatabase database, BaselineRecord baseline,
-        string proposalId, IReadOnlyList<SourceWords> corpus, ProposalAfterGrammar after)
+    private static AffectedMarks BuildStaticMarks(BatchParseImpact batchImpact)
     {
-        using var before = BaselineReadScope.Open(baseline.FwDataPath);
-        var (afterCache, afterOwnership) = after.BorrowRead();
-        using var disposeAfter = afterOwnership;
-        var operations = OperationsOf(database, proposalId, before.Cache);
-        if (!operations.Succeeded)
-            return CommandOutcome<WordsAndMarks>.Refused(operations.Refusal!);
-        var marks = AffectedMarks.Compute(operations.Value!, before.Cache, afterCache);
-        var universe = CorpusWordsOf(before.Cache, corpus);
-        return CommandOutcome<WordsAndMarks>.Success(
-            new(marks, universe, LowercasedForms(universe, LowercasePass.ForCache(before.Cache))));
+        var list = new OperationMarks[batchImpact.Operations.Count];
+        for (var i = 0; i < batchImpact.Operations.Count; i++)
+        {
+            var op = batchImpact.Operations[i];
+            var impact = batchImpact.Impacts[i];
+            var disposition = impact.IsInert ? OperationDisposition.Inert
+                : impact.MarkAction == GrammarMarkAction.Unmarkable ? OperationDisposition.Unmarkable
+                : impact.MarkAction is GrammarMarkAction.DirectWords or GrammarMarkAction.AppendedText or GrammarMarkAction.SourceApproval
+                    ? OperationDisposition.DirectWords
+                : OperationDisposition.Marked;
+            list[i] = new OperationMarks(op.OperationId.Value, op.Kind, disposition, impact.Reason, null, []);
+        }
+        return new AffectedMarks(list);
     }
 
     private static Dictionary<string, string> LowercasedForms(IReadOnlyList<UniverseWord> universe, LowercasePass pass)

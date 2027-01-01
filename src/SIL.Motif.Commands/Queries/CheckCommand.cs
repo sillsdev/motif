@@ -160,14 +160,18 @@ public static class CheckCommand
             try
             {
                 var unreadableBefore = HermitCrabUnreadableForms.Read(proposed.Cache);
+                var preApplyImpact = ParseImpactRegistry.ClassifyBatch(proposal.Operations, proposed.Cache,
+                    hasPrerequisites: prerequisites.Count > 0);
+                var stratumBefore = StratumNames.Capture(proposed.Cache);
                 var applied = proposed.Apply(proposal, prerequisites, cancellationToken);
                 expectedEffects = applied.ExpectedEffects;
                 hermitCrabDrops = HermitCrabUnreadableForms.Compare(unreadableBefore,
                     HermitCrabUnreadableForms.Read(proposed.Cache));
                 merges = EntryMergeMap.From(TrialReviewEvidence.EntryMergesIn(applied.ExpectedEffects));
                 templateWarnings = SlotlessTemplateWarnings(applied.ExpectedEffects);
-                // The Trial's own test for a change the parser does not read.
-                grammarUnchanged = TrialJobHandler.IsGrammarUnchanged(applied, proposed.Cache, prerequisites.Count > 0);
+                // The Trial's own test for a change the parser does not read, evaluated pre-apply.
+                grammarUnchanged = preApplyImpact.AllParseNeutral &&
+                    ParseImpactRegistry.IsUnchangedAfterApply(preApplyImpact, applied.ExpectedEffects, stratumBefore, proposed.Cache);
             }
             catch (ProposalRefusalException exception)
             {
