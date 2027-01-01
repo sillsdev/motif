@@ -35,8 +35,8 @@ public abstract record PanGlossRequest
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool RefuseListedStemGuesses { get; init; }
 
-    /// <summary>Whether this request parses words, and so takes the parse options.</summary>
-    internal virtual bool ParsesWords => false;
+    /// <summary>The grammar this request parses words against, or null when it parses none and takes no parse option.</summary>
+    internal virtual string? ParsedGrammar => null;
 
     /// <summary>Appends the option the project's setting becomes, for the one-shot and the resident parser alike.</summary>
     internal static void AddListedStemRefusal(ICollection<string> arguments, bool refused)
@@ -203,7 +203,7 @@ public abstract record PanGlossRequest
 
         public override string Subcommand => "batch";
 
-        internal override bool ParsesWords => true;
+        internal override string? ParsedGrammar => ProjectFilePath;
 
         internal override void Validate()
         {
@@ -331,7 +331,7 @@ public abstract record PanGlossRequest
 
         public override string Subcommand => "parse";
 
-        internal override bool ParsesWords => true;
+        internal override string? ParsedGrammar => GrammarPath;
 
         internal override void Validate()
         {
@@ -392,7 +392,7 @@ public abstract record PanGlossRequest
 
         public override string Subcommand => "parse";
 
-        internal override bool ParsesWords => true;
+        internal override string? ParsedGrammar => GrammarPath;
 
         internal override void Validate()
         {

@@ -521,7 +521,7 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         {
             if (expected is null || string.IsNullOrWhiteSpace(pin.ParserDigest) || pin.ParserDigest == expected) continue;
             var setting = ListedStemGuesses.OnlySettingDiffers(pin.ParserDigest, expected);
-            reasons.Add(setting ? "listed-stem-setting-changed" : "parser-changed");
+            reasons.Add(setting ? ListedStemGuesses.ChangedCode : "parser-changed");
             if (setting) detail = ListedStemGuesses.ChangedReason + ".";
         }
         // A parser that cannot be launched is its own reason, with the paths probed and the fix, not a bare unknown.

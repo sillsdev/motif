@@ -70,6 +70,9 @@ public static class ListedStemGuesses
         first is not null && second is not null &&
         (first == ParserKey(second, true) || second == ParserKey(first, true));
 
+    /// <summary>The freshness reason of a Trial made with the other value of the setting.</summary>
+    public const string ChangedCode = "listed-stem-setting-changed";
+
     /// <summary>What a person reads when saved answers were made with the other value of the setting.</summary>
     public const string ChangedReason =
         "the project's [parser] refuse-listed-stem-guesses setting changed, so the words must be parsed again";

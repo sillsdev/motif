@@ -518,6 +518,8 @@ public static class ProjectionTextRenderer
         sb.AppendLine($"Parsimony fold: {(projection.ParsimonyFold.Count == 0 ? "(none)" : string.Join(", ", projection.ParsimonyFold))}");
         if (projection.MaxWords is { } maxWords)
             sb.AppendLine($"Parser max-words ([parser] max-words): {maxWords.ToArgument()}");
+        sb.AppendLine($"Refuse a guess spelled like a listed stem ([parser] refuse-listed-stem-guesses): {(projection.RefuseListedStemGuesses ? "on" : "off")}");
+        if (projection.RefuseListedStemGuessesNoEffect is { } noEffect) sb.AppendLine($"  No effect: {noEffect}");
         sb.AppendLine($"Agents may remove unknown-author pending changes ([agents] may-remove-unknown-author): {(projection.MayRemoveUnknownAuthor ? "on" : "off")}");
         if (projection.UnlistedWordSets is { Count: > 0 } unlisted)
             sb.AppendLine($"Warning: review word set(s) omitted from [gate] word-sets (skipped by Trials): {string.Join(", ", unlisted)}");

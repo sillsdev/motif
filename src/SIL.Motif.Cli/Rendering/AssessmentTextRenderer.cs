@@ -232,6 +232,8 @@ internal static class AssessmentTextRenderer
             "Needs another try because the check for dropped grammar did not finish",
         TrialStandingKind.NeedsAnotherTry when standing.Reason == TrialStaleReason.ParserChanged =>
             "Needs another try because the parser changed",
+        TrialStandingKind.NeedsAnotherTry when standing.Reason == TrialStaleReason.ListedStemSettingChanged =>
+            "Needs another try because the [parser] refuse-listed-stem-guesses setting changed",
         TrialStandingKind.NeedsAnotherTry when standing.Reason == TrialStaleReason.EvidenceUnverified =>
             "Needs another try because the evidence could not establish current results",
         TrialStandingKind.NeedsAnotherTry when standing.Reason == TrialStaleReason.ContentUnreadable =>

@@ -1,3 +1,4 @@
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Contract.Dispositions;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Commands.Store;
@@ -165,6 +166,7 @@ internal static class AutonomousTrialGate
         if (freshness.Reasons.Contains("prerequisite-changed") || freshness.Reasons.Contains("prerequisite-unavailable"))
             reasons.Add("a prerequisite Proposal changed");
         if (freshness.Reasons.Contains("parser-changed")) reasons.Add("the parser changed since the Trial");
+        if (freshness.Reasons.Contains(ListedStemGuesses.ChangedCode)) reasons.Add(ListedStemGuesses.ChangedReason);
         if (freshness.Reasons.Contains("parser-unavailable"))
             reasons.Add("parser-unavailable: " + (freshness.Detail ?? "no launchable parser was found"));
         return reasons.Count == 0

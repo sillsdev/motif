@@ -36,6 +36,14 @@ public sealed record ProjectConfigurationProjection(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public MaxWordsLimit? MaxWords { get; init; }
 
+    /// <summary>Whether the project's parses refuse a guess spelled like a listed stem (<c>[parser] refuse-listed-stem-guesses</c>); off by default.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool RefuseListedStemGuesses { get; init; }
+
+    /// <summary>Why the listed-stem setting changes nothing in this project; null when it is off or it applies.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? RefuseListedStemGuessesNoEffect { get; init; }
+
     /// <summary>Whether an agent may remove unknown-author changes (<c>[agents] may-remove-unknown-author</c>); off by default.</summary>
     public bool MayRemoveUnknownAuthor { get; init; }
 }

@@ -1,0 +1,1 @@
+- A project can set `[parser] refuse-listed-stem-guesses = true` in `<project>.motif.toml`, and then no Motif parse guesses an unknown root spelled like a listed stem. FieldWorks does not refuse such guesses. Off is the default and changes no saved answer.

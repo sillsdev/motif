@@ -688,7 +688,7 @@ public sealed class WarmPanGlossPool : IDisposable
             Capabilities = surface.Capabilities;
             // Each parse sends its own limit, which can only tighten the server's, so the server's is lifted.
             List<string> serveArguments = ["serve", "--project", GrammarPath, "--work-cap", "unbounded"];
-            PanGlossRequest.AddListedStemRefusal(serveArguments, Refused);
+            PanGlossRequest.AddListedStemRefusal(serveArguments, Refused && ListedStemGuesses.GuessesRoots(GrammarPath));
             var spec = new ProcessSpec(executable, serveArguments);
             ResidentChild child;
             using var record = PanGlossSpawnRecord.Begin("serve", "serve", spec.ToStartInfo(), frame);

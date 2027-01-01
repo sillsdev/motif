@@ -361,7 +361,8 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
         try
         {
             var surface = await VerifySurfaceAsync(executable, containment, token).ConfigureAwait(false);
-            if (request.ParsesWords && RefusesListedStemGuesses)
+            // PanGloss fails the option on a grammar that does not guess, such as a copy older than the live project.
+            if (request.ParsedGrammar is { } grammar && RefusesListedStemGuesses && ListedStemGuesses.GuessesRoots(grammar))
                 request = request with { RefuseListedStemGuesses = true };
             var effectiveRequest = request is PanGlossRequest.Batch batch &&
                 surface.Capabilities?.Commands.TryGetValue("batch", out var batchCommand) == true
@@ -369,7 +370,7 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
                     {
                         WorkColumns = surface.Capabilities.BatchTsv >= PanGlossInterfaceVersions.BatchTsvWorkColumnsVersion &&
                             batchCommand.Flags.ContainsKey("--work-columns"),
-                        // PanGloss takes no screen together with the option, so the whole list is parsed.
+                        // PanGloss fails --screen-first together with the option, so the whole list is parsed.
                         ScreenFirst = batch.ScreenFirst && !batch.RefuseListedStemGuesses &&
                             batchCommand.Flags.ContainsKey("--screen-first"),
                     }
@@ -643,7 +644,7 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
             var turnTask = Task.CompletedTask;
             var startInfo = new ProcessStartInfo(executable);
             request.AddArguments(startInfo, scratch);
-            if (request.ParsesWords)
+            if (request.ParsedGrammar is not null)
                 PanGlossRequest.AddListedStemRefusal(startInfo.ArgumentList, request.RefuseListedStemGuesses);
             var spec = new ProcessSpec(executable, [.. startInfo.ArgumentList])
             {

@@ -20,6 +20,8 @@ public enum TrialFreshness
     None,
     /// <summary>The selected parser executable differs from the Trial's recorded parser.</summary>
     ParserChanged,
+    /// <summary>The project's [parser] refuse-listed-stem-guesses setting changed after the Trial.</summary>
+    ListedStemSettingChanged,
     /// <summary>Newer Trial evidence exists or another pinned input changed.</summary>
     Historical,
     /// <summary>Some of the evidence required to check freshness is unavailable.</summary>
