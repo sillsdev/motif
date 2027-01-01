@@ -242,6 +242,7 @@ public static class TrialBaselines
         using var sharedParses = SharedParses.Begin();
         var assessmentIds = new List<string>();
         var baselines = new List<ReviewBaselinePartition>();
+        var measured = new List<(IReadOnlyList<string> CaseKeys, IReadOnlyList<string> AssessmentIds)>();
         var partialRows = new List<TrialReviewObservation>();
         var dispatched = new List<TrialBeforeDispatch>();
         var beforeStarted = 0L;
@@ -339,6 +340,7 @@ public static class TrialBaselines
             }
             assessmentIds.AddRange(before.Value!.AssessmentIds);
             baselines.Add(new(partition.WritingSystemId, [], before.Value.AssessmentIds, before.Value.ServedAssessmentIds));
+            measured.Add((partition.CaseKeys, [.. before.Value.AssessmentIds, .. before.Value.ServedAssessmentIds ?? []]));
         }
         // An Assessment counts every spelling it did not reuse, including one an earlier list on this side parsed.
         parsedWords -= Math.Min(parsedWords, sharedParses.SharedWords);
@@ -346,6 +348,12 @@ public static class TrialBaselines
             Commands.Assess.BeforeAssessmentReuse.RefusesAKeptRun(refusal) ? refusal : null;
         if (parsedAgain is not null)
             onProgress?.Invoke($"The Before side was parsed again ({parsedWords:N0} words): {parsedAgain}");
+        // Said before the changed grammar is parsed, so a caller can stop and declare the words.
+        if (TrialOpenWords.Notice(request, measured) is { } openNotice)
+        {
+            if (request.OpenWords is { } kept) kept.Value = openNotice;
+            onProgress?.Invoke(openNotice);
+        }
         return JobCommands.EnqueueTrialAdmitted(ReleasedRead(request with
         {
             BeforeParsePhase = new TrialPhase(TrialPhaseNames.ParseBefore, Math.Round(beforeSeconds, 3))

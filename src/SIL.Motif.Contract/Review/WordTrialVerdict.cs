@@ -128,9 +128,13 @@ public static class WordTrialVerdict
         (beforeRejected || Finished(item.Before)) && Finished(item.After);
 
     /// <summary>Whether an approval or a gold set says the word should parse.</summary>
-    public static bool MeantToParse(ReviewCaseDelta item) => item.Memberships.All(member => member.Role != "negative") &&
-        (item.Assertions.Any(assertion => assertion.Approved && !assertion.WholeWordNegative) ||
-         item.Memberships.Any(member => CompetingParse.IsGoldRole(member.Role)));
+    public static bool MeantToParse(ReviewCaseDelta item) => MeantToParse(item.Memberships, item.Assertions);
+
+    /// <inheritdoc cref="MeantToParse(ReviewCaseDelta)"/>
+    public static bool MeantToParse(IReadOnlyList<ReviewMembership> memberships,
+        IReadOnlyList<ReviewAssertion> assertions) => memberships.All(member => member.Role != "negative") &&
+        (assertions.Any(assertion => assertion.Approved && !assertion.WholeWordNegative) ||
+         memberships.Any(member => CompetingParse.IsGoldRole(member.Role)));
 
     private static bool CappedOnly(ReviewCaseSideFacts facts) =>
         facts.Completion == Completion.Stopped && facts.StopReasons.Count > 0 &&
