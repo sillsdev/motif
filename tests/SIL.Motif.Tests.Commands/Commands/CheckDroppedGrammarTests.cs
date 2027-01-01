@@ -178,9 +178,9 @@ public sealed class CheckDroppedGrammarTests(PristineProjectFixture pristine) : 
                         .Success(Tuple.Create(record.Token, record.FwDataPath));
                 }).Value!;
         }
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Gloss"), TestActors.Person).Succeeded);
-        Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, Version, draft,
-            CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, "en", "changed"), TestActors.Person).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Delete form"), TestActors.Person).Succeeded);
+        Assert.True(ProposalCommands.AddDeleteLexemeForm(new AddDeleteLexemeFormRequest(path, Version, draft,
+            CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value), TestActors.Person).Succeeded);
         return new Fixture(path, draft, parser, token, baselinePath);
     }
 
