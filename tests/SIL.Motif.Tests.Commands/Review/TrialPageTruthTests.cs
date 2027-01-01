@@ -1,3 +1,5 @@
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Commands;
 using System.Text;
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands.Review;
@@ -22,7 +24,7 @@ public sealed class TrialPageTruthTests
 
     private static JsonObject Summary(ReportView report)
     {
-        var read = ProposalTrialReads.Summarize(NoProject, new AvailableTrialResult(report));
+        var read = ProposalTrialReads.Summarize(NoProject, new AvailableTrialResult(report), TestActors.Person);
         Assert.True(read.Succeeded, read.Refusal?.Message);
         return JsonNode.Parse(read.Value!.Json)!.AsObject();
     }
@@ -42,7 +44,12 @@ public sealed class TrialPageTruthTests
     {
         var report = Current((await OnlyGains()).Report) with { StoppedRefusedWords = 3, StoppedDeclarableWords = 3 };
 
-        var summary = Summary(report);
+        var refusal = new Refusal(RefusalCodes.ApplyNotReady, FailureReason.Refused, "3 words stopped.");
+        var summary = new JsonObject
+        {
+            ["page"] = TrialPage.Of(NoProject, new AvailableTrialResult(report),
+                new AlertRead(null, "not read here"), new(refusal)),
+        };
 
         Assert.NotEqual("Nothing needs you.", (string)summary["page"]!["heading"]!);
         Assert.Contains(Asks(summary), ask => ask.StartsWith("Apply will refuse", StringComparison.Ordinal));
@@ -163,8 +170,8 @@ public sealed class TrialPageTruthTests
         };
         report = report with { Gate = report.Gate! with { Reason = new string('r', 900) } };
 
-        var read = ProposalTrialReads.Summarize(NoProject, new AvailableTrialResult(report));
-        var longList = ProposalTrialReads.Summarize(NoProject, new AvailableTrialResult(report), limit: 200);
+        var read = ProposalTrialReads.Summarize(NoProject, new AvailableTrialResult(report), TestActors.Person);
+        var longList = ProposalTrialReads.Summarize(NoProject, new AvailableTrialResult(report), TestActors.Person, limit: 200);
 
         Assert.True(longList.Succeeded && Encoding.UTF8.GetByteCount(longList.Value!.Json) <= 8192,
             "trial page: a longer list must obey the same byte budget.");

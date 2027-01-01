@@ -12,7 +12,13 @@ With no selector the command reads the gate Trial for this Proposal: the newest 
 
 Without `--json`, the command prints what needs your decision, then what the change does, on at most 25 lines. The JSON carries the same page as `page` (`heading`, `decisions`, `changes`, `notes`, `fullReport`), and so does `motif_proposal_trial`.
 
-The page says `Nothing needs you.` only when the gate is green, the report is current, no stopped word would make Apply refuse, and no [Alert](cmd:trial) marks an approved reading lost, a misspelled word now read or a disapproved reading gained. Otherwise it asks, in this order: an out-of-date report (with the command that runs the Trial again), words Apply would refuse, Alerts that could not be raised or that nothing else on the page covers, then the gate's own holds. Coverage that an Apply would not record is a note.
+The page asks the checks `apply --proposal` itself makes, for the one reading it: a person or an agent. Its heading is one of three.
+
+- `Nothing needs you.` those checks pass now, the report is current and no [Alert](cmd:trial) marks an approved reading lost, a misspelled word now read or a disapproved reading gained.
+- `n decisions for you.` the first is Apply's refusal, in Apply's own words, with the command that settles it; Apply may have more behind it. Where the gate refuses the Trial the page reports, its holds are asked one by one instead. An out-of-date report, the Alerts and the gate's holds follow.
+- `Not known whether Apply would go through:` and why, when the project, the store or the Alerts could not be read, or FieldWorks has the project open.
+
+The answer holds for now: Apply checks the project again when it runs, and what it can only find while writing (another writer, the note, links the change would strand) is not checked by the page. A declined, withdrawn or superseded Proposal gets one line and no questions about its words; an applied one gets a note saying so. Coverage that an Apply would not record is a note.
 
 There is one question for each thing to decide, with the words it covers (the most used first) and one command per answer. A later file of one kind replaces the earlier one, so there is one question per kind of file and that file must hold every word of it, and any line you gave before. `--expect-gold-doubled` and `--expect-open` take `word<TAB>why` lines; `--expect-lost-reading` takes `word<TAB>why`, or one `cause<TAB>why` line per cause, which the question prints. A rise in parser work is accepted with `--expect-work "<reason>"`. With more than three questions the page names the command (`--limit 200`) that prints as many as fit. `Not sure` records a comment on the Proposal; the Trial stays held. The whole word lists are in the file that `--out <file.jsonl> --select report,rows` writes.
 

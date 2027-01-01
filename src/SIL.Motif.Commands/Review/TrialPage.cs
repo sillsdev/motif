@@ -8,6 +8,7 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.Baselines;
+using SIL.Motif.Projection.Store;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Projects;
 
@@ -15,7 +16,7 @@ namespace SIL.Motif.Commands.Review;
 
 /// <summary>
 /// The one-screen page of a Trial: what stands in the way of Apply or needs a decision, then what the change does. It
-/// judges nothing itself: it says what the answer beside it already found. Only the few words it names are looked up in
+/// judges nothing itself: whether Apply would go through is <see cref="ApplyVerdict"/>'s answer. Only the few words it names are looked up in
 /// the Baseline, for their meanings.
 /// </summary>
 internal static class TrialPage
@@ -29,6 +30,8 @@ internal static class TrialPage
 
     private const string Unknown = "meaning not known";
 
+    private const string NotKnown = "Not known whether Apply would go through: ";
+
     /// <summary>What reading a page costs, when a test counts it.</summary>
     internal sealed class Work
     {
@@ -41,22 +44,23 @@ internal static class TrialPage
     internal static readonly AsyncLocal<Work?> Counted = new();
 
     // How much of a named word is written, from the whole page to the least of it.
-    private readonly record struct Detail(int Words, int Letters, bool Examples);
+    private readonly record struct Detail(int Words, int Letters, bool Examples, int Message = int.MaxValue);
 
     private static readonly Detail[] Details =
     [
         new(TrialChangeFacts.WordsKept, int.MaxValue, true), new(3, int.MaxValue, true), new(1, int.MaxValue, true),
-        new(1, 24, true), new(1, 12, true), new(0, 12, false),
+        new(1, 24, true, 1200), new(1, 12, true, 500), new(0, 12, false, 240),
     ];
 
     /// <summary>One Trial's page, written at whichever detail fits.</summary>
     /// <param name="projectPath">The project whose Baseline names the meanings.</param>
     /// <param name="report">The saved report as this answer reads it.</param>
     /// <param name="alerts">The Trial's Alerts, or why they could not be raised.</param>
+    /// <param name="verdict">Whether Apply would go through for the one asking.</param>
     /// <param name="coverageNotice">What the answer says about coverage, or null.</param>
     /// <param name="limit">A read that asks for longer lists than the default gets every question up to it.</param>
-    internal sealed class Source(string projectPath, ReportView report, AlertRead alerts, string? coverageNotice,
-        int limit) : IDisposable
+    internal sealed class Source(string projectPath, ReportView report, AlertRead alerts, ApplyVerdict.Answer verdict,
+        string? coverageNotice, int limit) : IDisposable
     {
         private readonly Meanings _meanings = new(projectPath, report.Pins.BaselineToken);
 
@@ -67,7 +71,7 @@ internal static class TrialPage
         internal JsonObject Build(int level)
         {
             if (Counted.Value is { } work) work.Writes++;
-            return TrialPage.Build(report, alerts, coverageNotice, _meanings, Details[level], limit);
+            return TrialPage.Build(report, alerts, verdict, coverageNotice, _meanings, Details[level], limit);
         }
 
         /// <summary>The heading and where to read the rest, for an answer with no room for more.</summary>
@@ -77,7 +81,9 @@ internal static class TrialPage
             var questions = page["decisions"]!.AsArray().Count + (int?)page["notShown"] ?? page["decisions"]!.AsArray().Count;
             return new JsonObject
             {
-                ["heading"] = page["heading"]!.DeepClone(),
+                // The reason an unknown answer gives is in the full report.
+                ["heading"] = ((string)page["heading"]!).StartsWith(NotKnown, StringComparison.Ordinal)
+                    ? NotKnown.TrimEnd(':', ' ') + "." : page["heading"]!.DeepClone(),
                 ["decisions"] = new JsonArray(),
                 ["changes"] = new JsonArray(),
                 ["notes"] = new JsonArray("This page does not fit here" + (questions == 0 ? "" : ", its questions included") +
@@ -90,28 +96,54 @@ internal static class TrialPage
     }
 
     /// <summary>The whole page as JSON, or null when the result has no report.</summary>
-    internal static JsonObject? Of(string projectPath, TrialReviewResult result, AlertRead alerts,
+    internal static JsonObject? Of(string projectPath, TrialReviewResult result, AlertRead alerts, ApplyVerdict.Answer verdict,
         string? coverageNotice = null, int limit = ProposalTrialRequest.DefaultLimit)
     {
         if (result is not AvailableTrialResult { Report: { } report }) return null;
-        using var source = new Source(projectPath, report, alerts, coverageNotice, limit);
+        using var source = new Source(projectPath, report, alerts, verdict, coverageNotice, limit);
         return source.Build(0);
     }
 
-    private static JsonObject Build(ReportView report, AlertRead alerts, string? coverageNotice, Meanings meanings,
-        Detail detail, int limit)
+    private static JsonObject Build(ReportView report, AlertRead alerts, ApplyVerdict.Answer verdict,
+        string? coverageNotice, Meanings meanings, Detail detail, int limit)
     {
         var proposal = report.Pins.ProposalId;
         var writer = new Writer(report, meanings, detail);
-        var decisions = writer.Blockers(alerts).Concat(writer.Held()).ToList();
-        // A held Trial with nothing to ask is still held.
-        if (decisions.Count == 0 && report.Gate is { State: not TrialGateState.Green } held)
-            decisions.Add(Decision("This Trial is held: " + Clip(held.Reason ?? "no reason was saved"),
-                [writer.RunAgain()]));
+        var decisions = new List<JsonNode>();
+        // Why nobody can say what Apply would do; a known refusal needs no such reason.
+        string? unknown = null;
+        var closed = verdict.Status is ManifestStatus.Rejected or ManifestStatus.Withdrawn or ManifestStatus.Superseded;
+        var applied = verdict.Status == ManifestStatus.Applied;
+        if (closed)
+            decisions.Add(writer.Closed(verdict.Status!));
+        else if (applied)
+        {
+            if (verdict.Refusal is { } lost) decisions.Add(writer.Refused(lost));
+            unknown = verdict.Unknown;
+        }
+        else
+        {
+            var held = verdict.Refusal is not null || verdict.Unknown is not null;
+            var holds = held ? writer.Held().ToList() : [];
+            var stale = writer.Stale();
+            // The gate's own questions are how its refusal is settled, for the Trial this report is of.
+            var asked = verdict.Refusal?.Code == RefusalCodes.ApplyTrialGate && holds.Count > 0 && stale is null;
+            if (verdict.Refusal is { } refusal && !asked) decisions.Add(writer.Refused(refusal));
+            else if (verdict.Refusal is null && stale is not null) decisions.Add(stale);
+            var notChecked = alerts.Result is not null ? null : "what people approved and marked could not be checked. " +
+                Clip(alerts.Unavailable ?? "No reason was given.");
+            if (notChecked is not null && verdict.Refusal is not null)
+                decisions.Add(Decision("Also, " + notChecked,
+                    [("Check again", "motif proposal trial --project <fwdata> " + proposal)]));
+            if (alerts.Result is { } raised && writer.Against(raised.Alerts.Rows, holds.Count > 0) is { } against)
+                decisions.Add(against);
+            decisions.AddRange(holds);
+            if (verdict.Refusal is null) unknown = verdict.Unknown is { } why ? Clip(why) : notChecked;
+        }
         var shown = limit > ProposalTrialRequest.DefaultLimit ? limit : DecisionsShown;
         var page = new JsonObject
         {
-            ["heading"] = decisions.Count switch
+            ["heading"] = unknown is not null ? NotKnown + unknown : decisions.Count switch
             {
                 0 => "Nothing needs you.",
                 1 => "One decision for you.",
@@ -122,6 +154,8 @@ internal static class TrialPage
         if (decisions.Count > shown) More(page, proposal, decisions.Count - shown);
         var changes = new List<string>();
         var notes = new List<string>();
+        if (applied) notes.Add("This Proposal is already applied.");
+        else if (!closed) notes.Add("This holds for now: Apply checks the project again when it runs.");
         if (coverageNotice is not null) notes.Add(coverageNotice);
         if (report.HermitCrabDrops is { Introduced.Count: > 0 } dropped)
             notes.Add("FieldWorks's HermitCrab would drop " + Number(dropped.Introduced.Count + dropped.Omitted) +
@@ -240,33 +274,53 @@ internal static class TrialPage
             [.. answers, ("Not sure, keep it held", "motif proposal comment add " + Proposal +
                 " --project <fwdata> --text \"<your question>\"")];
 
-        /// <summary>What stops Apply, or keeps anyone from saying it would not, beside the gate's own holds.</summary>
-        internal IEnumerable<JsonNode> Blockers(AlertRead alerts)
+        internal JsonNode Closed(string status) => Decision(
+            "This Proposal is " + status switch
+            {
+                ManifestStatus.Rejected => "declined",
+                ManifestStatus.Withdrawn => "withdrawn",
+                _ => "superseded by another",
+            } + ", so Apply will refuse it.",
+            status == ManifestStatus.Superseded ? []
+                : [("Reopen it", "motif reopen --proposal " + Proposal + " --project <fwdata>")]);
+
+        /// <summary>Apply's own refusal, as one decision with what settles it. Others may stand behind it.</summary>
+        internal JsonNode Refused(Refusal refusal)
         {
-            if (Stale() is { } stale) yield return stale;
-            if (report.StoppedUnheldLine() is not null)
-            {
-                var refused = report.StoppedRefusedWords!.Value;
-                var declarable = report.StoppedDeclarableWords ?? 0;
-                yield return Decision("Apply will refuse this change: " + Words(refused) +
-                    " stopped at a limit and the gate does not hold them." +
-                    (declarable > 0 ? " The file has one word per line." : ""),
-                    declarable > 0
-                        ? [($"Meant for {Number(declarable)} of them: accept that they stay unfinished",
-                            Refresh(" --expect-capped <file>")), RunAgain()]
-                        : [RunAgain()]);
-            }
-            if (alerts.Result is not { } raised)
-            {
-                yield return Decision("Motif could not check this change against what people approved and marked, so it " +
-                    "cannot say that nothing needs you. " + Clip(alerts.Unavailable ?? "No reason was given."),
-                    [("Check again", "motif proposal trial --project <fwdata> " + Proposal)]);
-                yield break;
-            }
-            if (Against(raised.Alerts.Rows) is { } against) yield return against;
+            var message = refusal.Message.Replace(report.StoppedProjectArg ?? "<fwdata>", "<fwdata>", StringComparison.Ordinal);
+            if (message.Length > detail.Message)
+                message = message[..detail.Message] + "... (shortened; " + Number(message.Length) + " letters in all)";
+            return Decision("Apply will refuse this change: " + message, Settles(refusal.Code));
         }
 
-        private JsonNode? Stale()
+        private (string, string)[] Settles(string code)
+        {
+            var apply = "motif apply --proposal " + Proposal + " --project <fwdata>";
+            var declarable = report.StoppedDeclarableWords ?? 0;
+            return code switch
+            {
+                RefusalCodes.ApplyTrialLimited => [RunAgain(" --max-words all")],
+                RefusalCodes.ApplyNotReady when declarable > 0 =>
+                    [($"Meant for {Number(declarable)} of them: accept that they stay unfinished",
+                        Refresh(" --expect-capped <file>")), RunAgain()],
+                RefusalCodes.ApplyRegression => [RunAgain(), SendBack()],
+                "apply.trial-missing" or "apply.trial-stale" or RefusalCodes.ApplyTrialBuildDiffers or
+                    RefusalCodes.ApplyUnmeasuredWords or RefusalCodes.ApplyDroppedGrammar or RefusalCodes.ApplyNotReady or
+                    RefusalCodes.ApplyTrialGate => [RunAgain()],
+                RefusalCodes.ApplyPendingChanges =>
+                    [("Apply the pending changes first", "motif apply --all-pending --project <fwdata>")],
+                RefusalCodes.ApplyPersonApprovalsNeedPerson or RefusalCodes.ApplyTextDeleteNeedsPerson or
+                    RefusalCodes.ApplyAgentChangesUncited or RefusalCodes.GuidePatternApprovedPersonOnly =>
+                    [("Ask the person to apply it", apply)],
+                RefusalCodes.ApplyGuideSectionMissing =>
+                    [("See the sections that exist", "motif guide list --project <fwdata>")],
+                "proposal.rationale-empty" => [("Write the Rationale",
+                    "motif proposal rationale " + Proposal + " --project <fwdata> --text <markdown>")],
+                _ => [],
+            };
+        }
+
+        internal JsonNode? Stale()
         {
             if (report.Freshness is { Relation: FreshnessRelation.Current }) return null;
             var reasons = report.Freshness?.Reasons ?? [];
@@ -287,11 +341,11 @@ internal static class TrialPage
         }
 
         // Regressions a declaration or a question of the gate already speaks for are not asked twice.
-        private JsonNode? Against(IReadOnlyList<ReadingAlert> rows)
+        internal JsonNode? Against(IReadOnlyList<ReadingAlert> rows, bool asked)
         {
             static string Key(string word) => word.Normalize(NormalizationForm.FormC);
             if (Counted.Value is { } work) work.AlertRows += rows.Count;
-            var gate = report.Gate;
+            var gate = asked ? report.Gate : null;
             var spoken = (gate?.ExpectedLosses ?? [])
                 .Concat(gate?.UnexpectedLosses ?? [])
                 .Concat(report.Losses?.DeclaredLostReadings?.Select(item => item.Word) ?? [])

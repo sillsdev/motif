@@ -177,7 +177,7 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
         Assert.True(read.Succeeded, read.Refusal?.Message);
 
         var waited = ProposalTrialReads.WithAlerts(project, read);
-        var summarized = ProposalTrialReads.Summarize(project, read.Value!);
+        var summarized = ProposalTrialReads.Summarize(project, read.Value!, TestActors.Person);
 
         var alerts = Assert.IsType<AvailableTrialResult>(waited.Value).Alerts!;
         Assert.True(alerts["status"]!.GetValue<string>() == "available", alerts.ToJsonString());

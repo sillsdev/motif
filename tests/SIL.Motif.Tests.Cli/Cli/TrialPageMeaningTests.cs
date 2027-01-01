@@ -55,7 +55,7 @@ public sealed class TrialPageMeaningTests(PristineProjectFixture pristine) : ICl
     private static readonly AlertRead NoAlerts = new(null, "not read here");
 
     private static string Text(string path, ReportView report) => string.Join("\n",
-        TrialPage.Lines(TrialPage.Of(path, new AvailableTrialResult(report), NoAlerts)!));
+        TrialPage.Lines(TrialPage.Of(path, new AvailableTrialResult(report), NoAlerts, new(null))!));
 
     private static string MeaningLine(string text) =>
         Assert.Single(text.Split('\n'), item => item.Contains("another meaning", StringComparison.Ordinal));
@@ -129,7 +129,7 @@ public sealed class TrialPageMeaningTests(PristineProjectFixture pristine) : ICl
                 [.. Enum.GetValues<TrialChangeKind>().Select(kind => new TrialKindCount(kind, group, null))], []),
         };
 
-        var read = ProposalTrialReads.Summarize(path, new AvailableTrialResult(report));
+        var read = ProposalTrialReads.Summarize(path, new AvailableTrialResult(report), TestActors.Person);
 
         Assert.True(read.Succeeded, read.Refusal?.Message);
         var bytes = System.Text.Encoding.UTF8.GetByteCount(read.Value!.Json);

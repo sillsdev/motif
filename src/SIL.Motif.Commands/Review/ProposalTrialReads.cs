@@ -37,11 +37,12 @@ public static class ProposalTrialReads
     }
 
     /// <summary>The bounded summary of a Trial result already read, for a caller that holds the result and not the request.</summary>
+    /// <remarks>The page says whether an Apply by <paramref name="actor"/> would go through.</remarks>
     public static CommandOutcome<ProposalTrialAnswer> Summarize(string projectPath, TrialReviewResult result,
-        int limit = ProposalTrialRequest.DefaultLimit)
+        Actor actor, string? parserPath = null, int limit = ProposalTrialRequest.DefaultLimit)
     {
         var (alerts, facts) = AlertsAndFacts(projectPath, result, limit);
-        var summary = PagedSummary(projectPath, result, limit, facts, alerts);
+        var summary = PagedSummary(projectPath, result, limit, facts, alerts, actor, parserPath);
         return summary.Refusal is not null ? Refuse(summary.Refusal) : Answer(summary.Json!);
     }
 
@@ -61,11 +62,12 @@ public static class ProposalTrialReads
 
     // The notice is in the summary before it is measured, and on its page.
     private static (string? Json, Refusal? Refusal) PagedSummary(string projectPath, TrialReviewResult result, int limit,
-        DeltaFacts? facts, AlertRead alerts)
+        DeltaFacts? facts, AlertRead alerts, Actor actor, string? parserPath)
     {
         if (result is not AvailableTrialResult { Report: { } report }) return SummaryOf(result, limit, facts, alerts);
         var notice = CoverageNotice(projectPath, report.Pins.TrialJobId);
-        using var page = new TrialPage.Source(projectPath, report, alerts, notice, limit);
+        var verdict = ApplyVerdict.Read(projectPath, report.Pins.ProposalId, actor, parserPath);
+        using var page = new TrialPage.Source(projectPath, report, alerts, verdict, notice, limit);
         return SummaryOf(result, limit, facts, alerts, page, notice);
     }
 
@@ -222,7 +224,7 @@ public static class ProposalTrialReads
         {
             var (alerts, facts) = Alerts();
             var shown = Timed() ?? produced.Value!;
-            var summary = PagedSummary(request.ProjectPath, shown, limit, facts, alerts);
+            var summary = PagedSummary(request.ProjectPath, shown, limit, facts, alerts, actor, parserPath);
             return summary.Refusal is not null ? Refuse(summary.Refusal) : Answer(summary.Json!);
         }
         var refreshedId = ReportIdOf(produced.Value!);
@@ -236,7 +238,7 @@ public static class ProposalTrialReads
         phases.Add(TrialPhaseNames.WriteOut, TrialPhaseLog.Since(writing));
         var (raised, changes) = Alerts();
         var last = Timed() ?? produced.Value!;
-        var compact = PagedSummary(request.ProjectPath, last, limit, changes, raised);
+        var compact = PagedSummary(request.ProjectPath, last, limit, changes, raised, actor, parserPath);
         return compact.Refusal is not null ? written : Answer(compact.Json!);
     }
 
@@ -245,7 +247,7 @@ public static class ProposalTrialReads
         var read = TrialReviewReads.ReadStoredWhole(request.ProjectPath, review, parserPath, asker: actor);
         if (!read.Succeeded) return Refuse(read.Refusal!);
         var (alerts, facts) = AlertsAndFacts(request.ProjectPath, read.Value!, limit);
-        var summary = PagedSummary(request.ProjectPath, read.Value!, limit, facts, alerts);
+        var summary = PagedSummary(request.ProjectPath, read.Value!, limit, facts, alerts, actor, parserPath);
         return summary.Refusal is not null ? Refuse(summary.Refusal) : Answer(summary.Json!);
     }
 

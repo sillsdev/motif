@@ -1,3 +1,5 @@
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Commands;
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Responses;
@@ -22,7 +24,12 @@ public sealed class TrialPageTests
 
     private static JsonObject Page(ReportView report, AlertRead? alerts = null, int limit = 5) => TrialPage.Of(NoProject,
         new AvailableTrialResult(report with { Freshness = new Freshness(FreshnessRelation.Current, []) }),
-        alerts ?? NoAlerts, limit: limit)!;
+        alerts ?? NoAlerts, Verdict(report), limit: limit)!;
+
+    // A held report comes with the answer apply would give it, a gate refusal.
+    private static ApplyVerdict.Answer Verdict(ReportView report) => new(
+        report.Gate?.State is null or TrialGateState.Green && report.Gate?.Holds is not { Count: > 0 } ? null
+            : new Refusal(RefusalCodes.ApplyTrialGate, FailureReason.Refused, "The Trial's gate holds."));
 
     private static Task<Published> Mixed(int copies, int words) => RunAsync(words,
         i => i >= 6 * copies ? [Reading(1, 1)] : (i % 6) switch

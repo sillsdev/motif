@@ -112,7 +112,7 @@ public sealed class TrialTextDeletionTests : IDisposable
         Assert.All(report.Pins.Checkpoints, checkpoint => Assert.Contains(GoldForm,
             checkpoint.AssessmentIds.SelectMany(id => assessments.Get(id).Words!.Select(word => word.Word))));
         var answer = SIL.Motif.Commands.Review.ProposalTrialReads.Summarize(path,
-            Assert.IsType<AvailableTrialResult>(read.Value));
+            Assert.IsType<AvailableTrialResult>(read.Value), TestActors.Person);
         Assert.Contains("stands in no Text any more", answer.Value!.Json, StringComparison.Ordinal);
     }
 }

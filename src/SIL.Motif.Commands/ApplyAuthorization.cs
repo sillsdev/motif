@@ -475,8 +475,14 @@ internal static class ApplyAuthorization
                 },
             });
         }
-        // The line is advice: the report is still read, and Apply judges the Proposal itself.
-        catch (Exception exception) when (exception is not OperationCanceledException) { return read; }
+        // The report is still read; the answer says that nobody looked.
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return CommandOutcome<TrialReviewResult>.Success(available with
+            {
+                Report = report with { StoppedRefusalUnread = exception.Message },
+            });
+        }
     }
 
     private static IReadOnlyList<Readiness.RefusedStop> RefusedStopsOf(ReportPins pins, MotifDatabase database,

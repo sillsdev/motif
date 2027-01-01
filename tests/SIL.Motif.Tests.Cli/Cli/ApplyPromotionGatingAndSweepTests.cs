@@ -620,12 +620,12 @@ public sealed class ApplyPromotionGatingAndSweepTests
         var newest = RecordCorrectnessTrialWithCappedWord(proposalId, "memory-capped", cappedBefore: true,
             startTimeExpectedCapped: null, outsideWord: "gamma");
 
-        Assert.DoesNotContain("Apply will refuse", ShownTrial(proposalId, older), StringComparison.Ordinal);
+        Assert.Null(JsonNode.Parse(ShownTrial(proposalId, older))!["applyWillRefuse"]);
         Assert.Contains("Apply will refuse", ShownTrial(proposalId, newest), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void AFailureWhileWeighingTheStoppedWordsLeavesTheReportWithoutTheLine()
+    public void AFailureWhileWeighingTheStoppedWordsIsSaidInTheReport()
     {
         var proposalId = UseGatedTrial();
         var jobId = RecordCorrectnessTrialWithCappedWord(proposalId, "memory-capped", cappedBefore: true,
@@ -639,7 +639,8 @@ public sealed class ApplyPromotionGatingAndSweepTests
 
         var answer = ApplyAuthorization.WithRefusedStops(read, database, TestActors.Person, null);
 
-        Assert.Same(read, answer);
+        var line = Assert.IsType<AvailableTrialResult>(answer.Value).Report.StoppedUnheldLine();
+        Assert.Contains("could not read whether Apply would refuse", line, StringComparison.Ordinal);
     }
 
     private string ShownTrial(string proposalId, string jobId)

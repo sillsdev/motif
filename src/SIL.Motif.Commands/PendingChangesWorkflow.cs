@@ -449,7 +449,8 @@ public static class PendingChangesWorkflow
     /// needs no Trial. Nothing is written.
     /// </summary>
     internal static (Refusal? Refusal, SIL.Motif.Model.DryRun.DryRun? Bound) JudgeTrialBinding(MotifDatabase database,
-        ProjectLocator project, string proposalId, string? parserPath, SIL.LCModel.LcmCache? live = null)
+        ProjectLocator project, string proposalId, string? parserPath, SIL.LCModel.LcmCache? live = null,
+        ProposalRecord? finalized = null)
     {
         var canonical = CanonicalId.Parse(proposalId);
         var projectPath = project.FullFwDataPath;
@@ -457,7 +458,8 @@ public static class PendingChangesWorkflow
         var read = Trials.GateTrialReadFor(database, project, proposalId, parserPath);
         var refusal = CheckTrial(read?.Record, projectPath, proposalId, parserPath);
         // A Guide-only or Notes-only Proposal needs no Trial; it applies the Dry Run already bound by dryrun.
-        if (refusal is not null && TrialExempt(() => AutonomousTrialGate.ExemptProposal(project, new ProposalRepository(database).Get(canonical), live)))
+        if (refusal is not null && TrialExempt(() => AutonomousTrialGate.ExemptProposal(project,
+                finalized ?? new ProposalRepository(database).Get(canonical), live)))
             return (null, null);
         if (refusal is not null) return (refusal, null);
         if (read?.DryRun is not { } dryRun) return (TrialMissing(projectPath, proposalId), null);
