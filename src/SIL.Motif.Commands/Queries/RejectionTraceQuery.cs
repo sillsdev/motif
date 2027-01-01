@@ -81,7 +81,7 @@ public static class RejectionTraceQuery
         });
     }
 
-    // Names only the active before-compounding option(s) and avoids offering --expect-capped when the quick screen reports no analysis.
+    // Names active before-compounding option(s) and drops --expect-capped when the quick screen finds no analysis.
     private static RejectionTraceResponse RefineDepthNote(
         RejectionTraceResponse response, IPanGlossInvoker invoker, string grammarPath, string word,
         ParserWorkLimit workLimit, int wordTimeoutMs, CancellationToken cancellationToken)

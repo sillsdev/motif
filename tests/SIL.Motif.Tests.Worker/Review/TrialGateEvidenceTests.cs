@@ -446,15 +446,15 @@ public sealed class TrialGateEvidenceTests
     public void DepthStopOnlyOnBeforeSideIsNotClassifiedAsDepthStopped()
     {
         var evidence = new TrialGateEvidence();
-        evidence.Add(new ReviewCaseDelta("case-depth-before", "w", "w", "ws", false, false, false, [], [],
+        evidence.Add(new ReviewCaseDelta("case-depth-before", "depth-before", "depth-before", "ws", false, false, false, [], [],
             [new ReviewMembership("gold", "case-depth-before", "regression", 1, null, null, [])], [])
         {
             Before = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Stopped, Parsed = true, StopReasons = [ParseEnding.Depth] },
             After = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Stopped, StopReasons = [ParseEnding.Work] },
         }, new HashSet<string> { "gold" });
 
-        Assert.DoesNotContain("w", evidence.DepthStoppedWords);
-        Assert.Contains("w", evidence.BlockingStoppedWords);
+        Assert.DoesNotContain("depth-before", evidence.DepthStoppedWords);
+        Assert.Contains("depth-before", evidence.BlockingStoppedWords);
         var report = new ReportView("motif.proposal-review-report", 1, "r1", "d1", DetailLevel.Summary,
             new ReportPins("p", "prop", null, "intent", null, [], "j",
                 new SIL.Motif.Contract.Baselines.BaselineToken("p", "sha256:" + new string('a', 64), "v1", "2026-01-01T00:00:00Z", "sha256:" + new string('b', 64)),
