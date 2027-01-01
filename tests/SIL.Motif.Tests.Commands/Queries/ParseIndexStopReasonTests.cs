@@ -130,7 +130,7 @@ public sealed class ParseIndexStopReasonTests : IDisposable
         Assert.DoesNotContain("workword", transient);
 
         var widened = RealizesParseIndexCache.TimedOutUnderShorterNet(
-            Path.Combine(_folder, "missing.v9.gz"), index, new WiderNetBuilder(10_000));
+            Path.Combine(_folder, "missing.v10.gz"), index, new WiderNetBuilder(10_000));
         Assert.Contains("bothword", widened);
         Assert.Contains("timeword", widened);
         Assert.DoesNotContain("memword", widened);

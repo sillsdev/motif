@@ -526,6 +526,77 @@ public sealed class WordLayersTests : IDisposable
         Assert.Empty(removed);
     }
 
+    // A batch row as the pinned parser writes it, with and without the members a newer parser added.
+    private static AssessedWord Marked(string word, bool split, bool depth)
+    {
+        var morph = $$"""{"form":"{{Native(1)}}","msa":"{{Native(2)}}","inflType":null,"guessedString":null}""";
+        var mark = split ? $",\"splitOfListedEntry\":\"{Native(9)}\"" : "";
+        var capped = depth ? "true" : "false";
+        var stopped = depth ? ",\"depthCapped\":true" : "";
+        var wire = $$"""{"schema":"{{ParseMorphEvidence.Schema}}","schemaVersion":1,"index":0,"word":"{{word}}","elapsedMs":0,"capped":{{capped}}{{stopped}},"timedOut":false,"invalidShape":false,"analyses":[{"morphs":[{{morph}},{{morph}}]{{mark}}}],"unavailable":[]}""";
+        return new AssessedWord(word, depth ? "capped" : "analysed", [])
+        {
+            Morphology = ParseMorphEvidence.Read(wire, [word])[0],
+            IsIncomplete = depth,
+        };
+    }
+
+    [Fact]
+    public void ASplitMarkAndADepthStopAreReadBack()
+    {
+        AssertReadBack([Marked("split", true, false), Marked("deep", false, true), Marked("plain", false, false)]);
+        var layer = Write(null, Marked("both", true, true));
+        using var connection = Open();
+
+        var read = Assert.Single(WordLayers.Read(connection, null, layer)).Morphology!;
+
+        Assert.Equal(Native(9), Assert.Single(read.Analyses).SplitOfListedEntry);
+        Assert.True(read.DepthCapped);
+    }
+
+    [Fact]
+    public void AWordStoredWithoutTheMarkReadsAsNotMarked()
+    {
+        var layer = Write(null, Marked("kat", false, false));
+        using var connection = Open();
+
+        var read = Assert.Single(WordLayers.Read(connection, null, layer)).Morphology!;
+
+        Assert.Null(Assert.Single(read.Analyses).SplitOfListedEntry);
+        Assert.False(read.DepthCapped);
+        Assert.DoesNotContain("splitOfListedEntry", JsonSerializer.Serialize(read, ParseMorphEvidence.StoredJsonOptions));
+    }
+
+    [Fact]
+    public void AMarkOrADepthStopTheEarlierParserDidNotGiveChangesNoWord()
+    {
+        var older = Write(null, Marked("split", false, false),
+            Marked("deep", false, true) with { Morphology = Marked("deep", false, true).Morphology! with { DepthCapped = false } });
+        var newer = Write(null, Marked("split", true, false), Marked("deep", false, true));
+        var appended = Write(older, Marked("split", true, false), Marked("deep", false, true));
+        using var connection = Open();
+
+        Assert.Empty(WordLayers.Differences(connection, null, older, newer).Changed);
+        Assert.Empty(WordLayers.Differences(connection, null, older, appended).Changed);
+        Assert.Empty(WordLayers.Differences(connection, null, newer, older).Changed);
+        var split = WordLayers.Read(connection, null, appended).Single(word => word.Word == "split");
+        Assert.Equal(Native(9), Assert.Single(split.Morphology!.Analyses).SplitOfListedEntry);
+    }
+
+    [Fact]
+    public void AMarkedReadingIsTheSameReadingAsTheUnmarkedOne()
+    {
+        var marked = Assert.Single(Marked("kat", true, false).Morphology!.Analyses);
+        var plain = marked with { SplitOfListedEntry = null };
+
+        Assert.Equal(plain, marked);
+        Assert.Equal(plain.GetHashCode(), marked.GetHashCode());
+        Assert.Equal(JsonSerializer.Serialize(plain, ParseMorphEvidence.JsonOptions),
+            JsonSerializer.Serialize(marked, ParseMorphEvidence.JsonOptions));
+        var merged = Assert.Single((Evidence("kat") with { Analyses = [plain, marked] }).Analyses);
+        Assert.Equal(Native(9), merged.SplitOfListedEntry);
+    }
+
     private static ParseWordEvidence Evidence(string word) =>
         new(ParseMorphEvidence.Schema, 0, word, 0, false, false, false, [], []);
 

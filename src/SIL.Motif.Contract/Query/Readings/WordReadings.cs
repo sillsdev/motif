@@ -202,11 +202,16 @@ public sealed record ShownMorph(string Allomorph, string Msa,
 /// <paramref name="Morphs"/> may name a repeated ending once.
 /// </param>
 /// <param name="OccurrenceForms">By allomorph id, the listed form of an allomorph that <paramref name="Occurrences"/> names and <paramref name="Morphs"/> does not.</param>
+/// <param name="SplitOfListedEntry">
+/// The id of a listed entry this compound reading splits into parts, when the parser marked it. Information only: no
+/// identity or comparison reads it, absent does not say the reading is no split, and it does not say the split is right.
+/// </param>
 public sealed record WordReading(IReadOnlyList<ReadingMorph> Morphs, string? Signature = null, string? Identity = null,
     [property: JsonIgnore] string? Shape = null, [property: JsonIgnore] IReadOnlyList<UnattributedSpan>? Unattributed = null,
     [property: JsonIgnore] bool Approved = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<ShownMorph>>? Occurrences = null,
-    [property: JsonIgnore] IReadOnlyDictionary<string, string>? OccurrenceForms = null);
+    [property: JsonIgnore] IReadOnlyDictionary<string, string>? OccurrenceForms = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SplitOfListedEntry = null);
 
 /// <summary>What a reading's signature identifies each morph by when <c>--vs</c> compares two grammars (<c>--signature</c>).</summary>
 public enum SignatureForm

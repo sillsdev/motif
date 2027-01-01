@@ -98,6 +98,8 @@ public static class ParseMorphEvidence
             occurrences.Name = "morphOccurrences";
             occurrences.CustomConverter = new WireOccurrences();
             occurrences.ShouldSerialize = static (_, _) => false;
+            // Read and never written, so no wire-text comparison of readings sees it.
+            info.Properties.Single(item => item.Name == "splitOfListedEntry").ShouldSerialize = static (_, _) => false;
             return;
         }
         if (info.Type == typeof(ParseWordEvidence))
@@ -178,6 +180,8 @@ public static class ParseMorphEvidence
     {
         if (row.InvalidShape && (row.Capped || row.TimedOut || row.Analyses.Count != 0 || row.Unavailable.Count != 0))
             throw new JsonException("An invalid shape cannot contain search findings or limits.");
+        if (row.DepthCapped && !row.Capped)
+            throw new JsonException("A word stopped at the compound depth must be capped.");
         if (row.Screened && (row.InvalidShape || row.Capped || row.TimedOut || row.Analyses.Count != 0 || row.Unavailable.Count != 0))
             throw new JsonException("A screened word cannot contain search findings, limits or an invalid shape.");
         if (row.Unavailable.Any(string.IsNullOrWhiteSpace)) throw new JsonException("Missing projection reason.");
@@ -188,6 +192,7 @@ public static class ParseMorphEvidence
             var analysis = analyses[a];
             if (analysis is null || analysis.Morphs is null || analysis.Morphs.Count == 0)
                 throw new JsonException("An analysis must contain morphs.");
+            CheckGuid(analysis.SplitOfListedEntry);
             var morphs = Checked(analysis.Morphs, guidPool);
             var occurrences = analysis.Occurrences?.Select(list => Checked(list, guidPool)).ToArray();
             if (internedAnalyses is not null)

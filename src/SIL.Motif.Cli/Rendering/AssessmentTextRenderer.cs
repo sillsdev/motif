@@ -135,9 +135,12 @@ internal static class AssessmentTextRenderer
             text.AppendLine($"  {word.Word}: {word.Outcome}" + (word.IsIncomplete ? $" ({word.CompletionStatus})" : string.Empty));
             if (word.Comparison is { } comparison) text.AppendLine("    " + comparison.Headline);
             foreach (var reading in word.Readings ?? [])
+            {
                 foreach (var list in ShownMorphs.Of(reading.Morphs, reading.Occurrences))
                     text.AppendLine("    " + string.Join(" + ", list.Select(morph =>
                         morph.Gloss.Length == 0 ? morph.Form : $"{morph.Form} ({morph.Gloss})")));
+                if (reading.SplitOfListedEntry is not null) text.AppendLine("      " + CliTextFormatting.SplitsListedEntry);
+            }
         }
     }
 

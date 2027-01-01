@@ -294,6 +294,13 @@ public sealed record TraceAnalysis(
     public string? Signature { get; init; }
 
     /// <summary>
+    /// The id of a listed entry this compound analysis splits into parts, when the parser marked it. The mark does not
+    /// say the split is right.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? SplitOfListedEntry { get; init; }
+
+    /// <summary>
     /// Every morph list of this analysis with each repeated ending kept (<see cref="ShownMorphs"/>); omitted when the parse did not
     /// record them, so <see cref="Morphs"/> may name a repeated ending once.
     /// </summary>

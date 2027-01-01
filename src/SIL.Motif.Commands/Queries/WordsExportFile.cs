@@ -150,7 +150,8 @@ internal sealed class ExportReadings(WordsExportFile.Content export, SignatureFo
         if (occurrences is null && export.Header.RecordsRepeats == true && word.RepeatsUnrecorded != true)
             occurrences = [[.. morphs.Select(morph => new ShownMorph(morph.Form, morph.Msa, morph.InflType, morph.GuessedString))]];
         return new WordReading(morphs, exported.Reading.Signature, byMorphs ? exported.IdentityByMorphs : exported.Reading.Identity,
-            byMorphs ? ParsedReadings.ShapeOf(morphs) : null, Occurrences: occurrences);
+            byMorphs ? ParsedReadings.ShapeOf(morphs) : null, Occurrences: occurrences,
+            SplitOfListedEntry: exported.Reading.SplitOfListedEntry);
     })]);
 
     /// <summary>What the export covers of these words; a word it lacks counts as having no answer.</summary>

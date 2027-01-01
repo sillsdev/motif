@@ -289,6 +289,8 @@ public static class TraceReadingBuilder
             Occurrences = analysis.Occurrences?.Select((list, listIndex) => (IReadOnlyList<TraceMorph>)list
                 .Select((morph, morphIndex) => ToMorph(morph, $"analysis:{index}:occurrence:{listIndex}:morph:{morphIndex}"))
                 .ToArray()).ToArray(),
+            SplitOfListedEntry = analysis.Raw.ValueKind == JsonValueKind.Object &&
+                analysis.Raw.TryGetProperty("splitOfListedEntry", out var split) ? split.GetString() : null,
             ProjectionStatus = analysis.ProjectionStatus,
             ProjectionError = analysis.ProjectionError,
             ProjectionErrorCode = analysis.ProjectionErrorCode,

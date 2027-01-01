@@ -668,8 +668,11 @@ internal static class DiagnosticsTextRenderer
                 text.AppendLine("  No reason for the lack of a parse was recorded.");
         }
         foreach (var analysis in reading.Analyses)
+        {
             foreach (var list in ShownMorphs.Of(analysis.Morphs, analysis.Occurrences))
                 text.AppendLine("  Analysis: " + string.Join(" + ", list.Select(MorphText)));
+            if (analysis.SplitOfListedEntry is not null) text.AppendLine("    " + CliTextFormatting.SplitsListedEntry);
+        }
         if (reading.Attempts.Count == 0) text.AppendLine("  No terminal attempt recorded; tree progress retained");
         foreach (var group in reading.StopGroups)
             text.AppendLine($"  Stopped {group.Count:N0} attempt(s): " +

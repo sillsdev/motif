@@ -45,6 +45,14 @@ public sealed record ParseAnalysis(IReadOnlyList<ParseMorph> Morphs) : IShownRea
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<IReadOnlyList<ParseMorph>>? Occurrences { get; init; }
 
+    /// <summary>
+    /// The id of a listed entry this compound reading splits into parts, as the parser marked it; null when it did not
+    /// mark it, which does not say the reading is no split. Nor does the mark say the split is right. It is information
+    /// only: equality, counts, comparisons and digests leave it out.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SplitOfListedEntry { get; init; }
+
     /// <summary>Compares the morphs, the Signature's value and the evidence list.</summary>
     public bool Equals(ParseAnalysis? other) => ReferenceEquals(this, other) || other is not null &&
         object.Equals(Morphs, other.Morphs) && object.Equals(Signature, other.Signature) &&
@@ -91,6 +99,12 @@ public sealed record ParseWordEvidence(
     public int SchemaVersion { get; init; } = 1;
 
     public ParserRefusal? Refusal { get; init; }
+    /// <summary>
+    /// Whether the search of a compound's affixed member stopped at its fixed depth. <see cref="Capped"/> is then true
+    /// too, and no work, time or memory limit changes the result.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool DepthCapped { get; init; }
     /// <summary>
     /// Whether the parser's memory limit stopped this word, on a row kept from a batch that did not finish. The parser's
     /// own row says only that the word was capped. A finished batch records this in the word's outcome instead.
@@ -165,6 +179,13 @@ public sealed record ParserReading(IReadOnlyList<ParserReadingMorph> Morphs) : I
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? SourceIndex { get; init; }
+
+    /// <summary>
+    /// The id of a listed entry this compound reading splits into parts, when the parser marked it; omitted when not
+    /// marked, which does not say the reading is no split. The mark does not say the split is right.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SplitOfListedEntry { get; init; }
 }
 
 /// <summary>One morph of a <see cref="ParserReading"/>.</summary>

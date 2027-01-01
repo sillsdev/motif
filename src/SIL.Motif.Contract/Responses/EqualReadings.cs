@@ -40,11 +40,19 @@ public static class EqualReadings
         return (positions.Select(index => merge(readings[index], [.. copies[readings[index]]])).ToArray(), positions);
     }
 
-    internal static ParseAnalysis Merge(ParseAnalysis kept, IReadOnlyList<ParseAnalysis> copies) =>
-        ShownMorphs.Union(copies.Select(copy => copy.Occurrences)) is { } all ? kept with { Occurrences = all } : kept;
+    internal static ParseAnalysis Merge(ParseAnalysis kept, IReadOnlyList<ParseAnalysis> copies)
+    {
+        if (ShownMorphs.Union(copies.Select(copy => copy.Occurrences)) is { } all) kept = kept with { Occurrences = all };
+        var mark = copies.Select(copy => copy.SplitOfListedEntry).FirstOrDefault(entry => entry is not null);
+        return mark is null || kept.SplitOfListedEntry is not null ? kept : kept with { SplitOfListedEntry = mark };
+    }
 
-    internal static WordReading Merge(WordReading kept, IReadOnlyList<WordReading> copies) =>
-        ShownMorphs.Union(copies.Select(copy => copy.Occurrences)) is { } all ? kept with { Occurrences = all } : kept;
+    internal static WordReading Merge(WordReading kept, IReadOnlyList<WordReading> copies)
+    {
+        if (ShownMorphs.Union(copies.Select(copy => copy.Occurrences)) is { } all) kept = kept with { Occurrences = all };
+        var mark = copies.Select(copy => copy.SplitOfListedEntry).FirstOrDefault(entry => entry is not null);
+        return mark is null || kept.SplitOfListedEntry is not null ? kept : kept with { SplitOfListedEntry = mark };
+    }
 
     private sealed class AnalysisComparer : IEqualityComparer<ParseAnalysis>
     {

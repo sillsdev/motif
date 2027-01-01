@@ -80,6 +80,7 @@ public static class ParseJson
             node["occurrences"] = new JsonArray([.. occurrences.Select(list => (JsonNode?)new JsonArray([.. list.Select(morph => (JsonNode?)Shown(morph))]))]);
         if (reading.Unattributed is { Count: > 0 } unowned)
             node["unattributed"] = new JsonArray([.. unowned.Select(run => (JsonNode?)new JsonObject { ["start"] = run.Start, ["end"] = run.End, ["reason"] = run.Reason })]);
+        if (reading.SplitOfListedEntry is not null) node["splitOfListedEntry"] = Canonical(reading.SplitOfListedEntry);
         return node;
     }
 
@@ -181,6 +182,7 @@ public static class ParseJson
             }
             writer.WriteEndArray();
         }
+        if (reading.SplitOfListedEntry is not null) writer.WriteString("splitOfListedEntry", Canonical(reading.SplitOfListedEntry));
         writer.WriteEndObject();
     }
 

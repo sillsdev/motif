@@ -456,6 +456,7 @@ internal static class ProposalTextRenderer
     {
         if (reading.StoredAnalysisId is not null) text.AppendLine(indent + "Stored analysis: " + reading.StoredAnalysisId);
         if (reading.StoredAnalysisOpinion is not null) text.AppendLine(indent + "Stored opinion: " + reading.StoredAnalysisOpinion);
+        if (reading.SplitOfListedEntry is not null) text.AppendLine(indent + CliTextFormatting.SplitsListedEntry);
         var lists = ShownMorphs.Of(reading.Morphs, reading.Occurrences);
         for (var at = 0; at < lists.Count; at++)
         {

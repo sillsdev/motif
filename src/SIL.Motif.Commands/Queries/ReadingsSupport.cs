@@ -436,7 +436,7 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
                 ? unowned.Select(run => new UnattributedSpan(run.Start, run.Start + run.Text.Length, run.Reason)).ToList() : null,
             Occurrences: analysis.Occurrences?.Select(list => (IReadOnlyList<ShownMorph>)list
                 .Select(morph => new ShownMorph(morph.Form, morph.Msa, morph.InflType, morph.GuessedString)).ToList()).ToList(),
-            OccurrenceForms: OtherForms(analysis));
+            OccurrenceForms: OtherForms(analysis), SplitOfListedEntry: analysis.SplitOfListedEntry);
         return catalog?.IsApproved(word, reading, foldCase) == true ? reading with { Approved = true } : reading;
     }
 

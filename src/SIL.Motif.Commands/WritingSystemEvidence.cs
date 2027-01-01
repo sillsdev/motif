@@ -63,9 +63,9 @@ internal static class WritingSystemEvidence
 
     private static HashSet<string> Readings(AssessedWord[] words) => words.SelectMany(word =>
         word.Analyses.Count > 0 ? word.Analyses.Select(analysis => analysis.IdentityDigest)
-            // Morphs only: a later run also records repeats, which alone is no loss.
+            // Morphs only: a later run also records repeats and split marks, which alone are no loss.
             : (word.Morphology?.Analyses ?? []).Select(analysis =>
-                JsonSerializer.Serialize(analysis with { Occurrences = null }, MotifJson.CreateOptions())))
+                JsonSerializer.Serialize(analysis with { Occurrences = null, SplitOfListedEntry = null }, MotifJson.CreateOptions())))
         .ToHashSet(StringComparer.Ordinal);
 
     private static AssessmentRecord WithRows(AssessmentRecord record, IEnumerable<AssessedWord> rows)

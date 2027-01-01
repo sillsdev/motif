@@ -113,9 +113,11 @@ internal readonly record struct IndexedUnattributed(int Start, string Text, stri
 /// the morph and unattributed runs tile that surface and the surface is the word, else the typed reason the spans cannot be trusted.
 /// <paramref name="Unattributed"/> are the runs no morph owns, null when there are none. <paramref name="Occurrences"/> are every morph
 /// list of the reading with each repeated ending kept and no runs, null when the parse did not record them.
+/// <paramref name="SplitOfListedEntry"/> is the parser's mark that a compound reading only splits that listed entry; no comparison reads it.
 /// </summary>
 internal sealed record IndexedAnalysis(IReadOnlyList<IndexedMorph> Morphs, string Surface = "", string? Problem = null, string? Signature = null,
-    IReadOnlyList<IndexedUnattributed>? Unattributed = null, IReadOnlyList<IReadOnlyList<IndexedMorph>>? Occurrences = null);
+    IReadOnlyList<IndexedUnattributed>? Unattributed = null, IReadOnlyList<IReadOnlyList<IndexedMorph>>? Occurrences = null,
+    string? SplitOfListedEntry = null);
 
 /// <summary>One word's answer in the index.</summary>
 internal sealed record IndexedWord(IndexedStatus Status, IReadOnlyList<IndexedAnalysis> Analyses)
@@ -127,11 +129,15 @@ internal sealed record IndexedWord(IndexedStatus Status, IReadOnlyList<IndexedAn
     private static IndexedAnalysis Merged(IEnumerable<IndexedAnalysis> copies)
     {
         var all = copies.ToList();
-        if (all.Count == 1 || all.All(copy => copy.Occurrences is null)) return all[0];
+        var kept = all[0] with
+        {
+            SplitOfListedEntry = all.Select(copy => copy.SplitOfListedEntry).FirstOrDefault(entry => entry is not null),
+        };
+        if (all.Count == 1 || all.All(copy => copy.Occurrences is null)) return kept;
         var lists = new List<IReadOnlyList<IndexedMorph>>();
         foreach (var list in all.SelectMany(copy => copy.Occurrences ?? []))
             if (!lists.Any(held => held.SequenceEqual(list))) lists.Add(list);
-        return all[0] with { Occurrences = lists };
+        return kept with { Occurrences = lists };
     }
 
     // Equal in all a query reads; no morph is placed where spans are untrusted, so runs are not compared.
@@ -271,10 +277,10 @@ internal readonly record struct BatchRow(string? Schema, int SchemaVersion, stri
 internal sealed class RealizesParseIndex
 {
     /// <summary>The format tag; a file with another header is not read, so an index of an older format is rebuilt, never misread.</summary>
-    internal const string Header = "motif-realizes-parse-index/v9";
+    internal const string Header = "motif-realizes-parse-index/v10";
 
     /// <summary>The cache file suffix for this format, so older formats are never opened under the same key.</summary>
-    internal const string FileTag = "v9";
+    internal const string FileTag = "v10";
 
     public RealizesParseIndex(IReadOnlyDictionary<string, IndexedWord> words) => Words = words;
 
@@ -426,7 +432,8 @@ internal sealed class RealizesParseIndex
             var slotsOfMsa = SlotsOf(analysis);
             return new IndexedAnalysis([.. morphs.Select(morph => pool.Morph(new IndexedMorph(pool.Text(Text(morph, "form")), pool.Text(Text(morph, "msa")),
                 null, why, pool.Text(Infl(morph)), Slot: pool.Text(slotsOfMsa.GetValueOrDefault(Text(morph, "msa"))),
-                GuessedString: pool.Text(Guessed(morph)))))], Occurrences: Occurrences(analysis, pool));
+                GuessedString: pool.Text(Guessed(morph)))))], Occurrences: Occurrences(analysis, pool),
+                SplitOfListedEntry: SplitMark(analysis, pool));
         }
         var slots = SlotsOf(analysis);
         var surface = spans.GetProperty("surface").GetString() ?? "";
@@ -478,8 +485,12 @@ internal sealed class RealizesParseIndex
             var (runs, reason) = runsOf.GetValueOrDefault(at, (null, RealizesReasons.MorphNotInSpans));
             return pool.Morph(new IndexedMorph(pool.Text(Text(morph, "form")), pool.Text(Text(morph, "msa")), runs, runs is null ? reason : null,
                 pool.Text(Infl(morph)), Slot: pool.Text(slots.GetValueOrDefault(Text(morph, "msa"))), GuessedString: pool.Text(Guessed(morph))));
-        })], pool.Text(surface), problem, Unattributed: unowned.Count > 0 ? unowned : null, Occurrences: Occurrences(analysis, pool));
+        })], pool.Text(surface), problem, Unattributed: unowned.Count > 0 ? unowned : null, Occurrences: Occurrences(analysis, pool),
+            SplitOfListedEntry: SplitMark(analysis, pool));
     }
+
+    private static string? SplitMark(JsonElement analysis, IndexPool pool) =>
+        analysis.TryGetProperty("splitOfListedEntry", out var entry) ? pool.Text(entry.GetString()) : null;
 
     private static IReadOnlyList<IReadOnlyList<IndexedMorph>>? Occurrences(JsonElement analysis, IndexPool pool) =>
         analysis.TryGetProperty("morphOccurrences", out var listed) && listed.ValueKind == JsonValueKind.Array
@@ -560,6 +571,7 @@ internal sealed class RealizesParseIndex
                 json.WriteStartObject();
                 json.WriteString("u", analysis.Surface);
                 if (analysis.Problem is not null) json.WriteString("p", analysis.Problem);
+                if (analysis.SplitOfListedEntry is not null) json.WriteString("k", analysis.SplitOfListedEntry);
                 if (analysis.Unattributed is { Count: > 0 } unowned)
                 {
                     json.WriteStartArray("n");
@@ -657,7 +669,8 @@ internal sealed class RealizesParseIndex
                 analysis.TryGetProperty("p", out var problem) ? problem.GetString() : null,
                 Unattributed: analysis.TryGetProperty("n", out var owned)
                     ? [.. owned.EnumerateArray().Select(run => new IndexedUnattributed(run[0].GetInt32(), run[1].GetString() ?? "", run[2].GetString() ?? RealizesReasons.NoOwner))]
-                    : null, Occurrences: occurrences);
+                    : null, Occurrences: occurrences,
+                SplitOfListedEntry: analysis.TryGetProperty("k", out var split) ? pool.Text(split.GetString()) : null);
     }
 
     /// <summary>
