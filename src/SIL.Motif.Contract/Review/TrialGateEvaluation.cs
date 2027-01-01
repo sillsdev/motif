@@ -36,6 +36,9 @@ public static class TrialGateEvaluation
         /// <summary>Why the project's declared gate sets or gate policy hold the Trial; named ahead of words with no reading.</summary>
         public string? PolicyReason { get; init; }
 
+        /// <summary>Words that caused a declared gate-policy hold (such as newly accepted never-forms).</summary>
+        public IReadOnlyList<string> PolicyWords { get; init; } = [];
+
         /// <summary>Every word stopped at the compound depth; null reads the report's own list, which is cut short.</summary>
         public IReadOnlySet<string>? DepthStoppedWords { get; init; }
 
@@ -288,7 +291,8 @@ public static class TrialGateEvaluation
             yield return new(UnidentifiedHold(limitation.EvidenceRefs), limitation.Text);
         if (words.PolicyReason is { } policy)
             yield return new(Hold(TrialHoldKind.GatePolicy, 1,
-                "Change the Proposal, the declared word sets or the gate policy, then run a fresh Trial."), policy);
+                "Change the Proposal, the declared word sets or the gate policy, then run a fresh Trial.",
+                Sample(words.PolicyWords)), policy);
         if (words.UnjudgedOpenWords.Count > 0)
             yield return new(Hold(TrialHoldKind.UnjudgedOpenWords, words.UnjudgedOpenWords.Count,
                     words.UnjudgedOpenWords.All(atDepth.Contains)

@@ -1,0 +1,1 @@
+- Trial reports now list newly accepted never-forms and their negative sets in `summary.negatives.newlyAccepted` (`{ word, setIds }`) in the full report (not added to the 8 KB summary JSON), populate `hold.words` on `gate-policy` holds, and bump the review algorithm version from `review-v11` to `review-v12`. (#2908)

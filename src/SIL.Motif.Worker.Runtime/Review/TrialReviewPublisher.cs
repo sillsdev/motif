@@ -50,7 +50,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
     /// <summary>Runs between building a report and storing it, so a test can publish in that window.</summary>
     internal static readonly AsyncLocal<Action?> BeforeStoringForTests = new();
 
-    private const string Algorithm = "review-v11";
+    private const string Algorithm = "review-v12";
 
     /// <summary>Lets a test publish as an earlier counting rule did.</summary>
     internal static readonly AsyncLocal<string?> AlgorithmForTests = new();
@@ -868,6 +868,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             new TrialGateEvaluation.GateWords(losses.Words, named.BlockingStoppedWords) { ChangedCanaryWords = [.. changedCanary], UncomparableCanaryWords = [.. uncomparableCanary],
                 UnjudgedOpenWords = [.. unjudgedOpen], LostReadingWords = lostReadings.Held,
                 DeclaredReadingWords = [.. lostReadings.Covered.Except(losses.NewNoParseWords, StringComparer.Ordinal)],
+                PolicyWords = accepted.Values.SelectMany(words => words).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(),
                 PolicyReason = DeclaredTrialGateEvaluation.Reason(inputs, summary, requiredIncomplete, unmeasuredForms, accepted,
                     provingSets, parsimony),
                 DepthStoppedWords = named.DepthStoppedWords, HasBudgetStop = named.HasBudgetStop });

@@ -15,6 +15,7 @@ public sealed class ReviewSummaryAccumulator
     private readonly HashSet<string> _newlyRejectedNegative = new(StringComparer.Ordinal);
     private readonly HashSet<string> _alreadyAcceptedNegativeWords = new(StringComparer.Ordinal);
     private readonly HashSet<string> _newlyRejectedNegativeWords = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, SortedSet<string>> _newlyAcceptedNegative = new(StringComparer.Ordinal);
     private readonly HashSet<string> _negativePositiveConflicts = new(StringComparer.Ordinal);
     private readonly HashSet<string> _unknownNegative = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ControlTotals> _controlTotals = new(StringComparer.Ordinal);
@@ -97,6 +98,9 @@ public sealed class ReviewSummaryAccumulator
             {
                 _negativeMemberships.Add((member.SetId, member.CaseId));
                 _negativeSets.Add(member.SetId);
+                if (!_newlyAcceptedNegative.TryGetValue(item.Word, out var sets))
+                    _newlyAcceptedNegative[item.Word] = sets = new SortedSet<string>(StringComparer.Ordinal);
+                sets.Add(member.SetId);
             }
         }
         if (item.Limitations.Contains("negative-context-unavailable", StringComparer.Ordinal))
@@ -232,6 +236,9 @@ public sealed class ReviewSummaryAccumulator
             Negatives = new NegativeSummary(_sets.LongCount(set => set.Role == "negative"), _negative.Count,
                 _alreadyAcceptedNegative.Count, _unknownNegative.Count)
             {
+                NewlyAccepted = _newlyAcceptedNegative.Count == 0 ? null
+                    : _newlyAcceptedNegative.OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                        .Select(pair => new NewlyAcceptedNegativeWord(pair.Key, [.. pair.Value])).ToArray(),
                 NewlyRejectedWords = _newlyRejectedNegative.Count,
                 NewlyRejected = _newlyRejectedNegativeWords.Count == 0 ? null : _newlyRejectedNegativeWords.Order(StringComparer.Ordinal).ToArray(),
                 AlreadyAccepted = _alreadyAcceptedNegativeWords.Count == 0 ? null : _alreadyAcceptedNegativeWords.Order(StringComparer.Ordinal).ToArray(),
