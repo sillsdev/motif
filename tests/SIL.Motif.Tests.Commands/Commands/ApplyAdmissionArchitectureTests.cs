@@ -57,7 +57,7 @@ public sealed class ApplyAdmissionArchitectureTests
         Assert.Equal(file == "ApplyAuthorization.cs" ? 1 : 2, text.Split("ApplyAdmission.Check(").Length - 1);
     }
 
-    // One write path, and every file where a Trial can authorise it asks the one build check.
+    // One write path, one unsaved trial run, and every file where a Trial can authorise it asks the one build check.
     [Fact]
     public void OnlyOneFileAppliesAProposalAndEveryTrialAuthorityAsksTheBuildCheck()
     {
@@ -67,7 +67,12 @@ public sealed class ApplyAdmissionArchitectureTests
         string[] Naming(string needle) => sources.Where(item => item.Value.Contains(needle, StringComparison.Ordinal))
             .Select(item => item.Key.Split('|')[0]).Order(StringComparer.Ordinal).ToArray();
 
-        Assert.Equal(["ProposalCommands.cs"], Naming("ProposalApplier.Apply(cache"));
+        // ApplyVerdict runs the operations to learn what Apply would refuse, on a copy of the saved project that it
+        // never saves; only ProposalCommands writes.
+        Assert.Equal(["ApplyVerdict.cs", "ProposalCommands.cs"], Naming("ProposalApplier.Apply(cache"));
+        var verdict = sources.Single(item => item.Key.StartsWith("ApplyVerdict.cs|", StringComparison.Ordinal)).Value;
+        Assert.Contains("new SavedProjectRead(project)", verdict, StringComparison.Ordinal);
+        Assert.DoesNotContain("Save(", verdict, StringComparison.Ordinal);
         Assert.Equal(["ApplyAuthorization.cs", "AutonomousTrialGate.cs", "PendingChangesWorkflow.cs",
                 "TrialReviewCommands.cs"],
             Naming("TrialBuildCheck.Refuse"));
