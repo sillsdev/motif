@@ -175,9 +175,12 @@ public static class ReportCommands
                 var cause = explained ? exception.Message : exception.Message.Split('\n')[0];
                 throw new ReportRefusalException(kind,
                     "This figure needs the project's casing rules for a word that did not parse as written, and the " +
-                    $"project could not be opened: {cause.TrimEnd('.', ' ', '\r')}. " + (explained
-                        ? "Then run this report again."
-                        : "Check that FieldWorks opens this project, then run this report again."));
+                    $"project could not be opened: {cause.TrimEnd('.', ' ', '\r')}." + exception switch
+                    {
+                        SIL.Motif.Host.LcmUtils.ProjectModelOlderException => "",
+                        ProjectWritingSystemsUnavailableException => " Then run this report again.",
+                        _ => " Check that FieldWorks opens this project, then run this report again.",
+                    });
             }
         };
     }

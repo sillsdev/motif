@@ -283,6 +283,21 @@ public sealed class ReportCommandsTests : IDisposable
     }
 
     [Fact]
+    public void AnOlderProjectTellsACoverageReportToRunAgainOnce()
+    {
+        _project = _pristine.CopyProjectFile();
+        var assessmentId = RecordAssessment("Coverage", ("Motifa", false), ("Motifb", false), ("motifc", true));
+        OlderModelProject.Downgrade(_project);
+
+        var result = ReportCommands.Produce(
+            new ProduceReportRequest(_project, ProductVersion, assessmentId, "coverage", null, null), TestActors.Person);
+
+        Assert.False(result.Succeeded, result.Value?.Text);
+        Assert.Contains("was saved by an older FieldWorks", result.Refusal!.Message, StringComparison.Ordinal);
+        Assert.EndsWith("then run this command again.", result.Refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ACoverageReportCountsAWordThroughTheLowercaseFormByTheProjectsCasing()
     {
         _project = _pristine.CopyProjectFile();
