@@ -15,14 +15,18 @@ using SIL.Motif.Runner.DryRun;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
 using SIL.LCModel;
+using SIL.LCModel.Core.Text;
+using SIL.LCModel.Infrastructure;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace SIL.Motif.Tests.Commands;
 
 [Collection(LcmCacheParallelCollections.Group3)]
 public sealed class ComposeBatchTests(
     PristineProjectFixture pristine,
-    ComposeBatchTests.SharedComposeBatchFixture shared)
+    ComposeBatchTests.SharedComposeBatchFixture shared,
+    ITestOutputHelper output)
     : IClassFixture<ComposeBatchTests.SharedComposeBatchFixture>
 {
     private const string Version = "0.1.0";
@@ -991,6 +995,118 @@ public sealed class ComposeBatchTests(
         Assert.Contains("smaller batch", refused.Refusal.Message);
         Assert.Contains("MOTIF_MEMORY_BUDGET", refused.Refusal.Message);
         Assert.Equal(before, JsonSerializer.Serialize(ReadDraft(path, "large")));
+    }
+
+    [Fact]
+    public void ComposingManyEntriesCostsTheSamePerEntryOverFixedAndLargerLexicons()
+    {
+        var (smallPath, vernacular, analysis, categoryId) = PrepareSeededLexicon(100);
+        var (largePath, _, _, largeCategoryId) = PrepareSeededLexicon(400);
+        try
+        {
+            // Warm up JIT and first-use tables on a throwaway draft before measuring allocations.
+            Assert.True(ProposalCommands.New(new(smallPath, Version, "warmup", "Warm up"), TestActors.Person).Succeeded);
+            var warm = ProposalCommands.ComposeBatch(new(smallPath, Version, "warmup", EntryBatchJson("w", 1, vernacular, analysis, categoryId)), TestActors.Person);
+            Assert.True(warm.Succeeded, warm.Refusal?.Message);
+
+            var (_, bytes100On100) = MeasureEntryBatch(smallPath, "s100", "a", 100, vernacular, analysis, categoryId);
+            var (_, bytes400On100) = MeasureEntryBatch(smallPath, "s400", "b", 400, vernacular, analysis, categoryId);
+            var (_, bytes100On400) = MeasureEntryBatch(largePath, "l100", "c", 100, vernacular, analysis, largeCategoryId);
+
+            output.WriteLine($"100 entries / 100 lexicon: {bytes100On100:N0} bytes ({bytes100On100 / 100:N0}/entry)");
+            output.WriteLine($"400 entries / 100 lexicon: {bytes400On100:N0} bytes ({bytes400On100 / 400:N0}/entry)");
+            output.WriteLine($"100 entries / 400 lexicon: {bytes100On400:N0} bytes ({bytes100On400 / 100:N0}/entry)");
+
+            WorkBudget.AssertGrowth(bytes100On100, 100, bytes400On100, 400, "composing entries over the same lexicon");
+            // Building the lookup index once grows linearly with the lexicon, never per new entry.
+            WorkBudget.AssertGrowth(bytes100On100, 100, bytes100On400, 400, "composing 100 entries over a 4x larger lexicon", slack: 0.5);
+        }
+        finally
+        {
+            TryDeleteDir(Path.GetDirectoryName(smallPath)!);
+            TryDeleteDir(Path.GetDirectoryName(largePath)!);
+        }
+    }
+
+    private (string Path, string Vernacular, string Analysis, Guid CategoryId) PrepareSeededLexicon(int existingCount)
+    {
+        var dir = MachineScope.UniqueScratch($"motif-compose-scale-{existingCount}-");
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, NewLangProjFixture.ProjectName + ".fwdata");
+        string vernacular;
+        string analysis;
+        Guid categoryId;
+        using (var cache = pristine.NewScratch())
+        {
+            vernacular = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+            analysis = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
+            categoryId = pristine.Seed.PartOfSpeechId;
+            var services = cache.ServiceLocator;
+            var entryFactory = services.GetInstance<ILexEntryFactory>();
+            var stemFactory = services.GetInstance<IMoStemAllomorphFactory>();
+            var msaFactory = services.GetInstance<IMoStemMsaFactory>();
+            var senseFactory = services.GetInstance<ILexSenseFactory>();
+            var stemType = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem);
+            var pos = services.GetInstance<IPartOfSpeechRepository>().GetObject(categoryId);
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                for (var index = 0; index < existingCount; index++)
+                {
+                    var entry = entryFactory.Create();
+                    var form = stemFactory.Create();
+                    entry.LexemeFormOA = form;
+                    form.MorphTypeRA = stemType;
+                    form.Form.set_String(cache.DefaultVernWs, TsStringUtils.MakeString($"seed{index:D4}", cache.DefaultVernWs));
+                    var msa = msaFactory.Create();
+                    entry.MorphoSyntaxAnalysesOC.Add(msa);
+                    msa.PartOfSpeechRA = pos;
+                    var sense = senseFactory.Create();
+                    entry.SensesOS.Add(sense);
+                    sense.MorphoSyntaxAnalysisRA = msa;
+                    sense.Gloss.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString($"seedgloss{index:D4}", cache.DefaultAnalWs));
+                }
+            });
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().SavePrivate(cache);
+            PristineProjectFixture.CopyFieldWorksProjectFiles(Path.GetDirectoryName(cache.ProjectId.Path)!, dir);
+        }
+        return (path, vernacular, analysis, categoryId);
+    }
+
+    private static (ComposedBatchResponse Result, long AllocatedBytes) MeasureEntryBatch(
+        string path, string draft, string prefix, int count, string vernacular, string analysis, Guid categoryId)
+    {
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Scale guard"), TestActors.Person).Succeeded);
+        var json = EntryBatchJson(prefix, count, vernacular, analysis, categoryId);
+        var (outcome, bytes) = WorkBudget.Measure(() =>
+            ProposalCommands.ComposeBatch(new(path, Version, draft, json), TestActors.Person));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Equal(count, outcome.Value!.Intents.Count);
+        return (outcome.Value, bytes);
+    }
+
+    private static string EntryBatchJson(string prefix, int count, string vernacular, string analysis, Guid categoryId) =>
+        JsonSerializer.Serialize(new
+        {
+            intents = Enumerable.Range(0, count).Select(index => new
+            {
+                verb = "compose-author-lexical-entry",
+                intent = new
+                {
+                    form = $"{prefix}form{index:D4}",
+                    formWs = vernacular,
+                    morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
+                    gloss = $"{prefix}gloss{index:D4}",
+                    analysisWs = analysis,
+                    msa = new { kind = "stem", category = CanonicalId.FromGuid(categoryId).Value },
+                },
+            }),
+        });
+
+    private static void TryDeleteDir(string directory)
+    {
+        try { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     // Minted identities differ between the two Drafts, so each is replaced by its first-appearance order.
