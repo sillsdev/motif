@@ -867,6 +867,15 @@ internal interface IRealizesIndexBuilder
     bool CanBuild => true;
 
     /// <summary>
+    /// The effective parser key (executable digest with <c>refuse-listed-stem-guesses</c> applied for <paramref name="grammarPath"/>)
+    /// matching <c>AssessmentInvocations.EvidenceJson.ExecutableBytesSha256</c>, or null when unknown.
+    /// </summary>
+    string? ParserKeyFor(string grammarPath) => null;
+
+    /// <summary>The work and time limits this builder runs under, or null when unknown.</summary>
+    ParseLimitsUsed? Limits => null;
+
+    /// <summary>
     /// Parses <paramref name="words"/> with the grammar and returns the path of the <c>--analyses</c> file; the caller deletes the folder around it.
     /// <paramref name="progress"/> hears (words done, words total) while the parse runs, for a builder that can tell.
     /// </summary>
@@ -887,12 +896,19 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
     /// <summary>The net a timed-out word last ran under: the second pass's when there is one, else the first's.</summary>
     public long? TimeNetMs => (limits.SecondPass is { } second ? second.TimeoutMs : limits.TimeoutMs) is { } net ? net : long.MaxValue;
 
+    public ParseLimitsUsed? Limits => limits;
+
+    public string? ParserKeyFor(string grammarPath) =>
+        ListedStemGuesses.ParserKey(ParserDigest(), refusesListedStemGuesses && ListedStemGuesses.GuessesRoots(grammarPath));
+
     // The variables PanGloss documents as changing which parses are found; the child gets them too.
     private static readonly string[] ParseSettingEnvironment = ["HC_RSL"];
 
     private static Dictionary<string, string> ParseSettings() => ParseSettingEnvironment
         .Select(name => (name, value: Environment.GetEnvironmentVariable(name))).Where(pair => pair.value is not null)
         .ToDictionary(pair => pair.name, pair => pair.value!);
+
+    internal static bool HasParseSettingEnvironment() => ParseSettings().Values.Any(value => value.Length > 0);
 
     /// <summary>The parser's bytes, the batch options and the environment settings that shape an answer, so changing any rebuilds the index.</summary>
     public string Identity => _identity ??= "sha256:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
@@ -1353,8 +1369,11 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
 /// <summary>An index with how it was got, and the digest of the grammar it answers for.</summary>
 internal sealed record ParseIndexAt(RealizesParseIndex Index, bool Built, double Seconds, string GrammarDigest)
 {
-    /// <summary>How many words came from the stored indexes of other word lists instead of being parsed.</summary>
+    /// <summary>How many words came from the stored parse (other word lists, this list's cached index, or saved Assessments) instead of being parsed.</summary>
     public int Borrowed { get; init; }
+
+    /// <summary>How many words were hydrated in memory from matching saved Assessment rows (without spans or slots).</summary>
+    public int FromAssessment { get; init; }
 
     /// <summary>What an answer from this index must say about how the grammar was read, or null.</summary>
     public string? Note { get; init; }
@@ -1509,10 +1528,33 @@ internal static class RealizesParseIndexCache
     }
 
     /// <summary>The refusal for an index that is not built where a build is not allowed.</summary>
-    internal static SIL.Motif.Contract.Commands.Refusal ColdRefusal(string path) =>
-        new(SIL.Motif.Contract.Commands.RefusalCodes.QueryParseIndexCold, SIL.Motif.Contract.Responses.FailureReason.Refused,
-            "parse index not built: this query reads the parse of the corpus, and a render never builds one.",
-            new Dictionary<string, string>(StringComparer.Ordinal) { ["index"] = Path.GetFileName(path) });
+    internal static SIL.Motif.Contract.Commands.Refusal ColdRefusal(
+        string path,
+        int? unparsedWords = null,
+        int? totalWords = null,
+        string? side = null,
+        bool forNoParse = false)
+    {
+        var facts = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["index"] = Path.GetFileName(path),
+        };
+        if (unparsedWords is { } missing && totalWords is { } total)
+        {
+            var saved = Math.Max(0, total - missing);
+            facts["unparsedWords"] = missing.ToString(CultureInfo.InvariantCulture);
+            facts["totalWords"] = total.ToString(CultureInfo.InvariantCulture);
+            facts["savedWords"] = saved.ToString(CultureInfo.InvariantCulture);
+        }
+        if (side is not null) facts["side"] = side;
+        if (forNoParse)
+            facts["next"] = "rerun without --no-parse, or run `motif assess <fwdata> --words <file> --no-background`";
+        var message = forNoParse && unparsedWords is { } unparsed && totalWords is { } totalCount
+            ? $"no parse run (--no-parse): {unparsed:N0} of {totalCount:N0} word type(s) have no saved readings on the current grammar, parser build and work limit."
+            : "parse index not built: this query reads the parse of the corpus, and a render never builds one.";
+        return new(SIL.Motif.Contract.Commands.RefusalCodes.QueryParseIndexCold,
+            SIL.Motif.Contract.Responses.FailureReason.Refused, message, facts);
+    }
 
     /// <summary>The one file, directly under the cache root, that holds the seconds per word type of the last build here.</summary>
     internal const string BuildRateFile = "build-rate";
@@ -1586,10 +1628,12 @@ internal static class RealizesParseIndexCache
     /// </summary>
     public static ParseIndexAt GetOrBuild(string root, string grammarPath, IReadOnlyList<string> words,
         IRealizesIndexBuilder builder, Action<string> notice, CancellationToken cancellationToken, string? project = null, BuildWaiting? waiting = null,
-        IReadOnlyList<string>? covering = null, string? vernacularWritingSystem = null, StoredRows? known = null, bool storedOnly = false)
+        IReadOnlyList<string>? covering = null, string? vernacularWritingSystem = null, StoredRows? known = null, bool storedOnly = false,
+        Func<string, IReadOnlyList<string>, IReadOnlyDictionary<string, IndexedWord>>? assessmentFallback = null,
+        string? side = null, bool forNoParse = false)
     {
         ParseIndexAt Once() => GetOrBuildOnce(root, grammarPath, words, builder, notice, cancellationToken, project, waiting, covering, vernacularWritingSystem,
-            known, storedOnly);
+            known, storedOnly, assessmentFallback, side, forNoParse);
         try { return Once(); }
         catch (GrammarChangedException changed)
         {
@@ -1701,7 +1745,9 @@ internal static class RealizesParseIndexCache
 
     private static ParseIndexAt GetOrBuildOnce(string root, string grammarPath, IReadOnlyList<string> words, IRealizesIndexBuilder builder,
         Action<string> notice, CancellationToken cancellationToken, string? project, BuildWaiting? waiting, IReadOnlyList<string>? covering,
-        string? vernacularWritingSystem, StoredRows? known, bool storedOnly)
+        string? vernacularWritingSystem, StoredRows? known, bool storedOnly,
+        Func<string, IReadOnlyList<string>, IReadOnlyDictionary<string, IndexedWord>>? assessmentFallback,
+        string? side, bool forNoParse)
     {
         words = Keys(words);
         vernacularWritingSystem = Vernacular(grammarPath, vernacularWritingSystem, project);
@@ -1716,7 +1762,7 @@ internal static class RealizesParseIndexCache
         {
             notice(grammar.Note!);
             if (words.Count == 0) return At(new RealizesParseIndex(new Dictionary<string, IndexedWord>()), false) with { Note = grammar.Note };
-            if (!builder.CanBuild) throw new SIL.Motif.Contract.Query.QueryRefusalException(ColdRefusal(path));
+            if (!builder.CanBuild) throw new SIL.Motif.Contract.Query.QueryRefusalException(ColdRefusal(path, words.Count, words.Count, side, forNoParse));
             var parsed = builder.Build(grammar.Path, words, null, notice, cancellationToken);
             try
             {
@@ -1735,8 +1781,25 @@ internal static class RealizesParseIndexCache
         if (storedOnly)
         {
             var held = stored ?? new RealizesParseIndex(Settled(root, grammar.Digest, builder.Identity, vernacularWritingSystem, words));
-            return At(held, false) with { Borrowed = stored is null ? held.Words.Count : 0 };
+            var fromAssessmentCount = 0;
+            if (assessmentFallback is not null)
+            {
+                var missingStored = words.Where(word => held.Get(word) is null).ToList();
+                if (missingStored.Count > 0)
+                {
+                    var hydrated = assessmentFallback(grammar.Digest, missingStored);
+                    if (hydrated.Count > 0)
+                    {
+                        var merged = new Dictionary<string, IndexedWord>(held.Words, StringComparer.Ordinal);
+                        foreach (var (word, answer) in hydrated)
+                            if (merged.TryAdd(word, answer)) fromAssessmentCount++;
+                        held = new RealizesParseIndex(merged);
+                    }
+                }
+            }
+            return At(held, false) with { Borrowed = words.Count(word => held.Get(word) is not null), FromAssessment = fromAssessmentCount };
         }
+        if (stored is { } candidate && !CoversAll(candidate, words)) stored = null;
         // A parse is due, so take the input now and key on what it really holds.
         var due = builder.CanBuild && (stored is null || HasWordsToParse(path, stored, builder));
         // With nothing stored the input is taken only after the wait, so a query that waits holds no copy.
@@ -1749,17 +1812,21 @@ internal static class RealizesParseIndexCache
             {
                 path = PathNow();
                 stored = TryRead(path, notice);
+                if (stored is { } reloaded && !CoversAll(reloaded, words)) stored = null;
             }
         }
         if (stored is { } hit0)
         {
             // Only a grammar already taken is parsed again, so nothing is stored under a key it was not read for.
-            var hit = due ? WidenTimeouts(root, path, hit0, grammar, grammarPath, project, builder, notice, waiting, cancellationToken, vernacularWritingSystem) : hit0;
+            var (hit, widened) = due ? WidenTimeouts(root, path, hit0, grammar, grammarPath, project, builder, notice, waiting, cancellationToken, vernacularWritingSystem) : (hit0, 0);
             // Widening has just parsed the timed-out words again; this load does not parse them twice.
-            var timedOut = ReferenceEquals(hit, hit0);
-            return At(due && TransientWords(hit, timedOut, !Retried(path)).Count > 0
+            var timedOut = widened == 0;
+            var (final, reparsed) = due && TransientWords(hit, timedOut, !Retried(path)).Count > 0
                 ? Reparse(root, path, hit, grammar, grammarPath, project, builder, notice, waiting, cancellationToken, timedOut, vernacularWritingSystem)
-                : hit, false);
+                : (hit, 0);
+            var present = words.Count(word => final.Get(word) is not null);
+            var reused = Math.Max(0, present - widened - reparsed);
+            return At(final, false) with { Borrowed = reused };
         }
         while (true)
         {
@@ -1767,12 +1834,31 @@ internal static class RealizesParseIndexCache
                 ? words.Where(known.Words.ContainsKey).ToDictionary(word => word, word => known.Words[word], StringComparer.Ordinal)
                 : Settled(root, grammar.Digest, builder.Identity, vernacularWritingSystem, words);
             IReadOnlyList<string> missing = lent.Count == 0 ? words : [.. words.Where(word => !lent.ContainsKey(word))];
-            if (missing.Count == 0) return At(new RealizesParseIndex(lent), false) with { Borrowed = lent.Count };
-            if (!builder.CanBuild) throw new SIL.Motif.Contract.Query.QueryRefusalException(ColdRefusal(path));
+            // Hydrate missing words in memory from matching saved Assessments (never written into *.v11.gz).
+            var fromAssessment = new Dictionary<string, IndexedWord>(StringComparer.Ordinal);
+            if (missing.Count > 0 && assessmentFallback is not null)
+            {
+                var hydrated = assessmentFallback(grammar.Digest, missing);
+                foreach (var (word, answer) in hydrated)
+                    if (!lent.ContainsKey(word)) fromAssessment[word] = answer;
+                if (fromAssessment.Count > 0)
+                    missing = [.. missing.Where(word => !fromAssessment.ContainsKey(word))];
+            }
+            if (missing.Count == 0)
+            {
+                var combined = fromAssessment.Count == 0 ? lent : MergeRows(lent, fromAssessment);
+                return At(new RealizesParseIndex(combined), false) with
+                {
+                    Borrowed = combined.Count,
+                    FromAssessment = fromAssessment.Count,
+                };
+            }
+            if (!builder.CanBuild) throw new SIL.Motif.Contract.Query.QueryRefusalException(ColdRefusal(path, missing.Count, words.Count, side, forNoParse));
             Directory.CreateDirectory(root);
             using var buildLock = BuildLock.Acquire(path, grammarPath, project, missing.Count, notice, waiting ?? BuildWaiting.Default, cancellationToken);
             // The process that held the lock may have written the index while this one waited.
-            if (buildLock is not null && TryRead(path, notice) is { } built) return At(built, false);
+            if (buildLock is not null && TryRead(path, notice) is { } built && CoversAll(built, words))
+                return At(built, false) with { Borrowed = words.Count(word => built.Get(word) is not null) };
             var keyed = grammar.Digest;
             grammar.Take();
             if (grammar.Note is not null) return Unkept();
@@ -1791,20 +1877,40 @@ internal static class RealizesParseIndexCache
                 grammar.RequireUnchanged();
                 using var memoryScope = SIL.Motif.Host.MemoryBudget.Doing($"reading the parse of {missing.Count} word types");
                 var index = RealizesParseIndex.FromBatch(analyses, missing, vernacularWritingSystem: vernacularWritingSystem);
-                if (lent.Count > 0)
+                // Keep only span-bearing rows in *.v11.gz; never persist spanless Assessment rows.
+                var toStore = new Dictionary<string, IndexedWord>(index.Words, StringComparer.Ordinal);
+                foreach (var (word, answer) in lent) toStore[word] = answer;
+                // When hydrated rows are omitted, key the file to toStore's own words so path stays unpoisoned.
+                var storePath = fromAssessment.Count == 0
+                    ? path
+                    : Path.Combine(root, KeyFor(grammar.Digest, [.. toStore.Keys], builder.Identity, vernacularWritingSystem));
+                if (toStore.Count > 0 && Store(root, storePath, new RealizesParseIndex(toStore), notice))
+                    WriteNet(storePath, builder);
+                var returned = fromAssessment.Count == 0 ? toStore : MergeRows(toStore, fromAssessment);
+                return At(new RealizesParseIndex(returned), true) with
                 {
-                    var merged = new Dictionary<string, IndexedWord>(index.Words, StringComparer.Ordinal);
-                    foreach (var (word, answer) in lent) merged[word] = answer;
-                    index = new RealizesParseIndex(merged);
-                }
-                if (Store(root, path, index, notice)) WriteNet(path, builder);
-                return At(index, true) with { Borrowed = lent.Count };
+                    Borrowed = lent.Count + fromAssessment.Count,
+                    FromAssessment = fromAssessment.Count,
+                };
             }
             finally
             {
                 PanGlossIndexBuilder.DiscardBatch(analyses);
             }
         }
+    }
+
+    private static bool CoversAll(RealizesParseIndex index, IReadOnlyList<string> words) =>
+        words.All(word => index.Get(word) is not null);
+
+    private static Dictionary<string, IndexedWord> MergeRows(
+        IReadOnlyDictionary<string, IndexedWord> primary,
+        IReadOnlyDictionary<string, IndexedWord> fallback)
+    {
+        var merged = new Dictionary<string, IndexedWord>(primary.Count + fallback.Count, StringComparer.Ordinal);
+        foreach (var (word, answer) in primary) merged[word] = answer;
+        foreach (var (word, answer) in fallback) merged.TryAdd(word, answer);
+        return merged;
     }
 
     // Whether serving this stored index would run the parser over some of its words first.
@@ -1865,17 +1971,17 @@ internal static class RealizesParseIndexCache
     }
 
     // A word that timed out under a shorter net than this query's is parsed again.
-    private static RealizesParseIndex WidenTimeouts(string root, string path, RealizesParseIndex hit, PreparedGrammar grammar, string grammarPath,
+    private static (RealizesParseIndex Index, int Reparsed) WidenTimeouts(string root, string path, RealizesParseIndex hit, PreparedGrammar grammar, string grammarPath,
         string? project, IRealizesIndexBuilder builder, Action<string> notice, BuildWaiting? waiting, CancellationToken cancellationToken,
         string? vernacularWritingSystem)
     {
-        if (TimedOutUnderShorterNet(path, hit, builder).Count == 0) return hit;
+        if (TimedOutUnderShorterNet(path, hit, builder).Count == 0) return (hit, 0);
         try
         {
             using var buildLock = BuildLock.Acquire(path, grammarPath, project, 0, notice, waiting ?? BuildWaiting.Default, cancellationToken);
             var current = buildLock is not null && TryRead(path, notice) is { } fresh ? fresh : hit;
             var again = TimedOutUnderShorterNet(path, current, builder);
-            if (again.Count == 0) return current;
+            if (again.Count == 0) return (current, 0);
             notice($"parsing again the {again.Count} word types that timed out under a shorter time limit");
             var analyses = builder.Build(grammar.Path, again, buildLock is null ? null : buildLock.Progress, notice, cancellationToken);
             try
@@ -1886,7 +1992,7 @@ internal static class RealizesParseIndexCache
                     merged[word] = answer;
                 current = new RealizesParseIndex(merged);
                 if (Store(root, path, current, notice)) WriteNet(path, builder);
-                return current;
+                return (current, again.Count);
             }
             finally { PanGlossIndexBuilder.DiscardBatch(analyses); }
         }
@@ -1894,12 +2000,12 @@ internal static class RealizesParseIndexCache
             || exception is SIL.Motif.Contract.Query.QueryRefusalException { Refusal.Code: SIL.Motif.Contract.Commands.RefusalCodes.QueryParseIndexBusy })
         {
             notice("the parse index kept its timed-out words: " + exception.Message);
-            return hit;
+            return (hit, 0);
         }
     }
 
     // Parses the unanswered words once per index; a busy lock or failed parse serves the hit as it is.
-    private static RealizesParseIndex Reparse(string root, string path, RealizesParseIndex hit, PreparedGrammar grammar, string grammarPath,
+    private static (RealizesParseIndex Index, int Reparsed) Reparse(string root, string path, RealizesParseIndex hit, PreparedGrammar grammar, string grammarPath,
         string? project, IRealizesIndexBuilder builder, Action<string> notice, BuildWaiting? waiting, CancellationToken cancellationToken, bool timedOut = true,
         string? vernacularWritingSystem = null)
     {
@@ -1909,7 +2015,7 @@ internal static class RealizesParseIndexCache
             // Another process may have parsed them again while this one waited.
             var current = buildLock is not null && TryRead(path, notice) is { } fresh ? fresh : hit;
             var again = TransientWords(current, timedOut, !Retried(path));
-            if (again.Count == 0) return current;
+            if (again.Count == 0) return (current, 0);
             notice($"parsing again the {again.Count} word types of the parse index that got no answer or timed out");
             var analyses = builder.Build(grammar.Path, again, buildLock is null ? null : buildLock.Progress, notice, cancellationToken);
             try
@@ -1926,7 +2032,7 @@ internal static class RealizesParseIndexCache
                     if (Store(root, path, current, notice)) WriteNet(path, builder, shorterOnly: true);
                 }
                 MarkRetried(path);
-                return current;
+                return (current, again.Count);
             }
             finally { PanGlossIndexBuilder.DiscardBatch(analyses); }
         }
@@ -1934,7 +2040,7 @@ internal static class RealizesParseIndexCache
             || exception is SIL.Motif.Contract.Query.QueryRefusalException { Refusal.Code: SIL.Motif.Contract.Commands.RefusalCodes.QueryParseIndexBusy })
         {
             notice("the parse index kept its unanswered words: " + exception.Message);
-            return hit;
+            return (hit, 0);
         }
     }
 }
@@ -2171,6 +2277,10 @@ internal sealed class NoBuildIndexBuilder(Func<IRealizesIndexBuilder> inner) : I
         inner().Prepare(grammarPath, cacheRoot, cancellationToken);
 
     public bool CanBuild => false;
+
+    public string? ParserKeyFor(string grammarPath) => inner().ParserKeyFor(grammarPath);
+
+    public ParseLimitsUsed? Limits => inner().Limits;
 
     public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken) =>
         throw new InvalidOperationException("A render never builds a parse index.");

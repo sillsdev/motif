@@ -52,9 +52,10 @@ internal sealed class RealizesRun(QueryExpr? lowered, IReadOnlyList<RealizesResu
 /// <param name="IsAllomorph">Whether the project holds an allomorph with this id, asked only for an id no parse carries; null when there is no project to ask.</param>
 /// <param name="EntryMsas">The analyses of an entry id, when the caller already holds the project catalog; null reads them from the project.</param>
 /// <param name="StoredOnly">For a later page: read only what is stored, and refuse when a word is not there.</param>
+/// <param name="NoParse">Answer only from saved readings (cached parse indexes and matching Assessments) and never run PanGloss.</param>
 internal sealed record RealizesContext(CorpusWordList Corpus, string? GrammarPath, string? ProjectPath, bool FoldCase,
     Func<IRealizesIndexBuilder> IndexBuilder, string CacheRoot, Action<string> Notice,
-    Func<IRealizesGrammar>? Grammar = null, bool Thorough = false, Func<string, IReadOnlyList<string>?>? EntryMsas = null, bool NoWait = false, Func<string, bool>? IsAllomorph = null, bool StoredOnly = false);
+    Func<IRealizesGrammar>? Grammar = null, bool Thorough = false, Func<string, IReadOnlyList<string>?>? EntryMsas = null, bool NoWait = false, Func<string, bool>? IsAllomorph = null, bool StoredOnly = false, bool NoParse = false);
 
 /// <summary>
 /// Resolves each <c>realizes</c> predicate of a query and compiles its variant set to a corpus search. The tier sources are the
@@ -140,12 +141,21 @@ internal static class RealizesQuery
                         if (index is null)
                         {
                             IReadOnlyList<string> parsedForms = [.. corpus.Select(word => word.Form)];
+                            var activeIndexBuilder = context.IndexBuilder();
+                            Func<string, IReadOnlyList<string>, IReadOnlyDictionary<string, IndexedWord>>? assessmentFallback =
+                                context.NoParse && !string.IsNullOrWhiteSpace(context.ProjectPath)
+                                    ? (digest, missing) => SavedAssessmentReadings.Read(
+                                        context.ProjectPath, context.GrammarPath, digest, missing, activeIndexBuilder, includeTransient: true)
+                                    : null;
                             var fetched = RealizesParseIndexCache.GetOrBuild(context.CacheRoot, context.GrammarPath, parsedForms,
-                                context.IndexBuilder(), context.Notice, cancellationToken, context.ProjectPath,
+                                activeIndexBuilder, context.Notice, cancellationToken, context.ProjectPath,
                                 waiting: context.NoWait ? BuildWaiting.Default with { NoWait = true } : null,
                                 vernacularWritingSystem: RealizesParseIndexCache.TryReadDefaultVernacular(context.GrammarPath)
                                     ?? RealizesParseIndexCache.TryReadDefaultVernacular(context.ProjectPath),
-                                storedOnly: context.StoredOnly);
+                                storedOnly: context.StoredOnly,
+                                assessmentFallback: assessmentFallback,
+                                side: "realizes",
+                                forNoParse: context.NoParse);
                             // A later page parses nothing, so it is refused rather than answered over fewer words.
                             if (context.StoredOnly && parsedForms.Any(word => fetched.Index.Get(word) is null))
                                 throw new QueryRefusalException(PageMark.Changed(fetched.Note));
@@ -157,7 +167,13 @@ internal static class RealizesQuery
                     var (variants, parse) = RealizesCorpusSource.Collect(index.Index, (index.Built, index.Seconds),
                         target, corpus, cancellationToken);
                     parts.Add(variants);
-                    report = index.Note is null ? parse : parse with { Note = index.Note };
+                    var assessmentNote = index.FromAssessment > 0
+                        ? $"{index.FromAssessment:N0} word type(s) were read from saved Assessment readings without morph spans or template slots."
+                        : null;
+                    var combinedNote = index.Note is null ? assessmentNote
+                        : assessmentNote is null ? index.Note
+                        : index.Note + " " + assessmentNote;
+                    report = combinedNote is null ? parse : parse with { Note = combinedNote };
                     finding.Add($"none of the {parse.Parsed} parsed word types has an analysis that contains it");
                 }
                 var merged = Merge(parts, resolved is not null);

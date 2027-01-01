@@ -380,7 +380,7 @@ internal static class WordsSubject
             var forms = new CorpusFormsRequest(corpusPath, string.IsNullOrWhiteSpace(request.Where) ? null : WordsAnswer.EngineWhere(request.Where),
                 FoldCase: request.FoldCase, Limit: all || group.Count > 0 ? int.MaxValue : Math.Max(1, rowsWanted + offset) + 1, ProjectPath: request.ProjectPath,
                 GroupBy: group.Count == 0 ? null : string.Join(',', group.Select(WordsAnswer.EngineColumn)), Sum: "tokens", Sample: sample, Seed: seed,
-                Twin: request.Twin is { Count: > 0 } ? request.Twin : null, NoWait: request.NoWait, At: request.At, Vs: request.Vs)
+                Twin: request.Twin is { Count: > 0 } ? request.Twin : null, NoWait: request.NoWait, At: request.At, Vs: request.Vs, NoParse: request.NoParse)
             {
                 ApprovedVs = true, ExportVs = true, WithExport = output?.Format == WordsExportFormat.FormatName, GlossWritingSystems = glossWritingSystems, Signature = request.Signature, ReadParse = parseRead, WithParse = withParse, LazyRows = output is not null, Dispositions = dispositions, Guides = guides?.ByWord,
                 PatternOf = wantsPattern ? readingsOf => [.. guides!.Patterns.Cover(readingsOf.Readings).Select(pattern => SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pattern.Id).Value)] : null,

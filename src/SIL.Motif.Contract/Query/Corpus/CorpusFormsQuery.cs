@@ -30,6 +30,7 @@ namespace SIL.Motif.Contract.Query.Corpus;
 /// <param name="WhatIfDraft">Resolved from an <c>at</c> of <c>draft:</c>: the Draft of the project (<paramref name="ProjectPath"/>) whose answer reports, over the whole corpus parse and with no Trial, the words whose route runs through the objects its operations change; exact for retirements, candidates (needs parse) for the rest. Never sent by a person.</param>
 /// <param name="Format">With <paramref name="Out"/> and no <c>draft:</c> state: <c>jsonl</c> (the default, one JSON row per line) or <c>tsv</c> (a header line, then one row per word with the JSON row's columns; tab, newline, carriage return and backslash in a value are written <c>\t</c>, <c>\n</c>, <c>\r</c> and <c>\\</c>, and a nested value is compact JSON). Both are UTF-8 with the text as written, never <c>\uXXXX</c>.</param>
 /// <param name="Out">With an <c>at</c> of <c>draft:</c>, a file to write every affected word to, one <c>outcome&lt;TAB&gt;word&lt;TAB&gt;tokens&lt;TAB&gt;operations</c> line each; <paramref name="Force"/> overwrites it. Resolved like <paramref name="WriteWords"/>.</param>
+/// <param name="NoParse">Answer only from saved readings (cached parse indexes and matching Assessments) and never run PanGloss; refuse with <c>query.parse-index-cold</c> if any word is missing.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null,
     [property: JsonIgnore] string? GrammarPath = null,
@@ -37,7 +38,7 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
     string? ProjectPath = null, string? GroupBy = null, [property: JsonIgnore] IReadOnlyList<string>? WhatIfRetire = null, string? Sum = null, int? Sample = null,
     long? Seed = null, string? WriteWords = null, bool WithCounts = false, bool Force = false,
     IReadOnlyList<string>? Twin = null, [property: JsonIgnore] string? BaselineGrammarPath = null, string? Approved = null, bool NoWait = false,
-    [property: JsonIgnore] string? WhatIfDraft = null, string? Out = null, string? At = null, string? Vs = null, string? Cursor = null, string? Format = null)
+    [property: JsonIgnore] string? WhatIfDraft = null, string? Out = null, string? At = null, string? Vs = null, string? Cursor = null, string? Format = null, bool NoParse = false)
 {
     /// <summary>The project whose writing system splits a folder's words, when it is not <see cref="ProjectPath"/>.</summary>
     [JsonIgnore]

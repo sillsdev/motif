@@ -34,7 +34,7 @@ internal static class WordsPairs
         foreach (var (argument, given) in new (string, bool)[]
         {
             ("at", request.At is not null), ("vs", request.Vs is not null), ("twin", request.Twin is { Count: > 0 }), ("sample", request.Sample is not null),
-            ("no-wait", request.NoWait), ("where", !string.IsNullOrWhiteSpace(request.Where)), ("select", !string.IsNullOrWhiteSpace(request.Select)),
+            ("no-wait", request.NoWait), ("no-parse", request.NoParse), ("where", !string.IsNullOrWhiteSpace(request.Where)), ("select", !string.IsNullOrWhiteSpace(request.Select)),
             ("sort", !string.IsNullOrWhiteSpace(request.Sort)), ("having", !string.IsNullOrWhiteSpace(request.Having)),
         })
             if (given)
