@@ -83,7 +83,7 @@ public sealed class QueryRunLineTests
     [InlineData("motif apply --project x")]
     [InlineData("motif trial")]
     [InlineData("motif wordform dispose --from-file f")]
-    [InlineData("motif proposal save")]
+    [InlineData("motif proposal black")]
     [InlineData("motif current set a b")]
     public void AVerbThatIsNotQueryIsRefusedAsNotReadOnly(string run)
     {

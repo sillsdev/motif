@@ -44,7 +44,7 @@ public sealed record AddIssueRequest(
 /// <param name="Cursor">The next-page cursor a previous page returned.</param>
 /// <param name="Limit">The page size; null fills the page with as many items as fit the 8 KB read budget.</param>
 /// <param name="GroupBy">Optional label prefix to group totals by (for example <c>layer:</c>), in a fixed order with <c>multiple</c> and <c>none</c>.</param>
-/// <param name="WithoutFinalizeFiled">Leave out the issues <c>proposal finalize</c> filed to track a Proposal.</param>
+/// <param name="WithoutFinalizeFiled">Leave out the issues <c>finalize</c> filed to track a Proposal.</param>
 public sealed record ListIssuesRequest(
     string FwDataPath, string ProductVersion, bool Open = false, bool Closed = false, string? Outcome = null, bool Question = false,
     string? NeedsDecision = null, string? Stage = null, string? Label = null, string? Parent = null, bool Blocked = false,
@@ -68,7 +68,7 @@ public sealed record ShowIssueRequest(string FwDataPath, string ProductVersion, 
 /// <param name="Rung">A new planned rung.</param>
 /// <param name="Guide">A Guide section to cite, as section number; kept as a link.</param>
 /// <param name="RungTried">The tried rungs, replacing the issue's list; null leaves it.</param>
-/// <param name="ClearFiledBy">Remove the mark that <c>proposal finalize</c> filed the issue, once it has become a planned one.</param>
+/// <param name="ClearFiledBy">Remove the mark that <c>finalize</c> filed the issue, once it has become a planned one.</param>
 /// <param name="Interpretation">Required from an agent: how it read the request and what it did; recorded as a dated comment on the issue.</param>
 /// <param name="Person">A person's name to record on the write; an agent cannot give it.</param>
 /// <param name="Size">The running words the change affects, from 1, replacing the issue's size.</param>
