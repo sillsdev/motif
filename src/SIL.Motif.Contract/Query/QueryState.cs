@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Contract.Query;
@@ -94,11 +95,41 @@ public sealed record QueryState(QueryStateKind Kind, string Value)
             ? $"--{flag} names a grammar state ({string.Join(", ", spellings)}); '{value}' is a morph position, which --{flag} meant before and no longer does."
             : parsed is null
                 ? $"--{flag} names a grammar state ({string.Join(", ", spellings)}); '{value}' is none of them."
-                : $"This read does not take --{flag} {parsed.Kind.ToString().ToLowerInvariant()} states; it takes {string.Join(", ", spellings)}.";
+                : $"This read does not take --{flag} {parsed.Kind.ToString().ToLowerInvariant()} states; it takes {string.Join(", ", spellings)}" +
+                  (parsed.Kind == QueryStateKind.Draft && allowed.Contains(QueryStateKind.Proposal)
+                      ? " (for a Draft, pass its Proposal id)." : ".");
         refusal = new Refusal(RefusalCodes.QueryStateInvalid, FailureReason.InvalidArgument, message,
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["flag"] = flag, ["value"] = value, ["allowed"] = RefusalText.JsonArray(spellings), ["next"] = next,
+            });
+        return false;
+    }
+
+    /// <summary>
+    /// Checks that a <see cref="QueryStateKind.Proposal"/> value is a canonical Proposal id, naming the forms
+    /// <paramref name="allowed"/> accepts (and noting when <c>draft:&lt;name&gt;</c> is not taken).
+    /// </summary>
+    public static bool TryValidateProposalId(string flag, QueryState state, IReadOnlyCollection<QueryStateKind> allowed,
+        [NotNullWhen(false)] out Refusal? refusal)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (state.Kind != QueryStateKind.Proposal || CanonicalId.TryParse(state.Value, out _))
+        {
+            refusal = null;
+            return true;
+        }
+        var spellings = Spellings(allowed);
+        var names = spellings.Select(spelling => spelling == "<proposalId>" ? "a Proposal id" : spelling).ToArray();
+        var list = names.Length switch { 0 => "", 1 => names[0], _ => $"{string.Join(", ", names[..^1])} or {names[^1]}" };
+        var draftNote = !allowed.Contains(QueryStateKind.Draft) && allowed.Contains(QueryStateKind.Proposal)
+            ? " (draft:<name> is not taken here; for a Draft, pass its Proposal id)"
+            : "";
+        refusal = new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
+            $"'{state.Value}' is not a Proposal id; --{flag} takes {list}{draftNote}.",
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["flag"] = flag, ["value"] = state.Value, ["allowed"] = RefusalText.JsonArray(spellings),
             });
         return false;
     }
