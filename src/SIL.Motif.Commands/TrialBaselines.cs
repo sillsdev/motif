@@ -249,6 +249,7 @@ public static class TrialBaselines
         var beforeSeconds = 0.0;
         var beforeWaitSeconds = 0.0;
         var (secondPassWords, secondPassSeconds) = (0, 0.0);
+        var (beforeProcesses, beforeWordsParsed, beforeWordsScreened, beforeScreenQueries) = (0L, 0L, 0L, 0L);
         var allReused = true;
         var measuredAny = false;
         var reusedWords = 0;
@@ -266,6 +267,7 @@ public static class TrialBaselines
             var rowsBefore = partialRows.Count;
             var dispatchedBefore = dispatched.Count;
             var measuredAnyBefore = measuredAny;
+            using var partitionCost = CostTally.Start(mergeIntoOuter: true);
             CommandOutcome<AssessCommandResponse> before;
             try { before = AssessRetryingBusy(request.FwDataPath, () => assess(partition.Words, request.Limits, partition.WritingSystemId, rows =>
             {
@@ -304,6 +306,13 @@ public static class TrialBaselines
             {
                 return CommandOutcome<JobEnqueuedResponse>.Refused(NotStarted(new Refusal(RefusalCodes.TrialBaselineUnavailable,
                     FailureReason.Refused, "The words could not be parsed: " + exception.Message), request.FwDataPath, capturing: false));
+            }
+            finally
+            {
+                beforeProcesses += partitionCost.ParserProcesses;
+                beforeWordsParsed += partitionCost.WordsParsed;
+                beforeWordsScreened += partitionCost.WordsScreened;
+                beforeScreenQueries += partitionCost.ScreenQueries;
             }
             if (!before.Succeeded)
             {
@@ -359,7 +368,8 @@ public static class TrialBaselines
             BeforeParsePhase = new TrialPhase(TrialPhaseNames.ParseBefore, Math.Round(beforeSeconds, 3))
                 { Note = allReused && !nothingAffected ? TrialPhaseNames.Reused : null, Detail = BeforeParseDetail(request.AdoptedNetDetail,
                     reported ? new ParseReuseReport(reusedWords, parsedWords, refusal) : null),
-                    Reason = parsedAgain },
+                    Reason = parsedAgain,
+                    Counts = CostTally.MakeParserCounts(beforeProcesses, beforeWordsParsed, beforeWordsScreened, beforeScreenQueries) },
             BeforeReuse = reported
                 ? new SIL.Motif.Contract.Review.SideReuseCounts(reusedWords, parsedWords)
                     { ReuseRefusedReason = parsedAgain }

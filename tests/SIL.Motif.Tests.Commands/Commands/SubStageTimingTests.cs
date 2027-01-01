@@ -118,4 +118,35 @@ public sealed class SubStageTimingTests
         }
         finally { Directory.Delete(root, recursive: true); }
     }
+
+    [Fact]
+    public void CostTallyTracksParserWorkMergesIntoOuterAndExcludesInnerCounts()
+    {
+        using var outer = CostTally.Start();
+        outer.AddParserProcess();
+        outer.AddScreen(100, 2);
+        IReadOnlyDictionary<string, long>? beforeCounts;
+        using (var inner = CostTally.Start(mergeIntoOuter: true))
+        {
+            inner.AddParserProcess();
+            inner.AddWordsParsed(7);
+            beforeCounts = inner.SnapshotParserCounts();
+        }
+
+        Assert.Equal(2, outer.ParserProcesses);
+        Assert.Equal(7, outer.WordsParsed);
+        Assert.Equal(100, outer.WordsScreened);
+        Assert.Equal(2, outer.ScreenQueries);
+        var prequeueOnly = outer.SnapshotParserCounts(beforeCounts)!;
+        Assert.Equal(1, prequeueOnly[CostTally.ParserProcessesKey]);
+        Assert.Equal(0, prequeueOnly[CostTally.WordsParsedKey]);
+        Assert.Equal(100, prequeueOnly[CostTally.WordsScreenedKey]);
+        Assert.Equal(2, prequeueOnly[CostTally.ScreenQueriesKey]);
+        Assert.Contains("parserProcesses 2, wordsParsed 7, wordsScreened 100, screenQueries 2", outer.Describe());
+
+        var rendered = SIL.Motif.Commands.TrialPhaseTable.Render(
+            [new TrialPhase(TrialPhaseNames.ParseBefore, 1.25) { Counts = beforeCounts }]);
+        Assert.Contains("parserProcesses=1", rendered);
+        Assert.Contains("wordsParsed=7", rendered);
+    }
 }

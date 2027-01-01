@@ -506,6 +506,7 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
         CancellationToken cancellationToken, Action<int>? onStarted, PanGlossInvocationNote? note, bool factsInMemory)
     {
         if (request is PanGlossRequest.Import) CostTally.CountGrammarExport();
+        var callerTally = CostTally.Current;
         var scratch = MachineScope.Scratch("SIL.Motif.PanGloss", Guid.NewGuid().ToString("N"));
         var retained = request is PanGlossRequest.Batch { ArtifactDirectory: not null } or PanGlossRequest.Facts or PanGlossRequest.GrammarHealth { FactsContextJson: not null };
         var created = false;
@@ -653,6 +654,22 @@ public sealed partial class PanGlossInvoker : IPanGlossInvoker, IDisposable
                 Deadline = cap,
                 Started = processId =>
                 {
+                    if (callerTally is not null)
+                    {
+                        callerTally.AddParserProcess();
+                        switch (request)
+                        {
+                            case PanGlossRequest.Batch countedBatch:
+                                callerTally.AddWordsParsed(countedBatch.Words.Count);
+                                break;
+                            case PanGlossRequest.Screen countedScreen:
+                                callerTally.AddScreen(countedScreen.WordCount, countedScreen.QueryCount);
+                                break;
+                            case PanGlossRequest.Trace or PanGlossRequest.RejectionTrace or PanGlossRequest.WhyNot:
+                                callerTally.AddWordsParsed(1);
+                                break;
+                        }
+                    }
                     onStarted?.Invoke(processId);
                     if (stall is not null)
                         stallTask = containment.Lane.Watch("batchstall", BatchStallWatch.CheckEvery, stall.Check, progressStop.Token);
