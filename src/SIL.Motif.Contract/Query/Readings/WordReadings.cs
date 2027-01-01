@@ -47,10 +47,11 @@ public static class ReadingStates
         state is Capped or MemoryCapped or TimedOut or CappedAndTimedOut or Failed or NotParsed;
 }
 
-/// <summary>One sense of an entry that uses an analysis: its id and its glosses by writing system.</summary>
+/// <summary>One sense of an entry that uses an analysis: its id, its glosses by writing system and its number.</summary>
 /// <param name="Id">The sense id.</param>
 /// <param name="Glosses">The gloss in each analysis writing system of the project, in the project's order; null for a writing system in which the sense has no gloss. Never another language's gloss.</param>
-public sealed record LexiconSense(string Id, IReadOnlyDictionary<string, string?> Glosses)
+/// <param name="Outline">The sense's number within its entry as FieldWorks shows it (<c>3.1</c> is the first sub-sense of the third sense); null when it was not read.</param>
+public sealed record LexiconSense(string Id, IReadOnlyDictionary<string, string?> Glosses, string? Outline = null)
 {
     /// <summary>The gloss in one writing system; null when the sense has none there, or the project has no such writing system.</summary>
     public string? GlossIn(string writingSystem) => Glosses.GetValueOrDefault(writingSystem);

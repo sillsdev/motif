@@ -545,7 +545,7 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
     private static MorphCatalog LibLcmCatalog(LcmCache cache) => MorphCatalog.From(
         from entry in cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
         from msa in entry.MorphoSyntaxAnalysesOC
-        let sense = entry.SensesOS.FirstOrDefault(candidate => candidate.MorphoSyntaxAnalysisRA == msa) ?? entry.SensesOS.FirstOrDefault()
+        let sense = entry.AllSenses.FirstOrDefault(candidate => candidate.MorphoSyntaxAnalysisRA == msa) ?? entry.SensesOS.FirstOrDefault()
         let gloss = sense?.Gloss?.BestAnalysisAlternative?.Text
         select (msa.Guid.ToString("D"), entry.Guid.ToString("D"), MorphCatalog.KindOf(msa.ClassName), string.IsNullOrWhiteSpace(gloss) || gloss == "***" ? null : gloss))
         .WithCategories(
@@ -590,12 +590,14 @@ public sealed class FwdataLexiconParityTests(PristineProjectFixture pristine)
                 Assert.Equal((expected?.Entry, expected?.Kind), (actual?.Entry, actual?.Kind));
                 // The streamed gloss never borrows, so it is LibLCM's or absent.
                 if (actual?.Gloss is { } gloss) Assert.Equal(expected!.Gloss, gloss);
+                Assert.Equal(entry.AllSenses.Where(sense => sense.MorphoSyntaxAnalysisRA == msa).Select(sense => (sense.Guid.ToString("D"), (string?)sense.LexSenseOutline.Text)),
+                    actual?.Senses?.Select(sense => (sense.Id, sense.Outline)) ?? []);
                 Assert.Equal(oracle.RootClassesOf(msa.Guid.ToString("D")), streamed.RootClassesOf(msa.Guid.ToString("D")));
                 specs.Add(id + ":" + msa.Guid.ToString("D"));
                 specs.Add(msa.Guid.ToString("D"));
             }
             specs.Add(id);
-            foreach (var sense in entry.SensesOS) specs.Add(sense.Guid.ToString("D"));
+            foreach (var sense in entry.AllSenses) specs.Add(sense.Guid.ToString("D"));
             foreach (var form in entry.AllAllomorphs) specs.Add(form.Guid.ToString("D"));
             specs.Add("entry-not-an-entry");
             if (entry.HeadWord?.Text is { } head) specs.Add(head);

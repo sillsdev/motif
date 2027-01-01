@@ -82,6 +82,21 @@ internal sealed class FwdataLexicon
     {
         public string? Msa;
         public readonly List<(string Ws, string Text)> Gloss = [];
+        public readonly List<string> Subsenses = [];
+    }
+
+    // Every sense under the ids, at any depth, in entry order, with the number FieldWorks gives it.
+    private static IEnumerable<(string Id, RawSense Sense, string Outline)> Numbered(
+        List<string> ids, Dictionary<string, RawSense> senses, string prefix)
+    {
+        var position = 0;
+        foreach (var id in ids)
+        {
+            if (!senses.TryGetValue(id, out var sense)) continue;
+            var outline = prefix + (++position).ToString(CultureInfo.InvariantCulture);
+            yield return (id, sense, outline);
+            foreach (var below in Numbered(sense.Subsenses, senses, outline + ".")) yield return below;
+        }
     }
 
     private sealed class RawForm
@@ -268,6 +283,7 @@ internal sealed class FwdataLexicon
                     {
                         if (name == "MorphoSyntaxAnalysis") { var list = new List<string>(); Objsurs(r, list); sense.Msa = list.FirstOrDefault(); }
                         else if (name == "Gloss") Alternatives(r, sense.Gloss);
+                        else if (name == "Senses") Objsurs(r, sense.Subsenses);
                         else r.Skip();
                     });
                     senses[guid] = sense;
@@ -477,14 +493,15 @@ internal sealed class FwdataLexicon
         var headwords = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in entries)
         {
-            var own = entry.Senses.Select(id => (Id: id, Sense: senses.GetValueOrDefault(id))).Where(pair => pair.Sense is not null).ToList();
+            var own = Numbered(entry.Senses, senses, "").ToList();
             var headword = headwords[entry.Guid] = HeadWordOf(entry, forms, affixMarks, vernacularWss);
             var morphType = entry.Lexeme is { } lexemeId && forms.TryGetValue(lexemeId, out var lexemeForm) && lexemeForm.MorphType is { } typeId
                 ? morphTypeNames.GetValueOrDefault(typeId) : null;
             foreach (var msa in entry.Msas)
             {
-                var usesMsa = own.Where(pair => string.Equals(pair.Sense!.Msa, msa, StringComparison.OrdinalIgnoreCase))
-                    .Select(pair => new LexiconSense(pair.Id, glossWss.Concat(pair.Sense!.Gloss.Select(alternative => alternative.Ws)).Distinct().ToDictionary(ws => ws, ws => GlossIn(pair.Sense!.Gloss, ws)))).ToList();
+                var usesMsa = own.Where(each => string.Equals(each.Sense.Msa, msa, StringComparison.OrdinalIgnoreCase))
+                    .Select(each => new LexiconSense(each.Id, glossWss.Concat(each.Sense.Gloss.Select(alternative => alternative.Ws)).Distinct()
+                        .ToDictionary(ws => ws, ws => GlossIn(each.Sense.Gloss, ws)), each.Outline)).ToList();
                 var ends = msaCategory.GetValueOrDefault(msa);
                 var derivational = msaClass.GetValueOrDefault(msa) == "MoDerivAffMsa";
                 rows.Add(new LexiconAnalysis(msa, entry.Guid, MorphCatalog.KindOf(msaClass.GetValueOrDefault(msa) ?? ""), headword, morphType, usesMsa,
@@ -515,7 +532,7 @@ internal sealed class FwdataLexicon
             .Where(pair => pair.Text is not null).ToDictionary(pair => pair.Key, pair => pair.Text!.Normalize(NormalizationForm.FormD), StringComparer.OrdinalIgnoreCase);
         var known = entries.Select(entry => new LexiconEntry(entry.Guid, headwords[entry.Guid],
             FormsOf(entry, forms), [.. entry.Msas.Select(msa => (msa, msaClass.GetValueOrDefault(msa) ?? ""))],
-            [.. entry.Senses.Select(id => (id, senses.GetValueOrDefault(id)?.Msa))],
+            [.. Numbered(entry.Senses, senses, "").Select(each => (each.Id, each.Sense.Msa))],
             [.. (entry.Lexeme is null ? [] : new[] { entry.Lexeme }).Concat(entry.Alternates)],
             entry.Senses.Count == 0
                 ? [.. entry.EntryRefs.Select(id => entryRefs.GetValueOrDefault(id))

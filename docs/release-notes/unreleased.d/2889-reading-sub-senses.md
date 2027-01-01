@@ -1,0 +1,1 @@
+- A reading lists every sense of the entry that uses its grammatical info, sub-senses included, in entry order, and each sense carries its number as `outline` (`1.1`). The first gloss and the `(+n)` count of a one-line view follow that list, and a gloss token in a `morph` or `seq` filter matches a sub-sense too.
