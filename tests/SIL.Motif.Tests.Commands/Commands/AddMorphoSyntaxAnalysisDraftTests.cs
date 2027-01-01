@@ -59,6 +59,45 @@ public sealed class AddMorphoSyntaxAnalysisDraftTests(PristineProjectFixture pri
     }
 
     [Fact]
+    public void ToInflectionClassIsATopLevelIntentFieldAndNestingItInsideMsaIsRefused()
+    {
+        using var cache = pristine.NewScratch();
+        var path = cache.ProjectId.Path;
+        var vernacular = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+        var ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
+        var verb = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
+        cache.Dispose();
+        Assert.True(ProposalCommands.New(new(path, Version, "to-class", "To class"), TestActors.Person).Succeeded);
+        var noun = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, "to-class", "compose-author-part-of-speech", Intent(new { name = "Noun", ws })), TestActors.Person);
+        var nounId = Assert.Single(noun.Value!.Operations, item => item.EntityId is not null).EntityId!;
+        var toClassResult = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, "to-class",
+            "compose-author-inflection-class", Intent(new { category = nounId, name = "Noun Class 2", ws })), TestActors.Person);
+        var toClassId = Assert.Single(toClassResult.Value!.Operations, item => item.EntityId is not null).EntityId!;
+        var entry = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, "to-class", "compose-author-lexical-entry", Intent(new
+        {
+            form = "pag", formWs = vernacular, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphPrefix).Value,
+            gloss = "agentive", analysisWs = ws, msa = new { kind = "derivational", category = verb, toCategory = nounId },
+        })), TestActors.Person);
+        var entryId = Assert.Single(entry.Value!.Operations, item => item.Kind == "lexical/lexDb/createEntries").EntityId!;
+
+        var nested = ProposalCommands.ComposeIntent(new(path, Version, "to-class", "compose-add-morphosyntax-analysis", Intent(new
+        {
+            entry = entryId, gloss = "agentive (to class 2)", analysisWs = ws,
+            msa = new { kind = "derivational", category = verb, toCategory = nounId, toInflectionClass = toClassId },
+        })), TestActors.Person);
+        var topLevel = ProposalCommands.ComposeIntent(new(path, Version, "to-class", "compose-add-morphosyntax-analysis", Intent(new
+        {
+            entry = entryId, gloss = "agentive (to class 2)", analysisWs = ws, toInflectionClass = toClassId,
+            msa = new { kind = "derivational", category = verb, toCategory = nounId },
+        })), TestActors.Person);
+
+        Assert.False(nested.Succeeded);
+        Assert.Contains("unknown property 'toInflectionClass'", nested.Refusal?.Message);
+        Assert.True(topLevel.Succeeded, topLevel.Refusal?.Message);
+        Assert.Contains(topLevel.Value!.Operations, item => item.Kind == "grammar/moDerivAffMsa/setToInflectionClass");
+    }
+
+    [Fact]
     public void AnAnalysisIsStagedOnAnExistingEntryInOneComposeAndOfferedToAgents()
     {
         using var cache = pristine.NewScratch();

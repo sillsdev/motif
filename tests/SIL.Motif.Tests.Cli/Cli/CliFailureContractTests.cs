@@ -126,7 +126,12 @@ public sealed class CliFailureContractTests
         Assert.Equal(RefusalCodes.AssessBaselineChanged, envelope.Code);
         Assert.NotNull(envelope.Next);
         Assert.Contains("Baseline", envelope.Next, StringComparison.Ordinal);
-        Assert.Contains("motif assess", envelope.Next, StringComparison.Ordinal);
+        Assert.Contains("`motif assess <project>`", envelope.Next, StringComparison.Ordinal);
+        Assert.DoesNotContain("--project", envelope.Next, StringComparison.Ordinal);
+        var line = Regex.Match(envelope.Next, "`motif (assess[^`]*)`(?!.*`motif )").Groups[1].Value;
+        var tokens = Regex.Matches(line, "\"[^\"]*\"|<[^>]*>|\\S+").Select(match => match.Value).ToArray();
+        var parsed = CliOptionParser.Parse(CommandCatalog.Find("assess")!.Cli!.Syntax!, tokens, 1);
+        Assert.True(parsed.Ok, line + " -> " + parsed.Error);
         Assert.DoesNotContain("is damaged", envelope.Next.Replace("Nothing in the project or store is damaged.", "", StringComparison.Ordinal),
             StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("Stop and tell the linguist", envelope.Next, StringComparison.OrdinalIgnoreCase);

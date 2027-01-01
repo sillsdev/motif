@@ -13042,6 +13042,10 @@
                     "fromInflectionClass": {
                       "type": "string",
                       "description": "Optional id of the one inflection class, of the derivational analysis\u0027s From category or an ancestor, that stems must belong to."
+                    },
+                    "toInflectionClass": {
+                      "type": "string",
+                      "description": "Optional id of the one inflection class, of the derivational analysis\u0027s To category or an ancestor, that derived stems receive."
                     }
                   },
                   "additionalProperties": false,

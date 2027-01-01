@@ -314,6 +314,36 @@ public sealed class AddMorphoSyntaxAnalysisComposerTests : IClassFixture<AddMorp
         Assert.Throws<InvalidOperationException>(() => AddMorphoSyntaxAnalysisComposer.Build(_cache,
             new(_suffix, new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, _verb),
                 Gloss: "wrong kind", AnalysisWritingSystem: gloss, ToInflectionClass: toOne)));
+
+        // Wrong category and missing id for toInflectionClass are refused.
+        Assert.Throws<InvalidOperationException>(() => AddMorphoSyntaxAnalysisComposer.Build(_cache,
+            new(_suffix, derivational, Gloss: "wrong cat", AnalysisWritingSystem: gloss, ToInflectionClass: one)));
+        Assert.Throws<InvalidOperationException>(() => AddMorphoSyntaxAnalysisComposer.Build(_cache,
+            new(_suffix, derivational, Gloss: "missing id", AnalysisWritingSystem: gloss,
+                ToInflectionClass: CanonicalId.Mint())));
+
+        // Existing derivational MSA without ToInflectionClassRA vs new one with ToInflectionClass (and reverse).
+        CanonicalId AddDerivationalSuffix(string form) => Created(ApplyDirect(_cache,
+            AuthorLexicalEntryComposer.Build(_cache, new AuthorLexicalEntryIntent(form,
+                Vern(_cache), MorphType(MoMorphTypeTags.kguidMorphSuffix), form, Anal(_cache),
+                new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, _verb)))), LexDbEntriesOperationKinds.Create);
+        var noToEntry = AddDerivationalSuffix("kaba");
+        var withToFirst = ApplyDirect(_cache, AddMorphoSyntaxAnalysisComposer.Build(_cache,
+            new(noToEntry, derivational, Gloss: "with to", AnalysisWritingSystem: gloss, ToInflectionClass: toOne)));
+        Assert.Equal(toOne.ToGuid(), Get<IMoDerivAffMsa>(_cache, Created(withToFirst,
+            LexEntryMorphoSyntaxAnalysesOperationKinds.Create)).ToInflectionClassRA.Guid);
+        var withoutToSecond = ApplyDirect(_cache, AddMorphoSyntaxAnalysisComposer.Build(_cache,
+            new(noToEntry, derivational, Gloss: "without to", AnalysisWritingSystem: gloss)));
+        Assert.Null(Get<IMoDerivAffMsa>(_cache, Created(withoutToSecond,
+            LexEntryMorphoSyntaxAnalysesOperationKinds.Create)).ToInflectionClassRA);
+        var reverseWithoutToFirst = AddDerivationalSuffix("keba");
+        ApplyDirect(_cache, AddMorphoSyntaxAnalysisComposer.Build(_cache,
+            new(reverseWithoutToFirst, derivational, Gloss: "without to first", AnalysisWritingSystem: gloss)));
+        var reverseWithToSecond = ApplyDirect(_cache, AddMorphoSyntaxAnalysisComposer.Build(_cache,
+            new(reverseWithoutToFirst, derivational, Gloss: "with to second", AnalysisWritingSystem: gloss,
+                ToInflectionClass: toOne)));
+        Assert.Equal(toOne.ToGuid(), Get<IMoDerivAffMsa>(_cache, Created(reverseWithToSecond,
+            LexEntryMorphoSyntaxAnalysesOperationKinds.Create)).ToInflectionClassRA.Guid);
     }
 
     [Fact]
