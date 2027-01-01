@@ -37,7 +37,7 @@ public sealed class ListedStemGuessRealParserTests
             .Replace("&lt;GuessRoots&gt;true", "&lt;GuessRoots&gt;false"));
         var older = await Parse(project.FwDataPath, words, notGuessing);
 
-        // The prefix does not attach to the listed "kkk", so "xkkk" is guessed, once as the prefix on a root spelled like it.
+        // The prefix does not attach to the listed "kkk", so one guess for "xkkk" is the prefix before "kkk".
         Assert.True(on["xkkk"].Readings < off["xkkk"].Readings, $"{on["xkkk"].Readings} of {off["xkkk"].Readings}");
         Assert.Contains("refusedListedStemGuesses", on["xkkk"].Row);
         Assert.Equal(off["xkk"].Readings, on["xkk"].Readings);

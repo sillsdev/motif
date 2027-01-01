@@ -75,7 +75,7 @@ public sealed class ListedStemGuessTests : IDisposable
         Assert.True(ListedStemGuesses.RefusedFor(_project));
     }
 
-    // The literals were computed from the commit before the setting existed, for a parser file holding "fake parser".
+    // Recorded from the key formulas without the setting, for a parser file holding "fake parser".
     [Fact]
     public void OffLeavesEveryKeyAsItWas()
     {
