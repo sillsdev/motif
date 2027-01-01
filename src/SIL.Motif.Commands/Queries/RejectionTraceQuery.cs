@@ -143,7 +143,7 @@ public static class RejectionTraceQuery
                 .GetAwaiter().GetResult();
             if (outcome is not PanGlossOutcome.Completed { MorphologyOutput: { Length: > 0 } output }) return false;
             var rows = ParseMorphEvidence.Read(output, [word]);
-            return rows.Count == 1 && !rows[0].Capped && !rows[0].DepthCapped && rows[0].Analyses.Count == 0;
+            return rows.Count == 1 && rows[0].Screened && rows[0].Refusal is null;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

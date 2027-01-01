@@ -548,7 +548,7 @@ public sealed class WordsMorphReadTests : IDisposable
             Line("pikia", (Root, "pik"), (Appl, "i"), (Sm, "a")),
             Line("pia", (Root, "pi"), (Sm, "a"))) + "\n";
         File.WriteAllText(Path.Combine(_folder, "words.tsv"), "pika\t5\npikia\t4\npia\t3\n");
-        var grammar = Path.Combine(_folder, "grammar.fwdata");
+        var grammar = Path.Combine(_folder, "grammar.txt");
         File.WriteAllText(grammar, "grammar");
         var catalog = MorphCatalog.From(new (string, string, string, string?)[]
         {
@@ -566,7 +566,7 @@ public sealed class WordsMorphReadTests : IDisposable
     private CommandOutcome<JsonObject> ParseRows(string recording, string corpusText, MorphCatalog catalog, string where, string? project = "p.fwdata", string select = "form,+parse")
     {
         File.WriteAllText(Path.Combine(_folder, "words.tsv"), corpusText);
-        var grammar = Path.Combine(_folder, "grammar.fwdata");
+        var grammar = Path.Combine(_folder, "grammar.txt");
         File.WriteAllText(grammar, "grammar");
         var request = new SubjectQueryRequest(project, "words", "file:" + grammar, where, select, Limit: 50, In: "corpus:" + Path.Combine(_folder, "words.tsv"));
         return WordsSubject.Run(request, null, TestActors.Person, default, forms => CorpusQueryCommand.Forms(forms with { At = null, GrammarPath = grammar, ProjectPath = project },

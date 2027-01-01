@@ -150,7 +150,9 @@ internal static class BoundedReviewSummary
         foreach (var key in new[] { "jobStatus", "exportPath", "exportSha256", "latestWorkingSetTrial" })
             if (whole[key] is { } value) summary[key] = value.DeepClone();
         if (available.Report.StoppedUnheldLine() is { } unheld)
-            summary["applyWillRefuse"] = DroppedGrammar.Cut(unheld, budget.MaxTextLength * 2);
+            summary["applyWillRefuse"] = unheld.Contains("motif ", StringComparison.Ordinal)
+                ? unheld
+                : DroppedGrammar.Cut(unheld, budget.MaxTextLength * 2);
         if (facts?.ComparisonComplete is { } comparisonComplete) summary["comparisonComplete"] = comparisonComplete;
         summary["next"] = new JsonArray(
             JsonValue.Create("motif proposal trial --project <fwdata> " + pins?["proposalId"] + " --job " + pins?["trialJobId"] + " --out <file.jsonl> --select report"));
@@ -416,7 +418,12 @@ internal static class BoundedReviewSummary
                 .OrderBy(pair => pair.Key, StringComparer.Ordinal);
             var byCode = new JsonObject();
             foreach (var (code, count) in kept)
-                byCode[DroppedGrammar.Cut(code, budget.MaxTextLength) ?? code] = count;
+            {
+                var key = DroppedGrammar.Cut(code, budget.MaxTextLength) ?? code;
+                byCode[key] = byCode[key] is JsonValue existing && existing.TryGetValue<int>(out var prev)
+                    ? prev + count
+                    : count;
+            }
             brief["fallbackCount"] = fallbacks.Count;
             brief["fallbacksByCode"] = byCode;
             brief["fallbacksOmitted"] = fallbacks.Count;

@@ -200,4 +200,34 @@ public sealed class BoundedReviewSummaryTests
         Assert.Contains($"hermitCrabDrops {BoundedReviewSummary.WhereIs("hermitCrabDrops")}", notesText, StringComparison.Ordinal);
         Assert.Contains($"meaningLosses {BoundedReviewSummary.WhereIs("meaningLosses")}", changesText, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task CollidingTruncatedFallbackCodesSumInsteadOfOverwriting()
+    {
+        var published = await RunAsync(4, _ => [Reading(1, 1)], _ => null);
+        var prefix = new string('x', 220);
+        var fallbacks = new[]
+        {
+            new TrialAffectedFallback("q-1", "after", prefix + "alpha"),
+            new TrialAffectedFallback("q-2", "after", prefix + "alpha"),
+            new TrialAffectedFallback("q-3", "after", prefix + "beta"),
+        };
+        var report = published.Report with
+        {
+            Affected = new TrialAffected(
+                TrialUniverse.ScopeAffected, TrialUniverse.WholeCorpus, 4, 4, "sha256:" + new string('a', 64),
+                "fallback:query-refused", fallbacks, new TrialAffectedMarks(3, 0, 3), new TrialAffectedScreen("pangloss", 0.5)),
+        };
+
+        var result = BoundedReviewSummary.Project(
+            new AvailableTrialResult(report), NoAlerts, facts: null, page: null, coverageNotice: null, request: null,
+            BoundedReviewSummary.SummaryBudget.Default(ProposalTrialRequest.DefaultLimit));
+
+        Assert.Null(result.Refusal);
+        var affected = JsonNode.Parse(result.Json!)!["affected"]!.AsObject();
+        var byCode = affected["fallbacksByCode"]!.AsObject();
+        Assert.Equal(3, affected["fallbackCount"]!.GetValue<int>());
+        Assert.Single(byCode);
+        Assert.Equal(3, byCode.First().Value!.GetValue<int>());
+    }
 }

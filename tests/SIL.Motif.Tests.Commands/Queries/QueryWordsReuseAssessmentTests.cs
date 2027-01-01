@@ -144,7 +144,7 @@ public sealed class QueryWordsReuseAssessmentTests : IDisposable
         return path;
     }
 
-    private string WriteGrammar(string name = "g.fwdata")
+    private string WriteGrammar(string name = "g.txt")
     {
         var path = Path.Combine(_root, name);
         File.WriteAllText(path, "grammar-content");
@@ -568,8 +568,8 @@ public sealed class QueryWordsReuseAssessmentTests : IDisposable
     public void NoParseVsAndTwinReportExactSideAndCounts()
     {
         using var project = CreateProject();
-        var atGrammar = WriteGrammar("at.fwdata");
-        var vsGrammar = WriteGrammar("vs.fwdata");
+        var atGrammar = WriteGrammar("at.txt");
+        var vsGrammar = WriteGrammar("vs.txt");
         var corpus = WriteCorpus("alpha");
         RecordAssessment(project, [AnalysedWord("alpha")]);
 

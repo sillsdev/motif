@@ -390,14 +390,23 @@ internal static class ApplyAuthorization
             // Judged for the Trial that produced this Assessment; with that Trial gone nothing was checked.
             var dropped = candidate is null ? null : droppedByAssessment.Value.GetValueOrDefault(candidate.AssessmentId)
                 ?? DroppedGrammar.NotChecked("The Trial that made this Assessment is no longer stored.");
+            string? casingUnavailable = null;
             var decision = Host.Assess.Readiness.Evaluate(
                 candidate?.ToCorrectness(), currentCorrectness, currentBaselineToken,
                 candidateBaselineToken, configuration.GateOnRegression, demanded, exemptionReason, dropped,
-                word => (lowercasePass?.Value ??
-                    (SIL.Motif.Host.Parser.LowercasePass.TryForProjectIfNeeded(project.FullFwDataPath, [word]) is SIL.Motif.Host.Parser.LowercasePassLookup.Resolved resolved
-                        ? resolved.Pass
-                        : SIL.Motif.Host.Parser.LowercasePass.None)).LowercaseOf(word),
+                word =>
+                {
+                    if (lowercasePass is not null) return lowercasePass.Value.LowercaseOf(word);
+                    var lookup = SIL.Motif.Host.Parser.LowercasePass.TryForProjectIfNeeded(project.FullFwDataPath, [word]);
+                    if (lookup is SIL.Motif.Host.Parser.LowercasePassLookup.Resolved resolved) return resolved.Pass.LowercaseOf(word);
+                    if (lookup is SIL.Motif.Host.Parser.LowercasePassLookup.Unavailable unavailable)
+                        casingUnavailable ??= unavailable.Reason;
+                    return null;
+                },
                 retargets.Value, expectedCappedWords, gateJudges, gateHeldWords, currentJoinCheckOnly);
+            if (casingUnavailable is not null)
+                decision = decision with { Reasons = [.. decision.Reasons,
+                    $"could not read the project's lowercase rules from '{Path.GetFileName(project.FullFwDataPath)}': {casingUnavailable}"] };
             if (!decision.CorrectnessAssessmentRequired || gateJudges)
                 return decision;
             if (beforeIncomplete is not null)
