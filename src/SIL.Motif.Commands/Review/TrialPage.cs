@@ -191,6 +191,8 @@ internal static class TrialPage
             if (meanings.Missing) notes.Add("Meanings could not be read from this Trial's Baseline.");
             else if (meanings.Unnamed) notes.Add("Some meanings are not known.");
         }
+        if (report.MeaningLosses is { TotalChanges: > 0 } meaningLosses)
+            changes.Add(writer.MeaningLosses(meaningLosses));
         page["changes"] = OneScreen(page, changes, notes.Count > 0);
         // One line, so the page keeps to its length whatever is missing.
         page["notes"] = notes.Count == 0 ? new JsonArray() : new JsonArray(string.Join(" ", notes));
@@ -215,7 +217,14 @@ internal static class TrialPage
             page["decisions"]!.AsArray().Take(DecisionsShown).Sum(decision => 1 + decision!["answers"]!.AsArray().Count);
         var room = Math.Max(1, MostLines - taken);
         if (changes.Count <= room) return new JsonArray([.. changes.Select(line => (JsonNode)JsonValue.Create(line)!)]);
-        var rest = changes.Skip(room - 1).Select(line => line[..(line.IndexOf(").", StringComparison.Ordinal) + 1)]);
+        static string Short(string line)
+        {
+            var paren = line.IndexOf(").", StringComparison.Ordinal);
+            if (paren >= 0) return line[..(paren + 1)];
+            var period = line.IndexOf('.', StringComparison.Ordinal);
+            return period >= 0 ? line[..period] : line;
+        }
+        var rest = changes.Skip(room - 1).Select(Short);
         return new JsonArray([.. changes.Take(room - 1).Append(string.Join("; ", rest) + ".")
             .Select(line => (JsonNode)JsonValue.Create(line)!)]);
     }
@@ -567,6 +576,41 @@ internal static class TrialPage
             // Without use counts the words named are only examples.
             return line + (kind.Group.Uses is null ? " For example: " : " Most used: ") +
                 Example(kind.Kind, kind.Group.Top[0]) + ".";
+        }
+
+        internal string MeaningLosses(MeaningLossSummary summary)
+        {
+            if (!summary.ReadingsAvailable)
+                return "Meaning change: " + Number(summary.TotalChanges) +
+                    " sense/entry change(s); saved readings were not available.";
+            if (summary.Changes.Count == 0)
+                return "Meaning change: " + Number(summary.TotalChanges) + " sense/entry change(s); see meaningLosses in the full report (--out <file.jsonl> --select report).";
+            var first = summary.Changes[0];
+            var kindLabel = first.Kind switch
+            {
+                MeaningLossKind.RemovedEntry => "Entry removed",
+                MeaningLossKind.RemovedSense => "Sense removed",
+                _ => "Sense gloss dropped",
+            };
+            var dropped = string.Join(", ", first.Dropped.Take(3).Select(part => "\"" + Cut(part.Text, detail.Letters) + "\"")) +
+                (first.Dropped.Count > 3 ? " +" + Number(first.Dropped.Count - 3) : "");
+            var headword = first.Headword.Length == 0 ? first.TargetId : Cut(first.Headword, detail.Letters);
+            var line = first.TotalWords == 0
+                ? kindLabel + " (" + dropped + ") on " + headword + ": 0 words in project Texts or dictionary examples."
+                : kindLabel + " (" + dropped + ") on " + headword + ": " + Words(first.TotalWords) + " (" +
+                    Used(first.TotalUses) + ", " + Number(first.NowhereElseWords) + " nowhere else).";
+            if (detail.Examples && detail.Words > 0 && first.Words.Count > 0)
+            {
+                var top = first.Words[0];
+                var where = top.Texts.Count == 0 ? ""
+                    : ", in " + string.Join(", ", top.Texts.Take(2).Select(t => Cut(t.Title, detail.Letters))) +
+                        (top.TextsTotal > 2 ? " +" + Number(top.TextsTotal - 2) : "");
+                var nowhere = top.NowhereElse ? ", nowhere else" : "";
+                line += " Most used: " + Quoted(top.Word) + " (" + Used(top.Uses) + where + nowhere + ").";
+            }
+            if (summary.TotalChanges > 1)
+                line += " +" + Number(summary.TotalChanges - 1) + " more; see meaningLosses in the full report (--out <file.jsonl> --select report).";
+            return line;
         }
 
         private string Example(TrialChangeKind kind, TrialChangeWord word)

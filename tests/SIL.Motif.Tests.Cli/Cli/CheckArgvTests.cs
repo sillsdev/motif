@@ -80,6 +80,53 @@ public sealed class CheckArgvTests
             text, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void MeaningLossesAreAdvisoryLeaveExitCodeZeroAndRenderBoundedRows()
+    {
+        var words = Enumerable.Range(0, 120)
+            .Select(i => new SIL.Motif.Contract.Review.MeaningLossWord(
+                "w" + i.ToString("000"),
+                120 - i,
+                NowhereElse: i < 110,
+                AfterMeasured: true,
+                AfterReadingCount: 1,
+                [new SIL.Motif.Contract.Review.MeaningLossText("Story 1", 100 - i % 10),
+                 new SIL.Motif.Contract.Review.MeaningLossText(SIL.Motif.Contract.Review.MeaningLossSummary.DictionaryExamplesLabel, 2)],
+                TextsTotal: 2,
+                [new SIL.Motif.Contract.Review.MeaningLossGlossPart("en", "about")]))
+            .ToArray();
+        var summary = new SIL.Motif.Contract.Review.MeaningLossSummary(
+            [new SIL.Motif.Contract.Review.MeaningLossChange(
+                SIL.Motif.Contract.Review.MeaningLossKind.GlossEdited, "s1", "e1", "hak",
+                [new SIL.Motif.Contract.Review.MeaningLossGlossPart("en", "about")],
+                120, 7260, 110, 7205, words)],
+            1, 0, 120, 7260, 110, 7205, ReadingsAvailable: true);
+        var check = new CheckResponse("d", "r", "baseline", 1, 0,
+            new CheckRows<CheckGained>(0, []), new CheckRows<CheckReadings>(0, []), 0,
+            new CheckRows<CheckDoubled>(0, []), new CheckNever(0, 0, [], []), new CheckRows<CheckUnknown>(0, []),
+            new CheckRows<string>(0, []), [],
+            new CheckParserWork(0, 0, 0, new(0, 0, 0, 0, 0, 0), false), 0, null)
+        {
+            MeaningLosses = summary,
+        };
+
+        Assert.Equal(SIL.Motif.Contract.Review.TrialGateState.Green, check.Verdict);
+        Assert.Equal(0, global::SIL.Motif.Cli.Program.CheckExitCode(check));
+        Assert.Null(check.Hold);
+
+        var text = global::SIL.Motif.Cli.Rendering.CheckText.Render(check);
+        Assert.Contains("Meaning changes (advisory): 1 change(s), 120 word(s) (7260 uses), 110 nowhere else (7205 uses)", text, StringComparison.Ordinal);
+        Assert.Contains("dictionary examples (2)", text, StringComparison.Ordinal);
+        Assert.Contains("w099", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("    w100 ", text, StringComparison.Ordinal);
+        Assert.Contains("and 20 more (meaningLosses is capped at 25 changes, 100 words per change, and 3 Texts per word)", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("--json lists every one", text, StringComparison.Ordinal);
+
+        var clean = check with { MeaningLosses = null };
+        var json = System.Text.Json.JsonSerializer.Serialize(clean, SIL.Motif.Contract.MotifJson.CreateOptions());
+        Assert.DoesNotContain("meaningLosses", json, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("nothing", 0)]
     [InlineData("other lost", 0)]

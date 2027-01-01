@@ -14,6 +14,7 @@
    `Nothing needs you.` means `apply` run by you now would pass its checks; any other heading is not ready to Apply.
    Other new second readings appear before second readings that split a listed word (`splitListedWords`); accept the
    splits-a-listed-word group together with `--expect-split-listed "<reason>"` (MCP `expect_split_listed`) after checking them.
+   When a Proposal removes an entry/sense or drops a gloss part, `changes` includes an informational line (and the full report carries `meaningLosses`) naming affected words across Texts and `dictionary examples`, marking `nowhereElse` words where no surviving reading supplies that gloss part; it never gates Trial or Apply.
    `--json` adds it as `page` to an 8 KB summary (red flags, Incomplete evidence, limitations, named losses). No red flags means only not bad, never good. An incomplete
    search is not a rejection. `--out <file.jsonl>` writes every list and word to a file; `--limit` sizes the summary lists.
 5. Page failures and retained cases, unchanged ones included: `motif query readings --project <p>.fwdata --in trial:<jobId> --at trial:<jobId> --vs baseline` for Reading changes.

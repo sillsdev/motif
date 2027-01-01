@@ -1,11 +1,16 @@
 using SIL.Motif.Host.Assess;
+using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.Parser;
+using SIL.Motif.Host.Review;
+using SIL.Motif.Host.Texts;
 using SIL.LCModel.Core.WritingSystems;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Canonicalization;
+using SIL.Motif.Contract.HandAnalysis;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsimony.SameShapes;
@@ -13,6 +18,7 @@ using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Model.Snapshot;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Host.Analysis;
 using SIL.Motif.Model.DryRun;
@@ -44,7 +50,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
     /// <summary>Runs between building a report and storing it, so a test can publish in that window.</summary>
     internal static readonly AsyncLocal<Action?> BeforeStoringForTests = new();
 
-    private const string Algorithm = "review-v10";
+    private const string Algorithm = "review-v11";
 
     /// <summary>Lets a test publish as an earlier counting rule did.</summary>
     internal static readonly AsyncLocal<string?> AlgorithmForTests = new();
@@ -671,11 +677,13 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         ReviewSummary summary;
         List<Limitation> limitations;
         FlagEvidence[] evidence;
+        MeaningLossSummary? meaningLosses;
         if (fastRefresh)
         {
             pins = priorManifest!.Summary.Pins;
             summary = priorManifest.Summary.Summary;
             evidence = [.. priorManifest.Summary.FlagEvidence];
+            meaningLosses = priorManifest.Summary.MeaningLosses;
             limitations = priorManifest.Summary.Limitations
                 .Where(item => item.Code is not (AmbiguityPatternRule.PatternsUnavailable or TrialGateEvaluation.HoldIdentityUnavailable))
                 .ToList();
@@ -696,6 +704,11 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 Checkpoint(assessments, Side.After, afterAssessmentIds, input, inputs.ScopeDigest),
             };
             var dryRun = ReadDryRun(job.JobId, job.DryRunJson, IntentDigest.Compute(proposal));
+            meaningLosses = dryRun.Found is { } foundForMeanings
+                ? ComputeMeaningLosses(job.ProjectKey, baseline.SemanticSnapshotDigest, artifact.BaselineFile,
+                    foundForMeanings.ExpectedEffects, repository, beforeAssessmentIds, inputs, before, after,
+                    extraBeforeWords, extraAfterWords, beforeLower, afterLower, artifact.BeforeExpansionForms)
+                : null;
             pins = new ReportPins(inputs.ProjectKey, inputs.ProposalId, null, IntentDigest.Compute(proposal), input.ReviewRevision,
                 (input.Prerequisites ?? []).Select(item => new PrerequisitePin(item.ProposalId, item.IntentDigest)).ToArray(),
                 job.JobId, baseline, new CandidatePin(job.JobId, ledger!.CandidateFileDigest, null), dryRun.Found?.Pin, checkpoints, inputs.Sets.Count,
@@ -861,7 +874,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         if (inputs.UnlistedWordSets is { Count: > 0 } unlistedSets)
             gate = gate with { UnlistedWordSets = unlistedSets };
         report = report with { Gate = gate };
-        report = report with { ChangeFacts = changes.Facts(gate.ExpectedLosses, QuestionWords(report, named.BlockingStoppedWords)) };
+        report = report with { ChangeFacts = changes.Facts(gate.ExpectedLosses, QuestionWords(report, named.BlockingStoppedWords)), MeaningLosses = meaningLosses };
         var references = (input.BaselineAssessmentIds ?? []).Concat(input.ReviewBaselines?.SelectMany(part => part.AssessmentIds) ?? [])
             .Concat(AfterAssessments(job.ResultJson)).Concat(["sha256:" + reference.Sha256])
             .Concat(input.ReviewBeforePartial is { } partial ? ["review-before:" + partial] : [])
@@ -1005,7 +1018,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         return id;
     }
 
-    private static ((DryRunPin Pin, int Count, IReadOnlyList<string> WordsInNoText)? Found, string? Error) ReadDryRun(
+    private static ((DryRunPin Pin, int Count, IReadOnlyList<string> WordsInNoText, JsonElement ExpectedEffects)? Found, string? Error) ReadDryRun(
         string job, string? json, string intent)
     {
         if (json is null) return (null, null);
@@ -1015,11 +1028,202 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             if (!PublishedDryRunCodec.MatchesProposal(published, intent))
                 return (null, "The stored Dry Run does not match this Proposal's intent or effect digest.");
             return ((new DryRunPin(job, published.EffectDigest, published.Anchor.FootprintDigest),
-                published.ExpectedEffects.GetArrayLength(), PublishedDryRunCodec.ExtractWordsInNoText(published)), null);
+                published.ExpectedEffects.GetArrayLength(), PublishedDryRunCodec.ExtractWordsInNoText(published),
+                published.ExpectedEffects), null);
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException or KeyNotFoundException)
         {
             return (null, "The stored Dry Run could not be read: " + exception.Message);
+        }
+    }
+
+    private MeaningLossSummary? ComputeMeaningLosses(
+        string projectKey,
+        string baselineSemanticDigest,
+        string? baselineArtifactFile,
+        JsonElement expectedEffectsJson,
+        AssessmentRepository repository,
+        IReadOnlyList<string> beforeAssessmentIds,
+        FrozenReviewInputs inputs,
+        IReadOnlyDictionary<string, TrialReviewObservation> before,
+        IReadOnlyDictionary<string, TrialReviewObservation> after,
+        IReadOnlyDictionary<(string? WritingSystemId, string Word), AssessedWord> extraBeforeWords,
+        IReadOnlyDictionary<(string? WritingSystemId, string Word), AssessedWord> extraAfterWords,
+        IReadOnlyDictionary<(string? WritingSystemId, string Original), List<string>> beforeLower,
+        IReadOnlyDictionary<(string? WritingSystemId, string Original), List<string>> afterLower,
+        IReadOnlyDictionary<string, string>? beforeExpansionForms)
+    {
+        IReadOnlyList<Model.Effects.ExpectedEffect> effects;
+        try { effects = PublishedDryRunCodec.ReadExpectedEffects(expectedEffectsJson); }
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException or FormatException)
+        {
+            return null;
+        }
+        if (effects.Count == 0) return null;
+
+        // Zero-cost fast path: skip opening the Baseline or streaming assessments unless an effect might drop meaning.
+        var pre = MeaningLossFinder.Extract(effects);
+        var hasPotentialCascadeOrMerge = effects.Any(effect =>
+            string.Equals(effect.Field, RemovedObjectViews.Field, StringComparison.Ordinal) ||
+            ((string.Equals(effect.Field, SnapshotFields.LexEntrySenses, StringComparison.Ordinal) ||
+              string.Equals(effect.Field, SnapshotFields.LexSenseSubsenses, StringComparison.Ordinal)) &&
+             effect.Preview is { ValueKind: JsonValueKind.Object } preview &&
+             preview.TryGetProperty("mergedSense", out _)));
+        if (!pre.HasAnyChange && !hasPotentialCascadeOrMerge) return null;
+
+        IReadOnlyList<ProjectTextSummary> texts = [];
+        string? baselinePath = baselineArtifactFile is not null && File.Exists(baselineArtifactFile) ? baselineArtifactFile : null;
+        try
+        {
+            if (new BaselineRepository(_database).GetCurrentEvidence(projectKey) is { } evidence &&
+                evidence.Baseline.Token.SemanticSnapshotDigest == baselineSemanticDigest)
+            {
+                texts = evidence.Summary.Texts;
+                baselinePath ??= File.Exists(evidence.Baseline.FwDataPath) ? evidence.Baseline.FwDataPath : null;
+            }
+        }
+        catch (Exception exception) when (exception is BaselineSummaryMissingException or JsonException or IOException) { }
+
+        if (baselinePath is null)
+            return MeaningLossFinder.Analyze(
+                pre, texts, null, _ => null, _ => (null, false), _ => new HashSet<(string, string)>(),
+                readingsAvailable: false,
+                MeaningLossSummary.TrialChangesKept, MeaningLossSummary.TrialWordsKept,
+                "The Baseline project could not be opened to read glosses and example sentences.");
+
+        try
+        {
+            using var scope = BaselineReadScope.Open(baselinePath);
+            var cache = scope.Cache;
+            var extracted = MeaningLossFinder.Extract(effects, beforeCache: cache);
+            if (!extracted.HasAnyChange) return null;
+
+            var exampleCounts = SIL.Motif.Host.Texts.ExampleWords.Count(cache).Counts;
+            if (texts.Count == 0)
+                texts = ProjectSummaryReader.Read(cache).Texts;
+            var wordTexts = MeaningLossFinder.BuildWordTexts(texts, exampleCounts);
+            var casing = LowercasePass.ForCache(cache);
+            var beforeSignatureReader = new SIL.Motif.Host.PanGloss.ReadingSignatureReader(cache);
+
+            IReadOnlyList<ReadingSignature>? SignaturesOf(ParseWordEvidence? evidence, SIL.Motif.Host.PanGloss.ReadingSignatureReader? reader)
+            {
+                if (evidence is null || evidence.InvalidShape || evidence.Refusal is not null) return null;
+                var list = new List<ReadingSignature>(evidence.Analyses.Count);
+                foreach (var analysis in evidence.Analyses)
+                {
+                    var sig = analysis.Signature;
+                    if (sig is null)
+                    {
+                        if (reader is null) return null;
+                        sig = reader.CaptureVerified(analysis).Signature;
+                    }
+                    if (sig is not null) list.Add(sig);
+                }
+                return list;
+            }
+
+            // Never verify after-side analyses against the before Baseline cache.
+            var beforeByWord = new Dictionary<string, IReadOnlyList<ReadingSignature>>(StringComparer.Ordinal);
+            var afterByWord = new Dictionary<string, IReadOnlyList<ReadingSignature>>(StringComparer.Ordinal);
+            foreach (var item in inputs.Cases)
+            {
+                var key = item.Word.Normalize(NormalizationForm.FormD);
+                if (!beforeByWord.ContainsKey(key) && before.TryGetValue(item.CaseKey, out var bObs) &&
+                    SignaturesOf(bObs.Judged, beforeSignatureReader) is { } bSigs)
+                    beforeByWord[key] = bSigs;
+                if (!afterByWord.ContainsKey(key) && after.TryGetValue(item.CaseKey, out var aObs) &&
+                    SignaturesOf(aObs.Judged, reader: null) is { } aSigs)
+                    afterByWord[key] = aSigs;
+            }
+            foreach (var ((_, form), row) in extraBeforeWords)
+            {
+                var key = form.Normalize(NormalizationForm.FormD);
+                if (!beforeByWord.ContainsKey(key) && SignaturesOf(row.Morphology, beforeSignatureReader) is { } sigs)
+                    beforeByWord[key] = sigs;
+            }
+            foreach (var ((_, form), row) in extraAfterWords)
+            {
+                var key = form.Normalize(NormalizationForm.FormD);
+                if (!afterByWord.ContainsKey(key) && SignaturesOf(row.Morphology, reader: null) is { } sigs)
+                    afterByWord[key] = sigs;
+            }
+
+            // Stream any project Text / example sentence words not already loaded from the Trial.
+            var needed = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var word in wordTexts.Keys)
+            {
+                if (!beforeByWord.ContainsKey(word)) needed.Add(word);
+                if (casing.LowercaseOf(word) is { } lower)
+                {
+                    var lowerKey = lower.Normalize(NormalizationForm.FormD);
+                    if (!beforeByWord.ContainsKey(lowerKey)) needed.Add(lowerKey);
+                }
+            }
+            var streamFailed = false;
+            if (needed.Count > 0 && beforeAssessmentIds.Count > 0)
+            {
+                foreach (var assessmentId in beforeAssessmentIds)
+                {
+                    if (needed.Count == 0) break;
+                    try
+                    {
+                        foreach (var row in repository.StreamMorphology(assessmentId, needed))
+                        {
+                            var key = row.Word.Normalize(NormalizationForm.FormD);
+                            if (SignaturesOf(row.Morphology, beforeSignatureReader) is { } sigs && beforeByWord.TryAdd(key, sigs))
+                                needed.Remove(key);
+                        }
+                    }
+                    catch (Exception exception) when (exception is KeyNotFoundException or InvalidDataException)
+                    {
+                        streamFailed = true;
+                    }
+                }
+            }
+
+            IReadOnlyList<ReadingSignature>? Lookup(IReadOnlyDictionary<string, IReadOnlyList<ReadingSignature>> map, string word)
+            {
+                if (map.TryGetValue(word, out var direct) && direct.Count > 0) return direct;
+                if (casing.LowercaseOf(word) is { } lower &&
+                    map.TryGetValue(lower.Normalize(NormalizationForm.FormD), out var lowered) && lowered.Count > 0)
+                    return lowered;
+                return direct;
+            }
+
+            var hasAnyReadings = beforeByWord.Count > 0 || (beforeAssessmentIds.Count > 0 && !streamFailed);
+            var streamNote = !hasAnyReadings && streamFailed
+                ? "Saved Baseline readings could not be read for meaning-loss analysis."
+                : null;
+            var glossLookup = MeaningLossFinder.CreateGlossPartLookup(
+                cache, extracted.GlossOverlays, extracted.RemovedSenseIds, extracted.RemovedEntryIds);
+
+            return MeaningLossFinder.Analyze(
+                extracted,
+                texts,
+                exampleCounts,
+                word => Lookup(beforeByWord, word),
+                word =>
+                {
+                    if (Lookup(afterByWord, word) is { } measured)
+                        return (measured, true);
+                    var b = Lookup(beforeByWord, word);
+                    if (b is null) return (null, false);
+                    if (!extracted.HasStructuralRemoval) return (b, true);
+                    return (MeaningLossFinder.FilterSurviving(b, extracted.RemovedSenseIds, extracted.RemovedEntryIds), false);
+                },
+                glossLookup,
+                readingsAvailable: hasAnyReadings,
+                MeaningLossSummary.TrialChangesKept,
+                MeaningLossSummary.TrialWordsKept,
+                streamNote);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or InvalidDataException or UnauthorizedAccessException)
+        {
+            return MeaningLossFinder.Analyze(
+                pre, texts, null, _ => null, _ => (null, false), _ => new HashSet<(string, string)>(),
+                readingsAvailable: false,
+                MeaningLossSummary.TrialChangesKept, MeaningLossSummary.TrialWordsKept,
+                "The Baseline project could not be read for meaning-loss analysis: " + exception.Message);
         }
     }
 

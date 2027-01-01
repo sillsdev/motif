@@ -42,7 +42,9 @@ A Draft that adds a complex form without `abstract` also has that entry's form p
 
 `check` also compares each stem the Draft adds, without parsing it, with the other live stems of the same part of speech and inflection class. A stem that names no class counts in its part of speech's default class, and with the stems that have none where there is no default. When there are at least 20 such stems, at least 95% of them have a value for a feature and the new stem has none, `missingValues` (in text, "Notices, a new stem without a value its like stems have") gives one row for that class and feature: the two counts, how many new entries lack the value, and up to 10 of their headwords. A new stem with no value for a feature agrees with every value, so this is worth reading even when every word is clean. It is advice: it changes neither the verdict nor the exit code.
 
-The text answer shows at most 100 rows of each list and gives its whole count; `--json` carries every row.
+When the Draft removes an entry or sense, or drops a comma-, semicolon-, or slash-separated part of a sense gloss in any writing system, `meaningLosses` lists the affected senses/entries and the words across every counted Text and dictionary example sentences (`dictionary examples`) whose saved readings relied on them, most used first with `nowhereElse` words ahead of words that keep another reading supplying the dropped gloss part in the same writing system. It is strictly informational: it changes neither the verdict nor the exit code, and it is omitted when the Draft removes no entry/sense and drops no gloss part.
+
+The text answer shows at most 100 rows of each list and gives its whole count; `--json` carries every row (except `meaningLosses`, which is capped at 25 changes, 100 words per change, and 3 Texts per word).
 
 ## Grammar the parser drops
 

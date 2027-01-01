@@ -635,6 +635,7 @@
         "hermitCrabDrops": { "$ref": "#/$defs/HermitCrabDrops" },
         "losses": { "$ref": "#/$defs/TrialLosses" },
         "changeFacts": { "$ref": "#/$defs/TrialChangeFacts" },
+        "meaningLosses": { "$ref": "#/$defs/MeaningLossSummary" },
         "schema": {
           "const": "motif.proposal-review-report"
         },
@@ -4500,6 +4501,76 @@
         "incomplete": { "description": "Some readings could not be compared, so these counts may be short.", "type": "boolean" }
       },
       "required": ["kinds", "questions"],
+      "additionalProperties": false
+    },
+    "MeaningLossKind": {
+      "enum": ["removed-entry", "removed-sense", "gloss-edited"]
+    },
+    "MeaningLossGlossPart": {
+      "type": "object",
+      "properties": {
+        "ws": { "type": "string" },
+        "text": { "type": "string" }
+      },
+      "required": ["ws", "text"],
+      "additionalProperties": false
+    },
+    "MeaningLossText": {
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "uses": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+      },
+      "required": ["title", "uses"],
+      "additionalProperties": false
+    },
+    "MeaningLossWord": {
+      "type": "object",
+      "properties": {
+        "word": { "type": "string" },
+        "uses": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "nowhereElse": { "type": "boolean" },
+        "afterMeasured": { "type": "boolean" },
+        "afterReadingCount": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "texts": { "type": "array", "items": { "$ref": "#/$defs/MeaningLossText" } },
+        "textsTotal": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "dropped": { "type": "array", "items": { "$ref": "#/$defs/MeaningLossGlossPart" } }
+      },
+      "required": ["word", "nowhereElse", "afterMeasured", "texts", "textsTotal", "dropped"],
+      "additionalProperties": false
+    },
+    "MeaningLossChange": {
+      "type": "object",
+      "properties": {
+        "kind": { "$ref": "#/$defs/MeaningLossKind" },
+        "targetId": { "type": "string" },
+        "entryId": { "type": "string" },
+        "headword": { "type": "string" },
+        "dropped": { "type": "array", "items": { "$ref": "#/$defs/MeaningLossGlossPart" } },
+        "totalWords": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "totalUses": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "nowhereElseWords": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "nowhereElseUses": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "words": { "type": "array", "items": { "$ref": "#/$defs/MeaningLossWord" } }
+      },
+      "required": ["kind", "targetId", "headword", "dropped", "totalWords", "nowhereElseWords", "words"],
+      "additionalProperties": false
+    },
+    "MeaningLossSummary": {
+      "description": "Informational summary of words reading through senses or entries removed or gloss-shortened by a Proposal. Never gates Trial or Apply.",
+      "type": "object",
+      "properties": {
+        "changes": { "type": "array", "items": { "$ref": "#/$defs/MeaningLossChange" } },
+        "totalChanges": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "omittedChanges": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "totalWords": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "totalUses": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "nowhereElseWords": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "nowhereElseUses": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "readingsAvailable": { "type": "boolean" },
+        "sourceNote": { "type": "string" }
+      },
+      "required": ["changes", "totalChanges", "omittedChanges", "totalWords", "nowhereElseWords", "readingsAvailable"],
       "additionalProperties": false
     },
     "TrialLaterDeclaration": {

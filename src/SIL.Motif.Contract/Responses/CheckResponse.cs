@@ -178,6 +178,13 @@ public sealed record CheckResponse(string Draft, string Revision, string Compare
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public HermitCrabDrops? HermitCrabDrops { get; init; }
 
+    /// <summary>
+    /// Informational summary of project words reading through senses or entries removed or gloss-shortened by the Draft;
+    /// omitted when none. Changes neither <see cref="Verdict"/> nor the exit code.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public MeaningLossSummary? MeaningLosses { get; init; }
+
     /// <summary>Why a Trial of the Draft on these words would not be green although nothing is lost, or null.</summary>
     public string? Hold { get; init; }
 
