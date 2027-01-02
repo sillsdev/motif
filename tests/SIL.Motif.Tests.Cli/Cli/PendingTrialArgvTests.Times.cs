@@ -21,7 +21,7 @@ public sealed partial class PendingTrialArgvTests
 
         using var answer = JsonDocument.Parse(tried.Output);
         var phases = AssertTimes(answer.RootElement);
-        foreach (var name in new[] { "cli-prequeue", "parse-before", "parse-after", "report-publish" })
+        foreach (var name in new[] { "cli-prequeue", "parse-before", "setup", "reuse-check", "parse-after", "report", "commit", "report-publish", "cli-report" })
             Assert.Contains(name, phases.Keys);
         foreach (var name in new[] { "second-pass-before", "second-pass-after" })
             Assert.True(phases[name].GetProperty("words").GetInt32() >= 1, name);

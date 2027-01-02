@@ -1,7 +1,11 @@
 using System.Text.Json;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Review;
+using SIL.Motif.Contract.Baselines;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.PanGloss;
 using Xunit;
 
@@ -155,5 +159,53 @@ public sealed class TrialWaitTelemetryTests
         var notNamed = document.RootElement.EnumerateArray()
             .Single(phase => phase.GetProperty("name").GetString() == TrialPhaseNames.NotNamed);
         Assert.Equal(4.5, notNamed.GetProperty("seconds").GetDouble(), precision: 3);
+    }
+
+    [Fact]
+    public void WithCommandTimeNamesCliReportAndLeavesOnlyResidualAsNotNamed()
+    {
+        var summary = new ReviewSummary("No red flags means only 'not bad', never 'good'.", [],
+            new IncompleteSummary("Incomplete", 0, 0, new IncompleteSide(0, 0, []), new IncompleteSide(0, 0, []), [], 0),
+            new WordformSummary(0, new Coverage(0, 0, 0, 0, null, CoveragePrecision.Exact, []),
+                new Coverage(0, 0, 0, 0, null, CoveragePrecision.Exact, []), 0, 0),
+            new ApprovedSummary(0, 0, 0, 0, 0),
+            new CoverageSummary(0, new Coverage(0, 0, 0, 0, null, CoveragePrecision.Exact, []),
+                new Coverage(0, 0, 0, 0, null, CoveragePrecision.Exact, []), null),
+            new CoverageSummary(0, new Coverage(0, 0, 0, 0, null, CoveragePrecision.Exact, []),
+                new Coverage(0, 0, 0, 0, null, CoveragePrecision.Exact, []), null),
+            [], new NegativeSummary(0, 0, 0, 0), new ParserWorkChange(),
+            new WarningSummary(0, 0, 0), [], new EffectsSummary(null, false), []);
+        var report = new ReportView("motif.proposal-review-report", 1, "r1", "d1", DetailLevel.Summary,
+            new ReportPins("p", "prop", null, "intent", null, [], "j",
+                new BaselineToken("p", "sha256:" + new string('a', 64), "v1", "2026-01-01T00:00:00Z", "sha256:" + new string('b', 64)),
+                new CandidatePin("c", null, null), null, [], 0, null, null, new WarningCheckPins(null, null), [], "m", "review-v13"),
+            new Freshness(FreshnessRelation.Current, []),
+            summary,
+            [.. Enum.GetValues<ReviewFlagId>().Select(id => new FlagEvidence(id, EvidenceState.Complete, [], 0))],
+            [], DetailAvailability.Available, [], null, null, null, []);
+        var initial = CommandOutcome<TrialReviewResult>.Success(new AvailableTrialResult(report)
+        {
+            Phases =
+            [
+                new TrialPhase(TrialPhaseNames.CliPrequeue, 1.0),
+                new TrialPhase(TrialPhaseNames.Setup, 2.0),
+                new TrialPhase(TrialPhaseNames.ReuseCheck, 1.5),
+                new TrialPhase(TrialPhaseNames.ParseAfter, 10.0),
+                new TrialPhase(TrialPhaseNames.Commit, 0.5),
+                new TrialPhase(TrialPhaseNames.ReportPublish, 5.0),
+            ],
+        });
+
+        var withReport = (AvailableTrialResult)TrialReviewReads
+            .WithCommandTime(initial, TimeSpan.FromSeconds(24.0), TimeSpan.FromSeconds(2.25)).Value!;
+        Assert.Equal(2.25, withReport.Phases!.Single(p => p.Name == TrialPhaseNames.CliReport).Seconds, precision: 3);
+        Assert.Equal(1.75, withReport.Phases!.Single(p => p.Name == TrialPhaseNames.NotNamed).Seconds, precision: 3);
+        Assert.Equal("Took 24 s: not named 2 s",
+            TrialTimes.Line(withReport.TotalSeconds!.Value, withReport.Phases!, parsedAgain: null));
+
+        var withoutReport = (AvailableTrialResult)TrialReviewReads
+            .WithCommandTime(initial, TimeSpan.FromSeconds(24.0), TimeSpan.FromSeconds(0.0001)).Value!;
+        Assert.DoesNotContain(withoutReport.Phases!, p => p.Name == TrialPhaseNames.CliReport);
+        Assert.Equal(4.0, withoutReport.Phases!.Single(p => p.Name == TrialPhaseNames.NotNamed).Seconds, precision: 3);
     }
 }
