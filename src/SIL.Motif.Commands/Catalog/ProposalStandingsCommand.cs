@@ -101,15 +101,23 @@ public static class ProposalStandingsCommand
         ArgumentNullException.ThrowIfNull(project);
         OperationRegistryBootstrap.Initialize();
         var repository = new ProposalRepository(database);
-        var (entries, unreadable) = LoadEntries(repository, repository.ListIds());
+        var headers = repository.ListHeaders();
+        var setAsideCount = headers.Count(header => header.HasContent && IsSetAside(header));
 
         var appliedComposers = attributed ? ProposalAppliedRecord.ReadComposers(database) : null;
         var meta = ProposalMetaCommands.ProposalMetaReader(database);
-        var matching = new List<(Entry Entry, IReadOnlyList<AppliedComposerView>? Made)>();
-        foreach (var entry in entries)
+        var matching = new List<MatchItem>();
+        var unreadable = new List<UnreadableProposal>();
+        var unreadableIds = new HashSet<string>(StringComparer.Ordinal);
+        var known = new Dictionary<string, (string? IntentDigest, string? Label)>(StringComparer.Ordinal);
+        foreach (var header in headers)
         {
-            if (status is null ? entry.IsSetAside && !includeSetAside : !HasStatus(entry.Record, status)) continue;
-            var id = entry.Record.ProposalId.Value;
+            if (header.DraftName is null && !header.HasContent)
+                throw new InvalidDataException("Stored Proposal JSON must be a non-null BLOB (store inconsistency).");
+            if (!header.HasContent) continue;
+            if (header.DraftName is null) known[header.ProposalId.Value] = (header.IntentDigest, header.Label);
+            if (status is null ? IsSetAside(header) && !includeSetAside : !HasStatus(header, status)) continue;
+            var id = header.ProposalId.Value;
             IReadOnlyList<AppliedComposerView>? made = null;
             if (appliedComposers is not null)
             {
@@ -121,41 +129,77 @@ public static class ProposalStandingsCommand
                 if (made.Count == 0) continue;
             }
             if (onlyLabel is not null && !meta(id).Labels.Contains(onlyLabel, StringComparer.Ordinal)) continue;
-            matching.Add((entry, made));
+            if (header.DraftName is not null)
+            {
+                var draft = TryLoadEntry(repository, header.ProposalId, unreadable, unreadableIds);
+                if (draft is null) continue;
+                known[id] = (draft.IntentDigest, draft.StoredLabel);
+                matching.Add(new MatchItem(header, draft, made));
+            }
+            else
+            {
+                matching.Add(new MatchItem(header, Entry: null, made));
+            }
         }
 
+        if (matching.Count == 0)
+            return CommandOutcome<ProposalStandings>.Success(new ProposalStandings([], setAsideCount) { Unreadable = unreadable });
+
         // A standing orders the rows, so every open match needs one; it is read without any Assessment words, once.
-        var known = entries.ToDictionary(entry => entry.Record.ProposalId.Value,
-            entry => (entry.IntentDigest, entry.StoredLabel), StringComparer.Ordinal);
         var standings = new Dictionary<string, Trials.TrialRead?>(StringComparer.Ordinal);
-        IReadOnlyDictionary<string, Trials.TrialRead?> ReadStandings(IEnumerable<Entry> wanted)
+        IReadOnlyDictionary<string, Trials.TrialRead?> ReadStandings(IEnumerable<string> wantedIds)
         {
-            var ids = wanted.Select(entry => entry.Record.ProposalId.Value).Where(id => !standings.ContainsKey(id))
-                .ToHashSet(StringComparer.Ordinal);
+            var ids = wantedIds.Where(id => !standings.ContainsKey(id)).ToHashSet(StringComparer.Ordinal);
             if (ids.Count == 0) return standings;
             var trials = Trials.LatestStandingsFor(database, project, parserPath, ids.Contains, known);
             foreach (var id in ids) standings[id] = trials.GetValueOrDefault(id);
             return standings;
         }
-        ReadStandings(matching.Select(match => match.Entry).Where(entry => !entry.IsSetAside));
+        ReadStandings(matching.Where(match => !IsSetAside(match.Header)).Select(match => match.Header.ProposalId.Value));
         var ordered = matching
-            .OrderBy(match => GroupOf(match.Entry,
-                TrialStanding.Of(standings.GetValueOrDefault(match.Entry.Record.ProposalId.Value)?.Record)))
-            .ThenBy(match => match.Entry.Label, StringComparer.CurrentCultureIgnoreCase)
+            .OrderBy(match => GroupOf(match.Header,
+                TrialStanding.Of(standings.GetValueOrDefault(match.Header.ProposalId.Value)?.Record)))
+            .ThenBy(match => match.Entry?.Label ?? LabelOf(match.Header), StringComparer.CurrentCultureIgnoreCase)
             .ToArray();
 
-        var open = entries.Where(entry => !entry.IsSetAside).ToArray();
+        var openHeaders = headers.Where(header => header.HasContent && !IsSetAside(header)).ToArray();
+        var changedWords = new Dictionary<string, HashSet<string>?>(StringComparer.Ordinal);
+        foreach (var match in matching)
+            if (match.Entry is { } loaded)
+                changedWords[loaded.Record.ProposalId.Value] = loaded.ChangedWords;
         var cards = new CardReader(database, project, meta, ReadStandings, mine =>
         {
-            ReadStandings(open);
-            return open.Where(other => other.ChangedWords.Overlaps(mine) ||
-                    ScopeWords(standings[other.Record.ProposalId.Value]?.Record).Any(mine.Contains))
-                .Select(other => other.Record.ProposalId.Value);
+            ReadStandings(openHeaders.Select(header => header.ProposalId.Value));
+            return openHeaders.Where(other =>
+                {
+                    var otherId = other.ProposalId.Value;
+                    if (unreadableIds.Contains(otherId)) return false;
+                    if (!changedWords.TryGetValue(otherId, out var words))
+                    {
+                        var otherEntry = TryLoadEntry(repository, other.ProposalId, unreadable, unreadableIds);
+                        words = otherEntry?.ChangedWords;
+                        changedWords[otherId] = words;
+                    }
+                    if (words is null) return false;
+                    return words.Overlaps(mine) || ScopeWords(standings[otherId]?.Record).Any(mine.Contains);
+                })
+                .Select(other => other.ProposalId.Value);
         });
         return CommandOutcome<ProposalStandings>.Success(new ProposalStandings(
-            new DeferredCards(ordered.Length, (offset, count) => cards.Read(ordered.AsSpan(offset, count).ToArray())),
-            entries.Count(entry => entry.IsSetAside)) { Unreadable = unreadable });
+            new DeferredCards(ordered, item =>
+            {
+                var id = item.Header.ProposalId.Value;
+                if (item.Entry is { } loaded) return loaded;
+                if (unreadableIds.Contains(id) || (changedWords.TryGetValue(id, out var knownWords) && knownWords is null))
+                    return null;
+                var entry = TryLoadEntry(repository, item.Header.ProposalId, unreadable, unreadableIds);
+                changedWords[id] = entry?.ChangedWords;
+                return entry;
+            }, cards.Read),
+            setAsideCount) { Unreadable = unreadable });
     }
+
+    private readonly record struct MatchItem(ProposalHeader Header, Entry? Entry, IReadOnlyList<AppliedComposerView>? Made);
 
     /// <summary>
     /// Reads each Proposal by itself and drops its content once its entry is made. A committed revision is scanned from
@@ -169,46 +213,101 @@ public static class ProposalStandingsCommand
         var unreadable = new List<UnreadableProposal>();
         foreach (var id in ids)
         {
-            // A store that cannot give the content fails the read; only content that cannot be parsed is listed.
-            (ProposalRecord Record, ReadOnlyMemory<byte>? Content) read;
-            try { read = repository.GetForList(id); }
-            catch (KeyNotFoundException) { continue; }
-            var record = read.Record;
-            if (read.Content is null && record.ProposalJson is null) continue;
-            try
-            {
-                entries.Add(read.Content is { } content ? Load(record, content.Span) : LoadDraft(record));
-            }
-            catch (Exception exception) when (Trials.IsUnreadableStoredProposal(exception))
-            {
-                unreadable.Add(new UnreadableProposal(id.Value, record.Label ?? id.Value, ReasonOf(exception),
-                    record.DraftName));
-            }
+            var entry = TryLoadEntry(repository, id, unreadable, unreadableIds: null);
+            if (entry is not null) entries.Add(entry);
         }
         return (entries, unreadable);
     }
 
-    // Rows built once, when first taken.
-    private sealed class DeferredCards(int count, Func<int, int, ProposalCard[]> read) : IDeferredRows<ProposalCard>
+    private static Entry? TryLoadEntry(ProposalRepository repository, CanonicalId id,
+        List<UnreadableProposal>? unreadable, HashSet<string>? unreadableIds)
     {
-        private readonly ProposalCard?[] _cards = new ProposalCard?[count];
-
-        public int Count => _cards.Length;
-
-        public ProposalCard this[int index] => Slice(index, 1)[0];
-
-        public IReadOnlyList<ProposalCard> Slice(int offset, int limit)
+        // A store that cannot give the content fails the read; only content that cannot be parsed is listed.
+        (ProposalRecord Record, ReadOnlyMemory<byte>? Content) read;
+        try { read = repository.GetForList(id); }
+        catch (KeyNotFoundException) { return null; }
+        var record = read.Record;
+        if (read.Content is null && record.ProposalJson is null) return null;
+        try
         {
-            var start = Math.Min(offset, Count);
-            var length = Math.Min(limit, Count - start);
-            var first = start;
-            while (first < start + length && _cards[first] is not null) first++;
-            if (first < start + length)
-                read(first, start + length - first).CopyTo(_cards, first);
-            return _cards.AsSpan(start, length).ToArray()!;
+            return read.Content is { } content ? Load(record, content.Span) : LoadDraft(record);
+        }
+        catch (Exception exception) when (Trials.IsUnreadableStoredProposal(exception))
+        {
+            if (unreadable is not null && (unreadableIds is null || unreadableIds.Add(id.Value)))
+                unreadable.Add(new UnreadableProposal(id.Value, record.Label ?? id.Value, ReasonOf(exception),
+                    record.DraftName));
+            return null;
+        }
+    }
+
+    // Rows built once when first taken; page offsets track ordered slots so separate calls never duplicate rows.
+    private sealed class DeferredCards(MatchItem[] ordered, Func<MatchItem, Entry?> loadEntry,
+        Func<(Entry Entry, IReadOnlyList<AppliedComposerView>? Made)[], ProposalCard[]> read) : IDeferredRows<ProposalCard>
+    {
+        private readonly byte[] _status = new byte[ordered.Length];
+        private readonly ProposalCard?[] _cards = new ProposalCard?[ordered.Length];
+        private int _unreadableCount;
+
+        public int Count => ordered.Length - _unreadableCount;
+
+        public ProposalCard this[int index]
+        {
+            get
+            {
+                var slice = Slice(index, 1);
+                return slice.Count > 0 ? slice[0] : throw new ArgumentOutOfRangeException(nameof(index));
+            }
         }
 
-        public IEnumerator<ProposalCard> GetEnumerator() => Slice(0, Count).GetEnumerator();
+        public IReadOnlyList<ProposalCard> Slice(int offset, int limit) => Slice(offset, limit, out _, out _);
+
+        public IReadOnlyList<ProposalCard> Slice(int offset, int limit, out int nextOffset, out int total)
+        {
+            var start = Math.Clamp(offset, 0, ordered.Length);
+            total = ordered.Length;
+            if (limit <= 0 || start >= ordered.Length)
+            {
+                nextOffset = start;
+                return [];
+            }
+            var index = start;
+            var cached = 0;
+            var toBuild = new List<(int Index, Entry Entry, IReadOnlyList<AppliedComposerView>? Made)>();
+            while (index < ordered.Length && cached + toBuild.Count < limit)
+            {
+                if (_status[index] == 2) { index++; continue; }
+                if (_status[index] == 1) { cached++; index++; continue; }
+                var entry = loadEntry(ordered[index]);
+                if (entry is null)
+                {
+                    _status[index] = 2;
+                    _unreadableCount++;
+                }
+                else
+                {
+                    toBuild.Add((index, entry, ordered[index].Made));
+                }
+                index++;
+            }
+            if (toBuild.Count > 0)
+            {
+                var built = read(toBuild.Select(item => (item.Entry, item.Made)).ToArray());
+                for (var i = 0; i < toBuild.Count; i++)
+                {
+                    var slot = toBuild[i].Index;
+                    _cards[slot] = built[i];
+                    _status[slot] = 1;
+                }
+            }
+            var result = new List<ProposalCard>(cached + toBuild.Count);
+            for (var i = start; i < index; i++)
+                if (_status[i] == 1) result.Add(_cards[i]!);
+            nextOffset = index;
+            return result;
+        }
+
+        public IEnumerator<ProposalCard> GetEnumerator() => Slice(0, ordered.Length).GetEnumerator();
 
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
@@ -216,7 +315,7 @@ public static class ProposalStandingsCommand
     // What rows share: today's numbers and the Baseline's correctness are read once, when a row first needs them.
     private sealed class CardReader(MotifDatabase database, ProjectLocator project,
         Func<string, ProposalMetaView> meta,
-        Func<IEnumerable<Entry>, IReadOnlyDictionary<string, Trials.TrialRead?>> readStandings,
+        Func<IEnumerable<string>, IReadOnlyDictionary<string, Trials.TrialRead?>> readStandings,
         Func<HashSet<string>, IEnumerable<string>> changersOf)
     {
         private Lazy<CommandOutcome<CurrentEvidenceSnapshot>>? _currentEvidence;
@@ -230,7 +329,7 @@ public static class ProposalStandingsCommand
 
         public ProposalCard[] Read((Entry Entry, IReadOnlyList<AppliedComposerView>? Made)[] rows)
         {
-            var standings = readStandings(rows.Select(row => row.Entry));
+            var standings = readStandings(rows.Select(row => row.Entry.Record.ProposalId.Value));
             // Only the rows of the page read their Trials' Assessment words.
             var shared = new SharedAssessmentReads(database);
             var measured = rows.Select(row => standings[row.Entry.Record.ProposalId.Value] is { } read
@@ -346,9 +445,17 @@ public static class ProposalStandingsCommand
     private static string[] ScopeWords(TrialRecord? trial) =>
         trial is { WordScope: TrialWordScope.ChosenWords } ? [.. trial.Words] : [];
 
-    private static bool HasStatus(ProposalRecord record, string status) => status == "draft"
-        ? record.DraftName is not null
-        : record.DraftName is null && record.Status == status;
+    private static bool HasStatus(ProposalHeader header, string status) => status == "draft"
+        ? header.DraftName is not null
+        : header.DraftName is null && header.Status == status;
+
+    private static bool IsPendingDraft(ProposalHeader header) => header.IsPendingChanges && header.DraftName is not null;
+
+    private static bool IsSetAside(ProposalHeader header) => header.DraftName is null &&
+        header.Status is not (ManifestStatus.Proposed or ManifestStatus.Deferred);
+
+    private static string LabelOf(ProposalHeader header) =>
+        header.Label ?? (IsPendingDraft(header) ? "Your changes" : header.ProposalId.Value);
 
     private static string? Metadata(JsonElement? extensions, string name) =>
         extensions is { ValueKind: JsonValueKind.Object } extension &&
@@ -443,6 +550,18 @@ public static class ProposalStandingsCommand
         public IReadOnlyList<ChangeKindCount> Counts() => _counts
             .Select(item => new ChangeKindTally(item.Kind, item.Count))
             .Select(tally => new ChangeKindCount(tally.Kind.Key, tally.Count, tally.Text)).ToArray();
+    }
+
+    private static ProposalGroup GroupOf(ProposalHeader header, TrialStanding? standing)
+    {
+        if (IsPendingDraft(header)) return ProposalGroup.NotAppliedYet;
+        if (IsSetAside(header)) return ProposalGroup.SetAside;
+        return standing!.Kind switch
+        {
+            TrialStandingKind.Current => ProposalGroup.WaitingForYou,
+            TrialStandingKind.NotTried => ProposalGroup.NotTried,
+            _ => ProposalGroup.NeedsAnotherTry,
+        };
     }
 
     private static ProposalGroup GroupOf(Entry entry, TrialStanding? standing)

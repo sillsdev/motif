@@ -153,8 +153,9 @@ public sealed record UnreadableProposal(string ProposalId, string Label, string 
 public sealed record ProposalStandings(IReadOnlyList<ProposalCard> Proposals, int SetAsideCount)
 {
     /// <summary>
-    /// Stored Proposals and Drafts that could not be read. They stay in the store untouched and are left out of
-    /// <see cref="Proposals"/> and <see cref="SetAsideCount"/>.
+    /// Stored Proposals and Drafts discovered unreadable while reading. They stay in the store untouched and are left
+    /// out of <see cref="Proposals"/>. When set-aside rows are not read, <see cref="SetAsideCount"/> counts their
+    /// header rows directly.
     /// </summary>
     public IReadOnlyList<UnreadableProposal> Unreadable { get; init; } = [];
 
@@ -189,13 +190,26 @@ public sealed record ProposalStandings(IReadOnlyList<ProposalCard> Proposals, in
     /// <summary>One page of the Proposals, with the total and the offset that starts the next page.</summary>
     public ProposalStandings Window(int offset, int limit)
     {
-        var page = ResultPaging.Window(Proposals, offset, limit);
+        IReadOnlyList<ProposalCard> page;
+        int total;
+        string? nextCursor;
+        if (Proposals is IDeferredRows<ProposalCard> deferred)
+        {
+            page = deferred.Slice(offset, limit, out var nextOffset, out total);
+            nextCursor = nextOffset < total ? ResultPaging.Cursor(nextOffset) : null;
+        }
+        else
+        {
+            page = ResultPaging.Window(Proposals, offset, limit);
+            total = Proposals.Count;
+            nextCursor = ResultPaging.NextCursor(offset, page.Count, total);
+        }
         return this with
         {
-            Proposals = page, Total = Proposals.Count, Offset = offset,
+            Proposals = page, Total = total, Offset = offset,
             Unreadable = Unreadable.Count > ResultPaging.DefaultLimit ? [.. Unreadable.Take(ResultPaging.DefaultLimit)] : Unreadable,
             UnreadableTotal = Unreadable.Count > ResultPaging.DefaultLimit ? Unreadable.Count : null,
-            NextCursor = ResultPaging.NextCursor(offset, page.Count, Proposals.Count),
+            NextCursor = nextCursor,
         };
     }
 }

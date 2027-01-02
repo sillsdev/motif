@@ -72,6 +72,106 @@ public sealed class ProposalStandingsPageTests : IDisposable
     }
 
     [Fact]
+    public void SeparatePageReadsSkipAnUnreadableCommittedProposalWithoutDuplicatingRows()
+    {
+        using var fixture = Store("unreadable-paged", 0);
+        var repository = new ProposalRepository(fixture.Database);
+        var labels = new[] { "a-bad", "b-good", "c-good" };
+        var ids = new List<CanonicalId>();
+        foreach (var label in labels)
+        {
+            var id = CanonicalId.Mint("proposal/");
+            ids.Add(id);
+            var json = $$$"""{"contractVersions":{"lexical":"1.0"},"proposalId":"{{{id.Value}}}","operations":[{"operationId":"{{{CanonicalId.Mint("operation/").Value}}}","kind":"lexical/lexSense/setGloss","target":"{{{CanonicalId.Mint("lexSense/").Value}}}","after":{"ws":"en","text":"x"}}]}""";
+            if (label == "a-bad") json = json[..^10];
+            var digest = "sha256:" + Convert.ToHexStringLower(
+                System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(json)));
+            repository.SaveRevision(new ProposalRevisionRecord(id, digest, json, "proposed", label, null, null),
+                TestActors.Person.Identity);
+        }
+
+        ProposalStandings ReadPage(int offset, int limit) =>
+            ProposalStandingsCommand.Read(fixture.Database, fixture.Project, includeSetAside: false).Value!
+                .Window(offset, limit);
+
+        var page1 = ReadPage(0, 1);
+        Assert.Equal([ids[1].Value], page1.Proposals.Select(card => card.ProposalId));
+        Assert.Equal([ids[0].Value], page1.Unreadable.Select(item => item.ProposalId));
+        Assert.Equal(3, page1.Total);
+        Assert.NotNull(page1.NextCursor);
+        Assert.True(ResultPaging.TryOffset(page1.NextCursor, out var nextOffset));
+        Assert.Equal(2, nextOffset);
+
+        var page2 = ReadPage(nextOffset, 1);
+        Assert.Equal([ids[2].Value], page2.Proposals.Select(card => card.ProposalId));
+        Assert.Empty(page2.Unreadable);
+        Assert.Equal(3, page2.Total);
+        Assert.Null(page2.NextCursor);
+    }
+
+    [Fact]
+    public void SeparatePageReadsReportATrailingUnreadableCommittedProposalAtTheEnd()
+    {
+        using var fixture = Store("trailing-unreadable-paged", 0);
+        var repository = new ProposalRepository(fixture.Database);
+        var labels = new[] { "a-good", "b-good", "c-bad" };
+        var ids = new List<CanonicalId>();
+        foreach (var label in labels)
+        {
+            var id = CanonicalId.Mint("proposal/");
+            ids.Add(id);
+            var json = $$$"""{"contractVersions":{"lexical":"1.0"},"proposalId":"{{{id.Value}}}","operations":[{"operationId":"{{{CanonicalId.Mint("operation/").Value}}}","kind":"lexical/lexSense/setGloss","target":"{{{CanonicalId.Mint("lexSense/").Value}}}","after":{"ws":"en","text":"x"}}]}""";
+            if (label == "c-bad") json = json[..^10];
+            var digest = "sha256:" + Convert.ToHexStringLower(
+                System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(json)));
+            repository.SaveRevision(new ProposalRevisionRecord(id, digest, json, "proposed", label, null, null),
+                TestActors.Person.Identity);
+        }
+
+        ProposalStandings ReadPage(int offset, int limit) =>
+            ProposalStandingsCommand.Read(fixture.Database, fixture.Project, includeSetAside: false).Value!
+                .Window(offset, limit);
+
+        var seen = new List<string>();
+        var unreadable = new List<string>();
+        int offset = 0;
+        while (true)
+        {
+            var page = ReadPage(offset, 1);
+            Assert.Equal(3, page.Total);
+            seen.AddRange(page.Proposals.Select(card => card.ProposalId));
+            unreadable.AddRange(page.Unreadable.Select(item => item.ProposalId));
+            if (page.NextCursor is null) break;
+            Assert.True(ResultPaging.TryOffset(page.NextCursor, out offset));
+        }
+
+        Assert.Equal([ids[0].Value, ids[1].Value], seen);
+        Assert.Equal([ids[2].Value], unreadable);
+    }
+
+    [Fact]
+    public void AMissingRevisionRowOnACommittedProposalFailsClosed()
+    {
+        using var fixture = Store("missing-revision", 0);
+        var proposal = fixture.SaveProposal();
+        using (var connection = fixture.Database.OpenConnection())
+        {
+            using (var pragma = connection.CreateCommand())
+            {
+                pragma.CommandText = "PRAGMA foreign_keys = OFF;";
+                pragma.ExecuteNonQuery();
+            }
+            using var delete = connection.CreateCommand();
+            delete.CommandText = "DELETE FROM ProposalRevisions WHERE ProposalId = $id;";
+            delete.Parameters.AddWithValue("$id", proposal.Id.Value);
+            Assert.Equal(1, delete.ExecuteNonQuery());
+        }
+
+        Assert.Throws<InvalidDataException>(() =>
+            ProposalStandingsCommand.Read(fixture.Database, fixture.Project, includeSetAside: false));
+    }
+
+    [Fact]
     public void APageHoldsOneDocumentAtATimeAndReadsEachDocumentAndTrialOnce()
     {
         using var fixture = Store("once", 6);
@@ -83,7 +183,7 @@ public sealed class ProposalStandingsPageTests : IDisposable
 
         Assert.Single(page.Proposals);
         Assert.Equal(1, count.MostProposalDocumentsAtOnce);
-        Assert.Equal(6, count.ProposalDocuments);
+        Assert.Equal(1, count.ProposalDocuments);
         Assert.Equal(6, count.JobPayloads);
     }
 
