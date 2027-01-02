@@ -84,6 +84,10 @@ public sealed class GrammarObjectSubjectReaders(LcmCache cache, string? projectN
                 values["stem-count"] = found.Object is IMoInflClass countedClass
                     ? stemCounts!.GetValueOrDefault(countedClass.Guid)
                     : null;
+            if (needed.Contains("default-inflection-class"))
+                values["default-inflection-class"] = found.Object is IPartOfSpeech { DefaultInflectionClassRA: { } defaultClass }
+                    ? Label(defaultClass.Name) ?? Id(defaultClass)
+                    : null;
             if (needed.Contains("uses")) values["uses"] = Users(found.Object, found.Class).Count;
             var compound = found.Object as IMoCompoundRule;
             if (needed.Contains("kind")) values["kind"] = compound is null ? null : compound is IMoEndoCompound ? "endo" : "exo";

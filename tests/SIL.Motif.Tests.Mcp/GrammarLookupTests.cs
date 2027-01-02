@@ -112,4 +112,30 @@ public sealed class GrammarLookupTests(PristineProjectFixture pristine) : IDispo
         Assert.Equal(["Zeta", "Alpha"], items.Select(item => item!["name"]!.GetValue<string>()).ToArray());
         Assert.Equal([1, 2], items.Select(item => item!["position"]!.GetValue<int>()).ToArray());
     }
+
+    [Fact]
+    public void PartOfSpeechIncludesDefaultInflectionClassOnlyWhenSet()
+    {
+        var ids = AddCategories("ClassedPos", "PlainPos");
+        var classId = Guid.Empty;
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var category = _cache.ServiceLocator.GetInstance<IPartOfSpeechRepository>().GetObject(ids[0]);
+            var inflectionClass = _cache.ServiceLocator.GetInstance<IMoInflClassFactory>().Create();
+            category.InflectionClassesOC.Add(inflectionClass);
+            inflectionClass.Name.set_String(_cache.DefaultAnalWs, "DefaultClass");
+            category.DefaultInflectionClassRA = inflectionClass;
+            classId = inflectionClass.Guid;
+        });
+
+        var classed = GrammarReadSupport.Read(_cache, GrammarReadKind.part_of_speech, id: GrammarReadSupport.Id(
+            _cache.ServiceLocator.GetInstance<IPartOfSpeechRepository>().GetObject(ids[0])))["items"]![0]!.AsObject();
+        var expectedClassId = GrammarReadSupport.Id(_cache.ServiceLocator.GetInstance<IMoInflClassRepository>().GetObject(classId));
+        Assert.Equal(expectedClassId, classed["defaultInflectionClass"]!["id"]!.GetValue<string>());
+        Assert.Equal("DefaultClass", classed["defaultInflectionClass"]!["name"]!.GetValue<string>());
+
+        var plain = GrammarReadSupport.Read(_cache, GrammarReadKind.part_of_speech, id: GrammarReadSupport.Id(
+            _cache.ServiceLocator.GetInstance<IPartOfSpeechRepository>().GetObject(ids[1])))["items"]![0]!.AsObject();
+        Assert.False(plain.ContainsKey("defaultInflectionClass"));
+    }
 }

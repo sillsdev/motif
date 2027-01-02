@@ -131,7 +131,12 @@ public sealed record GrammarPartOfSpeechRead(
     string Id,
     string? Name,
     string? Abbreviation,
-    GrammarNamedObjectRead? Parent) : GrammarReadItem(Id);
+    GrammarNamedObjectRead? Parent) : GrammarReadItem(Id)
+{
+    /// <summary>The category's default inflection class (FieldWorks DefaultInflectionClassRA), when present.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GrammarNamedObjectRead? DefaultInflectionClass { get; init; }
+}
 
 /// <summary>An inflection feature and its closed values when it declares them.</summary>
 /// <param name="Id">The feature's canonical id.</param>
@@ -250,7 +255,7 @@ public sealed record GrammarSlotAffixRead(
 /// <param name="MorphType">The form's morph type, when present.</param>
 /// <param name="MorphTypeId">The morph type's canonical id, when present.</param>
 /// <param name="Environments">The environments the form references.</param>
-/// <param name="InflectionClasses">The inflection classes an affix allomorph is restricted to (FieldWorks InflectionClassesRC); empty means unrestricted, and a stem allomorph has none.</param>
+/// <param name="InflectionClasses">The inflection classes an affix form is restricted to (FieldWorks InflectionClassesRC); empty means unrestricted, and a stem allomorph has none.</param>
 /// <param name="StemName">The stem name a stem allomorph carries (FieldWorks StemNameRA), when present.</param>
 public sealed record GrammarFormRead(
     string Id,
@@ -295,22 +300,34 @@ public sealed record GrammarGrammaticalInfoRead(
     GrammarNamedObjectRead? PartOfSpeech,
     GrammarNamedObjectRead? ResultPartOfSpeech)
 {
-    /// <summary>The inflection class a stem analysis belongs to, when it names one.</summary>
+    /// <summary>The inflection class a stem analysis belongs to or a derivational analysis takes (FromInflectionClassRA), when it names one.</summary>
     public GrammarNamedObjectRead? InflectionClass { get; init; }
 
+    /// <summary>The result inflection class a derivational analysis produces (ToInflectionClassRA); absent when unset.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GrammarNamedObjectRead? ResultInflectionClass { get; init; }
+
     /// <summary>
-    /// The exception features of a stem analysis (FieldWorks ProdRestrict) or the exception features an inflectional affix
-    /// analysis requires of its stems (FromProdRestrict); absent when there are none.
+    /// The exception features of a stem analysis (FieldWorks ProdRestrict), or the exception features an inflectional or
+    /// derivational affix analysis requires of its stems (FromProdRestrict); absent when there are none.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<GrammarNamedObjectRead>? ExceptionFeatures { get; init; }
 
+    /// <summary>The exception features a derivational affix analysis gives its derived stem (ToProdRestrict); absent when there are none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<GrammarNamedObjectRead>? ResultExceptionFeatures { get; init; }
+
     /// <summary>
-    /// The inflection features a stem analysis carries (MsFeatures) or an inflectional affix analysis sets (InflFeats), each
-    /// with its value; absent when there are none.
+    /// The inflection features a stem or derivational-step analysis carries (MsFeatures), an inflectional affix analysis sets
+    /// (InflFeats), or a derivational affix analysis requires (FromMsFeatures), each with its value; absent when there are none.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<GrammarFeatureSpecificationRead>? InflectionFeatures { get; init; }
+
+    /// <summary>The inflection features a derivational affix analysis gives its derived stem (ToMsFeatures); absent when there are none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<GrammarFeatureSpecificationRead>? ResultInflectionFeatures { get; init; }
 
     /// <summary>The affix slots an inflectional affix analysis fills; absent when it fills none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

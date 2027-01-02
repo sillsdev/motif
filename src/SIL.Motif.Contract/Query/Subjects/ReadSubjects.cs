@@ -146,6 +146,7 @@ public static class ReadSubjects
         Many("slots", "An affix template's slots in word order (prefix slots outermost first, then [stem], then suffix slots), or an irregularly inflected variant type's slots in name order; test with has, such as --where 'slots has Tense'. Null for any other object."),
         Many("subclasses", "An inflection class's direct subclasses, as names (canonical id when unnamed); empty when it has none; null for any other object."),
         Count("stem-count", "How many stem analyses directly name an inflection class (not counting subclasses or compound-rule analyses); null for any other object."),
+        Text("default-inflection-class", "A part of speech's default inflection class name (DefaultInflectionClassRA; canonical id when unnamed); null when unset or for any other object."),
         Count("uses", "How many objects refer to it."),
         Text("kind", "A compound rule's kind: endo (endocentric, MoEndoCompound) or exo (exocentric, MoExoCompound); null for any other object.", ["endo", "exo"]),
         Text("left-category", "A compound rule's left member: the category it requires."),

@@ -262,6 +262,9 @@ public sealed class LexiconSubjectReaders(LcmCache cache, AllomorphAttestation? 
             case IMoDerivAffMsa derivational:
                 (kind, cls, features, exceptions) = ("derivational", derivational.FromInflectionClassRA, derivational.FromMsFeaturesOA, derivational.FromProdRestrictRC);
                 break;
+            case IMoDerivStepMsa step:
+                features = step.MsFeaturesOA;
+                break;
         }
         json["kind"] = kind;
         json["category"] = Categories(msa).FirstOrDefault() is { } first ? Name(first) : null;
@@ -269,6 +272,12 @@ public sealed class LexiconSubjectReaders(LcmCache cache, AllomorphAttestation? 
         json["slots"] = new JsonArray([.. slots.Select(slot => (JsonNode)new JsonObject { ["id"] = Id(slot), ["name"] = LexiconReader.Text(cache, slot.Name) })]);
         json["features"] = features is null ? null : Bracket(features);
         json["exceptionFeatures"] = exceptions.Any() ? "[" + string.Join(", ", exceptions.Select(feature => LexiconReader.Text(cache, feature.Name))) + "]" : null;
+        if (msa is IMoDerivAffMsa derivation)
+        {
+            if (derivation.ToPartOfSpeechRA is { } toCategory) json["toCategory"] = Name(toCategory);
+            if (derivation.ToInflectionClassRA is { } toClass) json["toClass"] = Name(toClass);
+            if (derivation.ToMsFeaturesOA is { } toFeatures && Bracket(toFeatures) is { } toBracket) json["toFeatures"] = toBracket;
+        }
         if (guid) json["guid"] = msa.Guid.ToString();
         return json;
     }
@@ -279,6 +288,7 @@ public sealed class LexiconSubjectReaders(LcmCache cache, AllomorphAttestation? 
         IMoStemMsa stem => stem.MsFeaturesOA,
         IMoInflAffMsa inflectional => inflectional.InflFeatsOA,
         IMoDerivAffMsa derivational => derivational.FromMsFeaturesOA,
+        IMoDerivStepMsa step => step.MsFeaturesOA,
         _ => null,
     };
 
@@ -322,7 +332,11 @@ public sealed class LexiconSubjectReaders(LcmCache cache, AllomorphAttestation? 
             ["kind"] = variant ? "variant" : isLexeme ? "lexeme" : "alternate",
             ["morphType"] = form.MorphTypeRA is { } type ? Name(type) : null,
             ["environments"] = new JsonArray([.. Environments(form).Select(env => (JsonNode)new JsonObject { ["id"] = Id(env), ["name"] = env.StringRepresentation?.Text })]),
-            ["classes"] = new JsonArray([.. (form is IMoAffixForm affix ? affix.InflectionClassesRC.Select(cls => (JsonNode)new JsonObject { ["id"] = Id(cls), ["name"] = LexiconReader.Text(cache, cls.Name) }) : [])]),
+            ["classes"] = new JsonArray([.. (form is IMoAffixForm affix
+                ? affix.InflectionClassesRC.Select(cls => (Id: Id(cls), Name: LexiconReader.Text(cache, cls.Name)))
+                    .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase).ThenBy(item => item.Id, StringComparer.Ordinal)
+                    .Select(item => (JsonNode)new JsonObject { ["id"] = item.Id, ["name"] = item.Name })
+                : [])]),
             ["stemName"] = form is IMoStemAllomorph { StemNameRA: { } stemName } ? LexiconReader.Text(cache, stemName.Name) : null,
         };
         if (attested is { Partial: null }) json["attested"] = attested.Of(Id(form)).ToJson();
