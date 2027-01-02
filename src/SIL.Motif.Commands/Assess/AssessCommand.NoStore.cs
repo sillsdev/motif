@@ -47,6 +47,7 @@ public static partial class AssessCommand
         bool followScopeCollect,
         string? scratchRoot)
     {
+        using var noInvocations = PanGlossInvocationStore.BeginSuppressed();
         if (request.ReplaceAssessmentId is not null)
             return CommandOutcome<AssessCommandResponse>.Refused(new Refusal(
                 RefusalCodes.AssessNoStoreIncompatible, FailureReason.InvalidArgument,
@@ -54,8 +55,8 @@ public static partial class AssessCommand
         if (request.Selection is null)
             return CommandOutcome<AssessCommandResponse>.Refused(new Refusal(
                 "selection.default-missing", FailureReason.Refused,
-                "--no-store reads no Motif store, so it has no saved Default Selection; " +
-                "pass --all-wordforms, --texts <guid,...> or --words <file>."));
+                "No-store mode reads no Motif store, so it has no saved Default Selection; " +
+                "supply an explicit Selection."));
         if (request.Selection.RetryFailed || request.Selection.RetryWorkOver is not null ||
             request.Selection.RetrySourceAssessmentId is not null)
             return CommandOutcome<AssessCommandResponse>.Refused(new Refusal(
@@ -86,19 +87,23 @@ public static partial class AssessCommand
 
         ProjectConfiguration projectConfiguration;
         AssessmentScopeConfiguration configured;
+        IDisposable? noStoreSetting = null;
         try
         {
             projectConfiguration = new ProjectConfigurationReader().Read(project);
             var scopes = projectConfiguration.Scopes;
             configured = scopes.FirstOrDefault(declared => declared.Name == AssessmentScopeConfiguration.DefaultName)
                 ?? scopes[0];
+            noStoreSetting = ListedStemGuesses.Hold(project.FullFwDataPath);
         }
         catch (ProjectConfigurationException exception)
         {
+            noStoreSetting?.Dispose();
             return CommandOutcome<AssessCommandResponse>.Refused(new Refusal(
                 "config.invalid", FailureReason.Refused, exception.Message,
                 new Dictionary<string, string> { ["configPath"] = ProjectConfigurationReader.PathFor(project) }));
         }
+        using var heldNoStoreSetting = noStoreSetting;
 
         MaxWordsLimit maxWords;
         if (request.MaxWords is not null)

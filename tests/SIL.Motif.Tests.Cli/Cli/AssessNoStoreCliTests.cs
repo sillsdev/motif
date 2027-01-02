@@ -71,6 +71,11 @@ public sealed class AssessNoStoreCliTests : IDisposable
         var withStoredAssessment = Run($"assess \"{project}\" --assessment assessment/00000000-0000-0000-0000-000000000001 --no-store");
         Assert.Equal(1, withStoredAssessment.ExitCode);
         Assert.Contains("--assessment reads a stored Assessment", withStoredAssessment.Error, StringComparison.Ordinal);
+
+        var withStoredAssessmentJson = Run($"assess \"{project}\" --assessment assessment/00000000-0000-0000-0000-000000000001 --no-store --json");
+        Assert.Equal(1, withStoredAssessmentJson.ExitCode);
+        var refusalJson = JsonNode.Parse(withStoredAssessmentJson.Error)!.AsObject();
+        Assert.Equal(RefusalCodes.AssessNoStoreIncompatible, refusalJson["code"]!.GetValue<string>());
     }
 
     [Fact]
@@ -107,6 +112,7 @@ public sealed class AssessNoStoreCliTests : IDisposable
         var page = AssessSummary.Page(response, 0, null, detailed: false);
         var summaryText = AssessmentTextRenderer.RenderAssessSummary(page, "/projects/sample.fwdata", asJson: false).Output;
         Assert.Contains($"Project revision: {bundleDigest}", summaryText, StringComparison.Ordinal);
+        Assert.Contains($"Semantic digest: {semanticDigest}", summaryText, StringComparison.Ordinal);
         Assert.Contains("(none — --no-store; nothing saved)", summaryText, StringComparison.Ordinal);
 
         var summaryJson = AssessmentTextRenderer.RenderAssessSummary(page, "/projects/sample.fwdata", asJson: true).Output;

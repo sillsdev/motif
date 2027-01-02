@@ -3886,6 +3886,13 @@ try
                 return PagingUsage(PagingFlags.LimitMessage);
             if (storedRead)
             {
+                if (assessParsed.GetFlag("no-store"))
+                {
+                    result = RenderCommand(CommandOutcome<object>.Refused(new Refusal(
+                        RefusalCodes.AssessNoStoreIncompatible, FailureReason.InvalidArgument,
+                        "Cannot combine --no-store with --assessment: --assessment reads a stored Assessment, while --no-store reads no Motif store.")));
+                    break;
+                }
                 if (flags.Keys.Any(key => key is not ("assessment" or "cursor" or "limit" or "out" or "force" or "json" or "summary" or "autonomous")))
                     return Usage("--assessment reads a stored Assessment and measures nothing, so it takes only " +
                         "--cursor, --limit, --out, --force and --json.", asJson);

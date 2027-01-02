@@ -356,6 +356,8 @@ internal static class AssessmentTextRenderer
         text.AppendLine("Assessment: " + (isNoStore ? "(none — --no-store; nothing saved)" : page["assessment"]) + "  (" + page["showing"] + ")");
         if (page["projectRevision"] is { } projectRevision)
             text.AppendLine("  Project revision: " + projectRevision.GetValue<string>());
+        if (page["baselineToken"]?["semanticSnapshotDigest"] is { } semanticDigest)
+            text.AppendLine("  Semantic digest: " + semanticDigest.GetValue<string>());
         if (page["perWordParserWorkLimit"] is { } workLimit)
             text.AppendLine(LimitsLine(page["perWordTimeLimitMs"]?.GetValue<long>(),
                 workLimit.Deserialize<SIL.Motif.Contract.Assess.ParserWorkLimit>()!.ToArgument()));

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using SIL.Motif.Commands;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
@@ -53,7 +54,8 @@ public sealed class AssessNoStoreToolTests
                 }, CancellationToken.None);
 
             Assert.True(result.IsError);
-            Assert.Equal("tool.invalid-argument", result.StructuredContent!.Value.GetProperty("code").GetString());
+            Assert.Equal(RefusalCodes.AssessNoStoreIncompatible,
+                result.StructuredContent!.Value.GetProperty("code").GetString());
         }
         finally
         {

@@ -10,6 +10,7 @@ using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Parser;
@@ -51,6 +52,7 @@ public sealed class AssessNoStoreCommandTests(PristineProjectFixture pristine) :
             new SelectionRequest(false, [], ["motifa", "motifb"], false, null),
             NoStore: true);
 
+        using var workerRoot = MotifSettings.Push((MotifSettings.WorkerRoot, managedRoot));
         var outcome = AssessCommand.Run(request, managedRoot, assessor, new FakeInvoker(), null, CancellationToken.None);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
@@ -135,6 +137,7 @@ public sealed class AssessNoStoreCommandTests(PristineProjectFixture pristine) :
             managedRoot, assessor, new FakeInvoker(), null, CancellationToken.None);
         Assert.False(noSelection.Succeeded);
         Assert.Equal("selection.default-missing", noSelection.Refusal!.Code);
+        Assert.DoesNotContain("--", noSelection.Refusal!.Message, StringComparison.Ordinal);
 
         var replaces = AssessCommand.Run(new AssessRequest(fwDataPath,
                 new SelectionRequest(false, [], ["alpha"], false, null),
@@ -164,6 +167,38 @@ public sealed class AssessNoStoreCommandTests(PristineProjectFixture pristine) :
         Assert.False(File.Exists(Path.ChangeExtension(fwDataPath, ".motif.db")));
     }
 
+    [Fact]
+    public void NoStoreReturnsConfigInvalidAndChecksFlagsBeforeReadingProjectConfig()
+    {
+        var fwDataPath = pristine.CopyProjectFile();
+        var configPath = Path.ChangeExtension(fwDataPath, ".motif.toml");
+        File.WriteAllText(configPath, "[parser]\nwork-limit = \"lots\"\n");
+        var managedRoot = Path.Combine(_scratchRoot, "bad-config-worker-root");
+        Directory.CreateDirectory(_scratchRoot);
+        var parserPath = Path.Combine(_scratchRoot, "placeholder-parser");
+        File.WriteAllText(parserPath, string.Empty);
+
+        using var workerRoot = MotifSettings.Push((MotifSettings.WorkerRoot, managedRoot));
+
+        var incompatible = AssessCommand.Assess(new AssessRequest(fwDataPath,
+                new SelectionRequest(false, [], ["alpha"], false, null),
+                ReplaceAssessmentId: "assessment/00000000-0000-0000-0000-000000000001",
+                NoStore: true),
+            managedRoot, parserPath, null, CancellationToken.None);
+        Assert.False(incompatible.Succeeded);
+        Assert.Equal(RefusalCodes.AssessNoStoreIncompatible, incompatible.Refusal!.Code);
+
+        var badConfig = AssessCommand.Assess(new AssessRequest(fwDataPath,
+                new SelectionRequest(false, [], ["alpha"], false, null),
+                NoStore: true),
+            managedRoot, parserPath, null, CancellationToken.None);
+        Assert.False(badConfig.Succeeded);
+        Assert.Equal("config.invalid", badConfig.Refusal!.Code);
+
+        Assert.False(Directory.Exists(managedRoot));
+        Assert.False(File.Exists(Path.ChangeExtension(fwDataPath, ".motif.db")));
+    }
+
     [RealParserFact]
     public void NoStoreRealParserSucceedsWithoutStoreOrWorkerRootFiles()
     {
@@ -173,6 +208,7 @@ public sealed class AssessNoStoreCommandTests(PristineProjectFixture pristine) :
         var managedRoot = Path.Combine(_scratchRoot, "real-absent-worker-root");
         var expectedRevision = BaselineCapturePublisher.DigestCapturedFiles(fwDataPath, CancellationToken.None);
 
+        using var workerRoot = MotifSettings.Push((MotifSettings.WorkerRoot, managedRoot));
         var outcome = AssessCommand.Assess(new AssessRequest(fwDataPath,
             new SelectionRequest(false, [], ["motifa", "motifb", "mofita"], false, null),
             NoStore: true), managedRoot);

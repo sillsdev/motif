@@ -110,7 +110,7 @@ public static partial class AssessCommand
             var scratchRoot = MachineScope.UniqueScratch("motif-assess-no-store-");
             try
             {
-                using var noStoreSetting = ListedStemGuesses.Hold(request.ProjectPath);
+                using var noInvocations = PanGlossInvocationStore.BeginSuppressed();
                 using var noStoreInvoker = new PanGlossInvoker(parserPath).ForProject(request.ProjectPath);
                 var noStoreAssessor = new LazyPanGlossAssessor(() => new PanGlossAssessor(
                     new EphemeralAssessorPaths(Path.Combine(scratchRoot, "runs")),

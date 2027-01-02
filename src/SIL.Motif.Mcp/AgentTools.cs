@@ -1045,8 +1045,9 @@ internal static class AgentTools
         if (outPath is null && args.Flag("force"))
             throw new ToolArgumentException("tool.invalid-argument", "force replaces the file out names; give out too.");
         if (stored is not null && noStore)
-            throw new ToolArgumentException("tool.invalid-argument",
-                "Give either an assessment id to page or no_store to measure without a store, not both.");
+            return ToolOutcome.Refused(new Refusal(
+                RefusalCodes.AssessNoStoreIncompatible, FailureReason.InvalidArgument,
+                "Give either an assessment id to page or no_store to measure without a store, not both."));
         if (wordsFile is not null && ReadFileGuard.Check(wordsFile, context.ProjectPath, context.Actor, argument: "words_file") is { } wordsRefused)
             return ToolOutcome.Refused(wordsRefused);
         var named = WordListFile.Resolve(args.List("words"), wordsFile, args.WordsFileContent);
