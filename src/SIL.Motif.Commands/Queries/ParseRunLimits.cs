@@ -23,14 +23,21 @@ public static class ParseRunLimits
     /// <summary>Resolves a Selection's limits into the parser work limit and the time safety net a run is given.</summary>
     /// <param name="limits">The Selection's saved limits; an explicit time the user chose is kept as typed.</param>
     /// <param name="rate">The measured or typical parser rate used to size an estimated safety net.</param>
-    public static TrialLimits Resolve(SelectionParsingLimits limits, ParserAttemptRate rate)
+    public static TrialLimits Resolve(SelectionParsingLimits limits, ParserAttemptRate rate) =>
+        ResolveWithDetail(limits, rate).Limits;
+
+    /// <summary>
+    /// Resolves a Selection's limits and reports when the worked-out safety-net ceiling capped an estimated limit.
+    /// An explicit time chosen by a person is kept as typed and never capped.
+    /// </summary>
+    internal static (TrialLimits Limits, string? CeilingDetail) ResolveWithDetail(SelectionParsingLimits limits, ParserAttemptRate rate)
     {
         ArgumentNullException.ThrowIfNull(limits);
         ArgumentNullException.ThrowIfNull(rate);
-        var time = limits.TimeMode == SelectionTimeLimitMode.Explicit && limits.ExplicitPerWordLimitMs is { } explicitMs
-            ? TimeSpan.FromMilliseconds(explicitMs)
-            : SafetyNetTime(limits.PerWordParserWorkLimit, rate);
-        return new TrialLimits(time, limits.PerWordParserWorkLimit);
+        if (limits.TimeMode == SelectionTimeLimitMode.Explicit && limits.ExplicitPerWordLimitMs is { } explicitMs)
+            return (new TrialLimits(TimeSpan.FromMilliseconds(explicitMs), limits.PerWordParserWorkLimit), null);
+        var (time, ceilingDetail) = SafetyNetWithDetail(limits.PerWordParserWorkLimit, rate);
+        return (new TrialLimits(time, limits.PerWordParserWorkLimit), ceilingDetail);
     }
 
     /// <summary>
@@ -50,10 +57,15 @@ public static class ParseRunLimits
         BaselineToken? baseline, SelectionParsingLimits policy, string? parserPath, string? assessmentKind = null,
         IReadOnlyList<AssessmentKind>? collect = null)
     {
-        var limits = Resolve(policy, rate);
-        return policy.TimeMode != SelectionTimeLimitMode.Explicit && baseline is not null
+        var (limits, ceilingDetail) = ResolveWithDetail(policy, rate);
+        if (policy.TimeMode == SelectionTimeLimitMode.Explicit)
+            return new Assess.BeforeAssessmentReuse.AdoptedSafetyNet(limits, null);
+        var adopted = baseline is not null
             ? Assess.BeforeAssessmentReuse.AdoptEarlierSafetyNet(database, baseline, limits, parserPath, assessmentKind, collect)
             : new Assess.BeforeAssessmentReuse.AdoptedSafetyNet(limits, null);
+        return adopted.Detail is null && ceilingDetail is not null
+            ? adopted with { Detail = ceilingDetail }
+            : adopted;
     }
 
     /// <summary>
@@ -107,6 +119,14 @@ public static class ParseRunLimits
     /// <summary>The second pass's per-word time net when no estimate sizes one: one hour.</summary>
     public static readonly TimeSpan SecondPassFallbackNet = TimeSpan.FromHours(1);
 
+    /// <summary>
+    /// The upper bound on a worked-out per-word time safety net: one hour, matching <see cref="SecondPassFallbackNet"/>.
+    /// Covers the default second pass (800 s at typical speed) with 4.5x headroom while capping pathological rates.
+    /// </summary>
+    public static readonly TimeSpan SafetyNetCeiling = SecondPassFallbackNet;
+
+    internal const string CeilingNotePrefix = "worked-out time limit capped at ";
+
     /// <summary>The least silence that stops a <c>pangloss batch</c> as hung: grammar load, a stalled disk or a starved machine can pause output this long.</summary>
     public static readonly TimeSpan BatchStallFloor = TimeSpan.FromMinutes(10);
 
@@ -126,13 +146,47 @@ public static class ParseRunLimits
     /// <summary>How many times the first pass's work limit the second pass allows when the project declares none.</summary>
     public const long SecondPassFactor = 10;
 
-    /// <summary>The estimated-mode safety net for a parser work limit, or null when the cap is unbounded or too large to size.</summary>
-    public static TimeSpan? SafetyNetTime(ParserWorkLimit parserWorkLimit, ParserAttemptRate rate)
+    /// <summary>The estimated-mode safety net for a parser work limit, capped at <see cref="SafetyNetCeiling"/>, or null when unbounded.</summary>
+    public static TimeSpan? SafetyNetTime(ParserWorkLimit parserWorkLimit, ParserAttemptRate rate) =>
+        SafetyNetWithDetail(parserWorkLimit, rate).Time;
+
+    internal static (TimeSpan? Time, string? CeilingDetail) SafetyNetWithDetail(ParserWorkLimit parserWorkLimit, ParserAttemptRate rate)
     {
         var estimate = ParserWorkLimitEstimator.Calculate(parserWorkLimit, rate);
-        if (estimate?.PerWordTimeLimitMs is not { } milliseconds) return null;
-        try { return TimeSpan.FromMilliseconds(checked((double)milliseconds * SafetyNetFactor)); }
-        catch (OverflowException) { return null; }
+        if (estimate is null) return (null, null);
+        if (estimate.CeilingApplied)
+        {
+            var estimateText = estimate.UnclampedPerWordTimeLimitMs is { } rawMs
+                ? $"{Math.Round((decimal)rawMs * SafetyNetFactor / 1000m, 0)} s"
+                : "above range";
+            var ceilingSeconds = (long)SafetyNetCeiling.TotalSeconds;
+            return (SafetyNetCeiling, $"{CeilingNotePrefix}{ceilingSeconds} s ceiling (estimate was {estimateText})");
+        }
+        if (estimate.PerWordTimeLimitMs is not { } milliseconds) return (null, null);
+        try
+        {
+            var net = TimeSpan.FromMilliseconds(checked((double)milliseconds * SafetyNetFactor));
+            if (net > SafetyNetCeiling)
+            {
+                var ceilingSeconds = (long)SafetyNetCeiling.TotalSeconds;
+                return (SafetyNetCeiling, $"{CeilingNotePrefix}{ceilingSeconds} s ceiling (estimate was {(long)Math.Round(net.TotalSeconds)} s)");
+            }
+            return (net, null);
+        }
+        catch (OverflowException)
+        {
+            var ceilingSeconds = (long)SafetyNetCeiling.TotalSeconds;
+            return (SafetyNetCeiling, $"{CeilingNotePrefix}{ceilingSeconds} s ceiling (estimate was above range)");
+        }
+    }
+
+    internal static string? ExtractCeilingNote(string? detail)
+    {
+        if (string.IsNullOrEmpty(detail)) return null;
+        var start = detail.IndexOf(CeilingNotePrefix, StringComparison.Ordinal);
+        if (start < 0) return null;
+        var end = detail.IndexOf(';', start);
+        return (end < 0 ? detail[start..] : detail[start..end]).Trim();
     }
 
     /// <summary>The parser rate the project's latest Coverage Assessment measured, or the typical rate.</summary>

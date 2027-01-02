@@ -106,10 +106,10 @@ public sealed partial class TrialBaselineRowRepairTests
     private void StoreRateFor(int limitMilliseconds)
     {
         const decimal work = 1_000_000m;
-        const decimal probe = 1_000_000m;
-        var atProbe = ParseRunLimits.SafetyNetTime(ParserWorkLimit.Default,
-            ParserWorkLimitEstimator.FromTotals(work, probe))!.Value.TotalMilliseconds;
-        var elapsed = (long)(probe * limitMilliseconds / (decimal)atProbe);
+        var typical = ParserWorkLimitEstimator.TypicalMachineRate;
+        var atTypical = ParseRunLimits.SafetyNetTime(ParserWorkLimit.Default, typical)!.Value.TotalMilliseconds;
+        var probe = work * typical.MillisecondsPerAttempt / ParserWorkLimit.WorkPerAttempt;
+        var elapsed = (long)(probe * limitMilliseconds / (decimal)atTypical);
         var stored = ProjectStoreCommand.Run(_fwDataPath, MotifProductVersion.CurrentText, (database, _) =>
         {
             using var connection = database.OpenConnection();

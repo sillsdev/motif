@@ -262,4 +262,66 @@ public sealed class ParseRunLimitsTests
     [Fact]
     public void AnUnboundedParserWorkLimitSendsAnUnboundedWorkCap() =>
         Assert.Equal("unbounded", ParserWorkLimit.Unbounded.ToWorkCapArgument());
+
+    [Fact]
+    public void AWorkedOutLimitBelowTheCeilingIsNotCappedOrReported()
+    {
+        var estimate = ParserWorkLimitEstimator.Calculate(ParserWorkLimit.Default, Typical)!;
+        var (time, detail) = ParseRunLimits.SafetyNetWithDetail(ParserWorkLimit.Default, Typical);
+
+        Assert.False(estimate.CeilingApplied);
+        Assert.Null(estimate.UnclampedPerWordTimeLimitMs);
+        Assert.Equal(TimeSpan.FromSeconds(80), time);
+        Assert.Null(detail);
+    }
+
+    [Fact]
+    public void ASlowTestParserIsClampedToTheCeilingAndReportedInTrialOutput()
+    {
+        // 1,000 ms/attempt * 200,000 attempts gives a 20,000,000 s safety net.
+        var verySlow = new ParserAttemptRate(1_000m, IsTypicalMachine: false);
+
+        var estimate = ParserWorkLimitEstimator.Calculate(ParserWorkLimit.Default, verySlow)!;
+        Assert.True(estimate.CeilingApplied);
+        Assert.Equal(ParserWorkLimitEstimator.MaxPerWordTimeLimitMs, estimate.PerWordTimeLimitMs);
+        Assert.Equal(2_000_000_000L, estimate.UnclampedPerWordTimeLimitMs);
+
+        var (time, detail) = ParseRunLimits.SafetyNetWithDetail(ParserWorkLimit.Default, verySlow);
+        Assert.Equal(ParseRunLimits.SafetyNetCeiling, time);
+        Assert.NotNull(detail);
+        Assert.Contains("3600 s ceiling", detail);
+        Assert.Contains("20000000 s", detail);
+
+        var line = TrialTimes.Line(5, [new SIL.Motif.Contract.Responses.TrialPhase(
+            SIL.Motif.Contract.Responses.TrialPhaseNames.ParseBefore, 1) { Detail = detail }], null);
+        Assert.Contains("3600 s ceiling", line);
+    }
+
+    [Fact]
+    public void AnOverflowingRateClampsFiniteWorkToTheCeilingAndReportsIt()
+    {
+        var extreme = new ParserAttemptRate(decimal.MaxValue / 10m, IsTypicalMachine: false);
+
+        var estimate = ParserWorkLimitEstimator.Calculate(ParserWorkLimit.Default, extreme)!;
+        Assert.True(estimate.CeilingApplied);
+        Assert.Equal(ParserWorkLimitEstimator.MaxPerWordTimeLimitMs, estimate.PerWordTimeLimitMs);
+        Assert.Null(estimate.UnclampedPerWordTimeLimitMs);
+
+        var (time, detail) = ParseRunLimits.SafetyNetWithDetail(ParserWorkLimit.Default, extreme);
+        Assert.Equal(ParseRunLimits.SafetyNetCeiling, time);
+        Assert.Contains("3600 s ceiling", detail);
+    }
+
+    [Fact]
+    public void AnExplicitUserLimitAboveTheCeilingStaysAsGiven()
+    {
+        var twoHoursMs = (int)TimeSpan.FromHours(2).TotalMilliseconds;
+        var verySlow = new ParserAttemptRate(1_000m, IsTypicalMachine: false);
+
+        var (limits, detail) = ParseRunLimits.ResolveWithDetail(
+            SelectionLimitPolicy.Explicit(ParserWorkLimit.Default, twoHoursMs), verySlow);
+
+        Assert.Equal(TimeSpan.FromHours(2), limits.PerWordLimit);
+        Assert.Null(detail);
+    }
 }

@@ -11,13 +11,26 @@ public sealed record ParserAttemptRate(decimal MillisecondsPerAttempt, bool IsTy
 public sealed record ParserWorkLimitEstimate(
     decimal EstimatedMilliseconds,
     long? PerWordTimeLimitMs,
-    bool IsTypicalMachine);
+    bool IsTypicalMachine)
+{
+    /// <summary>Whether the worked-out <see cref="PerWordTimeLimitMs"/> was capped at <see cref="ParserWorkLimitEstimator.MaxPerWordTimeLimitMs"/>.</summary>
+    public bool CeilingApplied { get; init; }
+
+    /// <summary>The uncapped rounded-up time limit in milliseconds when <see cref="CeilingApplied"/> is true and it fits in <see cref="long"/>.</summary>
+    public long? UnclampedPerWordTimeLimitMs { get; init; }
+}
 
 /// <summary>Derives setup estimates from stored parser timing or a documented typical-machine rate.</summary>
 public static class ParserWorkLimitEstimator
 {
     /// <summary>The fallback rate estimates 250,000 analysis attempts per second.</summary>
     public const decimal TypicalMachineMillisecondsPerAttempt = 0.004m;
+
+    /// <summary>
+    /// The upper bound on a worked-out per-word time limit in milliseconds (6 minutes), so multiplying by
+    /// <see cref="ParseRunLimits.SafetyNetFactor"/> yields the one-hour <see cref="ParseRunLimits.SafetyNetCeiling"/>.
+    /// </summary>
+    public const long MaxPerWordTimeLimitMs = 360_000;
 
     /// <summary>The fallback rate used before an Assessment has usable parser statistics.</summary>
     public static ParserAttemptRate TypicalMachineRate { get; } =
@@ -32,7 +45,7 @@ public static class ParserWorkLimitEstimator
             ? new ParserAttemptRate(elapsedMs * ParserWorkLimit.WorkPerAttempt / parserWork, IsTypicalMachine: false)
             : TypicalMachineRate;
 
-    /// <summary>Calculates the estimate and ten-times time cap, rounded up to a whole second.</summary>
+    /// <summary>Calculates the estimate and ten-times time cap, rounded up to a whole second and capped at <see cref="MaxPerWordTimeLimitMs"/>.</summary>
     /// <param name="parserWorkLimit">The finite per-word parser work limit.</param>
     /// <param name="rate">The measured parser rate or the fallback rate.</param>
     /// <returns><see langword="null"/> when the parser work limit is unbounded.</returns>
@@ -51,12 +64,22 @@ public static class ParserWorkLimitEstimator
             estimatedMilliseconds = parserWorkLimit.Work!.Value * rate.MillisecondsPerAttempt / ParserWorkLimit.WorkPerAttempt;
             var timeLimitSeconds = decimal.Ceiling(estimatedMilliseconds * 10m / 1000m);
             var timeLimitMs = timeLimitSeconds * 1000m;
-            return new ParserWorkLimitEstimate(estimatedMilliseconds,
-                timeLimitMs <= long.MaxValue ? (long)timeLimitMs : null, rate.IsTypicalMachine);
+            if (timeLimitMs > MaxPerWordTimeLimitMs)
+            {
+                return new ParserWorkLimitEstimate(estimatedMilliseconds, MaxPerWordTimeLimitMs, rate.IsTypicalMachine)
+                {
+                    CeilingApplied = true,
+                    UnclampedPerWordTimeLimitMs = timeLimitMs <= long.MaxValue ? (long)timeLimitMs : null,
+                };
+            }
+            return new ParserWorkLimitEstimate(estimatedMilliseconds, (long)timeLimitMs, rate.IsTypicalMachine);
         }
         catch (OverflowException)
         {
-            return new ParserWorkLimitEstimate(decimal.MaxValue, null, rate.IsTypicalMachine);
+            return new ParserWorkLimitEstimate(decimal.MaxValue, MaxPerWordTimeLimitMs, rate.IsTypicalMachine)
+            {
+                CeilingApplied = true,
+            };
         }
     }
 }
