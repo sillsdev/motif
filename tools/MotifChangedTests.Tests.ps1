@@ -161,6 +161,18 @@ try {
     Assert-True (-not (Get-Filtered 'TwoTests' @{ AllHere = 'why' })) '-AllHere lifts the limit'
     Assert-True (-not (Get-Filtered 'TwoTests' @{ Project = 'P.Small'; CapSeconds = 500 })) 'a project under the limit is not counted'
 
+    # A checkout or TEMP directory under bin/ or obj/ (like Windows CI's bin\t) must not hide test sources; only bin/obj inside the project are skipped.
+    $underBin = Join-Path $outside 'bin/t/repo'
+    $binTestDir = Join-Path $underBin 'tests/SIL.Motif.Tests.A'
+    New-Item -ItemType Directory -Force -Path (Join-Path $binTestDir 'bin'), (Join-Path $binTestDir 'obj') | Out-Null
+    Set-Content -LiteralPath (Join-Path $binTestDir 'TwoTests.cs') -Value "namespace T;`npublic sealed class TwoTests { [Fact] public void A() {} }"
+    Set-Content -LiteralPath (Join-Path $binTestDir 'bin/GenBinTests.cs') -Value "namespace T;`npublic sealed class GenBinTests { [Fact] public void A() {} }"
+    Set-Content -LiteralPath (Join-Path $binTestDir 'obj/GenObjTests.cs') -Value "namespace T;`npublic sealed class GenObjTests { [Fact] public void A() {} }"
+    Set-Content -LiteralPath (Join-Path $underBin 'tests/test-shard-weights.json') -Value '{ "T.TwoTests": 20, "T.GenBinTests": 20, "T.GenObjTests": 20 }'
+    Assert-True ((Get-Filtered 'TwoTests' @{ RepoRoot = $underBin }) -match 'does not run') 'repo under bin/t still refuses over-cap filter'
+    Assert-True (-not (Get-Filtered 'GenBinTests' @{ RepoRoot = $underBin })) 'project bin/ subdirectory is still skipped'
+    Assert-True (-not (Get-Filtered 'GenObjTests' @{ RepoRoot = $underBin })) 'project obj/ subdirectory is still skipped'
+
     # Read rather than run, so this check never starts a second test.ps1 inside a gate.
     $script = Get-Content -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'test.ps1') -Raw
     $asks = $script.IndexOf('Confirm-MotifFullRun -All')
