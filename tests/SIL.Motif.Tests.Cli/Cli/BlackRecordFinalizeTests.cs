@@ -888,8 +888,9 @@ public sealed class BlackRecordFinalizeTests : IDisposable
         var withdrawnItem = Item(withdrawnIssue);
         Assert.Equal("closed", withdrawnItem.Status);
         Assert.Equal("dropped", withdrawnItem.Outcome);
-        Assert.Contains(withdrawnId, withdrawnItem.ClosingNote ?? "", StringComparison.Ordinal);
-        Assert.Contains("withdrawn", withdrawnItem.ClosingNote ?? "", StringComparison.Ordinal);
+        var withdrawnNote = (withdrawnItem.ClosingNote ?? "").Replace("\\_", "_", StringComparison.Ordinal);
+        Assert.Contains(withdrawnId, withdrawnNote, StringComparison.Ordinal);
+        Assert.Contains("withdrawn", withdrawnNote, StringComparison.Ordinal);
 
         var rejectedId = GlossDraft("rj");
         Assert.True(Black("rj", rung: 1, section: "2").Succeeded);
@@ -912,7 +913,7 @@ public sealed class BlackRecordFinalizeTests : IDisposable
         var oldItem = Item(oldIssue);
         Assert.Equal("closed", oldItem.Status);
         Assert.Equal("dropped", oldItem.Outcome);
-        Assert.Contains(replacementId, oldItem.ClosingNote ?? "", StringComparison.Ordinal);
+        Assert.Contains(replacementId, (oldItem.ClosingNote ?? "").Replace("\\_", "_", StringComparison.Ordinal), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -940,8 +941,9 @@ public sealed class BlackRecordFinalizeTests : IDisposable
         var closedItem = Item(filedId);
         Assert.Equal("closed", closedItem.Status);
         Assert.Equal("dropped", closedItem.Outcome);
-        Assert.Contains("discard-me", closedItem.ClosingNote ?? "", StringComparison.Ordinal);
-        Assert.Contains(draftId, closedItem.ClosingNote ?? "", StringComparison.Ordinal);
+        var closedNote = (closedItem.ClosingNote ?? "").Replace("\\_", "_", StringComparison.Ordinal);
+        Assert.Contains("discard-me", closedNote, StringComparison.Ordinal);
+        Assert.Contains(draftId, closedNote, StringComparison.Ordinal);
 
         // Reopened draft discarded reverts to the finalized Proposal, so its tracker issue must stay open.
         var keptId = GlossDraft("keep-on-reopen-discard");
