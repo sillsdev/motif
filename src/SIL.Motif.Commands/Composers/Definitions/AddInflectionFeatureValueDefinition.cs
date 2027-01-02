@@ -22,7 +22,8 @@ internal sealed class AddInflectionFeatureValueDefinition : ComposerDefinition<A
         Field.Id("feature", IdRole.Reference, required: true),
         Field.Text("name", required: true),
         Field.Text("abbreviation"),
-        Field.Text("ws"));
+        Field.Text("ws"),
+        Field.Text("catalogSourceId"));
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =

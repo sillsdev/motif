@@ -151,5 +151,40 @@ public sealed class AddInflectionFeatureValueComposerTests : IDisposable
 
         using var nullWs = JsonDocument.Parse($$"""{"feature":"{{_possession.Value}}","name":"None","ws":null}""");
         Assert.Throws<ContractParseException>(() => AddInflectionFeatureValueIntentParser.Parse(nullWs.RootElement));
+
+        using var withCatalog = JsonDocument.Parse(
+            $$"""{"feature":"{{_possession.Value}}","name":"None","catalogSourceId":"vNone"}""");
+        Assert.Equal("vNone", AddInflectionFeatureValueIntentParser.Parse(withCatalog.RootElement).Value.CatalogSourceId);
+
+        using var nullCatalog = JsonDocument.Parse(
+            $$"""{"feature":"{{_possession.Value}}","name":"None","catalogSourceId":null}""");
+        Assert.Throws<ContractParseException>(() => AddInflectionFeatureValueIntentParser.Parse(nullCatalog.RootElement));
+    }
+
+    [Fact]
+    public void CatalogSourceId_WhenGiven_IsTrimmedAndPersisted_AndRefusesBlank()
+    {
+        var withTag = AddInflectionFeatureValueComposer.Build(
+            _cache, new(_possession, new("Alienable", "al", "  vAlien  ")));
+        var valueId = Created(Proposal(withTag), FsClosedFeatureValuesOperationKinds.Create);
+        var setTag = Assert.Single(withTag, op => op.Kind == CatalogSourceIdOperationKinds.Set);
+        Assert.Equal(valueId, setTag.Target);
+
+        ApplyOps(_cache, withTag);
+        var withoutTag = AddInflectionFeatureValueComposer.Build(
+            _cache, new(_possession, new("Inalienable", "inal")));
+        Assert.DoesNotContain(withoutTag, op => op.Kind == CatalogSourceIdOperationKinds.Set);
+        ApplyOps(_cache, withoutTag);
+
+        new FwDataProjectLoader().SavePrivate(_cache);
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(_cache.ProjectId.Path);
+        var stored = Get<IFsClosedFeature>(reopened, _possession);
+        var alien = Assert.Single(stored.ValuesOC, item => item.Name.get_String(reopened.DefaultAnalWs).Text == "Alienable");
+        Assert.Equal("vAlien", alien.CatalogSourceId);
+        var inalien = Assert.Single(stored.ValuesOC, item => item.Name.get_String(reopened.DefaultAnalWs).Text == "Inalienable");
+        Assert.True(string.IsNullOrEmpty(inalien.CatalogSourceId));
+
+        Assert.Throws<InvalidOperationException>(() =>
+            AddInflectionFeatureValueComposer.Build(_cache, new(_possession, new("Neutral", CatalogSourceId: "   "))));
     }
 }

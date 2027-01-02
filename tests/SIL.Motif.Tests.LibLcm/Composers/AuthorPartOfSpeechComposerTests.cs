@@ -188,9 +188,39 @@ public sealed class AuthorPartOfSpeechComposerTests : IDisposable
     {
         var parent = CanonicalId.Mint();
         using var document = JsonDocument.Parse(
-            $$"""{"name":"noun","ws":"en","abbreviation":"n","parent":"{{parent.Value}}"}""");
-        Assert.Equal(new AuthorPartOfSpeechIntent("noun", "en", "n", parent),
+            $$"""{"name":"noun","ws":"en","abbreviation":"n","parent":"{{parent.Value}}","catalogSourceId":"Noun"}""");
+        Assert.Equal(new AuthorPartOfSpeechIntent("noun", "en", "n", parent, "Noun"),
             AuthorPartOfSpeechIntentParser.Parse(document.RootElement));
+    }
+
+    [Fact]
+    public void CatalogSourceId_WhenGiven_IsTrimmedAndPersisted_AndRefusesBlank()
+    {
+        var withTag = AuthorPartOfSpeechComposer.Build(_cache,
+            new AuthorPartOfSpeechIntent("Determiner", Ws(_cache), "det", CatalogSourceId: "  Determiner  "));
+        var create = Assert.Single(withTag, op => op.Kind == CmPossibilityListPossibilitiesOperationKinds.Create);
+        var setTag = Assert.Single(withTag, op => op.Kind == CatalogSourceIdOperationKinds.Set);
+        Assert.Equal(create.EntityId, setTag.Target);
+        Assert.Contains(setTag.DependsOn, d => d.OperationId == create.OperationId);
+
+        var proposal = Proposal(withTag);
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "author-part-of-speech-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
+
+        new FwDataProjectLoader().SavePrivate(_cache);
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(_cache.ProjectId.Path);
+        var stored = Assert.IsAssignableFrom<IPartOfSpeech>(Repository(reopened).GetObject(create.EntityId!.Value.ToGuid()));
+        Assert.Equal("Determiner", stored.CatalogSourceId);
+
+        var withoutTag = AuthorPartOfSpeechComposer.Build(_cache,
+            new AuthorPartOfSpeechIntent("Particle", Ws(_cache)));
+        Assert.DoesNotContain(withoutTag, op => op.Kind == CatalogSourceIdOperationKinds.Set);
+
+        Assert.Throws<InvalidOperationException>(() => AuthorPartOfSpeechComposer.Build(_cache,
+            new AuthorPartOfSpeechIntent("Particle", Ws(_cache), CatalogSourceId: "   ")));
+
+        using var nullTag = JsonDocument.Parse("""{"name":"noun","ws":"en","catalogSourceId":null}""");
+        Assert.Throws<ContractParseException>(() => AuthorPartOfSpeechIntentParser.Parse(nullTag.RootElement));
     }
 
 
