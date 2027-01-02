@@ -60,7 +60,7 @@ function Add-MotifSourceTestMethods {
     $pattern = [regex]::new('(?m)^(?<indent>[ \t]*)(?<mods>(?:(?:public|internal|private|protected|sealed|static|abstract|partial)[ \t]+)*)class[ \t]+(?<class>\w+)' +
         '|\[[ \t]*(?:\w+\.)*\w*(?:Fact|Theory)\w*[ \t]*[\(\]][\s\S]*?\b(?:public|internal)\s+(?:(?:static|async|new|override|virtual|unsafe)\s+)*[\w.<>\[\]?,]+\s+(?<method>\w+)\s*(?:<[\w, ]*>)?\(')
     foreach ($path in [IO.Directory]::EnumerateFiles($Directory, '*.cs', [IO.SearchOption]::AllDirectories)) {
-        if ($path -match '[\\/](bin|obj)[\\/]') { continue }
+        if ([IO.Path]::GetRelativePath($Directory, $path) -match '(^|[\\/])(bin|obj)[\\/]') { continue }
         $text = [IO.File]::ReadAllText($path)
         if (-not ($text.Contains('Fact') -or $text.Contains('Theory'))) { continue }
         $namespace = if ($text -match '(?m)^\s*namespace\s+([\w.]+)') { "$($Matches[1])." } else { '' }
