@@ -80,6 +80,23 @@ public sealed class SourcePathCheckTests
     }
 
     [Fact]
+    public void AgentTraversalOutsideAllowedRootsReportsConfinementBeforeCorporaEscape()
+    {
+        var root = MachineScope.UniqueScratch("source-path-agent-");
+        var projectDir = Path.Combine(root, "project");
+        var cwd = Path.Combine(root, "cwd");
+        var projectPath = Path.Combine(projectDir, "lang.fwdata");
+
+        var escapedRoots = SourcePathCheck.Check("../../../outside.tsv", projectPath, isAgent: true, workingDirectory: cwd, isWindows: false);
+        Assert.NotNull(escapedRoots);
+        Assert.Equal(RefusalCodes.ReadInputOutsideAllowedRoots, escapedRoots.Code);
+
+        var escapedCorporaOnly = SourcePathCheck.Check("../words.tsv", projectPath, isAgent: true, workingDirectory: cwd, isWindows: false);
+        Assert.NotNull(escapedCorporaOnly);
+        Assert.Equal(RefusalCodes.SourcePathInvalid, escapedCorporaOnly.Code);
+    }
+
+    [Fact]
     public void MachineLocalHelperMatchesTrimmedAbsolutePathsOnly()
     {
         var absolute = MachineScope.Scratch("local", "words.tsv");

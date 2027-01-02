@@ -40,6 +40,7 @@ internal static class SourcePathCheck
 
         var cwd = string.IsNullOrWhiteSpace(workingDirectory) ? MachineScope.CurrentDirectory : workingDirectory;
         string candidate;
+        var escapesCorpora = false;
         if (Path.IsPathRooted(trimmed))
         {
             candidate = trimmed;
@@ -60,21 +61,22 @@ internal static class SourcePathCheck
             {
                 return InvalidPath(trimmed, "The Source path is not valid on this system.", argument);
             }
-            if (EscapesCorpora(corpora, candidate, windows) || (windows && !HostPlatform.IsWindows && EscapesRelativeRoot(trimmed, true)))
-                return InvalidPath(trimmed,
-                    $"The relative Source path '{trimmed}' escapes the project's corpora folder. Move the file into the corpora folder or give an absolute path.",
-                    argument);
+            escapesCorpora = EscapesCorpora(corpora, candidate, windows) || (windows && !HostPlatform.IsWindows && EscapesRelativeRoot(trimmed, true));
         }
         else
         {
-            if (EscapesRelativeRoot(trimmed, windows))
-                return InvalidPath(trimmed,
-                    $"The relative Source path '{trimmed}' escapes the project's corpora folder. Move the file into the corpora folder or give an absolute path.",
-                    argument);
+            escapesCorpora = EscapesRelativeRoot(trimmed, windows);
             candidate = trimmed;
         }
 
-        return ReadFileGuard.CheckDirectory(candidate, projectPath, isAgent, cwd, argument: argument);
+        // Check confinement first so agents traversing outside allowed roots get read.input-outside-allowed-roots.
+        if (ReadFileGuard.CheckDirectory(candidate, projectPath, isAgent, cwd, argument: argument) is { } confined)
+            return confined;
+        if (escapesCorpora)
+            return InvalidPath(trimmed,
+                $"The relative Source path '{trimmed}' escapes the project's corpora folder. Move the file into the corpora folder or give an absolute path.",
+                argument);
+        return null;
     }
 
     /// <summary>Whether <paramref name="path"/> is a non-empty absolute path (stored machine-locally).</summary>
