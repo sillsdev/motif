@@ -358,6 +358,17 @@ public sealed partial class PendingTrialArgvTests(
         Assert.True(old.ExitCode == 0, old.Error);
         var oldIds = ProjectionJson.Deserialize<AssessCommandResponse>(old.Output)!.AssessmentIds;
         Assert.NotEmpty(oldIds);
+        // Advance the Baseline so oldIds is prior-revision evidence while reusableIds stays current-revision.
+        using (var cacheLease = ProjectApplyLease.TryAcquire(path)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(path, cacheLease))
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
+                    .Create(TsStringUtils.MakeString("later-baseline-word", cache.DefaultVernWs)));
+            new FwDataProjectLoader().Save(cache);
+        }
+        var recaptured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);
+        Assert.True(recaptured.Succeeded, recaptured.Refusal?.Message);
         var reusable = await RunInProcessWithParserAsync(root, FakeParser.ExecutablePath, "assess", path, "--words", wordsPath, "--json");
         Assert.True(reusable.ExitCode == 0, reusable.Error);
         var reusableIds = ProjectionJson.Deserialize<AssessCommandResponse>(reusable.Output)!.AssessmentIds;
@@ -369,7 +380,7 @@ public sealed partial class PendingTrialArgvTests(
         var project = new ProjectLocator(Path.GetFullPath(path), Path.GetFileNameWithoutExtension(path));
         using var database = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, MotifProductVersion.Current)
             .OpenOwned(project);
-        // Seed newer standalone Assessments after reusableIds; clean-by-definition already released oldIds inline.
+        // Seed newer standalone non-pasted-words Assessments after reusableIds to exceed the count cap.
         var kinds = new SortedSet<string>(StringComparer.Ordinal);
         var saved = DateTimeOffset.MinValue;
         using (var connection = database.OpenConnection())
@@ -404,7 +415,9 @@ public sealed partial class PendingTrialArgvTests(
         Assert.NotEmpty(before);
         var assessments = new AssessmentRepository(database);
         Assert.All(before, id => Assert.Equal(id, assessments.Get(id).AssessmentId));
+        Assert.All(reusableIds, id => Assert.Equal(id, assessments.Get(id).AssessmentId));
         Assert.All(oldIds, id => Assert.Throws<KeyNotFoundException>(() => assessments.Get(id)));
+        Assert.All(kinds, kind => Assert.Throws<KeyNotFoundException>(() => assessments.Get($"seeded-{kind}-00")));
     }
 
     private static async Task<CliProcessResult> RunInProcessWithParserAsync(string root, string parser, params string[] arguments)
