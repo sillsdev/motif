@@ -419,6 +419,8 @@
       "result": "Id of the category the compound has. Required for an exocentric rule; for an endocentric rule it optionally overrides the head's category.",
       "leftExceptionFeatures": "Ids of exception features from the project's Exception Features list. A stem stands as the left member only when it carries at least one of them; leave out for no restriction.",
       "rightExceptionFeatures": "Ids of exception features from the project's Exception Features list. A stem stands as the right member only when it carries at least one of them; leave out for no restriction.",
+      "leftFeatures": "Optional array of {feature, value} closed morphosyntactic inflection feature choices stored on the left member MSA (MsFeatures). Read by PanGloss on an endocentric non-head member to gate the rule and choose its stem name (divergence 142, #939); ignored on a head or exocentric member, and not read by FieldWorks' HCLoader yet (LT-22942).",
+      "rightFeatures": "Optional array of {feature, value} closed morphosyntactic inflection feature choices stored on the right member MSA (MsFeatures). Read by PanGloss on an endocentric non-head member to gate the rule and choose its stem name (divergence 142, #939); ignored on a head or exocentric member, and not read by FieldWorks' HCLoader yet (LT-22942).",
       "resultInflectionClass": "Id of the inflection class the compound takes, so only affixes of that class attach to it. It must belong to the category the compound has (the result category, else the head member's) or an ancestor of it. Allowed on both kinds.",
       "maxApps": "How many times an endocentric rule may apply to one word, 1 (the default) to 9; refused for an exocentric rule."
     },

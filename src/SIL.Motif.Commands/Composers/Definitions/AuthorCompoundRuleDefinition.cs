@@ -9,6 +9,10 @@ namespace SIL.Motif.Commands;
 /// <summary>Creates an endocentric or exocentric compound rule joining two stem categories.</summary>
 internal sealed class AuthorCompoundRuleDefinition : ComposerDefinition<AuthorCompoundRuleIntent>
 {
+    private static readonly IntentShape FeatureChoice = IntentShape.Of(
+        Field.Id("feature", IdRole.Reference, required: true),
+        Field.Id("value", IdRole.Reference, required: true));
+
     public override string Verb => "compose-author-compound-rule";
     public override string Composer => "AuthorCompoundRule";
     public override IReadOnlyList<string> Subjects { get; } = ["compounding"];
@@ -22,7 +26,9 @@ internal sealed class AuthorCompoundRuleDefinition : ComposerDefinition<AuthorCo
         Field.Ids("leftExceptionFeatures", IdRole.Reference),
         Field.Ids("rightExceptionFeatures", IdRole.Reference),
         Field.Id("resultInflectionClass", IdRole.Reference),
-        Field.Number("maxApps"));
+        Field.Number("maxApps"),
+        Field.Nested("leftFeatures", FeatureChoice, many: true),
+        Field.Nested("rightFeatures", FeatureChoice, many: true));
     public override ComposerExposure Exposure { get; } =
         new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_author_compound_rule");
     public override AuthorCompoundRuleIntent Parse(JsonElement authored) => AuthorCompoundRuleIntentParser.Parse(authored);
