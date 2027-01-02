@@ -43,6 +43,31 @@ internal static class CheckText
         if (check.PatternsNotRead is { } unread) text.AppendLine(unread);
         Rows("Words that stopped parsing", check.StoppedParsing, Readings);
         Rows("Words that lost an approved reading", check.LostApproved, Readings);
+        if (check.UnlistedGold is { } unlistedGold)
+        {
+            Line($"Unlisted gold/approved words: {unlistedGold.Checked} of {unlistedGold.TotalUnlisted} checked ({unlistedGold.Selection}); {unlistedGold.Losses.Count} lost a reading.");
+            if (unlistedGold.Skipped > 0)
+                Line($"  {unlistedGold.Skipped} unlisted gold/approved word(s) were not checked.");
+            if (unlistedGold.Note is { } note)
+                text.AppendLine("  " + note);
+            foreach (var loss in unlistedGold.Losses.Take(CheckResponse.RowsShown))
+            {
+                var kindLabel = loss.Kind switch
+                {
+                    "stopped-parsing" => "stopped parsing",
+                    "lost-approved" => "lost an approved reading",
+                    _ => "lost a reading",
+                };
+                Line($"  {loss.Word} ({kindLabel}): {string.Join(" | ", loss.LostReadings)}");
+            }
+            if (unlistedGold.Losses.Count > CheckResponse.RowsShown)
+                Line($"  and {unlistedGold.Losses.Count - CheckResponse.RowsShown} more; --json lists every one");
+            foreach (var cause in unlistedGold.Causes.Take(TrialGateEvaluation.MaxNamedLostCauses))
+            {
+                var approved = cause.ApprovedWordCount > 0 ? $" ({cause.ApprovedWordCount} approved)" : "";
+                Line($"  cause {cause.Cause}: {cause.WordCount} word(s){approved} -- {cause.DeclarationLine(LostReadingCauses.ReasonPlaceholder)}");
+            }
+        }
         if (check.DroppedGrammar is { } dropped)
         {
             if (!dropped.Checked)

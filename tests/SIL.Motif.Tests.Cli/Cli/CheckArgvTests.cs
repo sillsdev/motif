@@ -306,4 +306,43 @@ public sealed class CheckArgvTests
         Assert.Contains("Cost: 1.5 s, 0.25 MB written [load 0.4s, apply 0.1s, before 0.5s, after 0.3s, checks 0.2s, wait 0s].",
             text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void CheckTextRendersUnlistedGoldWarningsAndCausesAndOmitsWhenNull()
+    {
+        var bare = new CheckResponse("d", "r", "baseline", 1, 0,
+            new CheckRows<CheckGained>(0, []), new CheckRows<CheckReadings>(0, []), 0,
+            new CheckRows<CheckDoubled>(0, []), new CheckNever(0, 0, [], []), new CheckRows<CheckUnknown>(0, []),
+            new CheckRows<string>(0, []), [],
+            new CheckParserWork(0, 0, 0, new(0, 0, 0, 0, 0, 0), false), 0, null);
+        Assert.DoesNotContain("Unlisted gold/approved words",
+            global::SIL.Motif.Cli.Rendering.CheckText.Render(bare), StringComparison.Ordinal);
+
+        var populated = bare with
+        {
+            UnlistedGold = new CheckUnlistedGold(
+                TotalUnlisted: 5,
+                Checked: 2,
+                Skipped: 1,
+                Selection: "affected-set",
+                Losses:
+                [
+                    new CheckUnlistedGoldLoss("goldword", "lost-reading", ["a:gloss"], ["b:gloss"]),
+                ],
+                Causes:
+                [
+                    new SIL.Motif.Contract.Review.TrialLostCause("@entry:e1", 1, ["goldword"], 0, null),
+                ])
+            {
+                Note = "fallback note",
+            },
+        };
+        var text = global::SIL.Motif.Cli.Rendering.CheckText.Render(populated);
+        Assert.Contains("Unlisted gold/approved words: 2 of 5 checked (affected-set); 1 lost a reading.", text, StringComparison.Ordinal);
+        Assert.Contains("1 unlisted gold/approved word(s) were not checked.", text, StringComparison.Ordinal);
+        Assert.Contains("fallback note", text, StringComparison.Ordinal);
+        Assert.Contains("goldword (lost a reading): a:gloss", text, StringComparison.Ordinal);
+        Assert.Contains("cause @entry:e1: 1 word(s) -- @entry:e1\t<reason>", text, StringComparison.Ordinal);
+        Assert.Contains("1 unlisted gold/approved word lost a reading", populated.Summary, StringComparison.Ordinal);
+    }
 }
