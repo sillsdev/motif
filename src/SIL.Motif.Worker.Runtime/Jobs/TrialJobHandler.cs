@@ -1385,7 +1385,11 @@ internal sealed class TrialJobHandler
                 {
                     try
                     {
-                        await new Runtime.Review.TrialReviewPublisher(claim.Database) { Phases = publishPhases }
+                        await new Runtime.Review.TrialReviewPublisher(claim.Database)
+                            {
+                                Phases = publishPhases,
+                                CandidateFile = review.CandidatePath,
+                            }
                             .PublishAsync(new Runtime.Review.ReviewPublishRequest(claim.JobId), review.Ledger, CancellationToken.None)
                             .ConfigureAwait(false);
                         publishSeconds = TrialPhaseLog.Since(afterCommitStarted);

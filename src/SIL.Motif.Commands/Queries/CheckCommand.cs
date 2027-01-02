@@ -234,6 +234,9 @@ public static class CheckCommand
                 new PatternExcuses(database, ProjectWorkspaceKey.Compute(project)), negativeSetsByWord);
             var meaningLosses = ComputeMeaningLosses(
                 database, project, baseline, proposed.Cache, casing, expectedEffects, exampleWordCounts, before, after);
+            var usesByWord = ReadUsesByWord(database, project, baseline, words);
+            var (approvedMatches, surfaceEchoes, unsegmentable) = ComputeCheckDiagnostics(
+                proposed.Cache, words, cases, casing, before, after, usesByWord);
             // Last, since it closes the copy: both parsers read files.
             var dropped = grammarUnchanged ? DroppedGrammar.NotNeeded("The Draft changes nothing the parser reads.")
                 : baseline is null
@@ -256,6 +259,9 @@ public static class CheckCommand
                 DroppedGrammar = dropped,
                 HermitCrabDrops = hermitCrabDrops,
                 MeaningLosses = meaningLosses,
+                ApprovedMatches = approvedMatches,
+                SurfaceEchoes = surfaceEchoes,
+                Unsegmentable = unsegmentable,
                 Draft = draft,
                 ParserWarnings = parserWarning is null ? [.. templateWarnings, .. compared.ParserWarnings]
                     : [parserWarning, .. templateWarnings, .. compared.ParserWarnings],
@@ -277,6 +283,7 @@ public static class CheckCommand
                     ? Math.Round((now - then) / 1e6, 2) : null,
             };
             admissions?.TellOverlap();
+            response = response with { Page = CheckPage.Build(response, usesByWord) };
             return CommandOutcome<CheckResponse>.Success(response);
         }
         catch (ParserFailure failure)
@@ -297,6 +304,120 @@ public static class CheckCommand
         {
             opened?.Dispose();
         }
+    }
+
+    private static IReadOnlyDictionary<string, long>? ReadUsesByWord(
+        MotifDatabase database,
+        ProjectLocator project,
+        BaselineRecord? baseline,
+        IReadOnlyList<string> words)
+    {
+        if (baseline is null || words.Count == 0) return null;
+        try
+        {
+            if (new BaselineRepository(database).GetCurrentEvidence(ProjectWorkspaceKey.Compute(project)) is not { } evidence ||
+                !evidence.Baseline.Token.HasSameSemanticIdentity(baseline.Token) ||
+                evidence.Summary.Texts.Count == 0)
+                return null;
+            var needed = words.Select(w => w.IsNormalized(NormalizationForm.FormD) ? w : w.Normalize(NormalizationForm.FormD))
+                .ToHashSet(StringComparer.Ordinal);
+            return evidence.Summary.TokensForWords(needed);
+        }
+        catch (Exception exception) when (exception is BaselineSummaryMissingException or JsonException or IOException)
+        {
+            return null;
+        }
+    }
+
+    internal static (ApprovedAnalysisSummary? Approved, Contract.Diagnostics.SurfaceEchoSummary? Echoes,
+        UnsegmentableAuditSummary? Unsegmentable) ComputeCheckDiagnostics(
+        LcmCache afterCache,
+        IReadOnlyList<string> words,
+        IReadOnlyList<ReviewPlannedCase> cases,
+        LowercasePass casing,
+        IReadOnlyDictionary<string, Answer> before,
+        IReadOnlyDictionary<string, Answer> after,
+        IReadOnlyDictionary<string, long>? usesByWord)
+    {
+        ParseWordEvidence? EffectiveEvidence(IReadOnlyDictionary<string, Answer> side, string word)
+        {
+            var (read, lowered) = casing.AnswersFor(word, form => side.GetValueOrDefault(form),
+                answer => answer.Readings.Count > 0);
+            var own = read?.Evidence;
+            if (lowered?.Evidence is not { } lowEv) return own;
+            return lowered.Readings.Count > 0 ? lowEv : own ?? lowEv;
+        }
+
+        static bool IsMeasuredNoReading(ParseWordEvidence? ev) =>
+            ev is { Capped: false, TimedOut: false, Refusal: null, Analyses.Count: 0 } && ev.Unavailable.Count == 0;
+
+        // Approved-analysis match totals (separated strictly by person vs agent authority).
+        ApprovedAnalysisSummary? approved = null;
+        if (cases.Any(c => c.Assertions.Any(a => a.Approved && !a.WholeWordNegative && a.Eligible && a.Morphology is not null)))
+        {
+            var resolver = SurfaceEchoSweep.BuildEntryResolver(afterCache);
+            var accumulator = new ApprovedAnalysisAccumulator(
+                resolver, AnalysisMorphologyMatcher.Matches, ApprovedAuthorityTotals.CheckMismatchesKept);
+            foreach (var item in cases)
+            {
+                var beforeEv = EffectiveEvidence(before, item.Word);
+                var afterEv = EffectiveEvidence(after, item.Word);
+                accumulator.Add(item.Word, item.Assertions, beforeEv, afterEv);
+            }
+            approved = accumulator.Build(usesByWord);
+        }
+
+        // Unsegmentable (invalid_shape) audit using PanGloss unsegmentableAt offsets and PhCode graphemes.
+        var unsegObservations = new List<UnsegmentableWord>();
+        foreach (var word in words)
+        {
+            var beforeEv = before.GetValueOrDefault(word)?.Evidence;
+            var afterEv = after.GetValueOrDefault(word)?.Evidence;
+            var invalidBefore = beforeEv is { InvalidShape: true, Screened: false };
+            var invalidAfter = afterEv is { InvalidShape: true, Screened: false };
+            if (!invalidBefore && !invalidAfter) continue;
+            var pos = invalidAfter ? afterEv?.UnsegmentableAt : beforeEv?.UnsegmentableAt;
+            unsegObservations.Add(new UnsegmentableWord(word, pos, invalidBefore, invalidAfter));
+        }
+        var unsegmentable = unsegObservations.Count == 0
+            ? null
+            : UnsegmentableAudit.Summarize(SurfaceEchoSweep.ReadPhCodeGraphemes(afterCache), unsegObservations, usesByWord);
+
+        // Newly-read surface-echo gloss summary (only scan lexicon when at least one word became readable).
+        Contract.Diagnostics.SurfaceEchoSummary? echoes = null;
+        var newlyRead = new List<(string Word, ParseWordEvidence Evidence)>();
+        foreach (var word in words)
+        {
+            var oldEv = EffectiveEvidence(before, word);
+            var newEv = EffectiveEvidence(after, word);
+            if (IsMeasuredNoReading(oldEv) && newEv is { Analyses.Count: > 0 })
+                newlyRead.Add((word, newEv));
+        }
+        if (newlyRead.Count > 0)
+        {
+            var guidLookup = SurfaceEchoSweep.BuildGuidToEntryInfoLookup(afterCache);
+            var parsedByEntry = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+            var readingUses = new List<Contract.Diagnostics.SurfaceEchoReadingUse>(newlyRead.Count);
+            foreach (var (word, ev) in newlyRead)
+            {
+                var entryIds = SurfaceEchoSweep.EntryIdsOf(ev, guidLookup, out var stemEntryIds);
+                foreach (var eid in stemEntryIds)
+                {
+                    if (!parsedByEntry.TryGetValue(eid, out var set))
+                        parsedByEntry[eid] = set = new HashSet<string>(StringComparer.Ordinal);
+                    set.Add(word);
+                }
+                readingUses.Add(new Contract.Diagnostics.SurfaceEchoReadingUse(
+                    word, entryIds, SurfaceEchoSweep.LookupUses(usesByWord, word), IsNewlyRead: true));
+            }
+            var (entries, senses) = SurfaceEchoSweep.ReadFacts(afterCache,
+                parsedByEntry.ToDictionary(p => p.Key, p => p.Value.ToList(), StringComparer.Ordinal));
+            var index = Contract.Diagnostics.SurfaceEchoDetector.BuildIndex(entries, senses);
+            echoes = Contract.Diagnostics.SurfaceEchoDetector.Summarize(
+                index, readingUses, totalRunningWords: null, readingsAvailable: true, newlyReadOnly: true);
+        }
+
+        return (approved, echoes, unsegmentable);
     }
 
     private static MeaningLossSummary? ComputeMeaningLosses(

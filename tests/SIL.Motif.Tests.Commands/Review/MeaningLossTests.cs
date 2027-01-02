@@ -563,7 +563,7 @@ public sealed class MeaningLossTests(PristineProjectFixture pristine)
             var firstId = await publisher.PublishAsync(new ReviewPublishRequest("job/ml-pub"), CancellationToken.None);
             var reports = new ReviewReportRepository(database);
             var first = reports.ReadManifest(firstId)!.Summary;
-            Assert.Equal("review-v12", first.Pins.AlgorithmVersion);
+            Assert.Equal("review-v13", first.Pins.AlgorithmVersion);
             Assert.Equal(TrialGateState.Green, first.Gate!.State);
             Assert.NotNull(first.MeaningLosses);
             Assert.True(first.MeaningLosses.ReadingsAvailable);

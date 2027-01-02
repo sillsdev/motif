@@ -64,6 +64,9 @@ public static class ParseMorphEvidence
 
     private sealed record WireUnsegmentableAt(int CharIndex, int Offset);
 
+    private static readonly System.Reflection.PropertyInfo UnsegmentableAtProperty =
+        typeof(ParseWordEvidence).GetProperty(nameof(ParseWordEvidence.UnsegmentableAt))!;
+
     // One list per reading on the wire; its items also name the entry and application, which Motif does not keep.
     private sealed class WireOccurrences : JsonConverter<IReadOnlyList<IReadOnlyList<ParseMorph>>>
     {
@@ -104,6 +107,8 @@ public static class ParseMorphEvidence
         }
         if (info.Type == typeof(ParseWordEvidence))
         {
+            foreach (var existing in info.Properties.Where(item => item.Name == "unsegmentableAt").ToArray())
+                info.Properties.Remove(existing);
             foreach (var property in info.Properties)
                 if (property.Name == "schemaVersion")
                     property.IsRequired = true;
@@ -114,10 +119,9 @@ public static class ParseMorphEvidence
             {
                 if (value is not WireUnsegmentableAt pos)
                     return;
-                if (!((ParseWordEvidence)target).InvalidShape)
-                    throw new JsonException("unsegmentableAt is only valid when invalidShape is true.");
                 if (pos.CharIndex < 0 || pos.Offset < 0)
                     throw new JsonException("unsegmentableAt indices must be non-negative.");
+                UnsegmentableAtProperty.SetValue(target, new UnsegmentablePosition(pos.CharIndex, pos.Offset));
             };
             info.Properties.Add(unsegmentableAt);
         }
@@ -180,6 +184,13 @@ public static class ParseMorphEvidence
     {
         if (row.InvalidShape && (row.Capped || row.TimedOut || row.Analyses.Count != 0 || row.Unavailable.Count != 0))
             throw new JsonException("An invalid shape cannot contain search findings or limits.");
+        if (row.UnsegmentableAt is { } unseg)
+        {
+            if (!row.InvalidShape)
+                throw new JsonException("unsegmentableAt is only valid when invalidShape is true.");
+            if (unseg.CharIndex < 0 || unseg.Offset < 0)
+                throw new JsonException("unsegmentableAt indices must be non-negative.");
+        }
         if (row.DepthCapped && !row.Capped)
             throw new JsonException("A word stopped at the compound depth must be capped.");
         if (row.Screened && (row.InvalidShape || row.Capped || row.TimedOut || row.Analyses.Count != 0 || row.Unavailable.Count != 0))

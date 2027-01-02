@@ -417,6 +417,19 @@ public sealed record ReportView(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public MeaningLossSummary? MeaningLosses { get; init; }
 
+    /// <summary>
+    /// Informational before/after match totals for approved analyses, keeping person and agent authorities separate;
+    /// null when no approved analyses were measured.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ApprovedAnalysisSummary? ApprovedMatches { get; init; }
+
+    /// <summary>
+    /// Informational summary of <c>invalid_shape</c> words grouped by grapheme cause; null when none occurred.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SIL.Motif.Contract.Parsing.UnsegmentableAuditSummary? Unsegmentable { get; init; }
+
     /// <summary>When this report was last produced again from its retained evidence and so made the one Apply judges; null when it never was. <c>CreatedUtc</c> is never overwritten.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? JudgedUtc { get; init; }

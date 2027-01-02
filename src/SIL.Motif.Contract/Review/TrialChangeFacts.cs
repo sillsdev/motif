@@ -89,4 +89,8 @@ public sealed record TrialChangeFacts(
     /// <summary>Whether some words could not be compared, so the kinds that compare readings may be short.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Incomplete { get; init; }
+
+    /// <summary>Informational surface-echo gloss summary, including newly read echoing words when measured.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SIL.Motif.Contract.Diagnostics.SurfaceEchoSummary? SurfaceEchoes { get; init; }
 }

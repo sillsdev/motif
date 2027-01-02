@@ -129,6 +129,7 @@ public static partial class GrammarProgressCommand
                 rows.AddRange(ParseMeasures(database, project, evidence, now, currentGrammar, readSources));
                 rows.Add(StructureDebtRow(project, evidence, now, structureSource));
                 rows.AddRange(ProcessMeasures(database, project, now));
+                rows.Add(SurfaceEchoRow(project, evidence, now));
                 return CommandOutcome<GrammarProgressResponse>.Success(new GrammarProgressResponse(
                     GrammarProgressSchema.Id, evidence.ProjectName, rows));
             });
@@ -479,6 +480,51 @@ public static partial class GrammarProgressCommand
         yield return Row("13", "Launch to applied",
             "The median time, over the last 10 applied Proposals with a first-Trial time on record, from that Trial to the Apply.",
             source, asOf, result, GrammarProgressStatus.Current, null);
+    }
+
+    private sealed record SurfaceEchoValue(double? Share, string Statement, Contract.Diagnostics.SurfaceEchoSummary Summary);
+
+    private static GrammarProgressMeasure SurfaceEchoRow(ProjectLocator project, CurrentEvidenceSnapshot evidence, DateTimeOffset now)
+    {
+        const string definition = "Glossed senses whose gloss repeats a lexical form (excluding Title-Case proper-name stems), weighted by running words with a reading using one.";
+        const string source = "The lexicon and sense glosses of the saved project, weighted by the stored Assessment readings and token counts when available.";
+        DateTimeOffset? saved = evidence.LastFieldWorksSaveUtc;
+        var asOf = new GrammarProgressAsOf("the saved project", null, null, null, saved, saved is { } at ? Age(now, at) : null);
+        try
+        {
+            var ticks = File.GetLastWriteTimeUtc(project.FullFwDataPath).Ticks;
+            var facts = ProjectReadCache.ReadCurrent(project, evidence.Baseline, ticks,
+                (cache, _) => SIL.Motif.Host.Review.SurfaceEchoSweep.ReadFacts(cache));
+            Contract.Diagnostics.SurfaceEchoSummary summary;
+            if (evidence.MatchingAssessment is not null && evidence.EffectiveWords.Count > 0)
+            {
+                summary = WarningWordsQuery.ComputeSurfaceEchoes(
+                    facts, evidence.EffectiveWords.Select(w => (w.Word, w.Morphology)), evidence.Selection?.RankCounts);
+            }
+            else
+            {
+                var index = Contract.Diagnostics.SurfaceEchoDetector.BuildIndex(facts.Entries, facts.Senses);
+                summary = Contract.Diagnostics.SurfaceEchoDetector.Summarize(index, null, null, readingsAvailable: false);
+            }
+            if (!summary.ReadingsAvailable || summary.EchoRunningWords is null || summary.TotalRunningWords is null)
+            {
+                return Row("14", "Surface-echo glosses", definition, source, asOf,
+                    MeasureResult.None(Contract.Review.ShortPageLines.SurfaceEchoGrammarLine(summary)),
+                    GrammarProgressStatus.Current, null);
+            }
+            var share = summary.TotalRunningWords == 0 ? (double?)null : (double)summary.EchoRunningWords.Value / summary.TotalRunningWords.Value;
+            return Row("14", "Surface-echo glosses", definition, source, asOf,
+                MeasureResult.Of(new SurfaceEchoValue(share, Contract.Review.ShortPageLines.SurfaceEchoGrammarLine(summary), summary)),
+                GrammarProgressStatus.Current, null);
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException
+            or UnauthorizedAccessException or ProjectSavingException or ProjectBaselineBusyException
+            or SIL.LCModel.LcmFileLockedException or SIL.Motif.Projection.ProjectWritingSystemsUnavailableException)
+        {
+            return Row("14", "Surface-echo glosses", definition, source, asOf,
+                MeasureResult.None("The saved project could not be read: " + exception.Message),
+                GrammarProgressStatus.Current, null);
+        }
     }
 
     private static LaunchValue Median(int applied, List<double> seconds)

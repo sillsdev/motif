@@ -56,6 +56,13 @@ public sealed record GrammarCheckResponse(IReadOnlyList<GrammarWarning> Findings
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public UnreachedMeaningsReport? UnreachedMeanings { get; init; }
 
+    /// <summary>
+    /// Advisory summary of glosses that repeat a lexical form (excluding Title-Case proper-name stems);
+    /// null when not computed. Never affects findings, exit codes, or Apply gates.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SIL.Motif.Contract.Diagnostics.SurfaceEchoSummary? SurfaceEchoes { get; init; }
+
     /// <summary>The parser's per-code summary rows, used to group findings for display.</summary>
     public IReadOnlyList<GrammarWarningSummary> Summary { get; init; } = [];
 

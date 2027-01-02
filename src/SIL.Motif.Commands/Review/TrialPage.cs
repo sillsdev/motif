@@ -25,8 +25,6 @@ internal static class TrialPage
     /// <summary>The most decisions written out unless a longer list is asked for.</summary>
     internal const int DecisionsShown = 3;
 
-    private const int MostLines = 25;
-
     private const string FullReport = "motif proposal trial --project <fwdata> {0} --out <file.jsonl> --select report,rows";
 
     private const string Unknown = "meaning not known";
@@ -193,6 +191,12 @@ internal static class TrialPage
         }
         if (report.MeaningLosses is { TotalChanges: > 0 } meaningLosses)
             changes.Add(writer.MeaningLosses(meaningLosses));
+        foreach (var approvedLine in ShortPageLines.ApprovedMatchLines(report.ApprovedMatches))
+            changes.Add(approvedLine);
+        if (ShortPageLines.SurfaceEchoLine(report.ChangeFacts?.SurfaceEchoes) is { } echoLine)
+            changes.Add(echoLine);
+        if (ShortPageLines.UnsegmentableLine(report.Unsegmentable) is { } unsegLine)
+            changes.Add(unsegLine);
         page["changes"] = OneScreen(page, changes, notes.Count > 0);
         // One line, so the page keeps to its length whatever is missing.
         page["notes"] = notes.Count == 0 ? new JsonArray() : new JsonArray(string.Join(" ", notes));
@@ -215,18 +219,8 @@ internal static class TrialPage
     {
         var taken = 3 + (noted ? 1 : 0) + (page["moreDecisions"] is null ? 0 : 1) +
             page["decisions"]!.AsArray().Take(DecisionsShown).Sum(decision => 1 + decision!["answers"]!.AsArray().Count);
-        var room = Math.Max(1, MostLines - taken);
-        if (changes.Count <= room) return new JsonArray([.. changes.Select(line => (JsonNode)JsonValue.Create(line)!)]);
-        static string Short(string line)
-        {
-            var paren = line.IndexOf(").", StringComparison.Ordinal);
-            if (paren >= 0) return line[..(paren + 1)];
-            var period = line.IndexOf('.', StringComparison.Ordinal);
-            return period >= 0 ? line[..period] : line;
-        }
-        var rest = changes.Skip(room - 1).Select(Short);
-        return new JsonArray([.. changes.Take(room - 1).Append(string.Join("; ", rest) + ".")
-            .Select(line => (JsonNode)JsonValue.Create(line)!)]);
+        var capped = ShortPageLines.OneScreen(changes, taken);
+        return new JsonArray([.. capped.Select(line => (JsonNode)JsonValue.Create(line)!)]);
     }
 
     /// <summary>The page as the lines a person reads, at most 25 of them.</summary>
@@ -248,24 +242,13 @@ internal static class TrialPage
         yield return "Full report: " + (string)page["fullReport"]!;
     }
 
-    private static string Number(long value) => value.ToString(CultureInfo.InvariantCulture);
+    private static string Number(long value) => ShortPageLines.Number(value);
 
-    private static string Words(long words) => words == 1 ? "1 word" : Number(words) + " words";
+    private static string Words(long words) => ShortPageLines.Words(words);
 
-    private static string Used(long? uses) => uses switch
-    {
-        null => "uses unknown",
-        1 => "1 use",
-        { } count => Number(count) + " uses",
-    };
+    private static string Used(long? uses) => ShortPageLines.Used(uses);
 
-    private static string Cut(string text, int letters)
-    {
-        var composed = text.Normalize(NormalizationForm.FormC);
-        if (letters == int.MaxValue) return composed;
-        var elements = new StringInfo(composed);
-        return elements.LengthInTextElements <= letters ? composed : elements.SubstringByTextElements(0, letters) + "...";
-    }
+    private static string Cut(string text, int letters) => ShortPageLines.Cut(text, letters);
 
     // A command is only of use whole.
     private static string Clip(string text) =>

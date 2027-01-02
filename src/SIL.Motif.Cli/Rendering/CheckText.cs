@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 
@@ -13,6 +14,11 @@ internal static class CheckText
     internal static string Render(CheckResponse check)
     {
         var text = new StringBuilder();
+        var page = check.Page ?? CheckPage.Build(check);
+        foreach (var line in page.ToLines())
+            text.AppendLine(line);
+        text.AppendLine();
+        text.AppendLine("Details:");
         void Line(FormattableString line) => text.AppendLine(line.ToString(CultureInfo.InvariantCulture));
         void Rows<T>(string title, CheckRows<T> rows, Func<T, string> row)
         {

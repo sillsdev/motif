@@ -50,7 +50,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
     /// <summary>Runs between building a report and storing it, so a test can publish in that window.</summary>
     internal static readonly AsyncLocal<Action?> BeforeStoringForTests = new();
 
-    private const string Algorithm = "review-v12";
+    private const string Algorithm = "review-v13";
 
     /// <summary>Lets a test publish as an earlier counting rule did.</summary>
     internal static readonly AsyncLocal<string?> AlgorithmForTests = new();
@@ -64,6 +64,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
 
     /// <summary>The caller's own loads of the project, used in place of new ones.</summary>
     internal SharedProjectReads? Reads { get; init; }
+
+    /// <summary>The Trial's candidate (after) project file when still live on disk, used for after-side diagnostics.</summary>
+    internal string? CandidateFile { get; init; }
 
     /// <summary>Classifies the retained observations and atomically publishes their summary and detail.</summary>
     public Task<ReviewReportId> PublishAsync(ReviewPublishRequest request, CancellationToken ct = default) =>
@@ -566,6 +569,10 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             });
         var parsedBeforeCount = 0;
         var goldParsedBeforeCount = 0;
+        var unsegObservations = new List<UnsegmentableWord>();
+        var approvedRows = new List<(string Word, IReadOnlyList<ReviewAssertion> Assertions, ParseWordEvidence? Before, ParseWordEvidence? After)>();
+        var newlyReadAfter = new List<(string Word, ParseWordEvidence After)>();
+        var diagnosticWordsNeeded = new HashSet<string>(StringComparer.Ordinal);
         foreach (var rawItem in Classify(casesToProcess, before, after, retargets, merges, skipUnchangedReadings: isDeltaIndexed).Select(item => WithStops(WithTwins(item))))
         {
             var item = rawItem;
@@ -615,6 +622,27 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 afterObs, Lowercased(item, extraAfterWords, after));
             var unsegmentedBefore = ReviewCaseClassifier.InventoryRejected(retired.Before, item.Word);
             var unsegmentedAfter = ReviewCaseClassifier.InventoryRejected(retired.After, item.Word);
+            if (!fastRefresh)
+            {
+                var invalidBefore = retired.Before is { InvalidShape: true, Screened: false };
+                var invalidAfter = retired.After is { InvalidShape: true, Screened: false };
+                if (invalidBefore || invalidAfter)
+                {
+                    var pos = invalidAfter ? retired.After?.UnsegmentableAt : retired.Before?.UnsegmentableAt;
+                    unsegObservations.Add(new UnsegmentableWord(item.Word, pos, invalidBefore, invalidAfter));
+                    diagnosticWordsNeeded.Add(item.Word.IsNormalized(NormalizationForm.FormD) ? item.Word : item.Word.Normalize(NormalizationForm.FormD));
+                }
+                if (item.Assertions.Any(a => a.Approved && !a.WholeWordNegative && a.Eligible && a.Morphology is not null))
+                {
+                    approvedRows.Add((item.Word, item.Assertions, retired.Before, retired.After));
+                    diagnosticWordsNeeded.Add(item.Word.IsNormalized(NormalizationForm.FormD) ? item.Word : item.Word.Normalize(NormalizationForm.FormD));
+                }
+                if (item.Before.Parsed == false && item.After.Parsed == true && retired.After is { Analyses.Count: > 0 } afterEv)
+                {
+                    newlyReadAfter.Add((item.Word, afterEv));
+                    diagnosticWordsNeeded.Add(item.Word.IsNormalized(NormalizationForm.FormD) ? item.Word : item.Word.Normalize(NormalizationForm.FormD));
+                }
+            }
             var compareRetired = !sameCompleteNonEmpty && !unsegmentedAfter &&
                 item.After.Completion == Completion.Complete &&
                 (unsegmentedBefore || item.Before.Completion == Completion.Complete);
@@ -733,12 +761,18 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         List<Limitation> limitations;
         FlagEvidence[] evidence;
         MeaningLossSummary? meaningLosses;
+        ApprovedAnalysisSummary? approvedMatches = null;
+        UnsegmentableAuditSummary? unsegmentableAudit = null;
+        Contract.Diagnostics.SurfaceEchoSummary? surfaceEchoes = null;
         if (fastRefresh)
         {
             pins = priorManifest!.Summary.Pins;
             summary = priorManifest.Summary.Summary;
             evidence = [.. priorManifest.Summary.FlagEvidence];
             meaningLosses = priorManifest.Summary.MeaningLosses;
+            approvedMatches = priorManifest.Summary.ApprovedMatches;
+            unsegmentableAudit = priorManifest.Summary.Unsegmentable;
+            surfaceEchoes = priorManifest.Summary.ChangeFacts?.SurfaceEchoes;
             limitations = priorManifest.Summary.Limitations
                 .Where(item => item.Code is not (AmbiguityPatternRule.PatternsUnavailable or TrialGateEvaluation.HoldIdentityUnavailable))
                 .ToList();
@@ -764,6 +798,65 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                     foundForMeanings.ExpectedEffects, repository, beforeAssessmentIds, inputs, before, after,
                     extraBeforeWords, extraAfterWords, beforeLower, afterLower, artifact.BeforeExpansionForms)
                 : null;
+            var diagCachePath = CandidateFile is { } candidatePath && File.Exists(candidatePath)
+                ? candidatePath : artifact.BaselineFile;
+            if (diagnosticWordsNeeded.Count > 0)
+            {
+                var (diagUses, _) = UsesByWord(job.ProjectKey, baseline.SemanticSnapshotDigest, diagnosticWordsNeeded);
+                if (diagCachePath is not null && File.Exists(diagCachePath))
+                {
+                    try
+                    {
+                        using var diagScope = BaselineReadScope.Open(diagCachePath);
+                        if (approvedRows.Count > 0)
+                        {
+                            var resolver = SurfaceEchoSweep.BuildEntryResolver(diagScope.Cache);
+                            var approvedAcc = new ApprovedAnalysisAccumulator(
+                                resolver, AnalysisMorphologyMatcher.Matches, ApprovedAuthorityTotals.ReportMismatchesKept);
+                            foreach (var row in approvedRows)
+                                approvedAcc.Add(row.Word, row.Assertions, row.Before, row.After);
+                            approvedMatches = approvedAcc.Build(diagUses);
+                        }
+                        if (unsegObservations.Count > 0)
+                        {
+                            unsegmentableAudit = UnsegmentableAudit.Summarize(
+                                SurfaceEchoSweep.ReadPhCodeGraphemes(diagScope.Cache), unsegObservations, diagUses);
+                        }
+                        if (newlyReadAfter.Count > 0)
+                        {
+                            var guidLookup = SurfaceEchoSweep.BuildGuidToEntryInfoLookup(diagScope.Cache);
+                            var parsedByEntry = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+                            var readingUses = new List<Contract.Diagnostics.SurfaceEchoReadingUse>(newlyReadAfter.Count);
+                            foreach (var (word, ev) in newlyReadAfter)
+                            {
+                                var entryIds = SurfaceEchoSweep.EntryIdsOf(ev, guidLookup, out var stemEntryIds);
+                                foreach (var eid in stemEntryIds)
+                                {
+                                    if (!parsedByEntry.TryGetValue(eid, out var set))
+                                        parsedByEntry[eid] = set = new HashSet<string>(StringComparer.Ordinal);
+                                    set.Add(word);
+                                }
+                                readingUses.Add(new Contract.Diagnostics.SurfaceEchoReadingUse(
+                                    word, entryIds, SurfaceEchoSweep.LookupUses(diagUses, word), IsNewlyRead: true));
+                            }
+                            var (entries, senses) = SurfaceEchoSweep.ReadFacts(diagScope.Cache,
+                                parsedByEntry.ToDictionary(p => p.Key, p => p.Value.ToList(), StringComparer.Ordinal));
+                            var echoIndex = Contract.Diagnostics.SurfaceEchoDetector.BuildIndex(entries, senses);
+                            surfaceEchoes = Contract.Diagnostics.SurfaceEchoDetector.Summarize(
+                                echoIndex, readingUses, totalRunningWords: null, readingsAvailable: true, newlyReadOnly: true);
+                        }
+                    }
+                    catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException)
+                    {
+                        if (unsegObservations.Count > 0)
+                            unsegmentableAudit = UnsegmentableAudit.Summarize([], unsegObservations, diagUses);
+                    }
+                }
+                else if (unsegObservations.Count > 0)
+                {
+                    unsegmentableAudit = UnsegmentableAudit.Summarize([], unsegObservations, diagUses);
+                }
+            }
             pins = new ReportPins(inputs.ProjectKey, inputs.ProposalId, null, IntentDigest.Compute(proposal), input.ReviewRevision,
                 (input.Prerequisites ?? []).Select(item => new PrerequisitePin(item.ProposalId, item.IntentDigest)).ToArray(),
                 job.JobId, baseline, new CandidatePin(job.JobId, ledger!.CandidateFileDigest, null), dryRun.Found?.Pin, checkpoints, inputs.Sets.Count,
@@ -931,7 +1024,16 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         if (inputs.UnlistedWordSets is { Count: > 0 } unlistedSets)
             gate = gate with { UnlistedWordSets = unlistedSets };
         report = report with { Gate = gate };
-        report = report with { ChangeFacts = changes.Facts(gate.ExpectedLosses, QuestionWords(report, named.BlockingStoppedWords)), MeaningLosses = meaningLosses };
+        report = report with
+        {
+            ChangeFacts = changes.Facts(gate.ExpectedLosses, QuestionWords(report, named.BlockingStoppedWords)) with
+            {
+                SurfaceEchoes = surfaceEchoes,
+            },
+            MeaningLosses = meaningLosses,
+            ApprovedMatches = approvedMatches,
+            Unsegmentable = unsegmentableAudit,
+        };
         var references = (input.BaselineAssessmentIds ?? []).Concat(input.ReviewBaselines?.SelectMany(part => part.AssessmentIds) ?? [])
             .Concat(AfterAssessments(job.ResultJson)).Concat(["sha256:" + reference.Sha256])
             .Concat(input.ReviewBeforePartial is { } partial ? ["review-before:" + partial] : [])

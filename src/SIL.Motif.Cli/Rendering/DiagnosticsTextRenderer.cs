@@ -327,6 +327,8 @@ internal static class DiagnosticsTextRenderer
         foreach (var advisory in response.Advisories)
             text.AppendLine($"Advisory: {advisory.Message}");
         if (response.TranslationReadiness is { } readiness) AppendTranslationReadiness(text, readiness);
+        if (response.SurfaceEchoes is { } echoes)
+            text.AppendLine(ShortPageLines.SurfaceEchoGrammarLine(echoes));
         if (response.MultiReadingTypes is { } multi) AppendMultiReadingTypes(text, multi);
         if (response.UnreachedMeanings is { Entries.Count: > 0 } unreached) AppendUnreachedMeanings(text, unreached);
         foreach (var summary in response.Summary.Take(CliTextFormatting.KindRowLimit))

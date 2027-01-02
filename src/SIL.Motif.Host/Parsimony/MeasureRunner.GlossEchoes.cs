@@ -1,4 +1,5 @@
 using System.Text.Json;
+using SIL.Motif.Contract.Diagnostics;
 using SIL.Motif.Contract.Parsimony;
 
 namespace SIL.Motif.Host.Parsimony;
@@ -14,7 +15,8 @@ public static partial class MeasureRunner
         {
             var gloss = TrimMarks(candidate.Gloss);
             var form = TrimMarks(candidate.Form);
-            if (form.Length == 0 || !GlossEchoes(gloss, form)) continue;
+            var isAffix = SurfaceEchoDetector.HasAffixMarker(candidate.Form);
+            if (form.Length == 0 || !GlossEchoes(gloss, form, isAffix)) continue;
             if (echoes.TryGetValue(candidate.SenseGuid, out var kept))
             {
                 var order = string.CompareOrdinal(kept.Gloss, gloss);
@@ -35,9 +37,13 @@ public static partial class MeasureRunner
     {
         var identity = ParsimonyFindingIdentity.SenseIdentity(candidate.EntryGuid, candidate.SenseGuid);
         var name = context.Describe(candidate.EntryGuid) is { } words ? $"\"{words}\"" : candidate.EntryGuid;
-        var shape = gloss.Length == form.Length
-            ? "the form in capitals"
-            : "the form in capitals plus a dotted suffix, which is the mark of a clone entry";
+        var normGloss = gloss.Normalize(System.Text.NormalizationForm.FormD);
+        var normForm = form.Normalize(System.Text.NormalizationForm.FormD);
+        var shape = normGloss.Length == normForm.Length
+            ? "the form"
+            : normGloss.StartsWith(normForm + ".", StringComparison.OrdinalIgnoreCase)
+                ? "the form plus a dotted suffix"
+                : "an affix label plus the form";
         var references = candidate.LexemeAllomorphGuid is null ? []
             : new[] { new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.Allomorph,
                 candidate.LexemeAllomorphGuid) };
@@ -52,20 +58,16 @@ public static partial class MeasureRunner
                 candidate.EntryGuid, candidate.SenseGuid, gloss, form,
             })),
             references, measure.RecipeLink,
-            [$"The gloss \"{gloss}\" of entry {name} is {shape}, \"{form}\", ignoring hyphens.",
+            [$"The gloss \"{gloss}\" of entry {name} echoes {shape}, \"{form}\", ignoring hyphens.",
              "Only the grammar facts were read; Text content was not used."],
             ParsimonyVerification.NotRun);
     }
 
     /// <summary>
-    /// Whether a trimmed gloss is the trimmed form written in capitals, alone or followed by a dot and a non-empty
-    /// suffix. A same-case echo is a proper name or a loanword and is not a stub gloss.
+    /// Whether a gloss echoes a form case-insensitively (<c>form</c>, <c>form.SUFFIX</c>, or affix <c>LABEL.form</c>),
+    /// excluding Title-Case proper-name stems.
     /// </summary>
-    internal static bool GlossEchoes(string gloss, string form)
-    {
-        var echoed = gloss.Length == form.Length ? gloss
-            : gloss.Length > form.Length + 1 && gloss[form.Length] == '.' ? gloss[..form.Length] : null;
-        return echoed is not null && echoed.Equals(form, StringComparison.OrdinalIgnoreCase) &&
-               !echoed.Equals(form, StringComparison.Ordinal) && echoed.Equals(echoed.ToUpperInvariant(), StringComparison.Ordinal);
-    }
+    internal static bool GlossEchoes(string gloss, string form, bool? isAffix = null) =>
+        SurfaceEchoDetector.MatchGlossToForm(
+            gloss, form, isAffix ?? SurfaceEchoDetector.HasAffixMarker(form), out _) is not null;
 }

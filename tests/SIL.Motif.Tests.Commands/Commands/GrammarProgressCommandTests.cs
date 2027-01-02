@@ -58,7 +58,7 @@ public sealed class GrammarProgressCommandTests : IDisposable
         var response = Read(fixture, Now);
 
         Assert.Equal("motif.grammar-progress.v1", response.Schema);
-        Assert.Equal(["1", "2", "3", "7a", "7b", "8", "9", "11a", "11b", "10", "12", "13"], response.Measures.Select(m => m.Id));
+        Assert.Equal(["1", "2", "3", "7a", "7b", "8", "9", "11a", "11b", "10", "12", "13", "14"], response.Measures.Select(m => m.Id));
         Assert.All(response.Measures, m =>
         {
             Assert.False(string.IsNullOrWhiteSpace(m.Definition));
