@@ -105,6 +105,22 @@ public sealed class IssueProposalTextTests
     }
 
     [Fact]
+    public void RenderListShowsGroupsWhenEmptyAndReportsOmittedGroups()
+    {
+        var text = IssueRenderer.RenderList(new IssueListResponse([], 0, null)
+        {
+            GroupBy = "layer:",
+            Groups = [new IssueGroupCount("layer:phonology", 0, 0, 0, 0)],
+            GroupsOmitted = 3,
+        });
+
+        Assert.Contains("Issues 0 of 0:", text, StringComparison.Ordinal);
+        Assert.Contains("Groups (layer:):", text, StringComparison.Ordinal);
+        Assert.Contains("  layer:phonology  0" + Environment.NewLine, text, StringComparison.Ordinal);
+        Assert.Contains("... and 3 more group(s) omitted to fit read budget", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void OutsideBlockersSayTheyAreNotCheckedAutomaticallyAndGiveTheExactUnlinkCommand()
     {
         var item = new IssueView(
