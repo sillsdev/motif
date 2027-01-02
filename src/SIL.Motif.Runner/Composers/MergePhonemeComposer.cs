@@ -167,7 +167,7 @@ public static class MergePhonemeComposer
         foreach (var rule in cache.LangProject.PhonologicalDataOA.PhonRulesOS.OfType<IPhSegmentRule>())
         {
             var where = new List<string>();
-            var featureBased = false;
+            var uncheckedReasons = new List<string>();
             foreach (var context in rule.StrucDescOS)
                 Collect("input", context);
             if (rule is IPhRegularRule regular)
@@ -179,10 +179,10 @@ public static class MergePhonemeComposer
             if (where.Count > 0)
                 yield return new ComposedRelatedObject(NewlyMetRuleKind, SoundSystemAuthoring.Id(rule).Value,
                     EditPhonemeComposer.Named(rule.Name.BestAnalysisAlternative.Text, rule.Guid), where.Distinct().ToArray());
-            if (featureBased)
+            if (uncheckedReasons.Count > 0)
                 yield return new ComposedRelatedObject(UncheckedRuleKind, SoundSystemAuthoring.Id(rule).Value,
                     EditPhonemeComposer.Named(rule.Name.BestAnalysisAlternative.Text, rule.Guid),
-                    ["its input or an environment uses a feature-based natural class or a feature-structure context"]);
+                    [string.Join("; ", uncheckedReasons.Distinct())]);
 
             void Collect(string place, IPhPhonContext context)
             {
@@ -195,8 +195,18 @@ public static class MergePhonemeComposer
                         when naturalClass.SegmentsRC.Contains(target) && !naturalClass.SegmentsRC.Contains(source):
                         where.Add($"{place}: natural class '{EditPhonemeComposer.Named(naturalClass.Name.BestAnalysisAlternative.Text, naturalClass.Guid)}'");
                         break;
-                    case IPhSimpleContextNC { FeatureStructureRA: IPhNCFeatures }:
-                        featureBased = true;
+                    case IPhSimpleContextNC { FeatureStructureRA: IPhNCFeatures naturalClass } classContext:
+                        if (classContext.PlusConstrRS.Count > 0 || classContext.MinusConstrRS.Count > 0)
+                        {
+                            uncheckedReasons.Add("its input or an environment uses a feature-based natural class with alpha feature variable constraints");
+                            break;
+                        }
+                        var targetMatches = NaturalClassMembershipChanges.MatchesFeatureClass(target, naturalClass);
+                        var sourceMatches = NaturalClassMembershipChanges.MatchesFeatureClass(source, naturalClass);
+                        if (targetMatches is null || sourceMatches is null)
+                            uncheckedReasons.Add("its input or an environment uses a feature-based natural class with unsupported or incomplete feature specifications");
+                        else if (targetMatches.Value && !sourceMatches.Value)
+                            where.Add($"{place}: natural class '{EditPhonemeComposer.Named(naturalClass.Name.BestAnalysisAlternative.Text, naturalClass.Guid)}'");
                         break;
                     case IPhIterationContext { MemberRA: { } member }:
                         Collect(place, member);

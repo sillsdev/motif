@@ -44,8 +44,8 @@ public sealed record ComposedRelatedObject(string Kind, string Id, string Name,
 public sealed record NewlyMetRule(string RuleId, string RuleName, IReadOnlyList<string> Where);
 
 /// <summary>
-/// A phonological rule that a merge could not be checked against, because its input or an environment uses a
-/// feature-based natural class or a feature-structure context (follow-up #649).
+/// A phonological rule that a merge could not be checked against statically, because its input or an environment uses a
+/// feature-based natural class with alpha feature variable constraints or unsupported/incomplete feature specifications.
 /// </summary>
 /// <param name="RuleId">The rule's canonical identity.</param>
 /// <param name="RuleName">The rule's name.</param>
@@ -72,7 +72,7 @@ public sealed record ComposedOperationsResponse(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<NewlyMetRule>? NewlyMetRules { get; init; }
 
-    /// <summary>Rules that use feature-based classes and so were not checked; null when there are none.</summary>
+    /// <summary>Rules whose contexts could not be checked statically (alpha variables or unsupported feature specifications); null when there are none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<UncheckedRule>? UncheckedRules { get; init; }
 
@@ -105,7 +105,7 @@ public sealed record ComposedIntentResult(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<NewlyMetRule>? NewlyMetRules { get; init; }
 
-    /// <summary>Rules that use feature-based classes and so were not checked; null when there are none.</summary>
+    /// <summary>Rules whose contexts could not be checked statically (alpha variables or unsupported feature specifications); null when there are none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<UncheckedRule>? UncheckedRules { get; init; }
 

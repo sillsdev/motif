@@ -117,6 +117,73 @@ public static class NaturalClassMembershipChanges
     internal static bool Subsumes(IReadOnlyDictionary<Guid, Guid> wanted, IReadOnlyDictionary<Guid, Guid> have) =>
         wanted.All(pair => have.TryGetValue(pair.Key, out var value) && value == pair.Value);
 
+    /// <summary>
+    /// Determines statically whether <paramref name="phoneme"/> satisfies (is subsumed by) <paramref name="naturalClass"/>'s
+    /// feature specification. Returns <see langword="null"/> when the specification contains unsupported or incomplete feature
+    /// specifications that cannot be evaluated statically.
+    /// </summary>
+    internal static bool? MatchesFeatureClass(IPhPhoneme phoneme, IPhNCFeatures naturalClass) =>
+        TrySubsumes(naturalClass.FeaturesOA, phoneme.FeaturesOA);
+
+    /// <summary>
+    /// Determines statically whether <paramref name="have"/> satisfies (is subsumed by) <paramref name="wanted"/>: every closed
+    /// or nested complex feature specification in <paramref name="wanted"/> must be present with an equal or recursively subsumed
+    /// value in <paramref name="have"/>. An absent or empty <paramref name="wanted"/> structure subsumes every structure
+    /// (<see langword="true"/>). Returns <see langword="null"/> if <paramref name="wanted"/> (or a matching feature on
+    /// <paramref name="have"/>) contains an unsupported or incomplete feature specification (such as a negated, disjunctive, open,
+    /// or shared value, or a specification missing its feature or value).
+    /// </summary>
+    internal static bool? TrySubsumes(IFsFeatStruc? wanted, IFsFeatStruc? have)
+    {
+        if (wanted is null || wanted.FeatureSpecsOC.Count == 0)
+            return true;
+
+        var matchedAll = true;
+        var sawUnknown = false;
+        foreach (var spec in wanted.FeatureSpecsOC)
+        {
+            var result = SpecSubsumes(spec, have);
+            if (result is null) sawUnknown = true;
+            else if (!result.Value) matchedAll = false;
+        }
+        return sawUnknown ? null : matchedAll;
+    }
+
+    private static bool? SpecSubsumes(IFsFeatureSpecification wantedSpec, IFsFeatStruc? have)
+    {
+        switch (wantedSpec)
+        {
+            case IFsClosedValue closed:
+                if (closed.FeatureRA is null || closed.ValueRA is null) return null;
+                if (have is null) return false;
+                var closedCandidates = have.FeatureSpecsOC
+                    .Where(candidate => candidate.FeatureRA?.Guid == closed.FeatureRA.Guid).ToArray();
+                if (closedCandidates.Length == 0) return false;
+                if (closedCandidates.Any(candidate => candidate is not IFsClosedValue { ValueRA: not null })) return null;
+                return closedCandidates.OfType<IFsClosedValue>()
+                    .Any(candidate => candidate.ValueRA!.Guid == closed.ValueRA.Guid);
+
+            case IFsComplexValue complex:
+                if (complex.FeatureRA is null || complex.ValueOA is not IFsFeatStruc wantNested) return null;
+                if (have is null) return false;
+                var complexCandidates = have.FeatureSpecsOC
+                    .Where(candidate => candidate.FeatureRA?.Guid == complex.FeatureRA.Guid).ToArray();
+                if (complexCandidates.Length == 0) return false;
+                if (complexCandidates.Any(candidate => candidate is not IFsComplexValue { ValueOA: IFsFeatStruc })) return null;
+                var nestedUnknown = false;
+                foreach (var candidate in complexCandidates.OfType<IFsComplexValue>())
+                {
+                    var nested = TrySubsumes(wantNested, (IFsFeatStruc)candidate.ValueOA);
+                    if (nested is true) return true;
+                    if (nested is null) nestedUnknown = true;
+                }
+                return nestedUnknown ? null : false;
+
+            default:
+                return null;
+        }
+    }
+
     /// <summary>The class's features the phoneme leaves unset, when every other named feature agrees; empty otherwise.</summary>
     internal static IReadOnlyList<Guid> Unset(IReadOnlyDictionary<Guid, Guid> wanted, IReadOnlyDictionary<Guid, Guid> have)
     {

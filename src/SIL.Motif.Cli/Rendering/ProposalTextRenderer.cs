@@ -199,7 +199,7 @@ internal static class ProposalTextRenderer
         }
         if (r.UncheckedRules is { Count: > 0 } unchecked_)
         {
-            sb.AppendLine("Rules not checked (feature-based classes; see #649):");
+            sb.AppendLine("Rules not checked (alpha variables or unsupported feature specifications):");
             foreach (var rule in unchecked_)
                 sb.AppendLine($"  {rule.RuleName} ({rule.RuleId}): {rule.Reason}");
         }
