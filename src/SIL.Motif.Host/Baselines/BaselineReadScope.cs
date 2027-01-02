@@ -15,6 +15,7 @@ public sealed class BaselineReadScope : IDisposable
     private readonly object _gate = new();
     private BaselineReadCache? _cache;
     private string? _path;
+    private string? _releasedPath;
     private bool _disposed;
 
     private BaselineReadScope(BaselineReadScope? outer) => _outer = outer;
@@ -50,6 +51,7 @@ public sealed class BaselineReadScope : IDisposable
                 _cache = BaselineReadCache.Open(fwDataPath);
                 _path = full;
             }
+            _releasedPath = null;
             return new BaselineReadLease(_cache, owned: false);
         }
     }
@@ -67,6 +69,32 @@ public sealed class BaselineReadScope : IDisposable
         }
     }
 
+    /// <summary>
+    /// Reopens <paramref name="fwDataPath"/> into the active scope when it was the file that
+    /// <see cref="ReleaseActiveCache"/> previously released (for example across a parser slot wait),
+    /// so the caller that follows reuses it instead of loading the Baseline again.
+    /// </summary>
+    internal static BaselineReadLease? TryReopenReleased(string fwDataPath, Func<string, bool> verifySource)
+    {
+        if (string.IsNullOrWhiteSpace(fwDataPath) || CurrentScope.Value is not { } scope) return null;
+        var full = MachineScope.FullPath(fwDataPath);
+        lock (scope._gate)
+        {
+            if (scope._cache is not null || !string.Equals(scope._releasedPath, full, HostPaths.Comparison))
+                return null;
+        }
+        if (!verifySource(fwDataPath)) return null;
+        lock (scope._gate)
+        {
+            if (scope._cache is not null || !string.Equals(scope._releasedPath, full, HostPaths.Comparison))
+                return null;
+            scope._cache = BaselineReadCache.Open(fwDataPath);
+            scope._path = full;
+            scope._releasedPath = null;
+            return new BaselineReadLease(scope._cache, owned: false);
+        }
+    }
+
     /// <summary>Releases any cached project copy held by the active scope so a later stage does not hold two caches at once.</summary>
     internal static void ReleaseActiveCache()
     {
@@ -75,6 +103,7 @@ public sealed class BaselineReadScope : IDisposable
         lock (scope._gate)
         {
             toDispose = scope._cache;
+            if (scope._path is not null) scope._releasedPath = scope._path;
             scope._cache = null;
             scope._path = null;
         }
@@ -94,6 +123,7 @@ public sealed class BaselineReadScope : IDisposable
             toDispose = _cache;
             _cache = null;
             _path = null;
+            _releasedPath = null;
         }
         toDispose?.Dispose();
     }
