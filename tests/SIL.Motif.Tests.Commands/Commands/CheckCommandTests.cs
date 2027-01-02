@@ -451,6 +451,57 @@ public sealed class CheckCommandTests(PristineProjectFixture pristine) : IDispos
     }
 
     [Fact]
+    public void CheckStaysGreenWhenGainedWordIsNotInDeclaredNegativeReviewWordSet()
+    {
+        var path = pristine.CopyProjectFile();
+        var dir = Path.GetDirectoryName(path)!;
+        var project = new SIL.Motif.Contract.Projects.ProjectLocator(path, Path.GetFileNameWithoutExtension(path));
+        var manifestPath = Path.Combine(dir, "never.jsonl");
+        File.WriteAllText(manifestPath,
+            "{\"schema\":\"motif.review-word-set\",\"schemaVersion\":1}\n" +
+            "{\"caseId\":\"neg-1\",\"word\":\"other\",\"writingSystemId\":\"qaa\",\"source\":{\"citation\":\"negative list\"},\"expectationRefs\":[]}\n");
+        File.WriteAllText(SIL.Motif.Host.Config.ProjectConfigurationReader.PathFor(project),
+            "[gate]\nword-sets = [\"bad-forms\"]\n" +
+            "[[review-word-set]]\nid = \"bad-forms\"\nname = \"Bad forms\"\nrole = \"negative\"\nmanifest = \"never.jsonl\"\n");
+        Assert.True(ProposalCommands.New(new(path, Version, "gained-clean", "Nothing"), TestActors.Person).Succeeded);
+        var calls = 0;
+        var invoker = new FakeInvoker
+        {
+            Respond = request =>
+            {
+                var batch = (PanGlossRequest.Batch)request;
+                var dirWork = batch.WorkDirectory!;
+                Directory.CreateDirectory(dirWork);
+                var afterPass = ++calls > 1;
+                var tsv = new System.Text.StringBuilder("idx\tword\telapsed_ms\tstatus\tsignature\twork_steps\n");
+                var jsonl = new System.Text.StringBuilder();
+                for (var i = 0; i < batch.Words.Count; i++)
+                {
+                    var w = batch.Words[i];
+                    var parses = afterPass && w == "sag";
+                    tsv.Append(i).Append('\t').Append(w).Append("\t1\tok\t")
+                        .Append(parses ? "r1" : "-").Append("\t10\n");
+                    var row = new ParseWordEvidence(ParseMorphEvidence.Schema, i, w, 1, false, false, false,
+                        parses ? [new ParseAnalysis([new ParseMorph("11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222", null, null)])] : [],
+                        []) { SchemaVersion = ParseMorphEvidence.SchemaVersion };
+                    jsonl.Append(JsonSerializer.Serialize(row, ParseMorphEvidence.JsonOptions)).Append('\n');
+                }
+                File.WriteAllText(Path.Combine(dirWork, "out.tsv"), tsv.ToString());
+                File.WriteAllText(Path.Combine(dirWork, "analyses.jsonl"), jsonl.ToString());
+                return new PanGlossOutcome.Completed("", "", TimeSpan.Zero);
+            },
+        };
+
+        var outcome = CheckCommand.Run(new CheckRequest(path, "gained-clean", ["sag"]), "pangloss",
+            CancellationToken.None, invoker);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
+        Assert.Equal(2, calls);
+        Assert.Null(outcome.Value!.NegativeSetConflicts);
+        Assert.Equal(TrialGateState.Green, outcome.Value.Verdict);
+    }
+
+    [Fact]
     public void CheckSkipsMissingAndMalformedUnlistedNegativeManifests()
     {
         var path = pristine.CopyProjectFile();
