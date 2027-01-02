@@ -866,4 +866,56 @@ public sealed class QueryWordsReuseAssessmentTests : IDisposable
         Assert.Equal("alpha", form.Form);
         Assert.Equal(RealizesCorpusSource.WholeWordSource, form.Source);
     }
+
+    [Fact]
+    public void SavedAssessmentReadingsSeesBothStandalonePastedWordsRunsAfterSweep()
+    {
+        using var project = CreateProject();
+        var grammar = WriteGrammar();
+        var tokenJson = JsonSerializer.Serialize(project.Token, MotifJson.CreateOptions());
+        var invocations = new SIL.Motif.Worker.Store.RetainedInvocationRepository(project.Database);
+
+        void RecordPasted(string id, AssessedWord word, DateTimeOffset savedUtc)
+        {
+            var selection = Selection.Create("run", [word.Word]);
+            var scope = ScopeCodec.Write(new StoredScope.Trial("words", [word.Word], [AssessmentKind.Coverage], null, ParserWorkLimit.Default));
+            var evidence = new BatchInvocationEvidence(id, null, "sha256:src", ParserDigest, null, "sha256:words", null,
+                "sha256:tsv", null, "sha256:err", null, ParserWorkLimit.Default, 1)
+            {
+                GrammarDigest = GrammarDigest,
+                GrammarDigestSemantics = PanGlossInterfaceVersions.GrammarDigestSemantics,
+            };
+            var descriptor = new SelectionDescriptor([], [word.Word], false, false, null, null,
+                [word.Word], selection.Sha256, [new("pasted-words", 1)]);
+            descriptor = descriptor with { DescriptorSha256 = SIL.Motif.Contract.Canonicalization.SelectionDescriptorDigest.Compute(descriptor) };
+            var retained = new SIL.Motif.Worker.Store.RetainedInvocationRecord(
+                id, "k", project.Token, "C:/b", "C:/b/p.fwdata", savedUtc, savedUtc, savedUtc,
+                descriptor, "pangloss", scope, "sha256:scope", id,
+                [new SIL.Motif.Worker.Store.RetainedInvocationMember(AssessmentKinds.Coverage, id)]);
+            var record = new NewAssessmentRecord(id, null, null, "pangloss",
+                AssessmentKinds.Coverage, scope, "sha256:scope",
+                new AssessmentSubject.Words(selection, "whitespace", "1"),
+                tokenJson, "sha256:out", "sha256:sem", "sha256:src", "fp", "pipe", 0,
+                new AssessmentRecordMaterial.Words([word], evidence), savedUtc.ToString("O"));
+            invocations.Record(retained, [record]);
+        }
+
+        RecordPasted("paste-a", AnalysedWord("alpha", FormA, MsaA), DateTimeOffset.UtcNow.AddMinutes(-5));
+        RecordPasted("paste-b", AnalysedWord("beta", FormA, MsaA), DateTimeOffset.UtcNow.AddMinutes(-1));
+
+        using (var lease = SIL.Motif.Host.Store.ProjectParseLease.TryAcquire(project.Database)!)
+        using (var connection = project.Database.OpenConnection())
+        using (var transaction = connection.BeginTransaction())
+        {
+            Assert.Equal(0, SIL.Motif.Worker.Store.AssessmentRetention.SweepStandalone(
+                connection, transaction, lease, SIL.Motif.Worker.Store.AssessmentRetention.StandaloneRetainedPerKind, []));
+            transaction.Commit();
+        }
+
+        var builder = new FakeBuilder();
+        var hydrated = SavedAssessmentReadings.Read(project.FwDataPath, grammar, GrammarDigest, ["alpha", "beta"], builder, includeTransient: true);
+        Assert.Equal(0, builder.Builds);
+        Assert.True(hydrated.ContainsKey("alpha"));
+        Assert.True(hydrated.ContainsKey("beta"));
+    }
 }

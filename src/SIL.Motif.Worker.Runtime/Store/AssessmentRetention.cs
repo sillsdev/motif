@@ -147,7 +147,13 @@ internal static class AssessmentRetention
     /// </summary>
     internal const string BaselineRowRepairSelection = "baseline-row-repair";
 
-    // Keeps the newest and widest words runs, a wider prior-Baseline run until surpassed, and every repair run.
+    /// <summary>
+    /// The Selection name of a Trial's internal before-side measurement. Retention treats it as normal
+    /// standalone evidence rather than a user pasted-words run, so superseded Trial-before runs still prune.
+    /// </summary>
+    internal const string TrialBeforeSelection = "trial-before";
+
+    // Keeps newest and widest runs, current pasted-words runs, wider prior runs until surpassed, and repairs.
     private static HashSet<string> ReadStandaloneRemovable(SqliteConnection connection, SqliteTransaction transaction,
         int keepPerKind)
     {
@@ -160,6 +166,7 @@ internal static class AssessmentRetention
         var maxWordsByKind = new Dictionary<string, (string AssessmentId, long WordCount)>(StringComparer.Ordinal);
         var maxCurrentWords = 0L;
         var bestPriorByKind = new Dictionary<string, (string AssessmentId, long WordCount)>(StringComparer.Ordinal);
+        var pastedWordsIds = ReadPastedWordsAssessmentIds(connection, transaction);
 
         using (var command = Command(connection, transaction, """
             SELECT a.AssessmentId, a.Kind, a.SubjectKind,
@@ -201,6 +208,8 @@ internal static class AssessmentRetention
                     keep.Add(id);
                 if (isCurrent)
                 {
+                    if (subjectKind == "words" && pastedWordsIds.Contains(id))
+                        keep.Add(id);
                     var count = keptPerKind.GetValueOrDefault(kind);
                     if (count < keepPerKind)
                     {
@@ -231,6 +240,93 @@ internal static class AssessmentRetention
         }
         removable.ExceptWith(keep);
         return removable;
+    }
+
+    private static HashSet<string> ReadPastedWordsAssessmentIds(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        using var command = Command(connection, transaction, """
+            SELECT m.AssessmentId, r.SelectionDescriptorJson
+            FROM RetainedInvocationMembers m
+            JOIN RetainedInvocations r ON r.InvocationId = m.InvocationId
+            JOIN Assessments a ON a.AssessmentId = m.AssessmentId
+            WHERE a.ProposalId IS NULL AND a.SubjectKind = 'words'
+              AND (a.SelectionName IS NULL OR a.SelectionName != $trialBefore);
+            """);
+        command.Parameters.AddWithValue("$trialBefore", TrialBeforeSelection);
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            if (!reader.IsDBNull(1) && IsPastedWordsOnlySelection(reader.GetString(1)))
+                ids.Add(reader.GetString(0));
+        }
+        return ids;
+    }
+
+    /// <summary>
+    /// True when the stored selection descriptor represents a pasted-words-only run: no Texts, not all wordforms,
+    /// not a retry, and a positive <c>pasted-words</c> source count (which survives payload compaction when
+    /// <c>PastedWords</c> itself is stripped for size).
+    /// </summary>
+    internal static bool IsPastedWordsOnlySelection(string? selectionDescriptorJson)
+    {
+        if (string.IsNullOrWhiteSpace(selectionDescriptorJson)) return false;
+        try
+        {
+            using var document = JsonDocument.Parse(selectionDescriptorJson);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return false;
+            if (TryGetPropertyIgnoreCase(root, "AllWordforms", out var allWordforms) &&
+                allWordforms.ValueKind == JsonValueKind.True)
+                return false;
+            if (TryGetPropertyIgnoreCase(root, "RetryFailed", out var retryFailed) &&
+                retryFailed.ValueKind == JsonValueKind.True)
+                return false;
+            if (TryGetPropertyIgnoreCase(root, "RetryWorkOver", out var retryWorkOver) &&
+                retryWorkOver.ValueKind != JsonValueKind.Null)
+                return false;
+            if (TryGetPropertyIgnoreCase(root, "TextIds", out var textIds) &&
+                textIds.ValueKind == JsonValueKind.Array && textIds.GetArrayLength() > 0)
+                return false;
+            if (!TryGetPropertyIgnoreCase(root, "SourceCounts", out var sourceCounts) ||
+                sourceCounts.ValueKind != JsonValueKind.Array)
+                return false;
+
+            var hasPasted = false;
+            foreach (var entry in sourceCounts.EnumerateArray())
+            {
+                if (entry.ValueKind != JsonValueKind.Object) continue;
+                var source = TryGetPropertyIgnoreCase(entry, "Source", out var sourceEl) &&
+                    sourceEl.ValueKind == JsonValueKind.String ? sourceEl.GetString() : null;
+                var count = TryGetPropertyIgnoreCase(entry, "Count", out var countEl) &&
+                    countEl.TryGetInt64(out var parsed) ? parsed : 0;
+                if (count <= 0) continue;
+                if (string.Equals(source, "pasted-words", StringComparison.Ordinal))
+                    hasPasted = true;
+                else
+                    return false;
+            }
+            return hasPasted;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static bool TryGetPropertyIgnoreCase(JsonElement element, string name, out JsonElement value)
+    {
+        if (element.TryGetProperty(name, out value)) return true;
+        foreach (var property in element.EnumerateObject())
+        {
+            if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                value = property.Value;
+                return true;
+            }
+        }
+        value = default;
+        return false;
     }
 
     /// <summary>

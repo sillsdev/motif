@@ -33,7 +33,8 @@ public static class SelectionCommands
     // Names a run is saved under for Motif's own use: retention treats those runs differently.
     private static Refusal? ReservedName(string name) =>
         name.Trim() is var trimmed && (trimmed == SIL.Motif.Worker.Store.NamedSelectionRepository.ReservedName ||
-            trimmed == SIL.Motif.Worker.Store.AssessmentRetention.BaselineRowRepairSelection)
+            trimmed == SIL.Motif.Worker.Store.AssessmentRetention.BaselineRowRepairSelection ||
+            trimmed == SIL.Motif.Worker.Store.AssessmentRetention.TrialBeforeSelection)
             ? new Refusal(RefusalCodes.SelectionInvalid, FailureReason.InvalidArgument,
                 $"The name '{trimmed}' is reserved. Choose another name.")
             : null;

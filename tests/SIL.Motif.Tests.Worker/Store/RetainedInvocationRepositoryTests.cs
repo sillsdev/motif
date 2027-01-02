@@ -303,8 +303,13 @@ public sealed class RetainedInvocationRepositoryTests : IDisposable
     public void StandaloneSweepKeepsAnInvocationTogetherAndRemovesItWhenNoMemberIsRetained()
     {
         using var database = OpenDatabase("sweep-invocation.fwdata");
+        var allWordforms = new SelectionDescriptor(
+            [], [], true, false, null, null,
+            ["word"], Selection.Create("project", ["word"]).Sha256, [new("all-wordforms", 1)]);
+        allWordforms = allWordforms with { DescriptorSha256 = SelectionDescriptorDigest.Compute(allWordforms) };
         var retained = NewRetained("old") with
         {
+            Selection = allWordforms,
             Members = [new RetainedInvocationMember("Coverage", "old-parse"),
                 new RetainedInvocationMember("Correctness", "old-timing")],
         };
@@ -336,6 +341,269 @@ public sealed class RetainedInvocationRepositoryTests : IDisposable
         Assert.NotNull(assessments.Get("new-parse"));
         Assert.NotNull(assessments.Get("new-timing"));
     }
+
+    [Fact]
+    public void StandaloneSweepRetainsAllCurrentRevisionPastedWordsRunsIncludingCompacted()
+    {
+        using var database = OpenDatabase("retain-pasted-current.fwdata");
+        var baseline = NewBaseline('c');
+        var invocations = new RetainedInvocationRepository(database);
+        var assessments = new AssessmentRepository(database);
+
+        // First run has 20 pasted words (>= 16 triggers compact JSON storage where PastedWords is cleared).
+        var firstWords = Enumerable.Range(0, 20).Select(i => $"word{i:D2}").OrderBy(w => w, StringComparer.Ordinal).ToArray();
+        var firstDescriptor = PastedWordsDescriptor(firstWords);
+        var firstRun = NewRetained("paste-first", baseline) with
+        {
+            Selection = firstDescriptor,
+            Members = [new RetainedInvocationMember("Coverage", "paste-first-cov")],
+        };
+        invocations.Record(firstRun, [
+            NewWordsAssessment("paste-first-cov", "Coverage", "paste-first", firstWords, baseline,
+                DateTimeOffset.UtcNow.AddMinutes(-5))
+        ]);
+
+        // Second small follow-up pasted-words run on the same current revision.
+        var secondWords = new[] { "zebra", "alpha" }.OrderBy(w => w, StringComparer.Ordinal).ToArray();
+        var secondDescriptor = PastedWordsDescriptor(secondWords);
+        var secondRun = NewRetained("paste-second", baseline) with
+        {
+            Selection = secondDescriptor,
+            Members = [new RetainedInvocationMember("Coverage", "paste-second-cov")],
+        };
+        invocations.Record(secondRun, [
+            NewWordsAssessment("paste-second-cov", "Coverage", "paste-second", secondWords, baseline,
+                DateTimeOffset.UtcNow.AddMinutes(-1))
+        ]);
+
+        // Third tiny follow-up pasted-words run on the same revision must keep all earlier ones.
+        var thirdRun = NewRetained("paste-third", baseline) with
+        {
+            Selection = PastedWordsDescriptor(["extra"]),
+            Members = [new RetainedInvocationMember("Coverage", "paste-third-cov")],
+        };
+        invocations.Record(thirdRun, [
+            NewWordsAssessment("paste-third-cov", "Coverage", "paste-third", ["extra"], baseline,
+                DateTimeOffset.UtcNow)
+        ]);
+
+        using var lease = ProjectParseLease.TryAcquire(database)!;
+        using var connection = database.OpenConnection();
+        using (var transaction = connection.BeginTransaction())
+        {
+            Assert.Equal(0, AssessmentRetention.SweepStandalone(connection, transaction, lease, 1, []));
+            transaction.Commit();
+        }
+
+        Assert.NotNull(assessments.Get("paste-first-cov"));
+        Assert.NotNull(assessments.Get("paste-second-cov"));
+        Assert.NotNull(assessments.Get("paste-third-cov"));
+    }
+
+    [Fact]
+    public void StandaloneSweepStillPrunesNonPastedAndPriorRevisionPastedWordsRuns()
+    {
+        using var database = OpenDatabase("prune-non-pasted-and-prior.fwdata");
+        var oldBaseline = new BaselineToken(
+            "project", "sha256:" + new string('1', 64), "projection-1", "2020-01-01T00:00:00Z",
+            "sha256:" + new string('1', 64));
+        var currentBaseline = new BaselineToken(
+            "project", "sha256:" + new string('2', 64), "projection-1", "2026-01-02T00:00:00Z",
+            "sha256:" + new string('2', 64));
+        using (var seed = database.OpenConnection())
+        using (var cmd = seed.CreateCommand())
+        {
+            var rootDir = Path.Combine(_root, "b-cur");
+            cmd.CommandText = """
+                INSERT INTO Baselines (ProjectKey, ProjectIdentity, SemanticSnapshotDigest, ProjectionVersion,
+                    CapturedUtc, BundleDigest, RootDirectory, FwDataPath, PublishedUtc, SourceLastWriteUtc)
+                VALUES ('project', 'project', $sem, 'projection-1', '2026-01-02T00:00:00Z', $bundle, $rootDir, $fwData,
+                    '2026-01-02T00:00:00Z', '2026-01-02T00:00:00Z');
+                """;
+            cmd.Parameters.AddWithValue("$sem", currentBaseline.SemanticSnapshotDigest);
+            cmd.Parameters.AddWithValue("$bundle", currentBaseline.BundleDigest);
+            cmd.Parameters.AddWithValue("$rootDir", rootDir);
+            cmd.Parameters.AddWithValue("$fwData", Path.Combine(rootDir, "project.fwdata"));
+            cmd.ExecuteNonQuery();
+        }
+
+        var invocations = new RetainedInvocationRepository(database);
+        var assessments = new AssessmentRepository(database);
+
+        // Prior-revision pasted-words run (narrower than current) should still be pruned.
+        var oldWords = new[] { "old1", "old2" };
+        invocations.Record(NewRetained("old-paste", oldBaseline) with
+        {
+            Selection = PastedWordsDescriptor(oldWords),
+            Members = [new RetainedInvocationMember("Coverage", "old-paste-cov")],
+        }, [NewWordsAssessment("old-paste-cov", "Coverage", "old-paste", oldWords, oldBaseline,
+            DateTimeOffset.UtcNow.AddMinutes(-20))]);
+
+        // Current-revision pasted-words run (kept).
+        var pastedWords = new[] { "cur1" };
+        invocations.Record(NewRetained("cur-paste", currentBaseline) with
+        {
+            Selection = PastedWordsDescriptor(pastedWords),
+            Members = [new RetainedInvocationMember("Coverage", "cur-paste-cov")],
+        }, [NewWordsAssessment("cur-paste-cov", "Coverage", "cur-paste", pastedWords, currentBaseline,
+            DateTimeOffset.UtcNow.AddMinutes(-10))]);
+
+        // Two current-revision all-wordforms runs: older smaller one is pruned; newer wider one is kept.
+        var smallAll = new[] { "a", "b" };
+        var wideAll = new[] { "a", "b", "c", "d" };
+        var smallAllDesc = new SelectionDescriptor([], [], true, false, null, null,
+            smallAll, Selection.Create("project", smallAll).Sha256, [new("all-wordforms", 2)]);
+        smallAllDesc = smallAllDesc with { DescriptorSha256 = SelectionDescriptorDigest.Compute(smallAllDesc) };
+        var wideAllDesc = new SelectionDescriptor([], [], true, false, null, null,
+            wideAll, Selection.Create("project", wideAll).Sha256, [new("all-wordforms", 4)]);
+        wideAllDesc = wideAllDesc with { DescriptorSha256 = SelectionDescriptorDigest.Compute(wideAllDesc) };
+
+        invocations.Record(NewRetained("cur-all-small", currentBaseline) with
+        {
+            Selection = smallAllDesc,
+            Members = [new RetainedInvocationMember("Coverage", "cur-all-small-cov")],
+        }, [NewWordsAssessment("cur-all-small-cov", "Coverage", "cur-all-small", smallAll, currentBaseline,
+            DateTimeOffset.UtcNow.AddMinutes(-5))]);
+        invocations.Record(NewRetained("cur-all-wide", currentBaseline) with
+        {
+            Selection = wideAllDesc,
+            Members = [new RetainedInvocationMember("Coverage", "cur-all-wide-cov")],
+        }, [NewWordsAssessment("cur-all-wide-cov", "Coverage", "cur-all-wide", wideAll, currentBaseline,
+            DateTimeOffset.UtcNow.AddMinutes(-1))]);
+
+        using var lease = ProjectParseLease.TryAcquire(database)!;
+        using var connection = database.OpenConnection();
+        using (var transaction = connection.BeginTransaction())
+        {
+            Assert.Equal(2, AssessmentRetention.SweepStandalone(connection, transaction, lease, 1, []));
+            transaction.Commit();
+        }
+
+        Assert.Throws<KeyNotFoundException>(() => assessments.Get("old-paste-cov"));
+        Assert.Throws<KeyNotFoundException>(() => assessments.Get("cur-all-small-cov"));
+        Assert.NotNull(assessments.Get("cur-paste-cov"));
+        Assert.NotNull(assessments.Get("cur-all-wide-cov"));
+    }
+
+    [Fact]
+    public void StandaloneSweepStillPrunesUnprotectedTrialBeforeRuns()
+    {
+        using var database = OpenDatabase("prune-trial-before.fwdata");
+        var baseline = new BaselineToken(
+            "project", "sha256:" + new string('3', 64), "projection-1", "2026-01-02T00:00:00Z",
+            "sha256:" + new string('3', 64));
+        using (var seed = database.OpenConnection())
+        using (var cmd = seed.CreateCommand())
+        {
+            var rootDir = Path.Combine(_root, "b-tb");
+            cmd.CommandText = """
+                INSERT INTO Baselines (ProjectKey, ProjectIdentity, SemanticSnapshotDigest, ProjectionVersion,
+                    CapturedUtc, BundleDigest, RootDirectory, FwDataPath, PublishedUtc, SourceLastWriteUtc)
+                VALUES ('project', 'project', $sem, 'projection-1', '2026-01-02T00:00:00Z', $bundle, $rootDir, $fwData,
+                    '2026-01-02T00:00:00Z', '2026-01-02T00:00:00Z');
+                """;
+            cmd.Parameters.AddWithValue("$sem", baseline.SemanticSnapshotDigest);
+            cmd.Parameters.AddWithValue("$bundle", baseline.BundleDigest);
+            cmd.Parameters.AddWithValue("$rootDir", rootDir);
+            cmd.Parameters.AddWithValue("$fwData", Path.Combine(rootDir, "project.fwdata"));
+            cmd.ExecuteNonQuery();
+        }
+
+        var invocations = new RetainedInvocationRepository(database);
+        var assessments = new AssessmentRepository(database);
+
+        var trialBeforeWords = new[] { "before-only" };
+        var trialBefore = NewWordsAssessment("tb-old-cov", "Coverage", "tb-old", trialBeforeWords, baseline,
+            DateTimeOffset.UtcNow.AddMinutes(-10)) with
+        {
+            Subject = new AssessmentSubject.Words(
+                Selection.Create(AssessmentRetention.TrialBeforeSelection, trialBeforeWords), "none", "1"),
+        };
+        invocations.Record(NewRetained("tb-old", baseline) with
+        {
+            Selection = PastedWordsDescriptor(trialBeforeWords),
+            Members = [new RetainedInvocationMember("Coverage", "tb-old-cov")],
+        }, [trialBefore]);
+
+        var userPasteWords = new[] { "user-paste" };
+        invocations.Record(NewRetained("user-paste", baseline) with
+        {
+            Selection = PastedWordsDescriptor(userPasteWords),
+            Members = [new RetainedInvocationMember("Coverage", "user-paste-cov")],
+        }, [NewWordsAssessment("user-paste-cov", "Coverage", "user-paste", userPasteWords, baseline,
+            DateTimeOffset.UtcNow.AddMinutes(-5))]);
+
+        var newerWords = new[] { "newer-a", "newer-b" };
+        var newer = NewWordsAssessment("tb-new-cov", "Coverage", "tb-new", newerWords, baseline,
+            DateTimeOffset.UtcNow.AddMinutes(-1)) with
+        {
+            Subject = new AssessmentSubject.Words(
+                Selection.Create(AssessmentRetention.TrialBeforeSelection, newerWords), "none", "1"),
+        };
+        invocations.Record(NewRetained("tb-new", baseline) with
+        {
+            Selection = PastedWordsDescriptor(newerWords),
+            Members = [new RetainedInvocationMember("Coverage", "tb-new-cov")],
+        }, [newer]);
+
+        using var lease = ProjectParseLease.TryAcquire(database)!;
+        using var connection = database.OpenConnection();
+        using (var transaction = connection.BeginTransaction())
+        {
+            Assert.Equal(1, AssessmentRetention.SweepStandalone(connection, transaction, lease, 1, []));
+            transaction.Commit();
+        }
+
+        Assert.Throws<KeyNotFoundException>(() => assessments.Get("tb-old-cov"));
+        Assert.NotNull(assessments.Get("user-paste-cov"));
+        Assert.NotNull(assessments.Get("tb-new-cov"));
+    }
+
+    [Theory]
+    [InlineData("""{"TextIds":[],"PastedWords":[],"AllWordforms":false,"RetryFailed":false,"RetryWorkOver":null,"SourceCounts":[{"Source":"pasted-words","Count":50}]}""", true)]
+    [InlineData("""{"textIds":[],"pastedWords":["a"],"allWordforms":false,"retryFailed":false,"retryWorkOver":null,"sourceCounts":[{"source":"pasted-words","count":1}]}""", true)]
+    [InlineData("""{"TextIds":[],"PastedWords":["a"],"AllWordforms":true,"RetryFailed":false,"RetryWorkOver":null,"SourceCounts":[{"Source":"all-wordforms","Count":1},{"Source":"pasted-words","Count":1}]}""", false)]
+    [InlineData("""{"TextIds":["00000000-0000-0000-0000-000000000001"],"PastedWords":["a"],"AllWordforms":false,"RetryFailed":false,"RetryWorkOver":null,"SourceCounts":[{"Source":"texts","Count":1},{"Source":"pasted-words","Count":1}]}""", false)]
+    [InlineData("""{"TextIds":[],"PastedWords":["a"],"AllWordforms":false,"RetryFailed":true,"RetryWorkOver":null,"SourceCounts":[{"Source":"pasted-words","Count":1}]}""", false)]
+    [InlineData("""{"TextIds":[],"PastedWords":["a"],"AllWordforms":false,"RetryFailed":false,"RetryWorkOver":100,"SourceCounts":[{"Source":"pasted-words","Count":1}]}""", false)]
+    [InlineData("""{"TextIds":[],"PastedWords":[],"AllWordforms":false,"RetryFailed":false,"RetryWorkOver":null,"SourceCounts":[{"Source":"all-wordforms","Count":10}]}""", false)]
+    public void IsPastedWordsOnlySelectionClassifiesDescriptorsCorrectly(string json, bool expected) =>
+        Assert.Equal(expected, AssessmentRetention.IsPastedWordsOnlySelection(json));
+
+    private static SelectionDescriptor PastedWordsDescriptor(IReadOnlyList<string> words)
+    {
+        var sorted = words.OrderBy(w => w, StringComparer.Ordinal).ToArray();
+        var descriptor = new SelectionDescriptor(
+            [], sorted, false, false, null, null,
+            sorted, Selection.Create("project", sorted).Sha256, [new("pasted-words", sorted.Length)]);
+        return descriptor with { DescriptorSha256 = SelectionDescriptorDigest.Compute(descriptor) };
+    }
+
+    private static NewAssessmentRecord NewWordsAssessment(
+        string id, string kind, string invocationId, IReadOnlyList<string> words, BaselineToken baseline,
+        DateTimeOffset savedUtc) =>
+        new NewAssessmentRecord(
+            AssessmentId: id,
+            ProposalId: null,
+            ProposalIntentDigest: null,
+            Assessor: "pangloss",
+            Kind: kind,
+            ScopeJson: "{\"words\":\"all\"}",
+            ScopeDigest: "sha256:scope",
+            Subject: new AssessmentSubject.Words(Selection.Create("project", words), "none", "1"),
+            BaselineToken: JsonSerializer.Serialize(baseline),
+            OutcomeDigest: "sha256:outcome",
+            SemanticDigest: "sha256:semantic",
+            GrammarSourceSha256: "sha256:source",
+            ModelFingerprint: "fingerprint",
+            Pipeline: "pipeline",
+            DiagnosticCount: 0,
+            Material: new AssessmentRecordMaterial.Words(
+                words.Select(w => new AssessedWord(w, "analysed", [])).ToArray(),
+                new BatchInvocationEvidence(
+                    invocationId, "source.fwdata", "sha256:source", "sha256:executable", "words.txt", "sha256:words",
+                    "rows.tsv", "sha256:rows", "stderr.txt", "sha256:stderr", 1000, 200000, 1)),
+            SavedUtc: savedUtc.ToString("O"));
 
     private RetainedInvocationRecord NewRetained(string invocationId, BaselineToken? baseline = null) => new(
         invocationId, "different-inputs", baseline ?? NewBaseline('b'), "C:/managed/baseline-a",
