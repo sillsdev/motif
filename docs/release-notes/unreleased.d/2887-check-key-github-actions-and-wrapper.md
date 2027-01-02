@@ -1,0 +1,1 @@
+- `Get-MotifCheckKey` now also refuses check keys when `GITHUB_ACTIONS` is set, and `Invoke-MotifScript.ps1` forwards `-Flag:$false` / `-Flag:$true` switches accurately instead of passing false as true (#2887).
