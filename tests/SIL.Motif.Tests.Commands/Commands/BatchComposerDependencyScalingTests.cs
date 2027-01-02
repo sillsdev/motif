@@ -78,6 +78,51 @@ public sealed class BatchComposerDependencyScalingTests(PristineProjectFixture p
     }
 
     [Fact]
+    public void UnrelatedEntriesInOneBatchCanBeRemovedWithoutTouchingLaterEntries()
+    {
+        var (path, vernacular, analysis, _) = SeedProject(includeVariantType: false);
+        const string draft = "remove-one-entry";
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Remove one entry"), TestActors.Person).Succeeded);
+
+        var batch = ProposalCommands.ComposeBatch(new ComposeBatchRequest(path, Version, draft, Json(new
+        {
+            intents = new[]
+            {
+                AuthorStep("first", vernacular, analysis),
+                AuthorStep("second", vernacular, analysis),
+                AuthorStep("third", vernacular, analysis),
+            },
+        })), TestActors.Person);
+        Assert.True(batch.Succeeded, batch.Refusal?.Message);
+
+        var proposal = ReadDraft(path, draft);
+        var creates = proposal.Operations.Where(op => op.Kind == "lexical/lexDb/createEntries").ToArray();
+        Assert.Equal(3, creates.Length);
+        Assert.All(creates, create => Assert.Empty(create.DependsOn));
+
+        var firstIds = batch.Value!.Intents[0].Operations.Select(op => op.OperationId).ToHashSet(StringComparer.Ordinal);
+        var laterIds = batch.Value.Intents.Skip(1)
+            .SelectMany(intent => intent.Operations.Select(op => op.OperationId))
+            .ToHashSet(StringComparer.Ordinal);
+
+        var createOnly = ProposalCommands.RemoveOperations(
+            new RemoveOperationsRequest(path, Version, draft, [creates[0].OperationId.Value], Force: false),
+            TestActors.Person);
+        Assert.False(createOnly.Succeeded);
+        Assert.DoesNotContain(laterIds, id => createOnly.Refusal!.Message.Contains(id, StringComparison.Ordinal));
+        foreach (var ownDependent in firstIds.Where(id => id != creates[0].OperationId.Value))
+            Assert.Contains(ownDependent, createOnly.Refusal!.Message, StringComparison.Ordinal);
+
+        var removed = ProposalCommands.RemoveOperations(
+            new RemoveOperationsRequest(path, Version, draft, [.. firstIds], Force: false),
+            TestActors.Person);
+        Assert.True(removed.Succeeded, removed.Refusal?.Message);
+
+        var remaining = ReadDraft(path, draft).Operations.Select(op => op.OperationId.Value).ToHashSet(StringComparer.Ordinal);
+        Assert.True(remaining.SetEquals(laterIds));
+    }
+
+    [Fact]
     public void MakeVariantsOfDependsOnlyOnEachLinksOwnEntryAndComponent()
     {
         const int pairCount = 50;

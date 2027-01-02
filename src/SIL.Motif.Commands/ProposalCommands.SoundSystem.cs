@@ -1175,6 +1175,8 @@ public static partial class ProposalCommands
 
         // Approvals at different Occurrences of one Source commute, so they wait on the Source's other edits only.
         private readonly Dictionary<Guid, List<int>> _approvalsByTarget = new();
+        // Unrelated entries created in one LexDb commute, so they wait on the LexDb's other edits only.
+        private readonly Dictionary<Guid, List<int>> _createEntriesByTarget = new();
         // Affix template slot edits and per-writing-system name edits touch disjoint properties and commute.
         private readonly Dictionary<Guid, List<int>> _templateSlotsByTarget = new();
         private readonly Dictionary<Guid, List<int>> _templateNamesByTarget = new();
@@ -1205,6 +1207,7 @@ public static partial class ProposalCommands
                 // The editors an earlier operation waited out of the list come back.
                 ByTarget.Clear();
                 _approvalsByTarget.Clear();
+                _createEntriesByTarget.Clear();
                 _templateSlotsByTarget.Clear();
                 _templateNamesByTarget.Clear();
                 for (var prior = 0; prior < Operations.Count; prior++) IndexTarget(Operations[prior], prior);
@@ -1239,11 +1242,13 @@ public static partial class ProposalCommands
             if (operation.Target is not { } modified) return;
             var index = IsApproval(operation)
                 ? _approvalsByTarget
-                : EditAffixTemplateDefinition.IsSlotOperation(operation.Kind)
-                    ? _templateSlotsByTarget
-                    : EditAffixTemplateDefinition.IsNameOperation(operation.Kind)
-                        ? _templateNamesByTarget
-                        : ByTarget;
+                : IsCreateEntry(operation)
+                    ? _createEntriesByTarget
+                    : EditAffixTemplateDefinition.IsSlotOperation(operation.Kind)
+                        ? _templateSlotsByTarget
+                        : EditAffixTemplateDefinition.IsNameOperation(operation.Kind)
+                            ? _templateNamesByTarget
+                            : ByTarget;
             // An editor this one waits on would only be dropped again as implied, so it leaves the list.
             if (_inOrder && index == ByTarget && operation.DependsOn.Count > 0 &&
                 ByTarget.TryGetValue(modified.ToGuid(), out var earlier))
@@ -1373,9 +1378,10 @@ public static partial class ProposalCommands
         /// <summary>The positions, in staged order, of the earlier edits of a referenced object the operation waits on.</summary>
         public IReadOnlyList<int> EditorsMatching(OperationEnvelope operation, HashSet<Guid> references)
         {
-            if (IsApproval(operation)) return PositionsMatching(ByTarget, references);
+            if (IsApproval(operation) || IsCreateEntry(operation)) return PositionsMatching(ByTarget, references);
             var found = new List<int>(PositionsMatching(ByTarget, references));
             found.AddRange(PositionsMatching(_approvalsByTarget, references));
+            found.AddRange(PositionsMatching(_createEntriesByTarget, references));
             if (EditAffixTemplateDefinition.IsSlotOperation(operation.Kind))
                 found.AddRange(PositionsMatching(_templateSlotsByTarget, references));
             else if (EditAffixTemplateDefinition.IsNameOperation(operation.Kind))
@@ -1397,6 +1403,9 @@ public static partial class ProposalCommands
 
         private static bool IsApproval(OperationEnvelope operation) =>
             operation.Kind is ScriptureApprovalOperationKinds.Approve or ScriptureApprovalOperationKinds.Clear;
+
+        private static bool IsCreateEntry(OperationEnvelope operation) =>
+            operation.Kind == LexDbEntriesOperationKinds.Create;
 
         /// <summary>The positions, in staged order, of the operations indexed under any of the references.</summary>
         public IReadOnlyList<int> PositionsMatching(Dictionary<Guid, List<int>> index, HashSet<Guid> references)
