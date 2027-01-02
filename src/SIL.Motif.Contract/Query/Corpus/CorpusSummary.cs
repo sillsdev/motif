@@ -17,7 +17,7 @@ public sealed record CorpusSourceInfo(string Path, string Kind, int Types, long 
 /// <param name="FoldCase">Whether forms were lower-cased.</param>
 /// <param name="Sources">Each source with its own type and token counts when there is more than one; null for a single source.</param>
 /// <param name="Origin">corpus Sources when the path is the project's declared corpus and no path was given; null otherwise.</param>
-/// <param name="Splitting">What to know of how a folder's words were split: that they were split approximately with no project, or which undeclared marks parted words; null otherwise.</param>
+/// <param name="Splitting">What to know of how a folder's words were split: that they were split approximately with no project, which undeclared marks parted words, or which declared apostrophes stayed at word edges; null otherwise.</param>
 /// <param name="WritingSystemSource">Where the writing system that split a folder's words came from: <c>project</c>, <c>shared store</c> or
 /// <c>standard definition</c>; null when no project's did.</param>
 public sealed record CorpusSummary(string Source, int Types, long Tokens, string Segmentation, bool FoldCase,

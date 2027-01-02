@@ -63,8 +63,7 @@ public sealed class TrialRowsSenseOrderTests(PristineProjectFixture pristine)
                     // Put the larger canonical id first so entry order disagrees with id order.
                     if (string.CompareOrdinal(CanonicalId.FromGuid(senseA.Guid).Value, CanonicalId.FromGuid(senseB.Guid).Value) < 0)
                     {
-                        entry.SensesOS.Remove(senseB);
-                        entry.SensesOS.Insert(0, senseB);
+                        entry.SensesOS.MoveTo(1, 1, entry.SensesOS, 0);
                         (senseA, senseB) = (senseB, senseA);
                     }
                     sub = services.GetInstance<ILexSenseFactory>().Create();

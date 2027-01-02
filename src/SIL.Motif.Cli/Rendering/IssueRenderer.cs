@@ -30,7 +30,7 @@ internal static class IssueRenderer
                 item.MergedInto is not null ? $" (merged into {item.MergedInto})" : ""));
         // A Proposal's own line carries its id; one the store does not hold has no such line, so its link stays.
         foreach (var link in item.Links.Where(link => link.Kind != "resolves" || item.Proposals?.Any(p => p.Id == link.Ref) != true))
-            text.AppendLine("  " + LinkText(link));
+            text.AppendLine("  " + LinkText(link, "issue", item.Id));
         foreach (var proposal in item.Proposals ?? []) AppendProposal(text, "  ", proposal);
         foreach (var comment in item.Comments) text.AppendLine($"  Note: {comment}");
         if (item.FiledBy is not null) text.AppendLine($"  Filed by: {item.FiledBy}");
@@ -47,13 +47,14 @@ internal static class IssueRenderer
         var proposal = response.Proposal;
         text.AppendLine($"{proposal.ProposalId}{(proposal.Blocked ? "  blocked" : "")}");
         if (proposal.Labels.Count > 0) text.AppendLine("  Labels: " + string.Join(", ", proposal.Labels));
-        foreach (var link in proposal.Links) text.AppendLine("  " + ProposalLinkText(link));
+        foreach (var link in proposal.Links) text.AppendLine("  " + ProposalLinkText(link, proposal.ProposalId));
         return text.ToString();
     }
 
     /// <summary>A link on a Proposal in words; the Proposal is the subject, so a resolves link reads outward.</summary>
-    public static string ProposalLinkText(IssueLinkItem link) =>
-        (link.Kind == "resolves" ? $"Resolves {link.Ref}" : LinkText(link)) + (link.NotInProject ? " (not in this project)" : "");
+    public static string ProposalLinkText(IssueLinkItem link, string? proposalId = null) =>
+        (link.Kind == "resolves" ? $"Resolves {link.Ref}" : LinkText(link, "proposal", proposalId)) +
+        (link.NotInProject ? " (not in this project)" : "");
 
     public static string RenderList(IssueListResponse response)
     {
@@ -75,13 +76,19 @@ internal static class IssueRenderer
         foreach (var item in response.Items)
         {
             var labels = item.Labels.Count > 0 ? $"  ({string.Join(", ", item.Labels)})" : "";
+            var outsideBlockers = item.Blocked
+                ? item.Links.Where(link => link.Kind == "blocked-by" && !link.Cleared && link.External).ToArray()
+                : [];
             var blockers = item.Blocked
-                ? item.Links.Where(link => link.Kind == "blocked-by" && !link.Cleared).Select(link => link.Ref).ToArray()
+                ? item.Links.Where(link => link.Kind == "blocked-by" && !link.Cleared)
+                    .Select(link => link.External ? $"{link.Ref} (not checked automatically)" : link.Ref).ToArray()
                 : [];
             var blockedBy = blockers.Length > 0 ? $"  blocked by {string.Join(", ", blockers)}" : "";
             var size = item.Size is null ? "  size none" : $"  size {item.Size} ({item.SizeFrom})";
             text.AppendLine($"  {item.Id}  {StateWord(item)}{(item.Blocked ? ", blocked" : "")}  {item.Title}" + size +
                 (item.Rollup is { } rollup ? $"  [{rollup.Text}]" : "") + labels + blockedBy);
+            foreach (var outside in outsideBlockers)
+                text.AppendLine($"    Outside blocker {outside.Ref}: Motif does not check outside blockers automatically; clear with: motif issue unlink {item.Id} --blocked-by {outside.Ref}");
             foreach (var proposal in item.Proposals ?? []) AppendProposal(text, "    ", proposal);
         }
         foreach (var message in response.Items.SelectMany(item => item.Findings).Select(finding => finding.Message).Distinct(StringComparer.Ordinal))
@@ -132,13 +139,17 @@ internal static class IssueRenderer
         ? item.Outcome switch { "done" => "Done", "answered" => "Answered", _ => "Dropped" }
         : item.Stage is null ? "Open" : item.Stage == "draft" ? "Open (Draft)" : "Open (Proposed)";
 
-    private static string LinkText(IssueLinkItem link) => link.Kind switch
+    private static string LinkText(IssueLinkItem link, string? ownerVerb = null, string? ownerId = null) => link.Kind switch
     {
         "needs-decision" => link.Cleared
             ? $"Decided by {link.Ref}: {link.Text}{(link.Answer is null ? "" : " -> " + link.Answer)}"
             : $"Needs a decision from {link.Ref}: {link.Text}",
         "resolves" => $"Resolved by {link.Ref}",
-        "blocked-by" => link.Cleared ? $"Blocked by {link.Ref} (cleared)" : $"Blocked by {link.Ref}",
+        "blocked-by" => link.Cleared
+            ? $"Blocked by {link.Ref} (cleared)"
+            : link.External
+                ? $"Blocked by {link.Ref} (outside blocker; Motif does not check outside blockers automatically; clear with: motif {ownerVerb ?? "issue"} unlink {ownerId ?? "<id>"} --blocked-by {link.Ref})"
+                : $"Blocked by {link.Ref}",
         "found-during" => $"Found during {link.Ref}",
         "follow-up-of" => $"Follow-up of {link.Ref}",
         _ => $"Cites {link.Ref}",

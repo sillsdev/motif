@@ -56,21 +56,22 @@ namespace SIL.Motif.Host.Corpus;
 /// differently under each. <see cref="Notes"/> therefore names the writing system this instance was built for.
 /// </para>
 /// <para>
-/// <b>Digits are not word-forming, so this tokeniser splits on them — and that is a real hazard, not a
-/// footnote.</b> <c>TsStringUtils.IsWordForming</c> (liblcm <c>src/SIL.LCModel.Core/Text/TsStringUtils.cs</c>)
-/// accepts only letter, mark and modifier-symbol categories; <b>no numeric category appears in it at all</b>.
-/// So <c>2nd</c> yields <c>nd</c>, <c>123</c> yields nothing, and — the case that matters — an orthography
-/// that <b>marks tone with digits</b> gets shredded: <c>ma1</c> yields <c>ma</c>, and <c>a1b</c> yields two
-/// tokens. That is a different failure from
-/// <see cref="WhitespaceAndPunctuationTokeniser"/>, which deliberately keeps alphanumeric mixtures whole, so
-/// the two tokenisers disagree about far more than apostrophes and a corpus must declare which it used.
+/// <b>Digits are not word-forming in <c>get_IsWordForming</c>, so this tokeniser splits on them — unlike
+/// FieldWorks' <c>WordMaker</c>.</b> <c>TsStringUtils.IsWordForming</c> (liblcm
+/// <c>src/SIL.LCModel.Core/Text/TsStringUtils.cs</c>) accepts only letter, mark and modifier-symbol categories;
+/// <b>no numeric category appears in it at all</b>. However, FieldWorks' <c>WordMaker.IsWordforming</c>
+/// (liblcm <c>src/SIL.LCModel/DomainServices/ITextUtils.cs:1573-1583</c>) additionally treats numeric characters
+/// (<c>Character.IsNumeric</c>) as word-forming since LT-10746, unless styled <c>"Chapter Number"</c> or
+/// <c>"Verse Number"</c>. So folder corpus reads use <see cref="FieldWorksWordSplitter"/> (which calls
+/// <c>WordMaker</c> directly) and match FieldWorks Texts (<c>ParagraphParser</c>). This tokeniser still calls
+/// <c>get_IsWordForming</c> directly — splitting <c>2nd</c> to <c>nd</c>, <c>123</c> to nothing, and
+/// <c>ma1</c> to <c>ma</c> — until Paratext Source <c>verse#ordinal</c> anchors are migrated separately
+/// (issue #2828 step 2).
 /// </para>
 /// <para>
-/// This is FieldWorks' behaviour and is therefore correct here by the agreement argument above — and it has
-/// the same remedy as the apostrophe case: <b>declare the digits in the writing system's <c>"main"</c>
-/// character set</b> and they become word-forming for FieldWorks and for this tokeniser at once.
-/// <see cref="WhyTokenisationMayBeDegraded"/> reports the undeclared case, which is where a
-/// digit-tone-marking project would land by default.
+/// Declaring the digits in the writing system's <c>"main"</c> character set makes them word-forming for
+/// <c>get_IsWordForming</c> and this tokeniser as well. <see cref="WhyTokenisationMayBeDegraded"/> reports the
+/// undeclared case.
 /// </para>
 /// </remarks>
 public sealed class WritingSystemWordTokeniser : IWordTokeniser, IWordSpanTokeniser
