@@ -334,6 +334,10 @@
                     "parent": {
                       "type": "string",
                       "description": "Optional canonical id of an existing category to place this one under."
+                    },
+                    "catalogSourceId": {
+                      "type": "string",
+                      "description": "Optional catalog source identifier to record on the new category."
                     }
                   },
                   "additionalProperties": false,
@@ -1855,6 +1859,10 @@
                           "abbreviation": {
                             "type": "string",
                             "description": "Optional short value label."
+                          },
+                          "catalogSourceId": {
+                            "type": "string",
+                            "description": "Optional catalog source identifier to record on this value."
                           }
                         },
                         "required": [
@@ -1863,6 +1871,10 @@
                         "additionalProperties": false
                       },
                       "description": "Nonempty named choices for this feature."
+                    },
+                    "catalogSourceId": {
+                      "type": "string",
+                      "description": "Optional catalog source identifier to record on the new feature."
                     }
                   },
                   "additionalProperties": false,
@@ -4215,6 +4227,10 @@
                     "ws": {
                       "type": "string",
                       "description": "Optional writing system tag for the value name and abbreviation; defaults to the project\u0027s default analysis writing system."
+                    },
+                    "catalogSourceId": {
+                      "type": "string",
+                      "description": "Optional catalog source identifier to record on the new value."
                     }
                   },
                   "additionalProperties": false,

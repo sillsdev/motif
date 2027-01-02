@@ -45,6 +45,15 @@ public static class SetCatalogSourceIdComposer
         "Authored by the SetCatalogSourceId composer: records the catalog source identifier on the grammar object " +
         "so exporters and word-level glossing tools can map categories, features, and feature values.";
 
+    internal static string RequireValue(string value, string constructName)
+    {
+        var trimmed = value?.Trim() ?? string.Empty;
+        if (trimmed.Length == 0)
+            throw new InvalidOperationException(
+                $"'{constructName}': a catalogSourceId, when given, must not be blank.");
+        return trimmed;
+    }
+
     /// <summary>Builds the single write, or an empty list when the object already holds that value.</summary>
     public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, SetCatalogSourceIdIntent intent)
     {

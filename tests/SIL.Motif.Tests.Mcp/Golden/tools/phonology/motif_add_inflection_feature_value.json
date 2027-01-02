@@ -24,6 +24,10 @@
         "type": "string",
         "description": "Optional writing system tag for the value name and abbreviation; defaults to the project\u0027s default analysis writing system."
       },
+      "catalog_source_id": {
+        "type": "string",
+        "description": "Optional catalog source identifier to record on the new value."
+      },
       "project": {
         "type": "string",
         "description": "Known project name or recorded .fwdata path."

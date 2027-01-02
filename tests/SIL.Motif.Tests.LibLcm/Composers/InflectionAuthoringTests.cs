@@ -509,6 +509,54 @@ public sealed class InflectionAuthoringTests(PristineProjectFixture pristine, In
         });
     }
 
+    [Fact]
+    public void FeatureAndValueCatalogSourceIds_AreTrimmedPersistedAndValidated()
+    {
+        UseCache();
+        var operations = AuthorInflectionFeatureComposer.Build(_cache, new(
+            "Tense",
+            Ws,
+            [new("Past", "pst", "  vPst  "), new("Present", "prs")],
+            "tns",
+            CatalogSourceId: "  fTense  "));
+        var featureId = Created(operations, FsFeatureSystemFeaturesOperationKinds.Create);
+        var setOps = operations.Where(op => op.Kind == CatalogSourceIdOperationKinds.Set).ToArray();
+        Assert.Equal(2, setOps.Length);
+        Assert.Contains(setOps, op => op.Target == featureId);
+
+        Apply(operations);
+        var feature = (IFsClosedFeature)Objects.GetObject(featureId.ToGuid());
+        Assert.Equal("fTense", feature.CatalogSourceId);
+        var past = Assert.Single(feature.ValuesOC, v => v.Name.get_String(_cache.DefaultAnalWs).Text == "Past");
+        Assert.Equal("vPst", past.CatalogSourceId);
+        var present = Assert.Single(feature.ValuesOC, v => v.Name.get_String(_cache.DefaultAnalWs).Text == "Present");
+        Assert.True(string.IsNullOrEmpty(present.CatalogSourceId));
+
+        var withoutTags = AuthorInflectionFeatureComposer.Build(_cache, new(
+            "Aspect", Ws, [new("Perfect", "pfv")], "asp"));
+        Assert.DoesNotContain(withoutTags, op => op.Kind == CatalogSourceIdOperationKinds.Set);
+
+        Assert.Throws<InvalidOperationException>(() => AuthorInflectionFeatureComposer.Build(_cache, new(
+            "Mood", Ws, [new("Indicative", "ind")], CatalogSourceId: "   ")));
+        Assert.Throws<InvalidOperationException>(() => AuthorInflectionFeatureComposer.Build(_cache, new(
+            "Mood", Ws, [new("Indicative", "ind", "   ")])));
+
+        using var parsed = JsonDocument.Parse(
+            """{"name":"Case","ws":"en","catalogSourceId":"fCase","values":[{"name":"Nom","catalogSourceId":"vNom"},{"name":"Acc"}]}""");
+        var intent = AuthorInflectionFeatureIntentParser.Parse(parsed.RootElement);
+        Assert.Equal("fCase", intent.CatalogSourceId);
+        Assert.Equal("vNom", intent.Values[0].CatalogSourceId);
+        Assert.Null(intent.Values[1].CatalogSourceId);
+
+        using var nullFeatureTag = JsonDocument.Parse(
+            """{"name":"Case","ws":"en","catalogSourceId":null,"values":[{"name":"Nom"}]}""");
+        Assert.Throws<ContractParseException>(() => AuthorInflectionFeatureIntentParser.Parse(nullFeatureTag.RootElement));
+
+        using var nullValueTag = JsonDocument.Parse(
+            """{"name":"Case","ws":"en","values":[{"name":"Nom","catalogSourceId":null}]}""");
+        Assert.Throws<ContractParseException>(() => AuthorInflectionFeatureIntentParser.Parse(nullValueTag.RootElement));
+    }
+
     private (CanonicalId Feature, CanonicalId Value) Feature()
     {
         var proposal = ApplyDirect(AuthorInflectionFeatureComposer.Build(_cache, new("Number", Ws, [new("Plural", "pl")], "num")));

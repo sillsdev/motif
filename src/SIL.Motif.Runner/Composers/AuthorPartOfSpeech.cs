@@ -15,26 +15,29 @@ namespace SIL.Motif.Runner.Composers;
 /// <param name="WritingSystem">The writing system tag for <paramref name="Name"/> and <paramref name="Abbreviation"/>.</param>
 /// <param name="Abbreviation">The optional short label FieldWorks shows in interlinear text and grammar lists.</param>
 /// <param name="Parent">The optional existing part of speech this one becomes a subcategory of.</param>
+/// <param name="CatalogSourceId">The optional catalog source identifier to record on the new category.</param>
 public sealed record AuthorPartOfSpeechIntent(
     string Name,
     string WritingSystem,
     string? Abbreviation = null,
-    CanonicalId? Parent = null);
+    CanonicalId? Parent = null,
+    string? CatalogSourceId = null);
 
 /// <summary>Parses the closed JSON intent for creating one part of speech.</summary>
 public static class AuthorPartOfSpeechIntentParser
 {
     private const string ConstructName = "AuthorPartOfSpeech";
 
-    /// <summary>Reads name, writing system, and the optional abbreviation and parent category.</summary>
+    /// <summary>Reads name, writing system, and the optional abbreviation, parent category, and catalog source id.</summary>
     public static AuthorPartOfSpeechIntent Parse(JsonElement authored)
     {
-        SoundSystemIntentParsing.Object(authored, ConstructName, "name", "ws", "abbreviation", "parent");
+        SoundSystemIntentParsing.Object(authored, ConstructName, "name", "ws", "abbreviation", "parent", "catalogSourceId");
         return new AuthorPartOfSpeechIntent(
             SoundSystemIntentParsing.Text(authored, "name"),
             SoundSystemIntentParsing.Text(authored, "ws"),
             authored.TryGetProperty("abbreviation", out _) ? SoundSystemIntentParsing.Text(authored, "abbreviation") : null,
-            authored.TryGetProperty("parent", out _) ? SoundSystemIntentParsing.Id(authored, "parent") : null);
+            authored.TryGetProperty("parent", out _) ? SoundSystemIntentParsing.Id(authored, "parent") : null,
+            authored.TryGetProperty("catalogSourceId", out _) ? SoundSystemIntentParsing.Text(authored, "catalogSourceId") : null);
     }
 }
 
@@ -63,6 +66,9 @@ public static class AuthorPartOfSpeechComposer
                 $"'{ConstructName}': writing system tag '{intent.WritingSystem}' is not known to this project.");
         if (intent.Abbreviation is { } abbreviation && string.IsNullOrWhiteSpace(abbreviation))
             throw new InvalidOperationException($"'{ConstructName}': an abbreviation, when given, must not be blank.");
+        var catalogSourceId = intent.CatalogSourceId is { } rawCatalogSourceId
+            ? SetCatalogSourceIdComposer.RequireValue(rawCatalogSourceId, ConstructName)
+            : null;
 
         var list = cache.LangProject.PartsOfSpeechOA ??
             throw new InvalidOperationException($"'{ConstructName}': the project has no parts-of-speech list.");
@@ -111,6 +117,10 @@ public static class AuthorPartOfSpeechComposer
                     ws = intent.WritingSystem,
                     text = text.Trim().Normalize(NormalizationForm.FormD),
                 }), dependsOn: dependency, rationale: Rationale));
+        if (catalogSourceId is not null)
+            operations.Add(new(mint(), CatalogSourceIdOperationKinds.Set, target: categoryId,
+                after: JsonSerializer.SerializeToElement(new { value = catalogSourceId }),
+                dependsOn: dependency, rationale: Rationale));
         return operations;
     }
 }

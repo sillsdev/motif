@@ -24,6 +24,10 @@
         "type": "string",
         "description": "Optional canonical id of an existing category to place this one under."
       },
+      "catalog_source_id": {
+        "type": "string",
+        "description": "Optional catalog source identifier to record on the new category."
+      },
       "project": {
         "type": "string",
         "description": "Known project name or recorded .fwdata path."

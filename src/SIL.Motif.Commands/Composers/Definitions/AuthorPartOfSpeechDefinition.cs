@@ -23,7 +23,8 @@ internal sealed class AuthorPartOfSpeechDefinition : ComposerDefinition<AuthorPa
         Field.Text("name", required: true),
         Field.Text("ws", required: true),
         Field.Text("abbreviation"),
-        Field.Id("parent"));
+        Field.Id("parent"),
+        Field.Text("catalogSourceId"));
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =

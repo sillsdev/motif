@@ -92,7 +92,8 @@
       "feature": "Id of a saved or earlier-staged closed inflection feature, or @label in a batch.",
       "name": "Value name, unique within the feature in the chosen writing system.",
       "abbreviation": "Optional short value label, unique within the feature in the chosen writing system.",
-      "ws": "Optional writing system tag for the value name and abbreviation; defaults to the project's default analysis writing system."
+      "ws": "Optional writing system tag for the value name and abbreviation; defaults to the project's default analysis writing system.",
+      "catalogSourceId": "Optional catalog source identifier to record on the new value."
     },
     "goals": [
       "Add a new value to an existing inflection feature",
@@ -556,7 +557,9 @@
       "values": "Nonempty named choices for this feature.",
       "values.name": "Value name; distinct within this feature.",
       "values.abbreviation": "Optional short value label.",
-      "categories": "Optional canonical ids of existing parts of speech whose Inflectable Features gain this feature."
+      "values.catalogSourceId": "Optional catalog source identifier to record on this value.",
+      "categories": "Optional canonical ids of existing parts of speech whose Inflectable Features gain this feature.",
+      "catalogSourceId": "Optional catalog source identifier to record on the new feature."
     },
     "goals": [
       "Add a number feature with singular and plural",
@@ -712,7 +715,8 @@
       "name": "Category name, such as noun; unique among the project's categories.",
       "ws": "Writing system tag for the name and abbreviation.",
       "abbreviation": "Optional short label, such as n.",
-      "parent": "Optional canonical id of an existing category to place this one under."
+      "parent": "Optional canonical id of an existing category to place this one under.",
+      "catalogSourceId": "Optional catalog source identifier to record on the new category."
     },
     "goals": [
       "Add a category for verbs the project lacks",

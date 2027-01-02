@@ -10,7 +10,8 @@ internal sealed class AuthorInflectionFeatureDefinition : ComposerDefinition<Aut
 {
     private static readonly IntentShape Option = IntentShape.Of(
         Field.Text("name", required: true),
-        Field.Text("abbreviation"));
+        Field.Text("abbreviation"),
+        Field.Text("catalogSourceId"));
 
     /// <inheritdoc />
     public override string Verb => "compose-author-inflection-feature";
@@ -27,7 +28,8 @@ internal sealed class AuthorInflectionFeatureDefinition : ComposerDefinition<Aut
         Field.Text("ws", required: true),
         Field.Text("abbreviation"),
         Field.Nested("values", Option, required: true, many: true),
-        Field.Ids("categories", IdRole.Reference).OmitFromSchema());
+        Field.Ids("categories", IdRole.Reference).OmitFromSchema(),
+        Field.Text("catalogSourceId"));
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =

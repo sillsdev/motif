@@ -32,6 +32,10 @@
             "abbreviation": {
               "type": "string",
               "description": "Optional short value label."
+            },
+            "catalogSourceId": {
+              "type": "string",
+              "description": "Optional catalog source identifier to record on this value."
             }
           },
           "required": [
@@ -40,6 +44,10 @@
           "additionalProperties": false
         },
         "description": "Nonempty named choices for this feature."
+      },
+      "catalog_source_id": {
+        "type": "string",
+        "description": "Optional catalog source identifier to record on the new feature."
       },
       "project": {
         "type": "string",
