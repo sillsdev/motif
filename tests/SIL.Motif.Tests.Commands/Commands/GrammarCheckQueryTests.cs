@@ -1024,14 +1024,26 @@ public sealed class GrammarCheckQueryTests : IClassFixture<GrammarCheckQueryTest
         var fwDataPath = _pristine.CopyProjectFile();
         var loader = new FwDataProjectLoader();
         Guid tamilPair = default;
+        Guid nonBmpPair = default;
+        Guid repeated = default;
+        Guid withModifier = default;
         Guid wholeWord = default;
         using (var cache = loader.LoadPrivateCache(fwDataPath))
         {
-            AddPhonemes(cache, true, ["a", "b", "p", "o", "ந", "ட", "க"]);
+            AddPhonemes(cache, true, ["a", "b", "p", "o", "zz", "ந", "ட", "க"]);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             {
                 var used = Stem(cache, "ta", "/ ந ட _");
                 tamilPair = used.PhoneEnvRC.Single().Guid;
+                var bmp = Env(cache, "/ \U00010400 \U00010401 _");
+                nonBmpPair = bmp.Guid;
+                used.PhoneEnvRC.Add(bmp);
+                var rep = Env(cache, "/ a a _");
+                repeated = rep.Guid;
+                used.PhoneEnvRC.Add(rep);
+                var mod = Env(cache, "/ ந \u02D0 ட _");
+                withModifier = mod.Guid;
+                used.PhoneEnvRC.Add(mod);
                 var ww = Env(cache, "/ # a _ b #");
                 wholeWord = ww.Guid;
                 used.PhoneEnvRC.Add(ww);
@@ -1040,10 +1052,16 @@ public sealed class GrammarCheckQueryTests : IClassFixture<GrammarCheckQueryTest
                     "/ க\u0BCD _",      // consonant + virama (NonSpacingMark) = 1 segment
                     "/ க\u0BBE _",      // consonant + vowel sign (SpacingCombiningMark) = 1 segment
                     "/ a\u20DD _",      // base + EnclosingMark = 1 segment
+                    "/ a\u02D0 _",      // base + length mark (ModifierLetter) = 1 segment
+                    "/ p\u02B0 _",      // base + aspiration (ModifierLetter) = 1 segment
+                    "/ \U00010400 _",   // single non-BMP rune = 1 segment
+                    "/ (a) b _",        // optional item
+                    "/ a (a) _",        // variable repetition
                     "/ [C] a _",        // contains a natural class
                     "/ _ p o #",        // one-sided boundary suffix context
                     "/ # p o _",        // one-sided boundary prefix context
                     "/ ந _",            // single literal segment
+                    "/ zz _",           // single digraph phoneme in inventory
                 })
                     used.PhoneEnvRC.Add(Env(cache, pattern));
             });
@@ -1053,11 +1071,14 @@ public sealed class GrammarCheckQueryTests : IClassFixture<GrammarCheckQueryTest
         Capture(fwDataPath);
         var check = Check(fwDataPath);
 
-        var literal = Assert.Single(check.Advisories, item => item.Code == ComposeAdvisoryCodes.LiteralStemEnvironment);
-        var literalHit = Assert.Single(literal.Objects!);
-        Assert.Equal(CanonicalId.FromGuid(tamilPair).Value, literalHit.Id);
-        Assert.Equal("/ ந ட _", literalHit.Text);
-        Assert.Contains("'/ ந ட _'", literal.Message, StringComparison.Ordinal);
+        var literal = check.Advisories.Where(item => item.Code == ComposeAdvisoryCodes.LiteralStemEnvironment).ToArray();
+        var hitMap = literal.ToDictionary(item => Assert.Single(item.Objects!).Id, item => Assert.Single(item.Objects!).Text);
+        Assert.Equal(4, hitMap.Count);
+        Assert.Equal("/ ந ட _", hitMap[CanonicalId.FromGuid(tamilPair).Value]);
+        Assert.Equal("/ \U00010400 \U00010401 _", hitMap[CanonicalId.FromGuid(nonBmpPair).Value]);
+        Assert.Equal("/ a a _", hitMap[CanonicalId.FromGuid(repeated).Value]);
+        Assert.Equal("/ ந \u02D0 ட _", hitMap[CanonicalId.FromGuid(withModifier).Value]);
+        Assert.Contains(literal, item => item.Message.Contains("'/ ந ட _'", StringComparison.Ordinal));
 
         var whole = Assert.Single(check.Advisories, item => item.Code == ComposeAdvisoryCodes.WholeWordEnvironment);
         var wholeHit = Assert.Single(whole.Objects!);
