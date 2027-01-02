@@ -572,7 +572,7 @@ public static partial class ProposalCommands
                     finalization == DraftFinalizationResult.Amended, tracked.ItemId, tracked.Filed, tracked.Problem,
                     FinalizeWarnings(database, project, envelope))
                 {
-                    SizeGuidance = ProposalSizeGuidance.Read(database, project, draft.ProposalId),
+                    SizeGuidance = ProposalSizeGuidance.Read(database, project, draft.ProposalId, intentDigest: intentDigest),
                 });
             }
             catch (Exception ex) when (SqliteConnections.IsBusy(ex))

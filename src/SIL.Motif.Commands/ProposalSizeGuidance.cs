@@ -15,18 +15,19 @@ namespace SIL.Motif.Commands;
 /// </summary>
 internal static class ProposalSizeGuidance
 {
-    private static readonly JsonSerializerOptions DraftJsonOptions = new(JsonSerializerDefaults.Web);
-
     /// <summary>Reads guidance for <paramref name="proposalId"/>; returns null when nothing is available.</summary>
     internal static SizeGuidance? Read(
         MotifDatabase database,
         ProjectLocator project,
         string proposalId,
-        ReportView? report = null)
+        ReportView? report = null,
+        string? intentDigest = null)
     {
         if (string.IsNullOrWhiteSpace(proposalId)) return null;
 
-        var (runningWords, runningFrom) = ReadFromTrial(report) ?? ReadFromLatestStoredReport(database, project, proposalId);
+        var (runningWords, runningFrom) = report is not null
+            ? ReadFromTrial(report)
+            : ReadFromLatestStoredReport(database, project, proposalId, intentDigest);
         var (largestOpen, issueWords) = ReadIssueGuidance(database, project, proposalId);
         if (runningWords is null && issueWords is not null)
         {
@@ -45,22 +46,25 @@ internal static class ProposalSizeGuidance
         return guidance.HasAny ? guidance : null;
     }
 
-    private static (long? Words, string? From)? ReadFromTrial(ReportView? report)
+    private static (long? Words, string? From) ReadFromTrial(ReportView? report)
     {
-        if (report?.ChangeFacts is not { } facts) return null;
-        var changed = facts.Kinds.Where(kind => kind.Kind != TrialChangeKind.NotCompared).ToArray();
-        if (changed.Length == 0)
-            return facts.Incomplete ? (null, null) : (0L, "trial");
-        if (changed.Any(kind => kind.Group.Uses is null))
+        if (report?.ChangeFacts is not { } facts) return (null, null);
+        if (facts.Incomplete || facts.Kinds.Any(kind => kind.Kind == TrialChangeKind.NotCompared))
             return (null, null);
-        return (changed.Sum(kind => kind.Group.Uses!.Value), "trial");
+        if (facts.Kinds.Count == 0)
+            return (0L, "trial");
+        if (facts.Kinds.Any(kind => kind.Group.Uses is null))
+            return (null, null);
+        return (facts.Kinds.Sum(kind => kind.Group.Uses!.Value), "trial");
     }
 
     private static (long? Words, string? From) ReadFromLatestStoredReport(
         MotifDatabase database,
         ProjectLocator project,
-        string proposalId)
+        string proposalId,
+        string? intentDigest)
     {
+        if (string.IsNullOrWhiteSpace(intentDigest)) return (null, null);
         try
         {
             var projectKey = SIL.Motif.Worker.Projects.ProjectWorkspaceKey.Compute(project);
@@ -79,7 +83,9 @@ internal static class ProposalSizeGuidance
             }
             if (reportId is null) return (null, null);
             var stored = new ReviewReportRepository(database).ReadManifest(new ReviewReportId(reportId));
-            return ReadFromTrial(stored?.Summary) ?? (null, null);
+            if (stored is null || !string.Equals(stored.Summary.Pins.IntentDigest, intentDigest, StringComparison.Ordinal))
+                return (null, null);
+            return ReadFromTrial(stored.Summary);
         }
         catch (Exception exception) when (exception is not (OutOfMemoryException or OperationCanceledException))
         {
@@ -171,18 +177,16 @@ internal static class ProposalSizeGuidance
                 if (string.IsNullOrWhiteSpace(record.Rationale)) continue;
                 if (string.IsNullOrWhiteSpace(record.ProposalJson)) continue;
 
-                DraftDocument? draft;
-                try { draft = JsonSerializer.Deserialize<DraftDocument>(record.ProposalJson, DraftJsonOptions); }
-                catch (JsonException) { continue; }
-                if (draft is null || draft.Operations.Count == 0) continue;
-
-                var label = !string.IsNullOrWhiteSpace(draft.Label) ? draft.Label : record.Label;
-                if (string.IsNullOrWhiteSpace(label)) continue;
+                DraftDocument draft;
+                try { draft = ProposalCommands.DeserializeDraft(record.ProposalJson); }
+                catch (Exception ex) when (ex is JsonException or InvalidOperationException) { continue; }
+                if (draft.Operations.Count == 0) continue;
+                if (string.IsNullOrWhiteSpace(draft.Label)) continue;
 
                 finished.Add(new FinishedDraftSummary(
                     record.DraftName,
                     string.IsNullOrWhiteSpace(draft.ProposalId) ? record.ProposalId.Value : draft.ProposalId,
-                    label.Trim(),
+                    draft.Label.Trim(),
                     draft.Operations.Count));
             }
             return finished;

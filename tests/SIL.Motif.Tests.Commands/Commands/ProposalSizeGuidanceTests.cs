@@ -91,7 +91,7 @@ public sealed class ProposalSizeGuidanceTests(PristineProjectFixture pristine) :
         var readyId = CreateDraftWithOneOp(fwData, "ready-fix");
         DraftRationale.Author(fwData, "ready-fix", "Ready label", "Ready rationale.");
 
-        // Unfinished drafts: missing rationale, missing label, empty ops, pending-changes.
+        // Unfinished drafts: missing rationale, missing label, empty ops.
         CreateDraftWithOneOp(fwData, "no-rationale");
         Assert.True(ProposalCommands.Label(new LabelRequest(fwData, ProductVersion, "no-rationale", "Label")).Succeeded);
 
@@ -111,14 +111,12 @@ public sealed class ProposalSizeGuidanceTests(PristineProjectFixture pristine) :
         using var database = ProjectMotifDatabase.Open(fwData);
         new BacklogRepository(database).AddLink(currentId, BacklogLinkKinds.Resolves, bi1.RecordId, null, "person");
 
-        var report = (ReportView)Create(typeof(ReportView));
-        report = report with
+        var report = ValidReport() with
         {
             ChangeFacts = new TrialChangeFacts(
                 [
                     new TrialKindCount(TrialChangeKind.NowRead, new TrialWordGroup(2, 10, []), null),
                     new TrialKindCount(TrialChangeKind.OtherGrammar, new TrialWordGroup(1, 5, []), null),
-                    new TrialKindCount(TrialChangeKind.NotCompared, new TrialWordGroup(1, 999, []), null),
                 ],
                 []),
         };
@@ -158,6 +156,150 @@ public sealed class ProposalSizeGuidanceTests(PristineProjectFixture pristine) :
         using var database = ProjectMotifDatabase.Open(fwData);
         var guidance = ProposalSizeGuidance.Read(database, Locator(fwData), currentId, report);
         Assert.Null(guidance);
+    }
+
+    [Theory]
+    [InlineData(true, false, false, null)]
+    [InlineData(false, true, true, null)]
+    [InlineData(true, true, false, null)]
+    [InlineData(false, false, false, 0L)]
+    public void ReadFromTrialHandlesIncompleteNotComparedAndZeroChanges(
+        bool incomplete, bool includeNotCompared, bool includeChanged, long? expectedWords)
+    {
+        var fwData = NewProject();
+        var currentId = CreateDraftWithOneOp(fwData, "current");
+        var kinds = new List<TrialKindCount>();
+        if (includeChanged)
+            kinds.Add(new TrialKindCount(TrialChangeKind.NowRead, new TrialWordGroup(2, 10, []), null));
+        if (includeNotCompared)
+            kinds.Add(new TrialKindCount(TrialChangeKind.NotCompared, new TrialWordGroup(1, 999, []), null));
+
+        var report = ValidReport() with
+        {
+            ChangeFacts = new TrialChangeFacts(kinds, []) { Incomplete = incomplete },
+        };
+
+        using var database = ProjectMotifDatabase.Open(fwData);
+        var guidance = ProposalSizeGuidance.Read(database, Locator(fwData), currentId, report);
+        if (expectedWords is null)
+            Assert.Null(guidance);
+        else
+        {
+            Assert.NotNull(guidance);
+            Assert.Equal(expectedWords, guidance!.RunningWordsChanged);
+            Assert.Equal("trial", guidance.RunningWordsFrom);
+        }
+    }
+
+    [Fact]
+    public void ReadDoesNotPullCountsFromOtherReportWhenChangeFactsNullOrIntentDigestStale()
+    {
+        var fwData = NewProject();
+        var proposalId = CreateDraftWithOneOp(fwData, "prop");
+        var projectKey = SIL.Motif.Worker.Projects.ProjectWorkspaceKey.Compute(Locator(fwData));
+        var storedReport = ValidReport() with
+        {
+            Pins = ValidReport().Pins with { ProjectKey = projectKey, ProposalId = proposalId, IntentDigest = "sha256:old" },
+            ChangeFacts = new TrialChangeFacts(
+                [new TrialKindCount(TrialChangeKind.NowRead, new TrialWordGroup(2, 42, []), null)],
+                []),
+        };
+        var summaryJson = JsonSerializer.Serialize(storedReport, ReviewJson.Options);
+        var summaryDigest = Convert.ToHexStringLower(
+            System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(summaryJson)));
+
+        using (var database = ProjectMotifDatabase.Open(fwData))
+        {
+            using var connection = database.OpenConnection();
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = """
+                PRAGMA foreign_keys = OFF;
+                INSERT INTO ReviewReports (
+                    ReportId, ProjectKey, ProposalId, TrialJobId, ManifestDigest,
+                    SummaryJson, SummaryDigest, InputReferencesJson, DetailAvailable, DetailBytes, CreatedUtc, IsDeltaIndexed
+                ) VALUES ('rep-1', $project, $proposal, 'job-1', 'sha256:m', $json, $digest, '[]', 0, 0, '2026-01-01T00:00:00Z', 0);
+                """;
+            cmd.Parameters.AddWithValue("$project", projectKey);
+            cmd.Parameters.AddWithValue("$proposal", proposalId);
+            cmd.Parameters.AddWithValue("$json", summaryJson);
+            cmd.Parameters.AddWithValue("$digest", summaryDigest);
+            cmd.ExecuteNonQuery();
+
+            // Older report with null ChangeFacts must not pull counts from rep-1.
+            var olderReport = ValidReport() with { ChangeFacts = null };
+            Assert.Null(ProposalSizeGuidance.Read(database, Locator(fwData), proposalId, olderReport));
+
+            // Stale IntentDigest must not reuse rep-1 counts.
+            Assert.Null(ProposalSizeGuidance.Read(database, Locator(fwData), proposalId, report: null, intentDigest: "sha256:new"));
+
+            // Matching IntentDigest reuses rep-1 counts.
+            var matched = ProposalSizeGuidance.Read(database, Locator(fwData), proposalId, report: null, intentDigest: "sha256:old");
+            Assert.NotNull(matched);
+            Assert.Equal(42, matched!.RunningWordsChanged);
+            Assert.Equal("trial", matched.RunningWordsFrom);
+        }
+    }
+
+    [Fact]
+    public void ReadFinishedDraftsIgnoresRecordLabelWhenDraftLabelIsBlank()
+    {
+        var fwData = NewProject();
+        var currentId = CreateDraftWithOneOp(fwData, "current");
+        var reopenedId = CreateDraftWithOneOp(fwData, "reopened");
+        DraftRationale.Author(fwData, "reopened", "Committed label", "Has rationale.");
+
+        using var database = ProjectMotifDatabase.Open(fwData);
+        using (var connection = database.OpenConnection())
+        {
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = "SELECT DraftJson FROM Proposals WHERE ProposalId = $id;";
+            cmd.Parameters.AddWithValue("$id", reopenedId);
+            var json = (string)cmd.ExecuteScalar()!;
+            var draft = ProposalCommands.DeserializeDraft(json);
+            draft.Label = "   ";
+            var updated = ProposalCommands.SerializeDraft(draft);
+
+            using var update = connection.CreateCommand();
+            update.CommandText = "UPDATE Proposals SET DraftJson = $json, Label = 'Committed label' WHERE ProposalId = $id;";
+            update.Parameters.AddWithValue("$json", updated);
+            update.Parameters.AddWithValue("$id", reopenedId);
+            update.ExecuteNonQuery();
+        }
+
+        Assert.Null(ProposalSizeGuidance.Read(database, Locator(fwData), currentId));
+    }
+
+    [Fact]
+    public void BoundedSummaryCapsAndNeverRefusesLargeSizeGuidance()
+    {
+        var report = ValidReport();
+        var hugeDrafts = Enumerable.Range(1, 40)
+            .Select(i => new FinishedDraftSummary(
+                $"draft-{i:D2}-" + new string('x', 80),
+                $"P-{i:D4}",
+                $"Very long label {i} " + new string('y', 200),
+                i))
+            .ToArray();
+        var guidance = new SizeGuidance
+        {
+            RunningWordsChanged = 12,
+            RunningWordsFrom = "trial",
+            LargestOpenIssue = new LargestOpenIssue("BI-42", 1200, "Huge title " + new string('z', 500)),
+            FinishedDrafts = hugeDrafts,
+        };
+        var available = new AvailableTrialResult(report) { SizeGuidance = guidance };
+
+        var projected = BoundedReviewSummary.Project(
+            available, alerts: null, facts: null, page: null, coverageNotice: null, request: null,
+            BoundedReviewSummary.SummaryBudget.Default(ProposalTrialRequest.DefaultLimit));
+        Assert.Null(projected.Refusal);
+        Assert.True(System.Text.Encoding.UTF8.GetByteCount(projected.Json!) <= ProposalTrialRequest.BudgetBytes);
+        var node = JsonNode.Parse(projected.Json!)!.AsObject();
+        if (node["sizeGuidance"] is JsonObject sg && sg["finishedDrafts"] is JsonArray shown)
+        {
+            Assert.True(shown.Count <= 5);
+            Assert.True(sg["finishedDraftsOmitted"]!.GetValue<int>() > 0);
+        }
     }
 
     [Fact]
