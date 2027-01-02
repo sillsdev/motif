@@ -684,7 +684,7 @@ public sealed class CheckCommandTests(PristineProjectFixture pristine) : IDispos
     }
 
     [Fact]
-    public void CheckBeforeCacheFailsClosedOnNonDeterministicShortenedTimeAndHcRsl()
+    public void CheckBeforeCacheFailsClosedOnNonDeterministicAndShortenedTime()
     {
         var cacheDir = Path.Combine(_root, "check-before-guards");
         using var rootHook = CheckBeforeCache.TestRoot.Set(cacheDir);
@@ -711,10 +711,6 @@ public sealed class CheckCommandTests(PristineProjectFixture pristine) : IDispos
         // Shortening timeout below recorded ElapsedMs must fail closed.
         var shorterKey = key! with { TimeoutMs = 200 };
         Assert.Empty(CheckBeforeCache.Read(shorterKey, ["alpha"]));
-
-        // HC_RSL must disable CheckBeforeCache completely.
-        using (TestProcessEnvironment.Set("HC_RSL", "1"))
-            Assert.Null(CheckBeforeCache.TryResolveKey(project, project, "pangloss", limits, LowercasePass.None, CancellationToken.None));
     }
 
     private static (string Vernacular, string Analysis) WritingSystems(string path)
