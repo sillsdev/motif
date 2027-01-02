@@ -62,6 +62,7 @@ internal static class ProposalExecutionPass
         var reachBefore = ReparentReachWarnings.Before(cache, proposal.Operations);
         var categoryBefore = MsaCategoryChangeWarnings.Read(cache, proposal.Operations);
         var compoundRulesBefore = CompoundRuleDeleteWarnings.Read(cache, proposal.Operations);
+        var duplicateBundlesBefore = DuplicateFeatureBundleWarnings.Before(cache, proposal.Operations);
 
         var operationIndex = 0;
         try
@@ -118,6 +119,7 @@ internal static class ProposalExecutionPass
         KeptApartWarnings.Append(effects);
         MsaCategoryChangeWarnings.Append(cache, proposal.Operations, categoryBefore, effects);
         CompoundRuleDeleteWarnings.Append(proposal.Operations, compoundRulesBefore, effects);
+        DuplicateFeatureBundleWarnings.Append(cache, proposal.Operations, duplicateBundlesBefore, effects);
         StemInflectionClassFeatureWarnings.Append(cache, proposal.Operations, effects);
         MaxRootsCostWarnings.Append(proposal.Operations, effects);
         TextDeleteWarnings.Append(effects);
