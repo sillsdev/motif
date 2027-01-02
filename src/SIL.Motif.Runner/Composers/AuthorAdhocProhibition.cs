@@ -79,6 +79,7 @@ public static class AuthorAdhocProhibitionComposer
                 rest = rest.Select(id => id.Value).ToArray(),
                 adjacency = intent.Adjacency,
             }), rationale: "Prohibit this co-occurrence: " + AdhocProhibition.Describe(payload, first, others) + "." +
+                (AdhocProhibition.BannedOrder(payload.Adjacency, first, others) is { } order ? $" Banned order: {order}." : "") +
                 (AdhocProhibition.DirectionWarning(payload, first, others) is { } warning ? " Warning: " + warning : ""));
     }
 }

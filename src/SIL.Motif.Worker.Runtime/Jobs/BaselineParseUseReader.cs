@@ -38,7 +38,8 @@ internal static class BaselineParseUseReader
             return BaselineParseUse.None("None of the Baseline's measured words carries stored readings; run a Parse of the Default Selection again.");
         return BaselineParseUse.Of([.. usable.Select(word => new BaselineParsedWord(word.Word,
             [.. word.Morphology!.Analyses.Select(analysis => new BaselineParsedReading(
-                [.. analysis.Morphs.Select(morph => Id(morph.Form)).OfType<CanonicalId>()]))]))], all.Length - usable.Length);
+                [.. analysis.Morphs.Select(morph => Id(morph.Form)).OfType<CanonicalId>()],
+                [.. analysis.Morphs.Select(morph => new BaselineParsedMorph(Id(morph.Form), Id(morph.Msa)))]))]))], all.Length - usable.Length);
     }
 
     private static CanonicalId? Id(string? text) => ObjectId.TryParse(text, out var id) ? id : null;

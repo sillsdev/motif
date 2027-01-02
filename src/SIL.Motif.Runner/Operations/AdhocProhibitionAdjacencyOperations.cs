@@ -59,7 +59,39 @@ internal sealed class MoAdhocProhibAdjacencySetHandler : IOperationHandler
         touchedTargets.Add(id);
         var before = ReadField(prohibition);
         prohibition.Adjacency = desired;
-        return new ExpectedEffect(id, MoAdhocProhibAdjacencyOperationKinds.Field, before, ReadField(prohibition));
+        return new ExpectedEffect(id, MoAdhocProhibAdjacencyOperationKinds.Field, before, ReadField(prohibition),
+            Preview(prohibition, desired));
+    }
+
+    private static readonly JsonSerializerOptions OmitNull = new()
+    {
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    private static JsonElement? Preview(IMoAdhocProhib prohibition, int adjacencyIndex)
+    {
+        var (kind, first, rest) = prohibition switch
+        {
+            IMoMorphAdhocProhib morph => (AdhocProhibitionPayload.Morpheme,
+                (ICmObject?)morph.FirstMorphemeRA, morph.RestOfMorphsRS.Cast<ICmObject>().ToArray()),
+            IMoAlloAdhocProhib allo => (AdhocProhibitionPayload.Allomorph,
+                (ICmObject?)allo.FirstAllomorphRA, allo.RestOfAllosRS.Cast<ICmObject>().ToArray()),
+            _ => ((string?)null, (ICmObject?)null, Array.Empty<ICmObject>()),
+        };
+        if (kind is null || first is null || rest.Length == 0) return null;
+        var adjacency = AdhocProhibitionPayload.Adjacencies[adjacencyIndex];
+        var payload = new AdhocProhibitionPayload(kind, CanonicalId.FromGuid(first.Guid),
+            rest.Select(item => CanonicalId.FromGuid(item.Guid)).ToArray(), adjacency);
+        return JsonSerializer.SerializeToElement(new
+        {
+            prohibits = AdhocProhibition.Describe(payload, first, rest),
+            bannedOrder = AdhocProhibition.BannedOrder(adjacency, first, rest),
+            warning = AdhocProhibition.DirectionWarning(payload, first, rest),
+            kind,
+            adjacency,
+            first = payload.First.Value,
+            rest = payload.Rest.Select(item => item.Value).ToArray(),
+        }, OmitNull);
     }
 
     public ExpectedEffect ReadCurrentFootprint(LcmCache cache, OperationEnvelope operation)

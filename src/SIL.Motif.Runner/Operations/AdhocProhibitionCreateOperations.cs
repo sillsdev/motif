@@ -98,6 +98,29 @@ public static class AdhocProhibition
         }
     }
 
+    /// <summary>
+    /// Formats the banned order first morpheme to last (for example <c>pa- bago</c> or <c>bago pa-</c>), or null
+    /// for <c>anywhere</c>, which forbids any order.
+    /// </summary>
+    public static string? BannedOrder(string adjacency, ICmObject first, IReadOnlyList<ICmObject> rest) => adjacency switch
+    {
+        "adjacent-to-left" => string.Join(" ", rest.Select(Label).Prepend(Label(first))),
+        "adjacent-to-right" => string.Join(" ", rest.Select(Label).Append(Label(first))),
+        "somewhere-to-left" => $"{Label(first)} ... {string.Join(" ", rest.Select(Label))}",
+        "somewhere-to-right" => $"{string.Join(" ", rest.Select(Label))} ... {Label(first)}",
+        _ => null,
+    };
+
+    /// <summary>The reversed order adjacency name, or null for <c>anywhere</c>.</summary>
+    public static string? OppositeAdjacency(string adjacency) => adjacency switch
+    {
+        "adjacent-to-left" => "adjacent-to-right",
+        "adjacent-to-right" => "adjacent-to-left",
+        "somewhere-to-left" => "somewhere-to-right",
+        "somewhere-to-right" => "somewhere-to-left",
+        _ => null,
+    };
+
     /// <summary>The plain statement of what is prohibited next to what, for example
     /// "morpheme 'pa-' cannot occur in the same word as 'bago'".</summary>
     public static string Describe(AdhocProhibitionPayload payload, ICmObject first, IReadOnlyList<ICmObject> rest)
@@ -262,6 +285,7 @@ internal sealed class AdhocProhibitionCreateHandler : IOperationHandler
         JsonSerializer.SerializeToElement(new
         {
             prohibits = AdhocProhibition.Describe(payload, first, rest),
+            bannedOrder = AdhocProhibition.BannedOrder(payload.Adjacency, first, rest),
             warning = AdhocProhibition.DirectionWarning(payload, first, rest),
             kind = payload.Kind,
             adjacency = payload.Adjacency,

@@ -115,7 +115,10 @@ public static class ProjectJobHandlers
                 return Task.FromResult<(IReadOnlyCollection<Guid>, DryRunScratch?)>((appliedProposalIds, scratch));
             },
             (scratch, plan, _) => Task.FromResult(ProposalDryRunner.Run(scratch!, plan,
-                plan.Requested.Operations.Any(op => op.Kind == SIL.Motif.Runner.Operations.LexEntryMergeOperationKinds.Merge)
+                plan.Requested.Operations.Any(op =>
+                    op.Kind is SIL.Motif.Runner.Operations.LexEntryMergeOperationKinds.Merge
+                        or SIL.Motif.Runner.Operations.AdhocProhibitionCreateOperationKinds.Create
+                        or SIL.Motif.Runner.Operations.MoAdhocProhibAdjacencyOperationKinds.SetAdjacency)
                     ? BaselineParseUseReader.Read(database, baselines, workspaceKey, running!.MeasuredToken!) : null)));
         running = dryRun;
 
