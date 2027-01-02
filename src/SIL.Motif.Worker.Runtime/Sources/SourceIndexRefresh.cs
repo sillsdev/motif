@@ -68,16 +68,18 @@ public static class SourceIndexRefresh
     /// Builds the Source index inside a foreground-only command, so nothing is queued and nothing commits after it returns.
     /// Returns null when the index is ready. A build that fails or throws queues no retry, leaves the index deferred
     /// (pending-foreground) for a default-mode command, and returns why; it never throws, so the command that already
-    /// did its work can still report success.
+    /// did its work can still report success. When <paramref name="loadedCache"/> is given, it is used directly instead
+    /// of copying and reopening the saved project while still stamping the saved file's identity.
     /// </summary>
     public static string? BuildInForeground(MotifDatabase database, IReadOnlyList<SourceListEntry>? sources = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, LcmCache? loadedCache = null)
     {
         string? failure = null;
         try
         {
             MarkPending(database, sources);
-            var outcome = (ForegroundBuildForTest.Value ?? (() => Run(database, cancellationToken, foreground: true)))();
+            var outcome = (ForegroundBuildForTest.Value ?? (() => Run(database, cancellationToken, foreground: true,
+                loadedCache: loadedCache)))();
             if (outcome.Status != JobStatus.Completed) failure = outcome.ResultJson ?? outcome.Status.ToString();
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -188,9 +190,9 @@ public static class SourceIndexRefresh
 
     /// <summary>Builds from the saved project, read without writing it where the Baseline holds it, and validates their identity before publication.</summary>
     public static JobOutcome Run(MotifDatabase database, CancellationToken cancellationToken = default,
-        bool foreground = false)
+        bool foreground = false, LcmCache? loadedCache = null)
     {
-        try { return RunCore(database, cancellationToken, foreground); }
+        try { return RunCore(database, cancellationToken, foreground, loadedCache); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or TimeoutException or
                                            LcmFileLockedException or LcmInitializationException or
                                            BaselineStagingException)
@@ -218,7 +220,8 @@ public static class SourceIndexRefresh
             JsonSerializer.Serialize(new { reason = reason.ToString(), message, retryQueued }));
     }
 
-    private static JobOutcome RunCore(MotifDatabase database, CancellationToken cancellationToken, bool foreground)
+    private static JobOutcome RunCore(MotifDatabase database, CancellationToken cancellationToken, bool foreground,
+        LcmCache? loadedCache)
     {
         var project = database.Project;
         var key = ProjectWorkspaceKey.Compute(project);
@@ -230,14 +233,15 @@ public static class SourceIndexRefresh
                 cancellationToken, foreground: foreground);
         var inputs = SourceIndexInputs.Project(project.FullFwDataPath, projectIdentity.SidecarDigest);
         if (inputs is not null && TryKeep(database, inputs, projectIdentity, cancellationToken)) return JobOutcome.Completed;
-        using var reader = SavedProjectReader.Open(database, project, cancellationToken);
-        if (ProgressSourceIdentity.Capture(reader.Cache.ProjectId.Path)?.Digest != projectIdentity.Digest ||
+        using var reader = loadedCache is null ? SavedProjectReader.Open(database, project, cancellationToken) : null;
+        var cache = loadedCache ?? reader!.Cache;
+        if ((loadedCache is null && ProgressSourceIdentity.Capture(cache.ProjectId.Path)?.Digest != projectIdentity.Digest) ||
             !projectIdentity.MatchesMetadata(project.FullFwDataPath))
             return Fail(database, SourceIndexFailureReason.Busy, "The project changed while its Source index was being prepared.",
                 cancellationToken, foreground: foreground);
-        var sources = SourceList.Read(reader.Cache);
-        var ws = reader.Cache.WritingSystemFactory.GetStrFromWs(reader.Cache.DefaultVernWs);
-        var tokeniser = SourceApprovals.Tokeniser(reader.Cache);
+        var sources = SourceList.Read(cache);
+        var ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+        var tokeniser = SourceApprovals.Tokeniser(cache);
         var local = ScriptureLocalStore.ForInstallation().Read(key);
         var retry = false;
         (SourceIndexFailureReason Reason, string Message)? sourceFailure = null;
@@ -257,7 +261,7 @@ public static class SourceIndexRefresh
                     retry |= !PublishUnavailable(database, source, folder, ws, projectIdentity, source.Error, before ?? [],
                         inputDigest: digest);
                 else
-                    retry |= !Build(database, source, folder, ws, projectIdentity, tokeniser, cancellationToken, reader.Cache,
+                    retry |= !Build(database, source, folder, ws, projectIdentity, tokeniser, cancellationToken, cache,
                         digest);
             }
             catch (Exception exception) when (SourceIoFailure(exception) is { } io)
@@ -276,7 +280,7 @@ public static class SourceIndexRefresh
         }
         // A refresh is skipped only while the Texts hold a digest, so they take one only when every Source published.
         var textsDigest = retry || sourceFailure is not null ? null : SourceIndexInputs.Source(inputs, null);
-        retry |= !BuildTexts(database, reader.Cache, ws, projectIdentity, textsDigest, cancellationToken);
+        retry |= !BuildTexts(database, cache, ws, projectIdentity, textsDigest, cancellationToken);
         if (sourceFailure is { } failure)
             return Fail(database, failure.Reason, failure.Message, cancellationToken, projectWide: false, foreground: foreground);
         if (retry)
