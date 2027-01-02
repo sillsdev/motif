@@ -8,7 +8,7 @@ namespace SIL.Motif.Contract.Requests;
 /// <param name="Latest">Read only the newest Trial job's identity; takes no other selector.</param>
 /// <param name="Limit">Read mode only: the words each top list names, from 1 to 200 (default 5).</param>
 /// <param name="Out">A JSON Lines file to write: the whole report as line 1, then the row lines.</param>
-/// <param name="Select">With out: any comma-separated combination of report (line 1), rows (every row line) and stopped (stopped lines only); default report,rows, or report with refresh_report. Or open alone: every word with no reading that the report holds or excuses, in the form --expect-open reads.</param>
+/// <param name="Select">With out: any comma-separated combination of report (line 1), rows (every row line), stopped (stopped lines only), gained (newly parsed wordforms) and lost (newly unparsed wordforms); default report,rows, or report with refresh_report. Or standalone: open (--expect-open list), doubled (--expect-gold-doubled template with empty reasons for undeclared words) or lost-readings (--expect-lost-reading template with empty reasons for undeclared causes).</param>
 /// <param name="RefreshReport">Rebuild the report from the retained evidence and read the new report.</param>
 /// <param name="ExpectLoss">With refresh: a file of declared losses, one word or word and analysis id per line.</param>
 /// <param name="ExpectCapped">With refresh: a file of words expected to stop on a parser budget, one per line.</param>

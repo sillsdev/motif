@@ -3684,7 +3684,7 @@
   },
   "proposal trial": {
     "title": "Read a Trial",
-    "description": "Reads the saved report of a Proposal's Trial as a summary of at most 8 KB, writes the whole report and its rows to a file (--out), or rebuilds the report from retained evidence (--refresh-report). It reads stored evidence and does not rerun the parser; no list is ever cut. The rows last only until Apply, so write them with --out first; for an applied Proposal it answers what the Receipt kept.",
+    "description": "Reads the saved report of a Proposal's Trial as a summary of at most 8 KB, writes the whole report, compact gained/lost wordforms, or declaration templates to a file (--out --select <report|rows|stopped|gained|lost,...|open|doubled|lost-readings>), or rebuilds the report from retained evidence (--refresh-report). It reads stored evidence without rerunning the parser and never cuts a list; for per-reading detail, run query readings --in trial:<jobId> --at trial:<jobId> --vs baseline --where \"change has gained\". The rows last only until Apply, so write them with --out first; for an applied Proposal it answers what the Receipt kept.",
     "source": "Authored from the typed command contract."
   },
   "proposal unlink": {

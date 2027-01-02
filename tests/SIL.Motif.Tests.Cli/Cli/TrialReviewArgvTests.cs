@@ -2781,6 +2781,9 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     [InlineData("report,,stopped")]
     [InlineData("report, stopped")]
     [InlineData("REPORT")]
+    [InlineData("open,gained")]
+    [InlineData("doubled,report")]
+    [InlineData("lost-readings,rows")]
     public void InvalidOutSelectTokenRefusesWithUpdatedAllowedHint(string invalidSelect)
     {
         var refusal = ProposalTrialReads.Validate(
@@ -2791,7 +2794,11 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
         Assert.Contains("report", refusal.Message, StringComparison.Ordinal);
         Assert.Contains("rows", refusal.Message, StringComparison.Ordinal);
         Assert.Contains("stopped", refusal.Message, StringComparison.Ordinal);
-        Assert.Equal("report,rows,stopped,open", refusal.Facts!["allowed"]);
+        Assert.Contains("gained", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("lost", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("doubled", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("lost-readings", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal("report,rows,stopped,gained,lost,open,doubled,lost-readings", refusal.Facts!["allowed"]);
 
         using var output = new StringWriter();
         using var error = new StringWriter();
@@ -2804,6 +2811,116 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
         Assert.Contains("report", text, StringComparison.Ordinal);
         Assert.Contains("rows", text, StringComparison.Ordinal);
         Assert.Contains("stopped", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OutSelectGainedAndLostWriteOnlyCompactNewlyParsedAndUnparsedWordforms()
+    {
+        var formCanonical = CanonicalId.FromGuid(Guid.Parse(Form)).Value;
+        var msaCanonical = CanonicalId.FromGuid(Guid.Parse(Msa)).Value;
+        var entryId = CanonicalId.FromGuid(Guid.Parse("44444444-4444-4444-4444-444444444444")).Value;
+        var senseId = CanonicalId.FromGuid(Guid.Parse("55555555-5555-5555-5555-555555555555")).Value;
+        var morph = new ReadingMorpheme(entryId, senseId, [], ReadingSenseStatus.Resolved, msaCanonical, formCanonical, null, true, null, []);
+        var r1 = new ParseAnalysis([new ParseMorph(Form, Msa, null, null)])
+        {
+            MorphemeAcceptance = [ReadingAcceptance.LexiconBacked],
+            Signature = new ReadingSignature([morph]),
+        };
+        var r2 = new ParseAnalysis([new ParseMorph(Form, Msa, null, null), new ParseMorph(Form, Msa, null, null)])
+        {
+            MorphemeAcceptance = [ReadingAcceptance.LexiconBacked, ReadingAcceptance.LexiconBacked],
+            Signature = new ReadingSignature([morph, morph]),
+        };
+        ParseWordEvidence Parsed(string word, params ParseAnalysis[] readings) =>
+            new("pangloss.parse-analysis", 0, word, 0, false, false, false, readings, []);
+
+        var words = new[] { "gained-a", "gained-b", "lost-a", "doubled-a", "same-a" };
+        var seed = SeedTrialFresh(_ => (
+            [
+                new TrialReviewObservation("case-gained-a", "gained-a", "no-analysis", Parsed("gained-a")),
+                new TrialReviewObservation("case-gained-b", "gained-b", "no-analysis", Parsed("gained-b")),
+                new TrialReviewObservation("case-lost-a", "lost-a", "analysed", Parsed("lost-a", r1)),
+                new TrialReviewObservation("case-doubled-a", "doubled-a", "analysed", Parsed("doubled-a", r1)),
+                new TrialReviewObservation("case-same-a", "same-a", "analysed", Parsed("same-a", r1)),
+            ],
+            [
+                new TrialReviewObservation("case-gained-a", "gained-a", "analysed", Parsed("gained-a", r1)),
+                new TrialReviewObservation("case-gained-b", "gained-b", "analysed", Parsed("gained-b", r1)),
+                new TrialReviewObservation("case-lost-a", "lost-a", "no-analysis", Parsed("lost-a")),
+                new TrialReviewObservation("case-doubled-a", "doubled-a", "analysed", Parsed("doubled-a", r1, r2)),
+                new TrialReviewObservation("case-same-a", "same-a", "analysed", Parsed("same-a", r1)),
+            ]),
+            words, expectedLosses: ["lost-a"], publishExport: true);
+        try
+        {
+            Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
+            var gainedFile = Path.Combine(seed.Root, "gained.jsonl");
+            var lostFile = Path.Combine(seed.Root, "lost.jsonl");
+            var bothFile = Path.Combine(seed.Root, "report-gained-lost.jsonl");
+
+            using (var output = new StringWriter())
+            using (var error = new StringWriter())
+            {
+                var exit = SIL.Motif.Cli.Program.Run(
+                    ["proposal", "trial", "--project", seed.Project, seed.Proposal, "--out", gainedFile, "--select", "gained", "--json"],
+                    output, error, new Dictionary<string, string?>(StringComparer.Ordinal), static (_, _) => { });
+                Assert.True(exit == 0, error + output.ToString());
+                using var receipt = JsonDocument.Parse(output.ToString());
+                Assert.Equal("gained", receipt.RootElement.GetProperty("written").GetString());
+                Assert.Equal(2, receipt.RootElement.GetProperty("rows").GetInt32());
+                Assert.Equal(2, receipt.RootElement.GetProperty("gainedRows").GetInt32());
+                Assert.False(receipt.RootElement.TryGetProperty("lostRows", out _));
+                Assert.False(receipt.RootElement.TryGetProperty("witnessRows", out _));
+                Assert.False(receipt.RootElement.TryGetProperty("lossLists", out _));
+                var rows = File.ReadAllLines(gainedFile).Select(line => JsonDocument.Parse(line).RootElement).ToArray();
+                Assert.Equal(["gained-a", "gained-b"], rows.Select(row => row.GetProperty("row").GetProperty("word").GetString()));
+                Assert.All(rows, row =>
+                {
+                    Assert.Equal("gained", row.GetProperty("kind").GetString());
+                    Assert.Equal(0, row.GetProperty("row").GetProperty("beforeCount").GetInt64());
+                    Assert.True(row.GetProperty("row").GetProperty("afterCount").GetInt64() > 0);
+                });
+            }
+
+            using (var output = new StringWriter())
+            using (var error = new StringWriter())
+            {
+                var exit = SIL.Motif.Cli.Program.Run(
+                    ["proposal", "trial", "--project", seed.Project, seed.Proposal, "--out", lostFile, "--select", "lost", "--json"],
+                    output, error, new Dictionary<string, string?>(StringComparer.Ordinal), static (_, _) => { });
+                Assert.True(exit == 0, error + output.ToString());
+                using var receipt = JsonDocument.Parse(output.ToString());
+                Assert.Equal("lost", receipt.RootElement.GetProperty("written").GetString());
+                Assert.Equal(1, receipt.RootElement.GetProperty("rows").GetInt32());
+                Assert.Equal(1, receipt.RootElement.GetProperty("lostRows").GetInt32());
+                Assert.False(receipt.RootElement.TryGetProperty("gainedRows", out _));
+                var rows = File.ReadAllLines(lostFile).Select(line => JsonDocument.Parse(line).RootElement).ToArray();
+                Assert.Single(rows);
+                Assert.Equal("lost", rows[0].GetProperty("kind").GetString());
+                Assert.Equal("lost-a", rows[0].GetProperty("row").GetProperty("word").GetString());
+                Assert.True(rows[0].GetProperty("row").GetProperty("beforeCount").GetInt64() > 0);
+                Assert.Equal(0, rows[0].GetProperty("row").GetProperty("afterCount").GetInt64());
+            }
+
+            using (var output = new StringWriter())
+            using (var error = new StringWriter())
+            {
+                var exit = SIL.Motif.Cli.Program.Run(
+                    ["proposal", "trial", "--project", seed.Project, seed.Proposal, "--out", bothFile, "--select", "report,gained,lost", "--json"],
+                    output, error, new Dictionary<string, string?>(StringComparer.Ordinal), static (_, _) => { });
+                Assert.True(exit == 0, error + output.ToString());
+                using var receipt = JsonDocument.Parse(output.ToString());
+                Assert.Equal("report,gained,lost", receipt.RootElement.GetProperty("written").GetString());
+                Assert.Equal(4, receipt.RootElement.GetProperty("rows").GetInt32());
+                Assert.Equal(2, receipt.RootElement.GetProperty("gainedRows").GetInt32());
+                Assert.Equal(1, receipt.RootElement.GetProperty("lostRows").GetInt32());
+                var rows = File.ReadAllLines(bothFile).Select(line => JsonDocument.Parse(line).RootElement).ToArray();
+                Assert.Equal(1, rows.Count(row => row.GetProperty("kind").GetString() == "report"));
+                Assert.Equal(2, rows.Count(row => row.GetProperty("kind").GetString() == "gained"));
+                Assert.Equal(1, rows.Count(row => row.GetProperty("kind").GetString() == "lost"));
+            }
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
     }
 
     [Theory]

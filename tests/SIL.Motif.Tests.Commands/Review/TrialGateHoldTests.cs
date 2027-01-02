@@ -367,6 +367,111 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDispo
     }
 
     [Fact]
+    public void SelectDoubledWritesEmptyReasonsThatKeepHoldingUntilFilledIn()
+    {
+        using var fixture = new SqliteProjectFixture();
+        var proposal = Publish(fixture.Project,
+        [
+            Word("gold-dbl", [1], [1, 2]),
+            Word("other-dbl", [3], [3, 4]),
+            Word("waived-dbl", [5], [5, 6]),
+            Word("kept", [7], [7]),
+        ], memberships: Gold("gold-dbl", "waived-dbl", "kept"), doubled: ["waived-dbl\talready approved"]);
+        var file = Path.Combine(fixture.Root, "doubled.tsv");
+
+        var written = ProposalTrialReads.Run(
+            new ProposalTrialRequest(fixture.Project, proposal, Out: file, Select: "doubled"), TestActors.Person);
+        Assert.True(written.Succeeded, written.Refusal?.Message);
+        var receipt = JsonNode.Parse(written.Value!.Json)!;
+        Assert.Equal("doubled", receipt["written"]!.GetValue<string>());
+        Assert.Equal(3, receipt["words"]!.GetValue<int>());
+        Assert.Equal(["gold-dbl\t", "other-dbl\t", "waived-dbl\talready approved"], File.ReadAllLines(file));
+
+        // Passing the unedited file (with empty reasons) is refused and keeps the gate holding.
+        var refused = ProposalTrialReads.Run(
+            new ProposalTrialRequest(fixture.Project, proposal, RefreshReport: true, ExpectGoldDoubled: file), TestActors.Person);
+        Assert.False(refused.Succeeded);
+        Assert.Contains("--expect-gold-doubled", refused.Refusal!.Message, StringComparison.Ordinal);
+        Assert.Equal(TrialGateState.Unmeasured, ReadHeld(fixture.Project, proposal).Report.Gate!.State);
+
+        // Filling in the reasons clears the hold without a new parse.
+        File.WriteAllLines(file, ["gold-dbl\tsecond reading intended", "other-dbl\talso intended", "waived-dbl\talready approved"]);
+        var refreshed = ProposalTrialReads.Run(
+            new ProposalTrialRequest(fixture.Project, proposal, RefreshReport: true, ExpectGoldDoubled: file), TestActors.Person);
+        Assert.True(refreshed.Succeeded, refreshed.Refusal?.Message);
+        var summary = JsonNode.Parse(refreshed.Value!.Json)!;
+        Assert.Equal("green", summary["gate"]!["state"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void SelectLostReadingsWritesEmptyReasonsThatKeepHoldingUntilFilledIn()
+    {
+        using var fixture = new SqliteProjectFixture();
+        var proposal = Publish(fixture.Project,
+        [
+            Word("w1", [1, 2], [1]),
+            Word("w2", [3, 4], [3]),
+        ], memberships: Gold("w1", "w2"));
+        var holdingCauses = Holding(ReadHeld(fixture.Project, proposal));
+        Assert.Equal(2, holdingCauses.Length);
+        var firstCause = holdingCauses[0].Cause;
+        var secondCause = holdingCauses[1].Cause;
+
+        // First declare only one cause so the template must preserve it and leave the other empty.
+        var partialFile = Path.Combine(fixture.Root, "partial.tsv");
+        File.WriteAllLines(partialFile, [firstCause + "\talready accepted"]);
+        var partialRefresh = ProposalTrialReads.Run(
+            new ProposalTrialRequest(fixture.Project, proposal, RefreshReport: true, ExpectLostReading: partialFile), TestActors.Person);
+        Assert.True(partialRefresh.Succeeded, partialRefresh.Refusal?.Message);
+
+        var file = Path.Combine(fixture.Root, "lost-readings.tsv");
+        var written = ProposalTrialReads.Run(
+            new ProposalTrialRequest(fixture.Project, proposal, Out: file, Select: "lost-readings"), TestActors.Person);
+        Assert.True(written.Succeeded, written.Refusal?.Message);
+        var receipt = JsonNode.Parse(written.Value!.Json)!;
+        Assert.Equal("lost-readings", receipt["written"]!.GetValue<string>());
+        Assert.Equal(2, receipt["causes"]!.GetValue<int>());
+        var expectedLines = new[] { firstCause + "\talready accepted", secondCause + "\t" }.Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(expectedLines, File.ReadAllLines(file));
+
+        // Passing the unedited file (with empty reason) is refused and keeps the gate holding.
+        var refused = ProposalTrialReads.Run(
+            new ProposalTrialRequest(fixture.Project, proposal, RefreshReport: true, ExpectLostReading: file), TestActors.Person);
+        Assert.False(refused.Succeeded);
+        Assert.Contains("--expect-lost-reading", refused.Refusal!.Message, StringComparison.Ordinal);
+        Assert.Equal(TrialGateState.Unmeasured, ReadHeld(fixture.Project, proposal).Report.Gate!.State);
+
+        // Filling in the reason clears the hold without a new parse.
+        File.WriteAllLines(file, [firstCause + "\talready accepted", secondCause + "\tbad old reading"]);
+        var refreshed = ProposalTrialReads.Run(
+            new ProposalTrialRequest(fixture.Project, proposal, RefreshReport: true, ExpectLostReading: file), TestActors.Person);
+        Assert.True(refreshed.Succeeded, refreshed.Refusal?.Message);
+        var summary = JsonNode.Parse(refreshed.Value!.Json)!;
+        Assert.Equal("green", summary["gate"]!["state"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void SelectDoubledAndLostReadingsWriteEmptyFilesWhenNoneExist()
+    {
+        using var fixture = new SqliteProjectFixture();
+        var proposal = Publish(fixture.Project, [Word("kept", [1], [1])], memberships: Gold("kept"));
+        var doubledFile = Path.Combine(fixture.Root, "doubled-empty.tsv");
+        var lostFile = Path.Combine(fixture.Root, "lost-empty.tsv");
+
+        var doubled = ProposalTrialReads.Run(
+            new ProposalTrialRequest(fixture.Project, proposal, Out: doubledFile, Select: "doubled"), TestActors.Person);
+        var lost = ProposalTrialReads.Run(
+            new ProposalTrialRequest(fixture.Project, proposal, Out: lostFile, Select: "lost-readings"), TestActors.Person);
+
+        Assert.True(doubled.Succeeded, doubled.Refusal?.Message);
+        Assert.True(lost.Succeeded, lost.Refusal?.Message);
+        Assert.Equal(0, JsonNode.Parse(doubled.Value!.Json)!["words"]!.GetValue<int>());
+        Assert.Equal(0, JsonNode.Parse(lost.Value!.Json)!["causes"]!.GetValue<int>());
+        Assert.Empty(File.ReadAllLines(doubledFile));
+        Assert.Empty(File.ReadAllLines(lostFile));
+    }
+
+    [Fact]
     public void AListedWordThatNowHasAReadingIsReportedAsNoLongerOpenAndHoldsNothing()
     {
         using var fixture = new SqliteProjectFixture();
