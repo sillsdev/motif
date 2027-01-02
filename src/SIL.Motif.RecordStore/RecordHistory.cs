@@ -50,10 +50,13 @@ public sealed partial class RecordStore
         {
             // The pinned Harmony sync call owns its transaction, so publication must finish in staging.
             await ((ISyncable)candidate.model).AddRangeFromSync(commits);
+            var revision = await candidate.CommitRevisionAsync();
+            if (revision != history.Revision)
+                throw new InvalidDataException("Replayed history does not match the sender's published point.");
             var records = await candidate.ReadRecordsAsync();
             foreach (var resource in records.Where(record => record.Kind == "resource"))
                 resources.Read(resource.Values["hash"].GetString()!);
-            await candidate.PublishIndexAsync(records, await candidate.CommitRevisionAsync(), refuseUnprovenNative: true);
+            await candidate.PublishIndexAsync(records, revision, refuseUnprovenNative: true);
             var state = await candidate.PublishedStateAsync();
             if (state.Revision != history.Revision || state.SnapshotDigest != history.SnapshotDigest ||
                 state.IndexDigest != history.IndexDigest)

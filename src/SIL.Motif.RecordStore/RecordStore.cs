@@ -128,9 +128,41 @@ public sealed partial class RecordStore : IAsyncDisposable
     /// <summary>Test seam: runs after a new store is complete, before it takes its name.</summary>
     internal static readonly TestHook<Action<string>> BeforeCreationPublished = new();
 
+    private static readonly object EmptyStoreLock = new();
+    private static byte[]? emptyStoreBytes;
+
+    // An empty store's schema and state row are path-independent; build once per process.
+    private static byte[] EmptyStoreBytes()
+    {
+        if (Volatile.Read(ref emptyStoreBytes) is { } cached) return cached;
+        lock (EmptyStoreLock)
+        {
+            if (emptyStoreBytes is not null) return emptyStoreBytes;
+            using var temporary = ScratchCopies.Lend("record-empty");
+            var template = Path.Combine(temporary.Path, "empty.sqlite");
+            try
+            {
+                var created = new RecordStore(template, null, false, building: true);
+                created.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                using (var connection = new MotifSqliteConnection(RecordSqlite.ConnectionString(template)))
+                {
+                    connection.Open();
+                    using var command = connection.CreateCommand();
+                    command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                    using var reader = command.ExecuteReader();
+                    if (reader.Read() && (reader.GetInt64(0) != 0 || reader.GetInt64(1) > 0))
+                        throw new IOException("The empty record store template WAL could not be checkpointed.");
+                }
+                return emptyStoreBytes = File.ReadAllBytes(template);
+            }
+            finally { StoreFiles.Quiesce(template); }
+        }
+    }
+
     // Built beside its name and renamed once complete; the next create discards a crash's leftover.
     private static void CreateAtomically(string path, TimeProvider? timeProvider)
     {
+        _ = timeProvider;
         var building = path + ".creating";
         // Sidecars beside a missing store are a crash's leftovers and must not meet the new database.
         foreach (var leftover in new[] { building, building + "-wal", building + "-shm", building + "-journal", building + ".write.lock",
@@ -138,8 +170,7 @@ public sealed partial class RecordStore : IAsyncDisposable
             File.Delete(leftover);
         try
         {
-            var created = new RecordStore(building, timeProvider, false, building: true);
-            created.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            File.WriteAllBytes(building, EmptyStoreBytes());
             BeforeCreationPublished.Value?.Invoke(building);
             // The sidecars of the persistent WAL keep the same names as the file they belong to.
             foreach (var sidecar in new[] { "-wal", "-shm" })

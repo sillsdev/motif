@@ -344,6 +344,16 @@ public sealed partial class RecordStore
         ReadPublishedAsync<IReadOnlyList<GenericRecord>>(async state =>
             (await VerifiedChunkAsync(chunk, state, ct)).Records.Select(r => (GenericRecord)r.Copy()).ToList(), ct);
 
+    /// <summary>Every chunk's live records (copies), verified against the derived tables within one snapshot.</summary>
+    internal Task<IReadOnlyList<GenericRecord>[]> ReadAllChunksAsync(CancellationToken ct = default) =>
+        ReadPublishedAsync(async state =>
+        {
+            var result = new IReadOnlyList<GenericRecord>[ChunkCount];
+            for (var chunk = 0; chunk < ChunkCount; chunk++)
+                result[chunk] = (await VerifiedChunkAsync(chunk, state, ct)).Records.Select(r => (GenericRecord)r.Copy()).ToList();
+            return result;
+        }, ct);
+
     /// <summary>One record by id, from its checked chunk (a copy); null when no live record has the id.</summary>
     public Task<GenericRecord?> ReadRecordAsync(Guid id, CancellationToken ct = default) =>
         ReadPublishedAsync(async state => (GenericRecord?)(await VerifiedChunkAsync(ChunkOf(id), state, ct)).ById.GetValueOrDefault(id)?.Copy(), ct);
@@ -375,8 +385,11 @@ public sealed partial class RecordStore
             digest = digest.Add(SnapshotItem(record));
         }
         SetDigest stored;
-        await using (var command = DerivedCommand("SELECT Digest FROM RecordChunks WHERE ChunkId = $chunk"))
+        if (derivedChecked is { } checkedDerived && checkedDerived.State.SamePoint(state))
+            stored = checkedDerived.Chunks.GetValueOrDefault(chunk);
+        else
         {
+            await using var command = DerivedCommand("SELECT Digest FROM RecordChunks WHERE ChunkId = $chunk");
             command.Parameters.AddWithValue("$chunk", chunk);
             var text = await command.ExecuteScalarAsync(ct);
             if (text is null) stored = new SetDigest();
@@ -424,6 +437,19 @@ public sealed partial class RecordStore
         {
             var (low, high) = ChunkRange(chunk);
             return (IReadOnlyList<GenericRecord>)(await DecodeRangeAsync(low, high, ct)).Where(r => r.DeletedAt is null).ToList();
+        }, ct);
+
+    /// <summary>Test seam: every chunk's unverified ranged read within one snapshot.</summary>
+    internal Task<IReadOnlyList<GenericRecord>[]> ReadAllChunksUnverifiedAsync(CancellationToken ct = default) =>
+        ReadPublishedAsync(async _ =>
+        {
+            var result = new IReadOnlyList<GenericRecord>[ChunkCount];
+            for (var chunk = 0; chunk < ChunkCount; chunk++)
+            {
+                var (low, high) = ChunkRange(chunk);
+                result[chunk] = (await DecodeRangeAsync(low, high, ct)).Where(r => r.DeletedAt is null).ToList();
+            }
+            return result;
         }, ct);
 
     // The latest snapshot per entity, picked as Harmony's own query does (bare columns of the max row).
