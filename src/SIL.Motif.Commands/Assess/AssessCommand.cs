@@ -503,7 +503,7 @@ public static class AssessCommand
                         Frequencies: wordFrequencies);
                 }
                 var initialPartial = reusablePartial is null ? null
-                    : new PartialReuseResult(reusablePartial.AssessmentIds, reusablePartial.ServedWords);
+                    : new PartialReuseResult(reusablePartial.AssessmentIds, reusablePartial.ServedWords, reusablePartial.Refusal);
                 var budgetPlan = AssessPlanner.PlanBudget(
                     composition.Selection.Words, maxWords, budgetSeed, budgetInput,
                     initialPartial, wordFormsByWord, repair is not null, request.ReplaceAssessmentId is not null);
@@ -528,7 +528,7 @@ public static class AssessCommand
                     }
                 }
                 var finalPartial = reusablePartial is null ? null
-                    : new PartialReuseResult(reusablePartial.AssessmentIds, reusablePartial.ServedWords);
+                    : new PartialReuseResult(reusablePartial.AssessmentIds, reusablePartial.ServedWords, reusablePartial.Refusal);
                 plan = AssessPlanner.BuildExecutionPlan(
                     limitPlan, budgetPlan, collected, reuseParserPath is not null, repair is not null,
                     wordFormsByWord, fullReuse, finalPartial);
@@ -1009,7 +1009,7 @@ public static class AssessCommand
                 {
                     ServedAssessmentIds = isLimitedRun ? [] : servedIds,
                     ParseReuse = reuseParserPath is null ? null
-                        : new ParseReuseReport(servedRows, parsedWords.Count, servedRows > 0 ? null : plan.ReuseRefusal),
+                        : new ParseReuseReport(servedRows, parsedWords.Count, plan.ReuseRefusal),
                     Words = allWords,
                     PerWordTimeLimitMs = scope.PerWordLimit is { } timeLimit ? (long)timeLimit.TotalMilliseconds : null,
                     PerWordParserWorkLimit = scope.PerWordParserWorkLimit,

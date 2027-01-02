@@ -90,7 +90,7 @@ internal sealed record PartialReuseCandidate(
 
 /// <summary>Chosen stored runs and the union of parsed word forms they serve.</summary>
 internal sealed record PartialReuseResult(
-    IReadOnlyList<string> AssessmentIds, IReadOnlySet<string> ServedWords);
+    IReadOnlyList<string> AssessmentIds, IReadOnlySet<string> ServedWords, string? Refusal = null);
 
 /// <summary>Plain immutable input for planning an Assess run without opening a project or store.</summary>
 internal sealed record AssessPlanInput(
@@ -592,7 +592,7 @@ internal static class AssessPlanner
                 return new AssessPlan(
                     AssessExecutionMode.PartialReuseAndParse, limitPlan, budgetPlan, collect,
                     activeWords, unserved, budgetPlan.NotParsedWords, partialReuse.AssessmentIds, servedWordForms, servedRowCount,
-                    null, null, isLimited,
+                    null, partialReuse.Refusal, isLimited,
                     AllowSaveCoverage: !isLimited && !isRepair,
                     AllowUpdateBaselineRows: !isLimited,
                     AllowCarryBindings: !isLimited);
