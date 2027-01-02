@@ -79,8 +79,9 @@ public static class AuthorVariantEntryComposer
             if (component is not (ILexEntry or ILexSense))
                 throw VariantLinkSafety.Refuse(RefusalCodes.VariantInvalidComponent, "The component must be an entry or sense.");
         }
-        VariantLinkSafety.ResolveObject<ILexEntryType>(cache, intent.VariantType, RefusalCodes.VariantInvalidType,
+        var variantType = VariantLinkSafety.ResolveObject<ILexEntryType>(cache, intent.VariantType, RefusalCodes.VariantInvalidType,
             "The type must belong to the variant types list.");
+        VariantLinkSafety.CheckType(cache, variantType);
         var source = mintId ?? (() => CanonicalId.Mint());
         var entryIntent = new AuthorLexicalEntryIntent(intent.Form, intent.FormWritingSystem, intent.MorphType, "", "",
             new LexicalEntryMsa(LexicalEntryMsaKind.Stem, default), Environments: intent.Environments);

@@ -4,6 +4,7 @@ using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Queries;
+using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
@@ -120,10 +121,25 @@ public sealed class ComplexFormEntryTests(PristineProjectFixture pristine)
         Assert.True(entry.LexemeFormOA.IsAbstract);
         var reference = Assert.Single(entry.EntryRefsOS);
         Assert.Equal(LexEntryRefTags.krtComplexForm, reference.RefType);
-        Assert.Equal(LexEntryTypeTags.kguidLexTypDerivation, Assert.Single(reference.ComplexEntryTypesRS).Guid);
+        var complexType = Assert.Single(reference.ComplexEntryTypesRS);
+        Assert.Equal(LexEntryTypeTags.kguidLexTypDerivation, complexType.Guid);
         Assert.Equal([Read(cache, stem).Guid, Read(cache, suffix).Guid], reference.ComponentLexemesRS.Select(item => item.Guid));
         Assert.Equal([Read(cache, stem).Guid], reference.PrimaryLexemesRS.Select(item => item.Guid));
         Assert.Equal([Read(cache, stem).Guid], reference.ShowComplexFormsInRS.Select(item => item.Guid));
+
+        foreach (var component in new[] { stem, suffix })
+        {
+            var queried = SubjectQueryCommand.Run(
+                new SubjectQueryRequest(null, "entries", "file:" + project.Path, $"component has {component}",
+                    "id,component,complex-form-type,abstract", Limit: 200), TestActors.Person);
+            Assert.True(queried.Succeeded, queried.Refusal?.Message);
+            var row = Assert.Single(queried.Value!["rows"]!.AsArray())!.AsObject();
+            Assert.Equal(derived, row["id"]!.GetValue<string>());
+            Assert.Equal([stem, suffix], row["component"]!.AsArray().Select(item => item!.GetValue<string>()));
+            Assert.Equal([complexType.Name.BestAnalysisAlternative.Text],
+                row["complexFormType"]!.AsArray().Select(item => item!.GetValue<string>()));
+            Assert.True(row["abstract"]!.GetValue<bool>());
+        }
     }
 
     [Fact]

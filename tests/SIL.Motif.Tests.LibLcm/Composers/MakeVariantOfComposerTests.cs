@@ -135,6 +135,33 @@ public sealed class MakeVariantOfComposerTests : IDisposable
         Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
     }
 
+    [Fact]
+    public void AComplexFormTypeSuchAsContractionPointsToComposeAuthorLexicalEntry()
+    {
+        var (variant, main, _) = Seed();
+        ILexEntryType contraction = null!;
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var services = _cache.ServiceLocator;
+            var list = _cache.LangProject.LexDbOA.ComplexEntryTypesOA ??=
+                services.GetInstance<ICmPossibilityListFactory>().Create();
+            contraction = services.GetInstance<ILexEntryTypeFactory>().Create();
+            list.PossibilitiesOS.Add(contraction);
+            contraction.Name.set_String(_cache.DefaultAnalWs, "Contraction");
+        });
+        var vernacular = _cache.WritingSystemFactory.GetStrFromWs(_cache.DefaultVernWs);
+        var makeMessage = Message(() => MakeVariantOfComposer.Build(_cache, new(Id(variant), Id(main), Id(contraction))));
+        var authorMessage = Message(() => AuthorVariantEntryComposer.Build(_cache, new(
+            Id(main), Id(contraction), "cont", vernacular, CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem))));
+        foreach (var message in new[] { makeMessage, authorMessage })
+        {
+            Assert.Contains("Contraction", message, StringComparison.Ordinal);
+            Assert.Contains("compose-author-lexical-entry", message, StringComparison.Ordinal);
+            Assert.Contains("components", message, StringComparison.Ordinal);
+            Assert.Contains("complexFormType", message, StringComparison.Ordinal);
+        }
+    }
+
     private static string Message(Action action) => Assert.ThrowsAny<ProposalRefusalException>(action).Message;
     private static string Code(Action action) => Assert.ThrowsAny<ProposalRefusalException>(action).Code;
 
