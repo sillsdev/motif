@@ -34,12 +34,15 @@ public static class CompoundRuleCreateOperationKinds
 /// The closed <c>after</c> payload: the rule kind, an optional name, the left and right member categories, which
 /// member heads an endocentric rule, and the result category (required for an exocentric rule, an optional override
 /// of the head's category for an endocentric one). Each member may name exception features, of which a stem needs
-/// at least one to stand as that member (FieldWorks' member MSA Exception "Features"), and the rule may name the
-/// inflection class the compound takes (the overriding MSA's of an endocentric rule, the result MSA's of an exocentric one).
+/// at least one to stand as that member (FieldWorks' member MSA Exception "Features"), and closed inflection features
+/// (FieldWorks' member MSA <c>MsFeatures</c>, read by PanGloss #939 for endocentric non-head members). The rule may
+/// name the inflection class the compound takes (the overriding MSA's of an endocentric rule, the result MSA's of an exocentric one).
 /// </summary>
 public sealed record CompoundRulePayload(string Kind, string? Name, CanonicalId Left, CanonicalId Right, bool HeadLast, CanonicalId? Result,
     IReadOnlyList<CanonicalId>? LeftExceptionFeatures = null, IReadOnlyList<CanonicalId>? RightExceptionFeatures = null,
-    CanonicalId? ResultInflectionClass = null)
+    CanonicalId? ResultInflectionClass = null,
+    IReadOnlyList<InflectionFeatureChoice>? LeftMemberFeatures = null,
+    IReadOnlyList<InflectionFeatureChoice>? RightMemberFeatures = null)
 {
     public const string Endocentric = "endocentric";
     public const string Exocentric = "exocentric";
@@ -47,7 +50,8 @@ public sealed record CompoundRulePayload(string Kind, string? Name, CanonicalId 
     public static CompoundRulePayload Parse(JsonElement after, string kind)
     {
         ClosedPayloadParsing.RequireObject(after, kind);
-        ClosedPayloadParsing.RejectUnknownProperties(after, ["kind", "name", "left", "right", "headLast", "result", "leftExceptionFeatures", "rightExceptionFeatures", "resultInflectionClass"], kind);
+        ClosedPayloadParsing.RejectUnknownProperties(after, ["kind", "name", "left", "right", "headLast", "result",
+            "leftExceptionFeatures", "rightExceptionFeatures", "resultInflectionClass", "leftFeatures", "rightFeatures"], kind);
         var ruleKind = ClosedPayloadParsing.GetRequiredString(after, "kind", kind);
         if (ruleKind is not (Endocentric or Exocentric))
             throw new InvalidOperationException($"'{kind}': kind must be endocentric or exocentric.");
@@ -64,7 +68,26 @@ public sealed record CompoundRulePayload(string Kind, string? Name, CanonicalId 
             ? ClosedPayloadParsing.GetRequiredCanonicalId(after, "resultInflectionClass", kind) : (CanonicalId?)null;
         return new(ruleKind, name, ClosedPayloadParsing.GetRequiredCanonicalId(after, "left", kind),
             ClosedPayloadParsing.GetRequiredCanonicalId(after, "right", kind), headLast, result,
-            Features(after, "leftExceptionFeatures", kind), Features(after, "rightExceptionFeatures", kind), resultClass);
+            Features(after, "leftExceptionFeatures", kind), Features(after, "rightExceptionFeatures", kind), resultClass,
+            MemberFeatures(after, "leftFeatures", kind), MemberFeatures(after, "rightFeatures", kind));
+    }
+
+    private static IReadOnlyList<InflectionFeatureChoice>? MemberFeatures(JsonElement after, string property, string kind)
+    {
+        if (!after.TryGetProperty(property, out var array)) return null;
+        if (array.ValueKind != JsonValueKind.Array || array.GetArrayLength() == 0)
+            throw new InvalidOperationException($"'{kind}': {property} must be a non-empty array of feature/value objects.");
+        var choices = array.EnumerateArray().Select(item =>
+        {
+            ClosedPayloadParsing.RequireObject(item, kind);
+            ClosedPayloadParsing.RejectUnknownProperties(item, ["feature", "value"], kind);
+            return new InflectionFeatureChoice(
+                ClosedPayloadParsing.GetRequiredCanonicalId(item, "feature", kind),
+                ClosedPayloadParsing.GetRequiredCanonicalId(item, "value", kind));
+        }).ToArray();
+        if (choices.Select(choice => choice.Feature.ToGuid()).Distinct().Count() != choices.Length)
+            throw new InvalidOperationException($"'{kind}': {property} must not repeat a feature.");
+        return choices;
     }
 
     private static IReadOnlyList<CanonicalId>? Features(JsonElement after, string property, string kind)
@@ -84,10 +107,12 @@ public sealed record CompoundRulePayload(string Kind, string? Name, CanonicalId 
 /// <summary>Checks, describes and builds a compound rule the way FieldWorks' two binary compound classes hold it.</summary>
 public static class CompoundRule
 {
-    /// <summary>The categories, exception features and inflection class a payload names, resolved against the project.</summary>
+    /// <summary>The categories, exception features, member inflection features and inflection class a payload names, resolved against the project.</summary>
     public readonly record struct Categories(IPartOfSpeech Left, IPartOfSpeech Right, IPartOfSpeech? Result,
         IReadOnlyList<ICmPossibility>? LeftFeatures = null, IReadOnlyList<ICmPossibility>? RightFeatures = null,
-        IMoInflClass? ResultClass = null);
+        IMoInflClass? ResultClass = null,
+        IReadOnlyList<(IFsClosedFeature Feature, IFsSymFeatVal Value)>? LeftMemberFeatures = null,
+        IReadOnlyList<(IFsClosedFeature Feature, IFsSymFeatVal Value)>? RightMemberFeatures = null);
 
     /// <summary>Resolves the named categories, refusing an unknown one and a rule the project already holds.</summary>
     public static Categories Check(LcmCache cache, CompoundRulePayload payload)
@@ -100,7 +125,9 @@ public static class CompoundRule
         var outputCategory = resultCategory ?? (payload.Kind == CompoundRulePayload.Exocentric || payload.HeadLast ? right : left);
         var categories = new Categories(left, right, resultCategory,
             ResolveFeatures(cache, payload.LeftExceptionFeatures, "left"), ResolveFeatures(cache, payload.RightExceptionFeatures, "right"),
-            payload.ResultInflectionClass is { } classId ? ResolveClass(cache, classId, outputCategory) : null);
+            payload.ResultInflectionClass is { } classId ? ResolveClass(cache, classId, outputCategory) : null,
+            ResolveMemberFeatures(cache, payload.LeftMemberFeatures),
+            ResolveMemberFeatures(cache, payload.RightMemberFeatures));
         if (morphData.CompoundRulesOS.Any(existing => Same(existing, payload, categories)))
             throw new CompoundRuleRefusal(RefusalCodes.CompoundRuleDuplicate,
                 $"A compound rule already exists: {Describe(payload, categories)}.");
@@ -137,9 +164,28 @@ public static class CompoundRule
         rule.RightMsaOA.PartOfSpeechRA = categories.Right;
         foreach (var feature in categories.LeftFeatures ?? []) rule.LeftMsaOA.ProdRestrictRC.Add(feature);
         foreach (var feature in categories.RightFeatures ?? []) rule.RightMsaOA.ProdRestrictRC.Add(feature);
+        SetMemberFeatures(cache, guid, "left", rule.LeftMsaOA, categories.LeftMemberFeatures);
+        SetMemberFeatures(cache, guid, "right", rule.RightMsaOA, categories.RightMemberFeatures);
         rule.Disabled = false;
         if (!string.IsNullOrWhiteSpace(payload.Name))
             rule.Name.set_String(cache.DefaultAnalWs, payload.Name);
+    }
+
+    private static void SetMemberFeatures(LcmCache cache, Guid ruleGuid, string side, IMoStemMsa msa,
+        IReadOnlyList<(IFsClosedFeature Feature, IFsSymFeatVal Value)>? features)
+    {
+        if (features is not { Count: > 0 }) return;
+        var structure = cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>()
+            .Create(CreateIdentity.Derived(ruleGuid, $"{side}-features"));
+        msa.MsFeaturesOA = structure;
+        foreach (var (feature, value) in features.OrderBy(item => item.Feature.Guid))
+        {
+            var spec = cache.ServiceLocator.GetInstance<IFsClosedValueFactory>()
+                .Create(CreateIdentity.Derived(ruleGuid, $"{side}-feature-{feature.Guid:N}"));
+            structure.FeatureSpecsOC.Add(spec);
+            spec.FeatureRA = feature;
+            spec.ValueRA = value;
+        }
     }
 
     /// <summary>The plain statement of what the rule joins and what it produces, for example
@@ -174,10 +220,18 @@ public static class CompoundRule
             parts.Add($"a left stem needs one of the exception features {Names(leftFeatures)}");
         if (categories.RightFeatures is { Count: > 0 } rightFeatures)
             parts.Add($"a right stem needs one of the exception features {Names(rightFeatures)}");
+        if (categories.LeftMemberFeatures is { Count: > 0 } leftMemberFeatures)
+            parts.Add($"a left stem has inflection features {FeatureNames(leftMemberFeatures)}");
+        if (categories.RightMemberFeatures is { Count: > 0 } rightMemberFeatures)
+            parts.Add($"a right stem has inflection features {FeatureNames(rightMemberFeatures)}");
         if (categories.ResultClass is { } resultClass)
             parts.Add($"the compound takes inflection class '{Label(resultClass)}'");
         return parts.Count == 0 ? "" : "; " + string.Join("; ", parts);
     }
+
+    private static string FeatureNames(IReadOnlyList<(IFsClosedFeature Feature, IFsSymFeatVal Value)> features) =>
+        string.Join(", ", features.OrderBy(item => item.Feature.Guid)
+            .Select(item => $"'{Label(item.Feature)}:{Label(item.Value)}'"));
 
     private static string Names(IReadOnlyList<ICmPossibility> features) =>
         string.Join(", ", features.Select(feature => $"'{Label(feature)}'"));
@@ -190,14 +244,18 @@ public static class CompoundRule
 
     /// <summary>
     /// Sentences saying the rule cannot yet match anything, because no entry holds a stem analysis in a member's
-    /// category (or one of its subcategories) that carries one of the member's exception features, or an empty list.
-    /// Read at Dry Run, so earlier operations of the same Proposal count.
+    /// category (or one of its subcategories) that carries one of the member's exception features, or explaining how
+    /// FieldWorks and PanGloss handle stated member inflection features. Read at Dry Run, so earlier operations of
+    /// the same Proposal count.
     /// </summary>
-    public static IReadOnlyList<string> Warnings(LcmCache cache, Categories categories)
+    public static IReadOnlyList<string> Warnings(LcmCache cache, CompoundRulePayload payload, Categories categories)
     {
         var warnings = new List<string>();
-        foreach (var (side, category, features) in new[]
-                 { ("left", categories.Left, categories.LeftFeatures), ("right", categories.Right, categories.RightFeatures) })
+        foreach (var (side, category, features, memberFeatures) in new[]
+                 {
+                     ("left", categories.Left, categories.LeftFeatures, categories.LeftMemberFeatures),
+                     ("right", categories.Right, categories.RightFeatures, categories.RightMemberFeatures),
+                 })
         {
             if (!HasStem(cache, category, null))
                 warnings.Add($"No entry has a stem analysis in the {side} category '{Label(category)}', so this rule has " +
@@ -205,6 +263,16 @@ public static class CompoundRule
             else if (features is { Count: > 0 } && !HasStem(cache, category, features))
                 warnings.Add($"No stem in the {side} category '{Label(category)}' carries any of the exception features " +
                     $"{Names(features)}, so this rule has nothing to join on the {side}; tag a stem with one of them.");
+            if (memberFeatures is { Count: > 0 })
+            {
+                var isEndoNonHead = payload.Kind == CompoundRulePayload.Endocentric &&
+                    ((side == "left" && payload.HeadLast) || (side == "right" && !payload.HeadLast));
+                warnings.Add(isEndoNonHead
+                    ? $"The {side} member's inflection features are stored on its MSA (FieldWorks' HCLoader does not read them yet, " +
+                      "LT-22942; PanGloss uses them to gate the rule and choose the non-head's stem name, divergence 142)."
+                    : $"The {side} member is not an endocentric non-head, so PanGloss ignores its inflection features " +
+                      "(reporting grammar.compound-rule.side-features-ignored) and FieldWorks' HCLoader does not read them yet (LT-22942).");
+            }
         }
         return warnings;
     }
@@ -258,6 +326,8 @@ public static class CompoundRule
             binary.RightMsaOA?.PartOfSpeechRA?.Guid != categories.Right.Guid) return false;
         if (!SameSet(binary.LeftMsaOA.ProdRestrictRC, categories.LeftFeatures) ||
             !SameSet(binary.RightMsaOA.ProdRestrictRC, categories.RightFeatures)) return false;
+        if (!SameMemberFeatures(binary.LeftMsaOA.MsFeaturesOA, categories.LeftMemberFeatures) ||
+            !SameMemberFeatures(binary.RightMsaOA.MsFeaturesOA, categories.RightMemberFeatures)) return false;
         switch (existing)
         {
             case IMoEndoCompound endo when payload.Kind == CompoundRulePayload.Endocentric:
@@ -280,7 +350,40 @@ public static class CompoundRule
     private static bool SameSet(IEnumerable<ICmPossibility> existing, IReadOnlyList<ICmPossibility>? wanted) =>
         existing.Select(item => item.Guid).ToHashSet().SetEquals((wanted ?? []).Select(item => item.Guid));
 
+    private static bool SameMemberFeatures(IFsFeatStruc? existing,
+        IReadOnlyList<(IFsClosedFeature Feature, IFsSymFeatVal Value)>? wanted)
+    {
+        var wantedPairs = (wanted ?? []).Select(item => (item.Feature.Guid, item.Value.Guid)).ToHashSet();
+        if (existing is null || existing.FeatureSpecsOC.Count == 0) return wantedPairs.Count == 0;
+        var existingPairs = new HashSet<(Guid, Guid)>();
+        foreach (var spec in existing.FeatureSpecsOC)
+        {
+            if (spec is not IFsClosedValue closed || closed.FeatureRA is null || closed.ValueRA is null) return false;
+            existingPairs.Add((closed.FeatureRA.Guid, closed.ValueRA.Guid));
+        }
+        return existingPairs.SetEquals(wantedPairs);
+    }
+
     private static string Label(IPartOfSpeech category) => Label((ICmObject)category);
+
+    private static string Label(IFsFeatDefn feature) =>
+        feature.Name.BestAnalysisAlternative?.Text is { Length: > 0 } text && text != "***"
+            ? text : CanonicalId.FromGuid(feature.Guid).Value;
+
+    private static string Label(IFsSymFeatVal value) =>
+        value.Name.BestAnalysisAlternative?.Text is { Length: > 0 } text && text != "***"
+            ? text : CanonicalId.FromGuid(value.Guid).Value;
+
+    private static IReadOnlyList<(IFsClosedFeature Feature, IFsSymFeatVal Value)>? ResolveMemberFeatures(
+        LcmCache cache, IReadOnlyList<InflectionFeatureChoice>? choices)
+    {
+        if (choices is null) return null;
+        var validated = VariantTypeAuthoring.ValidateFeatures(cache, choices, CompoundRuleCreateOperationKinds.Create);
+        var repository = cache.ServiceLocator.ObjectRepository;
+        return validated.Select(choice => (
+            (IFsClosedFeature)repository.GetObject(choice.Feature.ToGuid()),
+            (IFsSymFeatVal)repository.GetObject(choice.Value.ToGuid()))).ToArray();
+    }
 
     private static string Label(IMoInflClass inflectionClass) =>
         inflectionClass.Name.BestAnalysisAlternative?.Text is { Length: > 0 } text && text != "***"
@@ -346,7 +449,7 @@ internal sealed class CompoundRuleCreateHandler : IOperationHandler
         touchedTargets.Add(id);
         CompoundRule.Create(cache, data, entityId.ToGuid(), payload, categories);
         return new ExpectedEffect(id, SnapshotFields.MoMorphDataCompoundRules, before, Read(data, entityId),
-            Preview(payload, categories, CompoundRule.Warnings(cache, categories)));
+            Preview(payload, categories, CompoundRule.Warnings(cache, payload, categories)));
     }
 
     /// <summary>Reads only whether the rule's identity exists: the named categories may be created by earlier
@@ -374,6 +477,8 @@ internal sealed class CompoundRuleCreateHandler : IOperationHandler
             result = payload.Result?.Value,
             leftExceptionFeatures = payload.LeftExceptionFeatures?.Select(id => id.Value).ToArray(),
             rightExceptionFeatures = payload.RightExceptionFeatures?.Select(id => id.Value).ToArray(),
+            leftFeatures = payload.LeftMemberFeatures?.Select(choice => new { feature = choice.Feature.Value, value = choice.Value.Value }).ToArray(),
+            rightFeatures = payload.RightMemberFeatures?.Select(choice => new { feature = choice.Feature.Value, value = choice.Value.Value }).ToArray(),
             resultInflectionClass = payload.ResultInflectionClass?.Value,
         }, OmitNull);
 

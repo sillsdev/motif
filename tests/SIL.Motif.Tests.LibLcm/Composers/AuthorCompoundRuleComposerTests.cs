@@ -266,6 +266,129 @@ public sealed class AuthorCompoundRuleComposerTests : IDisposable
         Assert.Throws<ContractParseException>(() => Parse(new { kind = "endocentric", left, right = left, leftExceptionFeatures = new[] { "nope" } }));
     }
 
+    [Fact]
+    public void MemberInflectionFeaturesAreWrittenThroughDryRunAndApplyWithDerivedGuidsAndWarnings()
+    {
+        SeedStem("aaa", _noun);
+        var (number, sg, pl) = NewClosedFeature("Number", "Sg", "Pl");
+        var choices = new[] { new InflectionFeatureChoice(Id(number), Id(pl)) };
+        var proposal = Proposal(AuthorCompoundRuleComposer.Build(_cache, new(CompoundRulePayload.Endocentric, "N+N",
+            Id(_noun), Id(_noun), true, null, LeftFeatures: choices)));
+        var dry = ScratchDryRun.Of(_cache, proposal);
+        var preview = Assert.Single(dry.ExpectedEffects).Preview!.Value;
+        Assert.Equal("endocentric: Noun + Noun makes a Noun (the head's category); the right member is the head; " +
+            "a left stem has inflection features 'Number:Pl'", preview.GetProperty("compounds").GetString());
+        var warnings = preview.GetProperty("warnings").EnumerateArray().Select(item => item.GetString()!).ToArray();
+        Assert.Contains(warnings, text => text.Contains("left member's inflection features", StringComparison.Ordinal)
+            && text.Contains("LT-22942", StringComparison.Ordinal) && text.Contains("divergence 142", StringComparison.Ordinal));
+        var ruleId = CanonicalId.Parse(Assert.Single(dry.ExpectedEffects).After.Single().Value).ToGuid();
+        var leftChoice = Assert.Single(preview.GetProperty("leftFeatures").EnumerateArray());
+        Assert.Equal(Id(number).Value, leftChoice.GetProperty("feature").GetString());
+        Assert.Equal(Id(pl).Value, leftChoice.GetProperty("value").GetString());
+
+        ProposalApplier.Apply(_cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
+        var rule = Assert.IsAssignableFrom<IMoEndoCompound>(Assert.Single(_cache.LangProject.MorphologicalDataOA.CompoundRulesOS));
+        Assert.Equal(CreateIdentity.Derived(ruleId, "left-features"), rule.LeftMsaOA.MsFeaturesOA.Guid);
+        var spec = Assert.IsAssignableFrom<IFsClosedValue>(Assert.Single(rule.LeftMsaOA.MsFeaturesOA.FeatureSpecsOC));
+        Assert.Equal(CreateIdentity.Derived(ruleId, $"left-feature-{number.Guid:N}"), spec.Guid);
+        Assert.Equal(number.Guid, spec.FeatureRA.Guid);
+        Assert.Equal(pl.Guid, spec.ValueRA.Guid);
+        Assert.Null(rule.RightMsaOA.MsFeaturesOA);
+
+        // On the head member of an endocentric rule, the warning notes PanGloss ignores them.
+        var headWarnings = Warnings(AuthorCompoundRuleComposer.Build(_cache, new(CompoundRulePayload.Endocentric, null,
+            Id(_noun), Id(_noun), true, null, RightFeatures: [new(Id(number), Id(sg))])));
+        Assert.Contains(headWarnings, text => text.Contains("not an endocentric non-head", StringComparison.Ordinal)
+            && text.Contains("side-features-ignored", StringComparison.Ordinal));
+
+        // On an exocentric rule, either member is flagged as ignored by PanGloss.
+        var exoWarnings = Warnings(AuthorCompoundRuleComposer.Build(_cache, new(CompoundRulePayload.Exocentric, null,
+            Id(_noun), Id(_noun), true, Id(_verb), LeftFeatures: choices)));
+        Assert.Contains(exoWarnings, text => text.Contains("not an endocentric non-head", StringComparison.Ordinal)
+            && text.Contains("side-features-ignored", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ARuleWithDifferentMemberInflectionFeaturesIsNotADuplicateAndSameSetInDifferentOrderIs()
+    {
+        var (number, sg, pl) = NewClosedFeature("Number", "Sg", "Pl");
+        var (gender, m, f) = NewClosedFeature("Gender", "M", "F");
+        Apply(AuthorCompoundRuleComposer.Build(_cache, new(CompoundRulePayload.Endocentric, null, Id(_noun), Id(_noun),
+            true, null, LeftFeatures: [new(Id(number), Id(sg)), new(Id(gender), Id(m))])));
+        Assert.Equal(RefusalCodes.CompoundRuleDuplicate, Code(() => AuthorCompoundRuleComposer.Build(_cache,
+            new(CompoundRulePayload.Endocentric, "reordered", Id(_noun), Id(_noun),
+                true, null, LeftFeatures: [new(Id(gender), Id(m)), new(Id(number), Id(sg))]))));
+        Assert.NotEmpty(AuthorCompoundRuleComposer.Build(_cache, new(CompoundRulePayload.Endocentric, null, Id(_noun), Id(_noun),
+            true, null, LeftFeatures: [new(Id(number), Id(pl)), new(Id(gender), Id(m))])));
+        Assert.NotEmpty(AuthorCompoundRuleComposer.Build(_cache, new(CompoundRulePayload.Endocentric, null, Id(_noun), Id(_noun),
+            true, null, LeftFeatures: null)));
+        Assert.NotEmpty(AuthorCompoundRuleComposer.Build(_cache, new(CompoundRulePayload.Endocentric, null, Id(_noun), Id(_noun),
+            true, null, LeftFeatures: [new(Id(number), Id(sg)), new(Id(gender), Id(f))])));
+    }
+
+    [Fact]
+    public void InvalidMemberInflectionFeaturesAreRejectedByComposerAndParser()
+    {
+        var (number, sg, _) = NewClosedFeature("Number", "Sg", "Pl");
+        var (gender, _, f) = NewClosedFeature("Gender", "M", "F");
+        Assert.Throws<InvalidOperationException>(() => AuthorCompoundRuleComposer.Build(_cache,
+            new(CompoundRulePayload.Endocentric, null, Id(_noun), Id(_noun), true, null,
+                LeftFeatures: [new(Id(number), Id(f))])));
+        Assert.Throws<InvalidOperationException>(() => AuthorCompoundRuleComposer.Build(_cache,
+            new(CompoundRulePayload.Endocentric, null, Id(_noun), Id(_noun), true, null,
+                RightFeatures: [new(CanonicalId.Mint(), Id(sg))])));
+        Assert.Throws<InvalidOperationException>(() => AuthorCompoundRuleComposer.Build(_cache,
+            new(CompoundRulePayload.Endocentric, null, Id(_noun), Id(_noun), true, null,
+                LeftFeatures: [new(Id(number), Id(sg)), new(Id(number), Id(sg))])));
+
+        string Json(object value) => JsonSerializer.Serialize(value);
+        AuthorCompoundRuleIntent Parse(object value) =>
+            AuthorCompoundRuleIntentParser.Parse(JsonDocument.Parse(Json(value)).RootElement);
+        var left = Id(_noun).Value;
+        var parsed = Parse(new
+        {
+            kind = "endocentric", left, right = left,
+            leftFeatures = new[] { new { feature = Id(number).Value, value = Id(sg).Value } },
+            rightFeatures = new[] { new { feature = Id(gender).Value, value = Id(f).Value } },
+        });
+        Assert.Equal(Id(number).Value, Assert.Single(parsed.LeftFeatures!).Feature.Value);
+        Assert.Equal(Id(f).Value, Assert.Single(parsed.RightFeatures!).Value.Value);
+        Assert.Throws<ContractParseException>(() => Parse(new { kind = "endocentric", left, right = left, leftFeatures = Array.Empty<object>() }));
+        Assert.Throws<ContractParseException>(() => Parse(new
+        {
+            kind = "endocentric", left, right = left,
+            leftFeatures = new[] { new { feature = Id(number).Value, value = Id(sg).Value }, new { feature = Id(number).Value, value = Id(sg).Value } },
+        }));
+        Assert.Throws<ContractParseException>(() => Parse(new
+        {
+            kind = "endocentric", left, right = left,
+            leftFeatures = new[] { new { feature = Id(number).Value, value = Id(sg).Value, extra = "x" } },
+        }));
+    }
+
+    private (IFsClosedFeature Feature, IFsSymFeatVal First, IFsSymFeatVal Second) NewClosedFeature(
+        string name, string first, string second)
+    {
+        IFsClosedFeature feature = null!;
+        var values = new List<IFsSymFeatVal>();
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var services = _cache.ServiceLocator;
+            var system = _cache.LangProject.MsFeatureSystemOA;
+            feature = services.GetInstance<IFsClosedFeatureFactory>().Create();
+            system.FeaturesOC.Add(feature);
+            feature.Name.set_String(_cache.DefaultAnalWs, name);
+            foreach (var label in new[] { first, second })
+            {
+                var val = services.GetInstance<IFsSymFeatValFactory>().Create();
+                feature.ValuesOC.Add(val);
+                val.Name.set_String(_cache.DefaultAnalWs, label);
+                values.Add(val);
+            }
+        });
+        return (feature, values[0], values[1]);
+    }
+
     private (ICmPossibility First, ICmPossibility Second) NewFeatures(string first, string second)
     {
         var made = new List<ICmPossibility>();

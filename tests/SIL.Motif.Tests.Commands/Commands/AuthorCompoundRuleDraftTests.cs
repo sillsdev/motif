@@ -130,6 +130,37 @@ public sealed class AuthorCompoundRuleDraftTests(PristineProjectFixture pristine
     }
 
     [Fact]
+    public void AMemberInflectionFeatureStagedInTheDraftCanBeNamedByTheCompoundRuleAndApplied()
+    {
+        using var cache = pristine.NewScratch();
+        var path = cache.ProjectId.Path;
+        var ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
+        var noun = Id(pristine.Seed.PartOfSpeechId);
+        new FwDataProjectLoader().SavePrivate(cache);
+        Assert.True(ProposalCommands.New(new(path, Version, "member-feats", "Compound member features"), TestActors.Person).Succeeded);
+        var batch = ProposalCommands.ComposeBatch(new(path, Version, "member-feats", $$$"""
+            {"intents":[
+              {"verb":"compose-author-inflection-feature","as":"num","intent":{"name":"Number","ws":"{{{ws}}}","values":[{"name":"Singular","abbreviation":"sg"}]}},
+              {"verb":"compose-add-inflection-feature-value","as":"pl","intent":{"feature":"@num","name":"Plural","abbreviation":"pl","ws":"{{{ws}}}"}},
+              {"verb":"compose-author-compound-rule","intent":{"kind":"endocentric","name":"N+N","left":"{{{noun}}}","right":"{{{noun}}}","head":"right","leftFeatures":[{"feature":"@num","value":"@pl"}]}}]}
+            """), TestActors.Person);
+        Assert.True(batch.Succeeded, batch.Refusal?.Message);
+        Assert.True(DraftRationale.Write(path, Version, "member-feats", "Compound rule with non-head member inflection feature.").Succeeded);
+
+        var proposal = ReadFinal(path, "member-feats");
+        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadPrivateCache(path), "member features compound");
+        var dry = ProposalDryRunner.Run(scratch, proposal);
+        var ruleEffect = Assert.Single(dry.ExpectedEffects, effect => effect.Field == SnapshotFields.MoMorphDataCompoundRules);
+        Assert.Contains("a left stem has inflection features 'Number:Plural'",
+            ruleEffect.Preview!.Value.GetProperty("compounds").GetString(), StringComparison.Ordinal);
+        ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
+        var applied = Assert.IsAssignableFrom<IMoEndoCompound>(Assert.Single(cache.LangProject.MorphologicalDataOA.CompoundRulesOS));
+        var spec = Assert.IsAssignableFrom<IFsClosedValue>(Assert.Single(applied.LeftMsaOA.MsFeaturesOA.FeatureSpecsOC));
+        Assert.Equal("Number", spec.FeatureRA.Name.get_String(cache.DefaultAnalWs).Text);
+        Assert.Equal("Plural", spec.ValueRA.Name.get_String(cache.DefaultAnalWs).Text);
+    }
+
+    [Fact]
     public void ADraftCreatedCompoundRuleGetsDependsOnForBeforeCompoundingAndAppliesEvenWhenSortedFirst()
     {
         using var cache = pristine.NewScratch();

@@ -6620,6 +6620,46 @@
                     "maxApps": {
                       "type": "number",
                       "description": "How many times an endocentric rule may apply to one word, 1 (the default) to 9; refused for an exocentric rule."
+                    },
+                    "leftFeatures": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "feature": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "feature",
+                          "value"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Optional array of {feature, value} closed morphosyntactic inflection feature choices stored on the left member MSA (MsFeatures). Read by PanGloss on an endocentric non-head member to gate the rule and choose its stem name (divergence 142, #939); ignored on a head or exocentric member, and not read by FieldWorks\u0027 HCLoader yet (LT-22942)."
+                    },
+                    "rightFeatures": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "feature": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "feature",
+                          "value"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Optional array of {feature, value} closed morphosyntactic inflection feature choices stored on the right member MSA (MsFeatures). Read by PanGloss on an endocentric non-head member to gate the rule and choose its stem name (divergence 142, #939); ignored on a head or exocentric member, and not read by FieldWorks\u0027 HCLoader yet (LT-22942)."
                     }
                   },
                   "additionalProperties": false,

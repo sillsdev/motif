@@ -9,13 +9,14 @@ namespace SIL.Motif.Runner.Composers;
 
 /// <summary>
 /// Names a compound rule to create: its kind, optional name, member categories, head and result category, the
-/// exception features a stem needs one of to stand as each member, the inflection class the compound takes, and how
-/// many times an endocentric rule may apply to one word.
+/// exception features a stem needs one of to stand as each member, the inflection class the compound takes, how
+/// many times an endocentric rule may apply to one word, and the optional inflection features stated for each member.
 /// </summary>
 public sealed record AuthorCompoundRuleIntent(string Kind, string? Name, CanonicalId Left, CanonicalId Right, bool HeadLast,
     CanonicalId? Result, IReadOnlyList<CanonicalId>? LeftExceptionFeatures = null,
     IReadOnlyList<CanonicalId>? RightExceptionFeatures = null, CanonicalId? ResultInflectionClass = null,
-    int? MaxApps = null);
+    int? MaxApps = null, IReadOnlyList<InflectionFeatureChoice>? LeftFeatures = null,
+    IReadOnlyList<InflectionFeatureChoice>? RightFeatures = null);
 
 /// <summary>Reads a closed author-compound-rule intent; an endocentric rule is right-headed unless head says left.</summary>
 public static class AuthorCompoundRuleIntentParser
@@ -25,7 +26,7 @@ public static class AuthorCompoundRuleIntentParser
     public static AuthorCompoundRuleIntent Parse(JsonElement input)
     {
         SoundSystemIntentParsing.Object(input, "AuthorCompoundRule", "kind", "name", "left", "right", "head", "result",
-            "leftExceptionFeatures", "rightExceptionFeatures", "resultInflectionClass", "maxApps");
+            "leftExceptionFeatures", "rightExceptionFeatures", "resultInflectionClass", "maxApps", "leftFeatures", "rightFeatures");
         var kind = SoundSystemIntentParsing.Text(input, "kind");
         if (kind is not (CompoundRulePayload.Endocentric or CompoundRulePayload.Exocentric))
             throw new ContractParseException("'AuthorCompoundRule': kind must be endocentric or exocentric.");
@@ -41,7 +42,24 @@ public static class AuthorCompoundRuleIntentParser
         return new(kind, name, SoundSystemIntentParsing.Id(input, "left"), SoundSystemIntentParsing.Id(input, "right"),
             head != "left", result, FeatureIds(input, "leftExceptionFeatures"), FeatureIds(input, "rightExceptionFeatures"),
             input.TryGetProperty("resultInflectionClass", out _) ? SoundSystemIntentParsing.Id(input, "resultInflectionClass") : null,
-            MaxApps(input));
+            MaxApps(input), MemberFeatures(input, "leftFeatures"), MemberFeatures(input, "rightFeatures"));
+    }
+
+    private static InflectionFeatureChoice[]? MemberFeatures(JsonElement input, string name)
+    {
+        if (!input.TryGetProperty(name, out var array)) return null;
+        if (array.ValueKind != JsonValueKind.Array || array.GetArrayLength() == 0)
+            throw new ContractParseException($"'AuthorCompoundRule': '{name}' must be a non-empty array of feature and value pairs.");
+        var choices = array.EnumerateArray().Select(item =>
+        {
+            SoundSystemIntentParsing.Object(item, $"AuthorCompoundRule.{name}", "feature", "value");
+            return new InflectionFeatureChoice(
+                SoundSystemIntentParsing.Id(item, "feature"),
+                SoundSystemIntentParsing.Id(item, "value"));
+        }).ToArray();
+        if (choices.Select(choice => choice.Feature.ToGuid()).Distinct().Count() != choices.Length)
+            throw new ContractParseException($"'AuthorCompoundRule': '{name}' must not repeat a feature.");
+        return choices;
     }
 
     private static int? MaxApps(JsonElement input)
@@ -67,7 +85,8 @@ public static class AuthorCompoundRuleComposer
     public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, AuthorCompoundRuleIntent intent, Func<CanonicalId>? mintId = null)
     {
         var payload = new CompoundRulePayload(intent.Kind, intent.Name, intent.Left, intent.Right, intent.HeadLast, intent.Result,
-            intent.LeftExceptionFeatures, intent.RightExceptionFeatures, intent.ResultInflectionClass);
+            intent.LeftExceptionFeatures, intent.RightExceptionFeatures, intent.ResultInflectionClass,
+            intent.LeftFeatures, intent.RightFeatures);
         if (intent.MaxApps is { } count)
         {
             if (intent.Kind == CompoundRulePayload.Exocentric) throw CompoundRuleMaxApps.Exocentric();
@@ -86,6 +105,10 @@ public static class AuthorCompoundRuleComposer
         if (intent.Result is { } result) after["result"] = result.Value;
         if (intent.LeftExceptionFeatures is { } left) after["leftExceptionFeatures"] = left.Select(id => id.Value).ToArray();
         if (intent.RightExceptionFeatures is { } right) after["rightExceptionFeatures"] = right.Select(id => id.Value).ToArray();
+        if (intent.LeftFeatures is { } leftFeatures)
+            after["leftFeatures"] = leftFeatures.Select(choice => new { feature = choice.Feature.Value, value = choice.Value.Value }).ToArray();
+        if (intent.RightFeatures is { } rightFeatures)
+            after["rightFeatures"] = rightFeatures.Select(choice => new { feature = choice.Feature.Value, value = choice.Value.Value }).ToArray();
         if (intent.ResultInflectionClass is { } resultClass) after["resultInflectionClass"] = resultClass.Value;
         var operationId = mint();
         var ruleId = mint();
