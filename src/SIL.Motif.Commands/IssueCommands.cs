@@ -162,7 +162,8 @@ public static partial class IssueCommands
         if (request.Guide is not null && !GuidePattern.IsMatch(request.Guide.Trim()))
             return Invalid<IssueResponse>("A Guide section id looks like GDR-48.");
         if (request.Size is < 1) return Invalid<IssueResponse>("A size counts running words, from 1.");
-        if (request.Size is not null && request.CountSize) return Invalid<IssueResponse>("Give a size or count-size, not both.");
+        var sizeModes = (request.Size is not null ? 1 : 0) + (request.CountSize ? 1 : 0) + (request.ClearSize ? 1 : 0);
+        if (sizeModes > 1) return Invalid<IssueResponse>("Give a size, count-size or clear-size, not more than one.");
         if (NeedsInterpretation(request.Interpretation, author) is { } needs) return needs.As<IssueResponse>();
         LcmCache? project = null;
         return Write(request.FwDataPath, request.ProductVersion, "Edit Motif issue", editor =>
@@ -192,6 +193,12 @@ public static partial class IssueCommands
                 data["size"] = size.ToString(CultureInfo.InvariantCulture);
                 data["size-from"] = counted is null ? IssueSizeSources.Hand : IssueSizeSources.Counted;
                 data["size-corpus"] = counted?.Corpus;
+            }
+            if (request.ClearSize)
+            {
+                data["size"] = null;
+                data["size-from"] = null;
+                data["size-corpus"] = null;
             }
             if (request.ClearFiledBy) data["filed-by"] = null;
             if (request.Guide is not null)
@@ -711,6 +718,7 @@ public static class IssueSizeSources
 {
     public const string Hand = "hand";
     public const string Counted = "counted";
+    public const string Label = "label";
 }
 
 /// <summary>The link kinds an issue holds, as they are written in its data and shown.</summary>

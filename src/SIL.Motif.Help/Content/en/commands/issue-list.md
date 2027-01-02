@@ -12,7 +12,7 @@ motif issue list --project <fwdata> --needs-decision owner
 
 Filters combine: --open or --closed, --outcome done|answered|dropped, --question, --needs-decision [ROLE], --stage draft|proposed, --label, --parent, --blocked, --blocked-by and --found-during. A parent shows how many of its issues are done, such as `3 of 20 done`. A project that holds a damaged issue (a repeated number, a parent that is missing) lists it with a warning that says what to fix in FieldWorks.
 
-With `--open` the issue with the largest size comes first; issues with no size come last, shown as `size none` (`"size": null`), never as 0. Each size says whether it was given by hand or counted (`sizeFrom`), and a counted one names its corpus (`sizeCorpus`). Without `--open` the issues keep their place in the tree.
+With `--open` the issue with the largest size comes first; issues with no size come last, shown as `size none` (`"size": null`), never as 0. Each size says whether it was given by hand, counted, or read from a `size:<n>` label (`sizeFrom`), and a counted one names its corpus (`sizeCorpus`). An explicit size always takes precedence over a `size:<n>` label. Without `--open` the issues keep their place in the tree.
 
 `--group-by <label-prefix>`, such as `layer:`, counts the matches per label. `--without-finalize-filed` leaves out the issues that `finalize` filed by itself (`filedBy` is `finalize` on those).
 

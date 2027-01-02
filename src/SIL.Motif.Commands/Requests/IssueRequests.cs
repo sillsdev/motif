@@ -73,11 +73,12 @@ public sealed record ShowIssueRequest(string FwDataPath, string ProductVersion, 
 /// <param name="Person">A person's name to record on the write; an agent cannot give it.</param>
 /// <param name="Size">The running words the change affects, from 1, replacing the issue's size.</param>
 /// <param name="CountSize">Count the size from the issue's word set or words in the saved corpus counts, replacing it.</param>
+/// <param name="ClearSize">Remove the issue's stored size, source and corpus.</param>
 public sealed record EditIssueRequest(
     string FwDataPath, string ProductVersion, string ItemId, string? Title = null, string? Intent = null, string? Scope = null,
     string? Parent = null, bool NoParent = false, int? At = null, int? Rung = null, string? Guide = null,
     IReadOnlyList<int>? RungTried = null, bool ClearFiledBy = false, string? Interpretation = null, string? Person = null,
-    int? Size = null, bool CountSize = false);
+    int? Size = null, bool CountSize = false, bool ClearSize = false);
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version, recorded with the call.</param>
