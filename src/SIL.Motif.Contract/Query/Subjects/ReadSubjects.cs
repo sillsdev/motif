@@ -240,8 +240,8 @@ public static class ReadSubjects
     /// <summary>The ways a Trial's Reading changes are classified, as the readings subject's change column spells them.</summary>
     public static readonly IReadOnlyList<string> ReadingChanges = SIL.Motif.Contract.Review.ReadingDeltaClasses.All;
 
-    /// <summary>Readings: one row per Reading a Trial retired, added or changed in sense resolution.</summary>
-    public static readonly SubjectDescriptor Readings = new("readings", "WfiAnalysis", "One row per Reading of a Trial's measured words that the change retired, added or changed in sense resolution, with its signature of morphs.",
+    /// <summary>Readings: one row per Reading a Trial retired, added or changed in sense resolution, or saved in a stored Assessment.</summary>
+    public static readonly SubjectDescriptor Readings = new("readings", "WfiAnalysis", "One row per Reading of a Trial's measured words that the change retired, added or changed in sense resolution (--in trial:<jobId>), or per saved Reading of a stored Assessment (--in assessment:<id>), with its signature of morphs.",
     [
         Text("word", "The measured spelling, in NFC."),
         Text("case", "The Trial case the spelling belongs to."),

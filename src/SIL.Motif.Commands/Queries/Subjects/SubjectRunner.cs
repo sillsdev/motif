@@ -103,7 +103,7 @@ public static class SubjectRunner
                 $"{query.Subject} is not a subject of motif query here; the subjects are: {string.Join(", ", Names)}.",
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["allowed"] = RefusalText.JsonArray(Names) }));
         if (subject.Name == ReadSubjects.Readings.Name)
-            return SubjectEngine.Refuse<JsonObject>(subject, "readings reads one Trial and does not batch: name it with --in trial:<jobId>.", "batch", [], subject.Example);
+            return SubjectEngine.Refuse<JsonObject>(subject, "readings reads one Trial or Assessment and does not batch: name it with --in trial:<jobId> or --in assessment:<id>.", "batch", [], subject.Example);
         if (subject.Name == ReadSubjects.Affected.Name)
             return SubjectEngine.Refuse<JsonObject>(subject, "affected reads one Proposal and does not batch: name it with --at <proposalId>.", "batch", [], subject.Example);
         if (subject.Name == ReadSubjects.Words.Name)

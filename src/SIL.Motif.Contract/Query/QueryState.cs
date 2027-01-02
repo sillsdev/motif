@@ -24,6 +24,8 @@ public enum QueryStateKind
     Approved,
     /// <summary>A words export an earlier build wrote with <c>--format export</c>, compared with the parse; only <c>--vs</c> of the words subject takes it.</summary>
     Export,
+    /// <summary>One stored Assessment's saved readings; only <c>--in</c> of the readings subject takes it.</summary>
+    Assessment,
 }
 
 /// <summary>One grammar state a read is asked at: <c>baseline</c>, a Proposal id, <c>draft:</c>, <c>trial:</c>, <c>file:</c> or <c>retire:</c>.</summary>
@@ -44,6 +46,7 @@ public sealed record QueryState(QueryStateKind Kind, string Value)
         QueryStateKind.File => "file:" + Value,
         QueryStateKind.Approved => "approved:" + Value,
         QueryStateKind.Export => "export:" + Value,
+        QueryStateKind.Assessment => "assessment:" + Value,
         _ => "retire:" + Value,
     };
 
@@ -59,6 +62,7 @@ public sealed record QueryState(QueryStateKind Kind, string Value)
             QueryStateKind.File => "file:<fwdata>",
             QueryStateKind.Approved => "approved:<file.jsonl>",
             QueryStateKind.Export => "export:<file>",
+            QueryStateKind.Assessment => "assessment:<id>",
             _ => "retire:<ids>",
         }),
     ];
@@ -83,6 +87,7 @@ public sealed record QueryState(QueryStateKind Kind, string Value)
         else if (Prefixed(value, "retire:", QueryStateKind.Retire) is { } retire) parsed = retire;
         else if (Prefixed(value, "approved:", QueryStateKind.Approved) is { } approved) parsed = approved;
         else if (Prefixed(value, "export:", QueryStateKind.Export) is { } export) parsed = export;
+        else if (Prefixed(value, "assessment:", QueryStateKind.Assessment) is { } assessment) parsed = assessment;
         else if (value.Length > 0 && !IsPosition(value)) parsed = new QueryState(QueryStateKind.Proposal, value);
         if (parsed is not null && allowed.Contains(parsed.Kind))
         {

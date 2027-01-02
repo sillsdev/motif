@@ -154,7 +154,7 @@ public sealed class CorrectnessReportProducer : IReportProducer
         if (!string.IsNullOrWhiteSpace(query.Text))
             throw new ReportRefusalException(KindName,
                 "--text is not supported by a correctness report; narrow by --word instead.");
-        var wordFilter = string.IsNullOrWhiteSpace(query.Word) ? null : query.Word.Normalize(System.Text.NormalizationForm.FormC);
+        var wordFilter = string.IsNullOrWhiteSpace(query.Word) ? null : query.Word.Trim().Normalize(System.Text.NormalizationForm.FormC);
         var selectedWords = wordFilter is null
             ? assessment.Words
             : assessment.Words.Where(word => word.Word.Normalize(System.Text.NormalizationForm.FormC) == wordFilter).ToArray();

@@ -224,6 +224,88 @@ public sealed class ReportCommandsTests : IDisposable
         Assert.Equal("report.refused", err.RootElement.GetProperty("code").GetString());
         Assert.Contains("--text", err.RootElement.GetProperty("message").GetString(),
             StringComparison.Ordinal);
+
+        var coverageWord = CliInProcess.Run(_root, null, false,
+            "report", "--project", _project, "--assessment", assessmentId,
+            "--kind", "coverage", "--word", "motif42", "--json");
+        Assert.NotEqual(0, coverageWord.ExitCode);
+        using var covErr = System.Text.Json.JsonDocument.Parse(coverageWord.Error);
+        Assert.Equal("report.refused", covErr.RootElement.GetProperty("code").GetString());
+        Assert.Contains("--word", covErr.RootElement.GetProperty("message").GetString(),
+            StringComparison.Ordinal);
+        Assert.Contains("correctness", covErr.RootElement.GetProperty("message").GetString(),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACorrectnessReportNarrowedWithWord_TrimsInputAndSkipsDecodingUnrelatedWords()
+    {
+        var assessmentId = RecordAssessment("Correctness",
+            Enumerable.Range(0, 50).Select(i => ($"motif{i}", i == 17)).ToArray());
+        var storePath = ProjectDatabaseCatalog.DatabasePathFor(
+            new ProjectLocator(_project, Path.GetFileNameWithoutExtension(_project)));
+        using (var connection = new SqliteConnection($"Data Source={storePath};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE WordResults SET ExtraJson = '{not-json' WHERE Word = 'motif0';";
+            Assert.Equal(1, command.ExecuteNonQuery());
+        }
+
+        var narrowed = ReportCommands.Produce(
+            new ProduceReportRequest(_project, ProductVersion, assessmentId, "correctness", "  motif17  ", null),
+            TestActors.Person);
+
+        Assert.True(narrowed.Succeeded, narrowed.Refusal?.Message);
+        Assert.Equal(["motif17"], narrowed.Value!.SelectionWords);
+        Assert.Equal(1, narrowed.Value.TotalSearches);
+        Assert.Equal(1, narrowed.Value.CompletedSearches);
+        Assert.Contains("motif17:", narrowed.Value.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("motif0:", narrowed.Value.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void QueryReadingsFromAssessmentCli_ReturnsSavedReadingsAndRefusesMissingOrVs()
+    {
+        var words = new[] { "caf\u00e9", "other" };
+        var assessmentId = RecordAssessment("Correctness", words,
+        [
+            SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word("caf\u00e9", true),
+            SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word("other", true),
+        ]);
+
+        var jsonRun = CliInProcess.Run(_root, null, false,
+            "query", "readings", "--project", _project, "--in", "assessment:" + assessmentId,
+            "--where", "word is cafe\u0301", "--json");
+        Assert.True(jsonRun.ExitCode == 0, jsonRun.Error);
+        using var doc = System.Text.Json.JsonDocument.Parse(jsonRun.Output);
+        Assert.Equal("readings", doc.RootElement.GetProperty("subject").GetString());
+        Assert.Equal("assessment:" + assessmentId, doc.RootElement.GetProperty("in").GetString());
+        Assert.Equal(1, doc.RootElement.GetProperty("total").GetInt32());
+        Assert.Equal(2, doc.RootElement.GetProperty("counts").GetProperty("words").GetInt32());
+        Assert.Equal(1, doc.RootElement.GetProperty("counts").GetProperty("scannedWords").GetInt32());
+        var row = doc.RootElement.GetProperty("rows")[0];
+        Assert.Equal("caf\u00e9", row.GetProperty("word").GetString());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, row.GetProperty("side").ValueKind);
+        Assert.Equal(1, row.GetProperty("signature").GetArrayLength());
+
+        var textRun = CliInProcess.Run(_root, null, false,
+            "query", "readings", "--project", _project, "--in", "assessment:" + assessmentId,
+            "--where", "word is cafe\u0301");
+        Assert.True(textRun.ExitCode == 0, textRun.Error);
+        Assert.Contains($"# readings at assessment:{assessmentId}: 1 matched", textRun.Output, StringComparison.Ordinal);
+        Assert.Contains("caf\u00e9", textRun.Output, StringComparison.Ordinal);
+
+        var withVs = CliInProcess.Run(_root, null, false,
+            "query", "readings", "--project", _project, "--in", "assessment:" + assessmentId,
+            "--vs", "baseline", "--json");
+        Assert.NotEqual(0, withVs.ExitCode);
+
+        var missing = CliInProcess.Run(_root, null, false,
+            "query", "readings", "--project", _project, "--in", "assessment:" + CanonicalId.Mint("assessment/").Value, "--json");
+        Assert.NotEqual(0, missing.ExitCode);
+        using var missErr = System.Text.Json.JsonDocument.Parse(missing.Error);
+        Assert.Equal(RefusalCodes.AssessAssessmentNotFound, missErr.RootElement.GetProperty("code").GetString());
     }
 
     [Theory]
