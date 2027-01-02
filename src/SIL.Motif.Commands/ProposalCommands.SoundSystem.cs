@@ -907,14 +907,23 @@ public static partial class ProposalCommands
                         !StagedByAgent(earlierProvenance, operation)) ||
                     recordedIdentities.MayShare(step) && draft.ComposerProvenance.Any(provenance =>
                         SharesIdentity(provenance, step) && !IsAgentStaged(provenance)));
+                var identityPriorIds = isAgent && overPersons && recordedIdentities.MayShare(step)
+                    ? earlierProvenance
+                        .Where(provenance => SharesIdentity(provenance, step) && !IsAgentStaged(provenance))
+                        .SelectMany(provenance => ProvenanceOperationIds(provenance) ?? [])
+                    : [];
                 var stepReplacedIds = isAgent && overPersons
                     ? stepReplacedOps[stepPosition].Select(operation => operation.OperationId.Value)
+                        .Concat(identityPriorIds)
                         .ToHashSet(StringComparer.Ordinal)
                     : null;
                 var reusablePrior = isAgent && overPersons && replacedDraftOps is not null
                     ? GroupReplacedByWhat(stepReplacedOps[stepPosition]
                         .Where(operation => !StagedByAgent(earlierProvenance, operation))
-                        .Select(operation => replacedDraftOps.GetValueOrDefault(operation.OperationId.Value))
+                        .Select(operation => operation.OperationId.Value)
+                        .Concat(identityPriorIds)
+                        .Distinct(StringComparer.Ordinal)
+                        .Select(id => replacedDraftOps.GetValueOrDefault(id))
                         .OfType<DraftOperation>())
                     : null;
                 var priorProvenanceDetails = isAgent && overPersons
