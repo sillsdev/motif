@@ -2316,6 +2316,31 @@
     ],
     "redirect": "Use only if one rule feeds or bleeds another; otherwise leave the order. Each rule reads the output of the one before it, so Trial a word that needs the chain (guide nasal-assimilation)."
   },
+  "compose-reclassify-entry": {
+    "title": "Reclassify an entry",
+    "description": "Moves an entry's stem analysis to another inflection class while retiring named alternate stem allomorphs and clearing stem-name uses on kept stem allomorphs. The entry, its senses, and its stem analysis keep their identities; Motif stages a Draft for a person to review and Apply.",
+    "source": "Hand-written from the closed intent and ReclassifyEntryComposer contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "entry": "Id of the lexical entry to reclassify.",
+      "msa": "Optional id of the target stem analysis when the entry has more than one stem analysis.",
+      "expectedInflectionClass": "Optional id of the class the stem analysis has now, or null when it has none.",
+      "inflectionClass": "Id of the class to set, or null to clear it.",
+      "clearFeatures": "Optional boolean (default false). When true, clears the stem analysis's MsFeatures alongside the class edit.",
+      "retireAllomorphs": "Optional list of alternate stem allomorph ids owned by the entry to remove.",
+      "clearStemNames": "Optional boolean (default true). When true, clears StemNameRA on kept stem allomorphs of the entry."
+    },
+    "goals": [
+      "Migrate an entry from a listed inflection class to a rule-based class while keeping its ids",
+      "Reclassify a stem and retire its listed alternate stem allomorphs in one change",
+      "Reclassify an entry and clear stem-name uses on its kept stem allomorphs"
+    ],
+    "guides": [
+      "feature-conditioned-slots",
+      "stem-names"
+    ],
+    "redirect": "Use only when moving an existing entry to another inflection class while retiring listed stem allomorphs or clearing stem names; otherwise use compose-edit-stem-inflection-class for a class-only edit or compose-remove-alternate-form for a single unused alternate (guide feature-conditioned-slots, stem-names)."
+  },
   "compose-record-source-validated-decision": {
     "title": "Stage a sourced decision",
     "description": "Stages, in a Draft, a decision a named program made from cited sources: an approval or disapproval of one existing analysis under a non-human agent, or the evidence for a wordform or analysis alone. It is never a person's decision and never sets spelling status; nothing touches the live project until Apply.",

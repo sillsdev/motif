@@ -151,6 +151,7 @@ public sealed class ToolSurfaceTests
         "compose-merge-boundary-markers",
         "compose-move-example",
         "compose-move-sense-to-entry",
+        "compose-reclassify-entry",
         "compose-record-source-validated-decision",
         "compose-remove-alternate-form",
         "compose-remove-exception-feature",
@@ -232,6 +233,7 @@ public sealed class ToolSurfaceTests
             "compose-merge-boundary-markers",
             "compose-move-example",
             "compose-move-sense-to-entry",
+            "compose-reclassify-entry",
             "compose-record-source-validated-decision",
             "compose-remove-alternate-form",
             "compose-remove-exception-feature",
@@ -267,8 +269,9 @@ public sealed class ToolSurfaceTests
                 "compose-delete-inflection-feature-value" or "compose-delete-phonological-feature" or
                 "compose-tag-stems-by-query" or "compose-remove-exception-feature" or "compose-author-wordform" or
                 "compose-delete-compound-rule" or "compose-edit-affix-part-of-speech" or
-                "compose-edit-part-of-speech-parent" or "compose-set-stem-part-of-speech-by-query").ToArray();
-        Assert.Equal(37, numeralEditors.Length);
+                "compose-edit-part-of-speech-parent" or "compose-set-stem-part-of-speech-by-query" or
+                "compose-reclassify-entry").ToArray();
+        Assert.Equal(38, numeralEditors.Length);
         Assert.All(numeralEditors, command =>
         {
             Assert.Equal(CommandSurface.Released, command.Surface);

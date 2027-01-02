@@ -102,6 +102,7 @@ internal static partial class ComposerIndex
         new("compose-delete-stem-name", "DeleteStemName", CommandSurface.Released, AgentClass.Draft, true, null, null),
         new("compose-edit-stem-name", "EditStemName", CommandSurface.Released, AgentClass.Draft, true, null, null),
         new("compose-edit-stem-inflection-class", "EditStemInflectionClass", CommandSurface.Released, AgentClass.Draft, false, null, null),
+        new("compose-reclassify-entry", "ReclassifyEntry", CommandSurface.Released, AgentClass.Draft, false, null, null),
         new("compose-set-no-default-compounding", "SetNoDefaultCompounding", CommandSurface.Released, AgentClass.Draft, true, null, null),
         new("compose-set-max-roots", "SetMaxRoots", CommandSurface.Released, AgentClass.Draft, true, null, null),
         new("compose-set-del-reapps", "SetDelReapps", CommandSurface.Released, AgentClass.Draft, true, null, null),
