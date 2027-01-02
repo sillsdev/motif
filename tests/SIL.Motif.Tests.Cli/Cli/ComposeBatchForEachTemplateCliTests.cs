@@ -1,5 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using SIL.Motif.Cli;
+using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Host;
@@ -200,5 +202,43 @@ public sealed class ComposeBatchForEachTemplateCliTests : IDisposable
         {
             Directory.Delete(outside, true);
         }
+    }
+
+    [Fact]
+    public void LiteralTargetPlaceholderSucceedsInBothDryRunAndLiveStaging()
+    {
+        Assert.Equal(0, Run("new", "--project", _project, "--draft", "literal-target").ExitCode);
+        var rows = WriteFile("literal-target.jsonl",
+            JsonSerializer.Serialize(new { name = "ph-a", repr = "zz1" }) + "\n");
+        var template = WriteFile("literal-target.json", """
+            {"verb":"compose-author-phoneme","intent":{"name":"{row.name} {target}","representations":["{row.repr}"]}}
+            """);
+
+        var dryRun = Run("compose-batch", "--draft", "literal-target", "--project", _project,
+            "--rows", rows, "--template", template, "--dry-run", "--json");
+        Assert.True(dryRun.ExitCode == 0, dryRun.Output + dryRun.Error);
+        Assert.Equal("ph-a {target}",
+            JsonNode.Parse(dryRun.Output)!["intents"]![0]!["intent"]!["name"]!.GetValue<string>());
+
+        var staged = Run("compose-batch", "--draft", "literal-target", "--project", _project,
+            "--rows", rows, "--template", template, "--json");
+        Assert.True(staged.ExitCode == 0, staged.Output + staged.Error);
+        Assert.Equal(1, JsonNode.Parse(staged.Output)!["intents"]!.AsArray().Count);
+    }
+
+    [Fact]
+    public void FlattenQueryFlagsPreservesRepeatableTwinValues()
+    {
+        var syntax = CommandCatalog.All.Single(command => command.Name == "query subject").Cli!.Syntax;
+        Assert.NotNull(syntax);
+        var parsed = CliOptionParser.Parse(syntax,
+            ["words", "--in", "texts", "--twin", "A", "--twin", "B"],
+            enforceRequired: false, enforceGroups: false);
+        Assert.True(parsed.Ok, parsed.Error);
+
+        var flags = ComposeBatchTemplateCli.FlattenQueryFlags(parsed);
+        Assert.Equal("A\nB", flags["twin"]);
+        Assert.True(SubjectQueryCli.TryBuildRequest("words", _project, null, flags, null, out var request));
+        Assert.Equal(["A", "B"], request!.Twin);
     }
 }

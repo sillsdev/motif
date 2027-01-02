@@ -109,7 +109,8 @@ internal static class ComposeBatchTemplateCli
             expanded.IntentsJson,
             Path.GetDirectoryName(MachineScope.FullPath(templatePath)),
             parsed.GetFlag("validate"),
-            autonomous), actor));
+            autonomous,
+            SkipForEachExpansion: true), actor));
     }
 
     private static CommandOutcome<IReadOnlyList<JsonObject>>? ReadRowsFile(
@@ -202,7 +203,7 @@ internal static class ComposeBatchTemplateCli
                 RefusalCodes.QueryInvalid, FailureReason.InvalidArgument,
                 $"The --for-each query names project '{queryProject}', which differs from --project '{project}'."));
 
-        var flags = parsed.Values.ToDictionary(pair => pair.Key, pair => pair.Value[^1], StringComparer.Ordinal);
+        var flags = FlattenQueryFlags(parsed);
         var (window, pageRefusal) = PagingFlags.Read(flags, ResultPaging.MaxLimit);
         if (pageRefusal is not null)
             return CommandOutcome<IReadOnlyList<JsonObject>>.Refused(pageRefusal);
@@ -245,6 +246,10 @@ internal static class ComposeBatchTemplateCli
                 "The --for-each query matched 0 rows; nothing was staged."))
             : CommandOutcome<IReadOnlyList<JsonObject>>.Success(rows);
     }
+
+    /// <summary>Flattens query flags, joining repeatable values such as <c>--twin</c> with newlines.</summary>
+    internal static Dictionary<string, string> FlattenQueryFlags(CliParseResult parsed) =>
+        parsed.Values.ToDictionary(pair => pair.Key, pair => string.Join('\n', pair.Value), StringComparer.Ordinal);
 
     private static CommandResult RenderDryRun(string draft, BatchTemplateExpansion expanded, bool asJson)
     {

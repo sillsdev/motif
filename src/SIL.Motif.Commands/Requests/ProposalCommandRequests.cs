@@ -95,9 +95,15 @@ public sealed record ComposeEditAnalysisDecisionRequest(
 /// Compose every item against the Draft and report every refusal, but save nothing: the Draft is left as it was.
 /// </param>
 /// <param name="Autonomous">True when the Motif assistant, not a person, is composing; it decides who an Answer is recorded as.</param>
+/// <param name="SkipForEachExpansion">
+/// True when <paramref name="IntentsJson"/> is already expanded from a template, so literal <c>{target}</c>
+/// text or row-supplied <c>forEach</c> keys are not interpreted as batch <c>forEach</c> directives.
+/// </param>
 public sealed record ComposeBatchRequest(
     string FwDataPath, string ProductVersion, string DraftName, string IntentsJson, string? BaseDirectory = null,
-    bool ValidateOnly = false, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Always)] bool Autonomous = false);
+    bool ValidateOnly = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Always)] bool Autonomous = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Always)] bool SkipForEachExpansion = false);
 
 /// <param name="Verb">The composing verb whose closed intent this step carries, such as <c>compose-author-phoneme</c>.</param>
 /// <param name="Intent">The closed intent JSON that verb takes.</param>

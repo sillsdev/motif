@@ -229,4 +229,35 @@ public sealed class BatchTemplateExpanderTests
         Assert.False(unclosed.Succeeded);
         Assert.Equal(RefusalCodes.DraftInvalid, unclosed.Refusal!.Code);
     }
+
+    [Fact]
+    public void SplitArgumentsPreservesWindowsPathsAndHandlesEscapes()
+    {
+        var unquoted = BatchTemplateExpander.SplitArguments(
+            @"query entries --at C:\Users\alice\new\test\proj.fwdata");
+        Assert.True(unquoted.Succeeded, unquoted.Refusal?.Message);
+        Assert.Equal(["query", "entries", "--at", @"C:\Users\alice\new\test\proj.fwdata"], unquoted.Value!);
+
+        var doubleQuoted = BatchTemplateExpander.SplitArguments(
+            "query entries --at \"file:C:\\new\\test\\proj.fwdata\" --where \"pos is \\\"Noun\\\"\"");
+        Assert.True(doubleQuoted.Succeeded, doubleQuoted.Refusal?.Message);
+        Assert.Equal(
+            ["query", "entries", "--at", @"file:C:\new\test\proj.fwdata", "--where", "pos is \"Noun\""],
+            doubleQuoted.Value!);
+
+        var unc = BatchTemplateExpander.SplitArguments(
+            "query entries --select \"\\\\server\\share\\proj.fwdata\" --at \\\\server\\share\\dir\\");
+        Assert.True(unc.Succeeded, unc.Refusal?.Message);
+        Assert.Equal(
+            ["query", "entries", "--select", @"\\server\share\proj.fwdata", "--at", @"\\server\share\dir\"],
+            unc.Value!);
+
+        var trailingQuoted = BatchTemplateExpander.SplitArguments("query entries --at \"C:\\dir\\\\\"");
+        Assert.True(trailingQuoted.Succeeded, trailingQuoted.Refusal?.Message);
+        Assert.Equal(["query", "entries", "--at", @"C:\dir\"], trailingQuoted.Value!);
+
+        var escapedSpace = BatchTemplateExpander.SplitArguments(@"query entries --where pos\ is\ Noun");
+        Assert.True(escapedSpace.Succeeded, escapedSpace.Refusal?.Message);
+        Assert.Equal(["query", "entries", "--where", "pos is Noun"], escapedSpace.Value!);
+    }
 }

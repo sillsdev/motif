@@ -114,8 +114,9 @@ public static partial class ProposalCommands
                 var problems = new List<BatchProblem>();
                 var intentsJson = request.IntentsJson;
                 var expanded = new List<ExpandedEntry>();
-                if (intentsJson.Contains("forEach", StringComparison.Ordinal) ||
-                    intentsJson.Contains("{target", StringComparison.Ordinal))
+                if (!request.SkipForEachExpansion &&
+                    (intentsJson.Contains("forEach", StringComparison.Ordinal) ||
+                     intentsJson.Contains("{target", StringComparison.Ordinal)))
                 {
                     using var expandScope = ComposeProjectScope.Ensure(database, project);
                     (intentsJson, expanded) = ProjectReadCache.ReadSaved(project, (_, cache) =>

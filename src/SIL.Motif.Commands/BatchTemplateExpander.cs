@@ -46,8 +46,8 @@ public static class BatchTemplateExpander
     private sealed record MissingField(int RowIndex, int TemplateIndex, string Field, string Reason);
 
     /// <summary>
-    /// Tokenizes a command string such as <c>query entries --where "pos is Noun"</c>, respecting single quotes,
-    /// double quotes, and backslash escapes outside single quotes.
+    /// Tokenizes a command string such as <c>query entries --where "pos is Noun"</c>, honoring single quotes,
+    /// double quotes, and escapes for quotes or whitespace while preserving Windows path backslashes.
     /// </summary>
     public static CommandOutcome<string[]> SplitArguments(string commandLine)
     {
@@ -76,15 +76,31 @@ public static class BatchTemplateExpander
                     quote = '\0';
                     continue;
                 }
-                if (ch == '\\' && i + 1 < commandLine.Length)
+                if (ch == '\\')
                 {
-                    var next = commandLine[++i];
-                    current.Append(next switch { 'n' => '\n', 't' => '\t', 'r' => '\r', _ => next });
+                    var backslashes = 0;
+                    while (i + backslashes < commandLine.Length && commandLine[i + backslashes] == '\\')
+                        backslashes++;
+                    if (i + backslashes < commandLine.Length && commandLine[i + backslashes] == '"')
+                    {
+                        current.Append('\\', backslashes / 2);
+                        if (backslashes % 2 == 1)
+                        {
+                            current.Append('"');
+                            i += backslashes;
+                        }
+                        else
+                        {
+                            i += backslashes - 1;
+                        }
+                    }
+                    else
+                    {
+                        current.Append('\\', backslashes);
+                        i += backslashes - 1;
+                    }
                     continue;
                 }
-                if (ch == '\\')
-                    return CommandOutcome<string[]>.Refused(Refuse(RefusalCodes.DraftInvalid,
-                        "The --for-each query ends with a dangling backslash."));
                 current.Append(ch);
                 continue;
             }
@@ -106,10 +122,13 @@ public static class BatchTemplateExpander
             }
             if (ch == '\\')
             {
-                if (i + 1 >= commandLine.Length)
-                    return CommandOutcome<string[]>.Refused(Refuse(RefusalCodes.DraftInvalid,
-                        "The --for-each query ends with a dangling backslash."));
-                current.Append(commandLine[++i]);
+                if (i + 1 < commandLine.Length &&
+                    (char.IsWhiteSpace(commandLine[i + 1]) || commandLine[i + 1] is '"' or '\''))
+                {
+                    current.Append(commandLine[++i]);
+                    continue;
+                }
+                current.Append(ch);
                 continue;
             }
             current.Append(ch);
@@ -235,8 +254,9 @@ public static class BatchTemplateExpander
 
     /// <summary>
     /// Expands <paramref name="templates"/> across <paramref name="rows"/> in row-major order.
-    /// Whole-string <c>{row.field}</c> placeholders preserve JSON types (arrays, objects, numbers, booleans, null);
-    /// embedded placeholders interpolate in a single pass. Any missing field refuses the whole batch.
+    /// Whole-string <c>{row.field}</c> placeholders preserve JSON types (arrays, objects, numbers, booleans,
+    /// null); embedded placeholders interpolate in a single pass. Any missing field fails the whole batch
+    /// with <c>draft.foreach-missing-field</c>.
     /// </summary>
     public static CommandOutcome<BatchTemplateExpansion> Expand(
         IReadOnlyList<JsonObject> rows,
