@@ -678,10 +678,9 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
 
         var result = GdrSyncChecker.Check(cache, rows);
 
-        Assert.Contains(agachNfd, rows.Asked);
-        Assert.DoesNotContain("ağac", rows.Asked);
-        Assert.DoesNotContain(agacNfd, rows.Asked);
-        Assert.DoesNotContain("reng", rows.Asked);
+        Assert.Equal(
+            new[] { "geldim", "geldime", "geliyork", agachNfd }.Order(StringComparer.Ordinal).ToArray(),
+            rows.Asked.Order(StringComparer.Ordinal).ToArray());
         Assert.DoesNotContain(result.Findings, item => item.Code == GdrSyncCodes.ExampleNotParsing);
         Assert.DoesNotContain(result.Findings, item => item.Code == GdrSyncCodes.ExampleUnverified);
         var nowParses = Assert.Single(result.Findings, item => item.Code == GdrSyncCodes.ExampleNowParses);
@@ -712,12 +711,9 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
 
         var result = GdrSyncChecker.Check(cache, rows);
 
-        Assert.Contains("okform", rows.Asked);
-        Assert.Contains("badform", rows.Asked);
-        Assert.DoesNotContain("stemform", rows.Asked);
-        Assert.DoesNotContain("bold", rows.Asked);
-        Assert.DoesNotContain("-di", rows.Asked);
-        Assert.DoesNotContain("gel-", rows.Asked);
+        Assert.Equal(
+            new[] { "badform", "okform" },
+            rows.Asked.Order(StringComparer.Ordinal).ToArray());
         Assert.DoesNotContain(result.Findings, item => item.Code == GdrSyncCodes.ExampleNotParsing);
         Assert.DoesNotContain(result.Findings, item => item.Code == GdrSyncCodes.ExampleNowParses);
         Assert.Equal(2, result.Counts.Examples);
@@ -823,9 +819,9 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
 
         var result = GdrSyncChecker.Check(cache, rows);
 
-        Assert.DoesNotContain("ağac", rows.Asked);
-        Assert.DoesNotContain(agacNfd, rows.Asked);
-        Assert.DoesNotContain("reng", rows.Asked);
+        Assert.Equal(
+            new[] { "geldim", "geldime", "geliyork" },
+            rows.Asked.Order(StringComparer.Ordinal).ToArray());
         Assert.DoesNotContain(result.Findings, item => item.Code == GdrSyncCodes.ExampleNotParsing);
         Assert.DoesNotContain(result.Findings, item => item.Code == GdrSyncCodes.ExampleUnverified);
         Assert.Equal(["geliyork"], Assert.Single(result.Findings, item => item.Code == GdrSyncCodes.ExampleNowParses).Subjects);
