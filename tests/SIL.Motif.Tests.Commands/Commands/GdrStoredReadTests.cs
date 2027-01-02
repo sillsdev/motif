@@ -18,8 +18,35 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
-public sealed class GdrStoredReadTests(PristineProjectFixture pristine) : IDisposable
+public sealed class GdrStoredReadTests(
+    PristineProjectFixture pristine,
+    GdrStoredReadTests.SharedGdrStoredReadFixture shared)
+    : IClassFixture<GdrStoredReadTests.SharedGdrStoredReadFixture>, IDisposable
 {
+    public sealed class SharedGdrStoredReadFixture : IDisposable
+    {
+        private SavedStates? _states;
+        private string? _fwDataPath;
+
+        internal string RestoreDefault(PristineProjectFixture pristine)
+        {
+            if (_states is null)
+            {
+                using (var scratch = pristine.NewScratch())
+                {
+                    SeededGdrs.Seed(scratch);
+                    _fwDataPath = scratch.ProjectId.Path;
+                    new FwDataProjectLoader().SavePrivate(scratch);
+                }
+                Capture(_fwDataPath);
+                _states = new SavedStates(Path.GetDirectoryName(_fwDataPath)!);
+            }
+            return _states.Restore("base", () => _fwDataPath!);
+        }
+
+        public void Dispose() => _states?.Dispose();
+    }
+
     private readonly string _root = MachineScope.UniqueScratch("motif-gdr-stored-");
 
     public void Dispose()
@@ -214,13 +241,15 @@ public sealed class GdrStoredReadTests(PristineProjectFixture pristine) : IDispo
 
     private string Build(string name, Action<LcmCache>? extra = null)
     {
+        if (extra is null)
+            return shared.RestoreDefault(pristine);
         var directory = Path.Combine(_root, name);
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, NewLangProjFixture.ProjectName + ".fwdata");
         using (var scratch = pristine.NewScratch())
         {
             SeededGdrs.Seed(scratch);
-            extra?.Invoke(scratch);
+            extra(scratch);
             new FwDataProjectLoader().SavePrivate(scratch);
             PristineProjectFixture.CopyFieldWorksProjectFiles(Path.GetDirectoryName(scratch.ProjectId.Path)!, directory);
         }

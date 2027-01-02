@@ -1920,6 +1920,7 @@ public sealed class OperationParityTests(
 
         add("writing-system-edits", new(
             [
+                LangProjectAnalysisWritingSystemOperationKinds.AddAnalysis,
                 LangProjectVernacularWritingSystemOperationKinds.AddVernacular,
                 LangProjectVernacularWritingSystemOperationKinds.SetDefaultVernacular,
                 LangProjectWritingSystemOperationKinds.SetCharacterClass,
@@ -1931,6 +1932,7 @@ public sealed class OperationParityTests(
                 var lp = Id(cache.LangProject);
                 return
                 [
+                    Op(LangProjectAnalysisWritingSystemOperationKinds.AddAnalysis, lp, after: new { ws = "en-x-uniq", name = "Unique glosses" }),
                     Op(LangProjectVernacularWritingSystemOperationKinds.AddVernacular, lp, after: new { ws = "ta-Latn", name = "Tamil" }),
                     Op(LangProjectVernacularWritingSystemOperationKinds.SetDefaultVernacular, lp, after: new { ws = "ta-Latn" }),
                     Op(LangProjectWritingSystemOperationKinds.SetCharacterClass, lp,

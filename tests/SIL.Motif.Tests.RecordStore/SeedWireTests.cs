@@ -77,7 +77,8 @@ public sealed class SeedWireTests : IDisposable
         Assert.Empty(await peer.CommitsAsync());
         await peer.BootstrapHistoryJsonAsync(payload with { Commits = outOfOrder });
         Assert.Equal(resourceBytes, new ResourceContentStore(peerPath).Read(resourceHash));
-        await AssertEquivalent(source, peer, sourcePath, peerPath);
+        var sourceBeforeEdit = await CaptureAsync(source, sourcePath, payload);
+        await AssertEquivalent(sourceBeforeEdit, peer, peerPath);
 
         var atCheckpoint = await peer.Model.GetAtCommit<GenericRecord>(history[0].Id, first.Id);
         Assert.Equal(Store.SnapshotItem(await source.Model.GetAtCommit<GenericRecord>(history[0].Id, first.Id)),
@@ -92,27 +93,45 @@ public sealed class SeedWireTests : IDisposable
         await peer.CommitListOperationsAsync([delete], client);
         var edited = (await peer.ReadAsync()).Single(r => r.Id == first.Id);
         Assert.Equal(new[] { repeated.Id, other.Id }, peer.Lists.Read(edited, Field));
-        Assert.Equal(Store.SnapshotItem((await source.ReadAsync()).Single(r => r.Id == first.Id)), Store.SnapshotItem(edited));
+        var sourceAfterEdit = await CaptureAsync(source, sourcePath);
+        Assert.Equal(sourceAfterEdit.ItemsById[first.Id], Store.SnapshotItem(edited));
         await peer.RegenerateAsync();
 
         var latePath = PathFor("late");
         new ResourceContentStore(latePath).Put(sourceResources.Read(resourceHash));
         await using var late = new Store(latePath);
-        await late.BootstrapHistoryJsonAsync(await source.ExportHistoryJsonAsync(1));
-        await AssertEquivalent(source, late, sourcePath, latePath);
+        await late.BootstrapHistoryJsonAsync(sourceAfterEdit.History);
+        await AssertEquivalent(sourceAfterEdit, late, latePath);
         await late.RegenerateAsync();
-        await AssertEquivalent(source, late, sourcePath, latePath);
+        await AssertEquivalent(sourceAfterEdit, late, latePath);
     }
 
-    private static async Task AssertEquivalent(Store source, Store peer, string sourcePath, string peerPath)
+    private sealed record StoreSnapshot(
+        byte[][] Items,
+        Dictionary<Guid, byte[]> ItemsById,
+        Dictionary<string, object?> State,
+        RecordHistoryJson History,
+        byte[] WireDigest);
+
+    private static async Task<StoreSnapshot> CaptureAsync(Store store, string path, RecordHistoryJson? exported = null)
     {
-        Assert.Equal((await source.ReadAsync()).OrderBy(r => r.Id).Select(Store.SnapshotItem),
-            (await peer.ReadAsync()).OrderBy(r => r.Id).Select(Store.SnapshotItem));
-        foreach (var column in new[] { "Revision", "SnapshotDigest", "IndexDigest" })
-            Assert.Equal(Execute(sourcePath, $"SELECT {column} FROM RecordStoreState"), Execute(peerPath, $"SELECT {column} FROM RecordStoreState"));
-        var sourceHistory = JsonSerializer.Deserialize<ServerCommit[]>((await source.ExportHistoryJsonAsync(1)).Commits)!;
+        var records = (await store.ReadAsync()).OrderBy(r => r.Id).ToArray();
+        var items = records.Select(Store.SnapshotItem).ToArray();
+        var itemsById = records.Zip(items).ToDictionary(pair => pair.First.Id, pair => pair.Second);
+        var state = new[] { "Revision", "SnapshotDigest", "IndexDigest" }
+            .ToDictionary(column => column, column => Execute(path, $"SELECT {column} FROM RecordStoreState"));
+        var history = exported ?? await store.ExportHistoryJsonAsync(1);
+        var commits = JsonSerializer.Deserialize<ServerCommit[]>(history.Commits)!;
+        return new(items, itemsById, state, history, WireDigest(commits));
+    }
+
+    private static async Task AssertEquivalent(StoreSnapshot expected, Store peer, string peerPath)
+    {
+        Assert.Equal(expected.Items, (await peer.ReadAsync()).OrderBy(r => r.Id).Select(Store.SnapshotItem));
+        foreach (var (column, value) in expected.State)
+            Assert.Equal(value, Execute(peerPath, $"SELECT {column} FROM RecordStoreState"));
         var peerHistory = JsonSerializer.Deserialize<ServerCommit[]>((await peer.ExportHistoryJsonAsync(1)).Commits)!;
-        Assert.Equal(WireDigest(sourceHistory), WireDigest(peerHistory));
+        Assert.Equal(expected.WireDigest, WireDigest(peerHistory));
     }
 
     private static byte[] WireDigest(ServerCommit[] commits) => SHA256.HashData(RecordContent.Canonical(

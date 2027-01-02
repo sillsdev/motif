@@ -51,9 +51,12 @@ public static class LangProjectVernacularWritingSystemOperationKinds
 public static class VernacularWritingSystemPayload
 {
     /// <summary>Reads <c>{ "ws": tag, "name": text? }</c>; a blank tag or name is refused.</summary>
-    public static (string WritingSystem, string? Name) ParseAdd(JsonElement after)
+    public static (string WritingSystem, string? Name) ParseAdd(JsonElement after) =>
+        ParseAdd(after, LangProjectVernacularWritingSystemOperationKinds.AddVernacular);
+
+    /// <summary>Reads <c>{ "ws": tag, "name": text? }</c> for a project writing-system add operation.</summary>
+    internal static (string WritingSystem, string? Name) ParseAdd(JsonElement after, string kind)
     {
-        var kind = LangProjectVernacularWritingSystemOperationKinds.AddVernacular;
         ClosedPayloadParsing.RequireObject(after, kind);
         ClosedPayloadParsing.RejectUnknownProperties(after, ["ws", "name"], kind);
         var tag = ClosedPayloadParsing.GetRequiredString(after, "ws", kind);
@@ -114,6 +117,28 @@ internal static class VernacularWritingSystems
         {
             ["default"] = cache.ServiceLocator.WritingSystems.CurrentVernacularWritingSystems.FirstOrDefault()?.Id ?? "",
         };
+
+    // Reuses an existing definition without renaming it, or validates and creates a new definition.
+    internal static CoreWritingSystemDefinition EnsureDefinition(LcmCache cache, string tag, string? name, string kind)
+    {
+        var manager = cache.ServiceLocator.WritingSystemManager;
+        if (manager.TryGet(tag, out var definition))
+        {
+            if (name is not null && !string.Equals(definition.Language.Name, name, StringComparison.Ordinal))
+                throw new InvalidOperationException(
+                    $"'{kind}': '{tag}' already exists as '{definition.Language.Name}'; a name is applied only when the " +
+                    "writing system is created, and renaming one is not a Proposal operation.");
+        }
+        else
+        {
+            if (!SIL.WritingSystems.IetfLanguageTag.IsValid(tag))
+                throw new InvalidOperationException($"'{kind}': '{tag}' is not a valid language tag.");
+            manager.GetOrSet(tag, out definition);
+            if (name is not null && !string.Equals(definition.Language.Name, name, StringComparison.Ordinal))
+                definition.Language = new SIL.WritingSystems.LanguageSubtag(definition.Language, name);
+        }
+        return definition;
+    }
 }
 
 internal sealed class AddVernacularHandler : IOperationHandler
@@ -146,22 +171,7 @@ internal sealed class AddVernacularHandler : IOperationHandler
     // Lists the tag last among the current ones; a name applies only to a new definition, a rename is refused.
     private static void Add(LcmCache cache, string tag, string? name)
     {
-        var manager = cache.ServiceLocator.WritingSystemManager;
-        if (manager.TryGet(tag, out var definition))
-        {
-            if (name is not null && !string.Equals(definition.Language.Name, name, StringComparison.Ordinal))
-                throw new InvalidOperationException(
-                    $"'{Kind}': '{tag}' already exists as '{definition.Language.Name}'; a name is applied only when the " +
-                    "writing system is created, and renaming one is not a Proposal operation.");
-        }
-        else
-        {
-            if (!SIL.WritingSystems.IetfLanguageTag.IsValid(tag))
-                throw new InvalidOperationException($"'{Kind}': '{tag}' is not a valid language tag.");
-            manager.GetOrSet(tag, out definition);
-            if (name is not null && !string.Equals(definition.Language.Name, name, StringComparison.Ordinal))
-                definition.Language = new SIL.WritingSystems.LanguageSubtag(definition.Language, name);
-        }
+        var definition = VernacularWritingSystems.EnsureDefinition(cache, tag, name, Kind);
         cache.LangProject.AddToCurrentVernacularWritingSystems(definition);
     }
 }

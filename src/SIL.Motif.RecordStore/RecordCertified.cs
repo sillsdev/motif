@@ -18,7 +18,7 @@ public sealed partial class RecordStore
     internal int DemandedContentRows => content.DemandedCount;
 
     // The certificate and chunk-sum check passed for this point; a republishing repair clears it.
-    private (StoreState State, SetDigest Snapshot)? derivedChecked;
+    private (StoreState State, SetDigest Snapshot, Dictionary<int, SetDigest> Chunks)? derivedChecked;
 
     /// <summary>Test hook: false makes every acquisition decode and digest the whole store, as <c>--verify full</c> does.</summary>
     internal bool CertifiedAcquisitionAllowed { get; set; } = true;
@@ -40,10 +40,11 @@ public sealed partial class RecordStore
             var certificate = await CertificateAsync(ct);
             if (certificate is null || !Trusted(certificate, state, await StoreIdentityAsync(ct), ignoreFlag: true))
                 return ("RecordStoreCertificate: it is missing or does not match RecordStoreState and this store file.", default);
-            var total = Total((await ReadChunkRowsAsync(ct)).Values);
+            var chunks = await ReadChunkRowsAsync(ct);
+            var total = Total(chunks.Values);
             if (total.Final("snapshot") != state.SnapshotDigest)
                 return ("RecordChunks: the chunk digests do not sum to the stored snapshot digest; run RebuildReferenceIndexAsync (store-rebuild-index) to rewrite the derived tables.", default);
-            derivedChecked = (state, total);
+            derivedChecked = (state, total, chunks);
             return (null, total);
         }
         catch (Microsoft.Data.Sqlite.SqliteException failure) { return ("Derived tables: " + failure.Message, default); }
@@ -53,7 +54,6 @@ public sealed partial class RecordStore
     // Keyed reads are served only from a point whose binding, certificate and chunk sum have been compared.
     private async Task RequireDerivedTrustedAsync(StoreState state, CancellationToken ct)
     {
-        await RequireBindingAsync(state, ct);
         if (await DerivedFindingAsync(state, ct) is { } finding)
         {
             // A handle that has seen its derived tables disagree no longer vouches for the store.

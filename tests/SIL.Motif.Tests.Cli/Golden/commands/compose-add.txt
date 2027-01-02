@@ -1,3 +1,4 @@
+compose-add-analysis-writing-system: motif compose-add-analysis-writing-system --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json] [--guide <section-id>[,<section-id>...]] [--cite-source <text> [--cite-locator <text>]]
 compose-add-example: motif compose-add-example --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json] [--guide <section-id>[,<section-id>...]] [--cite-source <text> [--cite-locator <text>]]
 compose-add-exception-features: motif compose-add-exception-features --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json] [--guide <section-id>[,<section-id>...]] [--cite-source <text> [--cite-locator <text>]]
 compose-add-inflection-feature-value: motif compose-add-inflection-feature-value --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json] [--guide <section-id>[,<section-id>...]] [--cite-source <text> [--cite-locator <text>]]

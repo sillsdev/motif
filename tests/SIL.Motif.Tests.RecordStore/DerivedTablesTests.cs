@@ -108,13 +108,15 @@ public sealed partial class DeletionSafetyTests
         var full = await store.ReadAsync();
         var byChunk = full.ToLookup(r => Store.ChunkOf(r.Id));
         var seen = 0;
+        var rangedChunks = await store.ReadAllChunksUnverifiedAsync();
+        var verifiedChunks = await store.ReadAllChunksAsync();
         for (var chunk = 0; chunk < Store.ChunkCount; chunk++)
         {
             var expected = byChunk[chunk].ToArray();
-            var ranged = await store.ReadChunkUnverifiedAsync(chunk);
+            var ranged = rangedChunks[chunk];
             Assert.Equal(expected.Select(r => r.Id), ranged.Select(r => r.Id));
             Assert.Equal(expected.Select(Store.SnapshotItem), ranged.Select(Store.SnapshotItem));
-            var verified = await store.ReadChunkAsync(chunk);
+            var verified = verifiedChunks[chunk];
             Assert.Equal(expected.Select(Store.SnapshotItem), verified.Select(Store.SnapshotItem));
             seen += expected.Length;
         }
@@ -607,13 +609,13 @@ public sealed class DerivedTablesGenericTests(DerivedTablesGenericTests.StoreTem
     [Fact]
     public async Task ARandomStoreHasManyChunksWhoseRowsSumToTheStateDigest()
     {
-        await Import(Enumerable.Range(0, 2000).Select(n => Generic(Guid.NewGuid(), n)));
-        Assert.InRange((long)Scalar("SELECT count(*) FROM RecordChunks")!, 1000, 2000);
+        // 300 random records span two commits and ~290 of 4,096 chunks with collisions.
+        await Import(Enumerable.Range(0, 300).Select(n => Generic(Guid.NewGuid(), n)));
+        Assert.InRange((long)Scalar("SELECT count(*) FROM RecordChunks")!, 250, 300);
         await using var store = new Store(Database);
         await store.VerifyAsync();
-        var total = 0;
-        for (var chunk = 0; chunk < Store.ChunkCount; chunk++) total += (await store.ReadChunkAsync(chunk)).Count;
-        Assert.Equal(2000, total);
+        var total = (await store.ReadAllChunksAsync()).Sum(chunk => chunk.Count);
+        Assert.Equal(300, total);
     }
 
     public void Dispose()

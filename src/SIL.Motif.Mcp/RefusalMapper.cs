@@ -62,15 +62,16 @@ internal static class RefusalMapper
             return " Repeat this call" + SetClauses(values) + ".";
         if (policy.Resolve(step.Command) is CommandExposure.Tool tool)
             return " Call `" + tool.ToolName + "`" + SetClauses(values, tool.Selector) + ".";
-        var positional = CommandCatalog.Find(step.Command)?.Cli?.PositionalArgument;
+        var verb = step.Command == "query subject" ? "query" : step.Command;
+        var positional = step.Command == "query subject" ? "from" : CommandCatalog.Find(step.Command)?.Cli?.PositionalArgument;
         var flags = string.Concat(values.Select(pair => pair.Key == positional
             ? " " + (pair.Value ?? "<" + pair.Key + ">")
             : " --" + pair.Key.Replace('_', '-') + " " + (pair.Value ?? "<" + pair.Key + ">")));
         flags += CommandCatalog.Find(step.Command)?.Cli?.OpenChoices(values.Select(pair => pair.Key).ToArray());
         if (FullPolicy.Value.Resolve(step.Command) is CommandExposure.Tool hidden)
-            return " Run `motif " + step.Command + flags + "`, or restart with `motif mcp --profile full` to call `" +
+            return " Run `motif " + verb + flags + "`, or restart with `motif mcp --profile full` to call `" +
                 hidden.ToolName + "`, which the active profile does not load.";
-        return " Ask the person to run `motif " + step.Command + flags + "`.";
+        return " Ask the person to run `motif " + verb + flags + "`.";
     }
 
     private static string SetClauses(IReadOnlyList<(string Name, string? Value)> values, ToolSelector? selector = null)

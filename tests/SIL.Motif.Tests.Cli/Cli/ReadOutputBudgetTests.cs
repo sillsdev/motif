@@ -151,6 +151,7 @@ public sealed class ReadOutputBudgetTests(
         ("proposal review", "proposal review --project {p}"),
         ("query forms", "query forms --project {p} --at baseline"),
         ("query subject", "query entries --project {p}"),
+        ("paradigm table", "paradigm table --lemma qa --project {p}"),
         ("overview", "overview --project {p}"),
         ("status", "status --project {p}"),
         ("report-problem", "report-problem --preview --project {p}"),

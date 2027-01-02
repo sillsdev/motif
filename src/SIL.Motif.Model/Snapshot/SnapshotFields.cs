@@ -92,6 +92,9 @@ public static partial class SnapshotFields
     /// <summary>Whether one writing system is among the project's vernacular writing systems; never the rest of the list.</summary>
     public const string LangProjectWritingSystemVernacular = "writingSystems/langProject/vernacular";
 
+    /// <summary>Whether one writing system is among the project's analysis writing systems; never the rest of the list.</summary>
+    public const string LangProjectWritingSystemAnalysis = "writingSystems/langProject/analysis";
+
     /// <summary>Which vernacular writing system is first in the project's current vernacular list, the default the parser reads; never the rest of the list.</summary>
     public const string LangProjectWritingSystemDefaultVernacular = "writingSystems/langProject/defaultVernacular";
 

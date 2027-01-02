@@ -37,8 +37,36 @@ namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Which stored parse rows <c>guide check</c> judges the Guide's example words by.</summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
-public sealed class GdrExampleCheckEvidenceTests(PristineProjectFixture pristine)
+public sealed class GdrExampleCheckEvidenceTests(
+    PristineProjectFixture pristine,
+    GdrExampleCheckEvidenceTests.SharedGdrExampleEvidenceFixture shared)
+    : IClassFixture<GdrExampleCheckEvidenceTests.SharedGdrExampleEvidenceFixture>
 {
+    public sealed class SharedGdrExampleEvidenceFixture : IDisposable
+    {
+        private readonly Dictionary<string, (SavedStates States, string Path, string ProposalId, string IntentDigest)> _proposals = new(StringComparer.Ordinal);
+
+        internal (string Path, string ProposalId, string IntentDigest) RestoreProposal(PristineProjectFixture pristine, params string[] words)
+        {
+            var key = string.Join("|", words);
+            if (!_proposals.TryGetValue(key, out var entry))
+            {
+                var (path, proposalId, intentDigest) = BuildProjectWithDoesNotParseAndProposal(pristine, words);
+                var states = new SavedStates(Path.GetDirectoryName(path)!);
+                entry = (states, path, proposalId, intentDigest);
+                _proposals[key] = entry;
+            }
+            var restoredPath = entry.States.Restore("base", () => entry.Path);
+            return (restoredPath, entry.ProposalId, entry.IntentDigest);
+        }
+
+        public void Dispose()
+        {
+            foreach (var entry in _proposals.Values)
+                entry.States.Dispose();
+        }
+    }
+
     private const string Kept = "zzevkept";
     private const string Trialled = "zzevtrialled";
     private const string Elsewhere = "zzevelsewhere";
@@ -376,7 +404,11 @@ public sealed class GdrExampleCheckEvidenceTests(PristineProjectFixture pristine
         Assert.DoesNotContain(after.Value.Findings, finding => finding.Code == GdrSyncCodes.ExampleUnverified);
     }
 
-    private (string Path, string ProposalId, string IntentDigest) ProjectWithDoesNotParseAndProposal(params string[] words)
+    private (string Path, string ProposalId, string IntentDigest) ProjectWithDoesNotParseAndProposal(params string[] words) =>
+        shared.RestoreProposal(pristine, words);
+
+    private static (string Path, string ProposalId, string IntentDigest) BuildProjectWithDoesNotParseAndProposal(
+        PristineProjectFixture pristine, params string[] words)
     {
         string path;
         string ws;
