@@ -19,15 +19,18 @@ using SIL.Motif.Host;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Tests.Parser;
 using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Jobs;
+using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace SIL.Motif.Tests.Cli;
 
 /// <summary>A real Trial and Apply of a Proposal over words held in two vernacular writing systems.</summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
 [Trait("MotifTestLevel", "System")]
-public sealed class TwoWritingSystemApplyRealParserTests(PristineProjectFixture pristine)
+public sealed class TwoWritingSystemApplyRealParserTests(PristineProjectFixture pristine, ITestOutputHelper output)
 {
     private const string ProductVersion = "1.0.0";
 
@@ -114,11 +117,33 @@ public sealed class TwoWritingSystemApplyRealParserTests(PristineProjectFixture 
             var proposal = finalized.Value!.ProposalId;
             await Succeeds(runner, "dry-run", "--project", path, proposal);
             // The Trial exits non-zero for the loss; its records are what Apply judges.
-            await RunAsync(runner, "trial", "--project", path, proposal, "--wait-timeout-ms", "180000");
+            var trial = await RunAsync(runner, "trial", "--project", path, proposal, "--wait-timeout-ms", "180000");
+            output.WriteLine($"== trial: exit {trial.ExitCode}\n{trial.Output}\n{trial.Error}");
 
             using (var database = ProjectMotifDatabase.Open(path))
-                Assert.Equal(2, new AssessmentRepository(database).ListByProposal(CanonicalId.Parse(proposal))
-                    .Count(record => record.Kind == RegressionChecker.RequiredKind));
+            {
+                var assessments = new AssessmentRepository(database).ListByProposal(CanonicalId.Parse(proposal));
+                var correctnessCount = assessments.Count(record => record.Kind == RegressionChecker.RequiredKind);
+                if (correctnessCount != 2)
+                {
+                    var jobs = new JobRepository(database)
+                        .ListByProjectAndKind(ProjectWorkspaceKey.Compute(database.Project), JobCommands.TrialKind);
+                    var assessmentSummary = assessments.Count == 0
+                        ? "(none)"
+                        : string.Join(", ", assessments.Select(record => $"{record.AssessmentId}:{record.Kind}"));
+                    var jobSummary = jobs.Count == 0
+                        ? "(none)"
+                        : string.Join("; ", jobs.Select(job =>
+                            $"{job.JobId}:{job.Status}:{job.FailureCategory}:{job.ResultJson ?? "(null)"}"));
+                    Assert.Fail(
+                        $"Expected 2 {RegressionChecker.RequiredKind} assessments for {proposal}, found {correctnessCount}.{Environment.NewLine}" +
+                        $"trial exit={trial.ExitCode}{Environment.NewLine}" +
+                        $"trial stderr:{Environment.NewLine}{trial.Error}{Environment.NewLine}" +
+                        $"trial stdout:{Environment.NewLine}{trial.Output}{Environment.NewLine}" +
+                        $"assessments: {assessmentSummary}{Environment.NewLine}" +
+                        $"trial jobs: {jobSummary}");
+                }
+            }
 
             var person = await RunAsync(runner, "apply", "--proposal", proposal, "--project", path, "--json");
             Assert.NotEqual(0, person.ExitCode);
