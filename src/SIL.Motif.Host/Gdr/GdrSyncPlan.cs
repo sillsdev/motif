@@ -127,15 +127,18 @@ public sealed class GdrSyncPlan
                 GdrSyncChecker.Add(found, code, words, group.Gdr, group.Section, tail);
             Add(GdrSyncCodes.ExampleNotParsing, notParsing,
                 "example word(s) no longer parse. Re-read them from the grammar and fix the rule or the example. " +
-                "If a form is intentionally ungrammatical, list it under 'False parses' or 'Does not parse' instead of 'Examples'.");
+                "If a form is intentionally ungrammatical, prefix it with '*' (e.g. *form) or list it under 'False parses' or 'Does not parse' instead of 'Examples'. " +
+                "Wrap a stored shape in slashes (/form/) to skip surface-word testing.");
             Add(GdrSyncCodes.ExampleStopsParsing, stops,
                 "example word(s) stop parsing with this change. Fix the change, or the example if the grammar is now right.");
             Add(GdrSyncCodes.ExampleNotParsing, neverDid,
                 "example word(s) do not parse with this change and did not parse before it either. " +
-                "If a form is intentionally ungrammatical, list it under 'False parses' or 'Does not parse' instead of 'Examples'.");
+                "If a form is intentionally ungrammatical, prefix it with '*' (e.g. *form) or list it under 'False parses' or 'Does not parse' instead of 'Examples'. " +
+                "Wrap a stored shape in slashes (/form/) to skip surface-word testing.");
             Add(GdrSyncCodes.ExampleNotParsing, notBefore,
                 "example word(s) do not parse with this change; the Baseline did not measure them. " +
-                "If a form is intentionally ungrammatical, list it under 'False parses' or 'Does not parse' instead of 'Examples'.");
+                "If a form is intentionally ungrammatical, prefix it with '*' (e.g. *form) or list it under 'False parses' or 'Does not parse' instead of 'Examples'. " +
+                "Wrap a stored shape in slashes (/form/) to skip surface-word testing.");
             Add(GdrSyncCodes.ExampleAnalysisChanged, changed,
                 "example word(s) parse, but no analysis uses the morphemes the example row cites. Update the row or the grammar.");
             Add(GdrSyncCodes.ExampleNowParses, nowParses,

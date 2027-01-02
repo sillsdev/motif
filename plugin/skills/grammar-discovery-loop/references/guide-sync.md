@@ -74,7 +74,7 @@ Texts). `motif_decision_evidence(project: "<p>.fwdata", tier: "misspelled")` is 
 there, and the older tiers `misspelled-typo` and `nonstandard-variant` are separate `tier` values. Use it to find who
 marked a word and why, not to list the rejected forms. Record each call in the section's **Decisions** with `motif_guide_edit` (the Guide's own decide verb has no MCP tool yet).
 
-Each section carries a paradigm or interlinear example. Forms quoted as ungrammatical or rejected belong under a **False parses** or **Does not parse** heading instead of **Examples**; the check expects those not to parse and reports `guide.example-now-parses` if they do. A decision that changes the mechanism rewrites **How it
+Each section carries a paradigm or interlinear example. Forms quoted as ungrammatical or rejected belong under a **False parses** or **Does not parse** heading instead of **Examples**; the check expects those not to parse and reports `guide.example-now-parses` if they do. When a right and a wrong form stand side by side inside an **Examples** sentence, prefix the refused form with `*` (written `\*form` or `[*form]{.v}` in FieldWorks Markdown, so Markdig does not pair two `*` into italics) — it is tested as a negative example and reports `guide.example-now-parses` if it parses, not `guide.example-not-parsing`. Wrap a stored shape (underlying form) in slashes `/form/` (written `[/form/]{.v}`) to skip surface-word testing. A decision that changes the mechanism rewrites **How it
 works** in the same Proposal; only **Decisions** keeps history. Process notes go under Records. An existing Guide restructures once, in one Guide-only Proposal, keeping GDR
 numbers and moving process records under Records.
 

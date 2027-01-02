@@ -655,4 +655,177 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
 
         Assert.DoesNotContain(result.Findings, item => item.Code == GdrSyncCodes.AdhocLinkMemberMismatch);
     }
+
+    [Fact]
+    public void InlineRefusedAndStoredMarksStandSideBySideInExamples()
+    {
+        using var cache = pristine.NewScratch();
+        AddRecord(cache, "GDR-1", "Sounds and spelling",
+            Heading("Examples"),
+            [Word("geldim"), Prose(", not "), Word("*geldime"), Prose(" and not "), Word("*geliyork"),
+                Prose("; from "), Word("(/ağac/),"), Prose(" surface "), Word("ağaç"),
+                Prose(" and "), Word("/reng/")]);
+
+        var agacNfd = "ağac".Normalize(System.Text.NormalizationForm.FormD);
+        var agachNfd = "ağaç".Normalize(System.Text.NormalizationForm.FormD);
+        var rows = new Rows(
+            ("geldim", Parsed()),
+            ("geldime", NoParse),
+            ("geliyork", Parsed()),
+            (agachNfd, Parsed()),
+            (agacNfd, NoParse),
+            ("reng", NoParse));
+
+        var result = GdrSyncChecker.Check(cache, rows);
+
+        Assert.Equal(
+            new[] { "geldim", "geldime", "geliyork", agachNfd }.Order(StringComparer.Ordinal).ToArray(),
+            rows.Asked.Order(StringComparer.Ordinal).ToArray());
+        Assert.DoesNotContain(result.Findings, item => item.Code == GdrSyncCodes.ExampleNotParsing);
+        Assert.DoesNotContain(result.Findings, item => item.Code == GdrSyncCodes.ExampleUnverified);
+        var nowParses = Assert.Single(result.Findings, item => item.Code == GdrSyncCodes.ExampleNowParses);
+        Assert.Equal("Examples", nowParses.Section);
+        Assert.Equal(["geliyork"], nowParses.Subjects);
+        Assert.Equal(4, result.Counts.Examples);
+        Assert.Equal(4, result.Counts.ExamplesChecked);
+    }
+
+    [Fact]
+    public void InlineMarksAlsoWorkAcrossRunBoundariesAndDoNotLeakIntoClaimExamples()
+    {
+        using var cache = pristine.NewScratch();
+        AddRecord(cache, "GDR-1", "Sounds and spelling",
+            Heading("Examples"),
+            [Word("okform"), Prose(", not *"), Word("badform"), Prose(", from /"), Word("stemform"), Prose("/"),
+                Prose(" "), Word("*-di"), Prose(" "), Word("*gel-"), Prose(" "), Word("**bold"),
+                Prose(" "), Word("*"), Prose(" "), Word("//")]);
+
+        var claims = GdrSyncChecker.ReadClaimBlocks(cache);
+        Assert.Empty(claims);
+
+        var rows = new Rows(
+            ("okform", Parsed()),
+            ("badform", NoParse),
+            ("stemform", NoParse),
+            ("bold", NoParse));
+
+        var result = GdrSyncChecker.Check(cache, rows);
+
+        Assert.Equal(
+            new[] { "badform", "okform" },
+            rows.Asked.Order(StringComparer.Ordinal).ToArray());
+        Assert.DoesNotContain(result.Findings, item => item.Code == GdrSyncCodes.ExampleNotParsing);
+        Assert.DoesNotContain(result.Findings, item => item.Code == GdrSyncCodes.ExampleNowParses);
+        Assert.Equal(2, result.Counts.Examples);
+        Assert.Equal(2, result.Counts.ExamplesChecked);
+    }
+
+    [Fact]
+    public void InlineRefusedFormIsExcludedFromClaimExamplesWhilePositiveAndExceptionsStay()
+    {
+        using var cache = pristine.NewScratch();
+        AddRecord(cache, "GDR-1", "Sounds and spelling",
+            Heading("Examples"),
+            [Word("cats"), Prose(", not "), Word("*catss"), Prose(", from "), Word("/cat/")],
+            Heading("Exceptions"),
+            [Word("oxen"), Prose(", from "), Word("/ox/")],
+            Heading("Grouping commands"),
+            [Prose("```motif-query\nid: pl-words\ntitle: Plural\nrun: motif query words --where form ~ \"s$\"\n```\n" +
+                   "```motif-claim\nid: pl-s\nsays: Plural takes -s.\nwords: pl-words\nexpect: morph(PL)\n```")]);
+
+        var claim = Assert.Single(GdrSyncChecker.ReadClaimBlocks(cache));
+        Assert.Equal(["cats"], claim.Examples);
+        Assert.Equal(["oxen"], claim.Exceptions);
+    }
+
+    [Fact]
+    public void InlineRefusedAndPositiveSameWordInOneSectionAreCheckedIndependently()
+    {
+        using var cache = pristine.NewScratch();
+        AddRecord(cache, "GDR-1", "Sounds and spelling",
+            Heading("Examples"),
+            [Word("sameword"), Prose(" vs "), Word("*sameword")]);
+
+        var parsingRows = new Rows(("sameword", Parsed()));
+        var whenParses = GdrSyncChecker.Check(cache, parsingRows);
+        Assert.DoesNotContain(whenParses.Findings, item => item.Code == GdrSyncCodes.ExampleNotParsing);
+        Assert.Equal(["sameword"], Assert.Single(whenParses.Findings, item => item.Code == GdrSyncCodes.ExampleNowParses).Subjects);
+
+        var failingRows = new Rows(("sameword", NoParse));
+        var whenRefused = GdrSyncChecker.Check(cache, failingRows);
+        Assert.Equal(["sameword"], Assert.Single(whenRefused.Findings, item => item.Code == GdrSyncCodes.ExampleNotParsing).Subjects);
+        Assert.DoesNotContain(whenRefused.Findings, item => item.Code == GdrSyncCodes.ExampleNowParses);
+    }
+
+    [Fact]
+    public void ExampleNotParsingAdviceNamesInlineMarksAlongsideHeadings()
+    {
+        using var cache = pristine.NewScratch();
+        AddRecord(cache, "GDR-1", "Sounds and spelling", Heading("Examples"), [Word("badword")]);
+
+        var result = GdrSyncChecker.Check(cache, new Rows(("badword", NoParse)));
+
+        var finding = Assert.Single(result.Findings, item => item.Code == GdrSyncCodes.ExampleNotParsing);
+        Assert.Contains("*form", finding.Message, StringComparison.Ordinal);
+        Assert.Contains("/form/", finding.Message, StringComparison.Ordinal);
+        Assert.Contains("False parses", finding.Message, StringComparison.Ordinal);
+        Assert.Contains("Does not parse", finding.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FieldWorksMarkdownInlineMarksRoundTripThroughSourceFormIntoGuideCheck()
+    {
+        using var cache = pristine.NewScratch();
+        var systems = new SIL.TextEditing.Project.ProjectWritingSystems(cache);
+        var options = new MarkdownOptions
+        {
+            WritingSystems = systems,
+            Objects = DefaultObjectMapper.Instance,
+        };
+        var md = "## Examples\n\n[geldim]{.v}, not [*geldime]{.v}, and from [/ağac/]{.v} (or *[geliyork]{.v} and /[reng]{.v}/).\n";
+        var doc = MarkdownConverter.Parse(md, options);
+        Assert.DoesNotContain(doc.Diagnostics, d => d.Severity == MarkdownSeverity.Error);
+
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            var list = services.GetInstance<ICmPossibilityListFactory>().CreateUnowned(GdrReader.ListName, cache.DefaultAnalWs);
+            var record = services.GetInstance<ICmPossibilityFactory>().Create();
+            list.PossibilitiesOS.Add(record);
+            record.Name.set_String(cache.DefaultAnalWs, "Sounds and spelling");
+            record.Abbreviation.set_String(cache.DefaultAnalWs, "GDR-1");
+            record.DiscussionOA = services.GetInstance<IStTextFactory>().Create();
+            foreach (var p in doc.Document.Paragraphs)
+            {
+                var para = services.GetInstance<IStTxtParaFactory>().Create();
+                record.DiscussionOA.ParagraphsOS.Add(para);
+                para.Contents = TsStringConversion.ToTsString(p.Runs, systems, systems.DefaultAnalysis);
+                if (!string.IsNullOrEmpty(p.Style))
+                {
+                    var rules = TsStringUtils.MakePropsBldr();
+                    rules.SetStrPropValue((int)FwTextPropType.ktptNamedStyle, p.Style);
+                    para.StyleRules = rules.GetTextProps();
+                }
+            }
+        });
+
+        var agacNfd = "ağac".Normalize(System.Text.NormalizationForm.FormD);
+        var rows = new Rows(
+            ("geldim", Parsed()),
+            ("geldime", NoParse),
+            ("geliyork", Parsed()),
+            (agacNfd, NoParse),
+            ("reng", NoParse));
+
+        var result = GdrSyncChecker.Check(cache, rows);
+
+        Assert.Equal(
+            new[] { "geldim", "geldime", "geliyork" },
+            rows.Asked.Order(StringComparer.Ordinal).ToArray());
+        Assert.DoesNotContain(result.Findings, item => item.Code == GdrSyncCodes.ExampleNotParsing);
+        Assert.DoesNotContain(result.Findings, item => item.Code == GdrSyncCodes.ExampleUnverified);
+        Assert.Equal(["geliyork"], Assert.Single(result.Findings, item => item.Code == GdrSyncCodes.ExampleNowParses).Subjects);
+        Assert.Equal(3, result.Counts.Examples);
+        Assert.Equal(3, result.Counts.ExamplesChecked);
+    }
 }
