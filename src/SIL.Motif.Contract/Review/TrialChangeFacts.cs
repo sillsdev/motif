@@ -93,4 +93,8 @@ public sealed record TrialChangeFacts(
     /// <summary>Informational surface-echo gloss summary, including newly read echoing words when measured.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SIL.Motif.Contract.Diagnostics.SurfaceEchoSummary? SurfaceEchoes { get; init; }
+
+    /// <summary>Informational summary of added or edited allomorphs never selected on any parsed word.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public NeverFiredAllomorphsSummary? NeverFiredAllomorphs { get; init; }
 }

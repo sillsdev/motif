@@ -370,6 +370,8 @@ public sealed class ReviewReportExpandedTests
                     20, 3, 1, 0, 2, 2, 15, 100, 4, 19, true,
                     [new SIL.Motif.Contract.Diagnostics.SurfaceEchoExample("e1", "s1", "geavah", "geavah", false,
                         SIL.Motif.Contract.Diagnostics.SurfaceEchoKind.ExactForm, 12)]),
+                NeverFiredAllomorphs = new NeverFiredAllomorphsSummary(2, 1, 10,
+                    [new NeverFiredAllomorph("lcm:00000000000000000000000000000001", "ga", "ka", ["/ w _ po #"])]),
             },
         };
         var json = JsonSerializer.Serialize(report, ReviewJson.Options);
@@ -381,6 +383,7 @@ public sealed class ReviewReportExpandedTests
         Assert.Equal(8, back.ApprovedMatches!.Person!.AfterExactMatched);
         Assert.Equal(2, back.Unsegmentable!.AfterWordTypes);
         Assert.Equal(4, back.ChangeFacts!.SurfaceEchoes!.NewlyReadEchoWords);
+        Assert.Equal("ga", Assert.Single(back.ChangeFacts!.NeverFiredAllomorphs!.NeverFired).Form);
     }
 
     [Fact]
