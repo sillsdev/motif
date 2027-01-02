@@ -20,8 +20,37 @@ namespace SIL.Motif.Tests.Commands;
 /// refused with its code, not built or failed, with a row count and elapsed time, and a problem is an advisory finding.
 /// </summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
-public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
+public sealed class GdrQueryBlockCheckTests(
+    PristineProjectFixture pristine,
+    GdrQueryBlockCheckTests.SharedGdrQueryBlockFixture shared)
+    : IClassFixture<GdrQueryBlockCheckTests.SharedGdrQueryBlockFixture>
 {
+    public sealed class SharedGdrQueryBlockFixture : IDisposable
+    {
+        private SavedStates? _states;
+        private string? _fwDataPath;
+
+        internal string RestoreProjectWithGdr9(PristineProjectFixture pristine, out string root)
+        {
+            if (_states is null)
+            {
+                using (var cache = pristine.NewScratch())
+                {
+                    SeededGdrs.Seed(cache);
+                    SeededGdrs.SeedRecord(cache, "GDR-9", "Queries");
+                    _fwDataPath = cache.ProjectId.Path;
+                    new FwDataProjectLoader().SavePrivate(cache);
+                }
+                root = RootFor(_fwDataPath);
+                Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath), root).Succeeded);
+                _states = new SavedStates(Path.GetDirectoryName(_fwDataPath)!);
+            }
+            root = RootFor(_fwDataPath!);
+            return _states.Restore("base", () => _fwDataPath!);
+        }
+
+        public void Dispose() => _states?.Dispose();
+    }
     private static string Block(string id, string run) => $"```motif-query\nid: {id}\ntitle: {id}\nrun: {run}\n```";
 
     private static GdrQueryBlockSource Source(string id, string run, params GuideBlockDiagnostic[] diagnostics)
@@ -444,7 +473,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
             return CommandOutcome<FormsQueryResponse>.Refused(new Refusal("query.no-trial-rows", FailureReason.NotFound, "none"));
         });
         var result = GdrQueryBlockCheck.Check([Source("slow", "motif query forms"), Source("g", "motif group suffix s")], "p.fwdata", true,
-            TimeSpan.FromMilliseconds(200), TestActors.Person, null, seams);
+            TimeSpan.FromMilliseconds(200), TestActors.Person, null, seams, abandonedGrace: TimeSpan.Zero);
         Assert.Equal([GdrQueryBlockStatus.Failed, GdrQueryBlockStatus.Refused], result.Runs.Select(block => block.Status));
         Assert.Contains("timed out", result.Runs[0].Message, StringComparison.Ordinal);
         Assert.False(finished);
@@ -527,14 +556,7 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
 
     private string ProjectWithBlocks(string body)
     {
-        using var cache = pristine.NewScratch();
-        SeededGdrs.Seed(cache);
-        SeededGdrs.SeedRecord(cache, "GDR-9", "Queries");
-        var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().SavePrivate(cache);
-        var root = Path.Combine(Path.GetDirectoryName(path)!, "gdr-check-root");
-        Directory.CreateDirectory(root);
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
+        var path = shared.RestoreProjectWithGdr9(pristine, out var root);
         var staged = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-9", "## Forms\n\n" + body), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(root));
@@ -545,5 +567,12 @@ public sealed class GdrQueryBlockCheckTests(PristineProjectFixture pristine)
         finally { runner.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
         return path;
+    }
+
+    private static string RootFor(string projectPath)
+    {
+        var root = Path.Combine(Path.GetDirectoryName(projectPath)!, "gdr-check-root");
+        Directory.CreateDirectory(root);
+        return root;
     }
 }

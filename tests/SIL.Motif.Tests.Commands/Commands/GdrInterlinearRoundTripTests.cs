@@ -18,8 +18,35 @@ namespace SIL.Motif.Tests.Commands;
 
 /// <summary>An interlinear block survives guide show, guide edit and guide show again (ADR 0005).</summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
-public sealed class GdrInterlinearRoundTripTests(PristineProjectFixture pristine)
+public sealed class GdrInterlinearRoundTripTests(
+    PristineProjectFixture pristine,
+    GdrInterlinearRoundTripTests.SharedGdrInterlinearFixture shared)
+    : IClassFixture<GdrInterlinearRoundTripTests.SharedGdrInterlinearFixture>
 {
+    public sealed class SharedGdrInterlinearFixture : IDisposable
+    {
+        private SavedStates? _states;
+        private string? _fwDataPath;
+
+        internal string RestoreProject(PristineProjectFixture pristine)
+        {
+            if (_states is null)
+            {
+                using (var cache = pristine.NewScratch())
+                {
+                    SeededGdrs.Seed(cache);
+                    SeededGdrs.SeedRecord(cache, "GDR-9", "Interlinear");
+                    _fwDataPath = cache.ProjectId.Path;
+                    new FwDataProjectLoader().SavePrivate(cache);
+                }
+                Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath), RootFor(_fwDataPath)).Succeeded);
+                _states = new SavedStates(Path.GetDirectoryName(_fwDataPath)!);
+            }
+            return _states.Restore("base", () => _fwDataPath!);
+        }
+
+        public void Dispose() => _states?.Dispose();
+    }
     public static TheoryData<string, string> Examples => new()
     {
         { "swahili", "::: {.interlinear}\nword: [nilisoma kitabu]{.v}\nmorphemes: [ni-li-som-a kitabu]{.v}\ngloss: 1SG-PST-read-FV book\ntranslation: I read a book.\n:::" },
@@ -162,16 +189,7 @@ public sealed class GdrInterlinearRoundTripTests(PristineProjectFixture pristine
         }
     }
 
-    private string ProjectWithGdrs()
-    {
-        using var cache = pristine.NewScratch();
-        SeededGdrs.Seed(cache);
-        SeededGdrs.SeedRecord(cache, "GDR-9", "Interlinear");
-        var path = cache.ProjectId.Path;
-        new FwDataProjectLoader().SavePrivate(cache);
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
-        return path;
-    }
+    private string ProjectWithGdrs() => shared.RestoreProject(pristine);
 
     private static string RootFor(string projectPath)
     {
