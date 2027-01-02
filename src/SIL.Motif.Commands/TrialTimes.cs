@@ -44,7 +44,8 @@ public static class TrialTimes
             Seconds(TrialPhaseNames.Cleanup) + Seconds(TrialPhaseNames.ReportPublish) +
             Math.Max(0, (Time(job.UpdatedUtc) - Time(job.CreatedUtc)).TotalSeconds);
         var shown = stored.Where(phase => phase.Note != TrialPhaseNames.NotRun)
-            .Select(phase => new TrialPhase(phase.Name, phase.Seconds) { Words = phase.Words, Counts = phase.Counts }).ToArray();
+            .Select(phase => new TrialPhase(phase.Name, phase.Seconds)
+                { Words = phase.Words, Counts = phase.Counts, Detail = Queries.ParseRunLimits.ExtractCeilingNote(phase.Detail) }).ToArray();
         return Totalled(shown, total, stored.FirstOrDefault(phase => phase.Reason is not null)?.Reason);
     }
 
@@ -128,7 +129,9 @@ public static class TrialTimes
                 (phase.Name == TrialPhaseNames.ParseBefore && parsedAgain is not null
                     ? " (parsed again: " + parsedAgain + ")" : ""))
             .ToArray();
-        return "Took " + Duration(totalSeconds) + (parts.Length == 0 ? "" : ": " + string.Join(", ", parts));
+        var ceiling = phases.Select(phase => Queries.ParseRunLimits.ExtractCeilingNote(phase.Detail)).FirstOrDefault(note => note is not null);
+        return "Took " + Duration(totalSeconds) + (parts.Length == 0 ? "" : ": " + string.Join(", ", parts)) +
+            (ceiling is null ? "" : " (" + ceiling + ")");
     }
 
     private static DateTimeOffset Time(string utc) => DateTimeOffset.Parse(utc, CultureInfo.InvariantCulture);

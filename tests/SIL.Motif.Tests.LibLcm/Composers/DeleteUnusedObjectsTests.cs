@@ -419,4 +419,199 @@ public sealed class DeleteUnusedObjectsTests(PristineProjectFixture pristine)
         Assert.Contains("LexEntryInflType", message);
         Assert.Contains("PastIrreg", message);
     }
+
+    [Fact]
+    public void AnUnusedInflectionFeatureValueIsDeletedLeavingTheFeatureAndOtherValuesIntact()
+    {
+        using var cache = pristine.NewScratch();
+        var (feature, sg, pl) = NewClosedFeature(cache, "Case");
+        var parsed = DeleteUnusedObjectsIntentParser.ParseInflectionFeatureValue(System.Text.Json.JsonDocument.Parse(
+            $"{{\"value\":\"{pl.Value}\",\"expectedName\":\"plural\"}}").RootElement);
+        var operations = DeleteUnusedObjectsComposer.BuildInflectionFeatureValue(cache, parsed);
+        var operation = Assert.Single(operations);
+        Assert.Equal(UnusedObjectDeleteOperationKinds.DeleteInflectionFeatureValue, operation.Kind);
+        var dry = ScratchDryRun.Of(cache, Proposal(operations));
+        Assert.Equal(pl, Assert.Single(dry.ExpectedEffects).CanonicalId);
+        Assert.True(Exists(cache, pl));
+        ApplyOps(cache, operations);
+        Assert.False(Exists(cache, pl));
+        Assert.True(Exists(cache, feature));
+        Assert.True(Exists(cache, sg));
+        Assert.Single(Get<IFsClosedFeature>(cache, feature).ValuesOC);
+    }
+
+    [Fact]
+    public void AnInflectionFeatureValueInUseStaleOrLastOrOutsideMsSystemIsRefusedNamingUsers()
+    {
+        using var cache = pristine.NewScratch();
+        var noun = AddCategory(cache, "Noun");
+        var stem = AddStem(cache, "ev", noun);
+        var (feature, sg, pl) = NewClosedFeature(cache, "Case");
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var msa = Get<IMoStemMsa>(cache, stem.Msa);
+            msa.MsFeaturesOA = cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create();
+            var spec = cache.ServiceLocator.GetInstance<IFsClosedValueFactory>().Create();
+            msa.MsFeaturesOA.FeatureSpecsOC.Add(spec);
+            spec.FeatureRA = Get<IFsClosedFeature>(cache, feature);
+            spec.ValueRA = Get<IFsSymFeatVal>(cache, sg);
+        });
+
+        var inUse = Refusal(() => DeleteUnusedObjectsComposer.BuildInflectionFeatureValue(cache, new(sg, "singular")));
+        Assert.Contains("MoStemMsa", inUse);
+        Assert.Contains("ev", inUse);
+
+        Assert.Contains("not 'other'", Refusal(() =>
+            DeleteUnusedObjectsComposer.BuildInflectionFeatureValue(cache, new(pl, "other"))));
+
+        // Delete the unused second value, then the remaining value is refused as the last value.
+        ApplyOps(cache, DeleteUnusedObjectsComposer.BuildInflectionFeatureValue(cache, new(pl, "plural")));
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            foreach (var spec in Get<IMoStemMsa>(cache, stem.Msa).MsFeaturesOA.FeatureSpecsOC.ToArray())
+                spec.Delete();
+        });
+        var last = Refusal(() => DeleteUnusedObjectsComposer.BuildInflectionFeatureValue(cache, new(sg, "singular")));
+        Assert.Contains("last value", last);
+        Assert.Contains("compose-delete-inflection-feature", last);
+
+        // A phonological feature value is refused by the inflection feature value composer.
+        IFsSymFeatVal phVal = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var phFeat = cache.ServiceLocator.GetInstance<IFsClosedFeatureFactory>().Create();
+            cache.LangProject.PhFeatureSystemOA.FeaturesOC.Add(phFeat);
+            phFeat.Name.set_String(cache.DefaultAnalWs, "Voice");
+            phVal = cache.ServiceLocator.GetInstance<IFsSymFeatValFactory>().Create();
+            phFeat.ValuesOC.Add(phVal);
+            phVal.Name.set_String(cache.DefaultAnalWs, "plus");
+        });
+        Assert.Contains("morphosyntactic feature system", Refusal(() =>
+            DeleteUnusedObjectsComposer.BuildInflectionFeatureValue(cache, new(Id(phVal), "plus"))));
+    }
+
+    private static (CanonicalId Feature, CanonicalId Plus, CanonicalId Minus) NewPhonologicalFeature(LcmCache cache, string name)
+    {
+        IFsClosedFeature feature = null!;
+        IFsSymFeatVal plus = null!, minus = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var system = cache.LangProject.PhFeatureSystemOA;
+            feature = cache.ServiceLocator.GetInstance<IFsClosedFeatureFactory>().Create();
+            system.FeaturesOC.Add(feature);
+            feature.Name.set_String(cache.DefaultAnalWs, name);
+            plus = cache.ServiceLocator.GetInstance<IFsSymFeatValFactory>().Create();
+            feature.ValuesOC.Add(plus);
+            plus.Name.set_String(cache.DefaultAnalWs, "plus");
+            minus = cache.ServiceLocator.GetInstance<IFsSymFeatValFactory>().Create();
+            feature.ValuesOC.Add(minus);
+            minus.Name.set_String(cache.DefaultAnalWs, "minus");
+        });
+        return (Id(feature), Id(plus), Id(minus));
+    }
+
+    [Fact]
+    public void AnUnusedClosedPhonologicalFeatureAndItsValuesAreDeletedAndTheDryRunReportsTheEffect()
+    {
+        using var cache = pristine.NewScratch();
+        var (feature, plus, minus) = NewPhonologicalFeature(cache, "SegmentIdentity");
+        var parsed = DeleteUnusedObjectsIntentParser.ParsePhonologicalFeature(System.Text.Json.JsonDocument.Parse(
+            $"{{\"feature\":\"{feature.Value}\",\"expectedName\":\"SegmentIdentity\"}}").RootElement);
+        var operations = DeleteUnusedObjectsComposer.BuildPhonologicalFeature(cache, parsed);
+        var operation = Assert.Single(operations);
+        Assert.Equal(UnusedObjectDeleteOperationKinds.DeletePhonologicalFeature, operation.Kind);
+        var dry = ScratchDryRun.Of(cache, Proposal(operations));
+        Assert.Equal(feature, Assert.Single(dry.ExpectedEffects).CanonicalId);
+        Assert.True(Exists(cache, feature));
+        Assert.True(Exists(cache, plus));
+        Assert.True(Exists(cache, minus));
+        ApplyOps(cache, operations);
+        Assert.False(Exists(cache, feature));
+        Assert.False(Exists(cache, plus));
+        Assert.False(Exists(cache, minus));
+    }
+
+    [Fact]
+    public void APhonologicalFeatureWithStaleNameOrOutsidePhFeatureSystemIsRefused()
+    {
+        using var cache = pristine.NewScratch();
+        var (phFeature, _, _) = NewPhonologicalFeature(cache, "Voice");
+        Assert.Contains("not 'Nasality'", Refusal(() =>
+            DeleteUnusedObjectsComposer.BuildPhonologicalFeature(cache, new(phFeature, "Nasality"))));
+
+        var (msFeature, _, _) = NewClosedFeature(cache, "Number");
+        Assert.Contains("phonological feature system", Refusal(() =>
+            DeleteUnusedObjectsComposer.BuildPhonologicalFeature(cache, new(msFeature, "Number"))));
+    }
+
+    [Fact]
+    public void APhonologicalFeatureUsedByPhonemeNaturalClassRuleOrConstraintIsRefusedNamingUsers()
+    {
+        using var cache = pristine.NewScratch();
+        var (byPhoneme, pPlus, _) = NewPhonologicalFeature(cache, "VoiceP");
+        var (byClass, cPlus, _) = NewPhonologicalFeature(cache, "VoiceC");
+        var (byRule, _, _) = NewPhonologicalFeature(cache, "VoiceR");
+        var (byOrphan, _, _) = NewPhonologicalFeature(cache, "VoiceO");
+
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            static void Attach(IFsFeatStruc fs, LcmCache c, CanonicalId feat, CanonicalId val)
+            {
+                var spec = c.ServiceLocator.GetInstance<IFsClosedValueFactory>().Create();
+                fs.FeatureSpecsOC.Add(spec);
+                spec.FeatureRA = Get<IFsClosedFeature>(c, feat);
+                spec.ValueRA = Get<IFsSymFeatVal>(c, val);
+            }
+
+            var data = cache.LangProject.PhonologicalDataOA;
+            var phonemeSet = data.PhonemeSetsOS.FirstOrDefault();
+            if (phonemeSet is null)
+            {
+                phonemeSet = cache.ServiceLocator.GetInstance<IPhPhonemeSetFactory>().Create();
+                data.PhonemeSetsOS.Add(phonemeSet);
+            }
+            var phoneme = cache.ServiceLocator.GetInstance<IPhPhonemeFactory>().Create();
+            phonemeSet.PhonemesOC.Add(phoneme);
+            phoneme.Name.set_String(cache.DefaultAnalWs, "p");
+            phoneme.FeaturesOA = cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create();
+            Attach(phoneme.FeaturesOA, cache, byPhoneme, pPlus);
+
+            var nc = cache.ServiceLocator.GetInstance<IPhNCFeaturesFactory>().Create();
+            data.NaturalClassesOS.Add(nc);
+            nc.Name.set_String(cache.DefaultAnalWs, "VoicedStops");
+            nc.FeaturesOA = cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create();
+            Attach(nc.FeaturesOA, cache, byClass, cPlus);
+
+            var rule = cache.ServiceLocator.GetInstance<IPhRegularRuleFactory>().Create();
+            data.PhonRulesOS.Add(rule);
+            rule.Name.set_String(cache.DefaultAnalWs, "VoicingRule");
+            var rhs = cache.ServiceLocator.GetInstance<IPhSegRuleRHSFactory>().Create();
+            rule.RightHandSidesOS.Add(rhs);
+            var ctx = cache.ServiceLocator.GetInstance<IPhSimpleContextNCFactory>().Create();
+            rhs.LeftContextOA = ctx;
+            var ruleConstraint = cache.ServiceLocator.GetInstance<IPhFeatureConstraintFactory>().Create();
+            data.FeatConstraintsOS.Add(ruleConstraint);
+            ruleConstraint.FeatureRA = Get<IFsClosedFeature>(cache, byRule);
+            ctx.PlusConstrRS.Add(ruleConstraint);
+
+            var orphanConstraint = cache.ServiceLocator.GetInstance<IPhFeatureConstraintFactory>().Create();
+            data.FeatConstraintsOS.Add(orphanConstraint);
+            orphanConstraint.FeatureRA = Get<IFsClosedFeature>(cache, byOrphan);
+        });
+
+        var phonemeMsg = Refusal(() => DeleteUnusedObjectsComposer.BuildPhonologicalFeature(cache, new(byPhoneme, "VoiceP")));
+        Assert.Contains("PhPhoneme", phonemeMsg);
+        Assert.Contains("'p'", phonemeMsg);
+
+        var classMsg = Refusal(() => DeleteUnusedObjectsComposer.BuildPhonologicalFeature(cache, new(byClass, "VoiceC")));
+        Assert.Contains("PhNCFeatures", classMsg);
+        Assert.Contains("VoicedStops", classMsg);
+
+        var ruleMsg = Refusal(() => DeleteUnusedObjectsComposer.BuildPhonologicalFeature(cache, new(byRule, "VoiceR")));
+        Assert.Contains("PhRegularRule", ruleMsg);
+        Assert.Contains("VoicingRule", ruleMsg);
+
+        var orphanMsg = Refusal(() => DeleteUnusedObjectsComposer.BuildPhonologicalFeature(cache, new(byOrphan, "VoiceO")));
+        Assert.Contains("PhFeatureConstraint", orphanMsg);
+    }
 }

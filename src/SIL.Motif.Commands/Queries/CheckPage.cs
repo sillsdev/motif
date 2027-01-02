@@ -134,6 +134,14 @@ public static class CheckPage
             orderedChanges.Add(check.Words == 0 ? "No words were checked." : "No word's readings changed.");
 
         // 3. Informational diagnostics (each omitted when absent).
+        if (check.UnmarkedVariants is { Total: > 0 } unmarked && unmarked.Rows.Count > 0)
+        {
+            var first = unmarked.Rows[0];
+            orderedChanges.Add(
+                $"Unmarked variants (info): {ShortPageLines.Number(unmarked.Total)} new listed form(s) read as multiple values of one feature (e.g. \"{ShortPageLines.Cut(first.Word, 24)}\": {ShortPageLines.Number(first.ReadingCount)} {first.Feature} readings).");
+        }
+        if (check.Never.Unkept is { Count: > 0 } unkept)
+            orderedChanges.Add($"Unkept never-forms (info): {ShortPageLines.Number(unkept.Count)} not in any active negative set.");
         foreach (var line in ShortPageLines.ApprovedMatchLines(check.ApprovedMatches))
             orderedChanges.Add(line);
         if (ShortPageLines.SurfaceEchoLine(check.SurfaceEchoes) is { } echoLine)

@@ -234,7 +234,7 @@ try {
 
     Import-Module (Join-Path $PSScriptRoot 'MotifGateStamp.psm1')
     $snapshot = Get-MotifTreeSnapshot -RepoRoot $root
-    foreach ($name in 'CI', 'MOTIF_UPDATE_GOLDEN', 'MOTIF_SAMPLES_UPDATE_EXPECTED', 'MOTIF_NOBODY_KNOWS', 'MOTIF_PANGLOSS_EXE',
+    foreach ($name in 'CI', 'GITHUB_ACTIONS', 'MOTIF_UPDATE_GOLDEN', 'MOTIF_SAMPLES_UPDATE_EXPECTED', 'MOTIF_NOBODY_KNOWS', 'MOTIF_PANGLOSS_EXE',
         'MOTIF_PREPUSH_UNKEYED', 'VSTEST_HOST_PATH', 'VSTestConsolePath', 'DOTNET_HOST_PATH', 'WarningsAsErrors', 'LOCAL_NUGET_REPO', 'FixtureProperty') {
         [Environment]::SetEnvironmentVariable($name, '1')
         $key = Get-Key -Snapshot $snapshot

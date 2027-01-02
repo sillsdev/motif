@@ -67,6 +67,7 @@ public static class CommandTextRenderer
             CorpusListProjection p => ProjectionTextRenderer.Render(p),
             CorpusDetailProjection p => ProjectionTextRenderer.Render(p),
             ProjectConfigurationProjection p => ProjectionTextRenderer.Render(p),
+            AddReviewWordSetResponse r => ProjectionTextRenderer.Render(r),
             DryRunProjection p => ProjectionTextRenderer.Render(p, includeEffects),
             ApplyProjection p => ProjectionTextRenderer.Render(p, includeEffects),
             ApplyPendingResult { Receipt: { } receipt } => ProjectionTextRenderer.Render(receipt, includeEffects),

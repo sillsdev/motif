@@ -48,9 +48,11 @@ public static class UnattributedImportWarnings
         foreach (var operation in operations)
         {
             if (operation.Kind is not (AttributionOperationKinds.AppendToBibliography or
+                    AttributionOperationKinds.ReplaceInBibliography or
                     LexEntryBibliographyOperationKinds.SetBibliography) ||
-                operation.Target is not { } target || operation.After is not { } after ||
-                !after.TryGetProperty("text", out var text) || text.ValueKind != JsonValueKind.String) continue;
+                operation.Target is not { } target || operation.After is not { } after) continue;
+            var property = operation.Kind == AttributionOperationKinds.ReplaceInBibliography ? "newText" : "text";
+            if (!after.TryGetProperty(property, out var text) || text.ValueKind != JsonValueKind.String) continue;
             foreach (var part in text.GetString()!.Split([';', '\n', '\u2028']))
                 if (AttributionTag.TryParse(part.Trim().Normalize(NormalizationForm.FormD), out var found))
                     written.Add((target.ToGuid(), found.Key));

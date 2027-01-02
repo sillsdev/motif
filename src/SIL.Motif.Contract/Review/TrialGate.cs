@@ -57,6 +57,14 @@ public sealed record TrialGate(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? UnlistedWordSets { get; init; }
 
+    /// <summary><c>SharedSettings/*.jsonl</c> files not registered in <c>.motif.toml</c> at capture, sorted ordinally; absent when none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? UnregisteredWordSets { get; init; }
+
+    /// <summary>Registered or <c>SharedSettings</c> review word set files that could not be loaded at capture, sorted ordinally; absent when none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<UnreadableWordSet>? UnreadableWordSets { get; init; }
+
     void IJsonOnDeserialized.OnDeserialized() => Validate();
     void IJsonOnSerializing.OnSerializing() => Validate();
 
@@ -66,7 +74,9 @@ public sealed record TrialGate(
             ExpectedLosses is null || ExpectedLosses.Any(item => item is null) ||
             UnexpectedLosses is null || UnexpectedLosses.Any(item => item is null) ||
             StoppedWords is null || StoppedWords.Any(item => item is null) || Holds?.Any(item => item is null) == true ||
-            UnlistedWordSets?.Any(item => item is null) == true)
+            UnlistedWordSets?.Any(item => item is null) == true ||
+            UnregisteredWordSets?.Any(item => item is null) == true ||
+            UnreadableWordSets?.Any(item => item is null || string.IsNullOrWhiteSpace(item.Path) || string.IsNullOrWhiteSpace(item.Reason)) == true)
             throw new JsonException("Invalid TrialGate.");
     }
 }

@@ -1,0 +1,1 @@
+- Saved Trial rows (`proposal trial --select rows --out`) now list `senseCandidates` in the dictionary entry's sense order (including sub-senses) while keeping reading identity independent of sense order (#2937).

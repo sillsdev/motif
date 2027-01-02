@@ -19,7 +19,7 @@ public sealed class SetEntryAttributionParserTests
 
         var intent = SetEntryAttributionIntentParser.Parse(SetEntryAttributionIntentParser.FromList(list, Tag, "en"));
 
-        Assert.Equal(Tag, intent.Tag.Text);
+        Assert.Equal(Tag, intent.Tag!.Text);
         Assert.Equal("en", intent.AnalysisWritingSystem);
         Assert.Equal([CanonicalId.FromGuid(guid), id], intent.Entries.Select(entry => entry.Entry));
         Assert.Equal(["line 3", "line 4"], intent.Entries.Select(entry => entry.At));
@@ -55,5 +55,27 @@ public sealed class SetEntryAttributionParserTests
         Assert.Contains("entry 2 (line 2) repeats entry 1 (line 1)", failure.Message, StringComparison.Ordinal);
         Assert.Throws<ContractParseException>(() => SetEntryAttributionIntentParser.Parse(
             JsonSerializer.SerializeToElement(new { tag = Tag, entries = new[] { new { entry = id } }, extra = 1 })));
+    }
+
+    [Fact]
+    public void ReplaceTagAcceptsNewTagEmptyTagOrOmittedTagAndRequiresReplaceTagForEmptyTag()
+    {
+        const string oldTag = "old-src@abc123 MIT";
+        var id = CanonicalId.Mint().Value;
+
+        var replaced = SetEntryAttributionIntentParser.Parse(SetEntryAttributionIntentParser.FromList($"{id}\n", Tag, "en", oldTag));
+        Assert.Equal(Tag, replaced.Tag!.Text);
+        Assert.Equal(oldTag, replaced.ReplaceTag!.Text);
+
+        var removedEmpty = SetEntryAttributionIntentParser.Parse(SetEntryAttributionIntentParser.FromList($"{id}\n", "", null, oldTag));
+        Assert.Null(removedEmpty.Tag);
+        Assert.Equal(oldTag, removedEmpty.ReplaceTag!.Text);
+
+        var removedOmitted = SetEntryAttributionIntentParser.Parse(SetEntryAttributionIntentParser.FromList($"{id}\n", null, null, oldTag));
+        Assert.Null(removedOmitted.Tag);
+        Assert.Equal(oldTag, removedOmitted.ReplaceTag!.Text);
+
+        Assert.Throws<ContractParseException>(() => SetEntryAttributionIntentParser.Parse(
+            SetEntryAttributionIntentParser.FromList($"{id}\n", "")));
     }
 }

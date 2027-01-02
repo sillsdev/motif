@@ -102,13 +102,24 @@ public sealed record CheckRefusedGuess(string Word, IReadOnlyList<string> Stems)
 /// </param>
 public sealed record CheckUnknown(string Word, string Side, string Why);
 
+/// <summary>Never-forms tested in this check that are not in any active negative review word set.</summary>
+/// <param name="Count">How many tested never-forms are not in any active negative set.</param>
+/// <param name="Words">The unkept never-forms, sorted ordinally.</param>
+/// <param name="KeepCommand">The command that registers and activates a negative review word set for them.</param>
+public sealed record CheckUnkeptNeverForms(int Count, IReadOnlyList<string> Words, string KeepCommand);
+
 /// <summary>The forms that must not parse.</summary>
 /// <param name="Named">How many were named.</param>
 /// <param name="Judged">How many the parser finished, so their answer is known.</param>
 /// <param name="Parsing">Those that parse with the Draft in.</param>
 /// <param name="Unknown">Those whose answer is not known; none of them counts as rejected.</param>
 public sealed record CheckNever(int Named, int Judged, IReadOnlyList<CheckReadings> Parsing,
-    IReadOnlyList<CheckUnknown> Unknown);
+    IReadOnlyList<CheckUnknown> Unknown)
+{
+    /// <summary>Tested never-forms not in any active negative review word set; omitted when none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CheckUnkeptNeverForms? Unkept { get; init; }
+}
 
 /// <summary>Parser work over the words whose search finished both before and after, summed as a Trial sums it.</summary>
 public sealed record CheckParserWork(long Before, long After, int Words, ParserWorkLeftOut LeftOut, bool GrammarLoadedInPart);
@@ -135,6 +146,22 @@ public sealed record CheckMissingValue(string PartOfSpeech, string? InflectionCl
     /// <summary>The most headwords one row names.</summary>
     public const int NamesShown = 10;
 }
+
+/// <summary>
+/// A listed form or variant entry added by the Draft whose bare form gets multiple readings differing only in
+/// values of one inflection feature because the entry names no value for that feature.
+/// </summary>
+/// <param name="Word">The word (surface form).</param>
+/// <param name="Feature">The inflection feature name (nested features joined with <c>.</c>).</param>
+/// <param name="Values">The distinct feature values seen across those bare-form readings, sorted ordinally.</param>
+/// <param name="ReadingCount">How many bare-form readings differed only in that feature.</param>
+/// <param name="EntryId">The canonical id of the added or linked entry.</param>
+public sealed record CheckUnmarkedVariant(
+    string Word,
+    string Feature,
+    IReadOnlyList<string> Values,
+    int ReadingCount,
+    string EntryId);
 
 /// <summary>One list of a check: every row, with its count.</summary>
 public sealed record CheckRows<T>(int Total, IReadOnlyList<T> Rows);
@@ -221,6 +248,14 @@ public sealed record CheckResponse(string Draft, string Revision, string Compare
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public CheckRows<CheckCategoryMoveDrop>? CategoryMoveDrops { get; init; }
+
+    /// <summary>
+    /// Advice: listed forms or variant entries the Draft adds whose bare form reads as multiple values of one inflection
+    /// feature because the entry names no value for that feature; null when none. Changes neither <see cref="Verdict"/>
+    /// nor the exit code.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CheckRows<CheckUnmarkedVariant>? UnmarkedVariants { get; init; }
 
     /// <summary>
     /// Words where a guessed root was refused because it matched a listed stem; omitted when none.

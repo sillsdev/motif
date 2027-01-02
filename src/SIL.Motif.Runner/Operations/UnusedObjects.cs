@@ -149,7 +149,7 @@ public static class UnusedObjects
         if (system is null || feature.Owner?.Guid != system.Guid || !system.FeaturesOC.Contains(feature))
             throw new InvalidOperationException(
                 $"'{kind}': '{id.Value}' is not a closed feature of the morphosyntactic feature system.");
-        var users = InflectionFeatureReferrers(feature);
+        var users = FeatureAndValueReferrers(feature);
         if (users.Count == 0) return;
         throw new InvalidOperationException(
             $"'{kind}': inflection feature '{id.Value}' is still used by {users.Count} object{(users.Count == 1 ? string.Empty : "s")}: " +
@@ -158,7 +158,49 @@ public static class UnusedObjects
             ". Remove the feature and its values from each referencing MSA, allomorph, template slot, stem name, inflection class, or category first.");
     }
 
-    private static IReadOnlyList<ICmObject> InflectionFeatureReferrers(IFsClosedFeature feature)
+    /// <summary>
+    /// Requires a symbolic value of a closed feature in the morphosyntactic feature system that nothing refers to and
+    /// that is not the feature's last remaining value.
+    /// </summary>
+    public static void RequireUnusedInflectionFeatureValue(LcmCache cache, IFsSymFeatVal value, CanonicalId id, string kind)
+    {
+        var system = cache.LangProject.MsFeatureSystemOA;
+        if (value.Owner is not IFsClosedFeature feature || system is null ||
+            feature.Owner?.Guid != system.Guid || !system.FeaturesOC.Contains(feature) || !feature.ValuesOC.Contains(value))
+            throw new InvalidOperationException(
+                $"'{kind}': '{id.Value}' is not a value of a closed feature in the morphosyntactic feature system.");
+        var users = Referrers(value);
+        if (users.Count > 0)
+            throw new InvalidOperationException(
+                $"'{kind}': inflection feature value '{id.Value}' is still used by {users.Count} object{(users.Count == 1 ? string.Empty : "s")}: " +
+                string.Join("; ", users.Take(10).Select(DescribeFeatureUser)) +
+                (users.Count > 10 ? $"; and {users.Count - 10} more" : string.Empty) +
+                ". Remove the value from each referencing MSA, allomorph, template slot, stem name, inflection class, or category first.");
+        if (feature.ValuesOC.Count <= 1)
+            throw new InvalidOperationException(
+                $"'{kind}': inflection feature value '{id.Value}' is the last value of its feature; delete the feature with compose-delete-inflection-feature instead.");
+    }
+
+    /// <summary>
+    /// Requires a closed feature of the phonological feature system that nothing refers to, including any reference
+    /// to one of its symbolic values (from phonemes, natural classes, phonological rules, or environments).
+    /// </summary>
+    public static void RequireUnusedPhonologicalFeature(LcmCache cache, IFsClosedFeature feature, CanonicalId id, string kind)
+    {
+        var system = cache.LangProject.PhFeatureSystemOA;
+        if (system is null || feature.Owner?.Guid != system.Guid || !system.FeaturesOC.Contains(feature))
+            throw new InvalidOperationException(
+                $"'{kind}': '{id.Value}' is not a closed feature of the phonological feature system.");
+        var users = PhonologicalFeatureReferrers(feature);
+        if (users.Count == 0) return;
+        throw new InvalidOperationException(
+            $"'{kind}': phonological feature '{id.Value}' is still used by {users.Count} object{(users.Count == 1 ? string.Empty : "s")}: " +
+            string.Join("; ", users.Take(10).Select(DescribePhonologicalFeatureUser)) +
+            (users.Count > 10 ? $"; and {users.Count - 10} more" : string.Empty) +
+            ". Remove the feature and its values from each referencing phoneme, natural class, phonological rule, or environment first.");
+    }
+
+    private static IReadOnlyList<ICmObject> FeatureAndValueReferrers(IFsClosedFeature feature)
     {
         var users = new Dictionary<Guid, ICmObject>();
         foreach (var user in Referrers(feature))
@@ -168,6 +210,69 @@ public static class UnusedObjects
                 users.TryAdd(user.Guid, user);
         return users.Values.OrderBy(user => user.ClassName, StringComparer.Ordinal)
             .ThenBy(user => user.Guid).ToArray();
+    }
+
+    // Follow PhFeatureConstraint to its holders; report the constraint itself when orphaned.
+    private static IReadOnlyList<ICmObject> PhonologicalFeatureReferrers(IFsClosedFeature feature)
+    {
+        var users = new Dictionary<Guid, ICmObject>();
+        foreach (var user in FeatureAndValueReferrers(feature))
+        {
+            if (user is IPhFeatureConstraint constraint)
+            {
+                var holders = Referrers(constraint);
+                if (holders.Count > 0)
+                    foreach (var holder in holders) users.TryAdd(holder.Guid, holder);
+                else
+                    users.TryAdd(constraint.Guid, constraint);
+            }
+            else
+            {
+                users.TryAdd(user.Guid, user);
+            }
+        }
+        return users.Values.OrderBy(user => user.ClassName, StringComparer.Ordinal)
+            .ThenBy(user => user.Guid).ToArray();
+    }
+
+    private static string DescribePhonologicalFeatureUser(ICmObject value)
+    {
+        var parts = new List<string>();
+        for (var current = value; current is not null; current = current.Owner)
+        {
+            if (!ReferenceEquals(current, value) && current is
+                IPhPhoneme or IPhNaturalClass or IPhRegularRule or IPhMetathesisRule or IPhEnvironment)
+            {
+                var label = PhonologicalHolderLabel(current);
+                parts.Add(label is null
+                    ? $"{current.ClassName} ({current.Guid:D})"
+                    : $"{current.ClassName} '{label}' ({current.Guid:D})");
+            }
+        }
+        var selfLabel = value is IPhPhoneme or IPhNaturalClass or IPhRegularRule or IPhMetathesisRule or IPhEnvironment
+            ? PhonologicalHolderLabel(value) : null;
+        var head = selfLabel is null
+            ? $"a {value.ClassName} ({value.Guid:D})"
+            : $"a {value.ClassName} '{selfLabel}' ({value.Guid:D})";
+        return parts.Count == 0 ? head : $"{head} of {string.Join(" of ", parts)}";
+    }
+
+    private static string? PhonologicalHolderLabel(ICmObject item)
+    {
+        var name = item switch
+        {
+            IPhPhoneme phoneme => phoneme.Name.BestAnalysisAlternative.Text is { Length: > 0 } n && n != "***"
+                ? n
+                : phoneme.CodesOS.FirstOrDefault()?.Representation.BestVernacularAlternative.Text,
+            IPhNaturalClass naturalClass => naturalClass.Name.BestAnalysisAlternative.Text,
+            IPhRegularRule rule => rule.Name.BestAnalysisAlternative.Text,
+            IPhMetathesisRule metathesis => metathesis.Name.BestAnalysisAlternative.Text,
+            IPhEnvironment environment => environment.StringRepresentation?.Text is { Length: > 0 } s
+                ? s
+                : environment.Name.BestAnalysisAlternative.Text,
+            _ => null,
+        };
+        return string.IsNullOrWhiteSpace(name) || name == "***" ? null : name;
     }
 
     private static string DescribeFeatureUser(ICmObject value)

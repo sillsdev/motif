@@ -36,11 +36,21 @@ public static class UnusedObjectDeleteOperationKinds
     /// <summary>Deletes an unreferenced closed morphosyntactic inflection feature and its symbolic values.</summary>
     public const string DeleteInflectionFeature = "grammar/fsFeatureSystem/deleteFeatures";
 
+    /// <summary>Deletes one unreferenced symbolic value of a closed morphosyntactic inflection feature.</summary>
+    public const string DeleteInflectionFeatureValue = "grammar/fsClosedFeature/deleteValues";
+
+    /// <summary>Deletes an unreferenced closed phonological feature and its symbolic values.</summary>
+    public const string DeletePhonologicalFeature = "grammar/phFeatureSystem/deleteFeatures";
+
 #pragma warning disable CA2255 // Load-time registration makes these kinds available before parsing and dispatch.
     [ModuleInitializer]
     internal static void Register()
     {
-        foreach (var kind in new[] { DeleteExceptionFeature, DeleteEnvironment, DeleteNaturalClass, DeleteInflectionClass, DeleteTextSegmentNote, DeleteInflectionFeature })
+        foreach (var kind in new[]
+        {
+            DeleteExceptionFeature, DeleteEnvironment, DeleteNaturalClass, DeleteInflectionClass, DeleteTextSegmentNote,
+            DeleteInflectionFeature, DeleteInflectionFeatureValue, DeletePhonologicalFeature,
+        })
         {
             OperationKindRegistry.Register(kind);
             OperationHandlerRegistry.Register(kind, new UnusedObjectDeleteHandler(kind));
@@ -97,6 +107,8 @@ internal sealed class UnusedObjectDeleteHandler(string kind) : IOperationHandler
         UnusedObjectDeleteOperationKinds.DeleteEnvironment => SnapshotFields.PhPhonDataEnvironments,
         UnusedObjectDeleteOperationKinds.DeleteNaturalClass => SnapshotFields.PhPhonDataNaturalClasses,
         UnusedObjectDeleteOperationKinds.DeleteInflectionFeature => SnapshotFields.FsFeatureSystemFeatures,
+        UnusedObjectDeleteOperationKinds.DeleteInflectionFeatureValue => SnapshotFields.FsClosedFeatureValues,
+        UnusedObjectDeleteOperationKinds.DeletePhonologicalFeature => SnapshotFields.FsFeatureSystemFeatures,
         _ => SnapshotFields.TextSegmentNotes,
     };
 
@@ -107,6 +119,8 @@ internal sealed class UnusedObjectDeleteHandler(string kind) : IOperationHandler
         UnusedObjectDeleteOperationKinds.DeleteNaturalClass => Cast(TargetResolution.Resolve<IPhNaturalClass>(cache, operation, kind)),
         UnusedObjectDeleteOperationKinds.DeleteInflectionClass => Cast(TargetResolution.Resolve<IMoInflClass>(cache, operation, kind)),
         UnusedObjectDeleteOperationKinds.DeleteInflectionFeature => Cast(TargetResolution.Resolve<IFsClosedFeature>(cache, operation, kind)),
+        UnusedObjectDeleteOperationKinds.DeleteInflectionFeatureValue => Cast(TargetResolution.Resolve<IFsSymFeatVal>(cache, operation, kind)),
+        UnusedObjectDeleteOperationKinds.DeletePhonologicalFeature => Cast(TargetResolution.Resolve<IFsClosedFeature>(cache, operation, kind)),
         _ => Cast(TargetResolution.Resolve<INote>(cache, operation, kind)),
     };
 
@@ -122,7 +136,11 @@ internal sealed class UnusedObjectDeleteHandler(string kind) : IOperationHandler
             case IPhEnvironment environment: UnusedObjects.RequireUnusedEnvironment(environment, id, kind); break;
             case IPhNaturalClass naturalClass: UnusedObjects.RequireUnusedNaturalClass(cache, naturalClass, id, kind); break;
             case IMoInflClass inflectionClass: UnusedObjects.RequireUnusedInflectionClass(inflectionClass, id, kind); break;
+            case IFsClosedFeature closedFeature when kind == UnusedObjectDeleteOperationKinds.DeletePhonologicalFeature:
+                UnusedObjects.RequireUnusedPhonologicalFeature(cache, closedFeature, id, kind);
+                break;
             case IFsClosedFeature inflectionFeature: UnusedObjects.RequireUnusedInflectionFeature(cache, inflectionFeature, id, kind); break;
+            case IFsSymFeatVal featureValue: UnusedObjects.RequireUnusedInflectionFeatureValue(cache, featureValue, id, kind); break;
             case INote note: UnusedObjects.RequireSegmentNote(note, id, kind); break;
         }
         return (id, target);

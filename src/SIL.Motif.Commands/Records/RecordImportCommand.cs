@@ -47,6 +47,9 @@ public static partial class RecordImportCommand
         if (request.Strict && request.DraftName is null)
             return Refused(RefusalCodes.RecordImportStrictNeedsDraft, FailureReason.InvalidArgument,
                 "Strict applies to staging, so it needs a Draft name.");
+        if (request.Append && request.DraftName is null)
+            return Refused(RefusalCodes.RecordImportAppendNeedsDraft, FailureReason.InvalidArgument,
+                "Append adds to an existing Draft, so it needs a Draft name.");
         string text;
         try
         {
@@ -117,8 +120,13 @@ public static partial class RecordImportCommand
                 ("changes", found.Plan.ChangeSet.Changes.Count.ToString()),
                 ("refusals", Refusals(found, found.Lowering).Count.ToString()));
 
-        var created = ProposalCommands.New(new(request.ProjectPath, MotifProductVersion.CurrentText, request.DraftName, "Record import"), actor);
-        if (!created.Succeeded) return CommandOutcome<RecordImportResponse>.Refused(created.Refusal!);
+        string? proposalId = null;
+        if (!request.Append)
+        {
+            var created = ProposalCommands.New(new(request.ProjectPath, MotifProductVersion.CurrentText, request.DraftName, "Record import"), actor);
+            if (!created.Succeeded) return CommandOutcome<RecordImportResponse>.Refused(created.Refusal!);
+            proposalId = created.Value!.ProposalId;
+        }
         BeforeStage.Value?.Invoke();
         // The stage plans the file again against the project it reads and stages only if that is what was previewed.
         var staged = ProposalCommands.StageRecordImport(request.ProjectPath, request.DraftName,
@@ -130,6 +138,7 @@ public static partial class RecordImportCommand
             }, found.Plan.Kind == RecordImportProvenance.LexiconKind, actor, RecordedEntry(Path.GetFileName(request.FilePath!), text, found), request.Autonomous);
         if (!staged.Succeeded)
         {
+            if (request.Append) return CommandOutcome<RecordImportResponse>.Refused(staged.Refusal!);
             // A Draft this command made and could not fill is not left behind.
             var discarded = ProposalCommands.DiscardNamedDraft(
                 new(request.ProjectPath, MotifProductVersion.CurrentText, request.DraftName, null), actor);
@@ -144,7 +153,7 @@ public static partial class RecordImportCommand
                 facts));
         }
         return CommandOutcome<RecordImportResponse>.Success(Summarize(found, staged.Value!.Lowering, DraftMode, request,
-            created.Value!.DraftName, created.Value.ProposalId));
+            staged.Value.Composed.DraftName, proposalId ?? staged.Value.ProposalId));
     }
 
     /// <summary>A folder's summary lists no rows; a row page holds fewer rows, not shorter ones, to fit.</summary>

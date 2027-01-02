@@ -41,6 +41,7 @@ internal static class ReviewTrialCapture
             try
             {
                 var configuration = new ProjectConfigurationReader().Read(project);
+                var wordSetAudit = ReviewWordSetAudit.Scan(project, configuration);
                 // Only declared [gate] word-sets belong to a Trial.
                 var selected = new HashSet<string>(configuration.GateWordSets ?? [], StringComparer.Ordinal);
                 var current = CurrentEvidenceQuery.ReadCurrentEvidence(database, project,
@@ -111,6 +112,8 @@ internal static class ReviewTrialCapture
                         GainGate = configuration.GainGate,
                         ParsimonyBlockOn = configuration.ParsimonyBlockOn.Count == 0 ? null : configuration.ParsimonyBlockOn,
                         UnlistedWordSets = configuration.UnlistedWordSets is { Count: > 0 } unlisted ? unlisted : null,
+                        UnregisteredWordSets = wordSetAudit.Unregistered is { Count: > 0 } unregistered ? unregistered : null,
+                        UnreadableWordSets = wordSetAudit.Unreadable is { Count: > 0 } unreadable ? unreadable : null,
                         VariantForms = VariantFormCapture.Read(cache, request.ReviewProposal),
                         RecordImport = request.ReviewProposal is { } stored &&
                             RecordImportProvenance.WritesEveryOperation(ProposalJsonParser.Parse(JobCommands.CanonicalProposalJson(stored))),

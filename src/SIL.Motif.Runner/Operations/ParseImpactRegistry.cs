@@ -380,6 +380,7 @@ public static class ParseImpactRegistry
 
             // Features.
             ["grammar/fsFeatureSystem"] = Follow(),
+            ["grammar/phFeatureSystem"] = Follow(),
             ["grammar/fsFeatDefn"] = Follow("name"),
             ["grammar/fsClosedFeature"] = Follow(),
             ["grammar/fsSymFeatVal"] = Follow("name"),
@@ -440,6 +441,7 @@ public static class ParseImpactRegistry
 
             // Metadata, glosses, bibliography (AlwaysNeutral + BothTrialAndReadiness)
             [AttributionOperationKinds.AppendToBibliography] = AlwaysNeutral(SnapshotFields.LexEntryBibliography, ParseNeutralFamily.Metadata, "bibliography is read by no parse"),
+            [AttributionOperationKinds.ReplaceInBibliography] = AlwaysNeutral(SnapshotFields.LexEntryBibliography, ParseNeutralFamily.Metadata, "bibliography is read by no parse"),
             [LexEntryBibliographyOperationKinds.SetBibliography] = AlwaysNeutral(SnapshotFields.LexEntryBibliography, ParseNeutralFamily.Metadata, "bibliography is read by no parse"),
             [LexEntryBibliographyOperationKinds.ClearBibliography] = AlwaysNeutral(SnapshotFields.LexEntryBibliography, ParseNeutralFamily.Metadata, "bibliography is read by no parse"),
             [CatalogSourceIdOperationKinds.Set] = AlwaysNeutral(SnapshotFields.CatalogSourceId, ParseNeutralFamily.Metadata, "catalogSourceId is glossing and export metadata read by no parse"),
@@ -645,6 +647,7 @@ public static class ParseImpactRegistry
         "grammar/phSimpleContextSeg",
         "grammar/phSimpleContextBdry",
         "grammar/fsFeatureSystem",
+        "grammar/phFeatureSystem",
         "grammar/fsFeatDefn",
         "grammar/fsClosedFeature",
         "grammar/fsSymFeatVal",

@@ -63,9 +63,14 @@ public sealed class CorpusWordList
     // How often the splitter parted a folder's words at each apostrophe or hyphen between letters or digits.
     private readonly IReadOnlyDictionary<int, long> _parted;
 
-    private CorpusWordList(List<CorpusEntry> words, CorpusOptions options, IReadOnlyDictionary<int, long>? parted = null)
+    // How often the splitter kept a declared apostrophe at a word's start or end.
+    private readonly IReadOnlyDictionary<int, long> _edgeApostrophes;
+
+    private CorpusWordList(List<CorpusEntry> words, CorpusOptions options, IReadOnlyDictionary<int, long>? parted = null,
+        IReadOnlyDictionary<int, long>? edgeApostrophes = null)
     {
         _parted = parted ?? new Dictionary<int, long>();
+        _edgeApostrophes = edgeApostrophes ?? new Dictionary<int, long>();
         Words = words;
         Options = options;
         Segments = options.Segments ?? CorpusSegments.None;
@@ -80,12 +85,13 @@ public sealed class CorpusWordList
     public CorpusOptions Options { get; }
 
     /// <summary>
-    /// What to know of how a folder's words were split: that no file or shared definition held the writing system, and one
-    /// line for each apostrophe or hyphen that stood between letters or digits and parted a word, with how often. It changes no word.
+    /// What to know of how a folder's words were split: that no file or shared definition held the writing system, one
+    /// line for each apostrophe or hyphen that stood between letters or digits and parted a word, and one line for each
+    /// declared apostrophe kept at a word edge, with how often. It changes no word.
     /// </summary>
     public IReadOnlyList<string> Warnings => WritingSystemSource == FromStandardDefinition
-        ? [StandardDefinitionNotice, .. PartedWarnings]
-        : [.. PartedWarnings];
+        ? [StandardDefinitionNotice, .. PartedWarnings, .. EdgeApostropheWarnings]
+        : [.. PartedWarnings, .. EdgeApostropheWarnings];
 
     /// <summary>Where the writing system that split a folder's words came from; null when no project's did.</summary>
     public string? WritingSystemSource { get; private init; }
@@ -97,6 +103,10 @@ public sealed class CorpusWordList
     private IEnumerable<string> PartedWarnings => _parted.OrderBy(pair => pair.Key).Select(pair =>
         $"The folder's words are parted at U+{pair.Key:X4} ({new Rune(pair.Key)}) between letters or digits {pair.Value.ToString("N0", CultureInfo.InvariantCulture)} " +
         (pair.Value == 1 ? "time" : "times") + ", because the project's Valid Characters do not declare it.");
+
+    private IEnumerable<string> EdgeApostropheWarnings => _edgeApostrophes.OrderBy(pair => pair.Key).Select(pair =>
+        $"The folder's words keep U+{pair.Key:X4} ({new Rune(pair.Key)}) at a word edge {pair.Value.ToString("N0", CultureInfo.InvariantCulture)} " +
+        (pair.Value == 1 ? "time" : "times") + ", because the project's Valid Characters declare it.");
 
     /// <summary>The graphemes used to segment forms.</summary>
     public CorpusSegments Segments { get; }
@@ -149,8 +159,8 @@ public sealed class CorpusWordList
         return new CorpusWordList(list, options);
     }
 
-    private CorpusWordList With(IReadOnlyDictionary<int, long> parted, string? source) =>
-        new([.. Words], Options, parted) { HasCounts = HasCounts, WritingSystemSource = source };
+    private CorpusWordList With(IReadOnlyDictionary<int, long> parted, IReadOnlyDictionary<int, long> edgeApostrophes, string? source) =>
+        new([.. Words], Options, parted, edgeApostrophes) { HasCounts = HasCounts, WritingSystemSource = source };
 
     /// <summary>
     /// The same corpus with each type that has a standing disposition carrying its category. <paramref name="categoryByKey"/> is keyed by
@@ -160,7 +170,7 @@ public sealed class CorpusWordList
     {
         ArgumentNullException.ThrowIfNull(categoryByKey);
         return new CorpusWordList([.. Words.Select(word => categoryByKey.TryGetValue(SIL.Motif.Contract.Dispositions.WordTypeKey.Of(word.Form), out var category)
-            ? word with { Disposition = category } : word)], Options, _parted) { HasCounts = HasCounts, WritingSystemSource = WritingSystemSource };
+            ? word with { Disposition = category } : word)], Options, _parted, _edgeApostrophes) { HasCounts = HasCounts, WritingSystemSource = WritingSystemSource };
     }
 
     /// <summary>
@@ -171,7 +181,7 @@ public sealed class CorpusWordList
     {
         ArgumentNullException.ThrowIfNull(sectionsByKey);
         return new CorpusWordList([.. Words.Select(word => sectionsByKey.TryGetValue(SIL.Motif.Contract.Dispositions.WordTypeKey.Of(word.Form), out var sections)
-            ? word with { Guide = sections } : word)], Options, _parted) { HasCounts = HasCounts, WritingSystemSource = WritingSystemSource };
+            ? word with { Guide = sections } : word)], Options, _parted, _edgeApostrophes) { HasCounts = HasCounts, WritingSystemSource = WritingSystemSource };
     }
 
     /// <summary>Reads a TSV file, a weights <c>.json</c> file or a folder of <c>.txt</c> files.</summary>
@@ -207,6 +217,7 @@ public sealed class CorpusWordList
         var all = new List<CorpusEntry>();
         CorpusWordList? only = null;
         var parted = new Dictionary<int, long>();
+        var edgeApostrophes = new Dictionary<int, long>();
         var counted = true;
         string? source = null;
         foreach (var path in paths)
@@ -218,12 +229,14 @@ public sealed class CorpusWordList
             all.AddRange(list.Words);
             foreach (var (mark, times) in list._parted)
                 parted[mark] = parted.GetValueOrDefault(mark) + times;
+            foreach (var (mark, times) in list._edgeApostrophes)
+                edgeApostrophes[mark] = edgeApostrophes.GetValueOrDefault(mark) + times;
             only = list;
         }
         sources = infos;
         if (paths.Count == 1) return only!;
-        var merged = FromCounts(all, options).With(parted, source);
-        return counted ? merged : new CorpusWordList([.. merged.Words], merged.Options, parted) { HasCounts = false, WritingSystemSource = source };
+        var merged = FromCounts(all, options).With(parted, edgeApostrophes, source);
+        return counted ? merged : new CorpusWordList([.. merged.Words], merged.Options, parted, edgeApostrophes) { HasCounts = false, WritingSystemSource = source };
     }
 
     /// <summary>Reads a weights file: one JSON object whose names are forms and whose values are whole-number counts.</summary>
@@ -331,6 +344,7 @@ public sealed class CorpusWordList
         var foldCase = options?.FoldCase ?? false;
         var parts = new Dictionary<int, bool>();
         var parted = new Dictionary<int, long>();
+        var edgeApostrophes = new Dictionary<int, long>();
         foreach (var file in Directory.EnumerateFiles(folder, "*.txt", SearchOption.AllDirectories).OrderBy(file => file, StringComparer.Ordinal))
         {
             var text = File.ReadAllText(file, Encoding.UTF8);
@@ -338,11 +352,31 @@ public sealed class CorpusWordList
                 ? split(text).Select(word => Normalize(word, foldCase))
                 : Tokenize(text, foldCase, options?.SplitHyphens ?? false);
             foreach (var token in tokens)
+            {
                 counts[token] = counts.GetValueOrDefault(token) + 1;
+                if (options?.Splitter is not null) CountEdgeApostrophes(token, edgeApostrophes);
+            }
             if (options?.PartsAt is { } partsAt) CountParted(text, partsAt, parts, parted);
         }
         return FromCounts(counts.Select(pair => new CorpusEntry(pair.Key, pair.Value)), options)
-            .With(parted, options?.SplitterSource?.Invoke());
+            .With(parted, edgeApostrophes, options?.SplitterSource?.Invoke());
+    }
+
+    private static void CountEdgeApostrophes(string token, Dictionary<int, long> edgeApostrophes)
+    {
+        var hasWord = false;
+        Rune first = default, last = default;
+        var count = 0;
+        foreach (var rune in token.EnumerateRunes())
+        {
+            if (count == 0) first = rune;
+            last = rune;
+            if (IsBesideWord(rune)) hasWord = true;
+            count++;
+        }
+        if (!hasWord) return;
+        if (IsApostrophe(first)) edgeApostrophes[first.Value] = edgeApostrophes.GetValueOrDefault(first.Value) + 1;
+        if (count > 1 && IsApostrophe(last)) edgeApostrophes[last.Value] = edgeApostrophes.GetValueOrDefault(last.Value) + 1;
     }
 
     private static void CountParted(string text, Func<string, bool> partsAt, Dictionary<int, bool> parts,
@@ -365,7 +399,9 @@ public sealed class CorpusWordList
     private static bool IsBesideWord(Rune rune) => IsWordRune(rune) || Rune.IsDigit(rune);
 
     // The apostrophes and hyphens a writing system may or may not count as part of a word.
-    private static bool IsJoiner(Rune rune) => rune.Value is 0x27 or 0x2019 or 0x2BC or 0x2D or 0x2010 or 0x2011;
+    private static bool IsApostrophe(Rune rune) => rune.Value is 0x27 or 0x2019 or 0x2BC;
+
+    private static bool IsJoiner(Rune rune) => IsApostrophe(rune) || rune.Value is 0x2D or 0x2010 or 0x2011;
 
     /// <summary>
     /// Splits running text into words: maximal runs of Unicode letters and combining marks, NFC. An apostrophe (U+0027,
