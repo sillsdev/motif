@@ -67,6 +67,8 @@ public static class TrialReportRowsExport
                 var lists = new List<TrialLossList>();
                 var witnesses = 0;
                 var stoppedRows = 0;
+                var gainedRows = 0;
+                var lostRows = 0;
                 var comparisonComplete = false;
                 Refusal? pageRefusal = null;
                 var senseOrder = new SenseOrder(database, project, key);
@@ -161,6 +163,40 @@ public static class TrialReportRowsExport
                         if (pageRefusal is not null) break;
                         lists.Add(new TrialLossList(Wire(flag), total, written, availability));
                     }
+                    if (pageRefusal is null && (selection.Gained || selection.Lost))
+                    {
+                        var delta = TrialReadingDelta.ReadChanged(database, project, projectPath, report.Pins.TrialJobId);
+                        if (!delta.Succeeded)
+                        {
+                            pageRefusal = delta.Refusal!;
+                        }
+                        else
+                        {
+                            var measuredForms = delta.Value!.Forms;
+                            if (selection.Gained)
+                            {
+                                foreach (var form in measuredForms
+                                    .Where(item => item.Classes.Contains(ReadingDeltaClasses.Gained))
+                                    .OrderBy(item => item.Word, StringComparer.Ordinal)
+                                    .ThenBy(item => item.CaseKey, StringComparer.Ordinal))
+                                {
+                                    Line("gained", null, TrialReadingDelta.Row(form));
+                                    gainedRows++;
+                                }
+                            }
+                            if (selection.Lost)
+                            {
+                                foreach (var form in measuredForms
+                                    .Where(item => item.Classes.Contains(ReadingDeltaClasses.Lost))
+                                    .OrderBy(item => item.Word, StringComparer.Ordinal)
+                                    .ThenBy(item => item.CaseKey, StringComparer.Ordinal))
+                                {
+                                    Line("lost", null, TrialReadingDelta.Row(form));
+                                    lostRows++;
+                                }
+                            }
+                        }
+                    }
                     if (pageRefusal is null && selection.Rows)
                     {
                         var jobId = report.Pins.TrialJobId;
@@ -234,7 +270,8 @@ public static class TrialReportRowsExport
                     attestation is null ? 0 : newlyLost.Count, attestation is null ? 0 : newlyLost.Count(row => row.Signature is not null),
                     bytes, Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant(), report.ReportId, report.ReportDigest,
                     attestation is not null, attestation?.Complete ?? false, attestation?.WaivedWords ?? [],
-                    attestation?.Limitations ?? [], report.Pins.TrialJobId, witnesses, comparisonComplete, lists, stoppedRows));
+                    attestation?.Limitations ?? [], report.Pins.TrialJobId, witnesses, comparisonComplete, lists, stoppedRows,
+                    selection.Gained ? gainedRows : null, selection.Lost ? lostRows : null));
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
@@ -371,8 +408,10 @@ public static class TrialReportRowsExport
     }
 }
 
-/// <summary>Which lines <c>--out</c> writes: the whole report as line 1, the row lines, the stopped lines, and a last check line.</summary>
+/// <summary>Which lines <c>--out</c> writes: the whole report as line 1, the row lines, the stopped lines, and compact gained/lost wordform lines.</summary>
 /// <param name="Report">Write the report line.</param>
 /// <param name="Rows">Write the retirement, stopped, loss and witness lines.</param>
 /// <param name="Stopped">Write the stopped lines even when <paramref name="Rows"/> is false.</param>
-public sealed record TrialRowsSelection(bool Report = true, bool Rows = true, bool Stopped = false);
+/// <param name="Gained">Write one <c>gained</c> line per newly parsed wordform (no reading before, at least one after).</param>
+/// <param name="Lost">Write one <c>lost</c> line per newly unparsed wordform (at least one reading before, none after).</param>
+public sealed record TrialRowsSelection(bool Report = true, bool Rows = true, bool Stopped = false, bool Gained = false, bool Lost = false);

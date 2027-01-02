@@ -1565,8 +1565,8 @@ public static class CommandCatalog
         {
             Cli = new CliCommandMetadata("Commands", "proposal trial", new[] { "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] [--limit <1-200>] [--json]",
                 "proposal trial --project <fwdata> <proposalId> --latest [--json]",
-                "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] --out <file.jsonl> [--force] [--select <report|rows|stopped,...|open>] [--json]",
-                "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] --refresh-report [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-open <file>] [--expect-work <reason>] [--expect-lost-reading <file>] [--expect-split-listed <reason>] [--expect-declared-sets <digest>] [--out <file.jsonl> [--select <report|rows|stopped,...|open>]] [--json]" })
+                "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] --out <file.jsonl> [--force] [--select <report|rows|stopped|gained|lost,...|open|doubled|lost-readings>] [--json]",
+                "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] --refresh-report [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-open <file>] [--expect-work <reason>] [--expect-lost-reading <file>] [--expect-split-listed <reason>] [--expect-declared-sets <digest>] [--out <file.jsonl> [--select <report|rows|stopped|gained|lost,...|open|doubled|lost-readings>]] [--json]" })
             {
                 Syntax = new CliCommandSyntax("proposal trial",
                 [
@@ -1579,7 +1579,7 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("limit", "<1-200>"),
                     CliCommandSyntax.Opt("out", "<file.jsonl>"),
                     CliCommandSyntax.Flag("force", acceptsExplicitBool: true),
-                    CliCommandSyntax.Opt("select", "<report|rows|stopped,...|open>"),
+                    CliCommandSyntax.Opt("select", "<report|rows|stopped|gained|lost,...|open|doubled|lost-readings>"),
                     CliCommandSyntax.Flag("refresh-report"),
                     CliCommandSyntax.Opt("expect-loss", "<file>"),
                     CliCommandSyntax.Opt("expect-declared-sets", "<digest>"),

@@ -129,7 +129,8 @@ public static class ProposalTrialReads
             return Bad("--latest takes no other selector.", "latest");
         if (request.Select is not null && request.Out is null) return Bad("--select needs --out.", "out");
         if (request.Select is not null && !ValidSelect(request.Select))
-            return Bad("--select is a comma-separated combination of report, rows and stopped, or open alone.", "report", "rows", "stopped", "open");
+            return Bad("--select is a comma-separated combination of report, rows, stopped, gained and lost, or open, doubled or lost-readings alone.",
+                "report", "rows", "stopped", "gained", "lost", "open", "doubled", "lost-readings");
         if ((request.ExpectLoss is not null || request.ExpectCapped is not null || request.ExpectDeclaredSets is not null ||
                 request.ExpectOpen is not null || request.ExpectWork is not null || request.ExpectLostReading is not null ||
                 request.ExpectSplitListed is not null || request.ExpectGoldDoubled is not null) && !request.RefreshReport)
@@ -311,8 +312,11 @@ public static class ProposalTrialReads
         string? parserPath, ReportView? knownReport = null)
     {
         if (request.Select == OpenSelect) return OutOpen(request, review, actor, parserPath);
+        if (request.Select == DoubledSelect) return OutDoubled(request, review, actor, parserPath);
+        if (request.Select == LostReadingsSelect) return OutLostReadings(request, review, actor, parserPath);
         var parts = request.Select?.Split(',') ?? ["report", "rows"];
-        var selection = new TrialRowsSelection(parts.Contains("report"), parts.Contains("rows"), parts.Contains("stopped"));
+        var selection = new TrialRowsSelection(parts.Contains("report"), parts.Contains("rows"), parts.Contains("stopped"),
+            parts.Contains("gained"), parts.Contains("lost"));
         var written = TrialReportRowsExport.Write(request.ProjectPath, review, request.Out!, selection, actor, parserPath, request.Force);
         if (!written.Succeeded) return Refuse(written.Refusal!);
         var node = ProjectionJson.ToNode(written.Value!)!.AsObject();
@@ -327,17 +331,14 @@ public static class ProposalTrialReads
     }
 
     private const string OpenSelect = "open";
+    private const string DoubledSelect = "doubled";
+    private const string LostReadingsSelect = "lost-readings";
 
     // Every word the report holds or already excuses, so the file replaces an earlier --expect-open list whole.
     private static CommandOutcome<ProposalTrialAnswer> OutOpen(ProposalTrialRequest request, ReviewReadRequest review, Actor actor, string? parserPath)
     {
-        if (OutFileGuard.Check(request.Out!, request.Force, request.ProjectPath, actor) is { } confined) return Refuse(confined);
-        var read = TrialReviewReads.ReadStoredWhole(request.ProjectPath, review, parserPath);
-        if (!read.Succeeded) return Refuse(read.Refusal!);
-        if (read.Value is AppliedTrialResult applied) return Refuse(ProposalAppliedRecord.NoTrialRows(request.ProjectPath, applied));
-        if (read.Value is not AvailableTrialResult { Report: { } report }) return Refuse(new Refusal(RefusalCodes.DifferenceNoTrial,
-            FailureReason.NotFound, "The Proposal has no saved Trial report to read."));
-        if (report.OpenWords is null && report.OpenWaivedWords is null) return Refuse(new Refusal(
+        if (ReadReportForDeclaration(request, review, actor, parserPath, out var report) is { } refused) return Refuse(refused);
+        if (report!.OpenWords is null && report.OpenWaivedWords is null) return Refuse(new Refusal(
             RefusalCodes.TrialOpenWordsNotRecorded, FailureReason.Refused,
             "This Trial's report does not record which words have no reading, so no list can be written. Run the Trial again: " +
             "motif trial --project <fwdata> " + report.Pins.ProposalId));
@@ -351,6 +352,72 @@ public static class ProposalTrialReads
             ["exportPath"] = MachineScope.FullPath(request.Out!), ["written"] = OpenSelect, ["words"] = lines.Length,
             ["reportId"] = report.ReportId,
         }.ToJsonString());
+    }
+
+    // Keeps existing reasons; undeclared words get an empty reason so they keep holding.
+    private static CommandOutcome<ProposalTrialAnswer> OutDoubled(ProposalTrialRequest request, ReviewReadRequest review, Actor actor, string? parserPath)
+    {
+        if (ReadReportForDeclaration(request, review, actor, parserPath, out var report) is { } refused) return Refuse(refused);
+        if (report!.HeldWords is null && report.DoubledWords is null && report.HeldWaivedWords is null)
+            return Refuse(new Refusal(RefusalCodes.TrialExportUnavailable, FailureReason.Refused,
+                "This Trial's report does not record which words doubled, so no list can be written. Run the Trial again: " +
+                "motif trial --project <fwdata> " + report.Pins.ProposalId));
+        var byWord = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var waived in report.HeldWaivedWords ?? [])
+        {
+            var key = waived.Split('\t', 2)[0].Trim().Normalize(System.Text.NormalizationForm.FormC);
+            if (key.Length > 0) byWord.TryAdd(key, waived);
+        }
+        foreach (var word in (report.HeldWords ?? []).Concat(report.DoubledWords ?? []))
+        {
+            var key = word.Trim().Normalize(System.Text.NormalizationForm.FormC);
+            if (key.Length > 0) byWord.TryAdd(key, word + "\t");
+        }
+        var lines = byWord.Values.Order(StringComparer.Ordinal).ToArray();
+        var bytes = new System.Text.UTF8Encoding(false).GetBytes(string.Concat(lines.Select(line => line + "\n")));
+        if (OutFileGuard.WriteFile(request.Out!, bytes, request.Force, request.ProjectPath, actor) is { } failed) return Refuse(failed);
+        return Answer(new JsonObject
+        {
+            ["exportPath"] = MachineScope.FullPath(request.Out!), ["written"] = DoubledSelect, ["words"] = lines.Length,
+            ["reportId"] = report.ReportId,
+        }.ToJsonString());
+    }
+
+    // Keeps existing reasons; undeclared causes get an empty reason so they keep holding.
+    private static CommandOutcome<ProposalTrialAnswer> OutLostReadings(ProposalTrialRequest request, ReviewReadRequest review, Actor actor, string? parserPath)
+    {
+        if (ReadReportForDeclaration(request, review, actor, parserPath, out var report) is { } refused) return Refuse(refused);
+        if (report!.Losses?.LostGoldReadings is not { } groups)
+            return Refuse(new Refusal(RefusalCodes.TrialExportUnavailable, FailureReason.Refused,
+                "This Trial's report does not record lost-reading causes, so no list can be written. Run the Trial again: " +
+                "motif trial --project <fwdata> " + report.Pins.ProposalId));
+        var byCause = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var group in groups.Where(item => item.Reason is not null))
+            byCause.TryAdd(group.Cause, group.DeclarationLine(group.Reason!));
+        foreach (var group in groups.Where(item => item.Reason is null))
+            byCause.TryAdd(group.Cause, group.DeclarationLine(string.Empty));
+        var lines = byCause.Values.Order(StringComparer.Ordinal).ToArray();
+        var bytes = new System.Text.UTF8Encoding(false).GetBytes(string.Concat(lines.Select(line => line + "\n")));
+        if (OutFileGuard.WriteFile(request.Out!, bytes, request.Force, request.ProjectPath, actor) is { } failed) return Refuse(failed);
+        return Answer(new JsonObject
+        {
+            ["exportPath"] = MachineScope.FullPath(request.Out!), ["written"] = LostReadingsSelect, ["causes"] = lines.Length,
+            ["reportId"] = report.ReportId,
+        }.ToJsonString());
+    }
+
+    private static Refusal? ReadReportForDeclaration(ProposalTrialRequest request, ReviewReadRequest review, Actor actor,
+        string? parserPath, out ReportView? report)
+    {
+        report = null;
+        if (OutFileGuard.Check(request.Out!, request.Force, request.ProjectPath, actor) is { } confined) return confined;
+        var read = TrialReviewReads.ReadStoredWhole(request.ProjectPath, review, parserPath);
+        if (!read.Succeeded) return read.Refusal!;
+        if (read.Value is AppliedTrialResult applied) return ProposalAppliedRecord.NoTrialRows(request.ProjectPath, applied);
+        if (read.Value is not AvailableTrialResult { Report: { } found }) return new Refusal(RefusalCodes.DifferenceNoTrial,
+            FailureReason.NotFound, "The Proposal has no saved Trial report to read.");
+        report = found;
+        return null;
     }
 
     private static JsonArray UnresolvedWords(ProposalTrialRequest request, ReviewReadRequest review, string? parserPath,
@@ -379,9 +446,9 @@ public static class ProposalTrialReads
 
     private static bool ValidSelect(string select)
     {
-        if (select == OpenSelect) return true;
+        if (select is OpenSelect or DoubledSelect or LostReadingsSelect) return true;
         var parts = select.Split(',');
-        return parts.Length > 0 && parts.All(part => part is "report" or "rows" or "stopped");
+        return parts.Length > 0 && parts.All(part => part is "report" or "rows" or "stopped" or "gained" or "lost");
     }
 
     private static Refusal Invalid(string message) => new(RefusalCodes.TrialCheckInvalid, FailureReason.InvalidArgument, message);

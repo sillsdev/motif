@@ -160,6 +160,24 @@ public static class TrialReadingDelta
     internal sealed record TrialMeasure(TrialHandle Receipt, Measured Measured,
         IReadingCauseSource? Causes, Lazy<AlertRead> Alerts);
 
+    /// <summary>The changed forms of Trial <paramref name="jobId"/> read over an already-open store, using the fast path that skips unchanged rows.</summary>
+    internal static CommandOutcome<Measured> ReadChanged(MotifDatabase database,
+        SIL.Motif.Contract.Projects.ProjectLocator project, string projectPath, string jobId)
+    {
+        try
+        {
+            var handle = Locate(database, project, new ReadTrialDeltaRequest(projectPath, JobId: jobId));
+            if (handle is null) return CommandOutcome<Measured>.Refused(NoExport(database, projectPath, jobId));
+            return CommandOutcome<Measured>.Success(Measure(database, handle, patterns: false, changedOnly: true));
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or
+            UnauthorizedAccessException or JsonException or AssessmentExpiredException)
+        {
+            return Refused<Measured>(RefusalCodes.TrialExportUnavailable, FailureReason.Refused,
+                "The retained Trial evidence could not be read.");
+        }
+    }
+
     /// <summary>The Alerts of the Trial <paramref name="jobId"/>, raised from the project as it stands now.</summary>
     internal static CommandOutcome<AlertRead> ReadAlerts(string projectPath, string jobId, Action<Measured>? also = null)
     {
@@ -981,7 +999,7 @@ public static class TrialReadingDelta
 
     private static long Count(IEnumerable<ReadingDeltaForm> forms, string name) => forms.Count(form => form.Classes.Contains(name));
 
-    private static ReadingDeltaWord Row(ReadingDeltaForm form) =>
+    internal static ReadingDeltaWord Row(ReadingDeltaForm form) =>
         new(form.Word, form.CaseKey, form.BeforeCount, form.AfterCount,
             [.. form.Retired.Select(Reading)], [.. form.Added.Select(Reading)],
             form.SenseChanged,
