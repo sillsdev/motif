@@ -189,6 +189,120 @@ public sealed class ForegroundGateSequenceTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public async Task AForegroundApplyReusesTheLoadedProjectForTheSourceIndexWithoutLoadingAgain()
+    {
+        const string word = "gate-apply-one-load";
+        var (path, pending) = NewPendingChange(word);
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, Version, PendingChanges.DraftName, pending.Revision));
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        var root = RootFor(path);
+        var parser = FakeParser.ExecutablePath;
+        var proposalId = finalized.Value!.ProposalId;
+        await using (var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(root)))
+        {
+            var dryRun = JobCommands.EnqueueDryRun(new EnqueueDryRunRequest(path, Version, proposalId, NoBackground: true));
+            Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
+            runner.Start(path);
+            Assert.True(JobCommands.WaitForDryRun(new WaitForDryRunRequest(path, Version, proposalId, dryRun.Value!.JobId,
+                StepBound), wakeRunner: () => runner.Start(path)).Succeeded);
+            var trial = TrialWorkflow.Enqueue(new EnqueueTrialRequest(path, Version, proposalId, Words: [word],
+                NoBackground: true), root, parser, CancellationToken.None);
+            Assert.True(trial.Succeeded, trial.Refusal?.Message);
+            runner.Start(path);
+            var waited = JobCommands.WaitForJob(new WaitForJobRequest(path, trial.Value!.Job.JobId, Version, StepBound),
+                () => runner.Start(path));
+            Assert.Equal(JobStatus.Completed, waited.Value!.Status);
+            await Wait.Bound(runner.WhenIdleAsync(), "the runner went idle after trial", StepBound);
+        }
+
+        // Force the Source index to be stale so Apply cannot take TryKeep and must actually rebuild it.
+        using (var staleDb = ProjectMotifDatabase.Open(path))
+            SIL.Motif.Worker.Sources.SourceIndexRefresh.MarkPending(staleDb);
+
+        var (applied, applyCost) = await CommandCost.OfAsync(() => Wait.Bound(Task.Run(() =>
+            PendingChangesWorkflow.Apply(new ApplyProposalRequest(path, proposalId, null, TestActors.Person,
+                NoBackground: true), parserPath: parser)), "foreground apply finished", StepBound),
+            () => [Path.GetDirectoryName(path)!]);
+
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        Assert.Equal(1, applied.Value!.Timings!.ProjectLoads);
+        Assert.Equal(1, applyCost.ProjectLoads);
+        Assert.False(applied.Value.Timings.Stages.ContainsKey("file-copy"));
+        Assert.Equal("ready", SourceIndexStatuses(path).Distinct().Single());
+        Assert.DoesNotContain(JobRows(path), row => row.StartsWith("source-index:", StringComparison.Ordinal));
+        using var database = ProjectMotifDatabase.Open(path);
+        Assert.True(SIL.Motif.Worker.Sources.SourceIndexRefresh.IsCurrent(database));
+    }
+
+    [Fact]
+    public async Task ApplyClosesAnAutoFiledTrackerIssueWithItsReceiptNoteAndLeavesManualIssuesOpen()
+    {
+        const string word = "gate-apply-tracker";
+        using var scratch = pristine.NewScratch();
+        var path = scratch.ProjectId.Path;
+        SIL.Motif.LiveHost.Issues.MotifIssueSchema.Create(scratch);
+        new FwDataProjectLoader().SavePrivate(scratch);
+        var root = RootFor(path);
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path, NoBackground: true), root).Succeeded);
+
+        // Auto-filed tracker Proposal (no --resolves link).
+        var autoDraft = "auto-tracker";
+        Assert.True(ProposalCommands.New(new NewDraftRequest(path, Version, autoDraft, "Auto tracked change"), TestActors.Person).Succeeded);
+        var senseId = CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value;
+        Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, Version, autoDraft, senseId, "en", "tracked"), TestActors.Person).Succeeded);
+        var autoId = ProposalCommands.Show(new ShowProposalRequest(path, Version, autoDraft), TestActors.Person).Value!.ProposalId;
+        Assert.True(ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, autoId, "Changes a gloss.")).Succeeded);
+        Assert.True(ProposalCommands.SetBlackRecord(new SetBlackRecordRequest(path, Version, autoDraft,
+            NotApplicable: "glosses", Reason: "Test gloss"), TestActors.Person).Succeeded);
+        var finalizedAuto = ProposalCommands.Finalize(new FinalizeRequest(path, Version, autoDraft), TestActors.Person);
+        Assert.True(finalizedAuto.Succeeded, finalizedAuto.Refusal?.Message);
+        Assert.True(finalizedAuto.Value!.ItemFiled);
+        var autoIssueId = finalizedAuto.Value.TrackedBy!;
+
+        // Manual issue linked via --resolves to the same Proposal (must stay open).
+        var manualAdded = IssueCommands.Add(new AddIssueRequest(path, Version, "Manual backlog item"), TestActors.Person);
+        Assert.True(manualAdded.Succeeded, manualAdded.Refusal?.Message);
+        var manualIssueId = manualAdded.Value!.Item.Id;
+        Assert.True(IssueCommands.Link(new LinkIssueRequest(path, Version, manualIssueId, ResolvedBy: autoId), TestActors.Person).Succeeded);
+
+        var parser = FakeParser.ExecutablePath;
+        await using (var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(root)))
+        {
+            var dryRun = JobCommands.EnqueueDryRun(new EnqueueDryRunRequest(path, Version, autoId, NoBackground: true));
+            Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
+            runner.Start(path);
+            Assert.True(JobCommands.WaitForDryRun(new WaitForDryRunRequest(path, Version, autoId, dryRun.Value!.JobId,
+                StepBound), wakeRunner: () => runner.Start(path)).Succeeded);
+            var trial = TrialWorkflow.Enqueue(new EnqueueTrialRequest(path, Version, autoId, Words: [word],
+                NoBackground: true), root, parser, CancellationToken.None);
+            Assert.True(trial.Succeeded, trial.Refusal?.Message);
+            runner.Start(path);
+            var waited = JobCommands.WaitForJob(new WaitForJobRequest(path, trial.Value!.Job.JobId, Version, StepBound),
+                () => runner.Start(path));
+            Assert.Equal(JobStatus.Completed, waited.Value!.Status);
+            await Wait.Bound(runner.WhenIdleAsync(), "the runner went idle after trial", StepBound);
+        }
+
+        var (applied, applyCost) = await CommandCost.OfAsync(() => Wait.Bound(Task.Run(() =>
+            PendingChangesWorkflow.Apply(new ApplyProposalRequest(path, autoId, null, TestActors.Person,
+                NoBackground: true), parserPath: parser)), "apply finished", StepBound),
+            () => [Path.GetDirectoryName(path)!]);
+
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        Assert.Equal(1, applied.Value!.Timings!.ProjectLoads);
+        Assert.Equal(1, applyCost.ProjectLoads);
+
+        var autoIssue = IssueCommands.Show(new ShowIssueRequest(path, Version, autoIssueId)).Value!.Item;
+        Assert.Equal("closed", autoIssue.Status);
+        Assert.Equal("done", autoIssue.Outcome);
+        Assert.Contains(autoId, autoIssue.ClosingNote ?? "", StringComparison.Ordinal);
+        Assert.Contains("receipt", autoIssue.ClosingNote ?? "", StringComparison.Ordinal);
+
+        var manualIssue = IssueCommands.Show(new ShowIssueRequest(path, Version, manualIssueId)).Value!.Item;
+        Assert.Equal("open", manualIssue.Status);
+    }
+
+    [Fact]
     public async Task ADefaultAssessAfterASaveStillQueuesTheSourceIndexRefresh()
     {
         const string word = "gate-default";

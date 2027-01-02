@@ -1,6 +1,8 @@
 using System.Globalization;
+using SIL.LCModel;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Store;
 using SIL.Motif.LiveHost.Issues;
 
 namespace SIL.Motif.Commands;
@@ -133,4 +135,80 @@ public static partial class IssueCommands
         proposal.Mechanism && !MotifIssueStatuses.IsClosed(node.Status) && node.Data is { } data &&
         (data.Values.GetValueOrDefault("rung") != proposal.Rung?.ToString(CultureInfo.InvariantCulture) ||
          data.Values.GetValueOrDefault("rung-tried") != Rungs(proposal.Tried));
+
+    /// <summary>
+    /// True when <paramref name="node"/> is an open issue auto-filed by <c>finalize</c> solely for <paramref name="proposalId"/>,
+    /// with no open children. Clearing <c>filed-by</c> or linking a second resolving Proposal turns it into a kept issue.
+    /// </summary>
+    internal static bool IsSoleAutoFiledTracker(MotifIssueNode node, string proposalId)
+    {
+        if (MotifIssueStatuses.IsClosed(node.Status)) return false;
+        if (node.Data is not { } data ||
+            !string.Equals(data.Values.GetValueOrDefault("filed-by"), FiledByFinalize, StringComparison.Ordinal))
+            return false;
+        if (node.Children.Any(child => !MotifIssueStatuses.IsClosed(child.Status))) return false;
+        var resolvedBy = LinkTokens(node)
+            .Where(token => token.StartsWith(IssueLinkKinds.ResolvedBy + "=", StringComparison.Ordinal))
+            .Select(token => token[(IssueLinkKinds.ResolvedBy.Length + 1)..])
+            .ToList();
+        return resolvedBy.Count == 1 && string.Equals(resolvedBy[0], proposalId, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Closes every open auto-filed tracker issue created solely for <paramref name="proposalId"/> in the already-open
+    /// <paramref name="cache"/>, returning the display ids closed. Leaves the cache untouched when no schema or match exists.
+    /// </summary>
+    internal static IReadOnlyList<string> CloseTrackedInCache(LcmCache cache, string proposalId, string outcome,
+        string plainNote, Actor actor)
+    {
+        if (MotifIssueSchema.TryResolveFields(cache) is null ||
+            MotifIssueSchema.Inspect(cache) != MotifIssueSchemaState.Compatible)
+            return [];
+        var targets = MotifIssueReader.Read(cache).All.Where(node => IsSoleAutoFiledTracker(node, proposalId)).ToList();
+        if (targets.Count == 0) return [];
+        var by = IssueAuthor.From(actor, null).By;
+        return MotifIssueWriter.Run(cache, "Close Motif tracker issue", editor =>
+            CloseMatching(editor, proposalId, outcome, plainNote, by));
+    }
+
+    /// <summary>
+    /// Closes every open auto-filed tracker issue created solely for <paramref name="proposalId"/> in the saved project.
+    /// Fast-paths via the direct file reader so no lock or load runs when nothing matches. Never throws, so an
+    /// already-committed Apply, Discard or Close still reports success.
+    /// </summary>
+    internal static void CloseTracked(string fwDataPath, string productVersion, string proposalId, string outcome,
+        string plainNote, Actor actor)
+    {
+        try
+        {
+            var saved = ProjectStoreCommand.LocateProject(fwDataPath) is { Succeeded: true, Value: { } project }
+                ? TryReadTree(project) : null;
+            if (saved is not null && !saved.All.Any(node => IsSoleAutoFiledTracker(node, proposalId))) return;
+            var by = IssueAuthor.From(actor, null).By;
+            var closed = WriteProject(fwDataPath, productVersion, "Close Motif tracker issue",
+                editor => CloseMatching(editor, proposalId, outcome, plainNote, by),
+                ids => ids.Count > 0);
+            if (!closed.Succeeded)
+                ProjectDiagnosticLog.AppendLine(fwDataPath,
+                    $"Could not close auto-filed tracker issue for Proposal {proposalId}: {closed.Refusal!.Message}");
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            ProjectDiagnosticLog.Append(fwDataPath,
+                $"Could not close auto-filed tracker issue for Proposal {proposalId}.", exception);
+        }
+    }
+
+    private static List<string> CloseMatching(MotifIssueEditor editor, string proposalId, string outcome,
+        string plainNote, string by)
+    {
+        var targets = editor.Tree.All.Where(node => IsSoleAutoFiledTracker(node, proposalId)).ToList();
+        var closed = new List<string>(targets.Count);
+        foreach (var node in targets)
+        {
+            editor.Close(node.Guid, outcome, null, null, null, null, by, plainNote);
+            closed.Add(node.DisplayId);
+        }
+        return closed;
+    }
 }

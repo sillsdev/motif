@@ -75,35 +75,7 @@ internal static class ProposalApplyRunner
             if (lease is null) return CommandOutcome<ApplyProjection>.Refused(ProjectLeaseRefusal.Busy(request.FwDataPath));
             outcome = ApplyWithinLease(request, lease);
         }
-        if (outcome.Succeeded && request.NoBackground)
-            outcome = CommandOutcome<ApplyProjection>.Success(
-                WithSourceIndexNote(outcome.Value!, request.FwDataPath, request.ProductVersion));
         return outcome;
-    }
-
-    /// <summary>
-    /// Finishes the Source index a foreground-only Apply left pending, after the Apply lease is released because the build
-    /// reads the project beside it. A failed build leaves the index pending-foreground and is named in the result note;
-    /// the Apply still succeeded.
-    /// </summary>
-    internal static ApplyProjection WithSourceIndexNote(ApplyProjection projection, string fwDataPath, string productVersion)
-    {
-        string? failure;
-        try
-        {
-            failure = ProjectStoreCommand.Run(fwDataPath, productVersion, (database, _) =>
-                CommandOutcome<string>.Success(
-                    SIL.Motif.Worker.Sources.SourceIndexRefresh.BuildInForeground(database) ?? "")).Value;
-        }
-        catch (Exception exception)
-        {
-            failure = exception.Message;
-        }
-        if (string.IsNullOrEmpty(failure)) return projection;
-        ProjectDiagnosticLog.Append(fwDataPath, "Apply completed, but its Source index could not be built in the foreground.", new InvalidOperationException(failure));
-        return projection with { ResultNote = projection.ResultNote + " Apply completed, but the Source index could not be " +
-            "built in the foreground and stays pending-foreground. The apply succeeded. Finish this stage with " +
-            "`motif baseline capture --project \"" + fwDataPath + "\"`." };
     }
 
     internal sealed record PreflightedEnvelope(string IntentDigest, SIL.Motif.Contract.Baselines.BaselineToken? BaselineToken);
@@ -1411,8 +1383,22 @@ internal static class ProposalApplyRunner
                 var countsAfter = CostTally.Time("progress-event", () => ProgressEventFacts.Count(cache));
 
                 // The core never saves; the host does, only after the unit of work has closed.
+                IReadOnlyList<string> closedTrackers = [];
                 if (!receipt.AlreadyApplied)
                 {
+                    try
+                    {
+                        closedTrackers = IssueCommands.CloseTrackedInCache(cache, id,
+                            SIL.Motif.LiveHost.Issues.MotifIssueStatuses.Done,
+                            $"Applied Proposal {id} (receipt {receipt.AppliedLogEntry.TimestampUtc}, digest {receipt.EffectDigest}).",
+                            actor);
+                    }
+                    catch (Exception exception) when (exception is not OutOfMemoryException)
+                    {
+                        ProjectDiagnosticLog.Append(project.FullFwDataPath,
+                            $"Apply of Proposal {id} continued, but its auto-filed tracker issue could not be closed.",
+                            exception);
+                    }
                     try
                     {
                         ApplyRestorePoint.FaultForTest.Value?.Invoke("save");
@@ -1469,6 +1455,8 @@ internal static class ProposalApplyRunner
 
                 receiptRecorded = true;
                 var postApplyNotes = new List<string>();
+                if (closedTrackers.Count > 0)
+                    postApplyNotes.Add($"Closed auto-filed tracker issue(s): {string.Join(", ", closedTrackers)}.");
                 if (coverageNotice is not null) postApplyNotes.Add(coverageNotice);
                 var logged = false;
                 void NotePostApplyFailure(string note, Exception exception)
@@ -1514,8 +1502,21 @@ internal static class ProposalApplyRunner
                 TryPostApplyStep("Source index queueing", refreshVerb, () =>
                 {
                     var sources = SIL.Motif.Scripture.SourceList.Read(cache);
-                    // Foreground-only: mark pending, queue nothing; the caller builds it after the lease is released.
-                    if (noBackground) SIL.Motif.Worker.Sources.SourceIndexRefresh.MarkPending(database, sources);
+                    // Foreground-only: build from the already-loaded cache so no copy or second project load runs.
+                    if (noBackground)
+                    {
+                        var failure = SIL.Motif.Worker.Sources.SourceIndexRefresh.BuildInForeground(database, sources,
+                            cancellationToken, loadedCache: cache);
+                        if (!string.IsNullOrEmpty(failure))
+                        {
+                            ProjectDiagnosticLog.Append(project.FullFwDataPath,
+                                "Apply completed, but its Source index could not be built in the foreground.",
+                                new InvalidOperationException(failure));
+                            postApplyNotes.Add("Apply completed, but the Source index could not be built in the foreground " +
+                                "and stays pending-foreground. The apply succeeded. Finish this stage with " +
+                                "`motif baseline capture --project \"" + project.FullFwDataPath + "\"`.");
+                        }
+                    }
                     else SIL.Motif.Worker.Sources.SourceIndexRefresh.Enqueue(database, sources);
                 });
                 TryPostApplyStep("Progress publication", refreshVerb, () => CostTally.Time("progress-publish", () =>

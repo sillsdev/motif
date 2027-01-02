@@ -876,4 +876,108 @@ public sealed class BlackRecordFinalizeTests : IDisposable
         Assert.Equal("proposal.black-exemption-violated", cleanup.Refusal!.Code);
         Assert.Equal("grammar/phNaturalClass/setAbbreviation", cleanup.Refusal.Facts!["operationKind"]);
     }
+
+    [Fact]
+    public void WithdrawingRejectingOrSupersedingClosesTheAutoFiledTrackerIssue()
+    {
+        var withdrawnId = GlossDraft("wd");
+        Assert.True(Black("wd", rung: 1, section: "2").Succeeded);
+        var withdrawnIssue = Finalize("wd").Value!.TrackedBy!;
+        var withdrew = ProposalCommands.Withdraw(new RejectRequest(Project, V, withdrawnId), TestActors.Person);
+        Assert.True(withdrew.Succeeded, withdrew.Refusal?.Message);
+        var withdrawnItem = Item(withdrawnIssue);
+        Assert.Equal("closed", withdrawnItem.Status);
+        Assert.Equal("dropped", withdrawnItem.Outcome);
+        Assert.Contains(withdrawnId, withdrawnItem.ClosingNote ?? "", StringComparison.Ordinal);
+        Assert.Contains("withdrawn", withdrawnItem.ClosingNote ?? "", StringComparison.Ordinal);
+
+        var rejectedId = GlossDraft("rj");
+        Assert.True(Black("rj", rung: 1, section: "2").Succeeded);
+        var rejectedIssue = Finalize("rj").Value!.TrackedBy!;
+        var rejected = ProposalCommands.Reject(new RejectRequest(Project, V, rejectedId), TestActors.Person);
+        Assert.True(rejected.Succeeded, rejected.Refusal?.Message);
+        var rejectedItem = Item(rejectedIssue);
+        Assert.Equal("closed", rejectedItem.Status);
+        Assert.Equal("dropped", rejectedItem.Outcome);
+        Assert.Contains("rejected", rejectedItem.ClosingNote ?? "", StringComparison.Ordinal);
+
+        var oldId = GlossDraft("old-sup");
+        Assert.True(Black("old-sup", rung: 1, section: "2").Succeeded);
+        var oldIssue = Finalize("old-sup").Value!.TrackedBy!;
+        var replacementId = GlossDraft("new-sup");
+        Assert.True(Black("new-sup", rung: 1, section: "2").Succeeded);
+        Assert.True(Finalize("new-sup").Succeeded);
+        var superseded = ProposalCommands.Supersede(new SupersedeRequest(Project, V, oldId, replacementId), TestActors.Person);
+        Assert.True(superseded.Succeeded, superseded.Refusal?.Message);
+        var oldItem = Item(oldIssue);
+        Assert.Equal("closed", oldItem.Status);
+        Assert.Equal("dropped", oldItem.Outcome);
+        Assert.Contains(replacementId, oldItem.ClosingNote ?? "", StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DiscardingADraftClosesAnAutoFiledTrackerIssueOnlyWhenNotReopened()
+    {
+        // Never-finalized draft with an auto-filed tracker issue linked solely to it.
+        var draftId = GlossDraft("discard-me");
+        var loader = new FwDataProjectLoader { KeepWritingSystemsInProject = true };
+        string filedId;
+        using (var cache = loader.LoadCache(Project))
+        {
+            filedId = MotifIssueWriter.Run(cache, "Seed finalize tracker", editor =>
+                editor.Add(new MotifIssueNew("Tracked draft", "Seeded", null, null, "cli", null,
+                    new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["filed-by"] = "finalize",
+                        ["links"] = IssueLinkKinds.ResolvedBy + "=" + draftId,
+                    }, PlainIntent: true))).DisplayId;
+            loader.SavePrivate(cache);
+        }
+
+        var discarded = ProposalCommands.DiscardDraft(new DiscardDraftRequest(Project, V, "discard-me", null), TestActors.Person);
+        Assert.True(discarded.Succeeded, discarded.Refusal?.Message);
+        Assert.False(discarded.Value!.WasReopened);
+        var closedItem = Item(filedId);
+        Assert.Equal("closed", closedItem.Status);
+        Assert.Equal("dropped", closedItem.Outcome);
+        Assert.Contains("discard-me", closedItem.ClosingNote ?? "", StringComparison.Ordinal);
+        Assert.Contains(draftId, closedItem.ClosingNote ?? "", StringComparison.Ordinal);
+
+        // Reopened draft discarded reverts to the finalized Proposal, so its tracker issue must stay open.
+        var keptId = GlossDraft("keep-on-reopen-discard");
+        Assert.True(Black("keep-on-reopen-discard", rung: 1, section: "2").Succeeded);
+        var keptIssue = Finalize("keep-on-reopen-discard").Value!.TrackedBy!;
+        Assert.True(ProposalCommands.Reopen(new ReopenRequest(Project, V, "reopened-draft", keptId), TestActors.Person).Succeeded);
+
+        var reverted = ProposalCommands.DiscardDraft(new DiscardDraftRequest(Project, V, "reopened-draft", null), TestActors.Person);
+        Assert.True(reverted.Succeeded, reverted.Refusal?.Message);
+        Assert.True(reverted.Value!.WasReopened);
+        Assert.Equal("open", Item(keptIssue).Status);
+    }
+
+    [Fact]
+    public void ManualClearedAndSharedIssuesStayOpenWhenTheirProposalIsWithdrawn()
+    {
+        var manualProp = GlossDraft("manual-prop");
+        Plan(manualProp, rung: 2);
+        Assert.True(Black("manual-prop", rung: 1, section: "2").Succeeded);
+        Assert.True(Finalize("manual-prop").Succeeded);
+        Assert.True(ProposalCommands.Withdraw(new RejectRequest(Project, V, manualProp), TestActors.Person).Succeeded);
+        Assert.Equal("open", Item("BI-1").Status);
+
+        var clearedProp = GlossDraft("cleared-prop");
+        Assert.True(Black("cleared-prop", rung: 1, section: "2").Succeeded);
+        var clearedIssue = Finalize("cleared-prop").Value!.TrackedBy!;
+        Assert.True(IssueCommands.Edit(new EditIssueRequest(Project, V, clearedIssue, ClearFiledBy: true), TestActors.Person).Succeeded);
+        Assert.True(ProposalCommands.Withdraw(new RejectRequest(Project, V, clearedProp), TestActors.Person).Succeeded);
+        Assert.Equal("open", Item(clearedIssue).Status);
+
+        var sharedProp = GlossDraft("shared-prop");
+        Assert.True(Black("shared-prop", rung: 1, section: "2").Succeeded);
+        var sharedIssue = Finalize("shared-prop").Value!.TrackedBy!;
+        var secondProp = GlossDraft("second-prop");
+        Assert.True(IssueCommands.Link(new LinkIssueRequest(Project, V, sharedIssue, ResolvedBy: secondProp), TestActors.Person).Succeeded);
+        Assert.True(ProposalCommands.Withdraw(new RejectRequest(Project, V, sharedProp), TestActors.Person).Succeeded);
+        Assert.Equal("open", Item(sharedIssue).Status);
+    }
 }

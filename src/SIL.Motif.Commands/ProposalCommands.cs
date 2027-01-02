@@ -754,7 +754,14 @@ public static partial class ProposalCommands
                     ProgressEventFacts.RevisionOf(() => draft));
                 var wasReopened = repository.DiscardDraft(request.DraftName, draft.ProposalJson,
                     DraftDiscardTrials.Remover(database, project, removedTrials), emptyDraftId, progress);
-                if (!wasReopened) Review.ReviewMarks.ClearAll(database, draft.ProposalId.Value);
+                if (!wasReopened)
+                {
+                    Review.ReviewMarks.ClearAll(database, draft.ProposalId.Value);
+                    if (emptyDraftId is null)
+                        IssueCommands.CloseTracked(request.FwDataPath, request.ProductVersion, draft.ProposalId.Value,
+                            SIL.Motif.LiveHost.Issues.MotifIssueStatuses.Dropped,
+                            $"Draft '{request.DraftName}' for Proposal {draft.ProposalId.Value} was discarded.", actor);
+                }
                 TrialScratchRetention.DeleteJobs(removedTrials, ProjectWorkspaceKey.Compute(project));
 
                 return CommandOutcome<DraftDiscardedResponse>.Success(
@@ -1058,6 +1065,14 @@ public static partial class ProposalCommands
                 if (progress is not null)
                     ProgressEventStore.TryAppend(database.OpenConnection, progress, DateTimeOffset.UtcNow,
                         ProgressFailure(project));
+                if (closed is not null)
+                {
+                    var closeNote = closed == ManifestStatus.Superseded
+                        ? $"Proposal {id} was superseded by {relatedProposalId}."
+                        : $"Proposal {id} was {closed}.";
+                    IssueCommands.CloseTracked(fwDataPath, productVersion, id,
+                        SIL.Motif.LiveHost.Issues.MotifIssueStatuses.Dropped, closeNote, actor);
+                }
 
                 return CommandOutcome<ProposalStatusChangedResponse>.Success(
                     new ProposalStatusChangedResponse(id, newStatus, relatedProposalId));
@@ -1579,9 +1594,6 @@ public static partial class ProposalCommands
     /// </remarks>
     public static CommandOutcome<ApplyProjection> Apply(ApplyRequest request) =>
         ProposalApplyRunner.Apply(request);
-
-    internal static ApplyProjection WithSourceIndexNote(ApplyProjection projection, string fwDataPath, string productVersion) =>
-        ProposalApplyRunner.WithSourceIndexNote(projection, fwDataPath, productVersion);
 
     internal static CommandOutcome<ProposalApplyRunner.OpenedApplyProject> OpenApplyCache(
         MotifDatabase database, ProjectLocator project, ProjectApplyLease? lease) =>
