@@ -175,6 +175,26 @@ public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) :
     }
 
     [Fact]
+    public void ReadIndexReturnsEmptyForMissingProjectFileAndNamesWhereWordMatchesOnlyExactWordPredicates()
+    {
+        var missing = ScriptSpellingLookup.ReadIndex(Path.Combine(_root, "does-not-exist.fwdata"));
+        Assert.True(missing.Succeeded, missing.Refusal?.Message);
+        Assert.True(missing.Value!.IsEmpty);
+
+        var invalid = ScriptSpellingLookup.ReadIndex("bad\0.fwdata");
+        Assert.False(invalid.Succeeded);
+        Assert.Equal("project.invalid", invalid.Refusal!.Code);
+
+        Assert.False(ScriptSpellingLookup.NamesWhereWord(null, "form"));
+        Assert.False(ScriptSpellingLookup.NamesWhereWord("readings > 0 and tokens > 5", "form"));
+        Assert.False(ScriptSpellingLookup.NamesWhereWord($"word is {ScriptWord}", "form"));
+        Assert.False(ScriptSpellingLookup.NamesWhereWord($"form matches {ScriptWord}.*", "form"));
+        Assert.True(ScriptSpellingLookup.NamesWhereWord($"form is {ScriptWord}", "form"));
+        Assert.True(ScriptSpellingLookup.NamesWhereWord($"word has {ScriptWord}", "word"));
+        Assert.True(ScriptSpellingLookup.NamesWhereWord($"(tokens > 2 and form in {ScriptWord},{DefaultWord})", "form"));
+    }
+
+    [Fact]
     public void DeclaredReadingChangesResolveWithJudgesScriptExpectationsAgainstDefaultRows()
     {
         Directory.CreateDirectory(_root);

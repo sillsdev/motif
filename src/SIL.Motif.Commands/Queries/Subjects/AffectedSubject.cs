@@ -83,7 +83,7 @@ internal static class AffectedSubject
                     return CommandOutcome<JsonObject>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
                         BaselineAdvice.Missing("The project has no usable Baseline yet.", project.FullFwDataPath)));
                 var activePlan = plan.Value!;
-                if (!string.IsNullOrWhiteSpace(query.Where))
+                if (ScriptSpellingLookup.NamesWhereWord(query.Where, "form"))
                 {
                     var scriptIndex = ScriptSpellingLookup.ReadIndex(database, project);
                     if (!scriptIndex.Succeeded) return CommandOutcome<JsonObject>.Refused(scriptIndex.Refusal!);

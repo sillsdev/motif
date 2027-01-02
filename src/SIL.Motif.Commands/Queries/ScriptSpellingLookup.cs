@@ -87,16 +87,19 @@ internal static class ScriptSpellingLookup
     }
 
     /// <summary>
-    /// Reads the Baseline's <see cref="ScriptWordIndex"/> for a project path, or empty when no store or Baseline is recorded.
-    /// A store or Baseline read failure returns a refusal naming it.
+    /// Reads the Baseline's <see cref="ScriptWordIndex"/> for a project path, or empty when the project file, store,
+    /// or Baseline is absent. A store, invalid-path, or Baseline read failure returns a refusal naming it.
     /// </summary>
     internal static CommandOutcome<ScriptWordIndex> ReadIndex(string? projectPath)
     {
         if (string.IsNullOrWhiteSpace(projectPath)) return CommandOutcome<ScriptWordIndex>.Success(ScriptWordIndex.Empty);
-        return ProjectStoreCommand.ReadExisting(
+        var read = ProjectStoreCommand.ReadExisting(
             projectPath,
             CommandOutcome<ScriptWordIndex>.Success(ScriptWordIndex.Empty),
             (database, project) => ReadIndex(database, project));
+        return !read.Succeeded && read.Refusal?.Code == RefusalCodes.ProjectNotFound
+            ? CommandOutcome<ScriptWordIndex>.Success(ScriptWordIndex.Empty)
+            : read;
     }
 
     private static Refusal BaselineReadRefusal(string detail) =>
@@ -200,6 +203,15 @@ internal static class ScriptSpellingLookup
             }
         }
         return CommandOutcome<IReadOnlyList<string>?>.Success(changed ? result : lines);
+    }
+
+    /// <summary>Whether <paramref name="where"/> contains an exact literal word predicate on <paramref name="wordColumn"/>.</summary>
+    internal static bool NamesWhereWord(string? where, string wordColumn)
+    {
+        if (string.IsNullOrWhiteSpace(where) || !QueryExprText.TryParse(where, out var expr, out _)) return false;
+        var words = new List<string>();
+        CollectWhereWords(expr, wordColumn, words);
+        return words.Count > 0;
     }
 
     /// <summary>

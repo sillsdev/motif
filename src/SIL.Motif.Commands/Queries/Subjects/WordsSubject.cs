@@ -337,7 +337,7 @@ internal static class WordsSubject
             if (!resolvedDeclared.Succeeded) return CommandOutcome<JsonObject>.Refused(resolvedDeclared.Refusal!);
             declaredChanges = resolvedDeclared.Value!;
         }
-        if (!string.IsNullOrWhiteSpace(request.Where) && !string.IsNullOrWhiteSpace(request.ProjectPath))
+        if (!string.IsNullOrWhiteSpace(request.ProjectPath) && ScriptSpellingLookup.NamesWhereWord(request.Where, "form"))
         {
             var scriptIndex = ScriptWords();
             if (!scriptIndex.Succeeded) return CommandOutcome<JsonObject>.Refused(scriptIndex.Refusal!);
