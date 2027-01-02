@@ -262,27 +262,12 @@ public sealed record ProposalHeader(
     string? IntentDigest,
     string Status,
     string? Label,
-    string? Rationale,
-    string? SupersededBy,
-    string? AnchorJson,
-    string? ArchivedUtc,
     string? DraftName,
     string? Role,
-    string? RationaleIntentDigest,
-    string? RationaleUpdatedUtc,
     bool HasContent)
 {
     /// <summary>Whether this Proposal holds the pending changes, the window's default staging target.</summary>
     public bool IsPendingChanges => Role == ProposalRoles.PendingChanges;
-
-    /// <summary>This header as a <see cref="ProposalRecord"/> without content.</summary>
-    public ProposalRecord ToRecord() =>
-        new(ProposalId, IntentDigest, null, Status, Label, Rationale, SupersededBy, null,
-            AnchorJson, ArchivedUtc, DraftName, Role)
-        {
-            RationaleIntentDigest = RationaleIntentDigest,
-            RationaleUpdatedUtc = RationaleUpdatedUtc,
-        };
 }
 
 /// <summary>Selection options for current Proposal rows.</summary>
@@ -421,12 +406,11 @@ public sealed class ProposalRepository : IProposalRepository
         using var connection = _database.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT p.ProposalId, p.CurrentIntentDigest, p.Status, p.Label, p.Rationale, p.SupersededBy,
-                   p.AnchorJson, p.ArchivedUtc, p.DraftName, p.Role,
-                   p.RationaleIntentDigest, p.RationaleUpdatedUtc,
+            SELECT p.ProposalId, p.CurrentIntentDigest, p.Status, p.Label, p.DraftName, p.Role,
                    CASE WHEN p.DraftName IS NOT NULL THEN p.DraftJson IS NOT NULL
-                        ELSE EXISTS (SELECT 1 FROM ProposalRevisions r
-                                     WHERE r.ProposalId = p.ProposalId AND r.IntentDigest = p.CurrentIntentDigest)
+                        ELSE p.CurrentIntentDigest IS NOT NULL AND EXISTS (
+                            SELECT 1 FROM ProposalRevisions r
+                            WHERE r.ProposalId = p.ProposalId AND r.IntentDigest = p.CurrentIntentDigest)
                    END
             FROM Proposals p
             ORDER BY p.ProposalId;
@@ -441,13 +425,7 @@ public sealed class ProposalRepository : IProposalRepository
                 Text(reader, 3),
                 Text(reader, 4),
                 Text(reader, 5),
-                Text(reader, 6),
-                Text(reader, 7),
-                Text(reader, 8),
-                Text(reader, 9),
-                Text(reader, 10),
-                Text(reader, 11),
-                reader.GetBoolean(12)));
+                reader.GetBoolean(6)));
         return headers;
     }
 

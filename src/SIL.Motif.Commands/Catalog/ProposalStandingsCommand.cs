@@ -112,7 +112,10 @@ public static class ProposalStandingsCommand
         var known = new Dictionary<string, (string? IntentDigest, string? Label)>(StringComparer.Ordinal);
         foreach (var header in headers)
         {
+            if (header.DraftName is null && !header.HasContent)
+                throw new InvalidDataException("Stored Proposal JSON must be a non-null BLOB (store inconsistency).");
             if (!header.HasContent) continue;
+            if (header.DraftName is null) known[header.ProposalId.Value] = (header.IntentDigest, header.Label);
             if (status is null ? IsSetAside(header) && !includeSetAside : !HasStatus(header, status)) continue;
             var id = header.ProposalId.Value;
             IReadOnlyList<AppliedComposerView>? made = null;
@@ -135,7 +138,6 @@ public static class ProposalStandingsCommand
             }
             else
             {
-                known[id] = (header.IntentDigest, header.Label);
                 matching.Add(new MatchItem(header, Entry: null, made));
             }
         }
@@ -161,7 +163,7 @@ public static class ProposalStandingsCommand
             .ToArray();
 
         var openHeaders = headers.Where(header => header.HasContent && !IsSetAside(header)).ToArray();
-        var changedWords = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        var changedWords = new Dictionary<string, HashSet<string>?>(StringComparer.Ordinal);
         foreach (var match in matching)
             if (match.Entry is { } loaded)
                 changedWords[loaded.Record.ProposalId.Value] = loaded.ChangedWords;
@@ -171,12 +173,14 @@ public static class ProposalStandingsCommand
             return openHeaders.Where(other =>
                 {
                     var otherId = other.ProposalId.Value;
+                    if (unreadableIds.Contains(otherId)) return false;
                     if (!changedWords.TryGetValue(otherId, out var words))
                     {
-                        var otherEntry = TryLoadEntry(repository, other.ProposalId, unreadable: null, unreadableIds: null);
-                        words = otherEntry?.ChangedWords ?? [];
+                        var otherEntry = TryLoadEntry(repository, other.ProposalId, unreadable, unreadableIds);
+                        words = otherEntry?.ChangedWords;
                         changedWords[otherId] = words;
                     }
+                    if (words is null) return false;
                     return words.Overlaps(mine) || ScopeWords(standings[otherId]?.Record).Any(mine.Contains);
                 })
                 .Select(other => other.ProposalId.Value);
@@ -184,8 +188,12 @@ public static class ProposalStandingsCommand
         return CommandOutcome<ProposalStandings>.Success(new ProposalStandings(
             new DeferredCards(ordered, item =>
             {
-                var entry = item.Entry ?? TryLoadEntry(repository, item.Header.ProposalId, unreadable, unreadableIds);
-                if (entry is not null) changedWords[entry.Record.ProposalId.Value] = entry.ChangedWords;
+                var id = item.Header.ProposalId.Value;
+                if (item.Entry is { } loaded) return loaded;
+                if (unreadableIds.Contains(id) || (changedWords.TryGetValue(id, out var knownWords) && knownWords is null))
+                    return null;
+                var entry = TryLoadEntry(repository, item.Header.ProposalId, unreadable, unreadableIds);
+                changedWords[id] = entry?.ChangedWords;
                 return entry;
             }, cards.Read),
             setAsideCount) { Unreadable = unreadable });
@@ -233,7 +241,7 @@ public static class ProposalStandingsCommand
         }
     }
 
-    // Rows built once, when first taken; unreadable committed rows are discovered and skipped as slices read them.
+    // Rows built once when first taken; page offsets track ordered slots so separate calls never duplicate rows.
     private sealed class DeferredCards(MatchItem[] ordered, Func<MatchItem, Entry?> loadEntry,
         Func<(Entry Entry, IReadOnlyList<AppliedComposerView>? Made)[], ProposalCard[]> read) : IDeferredRows<ProposalCard>
     {
@@ -243,20 +251,27 @@ public static class ProposalStandingsCommand
 
         public int Count => ordered.Length - _unreadableCount;
 
-        public ProposalCard this[int index] => Slice(index, 1)[0];
-
-        public IReadOnlyList<ProposalCard> Slice(int offset, int limit)
+        public ProposalCard this[int index]
         {
-            if (limit <= 0) return [];
-            var start = Math.Max(0, offset);
-            var index = 0;
-            var readableSeen = 0;
-            while (index < ordered.Length && readableSeen < start)
+            get
             {
-                if (_status[index] != 2) readableSeen++;
-                index++;
+                var slice = Slice(index, 1);
+                return slice.Count > 0 ? slice[0] : throw new ArgumentOutOfRangeException(nameof(index));
             }
-            var sliceStart = index;
+        }
+
+        public IReadOnlyList<ProposalCard> Slice(int offset, int limit) => Slice(offset, limit, out _, out _);
+
+        public IReadOnlyList<ProposalCard> Slice(int offset, int limit, out int nextOffset, out int total)
+        {
+            var start = Math.Clamp(offset, 0, ordered.Length);
+            total = ordered.Length;
+            if (limit <= 0 || start >= ordered.Length)
+            {
+                nextOffset = start;
+                return [];
+            }
+            var index = start;
             var cached = 0;
             var toBuild = new List<(int Index, Entry Entry, IReadOnlyList<AppliedComposerView>? Made)>();
             while (index < ordered.Length && cached + toBuild.Count < limit)
@@ -286,8 +301,9 @@ public static class ProposalStandingsCommand
                 }
             }
             var result = new List<ProposalCard>(cached + toBuild.Count);
-            for (var i = sliceStart; i < index; i++)
+            for (var i = start; i < index; i++)
                 if (_status[i] == 1) result.Add(_cards[i]!);
+            nextOffset = index;
             return result;
         }
 

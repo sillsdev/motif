@@ -116,6 +116,15 @@ public interface IDeferredRows<out T> : IReadOnlyList<T>
 {
     /// <summary>The rows from <paramref name="offset"/>, at most <paramref name="limit"/>, building no other.</summary>
     IReadOnlyList<T> Slice(int offset, int limit);
+
+    /// <summary>The rows from <paramref name="offset"/>, at most <paramref name="limit"/>, reporting the next slot offset and total slots.</summary>
+    IReadOnlyList<T> Slice(int offset, int limit, out int nextOffset, out int total)
+    {
+        var items = Slice(offset, limit);
+        nextOffset = offset + items.Count;
+        total = Count;
+        return items;
+    }
 }
 
 /// <summary>What a capped answer left out, under <c>truncated</c>: how many rows, and the cursor that reads them when the read pages.</summary>

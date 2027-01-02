@@ -24,7 +24,13 @@ public sealed class ProposalStandingsLargeDocumentTests : IDisposable
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var repository = new ProposalRepository(fixture.Database);
         long stored = Save(repository, operations: 40, dependencies: 4000, "very large");
-        for (var i = 0; i < 6; i++) stored += Save(repository, operations: 20, dependencies: 1000, "large " + i);
+        long firstRow = 0;
+        for (var i = 0; i < 6; i++)
+        {
+            var size = Save(repository, operations: 20, dependencies: 1000, "large " + i);
+            if (i == 0) firstRow = size;
+            stored += size;
+        }
         Assert.True(stored > 7 * 1024 * 1024, $"the documents are only {stored} bytes");
 
         using var reads = ScaleCountHarness.ObserveRepositoryReads();
@@ -37,10 +43,56 @@ public sealed class ProposalStandingsLargeDocumentTests : IDisposable
         Assert.Equal(status is null ? 1 : 0, page.Proposals.Count);
         Assert.Empty(page.Unreadable);
         Assert.Equal(status is null ? 1 : 0, count.ProposalDocuments);
-        // Only the matching page reads a document, and an empty status filter reads none.
-        var ceiling = status is null ? 2 * stored / 4 + 8 * 1024 * 1024 : 4 * 1024 * 1024;
+        // Only the matching page reads a document (never building it whole), and an empty status filter reads none.
+        var ceiling = status is null ? 2 * firstRow + 4 * 1024 * 1024 : 2 * 1024 * 1024;
         Assert.True(allocated < ceiling,
-            $"listing {stored} bytes of Proposals (status={status ?? "open"}) allocated {allocated} bytes (limit {ceiling})");
+            $"listing {stored} bytes of Proposals (status={status ?? "open"}, firstRow={firstRow}) allocated {allocated} bytes (limit {ceiling})");
+    }
+
+    [Fact]
+    public void OverlapCheckDoesNotFullyParseExcludedOpenProposalsWithTrials()
+    {
+        using var fixture = new TrialsTests.ProjectFixture(_root);
+        var repository = new ProposalRepository(fixture.Database);
+        var excluded = Changing("cat");
+        repository.SaveRevision(excluded.Record, TestActors.Person.Identity);
+        fixture.CreateJob(excluded.Json, "2026-09-24T11:00:00Z", "excluded-trial", [], allWords: false);
+        var labelled = Changing("cat");
+        repository.SaveRevision(labelled.Record, TestActors.Person.Identity);
+        new BacklogRepository(fixture.Database).AddLabel(labelled.Record.ProposalId.Value, "area:noun");
+
+        using var reads = ScaleCountHarness.ObserveRepositoryReads();
+        var page = ProposalStandingsCommand.Read(fixture.Database, fixture.Project, includeSetAside: false,
+            onlyLabel: "area:noun").Value!.Window(0, 10);
+        var count = reads.Snapshot();
+
+        var card = Assert.Single(page.Proposals);
+        Assert.Equal([excluded.Record.ProposalId.Value], card.AlsoChangedBy);
+        // Each Proposal is read at most once: excluded is in known so ReadStandings never calls Proposals.Get on it.
+        Assert.Equal(2, count.ProposalDocuments);
+    }
+
+    [Fact]
+    public void AnUnreadableProposalWithAChosenWordTrialDoesNotLeakIntoOverlapAndIsReadOnce()
+    {
+        using var fixture = new TrialsTests.ProjectFixture(_root);
+        var repository = new ProposalRepository(fixture.Database);
+        var good = Changing("cat");
+        repository.SaveRevision(good.Record, TestActors.Person.Identity);
+        var broken = Changing("cat");
+        fixture.CreateJob(broken.Json, "2026-09-24T11:00:00Z", "broken-trial", [], allWords: false);
+        repository.SaveRevision(broken.Record with { ProposalJson = broken.Json[..^10] }, TestActors.Person.Identity);
+
+        using var reads = ScaleCountHarness.ObserveRepositoryReads();
+        var page = ProposalStandingsCommand.Read(fixture.Database, fixture.Project, includeSetAside: false)
+            .Value!.Window(0, 10);
+        var count = reads.Snapshot();
+
+        var card = Assert.Single(page.Proposals);
+        Assert.Equal(good.Record.ProposalId.Value, card.ProposalId);
+        Assert.Empty(card.AlsoChangedBy);
+        Assert.Equal(broken.Record.ProposalId.Value, Assert.Single(page.Unreadable).ProposalId);
+        Assert.Equal(2, count.ProposalDocuments);
     }
 
     [Fact]
