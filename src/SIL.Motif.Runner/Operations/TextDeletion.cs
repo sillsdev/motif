@@ -104,7 +104,7 @@ public sealed class TextDeletion
     }
 
     /// <summary>Removes the charts, hyperlinks, Text and words this plan lists, in the open unit of work.</summary>
-    internal void Execute(LcmCache cache)
+    public void Execute(LcmCache cache)
     {
         var going = OwnedGraphGuard.Members(Text).Concat(Charts.SelectMany(OwnedGraphGuard.Members))
             .Select(item => item.Guid).ToHashSet();

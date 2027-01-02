@@ -3631,7 +3631,9 @@ try
                     return Usage(UsageLineFor("project publish"), asJson);
                 result = RenderCommand(ProjectPublishCommand.Publish(new ProjectPublishRequest(
                     publishParsed.GetValue("project")!, publishParsed.GetValue("to")!,
-                    publishParsed.GetValue("keep-label")), actor));
+                    publishParsed.GetValue("keep-label"),
+                    publishParsed.GetValues("exclude-text"),
+                    publishParsed.GetFlag("drop-texts")), actor));
                 break;
             }
             if (positionals is ["publish-check"])
