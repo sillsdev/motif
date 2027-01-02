@@ -851,7 +851,8 @@ public static class CorpusQueryCommand
                 Pairing: pairingInfo,
                 Truncated: cutBy is { } cut ? new RowsTruncated(rows.Count - cut, cut - offset, rows.Count, Cursor(cut)) : null,
                 NextCursor: cutBy is { } next ? Cursor(next) : null)
-                { PageMark = pageMark, RowsWritten = rowsWritten, ParseLimits = readings is null ? null : readLimits.Value, MaxWords = maxWordsReport, Export = exportBody, VsExport = vsExport, ParseInfo = parseInfo });
+                { PageMark = pageMark, RowsWritten = rowsWritten, ParseLimits = readings is null ? null : readLimits.Value, MaxWords = maxWordsReport, Export = exportBody, VsExport = vsExport, ParseInfo = parseInfo,
+                    SplittingWarnings = corpus.Warnings.Count > 0 ? corpus.Warnings : null });
         }
         catch (QueryRefusalException refused)
         {

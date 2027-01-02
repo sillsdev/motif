@@ -59,7 +59,12 @@ internal static class WordsRowPipeline
         if (withParse && outcome.ParseInfo is { } parseHeader) header["parseInfo"] = parseHeader.ToJson();
         if (outcome.ParseLimits is { } parseLimits) header["parseLimits"] = ProjectionJson.ToNode(parseLimits);
         if (outcome.MaxWords is { } maxWordsInfo) header["maxWords"] = ProjectionJson.ToNode(maxWordsInfo);
-        return WordsAnswer.Reshape(response, group, header);
+        var reshaped = WordsAnswer.Reshape(response, group, header);
+        if (outcome.SplittingWarnings is { Count: > 0 } splittingWarnings)
+            foreach (var warning in splittingWarnings) AddWarning(reshaped, warning);
+        else if (outcome.Corpus.Splitting is { } splitting)
+            AddWarning(reshaped, splitting);
+        return reshaped;
     }
 
     internal static void EnrichRows(
