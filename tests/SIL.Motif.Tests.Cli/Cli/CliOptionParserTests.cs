@@ -34,7 +34,7 @@ public sealed class CliOptionParserTests : IDisposable
     [InlineData("evidence show", "evidence show <subject> --project <fwdata> [--limit <n>] [--cursor <c>] [--json]")]
     [InlineData("evidence list", "evidence list --project <fwdata> [--tier <tier>] [--cursor <c>] [--limit <n>] [--json]")]
     [InlineData("evidence export", "evidence export --project <fwdata> [--out <path.json>] [--tier <tier>] [--limit <1-500>] [--json]")]
-    [InlineData("project create", "project create --into <folder> --name <ProjectName> --vernacular <bcp47> [--vernacular-name <text>] [--word-forming <characters>] [--analysis <bcp47>] [--json]")]
+    [InlineData("project create", "project create --into <folder> --name <ProjectName> --vernacular <bcp47> [--vernacular-name <text>] [--vernacular-abbreviation <text>] [--word-forming <characters>] [--analysis <bcp47>] [--json]")]
     [InlineData("project word-forming", "project word-forming --project <fwdata> --add <characters> [--json]")]
     [InlineData("project tag", "project tag --project <fwdata> [--json]")]
     [InlineData("project tag --set", "project tag --set <new-tag> --project <fwdata> [--json]")]

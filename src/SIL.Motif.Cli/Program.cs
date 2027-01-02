@@ -3619,7 +3619,7 @@ try
                 var created = ProjectCreateCommand.Create(new ProjectCreateRequest(
                     createParsed.GetValue("into")!, createParsed.GetValue("name")!, createParsed.GetValue("vernacular")!,
                     createParsed.GetValue("vernacular-name"), createParsed.GetValue("word-forming"),
-                    createParsed.GetValue("analysis")));
+                    createParsed.GetValue("analysis"), createParsed.GetValue("vernacular-abbreviation")));
                 if (created.Succeeded) RecordKnownProject(created.Value!.FwDataPath, ResolveRoot());
                 result = RenderCommand(created);
                 break;

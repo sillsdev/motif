@@ -75,6 +75,23 @@ public sealed class ProjectCreateArgvTests : IDisposable
     }
 
     [Fact]
+    public async Task CreationAcceptsVernacularAbbreviationAndPrintsItInJson()
+    {
+        var result = await RunAutonomousAsync(
+            "project", "create", "--into", Projects, "--name", "NorthSami", "--vernacular", "se",
+            "--vernacular-name", "North Sami", "--vernacular-abbreviation", "sme", "--json");
+
+        Assert.True(result.ExitCode == 0, result.Error);
+        using var response = JsonDocument.Parse(result.Output);
+        var root = response.RootElement;
+        Assert.Equal("se", root.GetProperty("vernacular").GetString());
+        Assert.Equal("North Sami", root.GetProperty("vernacularName").GetString());
+        Assert.Equal("sme", root.GetProperty("vernacularAbbreviation").GetString());
+        var fwDataPath = root.GetProperty("fwDataPath").GetString()!;
+        Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(fwDataPath)!, "WritingSystemStore", "se.ldml")));
+    }
+
+    [Fact]
     public async Task TwoProcessesCreatingOneNameAtOnceLeaveExactlyOneProject()
     {
         var environment = new Dictionary<string, string> { [CommandSurfacePolicy.AutonomousEnvironmentVariable] = "1" };

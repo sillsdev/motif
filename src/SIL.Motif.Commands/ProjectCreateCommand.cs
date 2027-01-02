@@ -59,17 +59,24 @@ public static class ProjectCreateCommand
                 "A project name must be non-empty, must not start or end with a space or end with a dot, and must not " +
                 "contain < > : \" / \\ | ? * or control characters, or be a reserved device name such as CON.",
                 ("name", request.Name));
-        var analysisTag = string.IsNullOrWhiteSpace(request.AnalysisTag) ? DefaultAnalysisTag : request.AnalysisTag.Trim();
-        var vernacularTag = request.VernacularTag?.Trim() ?? "";
-        foreach (var (role, tag) in new[] { ("vernacular", vernacularTag), ("analysis", analysisTag) })
-        {
-            if (!IetfLanguageTag.IsValid(tag))
-                return Refused("project-create.invalid-writing-system", FailureReason.InvalidArgument,
-                    $"'{tag}' is not a valid BCP 47 language tag for the {role} writing system.", (role, tag));
-        }
+        var rawAnalysisTag = string.IsNullOrWhiteSpace(request.AnalysisTag) ? DefaultAnalysisTag : request.AnalysisTag.Trim();
+        var rawVernacularTag = request.VernacularTag?.Trim() ?? "";
+        if (!TryResolveWritingSystemTag(rawVernacularTag, out var vernacularTag, out var vernacularIso3Code))
+            return Refused(RefusalCodes.ProjectCreateInvalidWritingSystem, FailureReason.InvalidArgument,
+                $"'{rawVernacularTag}' is not a valid BCP 47 language tag for the vernacular writing system.",
+                ("vernacular", rawVernacularTag));
+        if (!TryResolveWritingSystemTag(rawAnalysisTag, out var analysisTag, out _))
+            return Refused(RefusalCodes.ProjectCreateInvalidWritingSystem, FailureReason.InvalidArgument,
+                $"'{rawAnalysisTag}' is not a valid BCP 47 language tag for the analysis writing system.",
+                ("analysis", rawAnalysisTag));
         if (string.Equals(vernacularTag, analysisTag, StringComparison.OrdinalIgnoreCase))
-            return Refused("project-create.invalid-writing-system", FailureReason.InvalidArgument,
+            return Refused(RefusalCodes.ProjectCreateInvalidWritingSystem, FailureReason.InvalidArgument,
                 "The vernacular and analysis writing systems must differ.", ("vernacular", vernacularTag));
+        if (!TryReadAbbreviation(request.VernacularAbbreviation, out var explicitAbbreviation))
+            return Refused(RefusalCodes.ProjectCreateInvalidAbbreviation, FailureReason.InvalidArgument,
+                "The vernacular writing-system abbreviation must be non-empty and must not contain control characters.",
+                ("abbreviation", request.VernacularAbbreviation));
+        var vernacularAbbreviation = explicitAbbreviation ?? vernacularIso3Code;
         if (!TryReadWordForming(request.WordFormingCharacters, out var wordForming, out var badCharacter))
             return Refused("project-create.invalid-word-forming", FailureReason.InvalidArgument,
                 "Word-forming characters must be single, visible characters; whitespace and control characters " +
@@ -113,7 +120,7 @@ public static class ProjectCreateCommand
             loader.CreateProject(fwDataPath, vernacularTag, analysisTag, lease, cache =>
             {
                 ConfigureVernacular(cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem,
-                    request.VernacularName, wordForming);
+                    request.VernacularName, vernacularAbbreviation, wordForming);
                 var morphology = cache.LangProject.MorphologicalDataOA;
                 morphology.ParserParameters = ActiveParserParameters.Write(
                     morphology.ParserParameters, ActiveParserParameters.HermitCrab);
@@ -140,10 +147,13 @@ public static class ProjectCreateCommand
         Directory.Exists(Path.Combine(projectFolder, FwDataProjectLoader.CreationStagingFolder)) &&
         !Directory.EnumerateFiles(projectFolder, "*.fwdata").Any();
 
-    private static void ConfigureVernacular(CoreWritingSystemDefinition vernacular, string? name, IReadOnlyList<string> wordForming)
+    private static void ConfigureVernacular(CoreWritingSystemDefinition vernacular, string? name,
+        string? abbreviation, IReadOnlyList<string> wordForming)
     {
         if (!string.IsNullOrWhiteSpace(name))
             vernacular.Language = new LanguageSubtag(vernacular.Language, name.Trim());
+        if (!string.IsNullOrWhiteSpace(abbreviation))
+            vernacular.Abbreviation = abbreviation.Trim();
         if (wordForming.Count == 0) return;
         if (!vernacular.CharacterSets.TryGet("main", out var main))
         {
@@ -168,12 +178,43 @@ public static class ProjectCreateCommand
             ? $"Word-forming characters {string.Join(" ", wordForming)} were taken from the stored writing system '{vernacular.LanguageTag}'. " +
               "To start clean, pass --word-forming or set MOTIF_WRITING_SYSTEM_REPOSITORY_PATH to an empty folder."
             : null;
+        var vernacularName = string.IsNullOrEmpty(vernacular.Language?.Name)
+            ? vernacular.LanguageTag
+            : vernacular.Language.Name;
+        var vernacularAbbreviation = string.IsNullOrEmpty(vernacular.Abbreviation)
+            ? null
+            : vernacular.Abbreviation;
         return CommandOutcome<ProjectCreatedResponse>.Success(new ProjectCreatedResponse(
-            fwDataPath, name, vernacular.LanguageTag, vernacular.Language?.Name ?? vernacular.LanguageTag,
+            fwDataPath, name, vernacular.LanguageTag, vernacularName,
             wordForming, analysis.LanguageTag, SemanticDomainsNotes.Licence)
         {
+            VernacularAbbreviation = vernacularAbbreviation,
             WordFormingNotice = notice,
         });
+    }
+
+    internal static bool TryResolveWritingSystemTag(string raw, out string bcp47Tag, out string? iso3Code)
+    {
+        bcp47Tag = raw;
+        iso3Code = null;
+        if (IetfLanguageTag.IsValid(raw)) return true;
+        if (StandardSubtags.TryGetLanguageFromIso3Code(raw, out var language) && IetfLanguageTag.IsValid(language.Code))
+        {
+            bcp47Tag = language.Code;
+            iso3Code = language.Iso3Code;
+            return true;
+        }
+        return false;
+    }
+
+    internal static bool TryReadAbbreviation(string? raw, out string? abbreviation)
+    {
+        abbreviation = null;
+        if (raw is null) return true;
+        var trimmed = raw.Trim();
+        if (trimmed.Length == 0 || trimmed.Any(char.IsControl)) return false;
+        abbreviation = trimmed;
+        return true;
     }
 
     internal static bool IsPortableProjectName(string? name)

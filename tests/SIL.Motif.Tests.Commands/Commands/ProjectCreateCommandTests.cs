@@ -9,6 +9,7 @@ using SIL.Motif.Host;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Platform;
+using SIL.Motif.Host.WritingSystems;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -38,6 +39,7 @@ public sealed class ProjectCreateCommandTests : IDisposable
         Assert.Equal(Path.GetFullPath(expectedPath), created.FwDataPath);
         Assert.Equal("swh", created.Vernacular);
         Assert.Equal("Kiswahili", created.VernacularName);
+        Assert.Equal("Swa", created.VernacularAbbreviation);
         Assert.Equal(["'"], created.WordFormingCharacters);
         Assert.Equal("en", created.Analysis);
         // Offline, 'swh' stays 'swh'; an online SLDR lookup canonicalises it to 'sw' and writes sw.ldml instead.
@@ -481,6 +483,140 @@ public sealed class ProjectCreateCommandTests : IDisposable
 
         public override LcmCache LoadScratchCache(PrivateProjectCopy copy, string? templatesFolder = null) =>
             throw SIL.Motif.Projection.ProjectWritingSystemsUnavailableException.MissingStore(copy.FwDataPath);
+    }
+
+    [Fact]
+    public void SetsVernacularAbbreviationAndPersistsNameAndAbbreviationForDisplay()
+    {
+        var outcome = ProjectCreateCommand.Create(new ProjectCreateRequest(
+            _root, "NorthSami", "se", "North Sami", null, "en", "sme"));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var created = outcome.Value!;
+        Assert.Equal("se", created.Vernacular);
+        Assert.Equal("North Sami", created.VernacularName);
+        Assert.Equal("sme", created.VernacularAbbreviation);
+        Assert.Equal("en", created.Analysis);
+
+        var renderedCreated = SIL.Motif.Cli.Rendering.CommandTextRenderer.Render(outcome, asJson: false).Output;
+        Assert.Contains("Vernacular: se (North Sami, sme)", renderedCreated, StringComparison.Ordinal);
+
+        var store = Path.Combine(_root, "NorthSami", "WritingSystemStore");
+        Assert.True(File.Exists(Path.Combine(store, "se.ldml")));
+        Assert.False(File.Exists(Path.Combine(store, "sme.ldml")));
+
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(created.FwDataPath);
+        var vernacular = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem;
+        Assert.Equal("se", vernacular.LanguageTag);
+        Assert.Equal("North Sami", vernacular.Language.Name);
+        Assert.Equal("sme", vernacular.Abbreviation);
+        Assert.Equal("North Sami", vernacular.DisplayLabel);
+
+        var displays = WritingSystemDisplayReader.Read(cache);
+        var displayed = Assert.Single(displays, ws => ws.Kind == WritingSystemKind.Vernacular);
+        Assert.Equal("se", displayed.Id);
+        Assert.Equal("North Sami", displayed.Name);
+        Assert.Equal("sme", displayed.Abbreviation);
+
+        var renderedWs = SIL.Motif.Cli.Rendering.CommandTextRenderer.Render(
+            CommandOutcome<WritingSystemsResponse>.Success(new WritingSystemsResponse(true, displays)),
+            asJson: false).Output;
+        Assert.Contains("Vernacular 1: North Sami (se, sme) [default]", renderedWs, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ResolvesIso639ThreeTagToBcp47TagWithStandardNameAndIso3Abbreviation()
+    {
+        var outcome = ProjectCreateCommand.Create(new ProjectCreateRequest(
+            _root, "NorthSamiIso3", "sme"));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var created = outcome.Value!;
+        Assert.Equal("se", created.Vernacular);
+        Assert.Equal("Northern Sami", created.VernacularName);
+        Assert.Equal("sme", created.VernacularAbbreviation);
+
+        var store = Path.Combine(_root, "NorthSamiIso3", "WritingSystemStore");
+        Assert.True(File.Exists(Path.Combine(store, "se.ldml")));
+        Assert.False(File.Exists(Path.Combine(store, "sme.ldml")));
+
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(created.FwDataPath);
+        var vernacular = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem;
+        Assert.Equal("se", vernacular.LanguageTag);
+        Assert.Equal("Northern Sami", vernacular.Language.Name);
+        Assert.Equal("sme", vernacular.Abbreviation);
+        Assert.Equal("Northern Sami", vernacular.DisplayLabel);
+
+        var displays = WritingSystemDisplayReader.Read(cache);
+        var renderedWs = SIL.Motif.Cli.Rendering.CommandTextRenderer.Render(
+            CommandOutcome<WritingSystemsResponse>.Success(new WritingSystemsResponse(true, displays)),
+            asJson: false).Output;
+        Assert.Contains("Vernacular 1: Northern Sami (se, sme) [default]", renderedWs, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ExplicitVernacularAbbreviationOverridesIso639ThreeDefault()
+    {
+        var outcome = ProjectCreateCommand.Create(new ProjectCreateRequest(
+            _root, "NorthSamiOverride", "sme", "North Sami", null, "en", "nsm"));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var created = outcome.Value!;
+        Assert.Equal("se", created.Vernacular);
+        Assert.Equal("North Sami", created.VernacularName);
+        Assert.Equal("nsm", created.VernacularAbbreviation);
+
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(created.FwDataPath);
+        var vernacular = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem;
+        Assert.Equal("North Sami", vernacular.Language.Name);
+        Assert.Equal("nsm", vernacular.Abbreviation);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("a\nb")]
+    public void RefusesInvalidVernacularAbbreviationWithoutCreatingAnything(string abbreviation)
+    {
+        var outcome = ProjectCreateCommand.Create(new ProjectCreateRequest(
+            _root, "BadAbbr", "se", "North Sami", null, "en", abbreviation));
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(RefusalCodes.ProjectCreateInvalidAbbreviation, outcome.Refusal!.Code);
+        Assert.Empty(Directory.GetFileSystemEntries(_root));
+    }
+
+    [Fact]
+    public void RefusesIso639ThreeVernacularTagThatMatchesAnalysisTag()
+    {
+        var outcome = ProjectCreateCommand.Create(new ProjectCreateRequest(
+            _root, "SameLang", "eng", null, null, "en"));
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(RefusalCodes.ProjectCreateInvalidWritingSystem, outcome.Refusal!.Code);
+        Assert.Empty(Directory.GetFileSystemEntries(_root));
+    }
+
+    [Theory]
+    [InlineData("se", true, "se", null)]
+    [InlineData("sme", true, "se", "sme")]
+    [InlineData("SME", true, "se", "sme")]
+    [InlineData("swh", true, "swh", null)]
+    [InlineData("tam", true, "ta", "tam")]
+    [InlineData("isl", true, "is", "isl")]
+    [InlineData("tur", true, "tr", "tur")]
+    [InlineData("eng", true, "en", "eng")]
+    [InlineData("qaa", true, "qaa", null)]
+    [InlineData("qaa-x-smk", true, "qaa-x-smk", null)]
+    [InlineData("not a tag", false, "not a tag", null)]
+    [InlineData("zzz", false, "zzz", null)]
+    [InlineData("", false, "", null)]
+    public void ResolvesWritingSystemTagsAndIso639ThreeFallbacks(
+        string raw, bool expectedOk, string expectedTag, string? expectedIso3)
+    {
+        Assert.Equal(expectedOk, ProjectCreateCommand.TryResolveWritingSystemTag(raw, out var tag, out var iso3));
+        Assert.Equal(expectedTag, tag);
+        Assert.Equal(expectedIso3, iso3);
     }
 
     [Fact]

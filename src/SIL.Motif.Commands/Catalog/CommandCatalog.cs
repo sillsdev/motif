@@ -911,6 +911,7 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("name", "<ProjectName>", required: true),
                     CliCommandSyntax.Opt("vernacular", "<bcp47>", required: true),
                     CliCommandSyntax.Opt("vernacular-name", "<text>"),
+                    CliCommandSyntax.Opt("vernacular-abbreviation", "<text>"),
                     CliCommandSyntax.Opt("word-forming", "<characters>"),
                     CliCommandSyntax.Opt("analysis", "<bcp47>"),
                 ])),

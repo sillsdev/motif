@@ -3637,7 +3637,7 @@
   },
   "project create": {
     "title": "Create a project with an empty grammar",
-    "description": "Creates a new FieldWorks project inside a subfolder named after the project under --into, with one vernacular and one analysis writing system (default en). It is an empty grammar; FieldWorks' own new project has 23 phonemes. The lists, semantic domains and styles come from FieldWorks' new-project template, and the word (#) and morpheme (+) boundary markers stay so the parser can compile. Its active parser is HC (HermitCrab).",
+    "description": "Creates a new FieldWorks project inside a subfolder named after the project under --into, with one vernacular and one analysis writing system (default en). Accepts BCP 47 tags and resolves 3-letter ISO 639-3 codes with a 2-letter BCP 47 equivalent (such as sme to se). --vernacular-name sets the language name and --vernacular-abbreviation sets the abbreviation shown beside the tag. It is an empty grammar; FieldWorks' own new project has 23 phonemes. The lists, semantic domains and styles come from FieldWorks' new-project template, and the word (#) and morpheme (+) boundary markers stay so the parser can compile. Its active parser is HC (HermitCrab).",
     "source": "Hand-written from ProjectCreateCommand and command behavior."
   },
   "project export": {
