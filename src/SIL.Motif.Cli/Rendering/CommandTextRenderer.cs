@@ -182,6 +182,7 @@ public static class CommandTextRenderer
             ActivitySummary r => AssessmentTextRenderer.RenderActivity(r),
 
             // Diagnostics, forms queries, traces, warnings, grammar checks, and inspection
+            ParadigmTableResponse r => ParadigmTextRenderer.Render(r),
             GrammarCheckResponse r => DiagnosticsTextRenderer.RenderGrammarCheck(r),
             WarningsResponse r => DiagnosticsTextRenderer.RenderWarnings(r),
             CheckResponse r => CheckText.Render(r),

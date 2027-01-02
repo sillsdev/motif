@@ -920,6 +920,14 @@
     "why": "The cursor is not the nextCursor of an earlier page of the same read with the same arguments, or the limit is out of range. Fix the limit, repeat the first call exactly, or start again without a cursor.",
     "source": "Hand-written from Refusals.Paging.cs."
   },
+  "paradigm.lemma-ambiguous": {
+    "why": "More than one lexical entry shares that headword, lexeme form, or citation form, so the paradigm table cannot pick one unambiguously. Pass one of the canonical entry ids listed in the refusal message to --lemma.",
+    "source": "Hand-written from Refusals.Paradigm.cs and ParadigmTableQuery."
+  },
+  "paradigm.lemma-not-found": {
+    "why": "No lexical entry in the selected project state matches the canonical id, GUID, headword, lexeme form, or citation form passed to --lemma. List entries to find a valid id or headword.",
+    "source": "Hand-written from Refusals.Paradigm.cs and ParadigmTableQuery."
+  },
   "phoneme.not-in-inventory": {
     "why": "The named phoneme is not in the project's first phoneme set, so nothing was staged. Read the sound inventory to find the phoneme's id.",
     "source": "Hand-written from Refusals.Phoneme.cs and RetirePhonemeComposer."

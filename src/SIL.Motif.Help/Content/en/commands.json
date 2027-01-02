@@ -3611,6 +3611,11 @@
     "description": "Displays the latest saved counts, Text Coverage, manual-analysis agreement, parse time, and warnings. It reads stored evidence and does not start a new run.",
     "source": "Hand-written from docs/cli-api.md and command behavior."
   },
+  "paradigm table": {
+    "title": "Build a paradigm table",
+    "description": "Groups attested or parsed surface forms for one lexical entry into inflection paradigm cells keyed by sorted inflectional features, affix labels, or bare. Supports stored FieldWorks analyses, approved-only filtering, saved Assessment ids, and optional expected-table comparison returning mismatched, unexpected, and missing entries.",
+    "source": "Hand-written from command behavior."
+  },
   "parsimony": {
     "title": "Review grammar parsimony",
     "description": "Runs a registered Parsimony measure, every measure with --measure all, or a whole group with --group grammar|text|all, over the current Baseline. Use parsimony measures to list checks and their evidence needs.",

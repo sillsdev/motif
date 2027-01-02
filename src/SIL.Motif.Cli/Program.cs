@@ -3357,6 +3357,25 @@ try
             break;
         }
 
+        case "paradigm":
+        {
+            var paradigmUsage = UsageLineFor("paradigm table");
+            if (positionals.Count != 1 || positionals[0] != "table")
+                return Usage(paradigmUsage, asJson);
+            var paradigmParsed = CliOptionParser.Parse(SyntaxFor("paradigm table"), rest, commandWordCount: 1, enforceGroups: false);
+            if (!paradigmParsed.Ok)
+                return Usage(paradigmUsage, asJson);
+            result = RenderCommand(ParadigmTableQuery.Table(new ParadigmTableRequest(
+                paradigmParsed.GetValue("project"),
+                paradigmParsed.GetValue("lemma")!,
+                paradigmParsed.GetValue("at"),
+                paradigmParsed.GetValue("analysis"),
+                paradigmParsed.GetValue("expected"),
+                paradigmParsed.GetValue("out"),
+                paradigmParsed.GetFlag("force")), actor));
+            break;
+        }
+
         case "disposition":
         {
             var dispositionUsage = "Usage: motif disposition (show <form> | list) --project <fwdata>";
