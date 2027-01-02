@@ -321,7 +321,10 @@ public sealed class TranslationReadinessSweepTests(PristineProjectFixture pristi
             var bantu = cache.ServiceLocator.GetInstance<IFsClosedFeatureFactory>().Create();
             cache.LangProject.MsFeatureSystemOA.FeaturesOC.Add(bantu);
             bantu.CatalogSourceId = "fBantuClass";
-            AddFeatureValue(cache, bantu, "c1", "class 1", catalogSourceId: null);
+            // Bantu class feature with non-empty value CatalogSourceId -> mapped by catalog.
+            AddFeatureValue(cache, bantu, "c1", "class 1", catalogSourceId: "cls1");
+            // Bantu class feature with null value CatalogSourceId -> unmapped.
+            AddFeatureValue(cache, bantu, "c2", "class 2", catalogSourceId: null);
 
             var custom = cache.ServiceLocator.GetInstance<IFsClosedFeatureFactory>().Create();
             cache.LangProject.MsFeatureSystemOA.FeaturesOC.Add(custom);
@@ -331,6 +334,9 @@ public sealed class TranslationReadinessSweepTests(PristineProjectFixture pristi
             AddFeatureValue(cache, custom, "myCustom", "custom", catalogSourceId: "myCustomId");
             // Bare Abbreviation without GlossAbbreviation -> unmapped (PanGloss reads GlossAbbreviation).
             AddFeatureValue(cache, custom, "SG", "singular", catalogSourceId: null);
+            // "PAUC" is not recognized by PanGloss std_tags.rs (only "PAUCAL").
+            AddFeatureValue(cache, custom, "pauc", "paucal", catalogSourceId: null, glossAbbr: "PAUC");
+            AddFeatureValue(cache, custom, "paucal", "paucal full", catalogSourceId: null, glossAbbr: "PAUCAL");
             // Derivational valency ops via GlossAbbreviation -> mapped by Leipzig.
             AddFeatureValue(cache, custom, "appl", "applicative", catalogSourceId: null, glossAbbr: "APPL");
             AddFeatureValue(cache, custom, "caus", "causative", catalogSourceId: null, glossAbbr: "CAUS");
@@ -340,14 +346,16 @@ public sealed class TranslationReadinessSweepTests(PristineProjectFixture pristi
 
         var report = TranslationReadinessSweep.Run(cache);
 
-        Assert.Equal(8, report.InflectionFeatures.TotalFeatureValues);
+        Assert.Equal(11, report.InflectionFeatures.TotalFeatureValues);
         Assert.Equal(2, report.InflectionFeatures.MappedByCatalogSourceId);
-        Assert.Equal(4, report.InflectionFeatures.MappedByLeipzig);
-        Assert.Equal(6, report.InflectionFeatures.MappedFeatureValues);
-        Assert.Equal(75.0, report.InflectionFeatures.CoveragePercent);
-        Assert.Equal(2, report.InflectionFeatures.TopUnmappedTags.Count);
+        Assert.Equal(5, report.InflectionFeatures.MappedByLeipzig);
+        Assert.Equal(7, report.InflectionFeatures.MappedFeatureValues);
+        Assert.Equal(63.6, report.InflectionFeatures.CoveragePercent);
+        Assert.Equal(4, report.InflectionFeatures.TopUnmappedTags.Count);
+        Assert.Contains(report.InflectionFeatures.TopUnmappedTags, tag => tag.Tag == "c2" && tag.Count == 1);
         Assert.Contains(report.InflectionFeatures.TopUnmappedTags, tag => tag.Tag == "myCustom" && tag.Count == 1);
         Assert.Contains(report.InflectionFeatures.TopUnmappedTags, tag => tag.Tag == "SG" && tag.Count == 1);
+        Assert.Contains(report.InflectionFeatures.TopUnmappedTags, tag => tag.Tag == "PAUC" && tag.Count == 1);
     }
 
     [Fact]
@@ -367,6 +375,8 @@ public sealed class TranslationReadinessSweepTests(PristineProjectFixture pristi
             cache.LangProject.MsFeatureSystemOA.FeaturesOC.Add(person);
             person.CatalogSourceId = "fPers";
             var p1 = AddFeatureValue(cache, person, "1", "first", catalogSourceId: "v1");
+            // CatalogSourceId wins over GlossAbbreviation, so an explicit role gloss does not suppress ambiguity.
+            var p1RoleGloss = AddFeatureValue(cache, person, "1", "first role gloss", catalogSourceId: "v1", glossAbbr: "SBJ.1SG");
 
             var number = cache.ServiceLocator.GetInstance<IFsClosedFeatureFactory>().Create();
             cache.LangProject.MsFeatureSystemOA.FeaturesOC.Add(number);
@@ -441,13 +451,26 @@ public sealed class TranslationReadinessSweepTests(PristineProjectFixture pristi
 
             // 8. Clear: gloss-only affix with explicit SBJ role marker.
             AddInflAffix(cache, verb, "n-", "SBJ.1SG", vern, en);
+
+            // 9. Ambiguous: CatalogSourceId (fPers/v1) wins over role GlossAbbreviation ("SBJ.1SG").
+            var ambigCatalogWins = AddInflAffix(cache, verb, "si-", "SBJ.1SG", vern, en);
+            SetClosedFs(cache, fs => ambigCatalogWins.InflFeatsOA = fs, person, p1RoleGloss);
+
+            // 10. Ambiguous: slash syncretism without role markers ("1SG/3PL").
+            AddInflAffix(cache, verb, "li-", "1SG/3PL", vern, en);
+
+            // 11. Ambiguous: slash syncretism where only one branch carries a role marker ("SBJ.1SG/3SG").
+            AddInflAffix(cache, verb, "ta-", "SBJ.1SG/3SG", vern, en);
+
+            // 12. Clear: slash syncretism where every branch carries a role marker ("SBJ.1SG/OBJ.3SG").
+            AddInflAffix(cache, verb, "na-", "SBJ.1SG/OBJ.3SG", vern, en);
         });
 
         var report = TranslationReadinessSweep.Run(cache);
 
         Assert.NotNull(report.AgreementRoleAmbiguity);
-        Assert.Equal(8, report.AgreementRoleAmbiguity.CheckedInflectionalMsas);
-        Assert.Equal(4, report.AgreementRoleAmbiguity.AmbiguousCount);
+        Assert.Equal(12, report.AgreementRoleAmbiguity.CheckedInflectionalMsas);
+        Assert.Equal(7, report.AgreementRoleAmbiguity.AmbiguousCount);
         Assert.Equal(1, report.AgreementRoleAmbiguity.AmbiguousTemplateCount);
         Assert.Contains(report.AgreementRoleAmbiguity.Flagged,
             gap => gap.Features.Contains("fPers") && gap.Templates.Contains("VerbTemplate"));
@@ -455,9 +478,16 @@ public sealed class TranslationReadinessSweepTests(PristineProjectFixture pristi
             gap => gap.Features.Contains("fNum"));
         Assert.Contains(report.AgreementRoleAmbiguity.Flagged,
             gap => gap.Features.Contains("gloss:3SG"));
-        Assert.Equal(8, report.InflectionFeatures.TotalInflectionalMsas);
-        Assert.Equal(8, report.InflectionFeatures.MappedInflectionalMsas);
-        Assert.Equal(100.0, report.InflectionFeatures.InflectionalMsaCoveragePercent);
+        Assert.Contains(report.AgreementRoleAmbiguity.Flagged,
+            gap => gap.Label == "SBJ.1SG" && gap.Features.Contains("fPers"));
+        Assert.Contains(report.AgreementRoleAmbiguity.Flagged,
+            gap => gap.Features.Contains("gloss:1SG/3PL"));
+        Assert.Contains(report.AgreementRoleAmbiguity.Flagged,
+            gap => gap.Features.Contains("gloss:SBJ.1SG/3SG"));
+        Assert.Equal(12, report.InflectionFeatures.TotalInflectionalMsas);
+        // Affix 3 (unrecognized complex container) is skipped by PanGloss and therefore unmapped.
+        Assert.Equal(11, report.InflectionFeatures.MappedInflectionalMsas);
+        Assert.Equal(91.7, report.InflectionFeatures.InflectionalMsaCoveragePercent);
     }
 
     [Fact]

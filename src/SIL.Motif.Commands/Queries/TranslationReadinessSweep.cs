@@ -118,6 +118,8 @@ internal static class TranslationReadinessSweep
             if (spec is IFsComplexValue { ValueOA: IFsFeatStruc nested } complex)
             {
                 var containerCat = ContainerCatalogSourceId(complex.FeatureRA as IFsComplexFeature);
+                if (!inConcordContainer && !PanGlossCatalogTable.IsAgreementContainer(containerCat))
+                    continue;
                 var nextConcord = inConcordContainer || PanGlossCatalogTable.IsConcordContainer(containerCat);
                 if (!AllClosedValuesMapped(cache, nested, nextConcord, isVerb))
                     return false;
@@ -228,11 +230,14 @@ internal static class TranslationReadinessSweep
             var featCat = feat?.CatalogSourceId;
             var valCat = val.CatalogSourceId;
             var gloss = BestText(cache, val.GlossAbbreviation);
-            if (PanGlossCatalogTable.HasExplicitRoleTag(gloss, isVerb))
+            var catalogMapped = PanGlossCatalogTable.IsMappedByCatalogSourceId(featCat, valCat);
+            // PanGloss ignores GlossAbbreviation when CatalogSourceId resolves the value.
+            var effectiveGloss = catalogMapped ? null : gloss;
+            if (!catalogMapped && PanGlossCatalogTable.HasExplicitRoleTag(gloss, isVerb))
                 continue;
 
-            var isPerson = PanGlossCatalogTable.IsPersonFeatureOrValue(featCat, valCat, gloss);
-            var isNumber = isVerb && PanGlossCatalogTable.IsNumberFeatureOrValue(featCat, valCat, gloss);
+            var isPerson = PanGlossCatalogTable.IsPersonFeatureOrValue(featCat, valCat, effectiveGloss);
+            var isNumber = isVerb && PanGlossCatalogTable.IsNumberFeatureOrValue(featCat, valCat, effectiveGloss);
             if (!isPerson && !isNumber) continue;
 
             var label = FirstNonEmpty(

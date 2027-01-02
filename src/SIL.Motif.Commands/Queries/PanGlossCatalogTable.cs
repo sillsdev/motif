@@ -115,7 +115,7 @@ internal static class PanGlossCatalogTable
     private static readonly HashSet<string> StandardTokens = new(StringComparer.OrdinalIgnoreCase)
     {
         "1", "2", "3", "3PROX", "3OBV",
-        "SG", "PL", "DU", "TRIAL", "PAUCAL", "PAUC",
+        "SG", "PL", "DU", "TRIAL", "PAUCAL",
         "M", "F", "N", "ANIM", "INAN", "INANIM", "HUM", "INCL", "EXCL",
         "1SG", "SG1", "2SG", "SG2", "3SG", "SG3", "1PL", "PL1", "2PL", "PL2", "3PL", "PL3",
         "1DU", "DU1", "2DU", "DU2", "3DU", "DU3", "1INCL", "1EXCL",
@@ -176,14 +176,14 @@ internal static class PanGlossCatalogTable
 
     private static readonly HashSet<string> NumberTokens = new(StringComparer.OrdinalIgnoreCase)
     {
-        "SG", "PL", "DU", "TRIAL", "PAUCAL", "PAUC",
+        "SG", "PL", "DU", "TRIAL", "PAUCAL",
         "1SG", "SG1", "2SG", "SG2", "3SG", "SG3",
         "1PL", "PL1", "2PL", "PL2", "3PL", "PL3",
         "1DU", "DU1", "2DU", "DU2", "3DU", "DU3",
         "1INCL", "1EXCL",
     };
 
-    private static readonly char[] LabelSeparators = ['.', '-', '_', ':', ' ', '+'];
+    private static readonly char[] LabelSeparators = ['.', '-', '_', ':', ' ', '+', '/'];
 
     internal static bool IsStandardPartOfSpeech(string? catalogSourceId) =>
         !string.IsNullOrWhiteSpace(catalogSourceId) && StandardPartsOfSpeech.Contains(catalogSourceId.Trim());
@@ -202,17 +202,19 @@ internal static class PanGlossCatalogTable
 
     /// <summary>
     /// Checks whether a feature value resolves by PanGloss catalog precedence:
-    /// <c>(featureId, valueId)</c> pair, Bantu class feature ID, then standalone <c>valueId</c>.
+    /// <c>(featureId, valueId)</c> pair, Bantu class feature ID with a non-empty <c>valueId</c>,
+    /// then standalone <c>valueId</c>.
     /// </summary>
     internal static bool IsMappedByCatalogSourceId(string? featureCatalogSourceId, string? valueCatalogSourceId)
     {
         var feat = NullIfBlank(featureCatalogSourceId);
         var val = NullIfBlank(valueCatalogSourceId);
-        if (feat is not null && val is not null && FeatureValuePairs.Contains((feat, val)))
+        if (val is null) return false;
+        if (feat is not null && FeatureValuePairs.Contains((feat, val)))
             return true;
         if (feat is not null && BantuClassFeatures.Contains(feat))
             return true;
-        return val is not null && ValueOnlyIds.Contains(val);
+        return ValueOnlyIds.Contains(val);
     }
 
     internal static bool IsStandardLeipzigTag(string? glossAbbreviation, bool isVerb = false)
@@ -250,7 +252,20 @@ internal static class PanGlossCatalogTable
 
     internal static bool HasExplicitRoleTag(string? glossAbbreviation, bool isVerb)
     {
-        var parts = SplitTokens(glossAbbreviation);
+        if (string.IsNullOrWhiteSpace(glossAbbreviation)) return false;
+        var trimmed = glossAbbreviation.Trim().TrimEnd('.');
+        if (trimmed.Length == 0) return false;
+        if (trimmed.Contains('/'))
+        {
+            var branches = trimmed.Split('/');
+            return branches.Length > 0 && branches.All(branch => HasSingleExplicitRoleTag(branch, isVerb));
+        }
+        return HasSingleExplicitRoleTag(trimmed, isVerb);
+    }
+
+    private static bool HasSingleExplicitRoleTag(string label, bool isVerb)
+    {
+        var parts = SplitTokens(label);
         if (parts.Length == 0) return false;
         if (parts.Any(ExplicitRoleBundleTokens.Contains)) return true;
         if (parts.Length == 1) return false;
