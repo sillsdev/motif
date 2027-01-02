@@ -45,7 +45,7 @@
   },
   "compose-add-analysis-writing-system": {
     "title": "Add an analysis writing system",
-    "description": "Stages one change that adds a writing system to the project's analysis writing systems, for example to store a second gloss set without changing the default analysis gloss or any vernacular writing system. Nothing touches the live project until Apply.",
+    "description": "Stages one change that adds a writing system to the project's analysis writing systems, for example to store a second analysis set without changing the default analysis writing system or any vernacular writing system. Nothing touches the live project until Apply.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
@@ -53,8 +53,8 @@
       "name": "The language name for a writing system the project does not have yet."
     },
     "goals": [
-      "Add an analysis writing system for glosses",
-      "Keep a unique gloss set in its own writing system"
+      "Add an analysis writing system to the project",
+      "Keep a separate analysis language tag for the project"
     ],
     "guides": [
       "workflow",
