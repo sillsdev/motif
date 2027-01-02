@@ -178,6 +178,19 @@ public sealed class CheckArgvTests
         Assert.Contains("change the Draft, or correct the list", text, StringComparison.Ordinal);
         Assert.Contains("change the Draft, or correct the list", check.Summary, StringComparison.Ordinal);
         Assert.Equal(6, global::SIL.Motif.Cli.Program.CheckExitCode(check));
+
+        var jsonOptions = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
+        using var conflictDoc = System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(check, jsonOptions));
+        var conflicts = conflictDoc.RootElement.GetProperty("negativeSetConflicts");
+        Assert.Equal(1, conflicts.GetProperty("total").GetInt32());
+        var row = Assert.Single(conflicts.GetProperty("rows").EnumerateArray());
+        Assert.Equal("bad", row.GetProperty("word").GetString());
+        Assert.Equal(["bad-forms"], row.GetProperty("setIds").EnumerateArray().Select(e => e.GetString()!).ToArray());
+        Assert.Equal(["a:one"], row.GetProperty("readings").EnumerateArray().Select(e => e.GetString()!).ToArray());
+
+        using var cleanDoc = System.Text.Json.JsonDocument.Parse(
+            System.Text.Json.JsonSerializer.Serialize(check with { NegativeSetConflicts = null }, jsonOptions));
+        Assert.False(cleanDoc.RootElement.TryGetProperty("negativeSetConflicts", out _));
     }
 
     [Theory]

@@ -31,7 +31,7 @@ When the project's active parser is not `HC`, the first parser warning says so a
 `check` can give 2 or 6 where a Trial is green:
 
 - A named word the parser did not finish gives 2, gold or not, though a Trial's gate may not hold on it; Apply still refuses a word stopped on both sides.
-- A never-form, or a word of a negative set, that parses with the Draft in gives 6 even when it already parsed before, which a Trial only reports. A gained word of a negative set is named with the set's id. To settle it, change the Draft, or correct the list if the word is good.
+- A never-form that parses with the Draft in gives 6 even when it already parsed before, which a Trial only reports. A gained word in a declared negative review word set also gives 6 and is named with the set's id. To settle it, change the Draft, or correct the list if the word is good.
 - `check` takes no `--expect-*` flags, so what a Trial's declaration files excuse still counts: a lost reading, a stopped word, or a rise in parser work above 1.5 times (`--expect-work`).
 
 A word that loses its last reading still gives 6, and a gold word that gains a further reading still gives 2.
@@ -61,5 +61,5 @@ Where the project's parser is HermitCrab and does not accept unspecified graphem
 | Code | Meaning |
 |---|---|
 | 0 | Every named word and never-form was measured, no word stopped parsing or lost an approved reading, none holds, and no never-form parses. A gold or approved word with no reading before or after does not count, though a Trial holds on it. |
-| 6 | A word stopped parsing or lost an approved reading, as for a Trial whose gate is `loss`, or a never-form parses. Other lost readings are reported and do not fail. |
+| 6 | A word stopped parsing or lost an approved reading, as for a Trial whose gate is `loss`, a never-form parses, or a gained word is in a declared negative review word set. Other lost readings are reported and do not fail. |
 | 2 | No such loss and no never-form parses, but the parser drops grammar the Draft adds or edits, that could not be told, a word holds as in a Trial (the reason is printed) or not everything was measured. A refusal prints an error instead of an answer, with its own exit code. |
