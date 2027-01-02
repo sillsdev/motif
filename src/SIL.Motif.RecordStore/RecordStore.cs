@@ -153,7 +153,9 @@ public sealed partial class RecordStore : IAsyncDisposable
                     if (reader.Read() && (reader.GetInt64(0) != 0 || reader.GetInt64(1) > 0))
                         throw new IOException("The empty record store template WAL could not be checkpointed.");
                 }
-                return emptyStoreBytes = File.ReadAllBytes(template);
+                var bytes = File.ReadAllBytes(template);
+                Volatile.Write(ref emptyStoreBytes, bytes);
+                return bytes;
             }
             finally { StoreFiles.Quiesce(template); }
         }
