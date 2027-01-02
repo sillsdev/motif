@@ -621,6 +621,7 @@ internal static class AgentTools
                     "A stored Assessment id from an earlier result: page its words instead of measuring again."), false),
                 ("cursor", Schema.String("Opaque cursor from a previous response's nextCursor; omit for the first page."), false),
                 ("no_background", Schema.Boolean("True runs any Baseline recapture in the foreground only: no Source index or Parsimony job is queued and no runner is woken, so nothing commits after the tool returns."), false),
+                ("no_store", Schema.Boolean("True measures the saved project directly without opening or writing its Motif store, taking no store write lock, and writing no Baseline bundle or run files under MOTIF_WORKER_ROOT. Requires words or words_file and reports projectRevision."), false),
                 ("max_words", Schema.String("Maximum number of words to parse (positive whole number or 'all'); overrides [parser] max-words, defaulting to 1000."), false),
                 ("detail", Schema.String("'concise' (default) gives each word's outcome; 'detailed' adds its readings.", "concise", "detailed"), false),
                 ("limit", Schema.Integer("Words in a page. Leave it out and the page fills the 8 KB read budget and names the total.", 1, 200), false),
@@ -633,7 +634,7 @@ internal static class AgentTools
                     ["Selection"] = null, ["PerWordLimitMs"] = null, ["PerWordParserWorkLimit"] = null,
                     ["ReplaceAssessmentId"] = null, ["BudgetSeconds"] = null,
                     ["Collect"] = null, ["NoBackground"] = "no_background", ["MaxWords"] = "max_words",
-                    ["Seed"] = null,
+                    ["Seed"] = null, ["NoStore"] = "no_store",
                 } },
         new("motif_decision_evidence", string.Empty, AgentClass.Read,
             Schema.Object(("subject", Schema.String(
@@ -1037,11 +1038,15 @@ internal static class AgentTools
         var stored = args.Optional("assessment");
         var wordsFile = args.Optional("words_file");
         var outPath = args.Optional("out");
+        var noStore = args.Flag("no_store");
         if (stored is null && (outPath is not null || args.Flag("force")))
             throw new ToolArgumentException("tool.invalid-argument",
                 "out writes a stored Assessment's words; name it with assessment.");
         if (outPath is null && args.Flag("force"))
             throw new ToolArgumentException("tool.invalid-argument", "force replaces the file out names; give out too.");
+        if (stored is not null && noStore)
+            throw new ToolArgumentException("tool.invalid-argument",
+                "Give either an assessment id to page or no_store to measure without a store, not both.");
         if (wordsFile is not null && ReadFileGuard.Check(wordsFile, context.ProjectPath, context.Actor, argument: "words_file") is { } wordsRefused)
             return ToolOutcome.Refused(wordsRefused);
         var named = WordListFile.Resolve(args.List("words"), wordsFile, args.WordsFileContent);
@@ -1054,7 +1059,8 @@ internal static class AgentTools
             return ToolOutcome.From(StoredAssessmentRead.Read(context.ProjectPath, stored, offset, limit, detailed,
                 outPath, args.Flag("force"), outPath is null ? null : context.Actor), outPath is null ? AssessNext(stored) : null);
         }
-        var outcome = TrialResults.Assess(context, named.Value!, cancellation, args.Flag("no_background"), args.Optional("max_words"));
+        var outcome = TrialResults.Assess(context, named.Value!, cancellation, args.Flag("no_background"),
+            args.Optional("max_words"), noStore: noStore);
         if (!outcome.Succeeded) return ToolOutcome.Refused(outcome.Refusal!);
         SIL.Motif.Host.TestPoints.AssessParsed.Value?.Invoke();
         if (outcome.Value!.InvocationId.Length == 0 && outcome.Value.AssessmentIds.FirstOrDefault() is { } reused)

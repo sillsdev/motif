@@ -30,6 +30,8 @@ public static partial class RefusalCodes
     public const string AssessWordsFileUnreadable = "assess.words-file-unreadable";
     /// <summary>A replacement Assessment was asked for without a complete Assessment of this Baseline to replace.</summary>
     public const string AssessInvalidReplacement = "assess.invalid-replacement";
+    /// <summary>An option that reads or writes the Motif store was combined with <c>--no-store</c>.</summary>
+    public const string AssessNoStoreIncompatible = "assess.no-store-incompatible";
 }
 
 public static partial class RefusalCatalog
@@ -70,5 +72,6 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.AssessWordsFileBadRow, FailureReason.InvalidArgument,
             NextStep.Repeat()),
         Spec(RefusalCodes.AssessInvalidReplacement, FailureReason.InvalidArgument),
+        Spec(RefusalCodes.AssessNoStoreIncompatible, FailureReason.InvalidArgument),
     ];
 }

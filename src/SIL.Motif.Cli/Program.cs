@@ -395,7 +395,7 @@ private static (Dictionary<string, string> Flags, List<string> Positionals, IRea
                 positionals.Add(token);
                 continue;
             }
-            if (name is "latest" or "invocations" or "wait-terminal" or "refresh-report" or "trace" or "apply" or "bulk" or "effects" or "no-background" or "verbose" or "replace" or "json" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "affected" or "thorough" or "no-wait" or "no-parse" or "with-counts" or "no-run" or "with-store" or "build" or "validate" or "claims" or "check" || (isReportProblem && name == "preview") || (tokens.Length > 0 && tokens[0] == "issue" && name is "done" or "open" or "closed" or "question" or "blocked" or "cascade" or "no-parent" or "count-size"))
+            if (name is "latest" or "invocations" or "wait-terminal" or "refresh-report" or "trace" or "apply" or "bulk" or "effects" or "no-background" or "no-store" or "verbose" or "replace" or "json" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "affected" or "thorough" or "no-wait" or "no-parse" or "with-counts" or "no-run" or "with-store" or "build" or "validate" or "claims" or "check" || (isReportProblem && name == "preview") || (tokens.Length > 0 && tokens[0] == "issue" && name is "done" or "open" or "closed" or "question" or "blocked" or "cascade" or "no-parent" or "count-size"))
             {
                 Set(name, "true");
                 continue;
@@ -640,6 +640,11 @@ try
          verb is not ("baseline" or "assess" or "apply") ||
          (verb == "baseline" && positionals.FirstOrDefault() != "capture")))
         return Usage("--no-background is a switch without a value, taken by baseline capture, assess and apply.",
+            flags.ContainsKey("json") || asJson);
+    if (flags.Keys.Any(key => key.StartsWith("no-store", StringComparison.Ordinal)) &&
+        (flags.Keys.Any(key => key.StartsWith("no-store", StringComparison.Ordinal) && key != "no-store") ||
+         verb != "assess"))
+        return Usage("--no-store is a switch without a value, taken by assess.",
             flags.ContainsKey("json") || asJson);
     if (command is not null && !commandPolicy.IsAvailable(command))
         return RefuseUnavailableCommand(commandName, flags.ContainsKey("json"), error, command);
@@ -3998,7 +4003,7 @@ try
                     var request = new AssessRequest(assessProject, assessSelection, assessTimeLimitMs,
                         assessParserWorkLimit, assessReplaces,
                         assessBudgetSeconds, assessCollect, assessParsed.GetFlag("no-background"),
-                        assessMaxWords);
+                        assessMaxWords, NoStore: assessParsed.GetFlag("no-store"));
                     var assessed = assess is null
                         ? AssessCommand.Assess(request, asJson ? null : progress => Progress(progress.Message),
                             cancellationToken)

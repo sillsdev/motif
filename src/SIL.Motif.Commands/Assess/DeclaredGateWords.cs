@@ -11,7 +11,7 @@ internal static class DeclaredGateWords
     internal static HashSet<string> Collect(
         ProjectConfiguration configuration,
         ProjectLocator project,
-        NamedSelectionRepository namedSelections)
+        NamedSelectionRepository? namedSelections)
     {
         var words = new HashSet<string>(StringComparer.Ordinal);
         if (configuration.GateWordSets is not { Count: > 0 } gateIds) return words;
@@ -20,7 +20,7 @@ internal static class DeclaredGateWords
         foreach (var reviewSet in configuration.ReviewWordSets)
         {
             if (!gateSet.Contains(reviewSet.Id)) continue;
-            if (reviewSet.Selection is { } selectionName && namedSelections.Get(selectionName) is { } saved)
+            if (reviewSet.Selection is { } selectionName && namedSelections?.Get(selectionName) is { } saved)
             {
                 foreach (var word in saved.AddedWords) words.Add(word);
             }

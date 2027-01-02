@@ -62,6 +62,11 @@ public static class AssessSummary
         if (StoppedNode(response.Words) is { } stopped) result["stoppedWords"] = stopped;
         if (Scope(response) is { } scope) result["scope"] = scope;
         if (response.ParseLimit is { } parseLimit) result["parseLimit"] = ProjectionJson.ToNode(parseLimit);
+        if (response.NoStore)
+        {
+            result["noStore"] = true;
+            result["projectRevision"] = response.Baseline.Token.BundleDigest;
+        }
         return result;
     }
 
@@ -100,6 +105,12 @@ public static class AssessSummary
             if (response.Population is { } population) page["population"] = ProjectionJson.ToNode(population);
             if (response.ParseLimit is { } parseLimit) page["parseLimit"] = ProjectionJson.ToNode(parseLimit);
             if (response.CorpusWritingSystemWarning is { } warning) page["corpusWritingSystemWarning"] = warning;
+            if (response.NoStore)
+            {
+                page["noStore"] = true;
+                page["projectRevision"] = response.Baseline.Token.BundleDigest;
+                page["baselineToken"] = ProjectionJson.ToNode(response.Baseline.Token);
+            }
             return page;
         });
     }

@@ -232,6 +232,10 @@ public sealed class BaselineCapturePublisher
     internal static bool SavedProjectHas(string fwDataPath, string bundleDigest, CancellationToken cancellationToken) =>
         Digest(SavedProjectFileCopier.CapturedFiles(fwDataPath), cancellationToken) == bundleDigest;
 
+    /// <summary>Computes the canonical bundle digest of a saved project's captured files without publishing a Baseline.</summary>
+    internal static string DigestCapturedFiles(string fwDataPath, CancellationToken cancellationToken) =>
+        Digest(SavedProjectFileCopier.CapturedFiles(fwDataPath), cancellationToken);
+
     private bool MoveIntoPlace(string staged, string destination)
     {
         if (Directory.Exists(destination)) return false;

@@ -352,7 +352,10 @@ internal static class AssessmentTextRenderer
             text.AppendLine(StoppedLine(stoppedPage["total"]!.GetValue<int>(),
                 stoppedPage["words"]!.AsArray().Select(row => row!["word"]!.GetValue<string>()).ToArray()));
         text.AppendLine(WordsGivenLine(page["inputWords"]?.GetValue<int>() ?? 0, page["lowercaseWords"]?.GetValue<int>() ?? 0));
-        text.AppendLine("Assessment: " + page["assessment"] + "  (" + page["showing"] + ")");
+        var isNoStore = page["noStore"]?.GetValue<bool>() == true;
+        text.AppendLine("Assessment: " + (isNoStore ? "(none — --no-store; nothing saved)" : page["assessment"]) + "  (" + page["showing"] + ")");
+        if (page["projectRevision"] is { } projectRevision)
+            text.AppendLine("  Project revision: " + projectRevision.GetValue<string>());
         if (page["perWordParserWorkLimit"] is { } workLimit)
             text.AppendLine(LimitsLine(page["perWordTimeLimitMs"]?.GetValue<long>(),
                 workLimit.Deserialize<SIL.Motif.Contract.Assess.ParserWorkLimit>()!.ToArgument()));
@@ -404,12 +407,19 @@ internal static class AssessmentTextRenderer
         text.AppendLine("Assessed " + response.Baseline.FwDataPath);
         text.AppendLine("  Last save: " + response.Baseline.SourceLastWriteUtc.ToString("O") +
             "  (as of FieldWorks' last save)");
+        if (response.NoStore)
+        {
+            text.AppendLine("  Project revision: " + response.Baseline.Token.BundleDigest);
+            text.AppendLine("  Semantic digest: " + response.Baseline.Token.SemanticSnapshotDigest);
+        }
         text.AppendLine("  Selection: " + response.Selection.Words.Count + " word(s)");
         if (response.Population is { } population) text.AppendLine("  Population: " + CliTextFormatting.PopulationLine(population));
         if (AssessSummary.Scope(response) is { } scope) text.AppendLine("  Scope: " + scope);
         foreach (var entry in response.Selection.Provenance)
             text.AppendLine("    " + entry.Source + ": " + entry.Count);
-        text.AppendLine("  Assessments: " + (response.AssessmentIds.Count == 0 ? "(none — limited run not saved)" : string.Join(", ", response.AssessmentIds)));
+        text.AppendLine("  Assessments: " + (response.AssessmentIds.Count == 0
+            ? (response.NoStore ? "(none — --no-store; nothing saved)" : "(none — limited run not saved)")
+            : string.Join(", ", response.AssessmentIds)));
         text.AppendLine(LimitsLine(response.PerWordTimeLimitMs, response.PerWordParserWorkLimit.ToArgument()));
         if (response.SecondPass is { } secondPass) text.AppendLine(SecondPassLine(secondPass));
         if (response.NoSecondPassReason is { } noSecondPass) text.AppendLine("  " + noSecondPass);

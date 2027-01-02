@@ -67,6 +67,9 @@ public sealed record AssessCommandResponse(
     /// <summary>How the run's <c>max-words</c> budget shaped what was parsed and left unparsed; null when unrestricted or not reported.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Assess.MaxWordsReport? ParseLimit { get; init; }
+    /// <summary>True when the run used <c>--no-store</c>, touching no Motif store and writing no Baseline bundle.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NoStore { get; init; }
 }
 
 /// <summary>What an earlier measurement saved one Assess run.</summary>

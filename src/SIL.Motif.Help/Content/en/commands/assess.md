@@ -95,6 +95,16 @@ Words are parsed in the default vernacular writing system. A word you name in an
 
 `--no-background` (MCP `no_background`) makes any Baseline recapture Assess needs run inline and queues no Source index or Parsimony job, so nothing commits after the command returns. The Source index then reads as pending until a later `baseline capture` or Apply without the switch refreshes it. A runner start does not. The switch takes no value; `--no-background=false` is refused.
 
+## Read-only without a store
+
+`--no-store` (MCP `no_store`) measures the saved `.fwdata` directly without opening or creating its Motif `.motif.db` store, taking no store write lock, and writing no Baseline bundle or run files under `MOTIF_WORKER_ROOT`. Because it reads no store, it avoids `store.other-project` on copied projects and leaves the lane's store and worker root untouched. It parses in an ephemeral scratch folder that is deleted on exit.
+
+`--no-store` requires an explicit Selection (`--all-wordforms`, `--texts <guid,...>` or `--words <file>`) and cannot be combined with `--replaces`, `--assessment`, `--retry-failed`, `--retry-work-over` or `--retry-source-assessment`. Both text and `--json` output (including `--summary`) report the project revision read (`projectRevision` / `baseline.token.bundleDigest` and `baseline.token.semanticSnapshotDigest`) alongside `noStore: true` and the assessment results.
+
+```powershell
+motif assess "C:\FieldWorks\Projects\Koro\Koro.fwdata" --words words.txt --no-store --json
+```
+
 ## Related commands
 
 - [Show the Default Selection](cmd:selection%20show) reads the usual word list.
