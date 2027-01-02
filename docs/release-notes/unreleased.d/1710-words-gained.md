@@ -1,0 +1,1 @@
+- Each Apply's progress event now records `wordsGained` and `wordsLost` from the Trial report (`summary.gains.attestedGained + summary.gains.generatedGained` and `summary.wordforms.newNoParseWords`) when present, and `grammar progress` measure 12 reports their median over the last 10 applied Proposals whose events hold them (or `unavailable` with a reason, never 0).

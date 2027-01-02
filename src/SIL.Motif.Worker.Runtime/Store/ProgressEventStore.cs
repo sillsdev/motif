@@ -138,4 +138,24 @@ public static class ProgressEventStore
             ? JsonSerializer.Deserialize<ProgressEvent>(json, Options) : null;
         return newest?.Outcome == ProposalLifecycle.ToWire(ProposalStatus.Applied) ? newest : null;
     }
+
+    /// <summary>For each Proposal id whose latest Apply or undo event is an Apply, that Apply event.</summary>
+    public static IReadOnlyDictionary<string, ProgressEvent> LastApplied(
+        SqliteConnection connection, IEnumerable<string> proposalIds)
+    {
+        var result = new Dictionary<string, ProgressEvent>(StringComparer.Ordinal);
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT Outcome, EventJson FROM ProgressEvents WHERE ProposalId = $id " +
+            "AND Outcome IN ('applied', 'reverted') ORDER BY EventId DESC LIMIT 1;";
+        var idParameter = command.Parameters.Add("$id", SqliteType.Text);
+        var applied = ProposalLifecycle.ToWire(ProposalStatus.Applied);
+        foreach (var id in proposalIds)
+        {
+            idParameter.Value = id;
+            using var reader = command.ExecuteReader();
+            if (reader.Read() && reader.GetString(0) == applied)
+                result[id] = JsonSerializer.Deserialize<ProgressEvent>(reader.GetString(1), Options)!;
+        }
+        return result;
+    }
 }

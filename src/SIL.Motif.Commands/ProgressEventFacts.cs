@@ -350,6 +350,8 @@ internal static class ProgressEventFacts
         Lacks(facts.WordsReused, "wordsReused", why.Figures);
         Lacks(facts.ParserWorkRatio, "parserWorkRatio", why.Figures);
         Lacks(facts.WordsAtWorkCap, "wordsAtWorkCap", why.Figures);
+        Lacks(facts.WordsGained, "wordsGained", why.Figures);
+        Lacks(facts.WordsLost, "wordsLost", why.Figures);
         Lacks(facts.TokenCoverage, "tokenCoverage", why.TokenCoverage ?? why.Coverage);
         Lacks(facts.TypeCoverage, "typeCoverage", why.Coverage);
         Lacks(facts.GrammarCompleteness, "grammarCompleteness", ProgressUnavailable.NoMeasure);
@@ -398,7 +400,7 @@ internal static class ProgressEventFacts
                     : ProgressUnavailable.NoTrialOfRevision;
                 return new TrialFacts(totals, untimed, none, none);
             }
-            var (ratio, atCap) = ReadReport(database, proposal.Value, gate.JobId);
+            var (ratio, atCap, gained, lost) = ReadReport(database, proposal.Value, gate.JobId);
             var parse = ReadParse(gate);
             return new TrialFacts(totals with
             {
@@ -407,6 +409,8 @@ internal static class ProgressEventFacts
                 WordsReused = parse.Reused,
                 ParserWorkRatio = ratio is null ? null : Math.Round(ratio.Value, 3),
                 WordsAtWorkCap = atCap,
+                WordsGained = gained,
+                WordsLost = lost,
             }, untimed, ProgressUnavailable.NotInTrial, parse.Missing);
         }
         catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
@@ -450,18 +454,31 @@ internal static class ProgressEventFacts
             parsed, reused, parsed == 0 ? ProgressUnavailable.NothingToParse : ProgressUnavailable.NotInTrial);
     }
 
-    // Two numbers read in place, so the saved report is never loaded.
-    private static (double? Ratio, int? WordsAtCap) ReadReport(MotifDatabase database, string proposalId, string jobId)
+    // Read in place, so the saved report is never loaded.
+    private static (double? Ratio, int? WordsAtCap, int? WordsGained, int? WordsLost) ReadReport(
+        MotifDatabase database, string proposalId, string jobId)
     {
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT json_extract(SummaryJson, '$.summary.parserWork.ratio'), " +
-            "json_extract(SummaryJson, '$.summary.parseCost.wordsAtLimit') FROM ReviewReports " +
+            "json_extract(SummaryJson, '$.summary.parseCost.wordsAtLimit'), " +
+            "json_extract(SummaryJson, '$.summary.gains.attestedGained'), " +
+            "json_extract(SummaryJson, '$.summary.gains.generatedGained'), " +
+            "json_extract(SummaryJson, '$.summary.wordforms.newNoParseWords') FROM ReviewReports " +
             "WHERE ProposalId = $proposal AND TrialJobId = $job ORDER BY CreatedUtc DESC LIMIT 1;";
         command.Parameters.AddWithValue("$proposal", proposalId);
         command.Parameters.AddWithValue("$job", jobId);
         using var reader = command.ExecuteReader();
-        if (!reader.Read()) return (null, null);
-        return (reader.IsDBNull(0) ? null : reader.GetDouble(0), reader.IsDBNull(1) ? null : reader.GetInt32(1));
+        if (!reader.Read()) return (null, null, null, null);
+        static int? NonNegativeInt(SqliteDataReader row, int ordinal) =>
+            !row.IsDBNull(ordinal) && row.GetInt64(ordinal) is >= 0 and <= int.MaxValue and var value
+                ? (int)value : null;
+        var ratio = reader.IsDBNull(0) ? (double?)null : reader.GetDouble(0);
+        var atCap = NonNegativeInt(reader, 1);
+        var attested = NonNegativeInt(reader, 2);
+        var generated = NonNegativeInt(reader, 3);
+        int? gained = attested is { } a && generated is { } g && (long)a + g <= int.MaxValue ? a + g : null;
+        var lost = NonNegativeInt(reader, 4);
+        return (ratio, atCap, gained, lost);
     }
 }

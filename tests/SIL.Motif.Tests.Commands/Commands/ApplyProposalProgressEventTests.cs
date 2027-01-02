@@ -101,6 +101,71 @@ public sealed partial class ApplyProposalTests
         Assert.NotNull(row.WordsReused);
     }
 
+    [Fact]
+    public async Task ApplyTakesWordsGainedAndLostFromTheTrialsReport()
+    {
+        var (path, pending) = await TriedPendingChange("progress-words-gained");
+        SetReportGains(path, attestedGained: 3, generatedGained: 2, newNoParseWords: 1);
+
+        var applied = ApplyTried(path, pending);
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+
+        var (row, _) = Assert.Single(ProgressRows(path));
+        Assert.Equal((5, 1), (row.WordsGained, row.WordsLost));
+    }
+
+    [Fact]
+    public async Task ApplyLeavesWordsGainedAndLostUnavailableWhenTheReportLacksThem()
+    {
+        var (path, pending) = await TriedPendingChange("progress-words-gained-missing");
+        SetReportGains(path, attestedGained: null, generatedGained: null, newNoParseWords: null);
+
+        var applied = ApplyTried(path, pending);
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+
+        var (row, _) = Assert.Single(ProgressRows(path));
+        Assert.Null(row.WordsGained);
+        Assert.Null(row.WordsLost);
+        Assert.Contains("wordsGained", row.Unavailable![ProgressUnavailable.NotInTrial]);
+        Assert.Contains("wordsLost", row.Unavailable[ProgressUnavailable.NotInTrial]);
+    }
+
+    private static void SetReportGains(string path, int? attestedGained, int? generatedGained, int? newNoParseWords)
+    {
+        using var database = ProjectMotifDatabase.Open(path);
+        using var connection = database.OpenConnection();
+        using var read = connection.CreateCommand();
+        read.CommandText = "SELECT ReportId, SummaryJson FROM ReviewReports;";
+        string id;
+        JsonNode view;
+        using (var reader = read.ExecuteReader())
+        {
+            Assert.True(reader.Read());
+            id = reader.GetString(0);
+            view = JsonNode.Parse(reader.GetString(1))!;
+        }
+        var summary = view["summary"]!.AsObject();
+        if (attestedGained is { } attested && generatedGained is { } generated)
+        {
+            var gains = summary["gains"]?.AsObject() ?? new JsonObject();
+            gains["attestedGained"] = attested;
+            gains["generatedGained"] = generated;
+            summary["gains"] = gains;
+        }
+        else
+        {
+            summary.Remove("gains");
+        }
+        summary["wordforms"]!["newNoParseWords"] = newNoParseWords is { } lost ? JsonValue.Create(lost) : null;
+        var json = view.ToJsonString();
+        using var write = connection.CreateCommand();
+        write.CommandText = "UPDATE ReviewReports SET SummaryJson = $json, SummaryDigest = $hash WHERE ReportId = $id;";
+        write.Parameters.AddWithValue("$json", json);
+        write.Parameters.AddWithValue("$hash", Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json))));
+        write.Parameters.AddWithValue("$id", id);
+        Assert.Equal(1, write.ExecuteNonQuery());
+    }
+
     private static void SetReportNumbers(string path, double ratio, int wordsAtLimit, int wordsCompared)
     {
         using var database = ProjectMotifDatabase.Open(path);

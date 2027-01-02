@@ -435,34 +435,50 @@ public static partial class GrammarProgressCommand
 
     private sealed record LaunchValue(int Applied, int WithLaunch, double? MedianSeconds, double? MedianHours, string Basis);
 
+    private sealed record WordsGainedValue(int Applied, int WithWordsGained, double MedianGained, double? MedianLost, string Basis);
+
     private static IEnumerable<GrammarProgressMeasure> ProcessMeasures(MotifDatabase database, ProjectLocator project, DateTimeOffset now)
     {
-        const string source = "The project store's Receipts of applied Proposals, and Trial jobs.";
+        const string source = "The project store's Receipts of applied Proposals, standing Apply progress events, and Trial jobs.";
         var applied = new List<(string Proposal, DateTimeOffset At, DateTimeOffset? FirstTrial)>();
+        IReadOnlyDictionary<string, ProgressEvent> events;
         using (var connection = database.OpenConnection())
-        using (var command = connection.CreateCommand())
         {
-            command.CommandText = """
-                SELECT r.ProposalId, MAX(r.RecordedUtc) AS AppliedUtc, MIN(json_extract(r.ReceiptJson, '$.firstTrialUtc')) FROM Receipts r
-                JOIN Proposals p ON p.ProposalId = r.ProposalId
-                WHERE p.Status = 'applied'
-                GROUP BY r.ProposalId ORDER BY AppliedUtc DESC, r.ProposalId DESC LIMIT $n;
-                """;
-            command.Parameters.AddWithValue("$n", LastApplied);
-            using var reader = command.ExecuteReader();
-            while (reader.Read())
-                applied.Add((reader.GetString(0), DateTimeOffset.Parse(reader.GetString(1), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
-                    reader.IsDBNull(2) ? null : DateTimeOffset.Parse(reader.GetString(2), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)));
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = """
+                    SELECT r.ProposalId, MAX(r.RecordedUtc) AS AppliedUtc, MIN(json_extract(r.ReceiptJson, '$.firstTrialUtc')) FROM Receipts r
+                    JOIN Proposals p ON p.ProposalId = r.ProposalId
+                    WHERE p.Status = 'applied'
+                    GROUP BY r.ProposalId ORDER BY AppliedUtc DESC, r.ProposalId DESC LIMIT $n;
+                    """;
+                command.Parameters.AddWithValue("$n", LastApplied);
+                using var reader = command.ExecuteReader();
+                while (reader.Read())
+                    applied.Add((reader.GetString(0), DateTimeOffset.Parse(reader.GetString(1), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+                        reader.IsDBNull(2) ? null : DateTimeOffset.Parse(reader.GetString(2), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)));
+            }
+            events = ProgressEventStore.LastApplied(connection, applied.Select(item => item.Proposal));
         }
         var newest = applied.Count == 0 ? (DateTimeOffset?)null : applied.Max(item => item.At);
         var asOf = new GrammarProgressAsOf("Apply records and Trial jobs", null, null, null, newest, newest is { } at ? Age(now, at) : null);
 
+        var gained = new List<double>();
+        var lost = new List<double>();
+        foreach (var (proposal, _, _) in applied)
+        {
+            if (!events.TryGetValue(proposal, out var row)) continue;
+            if (row.WordsGained is { } g) gained.Add(g);
+            if (row.WordsLost is { } l) lost.Add(l);
+        }
+        var gainedResult = applied.Count == 0 ? MeasureResult.None("No Proposal has been applied in this project.")
+            : gained.Count == 0 ? MeasureResult.None($"None of the last {applied.Count} applied Proposals has words gained recorded in its progress event; " +
+                "a Proposal applied before progress events recorded words gained, or without a completed non-working-set Trial report of that revision, has none.")
+            : MeasureResult.Of(new WordsGainedValue(applied.Count, gained.Count, MedianOf(gained), lost.Count == 0 ? null : MedianOf(lost),
+                "From the Trial report recorded on each applied Proposal's standing progress event (attestedGained + generatedGained; lost is newNoParseWords)."));
         yield return Row("12", "Words gained per applied Proposal",
-            "The median, over the last 10 applied Proposals, of the words that parsed after and not before.",
-            source, asOf,
-            MeasureResult.None("Not recorded. A Trial keeps the words it measured and the ids of its Assessments, not the words it gained; the gain is derived " +
-                "by reading each Trial's Reading delta, and a working-set Trial measures a sample, not the corpus, so no per-Proposal corpus gain can be read from the records."),
-            GrammarProgressStatus.Current, null);
+            "The median, over the last 10 applied Proposals with words gained on record, of the words that parsed after and not before.",
+            source, asOf, gainedResult, GrammarProgressStatus.Current, null);
 
         var launches = new List<double>();
         foreach (var (proposal, appliedAt, recorded) in applied)
@@ -527,11 +543,16 @@ public static partial class GrammarProgressCommand
         }
     }
 
+    private static double MedianOf(List<double> values)
+    {
+        values.Sort();
+        var mid = values.Count / 2;
+        return values.Count % 2 == 1 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
+    }
+
     private static LaunchValue Median(int applied, List<double> seconds)
     {
-        seconds.Sort();
-        var mid = seconds.Count / 2;
-        var median = seconds.Count % 2 == 1 ? seconds[mid] : (seconds[mid - 1] + seconds[mid]) / 2;
+        var median = MedianOf(seconds);
         return new LaunchValue(applied, seconds.Count, Math.Round(median, 1), Math.Round(median / 3600, 2),
             "From the first Trial job created for the Proposal to its Apply. Waits on locks are inside the span, not separated.");
     }
