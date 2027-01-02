@@ -100,6 +100,32 @@ public sealed class RealParserAllomorphGateTests(PristineProjectFixture pristine
     }
 
     [RealParserFact]
+    public async Task AnAllomorphRequiredFeatureRejectsAStemWithoutAValueForThatFeature()
+    {
+        var setup = Build(classes: false);
+        using var cache = setup.Cache;
+        var verb = cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.OfType<IPartOfSpeech>().Single(item =>
+            item.Name.get_String(cache.DefaultAnalWs).Text == "Verb");
+        var untagged = AddStem(cache, "naka", Id(verb), null);
+        setup.Names[untagged.Form] = "naka";
+        var plain = (IMoAffixAllomorph)setup.Prefix.AlternateFormsOS.Single();
+        var lexeme = (IMoAffixAllomorph)setup.Prefix.LexemeFormOA;
+
+        // Before Required Features are authored, the untagged stem takes both forms.
+        Assert.Equal(["pa+naka"], await Parse(cache, output, setup.Names, "panaka"));
+        Assert.Equal(["pag+naka"], await Parse(cache, output, setup.Names, "pagnaka"));
+
+        Require(cache, lexeme, setup.Feature, setup.Transitive);
+        Require(cache, plain, setup.Feature, setup.Intransitive);
+
+        // Required Features are checked by subsumption, so a stem omitting the feature matches neither form.
+        Assert.Equal(["pa+kaun"], await Parse(cache, output, setup.Names, "pakaun"));
+        Assert.Equal(["pag+lilit"], await Parse(cache, output, setup.Names, "paglilit"));
+        Assert.Empty(await Parse(cache, output, setup.Names, "panaka"));
+        Assert.Empty(await Parse(cache, output, setup.Names, "pagnaka"));
+    }
+
+    [RealParserFact]
     public async Task InflectionClassesOnAnAllomorphOfADerivationalAffixAreNotReadByTheParser()
     {
         var setup = Build(classes: true);

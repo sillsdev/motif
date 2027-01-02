@@ -1,0 +1,1 @@
+- Help for `compose-author-allomorph-required-features` now notes that allomorph Required Features are checked by subsumption, so a stem with no value for the required feature is rejected (`RealParserAllomorphGateTests`, #2821).
