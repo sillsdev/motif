@@ -192,6 +192,18 @@ public sealed class TrialAffectedAuditTests(PristineProjectFixture pristine) : I
             Assert.Equal("affected-unavailable:query.unavailable", unavailable.NoScreenReason);
             Assert.Null(unavailableWords);
 
+            var syntheticScreen = new MarkedScreenRun([], [], AffectedFallbacks.ListedStemGuessesRefused, NoMarkedScreenSource.Name, 0);
+            var syntheticRun = new AffectedRun(fallbackSet, universe, syntheticScreen, 0, "after", "skipped (listed-stem-guesses-refused)")
+            {
+                Remeasure = () => fallbackSet,
+                ScreenClass = TrialScreenCost.Grammar,
+            };
+            var (syntheticAudit, syntheticWords) = TrialAffectedFreeze.BuildAudit(syntheticRun, fallbackSet, universe.Count, null);
+            Assert.Null(syntheticAudit.ScreenSeconds);
+            Assert.Null(syntheticAudit.Backend);
+            Assert.Null(syntheticAudit.Digest);
+            Assert.Null(syntheticWords);
+
             string[] allWords = ["alpha", "beta", "gamma"];
             var (available, resultJson, _, _) = PublishWholeCorpusWithAudit(
                 projectPath,
@@ -222,6 +234,251 @@ public sealed class TrialAffectedAuditTests(PristineProjectFixture pristine) : I
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    [Fact]
+    public void SummaryBudgetShrinksAndDropsAuditBeforeRefusingOverBudget()
+    {
+        var (root, projectPath) = CreateScratchProject();
+        try
+        {
+            string[] allWords = ["inside", "unchanged"];
+            var audit = new TrialAffectedAudit(1, 2, 0.1, null)
+            {
+                Class = TrialScreenCost.Grammar,
+                Backend = ScreenRecords.Backend,
+                Digest = AffectedSet.Digest(["inside"]),
+            };
+            var published = PublishWholeCorpusWithAudit(
+                projectPath,
+                allWords,
+                baseRows:
+                [
+                    ProposalCompareExports.SyntheticWord("inside", parsed: true, work: 100, signature: Sig(1)),
+                    ProposalCompareExports.SyntheticWord("unchanged", parsed: true, work: 100, signature: Sig(2)),
+                ],
+                afterRows:
+                [
+                    ProposalCompareExports.SyntheticWord("inside", parsed: true, work: 100, signature: Sig(1)),
+                    ProposalCompareExports.SyntheticWord("unchanged", parsed: true, work: 100, signature: Sig(2)),
+                ],
+                audit,
+                ["inside"]);
+
+            var longWords = Enumerable.Range(0, 20).Select(i => $"w{i:D2}_" + new string('a', 150)).ToArray();
+            var longReason = new string('r', 400);
+            var bloated = published.Available with
+            {
+                Report = published.Available.Report with
+                {
+                    Affected = published.Available.Report.Affected! with
+                    {
+                        Audit = new TrialAffectedAudit(1, 2, null, longReason, 25, longWords)
+                        {
+                            Class = TrialScreenCost.Grammar,
+                            Digest = AffectedSet.Digest(["inside"]),
+                        },
+                    },
+                },
+            };
+
+            // Tight budget forces shrinking missedWords while keeping missedCount and clipping noScreenReason.
+            var shrunk = BoundedReviewSummary.Project(bloated, null, null, null, null, null,
+                new BoundedReviewSummary.SummaryBudget(MaxBytes: 3000, WordLimit: 10));
+            Assert.Null(shrunk.Refusal);
+            var shrunkNode = JsonNode.Parse(shrunk.Json!)!.AsObject();
+            Assert.True(System.Text.Encoding.UTF8.GetByteCount(shrunk.Json!) <= 3000);
+            var shrunkAudit = shrunkNode["affected"]!["audit"]!.AsObject();
+            Assert.Equal(25, shrunkAudit["missedCount"]!.GetValue<int>());
+            Assert.True(shrunkAudit["noScreenReason"]!.GetValue<string>().Length <= 200);
+            Assert.True(shrunkAudit["missedWordsOmitted"]!.GetValue<int>() > 0);
+
+            // Baseline report without audit determines the exact floor needed once audit is dropped.
+            var withoutAudit = published.Available with
+            {
+                Report = published.Available.Report with
+                {
+                    Affected = published.Available.Report.Affected! with { Audit = null },
+                },
+            };
+            var baseline = BoundedReviewSummary.Project(withoutAudit, null, null, null, null, null,
+                BoundedReviewSummary.SummaryBudget.Default(wordLimit: 10));
+            Assert.Null(baseline.Refusal);
+            var floorBytes = System.Text.Encoding.UTF8.GetByteCount(baseline.Json!) + 32;
+
+            var dropped = BoundedReviewSummary.Project(bloated, null, null, null, null, null,
+                new BoundedReviewSummary.SummaryBudget(MaxBytes: floorBytes, WordLimit: 10));
+            Assert.Null(dropped.Refusal);
+            var droppedNode = JsonNode.Parse(dropped.Json!)!.AsObject();
+            Assert.False(droppedNode["affected"]!.AsObject().ContainsKey("audit"));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void NonUniverseWordsAreNotReportedAsMissed()
+    {
+        var (root, projectPath) = CreateScratchProject();
+        try
+        {
+            string[] corpusWords = ["inside", "unchanged"];
+            string[] allWords = ["inside", "unchanged", "declaredGain", "probeWord", "gateOnly"];
+            string[] auditedSet = ["inside", "unchanged"];
+            var audit = new TrialAffectedAudit(auditedSet.Length, corpusWords.Length, 0.15, null)
+            {
+                Class = TrialScreenCost.Grammar,
+                Backend = ScreenRecords.Backend,
+                Digest = AffectedSet.Digest(auditedSet),
+            };
+            var extraCases = new[]
+            {
+                new ReviewPlannedCase("case-2", "wk-2", "declaredGain", "en", null, [], []) { DeclaredOnly = true },
+                new ReviewPlannedCase("case-3", "wk-3", "probeWord", "en", null,
+                    [new ReviewMembership("$inline-negative-probes", "$probe:1", "negative", 1, null, null, [])], []),
+                new ReviewPlannedCase("case-4", "wk-4", "gateOnly", "en", null,
+                    [new ReviewMembership("gold-set", "g:1", "gold", 1, null, null, [])], []),
+            };
+            var (available, resultJson, _, _) = PublishWholeCorpusWithAudit(
+                projectPath,
+                allWords,
+                baseRows:
+                [
+                    ProposalCompareExports.SyntheticWord("inside", parsed: true, work: 100, signature: Sig(1)),
+                    ProposalCompareExports.SyntheticWord("unchanged", parsed: true, work: 100, signature: Sig(2)),
+                    ProposalCompareExports.SyntheticWord("declaredGain", parsed: false, work: 100, signature: Sig(3)),
+                    ProposalCompareExports.SyntheticWord("probeWord", parsed: false, work: 100, signature: Sig(4)),
+                    ProposalCompareExports.SyntheticWord("gateOnly", parsed: false, work: 100, signature: Sig(5)),
+                ],
+                afterRows:
+                [
+                    ProposalCompareExports.SyntheticWord("inside", parsed: true, work: 100, signature: Sig(1)),
+                    ProposalCompareExports.SyntheticWord("unchanged", parsed: true, work: 100, signature: Sig(2)),
+                    ProposalCompareExports.SyntheticWord("declaredGain", parsed: true, work: 100, signature: Sig(3)),
+                    ProposalCompareExports.SyntheticWord("probeWord", parsed: true, work: 100, signature: Sig(4)),
+                    ProposalCompareExports.SyntheticWord("gateOnly", parsed: true, work: 100, signature: Sig(5)),
+                ],
+                audit,
+                auditedSet,
+                corpusUniverseWords: corpusWords,
+                caseOverrides: extraCases);
+
+            Assert.Equal(0, available.Report.Affected!.Audit!.MissedCount);
+            Assert.Empty(available.Report.Affected.Audit.MissedWords!);
+            Assert.Equal(0, JsonNode.Parse(resultJson)!["affectedAudit"]!["missedCount"]!.GetValue<int>());
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void IncompleteOrNonCompletedTrialLeavesAuditMissedCountNull()
+    {
+        var (root, projectPath) = CreateScratchProject();
+        try
+        {
+            string[] allWords = ["inside", "missed"];
+            string[] auditedSet = ["inside"];
+            var audit = new TrialAffectedAudit(1, 2, 0.2, null)
+            {
+                Class = TrialScreenCost.Grammar,
+                Backend = ScreenRecords.Backend,
+                Digest = AffectedSet.Digest(auditedSet),
+            };
+            var (available, resultJson, _, _) = PublishWholeCorpusWithAudit(
+                projectPath,
+                allWords,
+                baseRows:
+                [
+                    ProposalCompareExports.SyntheticWord("inside", parsed: true, work: 100, signature: Sig(1)),
+                    ProposalCompareExports.SyntheticWord("missed", parsed: false, work: 100, signature: Sig(2)),
+                ],
+                afterRows:
+                [
+                    ProposalCompareExports.SyntheticWord("inside", parsed: true, work: 100, signature: Sig(1)),
+                    ProposalCompareExports.SyntheticWord("missed", parsed: true, work: 100, signature: Sig(2)),
+                ],
+                audit,
+                auditedSet,
+                jobStatus: "cancelled");
+
+            Assert.Null(available.Report.Affected!.Audit!.MissedCount);
+            Assert.Null(available.Report.Affected.Audit.MissedWords);
+            Assert.False(JsonNode.Parse(resultJson)!.AsObject().ContainsKey("affectedAudit"));
+            Assert.Contains("not yet compared.", TrialReviewTextRenderer.Render(available), StringComparison.Ordinal);
+            Assert.DoesNotContain("0 changed words outside set.", TrialReviewTextRenderer.Render(available), StringComparison.Ordinal);
+
+            var interrupted = PublishWholeCorpusWithAudit(
+                projectPath,
+                allWords,
+                baseRows:
+                [
+                    ProposalCompareExports.SyntheticWord("inside", parsed: true, work: 100, signature: Sig(1)),
+                    ProposalCompareExports.SyntheticWord("missed", parsed: false, work: 100, signature: Sig(2)),
+                ],
+                afterRows:
+                [
+                    ProposalCompareExports.SyntheticWord("inside", parsed: true, work: 100, signature: Sig(1)),
+                    ProposalCompareExports.SyntheticWord("missed", parsed: true, work: 100, signature: Sig(2)),
+                ],
+                audit,
+                auditedSet,
+                jobStatus: "completed",
+                interruptions: [new TrialReviewInterruption("after", "killed", ["case-0"], [], [])],
+                jobId: "job/affected-audit-interrupted");
+
+            Assert.Null(interrupted.Available.Report.Affected!.Audit!.MissedCount);
+            Assert.Null(interrupted.Available.Report.Affected.Audit.MissedWords);
+            Assert.False(JsonNode.Parse(interrupted.ResultJson)!.AsObject().ContainsKey("affectedAudit"));
+            Assert.Contains("not yet compared.", TrialReviewTextRenderer.Render(interrupted.Available), StringComparison.Ordinal);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void TextRendererShowsAllTwentyMissedWordsAndSingleMoreSuffix()
+    {
+        var (root, projectPath) = CreateScratchProject();
+        try
+        {
+            string[] allWords = ["inside", "unchanged"];
+            var audit = new TrialAffectedAudit(1, 2, 0.3, null)
+            {
+                Class = TrialScreenCost.Grammar,
+                Backend = ScreenRecords.Backend,
+                Digest = AffectedSet.Digest(["inside"]),
+            };
+            var published = PublishWholeCorpusWithAudit(
+                projectPath,
+                allWords,
+                baseRows:
+                [
+                    ProposalCompareExports.SyntheticWord("inside", parsed: true, work: 100, signature: Sig(1)),
+                    ProposalCompareExports.SyntheticWord("unchanged", parsed: true, work: 100, signature: Sig(2)),
+                ],
+                afterRows:
+                [
+                    ProposalCompareExports.SyntheticWord("inside", parsed: true, work: 100, signature: Sig(1)),
+                    ProposalCompareExports.SyntheticWord("unchanged", parsed: true, work: 100, signature: Sig(2)),
+                ],
+                audit,
+                ["inside"]);
+
+            var twenty = Enumerable.Range(1, 20).Select(i => $"miss{i:D2}").ToArray();
+            var withTwentyFive = published.Available with
+            {
+                Report = published.Available.Report with
+                {
+                    Affected = published.Available.Report.Affected! with
+                    {
+                        Audit = audit with { MissedCount = 25, MissedWords = twenty },
+                    },
+                },
+            };
+
+            var text = TrialReviewTextRenderer.Render(withTwentyFive);
+            Assert.Contains("25 changed words outside set (not holding): " + string.Join(", ", twenty) + " and 5 more.", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("use --json for all", text, StringComparison.Ordinal);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     private (string Root, string ProjectPath) CreateScratchProject()
     {
         using var cache = pristine.NewScratch();
@@ -239,14 +496,20 @@ public sealed class TrialAffectedAuditTests(PristineProjectFixture pristine) : I
             AssessedWord[] baseRows,
             AssessedWord[] afterRows,
             TrialAffectedAudit audit,
-            IReadOnlyList<string>? auditSetWords)
+            IReadOnlyList<string>? auditSetWords,
+            IReadOnlyList<string>? corpusUniverseWords = null,
+            IReadOnlyList<ReviewPlannedCase>? caseOverrides = null,
+            string jobStatus = "completed",
+            IReadOnlyList<TrialReviewInterruption>? interruptions = null,
+            string jobId = "job/affected-audit")
     {
         var parserSha = new string('p', 64);
         var proposalId = CanonicalId.Mint("proposal/").Value;
         var proposalJson = ProposalCompareExports.OtherProposalJson(proposalId);
+        var overrideByWord = caseOverrides?.ToDictionary(c => c.Word, StringComparer.Ordinal);
         var planned = allWords.Select((w, i) =>
-            new ReviewPlannedCase($"case-{i}", $"wk-{i}", w, "en", null, [], [])).ToArray();
-        const string jobId = "job/affected-audit";
+            overrideByWord is not null && overrideByWord.TryGetValue(w, out var custom) ? custom
+            : new ReviewPlannedCase($"case-{i}", $"wk-{i}", w, "en", null, [], [])).ToArray();
 
         var outcome = ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, locator) =>
         {
@@ -260,23 +523,26 @@ public sealed class TrialAffectedAuditTests(PristineProjectFixture pristine) : I
                 TimeSpan.FromMilliseconds(500), new ParserWorkLimit(5000)));
             var invocation = new BatchInvocationEvidence("inv/b", null, "sha256:src", parserSha,
                 null, "sha256:w", null, "sha256:t", null, "sha256:e", 500, 5000, 1);
-            assessments.Record(ProposalCompareExports.NewTestAssessment("aud-before", null, baselineJson, fullScope,
+            var beforeId = jobId + "-before";
+            var afterId = jobId + "-after";
+            assessments.Record(ProposalCompareExports.NewTestAssessment(beforeId, null, baselineJson, fullScope,
                 Selection.Create("all", allWords), invocation, baseRows));
-            assessments.Record(ProposalCompareExports.NewTestAssessment("aud-after", "aud-before", baselineJson, fullScope,
-                Selection.Create("all", allWords), invocation with { InvocationId = "inv/a" }, afterRows,
+            assessments.Record(ProposalCompareExports.NewTestAssessment(afterId, beforeId, baselineJson, fullScope,
+                Selection.Create("all", allWords), invocation with { InvocationId = jobId + "/a" }, afterRows,
                 proposalId: CanonicalId.Parse(proposalId), intentDigest: IntentDigest.Compute(ProposalJsonParser.Parse(proposalJson))));
 
             var reference = ReviewInputArtifacts.Store(database, new ReviewInputArtifact(
                 new FrozenReviewInputs(projectKey, proposalId, "scope", "manifest", null, [], [], planned) { ParserDigest = parserSha },
                 new Dictionary<string, byte[]>()) { Baseline = stored });
             var auditSetList = auditSetWords is { Count: > 0 } ? JobWordLists.Store(database, auditSetWords) : null;
-            var input = new TrialJobInput(StoredProposalRevision.Content(database, proposalJson), null, ReviewInputs: reference)
+            var input = new TrialJobInput(StoredProposalRevision.Content(database, proposalJson), null,
+                Words: corpusUniverseWords, ReviewInputs: reference)
             {
                 AllWords = true,
                 WholeCorpus = true,
-                BaselineAssessmentIds = ["aud-before"],
+                BaselineAssessmentIds = [beforeId],
                 ReviewCounterSemantics = 1,
-                ReviewBaselines = [new ReviewBaselinePartition("en", [], ["aud-before"])],
+                ReviewBaselines = [new ReviewBaselinePartition("en", [], [beforeId])],
                 AuditSetList = auditSetList,
                 Affected = new TrialAffected(
                     TrialUniverse.ScopeAll,
@@ -294,9 +560,9 @@ public sealed class TrialAffectedAuditTests(PristineProjectFixture pristine) : I
             };
             var resultJson = JsonSerializer.Serialize(new
             {
-                assessmentIds = new[] { "aud-after" },
+                assessmentIds = new[] { afterId },
                 reviewCounterSemantics = 1,
-                reviewAfter = new[] { new ReviewAfterPartition("en", [], ["aud-after"]) },
+                reviewAfter = new[] { new ReviewAfterPartition("en", [], [afterId]) },
             }, MotifJson.CreateOptions());
             var jobs = new JobRepository(database);
             jobs.Create(jobId, projectKey, "trial",
@@ -304,7 +570,9 @@ public sealed class TrialAffectedAuditTests(PristineProjectFixture pristine) : I
             using (var conn = database.OpenConnection())
             using (var cmd = conn.CreateCommand())
             {
-                cmd.CommandText = "UPDATE Jobs SET Status='completed', ArchivedUtc='2026-01-01T00:00:00Z', TrialProposalId=$p, ResultJson=$r WHERE JobId=$j;";
+                cmd.CommandText = "UPDATE Jobs SET Status=$s, FailureCategory=$f, ArchivedUtc='2026-01-01T00:00:00Z', TrialProposalId=$p, ResultJson=$r WHERE JobId=$j;";
+                cmd.Parameters.AddWithValue("$s", jobStatus);
+                cmd.Parameters.AddWithValue("$f", jobStatus == "cancelled" ? "cancellation" : "none");
                 cmd.Parameters.AddWithValue("$p", proposalId);
                 cmd.Parameters.AddWithValue("$r", resultJson);
                 cmd.Parameters.AddWithValue("$j", jobId);
@@ -312,7 +580,7 @@ public sealed class TrialAffectedAuditTests(PristineProjectFixture pristine) : I
             }
             var beforeObs = planned.Select((c, i) => new TrialReviewObservation(c.CaseKey, baseRows[i].Word, baseRows[i].Outcome, baseRows[i].Morphology)).ToArray();
             var afterObs = planned.Select((c, i) => new TrialReviewObservation(c.CaseKey, afterRows[i].Word, afterRows[i].Outcome, afterRows[i].Morphology)).ToArray();
-            var ledger = new TrialReviewLedger(jobId, reference, beforeObs, afterObs, []);
+            var ledger = new TrialReviewLedger(jobId, reference, beforeObs, afterObs, interruptions ?? []);
             var reportId = new TrialReviewPublisher(database).PublishAsync(new ReviewPublishRequest(jobId), ledger).GetAwaiter().GetResult();
 
             var reviewCommands = new TrialReviewCommands(database, null);

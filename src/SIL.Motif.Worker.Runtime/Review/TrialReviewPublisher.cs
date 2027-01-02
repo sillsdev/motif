@@ -261,6 +261,11 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 .Select(word => SIL.Motif.Contract.Dispositions.WordTypeKey.Of(word.Trim()))
                 .ToHashSet(StringComparer.Ordinal)
             : [];
+        var auditUniverseWords = checkAudit
+            ? (input.WordList is { } universeList ? JobWordLists.Read(_database, universeList) : input.Words)
+                ?.Select(word => SIL.Motif.Contract.Dispositions.WordTypeKey.Of(word.Trim()))
+                .ToHashSet(StringComparer.Ordinal)
+            : null;
         var missedAuditWords = new SortedSet<string>(StringComparer.Ordinal);
         var required = inputs.DeclaredGate?.WordSets.Select(set => set.Id).ToHashSet(StringComparer.Ordinal);
         var explicitWords = new HashSet<string>(
@@ -588,8 +593,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             accumulator?.Add(item);
             if (item.Changed == true) changedWords.Add(item.Word);
             if (checkAudit && item.Changed == true &&
+                IsAuditUniverseCase(item, auditUniverseWords) &&
                 !auditSetWords.Contains(SIL.Motif.Contract.Dispositions.WordTypeKey.Of(item.Word.Trim())))
-                missedAuditWords.Add(item.Word.Normalize(NormalizationForm.FormC));
+                missedAuditWords.Add(item.Word.Trim().Normalize(NormalizationForm.FormC));
             // A canary word the Baseline could not parse is not held: a gain there is no hold on its own.
             if (item.Changed != false && item.Before.Parsed == true &&
                 canaryWords.Contains(item.Word.Normalize(System.Text.NormalizationForm.FormD)))
@@ -995,11 +1001,6 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var workReason = input.ExpectedWork ??
             LaterDeclarations.Lines(later, TrialDeclarationKinds.ExpectedWork).FirstOrDefault();
         var overWork = summary.ParserWork is { OverLimit: true };
-        var completedAudit = auditInput is null ? null : auditInput with
-        {
-            MissedCount = missedAuditWords.Count,
-            MissedWords = [.. missedAuditWords.Take(SIL.Motif.Contract.Responses.TrialAffectedAudit.MaxNamedMissedWords)],
-        };
         var report = new ReportView("motif.proposal-review-report", 1, "pending", digest, DetailLevel.Summary,
             pins, new Freshness(FreshnessRelation.Unknown, ["freshness-not-checked"]), summary, evidence,
             limitations, DetailAvailability.Available, [], null, null, null, [])
@@ -1022,9 +1023,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             GainTargets = named.GainTargetRows,
             DeclaredCappedButParsed = named.DeclaredCappedButParsed is { Count: > 0 } parsed ? parsed : null, DeclaredGate = inputs.DeclaredGate,
             Sample = input.Sample, SampleWords = input.SampleWords, WordListDigest = input.WordListDigest,
-            Affected = completedAudit is not null && input.Affected is not null
-                ? input.Affected with { Audit = completedAudit }
-                : input.Affected,
+            Affected = input.Affected,
             Canary = input.Canary, Build = TrialBuildIdentity.MadeBy(job.ResultJson),
             LossDeclarations = declaredLines.Length == 0 && startNamed.Count == 0 ? null : new TrialLossDeclarations(
                 startLosses.Concat(startNamed.Select(item => item.Line)).Order(StringComparer.Ordinal).ToArray(), declaredLines, excusedAfter.Order(StringComparer.Ordinal).ToArray(),
@@ -1183,6 +1182,17 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             if (parsimony is not null) sectionList.Add("parsimony");
             sections = sectionList;
         }
+        var auditComplete = job.Status == SIL.Motif.Contract.Jobs.JobStatus.Completed &&
+            (fastRefresh ? priorManifest?.Provenance?.ComparisonComplete == true : provenance.ComparisonComplete == true);
+        var completedAudit = auditInput is null ? null : auditInput with
+        {
+            MissedCount = auditComplete ? missedAuditWords.Count : null,
+            MissedWords = auditComplete
+                ? [.. missedAuditWords.Take(SIL.Motif.Contract.Responses.TrialAffectedAudit.MaxNamedMissedWords)]
+                : null,
+        };
+        if (completedAudit is not null && report.Affected is not null)
+            report = report with { Affected = report.Affected with { Audit = completedAudit } };
         var publication = new ReviewReportPublication(inputs.ProjectKey, inputs.ProposalId, job.JobId, digest, report, references, estimate)
         { AvailableSections = sections,
             CombinedFrom = new LatestReport(combinedFrom),
@@ -1195,7 +1205,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         BeforeStoringForTests.Value?.Invoke();
         var id = await new ReviewReportRepository(_database).PublishAsync(publication,
             StreamCases(materialCases, ct), ct).ConfigureAwait(false);
-        if (completedAudit is not null)
+        if (completedAudit is { MissedCount: not null })
         {
             try { new JobRepository(_database).AppendCompletedTrialAffectedAudit(job.JobId, completedAudit); }
             catch (Exception exception) when (exception is not OperationCanceledException)
@@ -1213,6 +1223,14 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             Phases.AddCount(TrialPhaseNames.ReportPublish, "readingsBuilt", System.Threading.Volatile.Read(ref readingBuilds.Value));
         }
         return id;
+    }
+
+    private static bool IsAuditUniverseCase(ReviewCaseDelta item, HashSet<string>? universeWords)
+    {
+        if (item.DeclaredOnly) return false;
+        var key = SIL.Motif.Contract.Dispositions.WordTypeKey.Of(item.Word.Trim());
+        if (universeWords is not null) return universeWords.Contains(key);
+        return !(item.Memberships.Count > 0 && item.Memberships.All(m => m.SetId == "$inline-negative-probes"));
     }
 
     private static ((DryRunPin Pin, int Count, IReadOnlyList<string> WordsInNoText, JsonElement ExpectedEffects)? Found, string? Error) ReadDryRun(

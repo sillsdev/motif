@@ -401,14 +401,15 @@ internal static class TrialAffectedFreeze
                 Unavailable + ":" + (auditFailure ?? "unknown")), null);
 
         var screen = auditRun.Screen;
+        var ranRealScreen = screen is not null && screen.Backend == ScreenRecords.Backend;
         var noScreenReason = auditSet.WholeCorpusReason
-            ?? (screen is null ? auditRun.BuiltFrom : null);
-        double? screenSeconds = screen is not null ? Math.Round(screen.Seconds, 3) : null;
+            ?? (!ranRealScreen ? auditRun.BuiltFrom : null);
+        double? screenSeconds = ranRealScreen ? Math.Round(screen!.Seconds, 3) : null;
         var record = new TrialAffectedAudit(auditSet.Rows.Count, universeWords, screenSeconds, noScreenReason)
         {
             Class = auditRun.ScreenClass,
-            Backend = screen?.Backend,
-            Digest = AffectedSet.Digest(auditSet.Rows.Select(row => row.Form)),
+            Backend = ranRealScreen ? screen!.Backend : null,
+            Digest = auditSet.WholeCorpusReason is not null ? null : AffectedSet.Digest(auditSet.Rows.Select(row => row.Form)),
         };
         IReadOnlyList<string>? setWords = auditSet.WholeCorpusReason is not null
             ? null

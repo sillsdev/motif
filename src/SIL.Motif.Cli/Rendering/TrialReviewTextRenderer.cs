@@ -310,7 +310,7 @@ public static class TrialReviewTextRenderer
             return prefix + "0 changed words outside set.";
         var noun = missed == 1 ? "word" : "words";
         var names = audit.MissedWords is { Count: > 0 } words
-            ? ": " + Capped(words) + (missed > words.Count ? $" and {Count(missed - words.Count)} more" : "")
+            ? ": " + string.Join(", ", words) + (missed > words.Count ? $" and {Count(missed - words.Count)} more" : "")
             : "";
         return prefix + $"{Count(missed)} changed {noun} outside set (not holding){names}.";
     }
