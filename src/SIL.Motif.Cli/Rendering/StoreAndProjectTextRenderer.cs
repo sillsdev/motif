@@ -179,6 +179,7 @@ internal static class StoreAndProjectTextRenderer
         var sb = new StringBuilder();
         sb.AppendLine($"Wrote a copy of '{r.SourcePath}' to '{r.FwDataPath}'.");
         sb.AppendLine($"  {r.LeftOut} issues left out, {r.Kept} kept.");
+        if (r.StrippedTexts > 0) sb.AppendLine($"  {r.StrippedTexts} text(s) stripped.");
         if (r.FieldWorksOpen) sb.AppendLine("  FieldWorks has the project open: the copy holds its last saved state.");
         if (r.KeptIssues.Count > 0) sb.AppendLine($"  Kept: {string.Join(", ", r.KeptIssues)}");
         if (r.ParentLeftOut.Count > 0)

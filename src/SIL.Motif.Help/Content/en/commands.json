@@ -3616,7 +3616,7 @@
   },
   "project publish": {
     "title": "Copy a project for publication",
-    "description": "Writes a copy of a project without its issues, and with local paths and Apply messages cut; the working project is only read. --keep-label keeps the issues with that label, with only number, title, status and description. The Motif store, settings, corpora, backups and linked files are not copied.",
+    "description": "Writes a copy of a project without its issues or Motif decision Texts (Genre \"Motif\"), and with local paths and Apply messages cut; the working project is only read. --keep-label keeps labelled issues (number, title, status and description only); --exclude-text strips additional Texts by GUID or title (repeatable), and --drop-texts strips all Texts. The Motif store, settings, corpora, backups and linked files are not copied.",
     "source": "Hand-written from the publication contract and command behavior."
   },
   "project publish-check": {

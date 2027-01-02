@@ -35,6 +35,9 @@ public static class ProjectPublishCommand
         var source = located.Value!.FullFwDataPath;
         if (request.KeepLabel is { } label && (string.IsNullOrWhiteSpace(label) || label == "true"))
             return Refused(RefusalCodes.ProjectInvalid, FailureReason.InvalidArgument, "--keep-label needs a label.");
+        var excludeTexts = request.ExcludeTexts ?? [];
+        if (excludeTexts.Any(entry => string.IsNullOrWhiteSpace(entry) || entry == "true"))
+            return Refused(RefusalCodes.ProjectInvalid, FailureReason.InvalidArgument, "--exclude-text needs a Text GUID or title.");
 
         string destination;
         try { destination = MachineScope.FullPath(request.To); }
@@ -60,10 +63,11 @@ public static class ProjectPublishCommand
                 $"'{folder}' is not empty. A copy for publication goes into a new or empty folder, so that nothing else is published " +
                 "with it. Nothing was written.", ("to", destination), ("inTheWay", folder));
 
-        return ProjectStoreCommand.RunOperation(source, () => Write(source, destination, request.KeepLabel));
+        return ProjectStoreCommand.RunOperation(source, () => Write(source, destination, request.KeepLabel, excludeTexts, request.DropTexts));
     }
 
-    private static CommandOutcome<ProjectPublishedResponse> Write(string source, string destination, string? keepLabel)
+    private static CommandOutcome<ProjectPublishedResponse> Write(
+        string source, string destination, string? keepLabel, IReadOnlyList<string> excludeTexts, bool dropTexts)
     {
         var folder = Path.GetDirectoryName(destination)!;
         var made = false;
@@ -79,10 +83,12 @@ public static class ProjectPublishCommand
             var before = MotifPublicationCheck.Read(copy.FwDataPath);
             var loader = new FwDataProjectLoader();
             MotifIssuePublication publication;
+            MotifTextStripResult texts;
             MotifCleaning cleaning;
             using (var cache = new ScratchCacheFactory(loader).OpenPrivateCopy(copy.Copy, source))
             {
                 publication = MotifIssuePublisher.LeaveOut(cache, keepLabel);
+                texts = MotifTextStripper.Strip(cache, excludeTexts, dropTexts);
                 cleaning = MotifPublicationCleaner.Clean(cache);
                 // The linked files are not copied, and the folder's path may name a person: LCModel writes its own placeholder.
                 NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => cache.LangProject.LinkedFilesRootDir =
@@ -125,13 +131,20 @@ public static class ProjectPublishCommand
             File.Move(partial, destination);
             finished = true;
 
+            var cleaned = cleaning.Cleaned.Concat(texts.Cleaned).ToList();
             return CommandOutcome<ProjectPublishedResponse>.Success(new ProjectPublishedResponse(
                 source, destination, publication.LeftOut, publication.Kept.Count,
                 publication.Kept.Take(ListLimit).ToList(), publication.ParentLeftOut.Take(ListLimit).ToList(),
                 publication.Mentions.Take(ListLimit).Select(mention => new PublishedMention(mention.Issue, mention.Names)).ToList(),
                 publication.Links.Take(ListLimit)
                     .Select(links => new PublishedLinks(links.Issue, links.Targets.Take(ListLimit).ToList())).ToList(),
-                held, shipped, media, removedLinks, cleaning.Cleaned, placed.Select(file => file.Relative).ToList(), NotCopied));
+                held, shipped, media, removedLinks, cleaned, placed.Select(file => file.Relative).ToList(), NotCopied,
+                texts.StrippedTexts));
+        }
+        catch (MotifTextExcludeNotFoundException exception)
+        {
+            return Refused(RefusalCodes.ProjectInvalid, FailureReason.InvalidArgument,
+                exception.Message + " Nothing was published.", ("excludeText", exception.Entry), ("projectPath", source));
         }
         catch (MotifPublishUnsafeException exception)
         {
