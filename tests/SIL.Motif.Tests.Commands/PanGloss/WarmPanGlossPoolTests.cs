@@ -546,8 +546,8 @@ public sealed class WarmPanGlossPoolTests : IDisposable
         }
 
         var pid = int.Parse(Assert.Single(Lines(startLog)));
-        var serveRecord = Assert.Single(PanGlossInvocationStore.Read("job-load-fast", 0, null)!.Items
-            .Where(record => record.Subcommand == "serve"));
+        var serveRecord = Assert.Single(PanGlossInvocationStore.Read("job-load-fast", 0, null)!.Items,
+            record => record.Subcommand == "serve");
         Assert.Equal("completed", serveRecord.Status);
         Assert.Null(serveRecord.StopReason);
         Assert.Equal(pid, serveRecord.ServeProcessId);
