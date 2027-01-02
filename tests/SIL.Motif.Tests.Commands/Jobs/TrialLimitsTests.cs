@@ -324,4 +324,24 @@ public sealed class ParseRunLimitsTests
         Assert.Equal(TimeSpan.FromHours(2), limits.PerWordLimit);
         Assert.Null(detail);
     }
+
+    [Fact]
+    public void ASecondPassOnlyCeilingIsReportedWithoutSwallowingNoSecondPassReason()
+    {
+        // At 0.02 ms/attempt, 20M work is 400 s (under ceiling) and 200M second pass is 4,000 s (clamped).
+        var moderateSlow = new ParserAttemptRate(0.02m, IsTypicalMachine: false);
+        var (first, firstDetail) = ParseRunLimits.ResolveWithDetail(
+            SelectionLimitPolicy.Estimated(ParserWorkLimit.Default), moderateSlow);
+        Assert.Equal(TimeSpan.FromSeconds(400), first.PerWordLimit);
+        Assert.Null(firstDetail);
+
+        var (withSecond, secondDetail) = ParseRunLimits.WithSecondPassAndDetail(first, moderateSlow, null, explicitTime: false);
+        Assert.Equal(ParseRunLimits.SafetyNetCeiling, withSecond.SecondPass!.PerWordLimit);
+        Assert.NotNull(secondDetail);
+        Assert.StartsWith("second pass: worked-out time limit capped at 3600 s ceiling", secondDetail);
+        Assert.Contains("4000 s", secondDetail);
+
+        var combined = secondDetail + " No second pass: work limit unchanged.";
+        Assert.Equal(secondDetail, ParseRunLimits.ExtractCeilingNote(combined));
+    }
 }

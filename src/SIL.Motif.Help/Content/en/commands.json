@@ -1235,7 +1235,7 @@
       "Delete an unused closed phonological feature",
       "Clean up a retired bookkeeping feature after moving phonemes and rules off it"
     ],
-    "redirect": "Use only if nothing refers to the feature or its symbolic values; otherwise clear those uses first with compose-edit-phoneme-features, compose-edit-natural-class-features, or compose-edit-phonological-rule-features."
+    "redirect": "Use only if nothing refers to the feature or its symbolic values; otherwise clear those uses first with compose-edit-phoneme-features, compose-edit-natural-class-features, or compose-edit-phonological-rule."
   },
   "compose-delete-phonological-rule": {
     "title": "Delete a sound rule",

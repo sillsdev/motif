@@ -380,6 +380,7 @@ public static class ParseImpactRegistry
 
             // Features.
             ["grammar/fsFeatureSystem"] = Follow(),
+            ["grammar/phFeatureSystem"] = Follow(),
             ["grammar/fsFeatDefn"] = Follow("name"),
             ["grammar/fsClosedFeature"] = Follow(),
             ["grammar/fsSymFeatVal"] = Follow("name"),
@@ -643,6 +644,7 @@ public static class ParseImpactRegistry
         "grammar/phSimpleContextSeg",
         "grammar/phSimpleContextBdry",
         "grammar/fsFeatureSystem",
+        "grammar/phFeatureSystem",
         "grammar/fsFeatDefn",
         "grammar/fsClosedFeature",
         "grammar/fsSymFeatVal",

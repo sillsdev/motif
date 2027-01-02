@@ -44,7 +44,8 @@ public static class TrialTimes
             Seconds(TrialPhaseNames.Cleanup) + Seconds(TrialPhaseNames.ReportPublish) +
             Math.Max(0, (Time(job.UpdatedUtc) - Time(job.CreatedUtc)).TotalSeconds);
         var shown = stored.Where(phase => phase.Note != TrialPhaseNames.NotRun)
-            .Select(phase => new TrialPhase(phase.Name, phase.Seconds) { Words = phase.Words, Counts = phase.Counts, Detail = phase.Detail }).ToArray();
+            .Select(phase => new TrialPhase(phase.Name, phase.Seconds)
+                { Words = phase.Words, Counts = phase.Counts, Detail = Queries.ParseRunLimits.ExtractCeilingNote(phase.Detail) }).ToArray();
         return Totalled(shown, total, stored.FirstOrDefault(phase => phase.Reason is not null)?.Reason);
     }
 

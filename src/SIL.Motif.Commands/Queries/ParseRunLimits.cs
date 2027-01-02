@@ -77,13 +77,19 @@ public static class ParseRunLimits
     /// <param name="declared">The project's second-pass work limit, or null.</param>
     /// <param name="explicitTime">Whether the user set the first pass's time limit; the second pass then keeps it.</param>
     internal static TrialLimits WithSecondPass(TrialLimits first, ParserAttemptRate rate, ParserWorkLimit? declared,
-        bool explicitTime)
+        bool explicitTime) =>
+        WithSecondPassAndDetail(first, rate, declared, explicitTime).Limits;
+
+    internal static (TrialLimits Limits, string? CeilingDetail) WithSecondPassAndDetail(TrialLimits first,
+        ParserAttemptRate rate, ParserWorkLimit? declared, bool explicitTime)
     {
         // With the user's time limit and no work limit, a second pass would have nothing more to give.
-        if (explicitTime && first.PerWordParserWorkLimit.IsUnbounded) return first;
-        if (NoSecondPassReason(first, declared, explicitTime) is not null) return first;
-        var second = SecondPass(rate, declared, first.PerWordParserWorkLimit, first.PerWordLimit);
-        return first with { SecondPass = explicitTime ? second with { PerWordLimit = first.PerWordLimit } : second };
+        if (explicitTime && first.PerWordParserWorkLimit.IsUnbounded) return (first, null);
+        if (NoSecondPassReason(first, declared, explicitTime) is not null) return (first, null);
+        var (second, ceilingDetail) = SecondPassWithDetail(rate, declared, first.PerWordParserWorkLimit, first.PerWordLimit);
+        return explicitTime
+            ? (first with { SecondPass = second with { PerWordLimit = first.PerWordLimit } }, null)
+            : (first with { SecondPass = second }, ceilingDetail is null ? null : $"second pass: {ceilingDetail}");
     }
 
     /// <summary>
@@ -104,16 +110,21 @@ public static class ParseRunLimits
     /// the estimated time safety net. It always has a time net, so a word that never ends cannot hold a run.
     /// </summary>
     internal static TrialLimits SecondPass(ParserAttemptRate rate, ParserWorkLimit? declared, ParserWorkLimit firstPass,
-        TimeSpan? firstPassNet)
+        TimeSpan? firstPassNet) =>
+        SecondPassWithDetail(rate, declared, firstPass, firstPassNet).Limits;
+
+    internal static (TrialLimits Limits, string? CeilingDetail) SecondPassWithDetail(ParserAttemptRate rate,
+        ParserWorkLimit? declared, ParserWorkLimit firstPass, TimeSpan? firstPassNet)
     {
         var raised = declared ?? (firstPass.Work is { } work
             ? new ParserWorkLimit(work > long.MaxValue / SecondPassFactor ? long.MaxValue : work * SecondPassFactor)
             : ParserWorkLimit.Unbounded);
-        var resolved = Resolve(new SelectionParsingLimits(raised, SelectionTimeLimitMode.Estimated, null), rate);
-        if (resolved.PerWordLimit is not null) return resolved;
+        var (resolved, ceilingDetail) = ResolveWithDetail(
+            new SelectionParsingLimits(raised, SelectionTimeLimitMode.Estimated, null), rate);
+        if (resolved.PerWordLimit is not null) return (resolved, ceilingDetail);
         var net = firstPassNet is { } first && first.TotalMilliseconds < int.MaxValue / SecondPassFactor
             ? first * SecondPassFactor : SecondPassFallbackNet;
-        return resolved with { PerWordLimit = net };
+        return (resolved with { PerWordLimit = net }, null);
     }
 
     /// <summary>The second pass's per-word time net when no estimate sizes one: one hour.</summary>
@@ -185,7 +196,14 @@ public static class ParseRunLimits
         if (string.IsNullOrEmpty(detail)) return null;
         var start = detail.IndexOf(CeilingNotePrefix, StringComparison.Ordinal);
         if (start < 0) return null;
+        const string secondPassPrefix = "second pass: ";
+        if (start >= secondPassPrefix.Length &&
+            string.Equals(detail.Substring(start - secondPassPrefix.Length, secondPassPrefix.Length),
+                secondPassPrefix, StringComparison.Ordinal))
+            start -= secondPassPrefix.Length;
         var end = detail.IndexOf(';', start);
+        var noSecond = detail.IndexOf(" No second pass:", start, StringComparison.Ordinal);
+        if (noSecond >= 0 && (end < 0 || noSecond < end)) end = noSecond;
         return (end < 0 ? detail[start..] : detail[start..end]).Trim();
     }
 
