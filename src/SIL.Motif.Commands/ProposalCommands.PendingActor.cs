@@ -79,7 +79,8 @@ public static partial class ProposalCommands
                     PendingChanges.Property(input, "target"))) return false;
             var taken = Members(entry.GetProperty("input"), "expectedMembers");
             taken.ExceptWith(Members(entry.GetProperty("input"), "members"));
-            return taken.Overlaps(added);
+            return taken.Intersect(added, StringComparer.OrdinalIgnoreCase)
+                .Any(member => !PendingActorCheck.IsMemberAgentStaged(entry, member));
         });
     }
 
