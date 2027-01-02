@@ -224,6 +224,20 @@ public sealed class EditLexicalRelationComposerTests(PristineProjectFixture pris
             after: JsonSerializer.SerializeToElement(new { expectedTargets = new[] { Id(s2).Value, Id(s1).Value } }));
         var refused = Assert.ThrowsAny<ProposalRefusalException>(() => ScratchDryRun.Of(_cache, Wrap([staleRemove])));
         Assert.Equal(RefusalCodes.LexicalRelationStale, refused.Code);
+
+        // DeleteHandler.ReadCurrentFootprint includes TargetsRS for drift detection.
+        var footprint = OperationHandlerRegistry.Resolve(LexicalRelationOperationKinds.Delete, "test")
+            .ReadCurrentFootprint(_cache, staleRemove);
+        Assert.Equal(Id(s1).Value, footprint.Before["target:0"]);
+        Assert.Equal(Id(s2).Value, footprint.Before["target:1"]);
+
+        // Unknown MappingType fails closed instead of widening to entry-or-sense.
+        var unknownType = SeedType((LexRefTypeTags.MappingTypes)99, "Mystery");
+        Assert.Equal("unknown", LexicalRelationMapping.TargetKind(99));
+        Assert.False(LexicalRelationMapping.AllowsEntry(99));
+        Assert.False(LexicalRelationMapping.AllowsSense(99));
+        Assert.Equal(RefusalCodes.LexicalRelationInvalidType, Assert.ThrowsAny<ProposalRefusalException>(() =>
+            EditLexicalRelationComposer.Build(_cache, new("add", Id(unknownType), Id(e1), Id(e2)))).Code);
     }
 
     [Fact]

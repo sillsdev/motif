@@ -75,7 +75,11 @@ public static class LexicalRelationMapping
         _ => $"unknown-{mappingType}",
     };
 
-    /// <summary>Which object kinds a mapping type accepts: <c>sense</c>, <c>entry</c>, or <c>entry-or-sense</c>.</summary>
+    /// <summary>Whether <paramref name="mappingType"/> is one of the 18 defined <see cref="LexRefTypeTags.MappingTypes"/> values.</summary>
+    public static bool IsDefined(int mappingType) =>
+        Enum.IsDefined(typeof(LexRefTypeTags.MappingTypes), mappingType);
+
+    /// <summary>Which object kinds a mapping type accepts: <c>sense</c>, <c>entry</c>, <c>entry-or-sense</c>, or <c>unknown</c>.</summary>
     public static string TargetKind(int mappingType) => (LexRefTypeTags.MappingTypes)mappingType switch
     {
         LexRefTypeTags.MappingTypes.kmtSenseCollection
@@ -90,7 +94,13 @@ public static class LexicalRelationMapping
             or LexRefTypeTags.MappingTypes.kmtEntryTree
             or LexRefTypeTags.MappingTypes.kmtEntrySequence
             or LexRefTypeTags.MappingTypes.kmtEntryUnidirectional => "entry",
-        _ => "entry-or-sense",
+        LexRefTypeTags.MappingTypes.kmtEntryOrSenseCollection
+            or LexRefTypeTags.MappingTypes.kmtEntryOrSensePair
+            or LexRefTypeTags.MappingTypes.kmtEntryOrSenseAsymmetricPair
+            or LexRefTypeTags.MappingTypes.kmtEntryOrSenseTree
+            or LexRefTypeTags.MappingTypes.kmtEntryOrSenseSequence
+            or LexRefTypeTags.MappingTypes.kmtEntryOrSenseUnidirectional => "entry-or-sense",
+        _ => "unknown",
     };
 
     /// <summary>Whether the mapping type permits <see cref="ILexEntry"/> targets.</summary>
@@ -203,6 +213,9 @@ public static class LexicalRelationMapping
         if (owner is null)
             throw Refuse(RefusalCodes.LexicalRelationInvalidType,
                 $"'{typeId.Value}' does not belong to the project's lexical relations list.");
+        if (!IsDefined(type.MappingType))
+            throw Refuse(RefusalCodes.LexicalRelationInvalidType,
+                $"Relation type '{TypeName(type)}' has unrecognized mapping type {type.MappingType}.");
         return type;
     }
 
@@ -370,7 +383,7 @@ internal sealed class LexicalRelationDeleteHandler : IOperationHandler
         var id = OperationSlotRegistry.Target(operation);
         var (reference, _) = LexicalRelationMapping.ResolveReference(cache, id);
         LexicalRelationMapping.RequireExpectedTargets(reference, expectedTargets);
-        var before = ReferenceFieldAlternatives.ToAlternatives(id);
+        var before = ReadState(id, reference);
         touchedTargets.Add(id);
         reference.Delete();
         return new ExpectedEffect(id, LexicalRelationOperationKinds.MembersField, before,
@@ -379,9 +392,17 @@ internal sealed class LexicalRelationDeleteHandler : IOperationHandler
 
     public ExpectedEffect ReadCurrentFootprint(LcmCache cache, OperationEnvelope operation)
     {
-        var (id, _) = TargetResolution.Resolve<ILexReference>(cache, operation, Kind);
-        var current = ReferenceFieldAlternatives.ToAlternatives(id);
+        var (id, reference) = TargetResolution.Resolve<ILexReference>(cache, operation, Kind);
+        var current = ReadState(id, reference);
         return new ExpectedEffect(id, LexicalRelationOperationKinds.MembersField, current, current);
+    }
+
+    private static Dictionary<string, string> ReadState(CanonicalId id, ILexReference reference)
+    {
+        var state = new Dictionary<string, string>(ReferenceFieldAlternatives.ToAlternatives(id), StringComparer.Ordinal);
+        for (var i = 0; i < reference.TargetsRS.Count; i++)
+            state[$"target:{i}"] = CanonicalId.FromGuid(reference.TargetsRS[i].Guid).Value;
+        return state;
     }
 }
 
