@@ -162,9 +162,12 @@ Two behaviours worth knowing before you pick:
 
 - **An undeclared writing system degrades quietly**, so `WhyTokenisationMayBeDegraded()` reports it and names
   the only real fix — running FieldWorks' Valid Characters wizard, which repairs both tools at once.
-- **Digits are not word-forming**, so `fieldworks-word-forming` *splits* on them: `2nd` becomes `nd`, and an
-  orthography marking tone with digits is shredded (`ma1` becomes `ma`). Declaring the digits fixes it. The
-  other tokeniser keeps alphanumeric mixtures whole, so **the two disagree about far more than apostrophes.**
+- **Digits are not word-forming in `get_IsWordForming`**, so `fieldworks-word-forming` (`WritingSystemWordTokeniser`)
+  *splits* on them: `2nd` becomes `nd`, and an orthography marking tone with digits is shredded (`ma1` becomes `ma`).
+  FieldWorks' `WordMaker` (used by Texts and by `query words --project` folder reads) additionally accepts numeric
+  characters (`Character.IsNumeric`, LT-10746); `WritingSystemWordTokeniser` keeps calling `get_IsWordForming` until
+  Paratext Source `verse#ordinal` anchors are migrated separately (#2828 step 2). Declaring the digits in `"main"`
+  makes them word-forming in both.
 
 ## What this does not do yet
 

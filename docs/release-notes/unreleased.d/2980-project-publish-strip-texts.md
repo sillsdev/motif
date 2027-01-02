@@ -1,0 +1,1 @@
+- `project publish` now strips Motif-written decision Texts (`Genre="Motif"`, or ones that lost that Genre) from the published copy by default, and adds repeatable `--exclude-text <guid|title>` and `--drop-texts` options to strip additional or all Texts while leaving the live source project untouched (#2980).

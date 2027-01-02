@@ -3,7 +3,7 @@
 `project publish` writes a copy of a project without its issues, for publishing the project file. The working project is only read.
 
 ```text
-motif project publish --project <fwdata> --to <new-fwdata> [--keep-label <label>] [--json]
+motif project publish --project <fwdata> --to <new-fwdata> [--keep-label <label>] [--exclude-text <guid|title>] [--drop-texts] [--json]
 ```
 
 ## What is cut from the copy
@@ -19,6 +19,15 @@ Only the copy is changed. `publish` cuts the paths it recognises and lists what 
 A path that cannot be cut safely stays: one with no closing quote, an unquoted one with another slash later on its line, one that the rules above do not allow to be cut, or one in a text that takes too long to read. With only one folder between `home` and the last part, that part is kept only if it has a common file extension. A home folder path that `publish` recognises and cannot cut refuses the copy. The result counts what was cut by kind (`source-path`, `note-path`, `apply-record-unreadable`, `apply-note`, `apply-message`, `apply-user`) with the first ten places.
 
 `look-before-publishing` lists, with a count and the first ten places, each text where a slash still follows a cut path's name, where `home`, `Users` or `Documents and Settings` still stands between separators with a name after it, or that took too long to read. It refuses nothing.
+
+## Texts
+
+Motif-written decision Texts (those in the Genre "Motif", or that lost that Genre) are always stripped from the copy, along with their owned objects, charts, hyperlinks, and wordforms that appear only in them. Ordinary corpus Texts (including Texts in the Genre "Motif Corpus") stay unless excluded.
+
+- `--exclude-text <guid|title>` (repeatable) strips additional Texts matching the given GUID or title (case-insensitive, Unicode-normalized across writing systems) from the copy only, with no human-only guard. If a value matches no Text, nothing is published and the command refuses with `project.invalid`.
+- `--drop-texts` strips every Text from the copy.
+
+The result reports the total in `strippedTexts` and lists the removed records in `cleaned` under `motif-text` and `excluded-text` (first ten each).
 
 ## Issues
 

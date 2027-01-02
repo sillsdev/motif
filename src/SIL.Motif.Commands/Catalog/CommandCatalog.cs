@@ -998,6 +998,8 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("project", "<fwdata>", required: true),
                     CliCommandSyntax.Opt("to", "<new-fwdata>", required: true),
                     CliCommandSyntax.Opt("keep-label", "<label>"),
+                    CliCommandSyntax.Repeatable("exclude-text", "<guid|title>"),
+                    CliCommandSyntax.Flag("drop-texts"),
                 ])),
         },
         new CommandDescriptor("project publish-check", typeof(ProjectPublishCheckRequest),
