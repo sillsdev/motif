@@ -101,6 +101,9 @@ public static class TrialPhaseNames
     /// <summary>Publishing the Trial's review report after the commit.</summary>
     public const string ReportPublish = "report-publish";
 
+    /// <summary>The CLI's read of the published report after the worker released the report turn; never stored.</summary>
+    public const string CliReport = "cli-report";
+
     /// <summary>The part of the total that no phase names; computed for an answer, never stored.</summary>
     public const string NotNamed = "not-named";
 

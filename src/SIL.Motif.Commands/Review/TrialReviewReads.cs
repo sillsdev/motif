@@ -121,11 +121,19 @@ public static class TrialReviewReads
 
     /// <summary>The same answer with its total measured by the command that ran the Trial.</summary>
     public static CommandOutcome<TrialReviewResult> WithCommandTime(CommandOutcome<TrialReviewResult> read,
-        TimeSpan elapsed)
+        TimeSpan elapsed) => WithCommandTime(read, elapsed, null);
+
+    /// <summary>The same answer with its total measured by the command that ran the Trial, naming the CLI report read.</summary>
+    public static CommandOutcome<TrialReviewResult> WithCommandTime(CommandOutcome<TrialReviewResult> read,
+        TimeSpan elapsed, TimeSpan? cliReport)
     {
         ArgumentNullException.ThrowIfNull(read);
         if (read.Value is not AvailableTrialResult { Phases: { } phases } available) return read;
-        var times = TrialTimes.Totalled(phases, elapsed.TotalSeconds, available.BeforeParsedAgain);
+        var reportSeconds = cliReport is { } report ? Math.Round(Math.Max(0, report.TotalSeconds), 3) : 0;
+        var all = reportSeconds > 0
+            ? phases.Concat([new TrialPhase(TrialPhaseNames.CliReport, reportSeconds)]).ToArray()
+            : phases;
+        var times = TrialTimes.Totalled(all, elapsed.TotalSeconds, available.BeforeParsedAgain);
         return CommandOutcome<TrialReviewResult>.Success(available with
         {
             TotalSeconds = times.TotalSeconds, Phases = times.Phases, ParserWaitSeconds = times.ParserWaitSeconds,
@@ -261,10 +269,12 @@ public static class TrialReviewReads
     /// <param name="onProgress">Told when the read waits for that report.</param>
     /// <param name="withAlerts">Whether the Trial's Alerts are read with the result.</param>
     /// <param name="asker">Who would apply; with one, the answer says what Apply would refuse them.</param>
+    /// <param name="onReadElapsed">Told how long reading the report took after the worker released the report turn.</param>
     public static CommandOutcome<TrialReviewResult> ReadJobAfterWait(
         string projectPath, string productVersion, string proposal, string job, TimeSpan timeout,
         CancellationToken cancellationToken = default, string? parserPath = null, TimeSpan? reportWait = null,
-        Action<string>? onProgress = null, bool withAlerts = false, Actor? asker = null)
+        Action<string>? onProgress = null, bool withAlerts = false, Actor? asker = null,
+        Action<TimeSpan>? onReadElapsed = null)
     {
         var fullPath = SIL.Motif.Host.MachineScope.FullPath(projectPath);
         var store = ProjectDatabaseCatalog.DatabasePathFor(
@@ -290,10 +300,20 @@ public static class TrialReviewReads
                 " --project <fwdata>'.",
                 new Dictionary<string, string>(StringComparer.Ordinal) { ["jobId"] = job }));
         using (turn)
-            return ReadJob(projectPath, productVersion, proposal, job, parserPath, withAlerts,
-                step => JobWait.RunStoreWithinAsync(step, job, timeout, cancellationToken, startsJob: true)
-                    .GetAwaiter().GetResult(),
-                onProgress, asker);
+        {
+            var readStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+            try
+            {
+                return ReadJob(projectPath, productVersion, proposal, job, parserPath, withAlerts,
+                    step => JobWait.RunStoreWithinAsync(step, job, timeout, cancellationToken, startsJob: true)
+                        .GetAwaiter().GetResult(),
+                    onProgress, asker);
+            }
+            finally
+            {
+                onReadElapsed?.Invoke(System.Diagnostics.Stopwatch.GetElapsedTime(readStarted));
+            }
+        }
     }
 
     /// <summary>The gate with the project and Proposal written into its commands, so they run as printed.</summary>

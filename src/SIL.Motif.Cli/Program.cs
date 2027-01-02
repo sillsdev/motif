@@ -1601,15 +1601,16 @@ try
                     cancellationToken: CancellationToken.None, trialProposal: trialProposalId);
                 if (waited.Value is { Status: SIL.Motif.Contract.Jobs.JobStatus.Completed })
                 {
-                    var reportStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+                    TimeSpan? cliReportRead = null;
                     var trialReview = TrialReviewReads.ReadJobAfterWait(
                         trialProject, CliProductVersion(), trialProposalId, trialJobId, trialWaitTimeout,
-                        CancellationToken.None, onProgress: Progress, withAlerts: asJson, asker: actor);
+                        CancellationToken.None, onProgress: Progress, withAlerts: asJson, asker: actor,
+                        onReadElapsed: elapsed => cliReportRead = elapsed);
                     var shownReview = TrialCostCli.Apply(TrialReviewReads.WithCommandTime(trialReview,
-                        System.Diagnostics.Stopwatch.GetElapsedTime(commandStarted)), trialCostTop);
+                        System.Diagnostics.Stopwatch.GetElapsedTime(commandStarted), cliReportRead), trialCostTop);
                     var rendered = RenderCommand(shownReview);
                     if (trialParsed.GetFlag("verbose"))
-                        WriteTrialPhases(trialProject, trialProposalId, trialJobId, System.Diagnostics.Stopwatch.GetElapsedTime(reportStarted));
+                        WriteTrialPhases(trialProject, trialProposalId, trialJobId, cliReportRead ?? TimeSpan.Zero);
                     if (rendered.ExitCode == 0 && trialReview.Value is AvailableTrialResult { Gate: { } gate } &&
                         gate.State != TrialGateState.Green)
                     {
@@ -4265,7 +4266,7 @@ static void WriteTrialPhases(string project, string proposalId, string jobId, Ti
         Thread.Sleep(250);
     }
     if (phases is null) { Note("Trial phases: this Trial recorded none."); return; }
-    Note(TrialPhaseTable.Render(phases, new TrialPhase("cli-report", Math.Round(cliReport.TotalSeconds, 3))));
+    Note(TrialPhaseTable.Render(phases, new TrialPhase(TrialPhaseNames.CliReport, Math.Round(cliReport.TotalSeconds, 3))));
 }
 
 static string JobsUsage() =>

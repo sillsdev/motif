@@ -795,6 +795,8 @@ internal sealed class TrialJobHandler
                 var completedEarlier = 0;
                 TrialStoredParses.Found? earlier = null;
                 string? candidateGrammarDigest = null;
+                var reuseCheckStarted = Stopwatch.GetTimestamp();
+                var postParseStarted = 0L;
                 var reuseGateFromBaseline = candidate.GrammarUnchanged &&
                     input.Affected is { Universe: TrialUniverse.Affected, Count: 0, NoBaselineRow: 0 };
                 var rejectedBaselineRuns = reuseGateFromBaseline
@@ -847,7 +849,6 @@ internal sealed class TrialJobHandler
                     List<string> ToParse, HashSet<string> ReusedKeys)>();
                 try
                 {
-                    var reuseCheckStarted = Stopwatch.GetTimestamp();
                     using var sharedParses = SharedParses.Begin();
                     var parsedEarlier = new HashSet<string>(StringComparer.Ordinal);
                     if (!reuseGateFromBaseline && assessor is PanGlossAssessor)
@@ -1047,6 +1048,7 @@ internal sealed class TrialJobHandler
                         if (BatchInvocationEvidence.SecondPassOf(produced.Select(item => item.Invocation)) is { } second)
                             phases.Add(TrialPhaseNames.SecondPassAfter, second.Seconds, words: second.Words);
                         var reportStarted = Stopwatch.GetTimestamp();
+                        var fallbackParseElapsed = TimeSpan.Zero;
                         artifactLeases.AddRange(produced.Select(item => item.ArtifactLease).OfType<AssessmentArtifactLease>()
                             .Where(lease => !artifactLeases.Contains(lease)));
                         foreach (var item in produced)
@@ -1080,6 +1082,9 @@ internal sealed class TrialJobHandler
                                     parseNeutralRefused = $"{disagreements:N0} canary word(s) disagreed with stored Baseline parses";
                                     if (reusedKeys is { Count: > 0 })
                                     {
+                                        var fallbackStarted = Stopwatch.GetTimestamp();
+                                        var fallbackWaitBefore = partitionWait.ElapsedSeconds;
+                                        var fallbackAsideBefore = stoodAside;
                                         var fallbackProduced = assessor is PanGlossAssessor fallbackPanGloss
                                             ? await fallbackPanGloss.ProduceAsync(partition.Scope, candidate.ExportedDirectory, WordProgress,
                                                 ObserveBatchWait, cancellationToken, importedSnapshot, rows =>
@@ -1090,6 +1095,16 @@ internal sealed class TrialJobHandler
                                                 .ConfigureAwait(false)
                                             : await assessor.ProduceAsync(partition.Scope, candidate.ExportedDirectory, WordProgress,
                                                 ObserveBatchWait, cancellationToken).ConfigureAwait(false);
+                                        var fallbackElapsed = Stopwatch.GetElapsedTime(fallbackStarted);
+                                        var fallbackWaited = Math.Max(0, partitionWait.ElapsedSeconds - fallbackWaitBefore);
+                                        var fallbackAside = stoodAside - fallbackAsideBefore;
+                                        fallbackParseElapsed += fallbackElapsed;
+                                        phases.Add(TrialPhaseNames.ParseAfter,
+                                            Math.Max(0, (fallbackElapsed - fallbackAside).TotalSeconds - fallbackWaited));
+                                        if (fallbackWaited > 0)
+                                            phases.Add(TrialPhaseNames.ParserSlotWait, fallbackWaited);
+                                        if (fallbackAside > TimeSpan.Zero)
+                                            phases.Add(TrialPhaseNames.ParserStoodAside, fallbackAside.TotalSeconds);
                                         artifactLeases.AddRange(fallbackProduced.Select(item => item.ArtifactLease).OfType<AssessmentArtifactLease>()
                                             .Where(lease => !artifactLeases.Contains(lease)));
                                         measured = PrepareAll(fallbackProduced, proposal, candidate.DryRun, partition.Selection, partition.Scope,
@@ -1132,8 +1147,10 @@ internal sealed class TrialJobHandler
                         sharedParses.Commit();
                         completedEarlier += freshWords;
                         parsedEarlier.UnionWith(partition.Scope.ParsedWords);
-                        phases.Add(TrialPhaseNames.Report, TrialPhaseLog.Since(reportStarted));
+                        phases.Add(TrialPhaseNames.Report,
+                            Math.Max(0, TrialPhaseLog.Since(reportStarted) - fallbackParseElapsed.TotalSeconds));
                     }
+                    postParseStarted = Stopwatch.GetTimestamp();
                     }
                     finally
                     {
@@ -1189,8 +1206,11 @@ internal sealed class TrialJobHandler
                     // Wait duration is tracked by SlotWaitTimer; keep per-run note only.
                     if (admission.Waited > TimeSpan.Zero)
                         phases.Add(TrialPhaseNames.ParserSlotWait, 0, runNote);
-                    phases.Add(TrialPhaseNames.ParserOverlap, admission.Overlapped.TotalSeconds, runNote);
+                    if (admission.Overlapped > TimeSpan.Zero)
+                        phases.Add(TrialPhaseNames.ParserOverlap, admission.Overlapped.TotalSeconds, runNote);
                 }
+                if (postParseStarted != 0)
+                    phases.Add(TrialPhaseNames.Report, TrialPhaseLog.Since(postParseStarted));
                 cancellationToken.ThrowIfCancellationRequested();
                 var finishStarted = Stopwatch.GetTimestamp();
                 review?.FreezeReadings();
