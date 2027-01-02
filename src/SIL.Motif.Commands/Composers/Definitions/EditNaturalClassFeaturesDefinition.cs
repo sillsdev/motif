@@ -4,6 +4,7 @@ using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Runner.Composers;
+using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.Commands;
 
@@ -39,12 +40,25 @@ internal sealed class EditNaturalClassFeaturesDefinition : ComposerDefinition<Ed
         new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_edit_natural_class_features");
 
     /// <inheritdoc />
+    public override ReplacementRule? Replaces { get; } = ReplacementRule.SameTargetWhere(
+        EditNaturalClassDefinition.MatchesAuthoredSection,
+        PhNaturalClassNameOperationKinds.SetName,
+        PhNaturalClassNameOperationKinds.ClearName,
+        PhNaturalClassAbbreviationOperationKinds.SetAbbreviation,
+        PhNaturalClassAbbreviationOperationKinds.ClearAbbreviation);
+
+    /// <inheritdoc />
     public override EditNaturalClassFeaturesIntent Parse(JsonElement authored) =>
         EditNaturalClassFeaturesIntentParser.Parse(authored);
 
     /// <inheritdoc />
     public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, EditNaturalClassFeaturesIntent intent) =>
         EditNaturalClassFeaturesComposer.Build(context.Cache, intent, context.MintId);
+
+    /// <inheritdoc />
+    public override IReadOnlyList<OperationEnvelope> LowerReplacing(
+        ComposeContext context, EditNaturalClassFeaturesIntent intent) =>
+        EditNaturalClassFeaturesComposer.Build(context.Cache, intent, context.MintId, checkExpected: false);
 
     /// <inheritdoc />
     public override IReadOnlyList<ComposedRelatedObject>? RelatedObjects(LcmCache cache, EditNaturalClassFeaturesIntent intent)

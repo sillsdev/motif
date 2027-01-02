@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using SIL.LCModel;
+using SIL.LCModel.Core.KernelInterfaces;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
@@ -132,7 +133,7 @@ public static class NaturalClassRenameAuthoring
                     $"'{constructName}': target '{target.Value}' has abbreviation '{currentAbbrev}' in '{rename.WritingSystem}'; " +
                     $"the intent expected '{rename.ExpectedAbbreviation}'.");
             var newAbbrevD = rawAbbreviation.Normalize(NormalizationForm.FormD);
-            var updatesBest = UpdatesBestAnalysisAbbreviation(cache, naturalClass, ws, currentAbbrev);
+            var updatesBest = UpdatesBestAnalysisAbbreviation(cache, naturalClass, ws);
             var clash = data.NaturalClassesOS.FirstOrDefault(other =>
                 other.Guid != naturalClass.Guid &&
                 (SameNfd(other.Abbreviation.get_String(ws)?.Text, newAbbrevD) ||
@@ -142,6 +143,19 @@ public static class NaturalClassRenameAuthoring
                     $"'{constructName}': another natural class already has abbreviation '{rawAbbreviation}' " +
                     $"('{CanonicalId.FromGuid(clash.Guid).Value}'); environment references would be ambiguous.");
 
+            var oldBest = naturalClass.Abbreviation.BestAnalysisAlternative.Text;
+            if (updatesBest && !SameNfd(oldBest, newAbbrevD))
+            {
+                var dangling = data.EnvironmentsOS.FirstOrDefault(env =>
+                    UnusedObjects.BracketedNames(env.StringRepresentation?.Text)
+                        .Any(token => SameNfd(token, newAbbrevD)));
+                if (dangling is not null)
+                    throw new InvalidOperationException(
+                        $"'{constructName}': environment '{CanonicalId.FromGuid(dangling.Guid).Value}' " +
+                        $"('{dangling.StringRepresentation?.Text?.Trim()}') already contains '[{rawAbbreviation}]'; " +
+                        "renaming would silently bind it to this class.");
+            }
+
             if (!string.Equals(currentAbbrev, newAbbrevD, StringComparison.Ordinal))
             {
                 var abbrevOp = new OperationEnvelope(mint(), PhNaturalClassAbbreviationOperationKinds.SetAbbreviation,
@@ -150,7 +164,6 @@ public static class NaturalClassRenameAuthoring
                     rationale: rationale);
                 operations.Add(abbrevOp);
 
-                var oldBest = naturalClass.Abbreviation.BestAnalysisAlternative.Text;
                 if (updatesBest && !string.IsNullOrWhiteSpace(oldBest) && oldBest != "***" &&
                     !SameNfd(oldBest, newAbbrevD))
                 {
@@ -182,8 +195,7 @@ public static class NaturalClassRenameAuthoring
             return [];
         var ws = cache.WritingSystemFactory.GetWsFromStr(rename.WritingSystem);
         if (string.IsNullOrWhiteSpace(rename.WritingSystem) || ws == 0) return [];
-        var currentAbbrev = naturalClass.Abbreviation.get_String(ws)?.Text ?? string.Empty;
-        if (!UpdatesBestAnalysisAbbreviation(cache, naturalClass, ws, currentAbbrev)) return [];
+        if (!UpdatesBestAnalysisAbbreviation(cache, naturalClass, ws)) return [];
         var oldBest = naturalClass.Abbreviation.BestAnalysisAlternative.Text;
         var newAbbrevD = rename.Abbreviation.Normalize(NormalizationForm.FormD);
         if (string.IsNullOrWhiteSpace(oldBest) || oldBest == "***" || SameNfd(oldBest, newAbbrevD)) return [];
@@ -271,6 +283,12 @@ public static class NaturalClassRenameAuthoring
                 AuthorEnvironmentComposer.RequireWordBoundaryOnly(right);
                 var updatedText = RenderPatternWithAbbreviation(
                     cache, left, right, targetId, newAbbrevD, removedMemberGuids, addedMemberIds);
+                if (!string.Equals(
+                        CompactEnvironment(updatedText),
+                        CompactExpectedRewrite(currentText, oldAbbrevD, newAbbrevD),
+                        StringComparison.Ordinal))
+                    throw new InvalidOperationException(
+                        "does not read back the same way after renaming the abbreviation (a phoneme with several spellings, or notation the typed contexts cannot hold)");
                 operations.Add(new OperationEnvelope(
                     mint(),
                     PhEnvironmentStringRepresentationOperationKinds.Set,
@@ -454,14 +472,62 @@ public static class NaturalClassRenameAuthoring
         return string.Join(" ", tokens);
     }
 
+    private static string CompactEnvironment(string text) =>
+        CompactExpectedRewrite(text, null, null);
+
+    private static string CompactExpectedRewrite(string text, string? oldAbbrevD, string? newAbbrevD)
+    {
+        var normalized = text.Normalize(NormalizationForm.FormD);
+        var result = new StringBuilder(normalized.Length);
+        for (var i = 0; i < normalized.Length;)
+        {
+            if (char.IsWhiteSpace(normalized[i])) { i++; continue; }
+            if (normalized[i] == '[')
+            {
+                var close = normalized.IndexOf(']', i + 1);
+                if (close >= 0)
+                {
+                    var token = normalized[(i + 1)..close].Trim();
+                    result.Append('[');
+                    result.Append(oldAbbrevD is not null && newAbbrevD is not null && SameNfd(token, oldAbbrevD)
+                        ? newAbbrevD
+                        : token);
+                    result.Append(']');
+                    i = close + 1;
+                    continue;
+                }
+            }
+            result.Append(normalized[i]);
+            i++;
+        }
+        return result.ToString();
+    }
+
     private static bool UpdatesBestAnalysisAbbreviation(
-        LcmCache cache, IPhNaturalClass naturalClass, int ws, string currentWsAbbrev)
+        LcmCache cache, IPhNaturalClass naturalClass, int ws)
     {
         if (ws == cache.DefaultAnalWs) return true;
         var defaultText = naturalClass.Abbreviation.get_String(cache.DefaultAnalWs)?.Text;
         if (!string.IsNullOrEmpty(defaultText)) return false;
-        var bestText = naturalClass.Abbreviation.BestAnalysisAlternative.Text;
-        return string.IsNullOrEmpty(bestText) || bestText == "***" || SameNfc(bestText, currentWsAbbrev);
+        var currentAnalysis = cache.ServiceLocator.WritingSystems.CurrentAnalysisWritingSystems;
+        var wsIndex = -1;
+        for (var i = 0; i < currentAnalysis.Count; i++)
+        {
+            if (currentAnalysis[i].Handle == ws) { wsIndex = i; break; }
+        }
+        if (wsIndex >= 0)
+        {
+            for (var i = 0; i < wsIndex; i++)
+            {
+                if (!string.IsNullOrEmpty(naturalClass.Abbreviation.get_String(currentAnalysis[i].Handle)?.Text))
+                    return false;
+            }
+            return true;
+        }
+        var best = naturalClass.Abbreviation.BestAnalysisAlternative;
+        var bestText = best.Text;
+        if (string.IsNullOrEmpty(bestText) || bestText == "***") return false;
+        return best.get_PropertiesAt(0).GetIntPropValues((int)FwTextPropType.ktptWs, out _) == ws;
     }
 
     private static string RequiredString(JsonElement authored, string propertyName, string constructName)

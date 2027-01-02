@@ -180,5 +180,17 @@ public sealed class PhonologicalFeatureComposerTests(PristineProjectFixture pris
         Assert.Throws<ContractParseException>(() => AuthorPhonologicalFeatureIntentParser.Parse(extra.RootElement));
         using var noValues = JsonDocument.Parse("""{"name":"voice"}""");
         Assert.Throws<ContractParseException>(() => AuthorPhonologicalFeatureIntentParser.Parse(noValues.RootElement));
+
+        const string id = "00000000-0000-0000-0000-000000000001";
+        using var emptyFeatures = JsonDocument.Parse($$"""{"target":"{{id}}"}""");
+        Assert.Throws<ContractParseException>(() => EditNaturalClassFeaturesIntentParser.Parse(emptyFeatures.RootElement));
+        using var missingWs = JsonDocument.Parse($$"""{"target":"{{id}}","expectedName":"old","name":"new"}""");
+        Assert.Throws<ContractParseException>(() => EditNaturalClassFeaturesIntentParser.Parse(missingWs.RootElement));
+        using var missingPair = JsonDocument.Parse($$"""{"target":"{{id}}","writingSystem":"en","name":"new"}""");
+        Assert.Throws<ContractParseException>(() => EditNaturalClassFeaturesIntentParser.Parse(missingPair.RootElement));
+        using var wsOnly = JsonDocument.Parse($$"""{"target":"{{id}}","writingSystem":"en"}""");
+        Assert.Throws<ContractParseException>(() => EditNaturalClassFeaturesIntentParser.Parse(wsOnly.RootElement));
+        using var extraField = JsonDocument.Parse($$"""{"target":"{{id}}","writingSystem":"en","expectedName":"a","name":"b","extra":1}""");
+        Assert.Throws<ContractParseException>(() => EditNaturalClassFeaturesIntentParser.Parse(extraField.RootElement));
     }
 }

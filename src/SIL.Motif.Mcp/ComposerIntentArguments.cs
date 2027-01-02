@@ -125,10 +125,11 @@ internal static class ComposerIntentArguments
 
     private static void CopyNaturalClassRename(ToolArgs args, JsonObject intent)
     {
-        foreach (var field in new[] { "writingSystem", "name", "abbreviation" })
-            if (args.Optional(Schema.Snake(field)) is { } text) intent[field] = text;
-        foreach (var field in new[] { "expectedName", "expectedAbbreviation" })
-            if (args.OptionalExact(Schema.Snake(field)) is { } exact) intent[field] = exact;
+        foreach (var field in new[] { "writingSystem", "name", "abbreviation", "expectedName", "expectedAbbreviation" })
+        {
+            var snake = Schema.Snake(field);
+            if (args.Has(snake)) intent[field] = args.RawNode(snake)?.DeepClone();
+        }
     }
 
     private static JsonArray Array(IReadOnlyList<string> values) =>

@@ -1157,7 +1157,10 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
             })), TestActors.Person);
         Assert.True(rename.Succeeded, rename.Refusal?.Message);
         Assert.Contains(rename.Value!.RelatedObjects!, item =>
-            item.Kind == NaturalClassRenameAuthoring.RewrittenEnvironmentKind && item.Id == envId.Value);
+            item.Kind == NaturalClassRenameAuthoring.RewrittenEnvironmentKind &&
+            item.Id == envId.Value &&
+            item.Name.Contains("/ [V] _", StringComparison.Ordinal) &&
+            item.Name.Contains("/ [Vw] _", StringComparison.Ordinal));
 
         var proposal = ReadDraftProposal(path, draft);
         using var beforeRename = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path);
@@ -1172,6 +1175,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         Assert.Equal("/ [Vw] _", ((IPhEnvironment)repo.GetObject(envId.ToGuid())).StringRepresentation.Text);
         var renameMarks = SIL.Motif.Commands.Affected.AffectedMarks.Compute(proposal.Operations, beforeRename, scratch.PeekCache());
         Assert.Empty(renameMarks.Unmarkable);
+        Assert.NotEmpty(renameMarks.Queries);
 
         // A Draft that only changes the class name is parse-neutral and Readiness-exempt.
         const string nameOnlyDraft = "edit-natural-class-name-only";
@@ -1200,6 +1204,194 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
             ParseImpactRegistry.ForKind(MoInflAffixTemplateNameOperationKinds.SetName).Kind);
         Assert.Equal(ParseInertCondition.StratumGuardedName,
             ParseImpactRegistry.ForKind(MoInflAffixTemplateNameOperationKinds.SetName).Condition);
+    }
+
+    [Fact]
+    public void EditNaturalClassRevisesAbbreviationAndCombinedEditsInSameDraftAndPersistsViaApply()
+    {
+        using var cache = pristine.NewScratch();
+        var path = cache.ProjectId.Path;
+        var classId = CanonicalId.Mint();
+        var envId = CanonicalId.Mint();
+        var pA = CanonicalId.Mint();
+        var pB = CanonicalId.Mint();
+        var pC = CanonicalId.Mint();
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var data = cache.LangProject.PhonologicalDataOA;
+            var set = data.PhonemeSetsOS.FirstOrDefault() ?? cache.ServiceLocator.GetInstance<IPhPhonemeSetFactory>().Create();
+            if (!data.PhonemeSetsOS.Contains(set)) data.PhonemeSetsOS.Add(set);
+            IPhPhoneme MakePhoneme(string label)
+            {
+                var p = cache.ServiceLocator.GetInstance<IPhPhonemeFactory>().Create();
+                set.PhonemesOC.Add(p);
+                p.Name.set_String(cache.DefaultAnalWs, SIL.LCModel.Core.Text.TsStringUtils.MakeString(label, cache.DefaultAnalWs));
+                var code = cache.ServiceLocator.GetInstance<IPhCodeFactory>().Create();
+                p.CodesOS.Add(code);
+                code.Representation.set_String(cache.DefaultVernWs, SIL.LCModel.Core.Text.TsStringUtils.MakeString(label, cache.DefaultVernWs));
+                return p;
+            }
+            var a = MakePhoneme("a");
+            var b = MakePhoneme("e");
+            var c = MakePhoneme("o");
+            pA = CanonicalId.FromGuid(a.Guid);
+            pB = CanonicalId.FromGuid(b.Guid);
+            pC = CanonicalId.FromGuid(c.Guid);
+
+            var nc = cache.ServiceLocator.GetInstance<IPhNCSegmentsFactory>().Create();
+            data.NaturalClassesOS.Add(nc);
+            nc.Name.set_String(cache.DefaultAnalWs, SIL.LCModel.Core.Text.TsStringUtils.MakeString("Vowels", cache.DefaultAnalWs));
+            nc.Abbreviation.set_String(cache.DefaultAnalWs, SIL.LCModel.Core.Text.TsStringUtils.MakeString("V", cache.DefaultAnalWs));
+            nc.SegmentsRC.Add(a);
+            classId = CanonicalId.FromGuid(nc.Guid);
+
+            var env = cache.ServiceLocator.GetInstance<IPhEnvironmentFactory>().Create();
+            data.EnvironmentsOS.Add(env);
+            env.Name.set_String(cache.DefaultAnalWs, SIL.LCModel.Core.Text.TsStringUtils.MakeString("after-V", cache.DefaultAnalWs));
+            env.StringRepresentation = SIL.LCModel.Core.Text.TsStringUtils.MakeString("/ [V] _", cache.DefaultVernWs);
+            envId = CanonicalId.FromGuid(env.Guid);
+        });
+        new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(cache);
+        cache.Dispose();
+
+        const string version = "0.1.0";
+        const string draft = "revise-nc-abbrev";
+        Assert.True(ProposalCommands.New(new(path, version, draft, "Revise natural class abbreviation"), TestActors.Person).Succeeded);
+
+        // Combined member + abbreviation edit.
+        var first = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-edit-natural-class", JsonSerializer.Serialize(new
+            {
+                target = classId.Value,
+                expectedMembers = new[] { pA.Value },
+                members = new[] { pB.Value },
+                writingSystem = "en",
+                expectedAbbreviation = "V",
+                abbreviation = "Vw",
+            })), TestActors.Person);
+        Assert.True(first.Succeeded, first.Refusal?.Message);
+        var firstAbbrev = first.Value!.Operations.Single(op => op.Kind == PhNaturalClassAbbreviationOperationKinds.SetAbbreviation);
+        var firstEnv = first.Value!.Operations.Single(op => op.Kind == PhEnvironmentStringRepresentationOperationKinds.Set);
+
+        // Revise members only after combined edit: keeps abbrevOp and envOp without throwing.
+        var reviseMembers = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-edit-natural-class", JsonSerializer.Serialize(new
+            {
+                target = classId.Value,
+                expectedMembers = new[] { pB.Value },
+                members = new[] { pC.Value },
+            })), TestActors.Person);
+        Assert.True(reviseMembers.Succeeded, reviseMembers.Refusal?.Message);
+        Assert.DoesNotContain(reviseMembers.Value!.ReplacedOperations!, op => op.OperationId == firstAbbrev.OperationId);
+        Assert.DoesNotContain(reviseMembers.Value!.ReplacedOperations!, op => op.OperationId == firstEnv.OperationId);
+
+        // Revise abbreviation only after the member revision: sweeps both abbrevOp and envOp.
+        var reviseAbbrev = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-edit-natural-class", JsonSerializer.Serialize(new
+            {
+                target = classId.Value,
+                writingSystem = "en",
+                expectedAbbreviation = "Vw",
+                abbreviation = "Voc",
+            })), TestActors.Person);
+        Assert.True(reviseAbbrev.Succeeded, reviseAbbrev.Refusal?.Message);
+        Assert.Contains(reviseAbbrev.Value!.ReplacedOperations!, op => op.OperationId == firstAbbrev.OperationId);
+        Assert.Contains(reviseAbbrev.Value!.ReplacedOperations!, op => op.OperationId == firstEnv.OperationId);
+
+        // Apply and reload from disk to prove .fwdata persistence round-trip.
+        var proposal = ReadDraftProposal(path, draft);
+        using (var live = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadCache(path))
+        {
+            var dryRun = ScratchDryRun.Of(live, proposal);
+            SIL.Motif.Runner.Apply.ProposalApplier.Apply(
+                live, proposal, dryRun.Anchor, "nc-rename-roundtrip", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(live);
+        }
+        using var reloaded = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path);
+        var repo = reloaded.ServiceLocator.GetInstance<ICmObjectRepository>();
+        var storedClass = (IPhNCSegments)repo.GetObject(classId.ToGuid());
+        var wsHandle = reloaded.WritingSystemFactory.GetWsFromStr("en");
+        Assert.Equal("Voc", storedClass.Abbreviation.get_String(wsHandle).Text);
+        Assert.Equal([pC.ToGuid()], storedClass.SegmentsRC.Select(s => s.Guid));
+        Assert.Equal("/ [Voc] _", ((IPhEnvironment)repo.GetObject(envId.ToGuid())).StringRepresentation.Text);
+    }
+
+    [Fact]
+    public void EditNaturalClassFeaturesRevisesRenameAndAbbreviationInSameDraft()
+    {
+        using var cache = pristine.NewScratch();
+        var path = cache.ProjectId.Path;
+        var featureClassId = CanonicalId.Mint();
+        var envId = CanonicalId.Mint();
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var data = cache.LangProject.PhonologicalDataOA;
+            var set = data.PhonemeSetsOS.FirstOrDefault() ?? cache.ServiceLocator.GetInstance<IPhPhonemeSetFactory>().Create();
+            if (!data.PhonemeSetsOS.Contains(set)) data.PhonemeSetsOS.Add(set);
+            var feature = cache.ServiceLocator.GetInstance<IFsClosedFeatureFactory>().Create();
+            cache.LangProject.PhFeatureSystemOA.FeaturesOC.Add(feature);
+            var plus = cache.ServiceLocator.GetInstance<IFsSymFeatValFactory>().Create();
+            feature.ValuesOC.Add(plus);
+            var nc = cache.ServiceLocator.GetInstance<IPhNCFeaturesFactory>().Create();
+            data.NaturalClassesOS.Add(nc);
+            nc.Name.set_String(cache.DefaultAnalWs, SIL.LCModel.Core.Text.TsStringUtils.MakeString("Voiced", cache.DefaultAnalWs));
+            nc.Abbreviation.set_String(cache.DefaultAnalWs, SIL.LCModel.Core.Text.TsStringUtils.MakeString("VCD", cache.DefaultAnalWs));
+            var featStruc = cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create();
+            nc.FeaturesOA = featStruc;
+            var spec = cache.ServiceLocator.GetInstance<IFsClosedValueFactory>().Create();
+            featStruc.FeatureSpecsOC.Add(spec);
+            spec.FeatureRA = feature;
+            spec.ValueRA = plus;
+            featureClassId = CanonicalId.FromGuid(nc.Guid);
+
+            var env = cache.ServiceLocator.GetInstance<IPhEnvironmentFactory>().Create();
+            data.EnvironmentsOS.Add(env);
+            env.Name.set_String(cache.DefaultAnalWs, SIL.LCModel.Core.Text.TsStringUtils.MakeString("after-VCD", cache.DefaultAnalWs));
+            env.StringRepresentation = SIL.LCModel.Core.Text.TsStringUtils.MakeString("/ [VCD] _", cache.DefaultVernWs);
+            envId = CanonicalId.FromGuid(env.Guid);
+        });
+        new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(cache);
+        cache.Dispose();
+
+        const string version = "0.1.0";
+        const string draft = "revise-feature-nc";
+        Assert.True(ProposalCommands.New(new(path, version, draft, "Revise feature natural class"), TestActors.Person).Succeeded);
+
+        var first = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-edit-natural-class-features", JsonSerializer.Serialize(new
+            {
+                target = featureClassId.Value,
+                writingSystem = "en",
+                expectedName = "Voiced",
+                name = "VoicedSeg",
+                expectedAbbreviation = "VCD",
+                abbreviation = "VO",
+            })), TestActors.Person);
+        Assert.True(first.Succeeded, first.Refusal?.Message);
+        var firstAbbrev = first.Value!.Operations.Single(op => op.Kind == PhNaturalClassAbbreviationOperationKinds.SetAbbreviation);
+        var firstEnv = first.Value!.Operations.Single(op => op.Kind == PhEnvironmentStringRepresentationOperationKinds.Set);
+
+        var second = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-edit-natural-class-features", JsonSerializer.Serialize(new
+            {
+                target = featureClassId.Value,
+                writingSystem = "en",
+                expectedAbbreviation = "VO",
+                abbreviation = "VC",
+            })), TestActors.Person);
+        Assert.True(second.Succeeded, second.Refusal?.Message);
+        Assert.Contains(second.Value!.ReplacedOperations!, op => op.OperationId == firstAbbrev.OperationId);
+        Assert.Contains(second.Value!.ReplacedOperations!, op => op.OperationId == firstEnv.OperationId);
+
+        using var scratch = DryRunScratch.Adopt(
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path), "Feature class revise replay");
+        ProposalDryRunner.Run(scratch, ReadDraftProposal(path, draft));
+        var repo = scratch.PeekCache().ServiceLocator.GetInstance<ICmObjectRepository>();
+        var stored = (IPhNCFeatures)repo.GetObject(featureClassId.ToGuid());
+        var wsHandle = scratch.PeekCache().WritingSystemFactory.GetWsFromStr("en");
+        Assert.Equal("VoicedSeg", stored.Name.get_String(wsHandle).Text);
+        Assert.Equal("VC", stored.Abbreviation.get_String(wsHandle).Text);
+        Assert.Equal("/ [VC] _", ((IPhEnvironment)repo.GetObject(envId.ToGuid())).StringRepresentation.Text);
     }
 
     [Fact]
