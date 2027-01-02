@@ -3,7 +3,7 @@
 `project publish` writes a copy of a project without its issues, for publishing the project file. The working project is only read.
 
 ```text
-motif project publish --project <fwdata> --to <new-fwdata> [--keep-label <label>] [--exclude-text <guid|title>] [--drop-texts] [--json]
+motif project publish --project <fwdata> --to <new-fwdata> [--keep-label <label>] [--exclude-text <guid|title>] [--drop-texts] [--private-word <text>] [--json]
 ```
 
 ## What is cut from the copy
@@ -42,6 +42,8 @@ Linked files are not copied. The copy's linked files folder is set to its own `L
 The result lists the file, web and FieldWorks links in the kept issues; read them before publishing. When FieldWorks has the project open it says so, since the copy holds the last saved state.
 
 Before the copy gets its name it is checked from its XML as `project publish-check` does, against the issues the project held. A home folder path anywhere (yours in any spelling, after any prefix), or this machine's name as a word, even an ordinary one, refuses; so does the user name in a file name or a settings file.
+
+- `--private-word <text>` (repeatable) checks the copy everywhere (texts, `.fwdata` records, notes, Guide paragraphs, `SharedSettings/LexiconSettings.plsx`, `WritingSystemStore/*.ldml`, and file names) case-insensitively and inside longer words. While any match remains, publishing is refused with `project.publish-unsafe`, the count of matching places, and the first ten places. Motif changes none of them and never stores or echoes the private words. Empty or whitespace-only values are refused with `project.invalid`. When `--private-word` is omitted, the result includes a one-line note saying that names in notes and texts were not looked for.
 
 The result also lists what ships and may name a person or a machine, to read before publishing: people, media and picture paths, other absolute paths, Motif's judgement records with their actor names, the user name in the project's words, and links of a person's to left-out issues, whose words stay. The text output gives each kind's count and first three places (ten for `look-before-publishing`); `--json` gives all, and ten for that kind.
 

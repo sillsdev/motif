@@ -1111,6 +1111,299 @@ public sealed class ProjectPublishCommandTests : IDisposable
         Assert.Empty(copy.ServiceLocator.GetInstance<ITextRepository>().AllInstances());
     }
 
+    [Fact]
+    public void PrivateWordRefusesMatchesAcrossProjectAndLimitsPlacesToTenWithoutEchoing()
+    {
+        const string privateWord = "ZzAliceSecret";
+        var folder = Path.GetDirectoryName(Project)!;
+        Edit((cache, _) =>
+        {
+            // 1. Sense note (case-insensitive substring inside a longer word)
+            var entry = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+            var sense = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+            entry.SensesOS.Add(sense);
+            sense.GeneralNote.set_String(cache.DefaultAnalWs, Ts(cache, "pre" + privateWord.ToLowerInvariant() + "post"));
+
+            // 2. Text paragraph (case-insensitive uppercase)
+            NewText(cache, "public title", NewWord(cache, "x" + privateWord.ToUpperInvariant() + "y"));
+
+            // 3. Guide / Notebook paragraph + 9 more records => 12+ total places
+            for (var i = 0; i < 10; i++)
+            {
+                var rec = cache.ServiceLocator.GetInstance<IRnGenericRecFactory>().Create(Guid.NewGuid());
+                cache.LangProject.ResearchNotebookOA.RecordsOC.Add(rec);
+                rec.Title = Ts(cache, $"guide {i}");
+                rec.DescriptionOA = cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+                var para = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+                rec.DescriptionOA.ParagraphsOS.Add(para);
+                para.Contents = Ts(cache, $"Mentioned {privateWord} in paragraph {i}.");
+            }
+        });
+        Directory.CreateDirectory(Path.Combine(folder, "SharedSettings"));
+        File.WriteAllText(Path.Combine(folder, "SharedSettings", "LexiconSettings.plsx"),
+            $"<?xml version=\"1.0\" encoding=\"utf-8\"?><ProjectLexiconSettings><Note>{privateWord}</Note></ProjectLexiconSettings>");
+        File.WriteAllText(Path.Combine(folder, "WritingSystemStore", $"qaa-{privateWord.ToLowerInvariant()}.ldml"),
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?><ldml><identity><language type=\"qaa\"/></identity></ldml>");
+        var sourceBefore = File.ReadAllBytes(Project);
+
+        var publishOutcome = ProjectPublishCommand.Publish(
+            new ProjectPublishRequest(Project, Copy, PrivateWords: [privateWord]), TestActors.Person);
+
+        Assert.False(publishOutcome.Succeeded);
+        Assert.Equal(RefusalCodes.ProjectPublishUnsafe, publishOutcome.Refusal!.Code);
+        Assert.DoesNotContain(privateWord, publishOutcome.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("holds a private word in ", publishOutcome.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("; the first 10: ", publishOutcome.Refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(10, CountListedPlaces(publishOutcome.Refusal.Message));
+        Assert.False(Directory.Exists(Path.GetDirectoryName(Copy)));
+        Assert.Equal(sourceBefore, File.ReadAllBytes(Project));
+
+        var checkOutcome = ProjectPublishCommand.Check(
+            new ProjectPublishCheckRequest(Project, PrivateWords: [privateWord]));
+
+        Assert.False(checkOutcome.Succeeded);
+        Assert.Equal(RefusalCodes.ProjectPublishUnsafe, checkOutcome.Refusal!.Code);
+        Assert.DoesNotContain(privateWord, checkOutcome.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("holds a private word in ", checkOutcome.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("; the first 10: ", checkOutcome.Refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(10, CountListedPlaces(checkOutcome.Refusal.Message));
+        Assert.Equal(sourceBefore, File.ReadAllBytes(Project));
+    }
+
+    [Fact]
+    public void PrivateWordInSettingsCommentWritingSystemAndFileNameRefusesPublishAndCheck()
+    {
+        const string wordInComment = "ZzCommentName";
+        const string wordInLdml = "ZzLdmlName";
+        const string wordInDest = "ZzDestName";
+        var folder = Path.GetDirectoryName(Project)!;
+        Directory.CreateDirectory(Path.Combine(folder, "SharedSettings"));
+        File.WriteAllText(Path.Combine(folder, "SharedSettings", "LexiconSettings.plsx"),
+            $"<?xml version=\"1.0\" encoding=\"utf-8\"?><ProjectLexiconSettings><!-- {wordInComment} --><Path>/home/zzme/a.txt</Path></ProjectLexiconSettings>");
+        File.WriteAllText(Path.Combine(folder, "WritingSystemStore", "qaa-x-zztest.ldml"),
+            $"<?xml version=\"1.0\" encoding=\"utf-8\"?><ldml><identity><language type=\"qaa\"/></identity><comment>{wordInLdml}</comment></ldml>");
+
+        var commentCheck = ProjectPublishCommand.Check(new ProjectPublishCheckRequest(Project, PrivateWords: [wordInComment]));
+        Assert.False(commentCheck.Succeeded);
+        Assert.Equal(RefusalCodes.ProjectPublishUnsafe, commentCheck.Refusal!.Code);
+        Assert.Contains("file 'SharedSettings/LexiconSettings.plsx', comment", commentCheck.Refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(wordInComment, commentCheck.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+
+        var ldmlCheck = ProjectPublishCommand.Check(new ProjectPublishCheckRequest(Project, PrivateWords: [wordInLdml]));
+        Assert.False(ldmlCheck.Succeeded);
+        Assert.Equal(RefusalCodes.ProjectPublishUnsafe, ldmlCheck.Refusal!.Code);
+        Assert.Contains("file 'WritingSystemStore/qaa-x-zztest.ldml', element comment", ldmlCheck.Refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(wordInLdml, ldmlCheck.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+
+        var settingsBoth = ProjectPublishCommand.Publish(
+            new ProjectPublishRequest(Project, Copy, PrivateWords: [wordInComment, wordInLdml]), TestActors.Person);
+        Assert.False(settingsBoth.Succeeded);
+        Assert.Equal(RefusalCodes.ProjectPublishUnsafe, settingsBoth.Refusal!.Code);
+        Assert.Contains("holds a private word in 2 places", settingsBoth.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("holds a home folder path", settingsBoth.Refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(wordInComment, settingsBoth.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(wordInLdml, settingsBoth.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.False(Directory.Exists(Path.GetDirectoryName(Copy)));
+
+        File.Delete(Path.Combine(folder, "SharedSettings", "LexiconSettings.plsx"));
+        File.Delete(Path.Combine(folder, "WritingSystemStore", "qaa-x-zztest.ldml"));
+        var namedCopy = Path.Combine(_root, "public", $"{wordInDest.ToLowerInvariant()}.fwdata");
+        var destRefusal = ProjectPublishCommand.Publish(
+            new ProjectPublishRequest(Project, namedCopy, PrivateWords: [wordInDest]), TestActors.Person);
+        Assert.False(destRefusal.Succeeded);
+        Assert.Equal(RefusalCodes.ProjectPublishUnsafe, destRefusal.Refusal!.Code);
+        Assert.Contains("the name of the file", destRefusal.Refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(wordInDest, destRefusal.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.False(Directory.Exists(Path.GetDirectoryName(namedCopy)));
+    }
+
+    [Fact]
+    public void MultiplePrivateWordsIgnoreRemovedIssuesAndStrippedTextsAndSucceedWhenClean()
+    {
+        const string wordInIssue = "ZzIssueOnlyName";
+        const string wordInMotifText = "ZzMotifTextOnlyName";
+        const string wordAbsent = "ZzAbsentName";
+        Ok(IssueCommands.Add(new AddIssueRequest(Project, V, $"issue mentioning {wordInIssue}", Intent: "hidden"),
+            TestActors.Person));
+        Edit((cache, _) =>
+        {
+            var decision = NewText(cache, MotifGenre.DecisionsTitle("project", 1), NewWord(cache, wordInMotifText));
+            decision.GenresRC.Add(MotifGenre.Ensure(cache, "test"));
+            NewText(cache, "public text", NewWord(cache, "zzpublicword"));
+        });
+
+        var publishOutcome = ProjectPublishCommand.Publish(
+            new ProjectPublishRequest(Project, Copy, PrivateWords: [wordInIssue, wordInMotifText, wordAbsent]),
+            TestActors.Person);
+
+        Assert.True(publishOutcome.Succeeded, publishOutcome.Refusal?.Code + ": " + publishOutcome.Refusal?.Message);
+        var published = publishOutcome.Value!;
+        Assert.Null(published.PrivateWordsNote);
+        var renderedPublish = CommandTextRenderer.Render(publishOutcome, asJson: false).Output;
+        Assert.DoesNotContain("Names in notes and texts were not looked for", renderedPublish, StringComparison.Ordinal);
+
+        var serializedResponse = JsonSerializer.Serialize(published);
+        foreach (var word in new[] { wordInIssue, wordInMotifText, wordAbsent })
+            Assert.DoesNotContain(word, serializedResponse, StringComparison.OrdinalIgnoreCase);
+
+        foreach (var file in Directory.EnumerateFiles(Path.GetDirectoryName(Copy)!, "*", SearchOption.AllDirectories))
+        {
+            var contents = Encoding.UTF8.GetString(File.ReadAllBytes(file));
+            foreach (var word in new[] { wordInIssue, wordInMotifText, wordAbsent })
+                Assert.DoesNotContain(word, contents, StringComparison.OrdinalIgnoreCase);
+        }
+
+        var checkOutcome = ProjectPublishCommand.Check(
+            new ProjectPublishCheckRequest(Copy, PrivateWords: [wordInIssue, wordInMotifText, wordAbsent]));
+        Assert.True(checkOutcome.Succeeded, checkOutcome.Refusal?.Code + ": " + checkOutcome.Refusal?.Message);
+        Assert.Null(checkOutcome.Value!.PrivateWordsNote);
+        var renderedCheck = CommandTextRenderer.Render(checkOutcome, asJson: false).Output;
+        Assert.DoesNotContain("Names in notes and texts were not looked for", renderedCheck, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void BlankOrWhitespacePrivateWordRefusesOnPublishAndCheck(string badWord)
+    {
+        var publishOutcome = ProjectPublishCommand.Publish(
+            new ProjectPublishRequest(Project, Copy, PrivateWords: [badWord]), TestActors.Person);
+        Assert.False(publishOutcome.Succeeded);
+        Assert.Equal(RefusalCodes.ProjectInvalid, publishOutcome.Refusal!.Code);
+        Assert.False(Directory.Exists(Path.GetDirectoryName(Copy)));
+
+        var checkOutcome = ProjectPublishCommand.Check(
+            new ProjectPublishCheckRequest(Project, PrivateWords: ["valid", badWord]));
+        Assert.False(checkOutcome.Succeeded);
+        Assert.Equal(RefusalCodes.ProjectInvalid, checkOutcome.Refusal!.Code);
+    }
+
+    [Fact]
+    public void OmittingPrivateWordReportsOneLineNoteOnPublishAndCheck()
+    {
+        var publishOutcome = ProjectPublishCommand.Publish(new ProjectPublishRequest(Project, Copy), TestActors.Person);
+        Assert.True(publishOutcome.Succeeded, publishOutcome.Refusal?.Code + ": " + publishOutcome.Refusal?.Message);
+        var published = publishOutcome.Value!;
+        Assert.Equal(ProjectPublishCommand.PrivateWordsOmittedNote, published.PrivateWordsNote);
+        var publishText = CommandTextRenderer.Render(publishOutcome, asJson: false).Output;
+        Assert.Single(publishText.Split('\n'), line => line.Contains("Names in notes and texts were not looked for", StringComparison.Ordinal));
+        Assert.Contains("--private-word", published.PrivateWordsNote, StringComparison.Ordinal);
+
+        var checkOutcome = ProjectPublishCommand.Check(new ProjectPublishCheckRequest(Copy));
+        Assert.True(checkOutcome.Succeeded, checkOutcome.Refusal?.Code + ": " + checkOutcome.Refusal?.Message);
+        var checkedCopy = checkOutcome.Value!;
+        Assert.Equal(ProjectPublishCommand.PrivateWordsOmittedNote, checkedCopy.PrivateWordsNote);
+        var checkText = CommandTextRenderer.Render(checkOutcome, asJson: false).Output;
+        Assert.Single(checkText.Split('\n'), line => line.Contains("Names in notes and texts were not looked for", StringComparison.Ordinal));
+        Assert.Contains("--private-word", checkedCopy.PrivateWordsNote, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PrivateWordMatchesAcrossNfcAndNfdForms()
+    {
+        Edit((cache, _) =>
+        {
+            var entry = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+            var sense = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+            entry.SensesOS.Add(sense);
+            sense.GeneralNote.set_String(cache.DefaultAnalWs, Ts(cache, "Author: ZzJos\u00e9 and ZzMari\u0301a"));
+        });
+
+        var publishOutcome = ProjectPublishCommand.Publish(
+            new ProjectPublishRequest(Project, Copy, PrivateWords: ["ZzJose\u0301"]), TestActors.Person);
+        Assert.False(publishOutcome.Succeeded);
+        Assert.Equal(RefusalCodes.ProjectPublishUnsafe, publishOutcome.Refusal!.Code);
+        Assert.Contains("holds a private word in 1 place", publishOutcome.Refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("ZzJos\u00e9", publishOutcome.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("ZzJose\u0301", publishOutcome.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+
+        var checkOutcome = ProjectPublishCommand.Check(
+            new ProjectPublishCheckRequest(Project, PrivateWords: ["ZzMar\u00eda"]));
+        Assert.False(checkOutcome.Succeeded);
+        Assert.Equal(RefusalCodes.ProjectPublishUnsafe, checkOutcome.Refusal!.Code);
+        Assert.Contains("holds a private word in 1 place", checkOutcome.Refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("ZzMar\u00eda", checkOutcome.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("ZzMari\u0301a", checkOutcome.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void MultipleFilesWithPrivateWordInFileNameAreAllCounted()
+    {
+        const string word = "ZzMultiFile";
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(Project)!, "WritingSystemStore", $"qaa-{word.ToLowerInvariant()}.ldml"),
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?><ldml><identity><language type=\"qaa\"/></identity></ldml>");
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(Project)!, "WritingSystemStore", $"qab-{word.ToLowerInvariant()}.ldml"),
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?><ldml><identity><language type=\"qab\"/></identity></ldml>");
+
+        var checkOutcome = ProjectPublishCommand.Check(
+            new ProjectPublishCheckRequest(Project, PrivateWords: [word]));
+
+        Assert.False(checkOutcome.Succeeded);
+        Assert.Equal(RefusalCodes.ProjectPublishUnsafe, checkOutcome.Refusal!.Code);
+        Assert.Contains("holds a private word in 2 places", checkOutcome.Refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(word, checkOutcome.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void PrivateWordInMalformedOrMachineNamedFileNameIsNotEchoed()
+    {
+        const string word = "ZzBadXmlName";
+        var badName = Environment.MachineName.Length >= 3
+            ? $"qaa-{Environment.MachineName.ToLowerInvariant()}-{word.ToLowerInvariant()}.ldml"
+            : $"qaa-{word.ToLowerInvariant()}.ldml";
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(Project)!, "WritingSystemStore", badName), "<broken");
+
+        var checkOutcome = ProjectPublishCommand.Check(
+            new ProjectPublishCheckRequest(Project, PrivateWords: [word]));
+
+        Assert.False(checkOutcome.Succeeded);
+        Assert.Equal(RefusalCodes.ProjectPublishUnsafe, checkOutcome.Refusal!.Code);
+        Assert.Contains("cannot be read as XML", checkOutcome.Refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(word, checkOutcome.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+
+        var scan = MotifPublicationScan.Read(
+            [(Path.GetFileName(Project), Project), ("WritingSystemStore/" + badName, Path.Combine(Path.GetDirectoryName(Project)!, "WritingSystemStore", badName))],
+            new HashSet<Guid>(), [word]);
+        var combined = string.Join("; ", MotifScanRefusal.Grouped(scan.Refusals));
+        Assert.DoesNotContain(word, combined, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void PrivateWordInFwDataCommentPiAndUrlEncodedLinkIsRefused()
+    {
+        const string wordComment = "ZzFwComment";
+        const string wordPi = "ZzFwPi";
+        const string wordEncoded = "Zz Encoded";
+        var xml = File.ReadAllText(Project);
+        var insertAt = xml.IndexOf("<rt ", StringComparison.Ordinal);
+        Assert.True(insertAt > 0);
+        xml = xml.Insert(insertAt, $"<!-- {wordComment} --><?motif-note {wordPi}?>");
+        var closeAt = xml.LastIndexOf("</languageproject>", StringComparison.Ordinal);
+        Assert.True(closeAt > 0);
+        xml = xml.Insert(closeAt,
+            $"<rt class=\"RnGenericRec\" guid=\"{Guid.NewGuid():D}\"><Title><AUni ws=\"en\"><Run externalLink=\"https://example.org/Zz%20Encoded\">link</Run></AUni></Title></rt>");
+        File.WriteAllText(Project, xml);
+
+        var checkOutcome = ProjectPublishCommand.Check(
+            new ProjectPublishCheckRequest(Project, PrivateWords: [wordComment, wordPi, wordEncoded]));
+
+        Assert.False(checkOutcome.Succeeded);
+        Assert.Equal(RefusalCodes.ProjectPublishUnsafe, checkOutcome.Refusal!.Code);
+        Assert.Contains("holds a private word in 3 places", checkOutcome.Refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(wordComment, checkOutcome.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(wordPi, checkOutcome.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Encoded", checkOutcome.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static int CountListedPlaces(string message)
+    {
+        var marker = "; the first 10: ";
+        var start = message.IndexOf(marker, StringComparison.Ordinal);
+        Assert.True(start >= 0, $"Expected '{marker}' in: {message}");
+        var list = message[(start + marker.Length)..].TrimEnd('.');
+        return list.Split("; ", StringSplitOptions.RemoveEmptyEntries).Length;
+    }
+
     private static void AssertNoDanglingObjSurs(string xml)
     {
         var records = Regex.Matches(xml, "<rt [^>]*?guid=\"([^\"]+)\"").Select(match => match.Groups[1].Value)

@@ -41,6 +41,59 @@ public sealed class CliCallLogTests : IDisposable
     }
 
     [Fact]
+    public void PrivateWordArgumentIsRedactedInFullCallLog()
+    {
+        var exit = CliCallNote.Run(Environment("full:" + _directory), ["project", "publish"], () =>
+        {
+            CliCallNote.Current!.Name("project publish",
+                new Dictionary<string, string> { ["project"] = "p", ["private-word"] = "zzsupersecretlogword" },
+                ["publish"]);
+            return 0;
+        });
+
+        Assert.Equal(0, exit);
+        var text = File.ReadAllText(Directory.GetFiles(_directory, "calls-*.jsonl").Single());
+        Assert.DoesNotContain("zzsupersecretlogword", text, StringComparison.OrdinalIgnoreCase);
+        var line = JsonNode.Parse(text)!;
+        Assert.Equal("<redacted>", (string)line["args"]!["private-word"]!);
+    }
+
+    [Fact]
+    public void PrivateWordEqualsSyntaxIsRedactedInDefaultAndFullCallLog()
+    {
+        var defaultExit = CliCallNote.Run(Environment(), ["project", "publish", "--private-word=zzdefaultsecret"], () =>
+        {
+            CliCallNote.Current!.Name("project publish",
+                new Dictionary<string, string> { ["project"] = "p", ["private-word=zzdefaultsecret"] = "true" },
+                ["publish"]);
+            return 2;
+        });
+        Assert.Equal(2, defaultExit);
+
+        var fullExit = CliCallNote.Run(Environment("full:" + _directory), ["project", "publish", "--private-word=zzfullsecret"], () =>
+        {
+            CliCallNote.Current!.Name("project publish",
+                new Dictionary<string, string> { ["project"] = "p", ["private-word=zzfullsecret"] = "true" },
+                ["publish"]);
+            return 2;
+        });
+        Assert.Equal(2, fullExit);
+
+        var lines = File.ReadAllLines(Directory.GetFiles(_directory, "calls-*.jsonl").Single());
+        Assert.Equal(2, lines.Length);
+        foreach (var raw in lines)
+        {
+            Assert.DoesNotContain("zzdefaultsecret", raw, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("zzfullsecret", raw, StringComparison.OrdinalIgnoreCase);
+        }
+        var defaultLine = JsonNode.Parse(lines[0])!;
+        Assert.Contains("private-word", defaultLine["argKeys"]!.AsArray().Select(key => (string)key!));
+        Assert.Equal("<redacted>".Length, (int)defaultLine["argSizes"]!["private-word"]!);
+        var fullLine = JsonNode.Parse(lines[1])!;
+        Assert.Equal("<redacted>", (string)fullLine["args"]!["private-word"]!);
+    }
+
+    [Fact]
     public void ACliLineCarriesAgentAndSessionFromTheEnvironmentAndNoProfile()
     {
         var environment = new Dictionary<string, string?>(Environment()) { ["MOTIF_AGENT"] = "claude", ["MOTIF_SESSION"] = "sess-9" };

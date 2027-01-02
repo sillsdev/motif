@@ -357,7 +357,7 @@ private static (Dictionary<string, string> Flags, List<string> Positionals, IRea
     var given = new Dictionary<string, List<string>>(StringComparer.Ordinal);
 
     bool Joins(string name) =>
-        name is "assessment" or "expect" or "job" or "with" or "twin" or "tried" || (name == "corpus" && isQuery);
+        name is "assessment" or "expect" or "job" or "with" or "twin" or "tried" or "private-word" || (name == "corpus" && isQuery);
 
     void Set(string name, string value)
     {
@@ -3658,7 +3658,8 @@ try
                     publishParsed.GetValue("project")!, publishParsed.GetValue("to")!,
                     publishParsed.GetValue("keep-label"),
                     publishParsed.GetValues("exclude-text"),
-                    publishParsed.GetFlag("drop-texts")), actor));
+                    publishParsed.GetFlag("drop-texts"),
+                    publishParsed.GetValues("private-word")), actor));
                 break;
             }
             if (positionals is ["publish-check"])
@@ -3667,7 +3668,9 @@ try
                 if (!publishCheckParsed.Ok)
                     return Usage(UsageLineFor("project publish-check"), asJson);
                 result = RenderCommand(ProjectPublishCommand.Check(
-                    new ProjectPublishCheckRequest(publishCheckParsed.GetValue("project")!)));
+                    new ProjectPublishCheckRequest(
+                        publishCheckParsed.GetValue("project")!,
+                        publishCheckParsed.GetValues("private-word"))));
                 break;
             }
             if (positionals is ["export"])

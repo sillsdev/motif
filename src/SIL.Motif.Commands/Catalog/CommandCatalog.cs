@@ -1000,6 +1000,7 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("keep-label", "<label>"),
                     CliCommandSyntax.Repeatable("exclude-text", "<guid|title>"),
                     CliCommandSyntax.Flag("drop-texts"),
+                    CliCommandSyntax.Repeatable("private-word", "<text>"),
                 ])),
         },
         new CommandDescriptor("project publish-check", typeof(ProjectPublishCheckRequest),
@@ -1008,7 +1009,10 @@ public static class CommandCatalog
             ExposeAsAgentTool = false,
             Cli = CliCommandMetadata.FromSyntax("Project", "project publish-check", new CliCommandSyntax(
                 "project publish-check",
-                [CliCommandSyntax.Opt("project", "<fwdata>", required: true)])),
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Repeatable("private-word", "<text>"),
+                ])),
         },
         new CommandDescriptor("project export", typeof(ProjectExportRequest),
             typeof(ProjectExportedResponse), CommandSurface.Released, AgentClass.Draft)

@@ -51,9 +51,59 @@ public sealed class ProjectCopyArgvTests : IDisposable
 
         Assert.True(published.ExitCode == 0, published.Error);
         Assert.Contains("0 issues left out, 0 kept.", published.Output, StringComparison.Ordinal);
+        Assert.Contains("Names in notes and texts were not looked for", published.Output, StringComparison.Ordinal);
         var checkedCopy = await Run("project", "publish-check", "--project", to);
         Assert.True(checkedCopy.ExitCode == 0, checkedCopy.Error);
         Assert.Contains("holds 0 issues", checkedCopy.Output, StringComparison.Ordinal);
+        Assert.Contains("Names in notes and texts were not looked for", checkedCopy.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PublishAndCheckAcceptRepeatablePrivateWordOption()
+    {
+        var to = Path.Combine(_root, "public-clean", "copy.fwdata");
+        var published = await Run("project", "publish", "--project", Project, "--to", to,
+            "--private-word", "zznonexistentone", "--private-word", "zznonexistenttwo", "--json");
+        Assert.True(published.ExitCode == 0, published.Error);
+        using (var doc = JsonDocument.Parse(published.Output))
+        {
+            Assert.True(!doc.RootElement.TryGetProperty("privateWordsNote", out var note) || note.ValueKind == JsonValueKind.Null);
+        }
+
+        var checkedClean = await Run("project", "publish-check", "--project", to,
+            "--private-word", "zznonexistentone", "--private-word", "zznonexistenttwo", "--json");
+        Assert.True(checkedClean.ExitCode == 0, checkedClean.Error);
+        using (var doc = JsonDocument.Parse(checkedClean.Output))
+        {
+            Assert.True(!doc.RootElement.TryGetProperty("privateWordsNote", out var note) || note.ValueKind == JsonValueKind.Null);
+        }
+
+        var blocked = Path.Combine(_root, "public-blocked", "zzblockedname.fwdata");
+        var refusedPublish = await Run("project", "publish", "--project", Project, "--to", blocked,
+            "--private-word", "zzblockedname", "--private-word", "zzother", "--json");
+        Assert.NotEqual(0, refusedPublish.ExitCode);
+        Assert.Contains("project.publish-unsafe", refusedPublish.Error, StringComparison.Ordinal);
+        Assert.Contains("holds a private word in 1 place", refusedPublish.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("zzblockedname", refusedPublish.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.False(Directory.Exists(Path.GetDirectoryName(blocked)));
+
+        var namedCopy = Path.Combine(_root, "public-named", "zzblockedname.fwdata");
+        var publishedNamed = await Run("project", "publish", "--project", Project, "--to", namedCopy);
+        Assert.True(publishedNamed.ExitCode == 0, publishedNamed.Error);
+        var refusedCheck = await Run("project", "publish-check", "--project", namedCopy,
+            "--private-word", "zzblockedname", "--private-word", "zzother", "--json");
+        Assert.NotEqual(0, refusedCheck.ExitCode);
+        Assert.DoesNotContain("zzblockedname", refusedCheck.Error, StringComparison.OrdinalIgnoreCase);
+        using (var doc = JsonDocument.Parse(refusedCheck.Error))
+        {
+            Assert.Equal("project.publish-unsafe", doc.RootElement.GetProperty("code").GetString());
+            var message = doc.RootElement.GetProperty("message").GetString()!;
+            Assert.Contains("holds a private word in 1 place", message, StringComparison.Ordinal);
+        }
+
+        var blankPrivateWord = await Run("project", "publish-check", "--project", to, "--private-word", "   ", "--json");
+        Assert.NotEqual(0, blankPrivateWord.ExitCode);
+        Assert.Contains("project.invalid", blankPrivateWord.Error, StringComparison.Ordinal);
     }
 
     [Fact]

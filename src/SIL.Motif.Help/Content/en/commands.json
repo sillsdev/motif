@@ -3619,12 +3619,12 @@
   },
   "project publish": {
     "title": "Copy a project for publication",
-    "description": "Writes a copy of a project without its issues or Motif decision Texts (Genre \"Motif\"), and with local paths and Apply messages cut; the working project is only read. --keep-label keeps labelled issues (number, title, status and description only); --exclude-text strips additional Texts by GUID or title (repeatable), and --drop-texts strips all Texts. The Motif store, settings, corpora, backups and linked files are not copied.",
+    "description": "Writes a copy of a project without its issues or Motif decision Texts (Genre \"Motif\"), and with local paths and Apply messages cut; the working project is only read. --keep-label keeps labelled issues (number, title, status and description only); --exclude-text strips additional Texts by GUID or title (repeatable), --drop-texts strips all Texts, and repeatable --private-word refuses the copy if any given word or name appears anywhere (case-insensitive substring, never stored). The Motif store, settings, corpora, backups and linked files are not copied.",
     "source": "Hand-written from the publication contract and command behavior."
   },
   "project publish-check": {
     "title": "Check a copy before publishing",
-    "description": "Reads a project file and reports which issues it holds, and whether any holds more than number, title, status and description.",
+    "description": "Reads a project file and reports which issues it holds, and whether any holds more than number, title, status and description. Repeatable --private-word refuses if any given word or name appears anywhere in the project file, settings, writing system files, or file names (case-insensitive substring, never stored).",
     "source": "Hand-written from the publication contract and command behavior."
   },
   "project tag": {

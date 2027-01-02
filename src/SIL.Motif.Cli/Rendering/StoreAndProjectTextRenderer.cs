@@ -206,6 +206,7 @@ internal static class StoreAndProjectTextRenderer
         if (r.LinksRemoved > 0) sb.AppendLine($"  Links to left-out issues removed: {r.LinksRemoved}");
         sb.AppendLine($"  Files: {string.Join(", ", r.CopiedFiles)}");
         sb.AppendLine("  " + r.NotCopied);
+        if (r.PrivateWordsNote is { } privateWordsNote) sb.AppendLine("  " + privateWordsNote);
         sb.AppendLine();
         sb.AppendLine("Next: motif project publish-check --project \"" + r.FwDataPath + "\"");
         return sb.ToString();
@@ -220,6 +221,7 @@ internal static class StoreAndProjectTextRenderer
             sb.AppendLine($"  {issue.Id} {issue.Title}" +
                 (issue.OtherFields.Count > 0 ? $" (also holds: {string.Join(", ", issue.OtherFields)})" : ""));
         if (r.IssueCount > r.Issues.Count) sb.AppendLine($"  and {r.IssueCount - r.Issues.Count} more.");
+        if (r.PrivateWordsNote is { } privateWordsNote) sb.AppendLine("  " + privateWordsNote);
         return sb.ToString();
     }
 
