@@ -1,3 +1,4 @@
+using SIL.Motif.Commands;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Responses;
 
@@ -68,16 +69,21 @@ internal sealed class ExposurePolicy
     public static bool IsAgentEligible(CommandSurface surface, AgentClass agent) =>
         CommandSurfacePolicy.IsAgentEligible(surface, agent);
 
-    private static List<ExposedTool> Select(ToolProfile profile, IReadOnlyList<AgentTool> tools)
+    internal static List<ExposedTool> Select(ToolProfile profile, IReadOnlyList<AgentTool> tools,
+        IReadOnlySet<string>? personOnlyTools = null)
     {
+        var personOnly = personOnlyTools ?? PersonOnlyComposerTools();
         var known = tools.ToDictionary(tool => tool.Name, StringComparer.Ordinal);
         foreach (var selection in profile.Tools)
             if (!known.ContainsKey(selection.Tool))
+            {
+                if (personOnly.Contains(selection.Tool)) continue;
                 throw new ProfileException($"Profile '{profile.Name}' names tool '{selection.Tool}', which does not exist. " +
                     $"Tools are: {string.Join(", ", known.Keys.Order(StringComparer.Ordinal))}.");
+            }
         var exposed = new List<ExposedTool>();
         foreach (var tool in tools)
-            if (profile.SelectionFor(tool.Name) is { } selection)
+            if (!personOnly.Contains(tool.Name) && profile.SelectionFor(tool.Name) is { } selection)
             {
                 var detail = selection.Detail ?? (tool.Name is "motif_trial" or "motif_progress" ? "summary" : profile.DefaultDetail);
                 var choices = (tool.InputSchema["properties"]?["detail"]?["enum"] as System.Text.Json.Nodes.JsonArray)?
@@ -91,4 +97,10 @@ internal sealed class ExposurePolicy
             throw new ProfileException($"Profile '{profile.Name}' gives two tools the name '{duplicate.Key}'.");
         return exposed;
     }
+
+    private static HashSet<string> PersonOnlyComposerTools() =>
+        ProposalCommands.ComposerDescriptors
+            .Where(composer => composer.Agent == AgentClass.HumanOnly)
+            .Select(composer => composer.ToolName)
+            .ToHashSet(StringComparer.Ordinal);
 }

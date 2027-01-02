@@ -38,6 +38,9 @@ public static class LexiconDocumentImport
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(actor);
+        if (request.DraftName is not null &&
+            ProposalCommands.PersonOnlyComposersRefusal(ProposalCommands.LexiconDocumentComposers, actor.IsAgent || request.Autonomous) is { } personOnly)
+            return CommandOutcome<LexiconDocumentImportResponse>.Refused(personOnly);
         if (ReadFileGuard.Check(request.FilePath, request.ProjectPath, actor, argument: "file_path") is { } confined)
             return CommandOutcome<LexiconDocumentImportResponse>.Refused(confined);
         LexiconDocument document;

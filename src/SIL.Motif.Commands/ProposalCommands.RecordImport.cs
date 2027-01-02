@@ -101,11 +101,22 @@ public static partial class ProposalCommands
                 recordFile, recordImport, refusedChanges = lowering.Refusals.Count + lowering.PlanRefusals.Count, lexicon,
             }), actor, autonomous);
 
+    /// <summary>The registered composer verbs <c>import</c> runs when lowering record files.</summary>
+    internal static readonly string[] RecordImportComposers =
+    [
+        "compose-author-lexical-entry",
+        "compose-author-variant-entry",
+        "compose-author-alternate-form",
+        "compose-delete-sense",
+    ];
+
     /// <summary>Stages with the Draft's recorded input and authored form chosen by the caller, as a folder import records its manifest.</summary>
     internal static CommandOutcome<RecordImportStaged> StageRecordImport(string projectPath, string draftName,
         JsonElement authored, Func<LcmCache, bool, RecordLowering> lower, Func<RecordLowering, JsonElement> input, Actor actor, bool autonomous = false)
     {
         ArgumentNullException.ThrowIfNull(actor);
+        if (PersonOnlyComposersRefusal(RecordImportComposers, actor.IsAgent || autonomous) is { } personOnly)
+            return CommandOutcome<RecordImportStaged>.Refused(personOnly);
         return ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, project) =>
         {
             RecordLowering? lowering = null;
@@ -121,7 +132,7 @@ public static partial class ProposalCommands
                         var recorded = JsonNode.Parse(input(lowering).GetRawText())!.AsObject();
                         recorded["operationsDigest"] = OperationsDigest(lowering.Operations);
                         return (JsonSerializer.SerializeToElement(recorded), lowering.Operations);
-                    }, Authored: authored, CitesGuide: true),
+                    }, Authored: authored, CitesGuide: true, RunsComposers: RecordImportComposers),
                     // The empty step makes the batch validate the last operation against the scratch project.
                     new(null, "Validate", (_, _) => (JsonSerializer.SerializeToElement(new { }), Array.Empty<OperationEnvelope>())),
                 };

@@ -558,6 +558,24 @@ public sealed class ToolSurfaceTests
     }
 
     [Fact]
+    public void APersonOnlyComposerDropsOutOfABuiltinProfileInsteadOfStoppingStartup()
+    {
+        const string toolName = "motif_add_lexical_entry";
+        var personOnly = new HashSet<string>(StringComparer.Ordinal) { toolName };
+        var withoutTool = AgentTools.All.Where(tool => tool.Name != toolName).ToArray();
+
+        var exposedMissing = SIL.Motif.Mcp.Exposure.ExposurePolicy.Select(ToolProfile.Builtin, withoutTool, personOnly);
+        Assert.DoesNotContain(exposedMissing, tool => tool.Tool.Name == toolName);
+        Assert.Contains(exposedMissing, tool => tool.Tool.Name == "motif_overview");
+
+        var exposedPresent = SIL.Motif.Mcp.Exposure.ExposurePolicy.Select(ToolProfile.Builtin, AgentTools.All, personOnly);
+        Assert.DoesNotContain(exposedPresent, tool => tool.Tool.Name == toolName);
+
+        Assert.Throws<ProfileException>(() =>
+            SIL.Motif.Mcp.Exposure.ExposurePolicy.Select(ToolProfile.Builtin, withoutTool, new HashSet<string>()));
+    }
+
+    [Fact]
     public void AProfileRejectsAmbiguousToolNames()
     {
         var profile = new ToolProfile("twin", null, null, "concise",

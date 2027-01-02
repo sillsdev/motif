@@ -40,6 +40,9 @@ public static partial class RecordImportCommand
         ArgumentNullException.ThrowIfNull(actor);
         if ((request.FilePath is null) == (request.DirPath is null))
             return Refused(RefusalCodes.RecordImportFileOrDir, FailureReason.InvalidArgument, "Give --file or --dir, not both.");
+        if (request.DraftName is not null &&
+            ProposalCommands.PersonOnlyComposersRefusal(ProposalCommands.RecordImportComposers, actor.IsAgent || request.Autonomous) is { } personOnly)
+            return CommandOutcome<RecordImportResponse>.Refused(personOnly);
         if (actor.IsAgent && RefuseOutsideAgentRoots(request.ProjectPath, (request.FilePath ?? request.DirPath)!, MachineScope.CurrentDirectory) is { } outside)
             return CommandOutcome<RecordImportResponse>.Refused(outside);
         if (request.DirPath is not null) return SplitDirResponse(RunDir(request, actor), request);

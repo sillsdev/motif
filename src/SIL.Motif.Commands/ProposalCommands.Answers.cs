@@ -94,9 +94,23 @@ public static partial class ProposalCommands
 
     // Every staged step passes this, whichever command or tool built it.
     private static Refusal? PersonOnlyStepRefusal(IEnumerable<ComposeStep> steps, bool agent) => !agent ? null : steps
-        .Select(step => step.Verb ?? SIL.Motif.Commands.Catalog.ComposerIndex.All
-            .FirstOrDefault(composer => composer.Composer == step.Composer)?.Verb)
-        .Select(verb => verb is null ? null : PersonOnlyComposerRefusal(verb, agent))
+        .SelectMany(StepVerbs)
+        .Select(verb => PersonOnlyComposerRefusal(verb, agent))
+        .FirstOrDefault(refusal => refusal is not null);
+
+    private static IEnumerable<string> StepVerbs(ComposeStep step)
+    {
+        if (step.Verb is { } verb) yield return verb;
+        else if (SIL.Motif.Commands.Catalog.ComposerIndex.All
+            .FirstOrDefault(composer => composer.Composer == step.Composer)?.Verb is { } owned)
+            yield return owned;
+        if (step.RunsComposers is { } runs)
+            foreach (var run in runs) yield return run;
+    }
+
+    // For a route that knows which composers it runs before it loads or writes anything.
+    internal static Refusal? PersonOnlyComposersRefusal(IEnumerable<string> verbs, bool agent) => !agent ? null : verbs
+        .Select(verb => PersonOnlyComposerRefusal(verb, agent))
         .FirstOrDefault(refusal => refusal is not null);
 
     // For a route that knows its composer before it loads or writes anything.
