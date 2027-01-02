@@ -4620,7 +4620,7 @@
         "trackedCount": { "type": "integer", "minimum": 0 },
         "neverFiredCount": { "type": "integer", "minimum": 0 },
         "parsedWords": { "type": "integer", "minimum": 0 },
-        "neverFired": { "type": "array", "items": { "$ref": "#/$defs/NeverFiredAllomorph" } },
+        "neverFired": { "type": "array", "maxItems": 10, "items": { "$ref": "#/$defs/NeverFiredAllomorph" } },
         "incomplete": { "type": "boolean" }
       },
       "required": ["trackedCount", "neverFiredCount", "parsedWords", "neverFired"],

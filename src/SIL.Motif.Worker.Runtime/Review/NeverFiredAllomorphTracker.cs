@@ -16,6 +16,7 @@ internal sealed class NeverFiredAllomorphTracker
     private readonly HashSet<Guid> _directAllomorphs;
     private readonly HashSet<Guid> _editedEnvironments;
     private readonly HashSet<Guid> _deletedAllomorphs;
+    private readonly HashSet<Guid> _deletedLexemeEntries;
     private readonly HashSet<Guid> _seen = [];
     private int _parsedWords;
     private bool _incomplete;
@@ -23,11 +24,13 @@ internal sealed class NeverFiredAllomorphTracker
     private NeverFiredAllomorphTracker(
         HashSet<Guid> directAllomorphs,
         HashSet<Guid> editedEnvironments,
-        HashSet<Guid> deletedAllomorphs)
+        HashSet<Guid> deletedAllomorphs,
+        HashSet<Guid> deletedLexemeEntries)
     {
         _directAllomorphs = directAllomorphs;
         _editedEnvironments = editedEnvironments;
         _deletedAllomorphs = deletedAllomorphs;
+        _deletedLexemeEntries = deletedLexemeEntries;
     }
 
     /// <summary>
@@ -39,12 +42,19 @@ internal sealed class NeverFiredAllomorphTracker
         var direct = new HashSet<Guid>();
         var envs = new HashSet<Guid>();
         var deleted = new HashSet<Guid>();
+        var deletedLexemeEntries = new HashSet<Guid>();
 
         foreach (var operation in operations)
         {
             switch (operation.Kind)
             {
                 case LexEntryLexemeFormOperationKinds.CreateLexemeForm:
+                    if (operation.Target is { } lexOwner)
+                        deletedLexemeEntries.Remove(lexOwner.ToGuid());
+                    if (operation.EntityId is { } createdLexeme)
+                        direct.Add(createdLexeme.ToGuid());
+                    break;
+
                 case LexEntryAlternateFormsCreateOperationKinds.CreateAlternateForms:
                     if (operation.EntityId is { } created)
                         direct.Add(created.ToGuid());
@@ -72,13 +82,26 @@ internal sealed class NeverFiredAllomorphTracker
                     break;
 
                 case LexEntryLexemeFormOperationKinds.DeleteLexemeForm:
+                    if (operation.Target is { } deletedLexOwner)
+                        deletedLexemeEntries.Add(deletedLexOwner.ToGuid());
+                    break;
+
                 case AlternateFormRetirementOperationKinds.DeleteAlternateForm:
-                    if (operation.EntityId is { } deletedEntity)
-                        deleted.Add(deletedEntity.ToGuid());
-                    else if (operation.After is { ValueKind: System.Text.Json.JsonValueKind.Object } deleteAfter &&
-                             deleteAfter.TryGetProperty("form", out var deletedForm) &&
-                             TryToGuid(deletedForm.GetString(), out var deletedFormGuid))
-                        deleted.Add(deletedFormGuid);
+                    if (operation.After is { ValueKind: System.Text.Json.JsonValueKind.Object } deleteAfter &&
+                        deleteAfter.TryGetProperty("forms", out var deletedForms) &&
+                        deletedForms.ValueKind == System.Text.Json.JsonValueKind.Array)
+                    {
+                        foreach (var item in deletedForms.EnumerateArray())
+                        {
+                            if (TryToGuid(item.GetString(), out var deletedFormGuid))
+                                deleted.Add(deletedFormGuid);
+                        }
+                    }
+                    break;
+
+                case AffixProcessDeleteOperationKinds.Delete:
+                    if (operation.Target is { } deletedProcess)
+                        deleted.Add(deletedProcess.ToGuid());
                     break;
 
                 case AlternateFormRemoveOperationKinds.Remove:
@@ -93,7 +116,7 @@ internal sealed class NeverFiredAllomorphTracker
         direct.ExceptWith(deleted);
         if (direct.Count == 0 && envs.Count == 0)
             return null;
-        return new NeverFiredAllomorphTracker(direct, envs, deleted);
+        return new NeverFiredAllomorphTracker(direct, envs, deleted, deletedLexemeEntries);
     }
 
     /// <summary>Records every allomorph selected by <paramref name="after"/> on a completed after-side word.</summary>
@@ -111,12 +134,14 @@ internal sealed class NeverFiredAllomorphTracker
         _parsedWords++;
         foreach (var analysis in analyses)
         {
-            if (analysis.Signature is { } signature)
+            if (analysis.Signature is { Morphemes.Length: > 0 } signature)
             {
                 foreach (var morpheme in signature.Morphemes)
                 {
                     if (TryToGuid(morpheme.AllomorphId, out var guid))
                         _seen.Add(guid);
+                    else
+                        _incomplete = true;
                 }
             }
             else if (analysis.Morphs.Count > 0)
@@ -125,6 +150,8 @@ internal sealed class NeverFiredAllomorphTracker
                 {
                     if (TryToGuid(morph.Form, out var guid))
                         _seen.Add(guid);
+                    else
+                        _incomplete = true;
                 }
             }
             else
@@ -136,8 +163,8 @@ internal sealed class NeverFiredAllomorphTracker
 
     /// <summary>
     /// Builds the summary using <paramref name="cache"/> (when available) to resolve edited environments and
-    /// display names, skipping deleted forms (when <paramref name="isCandidateCache"/> is true) and entries
-    /// marked do-not-use-for-parsing.
+    /// display names, skipping deleted forms (when <paramref name="isCandidateCache"/> is true or tracked as
+    /// deleted in the Proposal) and entries marked do-not-use-for-parsing.
     /// </summary>
     internal NeverFiredAllomorphsSummary? Build(LcmCache? cache, bool isCandidateCache = true)
     {
@@ -147,6 +174,7 @@ internal sealed class NeverFiredAllomorphTracker
             foreach (var form in cache.ServiceLocator.GetInstance<IMoFormRepository>().AllInstances())
             {
                 if (_deletedAllomorphs.Contains(form.Guid)) continue;
+                if (!isCandidateCache && IsDeletedLexemeForm(form)) continue;
                 if (EnvironmentsOf(form).Any(env => _editedEnvironments.Contains(env.Guid)))
                     tracked.Add(form.Guid);
             }
@@ -167,6 +195,7 @@ internal sealed class NeverFiredAllomorphTracker
                 {
                     if (found is not IMoForm form) continue;
                     if (form.Owner is ILexEntry { DoNotUseForParsing: true }) continue;
+                    if (!isCandidateCache && IsDeletedLexemeForm(form)) continue;
                     resolved = form;
                 }
                 else if (isCandidateCache)
@@ -184,10 +213,9 @@ internal sealed class NeverFiredAllomorphTracker
             string[] environments = [];
             if (resolved is not null)
             {
-                var rawForm = resolved.Form?.VernacularDefaultWritingSystem?.Text;
-                formText = string.IsNullOrEmpty(rawForm) ? null : rawForm;
+                formText = DisplayText(resolved.Form);
                 var rawHeadword = (resolved.Owner as ILexEntry)?.HeadWord?.Text;
-                headword = string.IsNullOrEmpty(rawHeadword) ? null : rawHeadword;
+                headword = string.IsNullOrWhiteSpace(rawHeadword) || rawHeadword == "***" ? null : rawHeadword;
                 environments = EnvironmentsOf(resolved)
                     .Select(env => env.StringRepresentation?.Text)
                     .Where(text => !string.IsNullOrWhiteSpace(text))
@@ -214,6 +242,20 @@ internal sealed class NeverFiredAllomorphTracker
         {
             Incomplete = _incomplete,
         };
+    }
+
+    private bool IsDeletedLexemeForm(IMoForm form) =>
+        form.Owner is ILexEntry owner &&
+        owner.LexemeFormOA?.Guid == form.Guid &&
+        _deletedLexemeEntries.Contains(owner.Guid);
+
+    private static string? DisplayText(IMultiUnicode? text)
+    {
+        if (text is null) return null;
+        var value = text.VernacularDefaultWritingSystem?.Text;
+        if (string.IsNullOrWhiteSpace(value))
+            value = text.BestVernacularAlternative?.Text;
+        return string.IsNullOrWhiteSpace(value) || value == "***" ? null : value;
     }
 
     private static IEnumerable<IPhEnvironment> EnvironmentsOf(IMoForm form) => form switch

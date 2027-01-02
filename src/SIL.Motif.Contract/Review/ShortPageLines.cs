@@ -121,10 +121,10 @@ public static class ShortPageLines
             $"({Number(summary.BeforeWordTypes)} before; {Used(summary.AfterUses)}){topCauses}.";
     }
 
-    /// <summary>Builds the informational never-fired allomorphs line for Trial pages, or null when all fired.</summary>
+    /// <summary>Builds the informational never-fired allomorphs line for Trial pages, or null when all fired or no words parsed.</summary>
     public static string? NeverFiredAllomorphsLine(NeverFiredAllomorphsSummary? summary)
     {
-        if (summary is null || summary.NeverFiredCount == 0)
+        if (summary is null || summary.NeverFiredCount == 0 || summary.ParsedWords == 0)
             return null;
         const int shown = 3;
         var sample = string.Join(", ", summary.NeverFired.Take(shown).Select(FormatNeverFired));
