@@ -329,6 +329,26 @@ public static class TrialGateEvaluation
     private static bool EndsWithRemedy(string reason) =>
         reason.EndsWith(NoLossWaiverRemedy, StringComparison.Ordinal) || reason.EndsWith(CanaryRemedy, StringComparison.Ordinal);
 
+    /// <summary>
+    /// Whether a Trial gate was completely measured and holds only for review or declaration, so a script can tell a
+    /// normal held answer (exit <see cref="FailureEnvelope.TrialHeldExitCode"/>) from an unmeasured run or refusal
+    /// (exit 2). Reports saved without typed holds return false.
+    /// </summary>
+    public static bool IsHeldForReview(TrialGate gate)
+    {
+        ArgumentNullException.ThrowIfNull(gate);
+        return gate.State == TrialGateState.Unmeasured && gate.Holds is { Count: > 0 } holds &&
+               holds.All(hold => IsReviewHold(hold.Kind));
+    }
+
+    private static bool IsReviewHold(TrialHoldKind kind) => kind is
+        TrialHoldKind.LostGoldReadings or
+        TrialHoldKind.HeldWords or
+        TrialHoldKind.DoubledWords or
+        TrialHoldKind.SplitListedWords or
+        TrialHoldKind.OpenWords or
+        TrialHoldKind.ParserWork;
+
     /// <summary>Whether the reason already ends by saying what clears the gate, so nothing need follow it.</summary>
     public static bool ReasonGivesItsRemedy(TrialGate gate)
     {

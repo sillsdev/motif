@@ -135,7 +135,7 @@ public sealed class CallLog
     {
         if (unhandled) return "internal_error";
         if (reason is null)
-            return exit is null or 0 or FailureEnvelope.TrialLossExitCode ? "ok" : ClassifyExit(exit.Value);
+            return exit is null or 0 or FailureEnvelope.TrialLossExitCode or FailureEnvelope.TrialHeldExitCode ? "ok" : ClassifyExit(exit.Value);
         // An unexpected exception the server turned into a refusal, and running out of memory, are Motif's own faults.
         if (code is "tool.failed" || code is not null && code.Contains("out-of-memory", StringComparison.OrdinalIgnoreCase))
             return "internal_error";

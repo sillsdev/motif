@@ -226,6 +226,7 @@ public sealed class CallLogTests : IDisposable
     [Theory]
     [InlineData(0, "ok")]
     [InlineData(6, "ok")]
+    [InlineData(10, "ok")]
     [InlineData(1, "user_error")]
     [InlineData(3, "transient")]
     [InlineData(4, "internal_error")]

@@ -249,7 +249,7 @@ word sets that must show no attested word lost and be fully measured, the gain-g
   A stopped word with no Baseline analysis does not affect the gate. A loss outranks unmeasured, because a known loss
   is definite and actionable.
 
-`trial` exits 0 on green, 2 on unmeasured and 6 on loss. A new second reading on an attested word is held for
+`trial` exits 0 on green, 10 when completely measured and held only for review or declaration, 2 when not measured or dropped-grammar, and 6 on loss. A new second reading on an attested word is held for
 review: the held words are listed, and the gate is not green while any is held. This is separate from the gain
 gate's hold in D14.
 

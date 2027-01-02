@@ -150,6 +150,17 @@ public sealed class CliFailureContractTests
     }
 
     [Fact]
+    public void ExitCodeTenIsDocumentedAsTrialHeldForReview()
+    {
+        var guide = SIL.Motif.Help.HelpCatalog.Load().Entries
+            .Single(entry => entry.Kind == SIL.Motif.Help.HelpEntryKind.Guide &&
+                entry.Code.EndsWith("output-and-exit-codes", StringComparison.Ordinal));
+
+        Assert.Equal(10, FailureEnvelope.TrialHeldExitCode);
+        Assert.Contains("`10`", guide.HelpPage, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void DraftOutOfMemoryGuidanceAgreesBeforeAndAfterSaveOnCli()
     {
         var beforeSave = CliNext.Envelope(FailureReason.Refused, "Need more memory.",
