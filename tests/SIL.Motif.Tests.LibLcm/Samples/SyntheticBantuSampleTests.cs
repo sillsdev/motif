@@ -95,7 +95,19 @@ public sealed class SyntheticBantuSampleTests(ITestOutputHelper output)
             // Build fixed + single-bug variants in one process concurrently with the combined all-bugs build.
             var matrixTask = BuildMatrixAsync(root, specPath, bugsPath);
             var brokenBuildTask = BuildVariantAsync(root, specPath, bugsPath, bugIds, "all-bugs");
-            await Task.WhenAll(matrixTask, brokenBuildTask);
+            try
+            {
+                await Task.WhenAll(matrixTask, brokenBuildTask);
+            }
+            catch
+            {
+                foreach (var task in new[] { matrixTask, brokenBuildTask })
+                {
+                    try { (await task).Dispose(); }
+                    catch (Exception) { }
+                }
+                throw;
+            }
             using var buildMatrix = await matrixTask;
             using var brokenBuild = await brokenBuildTask;
             var variants = buildMatrix.RootElement.GetProperty("variants").EnumerateArray()
@@ -310,7 +322,7 @@ public sealed class SyntheticBantuSampleTests(ITestOutputHelper output)
                 outcomes.Add(normalized, outcome);
             if (outcome == "analysed") parsed += occurrenceCount;
 
-            if (tracer is null || !traceWords!.Contains(form) || !tracedWords!.Add(form)) continue;
+            if (tracer is null || !traceWords!.Contains(normalized) || !tracedWords!.Add(normalized)) continue;
             var trace = await tracer.TraceAsync(projectPath, form,
                 CancellationToken.None, TimeSpan.FromSeconds(30));
             var completed = Assert.IsType<PanGlossTraceOutcome.Completed>(trace);

@@ -667,7 +667,18 @@ public static class ParsimonyCommands
             (database, loc) => CommandOutcome<BaselineRecord?>.Success(
                 new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(loc)))).Value;
         var liveTicks = File.Exists(project.FullFwDataPath) ? File.GetLastWriteTimeUtc(project.FullFwDataPath).Ticks : 0L;
-        return ProjectReadCache.ReadCurrent(project, baseline, liveTicks, (cache, _) => read(cache));
+        if (baseline is not null)
+        {
+            try
+            {
+                return ProjectReadCache.ReadCurrent(project, baseline, liveTicks, (cache, _) => read(cache));
+            }
+            catch (Exception exception) when (exception is BaselineStagingException or BaselineFolderMissingException)
+            {
+                return ProjectReadCache.ReadSaved(project, (_, cache) => read(cache));
+            }
+        }
+        return ProjectReadCache.ReadSaved(project, (_, cache) => read(cache));
     }
 
     private static CommandOutcome<T> Refused<T>(string code, FailureReason reason, string message)

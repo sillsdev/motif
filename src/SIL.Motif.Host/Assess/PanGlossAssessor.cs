@@ -305,7 +305,10 @@ public sealed class PanGlossAssessor : IAssessor
                                 expected.TryGetValue(row.Word, out var approved) ? approved : []),
                         };
                     }
-                    if (_sourceDigest(evidence.SourcePath!) != evidence.SourceBytesSha256)
+                    var verifiedPath = _retainArtifacts && (candidateBorrow is not null || borrowed is not null)
+                        ? originalSource
+                        : evidence.SourcePath!;
+                    if (_sourceDigest(verifiedPath) != evidence.SourceBytesSha256)
                         throw new InvalidDataException("The source changed while reading Assessment identity.");
                 }
             }
