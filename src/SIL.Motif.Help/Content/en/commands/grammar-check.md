@@ -73,6 +73,15 @@ Motif also reports lexicon hygiene as warnings, with three codes. It only report
 
 When the Baseline has an Assessment (`motif assess`), `grammar check` also counts the word types of that Assessment that have more than one reading and returns them under `multiReadingTypes`: `measuredTypes` (the types whose readings were counted), `types` (those with more than one reading) and `groups`. Each group has a `pattern`, a `types` count and up to five alphabetical `examples`, largest group first. A reading's pattern is its morphs joined by `+`: an affix by its gloss (its category when it has no gloss, its form when it has neither) and every stem as `stem`. A word's pattern is its distinct reading patterns joined by ` | `, so `stem+APPL+CAUS | stem+CAUS+APPL` is one cut read in two orders and `stem | stem+CAUS` is a lexical twin beside a derivation. The count is the standing stock, not a change from a baseline, so it shows doubling that was there before your edit; for the change an edit makes use `query readings --in trial:<jobId>`. It is report-only: no cap, and it never changes the findings, the exit code or the Baseline's readiness. Without an Assessment for this Baseline the field is absent; run `motif assess` and check again.
 
+## Translation readiness (advisory)
+
+`grammar check` also reports `translationReadiness` for word-level free-translation readiness against PanGloss's `CatalogSourceId` and Leipzig tables. It is strictly advisory: it never adds parser findings, never changes exit codes, and never blocks Trials or Apply.
+
+- `inflectionFeatures`: share of `FsSymFeatVal` feature values and `MoInflAffMsa` analyses mapped by `(feature CatalogSourceId, value CatalogSourceId)`, Bantu class feature ID (`fClass`, `fBantuClass`, `fBantuSg`, `fBantuPl`, `fBantuMany`) with a non-empty value `CatalogSourceId`, standalone value `CatalogSourceId`, or `FsSymFeatVal.GlossAbbreviation` (Leipzig, including derivational valency ops such as `APPL`, `CAUS`, `REFL`, `RECP`), plus the top unmapped tags.
+- `agreementRoleAmbiguity`: `MoInflAffMsa` analyses (and the templates holding their slots) that encode person features (or verb number features) without an agreement container `CatalogSourceId` (`cSubjAgr`/`tSubjAgr`, `cObjAgr`/`tObjAgr`, `cPossessorAgr`/`tPossessorAgr`, `cErgAgr`/`tErgAgr`, `cAbsAgr`/`tAbsAgr`, `cAdjAgr`/`tAdjAgr`, `cNounAgr`/`tNounAgr`, `cArtAgr`/`tArtAgr`, `cProAgr`/`tProAgr`) or an explicit Leipzig role tag.
+- `derivationalTransitions`: `MoDerivAffMsa` analyses missing `FromPartOfSpeech` or an English `LexSense.Gloss`. An empty `ToPartOfSpeech` is allowed (the derived stem keeps its base category) and is not flagged.
+- `stems`: stem entries missing an English gloss/definition or a standard PanGloss `PartOfSpeech` `CatalogSourceId` (`Verb`, `Noun`, `ProperNoun`, `Adjective`, `Adverb`, `Numeral`). Sense-less, MSA-less `krtVariant` entries are excluded.
+
 ## Related commands
 
 - [Read grammar warnings](cmd:warnings) filters and displays stored findings.

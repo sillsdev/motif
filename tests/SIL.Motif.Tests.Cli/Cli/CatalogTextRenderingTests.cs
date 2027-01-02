@@ -638,6 +638,41 @@ public sealed class CatalogTextRenderingTests
     }
 
     [Fact]
+    public void GrammarCheckTextRendersAgreementRoleAmbiguityAndMsaMappingAdvisories()
+    {
+        var response = new GrammarCheckResponse([], HasBaseline: true)
+        {
+            TranslationReadiness = new TranslationReadinessReport(
+                new InflectionFeatureReadiness(4, 3, 2, 1, 75.0, [new UnmappedFeatureTag("customTag", 1)],
+                    TotalInflectionalMsas: 5, InflectionalMsasWithGlossOrFeatures: 5)
+                {
+                    MappedInflectionalMsas = 4,
+                    InflectionalMsaCoveragePercent = 80.0,
+                },
+                new DerivationalTransitionReadiness(0, 0, 0, 0, []),
+                new StemReadiness(0, 0, 0, null, null))
+            {
+                AgreementRoleAmbiguity = new AgreementRoleAmbiguityReadiness(
+                    5, 2, 1, [new AgreementRoleAmbiguityGap("id1", "ni-", ["fPers"], ["VerbTemplate"])]),
+            },
+        };
+
+        var text = CommandTextRenderer.Render(CommandOutcome<GrammarCheckResponse>.Success(response), asJson: false);
+        var json = CommandTextRenderer.Render(CommandOutcome<GrammarCheckResponse>.Success(response), asJson: true);
+
+        Assert.Contains("Translation readiness (advisory):", text.Output, StringComparison.Ordinal);
+        Assert.Contains("MSAs: 4/5 mapped", text.Output, StringComparison.Ordinal);
+        Assert.Contains("Agreement role ambiguity: 2/5 inflectional affixes without role container (1 template)",
+            text.Output, StringComparison.Ordinal);
+        Assert.Contains("Grammar findings: 0 (0 errors, 0 warnings, 0 information)", text.Output, StringComparison.Ordinal);
+        var root = System.Text.Json.JsonDocument.Parse(json.Output).RootElement;
+        Assert.Equal(2, root.GetProperty("translationReadiness").GetProperty("agreementRoleAmbiguity")
+            .GetProperty("ambiguousCount").GetInt32());
+        Assert.Equal(4, root.GetProperty("translationReadiness").GetProperty("inflectionFeatures")
+            .GetProperty("mappedInflectionalMsas").GetInt32());
+    }
+
+    [Fact]
     public void WarningsTextAndJsonIdentifyErrorCountsSeparately()
     {
         var finding = new GrammarWarning(GrammarDiagnosticLevel.Error, "Feature system", [], [],
