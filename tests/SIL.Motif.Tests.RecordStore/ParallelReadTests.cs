@@ -59,8 +59,8 @@ public sealed class ParallelReadTests(ParallelReadTests.StoreTemplates templates
 
         private async Task<FourHundredTemplate> BuildFourHundredAsync()
         {
-            // Keep 12 separate list commits so replay and bad-commit tests scan a multi-commit history.
-            var path = await BuildSnapshotAsync("four-hundred", 400, batchListEdits: false);
+            // 120 records and 6 list commits give >=6 commits, 24 chunks of 5, and >1 batch of 64.
+            var path = await BuildSnapshotAsync("four-hundred", 120, batchListEdits: false, listEdits: 6);
             await using var store = new Store(path) { Workers = 1 };
             var expected = await store.ScanHistoryAsync();
             return new FourHundredTemplate(path, expected);
@@ -74,14 +74,14 @@ public sealed class ParallelReadTests(ParallelReadTests.StoreTemplates templates
             return (path, ids);
         }
 
-        private async Task<string> BuildSnapshotAsync(string name, int count, bool batchListEdits)
+        private async Task<string> BuildSnapshotAsync(string name, int count, bool batchListEdits, int listEdits = 12)
         {
             var finalDir = Path.Combine(root, name);
             var stagingDir = finalDir + ".staging";
             QuiesceAndDelete(stagingDir);
             try
             {
-                var stagedPath = await BuildAt(stagingDir, name, count, batchListEdits);
+                var stagedPath = await BuildAt(stagingDir, name, count, batchListEdits, listEdits);
                 CheckpointSqlite(stagedPath);
                 QuiesceAndDelete(finalDir);
                 Directory.Move(stagingDir, finalDir);
@@ -188,7 +188,8 @@ public sealed class ParallelReadTests(ParallelReadTests.StoreTemplates templates
         string directory,
         string name,
         int count,
-        bool batchListEdits = false)
+        bool batchListEdits = false,
+        int listEdits = 12)
     {
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, name + ".sqlite");
@@ -208,7 +209,7 @@ public sealed class ParallelReadTests(ParallelReadTests.StoreTemplates templates
         }
         await using var store = new Store(path);
         await store.ImportAsync(imports, Guid.NewGuid());
-        var lists = (await store.ReadAsync()).Where(r => r.Values.ContainsKey(ListField.ToString())).Take(12).ToArray();
+        var lists = (await store.ReadAsync()).Where(r => r.Values.ContainsKey(ListField.ToString())).Take(listEdits).ToArray();
         if (batchListEdits)
         {
             var ops = lists.Select(record =>
@@ -548,8 +549,12 @@ public sealed class ParallelReadTests(ParallelReadTests.StoreTemplates templates
         else
         {
             path = await Build($"small-{count}-{workers}-{chunk}", count);
-            await using var sequential = new Store(path) { Workers = 1 };
-            expectedIds = (await sequential.ReadAsync()).Select(r => r.Id).ToArray();
+            if (count == 0) expectedIds = [];
+            else
+            {
+                await using var sequential = new Store(path) { Workers = 1 };
+                expectedIds = (await sequential.ReadAsync()).Select(r => r.Id).ToArray();
+            }
         }
         await using var store = new Store(path) { Workers = workers, DecodeChunkSize = chunk };
         var records = await store.ReadAsync();

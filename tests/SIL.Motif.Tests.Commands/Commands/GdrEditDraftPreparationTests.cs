@@ -24,8 +24,49 @@ namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Guide edit and decide skip unrelated Draft operations during scratch replay (#2613).</summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
-public sealed class GdrEditDraftPreparationTests(PristineProjectFixture pristine)
+public sealed class GdrEditDraftPreparationTests(
+    PristineProjectFixture pristine,
+    GdrEditDraftPreparationTests.SharedGdrEditDraftFixture shared)
+    : IClassFixture<GdrEditDraftPreparationTests.SharedGdrEditDraftFixture>
 {
+    public sealed class SharedGdrEditDraftFixture : IDisposable
+    {
+        private SavedStates? _states;
+        private string? _fwDataPath;
+
+        internal string RestoreSeededProject(PristineProjectFixture pristine)
+        {
+            if (_states is null)
+            {
+                using (var cache = pristine.NewScratch())
+                {
+                    SeededGdrs.Seed(cache);
+                    NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                    {
+                        var styles = cache.LangProject.StylesOC;
+                        var normal = styles.FirstOrDefault(s => s.Name == "Normal");
+                        if (normal is null)
+                        {
+                            normal = cache.ServiceLocator.GetInstance<IStStyleFactory>().Create();
+                            styles.Add(normal);
+                            normal.Name = "Normal";
+                            normal.Type = StyleType.kstParagraph;
+                        }
+                    });
+                    _fwDataPath = cache.ProjectId.Path;
+                    new FwDataProjectLoader().SavePrivate(cache);
+                }
+                var root = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "gdr-perf-root");
+                Directory.CreateDirectory(root);
+                Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath), root).Succeeded);
+                _states = new SavedStates(Path.GetDirectoryName(_fwDataPath)!);
+            }
+            return _states.Restore("base", () => _fwDataPath!);
+        }
+
+        public void Dispose() => _states?.Dispose();
+    }
+
     private static readonly JsonElement Empty = JsonDocument.Parse("{}").RootElement.Clone();
 
     [Fact]
@@ -205,32 +246,7 @@ public sealed class GdrEditDraftPreparationTests(PristineProjectFixture pristine
         Assert.All(unrelatedIds, id => Assert.Contains(id, remaining));
     }
 
-    private string SeedProject()
-    {
-        string path;
-        using (var cache = pristine.NewScratch())
-        {
-            SeededGdrs.Seed(cache);
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-            {
-                var styles = cache.LangProject.StylesOC;
-                var normal = styles.FirstOrDefault(s => s.Name == "Normal");
-                if (normal is null)
-                {
-                    normal = cache.ServiceLocator.GetInstance<IStStyleFactory>().Create();
-                    styles.Add(normal);
-                    normal.Name = "Normal";
-                    normal.Type = StyleType.kstParagraph;
-                }
-            });
-            path = cache.ProjectId.Path;
-            new FwDataProjectLoader().SavePrivate(cache);
-        }
-        var root = Path.Combine(Path.GetDirectoryName(path)!, "gdr-perf-root");
-        Directory.CreateDirectory(root);
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
-        return path;
-    }
+    private string SeedProject() => shared.RestoreSeededProject(pristine);
 
     private static string ReadLangProjectId(string projectPath)
     {

@@ -43,6 +43,25 @@
     ],
     "redirect": "Use only if several typed steps must stand or fall together; otherwise call the typed composer. If you see one step repeated per stem, look for an inflection class, phonological rule, natural class or stem name (guide workflow)."
   },
+  "compose-add-analysis-writing-system": {
+    "title": "Add an analysis writing system",
+    "description": "Stages one change that adds a writing system to the project's analysis writing systems, for example to store a second analysis set without changing the default analysis writing system or any vernacular writing system. Nothing touches the live project until Apply.",
+    "source": "Hand-written from the closed intent and composer contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "ws": "The language tag, for example fr or en-x-uniq.",
+      "name": "The language name for a writing system the project does not have yet."
+    },
+    "goals": [
+      "Add an analysis writing system to the project",
+      "Keep a separate analysis language tag for the project"
+    ],
+    "guides": [
+      "workflow",
+      "ask-the-linguist"
+    ],
+    "redirect": "Use only if the project lacks an analysis writing system the work needs; otherwise edit glosses with compose-edit-gloss or add senses with compose-add-sense."
+  },
   "compose-add-example": {
     "title": "Add an example to a sense",
     "description": "Adds one new example sentence to a sense, with its text in one or more writing systems and optional translations; Motif stages a Draft for a person to review and Apply. It refuses an unknown sense, a writing system the project does not have, empty or repeated text, and a neighbour that is not an example of the sense.",
@@ -3591,6 +3610,11 @@
     "title": "Read the project Overview",
     "description": "Displays the latest saved counts, Text Coverage, manual-analysis agreement, parse time, and warnings. It reads stored evidence and does not start a new run.",
     "source": "Hand-written from docs/cli-api.md and command behavior."
+  },
+  "paradigm table": {
+    "title": "Build a paradigm table",
+    "description": "Groups attested or parsed surface forms for one lexical entry into inflection paradigm cells keyed by sorted inflectional features, affix labels, or bare. Supports stored FieldWorks analyses, approved-only filtering, saved Assessment ids, and optional expected-table comparison returning mismatched, unexpected, and missing entries.",
+    "source": "Hand-written from command behavior."
   },
   "parsimony": {
     "title": "Review grammar parsimony",

@@ -114,6 +114,7 @@ internal static partial class ComposerIndex
         new("compose-set-not-on-clitics", "SetNotOnClitics", CommandSurface.Released, AgentClass.Draft, true, null, null),
         new("compose-set-character-class", "SetCharacterClass", CommandSurface.Released, AgentClass.Draft, true, null, null),
         new("compose-add-vernacular-writing-system", "AddVernacularWritingSystem", CommandSurface.Released, AgentClass.Draft, true, null, null),
+        new("compose-add-analysis-writing-system", "AddAnalysisWritingSystem", CommandSurface.Released, AgentClass.Draft, true, null, null),
         new("compose-set-default-vernacular", "SetDefaultVernacular", CommandSurface.Released, AgentClass.Draft, true, null, null),
         new("compose-set-homograph-ws", "SetHomographWs", CommandSurface.Released, AgentClass.Draft, true, null, null),
         new("compose-transduce-forms", "TransduceForms", CommandSurface.Released, AgentClass.Draft, true, "forms transduce", null),

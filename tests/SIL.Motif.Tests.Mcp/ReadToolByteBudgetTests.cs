@@ -82,6 +82,7 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
             "report" or "report_id" => subject.Report ?? "report/none",
             "job" or "job_id" => subject.Job ?? "job/none",
             "word" => subject.Word,
+            "lemma" => subject.Word,
             "ids" => new JsonArray(subject.EntryId ?? Guid.Empty.ToString("D")),
             "proposal_ids" => new JsonArray(subject.Proposal ?? "proposal/none"),
             "timeout" => "1s",

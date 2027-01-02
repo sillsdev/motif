@@ -17,8 +17,45 @@ namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Atomic multi-section Grammar Guide edits in a single project load.</summary>
 [Collection(LcmCacheParallelCollections.Group2)]
-public sealed class GdrEditBatchTests(PristineProjectFixture pristine) : IDisposable
+public sealed class GdrEditBatchTests(
+    PristineProjectFixture pristine,
+    GdrEditBatchTests.SharedGdrEditBatchFixture shared)
+    : IClassFixture<GdrEditBatchTests.SharedGdrEditBatchFixture>, IDisposable
 {
+    public sealed class SharedGdrEditBatchFixture : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("motif-gdr-edit-batch-shared-");
+        private SavedStates? _states;
+        private string? _fwDataPath;
+
+        internal string RestoreSeededProject(PristineProjectFixture pristine, out string root)
+        {
+            if (_states is null)
+            {
+                Directory.CreateDirectory(_root);
+                using (var cache = pristine.NewScratch())
+                {
+                    SeededGdrs.Seed(cache);
+                    SeededGdrs.SeedRecord(cache, "GDR-3", "Section 3");
+                    new FwDataProjectLoader().Save(cache);
+                    _fwDataPath = cache.ProjectId.Path;
+                }
+                var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_fwDataPath), _root);
+                Assert.True(captured.Succeeded, captured.Refusal?.Message);
+                _states = new SavedStates(Path.GetDirectoryName(_fwDataPath)!, _root);
+            }
+            root = _root;
+            return _states.Restore("base", () => _fwDataPath!);
+        }
+
+        public void Dispose()
+        {
+            _states?.Dispose();
+            try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }
+            catch (IOException) { }
+        }
+    }
+
     private readonly List<string> _roots = [];
 
     public void Dispose()
@@ -30,19 +67,8 @@ public sealed class GdrEditBatchTests(PristineProjectFixture pristine) : IDispos
         }
     }
 
-    private string CreateSeededProject(out string root)
-    {
-        root = MachineScope.UniqueScratch("motif-gdr-edit-batch-");
-        _roots.Add(root);
-        using var cache = pristine.NewScratch();
-        SeededGdrs.Seed(cache);
-        SeededGdrs.SeedRecord(cache, "GDR-3", "Section 3");
-        new FwDataProjectLoader().Save(cache);
-        var path = cache.ProjectId.Path;
-        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);
-        Assert.True(captured.Succeeded, captured.Refusal?.Message);
-        return path;
-    }
+    private string CreateSeededProject(out string root) =>
+        shared.RestoreSeededProject(pristine, out root);
 
     private static string CurrentBody(string path, string id)
     {

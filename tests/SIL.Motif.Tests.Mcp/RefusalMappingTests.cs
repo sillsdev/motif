@@ -326,4 +326,18 @@ public sealed class RefusalNextStepTests
         Assert.Contains("motif_proposals", afterText, StringComparison.Ordinal);
         Assert.Contains("proposal set to big", afterText, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData(RefusalCodes.ParadigmLemmaNotFound, FailureReason.NotFound)]
+    [InlineData(RefusalCodes.ParadigmLemmaAmbiguous, FailureReason.InvalidArgument)]
+    public void ParadigmLemmaRefusalsRenderValidMotifQueryNextStep(string code, FailureReason reason)
+    {
+        var refusal = new Refusal(code, reason, "Missing or ambiguous lemma.");
+        var caller = new System.Text.Json.Nodes.JsonObject { ["project"] = "demo" };
+
+        var text = RefusalMapper.NextFor(refusal, MotifMcpServer.Expose(ToolProfile.Load("full")), caller);
+
+        Assert.Contains("Call `motif_query` with from set to entries and project set to demo.", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("subject set to", text, StringComparison.Ordinal);
+    }
 }

@@ -34,7 +34,8 @@ public static class GdrQueryBlockCheck
     /// <summary>As the public overload; <paramref name="seams"/> stand in for the evaluators in tests.</summary>
     internal static (IReadOnlyList<GdrQueryBlockRun> Runs, IReadOnlyList<GdrSyncFinding> Findings) Check(
         IReadOnlyList<GdrQueryBlockSource> sources, string projectPath, bool run, TimeSpan timeout, Actor actor, string? parserPath,
-        Seams? seams, IDictionary<string, GuideEvidenceResult>? evidence = null, bool buildIndex = false)
+        Seams? seams, IDictionary<string, GuideEvidenceResult>? evidence = null, bool buildIndex = false,
+        TimeSpan? abandonedGrace = null)
     {
         ArgumentNullException.ThrowIfNull(sources);
         ArgumentNullException.ThrowIfNull(projectPath);
@@ -70,7 +71,9 @@ public static class GdrQueryBlockCheck
                 source.Gdr, source.Section, null, 1, [query.Id]));
         }
         // A v1 query takes no token and runs on; waiting briefly lets it free its Baseline copy.
-        if (abandoned.Count > 0) Task.WaitAll([.. abandoned.Select(task => task.ContinueWith(_ => { }, TaskScheduler.Default))], AbandonedGrace);
+        var grace = abandonedGrace ?? AbandonedGrace;
+        if (abandoned.Count > 0 && grace > TimeSpan.Zero)
+            Task.WaitAll([.. abandoned.Select(task => task.ContinueWith(_ => { }, TaskScheduler.Default))], grace);
         return (runs, findings);
     }
 

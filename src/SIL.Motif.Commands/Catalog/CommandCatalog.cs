@@ -2489,6 +2489,22 @@ public static class CommandCatalog
                         new CliOptionSpec("force", CliOptionKind.Flag)),
                 ])),
         },
+        new CommandDescriptor("paradigm table", typeof(ParadigmTableRequest), typeof(ParadigmTableResponse),
+            CommandSurface.Released, AgentClass.Read)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Project", "paradigm", new CliCommandSyntax(
+                "paradigm table",
+                [
+                    CliCommandSyntax.Opt("lemma", "<id>", required: true),
+                    CliCommandSyntax.Opt("project", "<fwdata>"),
+                    CliCommandSyntax.Opt("at", "baseline|<proposalId>|file:<fwdata>"),
+                    CliCommandSyntax.Opt("analysis", "<set>"),
+                    CliCommandSyntax.Opt("expected", "<file>"),
+                    CliCommandSyntax.Nested(required: false,
+                        new CliOptionSpec("out", CliOptionKind.Value, Placeholder: "<file>"),
+                        new CliOptionSpec("force", CliOptionKind.Flag)),
+                ])),
+        },
         new CommandDescriptor("apply --proposal", typeof(ApplyProposalRequest), typeof(ApplyPendingResult),
             CommandSurface.Released, AgentClass.HumanOnly)
         {

@@ -105,12 +105,14 @@ internal static class CliNext
             var given = values.Where(pair => pair.Value is not null).Select(pair => pair.Key + " set to " + pair.Value).ToList();
             return " Repeat this command" + (given.Count == 0 ? "" : " with " + string.Join(" and ", given)) + ".";
         }
-        var flags = string.Concat(values.Select(pair => pair.Key == PositionalArgument(step.Command)
+        var verb = step.Command == "query subject" ? "query" : step.Command;
+        var positional = step.Command == "query subject" ? "from" : PositionalArgument(step.Command);
+        var flags = string.Concat(values.Select(pair => pair.Key == positional
             ? " " + (pair.Value ?? "<" + pair.Key + ">")
             : " --" + pair.Key.Replace('_', '-') + " " + (pair.Value ?? "<" + pair.Key + ">")));
         flags += CommandCatalog.Find(step.Command)?.Cli?.OpenChoices(values.Select(pair => pair.Key).ToArray());
         // Only a person may run a HumanOnly command, so MCP and the CLI both tell the caller to ask.
         var humanOnly = CommandCatalog.Find(step.Command)?.Agent == AgentClass.HumanOnly;
-        return (humanOnly ? " Ask the person to run `motif " : " Run `motif ") + step.Command + flags + "`.";
+        return (humanOnly ? " Ask the person to run `motif " : " Run `motif ") + verb + flags + "`.";
     }
 }

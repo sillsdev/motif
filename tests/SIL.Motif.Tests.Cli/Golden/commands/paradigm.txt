@@ -1,0 +1,1 @@
+paradigm table: motif paradigm table --lemma <id> [--project <fwdata>] [--at baseline|<proposalId>|file:<fwdata>] [--analysis <set>] [--expected <file>] [--out <file> [--force]] [--json]

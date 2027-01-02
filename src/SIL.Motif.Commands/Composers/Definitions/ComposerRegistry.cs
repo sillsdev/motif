@@ -114,6 +114,7 @@ internal static class ComposerDefinitions
         () => new SetNotOnCliticsDefinition(),
         () => new SetCharacterClassDefinition(),
         () => new AddVernacularWritingSystemDefinition(),
+        () => new AddAnalysisWritingSystemDefinition(),
         () => new SetDefaultVernacularDefinition(),
         () => new SetHomographWsDefinition(),
         () => new TransduceFormsDefinition(),
