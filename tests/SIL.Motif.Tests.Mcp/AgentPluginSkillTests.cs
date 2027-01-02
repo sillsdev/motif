@@ -191,6 +191,56 @@ public sealed class AgentPluginSkillTests
             }
 
     [Fact]
+    public void MotifWorkflowDocumentsAutonomousEntryPointWithValidRepoReferences()
+    {
+        var repository = FindRepositoryRoot();
+        var workflowDir = Path.Combine(repository, "plugin", "skills", "motif-workflow");
+        var entry = File.ReadAllText(Path.Combine(workflowDir, "SKILL.md"));
+        var autonomousPath = Path.Combine(workflowDir, "references", "autonomous.md");
+
+        Assert.Contains("## Autonomous", entry, StringComparison.Ordinal);
+        Assert.Contains("MOTIF_AUTONOMOUS", entry, StringComparison.Ordinal);
+        Assert.Contains("[references/autonomous.md](references/autonomous.md)", entry, StringComparison.Ordinal);
+        Assert.True(File.Exists(autonomousPath), "Missing motif-workflow references/autonomous.md.");
+
+        var autonomous = File.ReadAllText(autonomousPath);
+        foreach (var marker in new[]
+        {
+            "help --all --json",
+            "find-composer",
+            "id convert",
+            "nextCursor",
+            "compose-batch",
+            "[gate]",
+            "grammar check",
+            "dry-run",
+            "proposal trial",
+            "apply --proposal",
+            "--autonomous",
+            "grammar progress",
+            "Optional-only Final templates",
+            "Stem name on a bare stem",
+            "`^0` vs `0`",
+            "Ordered conditioned allomorphs",
+            "Compound head vs bound member features",
+            "One clitic boundary",
+        })
+            Assert.Contains(marker, autonomous, StringComparison.Ordinal);
+
+        var referencedPaths = Regex.Matches(
+            autonomous,
+            @"`((?:plugin/skills|src/SIL\.Motif\.Help)/[^`\s]+\.md)`",
+            RegexOptions.CultureInvariant);
+        Assert.True(referencedPaths.Count >= 10, $"Expected repo recipe references; found {referencedPaths.Count}.");
+        foreach (Match match in referencedPaths)
+        {
+            var relative = match.Groups[1].Value;
+            var full = Path.Combine(repository, relative.Replace('/', Path.DirectorySeparatorChar));
+            Assert.True(File.Exists(full), $"Referenced repo path does not exist: {relative}");
+        }
+    }
+
+    [Fact]
     public void EverySkillLinkStaysInsideItsOwnFolder()
     {
         var skillsRoot = Path.Combine(FindRepositoryRoot(), "plugin", "skills");
