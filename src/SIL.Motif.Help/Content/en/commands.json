@@ -2917,6 +2917,23 @@
     ],
     "redirect": "Use only if many stems share a query; otherwise use compose-set-stem-part-of-speech for one stem. It leaves compound rule members alone; retarget those with compose-edit-compound-rule."
   },
+  "compose-set-text-name": {
+    "title": "Rename a Text",
+    "description": "Stages a new title and/or abbreviation for an existing Text in a named writing system while keeping its identity, segments, analyses, translations and notes intact.",
+    "source": "Hand-written from SetTextNameComposer.",
+    "fields": {
+      "draft": "Draft name.",
+      "text": "Id of the Text to rename.",
+      "ws": "Writing system tag for the title and/or abbreviation.",
+      "title": "The new non-empty title in that writing system.",
+      "abbreviation": "The new abbreviation in that writing system, or an empty string to clear it."
+    },
+    "goals": [
+      "Rename a Text's title without deleting or recreating it",
+      "Set or clear a Text's abbreviation in a named writing system"
+    ],
+    "redirect": "Use only when changing a Text's title or abbreviation; otherwise use compose-author-text to add a Text or compose-edit-text-notes to change segment Notes. Renaming a Text changes no parse."
+  },
   "compose-set-text-occurrence-analysis": {
     "title": "Set text occurrence analysis",
     "description": "Stages one change that sets Segment.AnalysesRS[index] in a project text to an existing WfiAnalysis, WfiGloss, or bare WfiWordform belonging to that occurrence's wordform. Refuses punctuation slots, out-of-range indices, mismatched text/paragraph cross-checks, and analyses belonging to a different wordform. Never changes human approvals; nothing touches the live project until Apply.",

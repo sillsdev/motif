@@ -145,6 +145,7 @@ internal static partial class ComposerIndex
         new("compose-author-wordform", "AuthorWordform", CommandSurface.Released, AgentClass.Draft, false, null, null),
         new("compose-delete-text-segment-note", "DeleteTextSegmentNote", CommandSurface.Released, AgentClass.Draft, false, null, null),
         new("compose-delete-text", "DeleteText", CommandSurface.Released, AgentClass.Draft, false, null, null),
+        new("compose-set-text-name", "SetTextName", CommandSurface.Released, AgentClass.Draft, true, null, null),
         new("compose-record-source-validated-decision", "RecordSourceValidatedDecision", CommandSurface.Released, AgentClass.Draft, false, null, null),
         new("compose-add-source", "AddSource", CommandSurface.Released, AgentClass.Draft, true, null, null),
         new("compose-set-source-name", "SetSourceName", CommandSurface.Released, AgentClass.Draft, true, null, null),

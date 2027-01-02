@@ -22,7 +22,7 @@ public static class ComposerCatalog
         "compose-add-source", "compose-set-source-name", "compose-set-source-context",
         "compose-set-source-versification", "compose-set-source-status", "compose-set-source-path",
         "compose-set-occurrence-approval",
-        "compose-author-text", "compose-delete-text", "compose-edit-text-notes", "compose-delete-text-segment-note",
+        "compose-author-text", "compose-delete-text", "compose-set-text-name", "compose-edit-text-notes", "compose-delete-text-segment-note",
         "compose-set-text-occurrence-analysis", "compose-author-wordform",
     ];
 

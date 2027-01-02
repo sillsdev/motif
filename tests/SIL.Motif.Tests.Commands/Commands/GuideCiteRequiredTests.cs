@@ -566,7 +566,8 @@ public sealed class GuideCiteRequiredTests(
                 "compose-add-source", "compose-author-text", "compose-author-wordform", "compose-delete-text",
                 "compose-delete-text-segment-note", "compose-edit-text-notes", "compose-set-occurrence-approval",
                 "compose-set-source-context", "compose-set-source-name", "compose-set-source-path",
-                "compose-set-source-status", "compose-set-source-versification", "compose-set-text-occurrence-analysis",
+                "compose-set-source-status", "compose-set-source-versification", "compose-set-text-name",
+                "compose-set-text-occurrence-analysis",
             ], exempt);
     }
 

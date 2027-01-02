@@ -145,6 +145,7 @@ internal static class ComposerDefinitions
         () => new AuthorWordformDefinition(),
         () => new DeleteTextSegmentNoteDefinition(),
         () => new DeleteTextDefinition(),
+        () => new SetTextNameDefinition(),
         () => new RecordSourceValidatedDecisionDefinition(),
         () => new AddSourceDefinition(),
         () => new SetSourceNameDefinition(),
