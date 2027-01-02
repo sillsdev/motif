@@ -369,9 +369,11 @@ internal static class DiagnosticsTextRenderer
     private static void AppendTranslationReadiness(StringBuilder text, TranslationReadinessReport readiness)
     {
         var infl = readiness.InflectionFeatures;
+        var agreement = readiness.AgreementRoleAmbiguity;
         var deriv = readiness.DerivationalTransitions;
         var stems = readiness.Stems;
-        if (infl.TotalFeatureValues == 0 && deriv.Total == 0 && stems.Total == 0)
+        var hasAgreement = agreement is { AmbiguousCount: > 0 };
+        if (infl.TotalFeatureValues == 0 && !hasAgreement && deriv.Total == 0 && stems.Total == 0)
             return;
         text.AppendLine("Translation readiness (advisory):");
         if (infl.TotalFeatureValues > 0)
@@ -380,8 +382,19 @@ internal static class DiagnosticsTextRenderer
             var unmapped = infl.TopUnmappedTags.Count == 0
                 ? string.Empty
                 : $"; unmapped: {string.Join(", ", infl.TopUnmappedTags.Select(t => $"{t.Tag} ({t.Count})"))}";
+            var msaSummary = infl is { TotalInflectionalMsas: > 0, MappedInflectionalMsas: { } mappedMsas }
+                ? $"; MSAs: {mappedMsas:N0}/{infl.TotalInflectionalMsas:N0} mapped"
+                : string.Empty;
             text.AppendLine($"  Inflection features: {infl.MappedFeatureValues:N0}/{infl.TotalFeatureValues:N0} mapped " +
-                $"({pct}; catalog: {infl.MappedByCatalogSourceId:N0}, Leipzig: {infl.MappedByLeipzig:N0}){unmapped}");
+                $"({pct}; catalog: {infl.MappedByCatalogSourceId:N0}, Leipzig: {infl.MappedByLeipzig:N0}){msaSummary}{unmapped}");
+        }
+        if (hasAgreement && agreement is not null)
+        {
+            var templates = agreement.AmbiguousTemplateCount == 0
+                ? string.Empty
+                : $" ({CliTextFormatting.CountLabel(agreement.AmbiguousTemplateCount, "template", "templates")})";
+            text.AppendLine($"  Agreement role ambiguity: {agreement.AmbiguousCount:N0}/{agreement.CheckedInflectionalMsas:N0} " +
+                $"inflectional affixes without role container{templates}");
         }
         if (deriv.Total > 0)
             text.AppendLine($"  Derivational transitions: {deriv.Complete:N0}/{deriv.Total:N0} complete " +

@@ -28,8 +28,9 @@ public sealed class TranslationReadinessSweepTests(PristineProjectFixture pristi
 
             var number = cache.ServiceLocator.GetInstance<IFsClosedFeatureFactory>().Create();
             cache.LangProject.MsFeatureSystemOA.FeaturesOC.Add(number);
-            var sg = AddFeatureValue(cache, number, "SG", "singular", catalogSourceId: "sg");
-            AddFeatureValue(cache, number, "3.PL", "third plural", catalogSourceId: null);
+            number.CatalogSourceId = "fNum";
+            var sg = AddFeatureValue(cache, number, "SG", "singular", catalogSourceId: "vSg");
+            AddFeatureValue(cache, number, "3.PL", "third plural", catalogSourceId: null, glossAbbr: "3.PL");
 
             AddStem(cache, "kora", "dog", null, noun, en, vern);
 
@@ -75,6 +76,14 @@ public sealed class TranslationReadinessSweepTests(PristineProjectFixture pristi
         Assert.Empty(report.InflectionFeatures.TopUnmappedTags);
         Assert.Equal(1, report.InflectionFeatures.TotalInflectionalMsas);
         Assert.Equal(1, report.InflectionFeatures.InflectionalMsasWithGlossOrFeatures);
+        Assert.Equal(1, report.InflectionFeatures.MappedInflectionalMsas);
+        Assert.Equal(100.0, report.InflectionFeatures.InflectionalMsaCoveragePercent);
+
+        Assert.NotNull(report.AgreementRoleAmbiguity);
+        Assert.Equal(1, report.AgreementRoleAmbiguity.CheckedInflectionalMsas);
+        Assert.Equal(0, report.AgreementRoleAmbiguity.AmbiguousCount);
+        Assert.Equal(0, report.AgreementRoleAmbiguity.AmbiguousTemplateCount);
+        Assert.Empty(report.AgreementRoleAmbiguity.Flagged);
 
         Assert.Equal(1, report.DerivationalTransitions.Total);
         Assert.Equal(1, report.DerivationalTransitions.Complete);
@@ -109,7 +118,7 @@ public sealed class TranslationReadinessSweepTests(PristineProjectFixture pristi
 
             var feature = cache.ServiceLocator.GetInstance<IFsClosedFeatureFactory>().Create();
             cache.LangProject.MsFeatureSystemOA.FeaturesOC.Add(feature);
-            AddFeatureValue(cache, feature, "PL.", "plural", catalogSourceId: null);
+            AddFeatureValue(cache, feature, "PL.", "plural", catalogSourceId: null, glossAbbr: "PL.");
             AddFeatureValue(cache, feature, "fooCustom", "custom one", catalogSourceId: null);
             AddFeatureValue(cache, feature, "fooCustom", "custom two", catalogSourceId: null);
             AddFeatureValue(cache, feature, "barCustom", "custom three", catalogSourceId: null);
@@ -301,13 +310,196 @@ public sealed class TranslationReadinessSweepTests(PristineProjectFixture pristi
         Assert.Equal(66.7, report.Stems.PosCatalogSourceIdCoveragePercent);
     }
 
+    [Fact]
+    public void CatalogPrecedenceAcceptsBantuFeaturesAndRejectsUnknownIdsOrBareAbbreviation()
+    {
+        using var cache = pristine.NewScratch();
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            ClearEntriesAndFeatures(cache);
+
+            var bantu = cache.ServiceLocator.GetInstance<IFsClosedFeatureFactory>().Create();
+            cache.LangProject.MsFeatureSystemOA.FeaturesOC.Add(bantu);
+            bantu.CatalogSourceId = "fBantuClass";
+            AddFeatureValue(cache, bantu, "c1", "class 1", catalogSourceId: null);
+
+            var custom = cache.ServiceLocator.GetInstance<IFsClosedFeatureFactory>().Create();
+            cache.LangProject.MsFeatureSystemOA.FeaturesOC.Add(custom);
+            // Recognized standalone value CatalogSourceId.
+            AddFeatureValue(cache, custom, "x", "plural", catalogSourceId: "vPl");
+            // Unrecognized CatalogSourceId without Leipzig GlossAbbreviation -> unmapped.
+            AddFeatureValue(cache, custom, "myCustom", "custom", catalogSourceId: "myCustomId");
+            // Bare Abbreviation without GlossAbbreviation -> unmapped (PanGloss reads GlossAbbreviation).
+            AddFeatureValue(cache, custom, "SG", "singular", catalogSourceId: null);
+            // Derivational valency ops via GlossAbbreviation -> mapped by Leipzig.
+            AddFeatureValue(cache, custom, "appl", "applicative", catalogSourceId: null, glossAbbr: "APPL");
+            AddFeatureValue(cache, custom, "caus", "causative", catalogSourceId: null, glossAbbr: "CAUS");
+            AddFeatureValue(cache, custom, "refl", "reflexive", catalogSourceId: null, glossAbbr: "REFL");
+            AddFeatureValue(cache, custom, "recp", "reciprocal", catalogSourceId: null, glossAbbr: "RECP");
+        });
+
+        var report = TranslationReadinessSweep.Run(cache);
+
+        Assert.Equal(8, report.InflectionFeatures.TotalFeatureValues);
+        Assert.Equal(2, report.InflectionFeatures.MappedByCatalogSourceId);
+        Assert.Equal(4, report.InflectionFeatures.MappedByLeipzig);
+        Assert.Equal(6, report.InflectionFeatures.MappedFeatureValues);
+        Assert.Equal(75.0, report.InflectionFeatures.CoveragePercent);
+        Assert.Equal(2, report.InflectionFeatures.TopUnmappedTags.Count);
+        Assert.Contains(report.InflectionFeatures.TopUnmappedTags, tag => tag.Tag == "myCustom" && tag.Count == 1);
+        Assert.Contains(report.InflectionFeatures.TopUnmappedTags, tag => tag.Tag == "SG" && tag.Count == 1);
+    }
+
+    [Fact]
+    public void AgreementRoleAmbiguityFlagsUncontainedPersonOrVerbNumberOnly()
+    {
+        using var cache = pristine.NewScratch();
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            ClearEntriesAndFeatures(cache);
+            var en = cache.DefaultAnalWs;
+            var vern = cache.DefaultVernWs;
+
+            var verb = AddPos(cache, "Verb", "Verb");
+            var noun = AddPos(cache, "Noun", "Noun");
+
+            var person = cache.ServiceLocator.GetInstance<IFsClosedFeatureFactory>().Create();
+            cache.LangProject.MsFeatureSystemOA.FeaturesOC.Add(person);
+            person.CatalogSourceId = "fPers";
+            var p1 = AddFeatureValue(cache, person, "1", "first", catalogSourceId: "v1");
+
+            var number = cache.ServiceLocator.GetInstance<IFsClosedFeatureFactory>().Create();
+            cache.LangProject.MsFeatureSystemOA.FeaturesOC.Add(number);
+            number.CatalogSourceId = "fNum";
+            var pl = AddFeatureValue(cache, number, "PL", "plural", catalogSourceId: "vPl");
+
+            var subjType = cache.ServiceLocator.GetInstance<IFsFeatStrucTypeFactory>().Create();
+            cache.LangProject.MsFeatureSystemOA.TypesOC.Add(subjType);
+            subjType.CatalogSourceId = "tSubjAgr";
+            var subjAgr = cache.ServiceLocator.GetInstance<IFsComplexFeatureFactory>().Create();
+            cache.LangProject.MsFeatureSystemOA.FeaturesOC.Add(subjAgr);
+            subjAgr.TypeRA = subjType;
+
+            var adjAgr = cache.ServiceLocator.GetInstance<IFsComplexFeatureFactory>().Create();
+            cache.LangProject.MsFeatureSystemOA.FeaturesOC.Add(adjAgr);
+            adjAgr.CatalogSourceId = "cAdjAgr";
+
+            var unknownContainer = cache.ServiceLocator.GetInstance<IFsComplexFeatureFactory>().Create();
+            cache.LangProject.MsFeatureSystemOA.FeaturesOC.Add(unknownContainer);
+            unknownContainer.Name.set_String(en, "CustomAgr");
+
+            var slot = cache.ServiceLocator.GetInstance<IMoInflAffixSlotFactory>().Create();
+            verb.AffixSlotsOC.Add(slot);
+            slot.Name.set_String(en, "Agr");
+            var template = cache.ServiceLocator.GetInstance<IMoInflAffixTemplateFactory>().Create();
+            verb.AffixTemplatesOS.Add(template);
+            template.Name.set_String(en, "VerbTemplate");
+            template.PrefixSlotsRS.Add(slot);
+
+            // 1. Ambiguous: verb prefix with uncontained fPers inside VerbTemplate.
+            var ambigPerson = AddInflAffix(cache, verb, "ni-", "1SG", vern, en);
+            ambigPerson.SlotsRC.Add(slot);
+            SetClosedFs(cache, fs => ambigPerson.InflFeatsOA = fs, person, p1);
+
+            // 2. Ambiguous: verb prefix with uncontained fNum.
+            var ambigVerbNum = AddInflAffix(cache, verb, "wa-", "PL", vern, en);
+            SetClosedFs(cache, fs => ambigVerbNum.InflFeatsOA = fs, number, pl);
+
+            // 3. Ambiguous: person inside unrecognized complex feature container.
+            var ambigContainer = AddInflAffix(cache, verb, "ku-", "1", vern, en);
+            var outer = cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create();
+            ambigContainer.InflFeatsOA = outer;
+            var complexSpec = cache.ServiceLocator.GetInstance<IFsComplexValueFactory>().Create();
+            outer.FeatureSpecsOC.Add(complexSpec);
+            complexSpec.FeatureRA = unknownContainer;
+            SetClosedFs(cache, fs => complexSpec.ValueOA = fs, person, p1);
+
+            // 4. Ambiguous: gloss-only affix with bare "3SG" and no role marker.
+            AddInflAffix(cache, verb, "a-", "3SG", vern, en);
+
+            // 5. Clear: verb prefix wrapped in tSubjAgr type container.
+            var clearSubj = AddInflAffix(cache, verb, "tu-", "1", vern, en);
+            var subjOuter = cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create();
+            clearSubj.InflFeatsOA = subjOuter;
+            var subjSpec = cache.ServiceLocator.GetInstance<IFsComplexValueFactory>().Create();
+            subjOuter.FeatureSpecsOC.Add(subjSpec);
+            subjSpec.FeatureRA = subjAgr;
+            SetClosedFs(cache, fs => subjSpec.ValueOA = fs, person, p1);
+
+            // 6. Clear: concord container cAdjAgr wrapping person.
+            var clearConcord = AddInflAffix(cache, noun, "m-", "1", vern, en);
+            var concordOuter = cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create();
+            clearConcord.InflFeatsOA = concordOuter;
+            var concordSpec = cache.ServiceLocator.GetInstance<IFsComplexValueFactory>().Create();
+            concordOuter.FeatureSpecsOC.Add(concordSpec);
+            concordSpec.FeatureRA = adjAgr;
+            SetClosedFs(cache, fs => concordSpec.ValueOA = fs, person, p1);
+
+            // 7. Clear: plain noun plural (fNum without person).
+            var clearNounPl = AddInflAffix(cache, noun, "-s", "PL", vern, en);
+            SetClosedFs(cache, fs => clearNounPl.InflFeatsOA = fs, number, pl);
+
+            // 8. Clear: gloss-only affix with explicit SBJ role marker.
+            AddInflAffix(cache, verb, "n-", "SBJ.1SG", vern, en);
+        });
+
+        var report = TranslationReadinessSweep.Run(cache);
+
+        Assert.NotNull(report.AgreementRoleAmbiguity);
+        Assert.Equal(8, report.AgreementRoleAmbiguity.CheckedInflectionalMsas);
+        Assert.Equal(4, report.AgreementRoleAmbiguity.AmbiguousCount);
+        Assert.Equal(1, report.AgreementRoleAmbiguity.AmbiguousTemplateCount);
+        Assert.Contains(report.AgreementRoleAmbiguity.Flagged,
+            gap => gap.Features.Contains("fPers") && gap.Templates.Contains("VerbTemplate"));
+        Assert.Contains(report.AgreementRoleAmbiguity.Flagged,
+            gap => gap.Features.Contains("fNum"));
+        Assert.Contains(report.AgreementRoleAmbiguity.Flagged,
+            gap => gap.Features.Contains("gloss:3SG"));
+        Assert.Equal(8, report.InflectionFeatures.TotalInflectionalMsas);
+        Assert.Equal(8, report.InflectionFeatures.MappedInflectionalMsas);
+        Assert.Equal(100.0, report.InflectionFeatures.InflectionalMsaCoveragePercent);
+    }
+
+    [Fact]
+    public void StemPosCheckAcceptsOnlyStandardPanGlossCatalogSourceIds()
+    {
+        using var cache = pristine.NewScratch();
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            ClearEntriesAndFeatures(cache);
+            var en = cache.DefaultAnalWs;
+            var vern = cache.DefaultVernWs;
+
+            var standardIds = new[] { "Verb", "Noun", "ProperNoun", "Adjective", "Adverb", "Numeral" };
+            foreach (var id in standardIds)
+            {
+                var pos = AddPos(cache, id, id);
+                AddStem(cache, "w" + id, id.ToLowerInvariant(), null, pos, en, vern);
+            }
+            var nonStandard = AddPos(cache, "Particle", "CustomNonStandardPos");
+            AddStem(cache, "pa", "particle", null, nonStandard, en, vern);
+        });
+
+        var report = TranslationReadinessSweep.Run(cache);
+
+        Assert.Equal(7, report.Stems.Total);
+        Assert.Equal(0, report.Stems.MissingEnglishGlossOrDefinition);
+        Assert.Equal(1, report.Stems.MissingStandardPosCatalogSourceId);
+        Assert.Equal(100.0, report.Stems.EnglishGlossCoveragePercent);
+        Assert.Equal(85.7, report.Stems.PosCatalogSourceIdCoveragePercent);
+    }
+
     private static void ClearEntriesAndFeatures(LcmCache cache)
     {
         foreach (var entry in cache.LangProject.LexDbOA.Entries.ToArray())
             entry.Delete();
         if (cache.LangProject.MsFeatureSystemOA is { } ms)
+        {
             foreach (var feature in ms.FeaturesOC.ToArray())
                 feature.Delete();
+            foreach (var type in ms.TypesOC.ToArray())
+                type.Delete();
+        }
     }
 
     private static IPartOfSpeech AddPos(LcmCache cache, string name, string? catalogSourceId)
@@ -320,14 +512,44 @@ public sealed class TranslationReadinessSweepTests(PristineProjectFixture pristi
     }
 
     private static IFsSymFeatVal AddFeatureValue(
-        LcmCache cache, IFsClosedFeature feature, string abbr, string name, string? catalogSourceId)
+        LcmCache cache, IFsClosedFeature feature, string abbr, string name, string? catalogSourceId,
+        string? glossAbbr = null)
     {
         var value = cache.ServiceLocator.GetInstance<IFsSymFeatValFactory>().Create();
         feature.ValuesOC.Add(value);
         value.Abbreviation.set_String(cache.DefaultAnalWs, abbr);
         value.Name.set_String(cache.DefaultAnalWs, name);
+        if (glossAbbr is not null) value.GlossAbbreviation.set_String(cache.DefaultAnalWs, glossAbbr);
         if (catalogSourceId is not null) value.CatalogSourceId = catalogSourceId;
         return value;
+    }
+
+    private static IMoInflAffMsa AddInflAffix(
+        LcmCache cache, IPartOfSpeech pos, string form, string gloss, int vernWs, int enWs)
+    {
+        var entry = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+        var affixForm = cache.ServiceLocator.GetInstance<IMoAffixAllomorphFactory>().Create();
+        entry.LexemeFormOA = affixForm;
+        affixForm.Form.set_String(vernWs, form);
+        var msa = cache.ServiceLocator.GetInstance<IMoInflAffMsaFactory>().Create();
+        entry.MorphoSyntaxAnalysesOC.Add(msa);
+        msa.PartOfSpeechRA = pos;
+        var sense = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+        entry.SensesOS.Add(sense);
+        sense.MorphoSyntaxAnalysisRA = msa;
+        sense.Gloss.set_String(enWs, gloss);
+        return msa;
+    }
+
+    private static void SetClosedFs(
+        LcmCache cache, Action<IFsFeatStruc> attach, IFsClosedFeature feature, IFsSymFeatVal value)
+    {
+        var fs = cache.ServiceLocator.GetInstance<IFsFeatStrucFactory>().Create();
+        attach(fs);
+        var spec = cache.ServiceLocator.GetInstance<IFsClosedValueFactory>().Create();
+        fs.FeatureSpecsOC.Add(spec);
+        spec.FeatureRA = feature;
+        spec.ValueRA = value;
     }
 
     private static ILexEntry AddStem(
