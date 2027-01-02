@@ -16,7 +16,8 @@ internal sealed class SetEntryAttributionDefinition : ComposerDefinition<SetEntr
     public override IReadOnlyList<string> Subjects { get; } = ["lexical-entries-and-glosses"];
     /// <inheritdoc />
     public override IntentShape Shape { get; } = IntentShape.Of(
-        Field.Text("tag", required: true),
+        Field.Text("tag"),
+        Field.Text("replaceTag"),
         Field.Text("analysisWs"),
         Field.Nested("entries", IntentShape.Of(
             Field.Id("entry", IdRole.Target, required: true),

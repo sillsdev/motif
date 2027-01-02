@@ -1,10 +1,16 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using SIL.LCModel;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
+using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
@@ -63,11 +69,12 @@ public static class TrialReportRowsExport
                 var stoppedRows = 0;
                 var comparisonComplete = false;
                 Refusal? pageRefusal = null;
+                var senseOrder = new SenseOrder(database, project, key);
                 using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
                     void RawLine(string kind, string json)
                     {
-                        var line = System.Text.Encoding.UTF8.GetBytes("{\"kind\":\"" + kind + "\",\"row\":" + json + "}");
+                        var line = senseOrder.Rewrite(System.Text.Encoding.UTF8.GetBytes("{\"kind\":\"" + kind + "\",\"row\":" + json + "}"));
                         file.Write(line);
                         file.WriteByte((byte)'\n');
                         hash.AppendData(line);
@@ -78,8 +85,8 @@ public static class TrialReportRowsExport
 
                     void Line(string kind, string? flag, object row)
                     {
-                        var line = JsonSerializer.SerializeToUtf8Bytes(flag is null
-                            ? new { kind, row } : (object)new { kind, flag, row }, ReviewJson.Options);
+                        var line = senseOrder.Rewrite(JsonSerializer.SerializeToUtf8Bytes(flag is null
+                            ? new { kind, row } : (object)new { kind, flag, row }, ReviewJson.Options));
                         file.Write(line);
                         file.WriteByte((byte)'\n');
                         hash.AppendData(line);
@@ -267,6 +274,101 @@ public static class TrialReportRowsExport
             ? (database is null ? ProposalAppliedRecord.NoTrialRows(applied) : ProposalAppliedRecord.NoTrialRows(database, applied))
             : null) ?? new Refusal(RefusalCodes.DifferenceNoTrial, FailureReason.NotFound,
             "The Proposal has no saved Trial report to read rows from.");
+
+    private sealed class SenseOrder(MotifDatabase database, ProjectLocator project, string projectKey)
+    {
+        private static ReadOnlySpan<byte> NonEmptyMarker => "\"senseCandidates\":[\""u8;
+        private Dictionary<string, (string EntryId, int Index)>? _positions;
+        private bool _loaded;
+
+        public byte[] Rewrite(byte[] line)
+        {
+            if (line.AsSpan().IndexOf(NonEmptyMarker) < 0) return line;
+            var positions = Load();
+            if (positions.Count == 0) return line;
+            var root = JsonNode.Parse(line);
+            if (root is null || !Reorder(root, positions)) return line;
+            return JsonSerializer.SerializeToUtf8Bytes(root, ReviewJson.Options);
+        }
+
+        private Dictionary<string, (string EntryId, int Index)> Load()
+        {
+            if (_loaded) return _positions!;
+            _loaded = true;
+            _positions = ReadPositions();
+            return _positions;
+        }
+
+        private Dictionary<string, (string EntryId, int Index)> ReadPositions()
+        {
+            var baselinePath = new BaselineRepository(database).GetCurrentPublished(projectKey)?.FwDataPath;
+            if (baselinePath is not null && File.Exists(baselinePath))
+            {
+                using var lease = TrialProjectRead.OpenBaseline(baselinePath);
+                return ReadFromCache(lease.Cache);
+            }
+            if (File.Exists(project.FullFwDataPath))
+                return ProjectReadCache.ReadSaved(project, (_, cache) => ReadFromCache(cache));
+            return new Dictionary<string, (string EntryId, int Index)>(StringComparer.Ordinal);
+        }
+
+        private static Dictionary<string, (string EntryId, int Index)> ReadFromCache(LcmCache cache)
+        {
+            var map = new Dictionary<string, (string EntryId, int Index)>(StringComparer.Ordinal);
+            foreach (var entry in cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances())
+            {
+                var senses = entry.AllSenses;
+                if (senses.Count == 0) continue;
+                var entryId = CanonicalId.FromGuid(entry.Guid).Value;
+                var index = 0;
+                foreach (var sense in senses)
+                    map[CanonicalId.FromGuid(sense.Guid).Value] = (entryId, index++);
+            }
+            return map;
+        }
+
+        private static bool Reorder(JsonNode node, Dictionary<string, (string EntryId, int Index)> positions)
+        {
+            var changed = false;
+            switch (node)
+            {
+                case JsonObject obj:
+                    foreach (var pair in obj)
+                    {
+                        if (pair.Key == "senseCandidates" && pair.Value is JsonArray candidates && candidates.Count > 1)
+                            changed |= ReorderArray(candidates, positions);
+                        else if (pair.Value is not null)
+                            changed |= Reorder(pair.Value, positions);
+                    }
+                    break;
+                case JsonArray array:
+                    foreach (var item in array)
+                        if (item is not null) changed |= Reorder(item, positions);
+                    break;
+            }
+            return changed;
+        }
+
+        private static bool ReorderArray(JsonArray candidates, Dictionary<string, (string EntryId, int Index)> positions)
+        {
+            var current = new List<string>(candidates.Count);
+            foreach (var item in candidates)
+            {
+                if (item?.GetValueKind() != JsonValueKind.String) return false;
+                current.Add(item.GetValue<string>());
+            }
+            var ordered = current
+                .OrderBy(id => positions.ContainsKey(id) ? 0 : 1)
+                .ThenBy(id => positions.TryGetValue(id, out var found) ? found.EntryId : string.Empty, StringComparer.Ordinal)
+                .ThenBy(id => positions.TryGetValue(id, out var found) ? found.Index : int.MaxValue)
+                .ThenBy(id => id, StringComparer.Ordinal)
+                .ToArray();
+            if (current.SequenceEqual(ordered, StringComparer.Ordinal)) return false;
+            for (var index = 0; index < ordered.Length; index++)
+                candidates[index] = ordered[index];
+            return true;
+        }
+    }
 }
 
 /// <summary>Which lines <c>--out</c> writes: the whole report as line 1, the row lines, the stopped lines, and a last check line.</summary>

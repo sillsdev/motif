@@ -42,6 +42,9 @@
         "strict": {
           "type": "boolean"
         },
+        "append": {
+          "type": "boolean"
+        },
         "dirPath": {
           "type": "string",
           "minLength": 1

@@ -18,7 +18,8 @@ namespace SIL.Motif.Commands;
 /// <summary>A record-file import staged in a Draft: the operations added and every change that was refused.</summary>
 /// <param name="Composed">What the Draft now holds from this import.</param>
 /// <param name="Lowering">The lowering, whose refusals name each change that has no operation.</param>
-public sealed record RecordImportStaged(ComposedOperationsResponse Composed, RecordLowering Lowering);
+/// <param name="ProposalId">The Draft's proposal id when loaded during staging.</param>
+public sealed record RecordImportStaged(ComposedOperationsResponse Composed, RecordLowering Lowering, string? ProposalId = null);
 
 public static partial class ProposalCommands
 {
@@ -110,7 +111,8 @@ public static partial class ProposalCommands
             RecordLowering? lowering = null;
             try
             {
-                var untouched = TryLoadDraft(new SIL.Motif.Worker.Store.ProposalRepository(database), draftName, out var existing, out _) && existing.Operations.Count == 0;
+                var loaded = TryLoadDraft(new SIL.Motif.Worker.Store.ProposalRepository(database), draftName, out var existing, out _);
+                var untouched = loaded && existing.Operations.Count == 0;
                 var steps = new List<ComposeStep>
                 {
                     new(null, RecordImportProvenance.ComposerName, (cache, _) =>
@@ -125,7 +127,7 @@ public static partial class ProposalCommands
                 };
                 var outcome = ComposeStepsIntoDraft(database, project, draftName, steps, actor, autonomous: autonomous);
                 return outcome.Succeeded
-                    ? CommandOutcome<RecordImportStaged>.Success(new(outcome.Value![0], lowering!))
+                    ? CommandOutcome<RecordImportStaged>.Success(new(outcome.Value![0], lowering!, loaded ? existing.ProposalId : null))
                     : CommandOutcome<RecordImportStaged>.Refused(outcome.Refusal!);
             }
             catch (Exception exception) when (SqliteConnections.IsBusy(exception))
