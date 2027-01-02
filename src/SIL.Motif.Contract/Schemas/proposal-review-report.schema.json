@@ -4503,9 +4503,21 @@
         "omittedWords": { "type": "integer", "minimum": 0, "maximum": 9007199254740991, "description": "Words the three lists leave out because the read bounded them; lostWords is the whole count." },
         "holds": { "type": "array", "items": { "$ref": "#/$defs/TrialHold" }, "description": "Every kind of hold; empty for a green gate and absent on a report saved without typed holds." },
         "reasonEndsWithRemedy": { "type": "boolean" },
-        "unlistedWordSets": { "type": "array", "items": { "type": "string" }, "description": "Registered review word sets omitted from [gate] word-sets; advisory only, does not hold the gate." }
+        "unlistedWordSets": { "type": "array", "items": { "type": "string" }, "description": "Registered review word sets omitted from [gate] word-sets; advisory only, does not hold the gate." },
+        "unregisteredWordSets": { "type": "array", "items": { "type": "string" }, "description": "SharedSettings/*.jsonl files not registered in .motif.toml; advisory only, does not hold the gate." },
+        "unreadableWordSets": { "type": "array", "items": { "$ref": "#/$defs/UnreadableWordSet" }, "description": "Registered or SharedSettings review word set files that could not be loaded; advisory only, does not hold the gate." }
       },
       "required": ["state", "reason", "lostWords", "expectedLosses", "unexpectedLosses", "stoppedWords"],
+      "additionalProperties": false
+    },
+    "UnreadableWordSet": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "path": { "type": "string" },
+        "reason": { "type": "string" }
+      },
+      "required": ["path", "reason"],
       "additionalProperties": false
     },
     "TrialHold": {

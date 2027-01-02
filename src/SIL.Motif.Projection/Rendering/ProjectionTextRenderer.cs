@@ -429,6 +429,17 @@ public static class ProjectionTextRenderer
         return sb.ToString();
     }
 
+    public static string Render(AddReviewWordSetResponse response)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"Added review word set '{response.Id}' ({response.Name}, role={response.Role}, {response.WordCount} word(s), ws={response.WritingSystemId}).");
+        sb.AppendLine($"  manifest: {response.ManifestPath}");
+        sb.AppendLine($"  config:   {response.ConfigPath}");
+        sb.AppendLine($"  gate:     {(response.Activated ? "active" : "registered only (not in [gate] word-sets)")}");
+        sb.AppendLine($"  source:   {response.Reason} (confirmed by {response.ConfirmedBy})");
+        return sb.ToString();
+    }
+
     public static string Render(ProjectConfigurationProjection projection)
     {
         var sb = new StringBuilder();
@@ -442,6 +453,10 @@ public static class ProjectionTextRenderer
         sb.AppendLine($"Agents may remove unknown-author pending changes ([agents] may-remove-unknown-author): {(projection.MayRemoveUnknownAuthor ? "on" : "off")}");
         if (projection.UnlistedWordSets is { Count: > 0 } unlisted)
             sb.AppendLine($"Warning: review word set(s) omitted from [gate] word-sets (skipped by Trials): {string.Join(", ", unlisted)}");
+        if (projection.UnregisteredWordSets is { Count: > 0 } unregistered)
+            sb.AppendLine($"Warning: unregistered review word set file(s) in SharedSettings (not in motif.toml): {string.Join(", ", unregistered)}");
+        if (projection.UnreadableWordSets is { Count: > 0 } unreadable)
+            sb.AppendLine($"Warning: unreadable review word set(s): {string.Join("; ", unreadable.Select(item => $"{(item.Id is { } id ? $"{id} ({item.Path})" : item.Path)}: {item.Reason}"))}");
         sb.AppendLine($"Scopes ({projection.Scopes.Count}):");
         foreach (var scope in projection.Scopes)
         {

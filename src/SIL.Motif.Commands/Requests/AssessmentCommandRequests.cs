@@ -2,6 +2,20 @@ namespace SIL.Motif.Commands.Requests;
 
 public sealed record ShowConfigRequest(string FwDataPath, string ProductVersion);
 
+/// <summary>Turns a plain word list into a validated, registered, and optionally activated review word set.</summary>
+public sealed record AddReviewWordSetRequest(
+    string FwDataPath,
+    string ProductVersion,
+    string Id,
+    string Name,
+    string Role,
+    string WordsPath,
+    string Reason,
+    string ConfirmedBy,
+    string? WritingSystemId = null,
+    string? OutPath = null,
+    bool Activate = true);
+
 public sealed record ListReportKindsRequest();
 
 /// <summary>Selects a registered report over a retained Assessment.</summary>

@@ -3035,6 +3035,11 @@
     ],
     "redirect": "Use only when removing a variant reference or dropping one of its components; otherwise repoint an existing reference to another main entry or sense with compose-link-variant."
   },
+  "config add-word-set": {
+    "title": "Add review word set",
+    "description": "Writes a review word-set manifest from a word list, registers it in <project>.motif.toml, and activates it in [gate] word-sets. Requires --reason and --confirmed-by.",
+    "source": "Hand-written from ConfigCommands.AddWordSet and issue 2787."
+  },
   "config show": {
     "title": "Show project settings",
     "description": "Reads the project's Assessment scopes and settings, including declared gate word sets. Use it to see the limits and policies Motif will use for later Trials and Autonomous Apply.",

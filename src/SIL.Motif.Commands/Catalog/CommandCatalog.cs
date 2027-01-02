@@ -593,6 +593,24 @@ public static class CommandCatalog
                 [CliCommandSyntax.Opt("project", "<fwdata>", required: true)],
                 UsagePrefix: "Usage: motif ")),
         },
+        new CommandDescriptor("config add-word-set", typeof(AddReviewWordSetRequest), typeof(AddReviewWordSetResponse), CommandSurface.Released, AgentClass.Draft)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Configuration", "config", new CliCommandSyntax(
+                "config add-word-set",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Opt("id", "<id>", required: true),
+                    CliCommandSyntax.Opt("name", "<name>", required: true),
+                    CliCommandSyntax.Opt("role", "negative|regression|reference", required: true),
+                    CliCommandSyntax.Opt("words", "<file>", required: true),
+                    CliCommandSyntax.Opt("reason", "<text>", required: true),
+                    CliCommandSyntax.Opt("confirmed-by", "<who>", required: true),
+                    CliCommandSyntax.Opt("ws", "<tag>"),
+                    CliCommandSyntax.Opt("out", "<file>"),
+                    CliCommandSyntax.Flag("no-activate"),
+                ],
+                UsagePrefix: "Usage: motif ")),
+        },
 
         // IdConvertCommand
         new CommandDescriptor("id convert", typeof(IdConvertRequest), typeof(IdConvertResponse), CommandSurface.Released, AgentClass.Read)

@@ -490,6 +490,18 @@ internal static class BoundedReviewSummary
             node["unlistedWordSets"] = new JsonArray([.. unlistedSets.Take(namedSets).Select(item => item?.DeepClone())]);
             if (unlistedSets.Count > namedSets) node["unlistedWordSetsOmitted"] = unlistedSets.Count - namedSets;
         }
+        if (gate?["unregisteredWordSets"] is JsonArray { Count: > 0 } unregisteredSets)
+        {
+            node["unregisteredWordSetsCount"] = unregisteredSets.Count;
+            node["unregisteredWordSets"] = new JsonArray([.. unregisteredSets.Take(namedSets).Select(item => item?.DeepClone())]);
+            if (unregisteredSets.Count > namedSets) node["unregisteredWordSetsOmitted"] = unregisteredSets.Count - namedSets;
+        }
+        if (gate?["unreadableWordSets"] is JsonArray { Count: > 0 } unreadableSets)
+        {
+            node["unreadableWordSetsCount"] = unreadableSets.Count;
+            node["unreadableWordSets"] = new JsonArray([.. unreadableSets.Take(namedSets).Select(item => item?.DeepClone())]);
+            if (unreadableSets.Count > namedSets) node["unreadableWordSetsOmitted"] = unreadableSets.Count - namedSets;
+        }
         return node;
     }
 
