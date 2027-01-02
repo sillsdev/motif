@@ -127,7 +127,7 @@ internal static class ProposalAppliedRecord
         ProjectStoreCommand.ReadExisting(projectPath, CommandOutcome<Refusal>.Success(NoTrialRows(applied)),
             (database, _) => CommandOutcome<Refusal>.Success(NoTrialRows(database, applied))).Value!;
 
-    /// <summary>Refuses an applied Proposal with a Receipt when the project file lacks its applied-log entry.</summary>
+    /// <summary>Returns the refusal for an applied Proposal with a Receipt when the project file lacks its applied-log entry, or null.</summary>
     internal static Refusal? MissingFromProject(MotifDatabase database, AppliedTrialResult applied)
     {
         if (applied.ReceiptId is null || !CanonicalId.TryParse(applied.ProposalId, out var canonical)) return null;
