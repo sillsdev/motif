@@ -2601,7 +2601,7 @@
   },
   "compose-set-entry-attribution": {
     "title": "Tag entries with their source",
-    "description": "Stages, for many lexical entries at once, adding, replacing or removing the Attribution tag <source>@<revision> <licence> in each entry's Bibliography. Adding writes after any Bibliography text already there and is safe to run again. Give replaceTag (--replace-tag) with tag to replace an existing tag, or with an empty or omitted tag to remove it; entries whose Bibliography does not hold the old tag are refused. Give one intent with many entries, or --entries-file with --tag and/or --replace-tag; nothing touches the live project until Apply.",
+    "description": "Stages adding, replacing or removing the Attribution tag <source>@<revision> <licence> in many entries' Bibliography, leaving unrelated text intact and staging nothing for an already-present tag. Give replaceTag (--replace-tag) with tag to replace an existing tag, or with an empty or omitted tag to remove it; entries lacking the old tag are refused. Give one intent with many entries, or --entries-file with --tag and/or --replace-tag; nothing touches the live project until Apply.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
