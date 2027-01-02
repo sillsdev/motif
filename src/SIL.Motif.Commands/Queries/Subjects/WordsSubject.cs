@@ -293,6 +293,14 @@ internal static class WordsSubject
         wantsGuide |= wantsPattern;
         if (wantsGuide && string.IsNullOrWhiteSpace(request.ProjectPath))
             return Refuse("guide reads the project's Grammar Guide: give --project <fwdata>.", "project", [], next + " --project <fwdata> --where 'guide exists'");
+        var wantsDictionaryMeaning = new[] { request.Where, plainSelect, request.Group, request.Having }.Any(text => WordsAnswer.Names(text, CorpusFormsQuery.DictionaryMeaningColumn));
+        if (request.Dictionary is not null && (request.At?.StartsWith("draft:", StringComparison.Ordinal) == true || request.At?.StartsWith("retire:", StringComparison.Ordinal) == true))
+            return Refuse("--dictionary does not apply with --at draft: or --at retire: (those what-if modes replace rows with whatIf/whatIfDraft).", "dictionary", [], next + " --at baseline --no-parse --dictionary headwords.tsv");
+        if (wantsDictionaryMeaning && request.Dictionary is null)
+            return Refuse("dictionary-meaning reads meanings from --dictionary <file>; pass --dictionary <file> to use it.", "dictionary", [], next + " --dictionary headwords.tsv --select form,tokens,dictionary-meaning");
+        var wantsWholeEntry = new[] { request.Where, plainSelect, request.Group, request.Having }.Any(text => WordsAnswer.Names(text, CorpusFormsQuery.WholeEntryColumn));
+        if (wantsWholeEntry && string.IsNullOrWhiteSpace(request.ProjectPath) && !(request.At?.EndsWith(".fwdata", StringComparison.OrdinalIgnoreCase) == true))
+            return Refuse("whole-entry reads the queried state's lexicon: give --project <fwdata> or a .fwdata --at.", "project", [], next + " --project <fwdata> --where 'whole-entry is false'");
         if (output is not null)
         {
             if (group.Count > 0) return Refuse("--out writes rows, never groups; drop --group, or read the groups without --out.", "out", [], next + " --out words.txt --format words");
@@ -375,6 +383,12 @@ internal static class WordsSubject
                 guides = read.Value!;
                 if (GuideSubject.Unknown(guides.Index, request.Where, "guide") is { } noSection) return CommandOutcome<JsonObject>.Refused(noSection);
             }
+            DictionaryFile? dictionary = null;
+            if (request.Dictionary is not null)
+            {
+                try { dictionary = DictionaryFile.Read(request.Dictionary); }
+                catch (QueryRefusalException refused) { return CommandOutcome<JsonObject>.Refused(refused.Refusal); }
+            }
             var parseRead = request.At is not null && (withParse || wantsPattern || NamesParse(request));
             // The engine is asked once for as many rows as a page can hold, and Page cuts them to the read budget.
             var rowsWanted = limit ?? ResultPaging.MaxLimit;
@@ -388,6 +402,11 @@ internal static class WordsSubject
                 WithCause = WordsAnswer.Names(plainSelect, ReadingColumns.Cause) || WordsAnswer.Names(plainSelect, ReadingColumns.CauseDetail),
                 WithMorphSeq = WordsAnswer.Names(plainSelect, ReadingColumns.MorphSeq),
                 WithAmbiguity = WordsAnswer.Names(plainSelect, ReadingColumns.Ambiguity) || WordsAnswer.Names(plainSelect, ReadingColumns.AmbiguityIds),
+                WithBuilt = WordsAnswer.Names(plainSelect, ReadingColumns.Built),
+                WithPartsGloss = WordsAnswer.Names(plainSelect, ReadingColumns.PartsGloss),
+                WithWholeEntry = WordsAnswer.Names(plainSelect, CorpusFormsQuery.WholeEntryColumn),
+                WithDictionaryMeaning = WordsAnswer.Names(plainSelect, CorpusFormsQuery.DictionaryMeaningColumn),
+                DictionaryLookup = dictionary is null ? null : dictionary.Lookup,
                 MaxWords = source.Value!.MaxWords(request.MaxWords),
                 MaxWordsSeed = seed,
                 LaterPage = !string.IsNullOrEmpty(request.Cursor),
@@ -407,7 +426,8 @@ internal static class WordsSubject
             if (withParse && response["rows"] is JsonArray engineRows && engineRows.Count == outcome.Value!.Rows.Count && outcome.Value.ParseInfo is { } parseInfo)
                 for (var index = 0; index < engineRows.Count; index++)
                     engineRows[index]![WordsAnswer.ParsePreset] = outcome.Value.Rows[index].Parse is { } parse ? ParseJson.Of(parse, parseInfo.GlossWritingSystems) : null;
-            if ((forms.WithCause || forms.WithMorphSeq || forms.WithAmbiguity) && response["rows"] is JsonArray readingRows && readingRows.Count == outcome.Value!.Rows.Count)
+            if ((forms.WithCause || forms.WithMorphSeq || forms.WithAmbiguity || forms.WithBuilt || forms.WithPartsGloss || forms.WithWholeEntry || forms.WithDictionaryMeaning)
+                && response["rows"] is JsonArray readingRows && readingRows.Count == outcome.Value!.Rows.Count)
                 for (var index = 0; index < readingRows.Count; index++)
                 {
                     var forRow = outcome.Value.Rows[index];
@@ -416,6 +436,10 @@ internal static class WordsSubject
                     if (forRow.Ambiguity is not null) readingRows[index]!["ambiguity"] = forRow.Ambiguity;
                     if (forRow.AmbiguityIds is not null) readingRows[index]!["ambiguityIds"] = JsonSerializer.SerializeToNode(forRow.AmbiguityIds);
                     if (forRow.MorphSeq is not null) readingRows[index]!["morphSeq"] = JsonSerializer.SerializeToNode(forRow.MorphSeq);
+                    if (forRow.Built is not null) readingRows[index]!["built"] = forRow.Built;
+                    if (forRow.PartsGloss is not null) readingRows[index]!["partsGloss"] = JsonSerializer.SerializeToNode(forRow.PartsGloss);
+                    if (forRow.WholeEntry is not null) readingRows[index]!["wholeEntry"] = forRow.WholeEntry;
+                    if (forRow.DictionaryMeaning is not null) readingRows[index]!["dictionaryMeaning"] = forRow.DictionaryMeaning;
                 }
             if (wantsPattern && response["rows"] is JsonArray patternRows && patternRows.Count == outcome.Value!.Rows.Count)
                 for (var index = 0; index < patternRows.Count; index++)

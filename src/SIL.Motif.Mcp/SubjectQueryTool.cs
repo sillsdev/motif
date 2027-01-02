@@ -37,6 +37,7 @@ internal static class SubjectQueryTool
         ("twin", Schema.Array("words: templates that rewrite each match of the where's form ~ regex from its groups, such as $1ில்; the twin columns describe the results.", new JsonObject { ["type"] = "string" }), false),
         ("no_wait", Schema.Boolean("words: refuse at once, naming the holder, when another query is building the parse index this one needs."), false),
         ("no_parse", Schema.Boolean("words: answer only from saved readings (cached parse indexes and matching Assessments) and never run PanGloss; refuse with query.parse-index-cold if any word is missing."), false),
+        ("dictionary", Schema.String("words: a UTF-8 TSV (headword<TAB>meaning) or JSONL ({\"headword\",\"meaning\"}) file read in place for the dictionary-meaning column."), false),
         ("sample", Schema.String("words: n or n:seed; keep that many matching words, chosen by the seed and not by frequency."), false),
         ("signature", Schema.String("words, with vs: what a reading's signature names each morph by. allomorphs (the default) names the allomorph id, so folding two allomorphs into one reads as a change; morphs names the entry, MSA, inflection type and surface text, so a neutral allomorph merge reads as no change.", "allomorphs", "morphs"), false),
         ("pair", Schema.String("words: suffix or prefix reads the pairs of source words that differ only by an affix (a base, and base+X or X+base) instead of the words, with no grammar; group x (the default) answers per differing part with its bases, tokens and examples, group base per base with the Xs it takes; examples lists n example pairs per X."), false),
@@ -107,7 +108,7 @@ internal static class SubjectQueryTool
             args.Optional("segments"), args.Flag("split_hyphens"), args.Flag("affected"),
             args.Copy()["budget_ms"] is { } budgetNode ? budgetNode.GetValue<long>() : null,
             args.Optional("expect_loss"), args.Optional("expect_changed"), args.Optional("expect_gold_doubled"),
-            args.Optional("scope"), args.Optional("max_words"), args.Flag("no_parse"));
+            args.Optional("scope"), args.Optional("max_words"), args.Flag("no_parse"), args.Optional("dictionary"));
         var outcome = SubjectQueryCommand.Run(request, context.Actor, cancellation);
         if (outcome.Succeeded) NameMaxWords(outcome.Value);
         return ToolOutcome.From(outcome, outcome.Succeeded ? MoreRows(outcome.Value!) : null);

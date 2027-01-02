@@ -56,7 +56,8 @@ internal static class SubjectQueryCli
             flags.GetValueOrDefault("pair"), flags.GetValueOrDefault("x"), flags.GetValueOrDefault("with"), flags.ContainsKey("max-x") ? maxX : null,
             flags.GetValueOrDefault("segments"), flags.ContainsKey("split-hyphens"), flags.ContainsKey("affected"), budgetMs,
             flags.GetValueOrDefault("expect-loss"), flags.GetValueOrDefault("expect-changed"), flags.GetValueOrDefault("expect-gold-doubled"),
-            flags.GetValueOrDefault("scope"), flags.GetValueOrDefault("max-words"), flags.ContainsKey("no-parse"));
+            flags.GetValueOrDefault("scope"), flags.GetValueOrDefault("max-words"), flags.ContainsKey("no-parse"),
+            flags.GetValueOrDefault("dictionary"));
         var outcome = SubjectQueryCommand.Run(request, actor, cancellationToken,
             line => InvocationOutput.Notice(NoticeKinds.Progress, line));
         return Finish(outcome, asJson, flags, positionals);

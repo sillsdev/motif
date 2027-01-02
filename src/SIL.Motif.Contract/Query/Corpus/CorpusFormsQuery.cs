@@ -129,6 +129,30 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
     [JsonIgnore]
     public bool WithAmbiguity { get; init; }
 
+    /// <summary>Whether each row carries <c>built</c>; only the words subject sets it, for a selected <c>built</c>.</summary>
+    [JsonIgnore]
+    public bool WithBuilt { get; init; }
+
+    /// <summary>Whether each row carries <c>partsGloss</c>; only the words subject sets it, for a selected <c>parts-gloss</c>.</summary>
+    [JsonIgnore]
+    public bool WithPartsGloss { get; init; }
+
+    /// <summary>Whether each row carries <c>wholeEntry</c>; only the words subject sets it, for a selected <c>whole-entry</c>.</summary>
+    [JsonIgnore]
+    public bool WithWholeEntry { get; init; }
+
+    /// <summary>Whether each row carries <c>dictionaryMeaning</c>; only the words subject sets it, for a selected <c>dictionary-meaning</c>.</summary>
+    [JsonIgnore]
+    public bool WithDictionaryMeaning { get; init; }
+
+    /// <summary>Optional preloaded whole-entry forms (NFD keys) for tests; null reads from the queried state's lexicon when <c>whole-entry</c> is used.</summary>
+    [JsonIgnore]
+    public IReadOnlySet<string>? WholeEntries { get; init; }
+
+    /// <summary>Optional lookup for <c>dictionary-meaning</c>, taking the word and the state's lowercase function; set by the words subject when <c>--dictionary</c> is given.</summary>
+    [JsonIgnore]
+    public Func<string, Func<string, string?>?, string?>? DictionaryLookup { get; init; }
+
     /// <summary>
     /// The ids of the approved ambiguity patterns that cover a word's readings (#1467), for a caller that has read the Guide; each row then carries them.
     /// Only the words subject sets it, for a selected <c>pattern</c>, and it is not in a request's JSON.
@@ -194,6 +218,10 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
 /// <param name="Ambiguity">With a selected <c>ambiguity</c>: the readings' difference signature; null for a word with fewer than two readings or when not asked.</param>
 /// <param name="AmbiguityIds">With a selected <c>ambiguity.ids</c>: the identities of each alternative of the signature; null when not asked or there is no difference.</param>
 /// <param name="Pattern">With a selected <c>pattern</c>: the ids of the approved ambiguity patterns that cover the word; null when none does or not asked.</param>
+/// <param name="Built">With a selected <c>built</c>: derived, compound, or mixed when every reading is built; null otherwise.</param>
+/// <param name="PartsGloss">With a selected <c>parts-gloss</c>: span-free gloss sequences of the word's readings; null when not asked.</param>
+/// <param name="WholeEntry">With a selected <c>whole-entry</c>: <c>"true"</c> or <c>"false"</c>; null when not asked.</param>
+/// <param name="DictionaryMeaning">With a selected <c>dictionary-meaning</c>: the meaning from <c>--dictionary</c>; null when absent or not asked.</param>
 /// <param name="Parse">With <c>+parse</c>, the word's parse at <c>--at</c> with every reading; null otherwise. Never in the corpus-forms JSON: the words subject reads it from the row.</param>
 public sealed record CorpusFormRow(string Form, long Tokens, string? ParseState = null, IReadOnlyList<QueryMatch>? Matches = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<RealizesHit>? Realizes = null,
@@ -210,7 +238,11 @@ public sealed record CorpusFormRow(string Form, long Tokens, string? ParseState 
     [property: JsonIgnore] IReadOnlyList<string>? MorphSeq = null,
     [property: JsonIgnore] string? Ambiguity = null,
     [property: JsonIgnore] IReadOnlyList<string>? AmbiguityIds = null,
-    [property: JsonIgnore] IReadOnlyList<string>? Pattern = null);
+    [property: JsonIgnore] IReadOnlyList<string>? Pattern = null,
+    [property: JsonIgnore] string? Built = null,
+    [property: JsonIgnore] IReadOnlyList<string>? PartsGloss = null,
+    [property: JsonIgnore] string? WholeEntry = null,
+    [property: JsonIgnore] string? DictionaryMeaning = null);
 
 /// <summary>What the corpus parse behind a readings query covers, and whether its counts can be trusted.</summary>
 /// <param name="Complete">False when a word's parse was capped, timed out or got no answer, or a morph is unknown to the project, so its readings may be fewer than the grammar's.</param>
@@ -419,6 +451,12 @@ public static class CorpusFormsQuery
     /// <summary>The legacy reading-signature column name.</summary>
     public const string SignatureColumn = "signature";
 
+    /// <summary>The whole-entry column name.</summary>
+    public const string WholeEntryColumn = "whole-entry";
+
+    /// <summary>The dictionary-meaning column name.</summary>
+    public const string DictionaryMeaningColumn = "dictionary-meaning";
+
     /// <summary>Compiles the expression against the corpus columns with no rows, so an unknown column or an operator the column cannot take is refused before any word is parsed.</summary>
     public static void CheckExpression(QueryExpr where) => QueryExprCompiler.CompileTri(where, Spec, (_, _) => Tri.Unknown);
 
@@ -446,7 +484,7 @@ public static class CorpusFormsQuery
     public const string NoValue = "(none)";
 
     /// <summary>Counts the types and tokens of the rows per distinct value of the columns; groups run by tokens then key. <paramref name="keepReading"/> narrows the readings the <c>morph-seq</c> column lists to those a <c>seq</c> or <c>morph</c> test of the <c>--where</c> keeps.</summary>
-    public static ValueGroups Group(CorpusWordList corpus, IReadOnlyList<CorpusFormRow> rows, IReadOnlyList<string> columns, IReadingSource? readings = null, TwinSet? twins = null, BaselineCells? baseline = null, Func<WordReading, bool>? keepReading = null)
+    public static ValueGroups Group(CorpusWordList corpus, IReadOnlyList<CorpusFormRow> rows, IReadOnlyList<string> columns, IReadingSource? readings = null, TwinSet? twins = null, BaselineCells? baseline = null, Func<WordReading, bool>? keepReading = null, Func<string, bool>? isWholeEntry = null, Func<string, string?>? dictionaryLookup = null)
     {
         var counts = new Dictionary<string, (string[] Values, int Types, long Tokens)>(StringComparer.Ordinal);
         var kinds = new Dictionary<string, Dictionary<string, (int Types, long Tokens)>>(StringComparer.Ordinal);
@@ -455,7 +493,7 @@ public static class CorpusFormsQuery
             if (!corpus.TryGet(row.Form, out var word)) continue;
             var view = corpus.Row(word);
             // A column with several values per word (morphSeq) puts the word in one group per value.
-            var choices = columns.Select(column => Choices(row, view, readings, column, twins, baseline, keepReading)).ToList();
+            var choices = columns.Select(column => Choices(row, view, readings, column, twins, baseline, keepReading, isWholeEntry, dictionaryLookup)).ToList();
             foreach (var values in choices.Aggregate<IReadOnlyList<string>, IEnumerable<string[]>>([[]], (tails, options) => tails.SelectMany(tail => options.Select(option => (string[])[.. tail, option]))))
             {
                 var key = string.Join(" | ", values);
@@ -488,17 +526,19 @@ public static class CorpusFormsQuery
     }
 
     // The group keys one word has in a column: each value of a multi-valued one, else the joined values.
-    private static IReadOnlyList<string> Choices(CorpusFormRow row, CorpusRow view, IReadingSource? readings, string column, TwinSet? twins, BaselineCells? baseline, Func<WordReading, bool>? keepReading)
+    private static IReadOnlyList<string> Choices(CorpusFormRow row, CorpusRow view, IReadingSource? readings, string column, TwinSet? twins, BaselineCells? baseline, Func<WordReading, bool>? keepReading, Func<string, bool>? isWholeEntry, Func<string, string?>? dictionaryLookup)
     {
         IReadOnlyList<string> found = column == ReadingColumns.Realizes
             ? [.. (row.Realizes ?? []).Select(hit => hit.Morpheme).Distinct(StringComparer.Ordinal)]
-            : Values(view, readings, column, twins, baseline, keepReading);
+            : Values(view, readings, column, twins, baseline, keepReading, isWholeEntry, dictionaryLookup);
         if (found.Count == 0) return [NoValue];
         return ReadingColumns.IsMulti(column) ? found : [string.Join(",", found)];
     }
 
-    private static IReadOnlyList<string> Values(CorpusRow row, IReadingSource? readings, string column, TwinSet? twins, BaselineCells? baseline, Func<WordReading, bool>? keepReading)
+    private static IReadOnlyList<string> Values(CorpusRow row, IReadingSource? readings, string column, TwinSet? twins, BaselineCells? baseline, Func<WordReading, bool>? keepReading, Func<string, bool>? isWholeEntry, Func<string, string?>? dictionaryLookup)
     {
+        if (column == WholeEntryColumn) return isWholeEntry is null ? [] : [isWholeEntry(row.Word.Form) ? "true" : "false"];
+        if (column == DictionaryMeaningColumn) return dictionaryLookup?.Invoke(row.Word.Form) is { } meaning ? [meaning] : [];
         if (baseline is not null && BaselineSet.IsColumn(column)) return baseline.Value(row.Word.Form, column);
         if (twins is not null && TwinSet.IsColumn(column)) return twins.Value(row.Word.Form, column);
         if (readings is null) return row.Get(column);
@@ -513,12 +553,14 @@ public static class CorpusFormsQuery
 
     /// <summary>Runs the expression; the matches and the undecided words come back from <paramref name="phon"/>.</summary>
     /// <returns>Every matching word, by token count then form. Only the ordered word types are kept (references into the corpus); a <see cref="CorpusFormRow"/> is built when it is read, so a caller that streams a file or pages holds one row at a time.</returns>
-    public static CorpusFormSelection Run(CorpusWordList corpus, QueryExpr? where, PhonSession? phon, IReadingSource? readings = null, ReadingTests? tests = null, TwinSet? twins = null, BaselineCells? baseline = null, bool withParse = false, bool withCause = false, bool withMorphSeq = false, bool withAmbiguity = false)
+    public static CorpusFormSelection Run(CorpusWordList corpus, QueryExpr? where, PhonSession? phon, IReadingSource? readings = null, ReadingTests? tests = null, TwinSet? twins = null, BaselineCells? baseline = null, bool withParse = false, bool withCause = false, bool withMorphSeq = false, bool withAmbiguity = false,
+        bool withBuilt = false, bool withPartsGloss = false, bool withWholeEntry = false, bool withDictionaryMeaning = false,
+        Func<string, bool>? isWholeEntry = null, Func<string, string?>? dictionaryLookup = null)
     {
         ArgumentNullException.ThrowIfNull(corpus);
         // Ids: the engine keeps each match's form, not its row view.
         var record = new QueryRecord(QuerySources.Forms, [], [], Examples: 0, Ids: true, Filter: where);
-        var rows = corpus.Words.Select(word => (IQueryRowView)new CorpusView(corpus.Row(word), readings, tests, twins, baseline));
+        var rows = corpus.Words.Select(word => (IQueryRowView)new CorpusView(corpus.Row(word), readings, tests, twins, baseline, isWholeEntry, dictionaryLookup));
         var outcome = QueryEngine.Execute(record, rows, Spec, phon: phon);
         var entries = new List<CorpusEntry>(outcome.Ids.Count);
         foreach (var form in outcome.Ids) if (corpus.TryGet(form, out var word)) entries.Add(word);
@@ -534,11 +576,16 @@ public static class CorpusFormsQuery
                 CauseDetail: withCause ? ReadingColumns.Values(wordReadings, ReadingColumns.CauseDetail) is [var detail] ? detail : null : null,
                 MorphSeq: withMorphSeq && readings is not null ? ReadingColumns.ShownSequences(wordReadings) : null,
                 Ambiguity: withAmbiguity ? ReadingColumns.Values(wordReadings, ReadingColumns.Ambiguity) is [var signature] ? signature : null : null,
-                AmbiguityIds: withAmbiguity && ReadingColumns.Values(wordReadings, ReadingColumns.AmbiguityIds) is { Count: > 0 } ids ? ids : null);
+                AmbiguityIds: withAmbiguity && ReadingColumns.Values(wordReadings, ReadingColumns.AmbiguityIds) is { Count: > 0 } ids ? ids : null,
+                Built: withBuilt ? BuiltReadings.Classify(wordReadings) : null,
+                PartsGloss: withPartsGloss && readings is not null ? BuiltReadings.PartsGlosses(wordReadings) : null,
+                WholeEntry: withWholeEntry && isWholeEntry is not null ? (isWholeEntry(word.Form) ? "true" : "false") : null,
+                DictionaryMeaning: withDictionaryMeaning && dictionaryLookup is not null ? dictionaryLookup(word.Form) : null);
         });
     }
 
-    private sealed class CorpusView(CorpusRow row, IReadingSource? readings, ReadingTests? tests, TwinSet? twins, BaselineCells? baseline) : IQueryRowView
+    private sealed class CorpusView(CorpusRow row, IReadingSource? readings, ReadingTests? tests, TwinSet? twins, BaselineCells? baseline,
+        Func<string, bool>? isWholeEntry, Func<string, string?>? dictionaryLookup) : IQueryRowView
     {
         public CorpusRow Row { get; } = row;
         public string Id => Row.Word.Form;
@@ -546,6 +593,8 @@ public static class CorpusFormsQuery
         public long? Tokens => Row.Word.Tokens;
         public IReadOnlyList<string> Get(string column)
         {
+            if (column == WholeEntryColumn) return isWholeEntry is null ? [] : [isWholeEntry(Row.Word.Form) ? "true" : "false"];
+            if (column == DictionaryMeaningColumn) return dictionaryLookup?.Invoke(Row.Word.Form) is { } meaning ? [meaning] : [];
             if (twins is not null && TwinSet.IsColumn(column)) return twins.Value(Row.Word.Form, column);
             if (baseline is not null && BaselineSet.IsColumn(column)) return baseline.Value(Row.Word.Form, column);
             if (readings is null) return Row.Get(column);

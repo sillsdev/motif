@@ -104,6 +104,7 @@ internal sealed class FwdataLexicon
     {
         public readonly List<(string Ws, string Text)> Form = [];
         public string? MorphType;
+        public bool IsAffix;
     }
 
     private sealed class RawAgent
@@ -173,6 +174,9 @@ internal sealed class FwdataLexicon
 
     /// <summary>Every word (in NFC) with the <see cref="ApprovedAnalysisKey"/> strings of the analyses a person approved for it.</summary>
     public IReadOnlyDictionary<string, IReadOnlySet<string>> ApprovedAnalyses { get; private init; } = new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal);
+
+    /// <summary>NFD keys (via <see cref="SIL.Motif.Contract.Dispositions.WordTypeKey.Of"/>) of non-affix entries' CitationForm, LexemeForm, and non-affix AlternateForms in <c>CurVernWss</c> (including abstract entries).</summary>
+    public IReadOnlySet<string> WholeEntryForms { get; private init; } = new HashSet<string>(StringComparer.Ordinal);
 
     /// <summary>
     /// Reads the project file, retrying for about a second while FieldWorks has it busy or is between its two renames of a save, and once more
@@ -470,7 +474,7 @@ internal sealed class FwdataLexicon
                     if (cls.StartsWith("Mo", StringComparison.Ordinal) && (cls.EndsWith("Allomorph", StringComparison.Ordinal) || cls == "MoAffixProcess")) allomorphs.Add(guid);
                     if (cls.StartsWith("Mo", StringComparison.Ordinal) && (cls.EndsWith("Allomorph", StringComparison.Ordinal) || cls == "MoAffixProcess"))
                     {
-                        var form = new RawForm();
+                        var form = new RawForm { IsAffix = cls is "MoAffixAllomorph" or "MoAffixProcess" };
                         Children(reader, (name, r) =>
                         {
                             if (name == "Form") Alternatives(r, form.Form);
@@ -524,10 +528,11 @@ internal sealed class FwdataLexicon
         var defaultVernacular = vernacularWss.Count > 0 ? vernacularWss[0] : null;
         var listedForms = forms.ToDictionary(pair => pair.Key, pair => ListedIn(pair.Value.Form, defaultVernacular), StringComparer.OrdinalIgnoreCase);
         var approved = ReadApproved(agents, wordforms, analyses, bundles);
+        var wholeEntryForms = ReadWholeEntryForms(entries, forms, vernacularWss);
         var lexicon = new FwdataLexicon
         {
             Analyses = rows, Allomorphs = allomorphs, Categories = allCategories, InflTypes = resolvedInflTypes, AnalysisWritingSystems = glossWss,
-            VernacularWritingSystem = defaultVernacular, ListedForms = listedForms, ApprovedAnalyses = approved,
+            VernacularWritingSystem = defaultVernacular, ListedForms = listedForms, ApprovedAnalyses = approved, WholeEntryForms = wholeEntryForms,
         };
         if (!withForms) return lexicon;
         var allomorphForms = forms.Select(pair => (pair.Key, Text: Best(pair.Value.Form, vernacularWss)))
@@ -547,8 +552,38 @@ internal sealed class FwdataLexicon
         {
             Analyses = rows, Allomorphs = allomorphs, Categories = allCategories, InflTypes = resolvedInflTypes, Forms = new LexiconForms(known, KnownIds(objectIds!)),
             AllomorphForms = allomorphForms, AnalysisWritingSystems = glossWss, VernacularWritingSystem = defaultVernacular,
-            ListedForms = listedForms, ApprovedAnalyses = approved,
+            ListedForms = listedForms, ApprovedAnalyses = approved, WholeEntryForms = wholeEntryForms,
         };
+    }
+
+    // NFD keys of non-affix entries (abstract ones included), without homograph digits or affix forms.
+    private static HashSet<string> ReadWholeEntryForms(List<RawEntry> entries, Dictionary<string, RawForm> forms, List<string> vernacularWss)
+    {
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in entries)
+        {
+            var lexeme = entry.Lexeme is { } lexemeId && forms.TryGetValue(lexemeId, out var foundLexeme) ? foundLexeme : null;
+            var isWholeEntry = lexeme is null
+                ? entry.Alternates.Count == 0 || entry.Alternates.Any(id => !(forms.TryGetValue(id, out var alt) && alt.IsAffix))
+                : !lexeme.IsAffix;
+            if (!isWholeEntry) continue;
+            AddVernacular(entry.Citation);
+            if (lexeme is not null) AddVernacular(lexeme.Form);
+            foreach (var altId in entry.Alternates)
+                if (forms.TryGetValue(altId, out var alt) && !alt.IsAffix)
+                    AddVernacular(alt.Form);
+        }
+        return result;
+
+        void AddVernacular(List<(string Ws, string Text)> alternatives)
+        {
+            foreach (var (ws, text) in alternatives)
+            {
+                if (string.IsNullOrWhiteSpace(text)) continue;
+                if (vernacularWss.Count > 0 && !vernacularWss.Contains(ws)) continue;
+                result.Add(SIL.Motif.Contract.Dispositions.WordTypeKey.Of(text));
+            }
+        }
     }
 
     // The bracketed notation LexiconSubjectReaders uses for affix features: [feature:value, feature:[nested]].

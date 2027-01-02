@@ -93,6 +93,8 @@ public static partial class RefusalCodes
     public const string QueryPhonFailed = "query.phon-failed";
     /// <summary>An <c>--approved</c> file cannot be read, or one of its lines is not a word with approved readings; the refusal names the line.</summary>
     public const string QueryApprovedInvalid = "query.approved-invalid";
+    /// <summary>A <c>--dictionary</c> file cannot be read, is empty, or has a malformed line; the refusal names the line when applicable.</summary>
+    public const string QueryDictionaryInvalid = "query.dictionary-invalid";
     /// <summary>A <c>--vs export:</c> file cannot be read as a words export, or lacks what the comparison needs; the refusal names what is missing and the build that wrote it.</summary>
     public const string QueryExportUnreadable = "query.export-unreadable";
     /// <summary>A <c>--vs export:</c> file is of a layout version this build does not read; the refusal names the build that wrote it.</summary>
@@ -142,6 +144,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.QueryDraftOperationNeedsTrial, FailureReason.Refused),
         Spec(RefusalCodes.QueryWriteWordsExists, FailureReason.InvalidArgument),
         Spec(RefusalCodes.QueryApprovedInvalid, FailureReason.InvalidArgument),
+        Spec(RefusalCodes.QueryDictionaryInvalid, FailureReason.InvalidArgument),
         Spec(RefusalCodes.QueryExportUnreadable, FailureReason.InvalidArgument),
         Spec(RefusalCodes.QueryExportVersion, FailureReason.InvalidArgument),
         Spec(RefusalCodes.QueryExportGrammarPartial, FailureReason.Refused),

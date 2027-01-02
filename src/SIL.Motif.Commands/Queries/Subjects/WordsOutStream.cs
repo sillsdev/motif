@@ -546,6 +546,10 @@ internal static class WordsOutStream
         if (row.Ambiguity is not null) raw["ambiguity"] = row.Ambiguity;
         if (row.AmbiguityIds is not null) raw["ambiguityIds"] = JsonSerializer.SerializeToNode(row.AmbiguityIds);
         if (row.MorphSeq is not null) raw["morphSeq"] = JsonSerializer.SerializeToNode(row.MorphSeq);
+        if (row.Built is not null) raw["built"] = row.Built;
+        if (row.PartsGloss is not null) raw["partsGloss"] = JsonSerializer.SerializeToNode(row.PartsGloss);
+        if (row.WholeEntry is not null) raw["wholeEntry"] = row.WholeEntry;
+        if (row.DictionaryMeaning is not null) raw["dictionaryMeaning"] = row.DictionaryMeaning;
         if (row.Pattern is not null) raw[WordsSubject.PatternColumn] = new JsonArray([.. GuidePatternRules.Cell(row.Pattern).Select(id => (JsonNode)id)]);
         var mapped = WordsAnswer.ReshapeRow(raw);
         if (shapeIndex is not null)
@@ -646,6 +650,10 @@ internal static class WordsOutStream
             case "ambiguity": WriteOptionalString(writer, row.Ambiguity); return;
             case "ambiguity.ids": WriteStringList(writer, row.AmbiguityIds); return;
             case "morph-seq": WriteStringList(writer, row.MorphSeq); return;
+            case "built": WriteOptionalString(writer, row.Built); return;
+            case "parts-gloss": WriteStringList(writer, row.PartsGloss); return;
+            case "whole-entry": WriteOptionalString(writer, row.WholeEntry); return;
+            case "dictionary-meaning": WriteOptionalString(writer, row.DictionaryMeaning); return;
             case WordsSubject.PatternColumn: WriteStringList(writer, GuidePatternRules.Cell(row.Pattern ?? [])); return;
             case "change.kind": WriteOptionalNfc(writer, row.Vs?.ChangeKind); return;
             case "vs.parse.state": WriteOptionalNfc(writer, row.Vs?.ParseState); return;
@@ -764,6 +772,10 @@ internal static class WordsOutStream
             case "ambiguity": if (row.Ambiguity is not null) WriteSanitized(buffer, row.Ambiguity); return;
             case "ambiguity.ids": WriteSanitizedList(buffer, row.AmbiguityIds, listSep); return;
             case "morph-seq": WriteSanitizedList(buffer, row.MorphSeq, listSep); return;
+            case "built": if (row.Built is not null) WriteSanitized(buffer, row.Built); return;
+            case "parts-gloss": WriteSanitizedList(buffer, row.PartsGloss, listSep); return;
+            case "whole-entry": if (row.WholeEntry is not null) WriteSanitized(buffer, row.WholeEntry); return;
+            case "dictionary-meaning": if (row.DictionaryMeaning is not null) WriteSanitized(buffer, row.DictionaryMeaning); return;
             case WordsSubject.PatternColumn: WriteSanitizedList(buffer, GuidePatternRules.Cell(row.Pattern ?? []), listSep); return;
             case "change.kind": if (row.Vs?.ChangeKind is not null) WriteSanitized(buffer, OutputText.Nfc(row.Vs.ChangeKind)); return;
             case "disposition": if (row.Disposition is not null) WriteSanitized(buffer, OutputText.Nfc(row.Disposition)); return;

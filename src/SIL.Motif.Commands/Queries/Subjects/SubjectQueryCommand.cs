@@ -34,6 +34,8 @@ public static class SubjectQueryCommand
             return CommandOutcome<JsonObject>.Refused(changedRefused);
         if (ReadFileGuard.Check(request.ExpectGoldDoubled, request.ProjectPath, actor, argument: "expect_gold_doubled") is { } doubledRefused)
             return CommandOutcome<JsonObject>.Refused(doubledRefused);
+        if (ReadFileGuard.Check(request.Dictionary, request.ProjectPath, actor, argument: "dictionary") is { } dictionaryRefused)
+            return CommandOutcome<JsonObject>.Refused(dictionaryRefused);
         if (request.Out is { } target && target is not ("true" or "") && OutFileGuard.Check(target, request.Force, request.ProjectPath, actor) is { } unwritable)
             return CommandOutcome<JsonObject>.Refused(unwritable);
         var output = request.Out is null ? null : new SubjectOut(request.Out, request.Format ?? "tsv", request.Force, request.Limit);
@@ -53,8 +55,10 @@ public static class SubjectQueryCommand
             return Refuse(request.Subject, "--max-words limits the words --in parses: add --in file:<words>, corpus:<paths> or texts, or drop --max-words.", "max-words");
         if (request.Scope is not null && request.Subject != ReadSubjects.Affected.Name)
             return Refuse(request.Subject, $"--scope is read by affected only, not by {request.Subject}.", "scope");
-        if (!isWords && (request.Twin is { Count: > 0 } || request.NoWait || request.NoParse || request.Sample is not null))
-            return Refuse(request.Subject, $"--twin, --no-wait, --no-parse and --sample are read by words only, not by {request.Subject}.", request.Twin is { Count: > 0 } ? "twin" : request.NoWait ? "no-wait" : request.NoParse ? "no-parse" : "sample");
+        if (!isWords && (request.Twin is { Count: > 0 } || request.NoWait || request.NoParse || request.Sample is not null || request.Dictionary is not null))
+            return Refuse(request.Subject, $"--twin, --no-wait, --no-parse, --sample and --dictionary are read by words only, not by {request.Subject}.", request.Twin is { Count: > 0 } ? "twin" : request.NoWait ? "no-wait" : request.NoParse ? "no-parse" : request.Dictionary is not null ? "dictionary" : "sample");
+        if (request.Dictionary is not null && string.IsNullOrWhiteSpace(request.Dictionary))
+            return Refuse(request.Subject, "--dictionary names a file; the value is blank.", "dictionary");
         if (request.Signature is not null && !isWords)
             return Refuse(request.Subject, $"--signature is read by words only, not by {request.Subject}.", "signature");
         if (!SIL.Motif.Contract.Query.Readings.SignatureForms.TryParse(request.Signature, out _))
