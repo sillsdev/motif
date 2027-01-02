@@ -1,6 +1,6 @@
 {
   "name": "motif_edit_natural_class_features",
-  "description": "Edit a class\u0027s features. Research first: motif_guide topic nasal-assimilation; check best practice. Use only if a class defined by features picks the wrong sounds; otherwise use compose-edit-natural-class for a class defined by segments. Every rule and environment using it changes too (guide nasal-assimilation). Stages a change to the feature values that define a feature-based natural class: set a constraint, where a feature the class already constrains takes the new value in place, and clear constraints. The class must keep at least one constraint and a segment class is refused, and the response lists the environments, rules and insertions that use the class. Nothing touches the live project until Apply.\nCommand: compose-edit-natural-class-features. Agent class: Draft.",
+  "description": "Edit a class\u0027s features. Research first: motif_guide topic nasal-assimilation; check best practice. Use only if a class defined by features picks the wrong sounds; otherwise use compose-edit-natural-class for a class defined by segments. Every rule and environment using it changes too (guide nasal-assimilation). Stages a change to the feature values that define a feature-based natural class (set constraints in place or clear them), renames it or changes its abbreviation (rewriting matching environment strings), or any combination. The class must keep at least one constraint and a segment class is refused, and the response lists the environments, rules and insertions that use the class plus any rewritten environments. Nothing touches the live project until Apply.\nCommand: compose-edit-natural-class-features. Agent class: Draft.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -38,6 +38,26 @@
           "type": "string"
         },
         "description": "Ids of features whose constraint is removed."
+      },
+      "writing_system": {
+        "type": "string",
+        "description": "Writing system of the class name and/or abbreviation. Give with expected_name and name, expected_abbreviation and abbreviation, or both."
+      },
+      "expected_name": {
+        "type": "string",
+        "description": "The class name the project must currently have in writing_system."
+      },
+      "name": {
+        "type": "string",
+        "description": "The requested nonblank class name."
+      },
+      "expected_abbreviation": {
+        "type": "string",
+        "description": "The class abbreviation the project must currently have in writing_system."
+      },
+      "abbreviation": {
+        "type": "string",
+        "description": "The requested class abbreviation (letters, digits or hyphens); environment strings referencing the old abbreviation are rewritten in the same Draft."
       },
       "project": {
         "type": "string",

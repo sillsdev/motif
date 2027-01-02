@@ -1112,6 +1112,97 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void EditNaturalClassRenameMembersAndAbbreviationReplayCleanlyAndNameOnlyIsParseNeutral()
+    {
+        using var cache = pristine.NewScratch();
+        var path = cache.ProjectId.Path;
+        var classId = CanonicalId.Mint();
+        var envId = CanonicalId.Mint();
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var data = cache.LangProject.PhonologicalDataOA;
+            var set = data.PhonemeSetsOS.FirstOrDefault() ?? cache.ServiceLocator.GetInstance<IPhPhonemeSetFactory>().Create();
+            if (!data.PhonemeSetsOS.Contains(set)) data.PhonemeSetsOS.Add(set);
+            var phoneme = cache.ServiceLocator.GetInstance<IPhPhonemeFactory>().Create();
+            set.PhonemesOC.Add(phoneme);
+            phoneme.Name.set_String(cache.DefaultAnalWs, SIL.LCModel.Core.Text.TsStringUtils.MakeString("a", cache.DefaultAnalWs));
+            var code = cache.ServiceLocator.GetInstance<IPhCodeFactory>().Create();
+            phoneme.CodesOS.Add(code);
+            code.Representation.set_String(cache.DefaultVernWs, SIL.LCModel.Core.Text.TsStringUtils.MakeString("a", cache.DefaultVernWs));
+
+            var nc = cache.ServiceLocator.GetInstance<IPhNCSegmentsFactory>().Create();
+            data.NaturalClassesOS.Add(nc);
+            nc.Name.set_String(cache.DefaultAnalWs, SIL.LCModel.Core.Text.TsStringUtils.MakeString("Vowels", cache.DefaultAnalWs));
+            nc.Abbreviation.set_String(cache.DefaultAnalWs, SIL.LCModel.Core.Text.TsStringUtils.MakeString("V", cache.DefaultAnalWs));
+            nc.SegmentsRC.Add(phoneme);
+            classId = CanonicalId.FromGuid(nc.Guid);
+
+            var env = cache.ServiceLocator.GetInstance<IPhEnvironmentFactory>().Create();
+            data.EnvironmentsOS.Add(env);
+            env.Name.set_String(cache.DefaultAnalWs, SIL.LCModel.Core.Text.TsStringUtils.MakeString("after-V", cache.DefaultAnalWs));
+            env.StringRepresentation = SIL.LCModel.Core.Text.TsStringUtils.MakeString("/ [V] _", cache.DefaultVernWs);
+            envId = CanonicalId.FromGuid(env.Guid);
+        });
+        new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(cache);
+        cache.Dispose();
+
+        const string version = "0.1.0";
+        const string draft = "edit-natural-class-rename";
+        Assert.True(ProposalCommands.New(new(path, version, draft, "Rename a natural class"), TestActors.Person).Succeeded);
+        var rename = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, draft,
+            "compose-edit-natural-class", JsonSerializer.Serialize(new
+            {
+                target = classId.Value, writingSystem = "en", expectedName = "Vowels", name = "Vocoids",
+                expectedAbbreviation = "V", abbreviation = "Vw",
+            })), TestActors.Person);
+        Assert.True(rename.Succeeded, rename.Refusal?.Message);
+        Assert.Contains(rename.Value!.RelatedObjects!, item =>
+            item.Kind == NaturalClassRenameAuthoring.RewrittenEnvironmentKind && item.Id == envId.Value);
+
+        var proposal = ReadDraftProposal(path, draft);
+        using var beforeRename = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path);
+        using var scratch = DryRunScratch.Adopt(
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path), "Natural class rename replay");
+        ProposalDryRunner.Run(scratch, proposal);
+        var repo = scratch.PeekCache().ServiceLocator.GetInstance<ICmObjectRepository>();
+        var storedClass = (IPhNCSegments)repo.GetObject(classId.ToGuid());
+        var wsHandle = scratch.PeekCache().WritingSystemFactory.GetWsFromStr("en");
+        Assert.Equal("Vocoids", storedClass.Name.get_String(wsHandle).Text);
+        Assert.Equal("Vw", storedClass.Abbreviation.get_String(wsHandle).Text);
+        Assert.Equal("/ [Vw] _", ((IPhEnvironment)repo.GetObject(envId.ToGuid())).StringRepresentation.Text);
+        var renameMarks = SIL.Motif.Commands.Affected.AffectedMarks.Compute(proposal.Operations, beforeRename, scratch.PeekCache());
+        Assert.Empty(renameMarks.Unmarkable);
+
+        // A Draft that only changes the class name is parse-neutral and Readiness-exempt.
+        const string nameOnlyDraft = "edit-natural-class-name-only";
+        Assert.True(ProposalCommands.New(new(path, version, nameOnlyDraft, "Rename class label only"), TestActors.Person).Succeeded);
+        var nameOnly = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, nameOnlyDraft,
+            "compose-edit-natural-class", JsonSerializer.Serialize(new
+            {
+                target = classId.Value, writingSystem = "en", expectedName = "Vowels", name = "LowVowels",
+            })), TestActors.Person);
+        Assert.True(nameOnly.Succeeded, nameOnly.Refusal?.Message);
+        var nameOnlyProposal = ReadDraftProposal(path, nameOnlyDraft);
+        var nameOnlyOp = Assert.Single(nameOnlyProposal.Operations);
+        Assert.Equal(ParseImpactKind.AlwaysInert, ParseImpactRegistry.ForKind(nameOnlyOp.Kind).Kind);
+        Assert.Equal(TrialExemption.BothTrialAndReadiness, ParseImpactRegistry.ForKind(nameOnlyOp.Kind).Exemption);
+        Assert.Contains(nameOnlyOp.Kind, BlackRecords.ParseNeutralGrammarLabelKinds);
+        using var nameOnlyScratch = DryRunScratch.Adopt(
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path), "Natural class name-only replay");
+        var nameOnlyRun = ProposalDryRunner.Run(nameOnlyScratch, nameOnlyProposal);
+        var nameOnlyMarks = SIL.Motif.Commands.Affected.AffectedMarks.Compute(
+            nameOnlyProposal.Operations, beforeRename, nameOnlyScratch.PeekCache());
+        Assert.Empty(nameOnlyMarks.Unmarkable);
+        Assert.Empty(nameOnlyMarks.Queries);
+        Assert.Equal(OperationParseImpact.MetadataExemptionReason,
+            OperationParseImpact.ExemptionReasonFor(nameOnlyProposal, nameOnlyRun.ExpectedEffects));
+        Assert.Equal(ParseImpactKind.ConditionallyInert,
+            ParseImpactRegistry.ForKind(MoInflAffixTemplateNameOperationKinds.SetName).Kind);
+        Assert.Equal(ParseInertCondition.StratumGuardedName,
+            ParseImpactRegistry.ForKind(MoInflAffixTemplateNameOperationKinds.SetName).Condition);
+    }
+
+    [Fact]
     public void EditAllomorphConditionTwiceInOneDraftChecksDraftStateAndReportsReplacedOperations()
     {
         using var cache = pristine.NewScratch();

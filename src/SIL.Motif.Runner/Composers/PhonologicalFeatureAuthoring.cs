@@ -207,20 +207,62 @@ public static class EditPhonemeFeaturesComposer
     }
 }
 
-/// <summary>Sets or clears the feature constraints of one feature-defined natural class.</summary>
+/// <summary>Sets or clears the feature constraints of one feature-defined natural class, renames it or changes its abbreviation, or both.</summary>
+/// <param name="Target">The feature-defined natural class.</param>
+/// <param name="Set">Feature values to set; a feature already specified takes the new value.</param>
+/// <param name="Clear">Features whose specification is removed.</param>
+/// <param name="Rename">Guarded name and/or abbreviation changes in one writing system; null when neither is edited.</param>
+public sealed record EditNaturalClassFeaturesIntent(CanonicalId Target, IReadOnlyList<PhonologicalFeatureValue> Set,
+    IReadOnlyList<CanonicalId> Clear, NaturalClassRename? Rename = null);
+
+/// <summary>Parses the closed intent for editing a feature-defined natural class's constraints, name, or abbreviation.</summary>
+public static class EditNaturalClassFeaturesIntentParser
+{
+    private const string ConstructName = "EditNaturalClassFeatures";
+
+    public static EditNaturalClassFeaturesIntent Parse(JsonElement input)
+    {
+        SoundSystemIntentParsing.Object(input, ConstructName, "target", "set", "clear",
+            "writingSystem", "expectedName", "name", "expectedAbbreviation", "abbreviation");
+        IReadOnlyList<PhonologicalFeatureValue> set = SoundSystemIntentParsing.Features(input, "set") ?? [];
+        IReadOnlyList<CanonicalId> clear = input.TryGetProperty("clear", out _) ? SoundSystemIntentParsing.Ids(input, "clear", true) : [];
+        var rename = NaturalClassRenameAuthoring.Parse(input, ConstructName);
+        if (set.Count == 0 && clear.Count == 0 && rename is null)
+            throw new SIL.Motif.Contract.Parsing.ContractParseException(
+                $"'{ConstructName}': give set and/or clear, or writingSystem with expectedName/name and/or expectedAbbreviation/abbreviation, or both.");
+        return new(SoundSystemIntentParsing.Id(input, "target"), set, clear, rename);
+    }
+}
+
+/// <summary>Sets or clears the feature constraints of one feature-defined natural class, renames it or changes its abbreviation, or both.</summary>
 public static class EditNaturalClassFeaturesComposer
 {
-    public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, EditFeatureValuesIntent intent, Func<CanonicalId>? mintId = null)
+    private const string ConstructName = "EditNaturalClassFeatures";
+    private const string Rationale = "Authored by the EditNaturalClassFeatures composer.";
+
+    public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, EditNaturalClassFeaturesIntent intent,
+        Func<CanonicalId>? mintId = null, bool checkExpected = true)
     {
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(intent);
-        var naturalClass = ReferenceFieldLowering.Resolve<IPhNaturalClass>(cache, intent.Target, "EditNaturalClassFeatures");
+        var hasFeatures = intent.Set.Count > 0 || intent.Clear.Count > 0;
+        if (!hasFeatures && intent.Rename is null)
+            throw new InvalidOperationException(
+                $"'{ConstructName}': nothing to set, clear, or rename.");
+        var naturalClass = ReferenceFieldLowering.Resolve<IPhNaturalClass>(cache, intent.Target, ConstructName);
         if (!cache.LangProject.PhonologicalDataOA.NaturalClassesOS.Contains(naturalClass))
             throw new InvalidOperationException("The natural class is not owned by this project.");
         if (naturalClass is not IPhNCFeatures features)
             throw new InvalidOperationException(
                 "A segment class has no feature constraints; change its members with compose-edit-natural-class.");
-        return FeatureStructureEdit.Build(cache, "EditNaturalClassFeatures", intent, features.FeaturesOA,
-            PhNCFeaturesFeaturesOperationKinds.Create, true, mintId);
+        var featureOps = hasFeatures
+            ? FeatureStructureEdit.Build(cache, ConstructName,
+                new EditFeatureValuesIntent(intent.Target, intent.Set, intent.Clear),
+                features.FeaturesOA, PhNCFeaturesFeaturesOperationKinds.Create, true, mintId)
+            : Array.Empty<OperationEnvelope>();
+        if (intent.Rename is not { } rename) return featureOps;
+        var renameOps = NaturalClassRenameAuthoring.Build(cache, naturalClass, intent.Target, rename,
+            checkExpected, ConstructName, Rationale, featureOps, mintId);
+        return featureOps.Concat(renameOps).ToArray();
     }
 }

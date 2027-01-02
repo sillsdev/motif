@@ -7,7 +7,9 @@ motif compose-edit-natural-class --project language.fwdata --draft <name> \
   --intent '{"target":"<classId>","expectedMembers":["<phonemeId>","<phonemeId>"],"members":["<phonemeId>"]}'
 ```
 
-The closed intent names an existing segment natural class, its exact current phoneme identities and the requested distinct phoneme identities. Both lists must be nonempty, the current list must still match, and every requested phoneme must belong to this project's first phoneme set. The class keeps its identity, abbreviation and subtype; a feature class cannot be converted in place.
+The closed intent names an existing segment natural class and gives its exact current and requested distinct phoneme identities (`expectedMembers`, `members`), a guarded rename and/or abbreviation change (`writingSystem`, `expectedName`/`name`, `expectedAbbreviation`/`abbreviation`), or any combination. When member lists are given, both must be nonempty, the current list must still match, and every requested phoneme must belong to this project's first phoneme set. Duplicate names or abbreviations across natural classes are refused. Changing the effective abbreviation rewrites `[oldAbbrev]` to `[newAbbrev]` in every environment string that references it in the same Draft and lists each rewritten environment as `environment-rewritten` in `RelatedObjects`; if any matching environment cannot be rewritten cleanly, the edit is refused without staging anything. The class keeps its identity and subtype; a feature class cannot be converted in place.
+
+Renaming a natural class's `name` alone changes no parse reading and needs no Trial. Member edits and abbreviation changes still need a Dry Run and a bounded Trial.
 
 The response lists rewrite rules, environments and natural-class insertions that still use the class. Those references keep using the edited class. If only some users should follow a new definition, create a separate class and use `compose-relink-natural-class` for the intended users. Finish the Draft, inspect its Dry Run, and run a bounded Trial on the corrected form and a productive held-out form. Nothing touches the live project until Apply.
 

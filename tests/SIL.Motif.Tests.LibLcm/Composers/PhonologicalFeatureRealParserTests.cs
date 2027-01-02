@@ -96,7 +96,7 @@ public sealed class PhonologicalFeatureRealParserTests(PristineProjectFixture pr
         Assert.False(await ParsesAs("mta", second));
 
         SoundSystemComposerTests.Execute(cache, EditNaturalClassFeaturesComposer.Build(cache,
-            new(labials, [coronal], [])));
+            new EditNaturalClassFeaturesIntent(labials, [coronal], [])));
         loader.Save(cache);
         Assert.False(await ParsesAs("mpa", first));
         Assert.True(await ParsesAs("mta", second));

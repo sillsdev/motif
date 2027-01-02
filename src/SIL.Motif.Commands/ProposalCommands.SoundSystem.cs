@@ -197,8 +197,7 @@ public static partial class ProposalCommands
         if (step.Verb != "compose-edit-natural-class" || step.Authored is not { } input ||
             input.ValueKind != JsonValueKind.Object || !input.TryGetProperty("target", out var target) ||
             target.ValueKind != JsonValueKind.String || CanonicalId.TryParse(target.GetString(), out _) ||
-            operation.Target is not { } id || operation.Kind is not
-                (PhNCSegmentsSegmentsOperationKinds.AddRefSegments or PhNCSegmentsSegmentsOperationKinds.RemoveRefSegments))
+            operation.Target is not { } id || !EditNaturalClassDefinition.MatchesAuthoredSection(input, operation))
             return false;
         var naturalClass = cache.LangProject.PhonologicalDataOA.NaturalClassesOS
             .FirstOrDefault(candidate => candidate.Guid == id.ToGuid());
@@ -1329,6 +1328,10 @@ public static partial class ProposalCommands
         // Affix template slot edits and per-writing-system name edits touch disjoint properties and commute.
         private readonly Dictionary<Guid, List<int>> _templateSlotsByTarget = new();
         private readonly Dictionary<Guid, List<int>> _templateNamesByTarget = new();
+        // Natural-class member edits, per-writing-system names and abbreviations touch disjoint properties and commute.
+        private readonly Dictionary<Guid, List<int>> _naturalClassMembersByTarget = new();
+        private readonly Dictionary<Guid, List<int>> _naturalClassNamesByTarget = new();
+        private readonly Dictionary<Guid, List<int>> _naturalClassAbbreviationsByTarget = new();
         private Dictionary<Guid, List<int>>? _byAfterReference;
         private Dictionary<string, List<int>>? _deletesByEntry;
         private int _clearingIndexedCount;
@@ -1359,6 +1362,9 @@ public static partial class ProposalCommands
                 _createEntriesByTarget.Clear();
                 _templateSlotsByTarget.Clear();
                 _templateNamesByTarget.Clear();
+                _naturalClassMembersByTarget.Clear();
+                _naturalClassNamesByTarget.Clear();
+                _naturalClassAbbreviationsByTarget.Clear();
                 for (var prior = 0; prior < Operations.Count; prior++) IndexTarget(Operations[prior], prior);
             }
             foreach (var operation in batch)
@@ -1397,7 +1403,13 @@ public static partial class ProposalCommands
                         ? _templateSlotsByTarget
                         : EditAffixTemplateDefinition.IsNameOperation(operation.Kind)
                             ? _templateNamesByTarget
-                            : ByTarget;
+                            : EditNaturalClassDefinition.IsMemberOperation(operation.Kind)
+                                ? _naturalClassMembersByTarget
+                                : EditNaturalClassDefinition.IsNameOperation(operation.Kind)
+                                    ? _naturalClassNamesByTarget
+                                    : EditNaturalClassDefinition.IsAbbreviationOperation(operation.Kind)
+                                        ? _naturalClassAbbreviationsByTarget
+                                        : ByTarget;
             // An editor this one waits on would only be dropped again as implied, so it leaves the list.
             if (_inOrder && index == ByTarget && operation.DependsOn.Count > 0 &&
                 ByTarget.TryGetValue(modified.ToGuid(), out var earlier))
@@ -1541,10 +1553,31 @@ public static partial class ProposalCommands
                         string.Equals(priorWs, ws, StringComparison.OrdinalIgnoreCase))
                         found.Add(position);
             }
+            else if (EditNaturalClassDefinition.IsMemberOperation(operation.Kind))
+                found.AddRange(PositionsMatching(_naturalClassMembersByTarget, references));
+            else if (EditNaturalClassDefinition.IsNameOperation(operation.Kind))
+            {
+                var ws = EditNaturalClassDefinition.LabelWritingSystem(operation);
+                foreach (var position in PositionsMatching(_naturalClassNamesByTarget, references))
+                    if (ws is null || EditNaturalClassDefinition.LabelWritingSystem(Operations[position]) is not { } priorWs ||
+                        string.Equals(priorWs, ws, StringComparison.OrdinalIgnoreCase))
+                        found.Add(position);
+            }
+            else if (EditNaturalClassDefinition.IsAbbreviationOperation(operation.Kind))
+            {
+                var ws = EditNaturalClassDefinition.LabelWritingSystem(operation);
+                foreach (var position in PositionsMatching(_naturalClassAbbreviationsByTarget, references))
+                    if (ws is null || EditNaturalClassDefinition.LabelWritingSystem(Operations[position]) is not { } priorWs ||
+                        string.Equals(priorWs, ws, StringComparison.OrdinalIgnoreCase))
+                        found.Add(position);
+            }
             else
             {
                 found.AddRange(PositionsMatching(_templateSlotsByTarget, references));
                 found.AddRange(PositionsMatching(_templateNamesByTarget, references));
+                found.AddRange(PositionsMatching(_naturalClassMembersByTarget, references));
+                found.AddRange(PositionsMatching(_naturalClassNamesByTarget, references));
+                found.AddRange(PositionsMatching(_naturalClassAbbreviationsByTarget, references));
             }
             found.Sort();
             return found;

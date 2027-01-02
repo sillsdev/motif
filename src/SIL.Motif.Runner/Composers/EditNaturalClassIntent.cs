@@ -6,24 +6,40 @@ using SIL.Motif.Contract.Parsing;
 
 namespace SIL.Motif.Runner.Composers;
 
-/// <summary>Changes the segment members of one existing natural class after checking its current identities.</summary>
+/// <summary>Changes the segment members of one existing natural class, renames it or changes its abbreviation, or both.</summary>
 /// <param name="Target">The existing natural class identity.</param>
-/// <param name="ExpectedMembers">The exact segment identities the class currently contains.</param>
-/// <param name="Members">The distinct existing segment identities the class should contain.</param>
+/// <param name="ExpectedMembers">The exact segment identities the class currently contains; null when members are not edited.</param>
+/// <param name="Members">The distinct existing segment identities the class should contain; null when members are not edited.</param>
+/// <param name="Rename">Guarded name and/or abbreviation changes in one writing system; null when neither is edited.</param>
 public sealed record EditNaturalClassIntent(CanonicalId Target,
-    IReadOnlyList<CanonicalId> ExpectedMembers, IReadOnlyList<CanonicalId> Members);
+    IReadOnlyList<CanonicalId>? ExpectedMembers = null, IReadOnlyList<CanonicalId>? Members = null,
+    NaturalClassRename? Rename = null);
 
-/// <summary>Parses the closed identity lists for an existing segment-class edit.</summary>
+/// <summary>Parses the closed intent for an existing segment-class edit.</summary>
 public static class EditNaturalClassIntentParser
 {
-    /// <summary>Parses a natural-class edit request with canonical identity arrays.</summary>
+    private const string ConstructName = "EditNaturalClass";
+
+    /// <summary>Parses a natural-class edit request with optional member lists and/or rename fields.</summary>
     /// <param name="authored">The JSON object authored by the caller.</param>
     /// <exception cref="ContractParseException">The object contains unsupported fields or malformed identities.</exception>
     public static EditNaturalClassIntent Parse(JsonElement authored)
     {
-        SoundSystemIntentParsing.Object(authored, "EditNaturalClass", "target", "expectedMembers", "members");
+        SoundSystemIntentParsing.Object(authored, ConstructName, "target", "expectedMembers", "members",
+            "writingSystem", "expectedName", "name", "expectedAbbreviation", "abbreviation");
+        var hasExpected = authored.TryGetProperty("expectedMembers", out _);
+        var hasMembers = authored.TryGetProperty("members", out _);
+        if (hasExpected != hasMembers)
+            throw new ContractParseException(
+                $"'{ConstructName}': 'expectedMembers' and 'members' must be supplied together.");
+        var rename = NaturalClassRenameAuthoring.Parse(authored, ConstructName);
+        if (!hasMembers && rename is null)
+            throw new ContractParseException(
+                $"'{ConstructName}': give expectedMembers with members, or writingSystem with expectedName/name and/or expectedAbbreviation/abbreviation, or both.");
         return new(SoundSystemIntentParsing.Id(authored, "target"),
-            Ids(authored, "expectedMembers"), Ids(authored, "members"));
+            hasExpected ? Ids(authored, "expectedMembers") : null,
+            hasMembers ? Ids(authored, "members") : null,
+            rename);
     }
 
     private static CanonicalId[] Ids(JsonElement authored, string name)

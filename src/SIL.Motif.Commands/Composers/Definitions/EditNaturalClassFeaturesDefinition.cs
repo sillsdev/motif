@@ -7,8 +7,8 @@ using SIL.Motif.Runner.Composers;
 
 namespace SIL.Motif.Commands;
 
-/// <summary>Sets or clears the feature constraints of one feature-defined natural class.</summary>
-internal sealed class EditNaturalClassFeaturesDefinition : ComposerDefinition<EditFeatureValuesIntent>
+/// <summary>Sets or clears the feature constraints of one feature-defined natural class, renames it or changes its abbreviation, or both.</summary>
+internal sealed class EditNaturalClassFeaturesDefinition : ComposerDefinition<EditNaturalClassFeaturesIntent>
 {
     /// <inheritdoc />
     public override string Verb => "compose-edit-natural-class-features";
@@ -25,22 +25,38 @@ internal sealed class EditNaturalClassFeaturesDefinition : ComposerDefinition<Ed
         Field.Nested("set", IntentShape.Of(
             Field.Id("feature", IdRole.Reference, required: true),
             Field.Id("value", IdRole.Reference, required: true)), many: true),
-        Field.Ids("clear", IdRole.Reference));
+        Field.Ids("clear", IdRole.Reference),
+        Field.Text("writingSystem"),
+        Field.Text("expectedName"),
+        Field.Text("name"),
+        Field.Text("expectedAbbreviation"),
+        Field.Text("abbreviation"))
+        .Together("expectedName", "name")
+        .Together("expectedAbbreviation", "abbreviation");
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
         new(CommandSurface.Released, AgentClass.Draft, ToolName: "motif_edit_natural_class_features");
 
     /// <inheritdoc />
-    public override EditFeatureValuesIntent Parse(JsonElement authored) => EditFeatureValuesIntentParser.Parse(authored, "EditNaturalClassFeatures");
+    public override EditNaturalClassFeaturesIntent Parse(JsonElement authored) =>
+        EditNaturalClassFeaturesIntentParser.Parse(authored);
 
     /// <inheritdoc />
-    public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, EditFeatureValuesIntent intent) =>
+    public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, EditNaturalClassFeaturesIntent intent) =>
         EditNaturalClassFeaturesComposer.Build(context.Cache, intent, context.MintId);
 
     /// <inheritdoc />
-    public override IReadOnlyList<ComposedRelatedObject>? RelatedObjects(LcmCache cache, EditFeatureValuesIntent intent) =>
-        EditNaturalClassComposer.ReadAffectedUsers(cache, intent.Target)
-            .Concat(NaturalClassMembershipChanges.ReportFeatureEdit(cache, intent, targetIsClass: true))
+    public override IReadOnlyList<ComposedRelatedObject>? RelatedObjects(LcmCache cache, EditNaturalClassFeaturesIntent intent)
+    {
+        var users = EditNaturalClassComposer.ReadAffectedUsers(cache, intent.Target);
+        var membership = intent.Set.Count > 0 || intent.Clear.Count > 0
+            ? NaturalClassMembershipChanges.ReportFeatureEdit(
+                cache, new EditFeatureValuesIntent(intent.Target, intent.Set, intent.Clear), targetIsClass: true)
+            : [];
+        var rewritten = NaturalClassRenameAuthoring.ReadRewrittenEnvironments(
+            cache, intent.Target, intent.Rename, "EditNaturalClassFeatures");
+        return users.Concat(membership).Concat(rewritten)
             .DistinctBy(item => (item.Kind, item.Id)).ToArray();
+    }
 }

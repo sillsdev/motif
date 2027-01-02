@@ -146,7 +146,8 @@ public sealed class ParsimonyToolSurfaceTests
             ["motif_edit_allomorph_condition"] =
                 ["draft", "target", "field", "expected_environments", "environments"],
             ["motif_order_allomorphs"] = ["draft", "target", "expected_alternates", "alternates"],
-            ["motif_edit_natural_class"] = ["draft", "target", "expected_members", "members"],
+            ["motif_edit_natural_class"] =
+                ["draft", "target", "expected_members", "members", "writing_system", "expected_name", "name", "expected_abbreviation", "abbreviation"],
             ["motif_relink_natural_class"] =
                 ["draft", "source", "replacement", "replacement_creation_operation", "environments", "rule_contexts"],
         };

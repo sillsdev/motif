@@ -126,15 +126,51 @@ public sealed class PhonologicalFeatureComposerTests(PristineProjectFixture pris
             () => AuthorNaturalClassComposer.Build(cache, new("stops", "STP", Members: [phoneme])));
         var stored = (IPhNCFeatures)cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(featureClass.ToGuid());
         SoundSystemComposerTests.Execute(cache, EditNaturalClassFeaturesComposer.Build(cache,
-            new(featureClass, [nasal[0], voice[1]], [])));
+            new EditNaturalClassFeaturesIntent(featureClass, [nasal[0], voice[1]], [])));
         Assert.Equal(2, stored.FeaturesOA!.FeatureSpecsOC.Count);
         SoundSystemComposerTests.Execute(cache, EditNaturalClassFeaturesComposer.Build(cache,
-            new(featureClass, [], [voice[1].Feature])));
+            new EditNaturalClassFeaturesIntent(featureClass, [], [voice[1].Feature])));
         Assert.Single(stored.FeaturesOA!.FeatureSpecsOC);
         Assert.Throws<InvalidOperationException>(() => EditNaturalClassFeaturesComposer.Build(cache,
-            new(featureClass, [], [nasal[0].Feature])));
+            new EditNaturalClassFeaturesIntent(featureClass, [], [nasal[0].Feature])));
         Assert.Throws<InvalidOperationException>(() => EditNaturalClassFeaturesComposer.Build(cache,
-            new(segmentClass, [voice[0]], [])));
+            new EditNaturalClassFeaturesIntent(segmentClass, [voice[0]], [])));
+    }
+
+    [Fact]
+    public void AFeatureNaturalClassCanBeRenamedAndAbbreviationChangeRewritesEnvironments()
+    {
+        using var cache = pristine.NewScratch();
+        var voice = DefineBinary(cache, "voice", out _);
+        var all = new List<OperationEnvelope>();
+        var b = SoundSystemComposerTests.Compose(cache, all,
+            () => AuthorPhonemeComposer.Build(cache, new("b", ["b"])));
+        var featureClass = SoundSystemComposerTests.Compose(cache, all,
+            () => AuthorNaturalClassComposer.Build(cache, new("voiced", "VCD", Features: [voice[0]])));
+        _ = SoundSystemComposerTests.Compose(cache, all,
+            () => AuthorNaturalClassComposer.Build(cache, new("other", "OTH", Members: [b])));
+        var env = SoundSystemComposerTests.Compose(cache, all,
+            () => AuthorEnvironmentComposer.Build(cache, new("before-VCD", [], [new(NaturalClass: featureClass)])));
+        var wsTag = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
+
+        Assert.Throws<InvalidOperationException>(() => EditNaturalClassFeaturesComposer.Build(cache,
+            new EditNaturalClassFeaturesIntent(featureClass, [], [],
+                new(wsTag, ExpectedName: "voiced", Name: "other"))));
+        Assert.Throws<InvalidOperationException>(() => EditNaturalClassFeaturesComposer.Build(cache,
+            new EditNaturalClassFeaturesIntent(featureClass, [], [],
+                new(wsTag, ExpectedAbbreviation: "VCD", Abbreviation: "OTH"))));
+
+        var ops = EditNaturalClassFeaturesComposer.Build(cache,
+            new EditNaturalClassFeaturesIntent(featureClass, [], [],
+                new(wsTag, ExpectedName: "voiced", Name: "VoicedObstruents", ExpectedAbbreviation: "VCD", Abbreviation: "VO")));
+        SoundSystemComposerTests.Execute(cache, ops);
+
+        var repo = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
+        var stored = (IPhNCFeatures)repo.GetObject(featureClass.ToGuid());
+        Assert.Equal("VoicedObstruents", stored.Name.get_String(cache.DefaultAnalWs).Text);
+        Assert.Equal("VO", stored.Abbreviation.get_String(cache.DefaultAnalWs).Text);
+        Assert.Equal("/  _ [VO]", ((IPhEnvironment)repo.GetObject(env.ToGuid())).StringRepresentation.Text);
+        Assert.Single(stored.FeaturesOA!.FeatureSpecsOC);
     }
 
     [Fact]
