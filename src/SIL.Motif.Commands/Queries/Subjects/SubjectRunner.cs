@@ -331,6 +331,8 @@ internal static class SubjectSources
             "senses" => readers.Senses(needed),
             "objects" => new GrammarObjectSubjectReaders(cache, projectName).Objects(needed),
             "uses" => new GrammarObjectSubjectReaders(cache).Uses(needed),
+            "lexical-relation-types" => new LexicalRelationSubjectReaders(cache).Types(needed),
+            "lexical-relations" => new LexicalRelationSubjectReaders(cache).Relations(needed),
             _ => throw new ArgumentOutOfRangeException(nameof(subject), subject, null),
         };
     }

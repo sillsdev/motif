@@ -292,8 +292,41 @@ public static class ReadSubjects
         Preset("patterns", "Each ambiguity pattern it owns as {id, name, by, class, at, pos, inflclass, slot, stamp, morphemes, retired, state, problems, forms}, each form {id, name, morphemes, problem}. A section with more patterns than fit the read budget ends the list with {omitted, next}: next is the call for the patterns left.", SubjectColumnKind.Multi),
     ], ["id", "number", "title", "links", "words"], "id", "motif query guide --project <fwdata> --where 'cites is <id>'");
 
+    /// <summary>Lexical relation types: one row per ILexRefType.</summary>
+    public static readonly SubjectDescriptor LexicalRelationTypes = new("lexical-relation-types", "ILexRefType", "One row per lexical relation type in the project's lexical references list (such as Synonym, Antonym, Compare, or Part-Whole), with its mapping type, directionality, and member count.",
+    [
+        Text("id", "The relation type's canonical id."),
+        Text("name", "The relation type's name in the best analysis writing system."),
+        Text("abbreviation", "The relation type's abbreviation in the best analysis writing system."),
+        Text("reverse-name", "The reverse name for asymmetric relation types in the best analysis writing system."),
+        Text("reverse-abbreviation", "The reverse abbreviation for asymmetric relation types in the best analysis writing system."),
+        Text("mapping-type", "The LibLCM mapping type in kebab-case, such as sense-collection, entry-pair, or entry-or-sense-tree."),
+        Text("target-kind", "Which targets the relation type permits: sense, entry, or entry-or-sense.", ["sense", "entry", "entry-or-sense"]),
+        Text("directed", "true when target order matters (asymmetric pair, tree, unidirectional, or sequence); false for symmetric collections and pairs.", Booleans),
+        Count("count", "How many lexical relation links this type currently owns."),
+        Preset("guid", "The relation type's guid.", SubjectColumnKind.Text),
+    ], ["id", "name", "abbreviation", "mapping-type", "target-kind", "directed", "count"], "name", "motif query lexical-relation-types --project <fwdata>");
+
+    /// <summary>Lexical relations: one row per ILexReference.</summary>
+    public static readonly SubjectDescriptor LexicalRelations = new("lexical-relations", "ILexReference", "One row per lexical relation link owned by a lexical relation type, with its type, directionality, and ordered targets.",
+    [
+        Text("id", "The lexical relation link's canonical id."),
+        Text("type-id", "The owning lexical relation type's canonical id."),
+        Text("type", "The owning lexical relation type's name."),
+        Text("type-abbreviation", "The owning lexical relation type's abbreviation."),
+        Text("reverse-name", "The owning type's reverse name for asymmetric relations."),
+        Text("mapping-type", "The owning type's mapping type in kebab-case."),
+        Text("directed", "true when target order matters; false for symmetric collections and pairs.", Booleans),
+        Many("targets", "The canonical ids of the linked entries or senses in order; test with has, such as --where 'targets has <id>'."),
+        Many("target-labels", "Readable labels for the linked entries or senses in order."),
+        Count("target-count", "How many targets this lexical relation links."),
+        Text("comment", "The relation link's comment in the best analysis writing system."),
+        Preset("members", "Each target as {id, kind, label, entry} in order.", SubjectColumnKind.Multi),
+        Preset("guid", "The lexical relation link's guid.", SubjectColumnKind.Text),
+    ], ["id", "type", "mapping-type", "directed", "targets", "target-labels"], "type", "motif query lexical-relations --project <fwdata>");
+
     /// <summary>Every subject the new reader serves, by name.</summary>
-    public static IReadOnlyList<SubjectDescriptor> All { get; } = [Entries, Msas, Senses, Objects, Uses, Readings, Affected, Words, Guide];
+    public static IReadOnlyList<SubjectDescriptor> All { get; } = [Entries, Msas, Senses, Objects, Uses, Readings, Affected, Words, Guide, LexicalRelationTypes, LexicalRelations];
 
     /// <summary>The subject names for prose, such as <c>entries, msas or uses</c>, generated from <see cref="All"/>.</summary>
     public static string NameList()

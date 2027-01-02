@@ -53,6 +53,7 @@ internal static partial class ComposerIndex
         new("compose-remove-alternate-form", "RemoveAlternateForm", CommandSurface.Released, AgentClass.Draft, false, null, null),
         new("compose-link-variant", "LinkVariant", CommandSurface.Released, AgentClass.Draft, true, null, null),
         new("compose-unlink-variant", "UnlinkVariant", CommandSurface.Released, AgentClass.Draft, true, null, null),
+        new("compose-edit-lexical-relation", "EditLexicalRelation", CommandSurface.Released, AgentClass.Draft, true, null, null),
         new("compose-make-variant-of", "MakeVariantOf", CommandSurface.Released, AgentClass.Draft, true, null, null),
         new("compose-make-variants-of", "MakeVariantsOf", CommandSurface.Released, AgentClass.Draft, true, null, null),
         new("compose-strip-variant-senses", "StripVariantSenses", CommandSurface.Released, AgentClass.Draft, true, null, null),

@@ -1825,6 +1825,9 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	lexical/lexPronunciation/removeRefDoNotPublishIn	LexPronunciation	DoNotPublishIn	RemoveReference	Forbidden	-		Unspecified	False
 # Handler	lexical/lexPronunciation/setForm	LexPronunciation	Form	SetAlternative	Forbidden	-		Unspecified	False
 # Handler	lexical/lexPronunciation/setLocation	LexPronunciation	Location	Set	Forbidden	-		Unspecified	False
+# Handler	lexical/lexRefType/createLexReference	(no direct field edit)
+# Handler	lexical/lexRefType/deleteLexReference	(no direct field edit)
+# Handler	lexical/lexReference/removeLink	(no direct field edit)
 # Handler	lexical/lexSense/addRefAnthroCodes	LexSense	AnthroCodes	AddReference	Forbidden	-		Unspecified	False
 # Handler	lexical/lexSense/addRefDialectLabels	LexSense	DialectLabels	AddReference	Forbidden	-		Unspecified	False
 # Handler	lexical/lexSense/addRefDoNotPublishIn	LexSense	DoNotPublishIn	AddReference	Forbidden	-		Unspecified	False

@@ -31,6 +31,7 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
     {
         ["analysis/wfiAnalysis/removeAgentEvaluations"] = "takes an agent's opinion off the analysis and deletes no object",
         ["guide/pattern/retire"] = "marks the pattern retired and keeps it",
+        [LexicalRelationOperationKinds.RemoveLink] = "removes one target reference from a lexical relation with at least three targets and keeps the lexical relation",
         [VariantLinkOperationKinds.RemoveComponent] = "removes one component reference from a multi-component variant link and keeps the variant reference",
     };
 
@@ -68,6 +69,7 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         [LexEntryLexemeFormOperationKinds.DeleteLexemeForm] = new(p => p.Entry, _ => new { }, p => p.Entry.LexemeFormOA),
         [LexEntryMergeOperationKinds.Merge] = Named(p => new { lexicon = Id(p.Other), into = Id(p.Other) }),
         [LexEntryRemoveOperationKinds.Remove] = Named(p => new { lexicon = Id(p.Other) }),
+        [LexicalRelationOperationKinds.Delete] = Named(),
         [LexSenseDeleteOperationKinds.DeleteSense] = Named(_ => new { msa = (string?)null }),
         [LexSenseMergeOperationKinds.Merge] = Named(p => new { owner = Id(p.Other), topLevel = true, into = Id(p.Other), force = false }),
         [LexSenseRemoveOperationKinds.Remove] = Named(p => new { owner = Id(p.Other), topLevel = true, entry = Id(p.Other), msas = Array.Empty<string>() }),

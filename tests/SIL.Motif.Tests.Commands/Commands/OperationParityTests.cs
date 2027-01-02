@@ -299,6 +299,76 @@ public sealed class OperationParityTests(
         (cache, textGuid) => [Op(LangProjectTextsNameOperationKinds.Set, CanonicalId.FromGuid(textGuid),
             after: new { ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs), title = "New Title", abbreviation = "NT" })]);
 
+    private static ILexRefType EnsureLexRefType(LcmCache cache, LexRefTypeTags.MappingTypes mappingType, string name)
+    {
+        var list = cache.LangProject.LexDbOA.ReferencesOA ??= cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create();
+        var type = cache.ServiceLocator.GetInstance<ILexRefTypeFactory>().Create();
+        list.PossibilitiesOS.Add(type);
+        type.MappingType = (int)mappingType;
+        type.Name.set_String(cache.DefaultAnalWs, name);
+        return type;
+    }
+
+    private static Sample LexicalRelationCreateSample() => new(
+        LexicalRelationOperationKinds.Create,
+        cache => InUnitOfWork(cache, () =>
+        {
+            EnsureLexRefType(cache, LexRefTypeTags.MappingTypes.kmtEntryOrSenseCollection, "Synonym");
+            CreateEntry(cache, form: "big");
+            CreateEntry(cache, form: "large");
+            return cache.LangProject.LexDbOA.ReferencesOA.PossibilitiesOS.OfType<ILexRefType>().First().Guid;
+        }),
+        (cache, typeGuid) =>
+        {
+            var entries = cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances().OrderBy(e => e.Guid).Take(2).ToArray();
+            return [Op(LexicalRelationOperationKinds.Create, CanonicalId.FromGuid(typeGuid), CanonicalId.Mint(),
+                after: new { targets = new[] { CanonicalId.FromGuid(entries[0].Guid).Value, CanonicalId.FromGuid(entries[1].Guid).Value } })];
+        });
+
+    private static Sample LexicalRelationDeleteSample() => new(
+        LexicalRelationOperationKinds.Delete,
+        cache => InUnitOfWork(cache, () =>
+        {
+            var type = EnsureLexRefType(cache, LexRefTypeTags.MappingTypes.kmtEntryPair, "Antonym");
+            var a = CreateEntry(cache, form: "hot");
+            var b = CreateEntry(cache, form: "cold");
+            var relation = cache.ServiceLocator.GetInstance<ILexReferenceFactory>().Create();
+            type.MembersOC.Add(relation);
+            relation.TargetsRS.Add(a);
+            relation.TargetsRS.Add(b);
+            return relation.Guid;
+        }),
+        (cache, relationGuid) =>
+        {
+            var relation = (ILexReference)cache.ServiceLocator.GetObject(relationGuid);
+            var expectedTargets = relation.TargetsRS.Select(item => CanonicalId.FromGuid(item.Guid).Value).ToArray();
+            return [Op(LexicalRelationOperationKinds.Delete, CanonicalId.FromGuid(relationGuid),
+                after: new { expectedTargets })];
+        });
+
+    private static Sample LexicalRelationRemoveLinkSample() => new(
+        LexicalRelationOperationKinds.RemoveLink,
+        cache => InUnitOfWork(cache, () =>
+        {
+            var type = EnsureLexRefType(cache, LexRefTypeTags.MappingTypes.kmtEntryCollection, "Compare");
+            var a = CreateEntry(cache, form: "red");
+            var b = CreateEntry(cache, form: "blue");
+            var c = CreateEntry(cache, form: "green");
+            var relation = cache.ServiceLocator.GetInstance<ILexReferenceFactory>().Create();
+            type.MembersOC.Add(relation);
+            relation.TargetsRS.Add(a);
+            relation.TargetsRS.Add(b);
+            relation.TargetsRS.Add(c);
+            return relation.Guid;
+        }),
+        (cache, relationGuid) =>
+        {
+            var relation = (ILexReference)cache.ServiceLocator.GetObject(relationGuid);
+            var expectedTargets = relation.TargetsRS.Select(item => CanonicalId.FromGuid(item.Guid).Value).ToArray();
+            return [Op(LexicalRelationOperationKinds.RemoveLink, CanonicalId.FromGuid(relationGuid),
+                after: new { remove = expectedTargets[2], expectedTargets })];
+        });
+
     private static Sample TextDeleteSample() => new(
         LangProjectTextsDeleteOperationKinds.Delete,
         cache => InUnitOfWork(cache, () =>
@@ -642,6 +712,9 @@ public sealed class OperationParityTests(
         Add(LangProjectTextsTagOperationKinds.Add, TextTagSample());
         Add(LangProjectTextsGenreOperationKinds.Restore, TextGenreSample());
         Add(LangProjectTextsNameOperationKinds.Set, TextNameSample());
+        Add(LexicalRelationOperationKinds.Create, LexicalRelationCreateSample());
+        Add(LexicalRelationOperationKinds.Delete, LexicalRelationDeleteSample());
+        Add(LexicalRelationOperationKinds.RemoveLink, LexicalRelationRemoveLinkSample());
         Add(LangProjectTextsDeleteOperationKinds.Delete, TextDeleteSample());
         Add(StyleCreateOperationKinds.Create, StyleCreateSample());
         Add(AdhocProhibitionCreateOperationKinds.Create + " morpheme", AdhocProhibitionSample(morpheme: true));
