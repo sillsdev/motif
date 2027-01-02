@@ -415,6 +415,40 @@ try {
         }
         finally { foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $before[$name]) } }
     }
+
+    # Disk test-fixture cache cleanup leaves siblings and outside paths alone.
+    $fixtureRepo = Join-Path $root 'fixture-cleanup'
+    $debugFixtures = Join-Path $fixtureRepo 'bin/.cache/test-fixtures/Debug'
+    $releaseFixtures = Join-Path $fixtureRepo 'bin/.cache/test-fixtures/Release'
+    $outsideFixtures = Join-Path $fixtureRepo 'outside/test-fixtures'
+    [IO.Directory]::CreateDirectory((Join-Path $debugFixtures 'master-abc/MotifTestProj')) | Out-Null
+    [IO.Directory]::CreateDirectory($releaseFixtures) | Out-Null
+    [IO.Directory]::CreateDirectory($outsideFixtures) | Out-Null
+    Set-Content -LiteralPath (Join-Path $debugFixtures 'master-abc/MotifTestProj/test.fwdata') -Value 'fwdata'
+    Set-Content -LiteralPath (Join-Path $debugFixtures 'master-abc.lock') -Value 'lock'
+    Set-Content -LiteralPath (Join-Path $releaseFixtures 'keep.fwdata') -Value 'keep'
+    Set-Content -LiteralPath (Join-Path $outsideFixtures 'keep.fwdata') -Value 'keep'
+
+    Remove-MotifDiskFixtureCache -RepoRoot $fixtureRepo -CachePath $outsideFixtures
+    if (-not (Test-Path -LiteralPath (Join-Path $outsideFixtures 'keep.fwdata'))) {
+        throw 'Remove-MotifDiskFixtureCache must leave paths outside bin/.cache/test-fixtures alone.'
+    }
+    Remove-MotifDiskFixtureCache -RepoRoot $fixtureRepo -CachePath $debugFixtures
+    if (Test-Path -LiteralPath $debugFixtures) {
+        throw 'Remove-MotifDiskFixtureCache must remove the target configuration fixture cache.'
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $releaseFixtures 'keep.fwdata'))) {
+        throw 'Remove-MotifDiskFixtureCache must leave sibling configuration caches alone.'
+    }
+    Remove-MotifDiskFixtureCache -RepoRoot $fixtureRepo -CachePath $releaseFixtures
+    if (Test-Path -LiteralPath (Join-Path $fixtureRepo 'bin/.cache/test-fixtures')) {
+        throw 'Remove-MotifDiskFixtureCache must remove the empty bin/.cache/test-fixtures parent folder.'
+    }
+    $testScriptText = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../test.ps1')
+    if ($testScriptText -notmatch 'Remove-MotifDiskFixtureCache') {
+        throw 'test.ps1 must call Remove-MotifDiskFixtureCache in its finally block.'
+    }
+
     Write-Host 'Tool environment checks passed.'
 }
 finally {

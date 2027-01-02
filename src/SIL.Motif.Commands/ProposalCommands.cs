@@ -242,10 +242,16 @@ public static partial class ProposalCommands
                     previous.DependsOn = authored.DependsOn;
                     DropRecordImportMark(draft, previous.OperationId);
                 }
-                (previous ?? authored).Cite(citation);
-                (previous ?? authored).CiteGuides(guideRefs);
-                if (!keepsAnothers)
+                if (keepsAnothers)
+                {
+                    MergePendingMetadata(previous!, previous!.Provenance, previous.Extensions, citation, guideRefs);
+                }
+                else
+                {
+                    (previous ?? authored).Cite(citation);
+                    (previous ?? authored).CiteGuides(guideRefs);
                     RecordStagingComposer(draft, ComposerVerbNames.AddSetGlossComposer, operationId.Value, stager);
+                }
                 EnsureContractVersion(draft, LexicalSenseOperationKinds.SetGloss);
                 RequireNoSlotConflict(draft, (previous ?? authored).OperationId);
 

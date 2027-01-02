@@ -506,6 +506,36 @@ function Remove-MotifLinuxScratchRoot {
 
 <#
   .SYNOPSIS
+  Removes the disk test-fixture cache under bin/.cache/test-fixtures (and its parent when empty), leaving RAM scratch,
+  sibling configurations, and paths outside bin/.cache/test-fixtures alone.
+#>
+function Remove-MotifDiskFixtureCache {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string] $RepoRoot,
+        [string] $CachePath
+    )
+
+    if ([string]::IsNullOrWhiteSpace($CachePath)) { return }
+    $cacheRoot = [IO.Path]::GetFullPath((Join-Path $RepoRoot 'bin/.cache/test-fixtures')).TrimEnd(
+        [IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
+    $target = [IO.Path]::GetFullPath($CachePath).TrimEnd(
+        [IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
+    $underRoot = $target.StartsWith($cacheRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or
+        [string]::Equals($target, $cacheRoot, [StringComparison]::OrdinalIgnoreCase)
+    if (-not $underRoot) { return }
+    if (Test-Path -LiteralPath $target) {
+        Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    if (-not [string]::Equals($target, $cacheRoot, [StringComparison]::OrdinalIgnoreCase) -and
+        (Test-Path -LiteralPath $cacheRoot) -and
+        -not (Get-ChildItem -LiteralPath $cacheRoot -Force -ErrorAction SilentlyContinue | Select-Object -First 1)) {
+        Remove-Item -LiteralPath $cacheRoot -Force -ErrorAction SilentlyContinue
+    }
+}
+
+<#
+  .SYNOPSIS
   On Windows, point TEMP and TMP for the whole test process tree at a folder inside this checkout.
 
   .DESCRIPTION
@@ -551,4 +581,4 @@ function Initialize-MotifTestTemporaryDirectory {
 }
 
 Export-ModuleMember -Function Initialize-MotifToolEnvironment, Use-MotifRamToolCache, Get-MotifToolArtifactsPath, Copy-MotifStagedIcu, Assert-MotifStagedIcu,
-    Initialize-MotifTestTemporaryDirectory, Remove-MotifLinuxScratchRoot, Initialize-MotifLinuxScratchRoot
+    Initialize-MotifTestTemporaryDirectory, Remove-MotifLinuxScratchRoot, Remove-MotifDiskFixtureCache, Initialize-MotifLinuxScratchRoot

@@ -273,6 +273,7 @@ $testFilter = $null # stays null, and out of the receipt, unless the caller gave
 $testSlot = $null
 $callerResultsRoot = $env:MOTIF_TEST_RESULTS_ROOT
 $callerPreparedRoot = $env:MOTIF_TEST_PREPARED_ROOT
+$callerFixtureCache = $env:MOTIF_TEST_FIXTURE_CACHE
 
 try {
     # This run alone writes there: a test or script it starts must not inherit, and empty, the folder.
@@ -1145,8 +1146,10 @@ finally {
     }
     if ($testSlot) { $testSlot.Dispose() }
     if ($IsLinux) { Remove-MotifLinuxScratchRoot -Directory $testTemporaryDirectory }
+    Remove-MotifDiskFixtureCache -RepoRoot $repoRoot -CachePath $fixtureCache
     if ($callerResultsRoot) { $env:MOTIF_TEST_RESULTS_ROOT = $callerResultsRoot }
     $env:MOTIF_TEST_PREPARED_ROOT = $callerPreparedRoot
+    $env:MOTIF_TEST_FIXTURE_CACHE = $callerFixtureCache
     # CI adds the shards' records up and reports the total against its limit (tools/Report-Costs.ps1).
     if ($diskWrites -and $callerResultsRoot -and $resultsRoot -and (Test-Path -LiteralPath $resultsRoot)) {
         $diskWrites | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $resultsRoot 'disk-writes.json')

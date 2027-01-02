@@ -893,20 +893,63 @@ public static partial class ProposalCommands
             if (isAgent && pendingChanges && OverwriteRefusal(
                     project, draftName, draft, earlierProvenance, replacedSet, steps, composed) is { } overwrite)
                 return CommandOutcome<ComposedOperationsResponse[]>.Refused(overwrite);
+            var replacedDraftOps = isAgent && pendingChanges
+                ? draft.Operations.Where(operation => replacedSet.Contains(operation.OperationId))
+                    .ToDictionary(operation => operation.OperationId, StringComparer.Ordinal)
+                : null;
             draft.Operations = draft.Operations.Where(operation => !replacedSet.Contains(operation.OperationId)).ToList();
             var composeCall = draft.ComposerProvenance
                 .Select(recorded => recorded.TryGetProperty("composeCall", out var earlier) && earlier.ValueKind == JsonValueKind.Number ? earlier.GetInt32() + 1 : 0)
                 .DefaultIfEmpty(0).Max();
             foreach (var (step, result, stepPosition) in steps.Zip(composed, (step, result) => (step, result)).Select((pair, at) => (pair.step, pair.result, at)))
             {
+                // An edit an agent makes over a person's pending one stays the person's to remove and keeps its metadata.
+                var overPersons = pendingChanges && (stepReplacedOps[stepPosition].Any(operation =>
+                        !StagedByAgent(earlierProvenance, operation)) ||
+                    recordedIdentities.MayShare(step) && draft.ComposerProvenance.Any(provenance =>
+                        SharesIdentity(provenance, step) && !IsAgentStaged(provenance)));
+                var identityPriorIds = isAgent && overPersons && recordedIdentities.MayShare(step)
+                    ? earlierProvenance
+                        .Where(provenance => SharesIdentity(provenance, step) && !IsAgentStaged(provenance))
+                        .SelectMany(provenance => ProvenanceOperationIds(provenance) ?? [])
+                    : [];
+                var stepReplacedIds = isAgent && overPersons
+                    ? stepReplacedOps[stepPosition].Select(operation => operation.OperationId.Value)
+                        .Concat(identityPriorIds)
+                        .ToHashSet(StringComparer.Ordinal)
+                    : null;
+                var reusablePrior = isAgent && overPersons && replacedDraftOps is not null
+                    ? GroupReplacedByWhat(stepReplacedOps[stepPosition]
+                        .Where(operation => !StagedByAgent(earlierProvenance, operation))
+                        .Select(operation => operation.OperationId.Value)
+                        .Concat(identityPriorIds)
+                        .Distinct(StringComparer.Ordinal)
+                        .Select(id => replacedDraftOps.GetValueOrDefault(id))
+                        .OfType<DraftOperation>())
+                    : null;
+                var priorProvenanceDetails = isAgent && overPersons
+                    ? ExtractPreservedProvenance(draft.ComposerProvenance, entry =>
+                        !IsAgentStaged(entry) &&
+                        (recordedIdentities.MayShare(step) && SharesIdentity(entry, step) ||
+                         (ProvenanceOperationIds(entry) ?? []).Any(stepReplacedIds!.Contains)))
+                    : null;
                 // A step that is a row of the pending list tags its operations with the change and its fit check.
-                var changeId = step.PendingRow is null || result.Added.Length == 0 ? null : CanonicalId.Mint().Value;
+                var changeId = result.Added.Length == 0 ? null
+                    : (isAgent && overPersons ? priorProvenanceDetails?.ChangeId : null) ??
+                      (step.PendingRow is null ? null : CanonicalId.Mint().Value);
                 foreach (var declared in result.Added)
                 {
                     var authored = ToDraftOperation(declared);
-                    authored.Cite(step.Citation);
-                    if (stepGuides[stepPosition] is { } guideRefs) authored.CiteGuides(guideRefs);
-                    if (changeId is not null)
+                    var preserved = reusablePrior is not null ? TakeMatchingPrior(reusablePrior, authored) : null;
+                    if (preserved is not null)
+                        MergePendingMetadata(authored, preserved.Provenance, preserved.Extensions,
+                            step.Citation, stepGuides[stepPosition]);
+                    else
+                    {
+                        authored.Cite(step.Citation);
+                        if (stepGuides[stepPosition] is { } guideRefs) authored.CiteGuides(guideRefs);
+                    }
+                    if (authored.Extensions is null && changeId is not null && step.PendingRow is not null)
                         authored.Extensions = JsonSerializer.SerializeToElement(new
                         {
                             changeId,
@@ -918,11 +961,6 @@ public static partial class ProposalCommands
                 if (result.Added.Length > 0 && ComposerVerbNames.Of(step.Composer) is null)
                     throw new InvalidOperationException(
                         $"Composer '{step.Composer}' stages operations but names no verb. Add it to ComposerVerbNames.StagingPathVerbs so Apply can name who made them.");
-                // An edit an agent makes over a person's pending one stays the person's to remove.
-                var overPersons = pendingChanges && (stepReplacedOps[stepPosition].Any(operation =>
-                        !StagedByAgent(earlierProvenance, operation)) ||
-                    recordedIdentities.MayShare(step) && draft.ComposerProvenance.Any(provenance =>
-                        SharesIdentity(provenance, step) && !IsAgentStaged(provenance)));
                 var recordsStager = step.PendingRow is not null || pendingChanges;
                 if (recordedIdentities.MayShare(step))
                     draft.ComposerProvenance.RemoveAll(provenance => SharesIdentity(provenance, step));
@@ -951,22 +989,27 @@ public static partial class ProposalCommands
                 if (result.Added.Length > 0 || EditsCreatedNaturalClass(step, result.Input, createdNaturalClasses))
                 {
                     recordedIdentities.Add(step.Composer, result.Input);
+                    var mergedGuides = isAgent && overPersons
+                        ? MergeGuideIdLists(priorProvenanceDetails?.Guides, stepGuides[stepPosition]?.Sections)
+                        : stepGuides[stepPosition] is { Sections.Count: > 0 } cited
+                            ? cited.Sections.Select(section => section.ToString("D")).ToArray() : null;
                     draft.ComposerProvenance.Add(JsonSerializer.SerializeToElement(new
                         {
                             composer = step.Composer,
                             input = result.Input,
                             operationIds = result.Added.Select(operation => operation.OperationId.Value).ToArray(),
                             changeId,
-                            kind = step.PendingRow?.Kind,
-                            word = step.PendingRow?.Subject,
-                            displayReading = step.PendingRow?.Summary,
-                            stagedBy = recordsStager ? actor.Identity : null,
+                            kind = step.PendingRow?.Kind ?? (isAgent && overPersons ? priorProvenanceDetails?.Kind : null),
+                            word = step.PendingRow?.Subject ?? (isAgent && overPersons ? priorProvenanceDetails?.Word : null),
+                            displayReading = step.PendingRow?.Summary ?? (isAgent && overPersons ? priorProvenanceDetails?.DisplayReading : null),
+                            stagedBy = isAgent && overPersons && priorProvenanceDetails?.StagedBy is not null
+                                ? priorProvenanceDetails.StagedBy
+                                : recordsStager ? actor.Identity : null,
                             stagedByAgent = recordsStager ? isAgent && !overPersons : (bool?)null,
-                            expandedFrom = step.ExpandedFrom,
-                            target = step.Target,
-                            guides = stepGuides[stepPosition] is { Sections.Count: > 0 } cited
-                                ? cited.Sections.Select(section => section.ToString("D")).ToArray() : null,
-                            label = step.Label,
+                            expandedFrom = step.ExpandedFrom ?? (isAgent && overPersons ? priorProvenanceDetails?.ExpandedFrom : null),
+                            target = step.Target ?? (isAgent && overPersons ? priorProvenanceDetails?.Target : null),
+                            guides = mergedGuides,
+                            label = step.Label ?? (isAgent && overPersons ? priorProvenanceDetails?.Label : null),
                             authored = AuthoredWhenChanged(step, result.Input),
                             composeCall,
                             position = stepPosition,
@@ -1215,6 +1258,8 @@ public static partial class ProposalCommands
 
         // Approvals at different Occurrences of one Source commute, so they wait on the Source's other edits only.
         private readonly Dictionary<Guid, List<int>> _approvalsByTarget = new();
+        // Unrelated entries created in one LexDb commute, so they wait on the LexDb's other edits only.
+        private readonly Dictionary<Guid, List<int>> _createEntriesByTarget = new();
         // Affix template slot edits and per-writing-system name edits touch disjoint properties and commute.
         private readonly Dictionary<Guid, List<int>> _templateSlotsByTarget = new();
         private readonly Dictionary<Guid, List<int>> _templateNamesByTarget = new();
@@ -1245,6 +1290,7 @@ public static partial class ProposalCommands
                 // The editors an earlier operation waited out of the list come back.
                 ByTarget.Clear();
                 _approvalsByTarget.Clear();
+                _createEntriesByTarget.Clear();
                 _templateSlotsByTarget.Clear();
                 _templateNamesByTarget.Clear();
                 for (var prior = 0; prior < Operations.Count; prior++) IndexTarget(Operations[prior], prior);
@@ -1279,11 +1325,13 @@ public static partial class ProposalCommands
             if (operation.Target is not { } modified) return;
             var index = IsApproval(operation)
                 ? _approvalsByTarget
-                : EditAffixTemplateDefinition.IsSlotOperation(operation.Kind)
-                    ? _templateSlotsByTarget
-                    : EditAffixTemplateDefinition.IsNameOperation(operation.Kind)
-                        ? _templateNamesByTarget
-                        : ByTarget;
+                : IsCreateEntry(operation)
+                    ? _createEntriesByTarget
+                    : EditAffixTemplateDefinition.IsSlotOperation(operation.Kind)
+                        ? _templateSlotsByTarget
+                        : EditAffixTemplateDefinition.IsNameOperation(operation.Kind)
+                            ? _templateNamesByTarget
+                            : ByTarget;
             // An editor this one waits on would only be dropped again as implied, so it leaves the list.
             if (_inOrder && index == ByTarget && operation.DependsOn.Count > 0 &&
                 ByTarget.TryGetValue(modified.ToGuid(), out var earlier))
@@ -1413,9 +1461,10 @@ public static partial class ProposalCommands
         /// <summary>The positions, in staged order, of the earlier edits of a referenced object the operation waits on.</summary>
         public IReadOnlyList<int> EditorsMatching(OperationEnvelope operation, HashSet<Guid> references)
         {
-            if (IsApproval(operation)) return PositionsMatching(ByTarget, references);
+            if (IsApproval(operation) || IsCreateEntry(operation)) return PositionsMatching(ByTarget, references);
             var found = new List<int>(PositionsMatching(ByTarget, references));
             found.AddRange(PositionsMatching(_approvalsByTarget, references));
+            found.AddRange(PositionsMatching(_createEntriesByTarget, references));
             if (EditAffixTemplateDefinition.IsSlotOperation(operation.Kind))
                 found.AddRange(PositionsMatching(_templateSlotsByTarget, references));
             else if (EditAffixTemplateDefinition.IsNameOperation(operation.Kind))
@@ -1437,6 +1486,9 @@ public static partial class ProposalCommands
 
         private static bool IsApproval(OperationEnvelope operation) =>
             operation.Kind is ScriptureApprovalOperationKinds.Approve or ScriptureApprovalOperationKinds.Clear;
+
+        private static bool IsCreateEntry(OperationEnvelope operation) =>
+            operation.Kind == LexDbEntriesOperationKinds.Create;
 
         /// <summary>The positions, in staged order, of the operations indexed under any of the references.</summary>
         public IReadOnlyList<int> PositionsMatching(Dictionary<Guid, List<int>> index, HashSet<Guid> references)

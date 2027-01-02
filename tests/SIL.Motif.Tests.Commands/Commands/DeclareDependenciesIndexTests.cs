@@ -116,6 +116,30 @@ public sealed class DeclareDependenciesIndexTests
     }
 
     [Fact]
+    public void CreateEntriesInOneLexDbWaitOnTheLexDbsOtherEditsButNotOnEachOther()
+    {
+        var lexDb = CanonicalId.Mint();
+        var none = JsonSerializer.SerializeToElement(new { });
+        OperationEnvelope CreateEntry(CanonicalId entry) => new(CanonicalId.Mint(), "lexical/lexDb/createEntries",
+            entityId: entry, target: lexDb, after: none);
+        OperationEnvelope EditLexDb() => new(CanonicalId.Mint(), "lexical/lexDb/setDescription",
+            target: lexDb, after: JsonSerializer.SerializeToElement(new { ws = "en", text = "lexicon" }));
+        var editLexDb = EditLexDb();
+        var index = new ProposalCommands.StagedDependencyIndex([editLexDb]);
+
+        var first = Assert.Single(ProposalCommands.DeclareDependencies(none, [CreateEntry(CanonicalId.Mint())], index));
+        index.Add([first]);
+        var second = Assert.Single(ProposalCommands.DeclareDependencies(none, [CreateEntry(CanonicalId.Mint())], index));
+        index.Add([second]);
+        var editAgain = Assert.Single(ProposalCommands.DeclareDependencies(none, [EditLexDb()], index));
+
+        Assert.Equal([editLexDb.OperationId], first.DependsOn.Select(dependency => dependency.OperationId));
+        Assert.Equal([editLexDb.OperationId], second.DependsOn.Select(dependency => dependency.OperationId));
+        Assert.Equal([first.OperationId, second.OperationId],
+            editAgain.DependsOn.Select(dependency => dependency.OperationId).OrderBy(id => id == second.OperationId));
+    }
+
+    [Fact]
     public void ScopeToOperationPreventsWholeInputCrossDependenciesAndIncludesExtraReferences()
     {
         var entryA = CanonicalId.Mint();
