@@ -549,11 +549,14 @@ public static class JobCommands
                 Assess.BeforeAssessmentReuse.PrimaryKind(collect), collect);
         var explicitTime = policy.TimeMode == SelectionTimeLimitMode.Explicit;
         var reason = ParseRunLimits.NoSecondPassReason(adopted.Limits, configuration.SecondPassWorkLimit, explicitTime);
-        return adopted with
-        {
-            Limits = ParseRunLimits.WithSecondPass(adopted.Limits, rate, configuration.SecondPassWorkLimit, explicitTime),
-            Detail = reason is null ? adopted.Detail : adopted.Detail is null ? reason : $"{adopted.Detail} {reason}",
-        };
+        var (limitsWithSecondPass, secondPassCeiling) =
+            ParseRunLimits.WithSecondPassAndDetail(adopted.Limits, rate, configuration.SecondPassWorkLimit, explicitTime);
+        var detail = adopted.Detail;
+        if (secondPassCeiling is not null)
+            detail = detail is null ? secondPassCeiling : $"{detail}; {secondPassCeiling}";
+        if (reason is not null)
+            detail = detail is null ? reason : $"{detail} {reason}";
+        return adopted with { Limits = limitsWithSecondPass, Detail = detail };
     }
 
     /// <summary>

@@ -1177,6 +1177,21 @@
     ],
     "redirect": "Use only if nothing refers to the feature or its symbolic values; otherwise clear those uses first with compose-remove-feature-value or the relevant editor."
   },
+  "compose-delete-inflection-feature-value": {
+    "title": "Delete inflection value",
+    "description": "Deletes one symbolic value of a closed morphosyntactic inflection feature that nothing refers to any more, leaving the feature and its other values intact. It refuses while anything still uses that value (naming each user) or when it is the feature's last remaining value. Motif stages a Draft for a person to review and Apply.",
+    "source": "Hand-written from the closed intent and composer contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "value": "Id of the symbolic inflection feature value to delete.",
+      "expectedName": "The value's current name, in any writing system."
+    },
+    "goals": [
+      "Delete one unused value of a closed inflection feature that stays in use",
+      "Drop a rough placeholder value after moving its uses to specific values"
+    ],
+    "redirect": "Use only if nothing uses the value and another value remains; otherwise clear uses with compose-remove-feature-value or delete the feature with compose-delete-inflection-feature."
+  },
   "compose-delete-lexical-entry": {
     "title": "Delete an entry",
     "description": "Deletes one whole dictionary entry, with its forms, senses and grammatical info, because the entry is redundant; Motif stages a Draft for a person to review and Apply. It refuses an entry that a variant, relation, parser analysis or prohibition still refers to.",
@@ -1206,6 +1221,21 @@
       "Clean up classes left behind after a merge"
     ],
     "redirect": "Use only if no rule, environment or other class uses the class; otherwise move its users with compose-relink-natural-class first. Two classes with the same members today may differ once features change."
+  },
+  "compose-delete-phonological-feature": {
+    "title": "Delete a phonological feature",
+    "description": "Deletes a closed phonological feature (and its symbolic values) that nothing refers to any more. It refuses while any phoneme, natural class, phonological rule, or environment still refers to the feature or any of its values, naming each user. Motif stages a Draft for a person to review and Apply.",
+    "source": "Hand-written from the closed intent and composer contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "feature": "Id of the closed phonological feature to delete.",
+      "expectedName": "The feature's current name, in any writing system."
+    },
+    "goals": [
+      "Delete an unused closed phonological feature",
+      "Clean up a retired bookkeeping feature after moving phonemes and rules off it"
+    ],
+    "redirect": "Use only if nothing refers to the feature or its symbolic values; otherwise clear those uses first with compose-edit-phoneme-features, compose-edit-natural-class-features, or compose-edit-phonological-rule."
   },
   "compose-delete-phonological-rule": {
     "title": "Delete a sound rule",

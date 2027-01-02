@@ -131,8 +131,10 @@ public sealed class ToolSurfaceTests
         "compose-delete-exception-feature",
         "compose-delete-inflection-class",
         "compose-delete-inflection-feature",
+        "compose-delete-inflection-feature-value",
         "compose-delete-lexical-entry",
         "compose-delete-natural-class",
+        "compose-delete-phonological-feature",
         "compose-delete-sense",
         "compose-delete-text",
         "compose-delete-text-segment-note",
@@ -210,8 +212,10 @@ public sealed class ToolSurfaceTests
             "compose-delete-exception-feature",
             "compose-delete-inflection-class",
             "compose-delete-inflection-feature",
+            "compose-delete-inflection-feature-value",
             "compose-delete-lexical-entry",
             "compose-delete-natural-class",
+            "compose-delete-phonological-feature",
             "compose-delete-sense",
             "compose-delete-text",
             "compose-delete-text-segment-note",
@@ -260,10 +264,11 @@ public sealed class ToolSurfaceTests
                 "compose-merge-boundary-markers" or "compose-edit-text-notes" or
                 "compose-delete-environment" or "compose-detach-environment" or "compose-edit-environment" or "compose-delete-exception-feature" or
                 "compose-delete-natural-class" or "compose-delete-text-segment-note" or "compose-delete-text" or "compose-delete-inflection-class" or "compose-delete-inflection-feature" or
+                "compose-delete-inflection-feature-value" or "compose-delete-phonological-feature" or
                 "compose-tag-stems-by-query" or "compose-remove-exception-feature" or "compose-author-wordform" or
                 "compose-delete-compound-rule" or "compose-edit-affix-part-of-speech" or
                 "compose-edit-part-of-speech-parent" or "compose-set-stem-part-of-speech-by-query").ToArray();
-        Assert.Equal(35, numeralEditors.Length);
+        Assert.Equal(37, numeralEditors.Length);
         Assert.All(numeralEditors, command =>
         {
             Assert.Equal(CommandSurface.Released, command.Surface);

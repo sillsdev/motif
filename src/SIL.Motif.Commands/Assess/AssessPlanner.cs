@@ -194,15 +194,16 @@ internal static class AssessPlanner
         var policy = input.DefaultLimits is null
             ? SelectionLimitPolicy.Estimated(parserWorkLimit)
             : SelectionLimitPolicy.WithWorkLimit(input.DefaultLimits, parserWorkLimit);
-        var resolved = ParseRunLimits.Resolve(policy, input.ParseRate);
+        var (resolved, ceilingDetail) = ParseRunLimits.ResolveWithDetail(policy, input.ParseRate);
         if (policy.TimeMode == SelectionTimeLimitMode.Explicit || !input.HasBaseline)
-            return new AssessLimitPlan(resolved, null, "policy")
+            return new AssessLimitPlan(resolved, policy.TimeMode == SelectionTimeLimitMode.Explicit ? null : ceilingDetail, "policy")
                 { ExplicitTime = policy.TimeMode == SelectionTimeLimitMode.Explicit };
 
         var adopted = AdoptSafetyNet(resolved, input.SafetyNetCandidates, input.ExpectedParserHash,
             input.Collect, input.ExpectedAssessor);
-        return new AssessLimitPlan(adopted.Limits, adopted.Detail,
-            adopted.Detail is null ? "policy" : "adopted-safety-net");
+        return adopted.Detail is not null
+            ? new AssessLimitPlan(adopted.Limits, adopted.Detail, "adopted-safety-net")
+            : new AssessLimitPlan(adopted.Limits, ceilingDetail, "policy");
     }
 
     internal static SafetyNetAdoption AdoptSafetyNet(
