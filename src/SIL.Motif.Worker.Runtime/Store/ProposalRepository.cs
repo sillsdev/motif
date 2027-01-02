@@ -256,6 +256,35 @@ internal sealed class DraftAuthoredContentException()
 /// <summary>A Proposal's identity and label, read without its revision content.</summary>
 public sealed record ProposalListing(CanonicalId ProposalId, string? Label, string? Status = null);
 
+/// <summary>A Proposal's header row, read without its Draft or revision content.</summary>
+public sealed record ProposalHeader(
+    CanonicalId ProposalId,
+    string? IntentDigest,
+    string Status,
+    string? Label,
+    string? Rationale,
+    string? SupersededBy,
+    string? AnchorJson,
+    string? ArchivedUtc,
+    string? DraftName,
+    string? Role,
+    string? RationaleIntentDigest,
+    string? RationaleUpdatedUtc,
+    bool HasContent)
+{
+    /// <summary>Whether this Proposal holds the pending changes, the window's default staging target.</summary>
+    public bool IsPendingChanges => Role == ProposalRoles.PendingChanges;
+
+    /// <summary>This header as a <see cref="ProposalRecord"/> without content.</summary>
+    public ProposalRecord ToRecord() =>
+        new(ProposalId, IntentDigest, null, Status, Label, Rationale, SupersededBy, null,
+            AnchorJson, ArchivedUtc, DraftName, Role)
+        {
+            RationaleIntentDigest = RationaleIntentDigest,
+            RationaleUpdatedUtc = RationaleUpdatedUtc,
+        };
+}
+
 /// <summary>Selection options for current Proposal rows.</summary>
 public sealed record ProposalListFilter(string? Status = null, bool IncludeArchived = false);
 
@@ -384,6 +413,42 @@ public sealed class ProposalRepository : IProposalRepository
         var ids = new List<CanonicalId>();
         while (reader.Read()) ids.Add(CanonicalId.Parse(reader.GetString(0)));
         return ids;
+    }
+
+    /// <summary>Lists every Proposal's header row without reading <c>DraftJson</c> or revision blobs.</summary>
+    public IReadOnlyList<ProposalHeader> ListHeaders()
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT p.ProposalId, p.CurrentIntentDigest, p.Status, p.Label, p.Rationale, p.SupersededBy,
+                   p.AnchorJson, p.ArchivedUtc, p.DraftName, p.Role,
+                   p.RationaleIntentDigest, p.RationaleUpdatedUtc,
+                   CASE WHEN p.DraftName IS NOT NULL THEN p.DraftJson IS NOT NULL
+                        ELSE EXISTS (SELECT 1 FROM ProposalRevisions r
+                                     WHERE r.ProposalId = p.ProposalId AND r.IntentDigest = p.CurrentIntentDigest)
+                   END
+            FROM Proposals p
+            ORDER BY p.ProposalId;
+            """;
+        using var reader = command.ExecuteReader();
+        var headers = new List<ProposalHeader>();
+        while (reader.Read())
+            headers.Add(new ProposalHeader(
+                CanonicalId.Parse(reader.GetString(0)),
+                Text(reader, 1),
+                reader.GetString(2),
+                Text(reader, 3),
+                Text(reader, 4),
+                Text(reader, 5),
+                Text(reader, 6),
+                Text(reader, 7),
+                Text(reader, 8),
+                Text(reader, 9),
+                Text(reader, 10),
+                Text(reader, 11),
+                reader.GetBoolean(12)));
+        return headers;
     }
 
     /// <inheritdoc />

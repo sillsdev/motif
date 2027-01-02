@@ -83,7 +83,7 @@ public sealed class ProposalStandingsPageTests : IDisposable
 
         Assert.Single(page.Proposals);
         Assert.Equal(1, count.MostProposalDocumentsAtOnce);
-        Assert.Equal(6, count.ProposalDocuments);
+        Assert.Equal(1, count.ProposalDocuments);
         Assert.Equal(6, count.JobPayloads);
     }
 

@@ -27,16 +27,43 @@ public sealed class ProposalStandingsLargeDocumentTests : IDisposable
         for (var i = 0; i < 6; i++) stored += Save(repository, operations: 20, dependencies: 1000, "large " + i);
         Assert.True(stored > 7 * 1024 * 1024, $"the documents are only {stored} bytes");
 
+        using var reads = ScaleCountHarness.ObserveRepositoryReads();
         var before = GC.GetAllocatedBytesForCurrentThread();
         var page = ProposalStandingsCommand.Read(fixture.Database, fixture.Project, includeSetAside: false, status: status)
             .Value!.Window(0, 1);
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var count = reads.Snapshot();
 
         Assert.Equal(status is null ? 1 : 0, page.Proposals.Count);
         Assert.Empty(page.Unreadable);
-        // Building one Proposal costs about ten times its bytes; reading its fields costs little more than the bytes.
-        Assert.True(allocated < 2 * stored + 8 * 1024 * 1024,
-            $"listing {stored} bytes of Proposals allocated {allocated} bytes");
+        Assert.Equal(status is null ? 1 : 0, count.ProposalDocuments);
+        // Only the matching page reads a document, and an empty status filter reads none.
+        var ceiling = status is null ? 2 * stored / 4 + 8 * 1024 * 1024 : 4 * 1024 * 1024;
+        Assert.True(allocated < ceiling,
+            $"listing {stored} bytes of Proposals (status={status ?? "open"}) allocated {allocated} bytes (limit {ceiling})");
+    }
+
+    [Fact]
+    public void ExcludedSetAsideProposalsAreCountedWithoutReadingTheirContent()
+    {
+        using var fixture = new TrialsTests.ProjectFixture(_root);
+        var repository = new ProposalRepository(fixture.Database);
+        for (var i = 0; i < 4; i++)
+        {
+            var id = CanonicalId.Mint("proposal/");
+            var json = $$$"""{"contractVersions":{"lexical":"1.0"},"proposalId":"{{{id.Value}}}","operations":[{"operationId":"{{{CanonicalId.Mint("operation/").Value}}}","kind":"lexical/lexSense/setGloss","target":"{{{CanonicalId.Mint("lexSense/").Value}}}","after":{"ws":"en","text":"x"}}]}""";
+            repository.SaveRevision(Record(id, json, "closed " + i) with { Status = "applied" }, TestActors.Person.Identity);
+        }
+        var open = fixture.SaveProposal();
+
+        using var reads = ScaleCountHarness.ObserveRepositoryReads();
+        var page = ProposalStandingsCommand.Read(fixture.Database, fixture.Project, includeSetAside: false)
+            .Value!.Window(0, 50);
+        var count = reads.Snapshot();
+
+        Assert.Equal(4, page.SetAsideCount);
+        Assert.Equal(open.Id.Value, Assert.Single(page.Proposals).ProposalId);
+        Assert.Equal(1, count.ProposalDocuments);
     }
 
     [Fact]
