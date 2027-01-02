@@ -28,6 +28,7 @@ public sealed record PublishCleaned(string Kind, int Count, IReadOnlyList<string
 /// <param name="Cleaned">What was cut from the copy, by kind; the working project keeps it.</param>
 /// <param name="CopiedFiles">Every file in the copy's folder, as paths relative to it.</param>
 /// <param name="NotCopied">What lies beside a project that the copy does not take.</param>
+/// <param name="StrippedTexts">How many Texts were stripped from the copy (Motif decision Texts, excluded Texts, or all Texts with <c>--drop-texts</c>).</param>
 public sealed record ProjectPublishedResponse(
     string SourcePath,
     string FwDataPath,
@@ -43,7 +44,8 @@ public sealed record ProjectPublishedResponse(
     int LinksRemoved,
     IReadOnlyList<PublishCleaned> Cleaned,
     IReadOnlyList<string> CopiedFiles,
-    string NotCopied);
+    string NotCopied,
+    int StrippedTexts = 0);
 
 /// <summary>One issue a project file holds.</summary>
 /// <param name="Id">The issue's id.</param>

@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.Json;
 using System.Xml.Linq;
 using SIL.LCModel.Core.WritingSystems;
 using SIL.Motif.Commands;
@@ -6,6 +8,7 @@ using SIL.Motif.Commands.Grammar;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Queries.Subjects;
+using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract;
 using SIL.Motif.Host;
 using SIL.Motif.Contract.Commands;
@@ -18,8 +21,10 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Gdr;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Projects;
+using SIL.Motif.Runner.Operations;
 using SIL.Motif.Scripture;
 using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Store;
 using SIL.WritingSystems;
 using Xunit;
 
@@ -41,15 +46,23 @@ public sealed class FieldWorksWordSplittingCallerTests(PristineProjectFixture pr
         catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
-    // A real project file at the given path, with a default vernacular writing system that declares nothing.
-    private void PutProject(string path)
+    // A real project file whose default vernacular writing system declares these Valid Characters.
+    private string PutProject(string path, string declared = "")
     {
         var copy = pristine.CopyProjectFile();
         var tag = FwDataIdentityReader.Read(copy).WritingSystems.First(ws => ws.Kind == WritingSystemKind.Vernacular && ws.IsDefault).Id;
         File.Copy(copy, path, overwrite: true);
         var store = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(path)!, "WritingSystemStore")).FullName;
         FwDataProjectLoader.Init();
-        new LdmlDataMapper(new WritingSystemFactory()).Write(Path.Combine(store, tag + ".ldml"), new CoreWritingSystemDefinition(tag), null);
+        var definition = new CoreWritingSystemDefinition(tag);
+        if (declared.Length > 0)
+        {
+            var main = new CharacterSetDefinition("main");
+            foreach (var mark in declared) main.Characters.Add(mark.ToString());
+            definition.CharacterSets.Add(main);
+        }
+        new LdmlDataMapper(new WritingSystemFactory()).Write(Path.Combine(store, tag + ".ldml"), definition, null);
+        return tag;
     }
 
     private static string PutFolder(string parent)
@@ -69,6 +82,66 @@ public sealed class FieldWorksWordSplittingCallerTests(PristineProjectFixture pr
     private static Func<string, CommandOutcome<IReadOnlyList<SourceListEntry>>> Declared(string folder) =>
         _ => CommandOutcome<IReadOnlyList<SourceListEntry>>.Success(
             [new SourceListEntry("T1", "Texts", SourceKind.WordList, "", "", null, null, Path: folder)]);
+
+    [Theory]
+    [InlineData("\u2019")]
+    [InlineData("'")]
+    [InlineData("")]
+    public void ComposeAuthorTextAndQueryWordsSplitTheSameLineIntoTheSameWords(string declared)
+    {
+        const string line = "1990\u2019da 1990'da Ankara\u2019da Ankara'da 2nd isa\u2019n\u0131n \u2018ev\u2019 evler\u2019 \u2019saat \"ev\" 'ev'";
+        var caseRoot = Directory.CreateDirectory(Path.Combine(_root, "parity-" + Guid.NewGuid().ToString("N")[..8])).FullName;
+        var project = Path.Combine(caseRoot, "parity.fwdata");
+        var ws = PutProject(project, declared);
+        var folder = Directory.CreateDirectory(Path.Combine(caseRoot, "texts")).FullName;
+        File.WriteAllText(Path.Combine(folder, "a.txt"), line, Encoding.UTF8);
+
+        var query = CorpusQueryCommand.Forms(new CorpusFormsRequest(folder, "form ~ \".*\"", ProjectPath: project), TestActors.Person);
+        Assert.True(query.Succeeded, query.Refusal?.Message);
+        var folderForms = query.Value!.Rows.Select(row => row.Form).Order(StringComparer.Ordinal).ToArray();
+
+        const string draft = "parity-text";
+        Assert.True(ProposalCommands.New(new(project, "0.1.0", draft, "Parity test"), TestActors.Person).Succeeded);
+        var composed = ProposalCommands.ComposeIntent(new ComposeIntentRequest(project, "0.1.0", draft, "compose-author-text",
+            JsonSerializer.Serialize(new
+            {
+                title = "Parity", ws,
+                paragraphs = new[] { new { segments = new[] { new { text = line.Normalize(NormalizationForm.FormD) } } } },
+            })), TestActors.Person);
+        Assert.True(composed.Succeeded, composed.Refusal?.Message);
+        using var database = ProjectMotifDatabase.Open(project);
+        var ops = ProposalCommands.DeserializeDraft(new ProposalRepository(database).GetDraft(draft).ProposalJson!).Operations;
+        var createdForms = ops.Where(op => op.Kind == LangProjectWordformsOperationKinds.Create)
+            .ToDictionary(op => op.EntityId!, op => op.After!["text"].GetString()!, StringComparer.Ordinal);
+        var textOp = ops.Single(op => op.Kind == LangProjectTextsOperationKinds.Create).After!;
+        var textForms = textOp["paragraphs"][0].GetProperty("segments")[0].GetProperty("words").EnumerateArray()
+            .Select(id => createdForms[id.GetString()!])
+            .Select(form => CorpusWordList.Normalize(form, foldCase: false))
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(folderForms, textForms);
+        if (declared == "\u2019")
+        {
+            Assert.Contains("1990\u2019da", folderForms);
+            Assert.Contains("Ankara\u2019da", folderForms);
+            Assert.Contains("2nd", folderForms);
+            Assert.Contains("isa\u2019n\u0131n", folderForms);
+            Assert.Contains("ev\u2019", folderForms);
+            Assert.Contains("evler\u2019", folderForms);
+            Assert.Contains("\u2019saat", folderForms);
+            Assert.Contains("U+2019", query.Value.Corpus.Splitting, StringComparison.Ordinal);
+            Assert.Contains("word edge", query.Value.Corpus.Splitting, StringComparison.Ordinal);
+        }
+        else if (declared == "'")
+        {
+            Assert.Contains("Ankara'da", folderForms);
+            Assert.Contains("'ev'", folderForms);
+            Assert.Contains("U+0027", query.Value.Corpus.Splitting, StringComparison.Ordinal);
+            Assert.Contains("word edge", query.Value.Corpus.Splitting, StringComparison.Ordinal);
+        }
+    }
 
     [Fact]
     public void QueryWordsSplitsAFolderAsTheProjectDoes()

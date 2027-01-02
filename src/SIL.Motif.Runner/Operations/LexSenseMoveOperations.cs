@@ -46,29 +46,39 @@ public static class LexSenseMoveOperationKinds
 }
 
 /// <summary>
-/// The closed payload of a sense move. The new entry and its analysis are usually created by earlier operations of
-/// the same Draft, so they are named here and resolved only when the move is applied.
+/// The closed payload of a sense move. In new-entry mode, the new entry and its analysis are usually created by
+/// earlier operations of the same Draft, so they are named here and resolved only when the move is applied.
 /// </summary>
-/// <param name="Entry">The new entry, which must own no sense when the move is applied.</param>
+/// <param name="Entry">The target entry; must own no sense yet unless <paramref name="AllowExisting"/> is true.</param>
 /// <param name="Msa">The analysis, owned by <paramref name="Entry"/>, that the moved senses point at afterwards.</param>
 /// <param name="FromEntry">The entry the sense leaves; a different owner makes the Draft stale.</param>
 /// <param name="DeleteMsa">The analysis of <paramref name="FromEntry"/> that no sense uses once the sense has gone, or null.</param>
-public sealed record LexSenseMovePayload(CanonicalId Entry, CanonicalId Msa, CanonicalId FromEntry, CanonicalId? DeleteMsa)
+/// <param name="AllowExisting">Whether <paramref name="Entry"/> is an existing entry that may already own senses.</param>
+public sealed record LexSenseMovePayload(
+    CanonicalId Entry, CanonicalId Msa, CanonicalId FromEntry, CanonicalId? DeleteMsa, bool AllowExisting = false)
 {
     /// <summary>Parses the closed payload, refusing any other property and a missing <c>deleteMsa</c>.</summary>
     public static LexSenseMovePayload Parse(JsonElement after)
     {
         const string kind = LexSenseMoveOperationKinds.MoveToEntry;
         ClosedPayloadParsing.RequireObject(after, kind);
-        ClosedPayloadParsing.RejectUnknownProperties(after, ["entry", "msa", "fromEntry", "deleteMsa"], kind);
+        ClosedPayloadParsing.RejectUnknownProperties(after, ["entry", "msa", "fromEntry", "deleteMsa", "allowExisting"], kind);
         if (!after.TryGetProperty("deleteMsa", out var delete))
             throw new ContractParseException($"'{kind}' operation 'after.deleteMsa' is required: an id, or null for none.");
+        var allowExisting = false;
+        if (after.TryGetProperty("allowExisting", out var allow))
+        {
+            if (allow.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                throw new ContractParseException($"'{kind}' operation 'after.allowExisting' must be a boolean.");
+            allowExisting = allow.GetBoolean();
+        }
         return new LexSenseMovePayload(
             CanonicalId.FromGuid(ClosedPayloadParsing.GetRequiredCanonicalId(after, "entry", kind).ToGuid()),
             CanonicalId.FromGuid(ClosedPayloadParsing.GetRequiredCanonicalId(after, "msa", kind).ToGuid()),
             CanonicalId.FromGuid(ClosedPayloadParsing.GetRequiredCanonicalId(after, "fromEntry", kind).ToGuid()),
             delete.ValueKind == JsonValueKind.Null ? null :
-                CanonicalId.FromGuid(ClosedPayloadParsing.GetRequiredCanonicalId(after, "deleteMsa", kind).ToGuid()));
+                CanonicalId.FromGuid(ClosedPayloadParsing.GetRequiredCanonicalId(after, "deleteMsa", kind).ToGuid()),
+            allowExisting);
     }
 }
 
@@ -96,14 +106,18 @@ internal sealed class LexSenseMoveHandler : ICompoundOperationHandler
         var (senseId, sense, from, payload) = ResolveSource(cache, operation);
         var repository = cache.ServiceLocator.ObjectRepository;
         if (!repository.TryGetObject(payload.Entry.ToGuid(), out var found) || found is not ILexEntry target)
-            throw new InvalidOperationException($"'{Kind}' needs the new entry '{payload.Entry.Value}' to exist; create it first.");
+            throw new InvalidOperationException(payload.AllowExisting
+                ? $"'{Kind}' needs the target entry '{payload.Entry.Value}' to exist."
+                : $"'{Kind}' needs the new entry '{payload.Entry.Value}' to exist; create it first.");
         if (target.Guid == from.Guid)
             throw new InvalidOperationException($"'{Kind}' moves a sense to a different entry.");
-        if (target.SensesOS.Count != 0)
+        if (!payload.AllowExisting && target.SensesOS.Count != 0)
             throw new InvalidOperationException($"'{Kind}' moves a sense only into a new entry that has no sense yet.");
         if (!repository.TryGetObject(payload.Msa.ToGuid(), out var foundMsa) || foundMsa is not IMoMorphSynAnalysis msa ||
             msa.Owner?.Guid != target.Guid)
-            throw new InvalidOperationException($"'{Kind}' needs the analysis '{payload.Msa.Value}' owned by the new entry.");
+            throw new InvalidOperationException(payload.AllowExisting
+                ? $"'{Kind}' needs the analysis '{payload.Msa.Value}' owned by the target entry."
+                : $"'{Kind}' needs the analysis '{payload.Msa.Value}' owned by the new entry.");
         var moved = sense.AllSenses.ToArray();
         var oldMsa = RequireMovable(sense, moved, from);
         var deleted = RequireDeletable(from, moved, oldMsa, payload);
