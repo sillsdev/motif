@@ -270,6 +270,8 @@ public sealed class PanGlossAssessor : IAssessor
                     using var candidateRelease = candidateBorrow?.Release;
                     using var borrowed = candidateBorrow is null
                         ? BaselineReadScope.TryBorrowActive(originalSource)
+                            ?? BaselineReadScope.TryReopenReleased(originalSource,
+                                path => _sourceDigest(path) == evidence.SourceBytesSha256)
                         : null;
                     using var sourceScratch = candidateBorrow is null && borrowed is null
                         ? AssessmentSourceScratch.Create(evidence.SourcePath!, evidence.SourceBytesSha256)
