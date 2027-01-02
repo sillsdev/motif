@@ -72,6 +72,18 @@ public sealed class ComposerArgumentsTests
             """{"target":"T","expectedSlots":["A"],"slots":["B"]}""",
             ["target", "expected_slots", "slots"]
         },
+        {
+            "compose-edit-natural-class",
+            """{"target":" T ","expected_members":["A"],"members":["B"],"writing_system":"en","expected_name":"","name":"Vowels","expected_abbreviation":"V","abbreviation":"Vw"}""",
+            """{"target":"T","expectedMembers":["A"],"members":["B"],"writingSystem":"en","expectedName":"","name":"Vowels","expectedAbbreviation":"V","abbreviation":"Vw"}""",
+            ["target"]
+        },
+        {
+            "compose-edit-natural-class-features",
+            """{"target":" T ","set":[{"feature":"F","value":"V"}],"clear":["C"],"writing_system":"en","expected_name":"","name":"Voiced","expected_abbreviation":"V","abbreviation":"Vd"}""",
+            """{"target":"T","set":[{"feature":"F","value":"V"}],"clear":["C"],"writingSystem":"en","expectedName":"","name":"Voiced","expectedAbbreviation":"V","abbreviation":"Vd"}""",
+            ["target"]
+        },
     };
 
     [Theory]
@@ -89,6 +101,23 @@ public sealed class ComposerArgumentsTests
             var refusal = Assert.Throws<ToolArgumentException>(() => read(Args(without)));
             Assert.Equal("tool.missing-argument", refusal.Code);
             Assert.Contains($"'{name}'", refusal.Message);
+        }
+    }
+
+    [Fact]
+    public void NaturalClassRenameArgumentsForwardBlankWhitespaceAndNonStringsVerbatim()
+    {
+        foreach (var verb in new[] { "compose-edit-natural-class", "compose-edit-natural-class-features" })
+        {
+            var read = ComposerIntentArguments.ByVerb[verb];
+            var raw = JsonNode.Parse(
+                """{"target":"T","writing_system":" en ","expected_name":123,"name":"   ","expected_abbreviation":"","abbreviation":""}""")!.AsObject();
+            var intent = JsonNode.Parse(read(Args(raw)))!.AsObject();
+            Assert.Equal(" en ", intent["writingSystem"]!.GetValue<string>());
+            Assert.Equal(123, intent["expectedName"]!.GetValue<int>());
+            Assert.Equal("   ", intent["name"]!.GetValue<string>());
+            Assert.Equal("", intent["expectedAbbreviation"]!.GetValue<string>());
+            Assert.Equal("", intent["abbreviation"]!.GetValue<string>());
         }
     }
 

@@ -197,8 +197,7 @@ public static partial class ProposalCommands
         if (step.Verb != "compose-edit-natural-class" || step.Authored is not { } input ||
             input.ValueKind != JsonValueKind.Object || !input.TryGetProperty("target", out var target) ||
             target.ValueKind != JsonValueKind.String || CanonicalId.TryParse(target.GetString(), out _) ||
-            operation.Target is not { } id || operation.Kind is not
-                (PhNCSegmentsSegmentsOperationKinds.AddRefSegments or PhNCSegmentsSegmentsOperationKinds.RemoveRefSegments))
+            operation.Target is not { } id || !EditNaturalClassDefinition.MatchesAuthoredSection(input, operation))
             return false;
         var naturalClass = cache.LangProject.PhonologicalDataOA.NaturalClassesOS
             .FirstOrDefault(candidate => candidate.Guid == id.ToGuid());
@@ -506,19 +505,33 @@ public static partial class ProposalCommands
                 .Select(operation => operation.OperationId.Value)
                 .Concat(identityReplaced)
                 .ToHashSet(StringComparer.Ordinal);
+            var previousById = previous.Operations.ToDictionary(operation => operation.OperationId.Value, StringComparer.Ordinal);
+            var naturalClassProvenance = BuildNaturalClassProvenanceIndex(earlierProvenance);
+            SweepDependentEnvironmentRewrites(previous.Operations, previousById, naturalClassProvenance, stepReplacedOps, replacedSet);
+            var detachedMemberDeps = CollectDetachedMemberDependencies(previous.Operations, previousById, naturalClassProvenance, replacedSet);
             // A record replaced by identity is independent, so an edge to it passes through to what it waited on.
             var bridged = previous.Operations.Where(operation => identityReplaced.Contains(operation.OperationId.Value))
                 .ToDictionary(operation => operation.OperationId.Value,
                     operation => operation.DependsOn.Select(dependency => dependency.OperationId.Value).ToArray(),
                     StringComparer.Ordinal);
             var retained = previous.Operations.Where(operation => !replacedSet.Contains(operation.OperationId.Value))
+                .Select(operation =>
+                    detachedMemberDeps.TryGetValue(operation.OperationId.Value, out var dropMemberDeps)
+                        ? WithDependencies(operation, operation.DependsOn.Select(item => item.OperationId.Value)
+                            .Where(id => !dropMemberDeps.Contains(id)))
+                        : operation)
                 .Select(operation => operation.DependsOn.Any(dependency => bridged.ContainsKey(dependency.OperationId.Value))
                     ? WithDependencies(operation, BridgeDependencies(
                         operation.DependsOn.Select(item => item.OperationId.Value), bridged))
                     : operation)
                 .ToArray();
-            foreach (var kept in draft.Operations.Where(operation => operation.DependsOn.Any(bridged.ContainsKey)))
-                kept.DependsOn = BridgeDependencies(kept.DependsOn, bridged).ToList();
+            foreach (var kept in draft.Operations)
+            {
+                if (detachedMemberDeps.TryGetValue(kept.OperationId, out var dropMemberDeps))
+                    kept.DependsOn = kept.DependsOn.Where(id => !dropMemberDeps.Contains(id)).ToList();
+                if (kept.DependsOn.Any(bridged.ContainsKey))
+                    kept.DependsOn = BridgeDependencies(kept.DependsOn, bridged).ToList();
+            }
             IReadOnlyList<ComposeAdvisory> scratchAdvisories = [];
             IReadOnlyList<ComposeAdvisory> entryAdvisories = [];
             var stepGuides = new OperationGuideRefs?[steps.Count];
@@ -617,14 +630,36 @@ public static partial class ProposalCommands
                             matched = true;
                         }
                         if (matched) continue;
+                        if (TrySweepNamedEnvironmentRewrite(operation, previousById, naturalClassProvenance, stepReplacedOps, replacedSet))
+                            continue;
                     }
+                    var prepared = operation;
                     if (operation.DependsOn.Any(dependency => replacedSet.Contains(dependency.OperationId.Value)))
-                        throw new InvalidOperationException(
-                            "An existing Draft operation depends on an edit this intent would replace.");
-                    OperationHandlerRegistry.Resolve(operation.Kind, "Draft composer preparation")
-                        .ApplyAndCaptureEffect(cache, operation, new List<CanonicalId>());
+                    {
+                        var dropMemberDeps = ComputeDetachedMemberDependencies(operation, previousById, naturalClassProvenance, replacedSet);
+                        if (dropMemberDeps is not null)
+                        {
+                            detachedMemberDeps[operation.OperationId.Value] = dropMemberDeps;
+                            var kept = draft.Operations.FirstOrDefault(item => item.OperationId == operation.OperationId.Value);
+                            if (kept is not null)
+                                kept.DependsOn = kept.DependsOn.Where(id => !dropMemberDeps.Contains(id)).ToList();
+                            prepared = WithDependencies(operation, operation.DependsOn.Select(item => item.OperationId.Value)
+                                .Where(id => !dropMemberDeps.Contains(id)));
+                        }
+                        else
+                            throw new InvalidOperationException(
+                                "An existing Draft operation depends on an edit this intent would replace.");
+                    }
+                    OperationHandlerRegistry.Resolve(prepared.Kind, "Draft composer preparation")
+                        .ApplyAndCaptureEffect(cache, prepared, new List<CanonicalId>());
                 }
-                retained = retained.Where(operation => !replacedSet.Contains(operation.OperationId.Value)).ToArray();
+                retained = retained.Where(operation => !replacedSet.Contains(operation.OperationId.Value))
+                    .Select(operation =>
+                        detachedMemberDeps.TryGetValue(operation.OperationId.Value, out var dropMemberDeps)
+                            ? WithDependencies(operation, operation.DependsOn.Select(item => item.OperationId.Value)
+                                .Where(id => !dropMemberDeps.Contains(id)))
+                            : operation)
+                    .ToArray();
                 var staged = new StagedDependencyIndex(retained);
                 // Ids applied Proposals created stay taken after deletion; read once, only if a step mints.
                 var appliedEntityIds = new Lazy<IReadOnlySet<string>>(() => repository?.ListAppliedEntityIds() ?? new HashSet<string>());
@@ -1041,7 +1076,9 @@ public static partial class ProposalCommands
                     if (step.Definition?.Replaces?.Filter is not null && step.ReplacePrevious is { } replacesFiltered)
                         PruneReplacedProvenance(draft.ComposerProvenance, step.Composer, replacementTarget.GetString(),
                             previous.Operations.Where(operation => replacesFiltered(result.Input, operation))
-                                .Select(operation => operation.OperationId.Value).ToHashSet(StringComparer.Ordinal));
+                                .Select(operation => operation.OperationId.Value)
+                                .Concat(stepReplacedOps[stepPosition].Select(operation => operation.OperationId.Value))
+                                .ToHashSet(StringComparer.Ordinal));
                     else
                         draft.ComposerProvenance.RemoveAll(provenance => ReplacesComposerIntent(provenance,
                             step.Composer, replacementTarget.GetString()));
@@ -1329,6 +1366,10 @@ public static partial class ProposalCommands
         // Affix template slot edits and per-writing-system name edits touch disjoint properties and commute.
         private readonly Dictionary<Guid, List<int>> _templateSlotsByTarget = new();
         private readonly Dictionary<Guid, List<int>> _templateNamesByTarget = new();
+        // Natural-class member edits, WS names, and abbreviations are disjoint and commute.
+        private readonly Dictionary<Guid, List<int>> _naturalClassMembersByTarget = new();
+        private readonly Dictionary<Guid, List<int>> _naturalClassNamesByTarget = new();
+        private readonly Dictionary<Guid, List<int>> _naturalClassAbbreviationsByTarget = new();
         private Dictionary<Guid, List<int>>? _byAfterReference;
         private Dictionary<string, List<int>>? _deletesByEntry;
         private int _clearingIndexedCount;
@@ -1359,6 +1400,9 @@ public static partial class ProposalCommands
                 _createEntriesByTarget.Clear();
                 _templateSlotsByTarget.Clear();
                 _templateNamesByTarget.Clear();
+                _naturalClassMembersByTarget.Clear();
+                _naturalClassNamesByTarget.Clear();
+                _naturalClassAbbreviationsByTarget.Clear();
                 for (var prior = 0; prior < Operations.Count; prior++) IndexTarget(Operations[prior], prior);
             }
             foreach (var operation in batch)
@@ -1397,7 +1441,13 @@ public static partial class ProposalCommands
                         ? _templateSlotsByTarget
                         : EditAffixTemplateDefinition.IsNameOperation(operation.Kind)
                             ? _templateNamesByTarget
-                            : ByTarget;
+                            : EditNaturalClassDefinition.IsMemberOperation(operation.Kind)
+                                ? _naturalClassMembersByTarget
+                                : EditNaturalClassDefinition.IsNameOperation(operation.Kind)
+                                    ? _naturalClassNamesByTarget
+                                    : EditNaturalClassDefinition.IsAbbreviationOperation(operation.Kind)
+                                        ? _naturalClassAbbreviationsByTarget
+                                        : ByTarget;
             // An editor this one waits on would only be dropped again as implied, so it leaves the list.
             if (_inOrder && index == ByTarget && operation.DependsOn.Count > 0 &&
                 ByTarget.TryGetValue(modified.ToGuid(), out var earlier))
@@ -1541,10 +1591,31 @@ public static partial class ProposalCommands
                         string.Equals(priorWs, ws, StringComparison.OrdinalIgnoreCase))
                         found.Add(position);
             }
+            else if (EditNaturalClassDefinition.IsMemberOperation(operation.Kind))
+                found.AddRange(PositionsMatching(_naturalClassMembersByTarget, references));
+            else if (EditNaturalClassDefinition.IsNameOperation(operation.Kind))
+            {
+                var ws = EditNaturalClassDefinition.LabelWritingSystem(operation);
+                foreach (var position in PositionsMatching(_naturalClassNamesByTarget, references))
+                    if (ws is null || EditNaturalClassDefinition.LabelWritingSystem(Operations[position]) is not { } priorWs ||
+                        string.Equals(priorWs, ws, StringComparison.OrdinalIgnoreCase))
+                        found.Add(position);
+            }
+            else if (EditNaturalClassDefinition.IsAbbreviationOperation(operation.Kind))
+            {
+                var ws = EditNaturalClassDefinition.LabelWritingSystem(operation);
+                foreach (var position in PositionsMatching(_naturalClassAbbreviationsByTarget, references))
+                    if (ws is null || EditNaturalClassDefinition.LabelWritingSystem(Operations[position]) is not { } priorWs ||
+                        string.Equals(priorWs, ws, StringComparison.OrdinalIgnoreCase))
+                        found.Add(position);
+            }
             else
             {
                 found.AddRange(PositionsMatching(_templateSlotsByTarget, references));
                 found.AddRange(PositionsMatching(_templateNamesByTarget, references));
+                found.AddRange(PositionsMatching(_naturalClassMembersByTarget, references));
+                found.AddRange(PositionsMatching(_naturalClassNamesByTarget, references));
+                found.AddRange(PositionsMatching(_naturalClassAbbreviationsByTarget, references));
             }
             found.Sort();
             return found;
@@ -1703,6 +1774,128 @@ public static partial class ProposalCommands
             return false;
         return CanonicalId.TryParse(targetValue.GetString(), out var recorded) &&
                CanonicalId.TryParse(target, out var replacing) && CanonicalId.ByGuid.Equals(recorded, replacing);
+    }
+
+    private static Dictionary<string, HashSet<string>> BuildNaturalClassProvenanceIndex(
+        IReadOnlyList<JsonElement> provenances)
+    {
+        var index = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        foreach (var provenance in provenances)
+        {
+            if (provenance.ValueKind != JsonValueKind.Object ||
+                !provenance.TryGetProperty("composer", out var composer) ||
+                composer.ValueKind != JsonValueKind.String ||
+                composer.GetString() is not ("EditNaturalClass" or "EditNaturalClassFeatures"))
+                continue;
+            var ids = ProvenanceOperationIds(provenance);
+            if (ids is null || ids.Length == 0) continue;
+            var siblings = ids.ToHashSet(StringComparer.Ordinal);
+            foreach (var id in siblings) index[id] = siblings;
+        }
+        return index;
+    }
+
+    private static void SweepDependentEnvironmentRewrites(
+        IReadOnlyList<OperationEnvelope> previousOperations,
+        Dictionary<string, OperationEnvelope> previousById,
+        Dictionary<string, HashSet<string>> naturalClassProvenance,
+        List<OperationEnvelope>[] stepReplacedOps,
+        HashSet<string> replacedSet)
+    {
+        for (var stepIndex = 0; stepIndex < stepReplacedOps.Length; stepIndex++)
+        {
+            var replacedAbbrevIds = stepReplacedOps[stepIndex]
+                .Where(op => EditNaturalClassDefinition.IsAbbreviationOperation(op.Kind))
+                .Select(op => op.OperationId.Value)
+                .ToHashSet(StringComparer.Ordinal);
+            if (replacedAbbrevIds.Count == 0) continue;
+            foreach (var candidate in previousOperations)
+            {
+                if (candidate.Kind != PhEnvironmentStringRepresentationOperationKinds.Set ||
+                    replacedSet.Contains(candidate.OperationId.Value) ||
+                    !naturalClassProvenance.TryGetValue(candidate.OperationId.Value, out var siblings))
+                    continue;
+                var dependsOnReplacedAbbrev = candidate.DependsOn.Any(dep =>
+                    replacedAbbrevIds.Contains(dep.OperationId.Value) &&
+                    siblings.Contains(dep.OperationId.Value) &&
+                    previousById.ContainsKey(dep.OperationId.Value));
+                if (!dependsOnReplacedAbbrev) continue;
+                stepReplacedOps[stepIndex].Add(candidate);
+                replacedSet.Add(candidate.OperationId.Value);
+            }
+        }
+    }
+
+    private static bool TrySweepNamedEnvironmentRewrite(
+        OperationEnvelope candidate,
+        Dictionary<string, OperationEnvelope> previousById,
+        Dictionary<string, HashSet<string>> naturalClassProvenance,
+        List<OperationEnvelope>[] stepReplacedOps,
+        HashSet<string> replacedSet)
+    {
+        if (candidate.Kind != PhEnvironmentStringRepresentationOperationKinds.Set ||
+            !naturalClassProvenance.TryGetValue(candidate.OperationId.Value, out var siblings))
+            return false;
+        for (var stepIndex = 0; stepIndex < stepReplacedOps.Length; stepIndex++)
+        {
+            var dependsOnReplacedAbbrev = candidate.DependsOn.Any(dep =>
+                replacedSet.Contains(dep.OperationId.Value) &&
+                siblings.Contains(dep.OperationId.Value) &&
+                previousById.TryGetValue(dep.OperationId.Value, out var depOp) &&
+                EditNaturalClassDefinition.IsAbbreviationOperation(depOp.Kind) &&
+                stepReplacedOps[stepIndex].Any(replaced => replaced.OperationId == dep.OperationId));
+            if (!dependsOnReplacedAbbrev) continue;
+            if (stepReplacedOps[stepIndex].All(existing => existing.OperationId != candidate.OperationId))
+                stepReplacedOps[stepIndex].Add(candidate);
+            replacedSet.Add(candidate.OperationId.Value);
+            return true;
+        }
+        return false;
+    }
+
+    private static Dictionary<string, HashSet<string>> CollectDetachedMemberDependencies(
+        IReadOnlyList<OperationEnvelope> previousOperations,
+        Dictionary<string, OperationEnvelope> previousById,
+        Dictionary<string, HashSet<string>> naturalClassProvenance,
+        HashSet<string> replacedSet)
+    {
+        var detached = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        foreach (var candidate in previousOperations)
+        {
+            if (replacedSet.Contains(candidate.OperationId.Value)) continue;
+            var drop = ComputeDetachedMemberDependencies(candidate, previousById, naturalClassProvenance, replacedSet);
+            if (drop is not null) detached[candidate.OperationId.Value] = drop;
+        }
+        return detached;
+    }
+
+    private static HashSet<string>? ComputeDetachedMemberDependencies(
+        OperationEnvelope candidate,
+        Dictionary<string, OperationEnvelope> previousById,
+        Dictionary<string, HashSet<string>> naturalClassProvenance,
+        HashSet<string> replacedSet)
+    {
+        if (candidate.Kind != PhEnvironmentStringRepresentationOperationKinds.Set ||
+            !naturalClassProvenance.TryGetValue(candidate.OperationId.Value, out var siblings))
+            return null;
+        var hasRetainedAbbrev = candidate.DependsOn.Any(dep =>
+            !replacedSet.Contains(dep.OperationId.Value) &&
+            siblings.Contains(dep.OperationId.Value) &&
+            previousById.TryGetValue(dep.OperationId.Value, out var depOp) &&
+            EditNaturalClassDefinition.IsAbbreviationOperation(depOp.Kind));
+        if (!hasRetainedAbbrev) return null;
+        HashSet<string>? drop = null;
+        foreach (var dep in candidate.DependsOn)
+        {
+            var depId = dep.OperationId.Value;
+            if (!replacedSet.Contains(depId)) continue;
+            if (!siblings.Contains(depId) ||
+                !previousById.TryGetValue(depId, out var depOp) ||
+                !EditNaturalClassDefinition.IsMemberOperation(depOp.Kind))
+                return null;
+            (drop ??= new HashSet<string>(StringComparer.Ordinal)).Add(depId);
+        }
+        return drop;
     }
 
     private static void PruneReplacedProvenance(

@@ -16,26 +16,46 @@ namespace SIL.Motif.Runner.Composers;
 public static class EditNaturalClassComposer
 {
     private const string ConstructName = "EditNaturalClass";
+    private const string Rationale = "Authored by the EditNaturalClass composer.";
 
-    /// <summary>Composes segment-member additions and removals after comparing the expected current identities.</summary>
+    /// <summary>Composes segment-member additions/removals and/or guarded name/abbreviation edits.</summary>
     public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, EditNaturalClassIntent intent,
         bool checkExpected = true)
     {
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(intent);
-        ArgumentNullException.ThrowIfNull(intent.ExpectedMembers);
-        ArgumentNullException.ThrowIfNull(intent.Members);
+        var hasExpected = intent.ExpectedMembers is not null;
+        var hasMembers = intent.Members is not null;
+        if (hasExpected != hasMembers)
+            throw new InvalidOperationException(
+                $"'{ConstructName}': 'expectedMembers' and 'members' must be supplied together.");
+        if (!hasMembers && intent.Rename is null)
+            throw new InvalidOperationException(
+                $"'{ConstructName}': give expectedMembers with members, or writingSystem with expectedName/name and/or expectedAbbreviation/abbreviation, or both.");
 
         var naturalClass = ResolveSegmentClass(cache, intent.Target);
-        var expected = Unique(intent.ExpectedMembers, "expectedMembers");
-        var desired = Unique(intent.Members, "members");
+        var memberOps = hasMembers
+            ? BuildMemberEdits(cache, naturalClass, intent.Target, intent.ExpectedMembers!, intent.Members!, checkExpected)
+            : Array.Empty<OperationEnvelope>();
+        if (intent.Rename is not { } rename) return memberOps;
+        var renameOps = NaturalClassRenameAuthoring.Build(cache, naturalClass, intent.Target, rename,
+            checkExpected, ConstructName, Rationale, memberOps);
+        return memberOps.Concat(renameOps).ToArray();
+    }
+
+    private static IReadOnlyList<OperationEnvelope> BuildMemberEdits(
+        LcmCache cache, IPhNCSegments naturalClass, CanonicalId target,
+        IReadOnlyList<CanonicalId> expectedMembers, IReadOnlyList<CanonicalId> desiredMembers, bool checkExpected)
+    {
+        var expected = Unique(expectedMembers, "expectedMembers");
+        var desired = Unique(desiredMembers, "members");
         if (expected.Length == 0 || desired.Length == 0)
             throw new InvalidOperationException($"'{ConstructName}': a segment class must have at least one member.");
 
         var current = naturalClass.SegmentsRC.Select(SoundSystemAuthoring.Id).ToArray();
         if (checkExpected && !current.ToHashSet(CanonicalId.ByGuid).SetEquals(expected))
             throw new InvalidOperationException(
-                $"'{ConstructName}': target '{intent.Target.Value}' members differ from the expected member list.");
+                $"'{ConstructName}': target '{target.Value}' members differ from the expected member list.");
 
         var currentSet = current.ToHashSet(CanonicalId.ByGuid);
         var desiredSet = desired.ToHashSet(CanonicalId.ByGuid);
@@ -44,9 +64,9 @@ public static class EditNaturalClassComposer
             _ = SoundSystemAuthoring.RequirePhoneme(cache, member);
         // A member spelled two ways is one member: removals use the live spelling, additions the authored one.
         return currentSet.Except(desiredSet, CanonicalId.ByGuid).OrderBy(id => id.CanonicalSuffix, StringComparer.Ordinal)
-            .Select(id => ReferenceOperation(PhNCSegmentsSegmentsOperationKinds.RemoveRefSegments, intent.Target, id))
+            .Select(id => ReferenceOperation(PhNCSegmentsSegmentsOperationKinds.RemoveRefSegments, target, id))
             .Concat(desiredSet.Except(currentSet, CanonicalId.ByGuid).OrderBy(id => id.CanonicalSuffix, StringComparer.Ordinal)
-                .Select(id => ReferenceOperation(PhNCSegmentsSegmentsOperationKinds.AddRefSegments, intent.Target, id)))
+                .Select(id => ReferenceOperation(PhNCSegmentsSegmentsOperationKinds.AddRefSegments, target, id)))
             .ToArray();
     }
 
@@ -61,6 +81,7 @@ public static class EditNaturalClassComposer
     {
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(intent);
+        if (intent.Members is null) return [];
         var naturalClass = ResolveSegmentClass(cache, intent.Target);
         var wanted = intent.Members.ToHashSet(CanonicalId.ByGuid);
         return naturalClass.SegmentsRC.Where(member => wanted.Contains(SoundSystemAuthoring.Id(member)))
@@ -81,21 +102,29 @@ public static class EditNaturalClassComposer
         return ReadAffectedUsers(cache, intent.Target);
     }
 
+    /// <summary>Returns the environments rewritten by an abbreviation change in the intent.</summary>
+    public static IReadOnlyList<ComposedRelatedObject> ReadRewrittenEnvironments(LcmCache cache, EditNaturalClassIntent intent)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        ArgumentNullException.ThrowIfNull(intent);
+        return NaturalClassRenameAuthoring.ReadRewrittenEnvironments(cache, intent.Target, intent.Rename, ConstructName);
+    }
+
     /// <summary>Returns the declared users of an existing project natural class.</summary>
     public static IReadOnlyList<ComposedRelatedObject> ReadAffectedUsers(LcmCache cache, CanonicalId target)
     {
         ArgumentNullException.ThrowIfNull(cache);
         var naturalClass = ResolveNaturalClass(cache, target);
         var abbreviation = naturalClass.Abbreviation.BestAnalysisAlternative.Text;
-        if (string.IsNullOrWhiteSpace(abbreviation))
-            throw new InvalidOperationException($"'{ConstructName}': target '{target.Value}' has no abbreviation.");
 
         var data = cache.LangProject.PhonologicalDataOA;
-        var environments = data.EnvironmentsOS
-            .Where(environment => environment.StringRepresentation?.Text?.Contains(
-                $"[{abbreviation}]", StringComparison.Ordinal) == true)
-            .Select(environment => new ComposedRelatedObject("environment", Id(environment),
-                ReadName(environment.Name.BestAnalysisAlternative.Text, environment.Guid)));
+        var environments = string.IsNullOrWhiteSpace(abbreviation) || abbreviation == "***"
+            ? Enumerable.Empty<ComposedRelatedObject>()
+            : data.EnvironmentsOS
+                .Where(environment => environment.StringRepresentation?.Text?.Contains(
+                    $"[{abbreviation}]", StringComparison.Ordinal) == true)
+                .Select(environment => new ComposedRelatedObject("environment", Id(environment),
+                    ReadName(environment.Name.BestAnalysisAlternative.Text, environment.Guid)));
         var rules = data.PhonRulesOS.OfType<IPhSegmentRule>()
             .Where(rule => RuleContexts(rule).OfType<IPhSimpleContextNC>()
                 .Any(context => context.FeatureStructureRA?.Guid == naturalClass.Guid))

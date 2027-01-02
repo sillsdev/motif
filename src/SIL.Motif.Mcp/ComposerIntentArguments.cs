@@ -19,6 +19,8 @@ internal static class ComposerIntentArguments
             ["compose-edit-affix-slot"] = EditAffixSlot,
             ["compose-edit-affix-template"] = EditAffixTemplate,
             ["compose-edit-inflectional-affix"] = EditInflectionalAffix,
+            ["compose-edit-natural-class"] = EditNaturalClass,
+            ["compose-edit-natural-class-features"] = EditNaturalClassFeatures,
         };
 
     private static string FeatureStructure(ToolArgs args)
@@ -99,6 +101,36 @@ internal static class ComposerIntentArguments
         ["expectedSlots"] = Array(args.RequiredList("expected_slots")),
         ["slots"] = Array(args.RequiredList("slots")),
     }.ToJsonString();
+
+    private static string EditNaturalClass(ToolArgs args)
+    {
+        var intent = new JsonObject { ["target"] = args.Required("target") };
+        foreach (var field in new[] { "expectedMembers", "members" })
+        {
+            var snake = Schema.Snake(field);
+            if (args.Has(snake)) intent[field] = Array(args.List(snake));
+        }
+        CopyNaturalClassRename(args, intent);
+        return intent.ToJsonString();
+    }
+
+    private static string EditNaturalClassFeatures(ToolArgs args)
+    {
+        var intent = new JsonObject { ["target"] = args.Required("target") };
+        if (args.Has("set")) intent["set"] = args.RawNode("set")?.DeepClone();
+        if (args.Has("clear")) intent["clear"] = Array(args.List("clear"));
+        CopyNaturalClassRename(args, intent);
+        return intent.ToJsonString();
+    }
+
+    private static void CopyNaturalClassRename(ToolArgs args, JsonObject intent)
+    {
+        foreach (var field in new[] { "writingSystem", "name", "abbreviation", "expectedName", "expectedAbbreviation" })
+        {
+            var snake = Schema.Snake(field);
+            if (args.Has(snake)) intent[field] = args.RawNode(snake)?.DeepClone();
+        }
+    }
 
     private static JsonArray Array(IReadOnlyList<string> values) =>
         new(values.Select(value => (JsonNode)value).ToArray());

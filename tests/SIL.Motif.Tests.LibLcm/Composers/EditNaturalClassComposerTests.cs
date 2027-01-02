@@ -412,7 +412,7 @@ public sealed class EditNaturalClassComposerTests(
         }));
 
         Assert.Equal(new[] { a, b }.Order(StringComparer.Ordinal), EditNaturalClassIntentParser.Parse(valid.RootElement)
-            .ExpectedMembers.Select(member => member.Value).Order(StringComparer.Ordinal));
+            .ExpectedMembers!.Select(member => member.Value).Order(StringComparer.Ordinal));
         Assert.Throws<ContractParseException>(() => EditNaturalClassIntentParser.Parse(duplicate.RootElement));
         Assert.Throws<ContractParseException>(() => EditNaturalClassIntentParser.Parse(unknown.RootElement));
     }
@@ -456,6 +456,344 @@ public sealed class EditNaturalClassComposerTests(
         Assert.Contains(ny.Value, refusal.Message);
         Assert.Contains("Next: give it a code with compose-edit-phoneme", refusal.Message);
         Assert.Contains("\"representation\"", refusal.Message);
+    }
+
+    [Fact]
+    public void RenameNaturalClassChangesNameOnlyAndRefusesDuplicateOrStaleNames()
+    {
+        var cache = shared.AcquireClean();
+        var authored = new List<OperationEnvelope>();
+        var a = CreatePhoneme(cache, authored, "a");
+        var naturalClass = CreateSegmentClass(cache, authored, "Vowels", "V", [a]);
+        _ = CreateSegmentClass(cache, authored, "Consonants", "C", [a]);
+        var wsTag = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
+
+        Assert.Throws<InvalidOperationException>(() => EditNaturalClassComposer.Build(cache,
+            new EditNaturalClassIntent(naturalClass, Rename: new(wsTag, ExpectedName: "Wrong", Name: "HighVowels"))));
+        Assert.Throws<InvalidOperationException>(() => EditNaturalClassComposer.Build(cache,
+            new EditNaturalClassIntent(naturalClass, Rename: new(wsTag, ExpectedName: "Vowels", Name: "Consonants"))));
+        Assert.Throws<InvalidOperationException>(() => EditNaturalClassComposer.Build(cache,
+            new EditNaturalClassIntent(naturalClass, Rename: new(wsTag, ExpectedName: "Vowels", Name: "   "))));
+
+        var ops = EditNaturalClassComposer.Build(cache,
+            new EditNaturalClassIntent(naturalClass, Rename: new(wsTag, ExpectedName: "Vowels", Name: "HighVowels")));
+        var op = Assert.Single(ops);
+        Assert.Equal(PhNaturalClassNameOperationKinds.SetName, op.Kind);
+        SoundSystemComposerTests.ExecuteHandlers(cache, ops);
+
+        var stored = (IPhNCSegments)cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(naturalClass.ToGuid());
+        Assert.Equal("HighVowels", stored.Name.get_String(cache.DefaultAnalWs).Text);
+        Assert.Equal("V", stored.Abbreviation.get_String(cache.DefaultAnalWs).Text);
+        Assert.Empty(EditNaturalClassComposer.ReadCodelessMemberWarnings(cache,
+            new EditNaturalClassIntent(naturalClass, Rename: new(wsTag, ExpectedName: "HighVowels", Name: "LowVowels"))));
+    }
+
+    [Fact]
+    public void ChangingNaturalClassAbbreviationRewritesEnvironmentsAndRefusesDuplicatesOrAmbiguity()
+    {
+        var cache = shared.AcquireClean();
+        var authored = new List<OperationEnvelope>();
+        var a = CreatePhoneme(cache, authored, "a");
+        var b = CreatePhoneme(cache, authored, "b");
+        var vowels = CreateSegmentClass(cache, authored, "Vowels", "V", [a]);
+        _ = CreateSegmentClass(cache, authored, "Consonants", "C", [b]);
+        var envSimple = ComposeDirect(cache, authored, () => AuthorEnvironmentComposer.Build(cache,
+            new("after-V", [new(NaturalClass: vowels)], [new(Boundary: "word")])));
+        var envOther = ComposeDirect(cache, authored, () => AuthorEnvironmentComposer.Build(cache,
+            new("after-C", [new(Phoneme: b)], [new(Boundary: "word")])));
+        var wsTag = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
+
+        // Optional item environment containing the renamed abbreviation.
+        var envOptional = ComposeDirect(cache, authored, () => AuthorEnvironmentComposer.Build(cache,
+            new("opt-V", [new(NaturalClass: vowels, Minimum: 0, Maximum: 1)], [new(Phoneme: b)])));
+
+        // Duplicate abbreviation and stale expectedAbbreviation are refused.
+        Assert.Throws<InvalidOperationException>(() => EditNaturalClassComposer.Build(cache,
+            new EditNaturalClassIntent(vowels, Rename: new(wsTag, ExpectedAbbreviation: "V", Abbreviation: "C"))));
+        Assert.Throws<InvalidOperationException>(() => EditNaturalClassComposer.Build(cache,
+            new EditNaturalClassIntent(vowels, Rename: new(wsTag, ExpectedAbbreviation: "X", Abbreviation: "Vw"))));
+        Assert.Throws<InvalidOperationException>(() => EditNaturalClassComposer.Build(cache,
+            new EditNaturalClassIntent(vowels, Rename: new(wsTag, ExpectedAbbreviation: "V", Abbreviation: "bad abbrev"))));
+
+        var intent = new EditNaturalClassIntent(vowels,
+            Rename: new(wsTag, ExpectedName: "Vowels", Name: "Vocoids", ExpectedAbbreviation: "V", Abbreviation: "Vw"));
+        var related = EditNaturalClassComposer.ReadRewrittenEnvironments(cache, intent);
+        Assert.Equal(2, related.Count);
+        Assert.All(related, item => Assert.Equal(NaturalClassRenameAuthoring.RewrittenEnvironmentKind, item.Kind));
+        Assert.Contains(related, item => item.Id == envSimple.Value && item.Name.Contains("[Vw]", StringComparison.Ordinal));
+        Assert.Contains(related, item => item.Id == envOptional.Value && item.Name.Contains("([Vw])", StringComparison.Ordinal));
+
+        var ops = EditNaturalClassComposer.Build(cache, intent);
+        Assert.Equal(4, ops.Count);
+        Assert.Equal(PhNaturalClassNameOperationKinds.SetName, ops[0].Kind);
+        var abbrevOp = ops[1];
+        Assert.Equal(PhNaturalClassAbbreviationOperationKinds.SetAbbreviation, abbrevOp.Kind);
+        Assert.All(ops.Skip(2), envOp =>
+        {
+            Assert.Equal(PhEnvironmentStringRepresentationOperationKinds.Set, envOp.Kind);
+            Assert.Contains(envOp.DependsOn, dep => dep.OperationId == abbrevOp.OperationId);
+        });
+
+        SoundSystemComposerTests.ExecuteHandlers(cache, ops);
+
+        var repo = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
+        var storedClass = (IPhNCSegments)repo.GetObject(vowels.ToGuid());
+        Assert.Equal("Vocoids", storedClass.Name.get_String(cache.DefaultAnalWs).Text);
+        Assert.Equal("Vw", storedClass.Abbreviation.get_String(cache.DefaultAnalWs).Text);
+        Assert.Equal("/ [Vw] _ #", ((IPhEnvironment)repo.GetObject(envSimple.ToGuid())).StringRepresentation.Text);
+        Assert.Equal("/ ([Vw]) _ b", ((IPhEnvironment)repo.GetObject(envOptional.ToGuid())).StringRepresentation.Text);
+        Assert.Equal("/ b _ #", ((IPhEnvironment)repo.GetObject(envOther.ToGuid())).StringRepresentation.Text);
+    }
+
+    [Fact]
+    public void ChangingAbbreviationAndMembersTogetherSwapsLastMemberCleanly()
+    {
+        var cache = shared.AcquireClean();
+        var authored = new List<OperationEnvelope>();
+        var a = CreatePhoneme(cache, authored, "a");
+        var b = CreatePhoneme(cache, authored, "b");
+        var vowels = CreateSegmentClass(cache, authored, "Vowels", "V", [a]);
+        var env = ComposeDirect(cache, authored, () => AuthorEnvironmentComposer.Build(cache,
+            new("after-V", [new(NaturalClass: vowels)], [])));
+        var wsTag = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
+
+        var ops = EditNaturalClassComposer.Build(cache, new EditNaturalClassIntent(
+            vowels,
+            ExpectedMembers: [a],
+            Members: [b],
+            Rename: new(wsTag, ExpectedAbbreviation: "V", Abbreviation: "Vw")));
+        SoundSystemComposerTests.ExecuteHandlers(cache, ops);
+
+        var repo = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
+        Assert.Equal("/ [Vw] _", ((IPhEnvironment)repo.GetObject(env.ToGuid())).StringRepresentation.Text);
+        Assert.Equal([b.ToGuid()], ((IPhNCSegments)repo.GetObject(vowels.ToGuid())).SegmentsRC.Select(s => s.Guid));
+    }
+
+    [Fact]
+    public void NaturalClassRenameParserAcceptsOptionalSectionsAndRejectsIncompleteOnes()
+    {
+        using var renameOnly = JsonDocument.Parse(
+            """{"target":"00000000-0000-0000-0000-000000000001","writingSystem":"en","expectedName":"","name":"Vowels"}""");
+        var parsed = EditNaturalClassIntentParser.Parse(renameOnly.RootElement);
+        Assert.Null(parsed.Members);
+        Assert.Equal("", parsed.Rename!.ExpectedName);
+        Assert.Equal("Vowels", parsed.Rename.Name);
+
+        using var abbrevOnly = JsonDocument.Parse(
+            """{"target":"00000000-0000-0000-0000-000000000001","writingSystem":"en","expectedAbbreviation":"V","abbreviation":"Vw"}""");
+        var parsedAbbrev = EditNaturalClassIntentParser.Parse(abbrevOnly.RootElement);
+        Assert.Equal("V", parsedAbbrev.Rename!.ExpectedAbbreviation);
+        Assert.Equal("Vw", parsedAbbrev.Rename.Abbreviation);
+
+        using var empty = JsonDocument.Parse("""{"target":"00000000-0000-0000-0000-000000000001"}""");
+        Assert.Throws<ContractParseException>(() => EditNaturalClassIntentParser.Parse(empty.RootElement));
+
+        using var wsOnly = JsonDocument.Parse("""{"target":"00000000-0000-0000-0000-000000000001","writingSystem":"en"}""");
+        Assert.Throws<ContractParseException>(() => EditNaturalClassIntentParser.Parse(wsOnly.RootElement));
+
+        using var missingWs = JsonDocument.Parse(
+            """{"target":"00000000-0000-0000-0000-000000000001","expectedName":"Old","name":"New"}""");
+        Assert.Throws<ContractParseException>(() => EditNaturalClassIntentParser.Parse(missingWs.RootElement));
+
+        using var missingExpected = JsonDocument.Parse(
+            """{"target":"00000000-0000-0000-0000-000000000001","writingSystem":"en","name":"New"}""");
+        Assert.Throws<ContractParseException>(() => EditNaturalClassIntentParser.Parse(missingExpected.RootElement));
+    }
+
+    [Fact]
+    public void ChangingAbbreviationRefusesWhenMatchingEnvironmentCannotBeRewritten()
+    {
+        var cache = shared.AcquireClean();
+        var authored = new List<OperationEnvelope>();
+        var a = CreatePhoneme(cache, authored, "a");
+        var vowels = CreateSegmentClass(cache, authored, "Vowels", "V", [a]);
+        var wsTag = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var env = cache.ServiceLocator.GetInstance<IPhEnvironmentFactory>().Create();
+            cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Add(env);
+            env.Name.set_String(cache.DefaultAnalWs, SIL.LCModel.Core.Text.TsStringUtils.MakeString("unparseable", cache.DefaultAnalWs));
+            env.StringRepresentation = SIL.LCModel.Core.Text.TsStringUtils.MakeString("/ [V] _ +", cache.DefaultVernWs);
+        });
+
+        var error = Assert.Throws<InvalidOperationException>(() => EditNaturalClassComposer.Build(cache,
+            new EditNaturalClassIntent(vowels, Rename: new(wsTag, ExpectedAbbreviation: "V", Abbreviation: "Vw"))));
+        Assert.Contains("cannot rewrite 1 environment", error.Message, StringComparison.Ordinal);
+        Assert.Contains("/ [V] _ +", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ChangingAbbreviationRespectsFallbackWritingSystemPriority()
+    {
+        var cache = shared.AcquireClean();
+        var authored = new List<OperationEnvelope>();
+        var a = CreatePhoneme(cache, authored, "a");
+        var wsEn = cache.DefaultAnalWs;
+        var wsFr = 0;
+        var wsDe = 0;
+        var vowels = CanonicalId.Mint();
+        var other = CanonicalId.Mint();
+        var env = CanonicalId.Mint();
+        SIL.LCModel.Core.WritingSystems.CoreWritingSystemDefinition? addedFr = null;
+        SIL.LCModel.Core.WritingSystems.CoreWritingSystemDefinition? addedDe = null;
+        try
+        {
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var manager = cache.ServiceLocator.WritingSystemManager;
+            manager.GetOrSet("fr", out var frWs);
+            manager.GetOrSet("de", out var deWs);
+            wsFr = frWs.Handle;
+            wsDe = deWs.Handle;
+            var cur = cache.ServiceLocator.WritingSystems.CurrentAnalysisWritingSystems;
+            if (!cur.Contains(frWs)) { cur.Add(frWs); addedFr = frWs; }
+            if (!cur.Contains(deWs)) { cur.Add(deWs); addedDe = deWs; }
+
+            var data = cache.LangProject.PhonologicalDataOA;
+            var nc = cache.ServiceLocator.GetInstance<IPhNCSegmentsFactory>().Create();
+            data.NaturalClassesOS.Add(nc);
+            nc.Name.set_String(wsEn, SIL.LCModel.Core.Text.TsStringUtils.MakeString("Vowels", wsEn));
+            // Default WS (en) is empty; higher-priority fallback fr holds "V" and lower-priority de also holds "V".
+            nc.Abbreviation.set_String(wsFr, SIL.LCModel.Core.Text.TsStringUtils.MakeString("V", wsFr));
+            nc.Abbreviation.set_String(wsDe, SIL.LCModel.Core.Text.TsStringUtils.MakeString("V", wsDe));
+            nc.SegmentsRC.Add((IPhPhoneme)cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(a.ToGuid()));
+            vowels = CanonicalId.FromGuid(nc.Guid);
+
+            var clashNc = cache.ServiceLocator.GetInstance<IPhNCSegmentsFactory>().Create();
+            data.NaturalClassesOS.Add(clashNc);
+            clashNc.Name.set_String(wsEn, SIL.LCModel.Core.Text.TsStringUtils.MakeString("Other", wsEn));
+            clashNc.Abbreviation.set_String(wsEn, SIL.LCModel.Core.Text.TsStringUtils.MakeString("Vw", wsEn));
+            clashNc.SegmentsRC.Add((IPhPhoneme)cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(a.ToGuid()));
+            other = CanonicalId.FromGuid(clashNc.Guid);
+
+            var environment = cache.ServiceLocator.GetInstance<IPhEnvironmentFactory>().Create();
+            data.EnvironmentsOS.Add(environment);
+            environment.Name.set_String(wsEn, SIL.LCModel.Core.Text.TsStringUtils.MakeString("after-V", wsEn));
+            environment.StringRepresentation = SIL.LCModel.Core.Text.TsStringUtils.MakeString("/ [V] _", cache.DefaultVernWs);
+            env = CanonicalId.FromGuid(environment.Guid);
+        });
+
+        // Case A: editing lower-priority 'de' leaves BestAnalysisAlternative ("V" from 'fr') unchanged.
+        var deOps = EditNaturalClassComposer.Build(cache,
+            new EditNaturalClassIntent(vowels, Rename: new("de", ExpectedAbbreviation: "V", Abbreviation: "Vx")));
+        Assert.Single(deOps);
+        Assert.Equal(PhNaturalClassAbbreviationOperationKinds.SetAbbreviation, deOps[0].Kind);
+        Assert.Empty(EditNaturalClassComposer.ReadRewrittenEnvironments(cache,
+            new EditNaturalClassIntent(vowels, Rename: new("de", ExpectedAbbreviation: "V", Abbreviation: "Vx"))));
+        SoundSystemComposerTests.ExecuteHandlers(cache, deOps);
+
+        var repo = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
+        Assert.Equal("Vx", ((IPhNCSegments)repo.GetObject(vowels.ToGuid())).Abbreviation.get_String(wsDe).Text);
+        Assert.Equal("V", ((IPhNCSegments)repo.GetObject(vowels.ToGuid())).Abbreviation.BestAnalysisAlternative.Text);
+        Assert.Equal("/ [V] _", ((IPhEnvironment)repo.GetObject(env.ToGuid())).StringRepresentation.Text);
+
+        // Case B: clear 'fr' so 'de' ("Vx") wins; editing empty 'fr' changes BestAnalysisAlternative.
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            ((IPhNCSegments)repo.GetObject(vowels.ToGuid())).Abbreviation.set_String(wsFr, null));
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            ((IPhEnvironment)repo.GetObject(env.ToGuid())).StringRepresentation =
+                SIL.LCModel.Core.Text.TsStringUtils.MakeString("/ [Vx] _", cache.DefaultVernWs));
+
+        // Clash against 'other' ("Vw") via BestAnalysisAlternative must be caught even though 'fr' was empty.
+        Assert.Throws<InvalidOperationException>(() => EditNaturalClassComposer.Build(cache,
+            new EditNaturalClassIntent(vowels, Rename: new("fr", ExpectedAbbreviation: "", Abbreviation: "Vw"))));
+
+        // Non-clashing write to empty 'fr' rewrites "/ [Vx] _" to "/ [Vz] _" and applies cleanly.
+        var frOps = EditNaturalClassComposer.Build(cache,
+            new EditNaturalClassIntent(vowels, Rename: new("fr", ExpectedAbbreviation: "", Abbreviation: "Vz")));
+        Assert.Equal(2, frOps.Count);
+        Assert.Equal(PhEnvironmentStringRepresentationOperationKinds.Set, frOps[1].Kind);
+        SoundSystemComposerTests.ExecuteHandlers(cache, frOps);
+        Assert.Equal("Vz", ((IPhNCSegments)repo.GetObject(vowels.ToGuid())).Abbreviation.BestAnalysisAlternative.Text);
+        Assert.Equal("/ [Vz] _", ((IPhEnvironment)repo.GetObject(env.ToGuid())).StringRepresentation.Text);
+        }
+        finally
+        {
+            if (addedFr is not null || addedDe is not null)
+                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                {
+                    var cur = cache.ServiceLocator.WritingSystems.CurrentAnalysisWritingSystems;
+                    if (addedDe is not null) cur.Remove(addedDe);
+                    if (addedFr is not null) cur.Remove(addedFr);
+                });
+        }
+    }
+
+    [Fact]
+    public void ChangingAbbreviationRewritesExactTokensHandlesSpacesRepeatsAndNormalization()
+    {
+        var cache = shared.AcquireClean();
+        var authored = new List<OperationEnvelope>();
+        var a = CreatePhoneme(cache, authored, "a");
+        var vowels = CreateSegmentClass(cache, authored, "Vowels", "V", [a]);
+        _ = CreateSegmentClass(cache, authored, "LongVowels", "VLong", [a]);
+        _ = CreateSegmentClass(cache, authored, "HighVowels", "V-high", [a]);
+        _ = CreateSegmentClass(cache, authored, "NfdClass", "a\u0301", [a]);
+        var wsTag = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
+
+        // NFC clash against existing NFD abbreviation is refused.
+        Assert.Throws<InvalidOperationException>(() => EditNaturalClassComposer.Build(cache,
+            new EditNaturalClassIntent(vowels, Rename: new(wsTag, ExpectedAbbreviation: "V", Abbreviation: "\u00E1"))));
+
+        var envPrefixId = CanonicalId.Mint();
+        var envSpacedRepeatId = CanonicalId.Mint();
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var data = cache.LangProject.PhonologicalDataOA;
+            var env1 = cache.ServiceLocator.GetInstance<IPhEnvironmentFactory>().Create();
+            data.EnvironmentsOS.Add(env1);
+            env1.Name.set_String(cache.DefaultAnalWs, SIL.LCModel.Core.Text.TsStringUtils.MakeString("prefix", cache.DefaultAnalWs));
+            env1.StringRepresentation = SIL.LCModel.Core.Text.TsStringUtils.MakeString("/ [VLong] _ [V-high]", cache.DefaultVernWs);
+            envPrefixId = CanonicalId.FromGuid(env1.Guid);
+
+            var env2 = cache.ServiceLocator.GetInstance<IPhEnvironmentFactory>().Create();
+            data.EnvironmentsOS.Add(env2);
+            env2.Name.set_String(cache.DefaultAnalWs, SIL.LCModel.Core.Text.TsStringUtils.MakeString("spaced-repeat", cache.DefaultAnalWs));
+            env2.StringRepresentation = SIL.LCModel.Core.Text.TsStringUtils.MakeString("/ [ V ] _ [V]", cache.DefaultVernWs);
+            envSpacedRepeatId = CanonicalId.FromGuid(env2.Guid);
+        });
+
+        var ops = EditNaturalClassComposer.Build(cache,
+            new EditNaturalClassIntent(vowels, Rename: new(wsTag, ExpectedAbbreviation: "V", Abbreviation: "Vw")));
+        Assert.Equal(2, ops.Count);
+        SoundSystemComposerTests.ExecuteHandlers(cache, ops);
+
+        var repo = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
+        Assert.Equal("/ [VLong] _ [V-high]", ((IPhEnvironment)repo.GetObject(envPrefixId.ToGuid())).StringRepresentation.Text);
+        Assert.Equal("/ [Vw] _ [Vw]", ((IPhEnvironment)repo.GetObject(envSpacedRepeatId.ToGuid())).StringRepresentation.Text);
+    }
+
+    [Fact]
+    public void ChangingAbbreviationRefusesMultiCodePhonemeRewriteAndDanglingTargetAbbreviation()
+    {
+        var cache = shared.AcquireClean();
+        var authored = new List<OperationEnvelope>();
+        var a = CreatePhoneme(cache, authored, "a");
+        var p = ComposeDirect(cache, authored, () => AuthorPhonemeComposer.Build(cache, new("p", ["p", "ph"])));
+        var vowels = CreateSegmentClass(cache, authored, "Vowels", "V", [a]);
+        var wsTag = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
+        var altEnvId = CanonicalId.Mint();
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var env = cache.ServiceLocator.GetInstance<IPhEnvironmentFactory>().Create();
+            cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Add(env);
+            env.Name.set_String(cache.DefaultAnalWs, SIL.LCModel.Core.Text.TsStringUtils.MakeString("alt-code", cache.DefaultAnalWs));
+            env.StringRepresentation = SIL.LCModel.Core.Text.TsStringUtils.MakeString("/ ph [V] _ #", cache.DefaultVernWs);
+            altEnvId = CanonicalId.FromGuid(env.Guid);
+        });
+
+        var altError = Assert.Throws<InvalidOperationException>(() => EditNaturalClassComposer.Build(cache,
+            new EditNaturalClassIntent(vowels, Rename: new(wsTag, ExpectedAbbreviation: "V", Abbreviation: "Vw"))));
+        Assert.Contains("does not read back the same way", altError.Message, StringComparison.Ordinal);
+        _ = p;
+
+        // Replace alt-code env with a dangling [Vw] reference; renaming V -> Vw must refuse.
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            ((IPhEnvironment)cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(altEnvId.ToGuid()))
+                .StringRepresentation = SIL.LCModel.Core.Text.TsStringUtils.MakeString("/ [Vw] _ #", cache.DefaultVernWs));
+        var danglingError = Assert.Throws<InvalidOperationException>(() => EditNaturalClassComposer.Build(cache,
+            new EditNaturalClassIntent(vowels, Rename: new(wsTag, ExpectedAbbreviation: "V", Abbreviation: "Vw"))));
+        Assert.Contains("[Vw]", danglingError.Message, StringComparison.Ordinal);
     }
 
     private static void RemoveCodes(LcmCache cache, CanonicalId phoneme) =>

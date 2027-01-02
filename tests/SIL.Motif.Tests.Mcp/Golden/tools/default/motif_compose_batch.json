@@ -1146,21 +1146,39 @@
                       "items": {
                         "type": "string"
                       },
-                      "description": "Exact current phoneme ids in the class; copy all members[].id from motif_query with from objects."
+                      "description": "Exact current phoneme ids in the class; copy all members[].id from motif_query with from objects. Give with members."
                     },
                     "members": {
                       "type": "array",
                       "items": {
                         "type": "string"
                       },
-                      "description": "Requested distinct phoneme ids; the class must remain nonempty."
+                      "description": "Requested distinct phoneme ids; the class must remain nonempty. Give with expected_members."
+                    },
+                    "writingSystem": {
+                      "type": "string",
+                      "description": "Writing system of the class name and/or abbreviation. Give with expected_name and name, expected_abbreviation and abbreviation, or both."
+                    },
+                    "expectedName": {
+                      "type": "string",
+                      "description": "The class name the project must currently have in writing_system."
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "The requested nonblank class name."
+                    },
+                    "expectedAbbreviation": {
+                      "type": "string",
+                      "description": "The class abbreviation the project must currently have in writing_system."
+                    },
+                    "abbreviation": {
+                      "type": "string",
+                      "description": "The requested class abbreviation (letters, digits or hyphens); environment strings referencing the old abbreviation are rewritten in the same Draft."
                     }
                   },
                   "additionalProperties": false,
                   "required": [
-                    "target",
-                    "expectedMembers",
-                    "members"
+                    "target"
                   ]
                 },
                 "citation": {
@@ -7901,6 +7919,26 @@
                         "type": "string"
                       },
                       "description": "Ids of features whose constraint is removed."
+                    },
+                    "writingSystem": {
+                      "type": "string",
+                      "description": "Writing system of the class name and/or abbreviation. Give with expected_name and name, expected_abbreviation and abbreviation, or both."
+                    },
+                    "expectedName": {
+                      "type": "string",
+                      "description": "The class name the project must currently have in writing_system."
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "The requested nonblank class name."
+                    },
+                    "expectedAbbreviation": {
+                      "type": "string",
+                      "description": "The class abbreviation the project must currently have in writing_system."
+                    },
+                    "abbreviation": {
+                      "type": "string",
+                      "description": "The requested class abbreviation (letters, digits or hyphens); environment strings referencing the old abbreviation are rewritten in the same Draft."
                     }
                   },
                   "additionalProperties": false,

@@ -1856,39 +1856,51 @@
   },
   "compose-edit-natural-class": {
     "title": "Edit a natural class",
-    "description": "Adds or removes phonemes from one existing segment natural class after checking its exact current members. The response lists rules, environments and insertions that still use the class. Nothing touches the live project until Apply.",
+    "description": "Adds or removes phonemes from one existing segment natural class after checking its exact current members, renames it or changes its abbreviation (rewriting matching environment strings), or any combination. The response lists rules, environments and insertions that still use the class, plus any rewritten environments. Nothing touches the live project until Apply.",
     "source": "Hand-written from command behavior.",
     "goals": [
       "Add a vowel to an existing class",
       "Remove a sound that does not belong in a class",
-      "Correct the members of a natural class"
+      "Correct the members of a natural class",
+      "Rename a natural class or change its abbreviation"
     ],
     "guides": [
       "nasal-assimilation",
       "conditioned-allomorphs"
     ],
-    "redirect": "Use only if the class lacks a sound its pattern needs or has one it must not; otherwise author a separate class. Every listed user changes with it (guide nasal-assimilation).",
+    "redirect": "Use only if the class lacks a sound its pattern needs, has one it must not, or needs a new name or abbreviation; otherwise author a separate class. Every listed user changes with it (guide nasal-assimilation).",
     "fields": {
       "draft": "Draft name from motif_start_proposal.",
       "target": "Canonical id, exact natural class name or abbreviation; names use NFD and ordinal case-insensitive equality, without trimming.",
-      "expectedMembers": "Exact current phoneme ids in the class; copy all members[].id from motif_query with from objects.",
-      "members": "Requested distinct phoneme ids; the class must remain nonempty."
+      "expectedMembers": "Exact current phoneme ids in the class; copy all members[].id from motif_query with from objects. Give with members.",
+      "members": "Requested distinct phoneme ids; the class must remain nonempty. Give with expected_members.",
+      "writingSystem": "Writing system of the class name and/or abbreviation. Give with expected_name and name, expected_abbreviation and abbreviation, or both.",
+      "expectedName": "The class name the project must currently have in writing_system.",
+      "name": "The requested nonblank class name.",
+      "expectedAbbreviation": "The class abbreviation the project must currently have in writing_system.",
+      "abbreviation": "The requested class abbreviation (letters, digits or hyphens); environment strings referencing the old abbreviation are rewritten in the same Draft."
     }
   },
   "compose-edit-natural-class-features": {
     "title": "Edit a class's features",
-    "description": "Stages a change to the feature values that define a feature-based natural class: set a constraint, where a feature the class already constrains takes the new value in place, and clear constraints. The class must keep at least one constraint and a segment class is refused, and the response lists the environments, rules and insertions that use the class. Nothing touches the live project until Apply.",
+    "description": "Stages a change to the feature values that define a feature-based natural class (set constraints in place or clear them), renames it or changes its abbreviation (rewriting matching environment strings), or any combination. The class must keep at least one constraint and a segment class is refused, and the response lists the environments, rules and insertions that use the class plus any rewritten environments. Nothing touches the live project until Apply.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
       "target": "Id of the existing feature-based natural class.",
       "set": "Feature and value pairs to set, each an object with feature and value ids.",
-      "clear": "Ids of features whose constraint is removed."
+      "clear": "Ids of features whose constraint is removed.",
+      "writingSystem": "Writing system of the class name and/or abbreviation. Give with expected_name and name, expected_abbreviation and abbreviation, or both.",
+      "expectedName": "The class name the project must currently have in writing_system.",
+      "name": "The requested nonblank class name.",
+      "expectedAbbreviation": "The class abbreviation the project must currently have in writing_system.",
+      "abbreviation": "The requested class abbreviation (letters, digits or hyphens); environment strings referencing the old abbreviation are rewritten in the same Draft."
     },
     "goals": [
       "Change a natural class from coronal to labial sounds",
       "Add a voicing constraint to a natural class",
-      "Remove a feature from a natural class"
+      "Remove a feature from a natural class",
+      "Rename a feature-based natural class or change its abbreviation"
     ],
     "guides": [
       "nasal-assimilation"

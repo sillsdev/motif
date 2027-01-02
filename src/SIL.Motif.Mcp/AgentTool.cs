@@ -113,6 +113,10 @@ internal sealed class ToolArgs
         _arguments.TryGetPropertyValue(name, out var node) && node is JsonValue value && value.TryGetValue<string>(out var text)
             ? text : null;
 
+    /// <summary>Returns the raw JSON node for <paramref name="name"/>, or null when absent.</summary>
+    public JsonNode? RawNode(string name) =>
+        _arguments.TryGetPropertyValue(name, out var node) ? node : null;
+
     // A word may arrive composed or decomposed; matching is decomposed (ADR 0037).
     private static string Matchable(string name, string text) =>
         name is "word" or "words" or "negative_words" or "morpheme" or "expect" or "with" or "filter" ? SIL.Motif.Contract.Responses.OutputText.Nfd(text) : text;
