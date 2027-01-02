@@ -10,7 +10,7 @@ Finalize also refuses (`source.path-missing`) a Draft that would leave an Active
 
 ## Warnings
 
-A Draft that creates entries citing a licensed source (a citation source of the form `<source>@<revision> <licence>`) and writes no Attribution tag for that source into their Bibliography finalizes, with a warning that counts them. The Dry Run carries the same warning. Add the tags with [`compose-set-entry-attribution`](cmd:compose-set-entry-attribution).
+A Draft that creates entries citing a licensed source (a citation source of the form `<source>@<revision> <licence>`, excluding CC0 and public-domain licences) and writes no Attribution tag for that source into their Bibliography finalizes, with a warning that counts them. The Dry Run carries the same warning. Add the tags with [`compose-set-entry-attribution`](cmd:compose-set-entry-attribution).
 
 A new entry whose lexeme or citation form is in a `negative` review word set of `.motif.toml` is also named, with the set's id. Finalize does not refuse it, since it may be a real name and the list wrong: change the Draft, or correct the list.
 

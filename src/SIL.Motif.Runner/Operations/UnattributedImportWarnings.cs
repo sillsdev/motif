@@ -13,13 +13,30 @@ namespace SIL.Motif.Runner.Operations;
 /// <summary>
 /// Warns when a Proposal creates lexical entries from a licensed source and writes no Attribution tag for them, so an
 /// import does not go live without the notice its licence requires. A source is licensed when the create operation's
-/// citation source reads as an Attribution tag, <c>source@revision licence</c>. An entry is tagged when the Proposal
-/// writes a tag for that source and revision into its Bibliography. It reads only the operations, so finalize, which
-/// opens no project, says the same as a Dry Run. A warning stops nothing.
+/// citation source reads as an Attribution tag, <c>source@revision licence</c>, and its licence is not CC0 or public
+/// domain (for example <c>CC0</c>, <c>CC0-1.0</c>, <c>Public Domain</c>, <c>PD</c>, <c>PDM</c>, or <c>Unlicense</c>).
+/// An entry is tagged when the Proposal writes a tag for that source and revision into its Bibliography. It reads only
+/// the operations, so finalize, which opens no project, says the same as a Dry Run. A warning stops nothing.
 /// </summary>
 public static class UnattributedImportWarnings
 {
     private const int Examples = 5;
+
+    private static readonly HashSet<string> AttributionFreeLicences = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CC0",
+        "CC0 1.0",
+        "CC0 1.0 Universal",
+        "Public Domain",
+        "Public Domain Dedication",
+        "Public Domain Mark",
+        "Public Domain Mark 1.0",
+        "PD",
+        "PDM",
+        "PDM 1.0",
+        "Unlicense",
+        "The Unlicense",
+    };
 
     /// <summary>The warning for <paramref name="operations"/>, or null when every such entry is tagged.</summary>
     public static string? Read(IReadOnlyList<OperationEnvelope> operations) => Find(operations)?.Warning;
@@ -34,13 +51,38 @@ public static class UnattributedImportWarnings
 
     private sealed record Finding(CanonicalId First, int Count, string[] Tags, string Warning);
 
+    private static bool RequiresAttribution(string licence) =>
+        !AttributionFreeLicences.Contains(NormalizeLicence(licence));
+
+    private static string NormalizeLicence(string licence)
+    {
+        var buffer = new StringBuilder(licence.Length);
+        var pendingSpace = false;
+        foreach (var ch in licence.Trim())
+        {
+            if (char.IsWhiteSpace(ch) || ch is '-' or '_')
+            {
+                pendingSpace = buffer.Length > 0;
+                continue;
+            }
+            if (pendingSpace)
+            {
+                buffer.Append(' ');
+                pendingSpace = false;
+            }
+            buffer.Append(ch);
+        }
+        return buffer.ToString();
+    }
+
     private static Finding? Find(IReadOnlyList<OperationEnvelope> operations)
     {
         var imported = new List<(CanonicalId Entry, AttributionTag Tag)>();
         foreach (var operation in operations)
             if (operation.Kind == LexDbEntriesOperationKinds.Create && operation.EntityId is { } entry &&
                 OperationCitation.FromProvenance(operation.Provenance) is { } citation &&
-                AttributionTag.TryParse(citation.Source.Normalize(NormalizationForm.FormD), out var tag))
+                AttributionTag.TryParse(citation.Source.Normalize(NormalizationForm.FormD), out var tag) &&
+                RequiresAttribution(tag.Licence))
                 imported.Add((entry, tag));
         if (imported.Count == 0) return null;
 
