@@ -92,7 +92,7 @@ internal static class BoundedReviewSummary
     [
         "scope", "universe", "count", "universeWords", "digest", "budgetWords", "noBaselineRow",
         "repairedBaselineRows", "gateWords", "marks", "screen", "screenCost", "maxWords",
-        "wholeCorpusReason", "wholeCorpusOperationId",
+        "wholeCorpusReason", "wholeCorpusOperationId", "audit",
     ];
 
     private static readonly string[] AffectedClipKeys =

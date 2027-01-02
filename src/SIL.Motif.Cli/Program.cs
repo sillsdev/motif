@@ -1408,7 +1408,7 @@ try
             break;
 
         case "trial":
-            const string TrialUsage = "Usage: motif trial --project <fwdata> <proposalId> [--scope auto|affected|all] [--max-words <N|all>] [--max-seconds <seconds>] [--wait-timeout-ms <ms>] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--expect-open <file>] [--expect-work <reason>] [--expect-split-listed <reason>] [--expect-lost-reading <file>] [--refresh-report] [--cost-top <n>] [--verbose] [--json]";
+            const string TrialUsage = "Usage: motif trial --project <fwdata> <proposalId> [--scope auto|affected|all] [--audit-affected-set] [--max-words <N|all>] [--max-seconds <seconds>] [--wait-timeout-ms <ms>] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--expect-open <file>] [--expect-work <reason>] [--expect-split-listed <reason>] [--expect-lost-reading <file>] [--refresh-report] [--cost-top <n>] [--verbose] [--json]";
             var trialParsed = CliOptionParser.Parse(SyntaxFor("trial"), rest, enforceGroups: false);
             if (!trialParsed.Ok)
                 return Usage(TrialUsage, asJson);
@@ -1416,7 +1416,7 @@ try
             var trialProposalId = trialParsed.Positionals[0];
             if (trialParsed.GetFlag("refresh-report"))
             {
-                string[] runOnly = ["scope", "max-words", "max-seconds", "wait-timeout-ms", "expect-gain", "cost-top", "verbose"];
+                string[] runOnly = ["scope", "audit-affected-set", "max-words", "max-seconds", "wait-timeout-ms", "expect-gain", "cost-top", "verbose"];
                 if (runOnly.FirstOrDefault(flag => trialParsed.HasOption(flag) || trialParsed.GetFlag(flag)) is { } badFlag)
                     return Usage($"--{badFlag} cannot be used with --refresh-report; drop it or run a fresh Trial without --refresh-report. " + TrialUsage, asJson);
                 var refreshRequest = new ProposalTrialRequest(
@@ -1446,6 +1446,9 @@ try
             if (trialParsed.TryGetValue("scope", out var trialScope) && !SIL.Motif.Contract.Responses.TrialUniverse.Scopes.Contains(trialScope))
                 return Usage("--scope takes 'auto' (the default: screen for the words the Proposal can change when that pays), " +
                     "'affected' (always screen) or 'all' (every word of the Texts and the corpus). " + TrialUsage, asJson);
+            var trialAuditAffectedSet = trialParsed.GetFlag("audit-affected-set");
+            if (trialAuditAffectedSet && trialScope != SIL.Motif.Contract.Responses.TrialUniverse.ScopeAll)
+                return Usage("--audit-affected-set requires --scope all, because it checks the Affected Set against a whole-corpus Trial. " + TrialUsage, asJson);
             string? trialMaxWords = null;
             if (trialParsed.TryGetValue("max-words", out var trialMaxWordsRaw))
             {
@@ -1583,7 +1586,7 @@ try
                 var queued = InCommandJobs.Trial(
                     new EnqueueTrialRequest(
                         trialProject, CliProductVersion(), trialProposalId, trialParsed.GetValue("scope"))
-                    { BudgetSeconds = trialBudgetSeconds, MaxWords = trialMaxWords, ExpectedLosses = expectedLosses, ExpectedGoldDoubled = expectedGoldDoubled, ExpectedCapped = expectedCapped, ExpectedGain = expectedGain, ExpectedOpen = expectedOpen, ExpectedWork = expectedWork,
+                    { AuditAffectedSet = trialAuditAffectedSet, BudgetSeconds = trialBudgetSeconds, MaxWords = trialMaxWords, ExpectedLosses = expectedLosses, ExpectedGoldDoubled = expectedGoldDoubled, ExpectedCapped = expectedCapped, ExpectedGain = expectedGain, ExpectedOpen = expectedOpen, ExpectedWork = expectedWork,
                       ExpectedLostReadings = expectedLostReadings, ExpectedSplitListed = expectedSplitListed,
                       Declarations = new(lossFileName, lossLines, lostFileName, lostLines) },
                     new InCommandRun(ResolveRoot(), JobRunnerLaunchOptions.ResolveParserPath()),

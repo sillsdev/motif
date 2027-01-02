@@ -591,7 +591,9 @@ public static class Trials
             FreshnessReasons = completed ? ["content-unreadable"] : null,
             Sample = TrialSampleKind.IsWorkingSet(input.Sample) ? TrialSampleKind.WorkingSet
                 : input.Affected is not null ? TrialSampleKind.Affected : TrialSampleKind.Stratified,
-            Affected = input.Affected,
+            Affected = completion?.AffectedAudit is { } completedAudit && input.Affected is not null
+                ? input.Affected with { Audit = completedAudit }
+                : input.Affected,
             Build = completion?.Build,
             DroppedGrammar = completion?.DroppedGrammar,
         };
@@ -719,7 +721,9 @@ public static class Trials
             FreshnessReasons = evidenceFreshness is { Reasons.Count: > 0 } ? evidenceFreshness.Reasons : null,
             Sample = TrialSampleKind.IsWorkingSet(input.Sample) ? TrialSampleKind.WorkingSet
                 : input.Affected is not null ? TrialSampleKind.Affected : TrialSampleKind.Stratified,
-            Affected = input.Affected,
+            Affected = completion?.AffectedAudit is { } completedAudit && input.Affected is not null
+                ? input.Affected with { Audit = completedAudit }
+                : input.Affected,
             Canary = input.Canary,
             Build = completion?.Build,
             WritingSystems = completion?.ReviewAfter is not { Count: > 1 } partitions ? null
@@ -800,7 +804,8 @@ public static class Trials
         [property: JsonPropertyName("build")] TrialBuild? Build = null,
         [property: JsonPropertyName("parsimony")] TrialParsimony? Parsimony = null,
         [property: JsonPropertyName("takenOver")] TrialTakenOver? TakenOver = null,
-        [property: JsonPropertyName("hermitCrabDrops")] HermitCrabDrops? HermitCrabDrops = null);
+        [property: JsonPropertyName("hermitCrabDrops")] HermitCrabDrops? HermitCrabDrops = null,
+        [property: JsonPropertyName("affectedAudit")] TrialAffectedAudit? AffectedAudit = null);
 
     private sealed record IdentifiedTrial(TrialJobListing Listing, CanonicalId ProposalId);
 

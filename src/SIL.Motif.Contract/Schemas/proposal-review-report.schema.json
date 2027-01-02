@@ -613,9 +613,26 @@
         "screenDetail": { "type": "string" },
         "wholeCorpusOperationId": { "type": "string" },
         "wholeCorpusDetail": { "type": "string" },
-        "maxWords": { "$ref": "#/$defs/MaxWordsReport" }
+        "maxWords": { "$ref": "#/$defs/MaxWordsReport" },
+        "audit": { "$ref": "#/$defs/TrialAffectedAudit" }
       },
       "required": ["scope", "universe", "count", "universeWords", "digest", "wholeCorpusReason", "fallbacks", "marks", "screen"],
+      "additionalProperties": false
+    },
+    "TrialAffectedAudit": {
+      "type": "object",
+      "properties": {
+        "setSize": { "type": "integer", "minimum": 0 },
+        "universeWords": { "type": "integer", "minimum": 0 },
+        "screenSeconds": { "type": ["number", "null"] },
+        "noScreenReason": { "type": ["string", "null"] },
+        "missedCount": { "type": ["integer", "null"], "minimum": 0 },
+        "missedWords": { "type": ["array", "null"], "items": { "type": "string" } },
+        "class": { "type": "string" },
+        "backend": { "type": "string" },
+        "digest": { "type": "string" }
+      },
+      "required": ["setSize", "universeWords", "screenSeconds", "noScreenReason"],
       "additionalProperties": false
     },
     "TrialCanary": {

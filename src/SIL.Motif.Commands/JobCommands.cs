@@ -337,6 +337,7 @@ public static class JobCommands
             var wordList = words is not null && words.Sum(word => (long)Encoding.UTF8.GetByteCount(word) + 4) > 65536
                 ? JobWordLists.Store(database, words) : null;
             var canaryList = request.CanaryWords is { Count: > 0 } canaryWords ? JobWordLists.Store(database, canaryWords) : null;
+            var auditSetList = request.AuditSetWords is { Count: > 0 } auditWords ? JobWordLists.Store(database, auditWords) : null;
             var contents = prerequisites.Prepend(FrozenProposalRevision.Create(proposalJson)).ToArray();
             var prepared = contents.Select(content => ProposalContentStore.Prepare(database, content)).ToArray();
             void KeepContent()
@@ -373,6 +374,7 @@ public static class JobCommands
                     Canary = request.Canary,
                     Build = TrialBuildCheck.Running(parserPath),
                     CanaryList = canaryList,
+                    AuditSetList = auditSetList,
                     ExportRevision = record.DraftName is null ? record.IntentDigest : DraftRevision.Compute(record.ProposalJson),
                     ReviewBeforeDispatches = request.ReviewBeforeDispatches?.Select(batch => batch with
                     {

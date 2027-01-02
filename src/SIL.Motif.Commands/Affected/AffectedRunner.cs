@@ -40,6 +40,9 @@ internal sealed record AffectedRun(AffectedSetResult Set, IReadOnlyList<Universe
 {
     /// <summary>Recomputes <see cref="Set"/> from the Baseline rows as they are now saved, with the same screen answers.</summary>
     public required Func<AffectedSetResult> Remeasure { get; init; }
+
+    /// <summary>The change class seen by this run (<c>lexical</c> or <c>grammar</c>); null when not determined.</summary>
+    public string? ScreenClass { get; init; }
 }
 
 /// <summary>The one computation of an Affected Set: <c>query affected</c> reads it and a Trial freezes it.</summary>
@@ -155,7 +158,7 @@ internal static class AffectedRunner
             {
                 marks = BuildStaticMarks(batchImpact);
                 return CommandOutcome<AffectedRun>.Success(BuildRun(database, baseline, limits, universe, lowered,
-                    marks, null, 0, tracedAgainst, "skipped (parse-neutral)", requireBaselineRows));
+                    marks, null, 0, tracedAgainst, "skipped (parse-neutral)", requireBaselineRows, batchImpact.UnambiguousScreenClass));
             }
 
             // Short-circuit 3: any operation is statically unmarkable (wins over ListedStemGuessesRefused and cost skip).
@@ -163,7 +166,7 @@ internal static class AffectedRunner
             {
                 marks = BuildStaticMarks(batchImpact);
                 return CommandOutcome<AffectedRun>.Success(BuildRun(database, baseline, limits, universe, lowered,
-                    marks, null, 0, tracedAgainst, "skipped (unmarkable)", requireBaselineRows));
+                    marks, null, 0, tracedAgainst, "skipped (unmarkable)", requireBaselineRows, batchImpact.UnambiguousScreenClass));
             }
 
             // Short-circuit 4: empty universe with no direct-word operations skips the after-grammar and screen.
@@ -172,7 +175,7 @@ internal static class AffectedRunner
             {
                 marks = BuildStaticMarks(batchImpact);
                 return CommandOutcome<AffectedRun>.Success(BuildRun(database, baseline, limits, universe, lowered,
-                    marks, null, 0, tracedAgainst, "skipped (empty universe)", requireBaselineRows));
+                    marks, null, 0, tracedAgainst, "skipped (empty universe)", requireBaselineRows, batchImpact.UnambiguousScreenClass));
             }
 
             var maySendQueries = batchImpact.Impacts.Any(impact =>
@@ -185,7 +188,7 @@ internal static class AffectedRunner
                 marks = BuildStaticMarks(batchImpact);
                 screen = new MarkedScreenRun([], [], AffectedFallbacks.ListedStemGuessesRefused, NoMarkedScreenSource.Name, 0);
                 return CommandOutcome<AffectedRun>.Success(BuildRun(database, baseline, limits, universe, lowered,
-                    marks, screen, 0, tracedAgainst, "skipped (listed-stem-guesses-refused)", requireBaselineRows));
+                    marks, screen, 0, tracedAgainst, "skipped (listed-stem-guesses-refused)", requireBaselineRows, batchImpact.UnambiguousScreenClass));
             }
 
             // Short-circuit 6: --scope auto cost check before building the after-grammar.
@@ -201,7 +204,7 @@ internal static class AffectedRunner
                         (probe as IDisposable)?.Dispose();
                         marks = BuildStaticMarks(batchImpact);
                         return CommandOutcome<AffectedRun>.Success(BuildRun(database, baseline, limits, universe, lowered,
-                            marks, costSkipped, 0, tracedAgainst, "skipped (cost)", requireBaselineRows));
+                            marks, costSkipped, 0, tracedAgainst, "skipped (cost)", requireBaselineRows, batchImpact.UnambiguousScreenClass));
                     }
                 }
                 reusableSource = probe;
@@ -284,7 +287,8 @@ internal static class AffectedRunner
             finally { (backend as IDisposable)?.Dispose(); }
         }
         return CommandOutcome<AffectedRun>.Success(BuildRun(database, baseline, limits, universe, lowered,
-            marks, screen, marksSent, tracedAgainst, builtFrom, requireBaselineRows));
+            marks, screen, marksSent, tracedAgainst, builtFrom, requireBaselineRows,
+            marks.Queries.Any() ? ScreenCostRule.ClassOf(marks) : batchImpact.UnambiguousScreenClass));
         }
         finally
         {
@@ -295,7 +299,8 @@ internal static class AffectedRunner
 
     private static AffectedRun BuildRun(MotifDatabase database, BaselineRecord baseline, TrialLimits? limits,
         IReadOnlyList<UniverseWord> universe, Dictionary<string, string> lowered, AffectedMarks marks,
-        MarkedScreenRun? screen, int marksSent, string tracedAgainst, string builtFrom, bool requireBaselineRows)
+        MarkedScreenRun? screen, int marksSent, string tracedAgainst, string builtFrom, bool requireBaselineRows,
+        string? screenClass = null)
     {
         var baselineBudget = screen is null ? null : BaselineBudgetOf(database, baseline.Token, limits);
         var forced = requireBaselineRows && baselineBudget is { Count: 0 } && screen is { WholeCorpusReason: null } && universe.Count > 0
@@ -306,6 +311,7 @@ internal static class AffectedRunner
         {
             Remeasure = () => AffectedSet.Compute(universe, marks, screen,
                 screen is null ? null : BaselineBudgetOf(database, baseline.Token, limits), lowercaseOf),
+            ScreenClass = screenClass,
         };
     }
 

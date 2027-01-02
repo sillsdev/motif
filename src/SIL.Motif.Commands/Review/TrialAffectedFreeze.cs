@@ -38,8 +38,16 @@ internal static class TrialAffectedFreeze
     /// <summary>The reason prefix when the set could not be computed: the whole corpus, then the code of what stopped it.</summary>
     internal const string Unavailable = "affected-unavailable";
 
-    /// <summary>The scope a request asks for, or the refusal when it names none of <see cref="TrialUniverse.Scopes"/>.</summary>
-    internal static CommandOutcome<string> ScopeOf(EnqueueTrialRequest request) => ScopeOf(request.Scope);
+    /// <summary>The scope a request asks for, or the refusal when it names none of <see cref="TrialUniverse.Scopes"/> or pairs <c>--audit-affected-set</c> with a non-<c>all</c> scope.</summary>
+    internal static CommandOutcome<string> ScopeOf(EnqueueTrialRequest request)
+    {
+        var scope = ScopeOf(request.Scope);
+        if (!scope.Succeeded) return scope;
+        if (request.AuditAffectedSet && scope.Value != TrialUniverse.ScopeAll)
+            return CommandOutcome<string>.Refused(new Refusal(RefusalCodes.TrialScopeInvalid, FailureReason.InvalidArgument,
+                "--audit-affected-set requires --scope all, because it checks the Affected Set against a whole-corpus Trial."));
+        return scope;
+    }
 
     internal static CommandOutcome<string> ScopeOf(string? scope) =>
         scope is null ? CommandOutcome<string>.Success(TrialUniverse.ScopeAuto)
@@ -95,6 +103,8 @@ internal static class TrialAffectedFreeze
             // A Trial waits for a parser slot; its screen budget counts only active time once a slot is held.
             using var budget = AffectedBudget.Resolve(null, new ProjectConfigurationReader().Read(project).AffectedBudgetMs, boundSlotWait: false);
             AffectedRun? run = null;
+            AffectedRun? auditRun = null;
+            string? auditFailure = null;
             if (scope.Value != TrialUniverse.ScopeAll && failure is null)
             {
                 var computed = AffectedRunner.Compute(database, project, baseline, request.ProposalId, corpus.Value!, limits, budget,
@@ -103,6 +113,15 @@ internal static class TrialAffectedFreeze
                 if (computed.Succeeded) run = computed.Value;
                 else if (computed.Refusal!.Code == RefusalCodes.ParseAlreadyRunning) return CommandOutcome<EnqueueTrialRequest>.Refused(computed.Refusal);
                 else failure = computed.Refusal.Code;
+            }
+            else if (request.AuditAffectedSet && failure is null)
+            {
+                var audited = AffectedRunner.Compute(database, project, baseline, request.ProposalId, corpus.Value!, limits, budget,
+                    parseLeaseHeld: admission is not null, requireBaselineRows: true, cancellationToken,
+                    scope: TrialUniverse.ScopeAffected, onProgress: onProgress);
+                if (audited.Succeeded) auditRun = audited.Value;
+                else if (audited.Refusal!.Code == RefusalCodes.ParseAlreadyRunning) return CommandOutcome<EnqueueTrialRequest>.Refused(audited.Refusal);
+                else auditFailure = audited.Refusal.Code;
             }
             var (set, universe, screen, marksSent) = run is null
                 ? WholeCorpus(database, baseline, corpus.Value!, failure is null ? ScopeAll : Unavailable + ":" + failure)
@@ -137,10 +156,26 @@ internal static class TrialAffectedFreeze
             }
             var repaired = asked.Except(set.NoRowForms ?? []).Count();
             var forms = set.Rows.Select(row => row.Form).ToArray();
+            TrialAffectedAudit? audit = null;
+            IReadOnlyList<string>? auditSetWords = null;
+            if (request.AuditAffectedSet)
+            {
+                AffectedSetResult? auditSet = null;
+                var auditUniverseCount = universe.Count;
+                if (auditRun is not null)
+                {
+                    var auditKept = ExcludeDefaultSelection(database, project, auditRun.Universe, auditRun.Set);
+                    if (!auditKept.Succeeded) return CommandOutcome<EnqueueTrialRequest>.Refused(auditKept.Refusal!);
+                    auditSet = auditKept.Value!.Set;
+                    auditUniverseCount = auditKept.Value.Universe.Count;
+                }
+                (audit, auditSetWords) = BuildAudit(auditRun, auditSet, auditUniverseCount, auditFailure);
+            }
             var affected = Record(scope.Value!, set, universe.Count, screen, marksSent) with
             {
                 RepairedBaselineRows = repaired,
                 UnmeasuredReason = WhyAnotherParseCannotHelp(last, asked, set.NoRowForms),
+                Audit = audit,
             };
             WordBudgetSelection? budgetSelection = null;
             if (!effectiveMaxWords.IsAll && forms.Length > 0)
@@ -234,7 +269,8 @@ internal static class TrialAffectedFreeze
             return CommandOutcome<EnqueueTrialRequest>.Success(request with
             {
                 Scope = null, Words = words, Limits = parserPath is null ? request.Limits : limits,
-                AdoptedNetDetail = resolved?.Detail ?? request.AdoptedNetDetail, FrozenSelection = frozenDefault, Affected = affected, Canary = canary.Record, CanaryWords = canary.Words,
+                AdoptedNetDetail = resolved?.Detail ?? request.AdoptedNetDetail, FrozenSelection = frozenDefault,
+                Affected = affected, Canary = canary.Record, CanaryWords = canary.Words, AuditSetWords = auditSetWords,
             });
         });
     }
@@ -355,6 +391,29 @@ internal static class TrialAffectedFreeze
         using var before = BaselineReadScope.Open(baseline.FwDataPath);
         var universe = AffectedRunner.CorpusWordsOf(before.Cache, corpus);
         return (AffectedSet.Compute(universe, AffectedMarks.None, null, null, null, reason), universe, null, 0);
+    }
+
+    internal static (TrialAffectedAudit Audit, IReadOnlyList<string>? SetWords) BuildAudit(
+        AffectedRun? auditRun, AffectedSetResult? auditSet, int universeWords, string? auditFailure)
+    {
+        if (auditRun is null || auditSet is null)
+            return (new TrialAffectedAudit(universeWords, universeWords, null,
+                Unavailable + ":" + (auditFailure ?? "unknown")), null);
+
+        var screen = auditRun.Screen;
+        var noScreenReason = auditSet.WholeCorpusReason
+            ?? (screen is null ? auditRun.BuiltFrom : null);
+        double? screenSeconds = screen is not null ? Math.Round(screen.Seconds, 3) : null;
+        var record = new TrialAffectedAudit(auditSet.Rows.Count, universeWords, screenSeconds, noScreenReason)
+        {
+            Class = auditRun.ScreenClass,
+            Backend = screen?.Backend,
+            Digest = AffectedSet.Digest(auditSet.Rows.Select(row => row.Form)),
+        };
+        IReadOnlyList<string>? setWords = auditSet.WholeCorpusReason is not null
+            ? null
+            : [.. auditSet.Rows.Select(row => row.Form)];
+        return (record, setWords);
     }
 
     private static TrialAffected Record(string scope, AffectedSetResult set, int universeWords, MarkedScreenRun? screen, int marksSent)

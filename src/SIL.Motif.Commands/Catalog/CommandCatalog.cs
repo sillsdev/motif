@@ -1749,6 +1749,7 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("project", "<fwdata>", required: true),
                     CliCommandSyntax.Pos("<proposalId>", required: true),
                     CliCommandSyntax.Opt("scope", "auto|affected|all"),
+                    CliCommandSyntax.Flag("audit-affected-set"),
                     CliCommandSyntax.Opt("max-words", "<N|all>"),
                     CliCommandSyntax.Opt("max-seconds", "<seconds>"),
                     CliCommandSyntax.Opt("wait-timeout-ms", "<ms>"),

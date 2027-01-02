@@ -135,6 +135,44 @@ public sealed record TrialAffected(string Scope, string Universe, int Count, int
     /// <summary>The <c>max-words</c> budget applied to this Trial when words were left unparsed; null for an unlimited Trial.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Assess.MaxWordsReport? MaxWords { get; init; }
+
+    /// <summary>Audit of the Affected Set computed alongside a whole-corpus Trial; null when not requested.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TrialAffectedAudit? Audit { get; init; }
+}
+
+/// <summary>
+/// Result of auditing the Affected Set on a whole-corpus Trial: the screen ran alongside parsing every word,
+/// and changed words outside the computed set are recorded without holding the Trial.
+/// </summary>
+/// <param name="SetSize">Words in the computed Affected Set.</param>
+/// <param name="UniverseWords">Words of the Texts and the corpus considered by the audit.</param>
+/// <param name="ScreenSeconds">Seconds both screen sides took together, or null when no screen ran.</param>
+/// <param name="NoScreenReason">Why no screen bounded the set, or null when a screen ran and bounded it.</param>
+/// <param name="MissedCount">Changed words outside the computed Affected Set; null before comparison completes.</param>
+/// <param name="MissedWords">Bounded sorted sample of changed words outside the computed set (NFC, at most <see cref="MaxNamedMissedWords"/>); null before comparison completes.</param>
+public sealed record TrialAffectedAudit(
+    [property: JsonPropertyName("setSize")] int SetSize,
+    [property: JsonPropertyName("universeWords")] int UniverseWords,
+    [property: JsonPropertyName("screenSeconds")] double? ScreenSeconds,
+    [property: JsonPropertyName("noScreenReason")] string? NoScreenReason,
+    [property: JsonPropertyName("missedCount")] int? MissedCount = null,
+    [property: JsonPropertyName("missedWords")] IReadOnlyList<string>? MissedWords = null)
+{
+    /// <summary>Maximum number of missed words named in the audit record and report.</summary>
+    public const int MaxNamedMissedWords = 20;
+
+    /// <summary>The change class the audit saw: <c>lexical</c> or <c>grammar</c>; null when not determined.</summary>
+    [JsonPropertyName("class"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Class { get; init; }
+
+    /// <summary>The screen backend that answered, or null when no screen ran.</summary>
+    [JsonPropertyName("backend"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Backend { get; init; }
+
+    /// <summary>Digest of the computed Affected Set, <c>sha256:</c> over each word in NFD; null when no set was computed.</summary>
+    [JsonPropertyName("digest"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Digest { get; init; }
 }
 
 /// <summary>The seeded sample of words from outside the Affected Set that a Trial also measures; any change in it is an Alert.</summary>

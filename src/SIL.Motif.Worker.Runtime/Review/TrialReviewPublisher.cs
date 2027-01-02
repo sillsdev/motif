@@ -254,6 +254,14 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             : [];
         var changedCanary = new SortedSet<string>(StringComparer.Ordinal);
         var uncomparableCanary = new SortedSet<string>(StringComparer.Ordinal);
+        var auditInput = input.Affected?.Audit;
+        var checkAudit = auditInput is not null && (auditInput.NoScreenReason is null || auditInput.SetSize < auditInput.UniverseWords);
+        var auditSetWords = checkAudit && input.AuditSetList is { } auditList
+            ? JobWordLists.Read(_database, auditList)
+                .Select(word => SIL.Motif.Contract.Dispositions.WordTypeKey.Of(word.Trim()))
+                .ToHashSet(StringComparer.Ordinal)
+            : [];
+        var missedAuditWords = new SortedSet<string>(StringComparer.Ordinal);
         var required = inputs.DeclaredGate?.WordSets.Select(set => set.Id).ToHashSet(StringComparer.Ordinal);
         var explicitWords = new HashSet<string>(
             cappedWords.Concat(laterGoldWords).Concat(declaredOpen.Keys)
@@ -579,6 +587,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             ct.ThrowIfCancellationRequested();
             accumulator?.Add(item);
             if (item.Changed == true) changedWords.Add(item.Word);
+            if (checkAudit && item.Changed == true &&
+                !auditSetWords.Contains(SIL.Motif.Contract.Dispositions.WordTypeKey.Of(item.Word.Trim())))
+                missedAuditWords.Add(item.Word.Normalize(NormalizationForm.FormC));
             // A canary word the Baseline could not parse is not held: a gain there is no hold on its own.
             if (item.Changed != false && item.Before.Parsed == true &&
                 canaryWords.Contains(item.Word.Normalize(System.Text.NormalizationForm.FormD)))
@@ -984,6 +995,11 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var workReason = input.ExpectedWork ??
             LaterDeclarations.Lines(later, TrialDeclarationKinds.ExpectedWork).FirstOrDefault();
         var overWork = summary.ParserWork is { OverLimit: true };
+        var completedAudit = auditInput is null ? null : auditInput with
+        {
+            MissedCount = missedAuditWords.Count,
+            MissedWords = [.. missedAuditWords.Take(SIL.Motif.Contract.Responses.TrialAffectedAudit.MaxNamedMissedWords)],
+        };
         var report = new ReportView("motif.proposal-review-report", 1, "pending", digest, DetailLevel.Summary,
             pins, new Freshness(FreshnessRelation.Unknown, ["freshness-not-checked"]), summary, evidence,
             limitations, DetailAvailability.Available, [], null, null, null, [])
@@ -1006,7 +1022,10 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             GainTargets = named.GainTargetRows,
             DeclaredCappedButParsed = named.DeclaredCappedButParsed is { Count: > 0 } parsed ? parsed : null, DeclaredGate = inputs.DeclaredGate,
             Sample = input.Sample, SampleWords = input.SampleWords, WordListDigest = input.WordListDigest,
-            Affected = input.Affected, Canary = input.Canary, Build = TrialBuildIdentity.MadeBy(job.ResultJson),
+            Affected = completedAudit is not null && input.Affected is not null
+                ? input.Affected with { Audit = completedAudit }
+                : input.Affected,
+            Canary = input.Canary, Build = TrialBuildIdentity.MadeBy(job.ResultJson),
             LossDeclarations = declaredLines.Length == 0 && startNamed.Count == 0 ? null : new TrialLossDeclarations(
                 startLosses.Concat(startNamed.Select(item => item.Line)).Order(StringComparer.Ordinal).ToArray(), declaredLines, excusedAfter.Order(StringComparer.Ordinal).ToArray(),
                 judged.Refused.Order(StringComparer.Ordinal).ToArray(),
@@ -1176,6 +1195,14 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         BeforeStoringForTests.Value?.Invoke();
         var id = await new ReviewReportRepository(_database).PublishAsync(publication,
             StreamCases(materialCases, ct), ct).ConfigureAwait(false);
+        if (completedAudit is not null)
+        {
+            try { new JobRepository(_database).AppendCompletedTrialAffectedAudit(job.JobId, completedAudit); }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                System.Diagnostics.Trace.TraceError("Could not persist Trial Affected Set audit on job '{0}': {1}", job.JobId, exception.Message);
+            }
+        }
         TrialScratchRetention.TrySweepReviewInputs(_database);
         Timed(TrialPhaseNames.Store);
         if (Phases is not null)
