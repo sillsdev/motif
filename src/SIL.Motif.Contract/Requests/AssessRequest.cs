@@ -21,6 +21,7 @@ namespace SIL.Motif.Contract.Requests;
 /// <param name="NoBackground">True runs any Baseline recapture this needs in the foreground only: no Source index or Parsimony job is queued and no runner is woken, so nothing commits after the command returns.</param>
 /// <param name="MaxWords">Maximum number of words to parse (positive whole number or <c>all</c>); overrides <c>[parser] max-words</c>, defaulting to 1000.</param>
 /// <param name="Seed">Optional seed for the deterministic random half of a limited run's sample.</param>
+/// <param name="NoStore">True measures the saved project directly without opening or writing its Motif store, taking no store write lock, and writing no Baseline bundle or run files under MOTIF_WORKER_ROOT. Requires an explicit Selection and reports the project revision it read.</param>
 public sealed record AssessRequest(
     string ProjectPath,
     SelectionRequest? Selection = null,
@@ -31,4 +32,5 @@ public sealed record AssessRequest(
     IReadOnlyList<string>? Collect = null,
     bool NoBackground = false,
     string? MaxWords = null,
-    long? Seed = null);
+    long? Seed = null,
+    bool NoStore = false);

@@ -256,7 +256,9 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         var expectedLostReadings = request.ExpectedLostReadings;
         if (declares)
         {
-            var index = SIL.Motif.Commands.Queries.ScriptSpellingLookup.ReadIndex(_database, _database.Project);
+            var scriptIndex = SIL.Motif.Commands.Queries.ScriptSpellingLookup.ReadIndex(_database, _database.Project);
+            if (!scriptIndex.Succeeded) return CommandOutcome<TrialReviewResult>.Refused(scriptIndex.Refusal!);
+            var index = scriptIndex.Value!;
             if (!index.IsEmpty)
             {
                 var rLoss = SIL.Motif.Commands.Queries.ScriptSpellingLookup.ResolveWordLines(index, expectedLosses);

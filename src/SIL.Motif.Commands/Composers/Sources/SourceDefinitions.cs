@@ -236,8 +236,9 @@ internal sealed class SetSourcePathDefinition : ComposerDefinition<SetSourcePath
     public override IReadOnlyList<OperationEnvelope> Lower(ComposeContext context, SetSourcePathIntent intent)
     {
         var matches = SourceComposerSupport.FindAll(context.Cache, intent.Source);
-        // Every item with the id is edited, so no copy keeps an old path.
-        var stored = matches.Where(match => match.Entry.Kind != SourceKind.Paratext || match.Entry.Path.Length > 0).ToArray();
+        // Every item with the id is edited, and unknown-kind items stay editable too.
+        var stored = matches.Where(match =>
+            match.Entry.Kind != SourceKind.Paratext || match.Entry.Path.Length > 0 || match.Entry.RawKind.Length > 0).ToArray();
         if (stored.Length == 0)
         {
             var id = matches[0].Entry.Id;

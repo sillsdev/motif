@@ -2,6 +2,7 @@ using SIL.Motif.Host;
 using System.Security.Cryptography;
 using System.Text;
 using SIL.Motif.Contract.Jobs;
+using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -292,6 +293,44 @@ public sealed class PanGlossInvocationRecordTests : IDisposable
         File.WriteAllText(path, "three");
         var third = new PanGlossInvocationNote(); third.Started(start);
         Assert.NotEqual(first.Inputs[0].Sha256, third.Inputs[0].Sha256);
+    }
+
+    [Fact]
+    public async Task SuppressedFlowCreatesNoWorkerRootOrInvocationRecordAndDoesNotSilenceEarlierFrame()
+    {
+        var workerRoot = Path.Combine(_root, "absent-worker-root");
+        var project = File_("suppressed.fwdata", "x");
+        FakeParser.Behave(_root, new { });
+        PanGlossInvocationStore.Frame unsuppressedFrame;
+        using (MotifSettings.Push((MotifSettings.WorkerRoot, workerRoot)))
+        {
+            using (PanGlossInvocationStore.RelocateForTest(Path.Combine(_root, "unsuppressed-records")))
+                unsuppressedFrame = PanGlossInvocationStore.Capture();
+
+            using (PanGlossInvocationStore.BeginSuppressed())
+            {
+                using var invoker = Invoker();
+                var outcome = await invoker.RunAsync(
+                    new PanGlossRequest.Import(project, Path.Combine(_root, "g.json")),
+                    "suppressed-import", CancellationToken.None);
+                Assert.IsType<PanGlossOutcome.Completed>(outcome);
+
+                var suppressedFrame = PanGlossInvocationStore.Capture();
+                Assert.True(suppressedFrame.IsSuppressed);
+                PanGlossServeRequestWriter.Enqueue(suppressedFrame, Sample("suppressed-serve", "a"));
+                PanGlossServeRequestWriter.Flush();
+                Assert.False(Directory.Exists(workerRoot));
+
+                unsuppressedFrame.Append(Sample("kept-unsuppressed", "b"));
+            }
+        }
+
+        using (PanGlossInvocationStore.RelocateForTest(Path.Combine(_root, "unsuppressed-records")))
+        {
+            var kept = Assert.Single(PanGlossInvocationStore.Read(PanGlossInvocationStore.Unscoped, 0, null)!.Items);
+            Assert.Equal("kept-unsuppressed", kept.Label);
+        }
+        Assert.False(Directory.Exists(workerRoot));
     }
 
     private static PanGlossInvocation Sample(string label, string argument) => new(0, label, "screen", ["pangloss", argument],

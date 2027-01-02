@@ -57,9 +57,9 @@ internal static class TrialDeclarationCheck
         {
             var judged = ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
             {
-                Judge(database, project, request, parserPath, losses, reasons, causes, lossName, lostName, bad,
+                var failed = Judge(database, project, request, parserPath, losses, reasons, causes, lossName, lostName, bad,
                     cancellationToken);
-                return CommandOutcome<string>.Success("judged");
+                return failed is not null ? CommandOutcome<string>.Refused(failed) : CommandOutcome<string>.Success("judged");
             });
             if (!judged.Succeeded) return judged.Refusal;
         }
@@ -127,7 +127,7 @@ internal static class TrialDeclarationCheck
         return causes;
     }
 
-    private static void Judge(MotifDatabase database, Contract.Projects.ProjectLocator project,
+    private static Refusal? Judge(MotifDatabase database, Contract.Projects.ProjectLocator project,
         EnqueueTrialRequest request, string? parserPath, IReadOnlyList<Loss> losses, IReadOnlyList<Loss> reasons,
         IReadOnlyList<Cause> causes,
         string lossName, string lostName, List<(string, int, string)> bad, CancellationToken cancellationToken)
@@ -139,7 +139,7 @@ internal static class TrialDeclarationCheck
             // A Proposal that cannot be read is refused with its own reason when the Trial is queued.
         }
         var baseline = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
-        if (proposal is null || baseline is null) return;
+        if (proposal is null || baseline is null) return null;
         using var scope = BaselineReadScope.Open(baseline.FwDataPath);
         var cache = scope.Cache;
         var created = proposal.Operations
@@ -155,13 +155,15 @@ internal static class TrialDeclarationCheck
         if (losses.Count == 0 || parserPath is null || request.BaselineAssessmentIds is not null ||
             ProposalRetargets.Declares(proposal) ||
             proposal.Operations.Any(operation => operation.Kind.EndsWith("/merge", StringComparison.Ordinal)))
-            return;
-        var index = ScriptSpellingLookup.ReadIndex(request.FwDataPath);
+            return null;
+        var scriptIndex = ScriptSpellingLookup.ReadIndex(database, project);
+        if (!scriptIndex.Succeeded) return scriptIndex.Refusal;
+        var index = scriptIndex.Value!;
         var casing = LowercasePass.ForCache(cache);
         var words = losses.Select(loss => (Loss: loss, Word: Spelled(loss.Word))).ToArray();
         var limits = request.Limits ??
             JobCommands.ResolveTrialLimits(database, project, null, parserPath)?.Limits ?? CheckCommand.DefaultLimits();
-        if (TrialCollect(project) is not { } collect) return;
+        if (TrialCollect(project) is not { } collect) return null;
         var stored = CheckCommand.StoredReadingIds(database, baseline,
             words.Select(item => item.Word).Distinct(StringComparer.Ordinal).ToArray(), casing, collect, limits,
             cache, parserPath, cancellationToken);
@@ -179,6 +181,7 @@ internal static class TrialDeclarationCheck
             if (spelled is not null && ScriptWordRefusal.For(spelled) is null) word = spelled.Words[0];
             return word.Normalize(NormalizationForm.FormD);
         }
+        return null;
     }
 
     // The kinds the Before side collects, so the stored runs read here are ones it can take; null if unreadable.

@@ -60,6 +60,13 @@
         "isReady": "\u003Ctrue\u003E",
         "reasons": []
       },
+      "restorePoint": {
+        "bytes": "\u003Cnumber\u003E",
+        "id": "\u003Cstring\u003E",
+        "proposalId": "\u003Cstring\u003E",
+        "schema": "\u003Cnumber\u003E",
+        "written": "\u003Ctrue\u003E"
+      },
       "resultNote": "\u003Cstring\u003E"
     },
     "summary": "Marked 1 word as incorrectly spelled.",

@@ -4,6 +4,7 @@ using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
@@ -262,6 +263,226 @@ public sealed class SourcePathTests(PristineProjectFixture pristine)
 
         Assert.Equal(RefusalCodes.SourceKindUnsupported,
             ComposedSources.Refusal(path, "compose-set-source-path", new { source = "WEB", path = "web" }));
+    }
+
+    [Theory]
+    [InlineData("../outside.tsv")]
+    [InlineData("sub/../../outside.tsv")]
+    public void AllThreeSourceCommandsRejectInvalidPaths(string badPath) =>
+        AssertAllThreeSourceCommandsRejectInvalidPath(badPath);
+
+    [RequiresUnixTheory]
+    [InlineData(@"C:\data\words.tsv")]
+    [InlineData(@"sub\words.tsv")]
+    public void AllThreeSourceCommandsRejectWindowsAndBackslashPathsOffWindows(string badPath) =>
+        AssertAllThreeSourceCommandsRejectInvalidPath(badPath);
+
+    private void AssertAllThreeSourceCommandsRejectInvalidPath(string badPath)
+    {
+        var path = ProjectWithSource();
+        var version = MotifProductVersion.CurrentText;
+
+        var staged = ProposalCommands.StageSourceAdd(
+            new SourceAddRequest(path, "BAD", "Bad", Kind: "word-list", Path: badPath), TestActors.Person);
+        Assert.Equal(RefusalCodes.SourcePathInvalid, staged.Refusal?.Code);
+
+        Assert.Equal(RefusalCodes.SourcePathInvalid,
+            ComposedSources.Refusal(path, "compose-add-source", new { id = "BAD", name = "Bad", kind = "word-list", path = badPath }));
+
+        Assert.Equal(RefusalCodes.SourcePathInvalid,
+            ComposedSources.Refusal(path, "compose-set-source-path", new { source = "LST", path = badPath }));
+
+        Assert.True(ProposalCommands.New(new(path, version, "bad-path", "Bad"), TestActors.Person).Succeeded);
+        var intentRefused = ProposalCommands.ComposeIntent(
+            new ComposeIntentRequest(path, version, "bad-path", "compose-set-source-path",
+                JsonSerializer.Serialize(new { source = "LST", path = badPath })), TestActors.Person);
+        Assert.Equal(RefusalCodes.SourcePathInvalid, intentRefused.Refusal?.Code);
+    }
+
+    [Fact]
+    public void AllThreeSourceCommandsConfineAgentsToAllowedRoots()
+    {
+        var path = ProjectWithSource();
+        var version = MotifProductVersion.CurrentText;
+        var outside = MachineScope.Scratch("agent-outside-" + Guid.NewGuid().ToString("N"), "words.tsv");
+
+        var staged = ProposalCommands.StageSourceAdd(
+            new SourceAddRequest(path, "OUT", "Outside", Kind: "word-list", Path: outside), TestActors.Agent);
+        Assert.Equal(RefusalCodes.ReadInputOutsideAllowedRoots, staged.Refusal?.Code);
+
+        Assert.True(ProposalCommands.New(new(path, version, "agent-paths", "Agent"), TestActors.Agent).Succeeded);
+        var addRefused = ProposalCommands.ComposeIntent(
+            new ComposeIntentRequest(path, version, "agent-paths", "compose-add-source",
+                JsonSerializer.Serialize(new { id = "OUT", name = "Outside", kind = "word-list", path = outside })), TestActors.Agent);
+        Assert.Equal(RefusalCodes.ReadInputOutsideAllowedRoots, addRefused.Refusal?.Code);
+
+        var setRefused = ProposalCommands.ComposeIntent(
+            new ComposeIntentRequest(path, version, "agent-paths", "compose-set-source-path",
+                JsonSerializer.Serialize(new { source = "LST", path = outside })), TestActors.Agent);
+        Assert.Equal(RefusalCodes.ReadInputOutsideAllowedRoots, setRefused.Refusal?.Code);
+
+        var autonomousRefused = ProposalCommands.ComposeBatch(
+            new ComposeBatchRequest(path, version, "agent-paths",
+                JsonSerializer.Serialize(new
+                {
+                    intents = new[]
+                    {
+                        new { verb = "compose-set-source-path", intent = new { source = "LST", path = outside } },
+                    },
+                }), null, Autonomous: true), TestActors.Person);
+        Assert.Equal(RefusalCodes.ReadInputOutsideAllowedRoots, autonomousRefused.Refusal?.Code);
+    }
+
+    [Fact]
+    public void AllThreeSourceCommandsWarnOnMachineLocalAbsolutePathsAndStayQuietOnRelativeOrClear()
+    {
+        var path = ProjectWithSource();
+        var version = MotifProductVersion.CurrentText;
+        var absolute = MachineScope.Scratch("warn-local-" + Guid.NewGuid().ToString("N"), "words.tsv");
+
+        var staged = ProposalCommands.StageSourceAdd(
+            new SourceAddRequest(path, "LOC", "Local", Kind: "word-list", Path: absolute), TestActors.Person);
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        var diagnostic = Assert.Single(staged.Value!.Diagnostics!);
+        Assert.Equal(SourceStageDiagnosticCodes.MachineLocalPath, diagnostic.Code);
+        Assert.Equal(SourcePathCheck.MachineLocalMessage(absolute), diagnostic.Message);
+
+        Assert.True(ProposalCommands.New(new(path, version, "warn-compose", "Warn"), TestActors.Person).Succeeded);
+        var added = ProposalCommands.ComposeIntent(
+            new ComposeIntentRequest(path, version, "warn-compose", "compose-add-source",
+                JsonSerializer.Serialize(new { id = "LOC2", name = "Local 2", kind = "word-list", path = absolute })), TestActors.Person);
+        Assert.True(added.Succeeded, added.Refusal?.Message);
+        var addAdvisory = Assert.Single(added.Value!.Advisories!);
+        Assert.Equal(ComposeAdvisoryCodes.SourceMachineLocalPath, addAdvisory.Code);
+        Assert.Equal(SourcePathCheck.MachineLocalMessage(absolute), addAdvisory.Message);
+
+        var replaced = ProposalCommands.ComposeIntent(
+            new ComposeIntentRequest(path, version, "warn-compose", "compose-set-source-path",
+                JsonSerializer.Serialize(new { source = "LST", path = absolute })), TestActors.Person);
+        Assert.True(replaced.Succeeded, replaced.Refusal?.Message);
+        var setAdvisory = Assert.Single(replaced.Value!.Advisories!);
+        Assert.Equal(ComposeAdvisoryCodes.SourceMachineLocalPath, setAdvisory.Code);
+        Assert.Equal(SourcePathCheck.MachineLocalMessage(absolute), setAdvisory.Message);
+
+        var relative = ProposalCommands.ComposeIntent(
+            new ComposeIntentRequest(path, version, "warn-compose", "compose-set-source-path",
+                JsonSerializer.Serialize(new { source = "LOC2", path = "sub/../words.tsv" })), TestActors.Person);
+        Assert.True(relative.Succeeded, relative.Refusal?.Message);
+        Assert.Null(relative.Value!.Advisories);
+
+        var cleared = ProposalCommands.ComposeIntent(
+            new ComposeIntentRequest(path, version, "warn-compose", "compose-set-source-path",
+                JsonSerializer.Serialize(new { source = "LOC2", path = "" })), TestActors.Person);
+        Assert.True(cleared.Succeeded, cleared.Refusal?.Message);
+        Assert.DoesNotContain(cleared.Value!.Advisories ?? [],
+            advisory => advisory.Code == ComposeAdvisoryCodes.SourceMachineLocalPath);
+    }
+
+    [Fact]
+    public void DuplicateSourceListsEmitOneMachineLocalAdvisoryPerIntent()
+    {
+        string path;
+        using (var cache = pristine.NewScratch())
+        {
+            SeededSourceList.AddList(cache, new SeededSourceList.Item("LST", "List", "", "word-list", null, null, OldPath));
+            SeededSourceList.AddList(cache, new SeededSourceList.Item("LST", "List", "", "word-list", null, null, OldPath));
+            path = cache.ProjectId.Path;
+            new FwDataProjectLoader().Save(cache);
+        }
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), Root(path)).Succeeded);
+        var version = MotifProductVersion.CurrentText;
+        var absolute = MachineScope.Scratch("dup-local-" + Guid.NewGuid().ToString("N"), "words.tsv");
+
+        Assert.True(ProposalCommands.New(new(path, version, "dup-local", "Dup"), TestActors.Person).Succeeded);
+        var replaced = ProposalCommands.ComposeIntent(
+            new ComposeIntentRequest(path, version, "dup-local", "compose-set-source-path",
+                JsonSerializer.Serialize(new { source = "LST", path = absolute })), TestActors.Person);
+        Assert.True(replaced.Succeeded, replaced.Refusal?.Message);
+        Assert.Equal(2, replaced.Value!.Operations.Count);
+        var advisory = Assert.Single(replaced.Value.Advisories!,
+            item => item.Code == ComposeAdvisoryCodes.SourceMachineLocalPath);
+        Assert.Equal([0], advisory.Intents);
+    }
+
+    [Theory]
+    [InlineData("corpus", "Archived", "old.tsv")]
+    [InlineData("corpus", "Archived", "")]
+    [InlineData("Alien", "Active", "old.tsv")]
+    [InlineData("Alien", "Active", "")]
+    public void DamagedKindOrStatusSourceIsNotMisreadAsParatextAndCanBeRepairedOrRemoved(
+        string kind, string status, string? sourcePath)
+    {
+        string path;
+        using (var cache = pristine.NewScratch())
+        {
+            SeededSourceList.AddList(cache, new SeededSourceList.Item("DMG", "Damaged", "", kind, null, status, sourcePath));
+            path = cache.ProjectId.Path;
+            new FwDataProjectLoader().Save(cache);
+        }
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), Root(path)).Succeeded);
+
+        ComposedSources.Apply(path, Root(path),
+            ("compose-set-source-path", new { source = "DMG", path = "" }),
+            ("compose-set-source-status", new { source = "DMG", status = "Removed" }));
+
+        var repaired = Assert.Single(Read(path));
+        Assert.Equal(SourceStatus.Removed, repaired.Status);
+        Assert.Equal("", repaired.Path);
+        if (kind == "corpus")
+        {
+            Assert.Equal(SourceKind.Corpus, repaired.Kind);
+            Assert.Null(repaired.Error);
+        }
+        else
+        {
+            Assert.Equal("Alien", repaired.RawKind);
+        }
+    }
+
+    [Fact]
+    public void IdlessSourcesAreListedWithItemIdAndCanBeRepairedOrRemovedIndividually()
+    {
+        string path;
+        Guid firstGuid;
+        Guid secondGuid;
+        using (var cache = pristine.NewScratch())
+        {
+            SeededSourceList.AddList(cache,
+                new SeededSourceList.Item("", "First", "", "corpus", null, null, OldPath),
+                new SeededSourceList.Item("", "Second", "", "word-list", null, null, OtherPath));
+            var items = SIL.Motif.Runner.Operations.ScriptureSourceLookup.FindList(cache)!.PossibilitiesOS;
+            firstGuid = items[0].Guid;
+            secondGuid = items[1].Guid;
+            path = cache.ProjectId.Path;
+            new FwDataProjectLoader().Save(cache);
+        }
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), Root(path)).Succeeded);
+        var firstItemId = CanonicalId.FromGuid(firstGuid).Value;
+        var secondItemId = CanonicalId.FromGuid(secondGuid).Value;
+
+        var listed = SourceQuery.List(new SourceListRequest(path));
+        Assert.True(listed.Succeeded, listed.Refusal?.Message);
+        Assert.Equal([firstItemId, secondItemId], listed.Value!.Sources.Select(s => s.ItemId));
+
+        var shown = SourceQuery.Show(new SourceShowRequest(path, secondItemId));
+        Assert.True(shown.Succeeded, shown.Refusal?.Message);
+        Assert.Equal("Second", shown.Value!.Source.Name);
+
+        Assert.Equal(RefusalCodes.SourceNotFound,
+            ComposedSources.Refusal(path, "compose-set-source-status", new { source = "", status = "Removed" }));
+
+        var (stranding, _) = ComposedSources.Finalize(path,
+            ("compose-set-source-path", new { source = firstItemId, path = "" }));
+        Assert.Equal(RefusalCodes.SourcePathMissing, stranding.Refusal?.Code);
+        Assert.Equal(firstItemId, stranding.Refusal!.Facts["sourceId"]);
+
+        ComposedSources.Apply(path, Root(path),
+            ("compose-set-source-path", new { source = firstItemId, path = "" }),
+            ("compose-set-source-status", new { source = firstGuid.ToString("D"), status = "Removed" }));
+
+        var entries = Read(path);
+        Assert.Equal((SourceStatus.Removed, ""), (entries[0].Status, entries[0].Path));
+        Assert.Equal((SourceStatus.Active, OtherPath), (entries[1].Status, entries[1].Path));
     }
 
     private string ProjectWithSource()

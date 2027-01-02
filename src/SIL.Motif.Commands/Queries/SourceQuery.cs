@@ -1,6 +1,7 @@
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.LCModel;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
@@ -189,8 +190,17 @@ public static class SourceQuery
         public IReadOnlyList<SourceListEntry> Entries { get; } = entries;
         public ScriptureLocalState Local { get; } = store.Read(projectId);
 
-        public SourceListEntry? Find(string id) =>
-            Entries.FirstOrDefault(entry => string.Equals(entry.Id, id.Trim(), StringComparison.OrdinalIgnoreCase));
+        public SourceListEntry? Find(string id)
+        {
+            var trimmed = id.Trim();
+            if (trimmed.Length == 0) return null;
+            var byId = Entries.FirstOrDefault(entry => entry.Id.Length > 0 &&
+                string.Equals(entry.Id, trimmed, StringComparison.OrdinalIgnoreCase));
+            if (byId is not null) return byId;
+            return SourceComposerSupport.TryParseItemGuid(trimmed) is { } target
+                ? Entries.FirstOrDefault(entry => entry.ItemGuid == target)
+                : null;
+        }
 
         /// <summary>
         /// The row for a Source. With a chapter it places it: against the opened Paratext folder when one is recorded
@@ -199,9 +209,10 @@ public static class SourceQuery
         public SourceSummary Summarize(SourceListEntry entry, ChapterRef? chapter)
         {
             var folder = Local.SourcePaths.GetValueOrDefault(entry.Id);
+            var itemId = entry.Id.Length == 0 && entry.ItemGuid != Guid.Empty ? CanonicalId.FromGuid(entry.ItemGuid).Value : null;
             var summary = new SourceSummary(entry.Id, entry.Name, SourceListFormat.KindText(entry.Kind), entry.Status.ToString(),
                 entry.VersificationName, entry.ContextText, Ranges(entry.Context), folder, entry.Error,
-                Path: entry.Path, Origin: entry.Origin, Licence: entry.Licence, Filter: entry.Filter);
+                Path: entry.Path, Origin: entry.Origin, Licence: entry.Licence, Filter: entry.Filter, ItemId: itemId);
             if (chapter is not { } asked || entry.Context is not { } parsed) return summary;
 
             var current = Local.Current.TryGetValue(entry.Id, out var kept) ? kept : (ChapterRef?)null;

@@ -88,9 +88,11 @@ public static class SubjectQueryCommand
         if (isWords && request.Pair is not null) return WordsSubject.RunPairs(request, output, actor);
         if (isWords) return WordsSubject.Run(request, output, actor, cancellationToken, notice: notice);
         if (isReadings) return ReadingsSubject.Run(request, ToQuery(request), output, actor, cancellationToken);
-        if (isGuide && !string.IsNullOrWhiteSpace(request.Where) && !string.IsNullOrWhiteSpace(request.ProjectPath))
+        if (isGuide && !string.IsNullOrWhiteSpace(request.ProjectPath) && ScriptSpellingLookup.NamesWhereWord(request.Where, "word"))
         {
-            var resolvedWhere = ScriptSpellingLookup.ResolveWhereWords(ScriptSpellingLookup.ReadIndex(request.ProjectPath), request.Where, "word");
+            var scriptIndex = ScriptSpellingLookup.ReadIndex(request.ProjectPath);
+            if (!scriptIndex.Succeeded) return CommandOutcome<JsonObject>.Refused(scriptIndex.Refusal!);
+            var resolvedWhere = ScriptSpellingLookup.ResolveWhereWords(scriptIndex.Value!, request.Where, "word");
             if (!resolvedWhere.Succeeded) return CommandOutcome<JsonObject>.Refused(resolvedWhere.Refusal!);
             if (resolvedWhere.Value != request.Where) request = request with { Where = resolvedWhere.Value };
         }

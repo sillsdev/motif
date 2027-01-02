@@ -21,7 +21,7 @@
   },
   "assess": {
     "title": "Measure a Selection",
-    "description": "Runs PanGloss over chosen Texts or word forms and stores the resulting Assessments. After FieldWorks saves project changes, capture a new Baseline before measuring them. A word whose lowercase form differs and is not listed is also parsed as an extra row marked lowercaseOf, so the result reports inputWords, lowercaseWords and the stoppedWords separately.",
+    "description": "Runs PanGloss over chosen Texts or word forms and stores the resulting Assessments, or with --no-store reads no Motif store, writes no Baseline bundle or run files under MOTIF_WORKER_ROOT, and reports the project revision it read. After FieldWorks saves project changes, capture a new Baseline before measuring them. A word whose lowercase form differs and is not listed is also parsed as an extra row marked lowercaseOf, so the result reports inputWords, lowercaseWords and the stoppedWords separately.",
     "source": "Hand-written from docs/cli-api.md and command behavior."
   },
   "baseline capture": {

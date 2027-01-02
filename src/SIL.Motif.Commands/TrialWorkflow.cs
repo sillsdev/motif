@@ -215,7 +215,9 @@ public static class TrialWorkflow
             request.ExpectedOpen is not { Count: > 0 } &&
             request.ExpectedLostReadings is not { Count: > 0 })
             return CommandOutcome<EnqueueTrialRequest>.Success(request);
-        var index = SIL.Motif.Commands.Queries.ScriptSpellingLookup.ReadIndex(request.FwDataPath);
+        var scriptIndex = SIL.Motif.Commands.Queries.ScriptSpellingLookup.ReadIndex(request.FwDataPath);
+        if (!scriptIndex.Succeeded) return CommandOutcome<EnqueueTrialRequest>.Refused(scriptIndex.Refusal!);
+        var index = scriptIndex.Value!;
         if (index.IsEmpty) return CommandOutcome<EnqueueTrialRequest>.Success(request);
         var rLoss = SIL.Motif.Commands.Queries.ScriptSpellingLookup.ResolveWordLines(index, request.ExpectedLosses);
         if (!rLoss.Succeeded) return CommandOutcome<EnqueueTrialRequest>.Refused(rLoss.Refusal!);

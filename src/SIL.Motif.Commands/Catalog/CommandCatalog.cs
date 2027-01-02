@@ -871,12 +871,13 @@ public static class CommandCatalog
                 "assess <project> [--texts <guid,guid>] [--all-wordforms] [--words <file>] " +
                 "[--retry-failed] [--retry-work-over <parser-work>] [--retry-source-assessment <id>] " +
                 "[--replaces <assessment-id>] " +
-                "[--collect <name>[,<name>...]] [--time-limit-ms <ms>] [--parser-work-limit <work|unbounded>] [--max-words <n|all>] [--max-seconds <seconds>] [--summary [--limit <n>]] [--no-background] [--assessment <id> [--cursor <c>] [--limit <n>] [--out <file> [--force]]] [--json]",
+                "[--collect <name>[,<name>...]] [--time-limit-ms <ms>] [--parser-work-limit <work|unbounded>] [--max-words <n|all>] [--max-seconds <seconds>] [--summary [--limit <n>]] [--no-background] [--no-store] [--assessment <id> [--cursor <c>] [--limit <n>] [--out <file> [--force]]] [--json]",
                 "--assessment <id> reads a stored Assessment's words a page at a time (--limit sets the size) and parses nothing; with --out, every word from the cursor on goes to that file.",
                 "The default per-word limit is 20,000,000 parser work.",
                 "--all-wordforms measures the project's wordform inventory, every wordform with a vernacular spelling, whether or not a Text uses it. A Trial measures its Affected Set plus a canary, or every word of the Texts and the corpus (with --scope all, or when finding the set would not pay), so its count can differ from the inventory. Both report their population (name, count, source); a long inventory run is bounded by --max-seconds.",
                 "--collect names the collectors for this run and wins over the project's .motif.toml collect, which wins over the built-in default; Coverage is always collected.",
                 "Reaching the parser work limit is a stop at the work limit, the same on every computer. --time-limit-ms is the per-word limit (per-word-limit-ms in .motif.toml, perWordLimitMs in stored selections), only a safety net, in milliseconds on this computer; --max-seconds is the whole run's time budget.",
+                "--no-store measures the saved project directly without opening or writing its Motif store, taking no store write lock, and writing no Baseline bundle or run files under MOTIF_WORKER_ROOT. It requires an explicit Selection (--all-wordforms, --texts or --words) and reports the project revision it read.",
             }, PositionalArgument: "project")
             {
                 Syntax = new CliCommandSyntax("assess",
@@ -902,6 +903,7 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("out", "<file>"),
                     CliCommandSyntax.Flag("force"),
                     CliCommandSyntax.Flag("no-background"),
+                    CliCommandSyntax.Flag("no-store"),
                 ]),
             },
         },

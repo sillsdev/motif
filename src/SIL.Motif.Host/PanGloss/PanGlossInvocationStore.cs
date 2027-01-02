@@ -29,6 +29,7 @@ public static class PanGlossInvocationStore
 
     private const string Suffix = ".jsonl";
     private static readonly AsyncLocal<string?> Ambient = new();
+    private static readonly AsyncLocal<bool> Suppressed = new();
     private static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.Never };
 
     private static readonly AsyncLocal<string?> Relocated = new();
@@ -66,36 +67,58 @@ public static class PanGlossInvocationStore
         public void Dispose() => Ambient.Value = previous;
     }
 
-    /// <summary>The scope and folder of the caller, kept for a queue lane that runs the request in another async flow.</summary>
-    internal sealed class Frame(string scope, string? directory)
+    /// <summary>Stops recording runs made from this async flow until the returned handle is disposed.</summary>
+    public static IDisposable BeginSuppressed()
     {
+        var previous = Suppressed.Value;
+        Suppressed.Value = true;
+        return new RestoreSuppressed(previous);
+    }
+
+    private sealed class RestoreSuppressed(bool previous) : IDisposable
+    {
+        public void Dispose() => Suppressed.Value = previous;
+    }
+
+    /// <summary>The scope and folder of the caller, kept for a queue lane that runs the request in another async flow.</summary>
+    internal sealed class Frame(string scope, string? directory, bool suppressed = false)
+    {
+        /// <summary>Whether recording was suppressed when this frame was captured.</summary>
+        internal bool IsSuppressed => suppressed;
+
         /// <summary>Appends the record under the captured scope and folder.</summary>
-        public void Append(PanGlossInvocation record) => AppendRange([record]);
+        public void Append(PanGlossInvocation record)
+        {
+            if (suppressed) return;
+            AppendRange([record]);
+        }
 
         /// <summary>Appends the records, in order, under the captured scope and folder with one read and one write of the file.</summary>
         public void AppendRange(IReadOnlyList<PanGlossInvocation> records)
         {
-            var (priorScope, priorDirectory) = (Ambient.Value, Relocated.Value);
-            (Ambient.Value, Relocated.Value) = (scope, directory);
+            if (suppressed) return;
+            var (priorScope, priorDirectory, priorSuppressed) = (Ambient.Value, Relocated.Value, Suppressed.Value);
+            (Ambient.Value, Relocated.Value, Suppressed.Value) = (scope, directory, suppressed);
             try { PanGlossInvocationStore.AppendRange(records); }
-            finally { (Ambient.Value, Relocated.Value) = (priorScope, priorDirectory); }
+            finally { (Ambient.Value, Relocated.Value, Suppressed.Value) = (priorScope, priorDirectory, priorSuppressed); }
         }
 
         /// <summary>Counts records that were never written as dropped in the captured scope and folder, and traces <c>pangloss-invocations.batch-lost</c>.</summary>
         public void CountUnwritten(int count, string reason)
         {
-            var (priorScope, priorDirectory) = (Ambient.Value, Relocated.Value);
-            (Ambient.Value, Relocated.Value) = (scope, directory);
+            if (suppressed) return;
+            var (priorScope, priorDirectory, priorSuppressed) = (Ambient.Value, Relocated.Value, Suppressed.Value);
+            (Ambient.Value, Relocated.Value, Suppressed.Value) = (scope, directory, suppressed);
             try { Lost(PathOf(CurrentScope), count, reason); }
-            finally { (Ambient.Value, Relocated.Value) = (priorScope, priorDirectory); }
+            finally { (Ambient.Value, Relocated.Value, Suppressed.Value) = (priorScope, priorDirectory, priorSuppressed); }
         }
 
         /// <summary>The scope and folder, so records that share both can be written together.</summary>
-        internal (string Scope, string? Directory) Key => (scope, directory);
+        internal (string Scope, string? Directory, bool Suppressed) Key => (scope, directory, suppressed);
     }
 
     /// <summary>Captures the caller's scope and folder.</summary>
-    internal static Frame Capture() => new(CurrentScope, Relocated.Value);
+    internal static Frame Capture() => new(CurrentScope, Relocated.Value, Suppressed.Value);
 
     /// <summary>The scope a run made now is filed under.</summary>
     public static string CurrentScope => Ambient.Value ?? Unscoped;
@@ -113,6 +136,7 @@ public static class PanGlossInvocationStore
     /// <summary>Adds records to the current scope in one write, keeping the newest <see cref="MaximumRecords"/>.</summary>
     internal static void AppendRange(IReadOnlyList<PanGlossInvocation> records)
     {
+        if (Suppressed.Value) return;
         var path = string.Empty;
         try
         {

@@ -43,9 +43,11 @@ internal static class ReadingsSubject
         if (query.Group?.Any(name => name == GuideSubject.Column) == true)
             return SubjectEngine.Refuse<JsonObject>(subject, "guide lists several sections for a Reading, so a group cannot count by it; group by another column, or read the rows with --where 'guide is <section>'.",
                 "group", [], next + " --where 'guide exists'");
-        if (!string.IsNullOrWhiteSpace(query.Where))
+        if (ScriptSpellingLookup.NamesWhereWord(query.Where, "word"))
         {
-            var resolvedWhere = ScriptSpellingLookup.ResolveWhereWords(ScriptSpellingLookup.ReadIndex(request.ProjectPath), query.Where, "word");
+            var scriptIndex = ScriptSpellingLookup.ReadIndex(request.ProjectPath);
+            if (!scriptIndex.Succeeded) return CommandOutcome<JsonObject>.Refused(scriptIndex.Refusal!);
+            var resolvedWhere = ScriptSpellingLookup.ResolveWhereWords(scriptIndex.Value!, query.Where, "word");
             if (!resolvedWhere.Succeeded) return CommandOutcome<JsonObject>.Refused(resolvedWhere.Refusal!);
             if (resolvedWhere.Value != query.Where) query = query with { Where = resolvedWhere.Value };
         }
@@ -80,9 +82,11 @@ internal static class ReadingsSubject
         if (query.Group?.Any(name => name == GuideSubject.Column) == true)
             return SubjectEngine.Refuse<JsonObject>(subject, "guide lists several sections for a Reading, so a group cannot count by it; group by another column.",
                 "group", [], next);
-        if (!string.IsNullOrWhiteSpace(query.Where))
+        if (ScriptSpellingLookup.NamesWhereWord(query.Where, "word"))
         {
-            var resolvedWhere = ScriptSpellingLookup.ResolveWhereWords(ScriptSpellingLookup.ReadIndex(request.ProjectPath), query.Where, "word");
+            var scriptIndex = ScriptSpellingLookup.ReadIndex(request.ProjectPath);
+            if (!scriptIndex.Succeeded) return CommandOutcome<JsonObject>.Refused(scriptIndex.Refusal!);
+            var resolvedWhere = ScriptSpellingLookup.ResolveWhereWords(scriptIndex.Value!, query.Where, "word");
             if (!resolvedWhere.Succeeded) return CommandOutcome<JsonObject>.Refused(resolvedWhere.Refusal!);
             if (resolvedWhere.Value != query.Where) query = query with { Where = resolvedWhere.Value };
         }

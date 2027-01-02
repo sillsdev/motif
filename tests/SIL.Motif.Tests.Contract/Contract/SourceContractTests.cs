@@ -16,6 +16,7 @@ public sealed class SourceContractTests
             [new SourceContextRange("GEN", "all"), new SourceContextRange("1CO", "13-15")], "/data/WEB", "bad", "InContext"),
         new SourceSummary("OLD", "Old", "paratext", "Removed", "English", "MAT", [new SourceContextRange("MAT", "all")], null, null),
         new SourceSummary("CRP", "Corpus", "corpus", "Active", "", "", [], null, null, null, "stories", "Fieldwork", "CC-BY", "form:a*"),
+        new SourceSummary("", "Nameless", "corpus", "Active", "", "", [], null, "The Source has no id.", null, "nameless", ItemId: "item-1"),
     ]) { Baseline = Token, IsStale = true, Warnings = ["Extra list"], Total = 5, NextCursor = "3",
         NotShown = new Dictionary<string, int> { ["contextRanges"] = 4 }, NextStep = "Read the row whole: source list --limit 1." };
 

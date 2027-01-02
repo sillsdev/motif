@@ -67,6 +67,7 @@ internal static class PanGlossServeRequestWriter
 
     internal static void Enqueue(PanGlossInvocationStore.Frame frame, PanGlossInvocation record)
     {
+        if (frame.IsSuppressed) return;
         Pending.Enqueue((frame, record));
         if (Interlocked.Exchange(ref _scheduled, 1) == 0)
             ThreadPool.UnsafeQueueUserWorkItem(_ => { Interlocked.Exchange(ref _scheduled, 0); Flush(); }, null);

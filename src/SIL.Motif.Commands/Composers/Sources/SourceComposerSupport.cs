@@ -28,28 +28,41 @@ internal static class SourceComposerSupport
     /// <summary>The list as it stands in the copy, every "Motif Sources" list merged.</summary>
     public static IReadOnlyList<SourceListEntry> Read(LcmCache cache) => SourceList.Read(cache);
 
-    /// <summary>The item and entry of the Source named <paramref name="id"/>, compared ignoring case; a missing Source throws a not-found refusal.</summary>
-    public static (ICmPossibility Item, SourceListEntry Entry) Find(LcmCache cache, string id)
-    {
-        var entries = Read(cache);
-        var entry = entries.FirstOrDefault(candidate => string.Equals(candidate.Id, id.Trim(), StringComparison.OrdinalIgnoreCase));
-        var item = entry is null ? null : ScriptureSourceLookup.FindItem(cache, entry.Id);
-        if (entry is null || item is null)
-            throw SourceRefusalException.Of(RefusalCodes.SourceNotFound, FailureReason.NotFound,
-                $"The project's Source list has no Source '{id}'. List the Sources to see the ids.", ("id", id));
-        return (item, entry);
-    }
+    /// <summary>
+    /// The item and entry of the Source named <paramref name="id"/>, compared ignoring case; accepts the item's canonical id
+    /// or GUID when no Source carries that id, so a Source without an id can still be repaired or removed.
+    /// </summary>
+    public static (ICmPossibility Item, SourceListEntry Entry) Find(LcmCache cache, string id) =>
+        FindAll(cache, id)[0];
 
     /// <summary>
-    /// Every item and entry that carries <paramref name="id"/>: two lists left by Send/Receive can each hold one. A missing
-    /// Source throws as <see cref="Find"/> does.
+    /// Every item and entry that carries <paramref name="id"/>: two lists left by Send/Receive can each hold one. When
+    /// <paramref name="id"/> instead names an item's canonical id or GUID, only that single item is returned.
     /// </summary>
     public static IReadOnlyList<(ICmPossibility Item, SourceListEntry Entry)> FindAll(LcmCache cache, string id)
     {
-        var (_, first) = Find(cache, id);
+        var trimmed = id.Trim();
+        if (trimmed.Length == 0)
+            throw SourceRefusalException.Of(RefusalCodes.SourceNotFound, FailureReason.NotFound,
+                "Name a Source id, or the itemId shown by `motif source list` for a Source that has no id.", ("id", id));
         var items = ScriptureSourceLookup.FindLists(cache).SelectMany(list => list.PossibilitiesOS);
-        return items.Zip(Read(cache), (item, entry) => (Item: item, Entry: entry))
-            .Where(pair => string.Equals(pair.Entry.Id, first.Id, StringComparison.OrdinalIgnoreCase)).ToArray();
+        var pairs = items.Zip(Read(cache), (item, entry) => (Item: item, Entry: entry)).ToArray();
+        var byId = pairs.Where(pair => pair.Entry.Id.Length > 0 &&
+            string.Equals(pair.Entry.Id, trimmed, StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (byId.Length > 0) return byId;
+        if (TryParseItemGuid(trimmed) is { } target)
+        {
+            var byGuid = pairs.Where(pair => pair.Item.Guid == target).ToArray();
+            if (byGuid.Length > 0) return byGuid;
+        }
+        throw SourceRefusalException.Of(RefusalCodes.SourceNotFound, FailureReason.NotFound,
+            $"The project's Source list has no Source '{id}'. List the Sources to see the ids.", ("id", id));
+    }
+
+    internal static Guid? TryParseItemGuid(string text)
+    {
+        if (Guid.TryParse(text, out var guid)) return guid;
+        return CanonicalId.TryParse(text, out var canonical) ? canonical.ToGuid() : null;
     }
 
     /// <summary>The canonical spelling of a versification name, or a refusal that lists the allowed names.</summary>

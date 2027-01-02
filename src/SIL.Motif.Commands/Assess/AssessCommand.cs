@@ -58,7 +58,7 @@ namespace SIL.Motif.Commands.Assess;
 /// could silently drift apart.
 /// </para>
 /// </remarks>
-public static class AssessCommand
+public static partial class AssessCommand
 {
     internal static readonly AsyncLocal<CancellationToken?> BudgetStopForTests = new();
     internal static readonly AsyncLocal<TimeSpan?> BudgetDurationForTests = new();
@@ -105,6 +105,25 @@ public static class AssessCommand
         bool requireExplicitRefresh = false, bool includeWordRows = true, BaselineRowRepairRun? repair = null,
         bool followScopeCollect = false)
     {
+        if (request.NoStore)
+        {
+            var scratchRoot = MachineScope.UniqueScratch("motif-assess-no-store-");
+            try
+            {
+                using var noInvocations = PanGlossInvocationStore.BeginSuppressed();
+                using var noStoreInvoker = new PanGlossInvoker(parserPath).ForProject(request.ProjectPath);
+                var noStoreAssessor = new LazyPanGlossAssessor(() => new PanGlossAssessor(
+                    new EphemeralAssessorPaths(Path.Combine(scratchRoot, "runs")),
+                    noStoreInvoker, _ => { }, retainArtifacts: false),
+                    onPartial, onDispatched);
+                return RunNoStore(request, noStoreAssessor, noStoreInvoker, onProgress, cancellationToken,
+                    limits, writingSystemId, parserPath, includeWordRows, followScopeCollect, scratchRoot);
+            }
+            finally
+            {
+                TryDeleteScratch(scratchRoot);
+            }
+        }
         var ownership = WorkspaceOwnership.Bootstrap(managedRoot);
         using var setting = ListedStemGuesses.Hold(request.ProjectPath);
         using var invoker = new PanGlossInvoker(parserPath).ForProject(request.ProjectPath);
@@ -173,6 +192,9 @@ public static class AssessCommand
     {
         ArgumentNullException.ThrowIfNull(assessor);
         ArgumentNullException.ThrowIfNull(invoker);
+        if (request.NoStore)
+            return RunNoStore(request, assessor, invoker, onProgress, cancellationToken,
+                frozenLimits, writingSystemId, limitParserPath, includeWordRows, followScopeCollect, scratchRoot: null);
         var clock = TimingLanes.Current.Clock;
         var started = clock.GetTimestamp();
         long? waitedMs = null;
@@ -1266,7 +1288,7 @@ public static class AssessCommand
         SelectionComposition composition,
         ProjectConfiguration configuration,
         ProjectLocator project,
-        NamedSelectionRepository namedSelections)
+        NamedSelectionRepository? namedSelections)
     {
         var explicitWords = new HashSet<string>(StringComparer.Ordinal);
         // Any words pasted/listed via --words are explicit (tier (a)).

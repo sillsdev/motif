@@ -317,8 +317,8 @@ internal static class WordsSubject
                 [.. spelled.Select(pair => pair.New).Distinct()], next + " --where 'twin.in-corpus is true'");
         if (!TrySample(request.Sample, out var sample, out var seed))
             return Refuse("--sample is n or n:seed, whole numbers; n is at least 1.", "sample", [], next + " --sample 20:7");
-        SIL.Motif.Host.Texts.ScriptWordIndex? scriptWords = null;
-        SIL.Motif.Host.Texts.ScriptWordIndex ScriptWords() => scriptWords ??= ScriptSpellingLookup.ReadIndex(request.ProjectPath);
+        CommandOutcome<SIL.Motif.Host.Texts.ScriptWordIndex>? scriptWords = null;
+        CommandOutcome<SIL.Motif.Host.Texts.ScriptWordIndex> ScriptWords() => scriptWords ??= ScriptSpellingLookup.ReadIndex(request.ProjectPath);
         DeclaredReadingChanges? declaredChanges = null;
         if (request.ExpectLoss is not null || request.ExpectChanged is not null || request.ExpectGoldDoubled is not null)
         {
@@ -331,13 +331,17 @@ internal static class WordsSubject
             var (declared, problem, refusal) = DeclaredReadingChanges.Read(request.ExpectLoss, request.ExpectChanged, request.ExpectGoldDoubled, request.ProjectPath);
             if (refusal is not null) return CommandOutcome<JsonObject>.Refused(refusal);
             if (declared is null) return Refuse(problem!, expectFlag, [], expectNext);
-            var resolvedDeclared = declared.ResolveWith(ScriptWords());
+            var scriptIndex = ScriptWords();
+            if (!scriptIndex.Succeeded) return CommandOutcome<JsonObject>.Refused(scriptIndex.Refusal!);
+            var resolvedDeclared = declared.ResolveWith(scriptIndex.Value!);
             if (!resolvedDeclared.Succeeded) return CommandOutcome<JsonObject>.Refused(resolvedDeclared.Refusal!);
             declaredChanges = resolvedDeclared.Value!;
         }
-        if (!string.IsNullOrWhiteSpace(request.Where) && !string.IsNullOrWhiteSpace(request.ProjectPath))
+        if (!string.IsNullOrWhiteSpace(request.ProjectPath) && ScriptSpellingLookup.NamesWhereWord(request.Where, "form"))
         {
-            var resolvedWhere = ScriptSpellingLookup.ResolveWhereWords(ScriptWords(), request.Where, "form", keepNamed: true);
+            var scriptIndex = ScriptWords();
+            if (!scriptIndex.Succeeded) return CommandOutcome<JsonObject>.Refused(scriptIndex.Refusal!);
+            var resolvedWhere = ScriptSpellingLookup.ResolveWhereWords(scriptIndex.Value!, request.Where, "form", keepNamed: true);
             if (!resolvedWhere.Succeeded) return CommandOutcome<JsonObject>.Refused(resolvedWhere.Refusal!);
             if (resolvedWhere.Value != request.Where) request = request with { Where = resolvedWhere.Value };
         }
