@@ -193,23 +193,23 @@ public sealed class WordLayersTests : IDisposable
     }
 
     [Fact]
-    public void TheNewestLayerHoldingAWordWinsAndOnlyItsOwnWordsHaveTimes()
+    public void TheNewestLayerHoldingAWordWinsAndInheritedWordsKeepTheirBasesTime()
     {
         var first = Write(null, Plain("b", 1), Plain("a", 2), Plain("c", 3));
         var second = Write(first, Plain("a", 20), Plain("d", 4));
         var third = Write(second, Plain("a", 200));
 
         using var connection = Open();
-        Assert.Equal(["b:", "a:200", "c:", "d:"], Times(WordLayers.Read(connection, null, third)));
+        Assert.Equal(["b:1", "a:200", "c:3", "d:4"], Times(WordLayers.Read(connection, null, third)));
         Assert.Equal(["b:1", "a:2", "c:3"], Times(WordLayers.Read(connection, null, first)));
-        Assert.Equal(["d:", "a:200"], Times(WordLayers.Read(connection, null, third, ["d", "a", "d", "absent"])));
+        Assert.Equal(["d:4", "a:200"], Times(WordLayers.Read(connection, null, third, ["d", "a", "d", "absent"])));
         Assert.Equal(20, WordLayers.Find(connection, null, second, "a")!.ElapsedMs);
         Assert.Null(WordLayers.Find(connection, null, third, "absent"));
         Assert.Equal((2000m, 200m), WordLayers.Totals(connection, null, third));
     }
 
     [Fact]
-    public void AnAppendedRunKeepsOneRowPerChangedWordAndItsRunTotalsButNoTimeForAWordThatOnlyTookAnotherTime()
+    public void AnAppendedRunKeepsOneRowPerChangedWordAndInheritsTheBasesTimeWhenMatched()
     {
         var judged = Word("judged", 1) with
         {
@@ -233,14 +233,35 @@ public sealed class WordLayersTests : IDisposable
 
         using var after = Open();
         var read = WordLayers.Read(after, null, second).ToList();
-        Assert.Equal(new[] { later[0] with { ElapsedMs = null }, later[1] }.Select(word => JsonSerializer.Serialize(word)),
+        Assert.Equal(new[] { later[0] with { ElapsedMs = 5 }, later[1] }.Select(word => JsonSerializer.Serialize(word)),
             read.Select(word => JsonSerializer.Serialize(word)));
         Assert.Equal([true, false], read.Select(word => word.TimeNotKept));
         Assert.Equal(3, Count("WordResults"));
-        Assert.Equal(["judged:", "lost:60"], WordLayers.Facts(after, null, second)
+        Assert.Equal(["judged:5", "lost:60"], WordLayers.Facts(after, null, second)
             .Select(fact => $"{fact.Word}:{fact.ElapsedMs}"));
         Assert.Equal((30m, 110m), WordLayers.Totals(after, null, second));
         Assert.Equal(5, WordLayers.Find(after, null, first, "judged")!.ElapsedMs);
+    }
+
+    [Fact]
+    public void AnInheritedWordWhoseBaseHadNoTimeStillReadsWithoutATime()
+    {
+        var first = Write(null, Word("untimed", 1) with { ElapsedMs = null, ParserWork = 10 });
+        AssessedWord[] later = [Word("untimed", 1) with { ElapsedMs = 50, ParserWork = 10 }];
+
+        long second;
+        using (var connection = Open())
+        using (var transaction = connection.BeginTransaction())
+        {
+            second = WordLayers.Append(connection, transaction, first, WordLayers.Prepare(later)).LayerId;
+            transaction.Commit();
+        }
+
+        using var after = Open();
+        var read = Assert.Single(WordLayers.Read(after, null, second));
+        Assert.Null(read.ElapsedMs);
+        Assert.True(read.TimeNotKept);
+        Assert.Null(Assert.Single(WordLayers.Facts(after, null, second)).ElapsedMs);
     }
 
     [Fact]

@@ -61,23 +61,80 @@ public sealed class BeforeReuseRefusalTests(PristineProjectFixture pristine) : I
     }
 
     [Fact]
-    public void PartialReuseReportsRefusalReasonWhenShorterLimitRefusesNewerRunWithIncompleteWord()
+    public void PartialReuseServesFittingWordAndReportsRefusalForStoppedWordWhenLimitShortens()
     {
         var (path, managed, parser, _, standaloneId) = SeedBoundAndStandalone(
             boundTimeoutMs: 2_000, standaloneTimeoutMs: 3_000);
 
-        // The 2_000 ms limit serves the bound quick word but shortens the 3_000 ms standalone run holding Slow.
+        // The 2_000 ms limit serves quick (bound) and Extra (5 ms <= 2_000 ms) and parses only Slow again.
         var result = TrialBaselines.Assess(path, [Quick, Extra, Slow], managed, parser, CancellationToken.None,
             new TrialLimits(TimeSpan.FromMilliseconds(2_000), ParserWorkLimit.Default));
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
-        Assert.Equal(1, result.Value!.ParseReuse!.ReusedWords);
-        Assert.Equal(2, result.Value.ParseReuse.ParsedWords);
+        Assert.Equal(2, result.Value!.ParseReuse!.ReusedWords);
+        Assert.Equal(1, result.Value.ParseReuse.ParsedWords);
         Assert.NotNull(result.Value.ParseReuse.Refusal);
-        Assert.Contains("time limit shortened and not all words fit", result.Value.ParseReuse.Refusal,
-            StringComparison.Ordinal);
+        Assert.Contains("1 stored word", result.Value.ParseReuse.Refusal, StringComparison.Ordinal);
         Assert.Contains(standaloneId, result.Value.ParseReuse.Refusal, StringComparison.Ordinal);
         Assert.True(BeforeAssessmentReuse.RefusesAKeptRun(result.Value.ParseReuse.Refusal));
+    }
+
+    [Fact]
+    public void LargerStoredLimitReusesOnlyWordsThatFinishedWithinPresentLimit()
+    {
+        using var scratch = pristine.NewScratch();
+        var path = scratch.ProjectId.Path;
+        scratch.Dispose();
+        Directory.CreateDirectory(_root);
+        var parser = FakeParser.Copy(Path.Combine(_root, "parser-word-by-word"));
+        FakeParser.WriteGrammarDigest(parser, new string('b', 64));
+        var managed = Path.Combine(_root, "managed-word-by-word");
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), managed).Succeeded);
+
+        const string tooSlow = "too-slow-word";
+        const string untimed = "untimed-word";
+        FakeParser.BehaveBesideExecutable(parser, new
+        {
+            words = new object[]
+            {
+                new { word = Quick, outcome = "complete", elapsedMs = 5, parserWork = 10 },
+                new { word = tooSlow, outcome = "complete", elapsedMs = 2_500, parserWork = 20 },
+                new { word = Slow, outcome = "timed-out", elapsedMs = 3_000, parserWork = 30 },
+                new { word = untimed, outcome = "complete", elapsedMs = 5, parserWork = 40 },
+            },
+        });
+
+        var first = TrialBaselines.Assess(path, [Quick, tooSlow, Slow, untimed], managed, parser, CancellationToken.None,
+            new TrialLimits(TimeSpan.FromMilliseconds(3_000), ParserWorkLimit.Default));
+        Assert.True(first.Succeeded, first.Refusal?.Message);
+        var firstCoverage = first.Value!.Measurements.Single(m => m.Kind == AssessmentKinds.Coverage).AssessmentId;
+        var firstCorrectness = first.Value.Measurements.Single(m => m.Kind == AssessmentKinds.Correctness).AssessmentId;
+
+        // Clear the recorded time on untimed in the stored word layer so it must be parsed again under a shorter limit.
+        using (var database = ProjectMotifDatabase.Open(path))
+        using (var connection = database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                UPDATE WordResults SET ElapsedMs = NULL
+                WHERE Word = $word AND LayerId IN (
+                    SELECT LayerId FROM Assessments WHERE AssessmentId IN ($cov, $cor));
+                """;
+            command.Parameters.AddWithValue("$word", untimed);
+            command.Parameters.AddWithValue("$cov", firstCoverage);
+            command.Parameters.AddWithValue("$cor", firstCorrectness);
+            Assert.True(command.ExecuteNonQuery() > 0);
+        }
+
+        var dispatched = new List<string>();
+        var underShorter = TrialBaselines.Assess(path, [Quick, tooSlow, Slow, untimed], managed, parser,
+            CancellationToken.None, new TrialLimits(TimeSpan.FromMilliseconds(1_000), ParserWorkLimit.Default),
+            onDispatched: (words, _) => dispatched.AddRange(words));
+
+        Assert.True(underShorter.Succeeded, underShorter.Refusal?.Message);
+        Assert.Equal(1, underShorter.Value!.ParseReuse!.ReusedWords);
+        Assert.Equal(3, underShorter.Value.ParseReuse.ParsedWords);
+        Assert.Equal([Slow, tooSlow, untimed], dispatched.Order(StringComparer.Ordinal));
     }
 
     [Fact]
