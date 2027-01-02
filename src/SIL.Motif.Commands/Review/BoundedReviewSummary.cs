@@ -64,6 +64,7 @@ internal static class BoundedReviewSummary
         ["unmatchedLostReadingLines"] = SummaryFieldLocation.InSummaryJson,
         ["canary"] = SummaryFieldLocation.InSummaryJson,
         ["build"] = SummaryFieldLocation.InSummaryJson,
+        ["sizeGuidance"] = SummaryFieldLocation.InSummaryJson,
 
         ["meaningLosses"] = SummaryFieldLocation.FullReportOnly,
         ["affected.fallbacks"] = SummaryFieldLocation.FullReportOnly,
@@ -149,6 +150,14 @@ internal static class BoundedReviewSummary
         };
         foreach (var key in new[] { "jobStatus", "exportPath", "exportSha256", "latestWorkingSetTrial" })
             if (whole[key] is { } value) summary[key] = value.DeepClone();
+        var sizeGuidanceNode = whole["sizeGuidance"] as JsonObject;
+        void ApplySizeGuidance(int maxDrafts, int maxText)
+        {
+            summary.Remove("sizeGuidance");
+            if (sizeGuidanceNode is not null && maxDrafts >= 0)
+                summary["sizeGuidance"] = BriefSizeGuidance(sizeGuidanceNode, maxDrafts, maxText);
+        }
+        ApplySizeGuidance(5, Math.Min(budget.MaxTextLength, 80));
         if (available.Report.StoppedUnheldLine() is { } unheld)
             summary["applyWillRefuse"] = unheld.Contains("motif ", StringComparison.Ordinal)
                 ? unheld
@@ -271,15 +280,18 @@ internal static class BoundedReviewSummary
         var headerBytes = Bytes(summary, budget);
         if (headerBytes > budget.MaxBytes)
         {
-            // Shrink advisory change lists before touching audit details or refusing as over budget.
+            // Shrink advisory change lists and guidance before touching audit details or refusing as over budget.
             for (var maxAdvisory = budget.MaxFeatureChanges / 2; headerBytes > budget.MaxBytes;)
             {
                 ApplyAdvisory(maxAdvisory);
+                ApplySizeGuidance(Math.Min(maxAdvisory, 2), 40);
                 summary = WithAlertsFirst(summary, AlertsOf(alertRead, out alertRows, maxAdvisory));
                 headerBytes = Bytes(summary, budget);
                 if (maxAdvisory == 0) break;
                 maxAdvisory = maxAdvisory / 2;
             }
+            if (headerBytes > budget.MaxBytes && summary.Remove("sizeGuidance"))
+                headerBytes = Bytes(summary, budget);
         }
         if (headerBytes > budget.MaxBytes && report["affected"]?["audit"] is JsonObject rawAudit &&
             summary["affected"] is JsonObject summaryAffected)
@@ -354,6 +366,7 @@ internal static class BoundedReviewSummary
             var longest = shown.OrderByDescending(pair => pair.Value).First();
             if (longest.Value == 0)
             {
+                if (summary.Remove("sizeGuidance")) continue;
                 if (summary.Remove("page")) continue;
                 return new(null, OverBudget("top", byteCount, request, savedReportId, budget.MaxBytes));
             }
@@ -429,6 +442,43 @@ internal static class BoundedReviewSummary
                 alerts["featureChangesOmitted"] = featureChanges.Count - max;
         }
         return alerts;
+    }
+
+    private static JsonObject BriefSizeGuidance(JsonObject guidance, int maxDrafts, int maxText)
+    {
+        var brief = new JsonObject();
+        if (guidance["runningWordsChanged"] is { } words) brief["runningWordsChanged"] = words.DeepClone();
+        if (guidance["runningWordsFrom"] is { } from) brief["runningWordsFrom"] = from.DeepClone();
+        if (guidance["largestOpenIssue"] is JsonObject largest)
+        {
+            var title = largest["title"]?.GetValue<string>() ?? "";
+            brief["largestOpenIssue"] = new JsonObject
+            {
+                ["id"] = largest["id"]?.DeepClone(),
+                ["size"] = largest["size"]?.DeepClone(),
+                ["title"] = DroppedGrammar.Cut(title, maxText),
+            };
+        }
+        if (guidance["finishedDrafts"] is JsonArray { Count: > 0 } drafts)
+        {
+            var shown = new JsonArray();
+            var limit = Math.Min(maxDrafts, drafts.Count);
+            for (var i = 0; i < limit; i++)
+            {
+                if (drafts[i] is not JsonObject item) continue;
+                shown.Add(new JsonObject
+                {
+                    ["draftName"] = DroppedGrammar.Cut(item["draftName"]?.GetValue<string>() ?? "", maxText),
+                    ["proposalId"] = item["proposalId"]?.DeepClone(),
+                    ["label"] = DroppedGrammar.Cut(item["label"]?.GetValue<string>() ?? "", maxText),
+                    ["operationCount"] = item["operationCount"]?.DeepClone(),
+                });
+            }
+            if (shown.Count > 0) brief["finishedDrafts"] = shown;
+            var omitted = drafts.Count - shown.Count;
+            if (omitted > 0) brief["finishedDraftsOmitted"] = omitted;
+        }
+        return brief;
     }
 
     private static JsonObject BriefAffected(JsonObject affected, SummaryBudget budget)

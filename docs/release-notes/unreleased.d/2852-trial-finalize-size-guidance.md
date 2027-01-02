@@ -1,0 +1,1 @@
+- Trial and Finalize now show one guidance-only line naming the running words the Proposal changes, the largest open sized issue not already resolved by it, and any finished Drafts that could join it (also returned as `sizeGuidance` in JSON). Nothing is refused, held, or made to give a reason.

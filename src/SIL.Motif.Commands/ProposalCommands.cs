@@ -570,7 +570,10 @@ public static partial class ProposalCommands
                 return CommandOutcome<ProposalFinalizedResponse>.Success(new ProposalFinalizedResponse(
                     request.DraftName, draft.ProposalId, intentDigest, envelope.Operations.Count,
                     finalization == DraftFinalizationResult.Amended, tracked.ItemId, tracked.Filed, tracked.Problem,
-                    FinalizeWarnings(database, project, envelope)));
+                    FinalizeWarnings(database, project, envelope))
+                {
+                    SizeGuidance = ProposalSizeGuidance.Read(database, project, draft.ProposalId, intentDigest: intentDigest),
+                });
             }
             catch (Exception ex) when (SqliteConnections.IsBusy(ex))
             {

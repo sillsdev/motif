@@ -4861,12 +4861,51 @@
         },
         "parserWaitSeconds": {
           "type": "number"
+        },
+        "sizeGuidance": {
+          "$ref": "#/$defs/SizeGuidance"
         }
       },
       "required": [
         "state",
         "report"
       ],
+      "additionalProperties": false
+    },
+    "SizeGuidance": {
+      "type": "object",
+      "properties": {
+        "runningWordsChanged": {
+          "type": "integer"
+        },
+        "runningWordsFrom": {
+          "type": "string"
+        },
+        "largestOpenIssue": {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string" },
+            "size": { "type": "integer" },
+            "title": { "type": "string" }
+          },
+          "required": ["id", "size", "title"],
+          "additionalProperties": false
+        },
+        "finishedDrafts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "draftName": { "type": "string" },
+              "proposalId": { "type": "string" },
+              "label": { "type": "string" },
+              "operationCount": { "type": "integer" }
+            },
+            "required": ["draftName", "proposalId", "label", "operationCount"],
+            "additionalProperties": false
+          }
+        }
+      },
       "additionalProperties": false
     },
     "ReadArguments": {
