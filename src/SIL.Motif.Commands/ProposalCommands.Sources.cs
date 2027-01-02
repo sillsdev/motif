@@ -162,7 +162,7 @@ public static partial class ProposalCommands
             {
                 return CommandOutcome<SourceStageResponse>.Refused(ProjectStoreCommand.BusyBeforeSave(projectPath));
             }
-            catch (Exception exception) when (exception is not ProjectWritingSystemsUnavailableException)
+            catch (Exception exception) when (exception is not (ProjectWritingSystemsUnavailableException or OutOfMemoryException))
             {
                 return CommandOutcome<SourceStageResponse>.Refused(DraftInvalid(exception.Message, ("draftName", draftName)));
             }
@@ -266,7 +266,7 @@ public static partial class ProposalCommands
             {
                 return CommandOutcome<SourceApprovalStageResponse>.Refused(ProposalRefusals.ToRefusal(refusal));
             }
-            catch (Exception exception) when (exception is not ProjectWritingSystemsUnavailableException)
+            catch (Exception exception) when (exception is not (ProjectWritingSystemsUnavailableException or OutOfMemoryException))
             {
                 return CommandOutcome<SourceApprovalStageResponse>.Refused(DraftInvalid(exception.Message, ("draftName", draftName)));
             }

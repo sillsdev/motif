@@ -421,6 +421,7 @@ public static partial class ProposalCommands
         if (database is null && !unsaved) throw new ArgumentNullException(nameof(database));
         using var composeScope = database is null ? null : ComposeProjectScope.Ensure(database, project);
         var saved = false;
+        var savedOperationCount = 0;
         try
         {
             var repository = database is null ? null : new ProposalRepository(database);
@@ -993,6 +994,8 @@ public static partial class ProposalCommands
                 SaveAfterRemoval(database!, repository!, draftName, loadedJson, draft, unknownAuthor) is { } notSaved)
                 return CommandOutcome<ComposedOperationsResponse[]>.Refused(notSaved);
             saved = !validateOnly;
+            savedOperationCount = draft.Operations.Count;
+            if (saved) AfterDraftSave.Value?.Invoke(draftName);
             return CommandOutcome<ComposedOperationsResponse[]>.Success(steps.Zip(composed, (step, result) => (step, result))
                 .Select((pair, stepIndex) =>
             {
@@ -1022,10 +1025,15 @@ public static partial class ProposalCommands
                 };
             }).ToArray());
         }
-        // Once saved, the Draft has changed, so a later shortage goes to the caller, which does not claim otherwise.
-        catch (Exception exception) when (!saved && RanOutOfMemory(exception))
+        // Once saved, the Draft has changed: never tell the caller that nothing changed or to repeat it.
+        catch (Exception exception) when (saved)
         {
-            return CommandOutcome<ComposedOperationsResponse[]>.Refused(ComposeOutOfMemory(draftName, steps.Count));
+            return CommandOutcome<ComposedOperationsResponse[]>.Refused(
+                DraftSavedButFollowUpFailed(draftName, savedOperationCount, RanOutOfMemory(exception), exception.Message, actor));
+        }
+        catch (Exception exception) when (RanOutOfMemory(exception))
+        {
+            return CommandOutcome<ComposedOperationsResponse[]>.Refused(ComposeOutOfMemory(draftName, steps.Count, actor));
         }
         catch (ComposeStepFailures exception) when (describeBatchFailure)
         {
@@ -1087,15 +1095,47 @@ public static partial class ProposalCommands
     private static bool RanOutOfMemory(Exception exception) =>
         exception is OutOfMemoryException || exception.InnerException is { } inner && RanOutOfMemory(inner);
 
-    private static Refusal ComposeOutOfMemory(string draftName, int batchSize)
+    private static Refusal ComposeOutOfMemory(string draftName, int batchSize, Actor actor)
     {
         var budget = (MemoryBudget.LimitBytes >> 20).ToString(CultureInfo.InvariantCulture);
+        var raiseBudget = actor.McpCaller is not null
+            ? "or ask a person to set MOTIF_MEMORY_BUDGET to a larger size such as 4G and restart the MCP server."
+            : "or set MOTIF_MEMORY_BUDGET to a larger size such as 4G before trying again.";
         return new Refusal(RefusalCodes.DraftOutOfMemory, FailureReason.Refused,
             $"Composing {batchSize} {(batchSize == 1 ? "intent" : "intents")} into Draft '{draftName}' needs more than the " +
-            $"memory budget of {budget} MB. Nothing was changed. Compose a smaller batch, or set MOTIF_MEMORY_BUDGET to a " +
-            "larger size such as 4G and repeat the call.",
+            $"memory budget of {budget} MB. Nothing was changed. Do not repeat this request unchanged: compose a smaller batch " +
+            $"(or start a new Draft if this one is already large), {raiseBudget}",
             Fact(("draftName", draftName), ("batchSize", batchSize.ToString(CultureInfo.InvariantCulture)),
                 ("budgetMegabytes", budget)));
+    }
+
+    internal static Refusal DraftSavedButFollowUpFailed(string draftName, int operationCount,
+        bool ranOutOfMemory, string detail, Actor actor)
+    {
+        var ops = $"{operationCount} {(operationCount == 1 ? "operation" : "operations")}";
+        var budget = (MemoryBudget.LimitBytes >> 20).ToString(CultureInfo.InvariantCulture);
+        var what = ranOutOfMemory
+            ? $"The command ran out of memory ({budget} MB budget) while preparing the answer."
+            : $"Preparing the answer failed: {detail}";
+        var raiseBudget = ranOutOfMemory
+            ? (actor.McpCaller is not null
+                ? " If needed, ask a person to set MOTIF_MEMORY_BUDGET to a larger size such as 4G and restart the MCP server."
+                : " If needed, set MOTIF_MEMORY_BUDGET to a larger size such as 4G.")
+            : string.Empty;
+        var message = $"Draft '{draftName}' was saved and now holds {ops}. {what} " +
+            $"Do not repeat this call unchanged; read Draft '{draftName}' with `show` before composing again.{raiseBudget}";
+        return new Refusal(
+            ranOutOfMemory ? RefusalCodes.DraftOutOfMemory : RefusalCodes.DraftInvalid,
+            FailureReason.Refused,
+            message,
+            ranOutOfMemory
+                ? Fact(("draftName", draftName),
+                    ("operationCount", operationCount.ToString(CultureInfo.InvariantCulture)),
+                    ("budgetMegabytes", budget),
+                    ("saved", "true"))
+                : Fact(("draftName", draftName),
+                    ("operationCount", operationCount.ToString(CultureInfo.InvariantCulture)),
+                    ("saved", "true")));
     }
 
     /// <summary>Names each created alternate form by its morph type, such as prefix or suffix.</summary>

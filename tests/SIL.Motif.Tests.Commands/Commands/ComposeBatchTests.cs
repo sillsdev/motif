@@ -994,7 +994,102 @@ public sealed class ComposeBatchTests(
         Assert.Contains($"memory budget of {refused.Refusal.Facts["budgetMegabytes"]} MB", refused.Refusal.Message);
         Assert.Contains("smaller batch", refused.Refusal.Message);
         Assert.Contains("MOTIF_MEMORY_BUDGET", refused.Refusal.Message);
+        Assert.DoesNotContain("repeat the call", refused.Refusal.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(before, JsonSerializer.Serialize(ReadDraft(path, "large")));
+    }
+
+    [Fact]
+    public void AnMcpComposeOutOfMemoryBeforeSaveAsksAPersonToRaiseTheBudgetAndRestart()
+    {
+        var path = shared.RestorePristine(pristine);
+        string vernacular;
+        using (var cache = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path))
+            vernacular = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
+        var mcp = SIL.Motif.Contract.Requests.Actor.Agent("mcp:assistant");
+        Assert.True(ProposalCommands.New(new(path, Version, "mcp-large", "Too large"), mcp).Succeeded);
+        CommandOutcome<ComposedBatchResponse> refused;
+        ProposalCommands.BeforeDraftSave.Value = _ => throw new OutOfMemoryException();
+        try
+        {
+            refused = ProposalCommands.ComposeBatch(new(path, Version, "mcp-large", BatchJson(
+            [
+                ("compose-author-text", new
+                {
+                    title = "T",
+                    ws = vernacular,
+                    paragraphs = new[] { new { segments = new[] { new[] { "hello" } } } },
+                }),
+            ])), mcp);
+        }
+        finally
+        {
+            ProposalCommands.BeforeDraftSave.Value = null;
+        }
+
+        Assert.Equal(RefusalCodes.DraftOutOfMemory, refused.Refusal!.Code);
+        Assert.Contains("ask a person to set MOTIF_MEMORY_BUDGET", refused.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("restart the MCP server", refused.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("repeat the call", refused.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ABatchThatRunsOutOfMemoryAfterSaveReportsTheSavedDraftAndOperationCount()
+    {
+        var path = shared.RestorePristine(pristine);
+        Assert.True(ProposalCommands.New(new(path, Version, "saved-oom", "Saved before OOM"), TestActors.Person).Succeeded);
+        CommandOutcome<ComposedBatchResponse> refused;
+        ProposalCommands.AfterDraftSave.Value = _ => throw new OutOfMemoryException();
+        try
+        {
+            refused = ProposalCommands.ComposeBatch(new(path, Version, "saved-oom", BatchJson(
+            [
+                ("compose-author-phoneme", new { name = "i", representations = new[] { "i" } }),
+                ("compose-author-phoneme", new { name = "u", representations = new[] { "u" } }),
+            ])), TestActors.Person);
+        }
+        finally
+        {
+            ProposalCommands.AfterDraftSave.Value = null;
+        }
+
+        var savedCount = ReadDraft(path, "saved-oom").Operations.Count;
+        Assert.True(savedCount > 0);
+        Assert.False(refused.Succeeded);
+        Assert.Equal(RefusalCodes.DraftOutOfMemory, refused.Refusal!.Code);
+        Assert.Equal("true", refused.Refusal.Facts["saved"]);
+        Assert.Equal(savedCount.ToString(System.Globalization.CultureInfo.InvariantCulture), refused.Refusal.Facts["operationCount"]);
+        Assert.Contains("was saved", refused.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains($"{savedCount} operations", refused.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("show", refused.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("Do not repeat", refused.Refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ASingleComposeThatRunsOutOfMemoryAfterSaveReportsTheSavedDraftAndOperationCount()
+    {
+        var path = shared.RestorePristine(pristine);
+        Assert.True(ProposalCommands.New(new(path, Version, "single-oom", "Saved before OOM"), TestActors.Person).Succeeded);
+        CommandOutcome<ComposedOperationsResponse> refused;
+        ProposalCommands.AfterDraftSave.Value = _ => throw new OutOfMemoryException();
+        try
+        {
+            refused = ProposalCommands.ComposeIntent(new(path, Version, "single-oom", "compose-author-phoneme",
+                JsonSerializer.Serialize(new { name = "i", representations = new[] { "i" } })), TestActors.Person);
+        }
+        finally
+        {
+            ProposalCommands.AfterDraftSave.Value = null;
+        }
+
+        var savedCount = ReadDraft(path, "single-oom").Operations.Count;
+        Assert.True(savedCount > 0);
+        Assert.False(refused.Succeeded);
+        Assert.Equal(RefusalCodes.DraftOutOfMemory, refused.Refusal!.Code);
+        Assert.Equal("true", refused.Refusal.Facts["saved"]);
+        Assert.Equal(savedCount.ToString(System.Globalization.CultureInfo.InvariantCulture), refused.Refusal.Facts["operationCount"]);
+        Assert.Contains("was saved", refused.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains($"{savedCount} operations", refused.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("show", refused.Refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]

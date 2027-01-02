@@ -36,8 +36,15 @@ public static partial class ProposalCommands
         var outcome = ComposeIntentCore(request, actor);
         if (outcome.Succeeded && DraftComposers.TryGetValue(request.Verb, out var composer) && composer.WritesDraftRationale)
         {
-            using var document = JsonDocument.Parse(request.IntentJson);
-            if (composer.DraftRationale(document.RootElement) is { } text) SetRationaleIfNone(request, text, actor);
+            try
+            {
+                using var document = JsonDocument.Parse(request.IntentJson);
+                if (composer.DraftRationale(document.RootElement) is { } text) SetRationaleIfNone(request, text, actor);
+            }
+            catch (Exception exception) when (exception is not ProjectWritingSystemsUnavailableException)
+            {
+                // The Draft edit is already saved; default Rationale is best-effort.
+            }
         }
         return outcome;
     }
@@ -75,7 +82,7 @@ public static partial class ProposalCommands
             {
                 return CommandOutcome<ComposedOperationsResponse>.Refused(ProjectStoreCommand.BusyBeforeSave(request.FwDataPath));
             }
-            catch (Exception exception) when (exception is not ProjectWritingSystemsUnavailableException)            {
+            catch (Exception exception) when (exception is not (ProjectWritingSystemsUnavailableException or OutOfMemoryException))            {
                 return CommandOutcome<ComposedOperationsResponse>.Refused(
                     DraftInvalid(exception.Message, ("draftName", request.DraftName)));
             }
@@ -151,9 +158,19 @@ public static partial class ProposalCommands
                 describeBatchFailure: true, advisories: advisories, validateOnly: request.ValidateOnly, autonomous: request.Autonomous);
             if (!outcome.Succeeded)
                 return CommandOutcome<ComposedBatchResponse>.Refused(outcome.Refusal!);
-            var response = BatchResponse(request.DraftName, steps, outcome.Value!, advisories);
-            return CommandOutcome<ComposedBatchResponse>.Success(
-                request.ValidateOnly ? response with { Validated = true } : response);
+            try
+            {
+                var response = BatchResponse(request.DraftName, steps, outcome.Value!, advisories);
+                return CommandOutcome<ComposedBatchResponse>.Success(
+                    request.ValidateOnly ? response with { Validated = true } : response);
+            }
+            catch (Exception exception) when (!request.ValidateOnly)
+            {
+                return CommandOutcome<ComposedBatchResponse>.Refused(
+                    DraftSavedButFollowUpFailed(request.DraftName,
+                        outcome.Value!.Length == 0 ? 0 : outcome.Value[^1].OperationCount,
+                        RanOutOfMemory(exception), exception.Message, actor));
+            }
         });
 
     /// <summary>
@@ -202,10 +219,20 @@ public static partial class ProposalCommands
             var advisories = IntentAdvisories(steps);
             var outcome = ComposeStepsIntoDraft(database, project, request.Proposal, steps, actor,
                 describeBatchFailure: true, remove: request.Remove, advisories: advisories, autonomous: request.Autonomous);
-            return outcome.Succeeded
-                ? CommandOutcome<ComposedBatchResponse>.Success(
-                    BatchResponse(request.Proposal, steps, outcome.Value!, advisories))
-                : CommandOutcome<ComposedBatchResponse>.Refused(outcome.Refusal!);
+            if (!outcome.Succeeded)
+                return CommandOutcome<ComposedBatchResponse>.Refused(outcome.Refusal!);
+            try
+            {
+                return CommandOutcome<ComposedBatchResponse>.Success(
+                    BatchResponse(request.Proposal, steps, outcome.Value!, advisories));
+            }
+            catch (Exception exception)
+            {
+                return CommandOutcome<ComposedBatchResponse>.Refused(
+                    DraftSavedButFollowUpFailed(request.Proposal,
+                        outcome.Value!.Length == 0 ? 0 : outcome.Value[^1].OperationCount,
+                        RanOutOfMemory(exception), exception.Message, actor));
+            }
         });
     }
 
@@ -534,8 +561,9 @@ public static partial class ProposalCommands
     private static CommandOutcome<ComposedBatchResponse> DiscardEmptyDraftAfterRefusal(string fwDataPath,
         string productVersion, string draftName, Actor actor, CommandOutcome<ComposedBatchResponse> outcome)
     {
-        // A shortage of memory keeps even an empty Draft, so a smaller batch can go into it.
+        // A shortage of memory or an already-saved follow-up failure keeps the Draft.
         if (outcome.Succeeded || outcome.Refusal!.Code is "draft.not-found" or RefusalCodes.DraftOutOfMemory ||
+            outcome.Refusal.Facts.GetValueOrDefault("saved") == "true" ||
             string.IsNullOrWhiteSpace(draftName))
             return outcome;
         var repository = ProjectStoreCommand.Run(fwDataPath, productVersion, (database, _) =>

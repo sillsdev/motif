@@ -1878,6 +1878,9 @@ public static partial class ProposalCommands
     // Lets a test land a racing edit between a Draft edit's read and its save.
     internal static readonly AsyncLocal<Action<string>?> BeforeDraftSave = new();
 
+    // Lets a test fail deterministically right after a Draft save succeeds.
+    internal static readonly AsyncLocal<Action<string>?> AfterDraftSave = new();
+
     // Every Draft edit is a compare-and-swap against what it read, so a racing edit is refused, never lost.
     private static bool TrySaveLoadedDraft(MotifDatabase database, ProposalRepository repository, string draftName,
         string loadedJson, DraftDocument draft)

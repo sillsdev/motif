@@ -309,4 +309,21 @@ public sealed class RefusalNextStepTests
 
         Assert.Contains("project set to indonesian", text);
     }
+
+    [Fact]
+    public void DraftOutOfMemoryOverMcpAsksAPersonToRestartBeforeSaveAndPointsToShowAfterSave()
+    {
+        var beforeSave = new Refusal(RefusalCodes.DraftOutOfMemory, FailureReason.Refused, "Need more memory.",
+            new Dictionary<string, string> { ["draftName"] = "big", ["budgetMegabytes"] = "1024" });
+        var beforeText = RefusalMapper.NextFor(beforeSave, MotifMcpServer.Expose(ToolProfile.Load("full")));
+        Assert.Contains("ask a person to set MOTIF_MEMORY_BUDGET", beforeText, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("restart the MCP server", beforeText, StringComparison.OrdinalIgnoreCase);
+
+        var afterSave = new Refusal(RefusalCodes.DraftOutOfMemory, FailureReason.Refused, "Saved before OOM.",
+            new Dictionary<string, string> { ["draftName"] = "big", ["operationCount"] = "3", ["saved"] = "true" });
+        var afterText = RefusalMapper.NextFor(afterSave, MotifMcpServer.Expose(ToolProfile.Load("full")));
+        Assert.Contains("was saved", afterText, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("motif_proposals", afterText, StringComparison.Ordinal);
+        Assert.Contains("proposal set to big", afterText, StringComparison.Ordinal);
+    }
 }

@@ -33,12 +33,20 @@ internal static class RefusalMapper
     public static string NextFor(Refusal refusal, IReadOnlyList<ExposedTool>? exposed = null, JsonObject? callerArgs = null)
     {
         var policy = exposed is null ? DefaultPolicy.Value : ExposurePolicy.ForExposed(exposed);
-        var outcomeHelp = RefusalCatalog.WaitOutcomeHelp(refusal);
+        if (refusal.Code == RefusalCodes.DraftOutOfMemory && refusal.Facts.GetValueOrDefault("saved") != "true")
+        {
+            var budget = refusal.Facts.GetValueOrDefault("budgetMegabytes") ?? "the configured";
+            return $"Compose needed more than the memory budget of {budget} MB, and nothing was changed. " +
+                "Compose a smaller batch, or ask a person to set MOTIF_MEMORY_BUDGET to a larger size such as 4G and restart the MCP server.";
+        }
+        var outcomeHelp = RefusalCatalog.OutcomeHelp(refusal);
         var hint = outcomeHelp is not null ? Help.RefusalWhy(outcomeHelp) ?? RefusalCatalog.ReasonHint(refusal.Reason) :
             RefusalCatalog.NextStepFor(refusal) is { } step
             && Help.RefusalWhy(refusal.Code) is { } why
                 ? why + RenderStep(step, refusal, policy, callerArgs)
                 : RefusalCatalog.ReasonHint(refusal.Reason);
+        if (outcomeHelp == "draft-saved-follow-up-failed" && RefusalCatalog.NextStepFor(refusal) is { } savedStep)
+            hint += RenderStep(savedStep, refusal, policy, callerArgs);
         foreach (var (key, value) in refusal.Facts) hint = hint.Replace("{" + key + "}", value, StringComparison.Ordinal);
         return hint;
     }
