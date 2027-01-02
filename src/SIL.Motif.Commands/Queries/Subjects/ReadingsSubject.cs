@@ -45,7 +45,9 @@ internal static class ReadingsSubject
                 "group", [], next + " --where 'guide exists'");
         if (!string.IsNullOrWhiteSpace(query.Where))
         {
-            var resolvedWhere = ScriptSpellingLookup.ResolveWhereWords(ScriptSpellingLookup.ReadIndex(request.ProjectPath), query.Where, "word");
+            var scriptIndex = ScriptSpellingLookup.ReadIndex(request.ProjectPath);
+            if (!scriptIndex.Succeeded) return CommandOutcome<JsonObject>.Refused(scriptIndex.Refusal!);
+            var resolvedWhere = ScriptSpellingLookup.ResolveWhereWords(scriptIndex.Value!, query.Where, "word");
             if (!resolvedWhere.Succeeded) return CommandOutcome<JsonObject>.Refused(resolvedWhere.Refusal!);
             if (resolvedWhere.Value != query.Where) query = query with { Where = resolvedWhere.Value };
         }
@@ -82,7 +84,9 @@ internal static class ReadingsSubject
                 "group", [], next);
         if (!string.IsNullOrWhiteSpace(query.Where))
         {
-            var resolvedWhere = ScriptSpellingLookup.ResolveWhereWords(ScriptSpellingLookup.ReadIndex(request.ProjectPath), query.Where, "word");
+            var scriptIndex = ScriptSpellingLookup.ReadIndex(request.ProjectPath);
+            if (!scriptIndex.Succeeded) return CommandOutcome<JsonObject>.Refused(scriptIndex.Refusal!);
+            var resolvedWhere = ScriptSpellingLookup.ResolveWhereWords(scriptIndex.Value!, query.Where, "word");
             if (!resolvedWhere.Succeeded) return CommandOutcome<JsonObject>.Refused(resolvedWhere.Refusal!);
             if (resolvedWhere.Value != query.Where) query = query with { Where = resolvedWhere.Value };
         }

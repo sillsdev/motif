@@ -82,13 +82,27 @@ internal static class AffectedSubject
                 if (baseline is null || !File.Exists(baseline.FwDataPath))
                     return CommandOutcome<JsonObject>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
                         BaselineAdvice.Missing("The project has no usable Baseline yet.", project.FullFwDataPath)));
+                var activePlan = plan.Value!;
+                if (!string.IsNullOrWhiteSpace(query.Where))
+                {
+                    var scriptIndex = ScriptSpellingLookup.ReadIndex(database, project);
+                    if (!scriptIndex.Succeeded) return CommandOutcome<JsonObject>.Refused(scriptIndex.Refusal!);
+                    var resolvedWhere = ScriptSpellingLookup.ResolveWhereWords(scriptIndex.Value!, query.Where, "form", keepNamed: true);
+                    if (!resolvedWhere.Succeeded) return CommandOutcome<JsonObject>.Refused(resolvedWhere.Refusal!);
+                    if (resolvedWhere.Value != query.Where)
+                    {
+                        var replanned = SubjectEngine.Plan(subject, query with { Where = resolvedWhere.Value });
+                        if (!replanned.Succeeded) return CommandOutcome<JsonObject>.Refused(replanned.Refusal!);
+                        activePlan = replanned.Value!;
+                    }
+                }
                 var limits = JobCommands.ResolveTrialLimits(database, project, null, null)?.Limits;
                 var computed = AffectedRunner.Compute(database, project, baseline, state.Value, corpus, limits, budget, false, false, cancellationToken,
                     scope: scope.Value!);
                 if (!computed.Succeeded) return CommandOutcome<JsonObject>.Refused(computed.Refusal!);
                 var (set, universe, screen) = (computed.Value!.Set, computed.Value.Universe, computed.Value.Screen);
                 var rows = set.Rows.Select(Row).ToList();
-                var result = SubjectEngine.Run(plan.Value, rows);
+                var result = SubjectEngine.Run(activePlan, rows);
                 if (!result.Succeeded) return CommandOutcome<JsonObject>.Refused(result.Refusal!);
                 var header = Header(set, universe, screen, computed.Value.TracedAgainst, computed.Value.BuiltFrom, Estimate(database, set.Rows.Count), budget);
                 // Counted as a Trial counts it, without words only the default Selection's excluded Texts hold.
@@ -96,8 +110,8 @@ internal static class AffectedSubject
                 header["affected"]!["noBaselineRow"] = (kept.Succeeded ? kept.Value!.Set : set).NoRowWords;
                 header["trial"] = FrozenBy(database, project, state.Value, AffectedSet.Digest(set.Rows.Select(row => row.Form)));
                 return output is null
-                    ? CommandOutcome<JsonObject>.Success(SubjectEngine.Page(plan.Value, result.Value!, header))
-                    : SubjectRunner.WriteOut(plan.Value, result.Value!, output, actor, header);
+                    ? CommandOutcome<JsonObject>.Success(SubjectEngine.Page(activePlan, result.Value!, header))
+                    : SubjectRunner.WriteOut(activePlan, result.Value!, output, actor, header);
             });
     }
 

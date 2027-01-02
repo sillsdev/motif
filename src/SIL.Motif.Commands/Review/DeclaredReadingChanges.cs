@@ -23,10 +23,14 @@ public sealed class DeclaredReadingChanges
     // The words the loss file names only with analysis ids, each with those ids.
     private readonly Dictionary<string, HashSet<string>> _lostIds;
 
+    // Non-default vernacular spelling (NFD) to default spelling (NFD), so script-written rows match declarations.
+    private readonly IReadOnlyDictionary<string, string>? _scriptToDefault;
+
     private DeclaredReadingChanges(IEnumerable<string> lost, IEnumerable<string> changed, IEnumerable<string> doubled,
-        Dictionary<string, HashSet<string>> lostIds)
+        Dictionary<string, HashSet<string>> lostIds, IReadOnlyDictionary<string, string>? scriptToDefault = null)
     {
         _lostIds = lostIds;
+        _scriptToDefault = scriptToDefault;
         _lost = [.. lost.Select(Key)];
         _changed = [.. changed.Select(Key)];
         _doubled = [.. doubled.Select(Key)];
@@ -58,13 +62,17 @@ public sealed class DeclaredReadingChanges
         for (var i = 0; i < keys.Length; i++) mapped[keys[i]] = resolution.Words[i];
         IReadOnlyList<string> Map(HashSet<string> set) =>
             set.Count == 0 ? [] : set.Select(key => mapped[key]).ToArray();
+        var scriptToDefault = index.Resolved.Count == 0
+            ? null
+            : index.Resolved.ToDictionary(pair => Key(pair.Key), pair => Key(pair.Value), StringComparer.Ordinal);
         return CommandOutcome<DeclaredReadingChanges>.Success(
             new DeclaredReadingChanges(Map(_lost), Map(_changed), Map(_doubled),
                 // Spellings of one word join their ids, and a bare line under any of them expects the whole word.
                 _lost.GroupBy(key => Key(mapped[key]), StringComparer.Ordinal)
                     .Where(word => word.All(_lostIds.ContainsKey))
                     .ToDictionary(word => word.Key,
-                        word => word.SelectMany(key => _lostIds[key]).ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal)));
+                        word => word.SelectMany(key => _lostIds[key]).ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal),
+                scriptToDefault));
     }
 
     /// <summary>The key a word is matched by: its NFD form, so a precomposed and a decomposed spelling are one word.</summary>
@@ -145,9 +153,15 @@ public sealed class DeclaredReadingChanges
     public JsonObject Judge(IEnumerable<(string Form, long Tokens, string Kind)> rows,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? lostReadings = null)
     {
+        // A row from a script-written word list matches declarations keyed by its default spelling.
+        string Canonical(string word)
+        {
+            var key = Key(word);
+            return _scriptToDefault is not null && _scriptToDefault.TryGetValue(key, out var target) ? target : key;
+        }
         // A word named only by analysis ids is expected when they name every reading it lost.
-        bool Expected(string name, HashSet<string> declared, string form) => declared.Contains(Key(form)) &&
-            (name != "lost" || !_lostIds.TryGetValue(Key(form), out var named) ||
+        bool Expected(string name, HashSet<string> declared, string form) => declared.Contains(Canonical(form)) &&
+            (name != "lost" || !_lostIds.TryGetValue(Canonical(form), out var named) ||
              lostReadings?.TryGetValue(form, out var lost) == true && lost!.All(named.Contains));
         var classes = new (string Name, Func<string, bool> Is, HashSet<string> Declared)[]
         {
@@ -174,7 +188,7 @@ public sealed class DeclaredReadingChanges
         foreach (var (name, _, declared) in classes)
         {
             var changedWords = seen[name];
-            var changedKeys = changedWords.Select(row => Key(row.Form)).ToHashSet(StringComparer.Ordinal);
+            var changedKeys = changedWords.Select(row => Canonical(row.Form)).ToHashSet(StringComparer.Ordinal);
             var loose = changedWords.Where(row => !Expected(name, declared, row.Form)).ToList();
             var unchanged = declared.Where(key => !changedKeys.Contains(key)).Order(StringComparer.Ordinal).ToList();
             undeclaredCount += loose.Count;

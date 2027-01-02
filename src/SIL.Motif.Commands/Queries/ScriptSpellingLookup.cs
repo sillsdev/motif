@@ -58,41 +58,50 @@ internal static class ScriptSpellingLookup
 
     /// <summary>
     /// Reads the Baseline's <see cref="ScriptWordIndex"/>. Single-vernacular projects and Baselines that already stored
-    /// the index open no project copy.
+    /// the index open no project copy. A Baseline or summary read failure returns a refusal naming it.
     /// </summary>
-    internal static ScriptWordIndex ReadIndex(MotifDatabase database, ProjectLocator project)
+    internal static CommandOutcome<ScriptWordIndex> ReadIndex(MotifDatabase database, ProjectLocator project)
     {
         try
         {
             var repository = new BaselineRepository(database);
             var workspaceKey = ProjectWorkspaceKey.Compute(project);
             var evidence = repository.GetCurrentEvidence(workspaceKey);
-            if (evidence is null) return ScriptWordIndex.Empty;
-            if (evidence.Summary.ScriptWords is { } stored) return stored;
-            if (evidence.Summary.ScriptWordsScanned) return ScriptWordIndex.Empty;
+            if (evidence is null) return CommandOutcome<ScriptWordIndex>.Success(ScriptWordIndex.Empty);
+            if (evidence.Summary.ScriptWords is { } stored) return CommandOutcome<ScriptWordIndex>.Success(stored);
+            if (evidence.Summary.ScriptWordsScanned) return CommandOutcome<ScriptWordIndex>.Success(ScriptWordIndex.Empty);
             if (evidence.Summary.WritingSystems.Count(ws => ws.Kind == WritingSystemKind.Vernacular) <= 1)
-                return ScriptWordIndex.Empty;
+                return CommandOutcome<ScriptWordIndex>.Success(ScriptWordIndex.Empty);
             var baseline = repository.GetCurrent(workspaceKey);
-            if (baseline is null || !File.Exists(baseline.FwDataPath)) return ScriptWordIndex.Empty;
+            if (baseline is null || !File.Exists(baseline.FwDataPath))
+                return CommandOutcome<ScriptWordIndex>.Refused(BaselineReadRefusal(
+                    "The Baseline file is unavailable, so script spellings could not be read."));
             using var copy = OpenCopy(baseline.FwDataPath);
-            return ScriptWordIndex.Read(copy.Cache);
+            return CommandOutcome<ScriptWordIndex>.Success(ScriptWordIndex.Read(copy.Cache));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            return ScriptWordIndex.Empty;
+            return CommandOutcome<ScriptWordIndex>.Refused(BaselineReadRefusal(
+                $"The Baseline could not be read, so script spellings could not be resolved: {exception.Message}"));
         }
     }
 
-    /// <summary>Reads the Baseline's <see cref="ScriptWordIndex"/> for a project path, or empty when none is recorded.</summary>
-    internal static ScriptWordIndex ReadIndex(string? projectPath)
+    /// <summary>
+    /// Reads the Baseline's <see cref="ScriptWordIndex"/> for a project path, or empty when no store or Baseline is recorded.
+    /// A store or Baseline read failure returns a refusal naming it.
+    /// </summary>
+    internal static CommandOutcome<ScriptWordIndex> ReadIndex(string? projectPath)
     {
-        if (string.IsNullOrWhiteSpace(projectPath)) return ScriptWordIndex.Empty;
+        if (string.IsNullOrWhiteSpace(projectPath)) return CommandOutcome<ScriptWordIndex>.Success(ScriptWordIndex.Empty);
         return ProjectStoreCommand.ReadExisting(
             projectPath,
             CommandOutcome<ScriptWordIndex>.Success(ScriptWordIndex.Empty),
-            (database, project) => CommandOutcome<ScriptWordIndex>.Success(ReadIndex(database, project))).Value
-            ?? ScriptWordIndex.Empty;
+            (database, project) => ReadIndex(database, project));
     }
+
+    private static Refusal BaselineReadRefusal(string detail) =>
+        new(HostRefusalCodes.BaselineUnavailable, FailureReason.StoreInconsistent,
+            detail + " Capture a new Baseline or repair the store and retry.");
 
     /// <summary>Moves the word to its default spelling through the same rule pasted words follow, and reads its other-vernacular spelling.</summary>
     internal static Lookup Resolve(BaselineReadCache? reader, string word)
@@ -114,8 +123,11 @@ internal static class ScriptSpellingLookup
     }
 
     /// <summary>Resolves one word through the Baseline's <see cref="ScriptWordIndex"/>; returns it unchanged for single-vernacular projects.</summary>
-    internal static CommandOutcome<string> ResolveWord(MotifDatabase database, ProjectLocator project, string word) =>
-        ResolveWord(ReadIndex(database, project), word);
+    internal static CommandOutcome<string> ResolveWord(MotifDatabase database, ProjectLocator project, string word)
+    {
+        var index = ReadIndex(database, project);
+        return index.Succeeded ? ResolveWord(index.Value!, word) : CommandOutcome<string>.Refused(index.Refusal!);
+    }
 
     /// <summary>Resolves one word through <paramref name="index"/>; returns it unchanged when the index is empty or the word is already default.</summary>
     internal static CommandOutcome<string> ResolveWord(ScriptWordIndex index, string word)

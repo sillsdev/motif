@@ -11,6 +11,7 @@ using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Affected;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Queries.Subjects;
@@ -214,17 +215,19 @@ public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) :
     {
         var single = Capture(withScript: false);
         ScriptSpellingLookup.CopiesOpened = 0;
-        var emptyIndex = ScriptSpellingLookup.ReadIndex(single);
-        Assert.True(emptyIndex.IsEmpty);
+        var emptyOutcome = ScriptSpellingLookup.ReadIndex(single);
+        Assert.True(emptyOutcome.Succeeded, emptyOutcome.Refusal?.Message);
+        Assert.True(emptyOutcome.Value!.IsEmpty);
         Assert.Equal(0, ScriptSpellingLookup.CopiesOpened);
 
         var multi = Capture(withScript: true);
         ScriptSpellingLookup.CopiesOpened = 0;
-        var index = ScriptSpellingLookup.ReadIndex(multi);
-        Assert.False(index.IsEmpty);
+        var indexOutcome = ScriptSpellingLookup.ReadIndex(multi);
+        Assert.True(indexOutcome.Succeeded, indexOutcome.Refusal?.Message);
+        Assert.False(indexOutcome.Value!.IsEmpty);
         Assert.Equal(0, ScriptSpellingLookup.CopiesOpened);
         Assert.Equal(DefaultWord.Normalize(NormalizationForm.FormD),
-            index.Resolved[ScriptWord.Normalize(NormalizationForm.FormD)]);
+            indexOutcome.Value.Resolved[ScriptWord.Normalize(NormalizationForm.FormD)]);
     }
 
     // As the Trial does, a line naming an analysis id expects that Reading only.
@@ -400,8 +403,9 @@ public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) :
         }
 
         ScriptSpellingLookup.CopiesOpened = 0;
-        var empty = ScriptSpellingLookup.ReadIndex(sameScript);
-        Assert.True(empty.IsEmpty);
+        var emptyOutcome = ScriptSpellingLookup.ReadIndex(sameScript);
+        Assert.True(emptyOutcome.Succeeded, emptyOutcome.Refusal?.Message);
+        Assert.True(emptyOutcome.Value!.IsEmpty);
         Assert.Equal(0, ScriptSpellingLookup.CopiesOpened);
 
         var legacy = Capture(withScript: true);
@@ -420,11 +424,12 @@ public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) :
             }
 
             ScriptSpellingLookup.CopiesOpened = 0;
-            var fallback = ScriptSpellingLookup.ReadIndex(db, db.Project);
-            Assert.False(fallback.IsEmpty);
+            var fallbackOutcome = ScriptSpellingLookup.ReadIndex(db, db.Project);
+            Assert.True(fallbackOutcome.Succeeded, fallbackOutcome.Refusal?.Message);
+            Assert.False(fallbackOutcome.Value!.IsEmpty);
             Assert.Equal(1, ScriptSpellingLookup.CopiesOpened);
             Assert.Equal(DefaultWord.Normalize(NormalizationForm.FormD),
-                fallback.Resolved[ScriptWord.Normalize(NormalizationForm.FormD)]);
+                fallbackOutcome.Value.Resolved[ScriptWord.Normalize(NormalizationForm.FormD)]);
         }
     }
 
@@ -668,6 +673,207 @@ public sealed class ScriptExpectAndQueryTests(PristineProjectFixture pristine) :
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(RefusalCodes.SelectionWordsUnresolved, outcome.Refusal!.Code);
+    }
+
+    [Fact]
+    public void AffectedSubjectResolvesScriptWhereAndRefusesUnresolved()
+    {
+        var path = Capture(withScript: true);
+        string vernWs;
+        using (var cache = new FwDataProjectLoader().LoadLiveReadCache(path))
+            vernWs = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+        var version = MotifProductVersion.CurrentText;
+        var actor = Actor.Person("cli:test");
+        Assert.True(ProposalCommands.New(new NewDraftRequest(path, version, "affected-script", "affected-script"), actor).Succeeded);
+        Assert.True(ProposalCommands.AddDeleteLexemeForm(new AddDeleteLexemeFormRequest(
+            path, version, "affected-script", CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value), actor).Succeeded);
+        var authored = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, version, "affected-script", "compose-author-text",
+            JsonSerializer.Serialize(new
+            {
+                title = "Affected Script",
+                ws = vernWs,
+                paragraphs = new[] { new { segments = new[] { new[] { DefaultWord, ScriptWord } } } },
+            })), actor);
+        Assert.True(authored.Succeeded, authored.Refusal?.Message);
+        DraftRationale.Author(path, "affected-script", "affected-script", "Test rationale.");
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, version, "affected-script"));
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        var proposalId = finalized.Value!.ProposalId;
+
+        using var screenHook = AffectedSubject.Source.Set(() => new EmptyScreenSource());
+        var matched = SubjectQueryCommand.Run(new SubjectQueryRequest(path, "affected")
+        {
+            At = proposalId,
+            Where = $"form is {ScriptWord}",
+        }, actor);
+        Assert.True(matched.Succeeded, matched.Refusal?.Message);
+        var forms = matched.Value!["rows"]!.AsArray()
+            .Select(row => row!["form"]!.GetValue<string>().Normalize(NormalizationForm.FormC))
+            .Order(StringComparer.Ordinal).ToArray();
+        var expectedForms = new[] { DefaultWord.Normalize(NormalizationForm.FormC), ScriptWord.Normalize(NormalizationForm.FormC) }
+            .Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(expectedForms, forms);
+
+        var unresolved = SubjectQueryCommand.Run(new SubjectQueryRequest(path, "affected")
+        {
+            At = proposalId,
+            Where = $"form is {ScriptOnly}",
+        }, actor);
+        Assert.False(unresolved.Succeeded);
+        Assert.Equal(RefusalCodes.SelectionWordsUnresolved, unresolved.Refusal!.Code);
+    }
+
+    [Fact]
+    public void ReadIndexSurfacesCorruptSummaryAndMissingLegacyBaselineInsteadOfHidingFailure()
+    {
+        var corrupt = Capture(withScript: true);
+        Directory.CreateDirectory(_root);
+        var corpus = Path.Combine(_root, "corrupt-corpus.txt");
+        var lossFile = Path.Combine(_root, "corrupt-loss.txt");
+        File.WriteAllText(corpus, DefaultWord + "\n", Encoding.UTF8);
+        File.WriteAllText(lossFile, ScriptWord + "\n", Encoding.UTF8);
+        using (var db = ProjectMotifDatabase.Open(corrupt))
+        {
+            var wsKey = ProjectWorkspaceKey.Compute(db.Project);
+            using (var connection = db.OpenConnection())
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "UPDATE BaselineSummaries SET SummaryJson = '{not-json' WHERE ProjectKey = $key;";
+                command.Parameters.AddWithValue("$key", wsKey);
+                command.ExecuteNonQuery();
+            }
+
+            var indexOutcome = ScriptSpellingLookup.ReadIndex(db, db.Project);
+            Assert.False(indexOutcome.Succeeded);
+            Assert.Equal(HostRefusalCodes.BaselineUnavailable, indexOutcome.Refusal!.Code);
+            Assert.Contains("Baseline", indexOutcome.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+
+            var wordOutcome = ScriptSpellingLookup.ResolveWord(db, db.Project, ScriptWord);
+            Assert.False(wordOutcome.Succeeded);
+            Assert.Equal(HostRefusalCodes.BaselineUnavailable, wordOutcome.Refusal!.Code);
+        }
+
+        var pathIndex = ScriptSpellingLookup.ReadIndex(corrupt);
+        Assert.False(pathIndex.Succeeded);
+        Assert.Equal(HostRefusalCodes.BaselineUnavailable, pathIndex.Refusal!.Code);
+
+        var wordsOutcome = WordsSubject.Run(new SubjectQueryRequest(corrupt, "words")
+        {
+            In = "file:" + corpus, At = "baseline", Vs = "baseline", ExpectLoss = lossFile,
+        }, null, Actor.Person("cli:test"), CancellationToken.None);
+        Assert.False(wordsOutcome.Succeeded);
+        Assert.Equal(HostRefusalCodes.BaselineUnavailable, wordsOutcome.Refusal!.Code);
+        Assert.Contains("Baseline", wordsOutcome.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+
+        var trialOutcome = TrialWorkflow.ResolveExpectations(new EnqueueTrialRequest(
+            corrupt, "1.0.0", CanonicalId.FromGuid(Guid.NewGuid()).Value, "all")
+        {
+            ExpectedLosses = [ScriptWord],
+        });
+        Assert.False(trialOutcome.Succeeded);
+        Assert.Equal(HostRefusalCodes.BaselineUnavailable, trialOutcome.Refusal!.Code);
+
+        var missingLegacy = Capture(withScript: true);
+        using (var db = ProjectMotifDatabase.Open(missingLegacy))
+        {
+            var wsKey = ProjectWorkspaceKey.Compute(db.Project);
+            var repo = new BaselineRepository(db);
+            var evidence = repo.GetCurrentEvidence(wsKey)!;
+            var baseline = repo.GetCurrent(wsKey)!;
+            var stripped = evidence.Summary with { ScriptWords = null, ScriptWordsScanned = false };
+            using (var connection = db.OpenConnection())
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "UPDATE BaselineSummaries SET SummaryJson = $json WHERE ProjectKey = $key;";
+                command.Parameters.AddWithValue("$json", JsonSerializer.Serialize(stripped));
+                command.Parameters.AddWithValue("$key", wsKey);
+                command.ExecuteNonQuery();
+            }
+            if (File.Exists(baseline.FwDataPath)) File.Delete(baseline.FwDataPath);
+
+            var legacyOutcome = ScriptSpellingLookup.ReadIndex(db, db.Project);
+            Assert.False(legacyOutcome.Succeeded);
+            Assert.Equal(HostRefusalCodes.BaselineUnavailable, legacyOutcome.Refusal!.Code);
+            Assert.Contains("unavailable", legacyOutcome.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public void DeclaredReadingChangesAndWordsSubjectMatchScriptWrittenWordListRows()
+    {
+        Directory.CreateDirectory(_root);
+        var defaultLoss = Path.Combine(_root, "default-loss.txt");
+        var scriptLoss = Path.Combine(_root, "script-loss.txt");
+        var scriptChanged = Path.Combine(_root, "script-changed.txt");
+        var defaultGold = Path.Combine(_root, "default-gold.txt");
+        var scriptIdLoss = Path.Combine(_root, "script-id-loss.txt");
+        var readingId = "sha256:" + new string('c', 64);
+        var otherId = "sha256:" + new string('d', 64);
+        File.WriteAllText(defaultLoss, DefaultWord + "\n", Encoding.UTF8);
+        File.WriteAllText(scriptLoss, ScriptWord + "\n", Encoding.UTF8);
+        File.WriteAllText(scriptChanged, ScriptWord + "\n", Encoding.UTF8);
+        File.WriteAllText(defaultGold, $"{DefaultWord}\tintentional\n", Encoding.UTF8);
+        File.WriteAllText(scriptIdLoss, $"{ScriptWord}\t{readingId}\n", Encoding.UTF8);
+
+        var (declaredDefault, p1, r1) = DeclaredReadingChanges.Read(defaultLoss, scriptChanged, defaultGold);
+        Assert.Null(p1);
+        Assert.Null(r1);
+        var resolvedDefault = declaredDefault!.ResolveWith(SyntheticIndex());
+        Assert.True(resolvedDefault.Succeeded, resolvedDefault.Refusal?.Message);
+        var judgedDefault = resolvedDefault.Value!.Judge([
+            (ScriptWord, 5L, BaselineSet.Lost),
+            (ScriptWord, 3L, BaselineSet.ReadingsChanged),
+            (ScriptWord, 2L, BaselineSet.Doubled),
+        ]);
+        Assert.True(judgedDefault["met"]!.GetValue<bool>());
+        Assert.Equal(0, judgedDefault["undeclared"]!.GetValue<long>());
+        Assert.Equal(0, judgedDefault["lost"]!["declaredUnchanged"]!.GetValue<int>());
+        Assert.Equal(0, judgedDefault["changed"]!["declaredUnchanged"]!.GetValue<int>());
+        Assert.Equal(0, judgedDefault["doubled"]!["declaredUnchanged"]!.GetValue<int>());
+
+        var (declaredId, p2, r2) = DeclaredReadingChanges.Read(scriptIdLoss, null, null);
+        Assert.Null(p2);
+        Assert.Null(r2);
+        var resolvedId = declaredId!.ResolveWith(SyntheticIndex());
+        Assert.True(resolvedId.Succeeded, resolvedId.Refusal?.Message);
+        var idMet = resolvedId.Value!.Judge([(ScriptWord, 1L, BaselineSet.Lost)],
+            new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal) { [ScriptWord] = [readingId] });
+        Assert.True(idMet["met"]!.GetValue<bool>());
+        var idMissed = resolvedId.Value.Judge([(ScriptWord, 1L, BaselineSet.Lost)],
+            new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal) { [ScriptWord] = [readingId, otherId] });
+        Assert.False(idMissed["met"]!.GetValue<bool>());
+        Assert.Equal(1, idMissed["undeclared"]!.GetValue<long>());
+
+        var path = Capture(withScript: true);
+        var corpus = Path.Combine(_root, "script-only-list.txt");
+        File.WriteAllText(corpus, ScriptWord + "\n", Encoding.UTF8);
+        var lost = BaselineSet.Compare(
+            new WordReadings(ReadingStates.Parsed, [new WordReading([], "one", readingId)]),
+            new WordReadings(ReadingStates.None, []));
+        CommandOutcome<CorpusFormsResponse> FakeEngine(CorpusFormsRequest req) => CommandOutcome<CorpusFormsResponse>.Success(
+            new CorpusFormsResponse("motif.corpus.forms.v1", new CorpusSummary(corpus, 1, 1, "word", false), req.Where, 1,
+                [new CorpusFormRow(ScriptWord, 1, ReadingStates.None, null, Vs: lost)], null));
+
+        foreach (var expectFile in new[] { defaultLoss, scriptLoss, scriptIdLoss })
+        {
+            var outcome = WordsSubject.Run(new SubjectQueryRequest(path, "words")
+            {
+                In = "file:" + corpus, At = "baseline", Vs = "baseline", ExpectLoss = expectFile,
+            }, null, Actor.Person("cli:test"), CancellationToken.None, engine: FakeEngine);
+            Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+            var expectations = outcome.Value!["expectations"]!;
+            Assert.Equal(1, expectations["lost"]!["words"]!.GetValue<int>());
+            Assert.Equal(1, expectations["lost"]!["declared"]!.GetValue<int>());
+            Assert.Equal(0, expectations["lost"]!["declaredUnchanged"]!.GetValue<int>());
+            Assert.Equal(0, expectations["undeclared"]!.GetValue<long>());
+            Assert.True(expectations["met"]!.GetValue<bool>());
+        }
+    }
+
+    private sealed class EmptyScreenSource : IMarkedScreenSource
+    {
+        public MarkedScreenRun Screen(MarkedScreenInput input, Action<string> notice, CancellationToken cancellationToken) =>
+            new([.. input.Words.Select(word => new MarkedWord(word, "no", [], null))], [], null, "fake-screen", 0.01);
     }
 
     private string Capture(bool withScript, string otherTag = OtherTag, bool seedGuideWord = false,
