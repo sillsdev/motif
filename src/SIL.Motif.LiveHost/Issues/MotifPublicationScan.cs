@@ -39,10 +39,11 @@ public sealed record MotifScanRefusal(string Group, string? Record, string Fault
 public sealed record MotifPublicationScanResult(
     IReadOnlyList<MotifScanRefusal> Refusals, IReadOnlyList<MotifShippedName> Shipped);
 
-/// <summary>Reads the files of a copy for names of people, machines and home folders.</summary>
+/// <summary>Reads the files of a copy for names of people, machines, home folders, and caller-supplied private words.</summary>
 public static class MotifPublicationScan
 {
     private const RegexOptions Options = RegexOptions.CultureInvariant | RegexOptions.IgnoreCase;
+    private const int PlaceLimit = 10;
 
     /// <summary>The kind of a text that may still hold a path, which the other patterns did not settle.</summary>
     public const string LookKind = "look-before-publishing";
@@ -50,13 +51,27 @@ public static class MotifPublicationScan
     private static readonly Regex GuidText = new(
         "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", Options);
 
+    /// <summary>Formats private-word matches with the total count and at most the first ten places, without echoing the words.</summary>
+    public static string FormatPrivateWordFault(IReadOnlyList<string> places)
+    {
+        ArgumentNullException.ThrowIfNull(places);
+        if (places.Count == 1)
+            return $"holds a private word in 1 place: {places[0]}";
+        var shown = Math.Min(places.Count, PlaceLimit);
+        return $"holds a private word in {places.Count} places; the first {shown}: {string.Join("; ", places.Take(shown))}";
+    }
+
     /// <param name="files">Each file's published relative path and where it lies now; the project file first.</param>
     /// <param name="leftOut">The records the copy does not hold.</param>
+    /// <param name="privateWords">Caller-supplied words or names matched case-insensitively anywhere, including inside longer words.</param>
     public static MotifPublicationScanResult Read(
-        IReadOnlyList<(string Relative, string Path)> files, IReadOnlySet<Guid> leftOut)
+        IReadOnlyList<(string Relative, string Path)> files,
+        IReadOnlySet<Guid> leftOut,
+        IReadOnlyList<string>? privateWords = null)
     {
         ArgumentNullException.ThrowIfNull(files);
         ArgumentNullException.ThrowIfNull(leftOut);
+        var needles = NormalizePrivateWords(privateWords);
         var user = Token(Environment.UserName);
         var machine = Token(Environment.MachineName);
         var profile = MotifLocalPaths.Profile();
@@ -64,20 +79,55 @@ public static class MotifPublicationScan
             "copy may not name it even where the word is meant otherwise: change the word, or publish from another machine";
         var refusals = new List<MotifScanRefusal>();
         var shipped = new List<MotifShippedName>();
+        var privatePlaces = new List<string>();
         foreach (var (relative, path) in files)
         {
             var projectFile = ReferenceEquals(relative, files[0].Relative);
+            var fileHasPrivate = ContainsPrivateWord(relative, needles);
+            var displayRelative = fileHasPrivate ? RedactedRelative(relative) : relative;
             var fileName = $"the name of the file '{relative}'";
             if (user?.IsMatch(relative) == true) refusals.Add(new(fileName, null, "holds the user name"));
             if (machine?.IsMatch(relative) == true) refusals.Add(new(fileName, null, machineFault));
-            if (!projectFile) ReadSettings(relative, path, user, machine, machineFault, profile, refusals, shipped);
-            else ReadProject(path, leftOut, user, machine, machineFault, profile, refusals, shipped);
+            if (fileHasPrivate) privatePlaces.Add($"the name of the file '{displayRelative}'");
+            if (!projectFile) ReadSettings(relative, displayRelative, path, user, machine, machineFault, profile, needles, scanBuiltIn: true, refusals, shipped, privatePlaces);
+            else ReadProject(path, leftOut, user, machine, machineFault, profile, needles, scanBuiltIn: true, refusals, shipped, privatePlaces);
         }
+        var distinctPrivate = privatePlaces.Distinct(StringComparer.Ordinal).ToList();
+        if (distinctPrivate.Count > 0)
+            refusals.Add(new("the copy", null, FormatPrivateWordFault(distinctPrivate)));
         return new MotifPublicationScanResult(refusals.Distinct().ToList(), shipped.Distinct().ToList());
     }
 
-    private static void ReadSettings(string relative, string path, Regex? user, Regex? machine, string machineFault,
-        Regex? profile, List<MotifScanRefusal> refusals, List<MotifShippedName> shipped)
+    /// <summary>Scans the given files solely for caller-supplied private words without running the built-in machine/user/path checks.</summary>
+    public static IReadOnlyList<MotifScanRefusal> ReadPrivateWords(
+        IReadOnlyList<(string Relative, string Path)> files,
+        IReadOnlyList<string> privateWords)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        var needles = NormalizePrivateWords(privateWords);
+        if (needles.Count == 0) return [];
+        var refusals = new List<MotifScanRefusal>();
+        var shipped = new List<MotifShippedName>();
+        var privatePlaces = new List<string>();
+        var emptyLeftOut = new HashSet<Guid>();
+        foreach (var (relative, path) in files)
+        {
+            var projectFile = ReferenceEquals(relative, files[0].Relative);
+            var fileHasPrivate = ContainsPrivateWord(relative, needles);
+            var displayRelative = fileHasPrivate ? RedactedRelative(relative) : relative;
+            if (fileHasPrivate) privatePlaces.Add($"the name of the file '{displayRelative}'");
+            if (!projectFile) ReadSettings(relative, displayRelative, path, null, null, "", null, needles, scanBuiltIn: false, refusals, shipped, privatePlaces);
+            else ReadProject(path, emptyLeftOut, null, null, "", null, needles, scanBuiltIn: false, refusals, shipped, privatePlaces);
+        }
+        var distinctPrivate = privatePlaces.Distinct(StringComparer.Ordinal).ToList();
+        if (distinctPrivate.Count > 0)
+            refusals.Add(new("the copy", null, FormatPrivateWordFault(distinctPrivate)));
+        return refusals.Distinct().ToList();
+    }
+
+    private static void ReadSettings(string relative, string displayRelative, string path, Regex? user, Regex? machine, string machineFault,
+        Regex? profile, IReadOnlyList<string> privateWords, bool scanBuiltIn,
+        List<MotifScanRefusal> refusals, List<MotifShippedName> shipped, List<string> privatePlaces)
     {
         XDocument document;
         try { document = XDocument.Load(path); }
@@ -90,6 +140,9 @@ public static class MotifPublicationScan
         {
             var text = Words(element, deep: false);
             var place = $"file '{relative}', element {element.Name.LocalName}";
+            if (ContainsPrivateWord(text, privateWords))
+                privatePlaces.Add($"file '{displayRelative}', element {element.Name.LocalName}");
+            if (!scanBuiltIn) continue;
             try
             {
                 if (MotifLocalPaths.IsHomePath(text, profile))
@@ -105,16 +158,23 @@ public static class MotifPublicationScan
             }
             catch (TimeoutException) { shipped.Add(new MotifShippedName(LookKind, place)); }
         }
+        if (privateWords.Count > 0)
+        {
+            foreach (var comment in document.DescendantNodes().OfType<XComment>())
+                if (ContainsPrivateWord(comment.Value, privateWords))
+                    privatePlaces.Add($"file '{displayRelative}', comment");
+        }
     }
 
     private static void ReadProject(string path, IReadOnlySet<Guid> leftOut, Regex? user, Regex? machine,
-        string machineFault, Regex? profile, List<MotifScanRefusal> refusals, List<MotifShippedName> shipped)
+        string machineFault, Regex? profile, IReadOnlyList<string> privateWords, bool scanBuiltIn,
+        List<MotifScanRefusal> refusals, List<MotifShippedName> shipped, List<string> privatePlaces)
     {
         foreach (var record in MotifPublicationCheck.Elements(path))
         {
             var kind = (string?)record.Attribute("class") ?? record.Name.LocalName;
             var at = $"{kind} record {(string?)record.Attribute("guid")}";
-            if (kind == "CmPerson")
+            if (scanBuiltIn && kind == "CmPerson")
                 shipped.Add(new MotifShippedName("person", $"{at}: {record.Element("Name")?.Value.Trim()}"));
             foreach (var property in record.Elements())
             {
@@ -125,6 +185,9 @@ public static class MotifPublicationScan
                 var id = (string?)record.Attribute("guid");
                 MotifScanRefusal Fault(string fault) => new($"field {name} of {kind}", id, fault);
                 var text = Words(property, deep: true);
+                if (ContainsPrivateWord(text, privateWords))
+                    privatePlaces.Add(place);
+                if (!scanBuiltIn) continue;
                 var media = kind == "CmFile" && name == "InternalPath";
                 if (machine?.IsMatch(text) == true) refusals.Add(Fault(machineFault));
                 if (user?.IsMatch(text) == true) shipped.Add(new MotifShippedName("user-name", place));
@@ -157,6 +220,27 @@ public static class MotifPublicationScan
                 }
             }
         }
+    }
+
+    private static IReadOnlyList<string> NormalizePrivateWords(IReadOnlyList<string>? privateWords) =>
+        privateWords is null || privateWords.Count == 0
+            ? []
+            : privateWords.Where(word => !string.IsNullOrWhiteSpace(word)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    private static string RedactedRelative(string relative)
+    {
+        var slash = relative.LastIndexOf('/');
+        var folder = slash >= 0 ? relative[..(slash + 1)] : "";
+        var ext = Path.GetExtension(relative);
+        return $"{folder}<redacted>{ext}";
+    }
+
+    private static bool ContainsPrivateWord(string text, IReadOnlyList<string> privateWords)
+    {
+        for (var i = 0; i < privateWords.Count; i++)
+            if (text.Contains(privateWords[i], StringComparison.OrdinalIgnoreCase))
+                return true;
+        return false;
     }
 
     // The text of an element and every attribute in it, where paths and links are written.

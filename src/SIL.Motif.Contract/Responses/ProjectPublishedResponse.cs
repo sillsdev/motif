@@ -29,6 +29,7 @@ public sealed record PublishCleaned(string Kind, int Count, IReadOnlyList<string
 /// <param name="CopiedFiles">Every file in the copy's folder, as paths relative to it.</param>
 /// <param name="NotCopied">What lies beside a project that the copy does not take.</param>
 /// <param name="StrippedTexts">How many Texts were stripped from the copy (Motif decision Texts, excluded Texts, or all Texts with <c>--drop-texts</c>).</param>
+/// <param name="PrivateWordsNote">One-line note when <c>--private-word</c> was omitted.</param>
 public sealed record ProjectPublishedResponse(
     string SourcePath,
     string FwDataPath,
@@ -45,7 +46,8 @@ public sealed record ProjectPublishedResponse(
     IReadOnlyList<PublishCleaned> Cleaned,
     IReadOnlyList<string> CopiedFiles,
     string NotCopied,
-    int StrippedTexts = 0);
+    int StrippedTexts = 0,
+    string? PrivateWordsNote = null);
 
 /// <summary>One issue a project file holds.</summary>
 /// <param name="Id">The issue's id.</param>
@@ -59,9 +61,11 @@ public sealed record PublishCheckIssue(string Id, string Title, IReadOnlyList<st
 /// <param name="WithOtherFields">How many of them hold more than number, title, status and description.</param>
 /// <param name="UnnumberedRecords">How many records hold issue fields but no number.</param>
 /// <param name="Issues">The issues, those holding other fields first.</param>
+/// <param name="PrivateWordsNote">One-line note when <c>--private-word</c> was omitted.</param>
 public sealed record ProjectPublishCheckResponse(
     string FwDataPath,
     int IssueCount,
     int WithOtherFields,
     int UnnumberedRecords,
-    IReadOnlyList<PublishCheckIssue> Issues);
+    IReadOnlyList<PublishCheckIssue> Issues,
+    string? PrivateWordsNote = null);

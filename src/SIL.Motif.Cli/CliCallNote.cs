@@ -33,6 +33,8 @@ internal sealed class CliCallNote
             return;
         }
         _arguments = new Dictionary<string, string>(flags, StringComparer.Ordinal);
+        if (_arguments.ContainsKey("private-word"))
+            _arguments["private-word"] = "<redacted>";
         for (var index = 0; index < positionals.Count; index++)
             _arguments["$" + index] = positionals[index];
     }

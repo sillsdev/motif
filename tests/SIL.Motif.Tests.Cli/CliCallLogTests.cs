@@ -41,6 +41,24 @@ public sealed class CliCallLogTests : IDisposable
     }
 
     [Fact]
+    public void PrivateWordArgumentIsRedactedInFullCallLog()
+    {
+        var exit = CliCallNote.Run(Environment("full:" + _directory), ["project", "publish"], () =>
+        {
+            CliCallNote.Current!.Name("project publish",
+                new Dictionary<string, string> { ["project"] = "p", ["private-word"] = "zzsupersecretlogword" },
+                ["publish"]);
+            return 0;
+        });
+
+        Assert.Equal(0, exit);
+        var text = File.ReadAllText(Directory.GetFiles(_directory, "calls-*.jsonl").Single());
+        Assert.DoesNotContain("zzsupersecretlogword", text, StringComparison.OrdinalIgnoreCase);
+        var line = JsonNode.Parse(text)!;
+        Assert.Equal("<redacted>", (string)line["args"]!["private-word"]!);
+    }
+
+    [Fact]
     public void ACliLineCarriesAgentAndSessionFromTheEnvironmentAndNoProfile()
     {
         var environment = new Dictionary<string, string?>(Environment()) { ["MOTIF_AGENT"] = "claude", ["MOTIF_SESSION"] = "sess-9" };

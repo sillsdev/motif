@@ -25,6 +25,10 @@ public static class ProjectPublishCommand
     private const string NotCopied =
         "The Motif store, settings file (.motif.toml), corpora, backups and linked files are not copied.";
 
+    /// <summary>Note emitted when <c>--private-word</c> is omitted.</summary>
+    public const string PrivateWordsOmittedNote =
+        "Names in notes and texts were not looked for; pass --private-word <text> to check for them.";
+
     /// <summary>Writes the copy for publication.</summary>
     public static CommandOutcome<ProjectPublishedResponse> Publish(ProjectPublishRequest request, Actor actor)
     {
@@ -38,6 +42,9 @@ public static class ProjectPublishCommand
         var excludeTexts = request.ExcludeTexts ?? [];
         if (excludeTexts.Any(entry => string.IsNullOrWhiteSpace(entry) || entry == "true"))
             return Refused(RefusalCodes.ProjectInvalid, FailureReason.InvalidArgument, "--exclude-text needs a Text GUID or title.");
+        var privateWords = request.PrivateWords ?? [];
+        if (ValidatePrivateWords(privateWords) is { } badPrivateWord)
+            return CommandOutcome<ProjectPublishedResponse>.Refused(badPrivateWord);
 
         string destination;
         try { destination = MachineScope.FullPath(request.To); }
@@ -63,11 +70,12 @@ public static class ProjectPublishCommand
                 $"'{folder}' is not empty. A copy for publication goes into a new or empty folder, so that nothing else is published " +
                 "with it. Nothing was written.", ("to", destination), ("inTheWay", folder));
 
-        return ProjectStoreCommand.RunOperation(source, () => Write(source, destination, request.KeepLabel, excludeTexts, request.DropTexts));
+        return ProjectStoreCommand.RunOperation(source, () => Write(source, destination, request.KeepLabel, excludeTexts, request.DropTexts, privateWords));
     }
 
     private static CommandOutcome<ProjectPublishedResponse> Write(
-        string source, string destination, string? keepLabel, IReadOnlyList<string> excludeTexts, bool dropTexts)
+        string source, string destination, string? keepLabel, IReadOnlyList<string> excludeTexts, bool dropTexts,
+        IReadOnlyList<string> privateWords)
     {
         var folder = Path.GetDirectoryName(destination)!;
         var made = false;
@@ -97,8 +105,9 @@ public static class ProjectPublishCommand
             }
             // Read before the links are taken out, which would hide one that a kept issue still held.
             Require(Faults(MotifPublicationCheck.LeftOutWords(before, MotifPublicationCheck.Read(copy.FwDataPath))));
-            var saved = MotifPublicationScan.Read(
-                [(Path.GetFileName(destination), copy.FwDataPath)], publication.RemovedGuids);
+            var stagedFiles = SavedProjectFileCopier.CapturedFiles(copy.FwDataPath).Skip(1).Where(IsPublished)
+                .Prepend((Path.GetFileName(destination), copy.FwDataPath)).ToList();
+            var saved = MotifPublicationScan.Read(stagedFiles, publication.RemovedGuids, privateWords);
             Require(saved.Refusals);
             var removedLinks = MotifIssuePublisher.RemoveLinks(copy.FwDataPath, publication.RemovedGuids);
 
@@ -122,7 +131,7 @@ public static class ProjectPublishCommand
             var partial = destination + ".partial";
             Place(copy.FwDataPath, partial, written);
             placed.Insert(0, (Path.GetFileName(destination), partial));
-            var shipped = saved.Shipped.Concat(Verify(placed, publication, before))
+            var shipped = saved.Shipped.Concat(Verify(placed, publication, before, privateWords))
                 .Concat(cleaning.Unsure)
                 .Distinct().GroupBy(item => item.Kind, StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal)
                 .Select(group => new PublishWarning(group.Key, group.Count(), group.Select(item => item.Place)
@@ -139,7 +148,8 @@ public static class ProjectPublishCommand
                 publication.Links.Take(ListLimit)
                     .Select(links => new PublishedLinks(links.Issue, links.Targets.Take(ListLimit).ToList())).ToList(),
                 held, shipped, media, removedLinks, cleaned, placed.Select(file => file.Relative).ToList(), NotCopied,
-                texts.StrippedTexts));
+                texts.StrippedTexts,
+                privateWords.Count == 0 ? PrivateWordsOmittedNote : null));
         }
         catch (MotifTextExcludeNotFoundException exception)
         {
@@ -193,10 +203,11 @@ public static class ProjectPublishCommand
     }
 
     private static IReadOnlyList<MotifShippedName> Verify(IReadOnlyList<(string Relative, string Path)> placed,
-        MotifIssuePublication publication, IReadOnlyList<MotifPublishedIssue> before)
+        MotifIssuePublication publication, IReadOnlyList<MotifPublishedIssue> before,
+        IReadOnlyList<string> privateWords)
     {
         var issues = MotifPublicationCheck.Read(placed[0].Path);
-        var scan = MotifPublicationScan.Read(placed, publication.RemovedGuids);
+        var scan = MotifPublicationScan.Read(placed, publication.RemovedGuids, privateWords);
         var wrong = scan.Refusals.Concat(Faults(MotifPublicationCheck.LeftOutWords(before, issues))).ToList();
         wrong.AddRange(Faults(issues.Where(issue => issue.OtherFields.Count > 0)
             .Select(issue => $"{issue.Id} still holds {string.Join(", ", issue.OtherFields)}")));
@@ -242,11 +253,27 @@ public static class ProjectPublishCommand
         ArgumentNullException.ThrowIfNull(request);
         var located = ProjectStoreCommand.LocateProject(request.ProjectPath);
         if (!located.Succeeded) return CommandOutcome<ProjectPublishCheckResponse>.Refused(located.Refusal!);
+        var privateWords = request.PrivateWords ?? [];
+        if (ValidatePrivateWords(privateWords) is { } badPrivateWord)
+            return CommandOutcome<ProjectPublishCheckResponse>.Refused(badPrivateWord);
         var source = located.Value!.FullFwDataPath;
         return ProjectStoreCommand.RunOperation(source, () =>
         {
             IReadOnlyList<MotifPublishedIssue> issues;
-            try { issues = MotifPublicationCheck.Read(source); }
+            try
+            {
+                issues = MotifPublicationCheck.Read(source);
+                if (privateWords.Count > 0)
+                {
+                    var filesToScan = SavedProjectFileCopier.CapturedFiles(source).Skip(1).Where(IsPublished)
+                        .Prepend((Path.GetFileName(source), source)).ToList();
+                    var lines = MotifScanRefusal.Grouped(MotifPublicationScan.ReadPrivateWords(filesToScan, privateWords));
+                    if (lines.Count > 0)
+                        return CommandOutcome<ProjectPublishCheckResponse>.Refused(new Refusal(RefusalCodes.ProjectPublishUnsafe,
+                            FailureReason.Refused, string.Join("; ", lines) + ".",
+                            new Dictionary<string, string>(StringComparer.Ordinal) { ["projectPath"] = source }));
+                }
+            }
             catch (Exception exception) when (exception is MotifPublishUnsafeException or System.Xml.XmlException)
             {
                 return CommandOutcome<ProjectPublishCheckResponse>.Refused(new Refusal(RefusalCodes.ProjectPublishUnsafe,
@@ -258,9 +285,17 @@ public static class ProjectPublishCommand
                 issues.OrderByDescending(issue => issue.OtherFields.Count > 0).Take(CheckLimit)
                     .Select(issue => new PublishCheckIssue(issue.Id,
                         issue.Title.Length > TitleLimit ? issue.Title[..TitleLimit] + "..." : issue.Title, issue.OtherFields))
-                    .ToList()));
+                    .ToList(),
+                privateWords.Count == 0 ? PrivateWordsOmittedNote : null));
         });
     }
+
+    private static Refusal? ValidatePrivateWords(IReadOnlyList<string> privateWords) =>
+        privateWords.Any(string.IsNullOrWhiteSpace)
+            ? new Refusal(RefusalCodes.ProjectInvalid, FailureReason.InvalidArgument,
+                "--private-word needs a non-empty word or name.",
+                new Dictionary<string, string>(StringComparer.Ordinal))
+            : null;
 
     private static CommandOutcome<ProjectPublishedResponse> Refused(string code, FailureReason reason, string message,
         params (string Key, string? Value)[] facts) =>
