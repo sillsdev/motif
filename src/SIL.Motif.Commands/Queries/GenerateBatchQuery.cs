@@ -76,7 +76,8 @@ public static class GenerateBatchQuery
                 FailureReason.Refused, PanGlossExecutable.NotFoundMessage, ParserNotFoundFact.Mark(null, true)));
         var (version, versionWarning) = ParserVersionNote.Read(parserPath);
         using var invoker = new PanGlossInvoker(parserPath);
-        var outcome = Run(request, actor, invoker, version, cancellationToken, notice);
+        var outcome = Run(request, actor, invoker, version, cancellationToken, notice,
+            (grammarPath, grammarHash) => LoadCompiledMorphemeRules(parserPath, grammarPath, grammarHash, cancellationToken));
         return WithVersionWarning(outcome, versionWarning);
     }
 
@@ -86,7 +87,8 @@ public static class GenerateBatchQuery
         versionWarning is null ? outcome : outcome.Map(response => response with { Warnings = [versionWarning] });
 
     internal static CommandOutcome<GenerateBatchResponse> Run(
-        GenerateBatchRequest request, Actor actor, IPanGlossInvoker invoker, string parserVersion, CancellationToken cancellationToken, Action<string>? notice = null)
+        GenerateBatchRequest request, Actor actor, IPanGlossInvoker invoker, string parserVersion, CancellationToken cancellationToken,
+        Action<string>? notice = null, Func<string, string, CompiledMorphemeRules>? resolveAmbiguousRules = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         var proposalId = string.IsNullOrWhiteSpace(request.At) || request.At == "baseline" ? null : request.At;
@@ -114,8 +116,10 @@ public static class GenerateBatchQuery
             if (planned.TooMany) return Invalid($"The batch has more than {MaxLines.ToString(CultureInfo.InvariantCulture)} lines.");
 
             var grammarHash = BatchInvocationEvidence.DigestSource(grammarPath);
+            Func<CompiledMorphemeRules>? resolver = resolveAmbiguousRules is null
+                ? null : () => resolveAmbiguousRules(grammarPath, grammarHash);
             return Generate(request, actor, invoker, parserVersion, grammarPath, grammarHash, traced.Described, planned,
-                cancellationToken);
+                cancellationToken, resolver);
         });
     }
 
@@ -132,7 +136,7 @@ public static class GenerateBatchQuery
 
     internal static CommandOutcome<GenerateBatchResponse> Generate(GenerateBatchRequest request, Actor actor, IPanGlossInvoker invoker,
         string parserVersion, string grammarPath, string grammarHash, string tracedAgainst, Planned planned,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Func<CompiledMorphemeRules>? resolveAmbiguousRules = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         var outPath = MachineScope.FullPath(request.OutPath);
@@ -176,6 +180,7 @@ public static class GenerateBatchQuery
                     var seen = new bool[planned.Lines.Count + 1];
                     var read = 0;
                     var deferred = new List<(GenerateBatchRow Row, PlannedLine Sent)>();
+                    var ambiguousDeferred = new List<(GenerateBatchRow Row, PlannedLine Sent)>();
                     string? held = null;
                     if (File.Exists(parserRows))
                         foreach (var text in File.ReadLines(parserRows))
@@ -192,7 +197,15 @@ public static class GenerateBatchQuery
                         if (planned.Lines[number - 1] is { } sent && !seen[number])
                             Emit(NoResult(sent, stopped));
 
-                    foreach (var row in ProbeOrder(invoker, grammarPath, deferred, scratch.Path, request, stopped, cancellationToken))
+                    var expanded = ExpandAmbiguous(invoker, grammarPath, planned, ambiguousDeferred, scratch.Path, request,
+                        stopped, resolveAmbiguousRules, cancellationToken);
+                    if (stopReason is null && expanded.StopReason is not null)
+                        (stopReason, stopMessage) = (expanded.StopReason, expanded.StopMessage);
+                    foreach (var row in expanded.Rows)
+                        Emit(row);
+                    deferred.AddRange(expanded.OrderProbes);
+
+                    foreach (var row in ProbeOrder(invoker, grammarPath, deferred, scratch.Path, request, stopped || expanded.StopReason is not null, cancellationToken))
                         Emit(row);
 
                     int Take(string text)
@@ -201,6 +214,8 @@ public static class GenerateBatchQuery
                         if (row.Line is { } at && at >= 1 && at <= planned.Lines.Count) seen[at] = true;
                         if (MayBeListedInSurfaceOrder(row) && planned.Lines[row.Line!.Value - 1] is { } source)
                             deferred.Add((row, source));
+                        else if (IsAmbiguousCellRow(row) && planned.Lines[row.Line!.Value - 1] is { Cell: not null } ambiguousSource)
+                            ambiguousDeferred.Add((row, ambiguousSource));
                         else Emit(row);
                         return 1;
                     }
@@ -221,8 +236,263 @@ public static class GenerateBatchQuery
     /// <summary>The cause code of a none row whose reversed combination generates: the combination was probably listed in surface order.</summary>
     internal const string GeneratedEmptyOrderCode = "generated_empty_order";
 
+    /// <summary>The cause code PanGloss emits when an entry and MSA compile to more than one morpheme.</summary>
+    internal const string AmbiguousIdentityCode = "ambiguous_identity";
+
+    /// <summary>Compiled rule ids per lowercase (entryGuid, msaGuid), or why they could not be fetched.</summary>
+    internal readonly record struct CompiledMorphemeRules(
+        IReadOnlyDictionary<(string EntryGuid, string MsaGuid), IReadOnlyList<string>>? ByIdentity,
+        string? Failure = null);
+
+    private static bool IsAmbiguousCellRow(GenerateBatchRow row) =>
+        row is { Status: "error", Cause.Code: AmbiguousIdentityCode, Line: >= 1 };
+
     private static bool MayBeListedInSurfaceOrder(GenerateBatchRow row) =>
         row is { Status: "none", Cause.Code: "generated_empty", Line: >= 1, Cell.Count: >= 2, ComboKey: not null, Target.Msa: not null };
+
+    private static string PanGlossComboKeyOf(IReadOnlyList<ResolvedMorpheme> combination) =>
+        string.Join('+', combination.Select(morpheme => morpheme.MsaGuid));
+
+    internal static string ComboKeyOf(IReadOnlyList<ResolvedMorpheme> combination) =>
+        string.Join('+', combination.Select(morpheme =>
+            morpheme.RuleId is null ? morpheme.MsaGuid : $"{morpheme.MsaGuid}#{morpheme.RuleId}"));
+
+    private static string IdentityOf(ResolvedMorpheme morpheme) => morpheme.RuleId ?? morpheme.MsaGuid;
+
+    private static GenerateBatchRow WithCauseSuffix(GenerateBatchRow row, string suffix) =>
+        row with
+        {
+            Cause = row.Cause! with
+            {
+                Message = string.IsNullOrEmpty(row.Cause.Message) ? suffix.TrimStart() : row.Cause.Message + suffix,
+            },
+        };
+
+    private static CompiledMorphemeRules LoadCompiledMorphemeRules(
+        string parserPath, string grammarPath, string grammarHash, CancellationToken cancellationToken)
+    {
+        using var pool = new WarmPanGlossPool(parserPath);
+        var reply = pool.TryTemplatesAsync(grammarPath, grammarHash, grammarPath, includeDerivation: true, cancellationToken)
+            .GetAwaiter().GetResult();
+        return reply switch
+        {
+            WarmMatchResult.Completed ok => ParseCompiledMorphemeRules(ok.Json),
+            WarmMatchResult.Unsupported unsupported => new(null,
+                $"The installed PanGloss cannot list compiled affix rules ({unsupported.Detail})."),
+            WarmMatchResult.Rejected rejected => new(null,
+                $"PanGloss rejected the templates lookup ({rejected.Code}: {rejected.Message})."),
+            WarmMatchResult.Failed failed => new(null,
+                $"PanGloss could not list compiled affix rules ({failed.Code}: {failed.Message})."),
+            WarmMatchResult.Cancelled => new(null, "The templates lookup was cancelled."),
+            _ => new(null, "PanGloss did not return compiled affix rules."),
+        };
+    }
+
+    /// <summary>Reads distinct sorted rule ids per lowercase (entryGuid, msaGuid) from a <c>templates</c> reply.</summary>
+    internal static CompiledMorphemeRules ParseCompiledMorphemeRules(string json)
+    {
+        var grouped = new Dictionary<(string EntryGuid, string MsaGuid), SortedSet<string>>();
+        void Record(JsonElement item)
+        {
+            if (item.ValueKind != JsonValueKind.Object) return;
+            var entry = Property(item, "entryGuid");
+            var msa = Property(item, "msaGuid");
+            var ruleId = Property(item, "ruleId");
+            if (string.IsNullOrWhiteSpace(entry) || string.IsNullOrWhiteSpace(msa) || string.IsNullOrWhiteSpace(ruleId))
+                return;
+            var key = (entry.ToLowerInvariant(), msa.ToLowerInvariant());
+            if (!grouped.TryGetValue(key, out var set))
+                grouped[key] = set = new SortedSet<string>(StringComparer.Ordinal);
+            set.Add(ruleId);
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return new(null, "PanGloss's templates reply is not a JSON object.");
+            if (root.TryGetProperty("templates", out var templates) && templates.ValueKind == JsonValueKind.Array)
+                foreach (var template in templates.EnumerateArray())
+                    if (template.ValueKind == JsonValueKind.Object &&
+                        template.TryGetProperty("slots", out var slots) && slots.ValueKind == JsonValueKind.Array)
+                        foreach (var slot in slots.EnumerateArray())
+                            if (slot.ValueKind == JsonValueKind.Object &&
+                                slot.TryGetProperty("affixes", out var affixes) && affixes.ValueKind == JsonValueKind.Array)
+                                foreach (var affix in affixes.EnumerateArray())
+                                    Record(affix);
+            if (root.TryGetProperty("affixRules", out var affixRules) && affixRules.ValueKind == JsonValueKind.Array)
+                foreach (var affixRule in affixRules.EnumerateArray())
+                    Record(affixRule);
+            return new(grouped.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<string>)pair.Value.ToArray()));
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
+        {
+            return new(null, "PanGloss's templates reply could not be read: " + exception.Message);
+        }
+    }
+
+    private static List<IReadOnlyList<ResolvedMorpheme>>? ExpandCombinations(
+        IReadOnlyList<IReadOnlyList<ResolvedMorpheme>> cell,
+        IReadOnlyDictionary<(string EntryGuid, string MsaGuid), IReadOnlyList<string>> byIdentity,
+        int cap, out bool exceededCap)
+    {
+        exceededCap = false;
+        var expanded = new List<IReadOnlyList<ResolvedMorpheme>>();
+        var anyExpanded = false;
+        foreach (var combination in cell)
+        {
+            var choices = new IReadOnlyList<ResolvedMorpheme>[combination.Count];
+            long count = 1;
+            for (var index = 0; index < combination.Count; index++)
+            {
+                var morpheme = combination[index];
+                var key = (morpheme.EntryGuid.ToLowerInvariant(), morpheme.MsaGuid.ToLowerInvariant());
+                if (byIdentity.TryGetValue(key, out var rules) && rules.Count > 1)
+                {
+                    anyExpanded = true;
+                    choices[index] = rules.Select(ruleId => morpheme with { RuleId = ruleId }).ToArray();
+                }
+                else choices[index] = [morpheme];
+                try
+                {
+                    count = checked(count * choices[index].Count);
+                }
+                catch (OverflowException)
+                {
+                    exceededCap = true;
+                    return null;
+                }
+                if (expanded.Count + count > cap)
+                {
+                    exceededCap = true;
+                    return null;
+                }
+            }
+            var current = new List<IReadOnlyList<ResolvedMorpheme>> { Array.Empty<ResolvedMorpheme>() };
+            foreach (var options in choices)
+            {
+                var next = new List<IReadOnlyList<ResolvedMorpheme>>(current.Count * options.Count);
+                foreach (var prefix in current)
+                    foreach (var option in options)
+                        next.Add([.. prefix, option]);
+                current = next;
+            }
+            expanded.AddRange(current);
+        }
+        return anyExpanded ? expanded : null;
+    }
+
+    private static (List<GenerateBatchRow> Rows, List<(GenerateBatchRow Row, PlannedLine Sent)> OrderProbes, string? StopReason, string? StopMessage)
+        ExpandAmbiguous(IPanGlossInvoker invoker, string grammarPath, Planned planned,
+            List<(GenerateBatchRow Row, PlannedLine Sent)> ambiguousDeferred, string scratch, GenerateBatchRequest request,
+            bool runStopped, Func<CompiledMorphemeRules>? resolveAmbiguousRules, CancellationToken cancellationToken)
+    {
+        var output = new List<GenerateBatchRow>();
+        var orderProbes = new List<(GenerateBatchRow Row, PlannedLine Sent)>();
+        if (ambiguousDeferred.Count == 0) return (output, orderProbes, null, null);
+        if (runStopped || cancellationToken.IsCancellationRequested)
+        {
+            foreach (var (row, _) in ambiguousDeferred)
+                output.Add(WithCauseSuffix(row, " The run stopped early, so ambiguous compiled morphemes were not expanded."));
+            return (output, orderProbes, null, null);
+        }
+        if (resolveAmbiguousRules is null)
+        {
+            foreach (var (row, _) in ambiguousDeferred) output.Add(row);
+            return (output, orderProbes, null, null);
+        }
+        var rules = resolveAmbiguousRules();
+        if (rules.ByIdentity is null)
+        {
+            var reason = string.IsNullOrWhiteSpace(rules.Failure)
+                ? " Ambiguous compiled morphemes could not be expanded."
+                : " " + rules.Failure;
+            foreach (var (row, _) in ambiguousDeferred) output.Add(WithCauseSuffix(row, reason));
+            return (output, orderProbes, null, null);
+        }
+
+        var cellOrdinals = new Dictionary<int, int>();
+        var nextOrdinal = 0;
+        foreach (var line in planned.Lines)
+            if (line is { Cell: not null })
+                cellOrdinals[line.Line] = nextOrdinal++;
+
+        var retryLines = new List<PlannedLine?>();
+        var retryMeta = new List<(PlannedLine Source, int? CellIndex, IReadOnlyList<ResolvedMorpheme> Combination)>();
+        foreach (var (row, source) in ambiguousDeferred)
+        {
+            var expanded = ExpandCombinations(source.Cell!, rules.ByIdentity, MaxCombinations, out var exceededCap);
+            if (exceededCap)
+            {
+                output.Add(WithCauseSuffix(row,
+                    $" Expanding ambiguous compiled morphemes would exceed {MaxCombinations.ToString(CultureInfo.InvariantCulture)} combinations, so the row was not expanded."));
+                continue;
+            }
+            if (expanded is null)
+            {
+                output.Add(row);
+                continue;
+            }
+            var cellIndex = cellOrdinals.TryGetValue(source.Line, out var ordinal) ? (int?)ordinal : null;
+            foreach (var combination in expanded)
+            {
+                var retryNumber = retryLines.Count + 1;
+                retryLines.Add(new PlannedLine(retryNumber, source.Id, source.EntryGuid, source.SenseGuid, source.MsaGuid, [combination]));
+                retryMeta.Add((source, cellIndex, combination));
+            }
+        }
+        if (retryLines.Count == 0) return (output, orderProbes, null, null);
+
+        var retryPath = Path.Combine(scratch, "ambiguous-retry.jsonl");
+        var wireLines = retryLines.Select(line => line!.ToLine(request.TimeoutMs, request.MaxWork)).ToArray();
+        var retryOutcome = invoker.RunAsync(new PanGlossRequest.GenerateRequests(grammarPath, wireLines, retryPath),
+            "generate-batch-ambiguous", cancellationToken, WallClockFor(retryLines.Count, request.TimeoutMs))
+            .GetAwaiter().GetResult();
+        var retryStopped = retryOutcome is not PanGlossOutcome.Completed;
+        string? stopReason = retryStopped ? StopReasonOf(retryOutcome) ?? "parser_failed" : null;
+        string? stopMessage = retryStopped ? retryOutcome.Message : null;
+        var retrySeen = new bool[retryLines.Count + 1];
+        var retryPlan = new Planned(retryLines, [], false);
+        if (File.Exists(retryPath))
+            foreach (var text in File.ReadLines(retryPath))
+            {
+                if (string.IsNullOrWhiteSpace(text) || (retryStopped && !IsJson(text))) continue;
+                var projected = Project(text, retryPlan);
+                if (projected.Line is not ({ } at and >= 1) || at > retryMeta.Count)
+                {
+                    output.Add(projected);
+                    continue;
+                }
+                retrySeen[at] = true;
+                var meta = retryMeta[at - 1];
+                var combo = meta.Combination;
+                var comboKey = ComboKeyOf(combo);
+                var cell = projected.Cell ?? combo.Select(morpheme => morpheme.ToResponse()).ToArray();
+                var labelled = projected with
+                {
+                    Line = meta.Source.Line,
+                    CellIndex = meta.CellIndex,
+                    Cell = cell,
+                    ComboKey = comboKey,
+                };
+                if (MayBeListedInSurfaceOrder(labelled))
+                    orderProbes.Add((labelled, retryLines[at - 1]!));
+                else output.Add(labelled);
+            }
+        for (var number = 1; number <= retryLines.Count; number++)
+            if (!retrySeen[number])
+            {
+                var meta = retryMeta[number - 1];
+                output.Add(NoResult(meta.Source, retryStopped) with
+                {
+                    CellIndex = meta.CellIndex,
+                    Cell = meta.Combination.Select(morpheme => morpheme.ToResponse()).ToArray(),
+                    ComboKey = ComboKeyOf(meta.Combination),
+                });
+            }
+        return (output, orderProbes, stopReason, stopMessage);
+    }
 
     /// <summary>Retries each multi-morpheme none row reversed; a hit is named in the cause, never used.</summary>
     private static IEnumerable<GenerateBatchRow> ProbeOrder(IPanGlossInvoker invoker, string grammarPath,
@@ -241,9 +511,10 @@ public static class GenerateBatchQuery
         foreach (var (row, sent) in deferred)
         {
             var combination = sent.Cell?.FirstOrDefault(c =>
-                string.Equals(string.Join('+', c.Select(m => m.MsaGuid)), row.ComboKey, StringComparison.Ordinal));
+                string.Equals(ComboKeyOf(c), row.ComboKey, StringComparison.Ordinal) ||
+                string.Equals(PanGlossComboKeyOf(c), row.ComboKey, StringComparison.Ordinal));
             var reversed = combination?.Reverse().ToArray();
-            if (combination is null || reversed!.Select(m => m.MsaGuid).SequenceEqual(combination.Select(m => m.MsaGuid)))
+            if (combination is null || reversed!.Select(IdentityOf).SequenceEqual(combination.Select(IdentityOf)))
             {
                 probes.Add(null);
                 swapped.Add(null);
@@ -403,6 +674,7 @@ public static class GenerateBatchQuery
                             writer.WriteString("entryGuid", morpheme.EntryGuid);
                             writer.WriteString("msaGuid", morpheme.MsaGuid);
                             writer.WriteString("msaClass", morpheme.MsaClass);
+                            if (morpheme.RuleId is not null) writer.WriteString("ruleId", morpheme.RuleId);
                             writer.WriteEndObject();
                         }
                         writer.WriteEndArray();
@@ -657,8 +929,8 @@ public static class GenerateBatchQuery
 
     private static IReadOnlyList<FormsExplainMorpheme>? CellOf(PlannedLine? source, string comboKey) =>
         source?.Cell?.FirstOrDefault(combination =>
-                string.Equals(comboKey == "-" ? "-" : string.Join('+', combination.Select(morpheme => morpheme.MsaGuid)), comboKey,
-                    StringComparison.Ordinal))
+                string.Equals(comboKey == "-" ? "-" : ComboKeyOf(combination), comboKey, StringComparison.Ordinal) ||
+                string.Equals(comboKey == "-" ? "-" : PanGlossComboKeyOf(combination), comboKey, StringComparison.Ordinal))
             ?.Select(morpheme => morpheme.ToResponse()).ToArray();
 
     private static GenerateBatchTarget Target(JsonElement root)

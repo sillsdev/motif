@@ -14,13 +14,14 @@ namespace SIL.Motif.Commands.Queries;
 /// <param name="MsaGuid">The morphosyntactic analysis's GUID, lowercase.</param>
 /// <param name="MsaClass">The LibLCM class of the analysis.</param>
 /// <param name="Form">The entry's headword, or null when it has none.</param>
-internal sealed record ResolvedMorpheme(string EntryGuid, string MsaGuid, string MsaClass, string? Form)
+/// <param name="RuleId">PanGloss's compiled rule id when disambiguating an analysis compiled to multiple morphemes.</param>
+internal sealed record ResolvedMorpheme(string EntryGuid, string MsaGuid, string MsaClass, string? Form, string? RuleId = null)
 {
     internal const string StemClass = "MoStemMsa";
 
     internal GenerateMorpheme ToRequest() => new(EntryGuid, MsaGuid, MsaClass);
 
-    internal FormsExplainMorpheme ToResponse() => new(EntryGuid, MsaGuid, MsaClass, Form);
+    internal FormsExplainMorpheme ToResponse() => new(EntryGuid, MsaGuid, MsaClass, Form, RuleId);
 
     internal string Id => EntryGuid + ":" + MsaGuid;
 }

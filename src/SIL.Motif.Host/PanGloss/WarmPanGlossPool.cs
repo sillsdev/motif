@@ -356,6 +356,34 @@ public sealed class WarmPanGlossPool : IDisposable
         }
     }
 
+    /// <summary>Lists compiled templates and affix rules through the resident parser's <c>templates</c> op.</summary>
+    public async Task<WarmMatchResult> TryTemplatesAsync(string projectKey, string stateToken, string grammarPath,
+        bool includeDerivation, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectKey);
+        var session = Acquire(projectKey, stateToken, grammarPath, retryFailed: false, reserveWord: true);
+        try
+        {
+            if (session.CoolingDown(_options.RetryCooldown) is { } cooling)
+                return new WarmMatchResult.Failed(cooling.Code, cooling.Message) { ProbeFailure = cooling.ProbeFailure };
+            var state = await session.Loaded.WaitAsync(cancellationToken).ConfigureAwait(false);
+            if (state.Phase != WarmSessionPhase.Ready)
+                return new WarmMatchResult.Failed(state.FailureCode ?? "session-unavailable",
+                    state.FailureMessage ?? "The resident parser is not available.") { ProbeFailure = state.ProbeFailure };
+            if (includeDerivation && session.Capabilities?.ServeTemplatesRefusal() is { } incapable)
+                return new WarmMatchResult.Unsupported(incapable);
+            return await session.TemplatesAsync(includeDerivation, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return new WarmMatchResult.Cancelled();
+        }
+        finally
+        {
+            session.ReleaseWord();
+        }
+    }
+
     /// <summary>Kills and drops the project's session, so nothing holds its Baseline files open. Idempotent. Returns only after the parsers are gone; never call it from the UI thread.</summary>
     public void Evict(string projectKey) => EvictAsync(projectKey).GetAwaiter().GetResult();
 
@@ -803,6 +831,11 @@ public sealed class WarmPanGlossPool : IDisposable
 
         public Task<WarmMatchResult> InventoryAsync(CancellationToken cancellationToken) =>
             ExchangeAsync("warm-inventory", id => ServeInventoryRequest.ToLine(id), ReadMatchReply,
+                (code, message) => new WarmMatchResult.Failed(code, message),
+                () => new WarmMatchResult.Cancelled(), cancellationToken);
+
+        public Task<WarmMatchResult> TemplatesAsync(bool includeDerivation, CancellationToken cancellationToken) =>
+            ExchangeAsync("warm-templates", id => ServeTemplatesRequest.ToLine(id, includeDerivation), ReadMatchReply,
                 (code, message) => new WarmMatchResult.Failed(code, message),
                 () => new WarmMatchResult.Cancelled(), cancellationToken);
 

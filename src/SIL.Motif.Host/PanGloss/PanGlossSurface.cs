@@ -17,7 +17,8 @@ internal sealed record PanGlossCapabilities(
     PanGlossWhyNotCapability? WhyNot = null, PanGlossServeGenerateCapability? ServeGenerate = null,
     PanGlossServeMatchCapability? ServeMatch = null, PanGlossServeInventoryCapability? ServeInventory = null,
     ImmutableArray<string>? DiagnosticRejectReasons = null,
-    PanGlossServeEffectsCapability? ServeEffects = null)
+    PanGlossServeEffectsCapability? ServeEffects = null,
+    PanGlossServeTemplatesCapability? ServeTemplates = null)
 {
     /// <summary>Why this parser cannot say which phonological rules may change a morpheme on <c>serve</c>, or null when it can: the description must declare <c>interfaces.serveOps.effects</c>.</summary>
     internal string? ServeEffectsRefusal() =>
@@ -42,6 +43,12 @@ internal sealed record PanGlossCapabilities(
     /// <summary>Why this parser cannot list a grammar's natural classes and features on <c>serve</c>, or null when it can.</summary>
     internal string? ServeInventoryRefusal() =>
         ServeInventory is null ? "its description declares no interfaces.serveOps.inventory" : null;
+
+    /// <summary>Why this parser cannot list compiled affix rules with <c>includeDerivation</c> on <c>serve</c>, or null when it can.</summary>
+    internal string? ServeTemplatesRefusal() =>
+        ServeTemplates is null ? "its description declares no interfaces.serveOps.templates"
+        : !ServeTemplates.IncludesAffixRules ? "its interfaces.serveOps.templates does not declare derivationAnswer.affixRules"
+        : null;
 
     /// <summary>
     /// Why this parser cannot answer a traced <c>generate</c> over <c>serve</c>, or null when it can: the description must
@@ -162,6 +169,11 @@ internal sealed record PanGlossServeMatchCapability(int? Version, ImmutableHashS
 /// <summary>What <c>interfaces.serveOps.inventory</c> declares.</summary>
 /// <param name="Version">The op's own version, or null when the key is missing.</param>
 internal sealed record PanGlossServeInventoryCapability(int? Version);
+
+/// <summary>What <c>interfaces.serveOps.templates</c> declares.</summary>
+/// <param name="Version">The op's own version, or null when the key is missing.</param>
+/// <param name="IncludesAffixRules">Whether <c>derivationAnswer</c> lists <c>affixRules</c> for <c>includeDerivation</c>.</param>
+internal sealed record PanGlossServeTemplatesCapability(int? Version, bool IncludesAffixRules);
 
 /// <summary>What <c>interfaces.serveOps.effects</c> declares.</summary>
 /// <param name="Version">The op's own version, or null when the key is missing.</param>
@@ -285,7 +297,7 @@ internal static class PanGlossSurface
         var batchTsv = ReadInterfaceVersion(root, "batchTsv", PanGlossInterfaceVersions.BatchTsvSchemaId);
         return new PanGlossCapabilities(byName.ToImmutable(), HasFactsIdentity(root), serveSchemaVersion, batchTsv,
             ReadWhyNot(root), ReadServeGenerate(root), ReadServeMatch(root), ReadServeInventory(root),
-            ReadDiagnosticRejectReasons(root), ReadServeEffects(root));
+            ReadDiagnosticRejectReasons(root), ReadServeEffects(root), ReadServeTemplates(root));
     }
 
     /// <summary>The version declared at <c>interfaces.&lt;name&gt;</c>, else null.</summary>
@@ -357,6 +369,18 @@ internal static class PanGlossSurface
             return null;
         return new PanGlossServeInventoryCapability(inventory.TryGetProperty("version", out var version) &&
             version.ValueKind == JsonValueKind.Number && version.TryGetInt32(out var number) ? number : null);
+    }
+
+    private static PanGlossServeTemplatesCapability? ReadServeTemplates(JsonElement root)
+    {
+        if (!root.TryGetProperty("interfaces", out var interfaces) || interfaces.ValueKind != JsonValueKind.Object ||
+            !interfaces.TryGetProperty("serveOps", out var ops) || ops.ValueKind != JsonValueKind.Object ||
+            !ops.TryGetProperty("templates", out var templates) || templates.ValueKind != JsonValueKind.Object)
+            return null;
+        var hasAffixRules = templates.TryGetProperty("derivationAnswer", out var answer) && answer.ValueKind == JsonValueKind.Array &&
+            answer.EnumerateArray().Any(item => item.ValueKind == JsonValueKind.String && item.GetString() == "affixRules");
+        return new PanGlossServeTemplatesCapability(templates.TryGetProperty("version", out var version) &&
+            version.ValueKind == JsonValueKind.Number && version.TryGetInt32(out var number) ? number : null, hasAffixRules);
     }
 
     private static PanGlossServeGenerateCapability? ReadServeGenerate(JsonElement root)
