@@ -20,6 +20,7 @@ public sealed class AgentGuidanceCommandsResolveTests
     // `run: motif ...` is stored Guide text, and `motif mcp` is the client's server launch.
     private static readonly Regex Invocation = new(@"(?<![\w:] )(?<![\w-])motif ((?!mcp\b)[a-z][a-z-]*(?: [a-z][a-z-]*)*)((?: [^\s`]+)*)", RegexOptions.CultureInvariant);
     private static readonly Regex Flag = new(@"(?<![\w-])--[a-z][a-z-]*", RegexOptions.CultureInvariant);
+    private static readonly Regex Quoted = new(@"""(?:\\.|[^""\\])*""|'(?:\\.|[^'\\])*'", RegexOptions.CultureInvariant);
     private static readonly string[] GlobalFlags = ["--json", "--project", "--help", "--pick", "--all", "--full"];
 
     [Fact]
@@ -71,7 +72,8 @@ public sealed class AgentGuidanceCommandsResolveTests
                     var narrowed = owned.Where(command => command.Name == matched || command.Name.StartsWith(matched + " ", StringComparison.Ordinal)).ToArray();
                     var usage = string.Join(' ', (narrowed.Length > 0 ? narrowed : owned).SelectMany(command => command.Cli!.UsageLines));
                     var known = Flag.Matches(usage).Select(flag => flag.Value).Concat(GlobalFlags).ToHashSet(StringComparer.Ordinal);
-                    problems.AddRange(Flag.Matches(call.Groups[2].Value.Split(" -- ")[0]).Select(flag => flag.Value).Distinct(StringComparer.Ordinal)
+                    var args = Quoted.Replace(call.Groups[2].Value.Split(" -- ")[0], " ");
+                    problems.AddRange(Flag.Matches(args).Select(flag => flag.Value).Distinct(StringComparer.Ordinal)
                         .Where(flag => !known.Contains(flag)).Select(flag => $"{where} (unknown flag {flag})"));
                 }
 
