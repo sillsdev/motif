@@ -1019,7 +1019,11 @@
     "description": "Stages every intent in a JSON file in one Draft with one project load, through the same checks as each composing command alone. If any intent is refused nothing is added and every refused intent is listed; --validate checks the batch without saving. A label and a Rationale are still required before Finalize; nothing touches the live project until Apply.",
     "source": "Hand-written from command behavior.",
     "fields": {
-      "validate": "Use only to check a batch before staging it: every intent is composed and every refusal is listed, and the Draft is left as it was; otherwise run the batch without it."
+      "validate": "Use only to check a batch before staging it: every intent is composed and every refusal is listed, and the Draft is left as it was; otherwise run the batch without it.",
+      "template": "Path to one intent JSON object or an array of intent objects whose values may contain {row.field} placeholders; pair with --for-each or --rows.",
+      "for-each": "Either @<ids.txt> (one ID per non-empty, non-#-comment line, exposed as {row.id}) or a quoted subject query such as 'query entries --where ...'.",
+      "rows": "Path to a JSONL file with one JSON object row per non-empty line for --template expansion.",
+      "dry-run": "With --template, stages nothing and prints the expanded intents and count."
     },
     "guides": [
       "workflow"

@@ -1,5 +1,5 @@
 add-set-gloss: motif add-set-gloss --project <fwdata> --draft <name> --target <canonicalId> --ws <wsTag> --text <text> [--depends-on <opId>[,<opId>...]] [--cite-source <text> [--cite-locator <text>]] [--json] [--guide <section-id>[,<section-id>...]]
-compose-batch: motif compose-batch --draft <name> --project <fwdata> --intents <file.json> [--validate] [--json] [--guide <section-id>[,<section-id>...]]
+compose-batch: motif compose-batch --draft <name> --project <fwdata> [--intents <file.json>] [--template <intent.json>] [--for-each <@ids.txt|query> | --rows <file.jsonl>] [--dry-run] [--validate] [--json] [--guide <section-id>[,<section-id>...]]
 compose-change-affix-kind: motif compose-change-affix-kind --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json] [--guide <section-id>[,<section-id>...]] [--cite-source <text> [--cite-locator <text>]]
 compose-detach-environment: motif compose-detach-environment --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json] [--guide <section-id>[,<section-id>...]] [--cite-source <text> [--cite-locator <text>]]
 compose-link-variant: motif compose-link-variant --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json] [--guide <section-id>[,<section-id>...]] [--cite-source <text> [--cite-locator <text>]]

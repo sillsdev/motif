@@ -408,7 +408,12 @@ public static class CommandCatalog
                 [
                     CliCommandSyntax.Opt("draft", "<name>", required: true),
                     CliCommandSyntax.Opt("project", "<fwdata>", required: true),
-                    CliCommandSyntax.Opt("intents", "<file.json>", required: true),
+                    CliCommandSyntax.Opt("intents", "<file.json>"),
+                    CliCommandSyntax.Opt("template", "<intent.json>"),
+                    CliCommandSyntax.OneOf(required: false,
+                        new CliOptionSpec("for-each", CliOptionKind.Value, Placeholder: "<@ids.txt|query>"),
+                        new CliOptionSpec("rows", CliOptionKind.Value, Placeholder: "<file.jsonl>")),
+                    CliCommandSyntax.Flag("dry-run"),
                     CliCommandSyntax.Flag("validate"),
                 ])),
         },

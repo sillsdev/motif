@@ -38,16 +38,27 @@ internal static class SubjectQueryCli
             return flags.Keys.All(name => name is "project" or "batch" or "at" or "in" or "json") ? RunBatch(project, subject, batch, at, flags.GetValueOrDefault("in"), asJson, actor) : null;
         var (window, refusal) = PagingFlags.Read(flags, SIL.Motif.Contract.Responses.ResultPaging.MaxLimit);
         if (refusal is not null) return CommandTextRenderer.Render(CommandOutcome<JsonObject>.Refused(refusal), asJson);
-        if (!int.TryParse(flags.GetValueOrDefault("examples", "0"), NumberStyles.None, CultureInfo.InvariantCulture, out var examples)) return null;
-        if (!int.TryParse(flags.GetValueOrDefault("max-x", "0"), NumberStyles.None, CultureInfo.InvariantCulture, out var maxX)) return null;
+        if (!TryBuildRequest(subject, project, at, flags, flags.ContainsKey("limit") ? window.Limit : null, out var request)) return null;
+        var outcome = SubjectQueryCommand.Run(request!, actor, cancellationToken,
+            line => InvocationOutput.Notice(NoticeKinds.Progress, line));
+        return Finish(outcome, asJson, flags, positionals);
+    }
+
+    /// <summary>Builds a <see cref="SubjectQueryRequest"/> from parsed CLI flags; returns false for malformed numeric options.</summary>
+    internal static bool TryBuildRequest(string subject, string? project, string? at, IReadOnlyDictionary<string, string> flags,
+        int? limit, out SubjectQueryRequest? request)
+    {
+        request = null;
+        if (!int.TryParse(flags.GetValueOrDefault("examples", "0"), NumberStyles.None, CultureInfo.InvariantCulture, out var examples)) return false;
+        if (!int.TryParse(flags.GetValueOrDefault("max-x", "0"), NumberStyles.None, CultureInfo.InvariantCulture, out var maxX)) return false;
         long? budgetMs = null;
         if (flags.TryGetValue("budget-ms", out var budgetText))
         {
-            if (!long.TryParse(budgetText, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedBudget)) return null;
+            if (!long.TryParse(budgetText, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedBudget)) return false;
             budgetMs = parsedBudget;
         }
-        var request = new SubjectQueryRequest(project, subject, at, flags.GetValueOrDefault("where"), flags.GetValueOrDefault("select"),
-            flags.GetValueOrDefault("group"), flags.GetValueOrDefault("having"), examples, flags.GetValueOrDefault("sort"), flags.ContainsKey("limit") ? window.Limit : null,
+        request = new SubjectQueryRequest(project, subject, at, flags.GetValueOrDefault("where"), flags.GetValueOrDefault("select"),
+            flags.GetValueOrDefault("group"), flags.GetValueOrDefault("having"), examples, flags.GetValueOrDefault("sort"), limit,
             flags.GetValueOrDefault("cursor"), flags.GetValueOrDefault("out"), flags.GetValueOrDefault("format"),
             flags.TryGetValue("force", out var forceValue) && !string.Equals(forceValue, "false", StringComparison.OrdinalIgnoreCase),
             flags.ContainsKey("fold-case"),
@@ -58,9 +69,7 @@ internal static class SubjectQueryCli
             flags.GetValueOrDefault("expect-loss"), flags.GetValueOrDefault("expect-changed"), flags.GetValueOrDefault("expect-gold-doubled"),
             flags.GetValueOrDefault("scope"), flags.GetValueOrDefault("max-words"), flags.ContainsKey("no-parse"),
             flags.GetValueOrDefault("dictionary"));
-        var outcome = SubjectQueryCommand.Run(request, actor, cancellationToken,
-            line => InvocationOutput.Notice(NoticeKinds.Progress, line));
-        return Finish(outcome, asJson, flags, positionals);
+        return true;
     }
 
     /// <summary>The answer rendered whole; the exit code is 6, the Trial's loss code, when the answer holds an <c>expectations</c> block that is not met.</summary>
