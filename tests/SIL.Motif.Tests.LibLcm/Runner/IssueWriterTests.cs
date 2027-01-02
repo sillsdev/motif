@@ -603,6 +603,37 @@ public sealed class IssueWriterTests : IDisposable
         Assert.Contains(shown.Links, l => l.Kind == "resolves" && l.Ref == proposalId);
     }
 
+    // Closing notes written by Motif carry Proposal ids and Draft names as plain text, not Markdown.
+    [Theory]
+    [InlineData("AaLVVIBOi5i_-Fd4RpT4SA", "auto-tracker")]
+    [InlineData("AZ-_bcdefgh_-ijklmnopA", "discard-me")]
+    [InlineData("-_bcdefghijkl_-mnopqrA", "*x*")]
+    [InlineData("AZbcdefghijklmnopqrstA", "_new_draft_")]
+    public void AClosingPlainNoteHoldsTheProposalsNameAndIdAsWritten(string proposalId, string name)
+    {
+        var project = NewProject();
+        var added = Add(project, "Tracked");
+        var plainNote = $"Draft '{name}' for Proposal {proposalId} was discarded.";
+        var loader = new FwDataProjectLoader { KeepWritingSystemsInProject = true };
+        using (var cache = loader.LoadCache(project))
+        {
+            MotifIssueWriter.Run(cache, "Close tracked", editor =>
+                editor.Close(Guid.Parse(added.RecordId), MotifIssueStatuses.Dropped, null, null, null, null, "cli", plainNote));
+            loader.SavePrivate(cache);
+        }
+
+        var shown = Show(project, "BI-1");
+        using (var cache = loader.LoadCache(project))
+        {
+            var stored = cache.LangProject.ResearchNotebookOA.RecordsOC.Single().DescriptionOA.ParagraphsOS.OfType<IStTxtPara>().Last().Contents;
+            Assert.Equal(plainNote, stored.Text);
+            Assert.Equal(1, stored.RunCount);
+        }
+        // ClosingNote is read back as Markdown, so a mark in a name or id comes with a backslash before it.
+        Assert.Contains(plainNote, Unescaped(shown.ClosingNote ?? ""), StringComparison.Ordinal);
+        Assert.Contains(proposalId, Unescaped(shown.ClosingNote ?? ""), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AnAutonomousCliAgentIsNotThePersonWhoseCliIdentityItWouldShare()
     {

@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Queries.Subjects;
+using SIL.Motif.Tests.Commands.Queries;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Commands;
@@ -27,7 +28,7 @@ namespace SIL.Motif.Tests.Commands;
 /// into <c>*.v11.gz</c>, fails closed on mismatching invariants, accurately counts <c>maxWords.reused</c>, and honours
 /// <c>--no-parse</c> / <c>no_parse</c>.
 /// </summary>
-[Collection("Environment")]
+[Collection(ParseSettingEnvironmentCollection.Name)]
 public sealed class QueryWordsReuseAssessmentTests : IDisposable
 {
     private const string FormA = "00000000-0000-0000-0000-0000000000a1";

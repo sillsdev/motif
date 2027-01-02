@@ -295,8 +295,10 @@ public sealed class ForegroundGateSequenceTests(PristineProjectFixture pristine)
         var autoIssue = IssueCommands.Show(new ShowIssueRequest(path, Version, autoIssueId)).Value!.Item;
         Assert.Equal("closed", autoIssue.Status);
         Assert.Equal("done", autoIssue.Outcome);
-        Assert.Contains(autoId, autoIssue.ClosingNote ?? "", StringComparison.Ordinal);
-        Assert.Contains("receipt", autoIssue.ClosingNote ?? "", StringComparison.Ordinal);
+        // ClosingNote is FieldWorks Markdown, so a mark such as _ in an id comes with a backslash before it.
+        var closingNote = (autoIssue.ClosingNote ?? "").Replace("\\", "", StringComparison.Ordinal);
+        Assert.Contains(autoId, closingNote, StringComparison.Ordinal);
+        Assert.Contains("receipt", closingNote, StringComparison.Ordinal);
 
         var manualIssue = IssueCommands.Show(new ShowIssueRequest(path, Version, manualIssueId)).Value!.Item;
         Assert.Equal("open", manualIssue.Status);
