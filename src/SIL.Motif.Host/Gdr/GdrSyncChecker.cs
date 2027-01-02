@@ -247,11 +247,7 @@ public static class GdrSyncChecker
             var missing = group.SelectMany(section => section.Paragraphs).SelectMany(paragraph => paragraph.Links)
                 .Where(guid => !repository.TryGetObject(guid, out _)).Distinct().ToArray();
             if (missing.Length == 0) continue;
-            findings.Add(new GdrSyncFinding(GdrSyncCodes.CitesMissingObject,
-                $"{Place(group.Key.Gdr, group.Key.Title)} cites {missing.Length} object(s) that are no longer in the project. " +
-                "Remove the link or point it at the object that replaced it.",
-                group.Key.Gdr, group.Key.Title.Length == 0 ? null : group.Key.Title, null, missing.Length,
-                missing.Take(SubjectCap).Select(guid => guid.ToString("D")).ToArray()));
+            findings.Add(MissingObjectFinding(group.Key.Gdr, group.Key.Title, missing));
         }
 
         // (a) a rule or affix process no record links, directly or through its owner.
@@ -574,6 +570,72 @@ public static class GdrSyncChecker
         findings.Add(new GdrSyncFinding(code, $"{Place(gdr, section)}: {words.Count} {tail}", gdr, section, null, words.Count,
             words.Take(SubjectCap).ToArray()));
     }
+
+    /// <summary>
+    /// Checks <paramref name="paragraphs"/> of a single Guide record for links whose target object does not satisfy
+    /// <paramref name="exists"/>, returning the same <see cref="GdrSyncCodes.CitesMissingObject"/> findings as <see cref="Read"/>.
+    /// </summary>
+    public static IReadOnlyList<GdrSyncFinding> MissingObjectFindings(
+        string gdr,
+        IEnumerable<(string? Style, string Text, IEnumerable<string?> ObjData)> paragraphs,
+        Func<Guid, bool> exists)
+    {
+        ArgumentNullException.ThrowIfNull(gdr);
+        ArgumentNullException.ThrowIfNull(paragraphs);
+        ArgumentNullException.ThrowIfNull(exists);
+        var list = paragraphs.ToList();
+        var saved = GdrSavedTables.TableIndexes(list.Select(p => p.Text).ToArray(), list.Select(p => p.Style).ToArray());
+        var sectionTitle = "";
+        var grouped = new List<(string Section, List<Guid> Links)>();
+        var current = new List<Guid>();
+        void Flush()
+        {
+            if (current.Count > 0) grouped.Add((sectionTitle, current));
+            current = [];
+        }
+        for (var i = 0; i < list.Count; i++)
+        {
+            if (saved.Contains(i)) continue;
+            var paragraph = list[i];
+            if (HeadingLevel(paragraph.Style) > 0)
+            {
+                Flush();
+                sectionTitle = paragraph.Text.Trim();
+                continue;
+            }
+            foreach (var data in paragraph.ObjData)
+            {
+                if (!string.IsNullOrEmpty(data) && DefaultObjectMapper.Instance.Describe(data) is { Guid: { } guid } link &&
+                    link.Kind != MarkdownObjectKind.Picture)
+                    current.Add(guid);
+            }
+        }
+        Flush();
+        var findings = new List<GdrSyncFinding>();
+        foreach (var group in grouped.GroupBy(item => item.Section, StringComparer.Ordinal))
+        {
+            var missing = group.SelectMany(item => item.Links).Where(guid => !exists(guid)).Distinct().ToArray();
+            if (missing.Length == 0) continue;
+            findings.Add(MissingObjectFinding(gdr, group.Key, missing));
+        }
+        return findings;
+    }
+
+    /// <summary>Formats a <see cref="GdrSyncCodes.CitesMissingObject"/> finding as a single warning line naming code, section, and GUIDs.</summary>
+    public static string FormatMissingObjectWarning(GdrSyncFinding finding)
+    {
+        ArgumentNullException.ThrowIfNull(finding);
+        var suffix = finding.Count > finding.Subjects.Count ? ", ..." : "";
+        var guids = finding.Subjects.Count > 0 ? $" ({string.Join(", ", finding.Subjects)}{suffix})" : "";
+        return $"{finding.Code}: {finding.Message}{guids}";
+    }
+
+    private static GdrSyncFinding MissingObjectFinding(string gdr, string section, Guid[] missing) =>
+        new(GdrSyncCodes.CitesMissingObject,
+            $"{Place(gdr, section)} cites {missing.Length} object(s) that are no longer in the project. " +
+            "Remove the link or point it at the object that replaced it.",
+            gdr, section.Length == 0 ? null : section, null, missing.Length,
+            missing.Take(SubjectCap).Select(guid => guid.ToString("D")).ToArray());
 
     private static string Place(string gdr, string? section) => string.IsNullOrEmpty(section) ? gdr : $"{gdr}, {section}";
 
