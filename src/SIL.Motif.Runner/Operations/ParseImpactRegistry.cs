@@ -521,6 +521,9 @@ public static class ParseImpactRegistry
             [LangProjectTextsAppendOperationKinds.Append] = new(ParseImpactKind.AffectsGrammar, GrammarMarkAction.AppendedText),
             [LangProjectTextsGenreOperationKinds.Restore] = new(ParseImpactKind.AlwaysInert, GrammarMarkAction.Inert, Reason: "a Text's Genre is read by no parse"),
             [LangProjectTextsNameOperationKinds.Set] = AlwaysNeutral(LangProjectTextsNameOperationKinds.Field, ParseNeutralFamily.Metadata, "a Text's title and abbreviation are read by no parse"),
+            [LexicalRelationOperationKinds.Create] = AlwaysNeutral(LexicalRelationOperationKinds.MembersField, ParseNeutralFamily.Metadata, "a lexical relation is read by no parse"),
+            [LexicalRelationOperationKinds.RemoveLink] = AlwaysNeutral(LexicalRelationOperationKinds.TargetsField, ParseNeutralFamily.Metadata, "a lexical relation is read by no parse"),
+            [LexicalRelationOperationKinds.Delete] = AlwaysNeutral(LexicalRelationOperationKinds.MembersField, ParseNeutralFamily.Metadata, "a lexical relation is read by no parse"),
             [LangProjectTextsDeleteOperationKinds.Delete] = new(ParseImpactKind.AlwaysInert, GrammarMarkAction.Inert, Reason: "a Text is no grammar"),
         };
 
@@ -549,6 +552,9 @@ public static class ParseImpactRegistry
         LangProjectTextsTagOperationKinds.Add,
         LangProjectTextsGenreOperationKinds.Restore,
         LangProjectTextsNameOperationKinds.Set,
+        LexicalRelationOperationKinds.Create,
+        LexicalRelationOperationKinds.RemoveLink,
+        LexicalRelationOperationKinds.Delete,
         LangProjectTextsDeleteOperationKinds.Delete,
         ScriptureApprovalOperationKinds.Approve,
         ScriptureApprovalOperationKinds.Clear,

@@ -92,6 +92,9 @@ public static class ChangeVocabulary
             ["texts/segment/setNotes"] = Word("note", "Note", "Notes", "Set a Note"),
             ["analysis/langProject/createWordforms"] = Word("wordform", "wordform", "wordforms", "Add a wordform"),
             ["lexical/lexDb/createEntries"] = Grammar("entry", "entry", "entries", "Add a dictionary entry"),
+            [LexicalRelationOperationKinds.Create] = Word("lexical-relation", "lexical relation", "lexical relations", "Add a lexical relation"),
+            [LexicalRelationOperationKinds.RemoveLink] = Word("lexical-relation", "lexical relation", "lexical relations", "Remove a link from a lexical relation"),
+            [LexicalRelationOperationKinds.Delete] = Word("lexical-relation", "lexical relation", "lexical relations", "Remove a lexical relation"),
             ["lists/cmPossibilityList/createPossibilities"] =
                 Grammar("category", "category", "categories", "Add a part of speech"),
             ["lists/cmPossibility/createSubPossibilities"] =

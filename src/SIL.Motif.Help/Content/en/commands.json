@@ -1816,6 +1816,23 @@
     ],
     "redirect": "Use only if the text documents the entry, such as example words for an affix and its forms; otherwise use compose-edit-definition for meaning. A note changes no parse."
   },
+  "compose-edit-lexical-relation": {
+    "title": "Edit a lexical relation",
+    "description": "Adds or removes a lexical relation link (synonym, antonym, compare, part-whole, sequence, or unidirectional relation) between two lexical entries or senses under an existing lexical relation type. Validates target compatibility against the relation type's mapping type, distinguishes symmetric from directed relations, refuses self-links and duplicates, and cleans up a two-target relation on removal. Motif stages a Draft for a person to review and Apply.",
+    "source": "Hand-written from EditLexicalRelationComposer.",
+    "fields": {
+      "draft": "Draft name.",
+      "action": "add or remove.",
+      "relationType": "Id of the lexical relation type (ILexRefType), from query lexical-relation-types.",
+      "from": "Id of the first lexical entry or sense.",
+      "to": "Id of the second lexical entry or sense."
+    },
+    "goals": [
+      "Add a synonym, antonym, compare, or part-whole lexical relation between entries or senses",
+      "Remove a lexical relation link between entries or senses"
+    ],
+    "redirect": "Use only when adding or removing a lexical relation link between entries or senses; otherwise inspect existing types with query lexical-relation-types and existing links with query lexical-relations."
+  },
   "compose-edit-morph-type": {
     "title": "Edit a form’s morph type",
     "description": "Change an existing form’s morph type within its family: stem types among themselves, or affix types such as prefix, suffix and infix among themselves. Review the form and its before and after types in the Dry Run.",

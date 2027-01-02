@@ -53,6 +53,7 @@ internal static class ComposerDefinitions
         () => new RemoveAlternateFormDefinition(),
         () => new LinkVariantDefinition(),
         () => new UnlinkVariantDefinition(),
+        () => new EditLexicalRelationDefinition(),
         () => new MakeVariantOfDefinition(),
         () => new MakeVariantsOfDefinition(),
         () => new StripVariantSensesDefinition(),
