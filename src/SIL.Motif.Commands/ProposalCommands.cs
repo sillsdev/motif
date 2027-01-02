@@ -1384,7 +1384,11 @@ public static partial class ProposalCommands
     ];
 
     private static CommandOutcome<ProposalListProjection> BuildProposalList(MotifDatabase database, bool all,
-        string? status)
+        string? status) =>
+        BuildProposalList(new ProposalRepository(database).ListWithoutContent, all, status);
+
+    internal static CommandOutcome<ProposalListProjection> BuildProposalList(
+        Func<ProposalListFilter, IReadOnlyList<ProposalListing>> listWithoutContent, bool all, string? status)
     {
         if (status is not null && !ListedStatuses.Contains(status, StringComparer.Ordinal))
             return CommandOutcome<ProposalListProjection>.Refused(new Refusal("proposal.unknown-status",
@@ -1393,13 +1397,13 @@ public static partial class ProposalCommands
                 Fact(("status", status))));
         try
         {
-            var repository = new ProposalRepository(database);
-            var manifests = repository.List(new ProposalListFilter(status, IncludeArchived: all || status is not null))
-                .Select(record => ProposalRecordMapping.ToManifest(record))
+            var items = listWithoutContent(new ProposalListFilter(status, IncludeArchived: all || status is not null))
+                .Select(listing => new ProposalListItem(listing.ProposalId.Value, listing.Status ?? "", listing.Label))
                 .ToList();
-            return CommandOutcome<ProposalListProjection>.Success(ProposalListProjectionBuilder.Build(manifests));
+            return CommandOutcome<ProposalListProjection>.Success(new ProposalListProjection(items));
         }
-        catch (Exception ex) when (ex is not ProjectWritingSystemsUnavailableException)
+        // Running out of memory says nothing about the stored Proposals, so it goes to the host's own refusal.
+        catch (Exception ex) when (ex is not (ProjectWritingSystemsUnavailableException or OutOfMemoryException))
         {
             return CommandOutcome<ProposalListProjection>.Refused(ProposalLoadRefusal(ex));
         }

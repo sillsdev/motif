@@ -89,9 +89,14 @@ public sealed class MemoryBudgetLedger
     }
 
     /// <summary>The refusal text: the command, the operation in progress and the memory in use against the budget.</summary>
-    public string Refusal(string command, string operation, long inUseBytes) =>
-        $"'{command}' stopped while {operation}: {inUseBytes >> 20} MB of managed memory in use against a budget of {LimitBytes >> 20} MB " +
-        "(native memory is not counted). The command did not finish. Repeat with fewer words or a smaller selection; to diagnose, set MOTIF_MEMORY_BUDGET to a larger size such as 2G.";
+    public string Refusal(string command, string operation, long inUseBytes)
+    {
+        var advice = LimitBytes < (2L << 30)
+            ? "to diagnose, set MOTIF_MEMORY_BUDGET to a larger size such as 2G."
+            : $"to diagnose, set MOTIF_MEMORY_BUDGET to a larger size (for example, {((LimitBytes + (1L << 30) - 1) >> 30) * 2}G).";
+        return $"'{command}' stopped while {operation}: {inUseBytes >> 20} MB of managed memory in use against a budget of {LimitBytes >> 20} MB " +
+               $"(native memory is not counted). The command did not finish. Repeat with fewer words or a smaller selection; {advice}";
+    }
 }
 
 /// <summary>The process-wide memory budget: a GC hard limit at start, raised after the first open of each distinct project.</summary>

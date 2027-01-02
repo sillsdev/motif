@@ -7,9 +7,11 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Analysis;
+using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.Gdr;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Parser;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
@@ -153,7 +155,12 @@ public static class GdrQuery
     public static CommandOutcome<GdrCheckResponse> Check(GdrCheckRequest request, Actor actor, string? parserPath = null) =>
         Check(request, actor, parserPath, null);
 
-    internal static CommandOutcome<GdrCheckResponse> Check(GdrCheckRequest request, Actor actor, string? parserPath, ProposalAfterGrammar.TrialCopyLookup? afterLookup)
+    internal static CommandOutcome<GdrCheckResponse> Check(GdrCheckRequest request, Actor actor, string? parserPath, ProposalAfterGrammar.TrialCopyLookup? afterLookup) =>
+        Check(request, actor, parserPath, afterLookup, null);
+
+    internal static CommandOutcome<GdrCheckResponse> Check(GdrCheckRequest request, Actor actor, string? parserPath,
+        ProposalAfterGrammar.TrialCopyLookup? afterLookup,
+        Func<string, IReadOnlyList<string>, TimeSpan, IReadOnlyDictionary<string, GdrExampleReading>>? scratchParse)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(actor);
@@ -165,7 +172,7 @@ public static class GdrQuery
         if (request.File is not null || request.Allow is not null)
             return CommandOutcome<GdrCheckResponse>.Refused(new Refusal(RefusalCodes.GrammarReadInvalidRequest, FailureReason.InvalidArgument, "--file and --allow go with --wording."));
         ProposalAfterGrammar? after = null;
-        try { return CheckAt(request, actor, parserPath, afterLookup, a => after = a); }
+        try { return CheckAt(request, actor, parserPath, afterLookup, scratchParse, a => after = a); }
         finally { after?.Dispose(); }
     }
 
@@ -229,6 +236,7 @@ public static class GdrQuery
     }
 
     private static CommandOutcome<GdrCheckResponse> CheckAt(GdrCheckRequest request, Actor actor, string? parserPath, ProposalAfterGrammar.TrialCopyLookup? afterLookup,
+        Func<string, IReadOnlyList<string>, TimeSpan, IReadOnlyDictionary<string, GdrExampleReading>>? scratchParse,
         Action<ProposalAfterGrammar> keep)
     {
         IReadOnlyList<GdrQueryBlockSource>? sources = null;
@@ -238,6 +246,10 @@ public static class GdrQuery
         IReadOnlyList<(string Gdr, string Title)> recordKeys = [];
         IReadOnlyList<(string Gdr, Guid Id, int Decisions)> decisionRows = [];
         IReadOnlyList<(string Draft, string Gdr)> stagedDiscussions = [];
+        GdrSyncPlan? proposalPlan = null;
+        string? projectFullPath = null;
+        string? scratchFailure = null;
+        var proposalStoredReadings = new Dictionary<string, GdrExampleReading>(StringComparer.Ordinal);
         string? atGrammar = null, atLabel = null;
         string? proposalId = null;
         if (!request.Claims && (request.Limit is not null || request.Cursor is not null || request.Out is not null || request.Force))
@@ -260,6 +272,8 @@ public static class GdrQuery
             if (!File.Exists(baseline.FwDataPath)) return BaselineUnavailable<GdrCheckResponse>();
             var clock = Stopwatch.StartNew();
             var readPath = baseline.FwDataPath;
+            projectFullPath = project.FullFwDataPath;
+            ProposalAfterGrammar? afterGrammar = null;
             if (request.At is not null)
             {
                 if (proposalId is not null)
@@ -267,9 +281,10 @@ public static class GdrQuery
                     var traced = afterLookup is null ? ProposalAfterGrammar.Resolve(database, project, baseline, proposalId, CancellationToken.None)
                         : ProposalAfterGrammar.Resolve(database, baseline, project, proposalId, afterLookup, CancellationToken.None);
                     if (!traced.Succeeded) return CommandOutcome<GdrCheckResponse>.Refused(traced.Refusal!);
-                    keep(traced.Value!);
-                    readPath = traced.Value!.FwDataPath;
-                    atLabel = $"{traced.Value.TracedAgainst} ({traced.Value.BuiltFrom})";
+                    afterGrammar = traced.Value!;
+                    keep(afterGrammar);
+                    readPath = afterGrammar.FwDataPath;
+                    atLabel = $"{afterGrammar.TracedAgainst} ({afterGrammar.BuiltFrom})";
                 }
                 else atLabel = "baseline";
                 atGrammar = readPath;
@@ -279,8 +294,28 @@ public static class GdrQuery
             try
             {
                 clock.Restart();
-                var checkedResponse = GdrSyncChecker.ReadFull(reader.Cache, proposalId is null ? database : null)
-                    .Judge(new GdrExampleEvidenceRepository(database, baseline.Token));
+                var plan = GdrSyncChecker.ReadFull(reader.Cache, proposalId is null ? database : null);
+                var effectiveParser = parserPath is not null && File.Exists(parserPath)
+                    ? EffectiveParserKey.ForProject(project.FullFwDataPath, parserPath) : null;
+                GdrCheckResponse checkedResponse;
+                if (proposalId is null)
+                {
+                    checkedResponse = plan.Judge(new GdrExampleEvidenceRepository(database, baseline.Token, effectiveParser));
+                }
+                else
+                {
+                    // Read only a current Trial of this Proposal; judge after the store closes.
+                    proposalPlan = plan;
+                    if (afterGrammar is { TrialJobId: not null, ProposalId: { } normalizedProposal, IntentDigest: { } intentDigest })
+                    {
+                        var proposalEvidence = GdrExampleEvidenceRepository.ForProposal(
+                            database, afterGrammar.Baseline, CanonicalId.Parse(normalizedProposal), intentDigest, effectiveParser);
+                        foreach (var (ws, words) in plan.AskedByWritingSystem())
+                            foreach (var (word, reading) in proposalEvidence.Read(words, ws))
+                                proposalStoredReadings.TryAdd(word, reading);
+                    }
+                    checkedResponse = new GdrCheckResponse(true, null, [], [], new GdrSyncCounts(0, 0, 0, 0, 0, []));
+                }
                 sources = GdrSyncChecker.ReadQueryBlocks(reader.Cache);
                 savedTables = GdrSavedTableReader.Read(reader.Cache);
                 if (request.Claims)
@@ -305,20 +340,56 @@ public static class GdrQuery
         });
         // The blocks run after the store is closed: a v1 line opens it again, and a slow block must not hold it.
         if (!read.Succeeded || read.Value is not { HasBaseline: true } response || sources is null) return read;
+        var blockTimeout = TimeSpan.FromSeconds(Math.Max(1, request.BlockTimeoutSeconds));
+        if (proposalPlan is not null)
+        {
+            var merged = new Dictionary<string, GdrExampleReading>(proposalStoredReadings, StringComparer.Ordinal);
+            if (request.RunBlocks && atGrammar is not null)
+            {
+                var unmeasured = proposalPlan.UnmeasuredWords(new DictionaryExampleEvidence(merged));
+                if (unmeasured.Count > 0)
+                {
+                    if (scratchParse is not null)
+                    {
+                        foreach (var (word, reading) in scratchParse(atGrammar, unmeasured, blockTimeout))
+                            merged.TryAdd(word, reading);
+                    }
+                    else
+                    {
+                        var parsed = ParseExamplesOnGrammar(
+                            projectFullPath ?? request.ProjectPath, atGrammar, unmeasured, blockTimeout, parserPath);
+                        foreach (var (word, reading) in parsed.Readings)
+                            merged.TryAdd(word, reading);
+                        scratchFailure = parsed.FailureReason;
+                    }
+                }
+            }
+            response = proposalPlan.Judge(new DictionaryExampleEvidence(merged),
+                unmeasuredSubject: "this Proposal's grammar", unmeasuredReason: scratchFailure) with
+            {
+                Baseline = response.Baseline,
+                IsStale = response.IsStale,
+                Timing = response.Timing,
+            };
+        }
         // A saved table is compared with its block's own run: no query runs twice, and --no-run and --timeout hold.
         var evidence = new Dictionary<string, GuideEvidenceResult>(StringComparer.Ordinal);
         var blocks = GdrQueryBlockCheck.Check(sources, request.ProjectPath, request.RunBlocks,
-            TimeSpan.FromSeconds(Math.Max(1, request.BlockTimeoutSeconds)), actor, parserPath, evidence, request.BuildIndex);
+            blockTimeout, actor, parserPath, evidence, request.BuildIndex);
         Dictionary<string, GuideEvidenceResult> kept;
         lock (evidence) kept = new(evidence);
         var advice = request.RunBlocks && savedTables is { Count: > 0 }
             ? GdrSavedTableAdvice.Findings(savedTables, response.Baseline?.BundleDigest, table => kept.GetValueOrDefault(GdrQueryBlockCheck.EvidenceKey(table.Gdr, table.Query.Id)))
             : [];
         (IReadOnlyList<GdrClaimRun> Runs, IReadOnlyList<GdrSyncFinding> Findings)? claims = claimSources is null ? null : GuideClaimCheck.Check(claimSources, request.ProjectPath, request.RunBlocks,
-            TimeSpan.FromSeconds(Math.Max(1, request.BlockTimeoutSeconds)), actor, parserPath, request.Approved, request.BuildIndex, projectApproved, atGrammar);
+            blockTimeout, actor, parserPath, request.Approved, request.BuildIndex, projectApproved, atGrammar);
         var findings = response.Findings.Concat(blocks.Findings).Concat(advice).Concat(claims?.Findings ?? (IReadOnlyList<GdrSyncFinding>)[]).ToArray();
         var inSync = GdrSyncChecker.InSync(findings);
         var notMeasured = GdrSyncChecker.NotMeasured(findings);
+        if (scratchFailure is not null)
+            notMeasured = [.. notMeasured, new GdrNotMeasured(
+                $"Scratch parse of unmeasured example words failed: {scratchFailure}",
+                "motif guide check --project <fwdata> --at <proposalId> --no-run")];
         // A skipped block adds no finding, so it is counted here: what was never run is not in sync.
         var skipped = blocks.Runs.Count(run => run.Status == GdrQueryBlockStatus.Skipped);
         if (skipped > 0)
@@ -329,7 +400,6 @@ public static class GdrQuery
         }
         var whole = response with { Findings = findings, InSync = inSync, NotMeasured = notMeasured, QueryBlocks = blocks.Runs, Claims = claims?.Runs, At = atLabel };
         if (claims is null) return CommandOutcome<GdrCheckResponse>.Success(whole);
-        var blockTimeout = TimeSpan.FromSeconds(Math.Max(1, request.BlockTimeoutSeconds));
         whole = whole with
         {
             Sections = GuideClaimCheck.Sections(recordKeys, claimSources!, claims.Value.Runs, findings, GuideClaimCheck.Decisions(request.ProjectPath, decisionRows, stagedDiscussions)),
@@ -592,6 +662,63 @@ public static class GdrQuery
     internal static bool IsStale(ProjectLocator project, BaselineRecord baseline) =>
         File.Exists(project.FullFwDataPath) &&
         new DateTimeOffset(File.GetLastWriteTimeUtc(project.FullFwDataPath), TimeSpan.Zero) > baseline.SourceLastWriteUtc;
+
+    private sealed class DictionaryExampleEvidence(IReadOnlyDictionary<string, GdrExampleReading> readings) : IGdrExampleEvidence
+    {
+        public IReadOnlyDictionary<string, GdrExampleReading> Read(IReadOnlyCollection<string> words, string writingSystem) =>
+            words.Where(readings.ContainsKey).ToDictionary(word => word, word => readings[word], StringComparer.Ordinal);
+    }
+
+    internal static PanGlossInvoker CreateScratchExampleInvoker(string? parserPath, string projectPath) =>
+        new PanGlossInvoker(parserPath).ForProject(projectPath);
+
+    internal static (IReadOnlyDictionary<string, GdrExampleReading> Readings, string? FailureReason) ParseExamplesOnGrammar(
+        string projectPath, string grammarPath, IReadOnlyList<string> words, TimeSpan timeout, string? parserPath,
+        IPanGlossInvoker? invokerOverride = null)
+    {
+        var results = new Dictionary<string, GdrExampleReading>(StringComparer.Ordinal);
+        if (words.Count == 0) return (results, null);
+        var folder = MachineScope.Scratch("motif-guide-examples", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            using var owned = invokerOverride is null ? CreateScratchExampleInvoker(parserPath, projectPath) : null;
+            var invoker = invokerOverride ?? owned!;
+            var batch = new PanGlossRequest.Batch(grammarPath, words, timeout)
+            {
+                CollectAnalyses = true,
+                ScreenFirst = true,
+                WorkDirectory = folder,
+            };
+            var outcome = invoker.RunAsync(batch, "guide-check-examples", CancellationToken.None).GetAwaiter().GetResult();
+            if (outcome is PanGlossOutcome.Completed { ReadInPart: true })
+                return (results, "pangloss could not read the project's writing systems.");
+            if (outcome is not PanGlossOutcome.Completed)
+                return (results, string.IsNullOrWhiteSpace(outcome.Message) ? outcome.GetType().Name : outcome.Message);
+            var tsvPath = Path.Combine(folder, "out.tsv");
+            if (!File.Exists(tsvPath))
+                return (results, "pangloss completed without writing out.tsv.");
+            var analysesPath = Path.Combine(folder, "analyses.jsonl");
+            var morphologyByIndex = File.Exists(analysesPath)
+                ? ParseMorphEvidence.ReadFile(analysesPath, words).ToDictionary(row => row.Index)
+                : new Dictionary<int, ParseWordEvidence>();
+            foreach (var row in BatchTsvParser.ReadFile(tsvPath))
+            {
+                var assessed = new AssessedWord(row.Word, row.Outcome.ToStoredOutcome(), [])
+                {
+                    Morphology = morphologyByIndex.GetValueOrDefault(row.Index),
+                };
+                if (GdrExampleEvidenceRepository.Reading("scratch", assessed) is { } reading)
+                    results[row.Word] = reading;
+            }
+            return (results, null);
+        }
+        finally
+        {
+            try { Directory.Delete(folder, recursive: true); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        }
+    }
 
     private static CommandOutcome<T> BaselineChanged<T>() where T : class => CommandOutcome<T>.Refused(new Refusal(
         RefusalCodes.GdrBaselineChanged, FailureReason.Refused,

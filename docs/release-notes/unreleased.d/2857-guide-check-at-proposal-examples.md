@@ -1,0 +1,1 @@
+- `guide check --at <proposalId>` now judges Guide examples (including `"Does not parse"` entries) only against parses of that Proposal's grammar: a current Trial's candidate rows when present, a scratch parse when running checks, or `guide.example-unverified` under `--no-run` instead of reusing the older Baseline's saved answers (#2857).

@@ -1,5 +1,4 @@
 using SIL.Motif.Contract.Commands;
-using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Corpus;
@@ -218,9 +217,8 @@ internal sealed class CorpusStates : IDisposable
             }
             case QueryStateKind.Proposal:
             {
-                if (!CanonicalId.TryParse(state.Value, out _, out _))
-                    return Fail(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
-                        $"'{state.Value}' is not a Proposal id; --{flag} takes baseline, a Proposal id, trial:<jobId>, file:<fwdata>, draft:<name> or retire:<ids>."));
+                if (!QueryState.TryValidateProposalId(flag, state, flag == "at" ? AtKinds : VsKinds, out var invalidProposal))
+                    return Fail(invalidProposal);
                 var traced = TracedGrammar.Resolve(database, project, state.Value, cancellationToken);
                 if (!traced.Succeeded) return Fail(traced.Refusal!);
                 _owners.Add(traced.Value!);

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.Json.Nodes;
 using SIL.LCModel;
@@ -30,7 +31,12 @@ public static class SubjectRunner
 
     /// <summary>Whether <paramref name="at"/> is a state this runner reads; false with the refusal, before any parse is built.</summary>
     internal static bool AtIsRead(string? at, out Refusal? refusal) =>
-        QueryState.TryParse("at", string.IsNullOrWhiteSpace(at) ? QueryState.BaselineText : at, States, "motif query entries --project <fwdata> --at baseline", out _, out refusal);
+        TryParseAt(at, "motif query entries --project <fwdata> --at baseline", out _, out refusal);
+
+    private static bool TryParseAt(string? at, string next, [NotNullWhen(true)] out QueryState? state,
+        [NotNullWhen(false)] out Refusal? refusal) =>
+        QueryState.TryParse("at", string.IsNullOrWhiteSpace(at) ? QueryState.BaselineText : at, States, next, out state, out refusal) &&
+        QueryState.TryValidateProposalId("at", state, States, out refusal);
 
     /// <summary>The refusal a source gets when <paramref name="query"/> lists no allomorphs, null when it does; checked before a parse is built.</summary>
     internal static Refusal? SourceRefusal(SubjectQuery query)
@@ -66,7 +72,7 @@ public static class SubjectRunner
         if (ReadFileGuard.CheckQueryState(at, projectPath, actor, argument: "at") is { } atRefused)
             return CommandOutcome<IReadOnlyList<CommandOutcome<JsonObject>>>.Refused(atRefused);
         var next = $"motif query {queries.FirstOrDefault()?.Subject ?? "entries"} --project <fwdata> --at baseline";
-        if (!QueryState.TryParse("at", string.IsNullOrWhiteSpace(at) ? QueryState.BaselineText : at, States, next, out var state, out var refusal))
+        if (!TryParseAt(at, next, out var state, out var refusal))
             return CommandOutcome<IReadOnlyList<CommandOutcome<JsonObject>>>.Refused(refusal);
         var projectName = string.IsNullOrWhiteSpace(projectPath) ? null : Path.GetFileNameWithoutExtension(projectPath);
         return Open(projectPath, state, (cache, stamp) =>

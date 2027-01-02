@@ -1,0 +1,1 @@
+- `motif_activity` (via `ProposalCommands.List`) now reads Proposal summaries without loading stored Proposal or Draft JSON content, lets `OutOfMemoryException` propagate instead of reporting store inconsistency, and `cli.out-of-memory` now suggests a budget larger than the one that failed instead of always suggesting `2G` (#2797).

@@ -1,0 +1,1 @@
+- `query entries`, `query senses` and `query msas` now refuse an unknown `--at` value cleanly (listing the forms they take and noting that `draft:<name>` is not accepted there, only a Draft's Proposal id) instead of reporting an internal canonical-id length error (#2842).

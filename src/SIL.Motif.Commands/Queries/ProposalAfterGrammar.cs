@@ -77,6 +77,12 @@ internal sealed class ProposalAfterGrammar : IDisposable
     /// <summary>The Trial job whose copy this is, or null for a scratch build.</summary>
     internal string? TrialJobId { get; private init; }
 
+    /// <summary>The normalized Proposal id this grammar represents.</summary>
+    internal string? ProposalId { get; private init; }
+
+    /// <summary>The intent digest of the Proposal content this grammar represents.</summary>
+    internal string? IntentDigest { get; private init; }
+
     /// <summary>
     /// True when a Trial can still describe the Proposal's grammar state: it completed, and every reason freshness
     /// reports is about the parser alone. A Baseline, Proposal or prerequisite change shows as its own reason, even
@@ -147,14 +153,15 @@ internal sealed class ProposalAfterGrammar : IDisposable
             return CommandOutcome<ProposalAfterGrammar>.Refused(ProposalCommands.ProposalLoadRefusal(exception));
         }
 
-        var because = WhyNotTrialCopy(lookup, IntentDigest.Compute(proposal), current.Token);
+        var intentDigest = Contract.Canonicalization.IntentDigest.Compute(proposal);
+        var because = WhyNotTrialCopy(lookup, intentDigest, current.Token);
         if (because is null)
         {
             var trial = lookup.Trial!;
             var root = TrialScratchPath.ForJob(trial.JobId);
             return CommandOutcome<ProposalAfterGrammar>.Success(new ProposalAfterGrammar(lookup.ProjectFileOf(trial.JobId)!, root,
                 trial.Baseline, label, $"the Trial copy of Trial {trial.JobId}, which is current for this Proposal", null)
-                { TrialJobId = trial.JobId });
+                { TrialJobId = trial.JobId, ProposalId = ProposalCommands.NormalizeId(proposalId), IntentDigest = intentDigest });
         }
 
         ProposedProject? copy = null;
@@ -171,7 +178,8 @@ internal sealed class ProposalAfterGrammar : IDisposable
             return CommandOutcome<ProposalAfterGrammar>.Success(new ProposalAfterGrammar(copy.FwDataPath,
                 copy.RootDirectory, current.Token, label,
                 $"a scratch build of the Proposal's current content applied to a copy of Baseline {current.Token.BundleDigest}; " +
-                $"not the Trial copy, because {because}", copy));
+                $"not the Trial copy, because {because}", copy)
+                { ProposalId = ProposalCommands.NormalizeId(proposalId), IntentDigest = intentDigest });
         }
         catch (ProposalRefusalException exception)
         {

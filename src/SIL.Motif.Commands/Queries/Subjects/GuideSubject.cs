@@ -236,8 +236,10 @@ internal static class GuideSubject
     {
         var subject = ReadSubjects.Find(subjectName)!;
         var next = $"motif query {subjectName} --project <fwdata> --at baseline --select form,guide";
-        if (!QueryState.TryParse("at", string.IsNullOrWhiteSpace(at) ? QueryState.BaselineText : at,
-                [QueryStateKind.Baseline, QueryStateKind.Proposal, QueryStateKind.Trial, QueryStateKind.File, QueryStateKind.Draft, QueryStateKind.Retire], next, out var state, out var refusal))
+        QueryStateKind[] allowed = [QueryStateKind.Baseline, QueryStateKind.Proposal, QueryStateKind.Trial, QueryStateKind.File, QueryStateKind.Draft, QueryStateKind.Retire];
+        QueryStateKind[] readable = [QueryStateKind.Baseline, QueryStateKind.Proposal, QueryStateKind.Trial, QueryStateKind.File];
+        if (!QueryState.TryParse("at", string.IsNullOrWhiteSpace(at) ? QueryState.BaselineText : at, allowed, next, out var state, out var refusal) ||
+            !QueryState.TryValidateProposalId("at", state, readable, out refusal))
             return CommandOutcome<T>.Refused(refusal!);
         if (state.Kind is QueryStateKind.Draft or QueryStateKind.Retire)
             return CommandOutcome<T>.Refused(AtBaselineOnly(subject, state.ToString(), next));
