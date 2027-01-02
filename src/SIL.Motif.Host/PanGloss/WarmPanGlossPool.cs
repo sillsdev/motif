@@ -170,7 +170,7 @@ public sealed class WarmPanGlossPool : IDisposable
     /// <summary>The one wall-clock stop for a hang: a load or a request unanswered this long kills the session.</summary>
     internal static readonly TimeSpan HangStop = TimeSpan.FromMinutes(5);
 
-    /// <summary>How many load attempts a session makes before giving up (initial load plus one replacement after a load-timeout).</summary>
+    /// <summary>Initial load plus one replacement after a load-timeout.</summary>
     private const int MaxLoadAttempts = 2;
 
     /// <summary>The maximum length of the sanitized last progress/stderr snippet recorded on a load-timeout.</summary>
@@ -452,31 +452,34 @@ public sealed class WarmPanGlossPool : IDisposable
 
     internal static string? SanitizeDiagnosticSnippet(string? text, int maxLength = MaxDiagnosticSnippetLength)
     {
-        if (string.IsNullOrWhiteSpace(text)) return null;
+        if (string.IsNullOrWhiteSpace(text) || maxLength <= 0) return null;
         var lines = text.Split(['\r', '\n'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        if (lines.Length == 0) return null;
-        var builder = new StringBuilder(lines[^1].Length);
-        var previousSpace = false;
-        foreach (var ch in lines[^1])
+        for (var i = lines.Length - 1; i >= 0; i--)
         {
-            if (char.IsControl(ch) || char.IsWhiteSpace(ch))
+            var builder = new StringBuilder(lines[i].Length);
+            var previousSpace = false;
+            foreach (var ch in lines[i])
             {
-                if (!previousSpace && builder.Length > 0)
+                if (char.IsControl(ch) || char.IsWhiteSpace(ch))
                 {
-                    builder.Append(' ');
-                    previousSpace = true;
+                    if (!previousSpace && builder.Length > 0)
+                    {
+                        builder.Append(' ');
+                        previousSpace = true;
+                    }
+                }
+                else
+                {
+                    builder.Append(ch);
+                    previousSpace = false;
                 }
             }
-            else
-            {
-                builder.Append(ch);
-                previousSpace = false;
-            }
+            var sanitized = builder.ToString().Trim();
+            if (sanitized.Length == 0) continue;
+            if (sanitized.Length <= maxLength) return sanitized;
+            return maxLength <= 3 ? sanitized[^maxLength..] : "..." + sanitized[^(maxLength - 3)..];
         }
-        var sanitized = builder.ToString().Trim();
-        if (sanitized.Length == 0) return null;
-        if (sanitized.Length <= maxLength) return sanitized;
-        return maxLength <= 3 ? sanitized[^maxLength..] : "..." + sanitized[^(maxLength - 3)..];
+        return null;
     }
 
     private static string Normalize(string projectKey) => MachineScope.FullPath(projectKey);
@@ -743,10 +746,14 @@ public sealed class WarmPanGlossPool : IDisposable
                 return $"pid={ProcessId}, age={ageSeconds}s, stderr={stderr}";
             }
 
-            public string FormatForLog(bool willReplace) =>
-                willReplace
+            public string FormatForLog(bool retired, bool willReplace)
+            {
+                if (retired)
+                    return $"load-timeout (attempt {Attempt}/{MaxAttempts}): {FormatSummary()}; session retired while loading";
+                return willReplace
                     ? $"load-timeout (attempt {Attempt}/{MaxAttempts}): {FormatSummary()}; killed and replacing once"
                     : $"load-timeout (attempt {Attempt}/{MaxAttempts}): {FormatSummary()}; replacement also timed out, giving up";
+            }
         }
 
         /// <summary>Each fatal probe outcome keeps its own code: a ceiling stop is memory-ceiling, as in serve.</summary>
@@ -844,12 +851,21 @@ public sealed class WarmPanGlossPool : IDisposable
                 OnExited(child);
             });
             // Stop the child on timeout to unblock ReadLineAsync, keeping handles open until stderr is drained.
+            var stopCompleted = 0;
             using var registration = token.Register(() =>
             {
-                try { StopAndWait(child, pool._options.KillWait, ProjectKey, Key); }
-                catch (Exception exception) when (exception is IOException or ObjectDisposedException or AggregateException)
+                try
+                {
+                    if (StopAndWait(child, pool._options.KillWait, ProjectKey, Key))
+                        Interlocked.Exchange(ref stopCompleted, 1);
+                    else
+                        DisposeAttemptHandles(child, job);
+                }
+                catch (Exception exception) when (exception is IOException or ObjectDisposedException
+                    or AggregateException or System.ComponentModel.Win32Exception)
                 {
                     Trace.TraceWarning("Stopping the timed-out resident parser (pid {0}) failed: {1}", child.Id, exception.Message);
+                    DisposeAttemptHandles(child, job);
                 }
             });
             string? line;
@@ -864,11 +880,14 @@ public sealed class WarmPanGlossPool : IDisposable
             {
                 var age = pool._lane.Clock.GetElapsedTime(startedTimestamp);
                 if (age < TimeSpan.Zero) age = TimeSpan.Zero;
-                var lastStderr = DrainDiagnosticStderr(stderrTask, TimeSpan.FromSeconds(2));
+                var lastStderr = Volatile.Read(ref stopCompleted) == 1
+                    ? DrainDiagnosticStderr(stderrTask, TimeSpan.FromSeconds(2))
+                    : null;
                 DisposeAttemptHandles(child, job);
                 var diagnostic = new LoadTimeoutDiagnostic(child.Id, age, lastStderr, attempt, MaxLoadAttempts);
-                var willReplace = attempt < MaxLoadAttempts && !IsRetired;
-                var logDetail = diagnostic.FormatForLog(willReplace);
+                var retired = IsRetired;
+                var willReplace = attempt < MaxLoadAttempts && !retired;
+                var logDetail = diagnostic.FormatForLog(retired, willReplace);
                 record.LoadTimedOut(child.Id, logDetail);
                 Trace.TraceWarning("WarmPanGlossPool project '{0}': {1}", ProjectKey, logDetail);
                 return LoadAttemptResult.TimedOut(diagnostic);
@@ -938,11 +957,11 @@ public sealed class WarmPanGlossPool : IDisposable
             }
             try
             {
-                StopAndWait(child, pool._options.KillWait, ProjectKey, Key);
                 job.Dispose();
                 child.Dispose();
             }
-            catch (Exception exception) when (exception is IOException or ObjectDisposedException or AggregateException)
+            catch (Exception exception) when (exception is IOException or ObjectDisposedException
+                or AggregateException or System.ComponentModel.Win32Exception)
             {
                 Trace.TraceWarning("Disposing the timed-out resident parser (pid {0}) failed: {1}", child.Id, exception.Message);
             }

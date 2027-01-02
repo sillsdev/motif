@@ -367,7 +367,7 @@ public sealed class WarmPanGlossPoolTests : IDisposable
     {
         using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
         using var installed = TimingLanes.Use(lane);
-        var (slow, slowLog, _) = Project("stepped-load", new { ServeLoadDelayMs = 30_000 });
+        var (slow, slowLog, _) = Project("stepped-load", new { ServeLoadHangCount = 5 });
         using var pool = Pool();
 
         var loading = pool.Prewarm(slow, "t1", slow);
@@ -560,6 +560,7 @@ public sealed class WarmPanGlossPoolTests : IDisposable
     [InlineData(null, null)]
     [InlineData("   \r\n\t  ", null)]
     [InlineData("first\nsecond\t\u0007line\r\n", "second line")]
+    [InlineData("line1\n\u0007\n", "line1")]
     public void SanitizeDiagnosticSnippetNormalizesAndBounds(string? input, string? expected) =>
         Assert.Equal(expected, WarmPanGlossPool.SanitizeDiagnosticSnippet(input));
 

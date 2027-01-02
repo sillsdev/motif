@@ -56,6 +56,13 @@ internal static class Program
 
     /// <summary>Beside a recording copy, one word per trace request a resident serve answered.</summary>
     // Open for one record with ReadWrite sharing, so a test reading the log meanwhile is not denied on Windows.
+    private static void AppendLine(string path, string line)
+    {
+        using var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
+        var bytes = new UTF8Encoding(false).GetBytes(line + "\n");
+        stream.Write(bytes, 0, bytes.Length);
+    }
+
     private static bool ShouldHangLoad(string? directory, int hangCount)
     {
         if (directory is null) return false;
@@ -65,13 +72,6 @@ internal static class Program
             attempt = previous + 1;
         File.WriteAllText(counterPath, attempt.ToString(CultureInfo.InvariantCulture));
         return attempt <= hangCount;
-    }
-
-    private static void AppendLine(string path, string line)
-    {
-        using var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
-        var bytes = new UTF8Encoding(false).GetBytes(line + "\n");
-        stream.Write(bytes, 0, bytes.Length);
     }
 
     internal const string ServeTraceRequestsFileName = "_pangloss-serve-trace-requests.log";
@@ -803,15 +803,15 @@ internal static class Program
         var behaviour = Behaviour.Read(directory, "serve");
         var utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
         var output = new StreamWriter(Console.OpenStandardOutput(), utf8) { AutoFlush = true, NewLine = "\n" };
-        if (behaviour.ServeStartLog is { } startLog)
-            AppendLine(startLog, Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
-        if (behaviour.ServeArgvLog is { } argvLog) AppendLine(argvLog, JsonSerializer.Serialize(args));
         if (behaviour.ServeLoadStderr is { } loadStderr)
         {
             foreach (var stderrLine in loadStderr.Split('\n'))
                 Console.Error.WriteLine(stderrLine);
             Console.Error.Flush();
         }
+        if (behaviour.ServeStartLog is { } startLog)
+            AppendLine(startLog, Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
+        if (behaviour.ServeArgvLog is { } argvLog) AppendLine(argvLog, JsonSerializer.Serialize(args));
         if (behaviour.ServeLoadHangCount > 0 && ShouldHangLoad(directory, behaviour.ServeLoadHangCount))
             Thread.Sleep(Timeout.Infinite);
         if (behaviour.ServeLoadDelayMs > 0) Thread.Sleep(behaviour.ServeLoadDelayMs);
