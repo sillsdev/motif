@@ -1,5 +1,6 @@
 using System.Text.Json;
 using SIL.LCModel;
+using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
@@ -102,6 +103,107 @@ public sealed class MoveSenseToEntryDraftTests(PristineProjectFixture pristine)
             cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(id).Owner.Guid).ToArray();
         Assert.Equal(2, owners.Distinct().Count());
         Assert.DoesNotContain(entryId, owners);
+    }
+
+    [Fact]
+    public void MovingASenseIntoAnExistingEntryThroughADraftFinalizesDryRunsAndApplies()
+    {
+        using var cache = pristine.NewScratch();
+        var path = cache.ProjectId.Path;
+        var vernacular = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+        Guid sourceEntryId = default, sourceMsa1 = default, sourceMsa2 = default, movedSenseId = default, keptSenseId = default;
+        Guid targetEntryId = default, targetMsa = default, targetSenseId = default;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            var pos = services.GetInstance<IPartOfSpeechRepository>().GetObject(pristine.Seed.PartOfSpeechId);
+
+            var source = services.GetInstance<ILexEntryFactory>().Create();
+            sourceEntryId = source.Guid;
+            var sForm = services.GetInstance<IMoStemAllomorphFactory>().Create();
+            source.LexemeFormOA = sForm;
+            sForm.MorphTypeRA = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem);
+            sForm.Form.set_String(cache.DefaultVernWs, "ayu");
+            var m1 = services.GetInstance<IMoStemMsaFactory>().Create();
+            source.MorphoSyntaxAnalysesOC.Add(m1);
+            m1.PartOfSpeechRA = pos;
+            sourceMsa1 = m1.Guid;
+            var m2 = services.GetInstance<IMoStemMsaFactory>().Create();
+            source.MorphoSyntaxAnalysesOC.Add(m2);
+            m2.PartOfSpeechRA = pos;
+            sourceMsa2 = m2.Guid;
+            var kept = services.GetInstance<ILexSenseFactory>().Create();
+            source.SensesOS.Add(kept);
+            kept.Gloss.set_String(cache.DefaultAnalWs, "tree");
+            kept.MorphoSyntaxAnalysisRA = m1;
+            keptSenseId = kept.Guid;
+            var moving = services.GetInstance<ILexSenseFactory>().Create();
+            source.SensesOS.Add(moving);
+            moving.Gloss.set_String(cache.DefaultAnalWs, "kaayu");
+            moving.ImportResidue = TsStringUtils.MakeString("<orig>ayu</orig>", cache.DefaultAnalWs);
+            moving.MorphoSyntaxAnalysisRA = m2;
+            movedSenseId = moving.Guid;
+
+            var target = services.GetInstance<ILexEntryFactory>().Create();
+            targetEntryId = target.Guid;
+            var tForm = services.GetInstance<IMoStemAllomorphFactory>().Create();
+            target.LexemeFormOA = tForm;
+            tForm.MorphTypeRA = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem);
+            tForm.Form.set_String(cache.DefaultVernWs, "kaayu");
+            var tm = services.GetInstance<IMoStemMsaFactory>().Create();
+            target.MorphoSyntaxAnalysesOC.Add(tm);
+            tm.PartOfSpeechRA = pos;
+            targetMsa = tm.Guid;
+            var existing = services.GetInstance<ILexSenseFactory>().Create();
+            target.SensesOS.Add(existing);
+            existing.Gloss.set_String(cache.DefaultAnalWs, "goodness");
+            existing.MorphoSyntaxAnalysisRA = tm;
+            targetSenseId = existing.Guid;
+        });
+        new FwDataProjectLoader().SavePrivate(cache);
+        const string draft = "move-into-existing";
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Move kaayu sense"), TestActors.Person).Succeeded);
+        var morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value;
+
+        var refusedMixed = ProposalCommands.ComposeIntent(new(path, Version, draft, Verb, Json(new
+        {
+            sense = Id(movedSenseId), targetEntry = Id(targetEntryId), form = "kaayu", formWs = vernacular, morphType,
+        })), TestActors.Person);
+        Assert.False(refusedMixed.Succeeded);
+
+        var composed = ProposalCommands.ComposeIntent(new(path, Version, draft, Verb, Json(new
+        {
+            sense = Id(movedSenseId), targetEntry = Id(targetEntryId), targetAnalysis = Id(targetMsa),
+        })), TestActors.Person);
+        Assert.True(composed.Succeeded, composed.Refusal?.Message);
+
+        Assert.True(DraftRationale.Write(path, Version, draft,
+            "The kaayu sense belongs inside the existing kaayu entry without merging ayu.").Succeeded);
+        var finalized = DraftRationale.Finalize(new(path, Version, draft));
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        var stored = ProjectStoreCommand.Run<Proposal>(path, Version, (database, _) =>
+            CommandOutcome<Proposal>.Success(ProposalJsonParser.Parse(new ProposalRepository(database)
+                .Get(CanonicalId.Parse(finalized.Value!.ProposalId)).ProposalJson!)));
+        var proposal = stored.Value!;
+        var move = Assert.Single(proposal.Operations);
+        Assert.Equal(LexSenseMoveOperationKinds.MoveToEntry, move.Kind);
+        Assert.True(LexSenseMovePayload.Parse(move.After!.Value).AllowExisting);
+
+        using var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadScratchCopy(path), "move into existing");
+        var dry = ProposalDryRunner.Run(scratch, proposal);
+        ProposalApplier.Apply(cache, proposal, dry.Anchor, "tester", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
+
+        var sourceAfter = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(sourceEntryId);
+        Assert.Equal([keptSenseId], sourceAfter.SensesOS.Select(s => s.Guid));
+        Assert.Equal(sourceMsa1, sourceAfter.MorphoSyntaxAnalysesOC.Single().Guid);
+        Assert.False(cache.ServiceLocator.GetInstance<ICmObjectRepository>().IsValidObjectId(sourceMsa2));
+
+        var targetAfter = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(targetEntryId);
+        Assert.Equal([targetSenseId, movedSenseId], targetAfter.SensesOS.Select(s => s.Guid));
+        var moved = targetAfter.SensesOS[1];
+        Assert.Equal("kaayu", moved.Gloss.get_String(cache.DefaultAnalWs).Text);
+        Assert.Equal("<orig>ayu</orig>", moved.ImportResidue.Text);
+        Assert.Equal(targetMsa, moved.MorphoSyntaxAnalysisRA.Guid);
     }
 
     private static string Id(Guid guid) => CanonicalId.FromGuid(guid).Value;

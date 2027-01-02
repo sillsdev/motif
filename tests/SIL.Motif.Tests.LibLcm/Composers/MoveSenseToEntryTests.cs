@@ -240,8 +240,177 @@ public sealed class MoveSenseToEntryTests : IDisposable
         using var unknown = JsonDocument.Parse(
             $"{{\"entry\":\"{Id(Guid.NewGuid()).Value}\",\"msa\":\"{Id(Guid.NewGuid()).Value}\",\"fromEntry\":\"{Id(Guid.NewGuid()).Value}\",\"deleteMsa\":null,\"force\":true}}");
         using var missing = JsonDocument.Parse("{}");
+        using var badAllow = JsonDocument.Parse(
+            $"{{\"entry\":\"{Id(Guid.NewGuid()).Value}\",\"msa\":\"{Id(Guid.NewGuid()).Value}\",\"fromEntry\":\"{Id(Guid.NewGuid()).Value}\",\"deleteMsa\":null,\"allowExisting\":\"yes\"}}");
+        using var defaulted = JsonDocument.Parse(
+            $"{{\"entry\":\"{Id(Guid.NewGuid()).Value}\",\"msa\":\"{Id(Guid.NewGuid()).Value}\",\"fromEntry\":\"{Id(Guid.NewGuid()).Value}\",\"deleteMsa\":null}}");
+        using var allowed = JsonDocument.Parse(
+            $"{{\"entry\":\"{Id(Guid.NewGuid()).Value}\",\"msa\":\"{Id(Guid.NewGuid()).Value}\",\"fromEntry\":\"{Id(Guid.NewGuid()).Value}\",\"deleteMsa\":null,\"allowExisting\":true}}");
         Assert.ThrowsAny<Exception>(() => LexSenseMovePayload.Parse(unknown.RootElement));
         Assert.ThrowsAny<Exception>(() => LexSenseMovePayload.Parse(missing.RootElement));
+        Assert.ThrowsAny<Exception>(() => LexSenseMovePayload.Parse(badAllow.RootElement));
+        Assert.False(LexSenseMovePayload.Parse(defaulted.RootElement).AllowExisting);
+        Assert.True(LexSenseMovePayload.Parse(allowed.RootElement).AllowExisting);
+    }
+
+    [Fact]
+    public void ASenseMovesIntoAnExistingEntryKeepingIdentityGlossesExamplesSubsensesAndImportResidueAndRemovesUnusedSourceMsa()
+    {
+        var source = Root("ayu", sharedAnalysis: false, "tree", "kaayu");
+        var target = Root("kaayu-host", sharedAnalysis: true, "existing meaning");
+        ILexSense sub = null!;
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var sense = (ILexSense)Repository.GetObject(source.Senses[1]);
+            sense.Definition.set_String(_cache.DefaultAnalWs, "a derived meaning");
+            sense.ImportResidue = TsStringUtils.MakeString("<res>kept</res>", _cache.DefaultAnalWs);
+            var example = _cache.ServiceLocator.GetInstance<ILexExampleSentenceFactory>().Create();
+            sense.ExamplesOS.Add(example);
+            example.Example.set_String(_cache.DefaultVernWs, "ex-kaayu");
+            sub = _cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+            sense.SensesOS.Add(sub);
+            sub.Gloss.set_String(_cache.DefaultAnalWs, "sub-kaayu");
+            sub.MorphoSyntaxAnalysisRA = sense.MorphoSyntaxAnalysisRA;
+        });
+
+        var operations = MoveSenseToEntryComposer.Build(_cache, new MoveSenseToEntryIntent(
+            Id(source.Senses[1]), TargetEntry: Id(target.Entry)));
+        var move = Assert.Single(operations);
+        Assert.Empty(move.DependsOn);
+        var payload = LexSenseMovePayload.Parse(move.After!.Value);
+        Assert.True(payload.AllowExisting);
+        Assert.Equal(source.OtherMsa!.Value, payload.DeleteMsa!.Value.ToGuid());
+        Assert.Equal(target.Entry, payload.Entry.ToGuid());
+        Assert.Equal(target.Msa, payload.Msa.ToGuid());
+
+        var proposal = Proposal(operations);
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "move-sense-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
+
+        var moved = (ILexSense)Repository.GetObject(source.Senses[1]);
+        Assert.Equal(target.Entry, moved.Owner.Guid);
+        Assert.Equal("kaayu", moved.Gloss.get_String(_cache.DefaultAnalWs).Text);
+        Assert.Equal("a derived meaning", moved.Definition.get_String(_cache.DefaultAnalWs).Text);
+        Assert.Equal("<res>kept</res>", moved.ImportResidue.Text);
+        Assert.Equal(["ex-kaayu"], moved.ExamplesOS.Select(e => e.Example.get_String(_cache.DefaultVernWs).Text));
+        Assert.Same(moved, sub.Owner);
+        Assert.Equal("sub-kaayu", sub.Gloss.get_String(_cache.DefaultAnalWs).Text);
+        Assert.Equal(target.Msa, moved.MorphoSyntaxAnalysisRA.Guid);
+        Assert.Equal(target.Msa, sub.MorphoSyntaxAnalysisRA.Guid);
+
+        var targetEntry = Entry(target.Entry);
+        Assert.Equal([target.Senses[0], source.Senses[1]], targetEntry.SensesOS.Select(s => s.Guid));
+        var oldEntry = Entry(source.Entry);
+        Assert.Equal([source.Senses[0]], oldEntry.SensesOS.Select(s => s.Guid));
+        Assert.Equal(source.Msa, Assert.Single(oldEntry.MorphoSyntaxAnalysesOC).Guid);
+        Assert.False(Repository.IsValidObjectId(source.OtherMsa!.Value));
+    }
+
+    [Fact]
+    public void MovingIntoAnExistingEntryWithSeveralAnalysesRequiresTargetAnalysisAndHonorsIt()
+    {
+        var source = Root("ayu", sharedAnalysis: true, "tree", "kaayu");
+        var target = Root("target", sharedAnalysis: false, "one", "two");
+
+        var missing = Assert.Throws<InvalidOperationException>(() =>
+            MoveSenseToEntryComposer.Build(_cache, new MoveSenseToEntryIntent(
+                Id(source.Senses[1]), TargetEntry: Id(target.Entry))));
+        Assert.Contains("targetAnalysis", missing.Message, StringComparison.Ordinal);
+        Assert.Contains(Id(target.Msa).Value, missing.Message, StringComparison.Ordinal);
+        Assert.Contains(Id(target.OtherMsa!.Value).Value, missing.Message, StringComparison.Ordinal);
+
+        var operations = MoveSenseToEntryComposer.Build(_cache, new MoveSenseToEntryIntent(
+            Id(source.Senses[1]), TargetEntry: Id(target.Entry), TargetAnalysis: Id(target.OtherMsa!.Value)));
+        var proposal = Proposal(operations);
+        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "move-sense-tests", "",
+            SIL.Motif.Contract.Requests.ApplyModes.Person);
+
+        var moved = (ILexSense)Repository.GetObject(source.Senses[1]);
+        Assert.Equal(target.Entry, moved.Owner.Guid);
+        Assert.Equal(target.OtherMsa!.Value, moved.MorphoSyntaxAnalysisRA.Guid);
+        Assert.Equal(source.Msa, Assert.Single(Entry(source.Entry).MorphoSyntaxAnalysesOC).Guid);
+    }
+
+    [Fact]
+    public void MovingIntoAnExistingEntryRefusesMissingSameEmptyOrMismatchedTargets()
+    {
+        var source = Root("ayu", sharedAnalysis: true, "tree", "kaayu");
+        var target = Root("target", sharedAnalysis: true, "other");
+        Guid emptyEntryId = default;
+        Guid affixEntryId = default;
+        Guid affixMsaId = default;
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var services = _cache.ServiceLocator;
+            var empty = services.GetInstance<ILexEntryFactory>().Create();
+            emptyEntryId = empty.Guid;
+            var affix = services.GetInstance<ILexEntryFactory>().Create();
+            affixEntryId = affix.Guid;
+            var form = services.GetInstance<IMoAffixAllomorphFactory>().Create();
+            affix.LexemeFormOA = form;
+            form.MorphTypeRA = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphSuffix);
+            form.Form.set_String(_cache.DefaultVernWs, "ing");
+            var infl = services.GetInstance<IMoInflAffMsaFactory>().Create();
+            affix.MorphoSyntaxAnalysesOC.Add(infl);
+            infl.PartOfSpeechRA = services.GetInstance<IPartOfSpeechRepository>().GetObject(_seed.PartOfSpeechId);
+            affixMsaId = infl.Guid;
+        });
+
+        Assert.Contains("does not exist", Assert.Throws<InvalidOperationException>(() =>
+            MoveSenseToEntryComposer.Build(_cache, new MoveSenseToEntryIntent(
+                Id(source.Senses[1]), TargetEntry: Id(Guid.NewGuid())))).Message, StringComparison.Ordinal);
+
+        Assert.Contains("must differ", Assert.Throws<InvalidOperationException>(() =>
+            MoveSenseToEntryComposer.Build(_cache, new MoveSenseToEntryIntent(
+                Id(source.Senses[1]), TargetEntry: Id(source.Entry)))).Message, StringComparison.Ordinal);
+
+        Assert.Contains("has no analysis", Assert.Throws<InvalidOperationException>(() =>
+            MoveSenseToEntryComposer.Build(_cache, new MoveSenseToEntryIntent(
+                Id(source.Senses[1]), TargetEntry: Id(emptyEntryId)))).Message, StringComparison.Ordinal);
+
+        Assert.Contains("not an analysis of target entry", Assert.Throws<InvalidOperationException>(() =>
+            MoveSenseToEntryComposer.Build(_cache, new MoveSenseToEntryIntent(
+                Id(source.Senses[1]), TargetEntry: Id(target.Entry), TargetAnalysis: Id(source.Msa)))).Message, StringComparison.Ordinal);
+
+        // Moving into an affix entry with a stem analysis attached is refused.
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var affix = Entry(affixEntryId);
+            StemMsa(affix, _cache.ServiceLocator.GetInstance<IPartOfSpeechRepository>().GetObject(_seed.PartOfSpeechId));
+        });
+        var stemOnAffix = Entry(affixEntryId).MorphoSyntaxAnalysesOC.Single(m => m is IMoStemMsa);
+        Assert.Contains("affix form", Assert.Throws<InvalidOperationException>(() =>
+            MoveSenseToEntryComposer.Build(_cache, new MoveSenseToEntryIntent(
+                Id(source.Senses[1]), TargetEntry: Id(affixEntryId), TargetAnalysis: Id(stemOnAffix.Guid)))).Message,
+            StringComparison.Ordinal);
+
+        // Explicit valid affix analysis on affix target succeeds in composition.
+        Assert.Single(MoveSenseToEntryComposer.Build(_cache, new MoveSenseToEntryIntent(
+            Id(source.Senses[1]), TargetEntry: Id(affixEntryId), TargetAnalysis: Id(affixMsaId))));
+    }
+
+    [Fact]
+    public void IntentParserSeparatesNewEntryAndExistingEntryModes()
+    {
+        var sense = Id(Guid.NewGuid()).Value;
+        var target = Id(Guid.NewGuid()).Value;
+        var analysis = Id(Guid.NewGuid()).Value;
+        var morphType = Id(MoMorphTypeTags.kguidMorphStem).Value;
+
+        using var existing = JsonDocument.Parse(
+            $"{{\"sense\":\"{sense}\",\"targetEntry\":\"{target}\",\"targetAnalysis\":\"{analysis}\"}}");
+        var parsedExisting = MoveSenseToEntryIntentParser.Parse(existing.RootElement);
+        Assert.Equal(target, parsedExisting.TargetEntry!.Value.Value);
+        Assert.Equal(analysis, parsedExisting.TargetAnalysis!.Value.Value);
+        Assert.Null(parsedExisting.Form);
+
+        using var mixed = JsonDocument.Parse(
+            $"{{\"sense\":\"{sense}\",\"targetEntry\":\"{target}\",\"form\":\"kaayu\",\"formWs\":\"ceb\",\"morphType\":\"{morphType}\"}}");
+        Assert.ThrowsAny<Exception>(() => MoveSenseToEntryIntentParser.Parse(mixed.RootElement));
+
+        using var orphanAnalysis = JsonDocument.Parse(
+            $"{{\"sense\":\"{sense}\",\"targetAnalysis\":\"{analysis}\",\"form\":\"kaayu\",\"formWs\":\"ceb\",\"morphType\":\"{morphType}\"}}");
+        Assert.ThrowsAny<Exception>(() => MoveSenseToEntryIntentParser.Parse(orphanAnalysis.RootElement));
     }
 
     private IReadOnlyList<OperationEnvelope> Compose(Guid sense, string form) =>

@@ -8,9 +8,9 @@ public sealed record IssueWordItem(string Form, string? Effect);
 /// <summary>A link on an issue.</summary>
 /// <param name="Kind"><c>blocked-by</c>, <c>found-during</c>, <c>follow-up-of</c>, <c>resolves</c>, <c>guide</c> or <c>needs-decision</c>.</param>
 /// <param name="Ref">A <c>BI-n</c>, an external reference such as <c>pangloss#891</c>, a Proposal id, a section number, or for a needs-decision link the role.</param>
-/// <param name="External">Whether the reference is text Motif does not resolve.</param>
+/// <param name="External">Whether the reference is text Motif does not resolve. Motif does not check outside references automatically.</param>
 /// <param name="Text">For a needs-decision link, the question.</param>
-/// <param name="Cleared">Whether the link no longer holds: a decision answered, or a blocker closed.</param>
+/// <param name="Cleared">Whether the link no longer holds: a decision answered, or an issue blocker closed. Outside blockers are never checked or cleared automatically and must be unlinked.</param>
 /// <param name="Answer">For a cleared needs-decision link, the recorded answer.</param>
 public sealed record IssueLinkItem(string Kind, string Ref, bool External, string? Text, bool Cleared, string? Answer)
 {
