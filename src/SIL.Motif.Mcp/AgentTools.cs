@@ -217,7 +217,8 @@ internal static class AgentTools
             AgentClass.Draft,
             Schema.Object([("file", Schema.String("Path of the edited record file, exported from this project. Give this or dir."), false),
                 ("dir", Schema.String("A folder of *.fw.md record files, imported as one Proposal. Give this or file."), false),
-                ("draft", Schema.String("A new Draft name to stage the operations in. Leave it out for a dry run that writes nothing."), false),
+                ("draft", Schema.String("A new Draft name to stage the operations in, or an existing open Draft when append is true. Leave it out for a dry run that writes nothing."), false),
+                ("append", Schema.Boolean("Needs a draft name: add the staged operations to an existing open Draft instead of creating a new one, with the usual conflict checks. Default false."), false),
                 ("cursor", Schema.String("The nextCursor of the previous response. The first response is a counts-only summary whose nextCursor starts the first page of changes, operations and refusals. For dir, it lists the file rows from that page."), false),
                 ("limit", Schema.Integer("Asks for a page instead of the summary: how many changes, operations and refusals to return (default 25), or with dir and rows or cursor, how many file rows (default 25). Maximum 200; a page holds fewer when it would pass 32 KB.", 1, 200), false),
                 ("rows", Schema.Boolean("With dir: list the file rows, the first page, instead of only the summary."), false),
@@ -237,7 +238,7 @@ internal static class AgentTools
             FieldNames = new Dictionary<string, string?>
             {
                 ["FilePath"] = "file", ["DirPath"] = "dir", ["DraftName"] = "draft", ["Cursor"] = "cursor", ["Limit"] = "limit", ["Rows"] = "rows", ["Strict"] = "strict",
-                ["RefusedOnly"] = "refused_only", ["Source"] = "source", ["Revision"] = "revision", ["Licence"] = "licence", ["ReportPath"] = null,
+                ["RefusedOnly"] = "refused_only", ["Source"] = "source", ["Revision"] = "revision", ["Licence"] = "licence", ["ReportPath"] = null, ["Append"] = "append",
             },
         },
 
@@ -871,7 +872,8 @@ internal static class AgentTools
             context.ProjectPath, file, args.Optional("draft"), args.Optional("cursor"),
             args.OptionalBoolean("strict") ?? false, dir, dir is not null && (args.Has("cursor") || args.OptionalBoolean("rows") == true) ? true : null,
             args.OptionalBoolean("refused_only") == true ? true : null, null, args.Optional("source"),
-            args.Optional("revision"), args.Optional("licence"), args.OptionalInt("limit"), Autonomous: true), context.Actor));
+            args.Optional("revision"), args.Optional("licence"), args.OptionalInt("limit"), Autonomous: true,
+            Append: args.OptionalBoolean("append") ?? false), context.Actor));
     }
 
     private static ToolOutcome StartProposal(ServerContext context, ToolArgs args)

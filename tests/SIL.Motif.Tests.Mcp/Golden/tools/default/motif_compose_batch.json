@@ -13209,7 +13209,11 @@
                   "properties": {
                     "tag": {
                       "type": "string",
-                      "description": "The Attribution tag: source, @, revision, a space, then the licence, such as lang-sme@9ba7be7 GPL-3.0."
+                      "description": "The Attribution tag to write: source, @, revision, a space, then the licence, such as lang-sme@9ba7be7 GPL-3.0. Omit or pass empty string with replaceTag to remove replaceTag."
+                    },
+                    "replaceTag": {
+                      "type": "string",
+                      "description": "Optional existing Attribution tag to replace with tag, or remove when tag is empty or omitted. Refused on any entry whose Bibliography does not hold this exact tag."
                     },
                     "analysisWs": {
                       "type": "string",
@@ -13237,7 +13241,6 @@
                   },
                   "additionalProperties": false,
                   "required": [
-                    "tag",
                     "entries"
                   ]
                 },

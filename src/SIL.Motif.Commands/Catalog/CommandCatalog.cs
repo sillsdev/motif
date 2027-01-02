@@ -70,7 +70,7 @@ public static class CommandCatalog
         ComposerIndex.ByVerb.GetValueOrDefault(verb)?.CliUsage is { } usage
         ? usage
         : verb == "compose-set-entry-attribution"
-        ? verb + " --draft <name> --project <fwdata> --intent '<closed intent JSON>', or --entries-file <file> --tag '<source>@<revision> <licence>' [--analysis-ws <tag>] in place of --intent [--json]"
+        ? verb + " --draft <name> --project <fwdata> --intent '<closed intent JSON>', or --entries-file <file> [--replace-tag '<old>'] [--tag '<source>@<revision> <licence>'] [--analysis-ws <tag>] in place of --intent [--json]"
         : verb == "compose-edit-text-notes"
         ? verb + " --draft <name> --project <fwdata> --intent '<closed intent JSON>', or --notes-tsv <file> [--analysis-ws <tag>] in place of --intent [--json]"
         : verb + " --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]";
@@ -246,8 +246,8 @@ public static class CommandCatalog
         {
             Cli = new CliCommandMetadata("Commands", "import", new[]
             {
-                "import --project <fwdata> --file <path> [--draft <name> [--strict]] [--cursor <c>] [--limit <n>] [--json]",
-                "import --project <fwdata> --dir <folder> [--draft <name> [--strict]] [--rows [--cursor <c>] [--limit <n>] [--refused-only]] " +
+                "import --project <fwdata> --file <path> [--draft <name> [--strict] [--append]] [--cursor <c>] [--limit <n>] [--json]",
+                "import --project <fwdata> --dir <folder> [--draft <name> [--strict] [--append]] [--rows [--cursor <c>] [--limit <n>] [--refused-only]] " +
                 "[--report <file.jsonl>] [--source <text>] [--revision <text>] [--licence <text>] [--json]",
             })
             {
@@ -259,6 +259,7 @@ public static class CommandCatalog
                         new CliOptionSpec("dir", CliOptionKind.Value, Placeholder: "<folder>")),
                     CliCommandSyntax.Opt("draft", "<name>"),
                     CliCommandSyntax.Flag("strict"),
+                    CliCommandSyntax.Flag("append"),
                     CliCommandSyntax.Opt("cursor", "<c>"),
                     CliCommandSyntax.Opt("limit", "<n>"),
                     CliCommandSyntax.Flag("rows"),

@@ -1,0 +1,1 @@
+- `motif import --draft <name> --append` (and MCP `append`) now adds imported record edits into an existing open Draft with standard validation and conflict checks, and `compose-set-entry-attribution` now accepts `replaceTag` (`--replace-tag`) to replace or, with an empty or omitted `tag`, remove a named Bibliography attribution tag (#2817).

@@ -2601,11 +2601,12 @@
   },
   "compose-set-entry-attribution": {
     "title": "Tag entries with their source",
-    "description": "Stages, for many lexical entries at once, the Attribution tag <source>@<revision> <licence> in each entry's Bibliography, written after any Bibliography text already there. An entry that already carries the tag stages nothing, so the command is safe to run again. Give one intent with many entries, or --entries-file and --tag; nothing touches the live project until Apply.",
+    "description": "Stages, for many lexical entries at once, adding, replacing or removing the Attribution tag <source>@<revision> <licence> in each entry's Bibliography. Adding writes after any Bibliography text already there and is safe to run again. Give replaceTag (--replace-tag) with tag to replace an existing tag, or with an empty or omitted tag to remove it; entries whose Bibliography does not hold the old tag are refused. Give one intent with many entries, or --entries-file with --tag and/or --replace-tag; nothing touches the live project until Apply.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
-      "tag": "The Attribution tag: source, @, revision, a space, then the licence, such as lang-sme@9ba7be7 GPL-3.0.",
+      "tag": "The Attribution tag to write: source, @, revision, a space, then the licence, such as lang-sme@9ba7be7 GPL-3.0. Omit or pass empty string with replaceTag to remove replaceTag.",
+      "replaceTag": "Optional existing Attribution tag to replace with tag, or remove when tag is empty or omitted. Refused on any entry whose Bibliography does not hold this exact tag.",
       "analysisWs": "Analysis writing system the tag is written in; the project's default analysis writing system when omitted.",
       "entries": "The entries to tag: each has entry (an entry id) and optionally at, a label such as line 7 that refusals quote."
     },

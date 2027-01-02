@@ -269,4 +269,50 @@ public sealed class SetEntryAttributionComposerTests(PristineProjectFixture pris
             Assert.Throws<ContractParseException>(() => AttributionTag.Parse(bad, "test"));
         Assert.Equal("CC BY-SA 4.0", AttributionTag.Parse("tam-gloss@1a2b CC BY-SA 4.0", "test").Licence);
     }
+
+    [Fact]
+    public void ReplaceTagReplacesInPlacePreservesOtherTagsAndRefusesEntriesWithoutOldTag()
+    {
+        const string oldTag = "old-src@1111111 MIT";
+        const string keepTag = "keep-src@2222222 CC-BY-4.0";
+        Set(First, $"{keepTag}; {oldTag}; trailing note");
+        Set(Second, keepTag);
+
+        var missing = new SetEntryAttributionIntent(AttributionTag.Parse(Tag, "test"),
+            [new(CanonicalId.FromGuid(First.Guid), "line 1"), new(CanonicalId.FromGuid(Second.Guid), "line 2")],
+            ReplaceTag: AttributionTag.Parse(oldTag, "test"));
+        var refusal = Assert.Throws<ContractParseException>(() => SetEntryAttributionComposer.Build(_cache, missing));
+        Assert.Contains("entry 2 (line 2)", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains(oldTag, refusal.Message, StringComparison.Ordinal);
+
+        var replace = new SetEntryAttributionIntent(AttributionTag.Parse(Tag, "test"),
+            [new(CanonicalId.FromGuid(First.Guid))], ReplaceTag: AttributionTag.Parse(oldTag, "test"));
+        var operations = SetEntryAttributionComposer.Build(_cache, replace);
+        Assert.Equal(AttributionOperationKinds.ReplaceInBibliography, Assert.Single(operations).Kind);
+        Run(operations);
+
+        Assert.Equal($"{keepTag}; {Tag}; trailing note", Bibliography(First));
+    }
+
+    [Fact]
+    public void ReplaceTagWithEmptyNewTagRemovesOnlyTheNamedTagCleanly()
+    {
+        const string wrong = "isl-patronymic@abc123 CC-BY-4.0";
+        const string right = "NTREX-128@2022 CC-BY-SA-4.0";
+        Set(First, $"{wrong}; {right}");
+        Set(Second, wrong);
+
+        var remove = new SetEntryAttributionIntent(null,
+            [new(CanonicalId.FromGuid(First.Guid)), new(CanonicalId.FromGuid(Second.Guid))],
+            ReplaceTag: AttributionTag.Parse(wrong, "test"));
+        Run(SetEntryAttributionComposer.Build(_cache, remove));
+
+        Assert.Equal(right, Bibliography(First));
+        Assert.Equal(string.Empty, Bibliography(Second));
+
+        Set(First, $"{right}; {wrong}");
+        Run(SetEntryAttributionComposer.Build(_cache, new(null, [new(CanonicalId.FromGuid(First.Guid))],
+            ReplaceTag: AttributionTag.Parse(wrong, "test"))));
+        Assert.Equal(right, Bibliography(First));
+    }
 }

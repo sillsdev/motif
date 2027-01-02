@@ -111,6 +111,8 @@ public static class ChangeVocabulary
             [WfiWordformSpellingStatusOperationKinds.SetSpellingStatus] = Spelling,
             [AttributionOperationKinds.AppendToBibliography] =
                 Word("entry-attribution", "entry attribution", "entry attributions", "Record an entry's attribution"),
+            [AttributionOperationKinds.ReplaceInBibliography] =
+                Word("entry-attribution", "entry attribution", "entry attributions", "Replace or remove an entry's attribution"),
             [AttributionOperationKinds.AppendToDescription] =
                 Word("project-attribution", "project attribution", "project attributions", "Record the project's attribution"),
         };
