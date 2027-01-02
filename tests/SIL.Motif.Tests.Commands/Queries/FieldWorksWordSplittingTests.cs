@@ -146,6 +146,26 @@ public sealed class FieldWorksWordSplittingTests(PristineProjectFixture pristine
     }
 
     [Fact]
+    public void ADeclaredApostropheAtAWordEdgeIsWarnedOfWithoutTouchingMedialOrDoubleQuotedWords()
+    {
+        var texts = Directory.CreateDirectory(Path.Combine(_folder, "texts")).FullName;
+        var more = Directory.CreateDirectory(Path.Combine(_folder, "more")).FullName;
+        File.WriteAllText(Path.Combine(texts, "a.txt"), "isa\u2019n\u0131n \u2018ev\u2019 evler\u2019 \u2019saat \"ev\" \u2019");
+        File.WriteAllText(Path.Combine(more, "b.txt"), "'ev'");
+
+        var curly = CorpusWordList.Load(texts, FieldWorksWordSplitter.For(Project("\u2019"), new CorpusOptions()));
+        var straight = CorpusWordList.LoadMany([texts, more], FieldWorksWordSplitter.For(Project("'\u2019"), new CorpusOptions()), out _);
+
+        Assert.Equal(["ev", "evler\u2019", "ev\u2019", "isa\u2019n\u0131n", "\u2019", "\u2019saat"],
+            curly.Words.Select(word => word.Form).Order(StringComparer.Ordinal));
+        Assert.Collection(curly.Warnings,
+            warning => Assert.Contains("U+2019 (\u2019) at a word edge 3 times,", warning, StringComparison.Ordinal));
+        Assert.Collection(straight.Warnings,
+            warning => Assert.Contains("U+0027 (') at a word edge 2 times,", warning, StringComparison.Ordinal),
+            warning => Assert.Contains("U+2019 (\u2019) at a word edge 3 times,", warning, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void AProjectWithNoWritingSystemFileSplitsAsOneThatDeclaresNoValidCharacters()
     {
         var project = Project("'");
