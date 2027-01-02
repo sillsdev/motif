@@ -104,6 +104,50 @@ public sealed class IssueProposalTextTests
         Assert.Contains("More: --cursor cursor-1", text, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void OutsideBlockersSayTheyAreNotCheckedAutomaticallyAndGiveTheExactUnlinkCommand()
+    {
+        var item = new IssueView(
+            "BI-7", "Wait on parser", null, null, null, [], null, null, [], [], false, null, 1,
+            [], "open", null, null, true, null, null, null, null, null,
+            [
+                new IssueLinkItem("blocked-by", "pangloss#891", true, null, false, null),
+                new IssueLinkItem("blocked-by", "BI-3", false, null, false, null),
+                new IssueLinkItem("blocked-by", "motif#100", true, null, true, null),
+            ],
+            [], null, "person", null, "2026-12-24T10:00:00Z", "person", "2026-12-24T10:00:00Z",
+            7, "record", null, null, [], []);
+
+        var shown = IssueRenderer.RenderItem(new IssueResponse(item));
+        Assert.Contains(
+            "Blocked by pangloss#891 (outside blocker; Motif does not check outside blockers automatically; clear with: motif issue unlink BI-7 --blocked-by pangloss#891)",
+            shown, StringComparison.Ordinal);
+        Assert.Contains("  Blocked by BI-3" + Environment.NewLine, shown, StringComparison.Ordinal);
+        Assert.Contains("  Blocked by motif#100 (cleared)" + Environment.NewLine, shown, StringComparison.Ordinal);
+
+        var listed = IssueRenderer.RenderList(new IssueListResponse([item], 1, null) { OpenTotal = 1, BlockedTotal = 1 });
+        Assert.Contains("blocked by pangloss#891 (not checked automatically), BI-3", listed, StringComparison.Ordinal);
+        Assert.Contains(
+            "Outside blocker pangloss#891: Motif does not check outside blockers automatically; clear with: motif issue unlink BI-7 --blocked-by pangloss#891",
+            listed, StringComparison.Ordinal);
+        Assert.DoesNotContain("motif#100", listed, StringComparison.Ordinal);
+
+        var proposalMeta = IssueRenderer.RenderProposalMeta(new ProposalMetaResponse(
+            new ProposalMetaView("prop-1", [], [new IssueLinkItem("blocked-by", "pangloss#891", true, null, false, null)], true)));
+        Assert.Contains(
+            "Blocked by pangloss#891 (outside blocker; Motif does not check outside blockers automatically; clear with: motif proposal unlink prop-1 --blocked-by pangloss#891)",
+            proposalMeta, StringComparison.Ordinal);
+
+        var projection = new ProposalDetailProjection("prop-1", "draft", "Test", null, null, [])
+        {
+            Links = [new IssueLinkItem("blocked-by", "pangloss#891", true, null, false, null)],
+        };
+        var projected = SIL.Motif.Projection.Rendering.ProjectionTextRenderer.Render(projection);
+        Assert.Contains(
+            "outside blocker; Motif does not check outside blockers automatically; clear with: motif proposal unlink prop-1 --blocked-by pangloss#891",
+            projected, StringComparison.Ordinal);
+    }
+
     private static string Render(IssueProposalItem proposal) => IssueRenderer.RenderItem(new IssueResponse(
         new IssueView("BI-1", "Gloss", null, null, null, [], null, null, [], [], false, null, 1, [],
             "closed", null, "done", false, null, null, null, null, null, [], [], null, "", null, "", "", "",

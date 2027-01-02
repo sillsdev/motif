@@ -86,7 +86,11 @@ public static class ProjectionTextRenderer
             sb.AppendLine($"  labels:              {string.Join(", ", labels)}");
         foreach (var link in projection.Links ?? [])
             sb.AppendLine($"  link:                {link.Kind} {link.Ref}" + (link.Text is null ? "" : $" ({link.Text})") +
-                (link.NotInProject ? " (not in this project)" : "") + (link.Cleared ? " (cleared)" : "") + (link.Answer is null ? "" : $" -> {link.Answer}"));
+                (link.NotInProject ? " (not in this project)" : "") +
+                (link is { Kind: "blocked-by", External: true, Cleared: false }
+                    ? $" (outside blocker; Motif does not check outside blockers automatically; clear with: motif proposal unlink {projection.ProposalId} --blocked-by {link.Ref})"
+                    : "") +
+                (link.Cleared ? " (cleared)" : "") + (link.Answer is null ? "" : $" -> {link.Answer}"));
         if (projection.RecordImportIncomplete is { } incomplete)
         {
             var verb = projection.Status switch

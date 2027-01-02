@@ -5,7 +5,7 @@ using SIL.Motif.Runner.Composers;
 
 namespace SIL.Motif.Commands;
 
-/// <summary>Moves a sense, with its sub-senses and examples, out of its entry into a new entry of its own.</summary>
+/// <summary>Moves a sense, with its sub-senses, examples and import residue, out of its entry into a new entry or an existing target entry.</summary>
 internal sealed class MoveSenseToEntryDefinition : ComposerDefinition<MoveSenseToEntryIntent>
 {
     /// <inheritdoc />
@@ -20,15 +20,21 @@ internal sealed class MoveSenseToEntryDefinition : ComposerDefinition<MoveSenseT
     /// <inheritdoc />
     public override IntentShape Shape { get; } = IntentShape.Of(
         Field.Id("sense", IdRole.Target, required: true),
-        Field.Text("form", required: true),
-        Field.Text("formWs", required: true),
-        Field.Id("morphType", IdRole.Reference, required: true),
+        Field.Text("form"),
+        Field.Text("formWs"),
+        Field.Id("morphType", IdRole.Reference),
         Field.Nested("msa", IntentShape.Of(
             Field.Choice("kind", ["stem", "inflectional", "derivational", "unclassified"], required: true),
             Field.Id("category", IdRole.Reference, required: true),
             Field.Id("toCategory", IdRole.Reference, nullable: true),
             Field.Ids("slots", IdRole.Reference),
-            Field.Id("inflectionClass", IdRole.Reference))));
+            Field.Id("inflectionClass", IdRole.Reference))),
+        Field.Id("targetEntry", IdRole.Reference),
+        Field.Id("targetAnalysis", IdRole.Reference))
+        .Together("form", "formWs", "morphType")
+        .ExclusiveChoice(
+            ("form", ["targetEntry", "targetAnalysis"]),
+            ("targetEntry", ["form", "formWs", "morphType", "msa"]));
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =
