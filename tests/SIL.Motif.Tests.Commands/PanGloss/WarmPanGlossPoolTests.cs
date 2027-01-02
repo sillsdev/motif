@@ -372,12 +372,206 @@ public sealed class WarmPanGlossPoolTests : IDisposable
 
         var loading = pool.Prewarm(slow, "t1", slow);
         await Wait.UntilAsync(() => Lines(slowLog).Length == 1, "Timed out waiting for the loader to start");
+        var firstPid = int.Parse(Lines(slowLog)[0]);
         Assert.False(loading.IsCompleted);
         lane.Advance(WarmPanGlossPool.HangStop);
-        var timedOut = await Wait.Bound(loading, "the prewarm load to time out after HangStop", TimeSpan.FromSeconds(60));
+
+        await Wait.UntilAsync(() => Lines(slowLog).Length == 2, "Timed out waiting for the replacement loader to start");
+        var secondPid = int.Parse(Lines(slowLog)[1]);
+        Assert.NotEqual(firstPid, secondPid);
+        Assert.False(Alive(firstPid));
+        Assert.False(loading.IsCompleted);
+        lane.Advance(WarmPanGlossPool.HangStop);
+
+        var timedOut = await Wait.Bound(loading, "the replacement prewarm load to time out after HangStop", TimeSpan.FromSeconds(60));
 
         Assert.Equal("load-timeout", timedOut.FailureCode);
-        Assert.False(Alive(int.Parse(Lines(slowLog)[0])));
+        Assert.Contains($"pid={firstPid}", timedOut.FailureMessage);
+        Assert.Contains($"pid={secondPid}", timedOut.FailureMessage);
+        Assert.False(Alive(firstPid));
+        Assert.False(Alive(secondPid));
+    }
+
+    [Fact]
+    public async Task AFirstLoadTimeoutLogsDiagnosticsKillsReplacesOnceAndSucceedsOnReplacement()
+    {
+        using var relocated = PanGlossInvocationStore.RelocateForTest(Path.Combine(_root, "records-retry"));
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var installed = TimingLanes.Use(lane);
+        var (grammar, startLog, _) = Project("load-retry-once", new
+        {
+            ServeLoadHangCount = 1,
+            ServeLoadStderr = "loading lexicon\ncompiling rule 42\twith\u0007control\n   \n",
+        });
+        using var pool = Pool();
+        var warnings = new CapturingListener();
+        Trace.Listeners.Add(warnings);
+        try
+        {
+            using (PanGlossInvocationStore.BeginScope("job-load-retry"))
+            {
+                var loading = pool.Prewarm(grammar, "t1", grammar);
+                await Wait.UntilAsync(() => Lines(startLog).Length == 1, "Timed out waiting for the first loader to start");
+                var firstPid = int.Parse(Lines(startLog)[0]);
+                Assert.False(loading.IsCompleted);
+
+                lane.Advance(WarmPanGlossPool.HangStop);
+
+                var state = await Wait.Bound(loading, "the replacement loader to become ready", TimeSpan.FromSeconds(60));
+                Assert.Equal(WarmSessionState.Ready, state);
+
+                var pids = Lines(startLog).Select(int.Parse).ToArray();
+                Assert.Equal(2, pids.Length);
+                var secondPid = pids[1];
+                Assert.NotEqual(firstPid, secondPid);
+                await Wait.UntilAsync(() => !Alive(firstPid), "Timed out waiting for the stuck first loader to exit");
+                Assert.True(Alive(secondPid));
+
+                var answer = await pool.TryWordAsync(grammar, "t1", grammar, "motifa", true, CancellationToken.None);
+                Assert.IsType<WarmParseResult.Completed>(answer);
+                Assert.Equal(2, Lines(startLog).Length);
+
+                var serveRecords = PanGlossInvocationStore.Read("job-load-retry", 0, null)!.Items
+                    .Where(record => record.Subcommand == "serve")
+                    .OrderBy(record => record.Sequence)
+                    .ToList();
+                Assert.Equal(2, serveRecords.Count);
+
+                var timedOutRecord = serveRecords[0];
+                Assert.Equal("timed-out", timedOutRecord.Status);
+                Assert.Equal("deadline", timedOutRecord.StopReason);
+                Assert.Equal(firstPid, timedOutRecord.ServeProcessId);
+                Assert.Contains($"pid={firstPid}", timedOutRecord.Detail);
+                Assert.Contains("age=300s", timedOutRecord.Detail);
+                Assert.Contains("stderr=compiling rule 42 with control", timedOutRecord.Detail);
+                Assert.DoesNotContain("loading lexicon", timedOutRecord.Detail);
+                Assert.Contains("killed and replacing once", timedOutRecord.Detail);
+
+                var replacementRecord = serveRecords[1];
+                Assert.Equal("completed", replacementRecord.Status);
+                Assert.Null(replacementRecord.StopReason);
+                Assert.Equal(secondPid, replacementRecord.ServeProcessId);
+                Assert.Contains($"replacing timed-out pid {firstPid}", replacementRecord.Detail);
+                Assert.Contains("loaded in", replacementRecord.Detail);
+
+                var warning = Assert.Single(warnings.Messages,
+                    message => message.Contains($"pid={firstPid}", StringComparison.Ordinal));
+                Assert.Contains("age=300s", warning);
+                Assert.Contains("stderr=compiling rule 42 with control", warning);
+            }
+        }
+        finally { Trace.Listeners.Remove(warnings); }
+    }
+
+    [Fact]
+    public async Task TwoConsecutiveLoadTimeoutsKillBothRecordDiagnosticsAndStopRetrying()
+    {
+        using var relocated = PanGlossInvocationStore.RelocateForTest(Path.Combine(_root, "records-double-timeout"));
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var installed = TimingLanes.Use(lane);
+        var (grammar, startLog, _) = Project("load-double-timeout", new
+        {
+            ServeLoadHangCount = 5,
+            ServeLoadStderr = "stage 1\nstage 2 stuck",
+        });
+        using var pool = Pool();
+        var warnings = new CapturingListener();
+        Trace.Listeners.Add(warnings);
+        try
+        {
+            using (PanGlossInvocationStore.BeginScope("job-load-double-timeout"))
+            {
+                var loading = pool.Prewarm(grammar, "t1", grammar);
+                await Wait.UntilAsync(() => Lines(startLog).Length == 1, "Timed out waiting for attempt 1 to start");
+                var firstPid = int.Parse(Lines(startLog)[0]);
+                lane.Advance(WarmPanGlossPool.HangStop);
+
+                await Wait.UntilAsync(() => Lines(startLog).Length == 2, "Timed out waiting for attempt 2 to start");
+                var secondPid = int.Parse(Lines(startLog)[1]);
+                Assert.NotEqual(firstPid, secondPid);
+                Assert.False(Alive(firstPid));
+                lane.Advance(WarmPanGlossPool.HangStop);
+
+                var failed = await Wait.Bound(loading, "the second load attempt to time out", TimeSpan.FromSeconds(60));
+                Assert.Equal(WarmSessionPhase.Failed, failed.Phase);
+                Assert.Equal("load-timeout", failed.FailureCode);
+                Assert.Contains("2 attempts", failed.FailureMessage);
+                Assert.Contains($"pid={firstPid}", failed.FailureMessage);
+                Assert.Contains($"pid={secondPid}", failed.FailureMessage);
+                Assert.Contains("age=300s", failed.FailureMessage);
+                Assert.Contains("stderr=stage 2 stuck", failed.FailureMessage);
+
+                Assert.Equal(2, Lines(startLog).Length);
+                Assert.False(Alive(firstPid));
+                Assert.False(Alive(secondPid));
+
+                var fallback = Assert.IsType<WarmParseResult.Fallback>(
+                    await pool.TryWordAsync(grammar, "t1", grammar, "motifa", true, CancellationToken.None));
+                Assert.Equal("load-timeout", fallback.Code);
+                Assert.Equal(2, Lines(startLog).Length);
+
+                var serveRecords = PanGlossInvocationStore.Read("job-load-double-timeout", 0, null)!.Items
+                    .Where(record => record.Subcommand == "serve")
+                    .OrderBy(record => record.Sequence)
+                    .ToList();
+                Assert.Equal(2, serveRecords.Count);
+                Assert.All(serveRecords, record =>
+                {
+                    Assert.Equal("timed-out", record.Status);
+                    Assert.Equal("deadline", record.StopReason);
+                    Assert.Contains("age=300s", record.Detail);
+                    Assert.Contains("stderr=stage 2 stuck", record.Detail);
+                });
+                Assert.Equal(firstPid, serveRecords[0].ServeProcessId);
+                Assert.Equal(secondPid, serveRecords[1].ServeProcessId);
+                Assert.Contains("killed and replacing once", serveRecords[0].Detail);
+                Assert.Contains("replacement also timed out", serveRecords[1].Detail);
+
+                Assert.Contains(warnings.Messages, message => message.Contains($"pid={firstPid}", StringComparison.Ordinal));
+                Assert.Contains(warnings.Messages, message => message.Contains($"pid={secondPid}", StringComparison.Ordinal));
+            }
+        }
+        finally { Trace.Listeners.Remove(warnings); }
+    }
+
+    [Fact]
+    public async Task ANormalFastLoadRecordsDurationWithoutRetrying()
+    {
+        using var relocated = PanGlossInvocationStore.RelocateForTest(Path.Combine(_root, "records-fast-load"));
+        var (grammar, startLog, _) = Project("load-fast");
+        using var pool = Pool();
+        using (PanGlossInvocationStore.BeginScope("job-load-fast"))
+        {
+            Assert.Equal(WarmSessionState.Ready, await pool.Prewarm(grammar, "t1", grammar));
+        }
+
+        var pid = int.Parse(Assert.Single(Lines(startLog)));
+        var serveRecord = Assert.Single(PanGlossInvocationStore.Read("job-load-fast", 0, null)!.Items
+            .Where(record => record.Subcommand == "serve"));
+        Assert.Equal("completed", serveRecord.Status);
+        Assert.Null(serveRecord.StopReason);
+        Assert.Equal(pid, serveRecord.ServeProcessId);
+        Assert.True(serveRecord.WallSeconds >= 0);
+        Assert.Contains("loaded in", serveRecord.Detail);
+        Assert.DoesNotContain("replacing", serveRecord.Detail);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("   \r\n\t  ", null)]
+    [InlineData("first\nsecond\t\u0007line\r\n", "second line")]
+    public void SanitizeDiagnosticSnippetNormalizesAndBounds(string? input, string? expected) =>
+        Assert.Equal(expected, WarmPanGlossPool.SanitizeDiagnosticSnippet(input));
+
+    [Fact]
+    public void SanitizeDiagnosticSnippetKeepsTailWithinLimit()
+    {
+        var longLine = new string('a', 150) + "-TAIL-MARKER";
+        var result = WarmPanGlossPool.SanitizeDiagnosticSnippet(longLine, maxLength: 30);
+        Assert.NotNull(result);
+        Assert.Equal(30, result.Length);
+        Assert.StartsWith("...", result);
+        Assert.EndsWith("-TAIL-MARKER", result);
     }
 
     [Fact]

@@ -29,10 +29,31 @@ internal sealed class PanGlossSpawnRecord : IDisposable
     }
 
     /// <summary>A resident process started; its requests are recorded by <see cref="PanGlossServeRequestRecord"/> under <paramref name="processId"/>.</summary>
-    internal void Resident(int processId)
+    internal void Resident(int processId, string? detail = null)
     {
         _processId = processId;
-        Write("completed", null, null, "resident process started; each request it answers is recorded as a serve-request with this process id");
+        Write("completed", null, null, detail ?? "resident process started; each request it answers is recorded as a serve-request with this process id");
+    }
+
+    /// <summary>A resident process timed out while loading and was stopped.</summary>
+    internal void LoadTimedOut(int processId, string detail)
+    {
+        _processId = processId;
+        Write("timed-out", "deadline", null, detail);
+    }
+
+    /// <summary>A resident process started but failed before becoming ready.</summary>
+    internal void LoadFailed(int processId, string detail)
+    {
+        _processId = processId;
+        Write("unavailable", "failure", null, detail);
+    }
+
+    /// <summary>A resident process start was abandoned because the session was retired.</summary>
+    internal void Cancelled(int processId, string detail)
+    {
+        _processId = processId;
+        Write("cancelled", "cancelled", null, detail);
     }
 
     /// <summary>The process did not start.</summary>
