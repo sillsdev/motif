@@ -75,15 +75,13 @@ internal sealed class HumanJudgmentCustomFieldHandler : IOperationHandler
         var projectId = CanonicalId.FromGuid(cache.LangProject.Guid).Value;
         var recordId = CanonicalId.FromGuid(record.Guid).Value;
         var judgment = HumanJudgmentCodec.ParseData(value, projectId, recordId);
-        var agentDisposition = judgment.Actor?.Kind == JudgmentActorKind.Agent &&
-                               judgment.Body is DispositionJudgment;
-        var agentRetraction = judgment.Actor?.Kind == JudgmentActorKind.Agent &&
-                              judgment.Body is RetractionJudgment;
-        var humanReviewedJudgment = judgment.Actor?.Kind == JudgmentActorKind.Human &&
-                                    judgment.Body is ReviewedNegativeJudgment or RetractionJudgment;
-        if (!agentDisposition && !agentRetraction && !humanReviewedJudgment)
+        var dispositionOrRetraction = judgment.Actor?.Kind is JudgmentActorKind.Agent or JudgmentActorKind.Human &&
+                                      judgment.Body is DispositionJudgment or RetractionJudgment;
+        var humanReviewedNegative = judgment.Actor?.Kind == JudgmentActorKind.Human &&
+                                    judgment.Body is ReviewedNegativeJudgment;
+        if (!dispositionOrRetraction && !humanReviewedNegative)
             throw new InvalidOperationException(
-                "This field operation accepts agent dispositions and retractions or human-reviewed judgments.");
+                "This field operation accepts person or agent dispositions and retractions, or human-reviewed negatives.");
 
         var idFieldId = ResolveIdField(cache);
         cache.DomainDataByFlid.SetString(record.Hvo, fieldId,

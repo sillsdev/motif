@@ -124,31 +124,10 @@ public sealed class ParsimonyReportProducer : IReportProducer
             if (result.Run.Detail is not null && result.Run.Number is not null)
                 text.AppendLine($"  Detail: {result.Run.Detail}");
         }
-        if (dispositions.ActiveCount + dispositions.SuppressedCount + dispositions.ResurfacedCount +
-            dispositions.UnresolvedJudgmentCount > 0)
-            text.AppendLine($"Presentation: {dispositions.ActiveCount} Active, {dispositions.SuppressedCount} Suppressed, " +
-                $"{dispositions.ResurfacedCount} resurfaced, {dispositions.UnresolvedJudgmentCount} unresolved judgment(s).");
-        foreach (var row in dispositions.Unresolved.Where(item => item.Check != "capability"))
-            text.AppendLine(ParsimonyJudgmentText.Line(row));
-        foreach (var presentation in dispositions.Findings.Where(item => item.State is "active" or "resurfaced"))
-        {
-            var finding = presentation.Finding;
-            text.AppendLine($"  {Caption(session, finding, familyDescriptions)}: " +
-                $"{finding.Number.Numerator}/{finding.Number.Denominator} {finding.Number.Unit}.");
-            if (presentation.State == "resurfaced")
-            {
-                text.AppendLine($"    Previously {presentation.Disposition}; relevant evidence changed from " +
-                    $"{presentation.PreviousEvidenceDigest}.");
-                if (presentation.Reason is not null) text.AppendLine($"    Previous reason: {presentation.Reason}");
-            }
-            var items = finding.EvidenceObjects.Select(item => item.ObjectGuid)
-                .OfType<string>().Select(session.DescribeObject).OfType<string>().ToArray();
-            if (items.Length > 0)
-                text.AppendLine($"    Items: {string.Join(", ", items.Select(item => $"\"{item}\""))}.");
-            text.AppendLine($"    Identity: {finding.AttachesTo.Identity}");
-            foreach (var limitation in finding.Limitations)
-                text.AppendLine($"    Limit: {limitation}");
-        }
+        AppendPresentation(text, dispositions,
+            finding => Caption(session, finding, familyDescriptions),
+            finding => finding.EvidenceObjects.Select(item => item.ObjectGuid)
+                .OfType<string>().Select(session.DescribeObject).OfType<string>().ToArray());
         return new RenderedReport(KindName, text.ToString())
         {
             ParsimonyFindings = [.. findings.Select(finding => finding with
@@ -161,6 +140,65 @@ public sealed class ParsimonyReportProducer : IReportProducer
             ParsimonyDispositionProjection = dispositions,
             ParsimonyNotes = notes,
         };
+    }
+
+    internal static void AppendPresentation(
+        System.Text.StringBuilder text,
+        ParsimonyDispositionProjection dispositions,
+        Func<ParsimonyFinding, string> caption,
+        Func<ParsimonyFinding, IEnumerable<string>> describeItems)
+    {
+        if (dispositions.ActiveCount + dispositions.SuppressedCount + dispositions.AgentSuppressedCount +
+            dispositions.ResurfacedCount + dispositions.UnresolvedJudgmentCount > 0)
+            text.AppendLine($"Presentation: {dispositions.ActiveCount} Active, " +
+                $"{dispositions.SuppressedCount} set aside by a person, " +
+                $"{dispositions.AgentSuppressedCount} set aside by an agent, " +
+                $"{dispositions.ResurfacedCount} resurfaced, " +
+                $"{dispositions.UnresolvedJudgmentCount} unresolved judgment(s).");
+        foreach (var row in dispositions.Unresolved.Where(item => item.Check != "capability"))
+            text.AppendLine(ParsimonyJudgmentText.Line(row));
+        foreach (var presentation in dispositions.Findings.Where(item => item.State is "active" or "resurfaced"))
+        {
+            var finding = presentation.Finding;
+            text.AppendLine($"  {caption(finding)}: " +
+                $"{finding.Number.Numerator}/{finding.Number.Denominator} {finding.Number.Unit}.");
+            if (presentation.State == "resurfaced")
+            {
+                var label = presentation.ActorKind == "human" ? "Ruling" : "Agent Ruling";
+                text.AppendLine($"    Previously {presentation.Disposition} ({label}); relevant evidence changed from " +
+                    $"{presentation.PreviousEvidenceDigest}.");
+                if (presentation.Reason is not null) text.AppendLine($"    Previous reason: {presentation.Reason}");
+            }
+            var items = describeItems(finding).ToArray();
+            if (items.Length > 0)
+                text.AppendLine($"    Items: {string.Join(", ", items.Select(item => $"\"{item}\""))}.");
+            text.AppendLine($"    Identity: {finding.AttachesTo.Identity}");
+            foreach (var limitation in finding.Limitations)
+                text.AppendLine($"    Limit: {limitation}");
+        }
+        AppendSetAsideGroup(text, "Set aside by a person", dispositions.Findings, "suppressed",
+            caption, agentRuling: false);
+        AppendSetAsideGroup(text, "Set aside by an agent", dispositions.Findings, "agent-suppressed",
+            caption, agentRuling: true);
+    }
+
+    private static void AppendSetAsideGroup(
+        System.Text.StringBuilder text,
+        string heading,
+        IReadOnlyList<ParsimonyFindingDispositionViewRow> findings,
+        string state,
+        Func<ParsimonyFinding, string> caption,
+        bool agentRuling)
+    {
+        var group = findings.Where(item => item.State == state).ToArray();
+        if (group.Length == 0) return;
+        text.AppendLine($"{heading} ({group.Length}):");
+        foreach (var row in group)
+        {
+            var label = agentRuling ? $"Agent Ruling ({row.Disposition})" : row.Disposition;
+            text.AppendLine($"  {caption(row.Finding)}: {label}.");
+            if (row.Reason is not null) text.AppendLine($"    Reason: {row.Reason}");
+        }
     }
 
     internal static string Caption(ParsimonyQuerySession session, ParsimonyFinding finding,

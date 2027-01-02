@@ -74,6 +74,23 @@ public sealed class ParsimonySummaryLimitTests : IDisposable
         var answer = Answer(result, Keep(findings[0]));
 
         Assert.Equal((3L, 1L), (answer.Count, answer.Suppressed));
+        Assert.Equal(0L, answer.AgentSuppressed);
+    }
+
+    [Fact]
+    public void AgentRulingIsCountedApartFromPersonRulingInSummary()
+    {
+        const string measureId = "P-allo-repeated-form";
+        var findings = new[] { Finding(measureId, 1, "a"), Finding(measureId, 1, "b"), Finding(measureId, 1, "c") };
+        var personKeep = Judgment(findings[0], [], new JudgmentActor(JudgmentActorKind.Human, "cli:person"));
+        var agentKeep = Judgment(findings[1], [], new JudgmentActor(JudgmentActorKind.Agent, "mcp:lane/a/1"));
+
+        var answer = Answer(Result(measureId, 3, findings), [personKeep, agentKeep]);
+
+        Assert.Equal(1L, answer.Count);
+        Assert.Equal(1L, answer.Suppressed);
+        Assert.Equal(1L, answer.AgentSuppressed);
+        Assert.Equal(findings[2].FindingId, Assert.Single(answer.First).FindingId);
     }
 
     [Fact]
@@ -221,11 +238,13 @@ public sealed class ParsimonySummaryLimitTests : IDisposable
         new(new ParsimonyMeasureRun(measureId, ParsimonyMeasureStatus.Computed, 100, counted, "items",
             new ParsimonyMeasureNumber(counted, 100, "items"), counted / 100d, null), findings);
 
-    private static HumanJudgment Judgment(ParsimonyFinding finding, JudgmentPredecessor[] replaces) =>
+    private static HumanJudgment Judgment(ParsimonyFinding finding, JudgmentPredecessor[] replaces,
+        JudgmentActor? actor = null) =>
         new(ProjectId, NewId(), NewId(), replaces, new DispositionJudgment(
             new ObjectJudgmentSubject(new JudgmentObject("MoAffixAllomorph", finding.AttachesTo.Identity)),
             finding.MeasureId, ParsimonyDispositionKind.Keep, finding.EvidenceDigest,
-            MeasureCatalog.Find(finding.MeasureId)!.QueryId!, "item", "Item"), "kept");
+            MeasureCatalog.Find(finding.MeasureId)!.QueryId!, "item", "Item"), "kept",
+            actor ?? new JudgmentActor(JudgmentActorKind.Human, "cli:person"));
 
     private static HumanJudgment[] Keep(params ParsimonyFinding[] findings) =>
         findings.Select(finding => Judgment(finding, [])).ToArray();

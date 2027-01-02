@@ -106,7 +106,8 @@ public sealed class ParsimonySummaryRunnerTests : IDisposable
                         CanonicalId.FromGuid(Guid.Parse((string)item.Attribute("guid")!)).Value)),
                     "P-statement-unused", ParsimonyDispositionKind.Keep,
                     evidenceDigest.StartsWith("sha256:", StringComparison.Ordinal) ? evidenceDigest : "sha256:" + evidenceDigest,
-                    MeasureCatalog.Find("P-statement-unused")!.QueryId!, "statement", "Unused statements"), "kept")))
+                    MeasureCatalog.Find("P-statement-unused")!.QueryId!, "statement", "Unused statements"), "kept",
+                    new JudgmentActor(JudgmentActorKind.Human, "cli:person"))))
             .ToArray();
 
     private static HumanJudgmentLineageProjection Judgments(IReadOnlyList<HumanJudgment> values) =>

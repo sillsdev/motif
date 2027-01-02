@@ -4,11 +4,15 @@ using SIL.LCModel;
 using SIL.Motif.Contract.HumanJudgments;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Projection.HumanJudgments;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.Commands.Composers;
+
+/// <summary>Thrown when an agent attempts to revise or retract a person's Ruling.</summary>
+public sealed class PersonRulingProtectedException(string message) : InvalidOperationException(message);
 
 /// <summary>Appends a revised or withdrawn Parsimony disposition to Notebook history.</summary>
 public static class ParsimonyDispositionRevisionComposer
@@ -20,10 +24,12 @@ public static class ParsimonyDispositionRevisionComposer
         LcmCache cache,
         ReviseParsimonyDispositionIntent intent,
         CanonicalId proposalId,
+        Actor actor,
         Func<CanonicalId>? mintId = null)
     {
         ArgumentNullException.ThrowIfNull(intent);
-        var current = ResolveCurrent(cache, intent.RecordId, intent.ExpectedHeads);
+        ArgumentNullException.ThrowIfNull(actor);
+        var current = ResolveCurrent(cache, intent.RecordId, intent.ExpectedHeads, actor);
         var previous = (DispositionJudgment)current.Selected.Judgment.Body;
         if (intent.ClearReason && intent.Reason is not null)
             throw new InvalidOperationException("A revised disposition cannot set and clear its reason at once.");
@@ -38,7 +44,7 @@ public static class ParsimonyDispositionRevisionComposer
         var judgment = new HumanJudgment(current.ProjectId, current.Selected.Judgment.JudgmentId,
             mint().Value, current.Heads, body,
             intent.ClearReason ? null : intent.Reason ?? current.Selected.Judgment.Reason,
-            new JudgmentActor(JudgmentActorKind.Agent),
+            JudgmentActor.From(actor),
             Source: new JudgmentSource(current.Selected.Judgment.Source?.ReportId, proposalId.Value),
             ResolvesConflict: current.Heads.Count > 1);
         return BuildRecordOperations(cache, current.RecordTypeId, judgment,
@@ -50,15 +56,17 @@ public static class ParsimonyDispositionRevisionComposer
         LcmCache cache,
         RetractParsimonyDispositionIntent intent,
         CanonicalId proposalId,
+        Actor actor,
         Func<CanonicalId>? mintId = null)
     {
         ArgumentNullException.ThrowIfNull(intent);
-        var current = ResolveCurrent(cache, intent.RecordId, intent.ExpectedHeads);
+        ArgumentNullException.ThrowIfNull(actor);
+        var current = ResolveCurrent(cache, intent.RecordId, intent.ExpectedHeads, actor);
         var mint = mintId ?? (() => CanonicalId.Mint());
         var disposition = (DispositionJudgment)current.Selected.Judgment.Body;
         var judgment = new HumanJudgment(current.ProjectId, current.Selected.Judgment.JudgmentId,
             mint().Value, current.Heads, new RetractionJudgment(),
-            Actor: new JudgmentActor(JudgmentActorKind.Agent),
+            Actor: JudgmentActor.From(actor),
             Source: new JudgmentSource(current.Selected.Judgment.Source?.ReportId, proposalId.Value),
             ResolvesConflict: current.Heads.Count > 1);
         return BuildRecordOperations(cache, current.RecordTypeId, judgment,
@@ -68,7 +76,8 @@ public static class ParsimonyDispositionRevisionComposer
     private static CurrentDisposition ResolveCurrent(
         LcmCache cache,
         CanonicalId recordId,
-        IReadOnlyList<JudgmentPredecessor> expectedHeads)
+        IReadOnlyList<JudgmentPredecessor> expectedHeads,
+        Actor actor)
     {
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(expectedHeads);
@@ -95,6 +104,9 @@ public static class ParsimonyDispositionRevisionComposer
                 "The saved disposition changed; read its current revision heads and digests before staging again.");
         if (!current.Any(item => item.RecordId == recordId.Value && item.Judgment.Body is DispositionJudgment))
             throw new InvalidOperationException("The named Notebook record is not a current Parsimony disposition head.");
+        if (actor.IsAgent && current.Any(item => JudgmentActor.IsPerson(item.Judgment.Actor)))
+            throw new PersonRulingProtectedException(
+                "A person's Ruling cannot be revised or retracted by an agent.");
 
         var notebook = cache.LangProject.ResearchNotebookOA
             ?? throw new InvalidOperationException("The project has no Research Notebook.");

@@ -21,10 +21,12 @@ public static class RecordParsimonyDispositionComposer
         LcmCache cache,
         RecordParsimonyDispositionIntent intent,
         CanonicalId proposalId,
+        JudgmentActor actor,
         Func<CanonicalId>? mintId = null)
     {
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(intent);
+        ArgumentNullException.ThrowIfNull(actor);
         var notebook = cache.LangProject.ResearchNotebookOA
             ?? throw new InvalidOperationException($"'{ConstructName}': the project has no Research Notebook.");
         var recordTypes = notebook.RecTypesOA
@@ -45,7 +47,7 @@ public static class RecordParsimonyDispositionComposer
         var projectId = CanonicalId.FromGuid(cache.LangProject.Guid).Value;
         var revisionId = mint();
         var judgment = JudgmentFor(intent, projectId,
-            JudgmentRecordOperations.MintUniqueJudgmentId(cache, mint), revisionId.Value, proposalId);
+            JudgmentRecordOperations.MintUniqueJudgmentId(cache, mint), revisionId.Value, proposalId, actor);
         return JudgmentRecordOperations.Build(judgment, intent.RecordTypeId, notebookId,
             $"{intent.Disposition}: {intent.SubjectCaption}", writingSystem, mint, Rationale);
     }
@@ -56,9 +58,11 @@ public static class RecordParsimonyDispositionComposer
         string projectId,
         string judgmentId,
         string revisionId,
-        CanonicalId? proposalId)
+        CanonicalId? proposalId,
+        JudgmentActor actor)
     {
         ArgumentNullException.ThrowIfNull(intent);
+        ArgumentNullException.ThrowIfNull(actor);
         return new HumanJudgment(
             projectId,
             judgmentId,
@@ -74,7 +78,7 @@ public static class RecordParsimonyDispositionComposer
                 intent.MeasureCaption,
                 intent.Question),
             intent.Reason,
-            new JudgmentActor(JudgmentActorKind.Agent),
+            actor,
             Source: new JudgmentSource(intent.ReportId?.Value, proposalId?.Value));
     }
 

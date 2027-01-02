@@ -43,16 +43,60 @@ public sealed class ParsimonyDispositionRevisionComposerTests : IDisposable
         var intent = new ReviseParsimonyDispositionIntent(RecordId(original), [Predecessor(original)],
             ParsimonyDispositionKind.Keep, revisedReason);
 
-        var operations = ParsimonyDispositionRevisionComposer.BuildRevision(_cache, intent, CanonicalId.Mint());
+        var operations = ParsimonyDispositionRevisionComposer.BuildRevision(_cache, intent, CanonicalId.Mint(),
+            TestActors.Agent);
         var revision = ReadCreatedJudgment(operations);
         var body = Assert.IsType<DispositionJudgment>(revision.Body);
 
         Assert.Equal(original.JudgmentId, revision.JudgmentId);
         Assert.Equal([Predecessor(original)], revision.Replaces);
         Assert.Equal(JudgmentActorKind.Agent, revision.Actor!.Kind);
+        Assert.Equal(TestActors.Agent.Identity, revision.Actor.Id);
         Assert.Equal(revisedReason, revision.Reason);
         Assert.Equal(Assert.IsType<DispositionJudgment>(original.Body), body);
         Assert.Equal(7 + 2 * HumanJudgmentCodec.ReasonParagraphs(revisedReason).Count, operations.Count);
+    }
+
+    [Fact]
+    public void AgentCannotReviseOrRetractAPersonsRuling()
+    {
+        var personRuling = Disposition() with { Actor = new JudgmentActor(JudgmentActorKind.Human, "cli:linguist") };
+        Store(personRuling);
+
+        Assert.Throws<PersonRulingProtectedException>(() => ParsimonyDispositionRevisionComposer.BuildRevision(
+            _cache, new ReviseParsimonyDispositionIntent(RecordId(personRuling), [Predecessor(personRuling)],
+                ParsimonyDispositionKind.Defer, "Agent tries to change it."), CanonicalId.Mint(), TestActors.Agent));
+        Assert.Throws<PersonRulingProtectedException>(() => ParsimonyDispositionRevisionComposer.BuildRetraction(
+            _cache, new RetractParsimonyDispositionIntent(RecordId(personRuling), [Predecessor(personRuling)]),
+            CanonicalId.Mint(), TestActors.Agent));
+
+        var personRevision = ParsimonyDispositionRevisionComposer.BuildRevision(
+            _cache, new ReviseParsimonyDispositionIntent(RecordId(personRuling), [Predecessor(personRuling)],
+                ParsimonyDispositionKind.Defer, "Person changes it."), CanonicalId.Mint(), TestActors.Person);
+        var revised = ReadCreatedJudgment(personRevision);
+        Assert.Equal(JudgmentActorKind.Human, revised.Actor!.Kind);
+        Assert.Equal(TestActors.Person.Identity, revised.Actor.Id);
+    }
+
+    [Fact]
+    public void LegacyUnmarkedRulingMayBeRevisedByAnAgentOrReclaimedByAPerson()
+    {
+        var legacy = Disposition() with { Actor = null };
+        Store(legacy);
+
+        var agentOps = ParsimonyDispositionRevisionComposer.BuildRevision(
+            _cache, new ReviseParsimonyDispositionIntent(RecordId(legacy), [Predecessor(legacy)],
+                ParsimonyDispositionKind.Defer, "Agent revises legacy."), CanonicalId.Mint(), TestActors.Agent);
+        var agentRevised = ReadCreatedJudgment(agentOps);
+        Assert.Equal(JudgmentActorKind.Agent, agentRevised.Actor!.Kind);
+        Assert.Equal(TestActors.Agent.Identity, agentRevised.Actor.Id);
+
+        var personOps = ParsimonyDispositionRevisionComposer.BuildRevision(
+            _cache, new ReviseParsimonyDispositionIntent(RecordId(legacy), [Predecessor(legacy)],
+                ParsimonyDispositionKind.Keep, "Person claims legacy."), CanonicalId.Mint(), TestActors.Person);
+        var personRevised = ReadCreatedJudgment(personOps);
+        Assert.Equal(JudgmentActorKind.Human, personRevised.Actor!.Kind);
+        Assert.Equal(TestActors.Person.Identity, personRevised.Actor.Id);
     }
 
     [Fact]
@@ -67,15 +111,17 @@ public sealed class ParsimonyDispositionRevisionComposerTests : IDisposable
         var heads = new[] { Predecessor(first), Predecessor(second) };
 
         Assert.Throws<InvalidOperationException>(() => ParsimonyDispositionRevisionComposer.BuildRetraction(
-            _cache, new RetractParsimonyDispositionIntent(RecordId(first), [Predecessor(first)]), CanonicalId.Mint()));
+            _cache, new RetractParsimonyDispositionIntent(RecordId(first), [Predecessor(first)]), CanonicalId.Mint(),
+            TestActors.Agent));
 
         var proposalId = CanonicalId.Mint();
         var operations = ParsimonyDispositionRevisionComposer.BuildRetraction(_cache,
-            new RetractParsimonyDispositionIntent(RecordId(first), heads), proposalId);
+            new RetractParsimonyDispositionIntent(RecordId(first), heads), proposalId, TestActors.Agent);
         var retraction = ReadCreatedJudgment(operations);
 
         Assert.IsType<RetractionJudgment>(retraction.Body);
         Assert.Equal(JudgmentActorKind.Agent, retraction.Actor!.Kind);
+        Assert.Equal(TestActors.Agent.Identity, retraction.Actor.Id);
         Assert.True(retraction.ResolvesConflict);
         Assert.Equal(heads.OrderBy(item => item.RevisionId), retraction.Replaces.OrderBy(item => item.RevisionId));
 
@@ -99,13 +145,13 @@ public sealed class ParsimonyDispositionRevisionComposerTests : IDisposable
         var stale = new ReviseParsimonyDispositionIntent(RecordId(original), [Predecessor(original)],
             ParsimonyDispositionKind.Keep, "A stale edit.");
         Assert.Throws<InvalidOperationException>(() => ParsimonyDispositionRevisionComposer.BuildRevision(
-            _cache, stale, CanonicalId.Mint()));
+            _cache, stale, CanonicalId.Mint(), TestActors.Agent));
 
         var foreignRecord = CanonicalId.Mint();
         var wrongProject = new ReviseParsimonyDispositionIntent(foreignRecord, [Predecessor(current)],
             ParsimonyDispositionKind.Keep, "A record from another project.");
         Assert.Throws<InvalidOperationException>(() => ParsimonyDispositionRevisionComposer.BuildRevision(
-            _cache, wrongProject, CanonicalId.Mint()));
+            _cache, wrongProject, CanonicalId.Mint(), TestActors.Agent));
     }
 
     private HumanJudgment Disposition(string? judgmentId = null, string? revisionId = null) => new(

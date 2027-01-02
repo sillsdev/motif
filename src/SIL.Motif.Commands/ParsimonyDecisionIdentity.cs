@@ -20,13 +20,66 @@ internal static class ParsimonyDecisionIdentity
     private static readonly string[] MintedMembers = ["projectId", "judgmentId", "revisionId", "replaces"];
 
     /// <summary>The key of a decision as it would be stored, excluding minted ids and Report or Proposal provenance.</summary>
-    internal static string KeyOf(RecordParsimonyDispositionIntent intent, string projectId)
+    internal static string KeyOf(RecordParsimonyDispositionIntent intent, string projectId, JudgmentActor actor)
     {
         // Placeholder ids are valid so the codec accepts the value; the key drops them.
         var judgment = RecordParsimonyDispositionComposer.JudgmentFor(intent, projectId,
-            CanonicalId.Mint().Value, CanonicalId.Mint().Value, proposalId: null);
+            CanonicalId.Mint().Value, CanonicalId.Mint().Value, proposalId: null, actor);
         return KeyOf(judgment);
     }
+
+    /// <summary>Whether an effective person's Ruling already stands in the saved project for this finding and evidence.</summary>
+    internal static bool HasPersonRuling(LcmCache cache, RecordParsimonyDispositionIntent intent)
+    {
+        var subjectKey = HumanJudgmentCodec.SubjectKey(intent.Subject);
+        var lineage = JudgmentLineageResolver.Resolve(HumanJudgmentReader.Read(cache));
+        var revisions = lineage.Revisions.ToDictionary(item => item.RevisionId, StringComparer.Ordinal);
+        return lineage.Heads
+            .Where(head => head.State == "effective")
+            .Select(head => revisions.GetValueOrDefault(head.RevisionId))
+            .OfType<HumanJudgmentRevisionProjection>()
+            .Any(item => MatchesPersonRuling(item.Judgment, intent, subjectKey));
+    }
+
+    /// <summary>Whether a Draft already stages a person's Ruling for this finding and evidence.</summary>
+    internal static bool HasStagedPersonRuling(
+        IEnumerable<OperationEnvelope> operations, string projectId, RecordParsimonyDispositionIntent intent)
+    {
+        var subjectKey = HumanJudgmentCodec.SubjectKey(intent.Subject);
+        var all = operations as IReadOnlyList<OperationEnvelope> ?? operations.ToArray();
+        JudgmentRecordOperations.StagedParagraphIndex? paragraphs = null;
+        foreach (var operation in all)
+        {
+            if (operation.Kind != HumanJudgmentCustomFieldOperationKinds.Set ||
+                operation.Target is null ||
+                operation.After is not { } after ||
+                !after.TryGetProperty("text", out var text) ||
+                text.ValueKind != JsonValueKind.String)
+                continue;
+            paragraphs ??= new JudgmentRecordOperations.StagedParagraphIndex(all);
+            try
+            {
+                var judgment = HumanJudgmentCodec.Read(text.GetString()!, null,
+                    paragraphs.StagedParagraphs(operation.Target!.Value),
+                    projectId, operation.Target!.Value.Value).Judgment;
+                if (MatchesPersonRuling(judgment, intent, subjectKey))
+                    return true;
+            }
+            catch (FormatException)
+            {
+            }
+        }
+        return false;
+    }
+
+    private static bool MatchesPersonRuling(
+        HumanJudgment judgment, RecordParsimonyDispositionIntent intent, string subjectKey) =>
+        JudgmentActor.IsPerson(judgment.Actor) &&
+        judgment.Body is DispositionJudgment disposition &&
+        disposition.MeasureId == intent.MeasureId &&
+        HumanJudgmentCodec.SubjectKey(disposition.Subject) == subjectKey &&
+        string.Equals(disposition.EvidenceDigest, intent.EvidenceDigest, StringComparison.OrdinalIgnoreCase) &&
+        disposition.EvidenceContract == intent.EvidenceContract;
 
     /// <summary>Whether a current, non-superseded disposition in the saved project has the same key.</summary>
     internal static bool IsRecorded(LcmCache cache, string key)

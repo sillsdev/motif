@@ -62,28 +62,39 @@ public static class ParsimonyDispositionQuery
                     SameEvidenceDigest(disposition.EvidenceDigest, finding.EvidenceDigest))
                 .ToArray();
 
-            if (reportAvailable && unresolvedRelated.Length == 0 && exact.Length == 1 &&
-                exact[0].Judgment.Body is DispositionJudgment { Disposition: ParsimonyDispositionKind.Keep or
+            var humanExact = exact.Where(item => JudgmentActor.IsPerson(item.Judgment.Actor)).ToArray();
+            var chosenExact = humanExact.Length > 0 ? humanExact : exact;
+            var humanUnresolved = unresolvedRelated.Where(head =>
+                revisions.TryGetValue(head.RevisionId, out var revision) &&
+                JudgmentActor.IsPerson(revision.Judgment.Actor)).ToArray();
+            var chosenUnresolved = humanExact.Length > 0 ? humanUnresolved : unresolvedRelated;
+
+            if (reportAvailable && chosenUnresolved.Length == 0 && chosenExact.Length == 1 &&
+                chosenExact[0].Judgment.Body is DispositionJudgment { Disposition: ParsimonyDispositionKind.Keep or
                     ParsimonyDispositionKind.Defer } suppressing)
             {
-                output.Add(Row(reportId, bundleId, "suppressed", finding, suppressing, exact[0], null));
+                var isPerson = JudgmentActor.IsPerson(chosenExact[0].Judgment.Actor);
+                output.Add(Row(reportId, bundleId, isPerson ? "suppressed" : "agent-suppressed", finding, suppressing,
+                    chosenExact[0], null, isPerson ? "human" : "agent"));
                 continue;
             }
 
-            if (reportAvailable && unresolvedRelated.Length == 0 && exact.Length == 1 &&
-                exact[0].Judgment.Body is DispositionJudgment activeDecision)
+            if (reportAvailable && chosenUnresolved.Length == 0 && chosenExact.Length == 1 &&
+                chosenExact[0].Judgment.Body is DispositionJudgment activeDecision)
             {
-                output.Add(Row(reportId, bundleId, "active", finding, activeDecision, exact[0], null));
+                var isPerson = JudgmentActor.IsPerson(chosenExact[0].Judgment.Actor);
+                output.Add(Row(reportId, bundleId, "active", finding, activeDecision, chosenExact[0], null,
+                    isPerson ? "human" : "agent"));
                 continue;
             }
 
-            if (unresolvedRelated.Length > 0 || exact.Length > 1)
+            if (chosenUnresolved.Length > 0 || chosenExact.Length > 1)
             {
-                var issue = exact.Length > 1
+                var issue = chosenExact.Length > 1
                     ? "More than one effective judgment names this exact finding."
                     : "A conflicting or unavailable judgment names this finding.";
                 output.Add(new(reportId, bundleId, "active", finding, null, null, null, null, null, null,
-                    "unresolved", issue, DispositionHeads(exact, unresolvedRelated, revisions)));
+                    "unresolved", issue, DispositionHeads(chosenExact, chosenUnresolved, revisions)));
                 continue;
             }
 
@@ -95,19 +106,24 @@ public static class ParsimonyDispositionQuery
                     .OrderBy(item => item.Judgment.JudgmentId, StringComparer.Ordinal)
                     .ThenBy(item => item.RevisionId, StringComparer.Ordinal).ToArray()
                 : [];
-            var previous = prior.Length == 1 && prior[0].Judgment.Body is DispositionJudgment priorDecision
+            var humanPrior = prior.Where(item => JudgmentActor.IsPerson(item.Judgment.Actor)).ToArray();
+            var chosenPrior = humanPrior.Length > 0 ? humanPrior : prior;
+            var previous = chosenPrior.Length == 1 && chosenPrior[0].Judgment.Body is DispositionJudgment priorDecision
                 ? priorDecision : null;
+            var previousActorKind = previous is null ? null
+                : JudgmentActor.IsPerson(chosenPrior[0].Judgment.Actor) ? "human" : "agent";
             output.Add(new(reportId, bundleId, previous is null ? "active" : "resurfaced", finding,
-                previous?.Disposition.ToString().ToLowerInvariant(), previous is null ? null : prior[0].Judgment.Reason,
-                previous?.Question, previous is null ? null : prior[0].Judgment.JudgmentId,
-                previous is null ? null : prior[0].RevisionId,
+                previous?.Disposition.ToString().ToLowerInvariant(), previous is null ? null : chosenPrior[0].Judgment.Reason,
+                previous?.Question, previous is null ? null : chosenPrior[0].Judgment.JudgmentId,
+                previous is null ? null : chosenPrior[0].RevisionId,
                 previous is null ? null : previous.EvidenceDigest,
                 previous is null ? null : "evidence-changed", null,
-                DispositionHeads(related, [], revisions)));
+                DispositionHeads(related, [], revisions), previousActorKind));
         }
 
         var activeRows = output.Count(item => item.State is "active" or "resurfaced");
         var suppressedRows = output.Count(item => item.State == "suppressed");
+        var agentSuppressedRows = output.Count(item => item.State == "agent-suppressed");
         var resurfacedRows = output.Count(item => item.State == "resurfaced");
         var history = BuildHistory(bundleId, reportId, baselineBundleDigest, findings, judgments, revisions, heads,
             reportAvailable);
@@ -119,7 +135,8 @@ public static class ParsimonyDispositionQuery
             .Distinct(StringComparer.Ordinal).Count();
         return new ParsimonyDispositionProjection(bundleId, reportId, baselineBundleDigest, judgments.ProjectId,
             judgments.Digest, activeRows, suppressedRows, resurfacedRows, unresolvedCount,
-            Array.AsReadOnly(output.ToArray()), Array.AsReadOnly(history), Array.AsReadOnly(unresolvedRows));
+            Array.AsReadOnly(output.ToArray()), Array.AsReadOnly(history), Array.AsReadOnly(unresolvedRows),
+            agentSuppressedRows);
     }
 
     /// <summary>Projects current artifact rows through the same partition used by stored Reports.</summary>
@@ -158,7 +175,7 @@ public static class ParsimonyDispositionQuery
             else if (current?.Judgment.Body is RetractionJudgment) state = "retracted";
             else if (revision.State == "superseded") state = "superseded";
             else if (!reportAvailable) state = "evidence-unavailable";
-            else if (exact) state = "suppressed";
+            else if (exact) state = JudgmentActor.IsPerson(revision.Judgment.Actor) ? "suppressed" : "agent-suppressed";
             else if (changed) state = "resurfaced";
             else state = "no-current-finding";
 
@@ -181,11 +198,12 @@ public static class ParsimonyDispositionQuery
 
     private static ParsimonyFindingDispositionViewRow Row(string? reportId, string bundleId, string state,
         ParsimonyFinding finding,
-        DispositionJudgment disposition, HumanJudgmentRevisionProjection revision, string? issue) =>
+        DispositionJudgment disposition, HumanJudgmentRevisionProjection revision, string? issue, string actorKind) =>
         new(reportId, bundleId, state, finding, disposition.Disposition.ToString().ToLowerInvariant(),
             revision.Judgment.Reason, disposition.Question, revision.Judgment.JudgmentId,
             revision.RevisionId, null, null, issue,
-            [new(revision.Judgment.JudgmentId, revision.RevisionId, revision.ContentDigest, "effective")]);
+            [new(revision.Judgment.JudgmentId, revision.RevisionId, revision.ContentDigest, "effective")],
+            actorKind);
 
     private static ParsimonyDispositionHeadView[] DispositionHeads(
         IEnumerable<HumanJudgmentRevisionProjection> effective,
