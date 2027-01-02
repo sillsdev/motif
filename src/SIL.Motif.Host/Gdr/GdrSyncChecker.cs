@@ -57,8 +57,10 @@ public static class GdrSyncChecker
 
     private static readonly string[] NegativeHeadings = ["false parses", "does not parse"];
 
-    private static readonly char[] TrimmedPunctuation =
-        ['.', ',', ';', ':', '!', '?', '(', ')', '[', ']', '{', '}', '"', '\'', '‘', '’', '“', '”', '/', '\\', '|', '<', '>'];
+    private static readonly char[] TrimmedNonSlashPunctuation =
+        ['.', ',', ';', ':', '!', '?', '(', ')', '[', ']', '{', '}', '"', '\'', '‘', '’', '“', '”', '\\', '|', '<', '>'];
+
+    private static readonly char[] TrimmedPunctuation = [.. TrimmedNonSlashPunctuation, '/'];
 
     /// <summary>
     /// The <c>motif-query</c> blocks of every section, in Guide order, each with the block parser's problems. It reads text only: nothing
@@ -103,8 +105,10 @@ public static class GdrSyncChecker
         {
             var sections = Sections(record, vernacular).ToList();
             string[] WordsUnder(string heading) => [.. sections.Where(section => Normal(section.Title).StartsWith(heading, StringComparison.Ordinal))
-                .SelectMany(section => section.Paragraphs).SelectMany(paragraph => paragraph.Words).Select(word => word.Text)
-                    .Distinct(StringComparer.Ordinal)];
+                .SelectMany(section => section.Paragraphs).SelectMany(paragraph => paragraph.Words)
+                .Where(word => heading != "examples" || !word.Refused)
+                .Select(word => word.Text)
+                .Distinct(StringComparer.Ordinal)];
             var examples = WordsUnder("examples");
             var exceptions = WordsUnder("exceptions");
             var parsed = sections.Where(section => section.Texts.Any(text => text.Contains("```", StringComparison.Ordinal)))
@@ -282,9 +286,10 @@ public static class GdrSyncChecker
         var forms = examples.Select(example => example.word.Text).Distinct(StringComparer.Ordinal).ToDictionary(word => word,
             word => (spellings.Apply([word.Normalize(NormalizationForm.FormD)]).Words.FirstOrDefault() ?? word),
             StringComparer.Ordinal);
-        var groups = examples.GroupBy(example => (example.section.Gdr, example.section.Title, example.section.Expectation))
+        var groups = examples.GroupBy(example => (example.section.Gdr, example.section.Title,
+                MustNotParse: example.section.Expectation == Expectation.DoesNotParse || example.word.Refused))
             .Select(group => new GdrSyncPlan.ExampleGroup(group.Key.Gdr,
-                group.Key.Title.Length == 0 ? null : group.Key.Title, group.Key.Expectation == Expectation.DoesNotParse,
+                group.Key.Title.Length == 0 ? null : group.Key.Title, group.Key.MustNotParse,
                 [.. group.DistinctBy(example => (example.word, example.paragraph))
                     .Select(example => new GdrSyncPlan.Example(example.word.Text, example.word.WritingSystem,
                         CitedIds(repository, example.paragraph.Links)))]))
@@ -706,7 +711,7 @@ public static class GdrSyncChecker
 
     private sealed record Paragraph(IReadOnlyList<Guid> Links, IReadOnlyList<LinkRef> LinkRefs, IReadOnlyList<ExampleWord> Words);
 
-    private sealed record ExampleWord(string Text, string WritingSystem);
+    private sealed record ExampleWord(string Text, string WritingSystem, bool Refused = false);
 
     private static Dictionary<int, string> Vernacular(LcmCache cache) =>
         cache.ServiceLocator.WritingSystems.VernacularWritingSystems.ToDictionary(ws => ws.Handle, ws => ws.Id);
@@ -786,20 +791,54 @@ public static class GdrSyncChecker
             else FlushLink();
             if (!wantWords) continue;
             if (!vernacular.TryGetValue(props.GetIntPropValues((int)FwTextPropType.ktptWs, out _), out var system)) continue;
-            words.AddRange(Tokens(runText).Select(word => new ExampleWord(word, system)));
+            var prevText = run > 0 ? contents.get_RunText(run - 1) ?? "" : "";
+            var nextText = run + 1 < contents.RunCount ? contents.get_RunText(run + 1) ?? "" : "";
+            if (IsWrappedInSlashes(prevText, runText, nextText)) continue;
+            var leadingRefused = HasLeadingRefusedMark(prevText, runText);
+            var first = true;
+            foreach (var (word, refused) in Tokens(runText))
+            {
+                words.Add(new ExampleWord(word, system, refused || (first && leadingRefused)));
+                first = false;
+            }
         }
         FlushLink();
         return new Paragraph(links, linkRefs, words);
     }
 
-    private static IEnumerable<string> Tokens(string text)
+    private static bool HasLeadingRefusedMark(string prevText, string runText) =>
+        runText.Length > 0 && !char.IsWhiteSpace(runText[0]) &&
+        prevText.EndsWith('*') &&
+        (prevText.Length == 1 || (prevText[^2] != '*' && !char.IsLetterOrDigit(prevText[^2])));
+
+    private static bool IsWrappedInSlashes(string prevText, string runText, string nextText) =>
+        runText.Length > 0 && !char.IsWhiteSpace(runText[0]) && !char.IsWhiteSpace(runText[^1]) &&
+        prevText.EndsWith('/') && (prevText.Length == 1 || !char.IsLetterOrDigit(prevText[^2])) &&
+        nextText.StartsWith('/') && (nextText.Length == 1 || !char.IsLetterOrDigit(nextText[1]));
+
+    private static IEnumerable<(string Word, bool Refused)> Tokens(string text)
     {
         foreach (var raw in text.Split([' ', '\t', '\r', '\n', ' ', '￼'], StringSplitOptions.RemoveEmptyEntries))
         {
-            var word = raw.Trim(TrimmedPunctuation);
-            // A leading or trailing hyphen or equals sign marks a morpheme, not a word to parse.
-            if (word.Length == 0 || word[0] is '-' or '=' or '*' or '~' || word[^1] is '-' or '=' or '~') continue;
-            yield return word;
+            var outer = raw.Trim(TrimmedNonSlashPunctuation);
+            // /form/ marks a stored shape (underlying form), not a surface word to parse.
+            if (outer.Length >= 2 && outer[0] == '/' && outer[^1] == '/') continue;
+
+            var word = outer.Trim('/');
+            if (word.Length == 0) continue;
+
+            // A leading '*' marks an inline refused (ungrammatical) form, tested as negative even under Examples.
+            var refused = false;
+            if (word[0] == '*')
+            {
+                if (word.Length == 1 || word[1] == '*') continue;
+                refused = true;
+                word = word[1..];
+            }
+
+            // A leading or trailing hyphen, equals sign, or tilde marks a morpheme or alternant, not a word to parse.
+            if (word.Length == 0 || word[0] is '-' or '=' or '~' || word[^1] is '-' or '=' or '~') continue;
+            yield return (word, refused);
         }
     }
 

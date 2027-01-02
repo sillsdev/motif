@@ -205,8 +205,13 @@ inflection classes. Several sections may cover one object. Report per kind, with
 ### D8. Stored Trial rows check explicit example claims without a parse
 
 Under a heading starting with **Examples**, vernacular-WS tokens separated by tabs/spaces, trimmed of
-surrounding punctuation, are positive examples. Ignore tokens starting or ending with hyphen or equals
-sign, and analysis-language glosses. Under **False parses** or **Does not parse**, they claim no analysis.
+surrounding punctuation, are positive examples. Ignore tokens starting or ending with hyphen, equals
+sign, or tilde, and analysis-language glosses. Two inline marks let positive, refused, and stored forms
+stand side by side in the same sentence: a leading asterisk (`*form`, written `\*form` or `[*form]{.v}` in
+FieldWorks Markdown) marks a refused form tested as a negative example (fails with `guide.example-now-parses`
+if it parses, passes if it does not, and is excluded from `motif-claim` positive `Examples`), and slashes
+(`/form/`, written `[/form/]{.v}`) mark a stored shape skipped from surface-word testing. Under **False parses**
+or **Does not parse**, tokens claim no analysis.
 A positive example needs an analysis; entries, forms and MSAs linked in its paragraph must appear in some
 analysis by their own or their entry's GUID. A negative example needs none. Links to rules, categories or
 templates do not make claims that morpheme rows can test.
