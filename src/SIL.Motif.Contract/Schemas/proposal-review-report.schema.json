@@ -4601,6 +4601,31 @@
       "required": ["hold", "group"],
       "additionalProperties": false
     },
+    "NeverFiredAllomorph": {
+      "description": "One added or edited allomorph that no parsed word selected in the Trial.",
+      "type": "object",
+      "properties": {
+        "allomorphId": { "type": "string" },
+        "form": { "type": "string" },
+        "entryHeadword": { "type": "string" },
+        "environments": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["allomorphId", "environments"],
+      "additionalProperties": false
+    },
+    "NeverFiredAllomorphsSummary": {
+      "description": "Informational summary of added or edited allomorphs never selected on any parsed word on the Trial's after side.",
+      "type": "object",
+      "properties": {
+        "trackedCount": { "type": "integer", "minimum": 0 },
+        "neverFiredCount": { "type": "integer", "minimum": 0 },
+        "parsedWords": { "type": "integer", "minimum": 0 },
+        "neverFired": { "type": "array", "maxItems": 10, "items": { "$ref": "#/$defs/NeverFiredAllomorph" } },
+        "incomplete": { "type": "boolean" }
+      },
+      "required": ["trackedCount", "neverFiredCount", "parsedWords", "neverFired"],
+      "additionalProperties": false
+    },
     "TrialChangeFacts": {
       "description": "What the Trial changed, counted once when its report was published.",
       "type": "object",
@@ -4608,7 +4633,8 @@
         "kinds": { "type": "array", "items": { "$ref": "#/$defs/TrialKindCount" } },
         "questions": { "type": "array", "items": { "$ref": "#/$defs/TrialQuestionWords" } },
         "incomplete": { "description": "Some readings could not be compared, so these counts may be short.", "type": "boolean" },
-        "surfaceEchoes": { "$ref": "#/$defs/SurfaceEchoSummary" }
+        "surfaceEchoes": { "$ref": "#/$defs/SurfaceEchoSummary" },
+        "neverFiredAllomorphs": { "$ref": "#/$defs/NeverFiredAllomorphsSummary" }
       },
       "required": ["kinds", "questions"],
       "additionalProperties": false

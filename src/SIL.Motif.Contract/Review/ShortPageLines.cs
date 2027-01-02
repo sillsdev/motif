@@ -120,4 +120,33 @@ public static class ShortPageLines
         return $"Unsegmentable (invalid_shape, info): {Number(summary.AfterWordTypes)} word(s) after " +
             $"({Number(summary.BeforeWordTypes)} before; {Used(summary.AfterUses)}){topCauses}.";
     }
+
+    /// <summary>Builds the informational never-fired allomorphs line for Trial pages, or null when all fired or no words parsed.</summary>
+    public static string? NeverFiredAllomorphsLine(NeverFiredAllomorphsSummary? summary)
+    {
+        if (summary is null || summary.NeverFiredCount == 0 || summary.ParsedWords == 0)
+            return null;
+        const int shown = 3;
+        var sample = string.Join(", ", summary.NeverFired.Take(shown).Select(FormatNeverFired));
+        var omitted = summary.NeverFiredCount - Math.Min(shown, summary.NeverFired.Count);
+        var more = omitted > 0 ? $" (+{Number(omitted)} more)" : string.Empty;
+        var list = sample.Length > 0 ? $": {sample}{more}" : string.Empty;
+        var incomplete = summary.Incomplete ? " (some words incomplete)" : string.Empty;
+        var envNote = summary.NeverFired.Any(item => item.Environments.Count > 0)
+            ? " (HermitCrab and PanGloss check environments across morpheme boundaries)"
+            : string.Empty;
+        return $"Never-fired allomorphs (info): {Number(summary.NeverFiredCount)} of {Number(summary.TrackedCount)} " +
+            $"added/edited allomorph(s) were never selected on any of {Number(summary.ParsedWords)} parsed " +
+            $"word(s){list}{incomplete}{envNote}.";
+    }
+
+    private static string FormatNeverFired(NeverFiredAllomorph item)
+    {
+        var label = item.Form is { Length: > 0 } form ? $"'{Cut(form, 24)}'" : item.AllomorphId;
+        if (item.EntryHeadword is { Length: > 0 } head && !string.Equals(head, item.Form, StringComparison.Ordinal))
+            label += $" on '{Cut(head, 24)}'";
+        if (item.Environments.Count > 0)
+            label += $" [{string.Join("; ", item.Environments.Take(2).Select(env => Cut(env, 24)))}]";
+        return label;
+    }
 }

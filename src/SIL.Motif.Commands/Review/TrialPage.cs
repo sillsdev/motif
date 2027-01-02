@@ -199,6 +199,8 @@ internal static class TrialPage
             changes.Add(echoLine);
         if (ShortPageLines.UnsegmentableLine(report.Unsegmentable) is { } unsegLine)
             changes.Add(unsegLine);
+        if (ShortPageLines.NeverFiredAllomorphsLine(report.ChangeFacts?.NeverFiredAllomorphs) is { } neverFiredLine)
+            changes.Add(neverFiredLine);
         page["changes"] = OneScreen(page, changes, notes.Count > 0);
         // One line, so the page keeps to its length whatever is missing.
         page["notes"] = notes.Count == 0 ? new JsonArray() : new JsonArray(string.Join(" ", notes));

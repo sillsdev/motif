@@ -586,6 +586,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var approvedRows = new List<(string Word, IReadOnlyList<ReviewAssertion> Assertions, ParseWordEvidence? Before, ParseWordEvidence? After)>();
         var newlyReadAfter = new List<(string Word, ParseWordEvidence After)>();
         var diagnosticWordsNeeded = new HashSet<string>(StringComparer.Ordinal);
+        var neverFiredTracker = !fastRefresh ? NeverFiredAllomorphTracker.ForProposal(proposal.Operations) : null;
         foreach (var rawItem in Classify(casesToProcess, before, after, retargets, merges, skipUnchangedReadings: isDeltaIndexed).Select(item => WithStops(WithTwins(item))))
         {
             var item = rawItem;
@@ -641,6 +642,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             var unsegmentedAfter = ReviewCaseClassifier.InventoryRejected(retired.After, item.Word);
             if (!fastRefresh)
             {
+                neverFiredTracker?.Observe(item.After.Completion, unsegmentedAfter, retired.After);
                 var invalidBefore = retired.Before is { InvalidShape: true, Screened: false };
                 var invalidAfter = retired.After is { InvalidShape: true, Screened: false };
                 if (invalidBefore || invalidAfter)
@@ -782,6 +784,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         ApprovedAnalysisSummary? approvedMatches = null;
         UnsegmentableAuditSummary? unsegmentableAudit = null;
         Contract.Diagnostics.SurfaceEchoSummary? surfaceEchoes = null;
+        NeverFiredAllomorphsSummary? neverFiredAllomorphs = null;
         if (fastRefresh)
         {
             pins = priorManifest!.Summary.Pins;
@@ -791,6 +794,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             approvedMatches = priorManifest.Summary.ApprovedMatches;
             unsegmentableAudit = priorManifest.Summary.Unsegmentable;
             surfaceEchoes = priorManifest.Summary.ChangeFacts?.SurfaceEchoes;
+            neverFiredAllomorphs = priorManifest.Summary.ChangeFacts?.NeverFiredAllomorphs;
             limitations = priorManifest.Summary.Limitations
                 .Where(item => item.Code is not (AmbiguityPatternRule.PatternsUnavailable or TrialGateEvaluation.HoldIdentityUnavailable))
                 .ToList();
@@ -816,11 +820,13 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                     foundForMeanings.ExpectedEffects, repository, beforeAssessmentIds, inputs, before, after,
                     extraBeforeWords, extraAfterWords, beforeLower, afterLower, artifact.BeforeExpansionForms)
                 : null;
-            var diagCachePath = CandidateFile is { } candidatePath && File.Exists(candidatePath)
-                ? candidatePath : artifact.BaselineFile;
-            if (diagnosticWordsNeeded.Count > 0)
+            var isCandidateCache = CandidateFile is { } candidatePath && File.Exists(candidatePath);
+            var diagCachePath = isCandidateCache ? CandidateFile : artifact.BaselineFile;
+            if (diagnosticWordsNeeded.Count > 0 || neverFiredTracker is not null)
             {
-                var (diagUses, _) = UsesByWord(job.ProjectKey, baseline.SemanticSnapshotDigest, diagnosticWordsNeeded);
+                var (diagUses, _) = diagnosticWordsNeeded.Count > 0
+                    ? UsesByWord(job.ProjectKey, baseline.SemanticSnapshotDigest, diagnosticWordsNeeded)
+                    : ((IReadOnlyDictionary<string, long>?)null, (string?)null);
                 if (diagCachePath is not null && File.Exists(diagCachePath))
                 {
                     try
@@ -863,16 +869,20 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                             surfaceEchoes = Contract.Diagnostics.SurfaceEchoDetector.Summarize(
                                 echoIndex, readingUses, totalRunningWords: null, readingsAvailable: true, newlyReadOnly: true);
                         }
+                        neverFiredAllomorphs = neverFiredTracker?.Build(diagScope.Cache, isCandidateCache);
                     }
                     catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException)
                     {
                         if (unsegObservations.Count > 0)
                             unsegmentableAudit = UnsegmentableAudit.Summarize([], unsegObservations, diagUses);
+                        neverFiredAllomorphs = neverFiredTracker?.Build(cache: null);
                     }
                 }
-                else if (unsegObservations.Count > 0)
+                else
                 {
-                    unsegmentableAudit = UnsegmentableAudit.Summarize([], unsegObservations, diagUses);
+                    if (unsegObservations.Count > 0)
+                        unsegmentableAudit = UnsegmentableAudit.Summarize([], unsegObservations, diagUses);
+                    neverFiredAllomorphs = neverFiredTracker?.Build(cache: null);
                 }
             }
             pins = new ReportPins(inputs.ProjectKey, inputs.ProposalId, null, IntentDigest.Compute(proposal), input.ReviewRevision,
@@ -1052,6 +1062,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             ChangeFacts = changes.Facts(gate.ExpectedLosses, QuestionWords(report, named.BlockingStoppedWords)) with
             {
                 SurfaceEchoes = surfaceEchoes,
+                NeverFiredAllomorphs = neverFiredAllomorphs,
             },
             MeaningLosses = meaningLosses,
             ApprovedMatches = approvedMatches,
