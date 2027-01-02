@@ -10,7 +10,7 @@ public static partial class RefusalCodes
     /// <summary>No lexical entry matches the requested lemma identifier or headword.</summary>
     public const string ParadigmLemmaNotFound = "paradigm.lemma-not-found";
 
-    /// <summary>More than one lexical entry shares the requested headword; supply a canonical id or GUID instead.</summary>
+    /// <summary>More than one lexical entry shares the requested headword, lexeme form, or citation form; supply a canonical id or GUID instead.</summary>
     public const string ParadigmLemmaAmbiguous = "paradigm.lemma-ambiguous";
 
     /// <summary>The requested analysis source is not recognized or no matching Assessment exists in the project store.</summary>
@@ -29,9 +29,9 @@ public static partial class RefusalCatalog
     [
         Spec(RefusalCodes.ParadigmInvalidRequest, FailureReason.InvalidArgument),
         Spec(RefusalCodes.ParadigmLemmaNotFound, FailureReason.NotFound,
-            Command("query subject", ("subject", NextArg.Literal("entries")), Caller("project"))),
+            Command("query subject", ("from", NextArg.Literal("entries")), Caller("project"))),
         Spec(RefusalCodes.ParadigmLemmaAmbiguous, FailureReason.InvalidArgument,
-            Command("query subject", ("subject", NextArg.Literal("entries")), Caller("project"))),
+            Command("query subject", ("from", NextArg.Literal("entries")), Caller("project"))),
         Spec(RefusalCodes.ParadigmAnalysisUnavailable, FailureReason.NotFound),
         Spec(RefusalCodes.ParadigmExpectedUnreadable, FailureReason.NotFound),
         Spec(RefusalCodes.ParadigmExpectedInvalid, FailureReason.InvalidArgument),

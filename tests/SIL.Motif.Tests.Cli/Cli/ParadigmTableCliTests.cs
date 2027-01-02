@@ -3,8 +3,10 @@ using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
+using SIL.Motif.Cli;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -151,5 +153,17 @@ public sealed class ParadigmTableCliTests(PristineProjectFixture pristine)
         var badSubverb = await CliInProcess.RunAsync(worker.FullName, null, false, ["paradigm"]);
         Assert.NotEqual(0, badSubverb.ExitCode);
         Assert.Contains("paradigm table", badSubverb.Error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(RefusalCodes.ParadigmLemmaNotFound, FailureReason.NotFound)]
+    [InlineData(RefusalCodes.ParadigmLemmaAmbiguous, FailureReason.InvalidArgument)]
+    public void LemmaRefusalNextStepsRenderValidQueryEntriesCommand(string code, FailureReason reason)
+    {
+        var next = CliNext.For(reason, code);
+        Assert.Contains("motif query entries --project", next, StringComparison.Ordinal);
+        Assert.DoesNotContain("query subject", next, StringComparison.Ordinal);
+        Assert.DoesNotContain("--subject", next, StringComparison.Ordinal);
+        Assert.DoesNotContain("--from", next, StringComparison.Ordinal);
     }
 }

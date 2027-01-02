@@ -56,7 +56,7 @@ public sealed record ParadigmMissingCell(
     IReadOnlyList<string> ExpectedForms);
 
 /// <summary>Comparison between observed paradigm readings and an expected <c>(lemma, cell, form)</c> table.</summary>
-/// <param name="Matched">Count of observed <c>(cell, form)</c> pairs that match an expected entry.</param>
+/// <param name="Matched">Count of observed readings whose <c>(cell, form)</c> pair matches an expected entry.</param>
 /// <param name="Mismatched">Readings whose form differs from the expected table's form for that lemma and cell.</param>
 /// <param name="Unexpected">Readings whose lemma and cell the expected table does not contain.</param>
 /// <param name="Missing">Cells of the expected table that no observed reading realizes.</param>
@@ -88,6 +88,10 @@ public sealed record ParadigmTableResponse(
     /// <summary>Comparison against the expected table when <c>--expected</c> was supplied.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ParadigmComparison? Comparison { get; init; }
+
+    /// <summary>Count of non-empty morph references in an Assessment that did not resolve in the opened project state.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? UnresolvedMorphCount { get; init; }
 
     /// <summary>Receipt for the file written when <c>--out</c> was supplied.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

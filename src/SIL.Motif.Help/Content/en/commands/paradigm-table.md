@@ -10,10 +10,10 @@ motif paradigm table --lemma <id> --at file:<fwdata> --analysis approved
 motif paradigm table --lemma <id> --project <fwdata> --analysis assessment:<id> --expected expected.tsv --json
 ```
 
-- `--lemma <id>` accepts a canonical id, GUID, or unambiguous headword. An unknown lemma refuses with `paradigm.lemma-not-found`; a headword shared by multiple entries refuses with `paradigm.lemma-ambiguous`.
+- `--lemma <id>` accepts a canonical id, GUID, or unambiguous headword (falling back to lexeme or citation form). An unknown lemma refuses with `paradigm.lemma-not-found`; a selector shared by multiple entries refuses with `paradigm.lemma-ambiguous`.
 - `--analysis <set>` selects `stored` (default, every FieldWorks wordform analysis referencing the lemma), `approved` (human-approved stored analyses only), or a saved Assessment id (with optional `assessment:` prefix).
 - `--at` selects `baseline` (default), a Proposal id, or `file:<fwdata>` (reads the file in place without a project store).
-- `--expected <file>` compares observed readings against a TSV (`lemma`, `cell`, `form`) or JSONL file (`{"lemma", "cell", "form"}`) and returns `matched`, `mismatched` (readings whose form differs from the expected form for that lemma and cell), `unexpected` (readings whose lemma and cell are absent from the table), and `missing` (expected cells with no observed reading).
+- `--expected <file>` compares observed readings against a TSV (`lemma`, `cell`, `form`) or JSONL file (`{"lemma", "cell", "form"}`) and returns `matched`, `mismatched` (readings whose form differs from the expected form for that lemma and cell), `unexpected` (readings whose lemma and cell are absent from the table), and `missing` (expected cells with no observed reading). Refuses with `paradigm.expected-invalid` when no rows match the lemma.
 - `--out <file> [--force]` writes the full JSON response to a file and attaches its receipt.
 
 ## Related commands

@@ -44,6 +44,9 @@ internal static class ParadigmTextRenderer
                 text.AppendLine($"  missing     {item.Cell}: expected {string.Join(" / ", item.ExpectedForms)}");
         }
 
+        if (response.UnresolvedMorphCount is > 0)
+            text.AppendLine($"Warning: {response.UnresolvedMorphCount} morph reference(s) in this Assessment did not resolve in {response.At}.");
+
         if (response.Out is { } receipt)
             text.AppendLine($"Wrote {receipt.Rows} cell(s) to {receipt.Path} ({receipt.Sha256}).");
 

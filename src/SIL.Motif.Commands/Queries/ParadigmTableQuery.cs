@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using SIL.LCModel;
+using SIL.Motif.Contract;
+using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Query;
@@ -10,6 +12,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.Parser;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Projection;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Projects;
@@ -105,25 +108,15 @@ public static class ParadigmTableQuery
             expectedRows = parsedExpected.Value!;
         }
 
-        IReadOnlyList<AssessedWord>? assessmentWords = null;
-        if (assessmentId is not null)
-        {
-            var readAssessment = ReadAssessmentWords(request.FwDataPath!, assessmentId);
-            if (!readAssessment.Succeeded)
-                return CommandOutcome<ParadigmTableResponse>.Refused(readAssessment.Refusal!);
-            assessmentWords = readAssessment.Value!;
-        }
-
-        var outcome = OpenCache(request.FwDataPath, state, (cache, atLabel) =>
+        var outcome = OpenCache(request.FwDataPath, state, assessmentId, (cache, atLabel, assessmentWords) =>
         {
             var lemma = ResolveLemma(cache, request.Lemma.Trim());
             if (!lemma.Succeeded)
                 return CommandOutcome<ParadigmTableResponse>.Refused(lemma.Refusal!);
 
-            var table = assessmentWords is not null
-                ? BuildFromAssessment(cache, lemma.Value!, assessmentWords, sourceMode, atLabel, expectedRows)
-                : Build(cache, lemma.Value!, approvedOnly: sourceMode == ApprovedSource, atLabel, expectedRows);
-            return CommandOutcome<ParadigmTableResponse>.Success(table);
+            return assessmentWords is not null
+                ? Assemble(cache, lemma.Value!, sourceMode, atLabel, CollectAssessed(cache, lemma.Value!, assessmentWords, out var unresolved), expectedRows, unresolved)
+                : Assemble(cache, lemma.Value!, sourceMode, atLabel, CollectStored(cache, lemma.Value!, approvedOnly: sourceMode == ApprovedSource), expectedRows);
         }, cancellationToken);
 
         if (!outcome.Succeeded) return outcome;
@@ -151,7 +144,8 @@ public static class ParadigmTableQuery
         ArgumentNullException.ThrowIfNull(lemma);
         var source = approvedOnly ? ApprovedSource : StoredSource;
         var observed = CollectStored(cache, lemma, approvedOnly);
-        return Assemble(cache, lemma, source, at, observed, expectedRows);
+        var outcome = Assemble(cache, lemma, source, at, observed, expectedRows);
+        return outcome.Succeeded ? outcome.Value! : throw new InvalidOperationException(outcome.Refusal!.Message);
     }
 
     /// <summary>Builds a paradigm table from a saved Assessment's parsed word analyses against <paramref name="cache"/>.</summary>
@@ -166,8 +160,9 @@ public static class ParadigmTableQuery
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(lemma);
         ArgumentNullException.ThrowIfNull(words);
-        var observed = CollectAssessed(cache, lemma, words);
-        return Assemble(cache, lemma, source, at, observed, expectedRows);
+        var observed = CollectAssessed(cache, lemma, words, out var unresolved);
+        var outcome = Assemble(cache, lemma, source, at, observed, expectedRows, unresolved);
+        return outcome.Succeeded ? outcome.Value! : throw new InvalidOperationException(outcome.Refusal!.Message);
     }
 
     /// <summary>Reads an expected <c>(lemma, cell, form)</c> table from a TSV or JSONL file.</summary>
@@ -290,20 +285,45 @@ public static class ParadigmTableQuery
         return (AssessmentPrefix + id, id, null);
     }
 
-    private static CommandOutcome<IReadOnlyList<AssessedWord>> ReadAssessmentWords(string projectPath, string assessmentId)
+    private static CommandOutcome<AssessmentRecord> ReadAssessment(MotifDatabase database, string assessmentId)
     {
-        var missing = CommandOutcome<IReadOnlyList<AssessedWord>>.Refused(new Refusal(
+        var missing = CommandOutcome<AssessmentRecord>.Refused(new Refusal(
             RefusalCodes.ParadigmAnalysisUnavailable, FailureReason.NotFound,
             $"No Assessment '{assessmentId}' was found in this project. Pass stored, approved, or an id returned by motif overview."));
-        return ProjectStoreCommand.ReadExisting(projectPath, missing, (database, _) =>
+        AssessmentRecord record;
+        try { record = new AssessmentRepository(database).Get(assessmentId); }
+        catch (Exception exception) when (exception is KeyNotFoundException or ArgumentException) { return missing; }
+        return record.Words is not null
+            ? CommandOutcome<AssessmentRecord>.Success(record)
+            : missing;
+    }
+
+    private static Refusal? ValidateAssessmentState(AssessmentRecord record, QueryState state, BaselineRecord? baseline)
+    {
+        if (record.ProposalId is { } assessedProposal)
         {
-            AssessmentRecord record;
-            try { record = new AssessmentRepository(database).Get(assessmentId); }
-            catch (Exception exception) when (exception is KeyNotFoundException or ArgumentException) { return missing; }
-            return record.Words is { } words
-                ? CommandOutcome<IReadOnlyList<AssessedWord>>.Success(words)
-                : missing;
-        });
+            if (state.Kind == QueryStateKind.Baseline)
+                return new Refusal(RefusalCodes.ParadigmInvalidRequest, FailureReason.InvalidArgument,
+                    $"Assessment '{record.AssessmentId}' was recorded against Proposal '{assessedProposal.Value}', not Baseline. Pass --at {assessedProposal.Value}.");
+            if (state.Kind == QueryStateKind.Proposal &&
+                (!CanonicalId.TryParse(state.Value, out var requestedProposal) || requestedProposal != assessedProposal))
+                return new Refusal(RefusalCodes.ParadigmInvalidRequest, FailureReason.InvalidArgument,
+                    $"Assessment '{record.AssessmentId}' was recorded against Proposal '{assessedProposal.Value}', not Proposal '{state.Value}'. Pass --at {assessedProposal.Value}.");
+            return null;
+        }
+
+        if (state.Kind == QueryStateKind.Proposal)
+            return new Refusal(RefusalCodes.ParadigmInvalidRequest, FailureReason.InvalidArgument,
+                $"Assessment '{record.AssessmentId}' was recorded against a Baseline, not Proposal '{state.Value}'. Omit --at or pass --at baseline.");
+
+        if (baseline is null) return null;
+        BaselineToken? assessedToken;
+        try { assessedToken = JsonSerializer.Deserialize<BaselineToken>(record.BaselineToken, MotifJson.CreateOptions()); }
+        catch (Exception exception) when (exception is JsonException or ArgumentException) { assessedToken = null; }
+        if (assessedToken is null || !baseline.Token.HasSameSemanticIdentity(assessedToken))
+            return new Refusal(RefusalCodes.ParadigmInvalidRequest, FailureReason.InvalidArgument,
+                $"Assessment '{record.AssessmentId}' was recorded against a different Baseline than the current Baseline, so its morph ids cannot be resolved against --at baseline.");
+        return null;
     }
 
     private static CommandOutcome<ILexEntry> ResolveLemma(LcmCache cache, string selector)
@@ -380,9 +400,11 @@ public static class ParadigmTableQuery
     private static List<ObservedAnalysis> CollectAssessed(
         LcmCache cache,
         ILexEntry lemma,
-        IReadOnlyList<AssessedWord> words)
+        IReadOnlyList<AssessedWord> words,
+        out int unresolvedMorphCount)
     {
         var results = new List<ObservedAnalysis>();
+        unresolvedMorphCount = 0;
         var objectRepo = cache.ServiceLocator.ObjectRepository;
         foreach (var word in words.OrderBy(item => item.Word, StringComparer.Ordinal))
         {
@@ -395,12 +417,24 @@ public static class ParadigmTableQuery
                     IMoForm? form = null;
                     IMoMorphSynAnalysis? msa = null;
                     ILexEntryInflType? inflType = null;
-                    if (TryParseObjectGuid(morph.Form, out var formGuid) && objectRepo.TryGetObject(formGuid, out var formObj))
-                        form = formObj as IMoForm;
-                    if (TryParseObjectGuid(morph.Msa, out var msaGuid) && objectRepo.TryGetObject(msaGuid, out var msaObj))
-                        msa = msaObj as IMoMorphSynAnalysis;
-                    if (TryParseObjectGuid(morph.InflType, out var inflGuid) && objectRepo.TryGetObject(inflGuid, out var inflObj))
-                        inflType = inflObj as ILexEntryInflType;
+                    if (!string.IsNullOrWhiteSpace(morph.Form))
+                    {
+                        if (TryParseObjectGuid(morph.Form, out var formGuid) && objectRepo.TryGetObject(formGuid, out var formObj))
+                            form = formObj as IMoForm;
+                        if (form is null) unresolvedMorphCount++;
+                    }
+                    if (!string.IsNullOrWhiteSpace(morph.Msa))
+                    {
+                        if (TryParseObjectGuid(morph.Msa, out var msaGuid) && objectRepo.TryGetObject(msaGuid, out var msaObj))
+                            msa = msaObj as IMoMorphSynAnalysis;
+                        if (msa is null) unresolvedMorphCount++;
+                    }
+                    if (!string.IsNullOrWhiteSpace(morph.InflType))
+                    {
+                        if (TryParseObjectGuid(morph.InflType, out var inflGuid) && objectRepo.TryGetObject(inflGuid, out var inflObj))
+                            inflType = inflObj as ILexEntryInflType;
+                        if (inflType is null) unresolvedMorphCount++;
+                    }
                     morphs.Add(new ObservedMorph(form, msa, inflType));
                 }
                 if (!ContainsLemma(lemma, morphs)) continue;
@@ -413,13 +447,14 @@ public static class ParadigmTableQuery
     private static bool ContainsLemma(ILexEntry lemma, IReadOnlyList<ObservedMorph> morphs) =>
         morphs.Any(morph => morph.Msa?.Owner?.Guid == lemma.Guid || morph.Form?.Owner?.Guid == lemma.Guid);
 
-    private static ParadigmTableResponse Assemble(
+    private static CommandOutcome<ParadigmTableResponse> Assemble(
         LcmCache cache,
         ILexEntry lemma,
         string source,
         string at,
         IReadOnlyList<ObservedAnalysis> observed,
-        IReadOnlyList<ExpectedCellRow>? expectedRows)
+        IReadOnlyList<ExpectedCellRow>? expectedRows,
+        int unresolvedMorphCount = 0)
     {
         var cells = new SortedDictionary<string, CellBuilder>(StringComparer.Ordinal);
         var distinctForms = new HashSet<string>(StringComparer.Ordinal);
@@ -459,8 +494,8 @@ public static class ParadigmTableQuery
                     foreach (var slot in inflType.SlotsRC)
                         if (NonEmptyNfc(LexiconReader.Text(cache, slot.Name)) is { } slotName)
                             slots.Add(slotName);
-                    if (NonEmptyNfc(LexiconReader.Text(cache, inflType.Abbreviation) ??
-                                    LexiconReader.Text(cache, inflType.Name)) is { } typeName)
+                    if ((NonEmptyNfc(LexiconReader.Text(cache, inflType.Abbreviation)) ??
+                         NonEmptyNfc(LexiconReader.Text(cache, inflType.Name))) is { } typeName)
                         inflTypes.Add(typeName);
                 }
             }
@@ -504,15 +539,23 @@ public static class ParadigmTableQuery
             .Select(msa => msa.PartOfSpeechRA is { } pos ? NonEmptyNfc(LexiconReader.Text(cache, pos.Name)) : null)
             .FirstOrDefault(name => name is not null);
 
-        var comparison = expectedRows is null ? null : Compare(lemma, headword, cellList, expectedRows);
-        return new ParadigmTableResponse(
+        ParadigmComparison? comparison = null;
+        if (expectedRows is not null)
+        {
+            var compared = Compare(cache, lemma, headword, cellList, expectedRows);
+            if (!compared.Succeeded) return CommandOutcome<ParadigmTableResponse>.Refused(compared.Refusal!);
+            comparison = compared.Value!;
+        }
+        return CommandOutcome<ParadigmTableResponse>.Success(new ParadigmTableResponse(
             lemmaId, headword, category, source, at, cellList.Length, distinctForms.Count, cellList)
         {
             Comparison = comparison,
-        };
+            UnresolvedMorphCount = unresolvedMorphCount > 0 ? unresolvedMorphCount : null,
+        });
     }
 
-    private static ParadigmComparison Compare(
+    private static CommandOutcome<ParadigmComparison> Compare(
+        LcmCache cache,
         ILexEntry lemma,
         string headword,
         IReadOnlyList<ParadigmCell> observedCells,
@@ -520,15 +563,24 @@ public static class ParadigmTableQuery
     {
         var lemmaCanonical = CanonicalId.FromGuid(lemma.Guid).Value;
         var lemmaGuid = lemma.Guid.ToString("D");
+        var lexemeForm = lemma.LexemeFormOA is { } lexeme ? NonEmptyNfc(LexiconReader.FormText(cache, lexeme)) : null;
+        var citationForm = NonEmptyNfc(WritingSystemTextReader.First(cache, lemma.CitationForm).Text);
 
         var expectedByCell = new SortedDictionary<string, SortedSet<string>>(StringComparer.Ordinal);
+        var matchedRowCount = 0;
         foreach (var row in expectedRows)
         {
-            if (!MatchesLemma(row.Lemma, lemmaCanonical, lemmaGuid, headword)) continue;
+            if (!MatchesLemma(row.Lemma, lemmaCanonical, lemmaGuid, headword, lexemeForm, citationForm)) continue;
+            matchedRowCount++;
             if (!expectedByCell.TryGetValue(row.Cell, out var forms))
                 expectedByCell[row.Cell] = forms = new SortedSet<string>(StringComparer.Ordinal);
             forms.Add(row.Form);
         }
+
+        if (matchedRowCount == 0)
+            return CommandOutcome<ParadigmComparison>.Refused(new Refusal(
+                RefusalCodes.ParadigmExpectedInvalid, FailureReason.InvalidArgument,
+                $"No rows in the expected table matched lemma '{headword}' ({lemmaCanonical}). Use the entry's canonical id, GUID, headword, lexeme form, or citation form."));
 
         var matched = 0;
         var mismatched = new List<ParadigmMismatch>();
@@ -558,16 +610,25 @@ public static class ParadigmTableQuery
             .Select(pair => new ParadigmMissingCell(pair.Key, [.. pair.Value]))
             .ToArray();
 
-        return new ParadigmComparison(matched, mismatched, unexpected, missing);
+        return CommandOutcome<ParadigmComparison>.Success(new ParadigmComparison(matched, mismatched, unexpected, missing));
     }
 
-    private static bool MatchesLemma(string rowLemma, string canonical, string guid, string headword)
+    private static bool MatchesLemma(
+        string rowLemma,
+        string canonical,
+        string guid,
+        string headword,
+        string? lexemeForm,
+        string? citationForm)
     {
         if (string.Equals(rowLemma, canonical, StringComparison.Ordinal)) return true;
         if (Guid.TryParse(rowLemma, out var parsed) &&
             string.Equals(parsed.ToString("D"), guid, StringComparison.OrdinalIgnoreCase))
             return true;
-        return headword.Length > 0 && string.Equals(Nfc(rowLemma), headword, StringComparison.Ordinal);
+        var normalized = Nfc(rowLemma);
+        return (headword.Length > 0 && string.Equals(normalized, headword, StringComparison.Ordinal)) ||
+               (lexemeForm is not null && string.Equals(normalized, lexemeForm, StringComparison.Ordinal)) ||
+               (citationForm is not null && string.Equals(normalized, citationForm, StringComparison.Ordinal));
     }
 
     private static void AddFeatures(LcmCache cache, IFsFeatStruc? structure, SortedSet<string> target)
@@ -576,14 +637,14 @@ public static class ParadigmTableQuery
         foreach (var spec in structure.FeatureSpecsOC)
         {
             if (spec.FeatureRA is null) continue;
-            var name = NonEmptyNfc(LexiconReader.Text(cache, spec.FeatureRA.Abbreviation) ??
-                                   LexiconReader.Text(cache, spec.FeatureRA.Name));
+            var name = NonEmptyNfc(LexiconReader.Text(cache, spec.FeatureRA.Abbreviation)) ??
+                       NonEmptyNfc(LexiconReader.Text(cache, spec.FeatureRA.Name));
             if (name is null) continue;
             var value = spec switch
             {
                 IFsClosedValue { ValueRA: { } closed } =>
-                    NonEmptyNfc(LexiconReader.Text(cache, closed.Abbreviation) ??
-                                LexiconReader.Text(cache, closed.Name)),
+                    NonEmptyNfc(LexiconReader.Text(cache, closed.Abbreviation)) ??
+                    NonEmptyNfc(LexiconReader.Text(cache, closed.Name)),
                 IFsComplexValue { ValueOA: IFsFeatStruc nested } => BracketNested(cache, nested),
                 _ => null,
             };
@@ -630,7 +691,8 @@ public static class ParadigmTableQuery
     private static CommandOutcome<T> OpenCache<T>(
         string? projectPath,
         QueryState state,
-        Func<LcmCache, string, CommandOutcome<T>> use,
+        string? assessmentId,
+        Func<LcmCache, string, IReadOnlyList<AssessedWord>?, CommandOutcome<T>> use,
         CancellationToken cancellationToken) where T : class
     {
         if (state.Kind == QueryStateKind.File)
@@ -640,7 +702,7 @@ public static class ParadigmTableQuery
                     RefusalCodes.ParadigmAnalysisUnavailable, FailureReason.NotFound,
                     $"The project file '{state.Value}' does not exist."));
             using var file = BaselineReadCache.Open(state.Value);
-            return use(file.Cache, state.ToString());
+            return use(file.Cache, state.ToString(), null);
         }
 
         return ProjectStoreCommand.ReadExisting(projectPath ?? "",
@@ -649,25 +711,37 @@ public static class ParadigmTableQuery
                 BaselineAdvice.Missing("There is no Baseline to read.", projectPath ?? ""))),
             (database, project) =>
             {
+                AssessmentRecord? assessment = null;
+                if (assessmentId is not null)
+                {
+                    var read = ReadAssessment(database, assessmentId);
+                    if (!read.Succeeded) return CommandOutcome<T>.Refused(read.Refusal!);
+                    assessment = read.Value!;
+                }
+
                 if (state.Kind == QueryStateKind.Proposal)
                 {
+                    if (assessment is not null && ValidateAssessmentState(assessment, state, baseline: null) is { } mismatch)
+                        return CommandOutcome<T>.Refused(mismatch);
                     var traced = TracedGrammar.Resolve(database, project, state.Value, cancellationToken);
                     if (!traced.Succeeded) return CommandOutcome<T>.Refused(traced.Refusal!);
                     using var after = traced.Value!;
                     using var trial = BaselineReadCache.Open(after.FwDataPath);
-                    return use(trial.Cache, after.TracedAgainst);
+                    return use(trial.Cache, after.TracedAgainst, assessment?.Words);
                 }
 
                 var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project));
                 if (baseline is null)
                     return CommandOutcome<T>.Refused(BaselineAdvice.Unavailable(database, project,
                         RefusalCodes.ParadigmAnalysisUnavailable, "The project has no Baseline yet."));
+                if (assessment is not null && ValidateAssessmentState(assessment, state, baseline) is { } baselineMismatch)
+                    return CommandOutcome<T>.Refused(baselineMismatch);
                 if (!File.Exists(baseline.FwDataPath))
                     return CommandOutcome<T>.Refused(BaselineAdvice.BusyIfCapturing(database, project)
                         ?? new Refusal(RefusalCodes.ParadigmAnalysisUnavailable, FailureReason.NotFound,
                             "The current Baseline file is missing. Capture a new Baseline before reading."));
                 using var reader = BaselineReadCache.Open(baseline.FwDataPath);
-                return use(reader.Cache, QueryState.BaselineText);
+                return use(reader.Cache, QueryState.BaselineText, assessment?.Words);
             });
     }
 
