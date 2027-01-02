@@ -523,6 +523,15 @@ public sealed class GdrEditCommandsTests(
         Assert.Equal(RefusalCodes.GdrMarkdownInvalid, refused.Refusal!.Code);
         Assert.Contains("--as-of", refused.Refusal.Message, StringComparison.Ordinal);
         Assert.Contains("I am choosing a", AsOf(path, "GDR-1", PendingChanges.DraftName), StringComparison.Ordinal);
+
+        // Baseline paragraphs mentioning "decisions" or stopwords must never match the staged heading/decision.
+        foreach (var addition in new[] { "We will revisit these decisions later.", "A note.", "A note on it." })
+        {
+            var alsoRefused = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", plain + "\n\n" + addition), TestActors.Person);
+            Assert.False(alsoRefused.Succeeded, $"Expected refusal for: {addition}");
+            Assert.Equal(RefusalCodes.GdrMarkdownInvalid, alsoRefused.Refusal!.Code);
+            Assert.Contains("I am choosing a", AsOf(path, "GDR-1", PendingChanges.DraftName), StringComparison.Ordinal);
+        }
     }
 
     private static readonly string[] StoredBlock =
@@ -1504,8 +1513,11 @@ public sealed class GdrEditCommandsTests(
         var second = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", changed, draft), TestActors.Person);
         Assert.True(second.Succeeded, second.Refusal?.Message);
 
+        var exportedLink = $"/objects/{linkedEntry:D}";
+        var linkLine = exported.Value!.Split('\n').Single(line => line.Contains(exportedLink, StringComparison.Ordinal));
         var proseReplacedSameLink = exported.Value!.Replace(
-            $"See [kapi]({url}) for details.", $"Compare [entry]({url}) elsewhere.", StringComparison.Ordinal);
+            linkLine, $"Compare [entry]({exportedLink}){{tool=lexiconEdit}} elsewhere.", StringComparison.Ordinal);
+        Assert.NotEqual(exported.Value, proseReplacedSameLink);
         var third = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", proseReplacedSameLink, draft), TestActors.Person);
         Assert.True(third.Succeeded, third.Refusal?.Message);
 
@@ -1514,6 +1526,142 @@ public sealed class GdrEditCommandsTests(
         var refused = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", staleOtherLink, draft), TestActors.Person);
         Assert.False(refused.Succeeded);
         Assert.Equal(RefusalCodes.GdrMarkdownInvalid, refused.Refusal!.Code);
+    }
+
+    [Fact]
+    public void AStagedParagraphWithVernacularSpanOrExpandedProseCanBeExportedRewordedAndStagedAgain()
+    {
+        var path = ProjectWithGdrs();
+        var projectName = Path.GetFileNameWithoutExtension(path);
+        var baseline = GdrQuery.ShowMarkdown(new GdrShowRequest(path, "GDR-1"), projectName, TestActors.Person);
+        Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
+        var end = baseline.Value!.LastIndexOf("\n:::\n", StringComparison.Ordinal);
+
+        // Vernacular span paragraph reworded heavily (keeping [m-]{.v} / its exported form).
+        var stagedVern = baseline.Value![..end] + "\n\nPrefix [m-]{.v} marks class 1." + baseline.Value![end..];
+        var first = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", stagedVern), TestActors.Person);
+        Assert.True(first.Succeeded, first.Refusal?.Message);
+        var draft = first.Value!.DraftName;
+
+        var exported = GdrQuery.ShowMarkdown(new GdrShowRequest(path, "GDR-1", AsOf: draft), projectName, TestActors.Person);
+        Assert.True(exported.Succeeded, exported.Refusal?.Message);
+        var originalLine = exported.Value!.Split('\n').Single(line => line.Contains("class 1", StringComparison.Ordinal));
+        var spanToken = System.Text.RegularExpressions.Regex.Match(originalLine, @"\[m-\]\{[^}]+\}").Value;
+        Assert.NotEmpty(spanToken);
+        var rewordedLine = $"Use {spanToken} for singular animate nouns.";
+        var reworded = exported.Value!.Replace(originalLine, rewordedLine, StringComparison.Ordinal);
+        Assert.NotEqual(exported.Value, reworded);
+
+        var second = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", reworded, draft), TestActors.Person);
+        Assert.True(second.Succeeded, second.Refusal?.Message);
+        var afterSecond = AsOf(path, "GDR-1", draft);
+        Assert.Contains("singular animate nouns", afterSecond, StringComparison.Ordinal);
+        Assert.DoesNotContain("class 1", afterSecond, StringComparison.Ordinal);
+
+        // Plain prose paragraph expanded past 2x length (overlapping >50% of the shorter original).
+        var shortLine = "Short note on vowel harmony.";
+        var stagedShort = baseline.Value![..end] + "\n\n" + shortLine + baseline.Value![end..];
+        Assert.True(ProposalCommands.New(new NewDraftRequest(path, MotifProductVersion.CurrentText, "prose-reword", "reword"), TestActors.Person).Succeeded);
+        var third = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", stagedShort, "prose-reword"), TestActors.Person);
+        Assert.True(third.Succeeded, third.Refusal?.Message);
+        var exportedShort = GdrQuery.ShowMarkdown(new GdrShowRequest(path, "GDR-1", AsOf: "prose-reword"), projectName, TestActors.Person);
+        Assert.True(exportedShort.Succeeded, exportedShort.Refusal?.Message);
+        var expanded = "Vowel harmony governs stem-final affixes in every derived and inflected form of the verb.";
+        var rewordedShort = exportedShort.Value!.Replace(shortLine, expanded, StringComparison.Ordinal);
+        Assert.NotEqual(exportedShort.Value, rewordedShort);
+        var fourth = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", rewordedShort, "prose-reword"), TestActors.Person);
+        Assert.True(fourth.Succeeded, fourth.Refusal?.Message);
+        var afterFourth = AsOf(path, "GDR-1", "prose-reword");
+        Assert.Contains("stem-final affixes", afterFourth, StringComparison.Ordinal);
+        Assert.DoesNotContain("Short note", afterFourth, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GuideEditAndFinalizeWarnOnMissingObjectLinkButPassCreatedAndWarnOnDeleted()
+    {
+        Guid doomedRule = Guid.Empty;
+        string analysisWs = "en";
+        var path = ProjectWithGdrs(cache =>
+        {
+            analysisWs = cache.ServiceLocator.WritingSystemManager.Get(cache.DefaultAnalWs).Id;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var rule = cache.ServiceLocator.GetInstance<IPhRegularRuleFactory>().Create();
+                cache.LangProject.PhonologicalDataOA.PhonRulesOS.Add(rule);
+                rule.Name.set_String(cache.DefaultAnalWs, "raise");
+                doomedRule = rule.Guid;
+            });
+        });
+        var projectName = Path.GetFileNameWithoutExtension(path);
+
+        // 1. Mistyped / missing GUID in a text-only Draft warns on guide edit and finalize.
+        var missingGuid = Guid.NewGuid();
+        Assert.True(ProposalCommands.New(new NewDraftRequest(path, MotifProductVersion.CurrentText, "bad-link", "bad link"), TestActors.Person).Succeeded);
+        var baseline = GdrQuery.ShowMarkdown(new GdrShowRequest(path, "GDR-1"), projectName, TestActors.Person);
+        Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
+        var end = baseline.Value!.LastIndexOf("\n:::\n", StringComparison.Ordinal);
+        var badMd = baseline.Value![..end] + $"\n\nSee [The causative](/objects/{missingGuid:D})." + baseline.Value![end..];
+        var badEdit = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", badMd, "bad-link"), TestActors.Person);
+        Assert.True(badEdit.Succeeded, badEdit.Refusal?.Message);
+        Assert.Contains(badEdit.Value!.Warnings, w =>
+            w.Contains(GdrSyncCodes.CitesMissingObject, StringComparison.Ordinal) &&
+            w.Contains("GDR-1", StringComparison.Ordinal) &&
+            w.Contains(missingGuid.ToString("D"), StringComparison.Ordinal));
+
+        DraftRationale.Author(path, "bad-link", "Bad link", "Testing bad link.");
+        var badFinalized = ProposalCommands.Finalize(new FinalizeRequest(path, MotifProductVersion.CurrentText, "bad-link"), TestActors.Person);
+        Assert.True(badFinalized.Succeeded, badFinalized.Refusal?.Message);
+        Assert.Contains(badFinalized.Value!.Warnings ?? [], w =>
+            w.Contains(GdrSyncCodes.CitesMissingObject, StringComparison.Ordinal) &&
+            w.Contains("GDR-1", StringComparison.Ordinal) &&
+            w.Contains(missingGuid.ToString("D"), StringComparison.Ordinal));
+
+        // 2. Link to an object created by the same Draft passes with no warning on guide edit or finalize.
+        Assert.True(ProposalCommands.New(new NewDraftRequest(path, MotifProductVersion.CurrentText, "created-link", "created link"), TestActors.Person).Succeeded);
+        var created = ProposalCommands.ComposeIntent(new ComposeIntentRequest(
+            path, MotifProductVersion.CurrentText, "created-link", "compose-author-part-of-speech",
+            System.Text.Json.JsonSerializer.Serialize(new { name = "NewPos", ws = analysisWs })), TestActors.Person);
+        Assert.True(created.Succeeded, created.Refusal?.Message);
+        var createdGuid = CanonicalId.Parse(Assert.Single(created.Value!.Operations, op => op.EntityId is not null).EntityId!).ToGuid();
+        var goodMd = baseline.Value![..end] + $"\n\nSee [NewPos](/objects/{createdGuid:D})." + baseline.Value![end..];
+        var goodEdit = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", goodMd, "created-link"), TestActors.Person);
+        Assert.True(goodEdit.Succeeded, goodEdit.Refusal?.Message);
+        Assert.DoesNotContain(goodEdit.Value!.Warnings, w => w.Contains(GdrSyncCodes.CitesMissingObject, StringComparison.Ordinal));
+
+        DraftRationale.Author(path, "created-link", "Created link", "Testing created link.");
+        var goodFinalized = ProposalCommands.Finalize(new FinalizeRequest(path, MotifProductVersion.CurrentText, "created-link"), TestActors.Person);
+        Assert.True(goodFinalized.Succeeded, goodFinalized.Refusal?.Message);
+        Assert.DoesNotContain(goodFinalized.Value!.Warnings ?? [], w => w.Contains(GdrSyncCodes.CitesMissingObject, StringComparison.Ordinal));
+
+        // 3. Link to an object deleted by the same Draft warns on guide edit and finalize.
+        Assert.True(ProposalCommands.New(new NewDraftRequest(path, MotifProductVersion.CurrentText, "deleted-link", "deleted link"), TestActors.Person).Succeeded);
+        var ruleMd = baseline.Value![..end] + $"\n\nSee [raise](/objects/{doomedRule:D})." + baseline.Value![end..];
+        var deletedLinkEdit = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", ruleMd, "deleted-link"), TestActors.Person);
+        Assert.True(deletedLinkEdit.Succeeded, deletedLinkEdit.Refusal?.Message);
+        // Before delete is staged, no warning.
+        Assert.DoesNotContain(deletedLinkEdit.Value!.Warnings, w => w.Contains(GdrSyncCodes.CitesMissingObject, StringComparison.Ordinal));
+
+        var deleted = ProposalCommands.ComposeIntent(new ComposeIntentRequest(
+            path, MotifProductVersion.CurrentText, "deleted-link", "compose-delete-phonological-rule",
+            System.Text.Json.JsonSerializer.Serialize(new { target = CanonicalId.FromGuid(doomedRule).Value, expectedName = "raise" })), TestActors.Person);
+        Assert.True(deleted.Succeeded, deleted.Refusal?.Message);
+
+        // Editing again now that delete is in the Draft warns immediately.
+        var reEdit = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1",
+            AsOf(path, "GDR-1", "deleted-link").Replace("See [raise]", "Check [raise]", StringComparison.Ordinal), "deleted-link"), TestActors.Person);
+        Assert.True(reEdit.Succeeded, reEdit.Refusal?.Message);
+        Assert.Contains(reEdit.Value!.Warnings, w =>
+            w.Contains(GdrSyncCodes.CitesMissingObject, StringComparison.Ordinal) &&
+            w.Contains("GDR-1", StringComparison.Ordinal) &&
+            w.Contains(doomedRule.ToString("D"), StringComparison.Ordinal));
+
+        DraftRationale.Author(path, "deleted-link", "Deleted link", "Testing deleted link.");
+        var deletedFinalized = ProposalCommands.Finalize(new FinalizeRequest(path, MotifProductVersion.CurrentText, "deleted-link"), TestActors.Person);
+        Assert.True(deletedFinalized.Succeeded, deletedFinalized.Refusal?.Message);
+        Assert.Contains(deletedFinalized.Value!.Warnings ?? [], w =>
+            w.Contains(GdrSyncCodes.CitesMissingObject, StringComparison.Ordinal) &&
+            w.Contains("GDR-1", StringComparison.Ordinal) &&
+            w.Contains(doomedRule.ToString("D"), StringComparison.Ordinal));
     }
 
     [Fact]

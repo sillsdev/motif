@@ -33,7 +33,7 @@ public static class GdrEditCommands
         var wordingHits = GuideWording.Added(request.Markdown, existing, GuideWording.GlossaryAllowlist(request.ProjectPath));
         if (GuideWordingRefusal.For(wordingHits) is { } wording)
             return CommandOutcome<GdrEditResponse>.Refused(wording);
-        return WithWordingWarnings(Stage(request.ProjectPath, resolved.Value!.Base, request.Markdown, request.Draft, resolved.Value.Current, actor, wordingChecked: true), wordingHits);
+        return WithWordingWarnings(Stage(request.ProjectPath, resolved.Value!.Base, request.Markdown, request.Draft, resolved.Value.Current, actor, wordingChecked: true, resolved.Value.Operations), wordingHits);
     }
 
     private static readonly string[] EditRowKeys = ["section", "text", "file"];
@@ -151,6 +151,7 @@ public static class GdrEditCommands
         var allowlist = GuideWording.GlossaryAllowlist(request.ProjectPath);
         var results = new List<GdrEditBatchRow>(request.Rows.Count);
         var edits = new List<GdrMarkdownEdits>();
+        var editedSections = new List<(GdrShowResponse Shown, GdrMarkdownEdits Edits)>();
         var warnings = new List<string>();
         var seenCanonical = new HashSet<string>(StringComparer.Ordinal);
         var refusedCount = 0;
@@ -215,6 +216,7 @@ public static class GdrEditCommands
             }
             results.Add(new GdrEditBatchRow(row.Row, row.Section, abbreviation, "changed", read.ChangedFields));
             edits.Add(read.Edits!);
+            editedSections.Add((resolved.Base, read.Edits!));
         }
 
         if (refusedCount > 0)
@@ -242,6 +244,12 @@ public static class GdrEditCommands
                 staged.Refusal!.Code, staged.Refusal.Reason,
                 staged.Refusal.Message + " The batch is staged in one save, so nothing was staged.",
                 new Dictionary<string, string>(staged.Refusal.Facts) { ["rows"] = SerializeBatchRows(results) }));
+        var existingOperations = loaded.Value!.Found.Values.FirstOrDefault()?.Operations ?? [];
+        try { warnings.AddRange(ProposalCommands.GuideLinkWarningsForEdits(request.ProjectPath, editedSections, existingOperations)); }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            warnings.Add($"Grammar Guide links were not checked against the project: {exception.Message}");
+        }
         return CommandOutcome<GdrEditBatchResponse>.Success(new GdrEditBatchResponse(
             staged.Value!.LastOrDefault()?.DraftName ?? draftName, true, results,
             staged.Value!.Sum(item => item.Operations.Count), stylesCreated.Distinct(StringComparer.Ordinal).ToArray(), warnings));
@@ -273,7 +281,7 @@ public static class GdrEditCommands
         var section = resolved.Value.Current ?? shown;
         var body = new GdrMarkdownView(section, Path.GetFileNameWithoutExtension(request.ProjectPath)).Fields
             .Single(field => field.Name == "discussion").Body;
-        var staged = WithWordingWarnings(Stage(request.ProjectPath, shown, WithDecision(body, entry), request.Draft, null, actor, wordingChecked: true), wordingHits);
+        var staged = WithWordingWarnings(Stage(request.ProjectPath, shown, WithDecision(body, entry), request.Draft, null, actor, wordingChecked: true, resolved.Value.Operations), wordingHits);
         if (!staged.Succeeded) return staged;
         var unlinked = GdrDecisionLinks.Unlinked(section, resolved.Value.Operations, guids => GdrQuery.LinkTargets(request.ProjectPath, guids));
         return CommandOutcome<GdrEditResponse>.Success(staged.Value! with
@@ -622,7 +630,7 @@ public static class GdrEditCommands
             : outcome;
 
     private static CommandOutcome<GdrEditResponse> Stage(string projectPath, GdrShowResponse shown, string markdown, string? draft,
-        GdrShowResponse? staged, Actor actor, bool wordingChecked = false)
+        GdrShowResponse? staged, Actor actor, bool wordingChecked = false, IReadOnlyList<OperationEnvelope>? existingOperations = null)
     {
         var read = GdrMarkdownImport.Read(shown, Path.GetFileNameWithoutExtension(projectPath), markdown, staged);
         if (read.HasErrors)
@@ -635,8 +643,14 @@ public static class GdrEditCommands
         var stylesCreated = new List<string>();
         var result = ProposalCommands.StageGdrMarkdown(projectPath, read.Edits!, actor, draftName, stylesCreated, wordingChecked);
         if (!result.Succeeded) return CommandOutcome<GdrEditResponse>.Refused(result.Refusal!);
+        var warnings = new List<string>(read.Warnings);
+        try { warnings.AddRange(ProposalCommands.GuideLinkWarningsForEdits(projectPath, [(shown, read.Edits!)], existingOperations ?? [])); }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            warnings.Add($"Grammar Guide links were not checked against the project: {exception.Message}");
+        }
         var response = result.Value!.LastOrDefault();
         return CommandOutcome<GdrEditResponse>.Success(new GdrEditResponse(response?.DraftName ?? draftName ?? PendingChanges.DraftName,
-            shown.Record.Id, shown.Record.Abbreviation, read.ChangedFields, result.Value!.Sum(item => item.Operations.Count), read.Warnings) { StylesCreated = stylesCreated.ToArray() });
+            shown.Record.Id, shown.Record.Abbreviation, read.ChangedFields, result.Value!.Sum(item => item.Operations.Count), warnings) { StylesCreated = stylesCreated.ToArray() });
     }
 }

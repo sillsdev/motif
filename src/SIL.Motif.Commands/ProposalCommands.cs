@@ -596,6 +596,11 @@ public static partial class ProposalCommands
         {
             warnings.Add($"New headwords were not looked up in the negative word sets: {exception.Message}");
         }
+        try { warnings.AddRange(GuideLinkWarningsForProposal(database, project, envelope.Operations)); }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            warnings.Add($"Grammar Guide links were not checked against the project: {exception.Message}");
+        }
         return warnings.Count > 0 ? warnings : null;
     }
 

@@ -148,22 +148,64 @@ public static class GdrMarkdownImport
         return !givenOnly.Any(edited => stagedOnly.Any(prior => IsEditedParagraph(prior, edited)));
     }
 
-    private static readonly Regex SilfwLink = new(@"silfw://[^\s)""'>]+", RegexOptions.CultureInvariant);
+    private static readonly Regex ObjectLink = new(
+        @"silfw://[^\s)""'>]+|motif://[^\s)""'>]+|/objects/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|guid=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    private static readonly Regex GuidPattern = new(
+        @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+        RegexOptions.CultureInvariant);
+    private static readonly Regex VernacularSpan = new(
+        @"\[([^\]\n]+)\]\{(?:\.v|ws=[^}\s]+)\}",
+        RegexOptions.CultureInvariant);
     private static readonly Regex WordToken = new(@"[\p{L}\p{N}]+", RegexOptions.CultureInvariant);
 
-    // An in-place edit of a Draft paragraph keeps one of its project links or at least half its words.
+    private static HashSet<string> LinkKeys(string text)
+    {
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (Match match in ObjectLink.Matches(text))
+        {
+            var guid = GuidPattern.Match(match.Value);
+            keys.Add(guid.Success ? guid.Value : match.Value);
+        }
+        return keys;
+    }
+
+    // An edit keeps a link, a vernacular span, or content words; decisions stay strict.
     private static bool IsEditedParagraph(string prior, string edited)
     {
-        var priorLinks = SilfwLink.Matches(prior).Select(match => match.Value).ToHashSet(StringComparer.Ordinal);
-        if (priorLinks.Count > 0 && SilfwLink.Matches(edited).Any(match => priorLinks.Contains(match.Value)))
+        var priorLinks = LinkKeys(prior);
+        var editedLinks = LinkKeys(edited);
+        if (priorLinks.Count > 0 && editedLinks.Any(priorLinks.Contains))
             return true;
-        var priorText = SilfwLink.Replace(prior, " ");
-        var editedText = SilfwLink.Replace(edited, " ");
+        var priorText = ObjectLink.Replace(prior, " ");
+        var editedText = ObjectLink.Replace(edited, " ");
         HashSet<string> priorWords = WordToken.Matches(priorText.ToLowerInvariant()).Select(match => match.Value).ToHashSet(StringComparer.Ordinal);
         HashSet<string> editedWords = WordToken.Matches(editedText.ToLowerInvariant()).Select(match => match.Value).ToHashSet(StringComparer.Ordinal);
-        var largest = Math.Max(priorWords.Count, editedWords.Count);
-        return largest > 0 && priorWords.Count(editedWords.Contains) * 2 >= largest;
+        var overlap = priorWords.Count(editedWords.Contains);
+        if (priorLinks.Count > 0 && editedLinks.Count > 0)
+        {
+            var largest = Math.Max(priorWords.Count, editedWords.Count);
+            return largest > 0 && overlap > 0 && overlap * 2 >= largest;
+        }
+        if (IsDecisionParagraph(prior))
+        {
+            if (prior.TrimStart().StartsWith("### Decisions", StringComparison.Ordinal) || !IsDecisionParagraph(edited))
+                return false;
+            var largest = Math.Max(priorWords.Count, editedWords.Count);
+            return largest > 0 && overlap * 2 >= largest;
+        }
+        var priorSpans = VernacularSpan.Matches(prior).Select(match => match.Groups[1].Value.Trim()).ToHashSet(StringComparer.Ordinal);
+        if (priorSpans.Count > 0 && VernacularSpan.Matches(edited).Any(match => priorSpans.Contains(match.Groups[1].Value.Trim())))
+            return true;
+        var contentOverlap = priorWords.Count(word => word.Length >= 4 && editedWords.Contains(word));
+        var smallest = Math.Min(priorWords.Count, editedWords.Count);
+        if (contentOverlap >= 2) return true;
+        return smallest > 0 && smallest <= 2 && contentOverlap >= 1;
     }
+
+    private static bool IsDecisionParagraph(string paragraph) =>
+        paragraph.TrimStart().StartsWith("### Decisions", StringComparison.Ordinal) ||
+        paragraph.Contains(", I am choosing ", StringComparison.Ordinal);
 
     private static bool TryFields(string body, GdrMarkdownView view, Dictionary<(string, string?), string> values, List<string> errors)
     {

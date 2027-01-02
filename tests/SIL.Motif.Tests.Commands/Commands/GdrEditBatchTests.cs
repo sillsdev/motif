@@ -241,4 +241,23 @@ public sealed class GdrEditBatchTests(PristineProjectFixture pristine) : IDispos
         Assert.True(badPath.Succeeded, badPath.Refusal?.Message);
         Assert.NotNull(Assert.Single(badPath.Value!).ReadError);
     }
+
+    [Fact]
+    public void WarnsOnMissingObjectLinkInBatch()
+    {
+        var path = CreateSeededProject(out _);
+        var missingGuid = Guid.NewGuid();
+        var body1 = CurrentBody(path, "GDR-1");
+        var end = body1.LastIndexOf("\n:::\n", StringComparison.Ordinal);
+        var badBody = body1[..end] + $"\n\nSee [The causative](/objects/{missingGuid:D})." + body1[end..];
+        var result = GdrEditCommands.EditBatch(
+            new GdrEditBatchRequest(path, [new GdrEditBatchRowInput(1, "GDR-1", badBody)]),
+            TestActors.Person);
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        Assert.Contains(result.Value!.Warnings, w =>
+            w.Contains(SIL.Motif.Contract.Responses.GdrSyncCodes.CitesMissingObject, StringComparison.Ordinal) &&
+            w.Contains("GDR-1", StringComparison.Ordinal) &&
+            w.Contains(missingGuid.ToString("D"), StringComparison.Ordinal));
+    }
 }
