@@ -38,7 +38,7 @@ public static partial class ProposalCommands
             if (edits.Paragraphs is null) continue;
             var paragraphs = ReconstructParagraphs(shown, edits.Paragraphs);
             if (!hasLinks) hasLinks = paragraphs.Any(HasObjectLink);
-            targets.Add((shown.Record.Abbreviation, paragraphs));
+            targets.Add((SectionLabel(shown), paragraphs));
         }
         if (!hasLinks || targets.Count == 0) return [];
 
@@ -50,7 +50,7 @@ public static partial class ProposalCommands
                 if (baseline is null || !File.Exists(baseline.FwDataPath))
                     return CommandOutcome<List<string>>.Success([]);
                 return CommandOutcome<List<string>>.Success(
-                    CheckTargetsAgainstOperations(project, baseline, targets, existingOperations));
+                    CheckTargetsAgainstOperations(baseline, targets, existingOperations));
             });
         return warnings.Succeeded ? warnings.Value! : [];
     }
@@ -77,7 +77,7 @@ public static partial class ProposalCommands
         if (baseline is null || !File.Exists(baseline.FwDataPath)) return [];
 
         if (hasDelete)
-            return CheckProposalWithDeletes(project, baseline, operations, lastDiscussionByTarget.Keys.ToHashSet());
+            return CheckProposalWithDeletes(baseline, operations, lastDiscussionByTarget.Keys.ToHashSet());
 
         var created = CreatedGuids(operations);
         var createdLabels = CreatedSectionLabels(operations);
@@ -87,8 +87,8 @@ public static partial class ProposalCommands
         foreach (var (target, payload) in lastDiscussionByTarget.Values)
         {
             var shown = GdrReader.Show(reader.Cache, target.Value);
-            var label = shown?.Record.Abbreviation
-                ?? (createdLabels.TryGetValue(target.ToGuid(), out var stagedLabel) ? stagedLabel : target.Value);
+            var label = shown is not null ? SectionLabel(shown)
+                : createdLabels.TryGetValue(target.ToGuid(), out var stagedLabel) ? stagedLabel : target.Value;
             var paragraphs = ReconstructParagraphs(shown, payload);
             foreach (var finding in GdrSyncChecker.MissingObjectFindings(label, paragraphs,
                 guid => created.Contains(guid) || repository.TryGetObject(guid, out _)))
@@ -100,7 +100,6 @@ public static partial class ProposalCommands
     }
 
     private static List<string> CheckTargetsAgainstOperations(
-        ProjectLocator project,
         BaselineRecord baseline,
         IReadOnlyList<(string Label, IReadOnlyList<(string? Style, string Text, IEnumerable<string?> ObjData)> Paragraphs)> targets,
         IReadOnlyList<OperationEnvelope> operations)
@@ -111,32 +110,34 @@ public static partial class ProposalCommands
         {
             try
             {
-                return ProjectReadCache.ReadSaved(project, (savedCopy, cache) =>
+                using var reader = BaselineReadCache.Open(baseline.FwDataPath);
+                var handler = reader.Cache.ServiceLocator.GetInstance<IActionHandler>();
+                using (var unit = new NonUndoableUnitOfWorkHelper(handler))
                 {
-                    var handler = cache.ServiceLocator.GetInstance<IActionHandler>();
-                    using var unit = new NonUndoableUnitOfWorkHelper(handler);
                     unit.RollBack = false;
-                    using var writes = DeferredWrites.Begin(cache);
-                    ApplyToScratch(cache, operations);
-                    var repository = cache.ServiceLocator.ObjectRepository;
-                    var results = new List<string>();
-                    foreach (var (label, paragraphs) in targets)
-                    {
-                        foreach (var finding in GdrSyncChecker.MissingObjectFindings(label, paragraphs,
-                            guid => repository.TryGetObject(guid, out _)))
-                        {
-                            results.Add(GdrSyncChecker.FormatMissingObjectWarning(finding));
-                        }
-                    }
+                    using var writes = DeferredWrites.Begin(reader.Cache);
+                    ApplyToScratch(reader.Cache, operations);
                     writes.Complete();
-                    return results;
-                });
+                }
+                var repository = reader.Cache.ServiceLocator.ObjectRepository;
+                var results = new List<string>();
+                foreach (var (label, paragraphs) in targets)
+                {
+                    foreach (var finding in GdrSyncChecker.MissingObjectFindings(label, paragraphs,
+                        guid => repository.TryGetObject(guid, out _)))
+                    {
+                        results.Add(GdrSyncChecker.FormatMissingObjectWarning(finding));
+                    }
+                }
+                return results;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // Fallback when an unrelated Draft operation cannot replay.
                 var deleted = DeletedTargetGuids(operations);
-                return CheckTargetsFast(baseline, targets, created, deleted);
+                var fallback = CheckTargetsFast(baseline, targets, created, deleted);
+                fallback.Add($"Grammar Guide links were checked without replaying deletes (cascaded deletions were not checked): {ex.Message}");
+                return fallback;
             }
         }
         return CheckTargetsFast(baseline, targets, created, []);
@@ -163,45 +164,45 @@ public static partial class ProposalCommands
     }
 
     private static List<string> CheckProposalWithDeletes(
-        ProjectLocator project,
         BaselineRecord baseline,
         IReadOnlyList<OperationEnvelope> operations,
         HashSet<Guid> editedSectionIds)
     {
-        HashSet<Guid> baselineObjectIds;
-        using (var reader = BaselineReadCache.Open(baseline.FwDataPath))
+        using var reader = BaselineReadCache.Open(baseline.FwDataPath);
+        var baseRepo = reader.Cache.ServiceLocator.ObjectRepository;
+        var baselineObjectIds = GdrReader.ReadStructure(reader.Cache)
+            .SelectMany(record => record.Paragraphs)
+            .SelectMany(paragraph => ExtractObjectLinks(paragraph.Contents))
+            .Where(guid => baseRepo.TryGetObject(guid, out _))
+            .ToHashSet();
+        if (editedSectionIds.Count == 0 && baselineObjectIds.Count == 0) return [];
+
+        var handler = reader.Cache.ServiceLocator.GetInstance<IActionHandler>();
+        using (var unit = new NonUndoableUnitOfWorkHelper(handler))
         {
-            var baseRepo = reader.Cache.ServiceLocator.ObjectRepository;
-            baselineObjectIds = GdrReader.ReadStructure(reader.Cache)
-                .SelectMany(record => record.Paragraphs)
-                .SelectMany(paragraph => ExtractObjectLinks(paragraph.Contents))
-                .Where(guid => baseRepo.TryGetObject(guid, out _))
-                .ToHashSet();
-        }
-        return ProjectReadCache.ReadSaved(project, (savedCopy, cache) =>
-        {
-            var handler = cache.ServiceLocator.GetInstance<IActionHandler>();
-            using var unit = new NonUndoableUnitOfWorkHelper(handler);
             unit.RollBack = false;
-            using var writes = DeferredWrites.Begin(cache);
-            ApplyToScratch(cache, operations);
-            var repository = cache.ServiceLocator.ObjectRepository;
-            var results = new List<string>();
-            foreach (var record in GdrReader.ReadStructure(cache))
-            {
-                var isEdited = editedSectionIds.Contains(record.Guid);
-                var paragraphs = record.Paragraphs.Select(p =>
-                    ((string?)p.StyleName, p.Contents.Text ?? "", ObjDataOf(p.Contents)));
-                Func<Guid, bool> exists = isEdited
-                    ? guid => repository.TryGetObject(guid, out _)
-                    : guid => !baselineObjectIds.Contains(guid) || repository.TryGetObject(guid, out _);
-                foreach (var finding in GdrSyncChecker.MissingObjectFindings(record.Label, paragraphs, exists))
-                    results.Add(GdrSyncChecker.FormatMissingObjectWarning(finding));
-            }
+            using var writes = DeferredWrites.Begin(reader.Cache);
+            ApplyToScratch(reader.Cache, operations);
             writes.Complete();
-            return results;
-        });
+        }
+        var repository = reader.Cache.ServiceLocator.ObjectRepository;
+        var results = new List<string>();
+        foreach (var record in GdrReader.ReadStructure(reader.Cache))
+        {
+            var isEdited = editedSectionIds.Contains(record.Guid);
+            var paragraphs = record.Paragraphs.Select(p =>
+                ((string?)p.StyleName, p.Contents.Text ?? "", ObjDataOf(p.Contents)));
+            Func<Guid, bool> exists = isEdited
+                ? guid => repository.TryGetObject(guid, out _)
+                : guid => !baselineObjectIds.Contains(guid) || repository.TryGetObject(guid, out _);
+            foreach (var finding in GdrSyncChecker.MissingObjectFindings(record.Label, paragraphs, exists))
+                results.Add(GdrSyncChecker.FormatMissingObjectWarning(finding));
+        }
+        return results;
     }
+
+    private static string SectionLabel(GdrShowResponse shown) =>
+        string.IsNullOrEmpty(shown.Record.Abbreviation) ? shown.Record.Title : shown.Record.Abbreviation;
 
     private static IEnumerable<string?> ObjDataOf(ITsString contents)
     {
@@ -305,12 +306,31 @@ public static partial class ProposalCommands
                 catch (Exception) { }
                 continue;
             }
+            if (operation.Kind == AlternateFormRetirementOperationKinds.DeleteAlternateForm && operation.After is { } deleteFormsAfter)
+            {
+                try
+                {
+                    foreach (var form in AlternateFormDeletePayload.Parse(deleteFormsAfter).Forms)
+                        deleted.Add(form.ToGuid());
+                }
+                catch (Exception) { }
+                continue;
+            }
             if (operation.Target is { } target) deleted.Add(target.ToGuid());
             if (operation.Kind == LexSenseDeleteOperationKinds.DeleteSense && operation.After is { } senseAfter)
             {
                 try
                 {
                     if (LexSenseDeletePayload.Parse(senseAfter).Msa is { } msa) deleted.Add(msa.ToGuid());
+                }
+                catch (Exception) { }
+            }
+            else if (operation.Kind == LexSenseRemoveOperationKinds.Remove && operation.After is { } removeSenseAfter)
+            {
+                try
+                {
+                    foreach (var msa in LexSenseRemovePayload.Parse(removeSenseAfter).Msas)
+                        deleted.Add(msa.ToGuid());
                 }
                 catch (Exception) { }
             }

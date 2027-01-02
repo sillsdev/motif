@@ -170,15 +170,12 @@ public static class GdrMarkdownImport
         return keys;
     }
 
-    // An edit keeps a link, a vernacular span, or half the shorter paragraph's words.
+    // An edit keeps a link, a vernacular span, or content words; decisions stay strict.
     private static bool IsEditedParagraph(string prior, string edited)
     {
         var priorLinks = LinkKeys(prior);
         var editedLinks = LinkKeys(edited);
         if (priorLinks.Count > 0 && editedLinks.Any(priorLinks.Contains))
-            return true;
-        var priorSpans = VernacularSpan.Matches(prior).Select(match => match.Groups[1].Value.Trim()).ToHashSet(StringComparer.Ordinal);
-        if (priorSpans.Count > 0 && VernacularSpan.Matches(edited).Any(match => priorSpans.Contains(match.Groups[1].Value.Trim())))
             return true;
         var priorText = ObjectLink.Replace(prior, " ");
         var editedText = ObjectLink.Replace(edited, " ");
@@ -190,15 +187,24 @@ public static class GdrMarkdownImport
             var largest = Math.Max(priorWords.Count, editedWords.Count);
             return largest > 0 && overlap > 0 && overlap * 2 >= largest;
         }
-        var smallest = Math.Min(priorWords.Count, editedWords.Count);
-        if (smallest > 0 && overlap * 2 >= smallest && (overlap >= 2 || smallest <= 2))
+        if (IsDecisionParagraph(prior))
+        {
+            if (prior.TrimStart().StartsWith("### Decisions", StringComparison.Ordinal) || !IsDecisionParagraph(edited))
+                return false;
+            var largest = Math.Max(priorWords.Count, editedWords.Count);
+            return largest > 0 && overlap * 2 >= largest;
+        }
+        var priorSpans = VernacularSpan.Matches(prior).Select(match => match.Groups[1].Value.Trim()).ToHashSet(StringComparer.Ordinal);
+        if (priorSpans.Count > 0 && VernacularSpan.Matches(edited).Any(match => priorSpans.Contains(match.Groups[1].Value.Trim())))
             return true;
-        return !IsDecisionParagraph(prior) &&
-            priorWords.Count(word => word.Length >= 4 && editedWords.Contains(word)) >= 2;
+        var contentOverlap = priorWords.Count(word => word.Length >= 4 && editedWords.Contains(word));
+        var smallest = Math.Min(priorWords.Count, editedWords.Count);
+        if (contentOverlap >= 2) return true;
+        return smallest > 0 && smallest <= 2 && contentOverlap >= 1;
     }
 
     private static bool IsDecisionParagraph(string paragraph) =>
-        paragraph.StartsWith("### Decisions", StringComparison.Ordinal) ||
+        paragraph.TrimStart().StartsWith("### Decisions", StringComparison.Ordinal) ||
         paragraph.Contains(", I am choosing ", StringComparison.Ordinal);
 
     private static bool TryFields(string body, GdrMarkdownView view, Dictionary<(string, string?), string> values, List<string> errors)

@@ -523,6 +523,15 @@ public sealed class GdrEditCommandsTests(
         Assert.Equal(RefusalCodes.GdrMarkdownInvalid, refused.Refusal!.Code);
         Assert.Contains("--as-of", refused.Refusal.Message, StringComparison.Ordinal);
         Assert.Contains("I am choosing a", AsOf(path, "GDR-1", PendingChanges.DraftName), StringComparison.Ordinal);
+
+        // Baseline paragraphs mentioning "decisions" or stopwords must never match the staged heading/decision.
+        foreach (var addition in new[] { "We will revisit these decisions later.", "A note.", "A note on it." })
+        {
+            var alsoRefused = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-1", plain + "\n\n" + addition), TestActors.Person);
+            Assert.False(alsoRefused.Succeeded, $"Expected refusal for: {addition}");
+            Assert.Equal(RefusalCodes.GdrMarkdownInvalid, alsoRefused.Refusal!.Code);
+            Assert.Contains("I am choosing a", AsOf(path, "GDR-1", PendingChanges.DraftName), StringComparison.Ordinal);
+        }
     }
 
     private static readonly string[] StoredBlock =
