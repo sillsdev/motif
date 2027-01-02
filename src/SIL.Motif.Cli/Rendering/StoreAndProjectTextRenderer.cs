@@ -241,7 +241,10 @@ internal static class StoreAndProjectTextRenderer
     {
         var sb = new StringBuilder();
         sb.AppendLine($"Created project '{r.ProjectName}' at '{r.FwDataPath}'.");
-        sb.AppendLine($"  Vernacular: {r.Vernacular} ({r.VernacularName})");
+        var vernacularDetail = string.IsNullOrEmpty(r.VernacularAbbreviation)
+            ? r.VernacularName
+            : $"{r.VernacularName}, {r.VernacularAbbreviation}";
+        sb.AppendLine($"  Vernacular: {r.Vernacular} ({vernacularDetail})");
         if (r.WordFormingCharacters.Count > 0)
             sb.AppendLine($"  Word-forming beyond letters: {string.Join(" ", r.WordFormingCharacters)}");
         if (!string.IsNullOrEmpty(r.WordFormingNotice))

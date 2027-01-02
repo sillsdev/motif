@@ -406,9 +406,11 @@ public sealed class StoreRelocateCommandTests : IDisposable
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         Assert.Null(result.Value!.TransferredProjectTag);
-        Assert.NotNull(result.Value.RegistrationFailure);
+        Assert.Null(result.Value.RegistrationFailure);
         Assert.Equal("koro", KnownProjectRecorder.ReadTag(managedRoot, oldLocator));
-        Assert.Null(KnownProjectRecorder.ReadTag(managedRoot, new ProjectLocator(renamedFolderCopy, "Koro")));
+        Assert.Equal("kor-2", KnownProjectRecorder.ReadTag(managedRoot, new ProjectLocator(renamedFolderCopy, "Koro")));
+        using var verifyMachine = MachineDatabase.Open(managedRoot);
+        Assert.Equal("kor", new KnownProjectRegistry(verifyMachine).Find("third")?.ProjectTag);
     }
 
     [Fact]

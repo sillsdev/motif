@@ -10,6 +10,8 @@ public static partial class RefusalCodes
     public const string ProjectCreateFailed = "project-create.failed";
     /// <summary>The parent folder for a new project does not exist.</summary>
     public const string ProjectCreateFolderNotFound = "project-create.folder-not-found";
+    /// <summary>The vernacular writing-system abbreviation is empty or contains control characters.</summary>
+    public const string ProjectCreateInvalidAbbreviation = "project-create.invalid-abbreviation";
     /// <summary>The parent folder for a new project is not a usable path.</summary>
     public const string ProjectCreateInvalidFolder = "project-create.invalid-folder";
     /// <summary>A new project's name is not allowed.</summary>
@@ -27,6 +29,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.ProjectCreateExists, FailureReason.Refused),
         Spec(RefusalCodes.ProjectCreateFailed, FailureReason.Refused),
         Spec(RefusalCodes.ProjectCreateFolderNotFound, FailureReason.NotFound),
+        Spec(RefusalCodes.ProjectCreateInvalidAbbreviation, FailureReason.InvalidArgument),
         Spec(RefusalCodes.ProjectCreateInvalidFolder, FailureReason.InvalidArgument),
         Spec(RefusalCodes.ProjectCreateInvalidName, FailureReason.InvalidArgument),
         Spec(RefusalCodes.ProjectCreateInvalidWordForming, FailureReason.InvalidArgument),

@@ -17,6 +17,10 @@ public sealed record ProjectCreatedResponse(
     string Analysis,
     string SemanticDomainsNote)
 {
+    /// <summary>The vernacular writing system's abbreviation as LibLCM stored it.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? VernacularAbbreviation { get; init; }
+
     /// <summary>
     /// Set when <c>--word-forming</c> was omitted and the new project inherited word-forming characters from an
     /// existing stored writing system for the same language tag.

@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host;
 using System.Text.Json;
 using SIL.Motif.Tests.TestFixtures;
@@ -51,7 +52,7 @@ public sealed class ProjectTagArgvTests : IDisposable
     }
 
     [Fact]
-    public async Task AnInvalidOrTakenFolderFallbackIsRefusedWithThePersonSetter()
+    public async Task AnInvalidFolderFallbackIsRefusedAndATakenValidFolderGetsANumberedLanguageTag()
     {
         var first = Project("first", "wol");
         Assert.Equal("wol", await Read(first));
@@ -65,8 +66,35 @@ public sealed class ProjectTagArgvTests : IDisposable
         var setFolderTag = await Run("project", "tag", "--project", folderOwner, "--set", "wolff", "--json");
         Assert.True(setFolderTag.ExitCode == 0, ProcessFailure(setFolderTag));
         var takenFolder = Project("nested/wolff", "wol");
-        Assert.Equal(SIL.Motif.Host.Store.ProjectTagProblem.Taken,
-            Assert.Throws<SIL.Motif.Host.Store.ProjectTagException>(() => Register(takenFolder)).Problem);
+        Assert.Equal("wol-2", await Read(takenFolder));
+    }
+
+    [Fact]
+    public async Task TwoCopiesUnderOneWorkerRootAndLaneGetDistinctTagsAndExplicitTakeNamesTheHolder()
+    {
+        var scratch = Project("scratch/swh", "swh");
+        var live = Project("live/swh", "swh");
+        Register(scratch);
+        Register(live);
+
+        Assert.Equal("swh", await ReadWithLane("swh", scratch));
+        Assert.Equal("swh-2", await ReadWithLane("swh", live));
+
+        var taken = await RunWithLane("swh", "project", "tag", "--project", live, "--set", "swh", "--json");
+        Assert.True(taken.ExitCode != 0, ProcessFailure(taken));
+        using var document = JsonDocument.Parse(taken.Error);
+        var root = document.RootElement;
+        Assert.Equal("project.tag-taken", root.GetProperty("code").GetString());
+        var detail = root.GetProperty("detail");
+        Assert.Equal("swh", detail.GetProperty("tag").GetString());
+        Assert.Equal(Path.GetFullPath(scratch), detail.GetProperty("collidingProject").GetString());
+        var message = root.GetProperty("message").GetString()!;
+        Assert.Contains(Path.GetFullPath(scratch), message, StringComparison.Ordinal);
+        Assert.Contains($"motif project tag --set <new-tag> --project \"{Path.GetFullPath(live)}\"", message, StringComparison.Ordinal);
+        Assert.Contains($"motif project tag --set <new-tag> --project \"{Path.GetFullPath(scratch)}\"", message, StringComparison.Ordinal);
+        Assert.Contains("MOTIF_WORKER_ROOT", message, StringComparison.Ordinal);
+        Assert.Equal("swh", await ReadWithLane("swh", scratch));
+        Assert.Equal("swh-2", await ReadWithLane("swh", live));
     }
 
     [Fact]
@@ -213,17 +241,23 @@ public sealed class ProjectTagArgvTests : IDisposable
         return locator;
     }
 
-    private async Task<string> Read(string project)
+    private async Task<string> Read(string project) => await ReadWithLane(null, project);
+
+    private async Task<string> ReadWithLane(string? lane, string project)
     {
         Register(project);
-        var result = await Run("project", "tag", "--project", project, "--json");
+        var result = await RunWithLane(lane, "project", "tag", "--project", project, "--json");
         Assert.True(result.ExitCode == 0, ProcessFailure(result));
         return JsonDocument.Parse(result.Output).RootElement.GetProperty("tag").GetString()!;
     }
 
-    private async Task<(int ExitCode, string Output, string Error)> Run(params string[] arguments)
+    private async Task<(int ExitCode, string Output, string Error)> Run(params string[] arguments) =>
+        await RunWithLane(null, arguments);
+
+    private async Task<(int ExitCode, string Output, string Error)> RunWithLane(string? lane, params string[] arguments)
     {
         var start = CliProcess.CreateStartInfo(_workerRoot, null, developerCommands: true, arguments: arguments);
+        if (lane is not null) start.Environment[MotifSettings.Lane] = lane;
         return await CliInProcess.RunAsync(start);
     }
 

@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host;
 using System.Globalization;
 using System.Xml;
@@ -48,9 +49,12 @@ public sealed class ProjectTagException : Exception
         {
             ProjectTagProblem.Invalid => $"The project tag '{tag}' is invalid. {ProjectTags.RulesText} {guidance}",
             ProjectTagProblem.Taken => collidingProjectPath is null
-                ? $"The project tag '{tag}' is already used by another Known project. {guidance}"
+                ? $"The project tag '{tag}' is already used by another Known project. {guidance} " +
+                  $"Or use a separate {MotifSettings.WorkerRoot.Name} for this project."
                 : $"The project tag '{tag}' is already used by the Known project \"{collidingProjectPath}\", so Motif " +
-                  $"cannot record \"{projectPath}\" for background work. {guidance}",
+                  $"cannot assign it to \"{projectPath}\". {guidance} " +
+                  $"To free '{tag}', reassign the other project with: motif project tag --set <new-tag> --project \"{collidingProjectPath}\", " +
+                  $"or use a separate {MotifSettings.WorkerRoot.Name}.",
             ProjectTagProblem.Unavailable => $"Motif could not determine this project's vernacular language code. {guidance}",
             _ => throw new ArgumentOutOfRangeException(nameof(problem), problem, null),
         };
@@ -96,6 +100,36 @@ public static class ProjectTags
 
         var fullPath = MachineScope.FullPath(folderPath);
         var languageCode = LanguageCodeFrom(ReadMainVernacular(MachineScope.FullPath(languagePath)));
+        return DefaultForLanguage(languageCode, fullPath, isTaken);
+    }
+
+    /// <summary>
+    /// Chooses a free tag for a project: <see cref="Default(string, string, Func{string, bool})"/>, and when that finds
+    /// the language code and the folder name both taken, the language code numbered (<c>swh-2</c>, <c>swh-3</c>).
+    /// </summary>
+    /// <exception cref="ProjectTagException">The source has no usable language code, the folder yields no valid tag, or no numbered tag is free.</exception>
+    public static string DefaultFree(string languagePath, string folderPath, Func<string, bool> isTaken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(languagePath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(folderPath);
+        ArgumentNullException.ThrowIfNull(isTaken);
+
+        var fullPath = MachineScope.FullPath(folderPath);
+        var languageCode = LanguageCodeFrom(ReadMainVernacular(MachineScope.FullPath(languagePath)));
+        try { return DefaultForLanguage(languageCode, fullPath, isTaken); }
+        catch (ProjectTagException exception) when (exception.Problem == ProjectTagProblem.Taken && languageCode is not null)
+        {
+            for (var number = 2; number < 1000; number++)
+            {
+                var candidate = languageCode + "-" + number.ToString(CultureInfo.InvariantCulture);
+                if (!isTaken(candidate)) return candidate;
+            }
+            throw;
+        }
+    }
+
+    private static string DefaultForLanguage(string? languageCode, string fullPath, Func<string, bool> isTaken)
+    {
         if (languageCode is null)
             throw new ProjectTagException(ProjectTagProblem.Unavailable, string.Empty, fullPath);
         if (!IsValid(languageCode))
@@ -121,26 +155,6 @@ public static class ProjectTags
             if (!isTaken(candidate)) return candidate;
         }
         throw new ProjectTagException(ProjectTagProblem.Taken, stem, fullPath);
-    }
-
-    /// <summary>
-    /// Chooses a free tag for a scratch copy: <see cref="Default(string, string, Func{string, bool})"/>, and when that finds
-    /// the language code and the folder name both taken, the language code numbered (<c>swh-2</c>, <c>swh-3</c>).
-    /// </summary>
-    /// <exception cref="ProjectTagException">The source has no usable language code, or no numbered tag is free.</exception>
-    public static string DefaultFree(string languagePath, string folderPath, Func<string, bool> isTaken)
-    {
-        try { return Default(languagePath, folderPath, isTaken); }
-        catch (ProjectTagException exception) when (exception.Problem == ProjectTagProblem.Taken)
-        {
-            var language = LanguageCodeFrom(ReadMainVernacular(MachineScope.FullPath(languagePath)))!;
-            for (var number = 2; number < 1000; number++)
-            {
-                var candidate = language + "-" + number.ToString(CultureInfo.InvariantCulture);
-                if (!isTaken(candidate)) return candidate;
-            }
-            throw;
-        }
     }
 
     /// <summary>Lowercases a folder name into the tag alphabet and cuts it to the tag length.</summary>

@@ -133,7 +133,7 @@ public sealed class StoreRelocateArgvTests : IDisposable
     }
 
     [Fact]
-    public void RelocatingViaCliStillWarnsWhenDifferentProjectGuidHoldsTheTag()
+    public void RelocatingViaCliKeepsOldTagAndAssignsNumberedTagWhenDifferentProjectGuidHoldsTheTag()
     {
         var originalDir = Path.Combine(_root, "orig", "kor");
         var movedDir = Path.Combine(_root, "moved2", "kor");
@@ -170,9 +170,12 @@ public sealed class StoreRelocateArgvTests : IDisposable
         var result = Run($"store relocate --project \"{movedFwData}\" --confirm \"{StoreRelocateCommand.ConfirmationPhrase}\"");
 
         Assert.True(result.ExitCode == 0, result.Error);
-        Assert.Contains("could not be recorded for background work", result.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("could not be recorded for background work", result.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("Moved project tag", result.Output, StringComparison.Ordinal);
         Assert.Equal("kor", SIL.Motif.Worker.Store.KnownProjectRecorder.ReadTag(
             _workerRoot, new SIL.Motif.Contract.Projects.ProjectLocator(originalFwData, "Koro")));
+        Assert.Equal("kor-2", SIL.Motif.Worker.Store.KnownProjectRecorder.ReadTag(
+            _workerRoot, new SIL.Motif.Contract.Projects.ProjectLocator(movedFwData, "Koro")));
     }
 
     private static string ProjectXml(string guid, string vernacular) =>

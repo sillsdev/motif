@@ -3644,7 +3644,7 @@
   },
   "project create": {
     "title": "Create a project with an empty grammar",
-    "description": "Creates a new FieldWorks project inside a subfolder named after the project under --into, with one vernacular and one analysis writing system (default en). It is an empty grammar; FieldWorks' own new project has 23 phonemes. The lists, semantic domains and styles come from FieldWorks' new-project template, and the word (#) and morpheme (+) boundary markers stay so the parser can compile. Its active parser is HC (HermitCrab).",
+    "description": "Creates a new FieldWorks project inside a subfolder named after the project under --into, with one vernacular and one analysis writing system (default en). Accepts BCP 47 tags and resolves 3-letter ISO 639-3 codes with a 2-letter BCP 47 equivalent (such as sme to se). --vernacular-name sets the language name and --vernacular-abbreviation sets the abbreviation shown beside the tag. It is an empty grammar; FieldWorks' own new project has 23 phonemes. The lists, semantic domains and styles come from FieldWorks' new-project template, and the word (#) and morpheme (+) boundary markers stay so the parser can compile. Its active parser is HC (HermitCrab).",
     "source": "Hand-written from ProjectCreateCommand and command behavior."
   },
   "project export": {
@@ -3669,7 +3669,7 @@
   },
   "project tag": {
     "title": "Read a project tag",
-    "description": "Reads the tag Motif stores for this project on this machine, or sets one with --set. When the vernacular language code is already used, Motif uses the folder name (lowercased, other characters turned into '-', cut to 10 characters, and numbered when that clashes); any tag must start with a lowercase letter, use lowercase letters, digits and '-', and be at most 10 characters.",
+    "description": "Reads the tag Motif stores for this project on this machine, or sets one with --set. When the vernacular language code is already used, Motif uses the folder name (lowercased, other characters turned into '-', cut to 10 characters, and numbered when that clashes) and, if a valid folder name is also taken, falls back to the language code numbered (such as 'swh-2', 'swh-3'); any tag must start with a lowercase letter, use lowercase letters, digits and '-', and be at most 10 characters.",
     "source": "Hand-written from the machine-local project-tag behavior."
   },
   "project tag --set": {

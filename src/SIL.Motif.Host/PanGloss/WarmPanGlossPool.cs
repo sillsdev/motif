@@ -170,6 +170,12 @@ public sealed class WarmPanGlossPool : IDisposable
     /// <summary>The one wall-clock stop for a hang: a load or a request unanswered this long kills the session.</summary>
     internal static readonly TimeSpan HangStop = TimeSpan.FromMinutes(5);
 
+    /// <summary>Initial load plus one replacement after a load-timeout.</summary>
+    private const int MaxLoadAttempts = 2;
+
+    /// <summary>The maximum length of the sanitized last progress/stderr snippet recorded on a load-timeout.</summary>
+    internal const int MaxDiagnosticSnippetLength = 200;
+
     private readonly string? _executable;
     private readonly WarmPanGlossOptions _options;
     private readonly object _gate = new();
@@ -444,6 +450,38 @@ public sealed class WarmPanGlossPool : IDisposable
         return false;
     }
 
+    internal static string? SanitizeDiagnosticSnippet(string? text, int maxLength = MaxDiagnosticSnippetLength)
+    {
+        if (string.IsNullOrWhiteSpace(text) || maxLength <= 0) return null;
+        var lines = text.Split(['\r', '\n'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        for (var i = lines.Length - 1; i >= 0; i--)
+        {
+            var builder = new StringBuilder(lines[i].Length);
+            var previousSpace = false;
+            foreach (var ch in lines[i])
+            {
+                if (char.IsControl(ch) || char.IsWhiteSpace(ch))
+                {
+                    if (!previousSpace && builder.Length > 0)
+                    {
+                        builder.Append(' ');
+                        previousSpace = true;
+                    }
+                }
+                else
+                {
+                    builder.Append(ch);
+                    previousSpace = false;
+                }
+            }
+            var sanitized = builder.ToString().Trim();
+            if (sanitized.Length == 0) continue;
+            if (sanitized.Length <= maxLength) return sanitized;
+            return maxLength <= 3 ? sanitized[^maxLength..] : "..." + sanitized[^(maxLength - 3)..];
+        }
+        return null;
+    }
+
     private static string Normalize(string projectKey) => MachineScope.FullPath(projectKey);
 
     /// <summary>PanGloss's own per-word guard for a parse without a limit: 50,000,000 attempts times 100.</summary>
@@ -638,7 +676,6 @@ public sealed class WarmPanGlossPool : IDisposable
 
         private async Task LoadAsync(PanGlossInvocationStore.Frame frame)
         {
-            using var timeout = new Deadline(TimingLanes.Current, HangStop);
             try
             {
                 if (pool._executable is null)
@@ -646,7 +683,28 @@ public sealed class WarmPanGlossPool : IDisposable
                     Fail("parser-unavailable", PanGlossExecutable.NotFoundMessage);
                     return;
                 }
-                await StartAndAwaitReadyAsync(timeout.Token, frame).ConfigureAwait(false);
+                LoadTimeoutDiagnostic? previousTimeout = null;
+                for (var attempt = 1; attempt <= MaxLoadAttempts; attempt++)
+                {
+                    if (IsRetired) return;
+                    using var timeout = new Deadline(pool._lane, HangStop);
+                    var result = await StartAndAwaitReadyAsync(timeout.Token, frame, attempt, previousTimeout?.ProcessId).ConfigureAwait(false);
+                    if (result.Kind != LoadAttemptKind.TimedOut) return;
+                    if (IsRetired) return;
+                    if (result.Timeout is null)
+                    {
+                        Fail("load-timeout",
+                            $"The parser did not finish loading within {HangStop.TotalSeconds:0.#} seconds.");
+                        return;
+                    }
+                    if (attempt < MaxLoadAttempts)
+                    {
+                        previousTimeout = result.Timeout;
+                        continue;
+                    }
+                    Fail("load-timeout", FormatFinalLoadTimeoutMessage(previousTimeout, result.Timeout));
+                    return;
+                }
             }
             catch (OperationCanceledException)
             {
@@ -656,6 +714,45 @@ public sealed class WarmPanGlossPool : IDisposable
             catch (Exception exception)
             {
                 Fail("load-failed", exception.Message);
+            }
+        }
+
+        private bool IsRetired { get { lock (_lock) return _retired; } }
+
+        private static string FormatFinalLoadTimeoutMessage(LoadTimeoutDiagnostic? first, LoadTimeoutDiagnostic second)
+        {
+            var limit = HangStop.TotalSeconds.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+            if (first is null)
+                return $"The parser did not finish loading within {limit} seconds. {second.FormatSummary()}.";
+            return $"The parser did not finish loading within {limit} seconds after {MaxLoadAttempts} attempts. " +
+                   $"Attempt 1: {first.FormatSummary()}. Attempt 2: {second.FormatSummary()}.";
+        }
+
+        private enum LoadAttemptKind { Ready, Failed, TimedOut }
+
+        private readonly record struct LoadAttemptResult(LoadAttemptKind Kind, LoadTimeoutDiagnostic? Timeout = null)
+        {
+            public static readonly LoadAttemptResult Ready = new(LoadAttemptKind.Ready);
+            public static readonly LoadAttemptResult Failed = new(LoadAttemptKind.Failed);
+            public static LoadAttemptResult TimedOut(LoadTimeoutDiagnostic? diagnostic = null) => new(LoadAttemptKind.TimedOut, diagnostic);
+        }
+
+        private sealed record LoadTimeoutDiagnostic(int ProcessId, TimeSpan Age, string? LastStderr, int Attempt, int MaxAttempts)
+        {
+            public string FormatSummary()
+            {
+                var ageSeconds = Math.Max(0, Age.TotalSeconds).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+                var stderr = LastStderr ?? "none";
+                return $"pid={ProcessId}, age={ageSeconds}s, stderr={stderr}";
+            }
+
+            public string FormatForLog(bool retired, bool willReplace)
+            {
+                if (retired)
+                    return $"load-timeout (attempt {Attempt}/{MaxAttempts}): {FormatSummary()}; session retired while loading";
+                return willReplace
+                    ? $"load-timeout (attempt {Attempt}/{MaxAttempts}): {FormatSummary()}; killed and replacing once"
+                    : $"load-timeout (attempt {Attempt}/{MaxAttempts}): {FormatSummary()}; replacement also timed out, giving up";
             }
         }
 
@@ -681,13 +778,14 @@ public sealed class WarmPanGlossPool : IDisposable
             return detail.Append(']').ToString();
         }
 
-        private async Task<bool> StartAndAwaitReadyAsync(CancellationToken token, PanGlossInvocationStore.Frame frame)
+        private async Task<LoadAttemptResult> StartAndAwaitReadyAsync(CancellationToken token, PanGlossInvocationStore.Frame frame,
+            int attempt, int? replacedProcessId)
         {
             var executable = pool._executable!;
             var job = PanGlossContainment.CreateJob(pool._options.MemoryCeilingBytes);
             lock (_lock)
             {
-                if (_retired) { job.Dispose(); return false; }
+                if (_retired) { job.Dispose(); return LoadAttemptResult.Failed; }
                 _job = job;
             }
             if (!pool._surfaces.TryGetValue(executable, out var surface))
@@ -698,19 +796,19 @@ public sealed class WarmPanGlossPool : IDisposable
             if (surface.Failure is { } probeFailure)
             {
                 Fail(ProbeFailureCode(probeFailure), ProbeFailureDetail(probeFailure), probeFailure);
-                return false;
+                return LoadAttemptResult.Failed;
             }
             if (!surface.IsValid)
             {
                 Fail("serve-unsupported", surface.Message);
-                return false;
+                return LoadAttemptResult.Failed;
             }
             if (surface.Capabilities is null || !surface.Capabilities.Commands.TryGetValue("serve", out var serve) ||
                 serve.Hidden || surface.Capabilities.ServeSchemaVersion != ServeSchemaVersion)
             {
                 Fail("serve-unsupported", "This parser has no resident-session mode (serve schema version " +
                     $"{ServeSchemaVersion}), so words run one process each.");
-                return false;
+                return LoadAttemptResult.Failed;
             }
 
             Capabilities = surface.Capabilities;
@@ -720,24 +818,31 @@ public sealed class WarmPanGlossPool : IDisposable
             var spec = new ProcessSpec(executable, serveArguments);
             ResidentChild child;
             using var record = PanGlossSpawnRecord.Begin("serve", "serve", spec.ToStartInfo(), frame);
+            var startedTimestamp = pool._lane.Clock.GetTimestamp();
             try { child = new ChildProcesses(job).Start(spec); }
             catch (ProcessStartFailedException exception)
             {
                 record.NotStarted(exception.Message);
                 Fail("serve-start-failed", $"Could not start '{executable}': {exception.Message}");
-                return false;
+                return LoadAttemptResult.Failed;
             }
             CostTally.CountParserProcess();
-            record.Resident(child.Id);
             _serveArgv = serveArguments.Prepend(executable).ToArray();
             _serveVersion = ParserExecutableIdentity.CachedVersion(executable);
             var reader = new TerminatedLineReader(child.Output, PanGlossProcessEnvironment.StreamEncoding);
+            Task<string> stderrTask;
             lock (_lock)
             {
-                if (_retired) { child.Dispose(); return false; }
+                if (_retired)
+                {
+                    record.Cancelled(child.Id, "session retired while starting");
+                    child.Dispose();
+                    return LoadAttemptResult.Failed;
+                }
                 _child = child;
                 _reader = reader;
-                _stderr = child.ReadStandardErrorAsync();
+                stderrTask = child.ReadStandardErrorAsync();
+                _stderr = stderrTask;
             }
             _ = RealLane.Instance.Block("exit-watch", () =>
             {
@@ -745,7 +850,24 @@ public sealed class WarmPanGlossPool : IDisposable
                 catch (Exception) { }
                 OnExited(child);
             });
-            using var registration = token.Register(() => Kill(null, raise: false));
+            // Stop the child on timeout to unblock ReadLineAsync, keeping handles open until stderr is drained.
+            var stopCompleted = 0;
+            using var registration = token.Register(() =>
+            {
+                try
+                {
+                    if (StopAndWait(child, pool._options.KillWait, ProjectKey, Key))
+                        Interlocked.Exchange(ref stopCompleted, 1);
+                    else
+                        DisposeAttemptHandles(child, job);
+                }
+                catch (Exception exception) when (exception is IOException or ObjectDisposedException
+                    or AggregateException or System.ComponentModel.Win32Exception)
+                {
+                    Trace.TraceWarning("Stopping the timed-out resident parser (pid {0}) failed: {1}", child.Id, exception.Message);
+                    DisposeAttemptHandles(child, job);
+                }
+            });
             string? line;
             try { line = await reader.ReadLineAsync().ConfigureAwait(false); }
             catch (Exception exception) when (exception is IOException or ObjectDisposedException)
@@ -754,11 +876,29 @@ public sealed class WarmPanGlossPool : IDisposable
             }
             // The load limit is disarmed before Ready is published, so it cannot kill a session that words may use.
             registration.Dispose();
-            if (token.IsCancellationRequested) throw new OperationCanceledException(token);
+            if (token.IsCancellationRequested)
+            {
+                var age = pool._lane.Clock.GetElapsedTime(startedTimestamp);
+                if (age < TimeSpan.Zero) age = TimeSpan.Zero;
+                var lastStderr = Volatile.Read(ref stopCompleted) == 1
+                    ? DrainDiagnosticStderr(stderrTask, TimeSpan.FromSeconds(2))
+                    : null;
+                DisposeAttemptHandles(child, job);
+                var diagnostic = new LoadTimeoutDiagnostic(child.Id, age, lastStderr, attempt, MaxLoadAttempts);
+                var retired = IsRetired;
+                var willReplace = attempt < MaxLoadAttempts && !retired;
+                var logDetail = diagnostic.FormatForLog(retired, willReplace);
+                record.LoadTimedOut(child.Id, logDetail);
+                Trace.TraceWarning("WarmPanGlossPool project '{0}': {1}", ProjectKey, logDetail);
+                return LoadAttemptResult.TimedOut(diagnostic);
+            }
             if (line is null)
             {
-                Fail(Died().Code, Died().Message);
-                return false;
+                var died = Died();
+                if (IsRetired) record.Cancelled(child.Id, "session retired while loading");
+                else record.LoadFailed(child.Id, $"{died.Code}: {died.Message}");
+                Fail(died.Code, died.Message);
+                return LoadAttemptResult.Failed;
             }
             try
             {
@@ -767,27 +907,74 @@ public sealed class WarmPanGlossPool : IDisposable
                 var type = root.TryGetProperty("type", out var t) ? t.GetString() : null;
                 if (type == "fatal")
                 {
-                    Fail(root.TryGetProperty("code", out var c) ? c.GetString() ?? "fatal" : "fatal",
-                        root.TryGetProperty("message", out var m) ? m.GetString() ?? "The parser failed to load." : "The parser failed to load.");
-                    return false;
+                    var code = root.TryGetProperty("code", out var c) ? c.GetString() ?? "fatal" : "fatal";
+                    var message = root.TryGetProperty("message", out var m) ? m.GetString() ?? "The parser failed to load." : "The parser failed to load.";
+                    record.LoadFailed(child.Id, $"{code}: {message}");
+                    Fail(code, message);
+                    return LoadAttemptResult.Failed;
                 }
                 if (type == "ready" && root.TryGetProperty("schema", out var schema) &&
                     schema.ValueKind == JsonValueKind.String && schema.GetString() == PanGlossInterfaceVersions.ServeSchemaId &&
                     root.TryGetProperty("schemaVersion", out var p) && p.TryGetInt32(out var version) &&
                     version == ServeSchemaVersion)
                 {
+                    var loadElapsed = pool._lane.Clock.GetElapsedTime(startedTimestamp);
+                    if (loadElapsed < TimeSpan.Zero) loadElapsed = TimeSpan.Zero;
+                    var loadSeconds = loadElapsed.TotalSeconds.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+                    var detail = replacedProcessId is { } replaced
+                        ? $"resident process started after replacing timed-out pid {replaced}; loaded in {loadSeconds}s; each request it answers is recorded as a serve-request with this process id"
+                        : $"resident process started; loaded in {loadSeconds}s; each request it answers is recorded as a serve-request with this process id";
+                    record.Resident(child.Id, detail);
                     SetState(WarmSessionState.Ready);
                     lock (_lock) ArmIdleTimerLocked();
                     _loaded.TrySetResult(WarmSessionState.Ready);
-                    return true;
+                    return LoadAttemptResult.Ready;
                 }
-                Fail("serve-protocol", $"The parser's first line was not a {PanGlossInterfaceVersions.ServeSchemaId} ready line of schema version {ServeSchemaVersion}.");
+                var protocolMessage = $"The parser's first line was not a {PanGlossInterfaceVersions.ServeSchemaId} ready line of schema version {ServeSchemaVersion}.";
+                record.LoadFailed(child.Id, "serve-protocol: " + protocolMessage);
+                Fail("serve-protocol", protocolMessage);
             }
             catch (JsonException)
             {
-                Fail("serve-protocol", "The parser's first line was not JSON.");
+                const string protocolMessage = "The parser's first line was not JSON.";
+                record.LoadFailed(child.Id, "serve-protocol: " + protocolMessage);
+                Fail("serve-protocol", protocolMessage);
             }
-            return false;
+            return LoadAttemptResult.Failed;
+        }
+
+        private void DisposeAttemptHandles(ResidentChild child, PanGlossContainmentJob job)
+        {
+            lock (_lock)
+            {
+                if (ReferenceEquals(_child, child))
+                {
+                    _child = null;
+                    _reader = null;
+                    _stderr = null;
+                }
+                if (ReferenceEquals(_job, job)) _job = null;
+            }
+            try
+            {
+                job.Dispose();
+                child.Dispose();
+            }
+            catch (Exception exception) when (exception is IOException or ObjectDisposedException
+                or AggregateException or System.ComponentModel.Win32Exception)
+            {
+                Trace.TraceWarning("Disposing the timed-out resident parser (pid {0}) failed: {1}", child.Id, exception.Message);
+            }
+        }
+
+        private static string? DrainDiagnosticStderr(Task<string> stderr, TimeSpan wait)
+        {
+            try
+            {
+                if (stderr.Wait(wait)) return SanitizeDiagnosticSnippet(stderr.Result);
+            }
+            catch (Exception exception) when (exception is AggregateException or InvalidOperationException or IOException or ObjectDisposedException) { }
+            return null;
         }
 
         public Task<WarmParseResult> ParseAsync(string word, bool traceDetails, ParserWorkLimit? limit,

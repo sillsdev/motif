@@ -1,13 +1,15 @@
 ---
 name: motif-workflow
-description: For grammar-building work, load the `grammar` skill first. Use Motif to inspect a Known project, draft and measure a Proposal, revise it, and Finalize it for a person to Apply. Use for any change to a FieldWorks project; never edit the project another way.
+description: For grammar-building work, load the `grammar` skill first. Use Motif to inspect a Known project, draft and measure a Proposal, revise it, and Finalize it for a person to Apply (or, in an Autonomous lane with `MOTIF_AUTONOMOUS=1` / `--autonomous`, Apply under a declared `[gate]`). Use for any change to a FieldWorks project; never edit the project another way.
 ---
 
 # Motif workflow
 
-Use Motif for every project change. A Proposal belongs to one project. The person owns project
-persistence and decides whether to Apply after reviewing a Finalized Proposal in Motif. Never edit
-FieldWorks, SQL, XML or project files another way.
+Use Motif for every project change. A Proposal belongs to one project. In the default Consultant path,
+the person owns project persistence and decides whether to Apply after reviewing a Finalized Proposal
+in Motif. In an Autonomous lane (`MOTIF_AUTONOMOUS=1` or `--autonomous`), follow [Autonomous](#autonomous)
+to run through `apply --autonomous` under a declared `[gate]`. Never edit FieldWorks, SQL, XML or project
+files another way.
 
 Use Motif through the MCP tools; for the command line, see Help page `agents/start-here`.
 
@@ -25,8 +27,25 @@ Every command takes `--project <p>.fwdata`; there is no current project.
    [references/trial-and-gate.md](references/trial-and-gate.md)
 4. **Revise.** `motif remove-operations`, the replacement `compose-*`, then Dry Run and Trial again.
    [references/revise.md](references/revise.md)
-5. **Hand to the person.** Set the Black record (`motif proposal black <id> --rung <n> --section <s> --tried <rung>:<why>`, or `--not-applicable <category> --reason <text>`), then `motif finalize --draft <name>`. Never run `motif apply --proposal` yourself.
+5. **Hand to the person.** Set the Black record (`motif proposal black <id> --rung <n> --section <s> --tried <rung>:<why>`, or `--not-applicable <category> --reason <text>`), then `motif finalize --draft <name>`. Never run `motif apply --proposal` yourself in the Consultant path.
    [references/apply.md](references/apply.md)
+
+## Autonomous
+
+Use this entry point when the caller role is an Autonomous lane (`MOTIF_AUTONOMOUS=1` or global
+`--autonomous`). It is CLI-only and enforces agent rules: no `--force`, no staging or applying a
+person's approvals, mandatory `--guide <section-id>` citations on grammar changes, and mandatory
+`--message` on Apply.
+
+1. **Discovery.** `motif help --all --json`, `motif find-composer`, exact canonical IDs (`motif id convert`), and cursor pagination (`--limit` / `--cursor`, following `nextCursor` until absent, or `--out`).
+2. **Compose.** `motif new --draft <name>`, `compose-*` or `compose-batch --guide <section-id>` (run `--validate` first), `motif proposal rationale`, and `motif proposal black`.
+3. **Revision-bound gate.** Confirm `[gate] word-sets` in `<project>.motif.toml` (`motif config show --json`), then run `motif grammar check --json` and `motif dry-run`.
+4. **Reviewed live Trial.** Run `motif trial`, read `motif proposal trial` (or `--out trial.jsonl`), diagnose with `motif query readings` and `motif explain`, and record any intended declarations on the Trial via `--refresh-report`.
+5. **Apply (`--autonomous`).** Once the newest Trial's gate is `green`, run `motif apply --proposal <id> --project <p>.fwdata --autonomous --message "<summary>"`.
+6. **Live reconciliation.** Check `motif status`, `motif proposals --applied` / `motif show`, recapture Baseline only after an external save or reconciliation alert, and inspect `motif grammar progress --since <proposalId>`.
+
+Full loop, parsing-expert diagnosis pointers, and synthetic grammar-trap checks:
+[references/autonomous.md](references/autonomous.md).
 
 ## Rules
 

@@ -5,14 +5,16 @@ Creates a new FieldWorks project with an empty grammar, with one vernacular writ
 ## Example
 
 ```text
-motif project create --into ./projects --name Sample --vernacular qaa --vernacular-name "Sample" --word-forming "'-" --analysis en --json
+motif project create --into ./projects --name Sample --vernacular qaa --vernacular-name "Sample" --vernacular-abbreviation smp --word-forming "'-" --analysis en --json
 ```
 
 ## Where the project is created
 
 `--into` must point to an existing parent folder. The command creates a subfolder named after `--name` inside `--into` and writes `<into>/<name>/<name>.fwdata` there (for the example above, `./projects/Sample/Sample.fwdata`). Motif never overwrites an existing folder or project, and removes the folder it created if creation fails.
 
-`--vernacular` and `--analysis` must be valid, distinct BCP 47 language tags. `--analysis` defaults to `en` when omitted.
+`--vernacular` and `--analysis` must be valid, distinct BCP 47 language tags. When a 3-letter ISO 639-3 code whose BCP 47 equivalent is a 2-letter tag is passed (such as `sme` for North Sami), Motif resolves it to its BCP 47 tag (`se`), keeps the standard language name (`Northern Sami`) unless `--vernacular-name` overrides it, and sets the vernacular abbreviation to that ISO 639-3 code unless `--vernacular-abbreviation` overrides it. `--analysis` defaults to `en` when omitted.
+
+`--vernacular-abbreviation` sets the abbreviation shown beside the BCP 47 tag in FieldWorks and `motif writing-systems`. When omitted for a tag that is already valid BCP 47 (such as `se`), LibLCM assigns its default abbreviation from the first three letters of the language name.
 
 ## What the new project contains
 

@@ -63,6 +63,17 @@ internal static class Program
         stream.Write(bytes, 0, bytes.Length);
     }
 
+    private static bool ShouldHangLoad(string? directory, int hangCount)
+    {
+        if (directory is null) return false;
+        var counterPath = Path.Combine(directory, "serve-load-attempt.count");
+        var attempt = 1;
+        if (File.Exists(counterPath) && int.TryParse(File.ReadAllText(counterPath).Trim(), out var previous))
+            attempt = previous + 1;
+        File.WriteAllText(counterPath, attempt.ToString(CultureInfo.InvariantCulture));
+        return attempt <= hangCount;
+    }
+
     internal const string ServeTraceRequestsFileName = "_pangloss-serve-trace-requests.log";
 
     /// <summary>One <c>--stored-analyses</c> value per grammar-health run, for a copy that carries the sentinel.</summary>
@@ -792,9 +803,17 @@ internal static class Program
         var behaviour = Behaviour.Read(directory, "serve");
         var utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
         var output = new StreamWriter(Console.OpenStandardOutput(), utf8) { AutoFlush = true, NewLine = "\n" };
+        if (behaviour.ServeLoadStderr is { } loadStderr)
+        {
+            foreach (var stderrLine in loadStderr.Split('\n'))
+                Console.Error.WriteLine(stderrLine);
+            Console.Error.Flush();
+        }
         if (behaviour.ServeStartLog is { } startLog)
             AppendLine(startLog, Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
         if (behaviour.ServeArgvLog is { } argvLog) AppendLine(argvLog, JsonSerializer.Serialize(args));
+        if (behaviour.ServeLoadHangCount > 0 && ShouldHangLoad(directory, behaviour.ServeLoadHangCount))
+            Thread.Sleep(Timeout.Infinite);
         if (behaviour.ServeLoadDelayMs > 0) Thread.Sleep(behaviour.ServeLoadDelayMs);
         if (behaviour.ServeFatalCode is { } fatalCode)
         {
@@ -1206,6 +1225,8 @@ internal static class Program
         public string? ServeFatalCode { get; init; }
         public bool ServeCrashOnLoad { get; init; }
         public int ServeLoadDelayMs { get; init; }
+        public int ServeLoadHangCount { get; init; }
+        public string? ServeLoadStderr { get; init; }
         public int ServeRequestDelayMs { get; init; }
         public int ServeProtocol { get; init; } = 4;
         public string? ServeArgvLog { get; init; }
