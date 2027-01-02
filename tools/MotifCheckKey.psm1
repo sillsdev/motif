@@ -279,23 +279,32 @@ function Get-MotifReceiptSource {
   during the check, a test did not run, or the check did not finish. A stopped PowerShell can exit 0, so both child
   PowerShells must show that they reached their end.
 #>
-function Invoke-MotifKeyedPrePush {
-    param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)][string] $Configuration,
-        [switch] $FullGrammarScan, [switch] $NoProcessSweep, [switch] $Force)
+# Runs a check script through stile under its key; called once outside stile and once inside it.
+function Invoke-MotifKeyedRun {
+    param(
+        [Parameter(Mandatory)][string] $RepoRoot,
+        [Parameter(Mandatory)][ValidatePattern('\A[a-z0-9-]+\z')][string] $Check,
+        [Parameter(Mandatory)][string] $ScriptName,
+        [Parameter(Mandatory)][string] $KeyVariable,
+        [Parameter(Mandatory)][string] $UnkeyedVariable,
+        [Parameter(Mandatory)][string[]] $Option,
+        [Parameter(Mandatory)][string[]] $ScriptArgument,
+        [Parameter(Mandatory)][string[]] $InnerAssignment,
+        [switch] $CheckGuardResults,
+        [switch] $Force
+    )
 
-    $switches = @('-Configuration', $Configuration)
-    if ($FullGrammarScan) { $switches += '-FullGrammarScan' }
-    if ($NoProcessSweep) { $switches += '-NoProcessSweep' }
-    $script = Join-Path $RepoRoot 'build.ps1'
-    $expected = $env:MOTIF_PREPUSH_KEY
+    $script = Join-Path $RepoRoot $ScriptName
+    $expected = [Environment]::GetEnvironmentVariable($KeyVariable)
     if (-not $expected) {
+        if ([Environment]::GetEnvironmentVariable($UnkeyedVariable)) { return $null }
         if (-not (Get-Command stile -CommandType Application -ErrorAction Ignore)) { return $null }
         $help = "$(& stile run --help 2>&1)"
         $global:LASTEXITCODE = 0
         if ($help -notmatch '--key\b' -or $help -notmatch '--reuse-pass\b') { return $null }
-        $key = Get-MotifCheckKey -RepoRoot $RepoRoot -Check pre-push -Option $switches
+        $key = Get-MotifCheckKey -RepoRoot $RepoRoot -Check $Check -Option $Option
         if (-not $key) { return $null }
-        $env:MOTIF_PREPUSH_KEY = $key
+        [Environment]::SetEnvironmentVariable($KeyVariable, $key)
         # stile is Python, which adds LC_CTYPE where no locale is set, and the key inside would then differ.
         $coerce = $env:PYTHONCOERCECLOCALE
         $env:PYTHONCOERCECLOCALE = '0'
@@ -306,19 +315,19 @@ function Invoke-MotifKeyedPrePush {
                 'proof="$0.$$"; shell=$1; wrapper=$2; shift 2; rm -f "$proof"; ' +
                 '"$shell" -NoProfile -File "$wrapper" "$proof" "$@"; code=$?; ' +
                 'if [ "$code" -eq 0 ] && [ ! -e "$proof" ]; then code=1; ' +
-                'echo "pre-push: the check did not finish, so this is not a pass."; fi; rm -f "$proof"; exit "$code"'
+                "echo `"${Check}: the check did not finish, so this is not a pass.`"; fi; rm -f `"`$proof`"; exit `"`$code`""
             $null = [IO.Directory]::CreateDirectory("$RepoRoot/bin/.cache")
             $wrapper = Join-Path $PSScriptRoot 'Invoke-MotifScript.ps1'
-            & stile run --class normal --name pre-push --key $key @reuse -- sh -c $guarded "$RepoRoot/bin/.cache/pre-push-reached" pwsh $wrapper $script -PrePush @switches | Out-Host
+            & stile run --class normal --name $Check --key $key @reuse -- sh -c $guarded "$RepoRoot/bin/.cache/$Check-reached" pwsh $wrapper $script @ScriptArgument | Out-Host
             return $LASTEXITCODE
         }
         finally {
             $env:PYTHONCOERCECLOCALE = $coerce
-            Remove-Item Env:MOTIF_PREPUSH_KEY
+            Remove-Item -LiteralPath "Env:$KeyVariable" -ErrorAction Ignore
         }
     }
 
-    Remove-Item Env:MOTIF_PREPUSH_KEY
+    Remove-Item -LiteralPath "Env:$KeyVariable" -ErrorAction Ignore
     $started = [DateTime]::UtcNow
     $environment = Get-MotifProcessEnvironment
     # A first build makes obj folders, which would write the folders of their projects.
@@ -328,7 +337,7 @@ function Invoke-MotifKeyedPrePush {
     $null = [IO.Directory]::CreateDirectory("$RepoRoot/bin/.cache")
     $marks = Get-MotifCheckMarks -RepoRoot $RepoRoot
     $snapshot = Get-MotifTreeSnapshot -RepoRoot $RepoRoot
-    $asked = @{ RepoRoot = $RepoRoot; Check = 'pre-push'; Option = $switches; Environment = $environment }
+    $asked = @{ RepoRoot = $RepoRoot; Check = $Check; Option = $Option; Environment = $environment }
     $void = if ((Get-MotifCheckKey @asked -Snapshot $snapshot) -cne $expected) { 'the inputs are not the ones the key was made from' }
     $code = $null
     if (-not $void) {
@@ -336,25 +345,79 @@ function Invoke-MotifKeyedPrePush {
             -PropertyNames (Get-MotifBuildPropertyNames -Snapshot $snapshot)
         $assignments = @($clean.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" })
         # UNKEYED keeps the child from asking for a key again.
-        $assignments += 'MOTIF_GATE_STAMPS=0', 'MOTIF_PREPUSH_REBUILD=1', 'MOTIF_PREPUSH_UNKEYED=1'
-        $start = Get-MotifScriptStart -Script $script -Argument (@('-PrePush') + $switches)
+        $assignments += $InnerAssignment
+        $start = Get-MotifScriptStart -Script $script -Argument $ScriptArgument
         $arguments = $start.Arguments
         & env -i @assignments "$PSHOME/pwsh" @arguments | Out-Host
-        $code = Get-MotifScriptExit -ExitCode $LASTEXITCODE -Proof $start.Proof -What 'pre-push: the check'
-        $skipped = @(Get-ChildItem -Path "$RepoRoot/bin/.cache/guard-results/*.trx" -ErrorAction Ignore |
-            Where-Object { $_.LastWriteTimeUtc -ge $started } |
-            Select-String -SimpleMatch 'outcome="NotExecuted"')
+        $code = Get-MotifScriptExit -ExitCode $LASTEXITCODE -Proof $start.Proof -What "${Check}: the check"
+        $skipped = @(if ($CheckGuardResults) {
+            Get-ChildItem -Path "$RepoRoot/bin/.cache/guard-results/*.trx" -ErrorAction Ignore |
+                Where-Object { $_.LastWriteTimeUtc -ge $started } |
+                Select-String -SimpleMatch 'outcome="NotExecuted"'
+        })
         if ($skipped.Count -gt 0) { $void = 'a guard test did not run' }
         elseif (-not (Test-MotifSnapshotCurrent -RepoRoot $RepoRoot -Snapshot $snapshot) -or
             $null -eq $marks -or (Get-MotifCheckMarks -RepoRoot $RepoRoot) -cne $marks -or
             (Get-MotifCheckKey @asked) -cne $expected) { $void = 'an input was written during the check' }
     }
     if ($void -and $env:STILE_RUN_VOID) {
-        Write-Host "pre-push: this pass is not kept for reuse, because $void."
+        Write-Host "${Check}: this pass is not kept for reuse, because $void."
         [IO.File]::WriteAllText($env:STILE_RUN_VOID, "$void`n")
     }
     elseif ($code -eq 0 -and $env:STILE_RUN_VOID) { [IO.File]::Delete($env:STILE_RUN_VOID) }
     return $code
 }
 
-Export-ModuleMember -Function Get-MotifCheckKey, Get-MotifReceiptSource, Invoke-MotifKeyedPrePush
+function Invoke-MotifKeyedPrePush {
+    param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)][string] $Configuration,
+        [switch] $FullGrammarScan, [switch] $NoProcessSweep, [switch] $Force)
+
+    $switches = @('-Configuration', $Configuration)
+    if ($FullGrammarScan) { $switches += '-FullGrammarScan' }
+    if ($NoProcessSweep) { $switches += '-NoProcessSweep' }
+    return Invoke-MotifKeyedRun -RepoRoot $RepoRoot -Check 'pre-push' -ScriptName 'build.ps1' `
+        -KeyVariable 'MOTIF_PREPUSH_KEY' -UnkeyedVariable 'MOTIF_PREPUSH_UNKEYED' `
+        -Option $switches -ScriptArgument (@('-PrePush') + $switches) `
+        -InnerAssignment @('MOTIF_GATE_STAMPS=0', 'MOTIF_PREPUSH_REBUILD=1', 'MOTIF_PREPUSH_UNKEYED=1') `
+        -CheckGuardResults -Force:$Force
+}
+
+<#
+  .SYNOPSIS
+  Runs a filtered test.ps1 check through stile under its key, so an identical check that passed within a day is not repeated.
+  Returns the exit code, or $null when the caller runs the check itself.
+
+  .DESCRIPTION
+  -Force runs under the same key without --reuse-pass, so stile records its result and a failure revokes an earlier pass.
+#>
+function Invoke-MotifKeyedTest {
+    param(
+        [Parameter(Mandatory)][string] $RepoRoot,
+        [Parameter(Mandatory)][string] $Configuration,
+        [Parameter(Mandatory)][string[]] $Project,
+        [Parameter(Mandatory)][string] $Filter,
+        [switch] $SkipBuild,
+        [switch] $All,
+        [switch] $System,
+        [switch] $AllowEmptyFilter,
+        [switch] $NoProcessSweep,
+        [switch] $Force
+    )
+
+    if ($All -and $System) { return $null }
+    $projects = @($Project | ForEach-Object { $_ -split '[,\s]+' } | Where-Object { $_ } | Sort-Object -Unique)
+    if ($projects.Count -eq 0 -or [string]::IsNullOrWhiteSpace($Filter)) { return $null }
+    $switches = @('-Configuration', $Configuration, '-Project', ($projects -join ','), '-Filter', $Filter)
+    if ($SkipBuild) { $switches += '-SkipBuild' }
+    if ($All) { $switches += '-All' }
+    if ($System) { $switches += '-System' }
+    if ($AllowEmptyFilter) { $switches += '-AllowEmptyFilter' }
+    if ($NoProcessSweep) { $switches += '-NoProcessSweep' }
+    return Invoke-MotifKeyedRun -RepoRoot $RepoRoot -Check 'test-filter' -ScriptName 'test.ps1' `
+        -KeyVariable 'MOTIF_TEST_KEY' -UnkeyedVariable 'MOTIF_TEST_UNKEYED' `
+        -Option $switches -ScriptArgument $switches `
+        -InnerAssignment @('MOTIF_TEST_UNKEYED=1') `
+        -Force:$Force
+}
+
+Export-ModuleMember -Function Get-MotifCheckKey, Get-MotifReceiptSource, Invoke-MotifKeyedPrePush, Invoke-MotifKeyedTest
