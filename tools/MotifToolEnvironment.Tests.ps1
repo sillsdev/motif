@@ -416,7 +416,7 @@ try {
         finally { foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $before[$name]) } }
     }
 
-    # Disk test-fixture cache cleanup (#2812): removes only bin/.cache/test-fixtures/<Configuration> and leaves siblings/outside paths alone.
+    # Disk test-fixture cache cleanup leaves siblings and outside paths alone.
     $fixtureRepo = Join-Path $root 'fixture-cleanup'
     $debugFixtures = Join-Path $fixtureRepo 'bin/.cache/test-fixtures/Debug'
     $releaseFixtures = Join-Path $fixtureRepo 'bin/.cache/test-fixtures/Release'

@@ -116,12 +116,7 @@ public static partial class ProposalCommands
         return queue.Dequeue();
     }
 
-    /// <summary>
-    /// Merges citations and Guide references when an agent restates a person's pending edit without changing its value.
-    /// Keeps the replaced record's citation, Guide references (and <see cref="OperationGuideRefs.Person"/> author),
-    /// extensions, and other provenance entries; when both carry a citation or Guide sections, both are kept without
-    /// duplicates.
-    /// </summary>
+    // Keeps a person's citation, Guide refs, and extensions when an agent repeats the edit.
     internal static void MergePendingMetadata(
         DraftOperation target,
         IReadOnlyList<JsonElement> replacedProvenance,
