@@ -52,23 +52,53 @@ public sealed class KnownProjectRegistrationTests : IDisposable
     [Theory]
     [InlineData("dry-run")]
     [InlineData("trial")]
-    public void AJobVerbForAProjectWhoseTagCollidesIsRefusedNamingTheTagTheHolderAndTheFix(string verb)
+    public void TwoCopiesOfTheSameProjectUnderOneWorkerRootAndLaneBothRegisterAndRun(string verb)
+    {
+        var xml = "<languageproject version=\"7000072\"><rt class=\"LangProject\" guid=\"" +
+            Guid.NewGuid().ToString("D") + "\" ownerguid=\"\"><CurVernWss><Uni>swh</Uni></CurVernWss></rt></languageproject>";
+        var scratch = Path.Combine(_root, "scratch", "swh", "swh.fwdata");
+        var live = Path.Combine(_root, "live", "swh", "swh.fwdata");
+        Directory.CreateDirectory(Path.GetDirectoryName(scratch)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(live)!);
+        File.WriteAllText(scratch, xml);
+        File.WriteAllText(live, xml);
+
+        var first = Run($"{verb} --project \"{scratch}\" some-proposal", lane: "swh");
+        Assert.DoesNotContain("project tag", first.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("could not be recorded", first.Error, StringComparison.Ordinal);
+
+        var second = Run($"{verb} --project \"{live}\" some-proposal", lane: "swh");
+        Assert.DoesNotContain("project tag", second.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("could not be recorded", second.Error, StringComparison.Ordinal);
+
+        using var machine = MachineDatabase.Open(_workerRoot);
+        var known = new KnownProjectRegistry(machine).List();
+        Assert.Equal(2, known.Count);
+        Assert.Contains(known, project => project.ProjectTag == "swh" &&
+            string.Equals(project.FullFwDataPath, scratch, StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(known, project => project.ProjectTag == "swh-2" &&
+            string.Equals(project.FullFwDataPath, live, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Theory]
+    [InlineData("dry-run")]
+    [InlineData("trial")]
+    public void AJobVerbForAProjectWithAnInvalidFallbackFolderIsRefusedNamingTheFix(string verb)
     {
         var holder = Path.Combine(_root, "holder", "Holder.fwdata");
         Directory.CreateDirectory(Path.GetDirectoryName(holder)!);
         File.WriteAllText(holder, string.Empty);
         using (var machine = MachineDatabase.Open(_workerRoot))
             new KnownProjectRegistry(machine).RecordWithTag("holder", holder, DateTimeOffset.UtcNow, "ceb");
-        var contested = Path.Combine(_root, "ceb", "Project.fwdata");
-        Directory.CreateDirectory(Path.GetDirectoryName(contested)!);
-        File.WriteAllText(contested, "<languageproject version=\"7000072\"><rt class=\"LangProject\" guid=\"" +
+        var invalid = Path.Combine(_root, "###", "Project.fwdata");
+        Directory.CreateDirectory(Path.GetDirectoryName(invalid)!);
+        File.WriteAllText(invalid, "<languageproject version=\"7000072\"><rt class=\"LangProject\" guid=\"" +
             Guid.NewGuid().ToString("D") + "\" ownerguid=\"\"><CurVernWss><Uni>ceb</Uni></CurVernWss></rt></languageproject>");
 
-        var result = Run($"{verb} --project \"{contested}\" some-proposal");
+        var result = Run($"{verb} --project \"{invalid}\" some-proposal");
 
         Assert.Equal(2, result.ExitCode);
-        Assert.Contains("'ceb'", result.Error, StringComparison.Ordinal);
-        Assert.Contains(holder, result.Error, StringComparison.Ordinal);
+        Assert.Contains("'###'", result.Error, StringComparison.Ordinal);
         Assert.Contains("motif project tag --set", result.Error, StringComparison.Ordinal);
         Assert.Contains("Nothing was queued", result.Error, StringComparison.Ordinal);
     }
@@ -114,7 +144,7 @@ public sealed class KnownProjectRegistrationTests : IDisposable
         Assert.Single(new KnownProjectRegistry(machine).List());
     }
 
-    private (int ExitCode, string Output, string Error) Run(string arguments)
+    private (int ExitCode, string Output, string Error) Run(string arguments, string? lane = null)
     {
         var start = CliProcess.NewStart();
         start.Arguments = arguments;
@@ -123,6 +153,7 @@ public sealed class KnownProjectRegistrationTests : IDisposable
         start.UseShellExecute = false;
         start.CreateNoWindow = true;
         start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
+        if (lane is not null) start.Environment[MotifSettings.Lane] = lane;
 
         var run = CliInProcess.RunStart(start);
         return (run.ExitCode, run.Output, run.Error);

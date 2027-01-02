@@ -291,7 +291,7 @@ public sealed class KnownProjectRegistry
 
     private static string DefaultNamingHolder(SqliteConnection connection, SqliteTransaction transaction, string path)
     {
-        try { return ProjectTags.Default(path, candidate => IsTaken(connection, transaction, candidate, null)); }
+        try { return ProjectTags.DefaultFree(path, path, candidate => IsTaken(connection, transaction, candidate, null)); }
         catch (ProjectTagException exception) when (exception.Problem == ProjectTagProblem.Taken)
         {
             throw new ProjectTagException(exception.Problem, exception.Tag, path,

@@ -72,8 +72,15 @@ public static class ProjectTagCommands
             };
             var reason = exception.Problem == ProjectTagProblem.Invalid
                 ? FailureReason.InvalidArgument : FailureReason.Refused;
-            return CommandOutcome<ProjectTagResponse>.Refused(new Refusal(code, reason, exception.Message,
-                exception.Tag.Length == 0 ? null : new Dictionary<string, string> { ["tag"] = exception.Tag }));
+            Dictionary<string, string>? facts = exception.Tag.Length == 0 && exception.CollidingProjectPath is null
+                ? null
+                : new Dictionary<string, string>(StringComparer.Ordinal);
+            if (facts is not null)
+            {
+                if (exception.Tag.Length > 0) facts["tag"] = exception.Tag;
+                if (exception.CollidingProjectPath is not null) facts["collidingProject"] = exception.CollidingProjectPath;
+            }
+            return CommandOutcome<ProjectTagResponse>.Refused(new Refusal(code, reason, exception.Message, facts));
         }
         catch (Exception exception) when (
             exception is IOException or UnauthorizedAccessException or InvalidDataException or

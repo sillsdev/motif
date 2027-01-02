@@ -941,7 +941,7 @@
     "source": "Hand-written from ProjectTagCommands and ProjectTags."
   },
   "project.tag-taken": {
-    "why": "That project tag is already assigned to another Known project on this machine. Choose a different tag for this project.",
+    "why": "That project tag is already assigned to another Known project on this machine; the refusal names that project. Choose a different tag for this project, reassign the other project with motif project tag --set, or use a separate MOTIF_WORKER_ROOT.",
     "source": "Hand-written from ProjectTagCommands and ProjectTags."
   },
   "project.tag-unavailable": {

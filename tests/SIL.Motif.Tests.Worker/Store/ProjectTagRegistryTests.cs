@@ -57,7 +57,7 @@ public sealed class ProjectTagRegistryTests : IDisposable
     }
 
     [Fact]
-    public void RecordingRefusesInvalidOrTakenFolderFallbacksWithoutPersistingRows()
+    public void RecordingRefusesInvalidFolderFallbacksWithoutPersistingRows()
     {
         using var machine = MachineDatabase.Open(_root);
         var registry = new KnownProjectRegistry(machine);
@@ -69,17 +69,49 @@ public sealed class ProjectTagRegistryTests : IDisposable
         var invalid = Assert.Throws<ProjectTagException>(() => registry.Record("invalid-folder", invalidFolder, seen));
         Assert.Equal(ProjectTagProblem.Invalid, invalid.Problem);
         Assert.Null(registry.Find("invalid-folder"));
+    }
 
+    [Fact]
+    public void RecordingNumbersTheLanguageCodeWhenBothLanguageAndValidFolderNameAreTaken()
+    {
+        using var machine = MachineDatabase.Open(_root);
+        var registry = new KnownProjectRegistry(machine);
+        var seen = new DateTimeOffset(2026, 10, 24, 0, 0, 0, TimeSpan.Zero);
+
+        var scratch = Project("scratch/swh", "swh");
+        var live = Project("live/swh", "swh");
+        registry.Record("scratch", scratch, seen);
+        registry.Record("live", live, seen);
+        Assert.Equal("swh", ReadTag(machine, "scratch"));
+        Assert.Equal("swh-2", ReadTag(machine, "live"));
+
+        var languageOwner = Project("language-owner", "wol");
         var folderOwner = Project("folder-owner", "eng");
-        registry.RecordWithTag("folder-owner", folderOwner, seen, "wolff");
         var takenFolder = Project("nested/wolff", "wol");
-        var taken = Assert.Throws<ProjectTagException>(() => registry.Record("taken-folder", takenFolder, seen));
+        registry.Record("language-owner", languageOwner, seen);
+        registry.RecordWithTag("folder-owner", folderOwner, seen, "wolff");
+        registry.Record("taken-folder", takenFolder, seen);
+        Assert.Equal("wol-2", ReadTag(machine, "taken-folder"));
+    }
+
+    [Fact]
+    public void RecordWithTagRefusalNamesTheCollidingProjectAndActionableCures()
+    {
+        using var machine = MachineDatabase.Open(_root);
+        var registry = new KnownProjectRegistry(machine);
+        var seen = new DateTimeOffset(2026, 10, 24, 0, 0, 0, TimeSpan.Zero);
+        var scratch = Project("scratch/swh", "swh");
+        var live = Project("live/swh", "swh");
+        registry.RecordWithTag("scratch", scratch, seen, "swh");
+
+        var taken = Assert.Throws<ProjectTagException>(() => registry.RecordWithTag("live", live, seen, "swh"));
         Assert.Equal(ProjectTagProblem.Taken, taken.Problem);
-        Assert.Null(registry.Find("taken-folder"));
-        Assert.Equal(folderOwner, taken.CollidingProjectPath);
-        Assert.Contains("'wolff'", taken.Message, StringComparison.Ordinal);
-        Assert.Contains(folderOwner, taken.Message, StringComparison.Ordinal);
-        Assert.Contains("motif project tag --set", taken.Message, StringComparison.Ordinal);
+        Assert.Equal(scratch, taken.CollidingProjectPath);
+        Assert.Contains("'swh'", taken.Message, StringComparison.Ordinal);
+        Assert.Contains(scratch, taken.Message, StringComparison.Ordinal);
+        Assert.Contains($"motif project tag --set <new-tag> --project \"{live}\"", taken.Message, StringComparison.Ordinal);
+        Assert.Contains($"motif project tag --set <new-tag> --project \"{scratch}\"", taken.Message, StringComparison.Ordinal);
+        Assert.Contains("MOTIF_WORKER_ROOT", taken.Message, StringComparison.Ordinal);
     }
 
     [Fact]
