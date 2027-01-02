@@ -188,6 +188,132 @@ if [ "$2" = list ]; then echo "$GH_LISTED"; exit "$GH_EXIT"; fi
         $env:PATH, $env:CI, $env:GITHUB_STEP_SUMMARY = $callerPath, $callerCi, $callerSummary
         $env:GH_LOG = $env:GH_LISTED = $env:GH_EXIT = $null
 
+        # Loosened and removed work limits warn with old value, new value (or removed), and file:line; exit 0.
+        $limitRepo = Join-Path $base 'limit repo'
+        foreach ($file in 'a.csproj', 'tests/b.csproj', '.github/workflows/ci.yml', '.github/workflows/package.yml', 'tools/cost-limits.json', 'tests/BudgetTests.cs', 'tests/RemovedBudgetTests.cs') {
+            New-Item -ItemType File -Force -Path (Join-Path $limitRepo $file) | Out-Null
+        }
+        Set-Content -LiteralPath (Join-Path $limitRepo '.github/workflows/package.yml') -Value "on:`n  pull_request:`n    paths:`n      - x`njobs:"
+        Set-Content -LiteralPath (Join-Path $limitRepo 'tools/cost-limits.json') -Value @'
+{
+  "projectFiles": 10,
+  "testProjects": 5,
+  "allTestSeconds": 100,
+  "commands": {
+    "trial": { "projectLoads": 3, "keptBytes": 500 }
+  }
+}
+'@
+        Set-Content -LiteralPath (Join-Path $limitRepo 'tests/BudgetTests.cs') -Value @'
+class BudgetTests {
+    private const long WriteBudgetBytes = 1L * 1024 * 1024;
+    private const int SameLimit = 50;
+    private const int TightLimit = 100;
+    void Test() {
+        WorkBudget.AssertLinear(allocated, items, 1000, "the query");
+        WorkBudget.AssertReads(reads, items, 2, "reading");
+        WorkBudget.AssertGrowth(small, 10, large, 40, "growing", slack: 1.5);
+        WorkBudget.AssertLinear(allocated, items, 500, "tightened");
+        WorkBudget.AssertLinear(allocated, items, 250, "unchanged");
+    }
+}
+'@
+        Set-Content -LiteralPath (Join-Path $limitRepo 'tests/RemovedBudgetTests.cs') -Value @'
+class RemovedBudgetTests {
+    private const long DeletedBudgetBytes = 4096;
+    void Test() {
+        WorkBudget.AssertReads(reads, items, 3, "deleted call");
+    }
+}
+'@
+        & git -C $limitRepo init -q
+        & git -C $limitRepo add -A
+        & git -C $limitRepo -c user.name=t -c user.email=t@example.invalid commit -qm base
+        & git -C $limitRepo tag base
+        & git -C $limitRepo checkout -qb feature
+        function Invoke-LimitReport([hashtable] $Arguments = @{}) {
+            $Arguments.RepositoryRoot = $limitRepo
+            $Arguments.LimitsPath = Join-Path $limitRepo 'tools/cost-limits.json'
+            $Arguments.BaseRef = 'base'
+            $said = & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Report-Costs.ps1') @Arguments
+            Assert-Equal 0 $LASTEXITCODE 'Loosened work limits never fail the cost report.'
+            return $said -join "`n"
+        }
+        $env:CI = 'true'
+        $env:GITHUB_STEP_SUMMARY = ''
+        if ((Invoke-LimitReport) -match '::warning::') { throw 'Unchanged limits must not warn.' }
+
+        # Tightening limits produces no warning.
+        Set-Content -LiteralPath (Join-Path $limitRepo 'tools/cost-limits.json') -Value @'
+{
+  "projectFiles": 8,
+  "testProjects": 5,
+  "allTestSeconds": 100,
+  "commands": {
+    "trial": { "projectLoads": 2, "keptBytes": 500 }
+  }
+}
+'@
+        Set-Content -LiteralPath (Join-Path $limitRepo 'tests/BudgetTests.cs') -Value @'
+class BudgetTests {
+    private const long WriteBudgetBytes = 1L * 1024 * 1024;
+    private const int SameLimit = 50;
+    private const int TightLimit = 80;
+    void Test() {
+        WorkBudget.AssertLinear(allocated, items, 1000, "the query");
+        WorkBudget.AssertReads(reads, items, 2, "reading");
+        WorkBudget.AssertGrowth(small, 10, large, 40, "growing", slack: 1.5);
+        WorkBudget.AssertLinear(allocated, items, 400, "tightened");
+        WorkBudget.AssertLinear(allocated, items, 250, "unchanged");
+    }
+}
+'@
+        if ((Invoke-LimitReport) -match '::warning::') { throw 'Tightened or unchanged limits must not warn.' }
+
+        # Loosened and removed limits warn with old, new (or removed), and file:line.
+        Set-Content -LiteralPath (Join-Path $limitRepo 'tools/cost-limits.json') -Value @'
+{
+  "projectFiles": 12,
+  "testProjects": 5,
+  "commands": {
+    "trial": { "projectLoads": 5, "keptBytes": 500 }
+  }
+}
+'@
+        Set-Content -LiteralPath (Join-Path $limitRepo 'tests/BudgetTests.cs') -Value @'
+class BudgetTests {
+    private const long WriteBudgetBytes = 2L * 1024 * 1024;
+    private const int SameLimit = 50;
+    private const int TightLimit = 80;
+    void Test() {
+        WorkBudget.AssertLinear(allocated, items, 2500, "the query");
+        WorkBudget.AssertReads(reads, items, 4, "reading");
+        WorkBudget.AssertGrowth(small, 10, large, 40, "growing", slack: 2.5);
+        WorkBudget.AssertLinear(allocated, items, 400, "tightened");
+        WorkBudget.AssertLinear(allocated, items, 250, "unchanged");
+    }
+}
+'@
+        Remove-Item -LiteralPath (Join-Path $limitRepo 'tests/RemovedBudgetTests.cs')
+        $said = Invoke-LimitReport
+        foreach ($expected in @(
+            '::warning::cost limit projectFiles loosened from 10 to 12 at tools/cost-limits.json:2',
+            '::warning::cost limit allTestSeconds removed (was 100) at tools/cost-limits.json:4',
+            '::warning::cost limit commands.trial.projectLoads loosened from 3 to 5 at tools/cost-limits.json:5',
+            '::warning::work limit WriteBudgetBytes loosened from 1048576 to 2097152 at tests/BudgetTests.cs:2',
+            '::warning::work limit WorkBudget.AssertLinear("the query") loosened from 1000 to 2500 at tests/BudgetTests.cs:6',
+            '::warning::work limit WorkBudget.AssertReads("reading") loosened from 2 to 4 at tests/BudgetTests.cs:7',
+            '::warning::work limit WorkBudget.AssertGrowth("growing") slack loosened from 1.5 to 2.5 at tests/BudgetTests.cs:8',
+            '::warning::work limit DeletedBudgetBytes removed (was 4096) at tests/RemovedBudgetTests.cs:2',
+            '::warning::work limit WorkBudget.AssertReads("deleted call") removed (was 3) at tests/RemovedBudgetTests.cs:4'
+        )) {
+            if (-not $said.Contains($expected)) { throw "Missing loosened/removed limit warning ($expected):`n$said" }
+        }
+        foreach ($unexpected in 'SameLimit', 'TightLimit', 'tightened', 'unchanged', 'keptBytes', 'testProjects') {
+            if ($said -match "::warning::.*$unexpected") { throw "Tightened or unchanged limit warned ($unexpected):`n$said" }
+        }
+        $env:CI, $env:GITHUB_STEP_SUMMARY = $callerCi, $callerSummary
+
         # On disk on purpose: a write to tmpfs is not counted.
         $disk = New-Item -ItemType Directory -Force -Path (Join-Path (Split-Path -Parent $PSScriptRoot) "bin/.cache/write-count-$PID")
         try {

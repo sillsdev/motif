@@ -52,6 +52,196 @@ $hints = @{
 
 function Show([double] $value) { [string]::Format($culture, '{0:N0}', $value) }
 
+function Show-Limit([double] $value) { $value.ToString('0.######', $culture) }
+
+function Resolve-BaseRef([string] $ref) {
+    if (-not $ref) { return $null }
+    $mergeBase = & git -C $RepositoryRoot merge-base $ref HEAD 2>$null
+    if ($LASTEXITCODE -eq 0 -and $mergeBase) { return "$mergeBase".Trim() }
+    $ref
+}
+
+function Read-GitText([string] $ref, [string] $relativePath) {
+    $lines = & git -C $RepositoryRoot show "${ref}:${relativePath}" 2>$null
+    if ($LASTEXITCODE -ne 0) { return $null }
+    @($lines) -join "`n"
+}
+
+function Get-LineNumber([string] $text, [int] $index) {
+    if ($index -le 0) { return 1 }
+    ([regex]::Matches($text.Substring(0, [Math]::Min($index, $text.Length)), "`n")).Count + 1
+}
+
+function Read-JsonLimits([string] $text, [string] $relativePath) {
+    $result = [ordered]@{}
+    if (-not $text) { return $result }
+    $stack = [Collections.Generic.List[string]]::new()
+    $pattern = [regex]'(?:"(?<k>(?:\\.|[^"\\])*)"\s*:\s*(?:(?<kopen>\{)|(?<v>-?\d+(?:\.\d+)?))|(?<open>\{)|(?<close>\}))'
+    $lines = $text.Replace("`r`n", "`n").Split("`n")
+    for ($i = 0; $i -lt $lines.Length; $i++) {
+        foreach ($match in $pattern.Matches($lines[$i])) {
+            if ($match.Groups['kopen'].Success) {
+                $stack.Add($match.Groups['k'].Value)
+            }
+            elseif ($match.Groups['open'].Success) {
+                $stack.Add($null)
+            }
+            elseif ($match.Groups['close'].Success) {
+                if ($stack.Count -gt 0) { $stack.RemoveAt($stack.Count - 1) }
+            }
+            elseif ($match.Groups['v'].Success) {
+                $parts = @($stack | Where-Object { $_ }) + $match.Groups['k'].Value
+                $key = $parts -join '.'
+                $value = [double]::Parse($match.Groups['v'].Value, $culture)
+                $result[$key] = [pscustomobject]@{ Key = $key; Label = $key; Value = $value; File = $relativePath; Line = $i + 1 }
+            }
+        }
+    }
+    $result
+}
+
+function ConvertTo-LimitNumber([string] $expression) {
+    if (-not $expression) { return $null }
+    $trimmed = $expression.Trim()
+    if (-not $trimmed) { return $null }
+    $product = 1.0
+    foreach ($factor in $trimmed.Split('*')) {
+        $token = $factor.Trim() -replace '_', '' -replace '(?i)(UL|LU|U|L|F|D|M)$', ''
+        $number = 0.0
+        if (-not [double]::TryParse($token, [Globalization.NumberStyles]::Float, $culture, [ref] $number)) { return $null }
+        $product *= $number
+    }
+    $product
+}
+
+function Split-CallArguments([string] $text, [int] $openParen) {
+    $argsList = [Collections.Generic.List[object]]::new()
+    $depth = 0
+    $inString = $false
+    $escape = $false
+    $start = $openParen + 1
+    for ($i = $openParen + 1; $i -lt $text.Length; $i++) {
+        $ch = $text[$i]
+        if ($inString) {
+            if ($escape) { $escape = $false; continue }
+            if ($ch -eq '\') { $escape = $true; continue }
+            if ($ch -eq '"') { $inString = $false }
+            continue
+        }
+        if ($ch -eq '"') { $inString = $true; continue }
+        if ($ch -in '(', '[', '{') { $depth++; continue }
+        if ($ch -in ')', ']', '}') {
+            if ($ch -eq ')' -and $depth -eq 0) {
+                $segment = $text.Substring($start, $i - $start)
+                if ($segment.Trim()) { $argsList.Add([pscustomobject]@{ Text = $segment; Index = $start }) }
+                return $argsList
+            }
+            if ($depth -gt 0) { $depth-- }
+            continue
+        }
+        if ($ch -eq ',' -and $depth -eq 0) {
+            $argsList.Add([pscustomobject]@{ Text = $text.Substring($start, $i - $start); Index = $start })
+            $start = $i + 1
+        }
+    }
+    $argsList
+}
+
+function Add-UniqueLimit([System.Collections.IDictionary] $map, [string] $baseKey, [string] $label, [double] $value, [string] $file, [int] $line) {
+    $key = $baseKey
+    $n = 2
+    while ($map.Contains($key)) { $key = "$baseKey#$n"; $n++ }
+    $map[$key] = [pscustomobject]@{ Key = $key; Label = $label; Value = $value; File = $file; Line = $line }
+}
+
+function Read-TestLimits([string] $text, [string] $relativePath) {
+    $result = [ordered]@{}
+    if (-not $text) { return $result }
+    $normalized = $text.Replace("`r`n", "`n")
+
+    # Budget constants under tests/.
+    $constPattern = [regex]'(?m)\b(?:const|static\s+readonly)\s+(?:int|long|double|float|decimal|uint|ulong)\s+(?<name>\w*(?:Budget|Limit|FixedBytes|PerItem|PerRow|BytesPer|MaxPasses|MaxReads)\w*)\s*=\s*(?<expr>[^;]+);'
+    foreach ($match in $constPattern.Matches($normalized)) {
+        $value = ConvertTo-LimitNumber $match.Groups['expr'].Value
+        if ($null -eq $value) { continue }
+        $name = $match.Groups['name'].Value
+        $line = Get-LineNumber $normalized $match.Groups['expr'].Index
+        Add-UniqueLimit $result "const:$name" $name $value $relativePath $line
+    }
+
+    # Numeric budgets in WorkBudget assertions.
+    $callPattern = [regex]'\bWorkBudget\.Assert(?<method>Linear|Reads|Growth|ReadGrowth)\s*\('
+    foreach ($match in $callPattern.Matches($normalized)) {
+        $method = $match.Groups['method'].Value
+        $openParen = $match.Index + $match.Length - 1
+        $callArgs = Split-CallArguments $normalized $openParen
+        if ($method -in 'Linear', 'Reads') {
+            $budgetArg = $callArgs | Where-Object { $_.Text.Trim() -match '^(maxBytesPerItem|maxPasses)\s*:' } | Select-Object -First 1
+            if (-not $budgetArg -and $callArgs.Count -ge 3) { $budgetArg = $callArgs[2] }
+            if (-not $budgetArg) { continue }
+            $rawExpr = $budgetArg.Text.Trim() -replace '^(maxBytesPerItem|maxPasses)\s*:\s*', ''
+            $value = ConvertTo-LimitNumber $rawExpr
+            if ($null -eq $value) { continue }
+            $labelArg = if ($callArgs.Count -ge 4) { $callArgs[3].Text.Trim() } else { $callArgs[0].Text.Trim() }
+            $line = Get-LineNumber $normalized $budgetArg.Index
+            Add-UniqueLimit $result "WorkBudget.Assert$method($labelArg)" "WorkBudget.Assert$method($labelArg)" $value $relativePath $line
+        }
+        else {
+            $slackArg = $callArgs | Where-Object { $_.Text.Trim() -match '^slack\s*:' } | Select-Object -First 1
+            if (-not $slackArg -and $callArgs.Count -ge 6) { $slackArg = $callArgs[5] }
+            if (-not $slackArg) { continue }
+            $rawExpr = $slackArg.Text.Trim() -replace '^slack\s*:\s*', ''
+            $value = ConvertTo-LimitNumber $rawExpr
+            if ($null -eq $value) { continue }
+            $labelArg = if ($callArgs.Count -ge 5) { $callArgs[4].Text.Trim() } else { $callArgs[0].Text.Trim() }
+            $line = Get-LineNumber $normalized $slackArg.Index
+            Add-UniqueLimit $result "WorkBudget.Assert$method($labelArg).slack" "WorkBudget.Assert$method($labelArg) slack" $value $relativePath $line
+        }
+    }
+    $result
+}
+
+function Compare-LimitMaps($baseMap, $currentMap, [string] $kind) {
+    foreach ($entry in $baseMap.Values) {
+        if (-not $currentMap.Contains($entry.Key)) {
+            "$kind $($entry.Label) removed (was $(Show-Limit $entry.Value)) at $($entry.File):$($entry.Line)"
+        }
+        elseif ($currentMap[$entry.Key].Value -gt $entry.Value) {
+            $now = $currentMap[$entry.Key]
+            "$kind $($entry.Label) loosened from $(Show-Limit $entry.Value) to $(Show-Limit $now.Value) at $($now.File):$($now.Line)"
+        }
+    }
+}
+
+function Find-LoosenedLimits([string] $ref) {
+    $resolvedBase = Resolve-BaseRef $ref
+    if (-not $resolvedBase) { return }
+    $repoFull = [IO.Path]::GetFullPath($RepositoryRoot).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
+    $limitsFull = [IO.Path]::GetFullPath($LimitsPath)
+    $limitsRel = if ($limitsFull.StartsWith($repoFull + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+        [IO.Path]::GetRelativePath($repoFull, $limitsFull).Replace('\', '/')
+    } else { $null }
+    if ($limitsRel) {
+        $baseJson = Read-GitText $resolvedBase $limitsRel
+        if ($null -ne $baseJson) {
+            $currentJson = if (Test-Path -LiteralPath $LimitsPath) { [IO.File]::ReadAllText($LimitsPath) } else { '' }
+            Compare-LimitMaps (Read-JsonLimits $baseJson $limitsRel) (Read-JsonLimits $currentJson $limitsRel) 'cost limit'
+        }
+    }
+
+    $changed = @(& git -C $RepositoryRoot diff --name-only $resolvedBase -- tests/ 2>$null)
+    if ($LASTEXITCODE -ne 0) { return }
+    foreach ($rel in $changed) {
+        if ($rel -notmatch '\.cs$' -or $rel -match '[\\/](bin|obj)[\\/]') { continue }
+        $normalizedRel = $rel.Replace('\', '/')
+        $baseText = Read-GitText $resolvedBase $normalizedRel
+        if ($null -eq $baseText) { continue }
+        $fullPath = Join-Path $RepositoryRoot $normalizedRel
+        $currentText = if (Test-Path -LiteralPath $fullPath) { [IO.File]::ReadAllText($fullPath) } else { '' }
+        Compare-LimitMaps (Read-TestLimits $baseText $normalizedRel) (Read-TestLimits $currentText $normalizedRel) 'work limit'
+    }
+}
+
 function Get-Hint([string] $name) { $hints[$name.Split('.')[-1]] }
 
 function Get-Median([double[]] $values) {
@@ -317,6 +507,15 @@ try {
                 if (-not $BuildDirectory -and $null -ne $limit -and $entry.Value -gt $limit) { "$($entry.Key) $(Show $entry.Value) over $(Show $limit)" }
             })
         if ($over -and -not $env:CI) { Write-Host "cost: $($over -join '; ') (tools/cost-limits.json)" }
+        if ($BaseRef) {
+            $loosened = @(Find-LoosenedLimits $BaseRef)
+            if ($loosened) {
+                foreach ($line in $loosened) { Write-Host "::warning::$line" }
+                $summary = @('### Loosened or removed work limits', '') + @($loosened | ForEach-Object { "- $_" })
+                $summary | Write-Host
+                if ($env:GITHUB_STEP_SUMMARY) { $summary >> $env:GITHUB_STEP_SUMMARY }
+            }
+        }
         exit 0
     }
 
@@ -349,12 +548,18 @@ try {
     $missing = @(Find-Missing $figures $except)
     $worse += @($missing | Where-Object { $null -ne $before[$_] } | ForEach-Object { "$_ was measured before and is not now: see the step that measures it." })
 
+    $loosened = if ($BaseRef) { @(Find-LoosenedLimits $BaseRef) } else { @() }
     foreach ($line in $worse | Select-Object -First 10) { Write-Host "::warning::$line" }
+    foreach ($line in $loosened) { Write-Host "::warning::$line" }
     $summary = @('### Cost limits (ADR 0050)', '')
     $summary += if ($worse) { $worse | ForEach-Object { "- $_" } } else { 'No cost got worse in what could be compared.' }
     if (-not $earlier) { $summary += 'There are no earlier figures, so test time, disk writes, build output and command costs were not compared.' }
     if (-not $source.Count) { $summary += 'There is no base commit to read, so the source counts were not compared.' }
     if ($missing) { $summary += "Not measured: $($missing -join ', ')." }
+    if ($loosened) {
+        $summary += @('', '### Loosened or removed work limits', '')
+        $summary += @($loosened | ForEach-Object { "- $_" })
+    }
     $summary | Write-Host
     if ($env:GITHUB_STEP_SUMMARY) { $summary >> $env:GITHUB_STEP_SUMMARY }
 }
