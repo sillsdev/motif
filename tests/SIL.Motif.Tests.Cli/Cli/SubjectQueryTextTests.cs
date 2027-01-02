@@ -1,3 +1,4 @@
+using SIL.LCModel;
 using SIL.Motif.Cli;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Tests.TestFixtures;
