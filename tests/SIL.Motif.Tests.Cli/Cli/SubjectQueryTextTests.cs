@@ -131,4 +131,109 @@ public sealed class SubjectQueryTextTests(PristineProjectFixture pristine)
             folder.Delete(true);
         }
     }
+
+    [Fact]
+    public void WordsQueryOverFolderWithProjectPrintsUndeclaredMarkWarningsInTextAndJson()
+    {
+        var folder = Directory.CreateTempSubdirectory("motif-words-split-warn");
+        try
+        {
+            var project = pristine.CopyProjectFile();
+            var tag = SIL.Motif.Host.Projects.FwDataIdentityReader.Read(project).WritingSystems
+                .First(ws => ws.Kind == SIL.Motif.Contract.Responses.WritingSystemKind.Vernacular && ws.IsDefault).Id;
+            var store = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(project)!, "WritingSystemStore")).FullName;
+            SIL.Motif.Host.LcmUtils.FwDataProjectLoader.Init();
+            var definition = new SIL.LCModel.Core.WritingSystems.CoreWritingSystemDefinition(tag);
+            new SIL.WritingSystems.LdmlDataMapper(new SIL.WritingSystems.WritingSystemFactory())
+                .Write(Path.Combine(store, tag + ".ldml"), definition, null);
+
+            var texts = Directory.CreateDirectory(Path.Combine(folder.FullName, "texts")).FullName;
+            File.WriteAllText(Path.Combine(texts, "a.txt"), "ev'de ev\u2019de ev\u2019de az-\u00e7ok");
+
+            var flags = new Dictionary<string, string> { ["in"] = "corpus:" + texts, ["project"] = project };
+            var text = SubjectQueryCli.Run(["words"], flags, asJson: false, TestActors.Person)!;
+            Assert.Equal(0, text.ExitCode);
+            Assert.Contains("# warning: The folder's words are parted at U+0027 (') between letters or digits 1 time,", text.Output, StringComparison.Ordinal);
+            Assert.Contains("# warning: The folder's words are parted at U+002D (-) between letters or digits 1 time,", text.Output, StringComparison.Ordinal);
+            Assert.Contains("# warning: The folder's words are parted at U+2019 (\u2019) between letters or digits 2 times,", text.Output, StringComparison.Ordinal);
+
+            var json = SubjectQueryCli.Run(["words"], flags, asJson: true, TestActors.Person)!;
+            Assert.Equal(0, json.ExitCode);
+            var parsed = System.Text.Json.Nodes.JsonNode.Parse(json.Output)!.AsObject();
+            var warnings = parsed["warnings"]!.AsArray().Select(w => w!.GetValue<string>()).ToArray();
+            Assert.Collection(warnings,
+                w => Assert.Contains("U+0027 (') between letters or digits 1 time,", w, StringComparison.Ordinal),
+                w => Assert.Contains("U+002D (-) between letters or digits 1 time,", w, StringComparison.Ordinal),
+                w => Assert.Contains("U+2019 (\u2019) between letters or digits 2 times,", w, StringComparison.Ordinal));
+            Assert.Contains("U+0027", parsed["corpus"]!["splitting"]!.GetValue<string>(), StringComparison.Ordinal);
+            Assert.Contains("U+2019", parsed["corpus"]!["splitting"]!.GetValue<string>(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
+
+    [Fact]
+    public void WordsQueryOverFolderWithoutProjectPrintsApproximateSplittingWarningInTextAndJson()
+    {
+        var folder = Directory.CreateTempSubdirectory("motif-words-approx-warn");
+        try
+        {
+            var texts = Directory.CreateDirectory(Path.Combine(folder.FullName, "texts")).FullName;
+            File.WriteAllText(Path.Combine(texts, "a.txt"), "ev'de");
+
+            var flags = new Dictionary<string, string> { ["in"] = "corpus:" + texts };
+            var text = SubjectQueryCli.Run(["words"], flags, asJson: false, TestActors.Person)!;
+            Assert.Equal(0, text.ExitCode);
+            Assert.Contains("# warning: No project was given, so the folder's words are split approximately", text.Output, StringComparison.Ordinal);
+
+            var json = SubjectQueryCli.Run(["words"], flags, asJson: true, TestActors.Person)!;
+            Assert.Equal(0, json.ExitCode);
+            var parsed = System.Text.Json.Nodes.JsonNode.Parse(json.Output)!.AsObject();
+            var warning = Assert.Single(parsed["warnings"]!.AsArray())!.GetValue<string>();
+            Assert.Contains("split approximately", warning, StringComparison.Ordinal);
+            Assert.Equal(SIL.Motif.Contract.Query.Corpus.CorpusWordList.ApproximateSplitting, parsed["corpus"]!["splitting"]!.GetValue<string>());
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
+
+    [Fact]
+    public void WordsQueryPairsOverFolderWithProjectPrintsUndeclaredMarkWarningInTextAndJson()
+    {
+        var folder = Directory.CreateTempSubdirectory("motif-words-pair-warn");
+        try
+        {
+            var project = pristine.CopyProjectFile();
+            var tag = SIL.Motif.Host.Projects.FwDataIdentityReader.Read(project).WritingSystems
+                .First(ws => ws.Kind == SIL.Motif.Contract.Responses.WritingSystemKind.Vernacular && ws.IsDefault).Id;
+            var store = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(project)!, "WritingSystemStore")).FullName;
+            SIL.Motif.Host.LcmUtils.FwDataProjectLoader.Init();
+            var definition = new SIL.LCModel.Core.WritingSystems.CoreWritingSystemDefinition(tag);
+            new SIL.WritingSystems.LdmlDataMapper(new SIL.WritingSystems.WritingSystemFactory())
+                .Write(Path.Combine(store, tag + ".ldml"), definition, null);
+
+            var texts = Directory.CreateDirectory(Path.Combine(folder.FullName, "texts")).FullName;
+            File.WriteAllText(Path.Combine(texts, "a.txt"), "ev'de ev de");
+
+            var flags = new Dictionary<string, string> { ["in"] = "corpus:" + texts, ["project"] = project, ["pair"] = "suffix" };
+            var text = SubjectQueryCli.Run(["words"], flags, asJson: false, TestActors.Person)!;
+            Assert.Equal(0, text.ExitCode);
+            Assert.Contains("# warning: The folder's words are parted at U+0027 (') between letters or digits 1 time,", text.Output, StringComparison.Ordinal);
+
+            var json = SubjectQueryCli.Run(["words"], flags, asJson: true, TestActors.Person)!;
+            Assert.Equal(0, json.ExitCode);
+            var parsed = System.Text.Json.Nodes.JsonNode.Parse(json.Output)!.AsObject();
+            Assert.Contains(parsed["warnings"]!.AsArray().Select(w => w!.GetValue<string>()),
+                w => w.Contains("U+0027 (') between letters or digits 1 time,", StringComparison.Ordinal));
+            Assert.Equal(SIL.Motif.Contract.Query.Corpus.CorpusWordList.FromProject, parsed["corpus"]!["writingSystemSource"]!.GetValue<string>());
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
 }

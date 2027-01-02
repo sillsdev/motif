@@ -86,7 +86,8 @@ internal static class WordsPairs
             catch (ArgumentException exception) { return Refuse(exception.Message, "pair", [], next); }
             var summary = new CorpusSummary(resolved.Value!.Path, corpus.TypeCount, corpus.TokenCount, corpus.SegmentationLabel, request.FoldCase, Origin: resolved.Value.Origin,
                 Splitting: corpus.Options.Splitter is null && counted.Any(one => one.Kind == "texts") ? CorpusWordList.ApproximateSplitting
-                    : corpus.Warnings.Count > 0 ? string.Join(" ", corpus.Warnings) : null);
+                    : corpus.Warnings.Count > 0 ? string.Join(" ", corpus.Warnings) : null,
+                WritingSystemSource: corpus.WritingSystemSource);
             var groups = perBase ? BaseGroups(result) : XGroups(result);
             var answer = new JsonObject
             {
@@ -101,6 +102,10 @@ internal static class WordsPairs
                 ["total"] = groups.Count,
                 ["groups"] = new JsonArray([.. groups]),
             };
+            if (corpus.Warnings.Count > 0)
+                foreach (var warning in corpus.Warnings) WordsRowPipeline.AddWarning(answer, warning);
+            else if (summary.Splitting is { } splitting)
+                WordsRowPipeline.AddWarning(answer, splitting);
             return output is null ? Paged(answer, groups, offset, limit, next) : WriteOut(answer, groups, output, offset, next, request.ProjectPath, actor);
         }
         finally

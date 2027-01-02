@@ -412,6 +412,10 @@ public sealed record CorpusFormsResponse(string Schema, CorpusSummary Corpus, st
     /// <summary>With an <c>export:</c> <c>--vs</c>: the header of the export that was compared; never in the JSON.</summary>
     [JsonIgnore]
     public ExportHeader? VsExport { get; init; }
+
+    /// <summary>The per-warning lines of a folder read; never in the JSON (the joined text is in <c>corpus.splitting</c>).</summary>
+    [JsonIgnore]
+    public IReadOnlyList<string>? SplittingWarnings { get; init; }
 }
 
 /// <summary>How the words of <c>--at</c> and <c>--vs</c> were paired for <c>change.kind</c>.</summary>

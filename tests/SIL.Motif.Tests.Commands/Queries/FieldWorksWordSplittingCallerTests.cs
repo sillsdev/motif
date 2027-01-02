@@ -162,6 +162,9 @@ public sealed class FieldWorksWordSplittingCallerTests(PristineProjectFixture pr
 
         Assert.True(answer.Succeeded, answer.Refusal?.Message);
         Assert.Contains("U+0027", (string)answer.Value!["corpus"]!["splitting"]!, StringComparison.Ordinal);
+        Assert.Equal(CorpusWordList.FromProject, (string)answer.Value["corpus"]!["writingSystemSource"]!);
+        Assert.Contains(answer.Value["warnings"]!.AsArray().Select(w => w!.GetValue<string>()),
+            w => w.Contains("U+0027", StringComparison.Ordinal));
     }
 
     [Fact]
