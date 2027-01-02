@@ -232,9 +232,9 @@ if (-not (Confirm-MotifFullRun -All:$All -RunShard $RunShard -Quarantined:$Quara
         -PlanShards $PlanShards -Project $Project -Filter $Filter -AllHere $AllHere -CI $ciRun -RepoRoot $repoRoot `
         -ProjectSecondsPath (Join-Path $repoRoot 'tests/test-project-seconds.json'))) { exit 1 }
 Import-Module (Join-Path $repoRoot 'tools/MotifCheckKey.psm1') -Force
-if ($Filter -and $Project -and -not $ciRun -and -not ($Changed -or $PullRequestBase -or $PlanShards -or $RunShard -or $HangDump -or $Explain -or $Quarantined -or $ResultsSuffix -or $AllHere)) {
+if ($Filter -and $Project -and -not $ciRun -and -not ($SkipBuild -or $Changed -or $PullRequestBase -or $PlanShards -or $RunShard -or $HangDump -or $Explain -or $Quarantined -or $ResultsSuffix -or $AllHere)) {
     $keyed = Invoke-MotifKeyedTest -RepoRoot $repoRoot -Configuration $Configuration -Project $Project -Filter $Filter `
-        -SkipBuild:$SkipBuild -All:$All -System:$System -AllowEmptyFilter:$AllowEmptyFilter -NoProcessSweep:$NoProcessSweep -Force:$Force
+        -All:$All -System:$System -AllowEmptyFilter:$AllowEmptyFilter -NoProcessSweep:$NoProcessSweep -Force:$Force
     if ($null -ne $keyed) { exit $keyed }
 }
 $solution = Join-Path $repoRoot 'Motif.sln'

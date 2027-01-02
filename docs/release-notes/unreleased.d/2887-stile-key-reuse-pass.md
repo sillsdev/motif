@@ -1,1 +1,1 @@
-- Filtered `test.ps1` runs now pass a check key and `--reuse-pass 24h` to `stile run` when eligible (and add `-Force` to always re-run and revoke an earlier pass on failure), reusing the shared keyed-run guard with `build.ps1 -PrePush` (#2887).
+- Filtered `test.ps1` runs now pass a check key and `--reuse-pass 24h` to `stile run` when eligible (excluding `-SkipBuild`, CI, and shard/output modes), set `MOTIF_GATE_STAMPS=0` inside the keyed run, and add `-Force` to always re-run and revoke an earlier pass on failure (#2887).

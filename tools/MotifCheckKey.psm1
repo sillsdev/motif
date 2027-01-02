@@ -265,20 +265,6 @@ function Get-MotifReceiptSource {
     catch { return @{ tree = $null; mergeBase = $null } }
 }
 
-<#
-  .SYNOPSIS
-  Runs build.ps1 -PrePush through stile under its key, so an identical check that passed within a day is not repeated.
-  Returns the exit code, or $null when the caller runs the check itself.
-
-  .DESCRIPTION
-  -Force runs under the same key without --reuse-pass, so stile records its result and a failure revokes an earlier pass.
-
-  Called twice: first to ask stile for the run, then inside that run, where the check runs in the cleaned environment
-  with gate stamps off and MOTIF_PREPUSH_REBUILD set. STILE_RUN_VOID's file exists from before PowerShell starts and
-  is removed only for a pass that may be reused. It stays when the inputs are not the key's, something was written
-  during the check, a test did not run, or the check did not finish. A stopped PowerShell can exit 0, so both child
-  PowerShells must show that they reached their end.
-#>
 # Runs a check script through stile under its key; called once outside stile and once inside it.
 function Invoke-MotifKeyedRun {
     param(
@@ -368,6 +354,20 @@ function Invoke-MotifKeyedRun {
     return $code
 }
 
+<#
+  .SYNOPSIS
+  Runs build.ps1 -PrePush through stile under its key, so an identical check that passed within a day is not repeated.
+  Returns the exit code, or $null when the caller runs the check itself.
+
+  .DESCRIPTION
+  -Force runs under the same key without --reuse-pass, so stile records its result and a failure revokes an earlier pass.
+
+  Called twice: first to ask stile for the run, then inside that run, where the check runs in the cleaned environment
+  with gate stamps off and MOTIF_PREPUSH_REBUILD set. STILE_RUN_VOID's file exists from before PowerShell starts and
+  is removed only for a pass that may be reused. It stays when the inputs are not the key's, something was written
+  during the check, a test did not run, or the check did not finish. A stopped PowerShell can exit 0, so both child
+  PowerShells must show that they reached their end.
+#>
 function Invoke-MotifKeyedPrePush {
     param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)][string] $Configuration,
         [switch] $FullGrammarScan, [switch] $NoProcessSweep, [switch] $Force)
@@ -389,6 +389,8 @@ function Invoke-MotifKeyedPrePush {
 
   .DESCRIPTION
   -Force runs under the same key without --reuse-pass, so stile records its result and a failure revokes an earlier pass.
+  -SkipBuild runs unkeyed because Get-MotifCheckKey excludes bin/ and obj/. Inner runs set MOTIF_GATE_STAMPS=0 so
+  gate stamps cannot double-cache or drift.
 #>
 function Invoke-MotifKeyedTest {
     param(
@@ -404,11 +406,10 @@ function Invoke-MotifKeyedTest {
         [switch] $Force
     )
 
-    if ($All -and $System) { return $null }
-    $projects = @($Project | ForEach-Object { $_ -split '[,\s]+' } | Where-Object { $_ } | Sort-Object -Unique)
+    if (($All -and $System) -or $SkipBuild) { return $null }
+    $projects = @($Project | ForEach-Object { $_ -split '[,\s]+' } | Where-Object { $_ } | Sort-Object -CaseSensitive -Unique)
     if ($projects.Count -eq 0 -or [string]::IsNullOrWhiteSpace($Filter)) { return $null }
     $switches = @('-Configuration', $Configuration, '-Project', ($projects -join ','), '-Filter', $Filter)
-    if ($SkipBuild) { $switches += '-SkipBuild' }
     if ($All) { $switches += '-All' }
     if ($System) { $switches += '-System' }
     if ($AllowEmptyFilter) { $switches += '-AllowEmptyFilter' }
@@ -416,7 +417,7 @@ function Invoke-MotifKeyedTest {
     return Invoke-MotifKeyedRun -RepoRoot $RepoRoot -Check 'test-filter' -ScriptName 'test.ps1' `
         -KeyVariable 'MOTIF_TEST_KEY' -UnkeyedVariable 'MOTIF_TEST_UNKEYED' `
         -Option $switches -ScriptArgument $switches `
-        -InnerAssignment @('MOTIF_TEST_UNKEYED=1') `
+        -InnerAssignment @('MOTIF_GATE_STAMPS=0', 'MOTIF_TEST_UNKEYED=1') `
         -Force:$Force
 }
 
