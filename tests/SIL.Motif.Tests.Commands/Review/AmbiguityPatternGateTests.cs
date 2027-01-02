@@ -237,7 +237,7 @@ public sealed class AmbiguityPatternGateTests
         new([.. humanApproved ?? []], [.. humanDisapproved ?? []], [], [.. assistantDisapproved ?? []], false);
 
     [Fact]
-    public void AnObjectionAloneStopsExcusalAndAPersonsApprovedOnThatReadingOverridesItWhileADisapprovedAlwaysBlocks()
+    public void AnAgentDisapprovalAloneStopsExcusalAndAPersonsApprovedOnThatReadingOverridesItWhileADisapprovedAlwaysBlocks()
     {
         var one = Reading(10);
         var two = Reading(20);
@@ -250,6 +250,6 @@ public sealed class AmbiguityPatternGateTests
     }
 
     [Fact]
-    public void ApprovalOnOneSpellingOverridesAnObjectionOnItsLowerCaseSpelling() =>
+    public void ApprovalOnOneSpellingOverridesAnAgentDisapprovalOnItsLowerCaseSpelling() =>
         Assert.False(SIL.Motif.Worker.Runtime.Review.AmbiguityPatternRule.Disputed([Opinions(humanApproved: [Reading(10)]), Opinions(assistantDisapproved: [Reading(10)])]));
 }

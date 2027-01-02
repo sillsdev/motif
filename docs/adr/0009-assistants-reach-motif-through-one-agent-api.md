@@ -55,7 +55,7 @@ Who is calling is decided by the route, not by guesswork (owner, 2026-12-04):
 Naming follows weight (owner, 2026-12-31). The plain word, such as Ruling or Opinion, means a person's decision. When an
 agent's version carries less weight, its name is the plain word with "Agent" in front, and the word "Agent" is always shown.
 Where the author changes nothing about the weight, as with an Answer or a Comment, there is one term and the author is
-shown. Attestation and Objection become Agent Approval and Agent Disapproval (#2847).
+shown. The assistant's rulings are Agent Approval and Agent Disapproval (#2847).
 
 The agent API consists of Released catalog commands whose agent class is not HumanOnly.
 Developer commands and HumanOnly effects do not become tools; the Autonomous surface stays CLI-only. CLI verbs and MCP tools render one definition

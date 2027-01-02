@@ -1376,9 +1376,9 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
         Assert.True(covers["Kitabu"]!.Disapproved);
     }
 
-    // #1537: the assistant's Objection stops a pattern excusing a doubled word like a person's Disapproved.
+    // The assistant's Agent Disapproval stops a pattern excusing a doubled word like a person's Disapproved.
     [Fact]
-    public void ADoubledWordFittingAnApprovedPatternInTheBaselineIsExcusedUnlessTheAssistantObjectedToAnAnalysisOfItEvenUnderAnotherCase()
+    public void ADoubledWordFittingAnApprovedPatternInTheBaselineIsExcusedUnlessItHasAnAgentDisapprovalEvenUnderAnotherCase()
     {
         var project = ProjectWithOnePattern();
         var words = new[] { "wazi", "kitu", "Kitabu" };
@@ -1389,7 +1389,7 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
                     new SIL.Motif.Contract.Baselines.BaselineToken("project", "sha256:" + new string('c', 64), "test", "2026-01-01T00:00:00Z", "sha256:" + new string('c', 64))),
                 DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, TestTextWords.Empty);
             var signature = JsonSerializer.Serialize(new SIL.Motif.Contract.HandAnalysis.ReadingSignature([]));
-            // The assistant objected to an analysis of "kitu", and of the lower-case spelling of "Kitabu".
+            // The assistant recorded an Agent Disapproval on "kitu" and on lower-case "Kitabu".
             new SIL.Motif.Worker.Store.CorpusWordOpinionRepository(database).Record(
                 [new SIL.Motif.Worker.Store.CorpusWordOpinion("kitu", "kitu", signature, SIL.Motif.Worker.Store.CorpusWordOpinionAgents.Assistant, "disapprove", null, "p1", null),
                  new SIL.Motif.Worker.Store.CorpusWordOpinion("kitabu", "kitabu", signature, SIL.Motif.Worker.Store.CorpusWordOpinionAgents.Assistant, "disapprove", null, "p2", null)],
@@ -1408,7 +1408,7 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
 
     // #1537: the shared disapproval read over store rows and an applied FieldWorks evaluation.
     [Fact]
-    public void TheSharedDisapprovalReadCountsAnObjectionOnlyWhereNoPersonApprovedThatReadingAndOnlyFromTheAssistant()
+    public void TheSharedDisapprovalReadCountsAnAgentDisapprovalOnlyWhereNoPersonApprovedThatReadingAndOnlyFromTheAssistant()
     {
         var project = Project();
         using (var cacheLease = ProjectApplyLease.TryAcquire(project.Path)!)

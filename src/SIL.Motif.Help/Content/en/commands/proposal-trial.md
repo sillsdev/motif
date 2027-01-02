@@ -76,7 +76,7 @@ A listed word that now has a reading does not hold. The report names it under `n
 
 The summary's `top.lost` and `counts` come from the Readings the Trial retained. The command judges nothing beyond the report's `gate` and exits 0 whenever it could read the report: a script reads `gate.state` for the answer. To see each changed Reading, use `--out` or [Read grammar and Trial rows](cmd:query%20subject).
 
-The gate holds a doubled word unless an approved Ambiguity Pattern accepts it: its readings map one to one onto the forms of one approved pattern of the Trial's Baseline, no person has disapproved an analysis of it and the assistant has not objected to one that no person approved. A third reading, even one that differs only in allomorph, leaves it held. A pattern never excuses a lost Reading.
+The gate holds a doubled word unless an approved Ambiguity Pattern accepts it: its readings map one to one onto the forms of one approved pattern of the Trial's Baseline, no person has disapproved an analysis of it and the assistant has not recorded an Agent Disapproval on one that no person approved. A third reading, even one that differs only in allomorph, leaves it held. A pattern never excuses a lost Reading.
 
 ## Refresh the report
 

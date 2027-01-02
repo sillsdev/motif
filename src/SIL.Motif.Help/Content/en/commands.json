@@ -1537,7 +1537,7 @@
       "morphs.sense": "Optional id of the lexical sense to attach to the morph bundle.",
       "morphs.guessedString": "Surface text of a guessed morph with no allomorph.",
       "analysis": "Id of the stored analysis; required for approve, disapprove and unknown.",
-      "promote": "True to promote the assistant's Attestations to a person's decision."
+      "promote": "True to promote the assistant's Agent Approvals to a person's decision."
     },
     "goals": [
       "Approve an analysis of a word",

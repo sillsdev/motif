@@ -8,7 +8,7 @@ namespace SIL.Motif.Commands.Review;
 
 /// <summary>
 /// Marks the doubled words of a Trial that fit an approved ambiguity pattern (#1456). A word is covered only when the readings it has
-/// after the change reduce, by <see cref="GuidePatternMatcher"/>, to exactly one pattern's forms and no analysis of it is disapproved by a person or objected to by the assistant.
+/// after the change reduce, by <see cref="GuidePatternMatcher"/>, to exactly one pattern's forms and no analysis of it is disapproved by a person or carries an Agent Disapproval.
 /// The owner's rule is unchanged: a doubled word is a defect unless a pattern a person or an Applied agent proposal approved names it, and
 /// every acceptance carries the pattern it cites.
 /// </summary>
@@ -62,8 +62,8 @@ internal static class AmbiguityPatternCover
     }
 
     /// <summary>
-    /// The words a person has disapproved an analysis of, or the assistant has objected to one that no person approved, read once for the gate and for the
-    /// doubled-word statistics (#1462) so they cannot disagree. A person's Approved on the same reading overrides the Objection.
+    /// The words a person has disapproved an analysis of, or the assistant has recorded an Agent Disapproval on one that no person approved, read once for the gate and for the
+    /// doubled-word statistics (#1462) so they cannot disagree. A person's Approved on the same reading overrides the Agent Disapproval.
     /// </summary>
     internal static IReadOnlySet<string> DisapprovedWords(MotifDatabase database, IReadOnlyCollection<string> words)
     {
@@ -75,7 +75,7 @@ internal static class AmbiguityPatternCover
     /// <summary>The same marking over a matcher already built: the pure rule the gate tests hold. The cover rule is <see cref="GuidePatternMatcher"/>, shared with the read side (#1467).</summary>
     /// <param name="forms">The Trial's deltas.</param>
     /// <param name="patterns">The matcher of the Guide's patterns.</param>
-    /// <param name="disapproved">The words a person has disapproved, or the assistant has objected to, an analysis of.</param>
+    /// <param name="disapproved">The words a person has disapproved, or the assistant has recorded an Agent Disapproval on, an analysis of.</param>
     internal static IReadOnlyList<ReadingDeltaForm> Mark(IReadOnlyList<ReadingDeltaForm> forms, GuidePatternMatcher patterns, IReadOnlySet<string> disapproved) =>
         [.. forms.Select(form => IsCandidate(form) &&
             AmbiguityPatternRule.Excuse(form, patterns, disapproved.Contains(form.Word)) is { } found

@@ -507,7 +507,7 @@ public sealed partial class TrialReadingDeltaTests
     }
 
     [Fact]
-    public void TheAssistantsAttestationsAreReadBySeparateAgentIdentityAndNeverCountAsAPersons()
+    public void TheAssistantsAgentApprovalsAreReadBySeparateAgentIdentityAndNeverCountAsAPersons()
     {
         var project = pristine.CopyProjectFile();
         var helped = AddAnalysis(project, "helped", null, 0, 1, 0);
