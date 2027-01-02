@@ -11,7 +11,6 @@ using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
-using SIL.Motif.Host.Store;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Runtime.Review;

@@ -99,9 +99,9 @@ public sealed partial class TrialBaselineRowRepairTests
         Assert.True(waited.Succeeded, waited.Refusal?.Message);
         Assert.Equal(["check", "check"], busy.Waits);
         Assert.Empty(busy.Held);
-        // A run that need not wait loads the project once; each wait costs one more load.
-        Assert.Equal(1, free.Loads);
-        Assert.Equal(3, busy.Loads);
+        // Unhurried loads the copy and the before-side read for AffectedMarks; each wait adds one load.
+        Assert.Equal(2, free.Loads);
+        Assert.Equal(4, busy.Loads);
         static string Answer(CheckResponse response) => JsonSerializer.Serialize(
             response with { Seconds = 0, MegabytesWritten = null, ParserWarnings = [], Phases = null },
             MotifJson.CreateOptions());
