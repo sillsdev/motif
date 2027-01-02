@@ -509,6 +509,7 @@ if ($runTooling) {
         @{ Name = 'pre-push gate regression'; Title = 'pre-push touched-project analyzer gate regression'; Script = 'MotifPrePush.Tests.ps1' }
         @{ Name = 'fwdata leak guard regression'; Title = 'post-test .fwdata working-tree leak guard regression'; Script = 'MotifFwdataGuard.Tests.ps1' }
         @{ Name = 'pinned input regression'; Title = 'pinned test input cache regression'; Script = 'MotifPinnedInputs.Tests.ps1' }
+        @{ Name = 'compare builds regression'; Title = 'build-over-build comparison regression'; Script = 'Compare-Builds.Tests.ps1' }
     )
 }
 
