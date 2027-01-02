@@ -147,6 +147,12 @@ internal static class AssessmentRetention
     /// </summary>
     internal const string BaselineRowRepairSelection = "baseline-row-repair";
 
+    /// <summary>
+    /// The Selection name of a Trial's internal before-side measurement. Retention treats it as normal
+    /// standalone evidence rather than a user pasted-words run, so superseded Trial-before runs still prune.
+    /// </summary>
+    internal const string TrialBeforeSelection = "trial-before";
+
     // Keeps newest and widest runs, current pasted-words runs, wider prior runs until surpassed, and repairs.
     private static HashSet<string> ReadStandaloneRemovable(SqliteConnection connection, SqliteTransaction transaction,
         int keepPerKind)
@@ -244,8 +250,10 @@ internal static class AssessmentRetention
             FROM RetainedInvocationMembers m
             JOIN RetainedInvocations r ON r.InvocationId = m.InvocationId
             JOIN Assessments a ON a.AssessmentId = m.AssessmentId
-            WHERE a.ProposalId IS NULL AND a.SubjectKind = 'words';
+            WHERE a.ProposalId IS NULL AND a.SubjectKind = 'words'
+              AND (a.SelectionName IS NULL OR a.SelectionName != $trialBefore);
             """);
+        command.Parameters.AddWithValue("$trialBefore", TrialBeforeSelection);
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {

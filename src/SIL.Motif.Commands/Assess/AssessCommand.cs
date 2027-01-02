@@ -363,8 +363,11 @@ public static class AssessCommand
                 if (!composed.Succeeded)
                     return CommandOutcome<AssessCommandResponse>.Refused(composed.Refusal!);
                 composition = composed.Value!;
-                if ((repair is null ? namedSelection : AssessmentRetention.BaselineRowRepairSelection) is { } name)
-                    composition = composition with { Selection = composition.Selection with { Name = name } };
+                var selectionName = repair is not null
+                    ? AssessmentRetention.BaselineRowRepairSelection
+                    : namedSelection ?? (reuseParserPath is not null ? AssessmentRetention.TrialBeforeSelection : null);
+                if (selectionName is not null)
+                    composition = composition with { Selection = composition.Selection with { Name = selectionName } };
             }
 
             var population = WordPopulation.ForAssess(

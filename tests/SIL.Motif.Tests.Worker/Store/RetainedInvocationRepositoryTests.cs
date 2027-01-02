@@ -485,6 +485,80 @@ public sealed class RetainedInvocationRepositoryTests : IDisposable
         Assert.NotNull(assessments.Get("cur-all-wide-cov"));
     }
 
+    [Fact]
+    public void StandaloneSweepStillPrunesUnprotectedTrialBeforeRuns()
+    {
+        using var database = OpenDatabase("prune-trial-before.fwdata");
+        var baseline = new BaselineToken(
+            "project", "sha256:" + new string('3', 64), "projection-1", "2026-01-02T00:00:00Z",
+            "sha256:" + new string('3', 64));
+        using (var seed = database.OpenConnection())
+        using (var cmd = seed.CreateCommand())
+        {
+            var rootDir = Path.Combine(_root, "b-tb");
+            cmd.CommandText = """
+                INSERT INTO Baselines (ProjectKey, ProjectIdentity, SemanticSnapshotDigest, ProjectionVersion,
+                    CapturedUtc, BundleDigest, RootDirectory, FwDataPath, PublishedUtc, SourceLastWriteUtc)
+                VALUES ('project', 'project', $sem, 'projection-1', '2026-01-02T00:00:00Z', $bundle, $rootDir, $fwData,
+                    '2026-01-02T00:00:00Z', '2026-01-02T00:00:00Z');
+                """;
+            cmd.Parameters.AddWithValue("$sem", baseline.SemanticSnapshotDigest);
+            cmd.Parameters.AddWithValue("$bundle", baseline.BundleDigest);
+            cmd.Parameters.AddWithValue("$rootDir", rootDir);
+            cmd.Parameters.AddWithValue("$fwData", Path.Combine(rootDir, "project.fwdata"));
+            cmd.ExecuteNonQuery();
+        }
+
+        var invocations = new RetainedInvocationRepository(database);
+        var assessments = new AssessmentRepository(database);
+
+        var trialBeforeWords = new[] { "before-only" };
+        var trialBefore = NewWordsAssessment("tb-old-cov", "Coverage", "tb-old", trialBeforeWords, baseline,
+            DateTimeOffset.UtcNow.AddMinutes(-10)) with
+        {
+            Subject = new AssessmentSubject.Words(
+                Selection.Create(AssessmentRetention.TrialBeforeSelection, trialBeforeWords), "none", "1"),
+        };
+        invocations.Record(NewRetained("tb-old", baseline) with
+        {
+            Selection = PastedWordsDescriptor(trialBeforeWords),
+            Members = [new RetainedInvocationMember("Coverage", "tb-old-cov")],
+        }, [trialBefore]);
+
+        var userPasteWords = new[] { "user-paste" };
+        invocations.Record(NewRetained("user-paste", baseline) with
+        {
+            Selection = PastedWordsDescriptor(userPasteWords),
+            Members = [new RetainedInvocationMember("Coverage", "user-paste-cov")],
+        }, [NewWordsAssessment("user-paste-cov", "Coverage", "user-paste", userPasteWords, baseline,
+            DateTimeOffset.UtcNow.AddMinutes(-5))]);
+
+        var newerWords = new[] { "newer-a", "newer-b" };
+        var newer = NewWordsAssessment("tb-new-cov", "Coverage", "tb-new", newerWords, baseline,
+            DateTimeOffset.UtcNow.AddMinutes(-1)) with
+        {
+            Subject = new AssessmentSubject.Words(
+                Selection.Create(AssessmentRetention.TrialBeforeSelection, newerWords), "none", "1"),
+        };
+        invocations.Record(NewRetained("tb-new", baseline) with
+        {
+            Selection = PastedWordsDescriptor(newerWords),
+            Members = [new RetainedInvocationMember("Coverage", "tb-new-cov")],
+        }, [newer]);
+
+        using var lease = ProjectParseLease.TryAcquire(database)!;
+        using var connection = database.OpenConnection();
+        using (var transaction = connection.BeginTransaction())
+        {
+            Assert.Equal(1, AssessmentRetention.SweepStandalone(connection, transaction, lease, 1, []));
+            transaction.Commit();
+        }
+
+        Assert.Throws<KeyNotFoundException>(() => assessments.Get("tb-old-cov"));
+        Assert.NotNull(assessments.Get("user-paste-cov"));
+        Assert.NotNull(assessments.Get("tb-new-cov"));
+    }
+
     [Theory]
     [InlineData("""{"TextIds":[],"PastedWords":[],"AllWordforms":false,"RetryFailed":false,"RetryWorkOver":null,"SourceCounts":[{"Source":"pasted-words","Count":50}]}""", true)]
     [InlineData("""{"textIds":[],"pastedWords":["a"],"allWordforms":false,"retryFailed":false,"retryWorkOver":null,"sourceCounts":[{"source":"pasted-words","count":1}]}""", true)]
