@@ -224,6 +224,201 @@ public sealed class RichSubjectQueryTests(PristineProjectFixture pristine) : IDi
         Assert.Null(inflectional["featuresId"]);
     }
 
+    [Fact]
+    public void PartOfSpeechExposesDefaultInflectionClassAndDetail()
+    {
+        _ = Rich;
+        var loader = new FwDataProjectLoader();
+        using (var lease = ProjectApplyLease.TryAcquire(_file)!)
+        using (var cache = loader.LoadCacheForWrite(_file, lease))
+        {
+            var services = cache.ServiceLocator;
+            var anal = cache.DefaultAnalWs;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var noun = services.GetInstance<IPartOfSpeechRepository>().AllInstances()
+                    .Single(pos => pos.Name.get_String(anal).Text == "SeededNoun");
+                noun.DefaultInflectionClassRA = services.GetInstance<IMoInflClassRepository>().GetObject(Rich.InflectionClass);
+            });
+            loader.Save(cache);
+        }
+
+        var rows = Read("objects", "class is part_of_speech", "id,label,default-inflection-class,+detail")["rows"]!.AsArray()
+            .Select(item => item!.AsObject()).ToArray();
+        var nounRow = rows.Single(row => row["label"]?.GetValue<string>() == "SeededNoun");
+        Assert.Equal("SeededClass", nounRow["defaultInflectionClass"]!.GetValue<string>());
+        var nounDetailDefault = nounRow["detail"]!["defaultInflectionClass"]!.AsObject();
+        Assert.Equal(Id(Rich.InflectionClass), nounDetailDefault["id"]!.GetValue<string>());
+        Assert.Equal("SeededClass", nounDetailDefault["name"]!.GetValue<string>());
+
+        var verbRow = rows.Single(row => row["label"]?.GetValue<string>() == "SeededVerb");
+        Assert.Null(verbRow["defaultInflectionClass"]);
+        Assert.False(verbRow["detail"]!.AsObject().ContainsKey("defaultInflectionClass"));
+
+        var classRow = Read("objects", "id is " + Id(Rich.InflectionClass), "id,default-inflection-class")["rows"]!.AsArray()
+            .Single()!.AsObject();
+        Assert.Null(classRow["defaultInflectionClass"]);
+
+        var matched = Read("objects", "class is part_of_speech and default-inflection-class is SeededClass", "id,label");
+        Assert.Equal(["SeededNoun"], matched["rows"]!.AsArray().Select(row => row!["label"]!.GetValue<string>()));
+    }
+
+    [Fact]
+    public void DerivationalAndStepAnalysesExposeClassesExceptionsFeaturesAndAffixProcessClasses()
+    {
+        _ = Rich;
+        Guid fromFeat = default, toFeat = default, stepEntryId = default, stepMsaId = default, stepFeat = default;
+        Guid procEntryId = default, verbClassId = default, alphaClassId = default, fromExId = default, toExId = default;
+        var loader = new FwDataProjectLoader();
+        using (var lease = ProjectApplyLease.TryAcquire(_file)!)
+        using (var cache = loader.LoadCacheForWrite(_file, lease))
+        {
+            var services = cache.ServiceLocator;
+            var anal = cache.DefaultAnalWs;
+            var vern = cache.DefaultVernWs;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var ms = cache.LangProject.MsFeatureSystemOA ??= services.GetInstance<IFsFeatureSystemFactory>().Create();
+                var feature = services.GetInstance<IFsClosedFeatureFactory>().Create();
+                ms.FeaturesOC.Add(feature);
+                feature.Name.set_String(anal, "Num");
+                var sg = services.GetInstance<IFsSymFeatValFactory>().Create();
+                feature.ValuesOC.Add(sg);
+                sg.Name.set_String(anal, "SG");
+                var pl = services.GetInstance<IFsSymFeatValFactory>().Create();
+                feature.ValuesOC.Add(pl);
+                pl.Name.set_String(anal, "PL");
+
+                void AddClosed(IFsFeatStruc structure, IFsSymFeatVal value)
+                {
+                    var spec = services.GetInstance<IFsClosedValueFactory>().Create();
+                    structure.FeatureSpecsOC.Add(spec);
+                    spec.FeatureRA = feature;
+                    spec.ValueRA = value;
+                }
+
+                var exceptions = cache.LangProject.MorphologicalDataOA.ProdRestrictOA
+                    ??= services.GetInstance<ICmPossibilityListFactory>().Create();
+                ICmPossibility Exception(string name)
+                {
+                    var item = services.GetInstance<ICmPossibilityFactory>().Create();
+                    exceptions.PossibilitiesOS.Add(item);
+                    item.Name.set_String(anal, name);
+                    return item;
+                }
+
+                var fromEx = Exception("FromEx");
+                var toEx = Exception("ToEx");
+                fromExId = fromEx.Guid;
+                toExId = toEx.Guid;
+
+                var verb = services.GetInstance<IPartOfSpeechRepository>().GetObject(Rich.Verb);
+                var verbClass = services.GetInstance<IMoInflClassFactory>().Create();
+                verb.InflectionClassesOC.Add(verbClass);
+                verbClass.Name.set_String(anal, "VerbClass");
+                verbClassId = verbClass.Guid;
+
+                var noun = services.GetInstance<IPartOfSpeechRepository>().AllInstances()
+                    .Single(pos => pos.Name.get_String(anal).Text == "SeededNoun");
+                var alphaClass = services.GetInstance<IMoInflClassFactory>().Create();
+                noun.InflectionClassesOC.Add(alphaClass);
+                alphaClass.Name.set_String(anal, "AlphaClass");
+                alphaClassId = alphaClass.Guid;
+
+                var derivational = (IMoDerivAffMsa)services.GetInstance<IMoMorphSynAnalysisRepository>().GetObject(Rich.DerivationMsa);
+                derivational.FromMsFeaturesOA = services.GetInstance<IFsFeatStrucFactory>().Create();
+                AddClosed(derivational.FromMsFeaturesOA, sg);
+                derivational.ToMsFeaturesOA = services.GetInstance<IFsFeatStrucFactory>().Create();
+                AddClosed(derivational.ToMsFeaturesOA, pl);
+                derivational.ToInflectionClassRA = verbClass;
+                derivational.FromProdRestrictRC.Add(fromEx);
+                derivational.ToProdRestrictRC.Add(toEx);
+                fromFeat = derivational.FromMsFeaturesOA.Guid;
+                toFeat = derivational.ToMsFeaturesOA.Guid;
+
+                var stepEntry = services.GetInstance<ILexEntryFactory>().Create();
+                var stepLexeme = services.GetInstance<IMoStemAllomorphFactory>().Create();
+                stepEntry.LexemeFormOA = stepLexeme;
+                stepLexeme.MorphTypeRA = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem);
+                stepLexeme.Form.set_String(vern, "motifstep");
+                var stepMsa = services.GetInstance<IMoDerivStepMsaFactory>().Create();
+                stepEntry.MorphoSyntaxAnalysesOC.Add(stepMsa);
+                stepMsa.PartOfSpeechRA = verb;
+                stepMsa.MsFeaturesOA = services.GetInstance<IFsFeatStrucFactory>().Create();
+                AddClosed(stepMsa.MsFeaturesOA, pl);
+                stepEntryId = stepEntry.Guid;
+                stepMsaId = stepMsa.Guid;
+                stepFeat = stepMsa.MsFeaturesOA.Guid;
+
+                var procEntry = services.GetInstance<ILexEntryFactory>().Create();
+                var procForm = services.GetInstance<IMoAffixProcessFactory>().Create();
+                procEntry.LexemeFormOA = procForm;
+                procForm.MorphTypeRA = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphSuffix);
+                procForm.Form.set_String(vern, "motifproc");
+                procForm.InflectionClassesRC.Add(services.GetInstance<IMoInflClassRepository>().GetObject(Rich.InflectionClass));
+                procForm.InflectionClassesRC.Add(alphaClass);
+                var procMsa = services.GetInstance<IMoInflAffMsaFactory>().Create();
+                procEntry.MorphoSyntaxAnalysesOC.Add(procMsa);
+                procMsa.PartOfSpeechRA = noun;
+                procEntryId = procEntry.Guid;
+            });
+            loader.Save(cache);
+        }
+
+        var derivEntryMsa = Read("entries", "id is " + Id(Rich.DerivationEntry), "id,+msas")["rows"]![0]!["msas"]![0]!.AsObject();
+        Assert.Equal("[Num:SG]", derivEntryMsa["features"]!.GetValue<string>());
+        Assert.Equal("[Num:PL]", derivEntryMsa["toFeatures"]!.GetValue<string>());
+        Assert.Equal("SeededVerb", derivEntryMsa["toCategory"]!.GetValue<string>());
+        Assert.Equal("VerbClass", derivEntryMsa["toClass"]!.GetValue<string>());
+
+        var stepEntryMsa = Read("entries", "id is " + Id(stepEntryId), "id,+msas")["rows"]![0]!["msas"]![0]!.AsObject();
+        Assert.Equal("MoDerivStepMsa", stepEntryMsa["kind"]!.GetValue<string>());
+        Assert.Equal("[Num:PL]", stepEntryMsa["features"]!.GetValue<string>());
+        Assert.False(stepEntryMsa.ContainsKey("toFeatures"));
+
+        var stepRow = Read("msas", "id is " + Id(stepMsaId), "id,kind,features,features-id")["rows"]![0]!.AsObject();
+        Assert.Equal("[Num:PL]", stepRow["features"]!.GetValue<string>());
+        Assert.Equal(Id(stepFeat), stepRow["featuresId"]!.GetValue<string>());
+
+        var derivRow = Read("msas", "id is " + Id(Rich.DerivationMsa), "id,features,features-id,to-features,to-features-id")["rows"]![0]!.AsObject();
+        Assert.Equal("[Num:SG]", derivRow["features"]!.GetValue<string>());
+        Assert.Equal(Id(fromFeat), derivRow["featuresId"]!.GetValue<string>());
+        Assert.Equal("[Num:PL]", derivRow["toFeatures"]!.GetValue<string>());
+        Assert.Equal(Id(toFeat), derivRow["toFeaturesId"]!.GetValue<string>());
+
+        var procClasses = Read("entries", "id is " + Id(procEntryId), "id,+forms")["rows"]![0]!["forms"]![0]!["classes"]!.AsArray()
+            .Select(item => item!["name"]!.GetValue<string>()).ToArray();
+        Assert.Equal(["AlphaClass", "SeededClass"], procClasses);
+
+        using var readCache = SIL.Motif.Host.Baselines.BaselineReadCache.Open(_file);
+        var derivDetail = (JsonObject)SIL.Motif.Contract.Responses.ProjectionJson.ToNode(
+            GrammarReadProjectionBuilder.Build(readCache.Cache,
+                new GrammarReadRequest("project", GrammarReadKind.lexical_entry, Id: Id(Rich.DerivationEntry), Limit: 10)))!;
+        var detailMsa = derivDetail["items"]![0]!["msas"]![0]!.AsObject();
+        Assert.Equal("SeededClass", detailMsa["inflectionClass"]!["name"]!.GetValue<string>());
+        Assert.Equal(Id(verbClassId), detailMsa["resultInflectionClass"]!["id"]!.GetValue<string>());
+        Assert.Equal(Id(fromExId), detailMsa["exceptionFeatures"]![0]!["id"]!.GetValue<string>());
+        Assert.Equal(Id(toExId), detailMsa["resultExceptionFeatures"]![0]!["id"]!.GetValue<string>());
+        Assert.Equal("SG", detailMsa["inflectionFeatures"]![0]!["value"]!["name"]!.GetValue<string>());
+        Assert.Equal("PL", detailMsa["resultInflectionFeatures"]![0]!["value"]!["name"]!.GetValue<string>());
+
+        var stepDetail = (JsonObject)SIL.Motif.Contract.Responses.ProjectionJson.ToNode(
+            GrammarReadProjectionBuilder.Build(readCache.Cache,
+                new GrammarReadRequest("project", GrammarReadKind.lexical_entry, Id: Id(stepEntryId), Limit: 10)))!;
+        var stepDetailMsa = stepDetail["items"]![0]!["msas"]![0]!.AsObject();
+        Assert.Equal("PL", stepDetailMsa["inflectionFeatures"]![0]!["value"]!["name"]!.GetValue<string>());
+        Assert.False(stepDetailMsa.ContainsKey("resultInflectionClass"));
+        Assert.False(stepDetailMsa.ContainsKey("resultExceptionFeatures"));
+        Assert.False(stepDetailMsa.ContainsKey("resultInflectionFeatures"));
+
+        var procDetail = (JsonObject)SIL.Motif.Contract.Responses.ProjectionJson.ToNode(
+            GrammarReadProjectionBuilder.Build(readCache.Cache,
+                new GrammarReadRequest("project", GrammarReadKind.lexical_entry, Id: Id(procEntryId), Limit: 10)))!;
+        var procDetailClasses = procDetail["items"]![0]!["lexemeForm"]!["inflectionClasses"]!.AsArray();
+        Assert.Equal([Id(alphaClassId), Id(Rich.InflectionClass)],
+            procDetailClasses.Select(item => item!["id"]!.GetValue<string>()));
+    }
+
     [Theory]
     [InlineData("affix_template", "SeededTemplate")]
     [InlineData("inflection_class", "SeededClass")]

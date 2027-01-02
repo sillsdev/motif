@@ -67,6 +67,7 @@ public static class ReadSubjects
         Many("component", "The id of each entry or sense the entry is built from as a complex form (ILexEntryRef.ComponentLexemesRS of its complex-form references), in order; a variant link is not one. A sense component also matches by the id of its entry, so test with has, such as --where 'component has <stemId> and component has <affixId>', which finds every entry that links those parts and may also find an entry that links more, or whose separate references hold them between them; a sense component shows the sense's id, so check a hit before you treat it as the same word. Empty when the entry has no complex-form link."),
         Many("complex-form-type", "The name of each type of the entry's complex-form references (ILexEntryRef.ComplexEntryTypesRS), such as Derivative or Compound."),
         Text("abstract", "true when the lexeme form is marked abstract (IMoForm.IsAbstract), so the parser does not load that form.", Booleans),
+        Text("stub", "true when the entry has no variant or complex-form reference, no sense (including subsenses) with a gloss or definition in any writing system, and no analysis beyond a bare stem MSA (no part of speech, inflection class, features or exception features). Derived structurally; FieldWorks stores no import-stub flag. Combine with origin (such as origin is import) to narrow to entries touched by Motif's import verb.", Booleans),
         Preset("bases", "Each candidate as {base, baseForm, affix, affixForm, direction, categoryCheck, glossMatch}, strongest first; direction is suffix or prefix by the affix's morph type, categoryCheck is match, open, from-only, to-only or mismatch. Allomorph environments are not checked.", SubjectColumnKind.Multi),
         Text("bibliography", "ILexEntry.Bibliography in the best analysis writing system; test with ~, such as --where 'bibliography ~ \"kaikki@\"'."),
         Date("created", "ILexEntry.DateCreated as UTC ISO 8601 ending in Z; filter with before, after, <, >, <= or >=, and order with --sort created[:desc]."),
@@ -146,6 +147,7 @@ public static class ReadSubjects
         Many("slots", "An affix template's slots in word order (prefix slots outermost first, then [stem], then suffix slots), or an irregularly inflected variant type's slots in name order; test with has, such as --where 'slots has Tense'. Null for any other object."),
         Many("subclasses", "An inflection class's direct subclasses, as names (canonical id when unnamed); empty when it has none; null for any other object."),
         Count("stem-count", "How many stem analyses directly name an inflection class (not counting subclasses or compound-rule analyses); null for any other object."),
+        Text("default-inflection-class", "A part of speech's default inflection class name (DefaultInflectionClassRA; canonical id when unnamed); null when unset or for any other object."),
         Count("uses", "How many objects refer to it."),
         Text("kind", "A compound rule's kind: endo (endocentric, MoEndoCompound) or exo (exocentric, MoExoCompound); null for any other object.", ["endo", "exo"]),
         Text("left-category", "A compound rule's left member: the category it requires."),
@@ -198,6 +200,7 @@ public static class ReadSubjects
         WordText("built", "Whether every reading of the word is built from parts: derived, compound, or mixed; null when there are no readings, any morph has an unknown analysis, or any reading is neither derived nor compound. A clitic FieldWorks stores with a stem analysis counts as a stem; MoDerivStepMsa and MoUnclassifiedAffixMsa map to affix, not derivational. Needs --at and the project.", values: SIL.Motif.Contract.Query.Readings.BuiltKinds.All),
         WordMany("parts-gloss", "Span-free gloss sequence for each distinct reading (part + part): GlossLabel, else Headword, else ListedForm, else short MSA id. Needs --at and the project."),
         WordText("whole-entry", "true when a non-affix LexEntry in the queried state's lexicon names the word (CitationForm, LexemeForm, or non-affix AlternateForms in CurVernWss, abstract or non-abstract), matched directly or via the state's lowercase rule; false otherwise. Needs --project or a .fwdata --at.", values: Booleans),
+        WordText("stub-only", "true when the word has at least one reading and every reading uses at least one stub entry (no variant or complex-form reference, no gloss or definition in any writing system, and no analysis beyond a bare stem MSA); false when unparsed (zero readings) or when any reading uses no stub entry; null when not parsed (such as under --max-words). Derived structurally; FieldWorks stores no import-stub flag. Needs --at and the project.", values: Booleans),
         WordText("dictionary-meaning", "The headword's meaning from --dictionary <file> (NFC; duplicate headwords joined with '; '), or null when absent. Refused if referenced without --dictionary.", groupable: false),
         WordText("ambiguity", "For a word with two or more readings, what is left of each reading after the morphs every reading shares (the same morph at the same span) are removed, each as form.gloss in surface order, the alternatives in canonical order joined by ' | ', so equal values are the same ambiguity pattern; absent for a word with fewer than two readings or whose readings differ only in allomorph; needs --at and the project."),
         WordMany("ambiguity.ids", "The identities behind ambiguity, one value per alternative in the same order: the analysis (MSA) id of each affix, the entry and analysis id of each stem, morphs joined by a space; needs --at and the project."),
@@ -237,8 +240,8 @@ public static class ReadSubjects
     /// <summary>The ways a Trial's Reading changes are classified, as the readings subject's change column spells them.</summary>
     public static readonly IReadOnlyList<string> ReadingChanges = SIL.Motif.Contract.Review.ReadingDeltaClasses.All;
 
-    /// <summary>Readings: one row per Reading a Trial retired, added or changed in sense resolution.</summary>
-    public static readonly SubjectDescriptor Readings = new("readings", "WfiAnalysis", "One row per Reading of a Trial's measured words that the change retired, added or changed in sense resolution, with its signature of morphs.",
+    /// <summary>Readings: one row per Reading a Trial retired, added or changed in sense resolution, or saved in a stored Assessment.</summary>
+    public static readonly SubjectDescriptor Readings = new("readings", "WfiAnalysis", "One row per Reading of a Trial's measured words that the change retired, added or changed in sense resolution (--in trial:<jobId>), or per saved Reading of a stored Assessment (--in assessment:<id>), with its signature of morphs.",
     [
         Text("word", "The measured spelling, in NFC."),
         Text("case", "The Trial case the spelling belongs to."),

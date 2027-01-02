@@ -160,6 +160,7 @@ public static class CommandTextRenderer
             SameShapeSummary r => TrialReviewTextRenderer.RenderSameShapes(r),
             GrammarProgressResponse r => GrammarProgressText.Render(r),
             GrammarDuplicationResponse r => GrammarProgressText.RenderDuplication(r),
+            GrammarStructureDebtResponse r => GrammarProgressText.RenderStructureDebt(r),
             ReadingDelta r => ReadingDeltaText.Render(r),
             ProposalTrialAnswer r => TrialReviewTextRenderer.Summary(r.Json),
             TrialRecord r => AssessmentTextRenderer.RenderTrial(r),

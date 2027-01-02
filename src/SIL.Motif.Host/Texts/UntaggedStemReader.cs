@@ -13,9 +13,38 @@ public static class UntaggedStemReader
     public static UntaggedStems Read(LcmCache cache)
     {
         ArgumentNullException.ThrowIfNull(cache);
+        var found = Find(cache);
+        if (found.Count == 0) return UntaggedStems.None;
+        // Rank by count first; a headword is only worked out for the entries tied at or above the cut.
+        var ranked = found.OrderByDescending(item => item.Restricted).ToArray();
+        var cut = ranked.Length > OverviewMeasureLimits.TopWords ? ranked[OverviewMeasureLimits.TopWords - 1].Restricted : 0;
+        var top = ranked.Where(item => item.Restricted >= cut)
+            .Select(ToItem)
+            .OrderByDescending(item => item.RestrictedAffixes).ThenBy(item => item.Headword, StringComparer.Ordinal)
+            .ThenBy(item => item.EntryId).Take(OverviewMeasureLimits.TopWords).ToArray();
+        return new UntaggedStems(found.Count, top);
+    }
+
+    /// <summary>Lists every entry with an untagged stem in a class-restricted category, sorted deterministically.</summary>
+    public static IReadOnlyList<UntaggedStem> ReadAll(LcmCache cache)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        var found = Find(cache);
+        if (found.Count == 0) return [];
+        return found.Select(ToItem)
+            .OrderByDescending(item => item.RestrictedAffixes).ThenBy(item => item.Headword, StringComparer.Ordinal)
+            .ThenBy(item => item.EntryId).ToArray();
+    }
+
+    private static UntaggedStem ToItem((ILexEntry Entry, IMoStemAllomorph Stem, IPartOfSpeech Category, int Restricted) item) =>
+        new(item.Entry.Guid, item.Stem.Guid.ToString("D"), item.Entry.HeadWord?.Text ?? string.Empty,
+            item.Category.Name.BestAnalysisAlternative.Text ?? string.Empty, item.Restricted);
+
+    private static List<(ILexEntry Entry, IMoStemAllomorph Stem, IPartOfSpeech Category, int Restricted)> Find(LcmCache cache)
+    {
         var entries = cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances().ToArray();
         var restrictedByCategory = RestrictedAffixesByCategory(entries);
-        if (restrictedByCategory.Count == 0) return UntaggedStems.None;
+        if (restrictedByCategory.Count == 0) return [];
 
         var found = new List<(ILexEntry Entry, IMoStemAllomorph Stem, IPartOfSpeech Category, int Restricted)>();
         foreach (var entry in entries)
@@ -24,19 +53,14 @@ public static class UntaggedStemReader
             var held = entry.MorphoSyntaxAnalysesOC.OfType<IMoStemMsa>()
                 .Where(msa => msa.InflectionClassRA is null && msa.PartOfSpeechRA is not null)
                 .Select(msa => Held(msa.PartOfSpeechRA, restrictedByCategory))
-                .Where(item => item.Restricted > 0).OrderByDescending(item => item.Restricted).ToArray();
+                .Where(item => item.Restricted > 0)
+                .OrderByDescending(item => item.Restricted)
+                .ThenBy(item => item.Category.Name.BestAnalysisAlternative.Text ?? string.Empty, StringComparer.Ordinal)
+                .ThenBy(item => item.Category.Guid).ToArray();
             if (held.Length == 0) continue;
             found.Add((entry, stem, held[0].Category, held[0].Restricted));
         }
-        // Rank by count first; a headword is only worked out for the entries tied at or above the cut.
-        var ranked = found.OrderByDescending(item => item.Restricted).ToArray();
-        var cut = ranked.Length > OverviewMeasureLimits.TopWords ? ranked[OverviewMeasureLimits.TopWords - 1].Restricted : 0;
-        var top = ranked.Where(item => item.Restricted >= cut)
-            .Select(item => new UntaggedStem(item.Entry.Guid, item.Stem.Guid.ToString("D"), item.Entry.HeadWord?.Text ?? string.Empty,
-                item.Category.Name.BestAnalysisAlternative.Text ?? string.Empty, item.Restricted))
-            .OrderByDescending(item => item.RestrictedAffixes).ThenBy(item => item.Headword, StringComparer.Ordinal)
-            .ThenBy(item => item.EntryId).Take(OverviewMeasureLimits.TopWords).ToArray();
-        return new UntaggedStems(found.Count, top);
+        return found;
     }
 
     // The category and its ancestors give the stem its default class and the affixes that restrict it.

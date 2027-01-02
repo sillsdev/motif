@@ -105,7 +105,18 @@ public static class ReportCommands
             {
                 try
                 {
-                    record = new AssessmentRepository(database).Get(request.AssessmentId);
+                    var repository = new AssessmentRepository(database);
+                    if (producer.Kind == CorrectnessReportProducer.KindName && !string.IsNullOrWhiteSpace(queryWord))
+                    {
+                        var wanted = queryWord.Trim().Normalize(System.Text.NormalizationForm.FormC);
+                        record = repository.GetMatchingWords(request.AssessmentId,
+                            word => word.Normalize(System.Text.NormalizationForm.FormC) == wanted,
+                            AssessmentRepository.WordProjection.CorrectnessOnly);
+                    }
+                    else
+                    {
+                        record = repository.Get(request.AssessmentId);
+                    }
                 }
                 catch (KeyNotFoundException exception)
                 {

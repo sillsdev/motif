@@ -1,3 +1,4 @@
+using SIL.LCModel;
 using SIL.Motif.Cli;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Tests.TestFixtures;
@@ -56,6 +57,38 @@ public sealed class SubjectQueryTextTests(PristineProjectFixture pristine)
         Assert.Contains(CanonicalId.FromGuid(rich.Template).Value, text);
         Assert.Contains("  detail\t", text);
         Assert.Contains("id=" + CanonicalId.FromGuid(rich.Template).Value, text);
+    }
+
+    [Fact]
+    public void PartOfSpeechTextShowsDefaultInflectionClassAndDetail()
+    {
+        var file = pristine.CopyProjectFile();
+        var rich = RichGrammarFixture.Add(file);
+        var loader = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader();
+        using (var lease = SIL.Motif.Host.LcmUtils.ProjectApplyLease.TryAcquire(file)!)
+        using (var cache = loader.LoadCacheForWrite(file, lease))
+        {
+            var services = cache.ServiceLocator;
+            var anal = cache.DefaultAnalWs;
+            SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var noun = services.GetInstance<SIL.LCModel.IPartOfSpeechRepository>().AllInstances()
+                    .Single(pos => pos.Name.get_String(anal).Text == "SeededNoun");
+                noun.DefaultInflectionClassRA = services.GetInstance<SIL.LCModel.IMoInflClassRepository>().GetObject(rich.InflectionClass);
+            });
+            loader.Save(cache);
+        }
+
+        var flags = new Dictionary<string, string>
+        {
+            ["at"] = "file:" + file,
+            ["where"] = "class is part_of_speech and label is SeededNoun",
+            ["select"] = "id,label,default-inflection-class,+detail",
+        };
+        var text = SubjectQueryCli.Run(["objects"], flags, asJson: false, TestActors.Person)!.Output;
+        Assert.Contains("# id\tlabel\tdefaultInflectionClass\tdetail", text);
+        Assert.Contains("\tSeededNoun\tSeededClass\t1", text);
+        Assert.Contains("defaultInflectionClass=id=" + CanonicalId.FromGuid(rich.InflectionClass).Value + ";name=SeededClass", text);
     }
 
     [Fact]

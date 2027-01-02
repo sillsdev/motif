@@ -169,7 +169,10 @@ public static class GrammarReadProjectionBuilder
 
     private static GrammarPartOfSpeechRead ReadPartOfSpeech(LcmCache cache, IPartOfSpeech category) => new(
         Id(category), Text(cache, category.Name), Text(cache, category.Abbreviation),
-        category.Owner is ICmPossibility parent ? Named(cache, parent) : null);
+        category.Owner is ICmPossibility parent ? Named(cache, parent) : null)
+    {
+        DefaultInflectionClass = category.DefaultInflectionClassRA is { } defaultClass ? Named(cache, defaultClass) : null,
+    };
 
     private static GrammarInflectionFeatureRead ReadFeature(LcmCache cache, IFsFeatDefn feature) => new(
         Id(feature), Text(cache, feature.Name), Text(cache, feature.Abbreviation), feature.ClassName,
@@ -317,7 +320,9 @@ public static class GrammarReadProjectionBuilder
                 .Select(slot => new GrammarNamedObjectRead(Id(slot), Text(cache, slot.Name))).ToArray());
 
     private static IReadOnlyList<GrammarNamedObjectRead>? Exceptions(LcmCache cache, IEnumerable<ICmPossibility> features) =>
-        features.Select(feature => Named(cache, feature)).ToArray() is { Length: > 0 } named ? named : null;
+        features.Select(feature => Named(cache, feature))
+            .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase).ThenBy(item => item.Id, StringComparer.Ordinal)
+            .ToArray() is { Length: > 0 } named ? named : null;
 
     private static IReadOnlyList<GrammarFeatureSpecificationRead>? Specifications(LcmCache cache, IFsFeatStruc? structure) =>
         structure is null ? null : structure.FeatureSpecsOC.Where(spec => spec.FeatureRA is not null)
@@ -341,20 +346,30 @@ public static class GrammarReadProjectionBuilder
             partOfSpeech is null ? null : Named(cache, partOfSpeech),
             resultPartOfSpeech is null ? null : Named(cache, resultPartOfSpeech))
         {
-            InflectionClass = msa is IMoStemMsa { InflectionClassRA: { } inflectionClass }
-                ? new GrammarNamedObjectRead(Id(inflectionClass), Text(cache, inflectionClass.Name)) : null,
+            InflectionClass = msa switch
+            {
+                IMoStemMsa { InflectionClassRA: { } inflectionClass } => Named(cache, inflectionClass),
+                IMoDerivAffMsa { FromInflectionClassRA: { } fromClass } => Named(cache, fromClass),
+                _ => null,
+            },
+            ResultInflectionClass = msa is IMoDerivAffMsa { ToInflectionClassRA: { } toClass } ? Named(cache, toClass) : null,
             ExceptionFeatures = msa switch
             {
                 IMoStemMsa stem => Exceptions(cache, stem.ProdRestrictRC),
                 IMoInflAffMsa inflectional => Exceptions(cache, inflectional.FromProdRestrictRC),
+                IMoDerivAffMsa derivational => Exceptions(cache, derivational.FromProdRestrictRC),
                 _ => null,
             },
+            ResultExceptionFeatures = msa is IMoDerivAffMsa derivationalTo ? Exceptions(cache, derivationalTo.ToProdRestrictRC) : null,
             InflectionFeatures = msa switch
             {
                 IMoStemMsa stem => Specifications(cache, stem.MsFeaturesOA),
                 IMoInflAffMsa inflectional => Specifications(cache, inflectional.InflFeatsOA),
+                IMoDerivAffMsa derivational => Specifications(cache, derivational.FromMsFeaturesOA),
+                IMoDerivStepMsa step => Specifications(cache, step.MsFeaturesOA),
                 _ => null,
             },
+            ResultInflectionFeatures = msa is IMoDerivAffMsa derivationalFeatures ? Specifications(cache, derivationalFeatures.ToMsFeaturesOA) : null,
             Slots = msa is IMoInflAffMsa { SlotsRC.Count: > 0 } inflAff
                 ? inflAff.SlotsRC.Select(slot => new GrammarNamedObjectRead(Id(slot), Text(cache, slot.Name))).ToArray() : null,
         };
@@ -373,8 +388,10 @@ public static class GrammarReadProjectionBuilder
             Text(cache, form.MorphTypeRA?.Name), form.MorphTypeRA is { } morphType ? Id(morphType) : null,
             environments.Distinct().Select(environment => new GrammarEnvironmentReferenceRead(
                 Id(environment), Text(cache, environment.Name), environment.StringRepresentation?.Text)).ToArray(),
-            form is IMoAffixAllomorph classed
-                ? classed.InflectionClassesRC.Select(cls => new GrammarNamedObjectRead(Id(cls), Text(cache, cls.Name))).ToArray() : [],
+            form is IMoAffixForm classed
+                ? classed.InflectionClassesRC.Select(cls => Named(cache, cls))
+                    .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase).ThenBy(item => item.Id, StringComparer.Ordinal)
+                    .ToArray() : [],
             form is IMoStemAllomorph { StemNameRA: { } stemName } ? new GrammarNamedObjectRead(Id(stemName), Text(cache, stemName.Name)) : null);
     }
 

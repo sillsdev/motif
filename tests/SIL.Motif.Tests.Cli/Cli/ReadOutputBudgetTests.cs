@@ -155,6 +155,7 @@ public sealed class ReadOutputBudgetTests(
         ("status", "status --project {p}"),
         ("report-problem", "report-problem --preview --project {p}"),
         ("grammar progress", "grammar progress --project {p}"),
+        ("grammar structure-debt", "grammar structure-debt --project {p}"),
         ("progress", "progress --project {p}"),
         ("writing-systems", "writing-systems --project {p}"),
         ("texts list", "texts list --project {p}"),

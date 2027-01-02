@@ -141,6 +141,10 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
     [JsonIgnore]
     public bool WithWholeEntry { get; init; }
 
+    /// <summary>Whether each row carries <c>stubOnly</c>; only the words subject sets it, for a selected <c>stub-only</c>.</summary>
+    [JsonIgnore]
+    public bool WithStubOnly { get; init; }
+
     /// <summary>Whether each row carries <c>dictionaryMeaning</c>; only the words subject sets it, for a selected <c>dictionary-meaning</c>.</summary>
     [JsonIgnore]
     public bool WithDictionaryMeaning { get; init; }
@@ -222,6 +226,7 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
 /// <param name="PartsGloss">With a selected <c>parts-gloss</c>: span-free gloss sequences of the word's readings; null when not asked.</param>
 /// <param name="WholeEntry">With a selected <c>whole-entry</c>: <c>"true"</c> or <c>"false"</c>; null when not asked.</param>
 /// <param name="DictionaryMeaning">With a selected <c>dictionary-meaning</c>: the meaning from <c>--dictionary</c>; null when absent or not asked.</param>
+/// <param name="StubOnly">With a selected <c>stub-only</c>: <c>"true"</c>, <c>"false"</c>, or null when not parsed or not asked.</param>
 /// <param name="Parse">With <c>+parse</c>, the word's parse at <c>--at</c> with every reading; null otherwise. Never in the corpus-forms JSON: the words subject reads it from the row.</param>
 public sealed record CorpusFormRow(string Form, long Tokens, string? ParseState = null, IReadOnlyList<QueryMatch>? Matches = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<RealizesHit>? Realizes = null,
@@ -242,7 +247,8 @@ public sealed record CorpusFormRow(string Form, long Tokens, string? ParseState 
     [property: JsonIgnore] string? Built = null,
     [property: JsonIgnore] IReadOnlyList<string>? PartsGloss = null,
     [property: JsonIgnore] string? WholeEntry = null,
-    [property: JsonIgnore] string? DictionaryMeaning = null);
+    [property: JsonIgnore] string? DictionaryMeaning = null,
+    [property: JsonIgnore] string? StubOnly = null);
 
 /// <summary>What the corpus parse behind a readings query covers, and whether its counts can be trusted.</summary>
 /// <param name="Complete">False when a word's parse was capped, timed out or got no answer, or a morph is unknown to the project, so its readings may be fewer than the grammar's.</param>
@@ -559,7 +565,7 @@ public static class CorpusFormsQuery
     /// <returns>Every matching word, by token count then form. Only the ordered word types are kept (references into the corpus); a <see cref="CorpusFormRow"/> is built when it is read, so a caller that streams a file or pages holds one row at a time.</returns>
     public static CorpusFormSelection Run(CorpusWordList corpus, QueryExpr? where, PhonSession? phon, IReadingSource? readings = null, ReadingTests? tests = null, TwinSet? twins = null, BaselineCells? baseline = null, bool withParse = false, bool withCause = false, bool withMorphSeq = false, bool withAmbiguity = false,
         bool withBuilt = false, bool withPartsGloss = false, bool withWholeEntry = false, bool withDictionaryMeaning = false,
-        Func<string, bool>? isWholeEntry = null, Func<string, string?>? dictionaryLookup = null)
+        Func<string, bool>? isWholeEntry = null, Func<string, string?>? dictionaryLookup = null, bool withStubOnly = false)
     {
         ArgumentNullException.ThrowIfNull(corpus);
         // Ids: the engine keeps each match's form, not its row view.
@@ -584,7 +590,8 @@ public static class CorpusFormsQuery
                 Built: withBuilt ? BuiltReadings.Classify(wordReadings) : null,
                 PartsGloss: withPartsGloss && readings is not null ? BuiltReadings.PartsGlosses(wordReadings) : null,
                 WholeEntry: withWholeEntry && isWholeEntry is not null ? (isWholeEntry(word.Form) ? "true" : "false") : null,
-                DictionaryMeaning: withDictionaryMeaning && dictionaryLookup is not null ? dictionaryLookup(word.Form) : null);
+                DictionaryMeaning: withDictionaryMeaning && dictionaryLookup is not null ? dictionaryLookup(word.Form) : null,
+                StubOnly: withStubOnly ? (StubReadings.Classify(wordReadings) is { } stubOnly ? (stubOnly ? "true" : "false") : null) : null);
         });
     }
 

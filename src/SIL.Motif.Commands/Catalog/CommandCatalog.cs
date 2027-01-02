@@ -163,6 +163,7 @@ public static class CommandCatalog
                 "query affected --project <fwdata> --at <proposalId> [--scope auto|affected|all] [--budget-ms <ms>] [--where <expression>] [--select <columns>] [--limit <1-200>] [--cursor <c>] [--out <file> [--format tsv|jsonl|words] [--force]] [--json]",
                 "query guide --project <fwdata> --at <proposalId> --affected [--vs baseline] [--where <expression>] [--select <columns>] [--limit <1-200>] [--cursor <c>] [--out <file> [--format tsv|jsonl|words] [--force]] [--json]",
                 "query <subject> --project <fwdata> --in trial:<jobId> --at trial:<jobId> --vs baseline [--where <expression>] [--group <columns>]",
+                "query readings --project <fwdata> --in assessment:<id> [--where <expression>] [--select <columns>] [--group <columns>]",
                 "query words --in corpus:<paths>|file:<words>|texts|examples [--project <fwdata>] [--at baseline|<proposalId>|draft:<name>|trial:<jobId>|file:<fwdata>|retire:<ids>] [--vs baseline|<proposalId>|trial:<jobId>|file:<fwdata>|approved:<file.jsonl>|export:<file>] [--signature allomorphs|morphs] [--expect-loss <file>] [--expect-changed <file>] [--expect-gold-doubled <file>] [--dictionary <file>] [--where <expression>] [--group <columns>] [--twin <template>] [--sample <n>[:<seed>]] [--max-words <n|all>] [--pair suffix|prefix [--x <regex>] [--with <x1,x2>] [--max-x <1-12>] [--segments <file>] [--split-hyphens] [--examples <n>]] [--fold-case] [--no-wait] [--no-parse] [--out <file> --format tsv|jsonl|words|export [--force]] [--json]",
                 "A batch file holds one JSON object per line, keyed by the flag names (\"where\", \"select\", \"group\", \"limit\"...); the state is opened once and each line answers as one JSON line.",
             })
@@ -173,7 +174,7 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("project", "<fwdata>"),
                     CliCommandSyntax.Opt("at", "baseline|<proposalId>|draft:<name>|trial:<jobId>|file:<fwdata>|retire:<ids>"),
                     CliCommandSyntax.Opt("vs", "baseline|<proposalId>|trial:<jobId>|file:<fwdata>|approved:<file.jsonl>|export:<file>"),
-                    CliCommandSyntax.Opt("in", "corpus:<paths>|file:<words>|texts|examples|trial:<jobId>"),
+                    CliCommandSyntax.Opt("in", "corpus:<paths>|file:<words>|texts|examples|trial:<jobId>|assessment:<id>"),
                     CliCommandSyntax.Opt("where", "<expression>"),
                     CliCommandSyntax.Opt("select", "<columns>[,+preset]"),
                     CliCommandSyntax.Opt("group", "<columns>"),
@@ -1647,6 +1648,19 @@ public static class CommandCatalog
             Cli = CliCommandMetadata.FromSyntax("Project", "grammar", new CliCommandSyntax(
                 "grammar duplication",
                 [CliCommandSyntax.Opt("project", "<fwdata>", required: true), CliCommandSyntax.Opt("limit", "<n>"), CliCommandSyntax.Opt("cursor", "<cursor>")])),
+        },
+        new CommandDescriptor("grammar structure-debt", typeof(GrammarStructureDebtRequest), typeof(GrammarStructureDebtResponse), CommandSurface.Released, AgentClass.Read)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Project", "grammar", new CliCommandSyntax(
+                "grammar structure-debt",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Opt("limit", "<n>"),
+                    CliCommandSyntax.Opt("cursor", "<cursor>"),
+                    CliCommandSyntax.Nested(required: false,
+                        new CliOptionSpec("out", CliOptionKind.Value, Placeholder: "<file>"),
+                        new CliOptionSpec("force", CliOptionKind.Flag)),
+                ])),
         },
         new CommandDescriptor("activity", typeof(ActivityRequest), typeof(ActivitySummary), CommandSurface.Released, AgentClass.Read)
         {

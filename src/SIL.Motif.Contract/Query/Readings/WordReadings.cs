@@ -76,9 +76,10 @@ public sealed record LexiconSense(string Id, IReadOnlyDictionary<string, string?
 /// <param name="RootClasses">For a stem, the names and abbreviations of its part of speech and of every category above it; null otherwise.</param>
 /// <param name="Senses">Every sense of the entry that uses this analysis, sub-senses included, in FieldWorks order: what a reading shows.</param>
 /// <param name="GlossWritingSystem">The analysis writing system a one-line view reads <see cref="Gloss"/> in (the project's first); null when the project has none.</param>
+/// <param name="IsStub">True when the owning entry is structurally a stub (no variant or complex-form reference, no sense gloss or definition, and no analysis beyond a bare stem MSA).</param>
 public sealed record MorphLexicon(bool Found, string? Entry = null, string? Headword = null, string? Kind = null, string? MorphType = null, string? Category = null,
     string? FromCategory = null, string? ToCategory = null, [property: JsonIgnore] IReadOnlyList<string>? RootClasses = null, IReadOnlyList<LexiconSense>? Senses = null,
-    [property: JsonIgnore] string? GlossWritingSystem = null)
+    [property: JsonIgnore] string? GlossWritingSystem = null, [property: JsonIgnore] bool IsStub = false)
 {
     /// <summary>A lexicon that was read and has no analysis with the morph's id.</summary>
     public static MorphLexicon NotFound { get; } = new(false);

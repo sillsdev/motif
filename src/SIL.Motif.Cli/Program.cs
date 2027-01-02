@@ -3441,6 +3441,25 @@ try
                     next => PagingFlags.NextCommand("grammar duplication", [], duplicationNextFlags, next, duplicationLimit))));
                 break;
             }
+            if (positionals.Count >= 1 && positionals[0] == "structure-debt")
+            {
+                var debtParsed = CliOptionParser.Parse(SyntaxFor("grammar structure-debt"), rest, commandWordCount: 1, enforceGroups: false);
+                if (!debtParsed.Ok)
+                    return Usage(UsageLineFor("grammar structure-debt"), asJson);
+                int? debtLimit = null;
+                if (debtParsed.HasOption("limit"))
+                {
+                    if (!PagingFlags.TryLimit(debtParsed.GetValue("limit"), 0, out var debtLimitNumber))
+                        return PagingUsage(PagingFlags.LimitMessage);
+                    debtLimit = debtLimitNumber;
+                }
+                var debtNextFlags = flags.Where(flag => flag.Key is not ("out" or "force")).ToDictionary(flag => flag.Key, flag => flag.Value);
+                result = RenderCommand(GrammarStructureDebtCommand.Run(new GrammarStructureDebtRequest(
+                    debtParsed.GetValue("project")!, debtLimit, debtParsed.GetValue("cursor"),
+                    debtParsed.GetValue("out"), debtParsed.GetFlag("force"),
+                    next => PagingFlags.NextCommand("grammar structure-debt", [], debtNextFlags, next, debtLimit)), actor));
+                break;
+            }
             if (positionals.Count < 1 || positionals[0] != "check")
                 return Usage(UsageLineFor("grammar check"), asJson);
             var grammarCheckParsed = CliOptionParser.Parse(SyntaxFor("grammar check"), rest, commandWordCount: 1, enforceGroups: false);

@@ -1,27 +1,38 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.HandAnalysis;
+using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
+using SIL.Motif.Host.Parser;
+using SIL.Motif.Worker.Projects;
+using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands.Queries.Subjects;
 
-/// <summary>The <c>readings</c> subject: one row per Reading a Trial retired, added or changed in sense resolution, read from the evidence the Trial retained.</summary>
+/// <summary>The <c>readings</c> subject: one row per Reading a Trial retired, added or changed in sense resolution, or saved in a stored Assessment.</summary>
 internal static class ReadingsSubject
 {
+    private const string AssessmentExample = "motif query readings --project <fwdata> --in assessment:<id> --where \"word is <word>\"";
+
     internal static CommandOutcome<JsonObject> Run(SubjectQueryRequest request, SubjectQuery query, SubjectOut? output, Actor actor, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(actor);
         var subject = ReadSubjects.Readings;
         var next = subject.Example;
         if (string.IsNullOrWhiteSpace(request.ProjectPath))
-            return SubjectEngine.Refuse<JsonObject>(subject, "readings reads a Trial of a known project: give --project.", "project", [], next);
-        if (!QueryState.TryParse("in", request.In, [QueryStateKind.Trial], next, out var source, out var refusal)) return CommandOutcome<JsonObject>.Refused(refusal);
+            return SubjectEngine.Refuse<JsonObject>(subject, "readings reads a Trial or Assessment of a known project: give --project.", "project", [], next);
+        if (!QueryState.TryParse("in", request.In, [QueryStateKind.Trial, QueryStateKind.Assessment], next, out var source, out var refusal))
+            return CommandOutcome<JsonObject>.Refused(refusal);
+        if (source.Kind == QueryStateKind.Assessment)
+            return RunAssessment(request, query, output, source, actor);
         if (request.At is not null &&
             (!QueryState.TryParse("at", request.At, [QueryStateKind.Trial], next, out var at, out refusal) || at.Value != source.Value))
             return refusal is not null ? CommandOutcome<JsonObject>.Refused(refusal)
@@ -50,6 +61,350 @@ internal static class ReadingsSubject
             }, cancellationToken)
             : Measured(request, query, output, source, plan.Value, null, actor);
     }
+
+    private static CommandOutcome<JsonObject> RunAssessment(SubjectQueryRequest request, SubjectQuery query, SubjectOut? output, QueryState source, Actor actor)
+    {
+        var subject = ReadSubjects.Readings;
+        var next = AssessmentExample;
+        var assessmentId = source.Value.Trim();
+        if (assessmentId.Length == 0)
+            return SubjectEngine.Refuse<JsonObject>(subject, "--in assessment:<id> requires a non-empty Assessment id.", "in", ["trial:<jobId>", "assessment:<id>"], next);
+        if (request.At is not null &&
+            (!QueryState.TryParse("at", request.At, [QueryStateKind.Assessment], next, out var at, out var atRefusal) || at.Value.Trim() != assessmentId))
+            return atRefusal is not null ? CommandOutcome<JsonObject>.Refused(atRefusal)
+                : SubjectEngine.Refuse<JsonObject>(subject, $"--at names {request.At} but --in names {source}; a readings read has one Assessment.", "at", [source.ToString()], next);
+        if (request.Vs is not null)
+            return SubjectEngine.Refuse<JsonObject>(subject,
+                "--vs is not supported with --in assessment:<id>; an Assessment holds one saved set of readings. Use --in trial:<jobId> --vs baseline for a delta.",
+                "vs", [], next);
+        if (query.Group?.Any(name => name == GuideSubject.Column) == true)
+            return SubjectEngine.Refuse<JsonObject>(subject, "guide lists several sections for a Reading, so a group cannot count by it; group by another column.",
+                "group", [], next);
+        if (!string.IsNullOrWhiteSpace(query.Where))
+        {
+            var resolvedWhere = ScriptSpellingLookup.ResolveWhereWords(ScriptSpellingLookup.ReadIndex(request.ProjectPath), query.Where, "word");
+            if (!resolvedWhere.Succeeded) return CommandOutcome<JsonObject>.Refused(resolvedWhere.Refusal!);
+            if (resolvedWhere.Value != query.Where) query = query with { Where = resolvedWhere.Value };
+        }
+        var planOutcome = SubjectEngine.Plan(subject, query);
+        if (!planOutcome.Succeeded) return CommandOutcome<JsonObject>.Refused(planOutcome.Refusal!);
+        var plan = planOutcome.Value!;
+        var needed = plan.Needed;
+        if (needed.Contains(GuideSubject.Column) || needed.Contains(PatternColumn))
+            return SubjectEngine.Refuse<JsonObject>(subject,
+                "guide and pattern are not available with --in assessment:<id> because an Assessment does not keep a frozen copy of the Guide; drop them or read them with --in trial:<jobId>.",
+                needed.Contains(GuideSubject.Column) ? GuideSubject.Column : PatternColumn, [], next);
+        if (needed.Contains("alert"))
+            return SubjectEngine.Refuse<JsonObject>(subject,
+                "alert is not available with --in assessment:<id> because Alerts are raised on Trial changes (retired, added or sense changes); drop alert or use --in trial:<jobId>.",
+                "alert", [], next);
+
+        var absent = CommandOutcome<JsonObject>.Refused(AssessmentNotFound(assessmentId));
+        var needsCauses = needed.Contains("slot") || needed.Contains(FormClassColumn);
+        return ProjectStoreCommand.ReadExisting(request.ProjectPath!, absent, (database, project) =>
+        {
+            var repository = new AssessmentRepository(database);
+            AssessmentRecord? header;
+            try
+            {
+                header = repository.GetHeader(assessmentId);
+            }
+            catch (Exception exception) when (exception is InvalidDataException or JsonException ||
+                exception is Microsoft.Data.Sqlite.SqliteException sqlite &&
+                sqlite.Message.Contains("malformed JSON", StringComparison.OrdinalIgnoreCase))
+            {
+                return CommandOutcome<JsonObject>.Refused(AssessmentEvidenceUnavailable(assessmentId, exception.Message));
+            }
+            if (header is null) return absent;
+
+            using var causes = needsCauses ? BaselineCauseSource.Open(database, ProjectWorkspaceKey.Compute(project)) : null;
+            if (causes is { CanNameSlots: false })
+                return SubjectEngine.Refuse<JsonObject>(subject,
+                    "Slots and form classes are read from the current Baseline's project copy, which could not be opened. Group by entry, or take a new Baseline.",
+                    "group", [], next);
+
+            var rows = new List<SubjectRow>();
+            long totalWords = 0;
+            long scannedWords = 0;
+            long wordsWithReadings = 0;
+            long totalReadings = 0;
+            long withoutMorphology = 0;
+            long incompleteSignatures = 0;
+
+            try
+            {
+                var wordFilter = TryExtractWordFilter(query.Where, query.FoldCase);
+                IReadOnlyList<string>? selectedForms = null;
+                if (wordFilter is not null)
+                {
+                    var allForms = repository.ReadWordForms(assessmentId);
+                    totalWords = allForms.Count;
+                    selectedForms = allForms.Where(form => wordFilter.Contains(NormalizeWord(form, query.FoldCase))).ToArray();
+                }
+
+                if (selectedForms is not { Count: 0 })
+                {
+                    foreach (var batch in repository.ReadWordBatches(assessmentId, selectedForms))
+                    {
+                        foreach (var word in batch)
+                        {
+                            scannedWords++;
+                            if (word.Morphology is not { } morphology)
+                            {
+                                withoutMorphology++;
+                                continue;
+                            }
+                            if (morphology.Analyses.Count > 0) wordsWithReadings++;
+                            var wordNfc = word.Word.Normalize(NormalizationForm.FormC);
+                            var index = 0;
+                            foreach (var analysis in morphology.Analyses)
+                            {
+                                totalReadings++;
+                                var row = AssessmentRow(wordNfc, word.Word, analysis, ++index, causes, out var completeSignature);
+                                if (!completeSignature) incompleteSignatures++;
+                                rows.Add(row);
+                            }
+                        }
+                    }
+                }
+                if (wordFilter is null) totalWords = scannedWords;
+            }
+            catch (Exception exception) when (exception is InvalidDataException or JsonException ||
+                exception is Microsoft.Data.Sqlite.SqliteException sqlite &&
+                sqlite.Message.Contains("malformed JSON", StringComparison.OrdinalIgnoreCase))
+            {
+                return CommandOutcome<JsonObject>.Refused(AssessmentEvidenceUnavailable(assessmentId, exception.Message));
+            }
+
+            var result = SubjectEngine.Run(plan, rows);
+            if (!result.Succeeded) return CommandOutcome<JsonObject>.Refused(result.Refusal!);
+
+            var counts = new JsonObject
+            {
+                ["words"] = totalWords,
+                ["scannedWords"] = scannedWords,
+                ["wordsWithReadings"] = wordsWithReadings,
+                ["readings"] = totalReadings,
+            };
+            if (withoutMorphology > 0) counts["withoutMorphology"] = withoutMorphology;
+
+            var limitations = new JsonArray();
+            if (withoutMorphology > 0)
+                limitations.Add($"{withoutMorphology} word(s) had no stored morphology evidence.");
+            if (incompleteSignatures > 0)
+                limitations.Add($"{incompleteSignatures} reading(s) lacked a complete canonical signature; entry, morph, slot and form-class may be empty for those rows.");
+
+            var answerHeader = new JsonObject
+            {
+                ["in"] = source.ToString(),
+                ["at"] = source.ToString(),
+                ["assessmentId"] = assessmentId,
+                ["assessmentKind"] = header.Kind,
+                ["counts"] = counts,
+                ["limitations"] = limitations,
+            };
+            return output is null
+                ? CommandOutcome<JsonObject>.Success(SubjectEngine.Page(plan, result.Value!, answerHeader))
+                : SubjectRunner.WriteOut(plan, result.Value!, output, actor, answerHeader);
+        });
+    }
+
+    private static Refusal AssessmentNotFound(string assessmentId) => new(
+        RefusalCodes.AssessAssessmentNotFound, FailureReason.NotFound,
+        $"There is no Assessment of words '{assessmentId}' in this project. Use an id an assess run or motif overview returned.",
+        new Dictionary<string, string>(StringComparer.Ordinal) { ["assessmentId"] = assessmentId });
+
+    private static Refusal AssessmentEvidenceUnavailable(string assessmentId, string detail) => new(
+        RefusalCodes.AssessmentInvalidEvidence, FailureReason.Refused,
+        $"Saved readings for Assessment '{assessmentId}' cannot be read because stored evidence is missing or invalid ({detail}). Run motif assess again to capture a new Assessment.",
+        new Dictionary<string, string>(StringComparer.Ordinal) { ["assessmentId"] = assessmentId });
+
+    private static string NormalizeWord(string text, bool foldCase) =>
+        foldCase ? text.Normalize(NormalizationForm.FormD).ToLowerInvariant() : text.Normalize(NormalizationForm.FormD);
+
+    private static HashSet<string>? TryExtractWordFilter(string? where, bool foldCase)
+    {
+        if (string.IsNullOrWhiteSpace(where) || !QueryExprText.TryParse(where, out var expr, out _)) return null;
+        return ExtractWords(expr, foldCase);
+    }
+
+    private static HashSet<string>? ExtractWords(QueryExpr expr, bool foldCase) => expr switch
+    {
+        QueryField field when field.Field == "word" && field.Op == QueryOps.Eq && field.Value is string text =>
+            new HashSet<string>([NormalizeWord(text, foldCase)], StringComparer.Ordinal),
+        QueryField field when field.Field == "word" && field.Op == QueryOps.In && field.Value is string[] list =>
+            new HashSet<string>(list.Select(item => NormalizeWord(item, foldCase)), StringComparer.Ordinal),
+        QueryAnd and => IntersectWordSets(and.Items.Select(item => ExtractWords(item, foldCase))),
+        QueryOr or => UnionWordSets(or.Items.Select(item => ExtractWords(item, foldCase))),
+        _ => null,
+    };
+
+    private static HashSet<string>? IntersectWordSets(IEnumerable<HashSet<string>?> branchSets)
+    {
+        HashSet<string>? result = null;
+        foreach (var set in branchSets)
+        {
+            if (set is null) continue;
+            if (result is null) result = new HashSet<string>(set, StringComparer.Ordinal);
+            else result.IntersectWith(set);
+        }
+        return result;
+    }
+
+    private static HashSet<string>? UnionWordSets(IEnumerable<HashSet<string>?> branchSets)
+    {
+        HashSet<string>? result = null;
+        foreach (var set in branchSets)
+        {
+            if (set is null) return null;
+            if (result is null) result = new HashSet<string>(set, StringComparer.Ordinal);
+            else result.UnionWith(set);
+        }
+        return result;
+    }
+
+    private static SubjectRow AssessmentRow(string wordNfc, string rawWord, ParseAnalysis analysis, int index,
+        IReadingCauseSource? causes, out bool completeSignature)
+    {
+        var signatureNode = AssessmentSignatureNode(analysis, out completeSignature, out var entries, out var flatSignature);
+        var repeats = AssessmentRepeats(analysis);
+        var values = new Dictionary<string, JsonNode?>(StringComparer.Ordinal)
+        {
+            ["word"] = wordNfc, ["case"] = null, ["signature"] = signatureNode, ["count"] = 1L, ["side"] = null, ["bucket"] = null,
+            ["change"] = new JsonArray(), ["mechanism"] = null, ["sense-before"] = null, ["sense-after"] = null,
+            ["change-id"] = null, ["group"] = null, ["alert"] = null,
+            ["morph"] = new JsonArray([.. entries.Select(item => (JsonNode)item)]),
+            ["entry"] = new JsonArray([.. entries.Distinct(StringComparer.Ordinal).Select(item => (JsonNode)item)]),
+        };
+        var flats = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+        {
+            ["signature"] = [flatSignature],
+            ["sense-before"] = [],
+            ["sense-after"] = [],
+            ["slot"] = causes is null || analysis.Signature is null ? [] : Slots(analysis.Signature, causes),
+            [FormClassColumn] = causes is null || analysis.Signature is null ? [] : FormClasses(analysis.Signature, causes),
+        };
+        if (repeats is { Count: > 0 })
+        {
+            values["repeats"] = new JsonArray([.. repeats.Select(item => (JsonNode)item)]);
+            flats["repeats"] = repeats;
+        }
+        return new SubjectRow($"{wordNfc}\0{rawWord}\0{index:D6}", values, flats);
+    }
+
+    private static JsonNode AssessmentSignatureNode(ParseAnalysis analysis, out bool completeSignature,
+        out string[] entries, out string flatSignature)
+    {
+        if (analysis.Signature is { } signature && ReadingManifestFormat.IsComplete(signature))
+        {
+            completeSignature = true;
+            entries = [.. signature.Morphemes.Select(morph => morph.EntryId ?? "")];
+            flatSignature = string.Join(" + ", entries);
+            return JsonNode.Parse(ReadingManifestFormat.ToElement(signature).GetRawText())!;
+        }
+
+        completeSignature = false;
+        if (analysis.Signature is { } partial)
+        {
+            var items = new JsonArray();
+            var entryList = new List<string>(partial.Morphemes.Length);
+            var flatParts = new List<string>(partial.Morphemes.Length);
+            for (var i = 0; i < partial.Morphemes.Length; i++)
+            {
+                var morph = partial.Morphemes[i];
+                var features = new JsonObject();
+                foreach (var feature in morph.FeatureValues)
+                {
+                    var key = FeatureRoleName(feature.Role) + ":" + string.Join("/", feature.FeaturePath);
+                    features[key] = string.Join(",", feature.ValueIds.Order(StringComparer.Ordinal));
+                }
+                var obj = new JsonObject
+                {
+                    ["allomorphId"] = morph.AllomorphId,
+                    ["entryId"] = morph.EntryId,
+                    ["features"] = features,
+                    ["isStem"] = morph.IsStem,
+                    ["msaId"] = morph.MsaId,
+                };
+                if (morph.SenseStatus == ReadingSenseStatus.Ambiguous)
+                    obj["senseCandidates"] = new JsonArray([.. morph.SenseCandidates.Order(StringComparer.Ordinal).Select(id => (JsonNode)id)]);
+                else
+                    obj["senseId"] = morph.SenseId;
+                if (morph.InflectionTypeId is not null) obj["inflectionTypeId"] = morph.InflectionTypeId;
+                if (morph.Derivation is { } derivation)
+                    obj["derivation"] = new JsonObject
+                    {
+                        ["fromCategoryId"] = derivation.FromCategoryId,
+                        ["toCategoryId"] = derivation.ToCategoryId,
+                    };
+                var guessed = i < analysis.Morphs.Count ? analysis.Morphs[i].GuessedString : null;
+                if (guessed is not null) obj["guessedString"] = guessed;
+                items.Add(obj);
+                if (morph.EntryId is { Length: > 0 } entryId) entryList.Add(entryId);
+                flatParts.Add(morph.EntryId ?? morph.MsaId ?? morph.AllomorphId ?? guessed ?? "?");
+            }
+            entries = [.. entryList];
+            flatSignature = string.Join(" + ", flatParts);
+            return items;
+        }
+
+        var fallback = new JsonArray();
+        var fallbackParts = new List<string>(analysis.Morphs.Count);
+        foreach (var morph in analysis.Morphs)
+        {
+            var allomorphId = CanonicalOrRaw(morph.Form);
+            var msaId = CanonicalOrRaw(morph.Msa);
+            var obj = new JsonObject
+            {
+                ["allomorphId"] = allomorphId,
+                ["entryId"] = null,
+                ["features"] = new JsonObject(),
+                ["msaId"] = msaId,
+            };
+            if (morph.InflType is not null) obj["inflectionTypeId"] = CanonicalOrRaw(morph.InflType);
+            if (morph.GuessedString is not null) obj["guessedString"] = morph.GuessedString;
+            fallback.Add(obj);
+            fallbackParts.Add(allomorphId ?? morph.GuessedString ?? msaId ?? "?");
+        }
+        entries = [];
+        flatSignature = string.Join(" + ", fallbackParts);
+        return fallback;
+    }
+
+    private static IReadOnlyList<string>? AssessmentRepeats(ParseAnalysis analysis)
+    {
+        if (analysis.Occurrences is not { Count: > 0 } occurrences) return null;
+        if (!ShownMorphs.Adds(analysis.Morphs, occurrences, m => m.Msa, analysis.Morphs.Any(m => m.GuessedString is not null)))
+            return null;
+        var entryByMorph = new Dictionary<(string? Form, string? Msa, string? InflType, string? Guessed), string>();
+        if (analysis.Signature is { } sig && sig.Morphemes.Length == analysis.Morphs.Count)
+        {
+            for (var i = 0; i < analysis.Morphs.Count; i++)
+            {
+                if (sig.Morphemes[i].EntryId is not { Length: > 0 } entryId) continue;
+                var m = analysis.Morphs[i];
+                entryByMorph.TryAdd((m.Form, m.Msa, m.InflType, m.GuessedString), entryId);
+            }
+        }
+        return [.. occurrences.Select(list => string.Join(" + ", list.Select(m =>
+            entryByMorph.GetValueOrDefault((m.Form, m.Msa, m.InflType, m.GuessedString))
+            ?? CanonicalOrRaw(m.Form) ?? m.GuessedString ?? CanonicalOrRaw(m.Msa) ?? "?")))
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+    }
+
+    private static string? CanonicalOrRaw(string? value) =>
+        value is not null && Guid.TryParse(value, out var guid) && guid != Guid.Empty
+            ? CanonicalId.FromGuid(guid).Value
+            : value;
+
+    private static string FeatureRoleName(ReadingFeatureRole role) => role switch
+    {
+        ReadingFeatureRole.Stem => "stem",
+        ReadingFeatureRole.Inflection => "inflection",
+        ReadingFeatureRole.DerivationInput => "derivation-input",
+        ReadingFeatureRole.DerivationOutput => "derivation-output",
+        _ => "derivational-step",
+    };
 
     private static CommandOutcome<JsonObject> Measured(SubjectQueryRequest request, SubjectQuery query, SubjectOut? output, QueryState source,
         SubjectPlan plan, (SIL.Motif.Host.Gdr.GuideLinkIndex Index, SIL.LCModel.LcmCache Cache, SIL.Motif.Host.Gdr.GuidePatternMatcher Patterns)? guides, Actor actor)

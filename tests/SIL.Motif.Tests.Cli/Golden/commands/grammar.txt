@@ -4,6 +4,7 @@ forms transduce: motif forms transduce --from <ws> --to <ws> (--converter <icu-i
 grammar check: motif grammar check --project <fwdata> [--stored-analyses budget|all|off] [--limit <1-200>] [--cursor <c>] [--out <file> [--force]] [--json]
 grammar duplication: motif grammar duplication --project <fwdata> [--limit <n>] [--cursor <cursor>] [--json]
 grammar progress: motif grammar progress --project <fwdata> [--since <date|proposalId>] [--delta] [--limit <n>] [--cursor <cursor>] [--out <file> [--force]] [--json]
+grammar structure-debt: motif grammar structure-debt --project <fwdata> [--limit <n>] [--cursor <cursor>] [--out <file> [--force]] [--json]
 overview: motif overview --project <fwdata> [--proposal <id>] [--json]
 progress: motif progress --project <fwdata> [--texts <guid,guid> | --source <id>] [--detail summary|passages] [--limit <n>] [--cursor <cursor>] [--since-revision <revision>] [--json]
 report --list-kinds: motif report --list-kinds [--json]

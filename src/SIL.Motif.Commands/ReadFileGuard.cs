@@ -172,7 +172,7 @@ public static class ReadFileGuard
 
     /// <summary>
     /// Checks a query <c>in</c> word-source value (<c>file:&lt;path&gt;</c> or <c>corpus:&lt;paths&gt;</c>). Other sources
-    /// (<c>texts</c>, <c>examples</c>, <c>corpus</c>, <c>trial:</c>) return <see langword="null"/>.
+    /// (<c>texts</c>, <c>examples</c>, <c>corpus</c>, <c>trial:</c>, <c>assessment:</c>) return <see langword="null"/>.
     /// </summary>
     public static Refusal? CheckWordSource(string? source, string? projectPath, Actor actor, string? workingDirectory = null,
         string? argument = "in")

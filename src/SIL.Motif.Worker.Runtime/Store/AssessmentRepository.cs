@@ -734,6 +734,25 @@ public sealed class AssessmentRepository : IAssessmentRepository
             WordReader.Read(connection, transaction, assessmentId, null, projection), transaction) };
     }
 
+    /// <summary>Loads an Assessment header and decodes only words matching <paramref name="match"/>.</summary>
+    internal AssessmentRecord GetMatchingWords(string assessmentId, Func<string, bool> match,
+        WordProjection projection = WordProjection.Full)
+    {
+        ArgumentNullException.ThrowIfNull(match);
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: true);
+        var header = ReadHeader(connection, transaction, assessmentId) ??
+            throw new KeyNotFoundException($"Assessment '{assessmentId}' was not found.");
+        var layer = WordReader.LayerOf(connection, transaction, assessmentId);
+        if (layer is not { } layerId)
+            return header with { Details = LoadWordDetails(connection, header, [], transaction) };
+        var wanted = WordLayers.AllWords(connection, transaction, layerId).Where(match).ToHashSet(StringComparer.Ordinal);
+        var rows = wanted.Count == 0
+            ? []
+            : WordReader.Read(connection, transaction, assessmentId, wanted, projection);
+        return header with { Details = LoadWordDetails(connection, header, rows, transaction) };
+    }
+
     public AssessmentRecord? GetHeader(string assessmentId)
     {
         using var connection = _database.OpenConnection();
@@ -1514,8 +1533,8 @@ public sealed class AssessmentRepository : IAssessmentRepository
         return ids;
     }
 
-    /// <summary>The stored rows of <paramref name="words"/> in an Assessment, a batch at a time.</summary>
-    internal IEnumerable<IReadOnlyList<AssessedWord>> ReadWordBatches(string assessmentId, IReadOnlyList<string> words)
+    /// <summary>The stored rows of <paramref name="words"/> (or every word when null) in an Assessment, a batch at a time.</summary>
+    internal IEnumerable<IReadOnlyList<AssessedWord>> ReadWordBatches(string assessmentId, IReadOnlyList<string>? words = null)
     {
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction(deferred: true);
