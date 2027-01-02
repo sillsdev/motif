@@ -137,6 +137,12 @@ public static class ComposeAdvisoryCodes
     public const string WholeWordEnvironment = "compose.whole-word-environment";
 
     /// <summary>
+    /// An environment with two or more literal phoneme segments and no natural class or boundary. Combining marks
+    /// such as virama do not count as separate segments. Advisory only.
+    /// </summary>
+    public const string LiteralStemEnvironment = "compose.literal-stem-environment";
+
+    /// <summary>
     /// A compound rule whose non-head member's category holds an entry with a stem-named allomorph, which HermitCrab
     /// checks against the whole compound word (sillsdev/machine#663).
     /// </summary>

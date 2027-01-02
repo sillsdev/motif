@@ -152,6 +152,68 @@ public sealed class ComposeAdvisoryTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void ALiteralStemEnvironmentIsAdvisedWithoutFlaggingBoundariesClassesOrCombiningMarks()
+    {
+        var project = NewProject("literal-stem");
+
+        var batch = ProposalCommands.ComposeBatch(new(project.Path, Version, "literal-stem", """
+            {"intents":[
+              {"verb":"compose-author-phoneme","intent":{"name":"na","representations":["ந"]},"as":"p1"},
+              {"verb":"compose-author-phoneme","intent":{"name":"ta","representations":["ட"]},"as":"p2"},
+              {"verb":"compose-author-phoneme","intent":{"name":"ka","representations":["க"]},"as":"ka"},
+              {"verb":"compose-author-phoneme","intent":{"name":"virama","representations":["\u0BCD"]},"as":"virama"},
+              {"verb":"compose-author-phoneme","intent":{"name":"longA","representations":["a\u02D0"]},"as":"longA"},
+              {"verb":"compose-author-natural-class","intent":{"name":"C","abbreviation":"C","members":["@p1:phonemes"]},"as":"nc"},
+              {"verb":"compose-author-environment","intent":{"name":"after na-ta","left":[{"phoneme":"@p1:phonemes"},{"phoneme":"@p2:phonemes"}],"right":[]}},
+              {"verb":"compose-author-environment","intent":{"name":"split na-ta","left":[{"phoneme":"@p1:phonemes"}],"right":[{"phoneme":"@p2:phonemes"}]}},
+              {"verb":"compose-author-environment","intent":{"name":"single na","left":[{"phoneme":"@p1:phonemes"}],"right":[]}},
+              {"verb":"compose-author-environment","intent":{"name":"ka plus virama","left":[{"phoneme":"@ka:phonemes"},{"phoneme":"@virama:phonemes"}],"right":[]}},
+              {"verb":"compose-author-environment","intent":{"name":"long a","left":[{"phoneme":"@longA:phonemes"}],"right":[]}},
+              {"verb":"compose-author-environment","intent":{"name":"optional na then ta","left":[{"phoneme":"@p1:phonemes","optional":true},{"phoneme":"@p2:phonemes"}],"right":[]}},
+              {"verb":"compose-author-environment","intent":{"name":"double na","left":[{"phoneme":"@p1:phonemes","minimum":2,"maximum":2}],"right":[]}},
+              {"verb":"compose-author-environment","intent":{"name":"one or two na","left":[{"phoneme":"@p1:phonemes","minimum":1,"maximum":2}],"right":[]}},
+              {"verb":"compose-author-environment","intent":{"name":"class then ta","left":[{"naturalClass":"@nc"},{"phoneme":"@p2:phonemes"}],"right":[]}},
+              {"verb":"compose-author-environment","intent":{"name":"suffix boundary","left":[],"right":[{"phoneme":"@p1:phonemes"},{"phoneme":"@p2:phonemes"},{"boundary":"word"}]}},
+              {"verb":"compose-author-environment","intent":{"name":"prefix boundary","left":[{"boundary":"word"},{"phoneme":"@p1:phonemes"},{"phoneme":"@p2:phonemes"}],"right":[]}},
+              {"verb":"compose-author-environment","intent":{"name":"whole word","left":[{"boundary":"word"},{"phoneme":"@p1:phonemes"}],"right":[{"phoneme":"@p2:phonemes"},{"boundary":"word"}]}}
+            ]}
+            """), TestActors.Person);
+
+        Assert.True(batch.Succeeded, batch.Refusal?.Message);
+        var literal = batch.Value!.Advisories!.Where(item => item.Code == ComposeAdvisoryCodes.LiteralStemEnvironment).ToArray();
+        Assert.Equal(3, literal.Length);
+        Assert.Equal([6], literal[0].Intents);
+        Assert.Contains("after na-ta", literal[0].Message);
+        Assert.Equal([7], literal[1].Intents);
+        Assert.Contains("split na-ta", literal[1].Message);
+        Assert.Equal([12], literal[2].Intents);
+        Assert.Contains("double na", literal[2].Message);
+        var wholeWord = Assert.Single(batch.Value.Advisories!, item => item.Code == ComposeAdvisoryCodes.WholeWordEnvironment);
+        Assert.Equal([17], wholeWord.Intents);
+
+        using var viramaDoc = System.Text.Json.JsonDocument.Parse("""{"left":[{"phoneme":"க"},{"phoneme":"\u0BCD"}],"right":[]}""");
+        using var vowelSignDoc = System.Text.Json.JsonDocument.Parse("""{"left":[{"phoneme":"க"},{"phoneme":"\u0BBE"}],"right":[]}""");
+        using var enclosingDoc = System.Text.Json.JsonDocument.Parse("""{"left":[{"phoneme":"a"},{"phoneme":"\u20DD"}],"right":[]}""");
+        using var modifierLetterDoc = System.Text.Json.JsonDocument.Parse("""{"left":[{"phoneme":"a"},{"phoneme":"\u02D0"}],"right":[]}""");
+        using var modifierSymbolDoc = System.Text.Json.JsonDocument.Parse("""{"left":[{"phoneme":"a"},{"phoneme":"\u02C6"}],"right":[]}""");
+        using var optionalDoc = System.Text.Json.JsonDocument.Parse("""{"left":[{"phoneme":"a","optional":true},{"phoneme":"b"}],"right":[]}""");
+        using var fixedRepeatDoc = System.Text.Json.JsonDocument.Parse("""{"left":[{"phoneme":"a","minimum":2,"maximum":2}],"right":[]}""");
+        using var variableRepeatDoc = System.Text.Json.JsonDocument.Parse("""{"left":[{"phoneme":"a","minimum":1,"maximum":2}],"right":[]}""");
+        using var twoConsonantsDoc = System.Text.Json.JsonDocument.Parse("""{"left":[{"phoneme":"ந"},{"phoneme":"\u0BCD"},{"phoneme":"ட"}],"right":[]}""");
+        using var morphemeBoundaryDoc = System.Text.Json.JsonDocument.Parse("""{"left":[{"phoneme":"ந"},{"phoneme":"ட"},{"boundary":"morpheme"}],"right":[]}""");
+        Assert.False(ProposalCommands.SpellsLiteralStem(viramaDoc.RootElement));
+        Assert.False(ProposalCommands.SpellsLiteralStem(vowelSignDoc.RootElement));
+        Assert.False(ProposalCommands.SpellsLiteralStem(enclosingDoc.RootElement));
+        Assert.False(ProposalCommands.SpellsLiteralStem(modifierLetterDoc.RootElement));
+        Assert.False(ProposalCommands.SpellsLiteralStem(modifierSymbolDoc.RootElement));
+        Assert.False(ProposalCommands.SpellsLiteralStem(optionalDoc.RootElement));
+        Assert.True(ProposalCommands.SpellsLiteralStem(fixedRepeatDoc.RootElement));
+        Assert.False(ProposalCommands.SpellsLiteralStem(variableRepeatDoc.RootElement));
+        Assert.True(ProposalCommands.SpellsLiteralStem(twoConsonantsDoc.RootElement));
+        Assert.False(ProposalCommands.SpellsLiteralStem(morphemeBoundaryDoc.RootElement));
+    }
+
+    [Fact]
     public void AClassLeftWithOneStemIsAdvisedEvenWhenTheLastIntentAssignsIt()
     {
         var project = NewProject("lone", withClass: true);

@@ -64,6 +64,52 @@ public static partial class ProposalCommands
             items.All(item => item.TryGetProperty("phoneme", out _) || IsWordBoundary(item));
     }
 
+    // Two or more literal phonemes without a class, boundary, or optional repetition; marks/modifiers do not count.
+    internal static bool SpellsLiteralStem(JsonElement intent)
+    {
+        if (!intent.TryGetProperty("left", out var left) || left.ValueKind != JsonValueKind.Array ||
+            !intent.TryGetProperty("right", out var right) || right.ValueKind != JsonValueKind.Array) return false;
+        var items = left.EnumerateArray().Concat(right.EnumerateArray()).ToArray();
+        if (items.Length == 0 || items.Any(item => item.ValueKind != JsonValueKind.Object)) return false;
+        var segments = 0;
+        foreach (var item in items)
+        {
+            if (!item.TryGetProperty("phoneme", out var phoneme) || phoneme.ValueKind != JsonValueKind.String)
+                return false;
+            var count = LiteralRepeatCount(item);
+            if (count is null) return false;
+            if (phoneme.GetString() is { } text && HasSegmentRune(text))
+                segments += count.Value;
+        }
+        return segments >= 2;
+    }
+
+    // Returns the fixed repetition count, or null when optional or variable repetition produces '(x)'.
+    private static int? LiteralRepeatCount(JsonElement item)
+    {
+        if (item.TryGetProperty("optional", out var optional) && optional.ValueKind == JsonValueKind.True)
+            return null;
+        var hasMin = item.TryGetProperty("minimum", out var minEl);
+        var hasMax = item.TryGetProperty("maximum", out var maxEl);
+        if (!hasMin && !hasMax) return 1;
+        var min = hasMin && minEl.ValueKind == JsonValueKind.Number && minEl.TryGetInt32(out var minVal) ? minVal : 0;
+        var max = hasMax && maxEl.ValueKind == JsonValueKind.Number && maxEl.TryGetInt32(out var maxVal) ? maxVal : -1;
+        return max != -1 && min == max && min >= 1 ? min : null;
+    }
+
+    private static bool HasSegmentRune(string text)
+    {
+        foreach (var rune in text.EnumerateRunes())
+            if (System.Text.Rune.GetUnicodeCategory(rune) is not (
+                System.Globalization.UnicodeCategory.NonSpacingMark
+                or System.Globalization.UnicodeCategory.SpacingCombiningMark
+                or System.Globalization.UnicodeCategory.EnclosingMark
+                or System.Globalization.UnicodeCategory.ModifierLetter
+                or System.Globalization.UnicodeCategory.ModifierSymbol))
+                return true;
+        return false;
+    }
+
     private static string Text(JsonElement intent, string property) =>
         intent.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString()! : "";
 
@@ -88,6 +134,7 @@ public static partial class ProposalCommands
         IReadOnlyList<(JsonElement Input, OperationEnvelope[] Added)> results, ref bool lastApplied)
     {
         var advisories = LiteralEnvironmentAdvisories(cache, steps, results);
+        advisories.AddRange(LiteralStemEnvironmentAdvisories(cache, steps, results));
         advisories.AddRange(UnsegmentableFormAdvisories(cache, steps, results));
         var stemNameSteps = Enumerable.Range(0, Math.Min(steps.Count, results.Count))
             .Where(index => steps[index].Verb is "compose-author-compound-rule" or "compose-edit-compound-rule"
@@ -413,6 +460,53 @@ public static partial class ProposalCommands
         }
     }
 
+    // Resolves structured phoneme refs against scratch so digraphs count as one and marks count as zero.
+    private static List<ComposeAdvisory> LiteralStemEnvironmentAdvisories(
+        LcmCache cache, IReadOnlyList<ComposeStep> steps, IReadOnlyList<(JsonElement Input, OperationEnvelope[] Added)> results)
+    {
+        var advisories = new List<ComposeAdvisory>();
+        for (var index = 0; index < steps.Count && index < results.Count; index++)
+        {
+            if (steps[index].Verb != "compose-author-environment") continue;
+            var setOp = results[index].Added.FirstOrDefault(operation =>
+                operation.Kind == PhEnvironmentStringRepresentationOperationKinds.Set);
+            if (setOp?.After is not { ValueKind: JsonValueKind.Object } after) continue;
+            var pattern = after.TryGetProperty("text", out var text) && text.ValueKind == JsonValueKind.String
+                ? text.GetString() ?? string.Empty : string.Empty;
+            if (!SpellsLiteralStemFromCache(cache, after)) continue;
+            var label = steps[index].Authored is { ValueKind: JsonValueKind.Object } authored
+                ? Text(authored, "name") : string.Empty;
+            advisories.Add(new(ComposeAdvisoryCodes.LiteralStemEnvironment,
+                LiteralStemEnvironmentMessage(label.Length > 0 ? label : pattern), [index]));
+        }
+        return advisories;
+    }
+
+    private static bool SpellsLiteralStemFromCache(LcmCache cache, JsonElement payload)
+    {
+        if (!payload.TryGetProperty("left", out var left) || left.ValueKind != JsonValueKind.Array ||
+            !payload.TryGetProperty("right", out var right) || right.ValueKind != JsonValueKind.Array) return false;
+        var items = left.EnumerateArray().Concat(right.EnumerateArray()).ToArray();
+        if (items.Length == 0 || items.Any(item => item.ValueKind != JsonValueKind.Object)) return false;
+        var repository = cache.ServiceLocator.ObjectRepository;
+        var segments = 0;
+        foreach (var item in items)
+        {
+            if (!item.TryGetProperty("phoneme", out var phonemeEl) || phonemeEl.ValueKind != JsonValueKind.String)
+                return false;
+            var count = LiteralRepeatCount(item);
+            if (count is null) return false;
+            if (!CanonicalId.TryParse(phonemeEl.GetString(), out var id) ||
+                !repository.TryGetObject(id.ToGuid(), out var found) || found is not IPhPhoneme phoneme)
+                return false;
+            var code = phoneme.CodesOS.Select(c => c.Representation.get_String(cache.DefaultVernWs)?.Text)
+                .FirstOrDefault(c => !string.IsNullOrWhiteSpace(c));
+            if (code is not null && HasSegmentRune(code))
+                segments += count.Value;
+        }
+        return segments >= 2;
+    }
+
     // Forms sharing a natural-class environment are Black's model (3.1), so only literal sounds are advised.
     private static List<ComposeAdvisory> LiteralEnvironmentAdvisories(LcmCache cache, IReadOnlyList<ComposeStep> steps,
         IReadOnlyList<(JsonElement Input, OperationEnvelope[] Added)> results)
@@ -458,6 +552,13 @@ public static partial class ProposalCommands
         "between, so it fits one word: forms conditioned by it are a stem list. Condition forms by sound " +
         "with natural classes (Black, Parsing Conceptual Introduction 3.1.2, 3.1.3); if it marks a " +
         "suppletive form, keep it or list the form as a variant.";
+
+    /// <summary>The words of the literal-stem-environment advisory, shared by compose-batch and the whole-grammar sweep.</summary>
+    internal static string LiteralStemEnvironmentMessage(string name) =>
+        $"Environment '{name}' spells two or more literal sounds with no natural class or word boundary, " +
+        "so it fits specific stem spellings rather than a sound pattern. Condition forms by sound " +
+        "with natural classes (Black, Parsing Conceptual Introduction 3.1.2, 3.1.3); keep it only if it " +
+        "targets a literal phonological sequence or a listed exception.";
 
     /// <summary>The words of the one-stem-inflection-class advisory, shared by compose-batch and the whole-grammar sweep.</summary>
     internal static string OneStemInflectionClassMessage(string name, string when) =>

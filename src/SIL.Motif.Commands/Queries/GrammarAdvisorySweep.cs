@@ -19,13 +19,20 @@ internal static class GrammarAdvisorySweep
     {
         var advisories = new List<GrammarCheckAdvisory>();
         var environments = cache.LangProject.PhonologicalDataOA?.EnvironmentsOS.ToArray() ?? [];
+        var phonemeCodes = PhonemeCodes(cache);
         foreach (var environment in environments.OrderBy(item => item.Guid))
         {
             var pattern = environment.StringRepresentation?.Text ?? string.Empty;
             var objects = new[] { new GrammarCheckAdvisoryObject(CanonicalId.FromGuid(environment.Guid).Value, pattern) };
-            if (Intent(pattern) is { } intent && ProposalCommands.SpellsWholeWord(intent))
-                advisories.Add(new GrammarCheckAdvisory(ComposeAdvisoryCodes.WholeWordEnvironment,
-                    ProposalCommands.WholeWordEnvironmentMessage(pattern)) { Objects = objects });
+            if (Intent(pattern, phonemeCodes) is { } intent)
+            {
+                if (ProposalCommands.SpellsWholeWord(intent))
+                    advisories.Add(new GrammarCheckAdvisory(ComposeAdvisoryCodes.WholeWordEnvironment,
+                        ProposalCommands.WholeWordEnvironmentMessage(pattern)) { Objects = objects });
+                else if (ProposalCommands.SpellsLiteralStem(intent))
+                    advisories.Add(new GrammarCheckAdvisory(ComposeAdvisoryCodes.LiteralStemEnvironment,
+                        ProposalCommands.LiteralStemEnvironmentMessage(pattern)) { Objects = objects });
+            }
             if (UnusedObjects.Referrers(environment).Count == 0)
                 advisories.Add(new GrammarCheckAdvisory(GrammarCheckAdvisoryCodes.OrphanEnvironment,
                     $"Environment '{pattern}' is referenced by no allomorph. Delete it, or give it " +
@@ -87,22 +94,45 @@ internal static class GrammarAdvisorySweep
         };
     }
 
+    private static HashSet<string> PhonemeCodes(LcmCache cache) =>
+        cache.ServiceLocator.GetInstance<IPhPhonemeRepository>().AllInstances()
+            .SelectMany(phoneme => phoneme.CodesOS)
+            .Select(code => code.Representation.get_String(cache.DefaultVernWs)?.Text)
+            .Where(text => !string.IsNullOrWhiteSpace(text))
+            .Select(text => text!.Trim())
+            .ToHashSet(StringComparer.Ordinal);
+
     // "/ left _ right" as compose-batch's intent: # is a word boundary, letters are sounds.
-    internal static JsonElement? Intent(string pattern)
+    internal static JsonElement? Intent(string pattern, IReadOnlySet<string>? phonemeCodes = null)
     {
         var text = pattern.Trim();
         if (!text.StartsWith('/')) return null;
         var sides = text[1..].Split('_');
         if (sides.Length != 2) return null;
-        static List<Dictionary<string, string>> Items(string side) => side.Where(c => !char.IsWhiteSpace(c)).Select(c => c switch
+        List<Dictionary<string, string>> Items(string side)
         {
-            '#' => new Dictionary<string, string> { ["boundary"] = "word" },
-            _ when char.IsLetterOrDigit(c) || char.GetUnicodeCategory(c) is
-                System.Globalization.UnicodeCategory.NonSpacingMark or System.Globalization.UnicodeCategory.SpacingCombiningMark
-                or System.Globalization.UnicodeCategory.ModifierLetter or System.Globalization.UnicodeCategory.ModifierSymbol
-                => new Dictionary<string, string> { ["phoneme"] = c.ToString() },
-            _ => new Dictionary<string, string> { ["other"] = c.ToString() },
-        }).ToList();
+            var items = new List<Dictionary<string, string>>();
+            foreach (var token in side.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (phonemeCodes is not null && phonemeCodes.Contains(token))
+                {
+                    items.Add(new Dictionary<string, string> { ["phoneme"] = token });
+                    continue;
+                }
+                foreach (var r in token.EnumerateRunes())
+                    items.Add(r.Value switch
+                    {
+                        '#' => new Dictionary<string, string> { ["boundary"] = "word" },
+                        _ when System.Text.Rune.IsLetterOrDigit(r) || System.Text.Rune.GetUnicodeCategory(r) is
+                            System.Globalization.UnicodeCategory.NonSpacingMark or System.Globalization.UnicodeCategory.SpacingCombiningMark
+                            or System.Globalization.UnicodeCategory.EnclosingMark
+                            or System.Globalization.UnicodeCategory.ModifierLetter or System.Globalization.UnicodeCategory.ModifierSymbol
+                            => new Dictionary<string, string> { ["phoneme"] = r.ToString() },
+                        _ => new Dictionary<string, string> { ["other"] = r.ToString() },
+                    });
+            }
+            return items;
+        }
         return JsonSerializer.SerializeToElement(new { left = Items(sides[0]), right = Items(sides[1]) });
     }
 }
