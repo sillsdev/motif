@@ -293,6 +293,18 @@ public sealed record ProgressEvent
     /// <summary>Words the report of a Trial of this revision counts at the parser's work cap.</summary>
     public int? WordsAtWorkCap { get; init; }
 
+    /// <summary>
+    /// Word types that went from unparsed before to parsed after in the report of a Trial of this revision
+    /// (<c>summary.gains.attestedGained + summary.gains.generatedGained</c>).
+    /// </summary>
+    public int? WordsGained { get; init; }
+
+    /// <summary>
+    /// Word types that went from parsed before to no parse after in the report of a Trial of this revision
+    /// (<c>summary.wordforms.newNoParseWords</c>).
+    /// </summary>
+    public int? WordsLost { get; init; }
+
     /// <summary>Share of corpus tokens parsed.</summary>
     public double? TokenCoverage { get; init; }
 

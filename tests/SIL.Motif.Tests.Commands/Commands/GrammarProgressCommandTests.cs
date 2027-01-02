@@ -162,7 +162,7 @@ public sealed class GrammarProgressCommandTests : IDisposable
         }
         Assert.Contains("no gold word set", Measure(response, "7a").Reason);
         Assert.Contains("No Proposal has been applied", Measure(response, "13").Reason);
-        Assert.Contains("Reading delta", Measure(response, "12").Reason);
+        Assert.Contains("No Proposal has been applied", Measure(response, "12").Reason);
     }
 
     [Fact]
