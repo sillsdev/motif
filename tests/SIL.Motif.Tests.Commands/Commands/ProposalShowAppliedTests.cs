@@ -39,7 +39,8 @@ public sealed class ProposalShowAppliedTests(PristineProjectFixture pristine)
         return (path, created.Value!.ProposalId, sense);
     }
 
-    private static void RecordApply(string path, string id, Guid sense, string mode, AppliedTrial? trial = null)
+    private static void RecordApply(string path, string id, Guid sense, string mode, AppliedTrial? trial = null,
+        bool writeAppliedLog = true)
     {
         using var database = ProjectMotifDatabase.Open(path);
         var repository = new ProposalRepository(database);
@@ -51,6 +52,25 @@ public sealed class ProposalShowAppliedTests(PristineProjectFixture pristine)
         repository.RecordAppliedReceipt(new Receipt(proposal, digest, false, "baseline", "applied", [effect], "sha256:effect",
             new AppliedLogEntry(proposal.ToGuid(), 1, "2026-11-19T10:00:00Z", "tester", digest[7..], "My message", mode))
         { Trial = trial, FirstTrialUtc = trial is null ? null : "2026-11-18T09:00:00Z" });
+        if (writeAppliedLog)
+            AppendAppliedLogEntry(path, proposal.ToGuid(), digest[7..], mode);
+    }
+
+    private static void AppendAppliedLogEntry(string fwDataPath, Guid proposalId, string intentDigestHex, string mode)
+    {
+        var xml = File.ReadAllText(fwDataPath);
+        const string closing = "</languageproject>";
+        var entry = $"""
+            <rt class="CmResource" guid="{Guid.NewGuid():D}" ownerguid="{Guid.NewGuid():D}">
+            <Name>
+            <Uni>Motif|2|20261119T100000Z|tester|{intentDigestHex}|{mode}|My message</Uni>
+            </Name>
+            <Version val="{proposalId:D}" />
+            </rt>
+            """;
+        var at = xml.LastIndexOf(closing, StringComparison.Ordinal);
+        Assert.True(at >= 0, "Expected </languageproject> in fixture fwdata.");
+        File.WriteAllText(fwDataPath, xml.Insert(at, entry + "\n"));
     }
 
     [Fact]
@@ -320,5 +340,79 @@ public sealed class ProposalShowAppliedTests(PristineProjectFixture pristine)
 
         var record = ProposalCommands.Show(new ShowProposalRequest(path, Version, id), TestActors.Person).Value!.AppliedRecord!;
         Assert.Equal("unknown", record.Mode);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RestoredPreApplyProjectIsRefusedByProposalTrialAndWarnedByShow(bool latest)
+    {
+        var (path, id, sense) = Finalized("restored-pre-apply-" + latest);
+        var preApply = File.ReadAllBytes(path);
+        RecordApply(path, id, sense, "person", new AppliedTrial("job/kept", TrialStandingKind.Current, null, "green",
+            DateTimeOffset.Parse("2026-11-18T09:30:00Z", System.Globalization.CultureInfo.InvariantCulture)));
+        File.WriteAllBytes(path, preApply);
+
+        var trial = ProposalTrialReads.Run(new ProposalTrialRequest(path, id, Latest: latest), TestActors.Person);
+
+        Assert.False(trial.Succeeded);
+        Assert.Equal("apply.applied-not-in-project", trial.Refusal?.Code);
+        Assert.Equal("apply.applied-not-in-project", ProposalTrialReads.AppliedRefusal(path, id)?.Code);
+
+        var shown = ProposalCommands.Show(new ShowProposalRequest(path, Version, id), TestActors.Person);
+        Assert.True(shown.Succeeded, shown.Refusal?.Message);
+        Assert.Equal("applied", shown.Value!.Status);
+        Assert.NotNull(shown.Value.AppliedRecord);
+        Assert.False(shown.Value.AppliedRecord!.InProject);
+        var rendered = SIL.Motif.Projection.Rendering.ProjectionTextRenderer.Render(shown.Value);
+        Assert.Contains("not found in project's applied log", rendered, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RestoredPreApplyProjectRefusesTrialRowsInsteadOfSayingAlreadyApplied()
+    {
+        var (path, id, sense) = Finalized("restored-pre-apply-rows");
+        RecordApply(path, id, sense, "person", writeAppliedLog: false);
+        var folder = MachineScope.UniqueScratch("motif-restored-rows-");
+        try
+        {
+            Directory.CreateDirectory(folder);
+            var written = ProposalTrialReads.Run(new ProposalTrialRequest(path, id,
+                Out: Path.Combine(folder, "rows.jsonl"), Select: "rows"), TestActors.Person);
+
+            Assert.False(written.Succeeded);
+            Assert.Equal("apply.applied-not-in-project", written.Refusal?.Code);
+        }
+        finally
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void StaleBaselineOlderThanApplyDoesNotTriggerRestoredProjectWarning()
+    {
+        var (path, id, sense) = Finalized("stale-baseline-applied");
+        var root = MachineScope.UniqueScratch("motif-stale-baseline-");
+        try
+        {
+            var captured = SIL.Motif.Commands.Baselines.BaselineCaptureCommand.Capture(
+                new SIL.Motif.Commands.Baselines.BaselineCaptureRequest(path, NoBackground: true), root);
+            Assert.True(captured.Succeeded, captured.Refusal?.Message);
+
+            RecordApply(path, id, sense, "person", new AppliedTrial("job/kept", TrialStandingKind.Current, null, "green",
+                DateTimeOffset.Parse("2026-11-18T09:30:00Z", System.Globalization.CultureInfo.InvariantCulture)));
+
+            var answer = ReadTrial(new ProposalTrialRequest(path, id));
+            Assert.Equal("proposal-applied", answer["state"]!.GetValue<string>());
+
+            var shown = ProposalCommands.Show(new ShowProposalRequest(path, Version, id), TestActors.Person);
+            Assert.True(shown.Succeeded, shown.Refusal?.Message);
+            Assert.Null(shown.Value!.AppliedRecord!.InProject);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
     }
 }

@@ -1166,6 +1166,15 @@ public sealed class ApplyPromotionGatingAndSweepTests
         Assert.False(again.Succeeded);
         Assert.Equal("apply.applied-not-in-project", again.Refusal!.Code);
         Assert.Equal(beforeApply, File.ReadAllBytes(_fwDataPath));
+
+        var trial = SIL.Motif.Commands.Review.ProposalTrialReads.Run(
+            new ProposalTrialRequest(_fwDataPath, proposalId), TestActors.Person);
+        Assert.False(trial.Succeeded);
+        Assert.Equal("apply.applied-not-in-project", trial.Refusal!.Code);
+
+        var shown = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, proposalId), TestActors.Person);
+        Assert.True(shown.Succeeded, shown.Refusal?.Message);
+        Assert.False(shown.Value!.AppliedRecord!.InProject);
     }
 
     [Fact]

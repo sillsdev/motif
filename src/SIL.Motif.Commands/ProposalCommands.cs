@@ -1467,7 +1467,13 @@ public static partial class ProposalCommands
                 Links = meta.Links.Count == 0 ? null : meta.Links,
             };
             if (string.Equals(detail.Status, ProposalLifecycle.ToWire(ProposalStatus.Applied), StringComparison.Ordinal))
-                detail = detail with { AppliedRecord = ProposalAppliedRecord.Read(database, detail.ProposalId) };
+            {
+                var record = ProposalAppliedRecord.Read(database, detail.ProposalId);
+                if (record is not null && CanonicalId.TryParse(detail.ProposalId, out var canonical) &&
+                    AppliedLogFileCheck.TryContainsProposal(project.FullFwDataPath, canonical.ToGuid()) == false)
+                    record = record with { InProject = false };
+                detail = detail with { AppliedRecord = record };
+            }
             detail = detail with
             {
                 Comments = detail.Comments?.Select(comment => comment with
