@@ -76,7 +76,13 @@ Tools marked **full** are reached only with `--profile full`; the rest are in th
    Rationale (`motif_set_rationale`, full).
    Read [references/guide-sync.md](references/guide-sync.md) and [references/black-guidance.md](references/black-guidance.md) first.
    Spelling calls (variants, rejected non-standard forms) go in the Guide section "Spelling variants and non-standard forms"; its rejected list is `motif_query(from: "wordforms", where: "spelling-status=incorrect")`.
-8. **Sweep weekly**: disable, Trial, bisect, delete what a rule context already implies.
+8. **Sweep weekly**: disable, Trial, bisect, delete what a rule context already implies. In the late cleanup
+   phase (after the major rules are live), **review near-identical phonological rules**: list phonological
+   rules with `motif_query(from: "objects", project: "<p>.fwdata", where: "class is phonological_rule", select: "+detail")`,
+   group those whose input, output, or context differs in one segment or class, and try replacing them
+   simplest first (natural class, then phonological features, then alpha variables). Trial each replacement;
+   keep the separate rules if a word loses a reading, a false reading appears, or parser work rises beyond the
+   gate's limit, and record why (advisory, never blocking; ADR 0022). Traps and full steps:
    [references/encode-and-record.md](references/encode-and-record.md)
 
 ## Hard rules

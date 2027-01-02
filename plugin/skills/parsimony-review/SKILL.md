@@ -46,6 +46,32 @@ and `motif_trial` when the recipe requires parser checks. Finalize only when the
 person to review. A pending ruling does not suppress a live finding; it takes effect after a
 person Applies the Proposal and Motif later refreshes the project.
 
+## Review near-identical phonological rules
+
+In the late cleanup phase (after the major rules are live), run this named cleanup step. It is advisory and
+never blocks (ADR 0022).
+
+1. **List and group:** read all phonological rules with
+   `motif_query(from: "objects", project: "<p>.fwdata", where: "class is phonological_rule", select: "+detail")`
+   (default profile). Review every group of near-identical phonological rules whose input, output, or context
+   differs in one segment or class.
+2. **Replace simplest first:** try the simplest replacement first — (a) one rule over a natural class, then
+   (b) phonological features, then (c) alpha variables.
+3. **Trial and decide:** Trial each replacement. Keep the separate rules if a word loses a reading, a false
+   reading appears, or parser work rises beyond the gate's limit, and record why.
+
+Watch for these traps:
+
+- **Listed classes change meaning once features exist:** once any phonological feature is defined, the rule-based
+  parser reads a segment-listed natural class as the features its members share, so it can match more segments
+  than listed (Black, *Conceptual Introduction to Morphological Parsing in FieldWorks*, section 6.3.2). Check
+  every existing listed class, not only merged rules.
+- **Characters without features:** give every phoneme features (including hyphens and other marks) or test words
+  containing them, because a character with no features matches every feature class.
+- **Rule order:** one simultaneous rule may not feed or bleed later rules as separate ordered rules did.
+- **Alpha variables on the input:** check parser parity carefully.
+- **Similar is not always the same process:** rules that look alike may differ in exclusions or inflection classes.
+
 ## Boundaries
 
 - Do not use arbitrary SQL, raw property writes, or a generated LibLCM Mutation Plan as canonical

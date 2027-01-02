@@ -33,3 +33,30 @@ number) is `motif_wordform_dispose(forms: ["<form>"], project: "<p>.fwdata", cat
 
 Disable, Trial, bisect, delete over alternates, variants, one-host features and tags that a rule context already
 implies. Done when removed objects, identical parses and newly opened hypotheses are reported.
+
+### Review near-identical phonological rules
+
+Run this named cleanup step in the late cleanup phase, after the major rules are live. It is advisory and never
+blocks (ADR 0022).
+
+1. **List and group:** read all phonological rules with
+   `motif_query(from: "objects", project: "<p>.fwdata", where: "class is phonological_rule", select: "+detail")`.
+   Group every set of near-identical rules whose input, output, or context differs in one segment or class.
+2. **Replace simplest first:** try one replacement at a time, in order:
+   - (a) one rule over a natural class,
+   - (b) phonological features,
+   - (c) alpha variables.
+3. **Trial and decide:** Trial each replacement with `motif_trial`. Keep the separate rules if a word loses a
+   reading, a false reading appears, or parser work rises beyond the gate's limit, and record why.
+
+Watch for these traps before keeping a merged rule:
+
+- **Listed classes change meaning once features exist:** once any phonological feature is defined, the rule-based
+  parser reads a segment-listed natural class as the features its members share, so it can match more segments
+  than listed (Black, *Conceptual Introduction to Morphological Parsing in FieldWorks*, section 6.3.2). Check
+  every existing listed class, not only the merged rules.
+- **Characters without features:** give every phoneme features (including hyphens and other marks) or test words
+  containing them, because a character with no features matches every feature class.
+- **Rule order:** one simultaneous rule may not feed or bleed later rules as separate ordered rules did.
+- **Alpha variables on the input:** check parser parity carefully.
+- **Similar is not always the same process:** rules that look alike may differ in exclusions or inflection classes.
