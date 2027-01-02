@@ -44,9 +44,23 @@ internal sealed class MorphCatalog
     private IReadOnlyDictionary<string, LexiconInflType> _inflTypes = new Dictionary<string, LexiconInflType>(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyDictionary<string, IReadOnlySet<string>> _approved = new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal);
     private IReadOnlyDictionary<string, IReadOnlySet<string>>? _approvedFolded;
+    private IReadOnlySet<string> _wholeEntryForms = new HashSet<string>(StringComparer.Ordinal);
 
     /// <summary>An allomorph's form exactly as the project writes it in its default vernacular writing system; null when it is blank or the lexicon has no such allomorph.</summary>
     public string? ListedForm(string allomorph) => _listedForms.GetValueOrDefault(allomorph);
+
+    /// <summary>NFD keys of non-affix entries' vernacular forms in the lexicon.</summary>
+    public IReadOnlySet<string> WholeEntryForms => _wholeEntryForms;
+
+    /// <summary>Whether <paramref name="form"/> matches a non-affix entry's vernacular form (by <see cref="SIL.Motif.Contract.Dispositions.WordTypeKey.Of"/>).</summary>
+    public bool HasWholeEntry(string form) => _wholeEntryForms.Contains(SIL.Motif.Contract.Dispositions.WordTypeKey.Of(form));
+
+    /// <summary>The same lexicon with the whole-entry forms a test supplies.</summary>
+    internal MorphCatalog WithWholeEntries(IEnumerable<string> forms)
+    {
+        _wholeEntryForms = new HashSet<string>(forms.Select(SIL.Motif.Contract.Dispositions.WordTypeKey.Of), StringComparer.Ordinal);
+        return this;
+    }
 
     /// <summary>What the lexicon holds for an irregular inflectional variant type (<c>LexEntryInflType</c>) id; null when unknown.</summary>
     public LexiconInflType? InflType(string id) => _inflTypes.TryGetValue(id, out var info) ? info : null;
@@ -105,6 +119,7 @@ internal sealed class MorphCatalog
         return new MorphCatalog(byMsa, _entries, writingSystem, Forms)
         {
             _allomorphs = _allomorphs, _categories = _categories, _listedForms = _listedForms, _inflTypes = _inflTypes, _approved = _approved, _approvedFolded = _approvedFolded,
+            _wholeEntryForms = _wholeEntryForms,
             AnalysisWritingSystems = AnalysisWritingSystems, VernacularWritingSystem = VernacularWritingSystem, File = File, FromParseState = FromParseState,
         };
     }
@@ -247,6 +262,7 @@ internal sealed class MorphCatalog
         return new MorphCatalog(catalog._byMsa, catalog._entries, catalog.GlossWritingSystem, lexicon.Forms)
         {
             _allomorphs = lexicon.Allomorphs, _categories = [.. lexicon.Categories], _listedForms = lexicon.ListedForms, _inflTypes = lexicon.InflTypes, _approved = lexicon.ApprovedAnalyses,
+            _wholeEntryForms = lexicon.WholeEntryForms,
             AnalysisWritingSystems = lexicon.AnalysisWritingSystems, VernacularWritingSystem = lexicon.VernacularWritingSystem, File = path, FromParseState = fromParseState,
         };
     }

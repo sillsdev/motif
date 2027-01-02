@@ -33,6 +33,12 @@ public static class ReadingColumns
     /// <summary>A where and group column: the stem allomorph and the morph after it, as headword/gloss:form + next, or <c>(end)</c> when the stem is last.</summary>
     public const string StemNext = "stem-next";
 
+    /// <summary>Whether every reading of the word is built (compound, derived, or mixed); null otherwise.</summary>
+    public const string Built = "built";
+
+    /// <summary>Span-free gloss sequence for each distinct reading (<c>part + part</c>).</summary>
+    public const string PartsGloss = "parts-gloss";
+
     /// <summary>A group column only: the morphemes of the query's <c>realizes</c> predicates that the word carries.</summary>
     public const string Realizes = "realizes";
 
@@ -57,6 +63,8 @@ public static class ReadingColumns
             [StemAllomorph] = new(StemAllomorph, RequiresSpans: true),
             [StemPrev] = new(StemPrev, RequiresSpans: true),
             [StemNext] = new(StemNext, RequiresSpans: true),
+            [Built] = new(Built, RequiresSpans: false),
+            [PartsGloss] = new(PartsGloss, RequiresSpans: false),
             [Realizes] = new(Realizes, RequiresSpans: true),
         };
 
@@ -81,6 +89,10 @@ public static class ReadingColumns
     public static IReadOnlyList<string> Values(WordReadings? word, string column, Func<WordReading, bool>? keepReading = null)
     {
         if (word is null) return [];
+        if (column == Built)
+            return BuiltReadings.Classify(word) is { } built ? [built] : [];
+        if (column == PartsGloss)
+            return BuiltReadings.PartsGlosses(word);
         if (column == MorphSeq)
             return [.. word.Readings.Where(reading => keepReading?.Invoke(reading) ?? true).Select(Once).Distinct(StringComparer.Ordinal)];
         if (column is Stem or StemAllomorph or StemNext or StemPrev)

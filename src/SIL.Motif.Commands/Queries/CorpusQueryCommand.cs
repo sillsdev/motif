@@ -230,6 +230,18 @@ public static class CorpusQueryCommand
                 return Invalid("disposition joins the project's standing word type dispositions, which only the words subject reads: motif query words --project <fwdata> --where 'disposition exists'.");
             if (request.Guides is null && QueryExprTools.Leaves(where).Select(leaf => leaf.Field).Concat(groupsColumns ?? []).Contains("guide"))
                 return Invalid("guide joins the project's Grammar Guide, which only the words subject reads: motif query words --project <fwdata> --where 'guide exists'.");
+            var dictColumnUsed = request.WithDictionaryMeaning || QueryExprTools.Leaves(where).Select(leaf => leaf.Field).Concat(groupsColumns ?? []).Contains(CorpusFormsQuery.DictionaryMeaningColumn);
+            if (request.DictionaryLookup is not null && (wantsDraft || request.WhatIfRetire is not null))
+                return CommandOutcome<CorpusFormsResponse>.Refused(SubjectEngine.RefusalFor(ReadSubjects.Words,
+                    "--dictionary does not apply with --at draft: or --at retire: (those what-if modes replace rows with whatIf/whatIfDraft).",
+                    "dictionary", [], ReadSubjects.Words.Example + " --at baseline --no-parse --dictionary headwords.tsv"));
+            if (dictColumnUsed && request.DictionaryLookup is null)
+                return CommandOutcome<CorpusFormsResponse>.Refused(SubjectEngine.RefusalFor(ReadSubjects.Words,
+                    "dictionary-meaning reads meanings from --dictionary <file>; pass --dictionary <file> to use it.",
+                    "dictionary", [], ReadSubjects.Words.Example + " --dictionary headwords.tsv --select form,tokens,dictionary-meaning"));
+            var wholeEntryUsed = request.WithWholeEntry || QueryExprTools.Leaves(where).Select(leaf => leaf.Field).Concat(groupsColumns ?? []).Contains(CorpusFormsQuery.WholeEntryColumn);
+            if (wholeEntryUsed && request.WholeEntries is null && catalog is null && MorphCatalog.LexiconPath(request.ProjectPath, request.GrammarPath) is null)
+                return CommandOutcome<CorpusFormsResponse>.Refused(ReadingsIdRefusals.MorphsNeedProject(null).Refusal);
             if (QueryExprTools.Leaves(where).Select(leaf => leaf.Field).FirstOrDefault(RemovedChange) is { } removed) return RenamedChange(removed);
             if (WhereColumnRefusal(where, request.BaselineGrammarPath is not null || request.BaselineExportPath is not null) is { } badWhere) return CommandOutcome<CorpusFormsResponse>.Refused(badWhere);
             var baselineColumns = QueryExprTools.Leaves(where).Select(leaf => leaf.Field).Concat(groupsColumns ?? []).Where(BaselineSet.IsColumn).ToList();
@@ -361,6 +373,8 @@ public static class CorpusQueryCommand
         MorphSeqPlan? seqPlan = null;
         StructureMap? draftStructure = null;
         MorphCatalog? draftCatalog = null;
+        MorphCatalog? loadedCatalog = catalog;
+        LowercasePass? lookupCasing = null;
         IReadingIdentity? targetIdentity = null;
         WordsExportBody? exportBody = null;
         ExportHeader? vsExport = null;
@@ -404,6 +418,7 @@ public static class CorpusQueryCommand
                 }
                 if (needsEntries.Count > 0 && loaded is null) throw ReadingsRefusals.NeedsProject(needsEntries[0], catalogFailure);
                 var catalogUsed = loaded;
+                loadedCatalog = loaded;
                 draftCatalog = loaded;
                 if (wantsDraft && catalogUsed is null) throw new QueryRefusalException(new Refusal(RefusalCodes.QueryReadingsNeedsProject, FailureReason.InvalidArgument,
                     "--at draft: follows the Draft's objects through the project's lexicon, which could not be read. Pass --project <fwdata>." + (catalogFailure is null ? "" : " " + catalogFailure)));
@@ -498,6 +513,7 @@ public static class CorpusQueryCommand
                 else if (comparing) pairingInfo = new CorpusPairing(PairingKinds.Form, "an export holds each word under the spelling it was parsed as", allCorpusWords.Count, 0, 0);
                 var atWords = pairing is null ? words : [.. words.Select(pairing.AtForm).Distinct(StringComparer.Ordinal)];
                 var atCasing = CasingFor(request.GrammarPath!, catalogUsed?.VernacularWritingSystem, atWords);
+                lookupCasing = atCasing;
                 var atParseWords = atCasing.Expand(atWords).Words;
                 var coveringWords = budgetSelection.IsLimited ? allCorpusWords : (approvedOnly ? [.. corpus.Words.Select(word => word.Form)] : null);
                 var needsSpans = NeedsSpans(where, groupsColumns, request, signatureForm);
@@ -713,6 +729,35 @@ public static class CorpusQueryCommand
             if (!matcher.Succeeded) return CommandOutcome<CorpusFormsResponse>.Refused(matcher.Refusal!);
             phon = new PhonSession(matcher.Value!, segmentTest: segmentTest);
         }
+        var wantsWholeEntry = request.WithWholeEntry || QueryExprTools.Leaves(where).Select(leaf => leaf.Field).Concat(groupsColumns ?? []).Contains(CorpusFormsQuery.WholeEntryColumn);
+        if (wantsWholeEntry && request.WholeEntries is null && loadedCatalog is null)
+        {
+            var projectStart = clock.Elapsed.TotalMilliseconds;
+            loadedCatalog = (read ?? new CatalogRead()).Load(request.ProjectPath, request.GrammarPath, out var wholeEntryFailure, withForms: false);
+            Phase("project", projectStart);
+            if (loadedCatalog is null)
+                return CommandOutcome<CorpusFormsResponse>.Refused(ReadingsIdRefusals.MorphsNeedProject(wholeEntryFailure).Refusal);
+        }
+        if ((wantsWholeEntry || request.DictionaryLookup is not null) && lookupCasing is null)
+        {
+            try
+            {
+                var lexPath = MorphCatalog.LexiconPath(request.ProjectPath, request.GrammarPath) ?? "";
+                lookupCasing = CasingFor(lexPath, loadedCatalog?.VernacularWritingSystem, [.. corpus.Words.Select(word => word.Form)]);
+            }
+            catch (QueryRefusalException refused) { return CommandOutcome<CorpusFormsResponse>.Refused(refused.Refusal); }
+        }
+        Func<string, bool>? isWholeEntry = null;
+        if (request.WholeEntries is { } providedWholeEntries)
+            isWholeEntry = word => providedWholeEntries.Contains(SIL.Motif.Contract.Dispositions.WordTypeKey.Of(word))
+                || (lookupCasing?.LowercaseOf(word) is { } lower && providedWholeEntries.Contains(SIL.Motif.Contract.Dispositions.WordTypeKey.Of(lower)));
+        else if (wantsWholeEntry && loadedCatalog is not null)
+            isWholeEntry = word => loadedCatalog.HasWholeEntry(word)
+                || (lookupCasing?.LowercaseOf(word) is { } lower && loadedCatalog.HasWholeEntry(lower));
+        Func<string, string?>? lowercaseOf = lookupCasing is null ? null : lookupCasing.LowercaseOf;
+        Func<string, string?>? dictionaryLookup = request.DictionaryLookup is { } rawDictionary
+            ? word => rawDictionary(word, lowercaseOf)
+            : null;
         var queryStart = clock.Elapsed.TotalMilliseconds;
         try
         {
@@ -720,7 +765,8 @@ public static class CorpusQueryCommand
             if (seqPlan is not null) lowered = OnlyViaLowering.Lower(seqPlan.Lowered);
             // Rows of a narrowed parse would call every other word absent, so they carry no readings.
             var rowReadings = approvedOnly ? null : readings;
-            var selected = CorpusFormsQuery.Run(corpus, lowered, phon, rowReadings, seqPlan?.Tests, twins, baseline, request.WithParse, request.WithCause, request.WithMorphSeq, request.WithAmbiguity);
+            var selected = CorpusFormsQuery.Run(corpus, lowered, phon, rowReadings, seqPlan?.Tests, twins, baseline, request.WithParse, request.WithCause, request.WithMorphSeq, request.WithAmbiguity,
+                request.WithBuilt, request.WithPartsGloss, request.WithWholeEntry, request.WithDictionaryMeaning, isWholeEntry, dictionaryLookup);
             // Rows are built as they are read, so these stay lazy and no list of every row exists.
             if (realizes is not null) selected = selected.Map(row => row with { Realizes = realizes.HitsFor(row.Form) });
             if (request.PatternOf is { } patternOf && readings is not null)
@@ -733,7 +779,7 @@ public static class CorpusQueryCommand
             var matched = rows.Count;
             var matchedRows = rows;
             ValueGroups? groups = groupsColumns is null ? null : CorpusFormsQuery.Group(corpus, rows, groupsColumns, rowReadings, twins, baseline,
-                seqPlan is null ? null : seqPlan.Tests.ReadingFilter(seqPlan.Lowered));
+                seqPlan is null ? null : seqPlan.Tests.ReadingFilter(seqPlan.Lowered), isWholeEntry, dictionaryLookup);
             if (groups is not null && realizes is not null && groupsColumns is [ReadingColumns.Realizes])
                 groups = groups with { Groups = [.. groups.Groups, .. realizes.Sets.Select(set => set.Morpheme).Distinct(StringComparer.Ordinal)
                     .Where(morpheme => groups.Groups.All(group => group.Key != morpheme)).Order(StringComparer.Ordinal).Select(morpheme => new ValueGroup(morpheme, [morpheme], 0, 0, null))] };
@@ -998,7 +1044,11 @@ public static class CorpusQueryCommand
     private static List<string> NamedReadingColumns(QueryExpr? where, IReadOnlyList<string>? groupColumns, CorpusFormsRequest request) =>
     [
         .. QueryExprTools.Leaves(where).Select(leaf => leaf.Field).Concat(groupColumns ?? [])
-            .Concat(request.WithCause ? [ReadingColumns.Cause] : []).Concat(request.WithMorphSeq ? [ReadingColumns.MorphSeq] : []).Concat(request.WithAmbiguity ? [ReadingColumns.Ambiguity] : [])
+            .Concat(request.WithCause ? [ReadingColumns.Cause] : [])
+            .Concat(request.WithMorphSeq ? [ReadingColumns.MorphSeq] : [])
+            .Concat(request.WithAmbiguity ? [ReadingColumns.Ambiguity] : [])
+            .Concat(request.WithBuilt ? [ReadingColumns.Built] : [])
+            .Concat(request.WithPartsGloss ? [ReadingColumns.PartsGloss] : [])
             .Where(ReadingColumns.IsColumn).Distinct(StringComparer.Ordinal),
     ];
 
