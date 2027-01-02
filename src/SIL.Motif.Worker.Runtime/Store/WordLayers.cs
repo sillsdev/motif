@@ -22,7 +22,8 @@ namespace SIL.Motif.Worker.Store;
 /// A chain is a layer and its bases. A later layer's row for a word wins, and a layer removes nothing: which words
 /// belong to an Assessment is for the caller's word list to say. A layer that <see cref="Append"/> writes over a base
 /// holds rows only for the words whose result differs, and the time of every word of its list: a word it inherits reads
-/// with its result, that time, and none of what the base's run judged beyond correctness and standing. The parser's raw signature is not stored, and a word
+/// with its result, its base's recorded time (since the match includes parser work), <see cref="AssessedWord.TimeNotKept"/>
+/// set because this run kept no time of its own, and none of what the base's run judged beyond correctness and standing. The parser's raw signature is not stored, and a word
 /// with <see cref="AssessedWord.Analyses"/> is refused. Every call works inside the caller's transaction.
 /// </remarks>
 internal static class WordLayers
@@ -706,10 +707,10 @@ internal static class WordLayers
             }
         }
 
-        // A word the newest layer has no row for gave the result of its base, and its time in that run is not kept.
+        // An inherited row matched its base's parser work, so the base's time stays usable while TimeNotKept stays set.
         if (whole && chain.Count > 1)
             foreach (var (word, row) in winners.ToList())
-                if (!own.Contains(word)) winners[word] = row with { ElapsedMs = null, IsInherited = true };
+                if (!own.Contains(word)) winners[word] = row with { IsInherited = true };
 
         if (words is null || layerOrder) return winners.Values;
         var ordered = new List<Row>(winners.Count);

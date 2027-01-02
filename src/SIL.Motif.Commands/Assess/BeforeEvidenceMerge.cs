@@ -1,4 +1,6 @@
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Parser;
+using SIL.Motif.Worker.Runtime.Review;
 using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands.Assess;
@@ -20,6 +22,7 @@ internal static class BeforeEvidenceMerge
     {
         if (parts.Count == 0) return null;
         var first = parts[0];
+        var afterLimit = after.Invocation?.PerWordTimeoutMs;
         // A run over exactly the Trial's list is read as stored; any other run holds words the Trial never measured.
         var afterSelection = after.Selection.Words.ToHashSet(StringComparer.Ordinal);
         if (parts.Count == 1 && afterSelection.SetEquals(first.Selection.Words) && SameMarks(first, after)) return first;
@@ -28,13 +31,28 @@ internal static class BeforeEvidenceMerge
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
         var wanted = (after.Words ?? []).Select(word => word.Word).ToHashSet(StringComparer.Ordinal);
         var byWord = new Dictionary<string, (int Part, List<AssessedWord> Rows)>(StringComparer.Ordinal);
+        AssessmentRecord? header = null;
+        var headerShortened = false;
         for (var index = 0; index < parts.Count; index++)
         {
             var part = parts[index];
-            if (parts.Count > 1 && !TrialWorkComparison.AreCompatible(part, after, sameBaseline: true)) continue;
+            var partLimit = part.Invocation?.PerWordTimeoutMs;
+            var shortened = ParserTimeLimitRule.Shortens(partLimit, afterLimit);
+            if (parts.Count > 1)
+            {
+                if (!TrialWorkComparison.AreHeadersCompatible(part, after, sameBaseline: true)) continue;
+                if (!shortened && !ParserTimeLimitRule.StoredServes(partLimit, afterLimit, part.Words ?? [])) continue;
+            }
+            if (header is null || (headerShortened && !shortened))
+            {
+                header = part;
+                headerShortened = shortened;
+            }
             foreach (var word in part.Words ?? [])
             {
                 if (!wanted.Contains(word.Word)) continue;
+                // A shortened part contributes only words that finished within the present limit, so a reparsed row wins.
+                if (shortened && !WordFitsLimit(partLimit, afterLimit, word)) continue;
                 if (!byWord.TryGetValue(word.Word, out var held)) byWord[word.Word] = (index, [word]);
                 else if (held.Part == index) held.Rows.Add(word);
                 else if (held.Rows.Any(row => row.IsIncomplete) && !word.IsIncomplete) byWord[word.Word] = (index, [word]);
@@ -46,9 +64,10 @@ internal static class BeforeEvidenceMerge
                 LowercaseOf = marks[row.Word].LowercaseOf,
                 OccurrenceCount = marks[row.Word].OccurrenceCount,
             }).ToArray();
-        return first.Details is AssessmentRecordDetails.Words details
-            ? first with { Details = details with { Rows = rows } }
-            : first;
+        var basis = header ?? first;
+        return basis.Details is AssessmentRecordDetails.Words details
+            ? basis with { Details = details with { Rows = rows } }
+            : basis;
     }
 
     private static bool SameMarks(AssessmentRecord before, AssessmentRecord after)
@@ -69,14 +88,21 @@ internal static class BeforeEvidenceMerge
     {
         uncovered = 0;
         if (parts.Count == 0) return null;
+        var candidateLimit = candidate.Invocation?.PerWordTimeoutMs;
         var rows = new Dictionary<string, AssessedWord>(StringComparer.Ordinal);
         foreach (var part in parts)
+        {
+            var partLimit = part.Invocation?.PerWordTimeoutMs;
+            var shortened = ParserTimeLimitRule.Shortens(partLimit, candidateLimit);
             foreach (var word in part.Words ?? [])
             {
+                // Drop words that do not fit a shortened limit so an old row cannot override the fresh parse.
+                if (shortened && !WordFitsLimit(partLimit, candidateLimit, word)) continue;
                 var good = !word.IsIncomplete && word.Correctness is not null;
                 if (!rows.TryGetValue(word.Word, out var held) || (held.IsIncomplete || held.Correctness is null) && good)
                     rows[word.Word] = word;
             }
+        }
         var needed = (candidate.Words ?? []).Select(word => word.Word).Distinct(StringComparer.Ordinal).ToArray();
         uncovered = needed.Count(word => !rows.ContainsKey(word));
         var first = parts[0];
@@ -89,4 +115,8 @@ internal static class BeforeEvidenceMerge
             }
             : null;
     }
+
+    private static bool WordFitsLimit(int? partLimit, int? targetLimit, AssessedWord word) =>
+        !ParseEnding.Of(word.Outcome, word.Morphology).Stopped &&
+        ParserTimeLimitRule.WordFits(partLimit, targetLimit, word.ElapsedMs);
 }

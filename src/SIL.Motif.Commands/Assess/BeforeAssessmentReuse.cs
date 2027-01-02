@@ -346,13 +346,6 @@ internal static class BeforeAssessmentReuse
                     Refuse("word reuse facts unavailable" + Named(record));
                     continue;
                 }
-                // Every reader of a before run sees all its rows, so a slower word would outrank its fresh parse.
-                if (ParserTimeLimitRule.Shortens(invocation.PerWordTimeoutMs, (int?)scope.PerWordLimit?.TotalMilliseconds) &&
-                    detail.Words.Count(wanted.Contains) != detail.CompleteWords!.Count)
-                {
-                    Refuse("time limit shortened and not all words fit" + Named(record));
-                    continue;
-                }
                 // The stored digest covers the run's own rows, so the current approvals are read over those same words.
                 if (!morphologyOnly && scope.Collect.Contains(AssessmentKind.Correctness) && !ApprovedExpectationsDigest.Matches(
                     invocation.ApprovedExpectationsSha256,
