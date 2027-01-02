@@ -49,4 +49,10 @@ public sealed record AppliedRecordView(
     /// <summary>What <c>--force</c> went past; absent when the Apply was not forced.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public AppliedForce? Forced { get; init; }
+
+    /// <summary>
+    /// False when the saved project file lacks this Proposal's applied-log entry; omitted when present or unchecked.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? InProject { get; init; }
 }

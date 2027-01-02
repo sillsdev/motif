@@ -1,5 +1,6 @@
 using System.Text.Json;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.Store;
@@ -126,9 +127,19 @@ internal static class ProposalAppliedRecord
         ProjectStoreCommand.ReadExisting(projectPath, CommandOutcome<Refusal>.Success(NoTrialRows(applied)),
             (database, _) => CommandOutcome<Refusal>.Success(NoTrialRows(database, applied))).Value!;
 
+    /// <summary>Refuses an applied Proposal with a Receipt when the project file lacks its applied-log entry.</summary>
+    internal static Refusal? MissingFromProject(MotifDatabase database, AppliedTrialResult applied)
+    {
+        if (applied.ReceiptId is null || !CanonicalId.TryParse(applied.ProposalId, out var canonical)) return null;
+        return AppliedLogFileCheck.TryContainsProposal(database.Project.FullFwDataPath, canonical.ToGuid()) == false
+            ? ProposalApplyRunner.AppliedNotInProjectRefusal(applied.ProposalId)
+            : null;
+    }
+
     /// <summary>The refusal of a read that needs Trial rows an applied Proposal no longer answers from.</summary>
     internal static Refusal NoTrialRows(MotifDatabase database, AppliedTrialResult applied)
     {
+        if (MissingFromProject(database, applied) is { } missing) return missing;
         string? retainedJobId = null;
         string? retainedAssessmentId = null;
         using (var connection = database.OpenConnection())

@@ -174,6 +174,8 @@ public static class ProjectionTextRenderer
         if (projection.AppliedRecord is { } applied)
         {
             sb.AppendLine($"  applied:   {applied.AppliedUtc} by {applied.User} ({applied.Mode}) {applied.Message}");
+            if (applied.InProject == false)
+                sb.AppendLine("  warning:   not found in project's applied log (a restored backup or Send/Receive may have reverted it); author a new Proposal and run a Trial on it.");
             if (applied.Forced is { } force) sb.Append(ForcedText(force, "  "));
             foreach (var effect in applied.Effects)
                 sb.AppendLine($"    changed: {effect.Field} {JsonSerializer.Serialize(effect.Before)} -> {JsonSerializer.Serialize(effect.After)}");

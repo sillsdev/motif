@@ -64,6 +64,8 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         if (request.JobId is null && request.ReportId is null &&
             ProposalAppliedRecord.ReadTrial(_database, request.ProposalId) is { } applied)
         {
+            if (ProposalAppliedRecord.MissingFromProject(_database, applied) is { } missing)
+                return CommandOutcome<TrialReviewResult>.Refused(missing);
             var answer = NamingKeptReport(request, applied);
             return request.Latest ? BoundLatest(answer) : CommandOutcome<TrialReviewResult>.Success(answer);
         }
@@ -82,7 +84,13 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
                 ? JobStatus.Interrupted : job.Status;
         if (request.ReportId is null && job is null)
         {
-            var none = (TrialReviewResult?)ProposalAppliedRecord.ReadTrial(_database, request.ProposalId) ?? NoTrial(request.ProposalId);
+            if (ProposalAppliedRecord.ReadTrial(_database, request.ProposalId) is { } appliedRecord)
+            {
+                if (ProposalAppliedRecord.MissingFromProject(_database, appliedRecord) is { } missing)
+                    return CommandOutcome<TrialReviewResult>.Refused(missing);
+                return request.Latest ? BoundLatest(appliedRecord) : CommandOutcome<TrialReviewResult>.Success(appliedRecord);
+            }
+            var none = NoTrial(request.ProposalId);
             return request.Latest ? BoundLatest(none) : CommandOutcome<TrialReviewResult>.Success(none);
         }
         if (request.Latest)
