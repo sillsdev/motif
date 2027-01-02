@@ -1298,6 +1298,103 @@ public sealed class ProjectPublishCommandTests : IDisposable
         Assert.Contains("--private-word", checkedCopy.PrivateWordsNote, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void PrivateWordMatchesAcrossNfcAndNfdForms()
+    {
+        Edit((cache, _) =>
+        {
+            var entry = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+            var sense = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+            entry.SensesOS.Add(sense);
+            sense.GeneralNote.set_String(cache.DefaultAnalWs, Ts(cache, "Author: ZzJos\u00e9 and ZzMari\u0301a"));
+        });
+
+        var publishOutcome = ProjectPublishCommand.Publish(
+            new ProjectPublishRequest(Project, Copy, PrivateWords: ["ZzJose\u0301"]), TestActors.Person);
+        Assert.False(publishOutcome.Succeeded);
+        Assert.Equal(RefusalCodes.ProjectPublishUnsafe, publishOutcome.Refusal!.Code);
+        Assert.Contains("holds a private word in 1 place", publishOutcome.Refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("ZzJos\u00e9", publishOutcome.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("ZzJose\u0301", publishOutcome.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+
+        var checkOutcome = ProjectPublishCommand.Check(
+            new ProjectPublishCheckRequest(Project, PrivateWords: ["ZzMar\u00eda"]));
+        Assert.False(checkOutcome.Succeeded);
+        Assert.Equal(RefusalCodes.ProjectPublishUnsafe, checkOutcome.Refusal!.Code);
+        Assert.Contains("holds a private word in 1 place", checkOutcome.Refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("ZzMar\u00eda", checkOutcome.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("ZzMari\u0301a", checkOutcome.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void MultipleFilesWithPrivateWordInFileNameAreAllCounted()
+    {
+        const string word = "ZzMultiFile";
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(Project)!, "WritingSystemStore", $"qaa-{word.ToLowerInvariant()}.ldml"),
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?><ldml><identity><language type=\"qaa\"/></identity></ldml>");
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(Project)!, "WritingSystemStore", $"qab-{word.ToLowerInvariant()}.ldml"),
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?><ldml><identity><language type=\"qab\"/></identity></ldml>");
+
+        var checkOutcome = ProjectPublishCommand.Check(
+            new ProjectPublishCheckRequest(Project, PrivateWords: [word]));
+
+        Assert.False(checkOutcome.Succeeded);
+        Assert.Equal(RefusalCodes.ProjectPublishUnsafe, checkOutcome.Refusal!.Code);
+        Assert.Contains("holds a private word in 2 places", checkOutcome.Refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(word, checkOutcome.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void PrivateWordInMalformedOrMachineNamedFileNameIsNotEchoed()
+    {
+        const string word = "ZzBadXmlName";
+        var badName = Environment.MachineName.Length >= 3
+            ? $"qaa-{Environment.MachineName.ToLowerInvariant()}-{word.ToLowerInvariant()}.ldml"
+            : $"qaa-{word.ToLowerInvariant()}.ldml";
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(Project)!, "WritingSystemStore", badName), "<broken");
+
+        var checkOutcome = ProjectPublishCommand.Check(
+            new ProjectPublishCheckRequest(Project, PrivateWords: [word]));
+
+        Assert.False(checkOutcome.Succeeded);
+        Assert.Equal(RefusalCodes.ProjectPublishUnsafe, checkOutcome.Refusal!.Code);
+        Assert.Contains("cannot be read as XML", checkOutcome.Refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(word, checkOutcome.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+
+        var scan = MotifPublicationScan.Read(
+            [(Path.GetFileName(Project), Project), ("WritingSystemStore/" + badName, Path.Combine(Path.GetDirectoryName(Project)!, "WritingSystemStore", badName))],
+            new HashSet<Guid>(), [word]);
+        var combined = string.Join("; ", MotifScanRefusal.Grouped(scan.Refusals));
+        Assert.DoesNotContain(word, combined, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void PrivateWordInFwDataCommentPiAndUrlEncodedLinkIsRefused()
+    {
+        const string wordComment = "ZzFwComment";
+        const string wordPi = "ZzFwPi";
+        const string wordEncoded = "Zz Encoded";
+        var xml = File.ReadAllText(Project);
+        var insertAt = xml.IndexOf("<rt ", StringComparison.Ordinal);
+        Assert.True(insertAt > 0);
+        xml = xml.Insert(insertAt, $"<!-- {wordComment} --><?motif-note {wordPi}?>");
+        var closeAt = xml.LastIndexOf("</languageproject>", StringComparison.Ordinal);
+        Assert.True(closeAt > 0);
+        xml = xml.Insert(closeAt,
+            $"<rt class=\"RnGenericRec\" guid=\"{Guid.NewGuid():D}\"><Title><AUni ws=\"en\"><Run externalLink=\"https://example.org/Zz%20Encoded\">link</Run></AUni></Title></rt>");
+        File.WriteAllText(Project, xml);
+
+        var checkOutcome = ProjectPublishCommand.Check(
+            new ProjectPublishCheckRequest(Project, PrivateWords: [wordComment, wordPi, wordEncoded]));
+
+        Assert.False(checkOutcome.Succeeded);
+        Assert.Equal(RefusalCodes.ProjectPublishUnsafe, checkOutcome.Refusal!.Code);
+        Assert.Contains("holds a private word in 3 places", checkOutcome.Refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(wordComment, checkOutcome.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(wordPi, checkOutcome.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Encoded", checkOutcome.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static int CountListedPlaces(string message)
     {
         var marker = "; the first 10: ";

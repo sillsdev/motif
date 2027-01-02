@@ -93,13 +93,17 @@ public sealed class ProjectCopyArgvTests : IDisposable
         var refusedCheck = await Run("project", "publish-check", "--project", namedCopy,
             "--private-word", "zzblockedname", "--private-word", "zzother", "--json");
         Assert.NotEqual(0, refusedCheck.ExitCode);
+        Assert.DoesNotContain("zzblockedname", refusedCheck.Error, StringComparison.OrdinalIgnoreCase);
         using (var doc = JsonDocument.Parse(refusedCheck.Error))
         {
             Assert.Equal("project.publish-unsafe", doc.RootElement.GetProperty("code").GetString());
             var message = doc.RootElement.GetProperty("message").GetString()!;
             Assert.Contains("holds a private word in 1 place", message, StringComparison.Ordinal);
-            Assert.DoesNotContain("zzblockedname", message, StringComparison.OrdinalIgnoreCase);
         }
+
+        var blankPrivateWord = await Run("project", "publish-check", "--project", to, "--private-word", "   ", "--json");
+        Assert.NotEqual(0, blankPrivateWord.ExitCode);
+        Assert.Contains("project.invalid", blankPrivateWord.Error, StringComparison.Ordinal);
     }
 
     [Fact]

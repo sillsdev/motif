@@ -159,7 +159,8 @@ public static class ProjectPublishCommand
         catch (MotifPublishUnsafeException exception)
         {
             return Refused(RefusalCodes.ProjectPublishUnsafe, FailureReason.Refused,
-                exception.Message + " Nothing was published.", ("projectPath", source));
+                exception.Message + " Nothing was published.",
+                ("projectPath", MotifPublicationScan.RedactPathIfPrivate(source, privateWords)));
         }
         catch (ProjectWritingSystemsUnavailableException failure)
         {
@@ -271,14 +272,20 @@ public static class ProjectPublishCommand
                     if (lines.Count > 0)
                         return CommandOutcome<ProjectPublishCheckResponse>.Refused(new Refusal(RefusalCodes.ProjectPublishUnsafe,
                             FailureReason.Refused, string.Join("; ", lines) + ".",
-                            new Dictionary<string, string>(StringComparer.Ordinal) { ["projectPath"] = source }));
+                            new Dictionary<string, string>(StringComparer.Ordinal)
+                            {
+                                ["projectPath"] = MotifPublicationScan.RedactPathIfPrivate(source, privateWords),
+                            }));
                 }
             }
             catch (Exception exception) when (exception is MotifPublishUnsafeException or System.Xml.XmlException)
             {
                 return CommandOutcome<ProjectPublishCheckResponse>.Refused(new Refusal(RefusalCodes.ProjectPublishUnsafe,
                     FailureReason.Refused, exception.Message,
-                    new Dictionary<string, string>(StringComparer.Ordinal) { ["projectPath"] = source }));
+                    new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["projectPath"] = MotifPublicationScan.RedactPathIfPrivate(source, privateWords),
+                    }));
             }
             return CommandOutcome<ProjectPublishCheckResponse>.Success(new ProjectPublishCheckResponse(
                 source, issues.Count, issues.Count(issue => issue.OtherFields.Count > 0), issues.Count(issue => !issue.Numbered),
