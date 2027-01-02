@@ -512,4 +512,330 @@ public sealed class GenerateBatchQueryTests
             Directory.Delete(tempRoot, true);
         }
     }
+
+    private const string AmbiguousAffixRow = $$"""
+        {"cause":{"code":"ambiguous_identity","message":"GenerateRequestAmbiguousIdentity: entry {{AffixEntry}} and MSA {{AffixMsa}} resolve to multiple compiled morphemes"},"code":"ambiguous_identity","id":"r1","line":1,"message":"GenerateRequestAmbiguousIdentity: entry {{AffixEntry}} and MSA {{AffixMsa}} resolve to multiple compiled morphemes","status":"error","type":"error"}
+        """;
+
+    private static string SingleLine(string json) => json.Replace("\r", " ").Replace("\n", " ");
+
+    private static GenerateBatchQuery.CompiledMorphemeRules RulesMap(params ((string Entry, string Msa) Key, string[] Rules)[] entries) =>
+        new(entries.ToDictionary(item => (item.Key.Entry.ToLowerInvariant(), item.Key.Msa.ToLowerInvariant()),
+            item => (IReadOnlyList<string>)item.Rules));
+
+    [Fact]
+    public void ARequestLineEmitsRuleIdOnlyWhenPresent()
+    {
+        var plain = new GenerateBatchQuery.PlannedLine(1, "a", Entry, null, Msa, [[Affix]]).ToLine(null, null);
+        using (var doc = JsonDocument.Parse(plain))
+            Assert.False(doc.RootElement.GetProperty("cell").GetProperty("msas")[0][0].TryGetProperty("ruleId", out _));
+
+        var pinned = new GenerateBatchQuery.PlannedLine(1, "a", Entry, null, Msa, [[Affix with { RuleId = "mr-2" }]]).ToLine(null, null);
+        using (var doc = JsonDocument.Parse(pinned))
+            Assert.Equal("mr-2", doc.RootElement.GetProperty("cell").GetProperty("msas")[0][0].GetProperty("ruleId").GetString());
+    }
+
+    [Fact]
+    public void ParseCompiledMorphemeRulesReadsTemplatesAndAffixRulesAndDeduplicatesSenses()
+    {
+        var json = $$"""
+            {
+              "type": "result",
+              "templates": [
+                {
+                  "slots": [
+                    {
+                      "affixes": [
+                        { "ruleId": "mr-b", "entryGuid": "{{AffixEntry.ToUpperInvariant()}}", "msaGuid": "{{AffixMsa}}" },
+                        { "ruleId": "mr-b", "entryGuid": "{{AffixEntry}}", "msaGuid": "{{AffixMsa}}" },
+                        { "ruleId": "mr-a", "entryGuid": "{{AffixEntry}}", "msaGuid": "{{AffixMsa}}" }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "affixRules": [
+                { "ruleId": "mr-c", "entryGuid": "{{AffixEntry}}", "msaGuid": "{{AffixMsa}}" },
+                { "ruleId": "mr-d", "entryGuid": "{{Entry}}", "msaGuid": "{{Msa}}" }
+              ]
+            }
+            """;
+
+        var parsed = GenerateBatchQuery.ParseCompiledMorphemeRules(json);
+
+        Assert.Null(parsed.Failure);
+        Assert.Equal(["mr-a", "mr-b", "mr-c"], parsed.ByIdentity![(AffixEntry, AffixMsa)]);
+        Assert.Equal(["mr-d"], parsed.ByIdentity[(Entry, Msa)]);
+    }
+
+    [Fact]
+    public void AnAmbiguousAffixRowExpandsAcrossCompiledRulesAndLabelsEachOutputRow()
+    {
+        var path = OutPath();
+        try
+        {
+            var sent = new List<string[]>();
+            var invoker = new FakeInvoker(request =>
+            {
+                sent.Add(request.Lines.ToArray());
+                if (sent.Count == 1)
+                {
+                    File.WriteAllLines(request.OutPath, [SingleLine(AmbiguousAffixRow)]);
+                }
+                else
+                {
+                    var row1 = SingleLine(OkRow).Replace("\"id\":\"a\"", "\"id\":\"r1\"").Replace("\"line\":1", "\"line\":1");
+                    var row2 = SingleLine(OkRow).Replace("\"id\":\"a\"", "\"id\":\"r1\"").Replace("\"line\":1", "\"line\":2")
+                        .Replace("\"surface\":\"rannas\"", "\"surface\":\"rannat\"");
+                    File.WriteAllLines(request.OutPath, [row1, row2]);
+                }
+                return Completed();
+            });
+            var plan = new GenerateBatchQuery.Planned(
+                [new GenerateBatchQuery.PlannedLine(1, "r1", Entry, null, Msa, [[Affix]])], [], false);
+
+            var outcome = GenerateBatchQuery.Generate(new GenerateBatchRequest("p", "b", path), TestActors.Person,
+                invoker, "0.67.0", "g.fwdata", "sha256:ab", "baseline", plan, CancellationToken.None,
+                () => RulesMap(((AffixEntry, AffixMsa), ["mr-1", "mr-2"])));
+
+            var summary = Assert.IsType<GenerateBatchResponse>(outcome.Value);
+            Assert.True(summary.Complete);
+            Assert.Equal(2, summary.Rows);
+            Assert.Equal(2, summary.Status["ok"]);
+            Assert.Equal(0, summary.Status["error"]);
+            Assert.Equal(2, summary.Surfaces);
+            Assert.Equal(2, sent.Count);
+            Assert.Equal(2, sent[1].Length);
+            using (var r1 = JsonDocument.Parse(sent[1][0]))
+                Assert.Equal("mr-1", r1.RootElement.GetProperty("cell").GetProperty("msas")[0][0].GetProperty("ruleId").GetString());
+            using (var r2 = JsonDocument.Parse(sent[1][1]))
+                Assert.Equal("mr-2", r2.RootElement.GetProperty("cell").GetProperty("msas")[0][0].GetProperty("ruleId").GetString());
+
+            var lines = File.ReadAllLines(path);
+            Assert.Equal(2, lines.Length);
+            using var out1 = JsonDocument.Parse(lines[0]);
+            using var out2 = JsonDocument.Parse(lines[1]);
+            Assert.Equal(1, out1.RootElement.GetProperty("line").GetInt32());
+            Assert.Equal(0, out1.RootElement.GetProperty("cellIndex").GetInt32());
+            Assert.Equal($"{AffixMsa}#mr-1", out1.RootElement.GetProperty("comboKey").GetString());
+            Assert.Equal("mr-1", out1.RootElement.GetProperty("cell")[0].GetProperty("ruleId").GetString());
+            Assert.Equal("rannas", out1.RootElement.GetProperty("surfaces")[0].GetProperty("surface").GetString());
+            Assert.Equal(1, out2.RootElement.GetProperty("line").GetInt32());
+            Assert.Equal(0, out2.RootElement.GetProperty("cellIndex").GetInt32());
+            Assert.Equal($"{AffixMsa}#mr-2", out2.RootElement.GetProperty("comboKey").GetString());
+            Assert.Equal("mr-2", out2.RootElement.GetProperty("cell")[0].GetProperty("ruleId").GetString());
+            Assert.Equal("rannat", out2.RootElement.GetProperty("surfaces")[0].GetProperty("surface").GetString());
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(path)!, true);
+        }
+    }
+
+    [Fact]
+    public void TwoAmbiguousAffixesInOneCombinationExpandToTheirCartesianProduct()
+    {
+        var path = OutPath();
+        try
+        {
+            var sent = new List<string[]>();
+            var invoker = new FakeInvoker(request =>
+            {
+                sent.Add(request.Lines.ToArray());
+                if (sent.Count == 1)
+                    File.WriteAllLines(request.OutPath, [SingleLine(AmbiguousAffixRow)]);
+                else
+                    File.WriteAllLines(request.OutPath, Enumerable.Range(1, request.Lines.Count)
+                        .Select(n => SingleLine(OkRow).Replace("\"id\":\"a\"", "\"id\":\"r1\"").Replace("\"line\":1", $"\"line\":{n}")));
+                return Completed();
+            });
+            var plan = PlanOfTwoMorphemeCell();
+
+            var outcome = GenerateBatchQuery.Generate(new GenerateBatchRequest("p", "b", path), TestActors.Person,
+                invoker, "0.67.0", "g.fwdata", "sha256:ab", "baseline", plan, CancellationToken.None,
+                () => RulesMap(((Deriv.EntryGuid, Deriv.MsaGuid), ["d1", "d2"]), ((Affix.EntryGuid, Affix.MsaGuid), ["a1", "a2"])));
+
+            var summary = Assert.IsType<GenerateBatchResponse>(outcome.Value);
+            Assert.True(summary.Complete);
+            Assert.Equal(4, summary.Rows);
+            var keys = File.ReadAllLines(path).Select(line =>
+            {
+                using var doc = JsonDocument.Parse(line);
+                return doc.RootElement.GetProperty("comboKey").GetString()!;
+            }).ToArray();
+            Assert.Equal(
+            [
+                $"{Deriv.MsaGuid}#d1+{AffixMsa}#a1",
+                $"{Deriv.MsaGuid}#d1+{AffixMsa}#a2",
+                $"{Deriv.MsaGuid}#d2+{AffixMsa}#a1",
+                $"{Deriv.MsaGuid}#d2+{AffixMsa}#a2",
+            ], keys);
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(path)!, true);
+        }
+    }
+
+    [Fact]
+    public void AnAmbiguousRowOverTheExpansionCapKeepsTheErrorAndExplainsWhy()
+    {
+        var path = OutPath();
+        try
+        {
+            var invoker = new FakeInvoker(request =>
+            {
+                File.WriteAllLines(request.OutPath, [SingleLine(AmbiguousAffixRow)]);
+                return Completed();
+            });
+            var combo = Enumerable.Range(0, 14).Select(_ => Affix).ToArray();
+            var plan = new GenerateBatchQuery.Planned(
+                [new GenerateBatchQuery.PlannedLine(1, "r1", Entry, null, Msa, [combo])], [], false);
+
+            var outcome = GenerateBatchQuery.Generate(new GenerateBatchRequest("p", "b", path), TestActors.Person,
+                invoker, "0.67.0", "g.fwdata", "sha256:ab", "baseline", plan, CancellationToken.None,
+                () => RulesMap(((AffixEntry, AffixMsa), ["mr-1", "mr-2"])));
+
+            var summary = Assert.IsType<GenerateBatchResponse>(outcome.Value);
+            Assert.False(summary.Complete);
+            Assert.Equal(1, summary.Status["error"]);
+            Assert.Equal(1, summary.Causes[GenerateBatchQuery.AmbiguousIdentityCode]);
+            using var doc = JsonDocument.Parse(Assert.Single(File.ReadAllLines(path)));
+            Assert.Contains("exceed 10000 combinations", doc.RootElement.GetProperty("cause").GetProperty("message").GetString());
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(path)!, true);
+        }
+    }
+
+    [Fact]
+    public void AnAmbiguousRowWhoseCellHasNoMultiRuleMorphemeOrWhoseTemplatesLookupFailsKeepsTheError()
+    {
+        var path = OutPath();
+        try
+        {
+            var invoker = new FakeInvoker(request =>
+            {
+                File.WriteAllLines(request.OutPath, [SingleLine(AmbiguousAffixRow)]);
+                return Completed();
+            });
+            var plan = new GenerateBatchQuery.Planned(
+                [new GenerateBatchQuery.PlannedLine(1, "r1", Entry, null, Msa, [[Affix]])], [], false);
+
+            var singleRule = GenerateBatchQuery.Generate(new GenerateBatchRequest("p", "b", path), TestActors.Person,
+                invoker, "0.67.0", "g.fwdata", "sha256:ab", "baseline", plan, CancellationToken.None,
+                () => RulesMap(((AffixEntry, AffixMsa), ["only-one"])));
+            Assert.Equal(1, singleRule.Value!.Status["error"]);
+            using (var doc = JsonDocument.Parse(Assert.Single(File.ReadAllLines(path))))
+                Assert.Equal(GenerateBatchQuery.AmbiguousIdentityCode, doc.RootElement.GetProperty("cause").GetProperty("code").GetString());
+
+            var failedLookup = GenerateBatchQuery.Generate(new GenerateBatchRequest("p", "b", path, Force: true), TestActors.Person,
+                invoker, "0.67.0", "g.fwdata", "sha256:ab", "baseline", plan, CancellationToken.None,
+                () => new GenerateBatchQuery.CompiledMorphemeRules(null, "templates unavailable."));
+            Assert.Equal(1, failedLookup.Value!.Status["error"]);
+            using (var doc = JsonDocument.Parse(Assert.Single(File.ReadAllLines(path))))
+                Assert.Contains("templates unavailable.", doc.RootElement.GetProperty("cause").GetProperty("message").GetString());
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(path)!, true);
+        }
+    }
+
+    [Fact]
+    public void AnExpandedRowThatGeneratesEmptyInSurfaceOrderStillRunsTheOrderProbe()
+    {
+        var path = OutPath();
+        try
+        {
+            var calls = 0;
+            var invoker = new FakeInvoker(request =>
+            {
+                calls++;
+                if (calls == 1)
+                    File.WriteAllLines(request.OutPath, [SingleLine(AmbiguousAffixRow)]);
+                else if (calls == 2)
+                    File.WriteAllLines(request.OutPath,
+                    [
+                        NoneAt(1).Replace("\"comboKey\":\"-\"", $"\"comboKey\":\"{Deriv.MsaGuid}+{AffixMsa}\""),
+                        SingleLine(OkRow).Replace("\"id\":\"a\"", "\"id\":\"r1\"").Replace("\"line\":1", "\"line\":2"),
+                    ]);
+                else
+                    File.WriteAllLines(request.OutPath, [SingleLine(OkRow)]);
+                return Completed();
+            });
+            var plan = PlanOfTwoMorphemeCell();
+
+            var outcome = GenerateBatchQuery.Generate(new GenerateBatchRequest("p", "b", path), TestActors.Person,
+                invoker, "0.67.0", "g.fwdata", "sha256:ab", "baseline", plan, CancellationToken.None,
+                () => RulesMap(((AffixEntry, AffixMsa), ["mr-1", "mr-2"])));
+
+            var summary = Assert.IsType<GenerateBatchResponse>(outcome.Value);
+            Assert.Equal(3, calls);
+            Assert.Equal(1, summary.Causes[GenerateBatchQuery.GeneratedEmptyOrderCode]);
+            var rows = File.ReadAllLines(path).Select(line => JsonDocument.Parse(line).RootElement).ToArray();
+            var probed = Assert.Single(rows, row => row.GetProperty("status").GetString() == "none");
+            Assert.Equal($"{Deriv.MsaGuid}+{AffixMsa}#mr-1", probed.GetProperty("comboKey").GetString());
+            Assert.Equal(1, probed.GetProperty("line").GetInt32());
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(path)!, true);
+        }
+    }
+
+    [Fact]
+    public void AnIncompleteAmbiguousRetryMarksTheRunIncompleteAndWritesNoResultRows()
+    {
+        var path = OutPath();
+        try
+        {
+            var calls = 0;
+            var invoker = new FakeInvoker(request =>
+            {
+                calls++;
+                if (calls == 1)
+                {
+                    File.WriteAllLines(request.OutPath, [SingleLine(AmbiguousAffixRow)]);
+                    return Completed();
+                }
+                File.WriteAllLines(request.OutPath, [SingleLine(OkRow).Replace("\"id\":\"a\"", "\"id\":\"r1\"")]);
+                return new PanGlossOutcome.TimedOut(TimeSpan.FromMinutes(10), "stopped during retry.");
+            });
+            var plan = new GenerateBatchQuery.Planned(
+                [new GenerateBatchQuery.PlannedLine(1, "r1", Entry, null, Msa, [[Affix]])], [], false);
+
+            var outcome = GenerateBatchQuery.Generate(new GenerateBatchRequest("p", "b", path), TestActors.Person,
+                invoker, "0.67.0", "g.fwdata", "sha256:ab", "baseline", plan, CancellationToken.None,
+                () => RulesMap(((AffixEntry, AffixMsa), ["mr-1", "mr-2"])));
+
+            var summary = Assert.IsType<GenerateBatchResponse>(outcome.Value);
+            Assert.False(summary.Complete);
+            Assert.Equal("timed_out", summary.StopReason);
+            Assert.Equal(1, summary.Status["ok"]);
+            Assert.Equal(1, summary.Status["error"]);
+            Assert.Equal(1, summary.Causes["no-result"]);
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(path)!, true);
+        }
+    }
+
+    [Fact]
+    public void PanGlossSurfaceReadsServeTemplatesCapabilityOnlyWhenAffixRulesAreDeclared()
+    {
+        var node = System.Text.Json.Nodes.JsonNode.Parse(SIL.Motif.Tests.PanGloss.WhyNotRecordedTests.Recorded("describe"))!;
+        var ops = (System.Text.Json.Nodes.JsonObject)node["interfaces"]!["serveOps"]!;
+
+        ops.Remove("templates");
+        Assert.NotNull(PanGlossSurface.ReadDescription(node.ToJsonString(), out _)!.ServeTemplatesRefusal());
+
+        ops["templates"] = System.Text.Json.Nodes.JsonNode.Parse("""{"version":1,"derivationAnswer":["strata"]}""");
+        Assert.NotNull(PanGlossSurface.ReadDescription(node.ToJsonString(), out _)!.ServeTemplatesRefusal());
+
+        ops["templates"] = System.Text.Json.Nodes.JsonNode.Parse("""{"version":1,"derivationAnswer":["strata","affixRules","compoundRules"]}""");
+        Assert.Null(PanGlossSurface.ReadDescription(node.ToJsonString(), out _)!.ServeTemplatesRefusal());
+    }
 }

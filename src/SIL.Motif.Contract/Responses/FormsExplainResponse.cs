@@ -15,7 +15,9 @@ public static class FormsExplainSchema
 /// <param name="MsaGuid">The morphosyntactic analysis's GUID, lowercase.</param>
 /// <param name="MsaClass">The analysis's LibLCM class, such as <c>MoStemMsa</c>.</param>
 /// <param name="Form">The entry's headword or lexeme form, or null when the project gave none.</param>
-public sealed record FormsExplainMorpheme(string EntryGuid, string MsaGuid, string MsaClass, string? Form);
+/// <param name="RuleId">PanGloss's compiled rule id when needed to distinguish multiple morphemes sharing one analysis; omitted otherwise.</param>
+public sealed record FormsExplainMorpheme(string EntryGuid, string MsaGuid, string MsaClass, string? Form,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RuleId = null);
 
 /// <summary>The rule PanGloss applied in one step.</summary>
 /// <param name="Kind">The rule's kind, such as <c>phon</c> or <c>morph</c>.</param>
