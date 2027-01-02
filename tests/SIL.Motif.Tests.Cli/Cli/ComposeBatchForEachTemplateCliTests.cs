@@ -96,7 +96,7 @@ public sealed class ComposeBatchForEachTemplateCliTests : IDisposable
             "--for-each", "@" + ids, "--template", template, "--json");
         Assert.Equal(0, fromIds.ExitCode);
         var idsResult = JsonNode.Parse(fromIds.Output)!.AsObject();
-        Assert.Equal(1, idsResult["intents"]!.AsArray().Count);
+        Assert.Single(idsResult["intents"]!.AsArray());
 
         Assert.Equal(0, Run("new", "--project", _project, "--draft", "del-query").ExitCode);
         var fromQuery = Run("compose-batch", "--draft", "del-query", "--project", _project,
@@ -104,7 +104,7 @@ public sealed class ComposeBatchForEachTemplateCliTests : IDisposable
             "--template", template, "--json");
         Assert.True(fromQuery.ExitCode == 0, fromQuery.Output + fromQuery.Error);
         var queryResult = JsonNode.Parse(fromQuery.Output)!.AsObject();
-        Assert.Equal(1, queryResult["intents"]!.AsArray().Count);
+        Assert.Single(queryResult["intents"]!.AsArray());
         Assert.Equal("compose-delete-lexical-entry",
             queryResult["intents"]![0]!["verb"]!.GetValue<string>());
     }
@@ -223,7 +223,7 @@ public sealed class ComposeBatchForEachTemplateCliTests : IDisposable
         var staged = Run("compose-batch", "--draft", "literal-target", "--project", _project,
             "--rows", rows, "--template", template, "--json");
         Assert.True(staged.ExitCode == 0, staged.Output + staged.Error);
-        Assert.Equal(1, JsonNode.Parse(staged.Output)!["intents"]!.AsArray().Count);
+        Assert.Single(JsonNode.Parse(staged.Output)!["intents"]!.AsArray());
     }
 
     [Fact]
