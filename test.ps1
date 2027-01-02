@@ -84,6 +84,9 @@
   .PARAMETER AllowEmptyFilter
   Let a -Filter that matches nothing pass, for a filter that is expected to select nothing on this platform.
 
+  .PARAMETER Force
+  Run the tests even when stile has a reusable pass for this filtered check. On a failure, the earlier pass is revoked.
+
   .NOTES
   Idle scheduling class: when this process runs under SCHED_IDLE (chrt -i 0) or MOTIF_IDLE_CLASS=1, it takes the CPU
   nobody else wants. MSBuild nodes, xUnit threads per host and the halved shards are raised toward the core count,
@@ -174,7 +177,8 @@ param(
     [string] $RunShard,
     [ValidatePattern('\A[A-Za-z0-9-]+\z')]
     [string] $ResultsSuffix,
-    [switch] $HangDump
+    [switch] $HangDump,
+    [switch] $Force
 )
 
 Set-StrictMode -Version Latest
@@ -227,6 +231,12 @@ $ciRun = Test-MotifCiRun
 if (-not (Confirm-MotifFullRun -All:$All -RunShard $RunShard -Quarantined:$Quarantined `
         -PlanShards $PlanShards -Project $Project -Filter $Filter -AllHere $AllHere -CI $ciRun -RepoRoot $repoRoot `
         -ProjectSecondsPath (Join-Path $repoRoot 'tests/test-project-seconds.json'))) { exit 1 }
+Import-Module (Join-Path $repoRoot 'tools/MotifCheckKey.psm1') -Force
+if ($Filter -and $Project -and -not $ciRun -and -not ($SkipBuild -or $Changed -or $PullRequestBase -or $PlanShards -or $RunShard -or $HangDump -or $Explain -or $Quarantined -or $ResultsSuffix -or $AllHere)) {
+    $keyed = Invoke-MotifKeyedTest -RepoRoot $repoRoot -Configuration $Configuration -Project $Project -Filter $Filter `
+        -All:$All -System:$System -AllowEmptyFilter:$AllowEmptyFilter -NoProcessSweep:$NoProcessSweep -Force:$Force
+    if ($null -ne $keyed) { exit $keyed }
+}
 $solution = Join-Path $repoRoot 'Motif.sln'
 $testsRoot = [IO.Path]::GetFullPath((Join-Path $repoRoot 'tests')) + [IO.Path]::DirectorySeparatorChar
 $env:MOTIF_DEVELOPER_COMMANDS = '1'
@@ -266,7 +276,6 @@ $processLock = Enter-MotifWorktreeLock -RepoRoot $repoRoot -Context 'Motif tests
 Import-Module (Join-Path $repoRoot 'tools/MotifWarmCopy.psm1') -Force
 $unfinishedCopy = Clear-MotifIncompleteWarmCopy -RepoRoot $repoRoot
 if ($unfinishedCopy) { Write-Host $unfinishedCopy -ForegroundColor Yellow }
-Import-Module (Join-Path $repoRoot 'tools/MotifCheckKey.psm1') -Force
 # The tree as the run found it, for its receipt.
 $receiptSource = Get-MotifReceiptSource -RepoRoot $repoRoot
 $testFilter = $null # stays null, and out of the receipt, unless the caller gave a filter or runs the whole suite

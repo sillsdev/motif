@@ -235,7 +235,7 @@ try {
     Import-Module (Join-Path $PSScriptRoot 'MotifGateStamp.psm1')
     $snapshot = Get-MotifTreeSnapshot -RepoRoot $root
     foreach ($name in 'CI', 'GITHUB_ACTIONS', 'MOTIF_UPDATE_GOLDEN', 'MOTIF_SAMPLES_UPDATE_EXPECTED', 'MOTIF_NOBODY_KNOWS', 'MOTIF_PANGLOSS_EXE',
-        'MOTIF_PREPUSH_UNKEYED', 'VSTEST_HOST_PATH', 'VSTestConsolePath', 'DOTNET_HOST_PATH', 'WarningsAsErrors', 'LOCAL_NUGET_REPO', 'FixtureProperty') {
+        'MOTIF_PREPUSH_UNKEYED', 'MOTIF_TEST_UNKEYED', 'VSTEST_HOST_PATH', 'VSTestConsolePath', 'DOTNET_HOST_PATH', 'WarningsAsErrors', 'LOCAL_NUGET_REPO', 'FixtureProperty') {
         [Environment]::SetEnvironmentVariable($name, '1')
         $key = Get-Key -Snapshot $snapshot
         Remove-Item -LiteralPath "Env:$name"
@@ -272,9 +272,9 @@ $keyed = Invoke-MotifKeyedPrePush -RepoRoot $PSScriptRoot -Configuration $Config
 if ($null -ne $keyed) { exit $keyed }
 "$env:MOTIF_GATE_STAMPS$env:MOTIF_PREPUSH_REBUILD$env:STILE_RUN_VOID" | Set-Content $env:HOME/../saw
 $ErrorActionPreference = 'Stop'
-if (Test-Path $env:HOME/../during.ps1) { & $env:HOME/../during.ps1 }
+if (Test-Path $env:HOME/../during.ps1) { $global:LASTEXITCODE = 0; & $env:HOME/../during.ps1; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
 '@
-    Set-File 'module.psm1' "Import-Module '$PSScriptRoot/MotifCheckKey.psm1'`nExport-ModuleMember -Function Invoke-MotifKeyedPrePush" $work
+    Set-File 'module.psm1' "Import-Module '$PSScriptRoot/MotifCheckKey.psm1'`nExport-ModuleMember -Function Invoke-MotifKeyedPrePush, Invoke-MotifKeyedTest" $work
     Set-File '.gitignore' "bin/`nobj/`n*.local.txt"
     $env:PATH = "$work/bin-fake:$env:PATH"
     Import-Module (Join-Path $PSScriptRoot 'MotifCheckKey.psm1')
@@ -326,6 +326,120 @@ if (Test-Path $env:HOME/../during.ps1) { & $env:HOME/../during.ps1 }
     Set-File 'docs/notes.local.txt' 'x'
     if (-not (Invoke-Keyed "Set-Content '$root/docs/notes.local.txt' 'y'; Set-Content '$root/docs/notes.local.txt' 'x'")) {
         throw 'An ignored input changed and restored during the check must void the pass.'
+    }
+    Remove-Item -Recurse -Force "$root/docs" -ErrorAction Ignore
+
+    # Filtered test.ps1 runs share the same keyed wrapper with check name test-filter.
+    Set-File 'test.ps1' @'
+param([string] $Configuration, [string[]] $Project, [string] $Filter, [switch] $SkipBuild,
+    [switch] $All, [switch] $System, [switch] $AllowEmptyFilter, [switch] $NoProcessSweep, [switch] $Force)
+Import-Module $env:HOME/../module.psm1
+$keyed = Invoke-MotifKeyedTest -RepoRoot $PSScriptRoot -Configuration $Configuration -Project $Project -Filter $Filter `
+    -SkipBuild:$SkipBuild -All:$All -System:$System -AllowEmptyFilter:$AllowEmptyFilter -NoProcessSweep:$NoProcessSweep -Force:$Force
+if ($null -ne $keyed) { exit $keyed }
+"$env:MOTIF_GATE_STAMPS|$env:MOTIF_TEST_UNKEYED|$env:STILE_RUN_VOID|$Configuration|$($Project -join ',')|$Filter|$All|$System|$AllowEmptyFilter|$NoProcessSweep" | Set-Content $env:HOME/../saw-test
+$ErrorActionPreference = 'Stop'
+if (Test-Path $env:HOME/../during.ps1) { $global:LASTEXITCODE = 0; & $env:HOME/../during.ps1; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
+'@
+    function Invoke-KeyedTest([string] $TestConfiguration = 'Debug', [string[]] $TestProject = @('Beta', 'Alpha'),
+        [string] $TestFilter = '(FullyQualifiedName~Alpha|Name~Beta)&Category!=Slow',
+        [switch] $SkipBuild, [switch] $All, [switch] $System, [switch] $AllowEmptyFilter, [switch] $NoProcessSweep,
+        [switch] $Force, [string] $During) {
+        Remove-Item -LiteralPath "$work/bin-fake/void", "$work/bin-fake/arguments", "$work/saw-test", "$work/during.ps1" -ErrorAction Ignore
+        if ($During) { Set-File 'during.ps1' $During $work }
+        $script:code = Invoke-MotifKeyedTest -RepoRoot $root -Configuration $TestConfiguration -Project $TestProject `
+            -Filter $TestFilter -SkipBuild:$SkipBuild -All:$All -System:$System `
+            -AllowEmptyFilter:$AllowEmptyFilter -NoProcessSweep:$NoProcessSweep -Force:$Force
+        return [IO.File]::Exists("$work/bin-fake/void")
+    }
+    Set-File 'help' 'stile run --class C -- cmd' "$work/bin-fake"
+    if ($null -ne (Invoke-MotifKeyedTest -RepoRoot $root -Configuration Debug -Project 'Alpha' -Filter 'Name~One')) {
+        throw 'A stile without keys must not be used for filtered tests.'
+    }
+    Set-File 'help' 'stile run --class C --key K --reuse-pass 24h -- cmd' "$work/bin-fake"
+    if ((Invoke-KeyedTest) -or $code -ne 0) { throw "An undisturbed filtered test keeps its pass (exit $code)." }
+    $testGiven = Get-Content -LiteralPath "$work/bin-fake/arguments" -Raw
+    if ($testGiven -cnotmatch "--name`ntest-filter`n--key`n(motif:test-filter:[0-9a-f]{64})`n--reuse-pass`n24h`n") {
+        throw "stile was asked for filtered test: $testGiven"
+    }
+    $testKey = $Matches[1]
+    if ($testKey -cnotmatch '\A[A-Za-z0-9._:/=-]{1,200}\z') { throw "Filtered test key violates stile charset: $testKey" }
+    $expectedSaw = '0|1||Debug|Alpha,Beta|(FullyQualifiedName~Alpha|Name~Beta)&Category!=Slow|False|False|False|False'
+    if ((Get-Content -LiteralPath "$work/saw-test") -cne $expectedSaw) {
+        throw "Filtered test saw '$(Get-Content -LiteralPath "$work/saw-test")', expected '$expectedSaw'."
+    }
+    if ((Invoke-KeyedTest -TestProject @('Beta, Alpha', 'Alpha  Beta')) -or $code -ne 0) {
+        throw "Normalized duplicate project order must pass (exit $code)."
+    }
+    $sameOrderGiven = Get-Content -LiteralPath "$work/bin-fake/arguments" -Raw
+    if ($sameOrderGiven -cnotmatch "--key`n$([regex]::Escape($testKey))`n--reuse-pass`n24h`n") {
+        throw "Project order, commas, or duplicates must not change the key: $sameOrderGiven"
+    }
+    if ((Invoke-KeyedTest -TestFilter 'Name~Other') -or $code -ne 0) { throw "Different filter must pass (exit $code)." }
+    if ((Get-Content -LiteralPath "$work/bin-fake/arguments" -Raw) -match [regex]::Escape($testKey)) {
+        throw 'A different filter must give another key.'
+    }
+    foreach ($variant in @(
+            @{ Name = 'Release'; Args = @{ TestConfiguration = 'Release' }; Saw = '0|1||Release|Alpha,Beta|(FullyQualifiedName~Alpha|Name~Beta)&Category!=Slow|False|False|False|False' }
+            @{ Name = '-All'; Args = @{ All = $true }; Saw = '0|1||Debug|Alpha,Beta|(FullyQualifiedName~Alpha|Name~Beta)&Category!=Slow|True|False|False|False' }
+            @{ Name = '-System'; Args = @{ System = $true }; Saw = '0|1||Debug|Alpha,Beta|(FullyQualifiedName~Alpha|Name~Beta)&Category!=Slow|False|True|False|False' }
+            @{ Name = '-AllowEmptyFilter'; Args = @{ AllowEmptyFilter = $true }; Saw = '0|1||Debug|Alpha,Beta|(FullyQualifiedName~Alpha|Name~Beta)&Category!=Slow|False|False|True|False' }
+            @{ Name = '-NoProcessSweep'; Args = @{ NoProcessSweep = $true }; Saw = '0|1||Debug|Alpha,Beta|(FullyQualifiedName~Alpha|Name~Beta)&Category!=Slow|False|False|False|True' }
+        )) {
+        $splat = $variant.Args
+        if ((Invoke-KeyedTest @splat) -or $code -ne 0) { throw "$($variant.Name) must pass (exit $code)." }
+        if ((Get-Content -LiteralPath "$work/bin-fake/arguments" -Raw) -match [regex]::Escape($testKey)) {
+            throw "$($variant.Name) must give another key."
+        }
+        if ((Get-Content -LiteralPath "$work/saw-test") -cne $variant.Saw) {
+            throw "$($variant.Name) saw '$(Get-Content -LiteralPath "$work/saw-test")', expected '$($variant.Saw)'."
+        }
+    }
+    $allKey = if ((Invoke-KeyedTest -All) -or $code -ne 0) { throw '-All failed.' }
+    else { [regex]::Match((Get-Content -LiteralPath "$work/bin-fake/arguments" -Raw), "--key`n(motif:test-filter:[0-9a-f]{64})`n").Groups[1].Value }
+    $null = Invoke-KeyedTest -System
+    if ((Get-Content -LiteralPath "$work/bin-fake/arguments" -Raw) -match [regex]::Escape($allKey)) {
+        throw '-All and -System must give different keys.'
+    }
+    if ($null -ne (Invoke-MotifKeyedTest -RepoRoot $root -Configuration Debug -Project 'Alpha' -Filter 'Name~One' -SkipBuild)) {
+        throw '-SkipBuild must run unkeyed.'
+    }
+    if ($null -ne (Invoke-MotifKeyedTest -RepoRoot $root -Configuration Debug -Project 'Alpha' -Filter 'Name~One' -All -System)) {
+        throw '-All -System must run unkeyed.'
+    }
+    if ($null -ne (Invoke-MotifKeyedTest -RepoRoot $root -Configuration Debug -Project @(' , ') -Filter 'Name~One')) {
+        throw 'Empty project list must run unkeyed.'
+    }
+    if ($null -ne (Invoke-MotifKeyedTest -RepoRoot $root -Configuration Debug -Project 'Alpha' -Filter '   ')) {
+        throw 'Whitespace filter must run unkeyed.'
+    }
+    $null = Invoke-KeyedTest -Force
+    $forceGiven = Get-Content -LiteralPath "$work/bin-fake/arguments" -Raw
+    if ($forceGiven -cnotmatch "--key`n$([regex]::Escape($testKey))`n" -or $forceGiven -match '--reuse-pass') {
+        throw "-Force filtered test asked stile: $forceGiven"
+    }
+    if (-not (Test-Path "$work/saw-test")) { throw '-Force filtered test must run the check.' }
+    foreach ($name in 'CI', 'GITHUB_ACTIONS', 'MOTIF_TEST_UNKEYED') {
+        [Environment]::SetEnvironmentVariable($name, '1')
+        $skipped = Invoke-MotifKeyedTest -RepoRoot $root -Configuration Debug -Project 'Alpha' -Filter 'Name~One'
+        Remove-Item -LiteralPath "Env:$name"
+        if ($null -ne $skipped) { throw "$name must skip keyed filtered test." }
+    }
+    if (-not (Invoke-KeyedTest -During 'exit 7') -or $code -ne 7) {
+        throw "A failing filtered test must propagate its exit code and keep void (exit $code)."
+    }
+    if (-not (Invoke-KeyedTest -During "Add-Content '$root/src/Alpha/One.cs' '// more'")) {
+        throw 'An edit during a filtered test must void the pass.'
+    }
+    # Confirm test.ps1 excludes -SkipBuild and other unkeyable modes from keying.
+    $realTest = Get-Content -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'test.ps1') -Raw
+    $guardMatch = [regex]::Match($realTest, '(?s)if \(\$Filter -and \$Project[^\n]+\{\s*\$keyed = Invoke-MotifKeyedTest')
+    if (-not $guardMatch.Success) { throw 'test.ps1 Invoke-MotifKeyedTest guard line not found.' }
+    foreach ($excluded in '$ciRun', '$SkipBuild', '$Changed', '$PullRequestBase', '$PlanShards', '$RunShard',
+        '$HangDump', '$Explain', '$Quarantined', '$ResultsSuffix', '$AllHere') {
+        if ($guardMatch.Value -notmatch [regex]::Escape($excluded)) {
+            throw "test.ps1 Invoke-MotifKeyedTest guard must exclude $excluded."
+        }
     }
     Write-Host 'MotifCheckKey tests passed.'
 }
