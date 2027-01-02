@@ -730,7 +730,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 var excused = WordTrialVerdict.MeantToParse(item) && named.ExcusesIncomplete(item, beforeRejected);
                 if (excused || !rejectedBoth || twins.Any(twin => TwinMeasured(twin) && !twin.RejectedBoth))
                     provingSets.UnionWith(declared);
-                if (declared.Length > 0 && !measured && !named.ExcusesIncomplete(item, beforeRejected))
+                if (declared.Length > 0 && !measured && !named.ExcusesIncomplete(item, beforeRejected) &&
+                    !compared.UnchangedCircumfixProjectionFailure)
                     requiredIncomplete = true;
                 if (declared.Length > 0 && formUnmeasured && !excused) unmeasuredForms.Add(item.Word);
             }

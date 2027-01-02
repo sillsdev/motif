@@ -117,10 +117,79 @@ public sealed class WordOutcomeGateRulesTests : IDisposable
         Assert.Equal(finished, manifest.Provenance.FinishedCount);
     }
 
-    private async Task<StoredReviewReport> Publish(TrialReviewObservation before, TrialReviewObservation after)
+    [Fact]
+    public async Task IdenticalCircumfixProjectionFailureWithShiftedOrdinalsDoesNotUnmeasureTrialGate()
     {
-        var inputs = new FrozenReviewInputs("project", _proposal.Value, "scope", "manifest", null, [], [],
-            [Planned with { Word = before.Word }]);
+        var before = new TrialReviewObservation("case", "word", "analysed",
+            Evidence(unavailable: ["circumfix allomorph ordinal 12 is missing occurrence 1"]));
+        var after = new TrialReviewObservation("case", "word", "analysed",
+            Evidence(unavailable: ["circumfix allomorph ordinal 10 is missing occurrence 1"]));
+
+        var manifest = await Publish(before, after);
+        var gate = manifest.Summary.Gate!;
+
+        Assert.Equal(TrialGateState.Green, gate.State);
+        Assert.Empty(gate.StoppedWords);
+    }
+
+    [Fact]
+    public async Task IdenticalCircumfixProjectionFailureInDeclaredGateSetDoesNotUnmeasureTrialGate()
+    {
+        var before = new TrialReviewObservation("case", "word", "analysed",
+            Evidence(unavailable: ["circumfix allomorph ordinal 12 is missing occurrence 1"]));
+        var after = new TrialReviewObservation("case", "word", "analysed",
+            Evidence(unavailable: ["circumfix allomorph ordinal 10 is missing occurrence 1"]));
+        var sets = new[] { new ReviewSetBinding("gold", "gold", "regression", "m", "e", "s", []) };
+        var memberships = new[] { new ReviewMembership("gold", "case", "regression", 1, null, null, []) };
+        var declaration = new TrialGateDeclaration("p", "scope", [new TrialGateSet("gold", "s", "m", "e")]);
+
+        var manifest = await Publish(before, after, sets, memberships, declaration);
+        var gate = manifest.Summary.Gate!;
+
+        Assert.Equal(TrialGateState.Green, gate.State);
+        Assert.Empty(gate.StoppedWords);
+    }
+
+    [Fact]
+    public async Task NewCircumfixProjectionFailureStillUnmeasuresTrialGate()
+    {
+        var before = new TrialReviewObservation("case", "word", "analysed", Evidence());
+        var after = new TrialReviewObservation("case", "word", "analysed",
+            Evidence(unavailable: ["circumfix allomorph ordinal 10 is missing occurrence 1"]));
+
+        var manifest = await Publish(before, after);
+        var gate = manifest.Summary.Gate!;
+
+        Assert.Equal(TrialGateState.Unmeasured, gate.State);
+        Assert.Equal(["word"], gate.StoppedWords);
+    }
+
+    [Fact]
+    public async Task CircumfixProjectionFailureFollowedByRealParseStopStillUnmeasuresTrialGate()
+    {
+        var before = new TrialReviewObservation("case", "word", "analysed",
+            Evidence(unavailable: ["circumfix allomorph ordinal 12 is missing occurrence 1"]));
+        var after = new TrialReviewObservation("case", "word", "capped", Evidence(capped: true));
+
+        var manifest = await Publish(before, after);
+        var gate = manifest.Summary.Gate!;
+
+        Assert.Equal(TrialGateState.Unmeasured, gate.State);
+        Assert.Equal(["word"], gate.StoppedWords);
+    }
+
+    private async Task<StoredReviewReport> Publish(
+        TrialReviewObservation before,
+        TrialReviewObservation after,
+        IReadOnlyList<ReviewSetBinding>? sets = null,
+        IReadOnlyList<ReviewMembership>? memberships = null,
+        TrialGateDeclaration? declaredGate = null)
+    {
+        var inputs = new FrozenReviewInputs("project", _proposal.Value, "scope", "manifest", null,
+            sets ?? [], [], [Planned with { Word = before.Word, Memberships = memberships ?? [] }])
+        {
+            DeclaredGate = declaredGate,
+        };
         var reference = ReviewInputArtifacts.Store(_database, new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>())
         {
             Baseline = new BaselineToken("project", "sha256:" + new string('a', 64), "1",

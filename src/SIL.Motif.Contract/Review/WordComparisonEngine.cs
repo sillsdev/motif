@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using SIL.Motif.Contract.HandAnalysis;
 using SIL.Motif.Contract.Responses;
 
@@ -85,13 +86,20 @@ public sealed record WordComparisonResult(
     TrialChangeKind? LossKind,
     ReadingPairingResult? PartialPairing,
     bool SenseReduced,
-    bool AllomorphChanged);
+    bool AllomorphChanged)
+{
+    /// <summary>
+    /// True when both sides stayed <c>analysed</c> with empty stop reasons, identical resolved readings, and the
+    /// same circumfix projection-failure pattern modulo volatile allomorph ordinals.
+    /// </summary>
+    public bool UnchangedCircumfixProjectionFailure { get; init; }
+}
 
 /// <summary>
 /// Pure comparison engine pairing before and after readings 1-to-1 in deterministic precedence order for both
 /// Trials and <c>check</c>. Zero LibLCM, zero I/O, zero side effects.
 /// </summary>
-public static class WordComparisonEngine
+public static partial class WordComparisonEngine
 {
     /// <summary>
     /// Pairs <paramref name="before"/> and <paramref name="after"/> signed readings 1-to-1 in deterministic precedence
@@ -274,8 +282,10 @@ public static class WordComparisonEngine
             ? CappedOnly(item.Before) ? WordTrialVerdict.CappedBeforeToo
                 : item.Before.Parsed == true ? WordTrialVerdict.ParsedBefore : WordTrialVerdict.NoParseBefore
             : null;
+        var unchangedCircumfixProjection = IsUnchangedCircumfixProjectionFailure(item, lost);
         var verdict = new WordVerdict(key, second.Result, second.Pattern, lostParse, lostReadings, expected,
-            expected is null && finishedBefore && !item.NewNoParse && !item.NewlyRejectedNegative && stoppedAfter);
+            expected is null && finishedBefore && !item.NewNoParse && !item.NewlyRejectedNegative && stoppedAfter &&
+            !unchangedCircumfixProjection);
 
         TrialChangeKind? changeKind = null, lossKind = null;
         ReadingPairingResult? partialPairing = null;
@@ -295,7 +305,10 @@ public static class WordComparisonEngine
             lossKind,
             partialPairing,
             partialPairing?.HasSenseReduced == true,
-            partialPairing?.HasAllomorphChange == true);
+            partialPairing?.HasAllomorphChange == true)
+        {
+            UnchangedCircumfixProjectionFailure = unchangedCircumfixProjection,
+        };
     }
 
     /// <summary>
@@ -672,4 +685,132 @@ public static class WordComparisonEngine
         for (var i = 0; i < signatures.Length; i++) set.Add(signatures[i].Id);
         return set.Count;
     }
+
+    /// <summary>
+    /// True when both sides have <see cref="Completion.Unavailable"/>, outcome <c>analysed</c>, empty stop
+    /// reasons, identical resolved readings, and the same circumfix projection-failure pattern after normalizing
+    /// volatile allomorph ordinals.
+    /// </summary>
+    /// <remarks>
+    /// Volatile ordinals shift whenever an unrelated entry is added or removed, so raw detail equality fails on
+    /// unchanged pre-existing circumfix projection failures; matching normalized failure text alongside resolved
+    /// reading identities avoids waiving real changes, new failures, or parse stops.
+    /// </remarks>
+    internal static bool IsUnchangedCircumfixProjectionFailure(
+        ReviewCaseDelta item,
+        (IReadOnlyList<ReadingRow>? Before, IReadOnlyList<ReadingRow>? After)? lost = null)
+    {
+        if (item.NewNoParse || item.NewlyRejectedNegative) return false;
+        if (item.Before.Completion != Completion.Unavailable || item.After.Completion != Completion.Unavailable)
+            return false;
+        if (!string.Equals(item.Before.Outcome, "analysed", StringComparison.Ordinal) ||
+            !string.Equals(item.After.Outcome, "analysed", StringComparison.Ordinal))
+            return false;
+        if (item.Before.StopReasons.Count != 0 || item.After.StopReasons.Count != 0)
+            return false;
+        if (!TryNormalizeCircumfixProjectionDetails(item.Before.StopDetails, out var beforeDetails) ||
+            !TryNormalizeCircumfixProjectionDetails(item.After.StopDetails, out var afterDetails) ||
+            !beforeDetails.SequenceEqual(afterDetails, StringComparer.Ordinal))
+            return false;
+
+        IReadOnlyList<ReadingRow>? beforeReadings;
+        IReadOnlyList<ReadingRow>? afterReadings;
+        if (item.Before.Parsed == true && item.After.Parsed == true)
+        {
+            if (item.Readings is { } rows)
+            {
+                beforeReadings = rows.Where(row => row.Side == Side.Before).ToArray();
+                afterReadings = rows.Where(row => row.Side == Side.After).ToArray();
+            }
+            else if (lost is ({ } lostBefore, { } lostAfter))
+            {
+                beforeReadings = lostBefore;
+                afterReadings = lostAfter;
+            }
+            else
+            {
+                return false;
+            }
+        }
+        else if (item.Before.Parsed is null && item.After.Parsed is null && lost is ({ } twinBefore, { } twinAfter))
+        {
+            beforeReadings = twinBefore;
+            afterReadings = twinAfter;
+        }
+        else
+        {
+            return false;
+        }
+
+        return beforeReadings is not null && afterReadings is not null &&
+            SameResolvedReadings(beforeReadings, afterReadings);
+    }
+
+    private static bool TryNormalizeCircumfixProjectionDetails(
+        IReadOnlyList<string>? details,
+        out string[] normalized)
+    {
+        if (details is not { Count: > 0 })
+        {
+            normalized = [];
+            return false;
+        }
+        var result = new string[details.Count];
+        var pattern = CircumfixProjectionPattern();
+        for (var i = 0; i < details.Count; i++)
+        {
+            var match = pattern.Match(details[i]);
+            if (!match.Success)
+            {
+                normalized = [];
+                return false;
+            }
+            result[i] = "circumfix allomorph ordinal * is missing occurrence " + match.Groups["occ"].Value;
+        }
+        Array.Sort(result, StringComparer.Ordinal);
+        normalized = result;
+        return true;
+    }
+
+    private static bool SameResolvedReadings(IReadOnlyList<ReadingRow> before, IReadOnlyList<ReadingRow> after)
+    {
+        if (before.Count == 0 || before.Count != after.Count) return false;
+        var allSigned = before.All(row => row.Signature is not null) && after.All(row => row.Signature is not null);
+        if (allSigned)
+        {
+            var beforeIds = before.Select(row => row.Signature!.Id).Order(StringComparer.Ordinal).ToArray();
+            var afterIds = after.Select(row => row.Signature!.Id).Order(StringComparer.Ordinal).ToArray();
+            return beforeIds.SequenceEqual(afterIds, StringComparer.Ordinal);
+        }
+        var noneSigned = before.All(row => row.Signature is null) && after.All(row => row.Signature is null);
+        if (!noneSigned) return false;
+        return TryMorphKeys(before, out var beforeKeys) &&
+            TryMorphKeys(after, out var afterKeys) &&
+            beforeKeys.SequenceEqual(afterKeys, StringComparer.Ordinal);
+    }
+
+    private static bool TryMorphKeys(IReadOnlyList<ReadingRow> rows, out string[] keys)
+    {
+        keys = new string[rows.Count];
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var morphs = rows[i].Morphs;
+            if (morphs.Count == 0) return false;
+            var parts = new string[morphs.Count];
+            for (var m = 0; m < morphs.Count; m++)
+            {
+                var morph = morphs[m];
+                if (string.IsNullOrEmpty(morph.FormId) || string.IsNullOrEmpty(morph.MsaId)) return false;
+                parts[m] = string.Concat(
+                    morph.FormId, "\u001f", morph.MsaId, "\u001f",
+                    string.Join('\u001e', morph.InflTypeIds), "\u001f", morph.Form);
+            }
+            keys[i] = string.Join('\u001d', parts);
+        }
+        Array.Sort(keys, StringComparer.Ordinal);
+        return true;
+    }
+
+    [GeneratedRegex(@"^circumfix allomorph ordinal [0-9]+ is missing occurrence (?<occ>[0-9]+)$", RegexOptions.CultureInvariant)]
+    private static partial Regex CircumfixProjectionPattern();
 }

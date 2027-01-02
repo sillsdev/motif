@@ -417,4 +417,136 @@ public sealed class WordComparisonEngineTests
         Assert.Contains(existing.Pairs, p => p.Before == mergedSig && p.Kind == ReadingPairKind.Exact);
         Assert.Contains(existing.Pairs, p => p.Before == oldSig && p.Kind == ReadingPairKind.Merge);
     }
+
+    private static ReviewCaseDelta CircumfixCase(
+        IReadOnlyList<ReadingRow>? readings,
+        ReviewCaseSideFacts before,
+        ReviewCaseSideFacts after) =>
+        new("c/1", "k/1", "word", "qaa", false, false, false, [], [], [], [])
+        {
+            Before = before,
+            After = after,
+            Readings = readings,
+        };
+
+    private static ReviewCaseSideFacts UnavailableAnalysed(params string[] details) =>
+        new(Completion.Unavailable, true, [], [], [], [])
+        {
+            Outcome = "analysed",
+            StopDetails = details,
+        };
+
+    [Fact]
+    public void UnchangedCircumfixProjectionFailureWithShiftedOrdinalsDoesNotBlock()
+    {
+        var reading = Sig(Stem(1, 1, 1, senseId: Id(1, 4)), Affix(10, 10, 100));
+        var item = CircumfixCase(
+            [ExactRow(Side.Before, reading), ExactRow(Side.After, reading)],
+            UnavailableAnalysed("circumfix allomorph ordinal 12 is missing occurrence 1"),
+            UnavailableAnalysed("circumfix allomorph ordinal 10 is missing occurrence 1"));
+
+        var result = WordComparisonEngine.CompareCase(
+            new WordComparisonInput(item, new WordRules(EntryMergeMap.Empty, null, new HashSet<string>())));
+
+        Assert.True(result.UnchangedCircumfixProjectionFailure);
+        Assert.False(result.Verdict.BlockingStop);
+    }
+
+    [Fact]
+    public void UnchangedCircumfixProjectionFailureMatchesUnsignedMorphGuidsAndMultipleReorderedEntries()
+    {
+        var form = Id(10, 3);
+        var msa = Id(10, 2);
+        ReadingRow Unsigned(Side side) =>
+            new(null, side, IdentityState.Unavailable, [new Morph(form, msa, [], "", "")], true, [], []);
+        var item = CircumfixCase(
+            [Unsigned(Side.Before), Unsigned(Side.After)],
+            UnavailableAnalysed(
+                "circumfix allomorph ordinal 12 is missing occurrence 1",
+                "circumfix allomorph ordinal 19 is missing occurrence 2"),
+            UnavailableAnalysed(
+                "circumfix allomorph ordinal 17 is missing occurrence 2",
+                "circumfix allomorph ordinal 10 is missing occurrence 1"));
+
+        var result = WordComparisonEngine.CompareCase(
+            new WordComparisonInput(item, new WordRules(EntryMergeMap.Empty, null, new HashSet<string>())));
+
+        Assert.True(result.UnchangedCircumfixProjectionFailure);
+        Assert.False(result.Verdict.BlockingStop);
+    }
+
+    [Fact]
+    public void NewOrChangedCircumfixProjectionFailureStillBlocks()
+    {
+        var rules = new WordRules(EntryMergeMap.Empty, null, new HashSet<string>());
+        var r1 = Sig(Stem(1, 1, 1, senseId: Id(1, 4)), Affix(10, 10, 100));
+        var r2 = Sig(Stem(1, 1, 1, senseId: Id(1, 4)), Affix(10, 10, 101));
+        var completeBefore = new ReviewCaseSideFacts(Completion.Complete, true, [], [], [], []) { Outcome = "analysed" };
+        var circBefore = UnavailableAnalysed("circumfix allomorph ordinal 12 is missing occurrence 1");
+
+        ReviewCaseDelta[] blockingCases =
+        [
+            // New circumfix failure on after.
+            CircumfixCase([ExactRow(Side.Before, r1), ExactRow(Side.After, r1)],
+                completeBefore, UnavailableAnalysed("circumfix allomorph ordinal 10 is missing occurrence 1")),
+            // Different occurrence index.
+            CircumfixCase([ExactRow(Side.Before, r1), ExactRow(Side.After, r1)],
+                circBefore, UnavailableAnalysed("circumfix allomorph ordinal 10 is missing occurrence 2")),
+            // Extra circumfix failure entry on after.
+            CircumfixCase([ExactRow(Side.Before, r1), ExactRow(Side.After, r1)],
+                circBefore, UnavailableAnalysed(
+                    "circumfix allomorph ordinal 10 is missing occurrence 1",
+                    "circumfix allomorph ordinal 11 is missing occurrence 1")),
+            // Different resolved allomorph GUID despite matching failure pattern.
+            CircumfixCase([ExactRow(Side.Before, r1), ExactRow(Side.After, r2)],
+                circBefore, UnavailableAnalysed("circumfix allomorph ordinal 10 is missing occurrence 1")),
+            // Different outcome.
+            CircumfixCase([ExactRow(Side.Before, r1), ExactRow(Side.After, r1)],
+                circBefore, UnavailableAnalysed("circumfix allomorph ordinal 10 is missing occurrence 1") with { Outcome = "failed" }),
+            // Missing outcome.
+            CircumfixCase([ExactRow(Side.Before, r1), ExactRow(Side.After, r1)],
+                circBefore, UnavailableAnalysed("circumfix allomorph ordinal 10 is missing occurrence 1") with { Outcome = null }),
+            // Non-empty stop reason.
+            CircumfixCase([ExactRow(Side.Before, r1), ExactRow(Side.After, r1)],
+                circBefore, UnavailableAnalysed("circumfix allomorph ordinal 10 is missing occurrence 1") with { StopReasons = ["invalid-evidence"] }),
+            // Real parse stop after circumfix baseline.
+            CircumfixCase([ExactRow(Side.Before, r1)],
+                circBefore, new ReviewCaseSideFacts(Completion.Stopped, null, ["work-limit"], [], [], []) { Outcome = "capped" }),
+            // Non-circumfix unavailable detail, even identical on both sides.
+            CircumfixCase([ExactRow(Side.Before, r1), ExactRow(Side.After, r1)],
+                UnavailableAnalysed("Reading 0 lacks nonempty authoritative Form/MSA/InflType GUIDs."),
+                UnavailableAnalysed("Reading 0 lacks nonempty authoritative Form/MSA/InflType GUIDs.")),
+            // Mixed circumfix and non-circumfix details.
+            CircumfixCase([ExactRow(Side.Before, r1), ExactRow(Side.After, r1)],
+                UnavailableAnalysed("circumfix allomorph ordinal 12 is missing occurrence 1", "other projection failure"),
+                UnavailableAnalysed("circumfix allomorph ordinal 10 is missing occurrence 1", "other projection failure")),
+            // Readings not captured.
+            CircumfixCase(null, circBefore, UnavailableAnalysed("circumfix allomorph ordinal 10 is missing occurrence 1")),
+        ];
+
+        foreach (var item in blockingCases)
+        {
+            var result = WordComparisonEngine.CompareCase(new WordComparisonInput(item, rules));
+            Assert.False(result.UnchangedCircumfixProjectionFailure);
+            Assert.True(result.Verdict.BlockingStop);
+        }
+    }
+
+    [Fact]
+    public void UnchangedCircumfixProjectionFailureViaLowercaseTwinReadingsDoesNotBlock()
+    {
+        var reading = Sig(Stem(1, 1, 1, senseId: Id(1, 4)), Affix(10, 10, 100));
+        var item = CircumfixCase(
+            null,
+            UnavailableAnalysed("circumfix allomorph ordinal 12 is missing occurrence 1") with { Parsed = null },
+            UnavailableAnalysed("circumfix allomorph ordinal 10 is missing occurrence 1") with { Parsed = null });
+
+        var result = WordComparisonEngine.CompareCase(new WordComparisonInput(
+            item,
+            new WordRules(EntryMergeMap.Empty, null, new HashSet<string>()),
+            LostSides: ([ExactRow(Side.Before, reading)], [ExactRow(Side.After, reading)])));
+
+        Assert.True(result.UnchangedCircumfixProjectionFailure);
+        Assert.False(result.Verdict.BlockingStop);
+    }
 }
