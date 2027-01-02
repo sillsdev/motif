@@ -64,6 +64,7 @@ internal static class BoundedReviewSummary
         ["unmatchedLostReadingLines"] = SummaryFieldLocation.InSummaryJson,
         ["canary"] = SummaryFieldLocation.InSummaryJson,
         ["build"] = SummaryFieldLocation.InSummaryJson,
+        ["sizeGuidance"] = SummaryFieldLocation.InSummaryJson,
 
         ["meaningLosses"] = SummaryFieldLocation.FullReportOnly,
         ["affected.fallbacks"] = SummaryFieldLocation.FullReportOnly,
@@ -147,7 +148,7 @@ internal static class BoundedReviewSummary
             ["freshness"] = report["freshness"]?.DeepClone(),
             ["gate"] = GateSummaryOf(report["gate"] as JsonObject, budget.NamedSets),
         };
-        foreach (var key in new[] { "jobStatus", "exportPath", "exportSha256", "latestWorkingSetTrial" })
+        foreach (var key in new[] { "jobStatus", "exportPath", "exportSha256", "latestWorkingSetTrial", "sizeGuidance" })
             if (whole[key] is { } value) summary[key] = value.DeepClone();
         if (available.Report.StoppedUnheldLine() is { } unheld)
             summary["applyWillRefuse"] = unheld.Contains("motif ", StringComparison.Ordinal)

@@ -73,7 +73,8 @@ public static class ProposalTrialReads
         }
         var notice = CoverageNotice(projectPath, report.Pins.TrialJobId);
         var verdict = ApplyVerdict.Read(projectPath, report.Pins.ProposalId, actor, parserPath);
-        using var page = new TrialPage.Source(projectPath, report, alerts, verdict, actor, notice, limit);
+        using var page = new TrialPage.Source(projectPath, report, alerts, verdict, actor, notice, limit,
+            (result as AvailableTrialResult)?.SizeGuidance);
         var projected = BoundedReviewSummary.Project(result, alerts, facts, page, notice, request, budget, savedReportId);
         return (projected.Json, projected.Refusal);
     }
@@ -197,7 +198,7 @@ public static class ProposalTrialReads
         // The publication and the Alerts need the same patterns and opinions.
         using var reads = TrialProjectRead.Begin();
         var produced = ProjectStoreCommand.Run<TrialReviewResult>(request.ProjectPath, ProductVersionOf(), (database, project) =>
-            ApplyAuthorization.WithRefusedStops(TrialReviewReads.WithFeatureNames(TrialReviewReads.WithDroppedGrammar(new TrialReviewCommands(database, parserPath)
+            TrialReviewReads.WithSizeGuidance(ApplyAuthorization.WithRefusedStops(TrialReviewReads.WithFeatureNames(TrialReviewReads.WithDroppedGrammar(new TrialReviewCommands(database, parserPath)
             {
                 Phases = phases,
                 Reads = new(() => reads.PatternsThenRelease(database, ProjectWorkspaceKey.Compute(project)),
@@ -205,7 +206,7 @@ public static class ProposalTrialReads
             }.ProduceAsync(new ReviewProduceRequest(
                 ProjectWorkspaceKey.Compute(project), request.ProposalId, review.JobId, review.ReportId, declared,
                 request.ExpectDeclaredSets, goldDoubled, capped, actor.Identity, open, request.ExpectWork,
-                lostReadings, request.ExpectSplitListed)).GetAwaiter().GetResult(), database), database, project), database, actor, parserPath));
+                lostReadings, request.ExpectSplitListed)).GetAwaiter().GetResult(), database), database, project), database, actor, parserPath), database, project));
         if (!produced.Succeeded) return Refuse(produced.Refusal!);
         // The refresh's own times replace the Trial's, which the saved report still holds.
         AvailableTrialResult? Timed()
@@ -246,7 +247,7 @@ public static class ProposalTrialReads
 
     private static CommandOutcome<ProposalTrialAnswer> Summary(ProposalTrialRequest request, ReviewReadRequest review, Actor actor, string? parserPath, int limit)
     {
-        var read = TrialReviewReads.ReadStoredWhole(request.ProjectPath, review, parserPath, asker: actor);
+        var read = TrialReviewReads.ReadStoredWhole(request.ProjectPath, review, parserPath, asker: actor, includeSizeGuidance: true);
         if (!read.Succeeded) return Refuse(read.Refusal!);
         var (alerts, facts) = AlertsAndFacts(request.ProjectPath, read.Value!, limit);
         var summary = PagedSummary(request.ProjectPath, read.Value!, limit, facts, alerts, actor, parserPath, request);

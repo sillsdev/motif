@@ -32,7 +32,8 @@ public static class TrialReviewTextRenderer
             RenderFeatureChanges(available.Alerts) +
             (available is { TotalSeconds: { } total, Phases: { } phases }
                 ? SIL.Motif.Commands.TrialTimes.Line(total, phases, available.BeforeParsedAgain) + "\n" : "") +
-            (available.LatestWorkingSetTrial is { } wordList ? $"Newer word-list Trial {wordList} (does not gate).\n" : ""),
+            (available.LatestWorkingSetTrial is { } wordList ? $"Newer word-list Trial {wordList} (does not gate).\n" : "") +
+            (available.SizeGuidance?.ToLine() is { } guidance ? $"Size: {guidance}\n" : ""),
         _ => throw new ArgumentException("Unknown Trial review result.", nameof(result))
     };
 

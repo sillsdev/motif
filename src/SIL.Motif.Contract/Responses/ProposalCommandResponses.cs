@@ -386,7 +386,12 @@ public sealed record DraftFieldChangedResponse(string DraftName, string Field, s
 public sealed record ProposalFinalizedResponse(
     string DraftName, string ProposalId, string IntentDigest, int OperationCount, bool IsAmend,
     string? TrackedBy = null, bool ItemFiled = false, string? TrackingProblem = null,
-    IReadOnlyList<string>? Warnings = null);
+    IReadOnlyList<string>? Warnings = null)
+{
+    /// <summary>Guidance-only size context: running words changed, largest open issue, and finished Drafts that could join it; null when empty.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SizeGuidance? SizeGuidance { get; init; }
+}
 
 /// <summary>A Draft removed from the store, never committed.</summary>
 public sealed record DraftDiscardedResponse(string DraftName, bool WasReopened);

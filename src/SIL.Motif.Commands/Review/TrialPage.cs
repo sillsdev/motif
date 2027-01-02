@@ -59,8 +59,9 @@ internal static class TrialPage
     /// <param name="asker">Who is asking, so the page offers only commands they may run.</param>
     /// <param name="coverageNotice">What the answer says about coverage, or null.</param>
     /// <param name="limit">A read that asks for longer lists than the default gets every question up to it.</param>
+    /// <param name="sizeGuidance">Optional guidance-only size line to note on the page.</param>
     internal sealed class Source(string projectPath, ReportView report, AlertRead alerts, ApplyVerdict.Answer verdict,
-        Actor asker, string? coverageNotice, int limit) : IDisposable
+        Actor asker, string? coverageNotice, int limit, SizeGuidance? sizeGuidance = null) : IDisposable
     {
         private readonly Meanings _meanings = new(projectPath, report.Pins.BaselineToken);
 
@@ -71,7 +72,7 @@ internal static class TrialPage
         internal JsonObject Build(int level)
         {
             if (Counted.Value is { } work) work.Writes++;
-            return TrialPage.Build(report, alerts, verdict, asker, coverageNotice, _meanings, Details[level], limit);
+            return TrialPage.Build(report, alerts, verdict, asker, coverageNotice, _meanings, Details[level], limit, sizeGuidance);
         }
 
         /// <summary>The heading and where to read the rest, for an answer with no room for more.</summary>
@@ -105,7 +106,7 @@ internal static class TrialPage
     }
 
     private static JsonObject Build(ReportView report, AlertRead alerts, ApplyVerdict.Answer verdict,
-        Actor asker, string? coverageNotice, Meanings meanings, Detail detail, int limit)
+        Actor asker, string? coverageNotice, Meanings meanings, Detail detail, int limit, SizeGuidance? sizeGuidance = null)
     {
         var proposal = report.Pins.ProposalId;
         var writer = new Writer(report, meanings, detail);
@@ -159,6 +160,7 @@ internal static class TrialPage
         if (verdict.NoNotebook && !closed && !applied)
             notes.Add("This project has no Research Notebook, so Apply with --note is refused.");
         if (coverageNotice is not null) notes.Add(coverageNotice);
+        if (sizeGuidance?.ToLine() is { } guidance) notes.Add($"Size: {guidance}.");
         if (report.HermitCrabDrops is { Introduced.Count: > 0 } dropped)
             notes.Add("FieldWorks's HermitCrab would drop " + Number(dropped.Introduced.Count + dropped.Omitted) +
                 " form(s) because of this change; see hermitCrabDrops " + BoundedReviewSummary.WhereIs("hermitCrabDrops") + ".");

@@ -1767,6 +1767,10 @@ public sealed record AvailableTrialResult(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? ParserWaitSeconds { get; init; }
 
+    /// <summary>Guidance-only size context: running words changed, largest open issue, and finished Drafts that could join it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SIL.Motif.Contract.Responses.SizeGuidance? SizeGuidance { get; init; }
+
     void IJsonOnDeserialized.OnDeserialized() => Validate();
     void IJsonOnSerializing.OnSerializing() => Validate();
 

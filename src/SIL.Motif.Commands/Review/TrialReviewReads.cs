@@ -23,26 +23,39 @@ public static class TrialReviewReads
         ArgumentNullException.ThrowIfNull(request);
         return ProjectStoreCommand.ReadExisting(projectPath, Absent(request), (database, project) =>
             TrialRetirementPaging.Apply(
-                WithGuideSections(Refused(ReadReport(database, parserPath,
+                WithSizeGuidance(WithGuideSections(Refused(ReadReport(database, parserPath,
                     request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }),
-                    database, parserPath, asker), database, project),
+                    database, parserPath, asker), database, project), database, project),
                 request.EffectiveDetail == DetailLevel.Full ? null : request.Cursor,
                 request.EffectiveDetail == DetailLevel.Full ? null : request.Limit));
     }
 
     /// <summary>Reads a saved report with every retirement row, unpaged, for a caller that writes them to a file.</summary>
     public static CommandOutcome<TrialReviewResult> ReadStoredWhole(string projectPath, ReviewReadRequest request,
-        string? parserPath = null, Actor? asker = null)
+        string? parserPath = null, Actor? asker = null, bool includeSizeGuidance = false)
     {
         ArgumentNullException.ThrowIfNull(request);
         return ProjectStoreCommand.ReadExisting(projectPath, Absent(request), (database, project) =>
-            Refused(ReadReport(database, parserPath, request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }),
-                database, parserPath, asker));
+        {
+            var read = Refused(ReadReport(database, parserPath, request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }),
+                database, parserPath, asker);
+            return includeSizeGuidance ? WithSizeGuidance(read, database, project) : read;
+        });
     }
 
     private static CommandOutcome<TrialReviewResult> Refused(CommandOutcome<TrialReviewResult> read,
         SIL.Motif.Host.Store.MotifDatabase database, string? parserPath, Actor? asker) =>
         asker is null ? read : ApplyAuthorization.WithRefusedStops(read, database, asker, parserPath);
+
+    // Only the summary carries the guidance-only size line.
+    internal static CommandOutcome<TrialReviewResult> WithSizeGuidance(CommandOutcome<TrialReviewResult> read,
+        SIL.Motif.Host.Store.MotifDatabase database, SIL.Motif.Contract.Projects.ProjectLocator project) =>
+        read.Value is AvailableTrialResult { Report.Detail: DetailLevel.Summary } available
+            ? CommandOutcome<TrialReviewResult>.Success(available with
+            {
+                SizeGuidance = ProposalSizeGuidance.Read(database, project, available.Report.Pins.ProposalId, available.Report),
+            })
+            : read;
 
     // Only the summary names the Guide sections the Proposal affects (#1282).
     private static CommandOutcome<TrialReviewResult> WithGuideSections(CommandOutcome<TrialReviewResult> read,
@@ -237,9 +250,9 @@ public static class TrialReviewReads
             {
                 Gate = gate, Report = available.Report.Gate is null ? available.Report : available.Report with { Gate = gate },
             });
-            return TrialRetirementPaging.Apply(Refused(
+            return TrialRetirementPaging.Apply(WithSizeGuidance(Refused(
                 WithGuideSections(WithDroppedGrammar(gated, database), database, project, shared: withAlerts ? reads : null),
-                database, parserPath, asker));
+                database, parserPath, asker), database, project));
         }));
         return alerts is null ? answer : ProposalTrialReads.WithAlertsRead(alerts, answer);
     }

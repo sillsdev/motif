@@ -305,6 +305,8 @@ internal static class ProposalTextRenderer
             sb.AppendLine($"  not tracked:  {r.TrackingProblem}");
         foreach (var warning in r.Warnings ?? [])
             sb.AppendLine($"  warning:      {warning}");
+        if (r.SizeGuidance?.ToLine() is { } guidance)
+            sb.AppendLine($"  size:         {guidance}");
         return sb.ToString();
     }
 
