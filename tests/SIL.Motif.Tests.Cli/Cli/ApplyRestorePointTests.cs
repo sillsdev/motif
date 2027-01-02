@@ -35,8 +35,18 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         Assert.Equal("applied", GetRecord(proposalId).Status);
         Assert.NotEqual(before, SHA256.HashData(File.ReadAllBytes(_fwDataPath)));
-        Assert.Single(ApplyRestorePoint.ListPoints(_fwDataPath));
+        var point = Assert.Single(ApplyRestorePoint.ListPoints(_fwDataPath));
         Assert.Empty(Directory.GetDirectories(ApplyRestorePoint.FolderFor(_fwDataPath), "tmp-*"));
+        var report = applied.Value!.RestorePoint;
+        Assert.NotNull(report);
+        Assert.True(report!.Written);
+        Assert.Equal(Path.GetFileName(point), report.Id);
+        Assert.Equal(CanonicalId.Parse(proposalId).Value, report.ProposalId);
+        Assert.True(report.Schema > 0);
+        Assert.Equal(
+            new FileInfo(Path.Combine(point, "projectfile")).Length + new FileInfo(Path.Combine(point, "rows.db")).Length,
+            report.Bytes);
+        Assert.Null(report.Reason);
 
         var restored = ApplyRestorePoint.Restore(new StoreRestorePointRequest(_fwDataPath));
 
@@ -191,6 +201,14 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
 
             Assert.True(applied.Succeeded, applied.Refusal?.Message);
             Assert.Contains("earlier one was removed", applied.Value!.ResultNote, StringComparison.Ordinal);
+            var report = applied.Value.RestorePoint;
+            Assert.NotNull(report);
+            Assert.False(report!.Written);
+            Assert.Null(report.Id);
+            Assert.Null(report.ProposalId);
+            Assert.Null(report.Schema);
+            Assert.Null(report.Bytes);
+            Assert.Contains("disk full", report.Reason, StringComparison.Ordinal);
         }
         finally { ApplyRestorePoint.FaultForTest.Value = null; }
 
@@ -466,6 +484,14 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
 
             Assert.True(applied.Succeeded, applied.Refusal?.Message);
             Assert.Contains("earlier restore point was removed", applied.Value!.ResultNote, StringComparison.Ordinal);
+            var report = applied.Value.RestorePoint;
+            Assert.NotNull(report);
+            Assert.False(report!.Written);
+            Assert.Null(report.Id);
+            Assert.Null(report.ProposalId);
+            Assert.Null(report.Schema);
+            Assert.Null(report.Bytes);
+            Assert.Contains("rename failed", report.Reason, StringComparison.Ordinal);
         }
         finally { ApplyRestorePoint.FaultForTest.Value = null; }
 
@@ -531,5 +557,48 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
         Assert.False(again.Succeeded);
         Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.StoreRestorePointMissing, again.Refusal!.Code);
         Assert.NotNull(GetRecord(later));
+    }
+
+    [Fact]
+    public void ApplyJsonIncludesRestorePointOnSuccessAndWhenAlreadyApplied()
+    {
+        var proposalId = FinalizeAndTrial("restore-point-json", "restore point json gloss");
+        var intent = GetRecord(proposalId).IntentDigest!;
+        RecordAssessment(proposalId, intent, "Correctness", ("alpha", true));
+        var workerRoot = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "worker");
+        Directory.CreateDirectory(workerRoot);
+
+        var first = CliInProcess.Run(workerRoot, null, false, "apply", "--proposal", proposalId, "--project", _fwDataPath,
+            "--no-trial", "--no-background", "--json");
+        Assert.True(first.ExitCode == 0, first.Error + first.Output);
+        var point = Assert.Single(ApplyRestorePoint.ListPoints(_fwDataPath));
+        using (var doc = System.Text.Json.JsonDocument.Parse(first.Output))
+        {
+            var report = doc.RootElement.GetProperty("receipt").GetProperty("restorePoint");
+            Assert.True(report.GetProperty("written").GetBoolean());
+            Assert.Equal(Path.GetFileName(point), report.GetProperty("id").GetString());
+            Assert.Equal(CanonicalId.Parse(proposalId).Value, report.GetProperty("proposalId").GetString());
+            Assert.True(report.GetProperty("schema").GetInt32() > 0);
+            Assert.Equal(
+                new FileInfo(Path.Combine(point, "projectfile")).Length + new FileInfo(Path.Combine(point, "rows.db")).Length,
+                report.GetProperty("bytes").GetInt64());
+            Assert.False(report.TryGetProperty("reason", out _));
+        }
+
+        var second = CliInProcess.Run(workerRoot, null, false, "apply", "--proposal", proposalId, "--project", _fwDataPath,
+            "--no-trial", "--no-background", "--json");
+        Assert.True(second.ExitCode == 0, second.Error + second.Output);
+        using (var doc = System.Text.Json.JsonDocument.Parse(second.Output))
+        {
+            var receipt = doc.RootElement.GetProperty("receipt");
+            Assert.True(receipt.GetProperty("alreadyApplied").GetBoolean());
+            var report = receipt.GetProperty("restorePoint");
+            Assert.False(report.GetProperty("written").GetBoolean());
+            Assert.False(report.TryGetProperty("id", out _));
+            Assert.False(report.TryGetProperty("proposalId", out _));
+            Assert.False(report.TryGetProperty("schema", out _));
+            Assert.False(report.TryGetProperty("bytes", out _));
+            Assert.Contains("already applied", report.GetProperty("reason").GetString(), StringComparison.OrdinalIgnoreCase);
+        }
     }
 }

@@ -163,7 +163,7 @@ public static class ApplyRestorePoint
     /// <param name="staged">The point <see cref="Stage"/> wrote.</param>
     /// <param name="fwDataPath">The project file as Apply left it, whose digest the point records.</param>
     /// <param name="beforeSwap">A test seam that runs after the new point is written and before it is renamed.</param>
-    public static void Promote(Staged staged, string fwDataPath, Action? beforeSwap = null)
+    public static RestorePointReport Promote(Staged staged, string fwDataPath, Action? beforeSwap = null)
     {
         ArgumentNullException.ThrowIfNull(staged);
         FaultForTest.Value?.Invoke("promote");
@@ -187,6 +187,8 @@ public static class ApplyRestorePoint
         foreach (var older in Directory.EnumerateDirectories(staged.Folder, PointPrefix + "*"))
             if (!string.Equals(older, final, StringComparison.Ordinal)) TryDelete(older);
         DropKept(staged.Folder);
+        return new RestorePointReport(true, name, manifest.ProposalId, manifest.StoreSchema,
+            manifest.FwDataBytes + rowBytes);
     }
 
     /// <summary>

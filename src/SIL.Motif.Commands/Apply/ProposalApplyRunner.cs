@@ -400,7 +400,10 @@ internal static class ProposalApplyRunner
         return CommandOutcome<ApplyProjection>.Success(new ApplyProjection(id, true,
             receipt.ResultNote + " Motif had not recorded it in the proposal store; it is recorded now.", [],
             receipt.EffectDigest, new AppliedLogEntrySummary(entry.ProposalId.ToString("D"), entry.TimestampUtc,
-                entry.User, entry.IntentDigest, receipt.Mode, receipt.Message), null));
+                entry.User, entry.IntentDigest, receipt.Mode, receipt.Message), null)
+        {
+            RestorePoint = RestorePointReport.NotWritten("the Proposal was already applied"),
+        });
     }
 
     /// <summary>
@@ -1218,6 +1221,7 @@ internal static class ProposalApplyRunner
         var receiptRecorded = false;
         ApplyRestorePoint.Staged? restorePoint = null;
         Exception? restorePointFailure = null;
+        RestorePointReport? restorePointReport = null;
         attribution ??= new ApplyAttribution();
         if (ApplyAttributionCheck.Refusal(actor, attribution, force) is { } attributionRefusal)
             return CommandOutcome<ApplyProjection>.Refused(attributionRefusal);
@@ -1351,9 +1355,14 @@ internal static class ProposalApplyRunner
                     catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
                     {
                         restorePointFailure = exception;
+                        restorePointReport = RestorePointReport.NotWritten("staging failed: " + exception.Message);
                         // An older point would otherwise stay the newest and be mistaken for this Apply's.
                         ApplyRestorePoint.DropAll(project.FullFwDataPath);
                     }
+                }
+                else
+                {
+                    restorePointReport = RestorePointReport.NotWritten("the Proposal was already applied");
                 }
                 var candidateMatchedBaselineBeforeApply = CostTally.Time("baseline-match",
                     () => LiveMatchesCandidateBaseline(cache, candidate));
@@ -1379,7 +1388,12 @@ internal static class ProposalApplyRunner
                 var receipt = CostTally.Time("apply-ops", () => ProposalApplier.Apply(cache, envelope, manifest.Anchor!, string.Empty, description,
                     ApplyModes.Of(actor), note, expectedEffects,
                     checkAfterState: after => ApplyStaleLinks.Verify(id, patternsBefore, after)));
-                if (receipt.AlreadyApplied) { restorePoint?.Discard(); restorePoint = null; }
+                if (receipt.AlreadyApplied)
+                {
+                    restorePoint?.Discard();
+                    restorePoint = null;
+                    restorePointReport = RestorePointReport.NotWritten("the Proposal was already applied");
+                }
                 var countsAfter = CostTally.Time("progress-event", () => ProgressEventFacts.Count(cache));
 
                 // The core never saves; the host does, only after the unit of work has closed.
@@ -1489,9 +1503,10 @@ internal static class ProposalApplyRunner
                 if (restorePoint is not null)
                     TryPostApplyStep("writing the restore point", "The earlier restore point was removed, so `motif store restore-point` has nothing to restore.", () =>
                     {
-                        try { ApplyRestorePoint.Promote(restorePoint, project.FullFwDataPath); }
-                        catch
+                        try { restorePointReport = ApplyRestorePoint.Promote(restorePoint, project.FullFwDataPath); }
+                        catch (Exception exception)
                         {
+                            restorePointReport = RestorePointReport.NotWritten("promoting failed: " + exception.Message);
                             ApplyRestorePoint.DropAll(project.FullFwDataPath);
                             throw;
                         }
@@ -1655,7 +1670,13 @@ internal static class ProposalApplyRunner
                     NotePostApplyFailure("Apply completed, but Motif could not close the project cleanly.", exception);
                 }
                 CostTally.RecordStage("projection-build", Stopwatch.GetTimestamp() - projectionStarted);
-                projection = projection with { BeforeEvidence = beforeEvidence, WaivedLosses = gateWaiver?.Losses.Select(loss => loss.Word).ToArray(), DeclaredSets = AutonomousTrialGate.EchoOf(gateWaiver) };
+                projection = projection with
+                {
+                    BeforeEvidence = beforeEvidence,
+                    WaivedLosses = gateWaiver?.Losses.Select(loss => loss.Word).ToArray(),
+                    DeclaredSets = AutonomousTrialGate.EchoOf(gateWaiver),
+                    RestorePoint = restorePointReport,
+                };
                 if (postApplyNotes.Count > 0)
                     projection = projection with { ResultNote = projection.ResultNote + " " +
                         string.Join(" ", postApplyNotes) };

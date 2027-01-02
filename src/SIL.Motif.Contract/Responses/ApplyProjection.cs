@@ -43,6 +43,10 @@ public sealed record ApplyProjection(
     [JsonPropertyName("declaredSets"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DeclaredSetsEcho? DeclaredSets { get; init; }
 
+    /// <summary>Whether Apply wrote its pre-Apply restore point beside the project, and why not when it did not.</summary>
+    [JsonPropertyName("restorePoint"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RestorePointReport? RestorePoint { get; init; }
+
     /// <summary>The operation kinds in the applied Proposal.</summary>
     [JsonIgnore]
     public IReadOnlyList<string> OperationKinds { get; init; } = [];
@@ -81,6 +85,25 @@ public sealed record BeforeEvidenceReport(
     /// <summary>True when the Apply had no Trial evidence to keep, so nothing was lost by not binding.</summary>
     [JsonIgnore]
     public bool NoTrial { get; init; }
+}
+
+/// <summary>What Apply wrote to the project's restore point folder, or why it did not.</summary>
+/// <param name="Written">True when the restore point for this Apply was promoted into place.</param>
+/// <param name="Id">The restore point folder name (<c>rp-*</c>); null when not written.</param>
+/// <param name="ProposalId">The canonical Proposal id the restore point belongs to; null when not written.</param>
+/// <param name="Schema">The store schema version recorded in the restore point; null when not written.</param>
+/// <param name="Bytes">The combined size in bytes of the restore point's project copy and rows database; null when not written.</param>
+/// <param name="Reason">Why no restore point was written; null when written.</param>
+public sealed record RestorePointReport(
+    [property: JsonPropertyName("written")] bool Written,
+    [property: JsonPropertyName("id"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Id = null,
+    [property: JsonPropertyName("proposalId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ProposalId = null,
+    [property: JsonPropertyName("schema"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Schema = null,
+    [property: JsonPropertyName("bytes"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Bytes = null,
+    [property: JsonPropertyName("reason"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Reason = null)
+{
+    /// <summary>Builds a report stating why no restore point was written.</summary>
+    public static RestorePointReport NotWritten(string reason) => new(false, Reason: reason);
 }
 
 /// <summary>One of the Trial's runs that the Apply did not bind.</summary>

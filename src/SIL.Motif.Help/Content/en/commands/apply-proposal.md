@@ -66,6 +66,12 @@ Each effect row names the verb that made it (`composer`, such as `compose-author
 
 Apply does not report before/after project hashes. Its save check verifies the applied-log entry; the effect digest identifies the effects list.
 
+## Restore point
+
+Every Apply that changes the project writes one store-aware restore point beside it in `<project>.motif-restore`: the pre-Apply `.fwdata` copy plus only the store rows Apply changes (the Proposals, the applied Proposal's Receipt and the progress pending-receipt pointer). A later Apply replaces it, so only one point is kept. [`store restore-point`](cmd:store%20restore-point) puts it back.
+
+The JSON response carries `receipt.restorePoint` with `written` (`true` or `false`). When `written` is `true`, it also carries `id` (the point's folder name), `proposalId` (the canonical Proposal id), `schema` (the store schema version) and `bytes` (the combined size of the project copy and rows database). When `written` is `false` — because writing failed or the Proposal was already applied — those fields are omitted and `reason` says why. If writing the point fails, Apply succeeds, removes any earlier point so a restore never goes back past the last Apply, and says so in both `receipt.restorePoint` and `receipt.resultNote`.
+
 The summary shows at most ten warnings, each limited to 240 characters, with total and omitted counts. Complete warnings remain in the effects list. Effects files expire after seven days; a per-project 64 MiB budget may remove files older than one day sooner.
 
 ## `--no-trial`
