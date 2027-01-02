@@ -55,8 +55,9 @@ public sealed record GrammarWritingSystem(
 /// have been computed under.
 /// </para>
 /// <para>
-/// <b>Read-only here, deliberately.</b> This inventory only reports; adding a vernacular writing system or
-/// choosing the default is a Proposal, and everything else is FieldWorks' job — see <see cref="WritingSystemEditingScope"/>.
+/// <b>Read-only here, deliberately.</b> This inventory only reports; adding a vernacular or analysis writing
+/// system or choosing the default vernacular is a Proposal, and everything else is FieldWorks' job — see
+/// <see cref="WritingSystemEditingScope"/>.
 /// </para>
 /// </remarks>
 /// <param name="Digest">
@@ -77,9 +78,9 @@ public sealed record WritingSystemInventory(
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>To change a project's writing systems, edit them in FieldWorks.</b> Motif offers two Proposal operations
-    /// and no more: adding a vernacular writing system, and choosing which current one is the default (ADR 0014).
-    /// Renaming, removing, or any other reordering stays in FieldWorks.
+    /// <b>To change a project's writing systems, edit them in FieldWorks.</b> Motif offers Proposal operations
+    /// to add a vernacular or analysis writing system, and to choose which current vernacular one is the default
+    /// (ADR 0014). Renaming, removing, or any other reordering stays in FieldWorks.
     /// </para>
     /// <para>
     /// The reason is proportion rather than difficulty. Reordering the vernacular list changes the grammar,
@@ -95,10 +96,10 @@ public sealed record WritingSystemInventory(
     /// </para>
     /// </remarks>
     public const string WritingSystemEditingScope =
-        "Writing systems are edited in FieldWorks, apart from adding a vernacular one and choosing the default, " +
-        "which compose-add-vernacular-writing-system and compose-set-default-vernacular stage as a Proposal. " +
-        "Their order decides which one the parser uses, so changing it changes the grammar and how every " +
-        "multilingual field in the project displays.";
+        "Writing systems are edited in FieldWorks, apart from adding a vernacular or analysis one and choosing the " +
+        "default vernacular, which compose-add-vernacular-writing-system, compose-add-analysis-writing-system, and " +
+        "compose-set-default-vernacular stage as a Proposal. The vernacular order decides which one the parser " +
+        "uses, so changing it changes the grammar and how every multilingual field in the project displays.";
 
     /// <summary>The writing system the parser actually uses, or <c>null</c> if the project declares none.</summary>
     public GrammarWritingSystem? DefaultVernacular => Vernacular.FirstOrDefault();

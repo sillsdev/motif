@@ -448,6 +448,7 @@ public static class ParseImpactRegistry
             [CatalogSourceIdOperationKinds.Clear] = AlwaysNeutral(SnapshotFields.CatalogSourceId, ParseNeutralFamily.Metadata, "catalogSourceId is glossing and export metadata read by no parse"),
             [LexicalSenseOperationKinds.SetGloss] = AlwaysNeutral(SnapshotFields.LexSenseGloss, ParseNeutralFamily.Metadata, "gloss is read by no parse"),
             [LexicalSenseOperationKinds.ClearGloss] = AlwaysNeutral(SnapshotFields.LexSenseGloss, ParseNeutralFamily.Metadata, "gloss is read by no parse"),
+            [LangProjectAnalysisWritingSystemOperationKinds.AddAnalysis] = AlwaysNeutral(SnapshotFields.LangProjectWritingSystemAnalysis, ParseNeutralFamily.Metadata, "analysis writing systems carry glosses and labels read by no parse"),
 
             // Grammar display labels, excluding rule and affix template names which Strata reads by name.
             [MoInflClassNameOperationKinds.SetName] = AlwaysNeutral(SnapshotFields.MoInflClassName, ParseNeutralFamily.Metadata, "name is read by no parse"),
