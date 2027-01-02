@@ -31,6 +31,13 @@ public static class CheckPage
                 $"{ShortPageLines.Words(check.LostApproved.Total)} lost an approved reading{top}. Fix the Draft or verify the approval.",
                 [new CheckPageAnswer("Inspect", "See 'Words that lost an approved reading' below.")]));
         }
+        if (check.UnlistedGold is { Losses.Count: > 0 } unlistedGold)
+        {
+            var top = FormatTopWord(unlistedGold.Losses.Select(r => r.Word), usesByWordFormD: null);
+            decisions.Add(new CheckPageDecision(
+                $"{ShortPageLines.Words(unlistedGold.Losses.Count)} unlisted gold/approved word(s) lost a reading{top}. Fix the Draft or expect a Trial hold.",
+                [new CheckPageAnswer("Inspect", "See 'Unlisted gold/approved words' below.")]));
+        }
         if (check.Never.Parsing.Count > 0)
         {
             var top = FormatTopWord(check.Never.Parsing.Select(r => r.Word), usesByWordFormD);

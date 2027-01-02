@@ -163,6 +163,40 @@ public sealed record CheckUnmarkedVariant(
     int ReadingCount,
     string EntryId);
 
+/// <summary>One unlisted gold or approved word that lost a reading or stopped parsing under the Draft.</summary>
+/// <param name="Word">The word.</param>
+/// <param name="Kind"><c>stopped-parsing</c>, <c>lost-approved</c>, or <c>lost-reading</c>.</param>
+/// <param name="LostReadings">The readings that were lost (or the before readings when it stopped parsing).</param>
+/// <param name="RemainingReadings">The readings that remain with the Draft in; empty when it stopped parsing.</param>
+public sealed record CheckUnlistedGoldLoss(
+    string Word,
+    string Kind,
+    IReadOnlyList<string> LostReadings,
+    IReadOnlyList<string> RemainingReadings);
+
+/// <summary>
+/// Early warning for gold and approved words not listed in <c>--words</c> that the Draft can touch.
+/// Advisory: changes neither <see cref="CheckResponse.Verdict"/> nor the exit code.
+/// </summary>
+/// <param name="TotalUnlisted">How many unlisted gold or approved words exist in the project.</param>
+/// <param name="Checked">How many of them were parsed and compared.</param>
+/// <param name="Skipped">How many were not parsed due to an unbounded Affected Set or the check word limit.</param>
+/// <param name="Selection">How the checked subset was chosen: <c>affected-set</c>, <c>direct-words</c>, <c>all-bounded</c>, <c>skipped-unbounded</c>, or <c>skipped-limit</c>.</param>
+/// <param name="Losses">Unlisted gold or approved words that stopped parsing, lost an approved reading, or lost a reading.</param>
+/// <param name="Causes">The Trial gate's lost-reading cause lines (same format as <c>--expect-lost-reading</c>), ordered by approval and word count.</param>
+public sealed record CheckUnlistedGold(
+    int TotalUnlisted,
+    int Checked,
+    int Skipped,
+    string Selection,
+    IReadOnlyList<CheckUnlistedGoldLoss> Losses,
+    IReadOnlyList<TrialLostCause> Causes)
+{
+    /// <summary>Why narrowing by the Affected Set fell back or skipped words; null when the Affected Set bounded them cleanly.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Note { get; init; }
+}
+
 /// <summary>One list of a check: every row, with its count.</summary>
 public sealed record CheckRows<T>(int Total, IReadOnlyList<T> Rows);
 
@@ -290,6 +324,14 @@ public sealed record CheckResponse(string Draft, string Revision, string Compare
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public MeaningLossSummary? MeaningLosses { get; init; }
 
+    /// <summary>
+    /// Early warning: gold or approved words not listed in <c>--words</c> that the Draft can touch and any readings they
+    /// lost. Omitted when the project has no unlisted gold or approved words, or when the Draft changes nothing the
+    /// parser reads. Changes neither <see cref="Verdict"/> nor the exit code.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CheckUnlistedGold? UnlistedGold { get; init; }
+
     /// <summary>Why a Trial of the Draft on these words would not be green although nothing is lost, or null.</summary>
     public string? Hold { get; init; }
 
@@ -318,6 +360,8 @@ public sealed record CheckResponse(string Draft, string Revision, string Compare
             var issues = new List<string>();
             if (StoppedParsing.Total > 0) issues.Add($"{StoppedParsing.Total} stopped parsing");
             if (LostApproved.Total > 0) issues.Add($"{LostApproved.Total} lost an approved reading");
+            if (UnlistedGold is { Losses.Count: > 0 } unlistedGold)
+                issues.Add($"{unlistedGold.Losses.Count} unlisted gold/approved {(unlistedGold.Losses.Count == 1 ? "word" : "words")} lost a reading");
             if (Lost.Total > 0) issues.Add($"{Lost.Total} lost other {(Lost.Total == 1 ? "reading" : "readings")}");
             if (Never.Parsing.Count > 0)
                 issues.Add($"{Never.Parsing.Count} {(Never.Parsing.Count == 1 ? "never-form" : "never-forms")} parsed");
