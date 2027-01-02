@@ -201,7 +201,7 @@ function Get-MotifCheckKey {
     try {
         if ($null -eq $Environment) { $Environment = Get-MotifProcessEnvironment }
         if (-not $IsLinux) { throw 'Only Linux has keys.' }
-        if ($Environment['CI']) { throw 'CI is set.' }
+        if ($Environment['CI'] -or $Environment['GITHUB_ACTIONS']) { throw 'CI is set.' }
         $RepoRoot = [IO.Path]::GetFullPath($RepoRoot).TrimEnd('/')
         if ([IO.File]::Exists("$RepoRoot/.gitmodules")) { throw 'The key does not cover submodules.' }
         $null = Invoke-MotifKeyGit -RepoRoot $RepoRoot -Arguments @('ls-files', '-o', '--exclude-standard', '--directory')

@@ -46,12 +46,14 @@ try {
         e0 = 'exit 0'; e3 = 'exit 3'; native = 'sh -c "exit 5"; "after"'; natlast = '"x"; sh -c "exit 5"'
         natnonterm = 'sh -c "exit 5"; "x"; Write-Error y'; natthrow = 'sh -c "exit 5"; throw "x"'
         args = 'param([switch] $Full, [string] $Name) if ($Full -and $Name -ceq "a b") { exit 7 }; exit 8'
+        boolfalse = 'param([switch] $Flag) if ($Flag) { exit 9 }; exit 4'
+        booltrue = 'param([switch] $Flag) if ($Flag) { exit 9 }; exit 4'
     }
     if ($IsWindows) { foreach ($name in @($cases.Keys -like 'nat*')) { $cases[$name] = $cases[$name] -replace 'sh -c', 'cmd /c' } }
     $runs = @(foreach ($name in $cases.Keys) {
         $file = Join-Path $root "$name.ps1"
         if ($null -ne $cases[$name]) { Set-Content -LiteralPath $file -Value $cases[$name] }
-        $given = @(if ($name -ceq 'bind') { '-n', 'abc' } elseif ($name -ceq 'args') { '-Full', '-Name', 'a b' })
+        $given = @(if ($name -ceq 'bind') { '-n', 'abc' } elseif ($name -ceq 'args') { '-Full', '-Name', 'a b' } elseif ($name -ceq 'boolfalse') { '-Flag:$false' } elseif ($name -ceq 'booltrue') { '-Flag:$true' })
         $start = Get-MotifScriptStart -Script $file -Argument $given
         @{ Name = $name; Way = 'direct'; Arguments = @('-NoProfile', '-File', $file) + $given }
         @{ Name = $name; Way = 'wrapped'; Arguments = $start.Arguments; Proof = $start.Proof }
@@ -68,7 +70,7 @@ try {
     }
     $differing = @(foreach ($name in $cases.Keys) {
         $direct, $wrapped = $codes["$name direct"], $codes["$name wrapped"]
-        $agree = if ($name -cin 'e0', 'e3', 'args') { $direct -eq $wrapped } else { ($direct -eq 0) -eq ($wrapped -eq 0) }
+        $agree = if ($name -ceq 'boolfalse') { $wrapped -eq 4 } elseif ($name -ceq 'booltrue') { $wrapped -eq 9 } elseif ($name -cin 'e0', 'e3', 'args') { $direct -eq $wrapped } else { ($direct -eq 0) -eq ($wrapped -eq 0) }
         if (-not $agree) { "$name direct=$direct wrapped=$wrapped" }
     })
     Assert-True ($differing.Count -eq 0) "the wrapper changes the outcome: $($differing -join '; ')"

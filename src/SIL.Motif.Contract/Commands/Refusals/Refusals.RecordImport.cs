@@ -22,6 +22,8 @@ public static partial class RefusalCodes
     public const string RecordImportChangedSincePreview = "record-import.changed-since-preview";
     /// <summary>Strict was asked for without a Draft name, so there is no stage for it to govern.</summary>
     public const string RecordImportStrictNeedsDraft = "record-import.strict-needs-draft";
+    /// <summary>Append was asked for without a Draft name, so there is no existing Draft to add to.</summary>
+    public const string RecordImportAppendNeedsDraft = "record-import.append-needs-draft";
     /// <summary>Strict mode refused to stage an import in which some change was refused.</summary>
     public const string RecordImportStrictRefused = "record-import.strict-refused";
     /// <summary>Staging was asked for, but the file lowers to no operation, so no Draft was made.</summary>
@@ -92,6 +94,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.RecordImportChangedSincePreview, FailureReason.Refused),
         Spec(RefusalCodes.RecordImportStrictRefused, FailureReason.Refused),
         Spec(RefusalCodes.RecordImportStrictNeedsDraft, FailureReason.InvalidArgument),
+        Spec(RefusalCodes.RecordImportAppendNeedsDraft, FailureReason.InvalidArgument),
         Spec(RefusalCodes.RecordImportFileOrDir, FailureReason.InvalidArgument),
         Spec(RefusalCodes.RecordImportDirEmpty, FailureReason.InvalidArgument),
         Spec(RefusalCodes.RecordImportDirUnreadable, FailureReason.InvalidArgument),

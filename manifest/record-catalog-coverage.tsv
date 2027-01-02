@@ -1787,6 +1787,7 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	lexical/lexEntry/removeRefDialectLabels	LexEntry	DialectLabels	RemoveReference	Forbidden	-		Unspecified	False
 # Handler	lexical/lexEntry/removeRefDoNotPublishIn	LexEntry	DoNotPublishIn	RemoveReference	Forbidden	-		Unspecified	False
 # Handler	lexical/lexEntry/removeRefDoNotShowMainEntryIn	LexEntry	DoNotShowMainEntryIn	RemoveReference	Forbidden	-		Unspecified	False
+# Handler	lexical/lexEntry/replaceBibliography	(no direct field edit)
 # Handler	lexical/lexEntry/setBibliography	LexEntry	Bibliography	SetPlainRich	Forbidden	-		Unspecified	False
 # Handler	lexical/lexEntry/setCitationForm	LexEntry	CitationForm	SetAlternative	Forbidden	-		Unspecified	False
 # Handler	lexical/lexEntry/setComment	LexEntry	Comment	SetPlainRich	Forbidden	-		Unspecified	False

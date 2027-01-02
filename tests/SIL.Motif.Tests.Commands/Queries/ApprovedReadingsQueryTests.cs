@@ -221,4 +221,155 @@ public sealed class ApprovedReadingsQueryTests : IDisposable
     {
         Assert.Equal(RefusalCodes.QueryReadingsNeedsGrammar, Run(Oracle("நான்", "நான்/I"), grammar: false).Refusal!.Code);
     }
+
+    private static MorphCatalog MultiSenseCatalog(params (string Id, string Outline, string Gloss)[] verbSenses)
+    {
+        var senses = verbSenses.Select(sense => new LexiconSense(
+            sense.Id, new Dictionary<string, string?> { ["en"] = sense.Gloss }, sense.Outline)).ToArray();
+        var analysis = new LexiconAnalysis(Nan, Guid.Parse("00000000-0000-0000-0000-0000000000e9").ToString("D"),
+            MorphKinds.Stem, "tolu", "stem", senses, Category: "V");
+        return MorphCatalog.From([analysis], "en");
+    }
+
+    private CommandOutcome<CorpusFormsResponse> RunWithCatalog(string approved, MorphCatalog catalog, string? recording = null, string? words = null)
+    {
+        var corpus = Path.Combine(_folder, "words-cat.tsv");
+        File.WriteAllText(corpus, words ?? "tolu\t10\n");
+        var grammarPath = Path.Combine(_folder, "grammar-cat.json");
+        File.WriteAllText(grammarPath, "grammar");
+        var file = Path.Combine(_folder, "approved-cat.jsonl");
+        File.WriteAllText(file, approved);
+        return CorpusQueryCommand.Forms(new CorpusFormsRequest(corpus, GrammarPath: grammarPath, ProjectPath: "p.fwdata", Approved: file),
+            TestActors.Person, null, default, new Recorded(recording ?? Line("tolu", [M(Nan, "tolu")]) + "\n"),
+            Path.Combine(_folder, "cache-cat-" + Guid.NewGuid().ToString("N")), catalog: catalog);
+    }
+
+    [Theory]
+    [InlineData("tolu/meet")]
+    [InlineData("tolu/see")]
+    [InlineData("tolu/notice")]
+    [InlineData("tolu/see(+1)")]
+    [InlineData("tolu/meet(+5)")]
+    public void AddingASenseOrSubSenseDoesNotMarkHandWrittenApprovedReadingAsMissing(string expectedGloss)
+    {
+        var catalog = MultiSenseCatalog(
+            ("00000000-0000-0000-0000-0000000000s1", "1", "see"),
+            ("00000000-0000-0000-0000-0000000000s2", "1.1", "notice"),
+            ("00000000-0000-0000-0000-0000000000s3", "2", "meet"));
+
+        var report = RunWithCatalog(Oracle("tolu", expectedGloss), catalog).Value!.Approved!;
+        var word = Assert.Single(report.Words);
+
+        Assert.Equal([expectedGloss], word.Kept);
+        Assert.Empty(word.Missing);
+        Assert.Empty(word.Extra);
+        Assert.True(word.AllApprovedKept);
+        Assert.True(word.NoExtras);
+    }
+
+    [Fact]
+    public void AWrongGlossStillReportsMissingAndExtraWhenAnEntryHasMultipleSenses()
+    {
+        var catalog = MultiSenseCatalog(
+            ("00000000-0000-0000-0000-0000000000s1", "1", "see"),
+            ("00000000-0000-0000-0000-0000000000s2", "2", "meet"));
+
+        var report = RunWithCatalog(Oracle("tolu", "tolu/walk"), catalog).Value!.Approved!;
+        var word = Assert.Single(report.Words);
+
+        Assert.Empty(word.Kept);
+        Assert.Equal(["tolu/walk"], word.Missing);
+        Assert.Equal(["tolu/see(+1)"], word.Extra);
+        Assert.False(word.AllApprovedKept);
+    }
+
+    [Fact]
+    public void ExplicitIdentityKeyMatchesEvenWhenAllSensesAndGlossesChange()
+    {
+        var formId = Nan.Replace("a", "c");
+        var key = $"{formId}|{Nan}|";
+        var catalog = MultiSenseCatalog(("00000000-0000-0000-0000-0000000000s1", "1", "completely-different"));
+
+        var canonicalForm = SIL.Motif.Contract.Ids.CanonicalId.FromGuid(Guid.Parse(formId)).Value;
+        var canonicalMsa = SIL.Motif.Contract.Ids.CanonicalId.FromGuid(Guid.Parse(Nan)).Value;
+        var approved = string.Join("\n",
+            $$"""{"type": "tolu", "readings": [{"key": "{{key}}", "gloss": "tolu/old-gloss", "class": "correct"}]}""",
+            $$"""{"type": "other", "readings": [{"key": "{{canonicalForm}}|{{canonicalMsa}}", "class": "correct"}]}""");
+        var recording = Line("tolu", [M(Nan, "tolu")]) + "\n" + Line("other", [M(Nan, "other")]) + "\n";
+
+        var report = RunWithCatalog(approved, catalog, recording, "tolu\t10\nother\t5\n").Value!.Approved!;
+
+        var tolu = report.Words.Single(row => row.Word == "tolu");
+        Assert.Equal(["tolu/old-gloss"], tolu.Kept);
+        Assert.Empty(tolu.Missing);
+        Assert.Empty(tolu.Extra);
+        Assert.True(tolu.AllApprovedKept == true && tolu.NoExtras == true);
+
+        var other = report.Words.Single(row => row.Word == "other");
+        Assert.Equal([$"{canonicalForm}|{canonicalMsa}"], other.Kept);
+        Assert.Empty(other.Missing);
+        Assert.Empty(other.Extra);
+        Assert.True(other.AllApprovedKept == true && other.NoExtras == true);
+    }
+
+    [Fact]
+    public void DuplicateRenderedLabelDoesNotHideAnUnapprovedReadingWhenMatchedByKey()
+    {
+        var form1 = Nan.Replace("a", "c");
+        var msa1 = Nan;
+        var msa2 = Avar;
+        var catalog = MorphCatalog.From(new (string, string, string, string?)[]
+        {
+            (msa1, Guid.Parse("00000000-0000-0000-0000-0000000000e1").ToString("D"), MorphKinds.Stem, "same"),
+            (msa2, Guid.Parse("00000000-0000-0000-0000-0000000000e2").ToString("D"), MorphKinds.Stem, "same"),
+        });
+        var approved = $$"""{"type": "tolu", "readings": [{"key": "{{form1}}|{{msa1}}", "class": "correct"}]}""";
+        var recording = Line("tolu", [M(msa1, "tolu")], [M(msa2, "tolu")]) + "\n";
+
+        var report = RunWithCatalog(approved, catalog, recording).Value!.Approved!;
+        var word = Assert.Single(report.Words);
+
+        Assert.Single(word.Kept);
+        Assert.Empty(word.Missing);
+        Assert.Equal(["tolu/same"], word.Extra);
+        Assert.True(word.AllApprovedKept);
+        Assert.False(word.NoExtras);
+    }
+
+    [Fact]
+    public void QueryWordsVsApprovedFileMatchesAfterSenseAdded()
+    {
+        var corpus = Path.Combine(_folder, "vs-words.tsv");
+        File.WriteAllText(corpus, "tolu\t10\n");
+        var grammarPath = Path.Combine(_folder, "vs-grammar.json");
+        File.WriteAllText(grammarPath, "grammar");
+        var file = Path.Combine(_folder, "vs-approved.jsonl");
+        File.WriteAllText(file, Oracle("tolu", "tolu/meet"));
+        var catalog = MultiSenseCatalog(
+            ("00000000-0000-0000-0000-0000000000s1", "1", "see"),
+            ("00000000-0000-0000-0000-0000000000s2", "2", "meet"));
+
+        var outcome = CorpusQueryCommand.Forms(
+            new CorpusFormsRequest(corpus, At: "file:" + grammarPath, ProjectPath: "p.fwdata", Vs: "approved:" + file) { ApprovedVs = true },
+            TestActors.Person, null, default, new Recorded(Line("tolu", [M(Nan, "tolu")]) + "\n"),
+            Path.Combine(_folder, "cache-vs"), catalog: catalog);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var word = Assert.Single(outcome.Value!.Approved!.Words);
+        Assert.Equal(["tolu/meet"], word.Kept);
+        Assert.Empty(word.Missing);
+        Assert.Empty(word.Extra);
+    }
+
+    [Theory]
+    [InlineData("""{"type": "tolu", "readings": [{"key": "not-a-key", "class": "correct"}]}""", 1)]
+    [InlineData("""{"type": "tolu", "readings": [{"key": "a|b|c|d", "class": "correct"}]}""", 1)]
+    [InlineData("""{"type": "tolu", "readings": [{"key": " | ", "class": "correct"}]}""", 1)]
+    [InlineData("""{"type": "tolu", "readings": [{"key": 123, "class": "correct"}]}""", 1)]
+    public void AMalformedKeyIsRefusedWithATypedCodeNamingTheLine(string file, int line)
+    {
+        var outcome = Run(file);
+        Assert.Equal(RefusalCodes.QueryApprovedInvalid, outcome.Refusal!.Code);
+        Assert.Contains("Line " + line, outcome.Refusal.Message);
+    }
 }

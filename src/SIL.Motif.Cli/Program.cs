@@ -916,12 +916,16 @@ try
                     return Usage("The --notes-tsv file is not usable: " + exception.Message, asJson);
                 }
             }
+            if (typedVerb == "compose-set-entry-attribution" && flags.ContainsKey("replace-tag") && !flags.ContainsKey("entries-file"))
+                return Usage("--replace-tag goes with --entries-file; in --intent, set \"replaceTag\".", asJson);
             if (typedVerb == "compose-set-entry-attribution" && flags.TryGetValue("entries-file", out var entriesFile))
             {
                 if (flags.ContainsKey("intent"))
                     return Usage("Give --entries-file or --intent, not both.", asJson);
-                if (!flags.TryGetValue("tag", out var attributionTag))
-                    return Usage("--entries-file needs --tag '<source>@<revision> <licence>'.", asJson);
+                var replaceTag = flags.GetValueOrDefault("replace-tag");
+                var attributionTag = flags.GetValueOrDefault("tag");
+                if (attributionTag is null && replaceTag is null)
+                    return Usage("--entries-file needs --tag '<source>@<revision> <licence>' or --replace-tag '<old-tag>'.", asJson);
                 if (GuardInputRead(entriesFile, flags.GetValueOrDefault("project"), "entries-file") is { } entriesRefused)
                 {
                     result = RenderCommand(CommandOutcome<object>.Refused(entriesRefused));
@@ -931,7 +935,7 @@ try
                 try
                 {
                     flags["intent"] = SIL.Motif.Runner.Composers.SetEntryAttributionIntentParser
-                        .FromList(File.ReadAllText(entriesFile), attributionTag, flags.GetValueOrDefault("analysis-ws")).GetRawText();
+                        .FromList(File.ReadAllText(entriesFile), attributionTag, flags.GetValueOrDefault("analysis-ws"), replaceTag).GetRawText();
                 }
                 catch (SIL.Motif.Contract.Parsing.ContractParseException exception)
                 {
@@ -992,7 +996,8 @@ try
                 recordImportParsed.GetFlag("refused-only") && !recordImportParsed.GetFlag("rows") && !recordImportParsed.HasOption("cursor") ||
                 recordImportParsed.HasOption("dir") && recordImportParsed.HasOption("limit") && !recordImportParsed.GetFlag("rows") && !recordImportParsed.HasOption("cursor") ||
                 recordImportParsed.GetValue("draft") == "true" ||
-                recordImportParsed.GetFlag("strict") && !recordImportParsed.HasOption("draft"))
+                recordImportParsed.GetFlag("strict") && !recordImportParsed.HasOption("draft") ||
+                recordImportParsed.GetFlag("append") && !recordImportParsed.HasOption("draft"))
                 return Usage(UsageLineFor("import"), asJson);
             var (importWindow, importPagingRefusal) = PagingFlags.Read(flags, RecordImportPaging.PageSize);
             if (importPagingRefusal is not null)
@@ -1007,7 +1012,8 @@ try
                 recordImportParsed.GetFlag("rows") || recordImportParsed.HasOption("cursor") ? true : null,
                 recordImportParsed.GetFlag("refused-only") ? true : null, importReport,
                 recordImportParsed.GetValue("source"), recordImportParsed.GetValue("revision"), recordImportParsed.GetValue("licence"),
-                recordImportParsed.HasOption("limit") ? importWindow.Limit : null, commandPolicy.AutonomousEnabled), actor),
+                recordImportParsed.HasOption("limit") ? importWindow.Limit : null, commandPolicy.AutonomousEnabled,
+                recordImportParsed.GetFlag("append")), actor),
                 importReport));
             break;
 
@@ -1778,6 +1784,24 @@ try
                         return Usage(ConfigUsage(), asJson);
                     result = RenderCommand(
                         ConfigCommands.Show(new ShowConfigRequest(configParsed.GetValue("project")!, CliProductVersion())));
+                    break;
+
+                case "add-word-set":
+                    var addSetParsed = CliOptionParser.Parse(SyntaxFor("config add-word-set"), rest, commandWordCount: 1);
+                    if (!addSetParsed.Ok)
+                        return Usage(UsageLineFor("config add-word-set"), asJson);
+                    result = RenderCommand(ConfigCommands.AddWordSet(new AddReviewWordSetRequest(
+                        addSetParsed.GetValue("project")!,
+                        CliProductVersion(),
+                        addSetParsed.GetValue("id")!,
+                        addSetParsed.GetValue("name")!,
+                        addSetParsed.GetValue("role")!,
+                        addSetParsed.GetValue("words")!,
+                        addSetParsed.GetValue("reason")!,
+                        addSetParsed.GetValue("confirmed-by")!,
+                        addSetParsed.GetValue("ws"),
+                        addSetParsed.GetValue("out"),
+                        Activate: !addSetParsed.HasOption("no-activate"))));
                     break;
 
                 default:
@@ -3632,7 +3656,9 @@ try
                     return Usage(UsageLineFor("project publish"), asJson);
                 result = RenderCommand(ProjectPublishCommand.Publish(new ProjectPublishRequest(
                     publishParsed.GetValue("project")!, publishParsed.GetValue("to")!,
-                    publishParsed.GetValue("keep-label")), actor));
+                    publishParsed.GetValue("keep-label"),
+                    publishParsed.GetValues("exclude-text"),
+                    publishParsed.GetFlag("drop-texts")), actor));
                 break;
             }
             if (positionals is ["publish-check"])
@@ -4164,7 +4190,7 @@ int? ParseWaitTimeoutValue(string? raw, string usageLine, bool asJson, out TimeS
     return null;
 }
 
-static string ConfigUsage() => UsageLineFor("config show");
+static string ConfigUsage() => UsageLineFor("config show") + " OR " + UsageLineFor("config add-word-set");
 
 static string ReportUsage() => UsageLineFor("report");
 

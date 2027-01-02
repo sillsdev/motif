@@ -91,6 +91,10 @@ public static class TrialReviewTextRenderer
             text.AppendLine("Gate: " + gate.State.Name() + (gate.Reason is null ? "" : "; " + gate.Reason));
             if (gate.UnlistedWordSets is { Count: > 0 } unlistedSets)
                 text.AppendLine($"Warning: review word set(s) omitted from [gate] word-sets (skipped by this Trial): {string.Join(", ", unlistedSets)}");
+            if (gate.UnregisteredWordSets is { Count: > 0 } unregisteredSets)
+                text.AppendLine($"Warning: unregistered review word set file(s) in SharedSettings (not in motif.toml): {string.Join(", ", unregisteredSets)}");
+            if (gate.UnreadableWordSets is { Count: > 0 } unreadableSets)
+                text.AppendLine($"Warning: unreadable review word set(s): {string.Join("; ", unreadableSets.Select(item => $"{(item.Id is { } id ? $"{id} ({item.Path})" : item.Path)}: {item.Reason}"))}");
             if (gate.ExpectedLosses.Count > 0) text.AppendLine("Expected losses: " + Capped(gate.ExpectedLosses));
             if (gate.UnexpectedLosses.Count > 0) text.AppendLine("Unexpected losses: " + Capped(gate.UnexpectedLosses));
             if (report.StoppedUnheldLine() is { } unheld) text.AppendLine(unheld);

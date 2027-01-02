@@ -2241,21 +2241,24 @@
     "redirect": "Use only if the example illustrates another sense better than its own; otherwise add a new one with compose-add-example."
   },
   "compose-move-sense-to-entry": {
-    "title": "Move a sense to a new entry",
-    "description": "Moves one sense, with its sub-senses and examples, out of its entry into a new entry of its own, so a derived word folded into its root as a sense gets its own lexeme form and analysis; Motif stages a Draft for a person to review and Apply.",
+    "title": "Move a sense to an entry",
+    "description": "Moves one sense, with its sub-senses, examples and import residue, out of its entry into either a new entry of its own or an existing target entry; Motif stages a Draft for a person to review and Apply.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
       "sense": "Id of the top-level sense to move.",
-      "form": "Lexeme form of the new entry, without affix hyphens.",
-      "formWs": "Vernacular writing system tag of the form.",
-      "morphType": "Id of the new form's morph type, such as stem.",
-      "msa": "Optional grammatical info of the new entry: kind (stem, inflectional, derivational, unclassified), category, and for some kinds toCategory, slots or inflectionClass. Absent means a copy of the sense's own analysis."
+      "form": "Lexeme form of the new entry, without affix hyphens (new-entry mode).",
+      "formWs": "Vernacular writing system tag of the form (new-entry mode).",
+      "morphType": "Id of the new form's morph type, such as stem (new-entry mode).",
+      "msa": "Optional grammatical info of the new entry (new-entry mode): kind (stem, inflectional, derivational, unclassified), category, and for some kinds toCategory, slots or inflectionClass. Absent means a copy of the sense's own analysis.",
+      "targetEntry": "Id of an existing entry to move the sense into (existing-entry mode; mutually exclusive with form, formWs, morphType and msa).",
+      "targetAnalysis": "Optional analysis id owned by targetEntry (existing-entry mode). Absent uses the target entry's only analysis; a target entry with several analyses requires this field."
     },
     "goals": [
       "Give a derived word its own entry",
       "Take a headword out of its root's senses",
-      "Split a sense into an entry of its own"
+      "Split a sense into an entry of its own",
+      "Move a sense into an existing entry without merging unrelated senses"
     ],
     "redirect": "Use only if the sense is a separate word whose meaning does not follow from its parts; otherwise keep it, or parse the word with a derivational affix. If you see a regular derivation folded in as a sense, parse it."
   },
@@ -2631,11 +2634,12 @@
   },
   "compose-set-entry-attribution": {
     "title": "Tag entries with their source",
-    "description": "Stages, for many lexical entries at once, the Attribution tag <source>@<revision> <licence> in each entry's Bibliography, written after any Bibliography text already there. An entry that already carries the tag stages nothing, so the command is safe to run again. Give one intent with many entries, or --entries-file and --tag; nothing touches the live project until Apply.",
+    "description": "Stages adding, replacing or removing the Attribution tag <source>@<revision> <licence> in many entries' Bibliography, leaving unrelated text intact and staging nothing for an already-present tag. Give replaceTag (--replace-tag) with tag to replace an existing tag, or with an empty or omitted tag to remove it; entries lacking the old tag are refused. Give one intent with many entries, or --entries-file with --tag and/or --replace-tag; nothing touches the live project until Apply.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "Draft name.",
-      "tag": "The Attribution tag: source, @, revision, a space, then the licence, such as lang-sme@9ba7be7 GPL-3.0.",
+      "tag": "The Attribution tag to write: source, @, revision, a space, then the licence, such as lang-sme@9ba7be7 GPL-3.0. Omit or pass empty string with replaceTag to remove replaceTag.",
+      "replaceTag": "Optional existing Attribution tag to replace with tag, or remove when tag is empty or omitted. Refused on any entry whose Bibliography does not hold this exact tag.",
       "analysisWs": "Analysis writing system the tag is written in; the project's default analysis writing system when omitted.",
       "entries": "The entries to tag: each has entry (an entry id) and optionally at, a label such as line 7 that refusals quote."
     },
@@ -3081,6 +3085,11 @@
       "Remove one target from a multi-component variant reference"
     ],
     "redirect": "Use only when removing a variant reference or dropping one of its components; otherwise repoint an existing reference to another main entry or sense with compose-link-variant."
+  },
+  "config add-word-set": {
+    "title": "Add review word set",
+    "description": "Writes a review word-set manifest from a word list, registers it in <project>.motif.toml, and activates it in [gate] word-sets. Requires --reason and --confirmed-by.",
+    "source": "Hand-written from ConfigCommands.AddWordSet and issue 2787."
   },
   "config show": {
     "title": "Show project settings",
@@ -3610,7 +3619,7 @@
   },
   "project publish": {
     "title": "Copy a project for publication",
-    "description": "Writes a copy of a project without its issues, and with local paths and Apply messages cut; the working project is only read. --keep-label keeps the issues with that label, with only number, title, status and description. The Motif store, settings, corpora, backups and linked files are not copied.",
+    "description": "Writes a copy of a project without its issues or Motif decision Texts (Genre \"Motif\"), and with local paths and Apply messages cut; the working project is only read. --keep-label keeps labelled issues (number, title, status and description only); --exclude-text strips additional Texts by GUID or title (repeatable), and --drop-texts strips all Texts. The Motif store, settings, corpora, backups and linked files are not copied.",
     "source": "Hand-written from the publication contract and command behavior."
   },
   "project publish-check": {

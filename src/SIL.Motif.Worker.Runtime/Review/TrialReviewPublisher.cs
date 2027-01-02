@@ -1023,6 +1023,10 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 DepthStoppedWords = named.DepthStoppedWords, HasBudgetStop = named.HasBudgetStop });
         if (inputs.UnlistedWordSets is { Count: > 0 } unlistedSets)
             gate = gate with { UnlistedWordSets = unlistedSets };
+        if (inputs.UnregisteredWordSets is { Count: > 0 } unregisteredSets)
+            gate = gate with { UnregisteredWordSets = unregisteredSets };
+        if (inputs.UnreadableWordSets is { Count: > 0 } unreadableSets)
+            gate = gate with { UnreadableWordSets = unreadableSets };
         report = report with { Gate = gate };
         report = report with
         {

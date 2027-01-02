@@ -4378,15 +4378,15 @@
                     },
                     "form": {
                       "type": "string",
-                      "description": "Lexeme form of the new entry, without affix hyphens."
+                      "description": "Lexeme form of the new entry, without affix hyphens (new-entry mode)."
                     },
                     "formWs": {
                       "type": "string",
-                      "description": "Vernacular writing system tag of the form."
+                      "description": "Vernacular writing system tag of the form (new-entry mode)."
                     },
                     "morphType": {
                       "type": "string",
-                      "description": "Id of the new form\u0027s morph type, such as stem."
+                      "description": "Id of the new form\u0027s morph type, such as stem (new-entry mode)."
                     },
                     "msa": {
                       "type": "object",
@@ -4424,15 +4424,70 @@
                         "category"
                       ],
                       "additionalProperties": false,
-                      "description": "Optional grammatical info of the new entry: kind (stem, inflectional, derivational, unclassified), category, and for some kinds toCategory, slots or inflectionClass. Absent means a copy of the sense\u0027s own analysis."
+                      "description": "Optional grammatical info of the new entry (new-entry mode): kind (stem, inflectional, derivational, unclassified), category, and for some kinds toCategory, slots or inflectionClass. Absent means a copy of the sense\u0027s own analysis."
+                    },
+                    "targetEntry": {
+                      "type": "string",
+                      "description": "Id of an existing entry to move the sense into (existing-entry mode; mutually exclusive with form, formWs, morphType and msa)."
+                    },
+                    "targetAnalysis": {
+                      "type": "string",
+                      "description": "Optional analysis id owned by targetEntry (existing-entry mode). Absent uses the target entry\u0027s only analysis; a target entry with several analyses requires this field."
                     }
                   },
                   "additionalProperties": false,
                   "required": [
-                    "sense",
-                    "form",
-                    "formWs",
-                    "morphType"
+                    "sense"
+                  ],
+                  "oneOf": [
+                    {
+                      "required": [
+                        "form"
+                      ],
+                      "not": {
+                        "anyOf": [
+                          {
+                            "required": [
+                              "targetEntry"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "targetAnalysis"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "required": [
+                        "targetEntry"
+                      ],
+                      "not": {
+                        "anyOf": [
+                          {
+                            "required": [
+                              "form"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "formWs"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "morphType"
+                            ]
+                          },
+                          {
+                            "required": [
+                              "msa"
+                            ]
+                          }
+                        ]
+                      }
+                    }
                   ]
                 },
                 "citation": {
@@ -13209,7 +13264,11 @@
                   "properties": {
                     "tag": {
                       "type": "string",
-                      "description": "The Attribution tag: source, @, revision, a space, then the licence, such as lang-sme@9ba7be7 GPL-3.0."
+                      "description": "The Attribution tag to write: source, @, revision, a space, then the licence, such as lang-sme@9ba7be7 GPL-3.0. Omit or pass empty string with replaceTag to remove replaceTag."
+                    },
+                    "replaceTag": {
+                      "type": "string",
+                      "description": "Optional existing Attribution tag to replace with tag, or remove when tag is empty or omitted. Refused on any entry whose Bibliography does not hold this exact tag."
                     },
                     "analysisWs": {
                       "type": "string",
@@ -13237,7 +13296,6 @@
                   },
                   "additionalProperties": false,
                   "required": [
-                    "tag",
                     "entries"
                   ]
                 },

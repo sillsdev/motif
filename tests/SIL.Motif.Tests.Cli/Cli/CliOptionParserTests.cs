@@ -39,7 +39,7 @@ public sealed class CliOptionParserTests : IDisposable
     [InlineData("project tag", "project tag --project <fwdata> [--json]")]
     [InlineData("project tag --set", "project tag --set <new-tag> --project <fwdata> [--json]")]
     [InlineData("project copy", "project copy --project <fwdata> --to <new-fwdata> [--with-store] [--json]")]
-    [InlineData("project publish", "project publish --project <fwdata> --to <new-fwdata> [--keep-label <label>] [--json]")]
+    [InlineData("project publish", "project publish --project <fwdata> --to <new-fwdata> [--keep-label <label>] [--exclude-text <guid|title>] [--drop-texts] [--json]")]
     [InlineData("project publish-check", "project publish-check --project <fwdata> [--json]")]
     [InlineData("project export", "project export --project <fwdata> --out <file.fwbackup|folder> [--comment <text>] [--include-configuration] [--include-linked-files] [--include-supporting-files] [--include-spell-check] [--include-send-receive] [--force] [--json]")]
     [InlineData("project initialize", "project initialize --project <fwdata> --confirm \"Initialize this project to work with Motif Proposals, setting its parser to HermitCrab if it names none?\" [--add-semantic-domains] [--json]")]

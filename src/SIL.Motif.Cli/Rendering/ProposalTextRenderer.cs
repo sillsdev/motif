@@ -520,7 +520,7 @@ internal static class ProposalTextRenderer
                 if (card.ChangeKinds.Count > 0)
                     text.AppendLine("    Changes: " + string.Join(", ", card.ChangeKinds.Select(kind => kind.Text)));
                 if (card.Labels is { Count: > 0 } cardLabels) text.AppendLine("    Labels: " + string.Join(", ", cardLabels));
-                foreach (var link in card.Links ?? []) text.AppendLine("    " + IssueRenderer.ProposalLinkText(link));
+                foreach (var link in card.Links ?? []) text.AppendLine("    " + IssueRenderer.ProposalLinkText(link, card.ProposalId));
             }
         }
 
