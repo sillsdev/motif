@@ -152,6 +152,48 @@ public sealed class ComposeAdvisoryTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void ALiteralStemEnvironmentIsAdvisedWithoutFlaggingBoundariesClassesOrCombiningMarks()
+    {
+        var project = NewProject("literal-stem");
+
+        var batch = ProposalCommands.ComposeBatch(new(project.Path, Version, "literal-stem", """
+            {"intents":[
+              {"verb":"compose-author-phoneme","intent":{"name":"na","representations":["ந"]},"as":"p1"},
+              {"verb":"compose-author-phoneme","intent":{"name":"ta","representations":["ட"]},"as":"p2"},
+              {"verb":"compose-author-natural-class","intent":{"name":"C","abbreviation":"C","members":["@p1:phonemes"]},"as":"nc"},
+              {"verb":"compose-author-environment","intent":{"name":"after na-ta","left":[{"phoneme":"@p1:phonemes"},{"phoneme":"@p2:phonemes"}],"right":[]}},
+              {"verb":"compose-author-environment","intent":{"name":"split na-ta","left":[{"phoneme":"@p1:phonemes"}],"right":[{"phoneme":"@p2:phonemes"}]}},
+              {"verb":"compose-author-environment","intent":{"name":"single na","left":[{"phoneme":"@p1:phonemes"}],"right":[]}},
+              {"verb":"compose-author-environment","intent":{"name":"class then ta","left":[{"naturalClass":"@nc"},{"phoneme":"@p2:phonemes"}],"right":[]}},
+              {"verb":"compose-author-environment","intent":{"name":"suffix boundary","left":[],"right":[{"phoneme":"@p1:phonemes"},{"phoneme":"@p2:phonemes"},{"boundary":"word"}]}},
+              {"verb":"compose-author-environment","intent":{"name":"whole word","left":[{"boundary":"word"},{"phoneme":"@p1:phonemes"}],"right":[{"phoneme":"@p2:phonemes"},{"boundary":"word"}]}}
+            ]}
+            """), TestActors.Person);
+
+        Assert.True(batch.Succeeded, batch.Refusal?.Message);
+        var literal = batch.Value!.Advisories!.Where(item => item.Code == ComposeAdvisoryCodes.LiteralStemEnvironment).ToArray();
+        Assert.Equal(2, literal.Length);
+        Assert.Equal([3], literal[0].Intents);
+        Assert.Contains("after na-ta", literal[0].Message);
+        Assert.Equal([4], literal[1].Intents);
+        Assert.Contains("split na-ta", literal[1].Message);
+        var wholeWord = Assert.Single(batch.Value.Advisories!, item => item.Code == ComposeAdvisoryCodes.WholeWordEnvironment);
+        Assert.Equal([8], wholeWord.Intents);
+
+        // Direct check that combining marks (Mn, Mc, Me) do not count as extra literal segments.
+        using var viramaDoc = System.Text.Json.JsonDocument.Parse("""{"left":[{"phoneme":"க"},{"phoneme":"\u0BCD"}],"right":[]}""");
+        using var vowelSignDoc = System.Text.Json.JsonDocument.Parse("""{"left":[{"phoneme":"க"},{"phoneme":"\u0BBE"}],"right":[]}""");
+        using var enclosingDoc = System.Text.Json.JsonDocument.Parse("""{"left":[{"phoneme":"a"},{"phoneme":"\u20DD"}],"right":[]}""");
+        using var twoConsonantsDoc = System.Text.Json.JsonDocument.Parse("""{"left":[{"phoneme":"ந"},{"phoneme":"\u0BCD"},{"phoneme":"ட"}],"right":[]}""");
+        using var morphemeBoundaryDoc = System.Text.Json.JsonDocument.Parse("""{"left":[{"phoneme":"ந"},{"phoneme":"ட"},{"boundary":"morpheme"}],"right":[]}""");
+        Assert.False(ProposalCommands.SpellsLiteralStem(viramaDoc.RootElement));
+        Assert.False(ProposalCommands.SpellsLiteralStem(vowelSignDoc.RootElement));
+        Assert.False(ProposalCommands.SpellsLiteralStem(enclosingDoc.RootElement));
+        Assert.True(ProposalCommands.SpellsLiteralStem(twoConsonantsDoc.RootElement));
+        Assert.False(ProposalCommands.SpellsLiteralStem(morphemeBoundaryDoc.RootElement));
+    }
+
+    [Fact]
     public void AClassLeftWithOneStemIsAdvisedEvenWhenTheLastIntentAssignsIt()
     {
         var project = NewProject("lone", withClass: true);

@@ -23,9 +23,15 @@ internal static class GrammarAdvisorySweep
         {
             var pattern = environment.StringRepresentation?.Text ?? string.Empty;
             var objects = new[] { new GrammarCheckAdvisoryObject(CanonicalId.FromGuid(environment.Guid).Value, pattern) };
-            if (Intent(pattern) is { } intent && ProposalCommands.SpellsWholeWord(intent))
-                advisories.Add(new GrammarCheckAdvisory(ComposeAdvisoryCodes.WholeWordEnvironment,
-                    ProposalCommands.WholeWordEnvironmentMessage(pattern)) { Objects = objects });
+            if (Intent(pattern) is { } intent)
+            {
+                if (ProposalCommands.SpellsWholeWord(intent))
+                    advisories.Add(new GrammarCheckAdvisory(ComposeAdvisoryCodes.WholeWordEnvironment,
+                        ProposalCommands.WholeWordEnvironmentMessage(pattern)) { Objects = objects });
+                else if (ProposalCommands.SpellsLiteralStem(intent))
+                    advisories.Add(new GrammarCheckAdvisory(ComposeAdvisoryCodes.LiteralStemEnvironment,
+                        ProposalCommands.LiteralStemEnvironmentMessage(pattern)) { Objects = objects });
+            }
             if (UnusedObjects.Referrers(environment).Count == 0)
                 advisories.Add(new GrammarCheckAdvisory(GrammarCheckAdvisoryCodes.OrphanEnvironment,
                     $"Environment '{pattern}' is referenced by no allomorph. Delete it, or give it " +
@@ -99,6 +105,7 @@ internal static class GrammarAdvisorySweep
             '#' => new Dictionary<string, string> { ["boundary"] = "word" },
             _ when char.IsLetterOrDigit(c) || char.GetUnicodeCategory(c) is
                 System.Globalization.UnicodeCategory.NonSpacingMark or System.Globalization.UnicodeCategory.SpacingCombiningMark
+                or System.Globalization.UnicodeCategory.EnclosingMark
                 or System.Globalization.UnicodeCategory.ModifierLetter or System.Globalization.UnicodeCategory.ModifierSymbol
                 => new Dictionary<string, string> { ["phoneme"] = c.ToString() },
             _ => new Dictionary<string, string> { ["other"] = c.ToString() },

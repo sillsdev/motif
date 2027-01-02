@@ -1019,6 +1019,53 @@ public sealed class GrammarCheckQueryTests : IClassFixture<GrammarCheckQueryTest
     }
 
     [Fact]
+    public void ALiteralStemEnvironmentIsAnAdvisory_WhileCombiningMarksClassesOneSidedBoundariesAndWholeWordsAreNot()
+    {
+        var fwDataPath = _pristine.CopyProjectFile();
+        var loader = new FwDataProjectLoader();
+        Guid tamilPair = default;
+        Guid wholeWord = default;
+        using (var cache = loader.LoadPrivateCache(fwDataPath))
+        {
+            AddPhonemes(cache, true, ["a", "b", "p", "o", "ந", "ட", "க"]);
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var used = Stem(cache, "ta", "/ ந ட _");
+                tamilPair = used.PhoneEnvRC.Single().Guid;
+                var ww = Env(cache, "/ # a _ b #");
+                wholeWord = ww.Guid;
+                used.PhoneEnvRC.Add(ww);
+                foreach (var pattern in new[]
+                {
+                    "/ க\u0BCD _",      // consonant + virama (NonSpacingMark) = 1 segment
+                    "/ க\u0BBE _",      // consonant + vowel sign (SpacingCombiningMark) = 1 segment
+                    "/ a\u20DD _",      // base + EnclosingMark = 1 segment
+                    "/ [C] a _",        // contains a natural class
+                    "/ _ p o #",        // one-sided boundary suffix context
+                    "/ # p o _",        // one-sided boundary prefix context
+                    "/ ந _",            // single literal segment
+                })
+                    used.PhoneEnvRC.Add(Env(cache, pattern));
+            });
+            loader.SavePrivate(cache);
+        }
+
+        Capture(fwDataPath);
+        var check = Check(fwDataPath);
+
+        var literal = Assert.Single(check.Advisories, item => item.Code == ComposeAdvisoryCodes.LiteralStemEnvironment);
+        var literalHit = Assert.Single(literal.Objects!);
+        Assert.Equal(CanonicalId.FromGuid(tamilPair).Value, literalHit.Id);
+        Assert.Equal("/ ந ட _", literalHit.Text);
+        Assert.Contains("'/ ந ட _'", literal.Message, StringComparison.Ordinal);
+
+        var whole = Assert.Single(check.Advisories, item => item.Code == ComposeAdvisoryCodes.WholeWordEnvironment);
+        var wholeHit = Assert.Single(whole.Objects!);
+        Assert.Equal(CanonicalId.FromGuid(wholeWord).Value, wholeHit.Id);
+        Assert.Equal("/ # a _ b #", wholeHit.Text);
+    }
+
+    [Fact]
     public void AnInflectionClassWithOneStemIsAnAdvisoryButOneWithTwoIsNot()
     {
         var fwDataPath = _pristine.CopyProjectFile();
@@ -1440,8 +1487,8 @@ public sealed class GrammarCheckQueryTests : IClassFixture<GrammarCheckQueryTest
         Assert.Empty(check.Advisories);
         var advisoryCodes = new[]
         {
-            ComposeAdvisoryCodes.WholeWordEnvironment, ComposeAdvisoryCodes.OneStemInflectionClass,
-            GrammarCheckAdvisoryCodes.OrphanEnvironment,
+            ComposeAdvisoryCodes.WholeWordEnvironment, ComposeAdvisoryCodes.LiteralStemEnvironment,
+            ComposeAdvisoryCodes.OneStemInflectionClass, GrammarCheckAdvisoryCodes.OrphanEnvironment,
         };
         Assert.DoesNotContain(check.Findings, finding => advisoryCodes.Contains(finding.Code));
         Assert.DoesNotContain(check.Summary, row => advisoryCodes.Contains(row.Code));

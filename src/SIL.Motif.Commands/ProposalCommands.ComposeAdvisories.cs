@@ -18,7 +18,7 @@ public static partial class ProposalCommands
     /// <summary>How many intents adding the same condition make a pattern worth an advisory.</summary>
     internal const int RepeatedConditionLimit = 5;
 
-    // Advisories read from the intents alone: repeated analyses and whole-word environments.
+    // Advisories read from the intents alone: repeated analyses, whole-word, and literal-stem environments.
     private static List<ComposeAdvisory> IntentAdvisories(IReadOnlyList<ComposeStep> steps)
     {
         var advisories = new List<ComposeAdvisory>();
@@ -32,9 +32,15 @@ public static partial class ProposalCommands
                 if (!analyses.TryGetValue(key, out var at)) analyses[key] = at = [];
                 at.Add(index);
             }
-            if (verb == "compose-author-environment" && SpellsWholeWord(intent))
-                advisories.Add(new(ComposeAdvisoryCodes.WholeWordEnvironment,
-                    WholeWordEnvironmentMessage(Text(intent, "name")), [index]));
+            if (verb == "compose-author-environment")
+            {
+                if (SpellsWholeWord(intent))
+                    advisories.Add(new(ComposeAdvisoryCodes.WholeWordEnvironment,
+                        WholeWordEnvironmentMessage(Text(intent, "name")), [index]));
+                else if (SpellsLiteralStem(intent))
+                    advisories.Add(new(ComposeAdvisoryCodes.LiteralStemEnvironment,
+                        LiteralStemEnvironmentMessage(Text(intent, "name")), [index]));
+            }
         }
         foreach (var (key, at) in analyses.Where(pair => pair.Value.Count >= RepeatedConditionLimit))
             advisories.Add(new(ComposeAdvisoryCodes.RepeatedCondition,
@@ -62,6 +68,35 @@ public static partial class ProposalCommands
         return lefts.Length > 0 && rights.Length > 0 && IsWordBoundary(lefts[0]) && IsWordBoundary(rights[^1]) &&
             items.Any(item => item.TryGetProperty("phoneme", out _)) &&
             items.All(item => item.TryGetProperty("phoneme", out _) || IsWordBoundary(item));
+    }
+
+    // Two or more literal phonemes without a class or boundary; combining marks do not count as segments.
+    internal static bool SpellsLiteralStem(JsonElement intent)
+    {
+        if (!intent.TryGetProperty("left", out var left) || left.ValueKind != JsonValueKind.Array ||
+            !intent.TryGetProperty("right", out var right) || right.ValueKind != JsonValueKind.Array) return false;
+        var items = left.EnumerateArray().Concat(right.EnumerateArray()).ToArray();
+        if (items.Length < 2 || items.Any(item => item.ValueKind != JsonValueKind.Object)) return false;
+        var segments = 0;
+        foreach (var item in items)
+        {
+            if (!item.TryGetProperty("phoneme", out var phoneme) || phoneme.ValueKind != JsonValueKind.String)
+                return false;
+            if (phoneme.GetString() is { } text && HasNonCombiningRune(text))
+                segments++;
+        }
+        return segments >= 2;
+    }
+
+    private static bool HasNonCombiningRune(string text)
+    {
+        foreach (var rune in text.EnumerateRunes())
+            if (System.Text.Rune.GetUnicodeCategory(rune) is not (
+                System.Globalization.UnicodeCategory.NonSpacingMark
+                or System.Globalization.UnicodeCategory.SpacingCombiningMark
+                or System.Globalization.UnicodeCategory.EnclosingMark))
+                return true;
+        return false;
     }
 
     private static string Text(JsonElement intent, string property) =>
@@ -458,6 +493,13 @@ public static partial class ProposalCommands
         "between, so it fits one word: forms conditioned by it are a stem list. Condition forms by sound " +
         "with natural classes (Black, Parsing Conceptual Introduction 3.1.2, 3.1.3); if it marks a " +
         "suppletive form, keep it or list the form as a variant.";
+
+    /// <summary>The words of the literal-stem-environment advisory, shared by compose-batch and the whole-grammar sweep.</summary>
+    internal static string LiteralStemEnvironmentMessage(string name) =>
+        $"Environment '{name}' spells two or more literal sounds with no natural class or word boundary, " +
+        "so it fits specific stem spellings rather than a sound pattern. Condition forms by sound " +
+        "with natural classes (Black, Parsing Conceptual Introduction 3.1.2, 3.1.3); keep it only if it " +
+        "targets a literal phonological sequence or a listed exception.";
 
     /// <summary>The words of the one-stem-inflection-class advisory, shared by compose-batch and the whole-grammar sweep.</summary>
     internal static string OneStemInflectionClassMessage(string name, string when) =>
