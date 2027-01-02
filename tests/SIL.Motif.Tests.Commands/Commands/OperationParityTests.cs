@@ -288,6 +288,17 @@ public sealed class OperationParityTests(
         }),
         (_, textGuid) => [Op(LangProjectTextsGenreOperationKinds.Restore, CanonicalId.FromGuid(textGuid), after: new { })]);
 
+    private static Sample TextNameSample() => new(
+        LangProjectTextsNameOperationKinds.Set,
+        cache => InUnitOfWork(cache, () =>
+        {
+            var text = cache.ServiceLocator.GetInstance<ITextFactory>().Create();
+            text.Name.set_String(cache.DefaultAnalWs, "Old Title");
+            return text.Guid;
+        }),
+        (cache, textGuid) => [Op(LangProjectTextsNameOperationKinds.Set, CanonicalId.FromGuid(textGuid),
+            after: new { ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs), title = "New Title", abbreviation = "NT" })]);
+
     private static Sample TextDeleteSample() => new(
         LangProjectTextsDeleteOperationKinds.Delete,
         cache => InUnitOfWork(cache, () =>
@@ -630,6 +641,7 @@ public sealed class OperationParityTests(
         Add(LangProjectTextsAppendOperationKinds.Append, TextAppendSample());
         Add(LangProjectTextsTagOperationKinds.Add, TextTagSample());
         Add(LangProjectTextsGenreOperationKinds.Restore, TextGenreSample());
+        Add(LangProjectTextsNameOperationKinds.Set, TextNameSample());
         Add(LangProjectTextsDeleteOperationKinds.Delete, TextDeleteSample());
         Add(StyleCreateOperationKinds.Create, StyleCreateSample());
         Add(AdhocProhibitionCreateOperationKinds.Create + " morpheme", AdhocProhibitionSample(morpheme: true));

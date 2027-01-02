@@ -37,6 +37,12 @@ public sealed class IssueSizeCliTests(PristineProjectFixture pristine) : IDispos
         Assert.Contains("Two  size none", listed, StringComparison.Ordinal);
         Assert.Contains("Size: none", Run(0, "issue", "show", "BI-2"), StringComparison.Ordinal);
         Assert.Equal(40, JsonAssert.Parse(Run(0, "issue", "edit", "BI-2", "--size", "40", "--json"))["item"]!["size"]!.GetValue<int>());
+        var cleared = JsonAssert.Parse(Run(0, "issue", "edit", "BI-2", "--clear-size", "--json"))["item"]!;
+        Assert.Null(cleared["size"]);
+        Assert.Contains("Size: none", Run(0, "issue", "show", "BI-2"), StringComparison.Ordinal);
+        Run(0, "issue", "add", "--title", "Labelled", "--label", "size:99");
+        Assert.Contains("Size: 99 running word(s), from size label", Run(0, "issue", "show", "BI-3"), StringComparison.Ordinal);
+        Assert.Contains("Labelled  size 99 (label)", Run(0, "issue", "list", "--open"), StringComparison.Ordinal);
         Assert.Contains("--size takes a whole number", Run(1, "issue", "add", "--title", "Three", "--size", "many"), StringComparison.Ordinal);
         Assert.Contains("no word set and no words", Run(1, "issue", "edit", "--count-size", "BI-1"), StringComparison.Ordinal);
     }

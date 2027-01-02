@@ -378,9 +378,16 @@ internal static class IssueViews
         var closedRef = data.GetValueOrDefault("closed-ref") is { } cr ? IssueCommands.SplitToken(cr) : default;
         var effect = data.GetValueOrDefault("effect");
         var created = data.GetValueOrDefault("by") ?? "unknown";
+        var labels = IssueCommands.Split(node, "labels", ',');
         long? size = long.TryParse(data.GetValueOrDefault("size"), NumberStyles.None, CultureInfo.InvariantCulture, out var words) && words > 0
             ? words : null;
-        var sizeFrom = data.GetValueOrDefault("size-from") == IssueSizeSources.Counted ? IssueSizeSources.Counted : IssueSizeSources.Hand;
+        string? sizeFrom = size is null ? null
+            : data.GetValueOrDefault("size-from") == IssueSizeSources.Counted ? IssueSizeSources.Counted : IssueSizeSources.Hand;
+        if (size is null && LabelSize(labels) is { } labelSize)
+        {
+            size = labelSize;
+            sizeFrom = IssueSizeSources.Label;
+        }
         return new IssueView(node.DisplayId, node.Title, intent.Length == 0 ? null : intent, data.GetValueOrDefault("scope"),
             data.GetValueOrDefault("wordset"),
             IssueCommands.Split(node, "words", ',').Select(word => new IssueWordItem(word, effect)).ToList(), effect,
@@ -390,7 +397,7 @@ internal static class IssueViews
             data.ContainsKey("question") || links.Any(link => link.Kind == IssueLinkKinds.NeedsDecision),
             node.ParentGuid is { } pg && byGuid.TryGetValue(pg, out var pn) ? pn.DisplayId : null,
             Math.Max(1, siblings.ToList().FindIndex(s => s.Guid == node.Guid) + 1),
-            IssueCommands.Split(node, "labels", ','), closed ? "closed" : "open", null, outcome, blocked,
+            labels, closed ? "closed" : "open", null, outcome, blocked,
             node.Status == MotifIssueStatuses.Answered ? closureText : null,
             node.Status == MotifIssueStatuses.Dropped ? closureText : null, data.GetValueOrDefault("closed-guide"),
             closedRef.Kind == "superseded-by" ? Show(closedRef.Target) : null, closedRef.Kind == "merged-into" ? Show(closedRef.Target) : null,
@@ -402,9 +409,23 @@ internal static class IssueViews
                 .Select(finding => new IssueFindingItem(finding.Kind, [.. finding.Issues.Select(g => g.ToString())], finding.Message))])
         {
             Size = size,
-            SizeFrom = size is null ? null : sizeFrom,
+            SizeFrom = sizeFrom,
             SizeCorpus = sizeFrom == IssueSizeSources.Counted && size is not null ? data.GetValueOrDefault("size-corpus") : null,
         };
+    }
+
+    // Reads a legacy size:<n> label when no explicit size field is stored; the largest valid label wins.
+    private static long? LabelSize(IReadOnlyList<string> labels)
+    {
+        long? best = null;
+        foreach (var label in labels)
+        {
+            if (!label.StartsWith("size:", StringComparison.OrdinalIgnoreCase)) continue;
+            if (long.TryParse(label[5..], NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) && parsed > 0 &&
+                (best is null || parsed > best.Value))
+                best = parsed;
+        }
+        return best;
     }
 
     private static string? Joined(IEnumerable<string> paragraphs) =>

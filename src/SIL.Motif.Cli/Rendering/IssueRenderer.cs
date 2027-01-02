@@ -18,7 +18,8 @@ internal static class IssueRenderer
         if (item.Scope is not null) text.AppendLine($"  Scope: {item.Scope}");
         if (item.Effect is not null) text.AppendLine($"  Effect: {item.Effect}");
         text.AppendLine(item.Size is not { } size ? "  Size: none" : $"  Size: {size} running word(s), " +
-            (item.SizeCorpus is { } corpus ? $"counted in {corpus}" : "given by hand"));
+            (item.SizeCorpus is { } corpus ? $"counted in {corpus}"
+                : item.SizeFrom == "label" ? "from size label" : "given by hand"));
         if (item.Rung is not null) text.AppendLine($"  Rung: {item.Rung}");
         if (item.Words.Count > 0) text.AppendLine("  Words: " + string.Join(", ", item.Words.Select(w => w.Form)));
         if (item.WordSet is not null) text.AppendLine($"  Word set: {item.WordSet}");

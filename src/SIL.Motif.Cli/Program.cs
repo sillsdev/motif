@@ -3161,7 +3161,7 @@ try
                         Given("title"), Given("intent"), Given("scope"), Given("parent"), issueParsed.GetFlag("no-parent"),
                         Number(Given("at")), Number(Given("rung")), Given("guide"), RungsTried(),
                         issueParsed.GetFlag("clear-filed-by"), Given("interpretation"), Given("person"), Number(Given("size")),
-                        issueParsed.GetFlag("count-size")), actor));
+                        issueParsed.GetFlag("count-size"), issueParsed.GetFlag("clear-size")), actor));
                     break;
                 case "issue close":
                     result = RenderCommand(IssueCommands.Close(new CloseIssueRequest(issueProject, CliProductVersion(), issueId,

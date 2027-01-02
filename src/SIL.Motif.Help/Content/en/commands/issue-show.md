@@ -8,7 +8,7 @@ Shows one issue with its state, parent, labels, links, notes, the roll-up of its
 motif issue show BI-12 --project <fwdata>
 ```
 
-Each Proposal that resolves the issue shows its state (draft, proposal, applied or discarded) and its latest Trial. A needs-decision link shows the role and the question; once answered it shows the answer. It shows the issue's size, whether it was given by hand or counted, and a counted one's corpus, or that it has none. A blocked issue names what blocks it, and the block clears when the blocker is closed. A number held by two records is refused with `issue.ambiguous`.
+Each Proposal that resolves the issue shows its state (draft, proposal, applied or discarded) and its latest Trial. A needs-decision link shows the role and the question; once answered it shows the answer. It shows the issue's size, whether it was given by hand, counted or read from a `size:<n>` label, and a counted one's corpus, or that it has none. A blocked issue names what blocks it, and the block clears when the blocker is closed. A number held by two records is refused with `issue.ambiguous`.
 
 ## Related commands
 

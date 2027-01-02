@@ -147,6 +147,38 @@ public sealed class IssueWriterTests : IDisposable
             Code(IssueCommands.Edit(new EditIssueRequest(project, V, added.Id, Size: 0), As)));
         Assert.Equal(RefusalCodes.IssueInvalid,
             Code(IssueCommands.Edit(new EditIssueRequest(project, V, added.Id, Size: 3, CountSize: true), As)));
+        Assert.Equal(RefusalCodes.IssueInvalid,
+            Code(IssueCommands.Edit(new EditIssueRequest(project, V, added.Id, Size: 3, ClearSize: true), As)));
+        Assert.Equal(RefusalCodes.IssueInvalid,
+            Code(IssueCommands.Edit(new EditIssueRequest(project, V, added.Id, CountSize: true, ClearSize: true), As)));
+    }
+
+    [Fact]
+    public void ClearSizeRemovesStoredSizeAndSizeLabelsServeAsFallback()
+    {
+        var project = NewProject();
+        var labelled = Ok(IssueCommands.Add(new AddIssueRequest(project, V, "Labelled", Labels: ["size:250"]), As));
+        Assert.Equal((250L, "label", null), (labelled.Size!.Value, labelled.SizeFrom, labelled.SizeCorpus));
+
+        var overridden = Ok(IssueCommands.Edit(new EditIssueRequest(project, V, labelled.Id, Size: 42), As));
+        Assert.Equal((42L, "hand", null), (overridden.Size!.Value, overridden.SizeFrom, overridden.SizeCorpus));
+
+        var fallbackAgain = Ok(IssueCommands.Edit(new EditIssueRequest(project, V, labelled.Id, ClearSize: true), As));
+        Assert.Equal((250L, "label", null), (fallbackAgain.Size!.Value, fallbackAgain.SizeFrom, fallbackAgain.SizeCorpus));
+
+        var plain = Sized(project, "Plain", 80);
+        var cleared = Ok(IssueCommands.Edit(new EditIssueRequest(project, V, plain.Id, ClearSize: true), As));
+        Assert.Equal((null, null, null), (cleared.Size, cleared.SizeFrom, cleared.SizeCorpus));
+        Assert.Equal((null, null, null), (Show(project, plain.Id).Size, Show(project, plain.Id).SizeFrom, Show(project, plain.Id).SizeCorpus));
+
+        var invalidLabel = Ok(IssueCommands.Add(new AddIssueRequest(project, V, "Invalid", Labels: ["size:0", "size:abc"]), As));
+        Assert.Equal((null, null), (invalidLabel.Size, invalidLabel.SizeFrom));
+
+        var multipleLabels = Ok(IssueCommands.Add(new AddIssueRequest(project, V, "Multiple", Labels: ["size:15", "size:500"]), As));
+        Assert.Equal((500L, "label"), (multipleLabels.Size!.Value, multipleLabels.SizeFrom));
+
+        var open = Listed(project, new ListIssuesRequest(project, V, Open: true)).Items;
+        Assert.Equal(["Multiple", "Labelled", "Plain", "Invalid"], open.Select(item => item.Title));
     }
 
     [Fact]

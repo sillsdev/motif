@@ -194,6 +194,7 @@ public sealed class HelpCatalogTests
         ["compose-delete-natural-class"] = "removes an unused natural class, a sound-inventory clean-up rather than a grammar rule",
         ["compose-delete-text-segment-note"] = "removes a Note of a text segment, a text clean-up rather than a grammar rule",
         ["compose-delete-text"] = "removes a Text, corpus content rather than a grammar rule",
+        ["compose-set-text-name"] = "renames a Text's title or abbreviation, metadata rather than a grammar rule",
         ["compose-move-example"] = "moves an example sentence to another sense, a lexical clean-up rather than a grammar rule",
         ["compose-edit-inflection-class-parent"] = "moves an existing inflection class under another, a class-hierarchy restructuring rather than a new grammar rule",
         ["compose-edit-part-of-speech-parent"] = "moves an existing part of speech under another, a category-tree restructuring rather than a new grammar rule",

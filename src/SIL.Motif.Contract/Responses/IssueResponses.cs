@@ -116,7 +116,7 @@ public sealed record IssueView(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.Never)]
     public long? Size { get; init; }
 
-    /// <summary><c>hand</c> when the size was given, <c>counted</c> when Motif counted it; null when there is no size.</summary>
+    /// <summary><c>hand</c> when the size was given, <c>counted</c> when Motif counted it, or <c>label</c> when read from a <c>size:&lt;n&gt;</c> label; null when there is no size.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? SizeFrom { get; init; }
 

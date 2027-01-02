@@ -1,0 +1,1 @@
+- Added `compose-set-text-name` (operation `texts/text/setName`) to set a Text's title and/or abbreviation in a named writing system while keeping its GUID, segments, analyses and notes intact. Classified as parse-neutral metadata so renaming a Text never triggers a reparse (#2836).

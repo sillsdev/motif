@@ -518,6 +518,7 @@ public static class ParseImpactRegistry
             ["grammar/phPhonData/createPhonemeSets"] = new(ParseImpactKind.Unmarkable, GrammarMarkAction.Unmarkable, Reason: AlphabetReason),
             [LangProjectTextsAppendOperationKinds.Append] = new(ParseImpactKind.AffectsGrammar, GrammarMarkAction.AppendedText),
             [LangProjectTextsGenreOperationKinds.Restore] = new(ParseImpactKind.AlwaysInert, GrammarMarkAction.Inert, Reason: "a Text's Genre is read by no parse"),
+            [LangProjectTextsNameOperationKinds.Set] = AlwaysNeutral(LangProjectTextsNameOperationKinds.Field, ParseNeutralFamily.Metadata, "a Text's title and abbreviation are read by no parse"),
             [LangProjectTextsDeleteOperationKinds.Delete] = new(ParseImpactKind.AlwaysInert, GrammarMarkAction.Inert, Reason: "a Text is no grammar"),
         };
 
@@ -545,6 +546,7 @@ public static class ParseImpactRegistry
         LangProjectTextsAppendOperationKinds.Append,
         LangProjectTextsTagOperationKinds.Add,
         LangProjectTextsGenreOperationKinds.Restore,
+        LangProjectTextsNameOperationKinds.Set,
         LangProjectTextsDeleteOperationKinds.Delete,
         ScriptureApprovalOperationKinds.Approve,
         ScriptureApprovalOperationKinds.Clear,
