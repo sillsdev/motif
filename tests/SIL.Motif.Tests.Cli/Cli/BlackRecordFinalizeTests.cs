@@ -41,6 +41,9 @@ public sealed class BlackRecordFinalizeTests : IDisposable
         try { Directory.Delete(_root, true); } catch (IOException) { }
     }
 
+    // ClosingNote is FieldWorks Markdown, so a mark such as _ in an id comes with a backslash before it.
+    private static string Unescaped(string markdown) => markdown.Replace("\\", "", StringComparison.Ordinal);
+
     private string Project => _project;
 
     // A Draft with a label, a Rationale and one gloss change; no Black record yet.
@@ -888,7 +891,7 @@ public sealed class BlackRecordFinalizeTests : IDisposable
         var withdrawnItem = Item(withdrawnIssue);
         Assert.Equal("closed", withdrawnItem.Status);
         Assert.Equal("dropped", withdrawnItem.Outcome);
-        Assert.Contains(withdrawnId, withdrawnItem.ClosingNote ?? "", StringComparison.Ordinal);
+        Assert.Contains(withdrawnId, Unescaped(withdrawnItem.ClosingNote ?? ""), StringComparison.Ordinal);
         Assert.Contains("withdrawn", withdrawnItem.ClosingNote ?? "", StringComparison.Ordinal);
 
         var rejectedId = GlossDraft("rj");
@@ -912,7 +915,7 @@ public sealed class BlackRecordFinalizeTests : IDisposable
         var oldItem = Item(oldIssue);
         Assert.Equal("closed", oldItem.Status);
         Assert.Equal("dropped", oldItem.Outcome);
-        Assert.Contains(replacementId, oldItem.ClosingNote ?? "", StringComparison.Ordinal);
+        Assert.Contains(replacementId, Unescaped(oldItem.ClosingNote ?? ""), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -940,8 +943,8 @@ public sealed class BlackRecordFinalizeTests : IDisposable
         var closedItem = Item(filedId);
         Assert.Equal("closed", closedItem.Status);
         Assert.Equal("dropped", closedItem.Outcome);
-        Assert.Contains("discard-me", closedItem.ClosingNote ?? "", StringComparison.Ordinal);
-        Assert.Contains(draftId, closedItem.ClosingNote ?? "", StringComparison.Ordinal);
+        Assert.Contains("discard-me", Unescaped(closedItem.ClosingNote ?? ""), StringComparison.Ordinal);
+        Assert.Contains(draftId, Unescaped(closedItem.ClosingNote ?? ""), StringComparison.Ordinal);
 
         // Reopened draft discarded reverts to the finalized Proposal, so its tracker issue must stay open.
         var keptId = GlossDraft("keep-on-reopen-discard");
