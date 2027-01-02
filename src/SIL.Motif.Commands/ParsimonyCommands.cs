@@ -482,7 +482,7 @@ public static class ParsimonyCommands
         try
         {
             var project = ProjectStoreCommand.Locate(request.FwDataPath);
-            var types = ProjectReadCache.ReadSaved(project, (_, cache) =>
+            var types = ReadCurrentOrSaved(project, cache =>
             {
                 var root = cache.LangProject.ResearchNotebookOA?.RecTypesOA;
                 if (root is null) return Array.Empty<NotebookRecordType>();
@@ -534,8 +534,7 @@ public static class ParsimonyCommands
         try
         {
             var project = ProjectStoreCommand.Locate(request.FwDataPath);
-            var projection = ProjectReadCache.ReadSaved(project, (_, cache) =>
-                ParsimonyExpectationProjectionBuilder.Build(cache));
+            var projection = ReadCurrentOrSaved(project, ParsimonyExpectationProjectionBuilder.Build);
             return ReadPaging.Page(projection, projection.RowTotal, request.Limit, request.Cursor, request.Out, request.Force, request.FwDataPath, actor,
                 (all, offset, rows) => all.Window(offset, rows), (page, step) => page.WithNextStep(step),
                 (page, receipt) => page with { Out = receipt }, request.NextStep);
@@ -660,6 +659,15 @@ public static class ParsimonyCommands
         }
         catch (JsonException) { }
         return $"Parsimony job '{jobId}' did not complete.";
+    }
+
+    private static T ReadCurrentOrSaved<T>(SIL.Motif.Contract.Projects.ProjectLocator project, Func<LcmCache, T> read)
+    {
+        var baseline = ProjectStoreCommand.ReadExisting(project.FullFwDataPath, CommandOutcome<BaselineRecord?>.Success(null),
+            (database, loc) => CommandOutcome<BaselineRecord?>.Success(
+                new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(loc)))).Value;
+        var liveTicks = File.Exists(project.FullFwDataPath) ? File.GetLastWriteTimeUtc(project.FullFwDataPath).Ticks : 0L;
+        return ProjectReadCache.ReadCurrent(project, baseline, liveTicks, (cache, _) => read(cache));
     }
 
     private static CommandOutcome<T> Refused<T>(string code, FailureReason reason, string message)

@@ -163,10 +163,14 @@ internal static class ParsimonyMeasureDispositionAcceptance
     }
 
     internal static async Task<ParsimonyReportResponse> RefreshReportAsync(string projectPath, string workerRoot,
-        string measureId, IReadOnlyList<string>? assessmentWords, InProcessRunnerLauncher? sharedRunner = null)
+        string measureId, IReadOnlyList<string>? assessmentWords, InProcessRunnerLauncher? sharedRunner = null,
+        bool captureBaseline = true)
     {
-        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), workerRoot);
-        Assert.True(captured.Succeeded, captured.Refusal?.Message);
+        if (captureBaseline)
+        {
+            var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), workerRoot);
+            Assert.True(captured.Succeeded, captured.Refusal?.Message);
+        }
 
         IReadOnlyList<string> assessmentIds = [];
         if (assessmentWords is { Count: > 0 })
