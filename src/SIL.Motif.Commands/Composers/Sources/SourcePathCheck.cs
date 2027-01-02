@@ -2,7 +2,6 @@ using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Model;
-using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
@@ -21,13 +20,12 @@ internal static class SourcePathCheck
     /// <summary>
     /// Validates a Source path before it is stored. An empty or whitespace path returns <see langword="null"/> because
     /// clearing is allowed by <c>compose-set-source-path</c> and adding without one is handled separately.
-    /// Rejects Windows paths and backslashes on non-Windows systems, relative paths that escape the project's corpora
-    /// folder with <c>..</c>, and paths outside an agent's allowed read roots.
+    /// Returns a refusal for Windows paths and backslashes on non-Windows systems, relative paths that escape the
+    /// project's corpora folder with <c>..</c>, and paths outside an agent's allowed read roots.
     /// </summary>
-    public static Refusal? Check(string? path, string? projectPath, Actor actor,
+    public static Refusal? Check(string? path, string? projectPath, bool isAgent,
         string? workingDirectory = null, string argument = "path", bool? isWindows = null)
     {
-        ArgumentNullException.ThrowIfNull(actor);
         if (string.IsNullOrWhiteSpace(path)) return null;
         var trimmed = path.Trim();
         var windows = isWindows ?? HostPlatform.IsWindows;
@@ -55,8 +53,8 @@ internal static class SourcePathCheck
                 var projectDir = Path.GetDirectoryName(projectFull);
                 if (string.IsNullOrEmpty(projectDir))
                     return InvalidPath(trimmed, "The project folder could not be determined for this relative Source path.", argument);
-                corpora = Path.GetFullPath(Path.Combine(projectDir, "corpora"));
-                candidate = Path.GetFullPath(trimmed, corpora);
+                corpora = MachineScope.FullPath(Path.Combine(projectDir, "corpora"), cwd);
+                candidate = MachineScope.FullPath(trimmed, corpora);
             }
             catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
             {
@@ -76,7 +74,7 @@ internal static class SourcePathCheck
             candidate = trimmed;
         }
 
-        return ReadFileGuard.CheckDirectory(candidate, projectPath, actor, cwd, argument: argument);
+        return ReadFileGuard.CheckDirectory(candidate, projectPath, isAgent, cwd, argument: argument);
     }
 
     /// <summary>Whether <paramref name="path"/> is a non-empty absolute path (stored machine-locally).</summary>

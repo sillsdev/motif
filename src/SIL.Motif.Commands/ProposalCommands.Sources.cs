@@ -26,7 +26,7 @@ public static partial class ProposalCommands
             return CommandOutcome<SourceStageResponse>.Refused(folderRefused);
         if (ReadFileGuard.Check(request.Bundle, request.ProjectPath, actor, argument: "bundle") is { } bundleRefused)
             return CommandOutcome<SourceStageResponse>.Refused(bundleRefused);
-        if (SourcePathCheck.Check(request.Path, request.ProjectPath, actor) is { } pathRefused)
+        if (SourcePathCheck.Check(request.Path, request.ProjectPath, actor.IsAgent) is { } pathRefused)
             return CommandOutcome<SourceStageResponse>.Refused(pathRefused);
         if (request.Folder is not null && !Directory.Exists(request.Folder))
             return CommandOutcome<SourceStageResponse>.Refused(new Refusal(RefusalCodes.SourceFolderMissing,

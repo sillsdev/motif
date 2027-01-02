@@ -16,12 +16,12 @@ public static partial class ProposalCommands
     private const string SourcePathWaysOut =
         "Give it a path with compose-set-source-path, or set it to Removed with compose-set-source-status";
 
-    private static void CheckStoredSourcePaths(IReadOnlyList<OperationEnvelope> operations, string projectPath, Actor actor)
+    private static void CheckStoredSourcePaths(IReadOnlyList<OperationEnvelope> operations, string projectPath, bool isAgent)
     {
         foreach (var operation in operations)
         {
             if (!SourcePathCheck.StoresPath(operation)) continue;
-            if (SourcePathCheck.Check(SourcePathCheck.PathOf(operation), projectPath, actor) is { } refused)
+            if (SourcePathCheck.Check(SourcePathCheck.PathOf(operation), projectPath, isAgent) is { } refused)
                 throw new SourceRefusalException(refused.Code, refused.Reason, refused.Message, refused.Facts);
         }
     }
@@ -45,16 +45,17 @@ public static partial class ProposalCommands
                 ("proposalId", envelope.ProposalId.Value)));
     }
 
-    // Reports absolute paths and clears that Finalize refuses unless paired with a path or Removed.
+    // Reports absolute paths and clears that Finalize blocks unless paired with a path or Removed.
     private static IEnumerable<ComposeAdvisory> SourcePathAdvisories(LcmCache cache,
         IReadOnlyList<(JsonElement Input, OperationEnvelope[] Added)> results)
     {
         var machineLocal = results.SelectMany((result, index) => result.Added
                 .Where(SourcePathCheck.StoresPath)
-                .Select(operation => (Index: index, Path: SourcePathCheck.PathOf(operation)))
-                .Where(item => SourcePathCheck.IsMachineLocal(item.Path))
-                .Select(item => new ComposeAdvisory(ComposeAdvisoryCodes.SourceMachineLocalPath,
-                    SourcePathCheck.MachineLocalMessage(item.Path), [item.Index])))
+                .Select(SourcePathCheck.PathOf)
+                .Where(SourcePathCheck.IsMachineLocal)
+                .Distinct(StringComparer.Ordinal)
+                .Select(path => new ComposeAdvisory(ComposeAdvisoryCodes.SourceMachineLocalPath,
+                    SourcePathCheck.MachineLocalMessage(path), [index])))
             .ToArray();
         var clears = results.SelectMany((result, index) => result.Added
                 .Where(operation => operation.Kind == ScriptureSourceOperationKinds.SetPath && SourcePathCheck.CanStrand(operation))

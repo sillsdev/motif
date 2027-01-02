@@ -1,7 +1,6 @@
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Host;
-using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -20,7 +19,7 @@ public sealed class SourcePathCheckTests
     [InlineData("./words.tsv")]
     [InlineData("sub/../words.tsv")]
     public void ValidRelativeOrEmptyPathsAreAccepted(string? sourcePath) =>
-        Assert.Null(SourcePathCheck.Check(sourcePath, ProjectPath, TestActors.Person, isWindows: false));
+        Assert.Null(SourcePathCheck.Check(sourcePath, ProjectPath, isAgent: false, isWindows: false));
 
     [Theory]
     [InlineData("..")]
@@ -29,7 +28,7 @@ public sealed class SourcePathCheckTests
     [InlineData("../corpora-other/words.tsv")]
     public void RelativePathsEscapingCorporaAreRefused(string sourcePath)
     {
-        var refused = SourcePathCheck.Check(sourcePath, ProjectPath, TestActors.Person, isWindows: false);
+        var refused = SourcePathCheck.Check(sourcePath, ProjectPath, isAgent: false, isWindows: false);
 
         Assert.NotNull(refused);
         Assert.Equal(RefusalCodes.SourcePathInvalid, refused.Code);
@@ -45,7 +44,7 @@ public sealed class SourcePathCheckTests
     [InlineData(@"..\outside.tsv")]
     public void WindowsAndBackslashPathsAreRefusedOffWindows(string sourcePath)
     {
-        var refused = SourcePathCheck.Check(sourcePath, ProjectPath, TestActors.Person, isWindows: false);
+        var refused = SourcePathCheck.Check(sourcePath, ProjectPath, isAgent: false, isWindows: false);
 
         Assert.NotNull(refused);
         Assert.Equal(RefusalCodes.SourcePathInvalid, refused.Code);
@@ -54,7 +53,7 @@ public sealed class SourcePathCheckTests
     [Fact]
     public void BackslashTraversalIsAlsoRefusedWhenSimulatingWindows()
     {
-        var refused = SourcePathCheck.Check(@"..\outside.tsv", ProjectPath, TestActors.Person, isWindows: true);
+        var refused = SourcePathCheck.Check(@"..\outside.tsv", ProjectPath, isAgent: false, isWindows: true);
 
         Assert.NotNull(refused);
         Assert.Equal(RefusalCodes.SourcePathInvalid, refused.Code);
@@ -63,7 +62,7 @@ public sealed class SourcePathCheckTests
     [Fact]
     public void TraversalIsRefusedEvenWithoutAProjectPath()
     {
-        var refused = SourcePathCheck.Check("../outside.tsv", null, TestActors.Person, isWindows: false);
+        var refused = SourcePathCheck.Check("../outside.tsv", null, isAgent: false, isWindows: false);
 
         Assert.NotNull(refused);
         Assert.Equal(RefusalCodes.SourcePathInvalid, refused.Code);
@@ -74,8 +73,8 @@ public sealed class SourcePathCheckTests
     {
         var outside = MachineScope.Scratch("outside-allowed-roots-" + Guid.NewGuid().ToString("N"), "words.tsv");
 
-        Assert.Null(SourcePathCheck.Check(outside, ProjectPath, TestActors.Person, isWindows: false));
-        var refused = SourcePathCheck.Check(outside, ProjectPath, TestActors.Agent, isWindows: false);
+        Assert.Null(SourcePathCheck.Check(outside, ProjectPath, isAgent: false, isWindows: false));
+        var refused = SourcePathCheck.Check(outside, ProjectPath, isAgent: true, isWindows: false);
         Assert.NotNull(refused);
         Assert.Equal(RefusalCodes.ReadInputOutsideAllowedRoots, refused.Code);
     }

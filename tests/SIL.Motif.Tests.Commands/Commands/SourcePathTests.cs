@@ -9,7 +9,6 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
-using SIL.Motif.Host.Platform;
 using SIL.Motif.Scripture;
 using SIL.Motif.Tests.Scripture;
 using SIL.Motif.Tests.TestFixtures;
@@ -269,11 +268,17 @@ public sealed class SourcePathTests(PristineProjectFixture pristine)
     [Theory]
     [InlineData("../outside.tsv")]
     [InlineData("sub/../../outside.tsv")]
+    public void AllThreeSourceCommandsRejectInvalidPaths(string badPath) =>
+        AssertAllThreeSourceCommandsRejectInvalidPath(badPath);
+
+    [RequiresUnixTheory]
     [InlineData(@"C:\data\words.tsv")]
     [InlineData(@"sub\words.tsv")]
-    public void AllThreeSourceCommandsRejectInvalidPaths(string badPath)
+    public void AllThreeSourceCommandsRejectWindowsAndBackslashPathsOffWindows(string badPath) =>
+        AssertAllThreeSourceCommandsRejectInvalidPath(badPath);
+
+    private void AssertAllThreeSourceCommandsRejectInvalidPath(string badPath)
     {
-        if (HostPlatform.IsWindows && badPath.Contains('\\')) return;
         var path = ProjectWithSource();
         var version = MotifProductVersion.CurrentText;
 
@@ -371,6 +376,32 @@ public sealed class SourcePathTests(PristineProjectFixture pristine)
         Assert.True(cleared.Succeeded, cleared.Refusal?.Message);
         Assert.DoesNotContain(cleared.Value!.Advisories ?? [],
             advisory => advisory.Code == ComposeAdvisoryCodes.SourceMachineLocalPath);
+    }
+
+    [Fact]
+    public void DuplicateSourceListsEmitOneMachineLocalAdvisoryPerIntent()
+    {
+        string path;
+        using (var cache = pristine.NewScratch())
+        {
+            SeededSourceList.AddList(cache, new SeededSourceList.Item("LST", "List", "", "word-list", null, null, OldPath));
+            SeededSourceList.AddList(cache, new SeededSourceList.Item("LST", "List", "", "word-list", null, null, OldPath));
+            path = cache.ProjectId.Path;
+            new FwDataProjectLoader().Save(cache);
+        }
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), Root(path)).Succeeded);
+        var version = MotifProductVersion.CurrentText;
+        var absolute = MachineScope.Scratch("dup-local-" + Guid.NewGuid().ToString("N"), "words.tsv");
+
+        Assert.True(ProposalCommands.New(new(path, version, "dup-local", "Dup"), TestActors.Person).Succeeded);
+        var replaced = ProposalCommands.ComposeIntent(
+            new ComposeIntentRequest(path, version, "dup-local", "compose-set-source-path",
+                JsonSerializer.Serialize(new { source = "LST", path = absolute })), TestActors.Person);
+        Assert.True(replaced.Succeeded, replaced.Refusal?.Message);
+        Assert.Equal(2, replaced.Value!.Operations.Count);
+        var advisory = Assert.Single(replaced.Value.Advisories!,
+            item => item.Code == ComposeAdvisoryCodes.SourceMachineLocalPath);
+        Assert.Equal([0], advisory.Intents);
     }
 
     [Theory]

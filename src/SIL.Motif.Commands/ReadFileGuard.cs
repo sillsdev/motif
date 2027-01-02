@@ -95,7 +95,13 @@ public static class ReadFileGuard
         string? argument = null, string? searchPattern = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
-        if (!actor.IsAgent || string.IsNullOrWhiteSpace(path)) return null;
+        return CheckDirectory(path, projectPath, actor.IsAgent, workingDirectory, argument, searchPattern);
+    }
+
+    internal static Refusal? CheckDirectory(string? path, string? projectPath, bool isAgent, string? workingDirectory = null,
+        string? argument = null, string? searchPattern = null)
+    {
+        if (!isAgent || string.IsNullOrWhiteSpace(path)) return null;
         var cwd = EffectiveWorkingDirectory(workingDirectory);
         IReadOnlyList<string> roots;
         string real;
