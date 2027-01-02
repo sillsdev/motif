@@ -23,6 +23,232 @@ public sealed class PendingActorCheckTests(PristineProjectFixture pristine)
     private const string Version = "1.0";
 
     [Fact]
+    public void AgentCanTakeBackItsOwnNaturalClassMemberAfterPersonAddsAnother()
+    {
+        var (path, classId, a, b, c, d) = ProjectWithAClassAndExtras();
+        Assert.True(EditClass(path, classId, [a, b], [a, b, c], TestActors.Agent).Succeeded);
+        Assert.True(EditClass(path, classId, [a, b, c], [a, b, c, d], TestActors.Person).Succeeded);
+
+        var merged = EditClassProvenance(path);
+        Assert.False(merged.GetProperty("stagedByAgent").GetBoolean());
+        Assert.True(MemberAuthorFlag(merged, c));
+        Assert.False(MemberAuthorFlag(merged, d));
+
+        var tookBack = EditClass(path, classId, [a, b, c, d], [a, b, d], TestActors.Agent);
+        Assert.True(tookBack.Succeeded, tookBack.Refusal?.Message);
+
+        var afterTakeBack = EditClassProvenance(path);
+        Assert.False(afterTakeBack.GetProperty("stagedByAgent").GetBoolean());
+        Assert.False(afterTakeBack.GetProperty("memberAuthors").TryGetProperty(MemberGuid(c), out _));
+        Assert.False(MemberAuthorFlag(afterTakeBack, d));
+
+        var beforeRefusal = DraftJson(path);
+        var removePersons = EditClass(path, classId, [a, b, d], [a, b], TestActors.Agent);
+        Assert.Equal(RefusalCodes.AgentHumanOnly, removePersons.Refusal?.Code);
+        Assert.Contains("Staged by a person", removePersons.Refusal!.Message, StringComparison.Ordinal);
+        Assert.Equal(beforeRefusal, DraftJson(path));
+
+        Assert.True(EditClass(path, classId, [a, b, d], [a, b], TestActors.Person).Succeeded);
+    }
+
+    [Fact]
+    public void AgentAddingToAPersonsNaturalClassEditKeepsMetadataAndCanTakeBackItsOwnMember()
+    {
+        var (path, classId, a, b, c, d) = ProjectWithAClassAndExtras();
+        var firstCitation = SIL.Motif.Contract.Model.OperationCitation.Create("Steere 1870", "p. 142");
+        var secondCitation = SIL.Motif.Contract.Model.OperationCitation.Create("Nurse 1983", "s. 4");
+        using (GuideCitation.Enter(["GDR-1"]))
+        {
+            var mine = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, PendingChanges.DraftName,
+                "compose-edit-natural-class", JsonSerializer.Serialize(new
+                {
+                    target = classId,
+                    expectedMembers = new[] { a, b },
+                    members = new[] { a, b, c },
+                }), Citation: firstCitation), TestActors.Person);
+            Assert.True(mine.Succeeded, mine.Refusal?.Message);
+        }
+        var changeId = CanonicalId.Mint().Value;
+        StampPendingListDetails(path, changeId, "natural-class", "seeded", "add c");
+        var firstSection = ProposalCommands.DeserializeDraft(DraftJson(path)).Operations
+            .SelectMany(op => SIL.Motif.Contract.Model.OperationGuideRefs.FromProvenance(op.Provenance)?.Sections ?? [])
+            .Single();
+
+        using (GuideCitation.Enter(["GDR-1", "GDR-2"]))
+        {
+            var agentAdd = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, PendingChanges.DraftName,
+                "compose-edit-natural-class", JsonSerializer.Serialize(new
+                {
+                    target = classId,
+                    expectedMembers = new[] { a, b, c },
+                    members = new[] { a, b, c, d },
+                }), Citation: secondCitation), TestActors.Agent);
+            Assert.True(agentAdd.Succeeded, agentAdd.Refusal?.Message);
+        }
+
+        var draft = ProposalCommands.DeserializeDraft(DraftJson(path));
+        var opC = draft.Operations.Single(op => MemberGuid(op.After["member"].GetString()!) == MemberGuid(c));
+        var mergedCitation = SIL.Motif.Contract.Model.OperationCitation.FromProvenance(opC.Provenance);
+        Assert.NotNull(mergedCitation);
+        Assert.Contains("Steere 1870, p. 142", mergedCitation.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Nurse 1983, s. 4", mergedCitation.ToString(), StringComparison.Ordinal);
+        var guides = SIL.Motif.Contract.Model.OperationGuideRefs.FromProvenance(opC.Provenance);
+        Assert.NotNull(guides);
+        Assert.Equal(SIL.Motif.Contract.Model.OperationGuideRefs.Person, guides.By);
+        Assert.Equal(2, guides.Sections.Count);
+        Assert.Equal(firstSection, guides.Sections[0]);
+        Assert.Equal(changeId, opC.Extensions?.GetProperty("changeId").GetString());
+
+        var tookBack = EditClass(path, classId, [a, b, c, d], [a, b, c], TestActors.Agent);
+        Assert.True(tookBack.Succeeded, tookBack.Refusal?.Message);
+
+        var afterDraft = ProposalCommands.DeserializeDraft(DraftJson(path));
+        var keptC = Assert.Single(afterDraft.Operations);
+        Assert.Equal(changeId, keptC.Extensions?.GetProperty("changeId").GetString());
+        Assert.Contains("Steere 1870, p. 142",
+            SIL.Motif.Contract.Model.OperationCitation.FromProvenance(keptC.Provenance)!.ToString(),
+            StringComparison.Ordinal);
+        var provenance = EditClassProvenance(path);
+        Assert.Equal(changeId, provenance.GetProperty("changeId").GetString());
+        Assert.Equal("natural-class", provenance.GetProperty("kind").GetString());
+        Assert.Equal("seeded", provenance.GetProperty("word").GetString());
+        Assert.Equal("add c", provenance.GetProperty("displayReading").GetString());
+        Assert.Equal(TestActors.Person.Identity, provenance.GetProperty("stagedBy").GetString());
+        Assert.False(provenance.GetProperty("stagedByAgent").GetBoolean());
+        Assert.False(MemberAuthorFlag(provenance, c));
+        Assert.False(provenance.GetProperty("memberAuthors").TryGetProperty(MemberGuid(d), out _));
+
+        var refused = EditClass(path, classId, [a, b, c], [a, b], TestActors.Agent);
+        Assert.Equal(RefusalCodes.AgentHumanOnly, refused.Refusal?.Code);
+        Assert.Contains("Staged by a person", refused.Refusal!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AgentCanRemoveOnlyItsOwnOperationFromMergedNaturalClassEdit()
+    {
+        var (path, classId, a, b, c, d) = ProjectWithAClassAndExtras();
+        Assert.True(EditClass(path, classId, [a, b], [a, b, c], TestActors.Agent).Succeeded);
+        Assert.True(EditClass(path, classId, [a, b, c], [a, b, c, d], TestActors.Person).Succeeded);
+        var draft = ProposalCommands.DeserializeDraft(DraftJson(path));
+        var opC = draft.Operations.Single(op => MemberGuid(op.After["member"].GetString()!) == MemberGuid(c)).OperationId;
+        var opD = draft.Operations.Single(op => MemberGuid(op.After["member"].GetString()!) == MemberGuid(d)).OperationId;
+
+        var before = DraftJson(path);
+        var refused = Remove(path, [opD], TestActors.Agent);
+        Assert.Equal(RefusalCodes.AgentHumanOnly, refused.Refusal?.Code);
+        Assert.Contains("Staged by a person", refused.Refusal!.Message, StringComparison.Ordinal);
+        Assert.Equal(before, DraftJson(path));
+
+        var removed = Remove(path, [opC], TestActors.Agent);
+        Assert.True(removed.Succeeded, removed.Refusal?.Message);
+
+        var after = ProposalCommands.DeserializeDraft(DraftJson(path));
+        Assert.Equal(opD, Assert.Single(after.Operations).OperationId);
+        var provenance = EditClassProvenance(path);
+        Assert.False(provenance.GetProperty("stagedByAgent").GetBoolean());
+        Assert.Equal([opD], provenance.GetProperty("operationIds").EnumerateArray().Select(id => id.GetString()!).ToArray());
+        Assert.False(MemberAuthorFlag(provenance, d));
+        Assert.False(provenance.GetProperty("memberAuthors").TryGetProperty(MemberGuid(c), out _));
+    }
+
+    [Fact]
+    public void PersonRemovingOwnMemberFromMergedNaturalClassLeavesAgentMemberAgentStaged()
+    {
+        var (path, classId, a, b, c, d) = ProjectWithAClassAndExtras();
+        Assert.True(EditClass(path, classId, [a, b], [a, b, c], TestActors.Agent).Succeeded);
+        Assert.True(EditClass(path, classId, [a, b, c], [a, b, c, d], TestActors.Person).Succeeded);
+        var draft = ProposalCommands.DeserializeDraft(DraftJson(path));
+        var opC = draft.Operations.Single(op => MemberGuid(op.After["member"].GetString()!) == MemberGuid(c)).OperationId;
+        var opD = draft.Operations.Single(op => MemberGuid(op.After["member"].GetString()!) == MemberGuid(d)).OperationId;
+
+        Assert.True(Remove(path, [opD], TestActors.Person).Succeeded);
+
+        var provenance = EditClassProvenance(path);
+        Assert.True(provenance.GetProperty("stagedByAgent").GetBoolean());
+        Assert.Equal(TestActors.Agent.Identity, provenance.GetProperty("stagedBy").GetString());
+        Assert.True(MemberAuthorFlag(provenance, c));
+        Assert.True(Remove(path, [opC], TestActors.Agent).Succeeded);
+    }
+
+    [Fact]
+    public void AgentCanUndoItsOwnMemberRemovalAfterPersonAddsToSameClass()
+    {
+        var (path, classId, a, b, c, _) = ProjectWithAClassAndExtras();
+        Assert.True(EditClass(path, classId, [a, b], [a, b, c], TestActors.Person).Succeeded);
+        Assert.True(EditClass(path, classId, [a, b, c], [a, c], TestActors.Agent).Succeeded);
+
+        var merged = EditClassProvenance(path);
+        Assert.False(merged.GetProperty("stagedByAgent").GetBoolean());
+        Assert.True(MemberAuthorFlag(merged, b));
+        Assert.False(MemberAuthorFlag(merged, c));
+
+        var restored = EditClass(path, classId, [a, c], [a, b, c], TestActors.Agent);
+        Assert.True(restored.Succeeded, restored.Refusal?.Message);
+
+        var refused = EditClass(path, classId, [a, b, c], [a, b], TestActors.Agent);
+        Assert.Equal(RefusalCodes.AgentHumanOnly, refused.Refusal?.Code);
+        Assert.Contains("Staged by a person", refused.Refusal!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AgentCanTakeBackAddedMemberWhenPersonRemovedAnotherMember()
+    {
+        var (path, classId, a, b, c, _) = ProjectWithAClassAndExtras();
+        Assert.True(EditClass(path, classId, [a, b], [a, b, c], TestActors.Agent).Succeeded);
+        Assert.True(EditClass(path, classId, [a, b, c], [a, c], TestActors.Person).Succeeded);
+
+        var tookBack = EditClass(path, classId, [a, c], [a], TestActors.Agent);
+        Assert.True(tookBack.Succeeded, tookBack.Refusal?.Message);
+
+        var refused = EditClass(path, classId, [a], [a, b], TestActors.Agent);
+        Assert.Equal(RefusalCodes.AgentHumanOnly, refused.Refusal?.Code);
+        Assert.Contains("Staged by a person", refused.Refusal!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LegacyPersonStagedNaturalClassRecordWithoutMemberAuthorsStillRefusesAgent()
+    {
+        var (path, classId, a, b, c, d) = ProjectWithAClassAndExtras();
+        Assert.True(EditClass(path, classId, [a, b], [a, b, c], TestActors.Person).Succeeded);
+        StripMemberAuthors(path);
+        var opC = Assert.Single(ProposalCommands.DeserializeDraft(DraftJson(path)).Operations).OperationId;
+
+        Assert.Equal(RefusalCodes.AgentHumanOnly, EditClass(path, classId, [a, b, c], [a, b], TestActors.Agent).Refusal?.Code);
+        Assert.Equal(RefusalCodes.AgentHumanOnly, Remove(path, [opC], TestActors.Agent).Refusal?.Code);
+
+        Assert.True(EditClass(path, classId, [a, b, c], [a, b, c, d], TestActors.Agent).Succeeded);
+        var merged = EditClassProvenance(path);
+        Assert.False(merged.GetProperty("stagedByAgent").GetBoolean());
+        Assert.False(MemberAuthorFlag(merged, c));
+        Assert.True(MemberAuthorFlag(merged, d));
+
+        Assert.True(EditClass(path, classId, [a, b, c, d], [a, b, c], TestActors.Agent).Succeeded);
+        var refused = EditClass(path, classId, [a, b, c], [a, b], TestActors.Agent);
+        Assert.Equal(RefusalCodes.AgentHumanOnly, refused.Refusal?.Code);
+        Assert.Contains("Staged by a person", refused.Refusal!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LegacyUnknownAuthorNaturalClassRecordPreservesUnknownAuthorOnMerge()
+    {
+        var (path, classId, a, b, c, d) = ProjectWithAClassAndExtras();
+        Assert.True(EditClass(path, classId, [a, b], [a, b, c], TestActors.Person).Succeeded);
+        StripMemberAuthors(path);
+        ForgetAuthors(path);
+
+        Assert.True(EditClass(path, classId, [a, b, c], [a, b, c, d], TestActors.Agent).Succeeded);
+        var merged = EditClassProvenance(path);
+        Assert.False(merged.TryGetProperty("stagedByAgent", out _));
+        Assert.False(merged.GetProperty("memberAuthors").GetProperty(MemberGuid(c)).TryGetProperty("stagedByAgent", out _));
+        Assert.True(MemberAuthorFlag(merged, d));
+
+        Assert.True(EditClass(path, classId, [a, b, c, d], [a, b, c], TestActors.Agent).Succeeded);
+        var refused = EditClass(path, classId, [a, b, c], [a, b], TestActors.Agent);
+        Assert.Equal(RefusalCodes.AgentHumanOnly, refused.Refusal?.Code);
+        Assert.Contains("No known author", refused.Refusal!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AnAgentComposingTheOriginalValueBackIsRefused()
     {
         var (path, classId, a, b) = ProjectWithAClass();
@@ -639,9 +865,40 @@ public sealed class PendingActorCheckTests(PristineProjectFixture pristine)
         return path;
     }
 
+    private static JsonElement EditClassProvenance(string path) =>
+        ProposalCommands.DeserializeDraft(DraftJson(path)).ComposerProvenance.Single(entry =>
+            entry.TryGetProperty("composer", out var composer) && composer.GetString() == "EditNaturalClass");
+
+    private static bool MemberAuthorFlag(JsonElement provenance, string memberId) =>
+        provenance.GetProperty("memberAuthors").GetProperty(MemberGuid(memberId)).GetProperty("stagedByAgent").GetBoolean();
+
+    private static string MemberGuid(string memberId) => CanonicalId.Parse(memberId).ToGuid().ToString("D");
+
+    // Stands in for a Draft written before per-member authors were recorded.
+    private static void StripMemberAuthors(string path)
+    {
+        using var database = ProjectMotifDatabase.Open(path);
+        var repository = new ProposalRepository(database);
+        var current = repository.GetDraft(PendingChanges.DraftName).ProposalJson!;
+        var draft = ProposalCommands.DeserializeDraft(current);
+        for (var index = 0; index < draft.ComposerProvenance.Count; index++)
+        {
+            var entry = System.Text.Json.Nodes.JsonNode.Parse(draft.ComposerProvenance[index].GetRawText())!.AsObject();
+            entry.Remove("memberAuthors");
+            draft.ComposerProvenance[index] = JsonSerializer.SerializeToElement(entry);
+        }
+        Assert.True(repository.TrySaveDraft(PendingChanges.DraftName, current, ProposalCommands.SerializeDraft(draft)));
+    }
+
     private (string Path, string ClassId, string A, string B) ProjectWithAClass()
     {
-        Guid classId = default, a = default, b = default;
+        var (path, classId, a, b, _, _) = ProjectWithAClassAndExtras();
+        return (path, classId, a, b);
+    }
+
+    private (string Path, string ClassId, string A, string B, string C, string D) ProjectWithAClassAndExtras()
+    {
+        Guid classId = default, a = default, b = default, c = default, d = default;
         var path = Project(cache => NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
             var data = cache.LangProject.PhonologicalDataOA;
@@ -650,9 +907,13 @@ public sealed class PendingActorCheckTests(PristineProjectFixture pristine)
             var phonemes = cache.ServiceLocator.GetInstance<IPhPhonemeFactory>();
             var first = phonemes.Create();
             var second = phonemes.Create();
+            var third = phonemes.Create();
+            var fourth = phonemes.Create();
             data.PhonemeSetsOS[0].PhonemesOC.Add(first);
             data.PhonemeSetsOS[0].PhonemesOC.Add(second);
-            foreach (var (phoneme, spelling) in new[] { (first, "qa"), (second, "qe") })
+            data.PhonemeSetsOS[0].PhonemesOC.Add(third);
+            data.PhonemeSetsOS[0].PhonemesOC.Add(fourth);
+            foreach (var (phoneme, spelling) in new[] { (first, "qa"), (second, "qe"), (third, "qi"), (fourth, "qo") })
             {
                 var code = cache.ServiceLocator.GetInstance<IPhCodeFactory>().Create();
                 phoneme.CodesOS.Add(code);
@@ -663,8 +924,9 @@ public sealed class PendingActorCheckTests(PristineProjectFixture pristine)
             naturalClass.Name.set_String(cache.DefaultAnalWs, "seeded");
             naturalClass.SegmentsRC.Add(first);
             naturalClass.SegmentsRC.Add(second);
-            (classId, a, b) = (naturalClass.Guid, first.Guid, second.Guid);
+            (classId, a, b, c, d) = (naturalClass.Guid, first.Guid, second.Guid, third.Guid, fourth.Guid);
         }));
-        return (path, CanonicalId.FromGuid(classId).Value, CanonicalId.FromGuid(a).Value, CanonicalId.FromGuid(b).Value);
+        return (path, CanonicalId.FromGuid(classId).Value, CanonicalId.FromGuid(a).Value,
+            CanonicalId.FromGuid(b).Value, CanonicalId.FromGuid(c).Value, CanonicalId.FromGuid(d).Value);
     }
 }
