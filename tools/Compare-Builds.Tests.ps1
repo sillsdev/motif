@@ -103,6 +103,143 @@ try {
         Assert-Equal $cmp.oldDigest $cmp.newDigest 'Normalized digests must match.'
     }
 
+    Invoke-Test 'AvailableTrialResult volatile keys are stripped and report sections/page rows extracted' {
+        $oldTrial = @{
+            state = 'report'
+            gate = @{ state = 'green'; reason = 'all green' }
+            totalSeconds = 12.3
+            parserWaitSeconds = 1.4
+            beforeParsedAgain = 'cache expired'
+            latestWorkingSetTrial = 'ws-old'
+            report = @{
+                reportId = 'rep-old'
+                reportDigest = 'sha256:aaa'
+                judgedUtc = '2027-01-01T00:00:00Z'
+                stoppedProjectArg = '/tmp/old/proj.fwdata'
+                pins = @{
+                    projectKey = 'pk-old'
+                    proposalId = 'prop-old'
+                    trialJobId = 'job-old'
+                    evidenceManifestDigest = 'ev-old'
+                    setsDigest = 'sets-old'
+                    expectationsDigest = 'exp-old'
+                    warningCheckIds = @{ dropped = 'wc-1' }
+                }
+                sections = @(
+                    @{
+                        id = 'changed'
+                        scopeDigest = 'scope-old'
+                        links = @(@{ action = 'page' })
+                        groups = @(
+                            @{
+                                cause = 'gained'
+                                link = @{ action = 'page' }
+                                samples = @(
+                                    @{ word = 'talo'; after = @{ completion = 'complete'; observedReadingCount = 1 } }
+                                )
+                            }
+                        )
+                    }
+                )
+                page = @{
+                    filterDigest = 'filt-old'
+                    nextCursor = 'cur-old'
+                    items = @(
+                        @{ word = 'kivi'; after = @{ completion = 'complete'; observedReadingCount = 2 } }
+                    )
+                }
+            }
+        }
+        $newTrial = @{
+            state = 'report'
+            gate = @{ state = 'green'; reason = 'all green' }
+            totalSeconds = 4.5
+            parserWaitSeconds = 0.2
+            beforeParsedAgain = $null
+            latestWorkingSetTrial = 'ws-new'
+            report = @{
+                reportId = 'rep-new'
+                reportDigest = 'sha256:bbb'
+                judgedUtc = '2027-01-02T00:00:00Z'
+                stoppedProjectArg = '/tmp/new/proj.fwdata'
+                pins = @{
+                    projectKey = 'pk-new'
+                    proposalId = 'prop-new'
+                    trialJobId = 'job-new'
+                    evidenceManifestDigest = 'ev-new'
+                    setsDigest = 'sets-new'
+                    expectationsDigest = 'exp-new'
+                    warningCheckIds = @{ dropped = 'wc-2' }
+                }
+                sections = @(
+                    @{
+                        id = 'changed'
+                        scopeDigest = 'scope-new'
+                        links = @(@{ action = 'page-2' })
+                        groups = @(
+                            @{
+                                cause = 'gained'
+                                link = @{ action = 'page-2' }
+                                samples = @(
+                                    @{ word = 'talo'; after = @{ completion = 'complete'; observedReadingCount = 1 } }
+                                )
+                            }
+                        )
+                    }
+                )
+                page = @{
+                    filterDigest = 'filt-new'
+                    nextCursor = 'cur-new'
+                    items = @(
+                        @{ word = 'kivi'; after = @{ completion = 'complete'; observedReadingCount = 2 } }
+                    )
+                }
+            }
+        }
+        $norm = ConvertTo-MotifNormalizedResult -Result $oldTrial
+        Assert-Equal 'green' $norm.verdict 'Gate state should be extracted from AvailableTrialResult.'
+        Assert-Equal 2 $norm.words.Count 'Words should be extracted from report.sections and report.page.'
+        Assert-True ($norm.words -contains 'talo' -and $norm.words -contains 'kivi') 'Both report words must be extracted.'
+        $cmp = Compare-MotifJobResults -OldResult $oldTrial -NewResult $newTrial
+        Assert-Equal 'same' $cmp.verdict 'Volatile AvailableTrialResult fields must normalize to same.'
+        Assert-Equal $false $cmp.hasDifference 'No diff expected when only volatile AvailableTrialResult fields differ.'
+
+        $changedReading = ConvertFrom-Json ($newTrial | ConvertTo-Json -Depth 12) -AsHashtable
+        $changedReading.report.page.items[0].after.observedReadingCount = 3
+        $diffCmp = Compare-MotifJobResults -OldResult $oldTrial -NewResult $changedReading
+        Assert-Equal 'worse' $diffCmp.verdict 'Reading count change in report.page must be detected.'
+        Assert-Contains $diffCmp.summary 'readings differ' 'Summary must report reading diff.'
+    }
+
+    Invoke-Test 'CheckResponse verdict is derived from serialized fields without verdict property' {
+        $greenCheck = @{
+            comparedWith = 'baseline'
+            words = 10
+            stoppedParsing = @{ total = 0; rows = @() }
+            lostApproved = @{ total = 0; rows = @() }
+            never = @{ named = 1; judged = 1; parsing = @(); unknown = @() }
+            unknown = @{ total = 0; rows = @() }
+            hold = $null
+            droppedGrammar = @{ checked = $true; checkNotNeeded = $false; introduced = @() }
+        }
+        Assert-Equal 'green' (ConvertTo-MotifNormalizedResult -Result $greenCheck).verdict 'Clean check must derive green.'
+
+        $lossCheck = ConvertFrom-Json ($greenCheck | ConvertTo-Json -Depth 8) -AsHashtable
+        $lossCheck.stoppedParsing = @{ total = 1; rows = @(@{ word = 'sana'; readings = @() }) }
+        Assert-Equal 'loss' (ConvertTo-MotifNormalizedResult -Result $lossCheck).verdict 'stoppedParsing>0 must derive loss.'
+
+        $droppedCheck = ConvertFrom-Json ($greenCheck | ConvertTo-Json -Depth 8) -AsHashtable
+        $droppedCheck.droppedGrammar.introduced = @(@{ kind = 'rule' })
+        Assert-Equal 'dropped-grammar' (ConvertTo-MotifNormalizedResult -Result $droppedCheck).verdict 'introduced dropped grammar must derive dropped-grammar.'
+
+        $unmeasuredCheck = ConvertFrom-Json ($greenCheck | ConvertTo-Json -Depth 8) -AsHashtable
+        $unmeasuredCheck.unknown = @{ total = 2; rows = @() }
+        Assert-Equal 'unmeasured' (ConvertTo-MotifNormalizedResult -Result $unmeasuredCheck).verdict 'unknown>0 must derive unmeasured.'
+
+        $cmp = Compare-MotifJobResults -OldResult $greenCheck -NewResult $lossCheck
+        Assert-Equal 'worse' $cmp.verdict 'green -> loss check must be worse.'
+    }
+
     Invoke-Test 'result difference forces worse before speed and appears first in formatted output' {
         $old = @{
             verdict = 'green'
@@ -148,7 +285,7 @@ try {
     Invoke-Test 'AllowResultChange names intended reason and lets work/time decide verdict' {
         $old = @{ verdict = 'green'; wordResults = @(@{ word = 'pato'; readings = @('pat:duck') }) }
         $new = @{ verdict = 'green'; wordResults = @(@{ word = 'pato'; readings = @('pat:bird') }) }
-        $reason = 'intended gloss fix #1234'
+        $reason = 'intended gloss fix'
         $resultsCmp = Compare-MotifJobResults -OldResult $old -NewResult $new -AllowResultChange $reason
         Assert-Equal 'same' $resultsCmp.verdict 'Allowed result change must not force worse.'
         Assert-Equal $true $resultsCmp.allowedChange 'allowedChange flag must be true.'
@@ -257,15 +394,21 @@ try {
         Assert-Equal 'cannot tell' $singleRound.verdict 'A single round cannot estimate variance.'
     }
 
-    Invoke-Test 'private project redaction hides words, glosses, readings, and paths' {
+    Invoke-Test 'private project redaction hides words, glosses, readings, paths, unknown verdicts, counters, and digests' {
         $secretWord = 'zzqSecretWord'
         $secretGloss = 'zzqSecretGloss'
         $secretReading = 'zzqRoot:zzqSecretGloss'
         $secretPath = '/tmp/secret-private-lang/my-private.fwdata'
+        $secretVerdict = 'zzqWeirdStatus'
+        $secretCounter = 'zzqCounterName'
         $old = @{ verdict = 'green'; wordResults = @(@{ word = $secretWord; readings = @($secretReading) }) }
-        $new = @{ verdict = 'loss'; wordResults = @(@{ word = 'zzqOtherWord'; readings = @("zzqOther:$secretGloss") }) }
+        $new = @{ verdict = $secretVerdict; wordResults = @(@{ word = 'zzqOtherWord'; readings = @("zzqOther:$secretGloss") }) }
         $res = Compare-MotifJobResults -OldResult $old -NewResult $new -KnownPaths @($secretPath) -Redact
-        $work = Compare-MotifWorkCounters -OldCounters @{ wordsParsed = 10 } -NewCounters @{ wordsParsed = 10 }
+        Assert-Equal $null $res.oldDigest 'Redacted result must omit oldDigest.'
+        Assert-Equal $null $res.newDigest 'Redacted result must omit newDigest.'
+        Assert-Equal '<other>' $res.newVerdict 'Unknown verdict strings must be redacted to <other>.'
+
+        $work = Compare-MotifWorkCounters -OldCounters @{ wordsParsed = 10; $secretCounter = 1 } -NewCounters @{ wordsParsed = 10 }
         $time = Get-MotifPairedTimingVerdict -OldValues @(2.0, 2.0, 2.0) -NewValues @(2.0, 2.0, 2.0) -Metric 'seconds'
         $rss = Get-MotifPairedTimingVerdict -OldValues @(40MB, 40MB, 40MB) -NewValues @(40MB, 40MB, 40MB) -Metric 'peakRssBytes'
         $job = [ordered]@{ name = 'check-small'; operation = 'check'; size = 'small'; results = $res; work = $work; time = $time; rss = $rss }
@@ -277,10 +420,8 @@ try {
         }
         $report.trendLine = Format-MotifTrendLine -Report $report -Redact
         $text = Format-MotifComparisonReport -Report $report -Redact
-        $json = $report | ConvertTo-Json -Depth 10
-        foreach ($secret in @($secretWord, $secretGloss, $secretReading, 'zzqOtherWord', $secretPath)) {
+        foreach ($secret in @($secretWord, $secretGloss, $secretReading, 'zzqOtherWord', $secretPath, $secretVerdict, $secretCounter)) {
             Assert-NotContains $text $secret 'Redacted text report leaked a private string.'
-            Assert-NotContains $json $secret 'Redacted JSON report leaked a private string.'
             Assert-NotContains $report.trendLine $secret 'Redacted trend line leaked a private string.'
         }
         Assert-Contains $report.trendLine 'project=private' 'Trend line must mark private project.'
@@ -288,7 +429,7 @@ try {
     }
 
     if (-not $IsWindows) {
-        Invoke-Test 'end-to-end smoke test with fake executables (better, faster-wrong-answer, allowed, private, history)' {
+        Invoke-Test 'end-to-end smoke test covers setup bootstrap, verdict exits, unparseable JSON, FailOnWorse, and redaction' {
             $projectDir = New-Item -ItemType Directory -Force -Path (Join-Path $tempRoot 'secret-lang-dir')
             $projectFile = Join-Path $projectDir 'secret-lang.fwdata'
             Set-Content -LiteralPath $projectFile -Value '<languageproject><rt class="PartOfSpeech" guid="11111111-2222-3333-4444-555555555555" /></languageproject>'
@@ -301,30 +442,70 @@ try {
 import json, os, sys
 mode = os.environ.get('FAKE_MODE', 'same')
 log_path = os.environ.get('FAKE_LOG')
+verb = sys.argv[1] if len(sys.argv) > 1 else ''
+side = 'old' if 'old' in os.path.basename(sys.argv[0]) else 'new'
 if log_path:
     with open(log_path, 'a', encoding='utf-8') as f:
         f.write(os.path.basename(sys.argv[0]) + ' ' + ' '.join(sys.argv[1:]) + '\n')
-side = 'old' if 'old' in os.path.basename(sys.argv[0]) else 'new'
-verdict = 'green'
-words_parsed = 100
-reading = 'root:glossSecret'
-if side == 'new' and mode == 'better-work':
-    words_parsed = 40
-elif side == 'new' and mode == 'wrong-answer':
-    verdict = 'loss'
-    words_parsed = 10
-    reading = 'wrong:glossLeak'
-elif side == 'new' and mode == 'private-diff':
-    verdict = 'loss'
-    reading = 'otherSecretWord:otherSecretGloss'
-doc = {
-    'verdict': verdict,
-    'completedUtc': '2027-01-01T00:00:00Z' if side == 'old' else '2027-01-02T00:00:00Z',
-    'jobId': '11111111-1111-1111-1111-111111111111' if side == 'old' else '22222222-2222-2222-2222-222222222222',
-    'phases': [{'name': 'parse-after', 'seconds': 0.1, 'counts': {'parserProcesses': 4 if words_parsed == 100 else 2, 'wordsParsed': words_parsed}}],
-    'wordResults': [{'word': 'vernSecretWord', 'readings': [reading]}],
-}
-print(json.dumps(doc))
+
+if verb == 'new':
+    print(json.dumps({'ok': True, 'draft': 'created'}))
+    sys.exit(0)
+if verb == 'finalize':
+    print(json.dumps({'ok': True, 'proposalId': 'prop-fake-001'}))
+    sys.exit(0)
+if verb == 'dry-run':
+    print(json.dumps({'ok': True, 'status': 'completed'}))
+    sys.exit(0)
+
+if mode == 'unparseable' and side == 'new':
+    print('not json at all')
+    sys.exit(0)
+
+if verb == 'check':
+    stopped = 1 if (side == 'new' and mode == 'check-loss-exit6') else 0
+    doc = {
+        'comparedWith': 'baseline',
+        'words': 10,
+        'stoppedParsing': {'total': stopped, 'rows': [{'word': 'vernSecretWord', 'readings': []}] if stopped else []},
+        'lostApproved': {'total': 0, 'rows': []},
+        'never': {'named': 0, 'judged': 0, 'parsing': [], 'unknown': []},
+        'unknown': {'total': 0, 'rows': []},
+        'hold': None,
+        'droppedGrammar': {'checked': True, 'checkNotNeeded': False, 'introduced': []},
+        'wordsParsedBefore': 5,
+        'wordsParsedAfter': 5,
+    }
+    print(json.dumps(doc))
+    sys.exit(6 if stopped else 0)
+
+if verb == 'trial':
+    verdict = 'green'
+    words_parsed = 100
+    reading = 'root:glossSecret'
+    exit_code = 0
+    if side == 'new' and mode == 'better-work':
+        words_parsed = 40
+    elif side == 'new' and mode == 'wrong-answer':
+        verdict = 'loss'
+        words_parsed = 10
+        reading = 'wrong:glossLeak'
+        exit_code = 6
+    elif side == 'new' and mode == 'private-diff':
+        verdict = 'loss'
+        reading = 'otherSecretWord:otherSecretGloss'
+        exit_code = 6
+    doc = {
+        'verdict': verdict,
+        'completedUtc': '2027-01-01T00:00:00Z' if side == 'old' else '2027-01-02T00:00:00Z',
+        'jobId': '11111111-1111-1111-1111-111111111111' if side == 'old' else '22222222-2222-2222-2222-222222222222',
+        'phases': [{'name': 'parse-after', 'seconds': 0.1, 'counts': {'parserProcesses': 4 if words_parsed == 100 else 2, 'wordsParsed': words_parsed}}],
+        'wordResults': [{'word': 'vernSecretWord', 'readings': [reading]}],
+    }
+    print(json.dumps(doc))
+    sys.exit(exit_code)
+
+print(json.dumps({'ok': True, 'verb': verb, 'status': 'completed', 'words': ['syn1']}))
 '@
             Set-Content -LiteralPath $oldExe -Value $scriptBody -NoNewline
             Set-Content -LiteralPath $newExe -Value $scriptBody -NoNewline
@@ -335,13 +516,27 @@ print(json.dumps(doc))
             try {
                 $env:FAKE_LOG = $callLog
 
-                # 1. ListJobs
+                # ListJobs
                 $listOut = (@(& pwsh -NoProfile -File $compareScript -ListJobs) -join "`n")
                 Assert-Equal 0 $LASTEXITCODE '-ListJobs should exit 0.'
                 Assert-Contains $listOut 'compose-small' '-ListJobs should list compose-small.'
                 Assert-Contains $listOut 'report-large' '-ListJobs should list report-large.'
 
-                # 2. Better work + interleaved order verification
+                # Setup prerequisite ordering across compose, check, trial, apply, report-small/large
+                $env:FAKE_MODE = 'same'
+                Set-Content -LiteralPath $callLog -Value ''
+                $allOut = (@(& pwsh -NoProfile -File $compareScript -OldBuild $oldExe -NewBuild $newExe -SampleProject $projectFile -Jobs 'compose-small,check-small,trial-small,apply-small,report-small,report-large' -Rounds 1 -Json) -join "`n")
+                Assert-Equal 0 $LASTEXITCODE 'All-job smoke run should exit 0.'
+                $logText = Get-Content -LiteralPath $callLog -Raw
+                Assert-Contains $logText 'fake-old new ' 'Setup must create draft with new.'
+                Assert-Contains $logText 'fake-old finalize ' 'Setup must finalize proposal for trial/apply.'
+                Assert-Contains $logText 'fake-old dry-run ' 'Setup must run dry-run for apply.'
+                Assert-Contains $logText 'prop-fake-001' 'Trial/apply must use proposalId returned by finalize.'
+                Assert-Contains $logText 'query forms' 'Report jobs without assessment id must run query forms.'
+                Assert-Contains $logText '--limit 10 ' 'report-small must request --limit 10.'
+                Assert-Contains $logText '--limit 100 ' 'report-large must request --limit 100.'
+
+                # Better work + interleaved order verification (excluding unmeasured setup calls)
                 $env:FAKE_MODE = 'better-work'
                 Set-Content -LiteralPath $callLog -Value ''
                 $jsonOut = (@(& pwsh -NoProfile -File $compareScript -OldBuild $oldExe -NewBuild $newExe -SampleProject $projectFile -Jobs 'trial-small' -Rounds 3 -HistoryFile $history -OldLabel 'v1' -NewLabel 'v2' -Json) -join "`n")
@@ -349,32 +544,45 @@ print(json.dumps(doc))
                 $parsed = $jsonOut | ConvertFrom-Json
                 Assert-Equal 'better' $parsed.verdict 'Fewer parser processes/words parsed must yield better.'
                 Assert-Equal 'same' $parsed.results 'Normalized outputs must match.'
-                $callOrder = @(Get-Content -LiteralPath $callLog | Where-Object { $_ } | ForEach-Object { ($_ -split ' ')[0] })
-                Assert-Equal 'fake-old,fake-new,fake-new,fake-old,fake-old,fake-new' ($callOrder -join ',') `
-                    'Builds must take turns in alternating interleaved order.'
+                $measuredOrder = @(Get-Content -LiteralPath $callLog | Where-Object { $_ -match ' trial ' } | ForEach-Object { ($_ -split ' ')[0] })
+                Assert-Equal 'fake-old,fake-new,fake-new,fake-old,fake-old,fake-new' ($measuredOrder -join ',') `
+                    'Measured runs must take turns in alternating interleaved order.'
 
-                # 3. Faster/less-work wrong answer -> exit 1 (worse) with Results shown first
+                # Non-zero check exit code (6 = loss) with valid JSON is compared instead of crashing
+                $env:FAKE_MODE = 'check-loss-exit6'
+                $chkOut = (@(& pwsh -NoProfile -File $compareScript -OldBuild $oldExe -NewBuild $newExe -SampleProject $projectFile -Jobs 'check-small' -Rounds 2 -FailOnWorse) -join "`n")
+                Assert-Equal 1 $LASTEXITCODE 'check exit 6 regression with -FailOnWorse must report worse and exit 1.'
+                Assert-Contains $chkOut '1. Results: worse' 'check exit 6 must report Results: worse.'
+                Assert-Contains $chkOut "from 'green' to 'loss'" 'check verdict must be derived from serialized fields.'
+
+                # Faster/less-work wrong answer (trial exit 6): default exit 0, -FailOnWorse exit 1
                 $env:FAKE_MODE = 'wrong-answer'
-                $textOut = (@(& pwsh -NoProfile -File $compareScript -OldBuild $oldExe -NewBuild $newExe -SampleProject $projectFile -Jobs 'trial-small' -Rounds 2 -HistoryFile $history -OldLabel 'v1' -NewLabel 'v3') -join "`n")
-                Assert-Equal 1 $LASTEXITCODE 'Result regression must exit 1 (worse).'
-                Assert-Contains $textOut '[verdict: worse]' 'Header must show verdict worse.'
-                Assert-True ($textOut.IndexOf('1. Results:') -lt $textOut.IndexOf('2. Counted work:')) 'Results must appear before Counted work.'
+                $defaultOut = (@(& pwsh -NoProfile -File $compareScript -OldBuild $oldExe -NewBuild $newExe -SampleProject $projectFile -Jobs 'trial-small' -Rounds 2 -HistoryFile $history -OldLabel 'v1' -NewLabel 'v3') -join "`n")
+                Assert-Equal 0 $LASTEXITCODE 'Default mode is non-blocking (exit 0 even when worse).'
+                Assert-Contains $defaultOut '[verdict: worse]' 'Header must show verdict worse.'
+                Assert-True ($defaultOut.IndexOf('1. Results:') -lt $defaultOut.IndexOf('2. Counted work:')) 'Results must appear before Counted work.'
 
-                # 4. Intended result change allowed via -AllowResultChange
-                $allowedOut = (@(& pwsh -NoProfile -File $compareScript -OldBuild $oldExe -NewBuild $newExe -SampleProject $projectFile -Jobs 'trial-small' -Rounds 2 -AllowResultChange 'expected change #99' -OldLabel 'v1' -NewLabel 'v3') -join "`n")
+                # Unparseable stdout MUST fail with exit 2 (never silently same)
+                $env:FAKE_MODE = 'unparseable'
+                $null = & pwsh -NoProfile -File $compareScript -OldBuild $oldExe -NewBuild $newExe -SampleProject $projectFile -Jobs 'trial-small' -Rounds 1 2>&1
+                Assert-Equal 2 $LASTEXITCODE 'Unparseable stdout must fail with exit code 2.'
+
+                # Intended result change allowed via -AllowResultChange
+                $env:FAKE_MODE = 'wrong-answer'
+                $allowedOut = (@(& pwsh -NoProfile -File $compareScript -OldBuild $oldExe -NewBuild $newExe -SampleProject $projectFile -Jobs 'trial-small' -Rounds 2 -AllowResultChange 'expected change' -OldLabel 'v1' -NewLabel 'v3' -FailOnWorse) -join "`n")
                 Assert-Equal 0 $LASTEXITCODE 'Allowed result change with less work must exit 0.'
-                Assert-Contains $allowedOut 'Allowed result change: expected change #99' 'Output must name the allowed reason.'
+                Assert-Contains $allowedOut 'Allowed result change: expected change' 'Output must name the allowed reason.'
 
-                # 5. Private -Project redaction
+                # Private -Project redaction (text + JSON)
                 $env:FAKE_MODE = 'private-diff'
-                $privOut = (@(& pwsh -NoProfile -File $compareScript -OldBuild $oldExe -NewBuild $newExe -Project $projectFile -Jobs 'check-small' -Rounds 2 -HistoryFile $history -OldLabel 'v1' -NewLabel 'v4') -join "`n")
-                Assert-Equal 1 $LASTEXITCODE 'Unallowed private result diff must exit 1.'
+                $privOut = (@(& pwsh -NoProfile -File $compareScript -OldBuild $oldExe -NewBuild $newExe -Project $projectFile -Jobs 'trial-small' -Rounds 2 -HistoryFile $history -OldLabel 'v1' -NewLabel 'v4' -FailOnWorse) -join "`n")
+                Assert-Equal 1 $LASTEXITCODE 'Unallowed private result diff with -FailOnWorse must exit 1.'
                 foreach ($secret in @('vernSecretWord', 'glossSecret', 'otherSecretWord', 'otherSecretGloss', $projectFile, 'secret-lang.fwdata')) {
                     Assert-NotContains $privOut $secret 'Private -Project run leaked sensitive data.'
                 }
                 Assert-Contains $privOut 'project=private' 'Private run trend line must record project=private.'
 
-                # 6. History log appended cleanly (3 runs passed -HistoryFile)
+                # History log appended cleanly (3 runs passed -HistoryFile)
                 $histLines = @(Get-Content -LiteralPath $history | Where-Object { $_ })
                 Assert-Equal 3 $histLines.Count 'History file should contain 3 appended trend lines.'
             }

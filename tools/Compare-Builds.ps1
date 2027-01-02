@@ -15,13 +15,15 @@
      CheckResponse, ApplyTimings).
   3. Time and peak memory (RSS) last, using paired per-round differences. If run-to-run
      variation exceeds the build-to-build difference (or Rounds < 2), the verdict is 'cannot tell'.
+     On Unix, peak RSS measures the largest terminated child (ru_maxrss); on Windows, it measures
+     the top-level CLI process PeakWorkingSet64.
 
   When -Project is supplied for a private project, strict redaction is enabled: only job names,
   verdicts, counts, times, peak RSS, and the trend line are printed (never project paths,
   words, glosses, or reading strings).
 
-  Exit codes: 0 for better, same, or cannot tell; 1 for worse; 2 for invalid arguments or
-  setup failure.
+  Exit codes: 0 by default (non-blocking, ADR 0050); 1 only when -FailOnWorse is passed and
+  the verdict is worse; 2 for invalid arguments, setup failure, or unparseable JSON output.
 #>
 [CmdletBinding()]
 param(
@@ -36,7 +38,10 @@ param(
     [string] $OldLabel,
     [string] $NewLabel,
     [string] $AssessmentId,
+    [string] $SmallAssessmentId,
+    [string] $LargeAssessmentId,
     [string] $WorkDir,
+    [switch] $FailOnWorse,
     [switch] $Json,
     [switch] $ListJobs
 )
@@ -46,19 +51,10 @@ $ErrorActionPreference = 'Stop'
 
 Import-Module (Join-Path $PSScriptRoot 'MotifCompareBuilds.psm1') -Force
 
-$catalog = @(Get-MotifComparisonJobCatalog)
-if ($ListJobs) {
-    foreach ($job in $catalog) {
-        Write-Output ("{0,-14} {1,-8} {2,-6} {3}" -f $job.Name, $job.Operation, $job.Size, $job.Description)
-    }
-    exit 0
-}
+$redact = -not [string]::IsNullOrWhiteSpace($Project)
 
-if ([string]::IsNullOrWhiteSpace($OldBuild) -or [string]::IsNullOrWhiteSpace($NewBuild)) {
-    throw 'Both -OldBuild and -NewBuild are required (or pass -ListJobs).'
-}
-if ($Rounds -lt 1) {
-    throw '-Rounds must be at least 1.'
+function Write-CompareError([string] $Message) {
+    [Console]::Error.WriteLine("compare-builds: $Message")
 }
 
 function Resolve-BuildCommand([string] $Spec) {
@@ -112,48 +108,110 @@ function Get-ProjectSeedInfo([string] $FwDataPath) {
         Category = '00000000-0000-0000-0000-000000000001'
         Words = @()
     }
+    $foundWords = [System.Collections.Generic.List[string]]::new()
+    $seenWords = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $foundPos = $false
+    $foundAnalysisWs = $false
+    $foundVernWs = $false
+    $settings = [System.Xml.XmlReaderSettings]::new()
+    $settings.DtdProcessing = [System.Xml.DtdProcessing]::Prohibit
+    $settings.IgnoreComments = $true
+    $settings.IgnoreWhitespace = $true
+    $reader = $null
     try {
-        $text = [IO.File]::ReadAllText($FwDataPath)
-        $posMatch = [regex]::Match($text, '<rt\s+class="PartOfSpeech"[^>]*guid="([0-9a-fA-F-]{36})"')
-        if ($posMatch.Success) { $seed.Category = $posMatch.Groups[1].Value }
-        $wsMatch = [regex]::Match($text, '<AnalysisWss>\s*<Uni>([^<]+)</Uni>')
-        if ($wsMatch.Success) { $seed.AnalysisWs = ($wsMatch.Groups[1].Value.Trim() -split '\s+')[0] }
-        $vernMatch = [regex]::Match($text, '<CurVernWss>\s*<Uni>([^<]+)</Uni>')
-        if ($vernMatch.Success) { $seed.FormWs = ($vernMatch.Groups[1].Value.Trim() -split '\s+')[0] }
-        $wordMatches = [regex]::Matches($text, '<rt\s+class="WfiWordform"[\s\S]*?<Form>\s*<AUni[^>]*>([^<]+)</AUni>')
-        $seen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-        $found = [System.Collections.Generic.List[string]]::new()
-        foreach ($m in $wordMatches) {
-            $w = $m.Groups[1].Value.Trim()
-            if ($w -and $seen.Add($w)) { $found.Add($w) }
-            if ($found.Count -ge 200) { break }
+        $reader = [System.Xml.XmlReader]::Create($FwDataPath, $settings)
+        $inWordform = $false
+        $wordformDepth = -1
+        $inForm = $false
+        $formDepth = -1
+        $inAnalysisWss = $false
+        $inCurVernWss = $false
+        while ($reader.Read()) {
+            if ($reader.NodeType -eq [System.Xml.XmlNodeType]::Element) {
+                $localName = $reader.LocalName
+                if (-not $foundPos -and $localName -eq 'rt' -and $reader.GetAttribute('class') -eq 'PartOfSpeech') {
+                    $guidAttr = $reader.GetAttribute('guid')
+                    if ($guidAttr) { $seed.Category = $guidAttr; $foundPos = $true }
+                }
+                if ($localName -eq 'rt' -and $reader.GetAttribute('class') -eq 'WfiWordform' -and $foundWords.Count -lt 200) {
+                    $inWordform = $true
+                    $wordformDepth = $reader.Depth
+                }
+                elseif ($inWordform -and $localName -eq 'Form' -and $reader.Depth -eq ($wordformDepth + 1)) {
+                    $inForm = $true
+                    $formDepth = $reader.Depth
+                }
+                elseif ($inForm -and $localName -eq 'AUni' -and $reader.Depth -eq ($formDepth + 1)) {
+                    $text = $reader.ReadElementContentAsString().Trim()
+                    if ($text -and $seenWords.Add($text)) { $foundWords.Add($text) }
+                }
+                elseif (-not $foundAnalysisWs -and $localName -eq 'AnalysisWss') {
+                    $inAnalysisWss = $true
+                }
+                elseif ($inAnalysisWss -and $localName -eq 'Uni') {
+                    $ws = ($reader.ReadElementContentAsString().Trim() -split '\s+')[0]
+                    if ($ws) { $seed.AnalysisWs = $ws; $foundAnalysisWs = $true }
+                    $inAnalysisWss = $false
+                }
+                elseif (-not $foundVernWs -and $localName -eq 'CurVernWss') {
+                    $inCurVernWss = $true
+                }
+                elseif ($inCurVernWss -and $localName -eq 'Uni') {
+                    $ws = ($reader.ReadElementContentAsString().Trim() -split '\s+')[0]
+                    if ($ws) { $seed.FormWs = $ws; $foundVernWs = $true }
+                    $inCurVernWss = $false
+                }
+            }
+            elseif ($reader.NodeType -eq [System.Xml.XmlNodeType]::EndElement) {
+                if ($inForm -and $reader.Depth -eq $formDepth) { $inForm = $false; $formDepth = -1 }
+                if ($inWordform -and $reader.Depth -eq $wordformDepth) {
+                    $inWordform = $false
+                    $wordformDepth = -1
+                    $inForm = $false
+                    $formDepth = -1
+                }
+                if ($inAnalysisWss -and $reader.LocalName -eq 'AnalysisWss') { $inAnalysisWss = $false }
+                if ($inCurVernWss -and $reader.LocalName -eq 'CurVernWss') { $inCurVernWss = $false }
+            }
+            if ($foundPos -and $foundAnalysisWs -and $foundVernWs -and $foundWords.Count -ge 200) { break }
         }
-        $seed.Words = $found.ToArray()
+        $seed.Words = $foundWords.ToArray()
     }
     catch {
-        # Minimal/mock project files fall back to deterministic synthetic defaults.
+        # Minimal or mock project files fall back to deterministic synthetic defaults.
+    }
+    finally {
+        if ($null -ne $reader) { $reader.Dispose() }
     }
     return $seed
 }
 
-function Copy-ProjectToScratch([string] $SourceFwData, [string] $DestinationDir) {
-    New-Item -ItemType Directory -Force -Path $DestinationDir | Out-Null
-    $sourceDir = Split-Path -Parent $SourceFwData
-    $leaf = Split-Path -Leaf $SourceFwData
-    $destFwData = Join-Path $DestinationDir $leaf
-    Copy-Item -LiteralPath $SourceFwData -Destination $destFwData -Force
-    $baseName = [IO.Path]::GetFileNameWithoutExtension($leaf)
-    foreach ($sibling in @("$baseName.motif.db", "$baseName.motif.db-wal", "$baseName.motif.db-shm", '.motif.toml', 'motif.toml')) {
-        $sibPath = Join-Path $sourceDir $sibling
-        if (Test-Path -LiteralPath $sibPath -PathType Leaf) {
-            Copy-Item -LiteralPath $sibPath -Destination (Join-Path $DestinationDir $sibling) -Force
+function Copy-ProjectToScratch([string] $SourceFwData, [string] $DestinationDir, [switch] $IsPrivate) {
+    try {
+        New-Item -ItemType Directory -Force -Path $DestinationDir | Out-Null
+        $sourceDir = Split-Path -Parent $SourceFwData
+        $leaf = Split-Path -Leaf $SourceFwData
+        $destFwData = Join-Path $DestinationDir $leaf
+        Copy-Item -LiteralPath $SourceFwData -Destination $destFwData -Force
+        $baseName = [IO.Path]::GetFileNameWithoutExtension($leaf)
+        foreach ($sibling in @("$baseName.motif.db", "$baseName.motif.db-wal", "$baseName.motif.db-shm", '.motif.toml', 'motif.toml')) {
+            $sibPath = Join-Path $sourceDir $sibling
+            if (Test-Path -LiteralPath $sibPath -PathType Leaf) {
+                Copy-Item -LiteralPath $sibPath -Destination (Join-Path $DestinationDir $sibling) -Force
+            }
         }
+        $motifDir = Join-Path $sourceDir '.motif'
+        if (Test-Path -LiteralPath $motifDir -PathType Container) {
+            Copy-Item -LiteralPath $motifDir -Destination (Join-Path $DestinationDir '.motif') -Recurse -Force
+        }
+        return $destFwData
     }
-    $motifDir = Join-Path $sourceDir '.motif'
-    if (Test-Path -LiteralPath $motifDir -PathType Container) {
-        Copy-Item -LiteralPath $motifDir -Destination (Join-Path $DestinationDir '.motif') -Recurse -Force
+    catch {
+        if ($IsPrivate) {
+            throw 'Failed to copy the private project to scratch storage (details suppressed in private mode).'
+        }
+        throw
     }
-    return $destFwData
 }
 
 function New-SyntheticIntentsFile([string] $Path, [int] $Count, $Seed) {
@@ -229,7 +287,7 @@ with open(meta_path, 'w', encoding='utf-8') as f:
             $peakRssBytes = [double] $meta.peakRssBytes
         }
         else {
-            throw "Measurement wrapper failed to write metadata for executable '$Executable'."
+            throw 'Measurement wrapper failed to write run metadata.'
         }
     }
     else {
@@ -238,7 +296,9 @@ with open(meta_path, 'w', encoding='utf-8') as f:
         $psi.UseShellExecute = $false
         $psi.RedirectStandardOutput = $true
         $psi.RedirectStandardError = $true
-        foreach ($arg in $Arguments) { [void] $psi.ArgumentList.Add($arg) }
+        $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+        $psi.StandardErrorEncoding = [System.Text.Encoding]::UTF8
+        foreach ($argItem in $Arguments) { [void] $psi.ArgumentList.Add($argItem) }
 
         $sw = [System.Diagnostics.Stopwatch]::StartNew()
         $proc = [System.Diagnostics.Process]::Start($psi)
@@ -249,18 +309,19 @@ with open(meta_path, 'w', encoding='utf-8') as f:
         $exitCode = $proc.ExitCode
         $seconds = $sw.Elapsed.TotalSeconds
         try { $peakRssBytes = [double] $proc.PeakWorkingSet64 } catch { $peakRssBytes = $null }
-        [IO.File]::WriteAllText($stdoutFile, $outTask.GetAwaiter().GetResult())
-        [IO.File]::WriteAllText($stderrFile, $errTask.GetAwaiter().GetResult())
+        [IO.File]::WriteAllText($stdoutFile, $outTask.GetAwaiter().GetResult(), [System.Text.Encoding]::UTF8)
+        [IO.File]::WriteAllText($stderrFile, $errTask.GetAwaiter().GetResult(), [System.Text.Encoding]::UTF8)
     }
 
-    $stdoutText = if (Test-Path -LiteralPath $stdoutFile) { [IO.File]::ReadAllText($stdoutFile) } else { '' }
-    $stderrText = if (Test-Path -LiteralPath $stderrFile) { [IO.File]::ReadAllText($stderrFile) } else { '' }
+    $stdoutText = if (Test-Path -LiteralPath $stdoutFile) { [IO.File]::ReadAllText($stdoutFile, [System.Text.Encoding]::UTF8) } else { '' }
+    $stderrText = if (Test-Path -LiteralPath $stderrFile) { [IO.File]::ReadAllText($stderrFile, [System.Text.Encoding]::UTF8) } else { '' }
 
     $parsed = $null
     $trimmed = $stdoutText.Trim()
     if ($trimmed) {
         try {
-            $parsed = $trimmed | ConvertFrom-Json -AsHashtable -Depth 40
+            $candidate = $trimmed | ConvertFrom-Json -AsHashtable -Depth 40
+            if ($candidate -is [System.Collections.IDictionary]) { $parsed = $candidate }
         }
         catch {
             # Fall back to extracting the outer JSON object when diagnostic lines wrap stdout.
@@ -268,7 +329,8 @@ with open(meta_path, 'w', encoding='utf-8') as f:
             $jsonEnd = $trimmed.LastIndexOf('}')
             if ($jsonStart -ge 0 -and $jsonEnd -gt $jsonStart) {
                 try {
-                    $parsed = $trimmed.Substring($jsonStart, $jsonEnd - $jsonStart + 1) | ConvertFrom-Json -AsHashtable -Depth 40
+                    $candidate = $trimmed.Substring($jsonStart, $jsonEnd - $jsonStart + 1) | ConvertFrom-Json -AsHashtable -Depth 40
+                    if ($candidate -is [System.Collections.IDictionary]) { $parsed = $candidate }
                 }
                 catch { $parsed = $null }
             }
@@ -285,41 +347,150 @@ with open(meta_path, 'w', encoding='utf-8') as f:
     }
 }
 
+function Test-VerdictResultJson {
+    param([Parameter(Mandatory)][string] $Operation, [AllowNull()] $Doc)
+    if ($null -eq $Doc -or -not ($Doc -is [System.Collections.IDictionary])) { return $false }
+    if ($Doc.Contains('ok') -and $Doc['ok'] -eq $false) { return $false }
+    if ($Operation -eq 'check') {
+        return ($Doc.Contains('stoppedParsing') -or $Doc.Contains('lostApproved') -or $Doc.Contains('never') -or $Doc.Contains('verdict'))
+    }
+    if ($Operation -eq 'trial') {
+        return ($Doc.Contains('report') -or $Doc.Contains('gate') -or $Doc.Contains('verdict') -or $Doc.Contains('wordResults'))
+    }
+    return $true
+}
+
+function Invoke-SetupStep {
+    param(
+        [Parameter(Mandatory)][string] $Executable,
+        [Parameter(Mandatory)][string[]] $Arguments,
+        [Parameter(Mandatory)][string] $StepDir,
+        [Parameter(Mandatory)][string] $StepName,
+        [Parameter(Mandatory)][string] $JobName,
+        [switch] $IsPrivate
+    )
+    $setupRun = Invoke-MeasuredCommand -Executable $Executable -Arguments $Arguments -RunDir $StepDir
+    if ($setupRun.exitCode -ne 0) {
+        if ($IsPrivate) {
+            throw "Setup step '$StepName' failed for job '$JobName' (exit code $($setupRun.exitCode)). Output suppressed in private mode."
+        }
+        $errSnippet = ($setupRun.stderr.Trim() -split '\r?\n' | Select-Object -Last 5) -join ' '
+        throw "Setup step '$StepName' failed for job '$JobName' (exit code $($setupRun.exitCode)): $errSnippet"
+    }
+    return $setupRun
+}
+
+function Initialize-JobSnapshot {
+    param(
+        [Parameter(Mandatory)] $Job,
+        [Parameter(Mandatory)][string] $SourceFwData,
+        [Parameter(Mandatory)][string] $SetupExecutable,
+        [Parameter(Mandatory)][string] $JobRoot,
+        [Parameter(Mandatory)][string] $InputDir,
+        [Parameter(Mandatory)] $Seed,
+        [switch] $IsPrivate
+    )
+    $draftName = "cmp-$($Job.Name)"
+    $snapDir = Join-Path $JobRoot 'snapshot'
+    $snapFwData = Copy-ProjectToScratch -SourceFwData $SourceFwData -DestinationDir $snapDir -IsPrivate:$IsPrivate
+    $proposalId = $draftName
+    $setupLogDir = Join-Path $JobRoot 'setup'
+
+    if ($Job.Operation -eq 'compose') {
+        $null = Invoke-SetupStep -Executable $SetupExecutable -StepName 'new' -JobName $Job.Name `
+            -StepDir (Join-Path $setupLogDir 'new') -IsPrivate:$IsPrivate `
+            -Arguments @('new', '--project', $snapFwData, '--draft', $draftName, '--label', "compare-$($Job.Name)", '--json')
+    }
+    elseif ($Job.Operation -in @('check', 'trial', 'apply')) {
+        $intentsFile = Join-Path $InputDir "$($Job.Name)-setup-intents.json"
+        if (-not (Test-Path -LiteralPath $intentsFile)) {
+            New-SyntheticIntentsFile -Path $intentsFile -Count $Job.EntryCount -Seed $Seed
+        }
+        $null = Invoke-SetupStep -Executable $SetupExecutable -StepName 'new' -JobName $Job.Name `
+            -StepDir (Join-Path $setupLogDir 'new') -IsPrivate:$IsPrivate `
+            -Arguments @('new', '--project', $snapFwData, '--draft', $draftName, '--label', "compare-$($Job.Name)", '--json')
+        $null = Invoke-SetupStep -Executable $SetupExecutable -StepName 'compose-batch' -JobName $Job.Name `
+            -StepDir (Join-Path $setupLogDir 'compose-batch') -IsPrivate:$IsPrivate `
+            -Arguments @('compose-batch', '--draft', $draftName, '--project', $snapFwData, '--intents', $intentsFile, '--json')
+
+        if ($Job.Operation -in @('trial', 'apply')) {
+            $finRun = Invoke-SetupStep -Executable $SetupExecutable -StepName 'finalize' -JobName $Job.Name `
+                -StepDir (Join-Path $setupLogDir 'finalize') -IsPrivate:$IsPrivate `
+                -Arguments @('finalize', '--project', $snapFwData, '--draft', $draftName, '--json')
+            if ($null -ne $finRun.json) {
+                foreach ($key in @('proposalId', 'id')) {
+                    if ($finRun.json.Contains($key) -and -not [string]::IsNullOrWhiteSpace([string] $finRun.json[$key])) {
+                        $proposalId = [string] $finRun.json[$key]
+                        break
+                    }
+                }
+            }
+        }
+
+        if ($Job.Operation -eq 'apply') {
+            $null = Invoke-SetupStep -Executable $SetupExecutable -StepName 'dry-run' -JobName $Job.Name `
+                -StepDir (Join-Path $setupLogDir 'dry-run') -IsPrivate:$IsPrivate `
+                -Arguments @('dry-run', '--project', $snapFwData, $proposalId, '--json')
+        }
+    }
+
+    return [ordered]@{
+        FwDataPath = $snapFwData
+        DraftName = $draftName
+        ProposalId = $proposalId
+    }
+}
+
 function Get-JobCommandArguments {
     param(
         [Parameter(Mandatory)] $Job,
         [Parameter(Mandatory)][string] $FwDataPath,
         [Parameter(Mandatory)][string] $InputDir,
         [Parameter(Mandatory)] $Seed,
-        [string] $ReportAssessmentId
+        [Parameter(Mandatory)][string] $DraftName,
+        [Parameter(Mandatory)][string] $ProposalId,
+        [string] $ReportAssessmentId,
+        [string] $SmallReportAssessmentId,
+        [string] $LargeReportAssessmentId
     )
-    $draftName = "cmp-$($Job.Name)"
     switch ($Job.Operation) {
         'compose' {
             $intentsFile = Join-Path $InputDir "$($Job.Name)-intents.json"
             if (-not (Test-Path -LiteralPath $intentsFile)) {
                 New-SyntheticIntentsFile -Path $intentsFile -Count $Job.EntryCount -Seed $Seed
             }
-            return @('compose-batch', '--draft', $draftName, '--project', $FwDataPath, '--intents', $intentsFile, '--json')
+            return @('compose-batch', '--draft', $DraftName, '--project', $FwDataPath, '--intents', $intentsFile, '--json')
         }
         'check' {
             $wordsFile = Join-Path $InputDir "$($Job.Name)-words.txt"
             if (-not (Test-Path -LiteralPath $wordsFile)) {
                 New-WordsFile -Path $wordsFile -Count $Job.WordCount -Seed $Seed
             }
-            return @('check', $draftName, '--project', $FwDataPath, '--words-file', $wordsFile, '--json')
+            return @('check', $DraftName, '--project', $FwDataPath, '--words-file', $wordsFile, '--json')
         }
         'trial' {
-            return @('trial', '--project', $FwDataPath, $draftName, '--max-words', [string] $Job.WordCount, '--json')
+            return @('trial', '--project', $FwDataPath, $ProposalId, '--max-words', [string] $Job.WordCount, '--json')
         }
         'apply' {
-            return @('apply', '--project', $FwDataPath, '--proposal', $draftName, '--no-trial', '--no-background', '--json')
+            return @('apply', '--project', $FwDataPath, '--proposal', $ProposalId, '--no-trial', '--no-background', '--json')
         }
         'report' {
-            if (-not [string]::IsNullOrWhiteSpace($ReportAssessmentId)) {
-                return @('report', '--project', $FwDataPath, '--assessment', $ReportAssessmentId, '--kind', 'coverage', '--json')
+            if ($Job.Size -eq 'small') {
+                if (-not [string]::IsNullOrWhiteSpace($SmallReportAssessmentId)) {
+                    return @('report', '--project', $FwDataPath, '--assessment', $SmallReportAssessmentId, '--kind', 'coverage', '--json')
+                }
+                if (-not [string]::IsNullOrWhiteSpace($ReportAssessmentId)) {
+                    return @('overview', '--project', $FwDataPath, '--json')
+                }
+                return @('query', 'forms', '--project', $FwDataPath, '--limit', [string] $Job.WordCount, '--json')
             }
-            return @('overview', '--project', $FwDataPath, '--json')
+            else {
+                $targetId = if (-not [string]::IsNullOrWhiteSpace($LargeReportAssessmentId)) { $LargeReportAssessmentId } else { $ReportAssessmentId }
+                if (-not [string]::IsNullOrWhiteSpace($targetId)) {
+                    return @('report', '--project', $FwDataPath, '--assessment', $targetId, '--kind', 'coverage', '--json')
+                }
+                return @('query', 'forms', '--project', $FwDataPath, '--limit', [string] $Job.WordCount, '--json')
+            }
         }
         default {
             throw "Unsupported job operation '$($Job.Operation)'."
@@ -347,40 +518,56 @@ function Merge-RoundCounters([object[]] $CounterMaps) {
     return $merged
 }
 
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$oldExe = Resolve-BuildCommand $OldBuild
-$newExe = Resolve-BuildCommand $NewBuild
-$selectedJobs = @(Resolve-JobSelection -Catalog $catalog -Requested $Jobs)
-
-$redact = -not [string]::IsNullOrWhiteSpace($Project)
-if ($redact) {
-    if (-not (Test-Path -LiteralPath $Project -PathType Leaf)) {
-        throw 'The specified private -Project file does not exist.'
-    }
-    $sourceProject = (Resolve-Path -LiteralPath $Project).Path
-}
-elseif (-not [string]::IsNullOrWhiteSpace($SampleProject)) {
-    if (-not (Test-Path -LiteralPath $SampleProject -PathType Leaf)) {
-        throw "Sample project file not found: $SampleProject"
-    }
-    $sourceProject = (Resolve-Path -LiteralPath $SampleProject).Path
-}
-else {
-    $sourceProject = Resolve-DefaultSampleProject -RepoRoot $repoRoot
-}
-
-$resolvedOldLabel = if ($OldLabel) { $OldLabel } else { Split-Path -Leaf $oldExe }
-$resolvedNewLabel = if ($NewLabel) { $NewLabel } else { Split-Path -Leaf $newExe }
-
-$autoWorkDir = [string]::IsNullOrWhiteSpace($WorkDir)
-$scratchRoot = if ($autoWorkDir) {
-    Join-Path ([IO.Path]::GetTempPath()) ("motif-compare-builds-" + [guid]::NewGuid().ToString('N'))
-}
-else {
-    [IO.Path]::GetFullPath($WorkDir)
-}
-
+$autoWorkDir = $false
+$scratchRoot = $null
 try {
+    $catalog = @(Get-MotifComparisonJobCatalog)
+    if ($ListJobs) {
+        foreach ($job in $catalog) {
+            Write-Output ("{0,-14} {1,-8} {2,-6} {3}" -f $job.Name, $job.Operation, $job.Size, $job.Description)
+        }
+        exit 0
+    }
+
+    if ([string]::IsNullOrWhiteSpace($OldBuild) -or [string]::IsNullOrWhiteSpace($NewBuild)) {
+        throw 'Both -OldBuild and -NewBuild are required (or pass -ListJobs).'
+    }
+    if ($Rounds -lt 1) {
+        throw '-Rounds must be at least 1.'
+    }
+
+    $repoRoot = Split-Path -Parent $PSScriptRoot
+    $oldExe = Resolve-BuildCommand $OldBuild
+    $newExe = Resolve-BuildCommand $NewBuild
+    $selectedJobs = @(Resolve-JobSelection -Catalog $catalog -Requested $Jobs)
+
+    if ($redact) {
+        if (-not (Test-Path -LiteralPath $Project -PathType Leaf)) {
+            throw 'The specified private -Project file does not exist.'
+        }
+        $sourceProject = (Resolve-Path -LiteralPath $Project).Path
+    }
+    elseif (-not [string]::IsNullOrWhiteSpace($SampleProject)) {
+        if (-not (Test-Path -LiteralPath $SampleProject -PathType Leaf)) {
+            throw "Sample project file not found: $SampleProject"
+        }
+        $sourceProject = (Resolve-Path -LiteralPath $SampleProject).Path
+    }
+    else {
+        $sourceProject = Resolve-DefaultSampleProject -RepoRoot $repoRoot
+    }
+
+    $resolvedOldLabel = if ($OldLabel) { $OldLabel } else { Split-Path -Leaf $oldExe }
+    $resolvedNewLabel = if ($NewLabel) { $NewLabel } else { Split-Path -Leaf $newExe }
+
+    $autoWorkDir = [string]::IsNullOrWhiteSpace($WorkDir)
+    $scratchRoot = if ($autoWorkDir) {
+        Join-Path ([IO.Path]::GetTempPath()) ("motif-compare-builds-" + [guid]::NewGuid().ToString('N'))
+    }
+    else {
+        [IO.Path]::GetFullPath($WorkDir)
+    }
+
     New-Item -ItemType Directory -Force -Path $scratchRoot | Out-Null
     $inputsDir = Join-Path $scratchRoot 'inputs'
     New-Item -ItemType Directory -Force -Path $inputsDir | Out-Null
@@ -391,33 +578,73 @@ try {
     $jobComparisons = [System.Collections.Generic.List[object]]::new()
 
     foreach ($job in $selectedJobs) {
+        $jobRoot = Join-Path $scratchRoot $job.Name
+        $snapshot = Initialize-JobSnapshot `
+            -Job $job `
+            -SourceFwData $sourceProject `
+            -SetupExecutable $oldExe `
+            -JobRoot $jobRoot `
+            -InputDir $inputsDir `
+            -Seed $seed `
+            -IsPrivate:$redact
+
         $oldRuns = [System.Collections.Generic.List[object]]::new()
         $newRuns = [System.Collections.Generic.List[object]]::new()
 
         foreach ($slot in $schedule) {
             foreach ($side in $slot.Order) {
                 $exe = if ($side -eq 'old') { $oldExe } else { $newExe }
-                $runDir = Join-Path $scratchRoot "$($job.Name)/round-$($slot.Round)-$side"
-                $projCopy = Copy-ProjectToScratch -SourceFwData $sourceProject -DestinationDir (Join-Path $runDir 'project')
-                $args = Get-JobCommandArguments -Job $job -FwDataPath $projCopy -InputDir $inputsDir -Seed $seed -ReportAssessmentId $AssessmentId
-                $run = Invoke-MeasuredCommand -Executable $exe -Arguments $args -RunDir $runDir
-                if ($run.exitCode -ne 0) {
+                $runDir = Join-Path $jobRoot "round-$($slot.Round)-$side"
+                $projCopy = Copy-ProjectToScratch -SourceFwData $snapshot.FwDataPath -DestinationDir (Join-Path $runDir 'project') -IsPrivate:$redact
+                $cmdArgs = Get-JobCommandArguments `
+                    -Job $job `
+                    -FwDataPath $projCopy `
+                    -InputDir $inputsDir `
+                    -Seed $seed `
+                    -DraftName $snapshot.DraftName `
+                    -ProposalId $snapshot.ProposalId `
+                    -ReportAssessmentId $AssessmentId `
+                    -SmallReportAssessmentId $SmallAssessmentId `
+                    -LargeReportAssessmentId $LargeAssessmentId
+                $run = Invoke-MeasuredCommand -Executable $exe -Arguments $cmdArgs -RunDir $runDir
+
+                $isVerdictExit = ($job.Operation -in @('check', 'trial')) -and ($run.exitCode -in @(0, 2, 6)) -and (Test-VerdictResultJson -Operation $job.Operation -Doc $run.json)
+                if ($run.exitCode -ne 0 -and -not $isVerdictExit) {
                     if ($redact) {
                         throw "Job '$($job.Name)' failed on '$side' build (round $($slot.Round), exit code $($run.exitCode)). Output suppressed in private project mode."
                     }
                     $errSnippet = ($run.stderr.Trim() -split '\r?\n' | Select-Object -Last 5) -join ' '
                     throw "Job '$($job.Name)' failed on '$side' build (round $($slot.Round), exit code $($run.exitCode)): $errSnippet"
                 }
+                if ($null -eq $run.json) {
+                    if ($redact) {
+                        throw "Job '$($job.Name)' on '$side' build (round $($slot.Round)) did not emit parseable JSON output. Output suppressed in private project mode."
+                    }
+                    throw "Job '$($job.Name)' on '$side' build (round $($slot.Round)) did not emit parseable JSON output."
+                }
                 if ($side -eq 'old') { $oldRuns.Add($run) } else { $newRuns.Add($run) }
             }
         }
 
+        # Compare every round's normalized results so non-determinism across rounds is caught.
         $resultCmp = Compare-MotifJobResults `
             -OldResult $oldRuns[0].json `
             -NewResult $newRuns[0].json `
             -KnownPaths $knownPaths `
             -AllowResultChange $AllowResultChange `
             -Redact:$redact
+        for ($i = 1; $i -lt $oldRuns.Count; $i++) {
+            $roundCmp = Compare-MotifJobResults `
+                -OldResult $oldRuns[$i].json `
+                -NewResult $newRuns[$i].json `
+                -KnownPaths $knownPaths `
+                -AllowResultChange $AllowResultChange `
+                -Redact:$redact
+            if ($roundCmp.hasDifference -and -not $resultCmp.hasDifference) {
+                $resultCmp = $roundCmp
+                $resultCmp.summary = "round $($i + 1) " + $resultCmp.summary
+            }
+        }
 
         $oldCounterMaps = @($oldRuns | ForEach-Object { Get-MotifWorkCounters -Result $_.json -StdOut $_.stdout })
         $newCounterMaps = @($newRuns | ForEach-Object { Get-MotifWorkCounters -Result $_.json -StdOut $_.stdout })
@@ -492,17 +719,69 @@ try {
     }
 
     if ($Json) {
-        $report | ConvertTo-Json -Depth 12
+        $jsonReport = $report
+        if ($redact) {
+            $knownCounters = @(
+                'projectLoads', 'grammarExports', 'keptBytes', 'parserProcesses',
+                'wordsParsed', 'wordsParsedBefore', 'wordsParsedAfter', 'wordsReusedBefore',
+                'wordsScreened', 'screenQueries', 'parserWorkBefore', 'parserWorkAfter',
+                'recordsRead', 'recordsWritten', 'bytesWritten', 'queries',
+                'rows', 'statements', 'casesRead', 'readingsBuilt', 'megabytesWritten'
+            )
+            $sanitizedJobs = @($report.jobs | ForEach-Object {
+                $knownItems = @($_.work.counters | Where-Object { $_.counter -in $knownCounters })
+                $unknownCount = @($_.work.counters).Count - $knownItems.Count
+                $knownNc = @($_.work.notCompared | Where-Object { ($_ -split ' ')[0] -in $knownCounters })
+                $unknownNcCount = @($_.work.notCompared).Count - $knownNc.Count
+                if ($unknownNcCount -gt 0) { $knownNc += "$unknownNcCount unknown counter(s)" }
+                [ordered]@{
+                    name = $_.name
+                    operation = $_.operation
+                    size = $_.size
+                    results = $_.results
+                    work = [ordered]@{
+                        verdict = $_.work.verdict
+                        comparedCount = $_.work.comparedCount
+                        counters = $knownItems
+                        redactedCounterCount = $unknownCount
+                        notCompared = $knownNc
+                    }
+                    time = $_.time
+                    rss = $_.rss
+                }
+            })
+            $jsonReport = [ordered]@{
+                timestampUtc = $report.timestampUtc
+                oldLabel = $report.oldLabel
+                newLabel = $report.newLabel
+                privateProject = $true
+                rounds = $report.rounds
+                verdict = $report.verdict
+                results = $report.results
+                work = $report.work
+                time = $report.time
+                rss = $report.rss
+                resultChangeAllowed = $report.resultChangeAllowed
+                allowReason = $report.allowReason
+                trendLine = $report.trendLine
+                jobs = $sanitizedJobs
+            }
+        }
+        $jsonReport | ConvertTo-Json -Depth 12
     }
     else {
         Format-MotifComparisonReport -Report $report -Redact:$redact
     }
 
-    if ($overall.verdict -eq 'worse') { exit 1 }
+    if ($FailOnWorse -and $overall.verdict -eq 'worse') { exit 1 }
     exit 0
 }
+catch {
+    Write-CompareError $_.Exception.Message
+    exit 2
+}
 finally {
-    if ($autoWorkDir -and (Test-Path -LiteralPath $scratchRoot)) {
+    if ($autoWorkDir -and $scratchRoot -and (Test-Path -LiteralPath $scratchRoot)) {
         Remove-Item -LiteralPath $scratchRoot -Recurse -Force -ErrorAction SilentlyContinue
     }
 }

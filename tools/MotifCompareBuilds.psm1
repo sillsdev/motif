@@ -6,19 +6,31 @@ $script:Invariant = [cultureinfo]::InvariantCulture
 $script:VolatileKeys = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 foreach ($key in @(
     'seconds', 'elapsedSeconds', 'totalSeconds', 'assessmentElapsedSeconds', 'elapsed', 'duration',
+    'parserWaitSeconds', 'beforeParsedAgain',
     'stages', 'phases', 'timings', 'megabytesWritten', 'bytesWritten',
     'recordsRead', 'recordsWritten', 'wordsParsed', 'wordsParsedBefore', 'wordsParsedAfter',
     'wordsReusedBefore', 'wordsScreened', 'screenQueries', 'parserProcesses', 'parserWork',
     'projectLoads', 'grammarExports', 'keptBytes', 'queries',
     'rows', 'statements', 'casesRead', 'readingsBuilt',
-    'jobId', 'intentDigest', 'wordListDigest', 'answersDigest',
+    'jobId', 'trialJobId', 'proposalId', 'intentDigest', 'wordListDigest', 'answersDigest',
     'assessmentId', 'assessmentIds', 'grammarCheckId', 'dryRun', 'build', 'authorizes',
+    'reportId', 'reportDigest', 'evidenceManifestDigest', 'setsDigest', 'expectationsDigest',
+    'projectKey', 'scopeDigest', 'filterDigest', 'nextCursor', 'latestWorkingSetTrial',
+    'warningCheckIds', 'links', 'link', 'readingPage', 'stoppedProjectArg',
     'revision', 'grammarFingerprint', 'selectionFingerprint', 'baseline', 'baselineToken',
-    'completedUtc', 'assessedUtc', 'capturedUtc', 'createdUtc',
+    'completedUtc', 'assessedUtc', 'capturedUtc', 'createdUtc', 'judgedUtc', 'motifStoreCreatedUtc',
     'lastFieldWorksSaveUtc', 'baselineCapturedUtc', 'baselineSourceLastWriteUtc',
     'wordOrigins', 'beforeReuseReason'
 )) {
     [void] $script:VolatileKeys.Add($key)
+}
+
+$script:AllowedVerdictValues = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+foreach ($v in @(
+    'green', 'loss', 'dropped-grammar', 'unmeasured', 'applied', 'not-applied',
+    'ok', 'failed', 'completed', 'cancelled', 'report', '<none>'
+)) {
+    [void] $script:AllowedVerdictValues.Add($v)
 }
 
 # Exact counter names from Motif (ADR 0050, CostTally, TrialPhase.Counts) plus ADR 0053 counters.
@@ -137,8 +149,8 @@ function Protect-MotifVolatileText {
     $result = [regex]::Replace($result, '\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})\b', '<timestamp>')
     # Normalize GUIDs.
     $result = [regex]::Replace($result, '\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b', '<guid>')
-    # Normalize obvious absolute file paths (Unix root dev/system/home/tmp/mnt or Windows drive paths).
-    $result = [regex]::Replace($result, '(?:[A-Za-z]:\\|/(?:home|tmp|var|Users|opt|mnt)/)[^\s"''`,;)\]]+', '<path>')
+    # Normalize obvious absolute file paths (Unix, macOS /private/, Windows C:\ or C:/).
+    $result = [regex]::Replace($result, '(?:[A-Za-z]:[\\/]|/(?:home|tmp|var|Users|opt|mnt|private)/)[^\s"''`,;)\]]+', '<path>')
     return $result
 }
 
@@ -228,6 +240,90 @@ function Add-MotifWordReadings {
     }
 }
 
+function Get-MotifCheckResponseVerdict {
+    param([AllowNull()] $Result)
+    if ($null -eq $Result) { return $null }
+    $stopped = Get-MotifPropertyValue -Object $Result -Name 'stoppedParsing'
+    $lostApproved = Get-MotifPropertyValue -Object $Result -Name 'lostApproved'
+    $never = Get-MotifPropertyValue -Object $Result -Name 'never'
+    # Only derive a CheckResponse verdict when the payload carries CheckResponse fields.
+    if ($null -eq $stopped -and $null -eq $lostApproved -and $null -eq $never) { return $null }
+
+    $stoppedTotal = Get-MotifNumericProperty -Object $stopped -Name 'total'
+    $lostApprovedTotal = Get-MotifNumericProperty -Object $lostApproved -Name 'total'
+    $negTotal = Get-MotifNumericProperty -Object (Get-MotifPropertyValue -Object $Result -Name 'negativeSetConflicts') -Name 'total'
+    $neverParsingCount = @(Get-MotifRowsList (Get-MotifPropertyValue -Object $never -Name 'parsing')).Count
+    if (($null -ne $stoppedTotal -and $stoppedTotal -gt 0) -or
+        ($null -ne $lostApprovedTotal -and $lostApprovedTotal -gt 0) -or
+        $neverParsingCount -gt 0 -or
+        ($null -ne $negTotal -and $negTotal -gt 0)) {
+        return 'loss'
+    }
+
+    $dropped = Get-MotifPropertyValue -Object $Result -Name 'droppedGrammar'
+    $introduced = @(Get-MotifPropertyValue -Object $dropped -Name 'introduced' | Where-Object { $null -ne $_ })
+    if ($introduced.Count -gt 0) {
+        return 'dropped-grammar'
+    }
+
+    $hold = Get-MotifPropertyValue -Object $Result -Name 'hold'
+    $unknownTotal = Get-MotifNumericProperty -Object (Get-MotifPropertyValue -Object $Result -Name 'unknown') -Name 'total'
+    $neverNamed = Get-MotifNumericProperty -Object $never -Name 'named'
+    $neverJudged = Get-MotifNumericProperty -Object $never -Name 'judged'
+    $comparedWith = [string] (Get-MotifPropertyValue -Object $Result -Name 'comparedWith')
+    $droppedChecked = Get-MotifPropertyValue -Object $dropped -Name 'checked'
+    $droppedNotNeeded = Get-MotifPropertyValue -Object $dropped -Name 'checkNotNeeded'
+    $droppedUnchecked = ($comparedWith -eq 'baseline') -and ($null -ne $dropped) -and ($droppedChecked -eq $false) -and ($droppedNotNeeded -ne $true)
+    if (-not [string]::IsNullOrWhiteSpace([string] $hold) -or
+        ($null -ne $unknownTotal -and $unknownTotal -gt 0) -or
+        ($null -ne $neverNamed -and $null -ne $neverJudged -and $neverJudged -lt $neverNamed) -or
+        $droppedUnchecked) {
+        return 'unmeasured'
+    }
+
+    return 'green'
+}
+
+function Add-MotifReportRow {
+    param(
+        [AllowNull()] $Row,
+        [System.Collections.Generic.HashSet[string]] $Words,
+        [hashtable] $ReadingSets,
+        [string[]] $KnownPaths
+    )
+    if ($null -eq $Row) { return }
+    if ($Row -is [string]) { Add-MotifWord $Words $Row $KnownPaths; return }
+    $wf = Get-MotifPropertyValue -Object $Row -Name 'word'
+    if ($null -eq $wf) { $wf = Get-MotifPropertyValue -Object $Row -Name 'form' }
+    if ($null -eq $wf) { return }
+    Add-MotifWord $Words $wf $KnownPaths
+    $rr = Get-MotifPropertyValue -Object $Row -Name 'readings'
+    if ($null -ne $rr) { Add-MotifWordReadings $ReadingSets $wf $rr $KnownPaths; return }
+    $after = Get-MotifPropertyValue -Object $Row -Name 'after'
+    if ($null -ne $after) {
+        $afterReadings = Get-MotifPropertyValue -Object $after -Name 'readings'
+        if ($null -ne $afterReadings) {
+            Add-MotifWordReadings $ReadingSets $wf $afterReadings $KnownPaths
+        }
+        else {
+            $completion = [string] (Get-MotifPropertyValue -Object $after -Name 'completion')
+            $obsCount = Get-MotifNumericProperty -Object $after -Name 'observedReadingCount'
+            if ($completion -or $null -ne $obsCount) {
+                $sig = if ($null -ne $obsCount) { "${completion}:${obsCount}" } else { $completion }
+                Add-MotifWordReadings $ReadingSets $wf @($sig) $KnownPaths
+            }
+        }
+    }
+}
+
+function Protect-MotifVerdictLabel {
+    param([AllowNull()] $Value, [switch] $Redact)
+    $raw = if ($null -eq $Value -or [string]::IsNullOrWhiteSpace([string] $Value)) { '<none>' } else { ([string] $Value).Trim().ToLowerInvariant() }
+    if (-not $Redact) { return $raw }
+    if ($script:AllowedVerdictValues.Contains($raw)) { return $raw }
+    return '<other>'
+}
+
 function ConvertTo-MotifNormalizedResult {
     <#
       .SYNOPSIS
@@ -256,6 +352,9 @@ function ConvertTo-MotifNormalizedResult {
             $gate = Get-MotifPropertyValue -Object $Result -Name 'gate'
             $gateState = Get-MotifPropertyValue -Object $gate -Name 'state'
             if ($null -ne $gateState) { $verdict = ([string] $gateState).Trim().ToLowerInvariant() }
+        }
+        if ($null -eq $verdict) {
+            $verdict = Get-MotifCheckResponseVerdict -Result $Result
         }
         if ($null -eq $verdict) {
             $status = Get-MotifPropertyValue -Object $Result -Name 'status'
@@ -359,6 +458,29 @@ function ConvertTo-MotifNormalizedResult {
             }
         }
 
+        # AvailableTrialResult.report.{sections,page,stoppedWords,heldWords,doubledWords,...}.
+        $reportObj = Get-MotifPropertyValue -Object $Result -Name 'report'
+        if ($null -ne $reportObj) {
+            foreach ($section in @(Get-MotifPropertyValue -Object $reportObj -Name 'sections' | Where-Object { $null -ne $_ })) {
+                foreach ($group in @(Get-MotifPropertyValue -Object $section -Name 'groups' | Where-Object { $null -ne $_ })) {
+                    foreach ($sample in @(Get-MotifPropertyValue -Object $group -Name 'samples' | Where-Object { $null -ne $_ })) {
+                        Add-MotifReportRow -Row $sample -Words $words -ReadingSets $readingSets -KnownPaths $KnownPaths
+                    }
+                }
+            }
+            $pageObj = Get-MotifPropertyValue -Object $reportObj -Name 'page'
+            if ($null -ne $pageObj) {
+                foreach ($item in @(Get-MotifPropertyValue -Object $pageObj -Name 'items' | Where-Object { $null -ne $_ })) {
+                    Add-MotifReportRow -Row $item -Words $words -ReadingSets $readingSets -KnownPaths $KnownPaths
+                }
+            }
+            foreach ($listName in @('stoppedWords', 'heldWords', 'doubledWords', 'splitListedWords', 'openWords', 'expectedCappedWords', 'gainTargets')) {
+                foreach ($entry in @(Get-MotifPropertyValue -Object $reportObj -Name $listName | Where-Object { $null -ne $_ })) {
+                    Add-MotifReportRow -Row $entry -Words $words -ReadingSets $readingSets -KnownPaths $KnownPaths
+                }
+            }
+        }
+
         $canonical = ConvertTo-MotifCanonicalValue -Value $Result -KnownPaths $KnownPaths
     }
     else {
@@ -406,8 +528,8 @@ function Compare-MotifJobResults {
     $diffs = [System.Collections.Generic.List[object]]::new()
 
     if ($oldNorm.verdict -ne $newNorm.verdict) {
-        $oldV = if ($null -eq $oldNorm.verdict) { '<none>' } else { $oldNorm.verdict }
-        $newV = if ($null -eq $newNorm.verdict) { '<none>' } else { $newNorm.verdict }
+        $oldV = Protect-MotifVerdictLabel -Value $oldNorm.verdict -Redact:$Redact
+        $newV = Protect-MotifVerdictLabel -Value $newNorm.verdict -Redact:$Redact
         $diffs.Add([ordered]@{
             kind = 'verdict'
             message = if ($Redact) { "verdict differs ($oldV vs $newV)" } else { "verdict changed from '$oldV' to '$newV'" }
@@ -492,10 +614,10 @@ function Compare-MotifJobResults {
         allowReason = if ($allowed) { $AllowResultChange } else { $null }
         oldWordCount = $oldNorm.words.Count
         newWordCount = $newNorm.words.Count
-        oldVerdict = $oldNorm.verdict
-        newVerdict = $newNorm.verdict
-        oldDigest = $oldNorm.digest
-        newDigest = $newNorm.digest
+        oldVerdict = Protect-MotifVerdictLabel -Value $oldNorm.verdict -Redact:$Redact
+        newVerdict = Protect-MotifVerdictLabel -Value $newNorm.verdict -Redact:$Redact
+        oldDigest = if ($Redact) { $null } else { $oldNorm.digest }
+        newDigest = if ($Redact) { $null } else { $newNorm.digest }
         differences = $diffs.ToArray()
         summary = $summary
     }
@@ -804,7 +926,7 @@ function Get-MotifInterleavedSchedule {
 }
 
 function Get-MotifAggregateVerdict {
-    param([string[]] $Verdicts, [switch] $HasWorseWins)
+    param([string[]] $Verdicts)
     $list = @($Verdicts | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
     if ($list.Count -eq 0) { return 'cannot tell' }
     if ($list -contains 'worse') { return 'worse' }
@@ -936,18 +1058,36 @@ function Format-MotifComparisonReport {
     $lines.Add("2. Counted work: $($Report.work)")
     foreach ($job in @($Report.jobs)) {
         $lines.Add("   - $($job.name): $($job.work.verdict)")
+        $unknownCounters = 0
         foreach ($c in @($job.work.counters)) {
+            if ($isPrivate -and ($c.counter -notin $script:KnownWorkCounters)) {
+                $unknownCounters++
+                continue
+            }
             $sign = if ($c.delta -gt 0) { '+' } else { '' }
             $lines.Add("       $($c.counter): $(Format-MotifNumber $c.old) -> $(Format-MotifNumber $c.new) ($sign$(Format-MotifNumber $c.delta), $($c.verdict))")
         }
+        if ($unknownCounters -gt 0) {
+            $lines.Add("       ($unknownCounters additional counter(s) redacted in private mode)")
+        }
         if (@($job.work.notCompared).Count -gt 0) {
-            $lines.Add("       not compared: $((@($job.work.notCompared)) -join ', ')")
+            if ($isPrivate) {
+                $knownNc = @($job.work.notCompared | Where-Object { ($_ -split ' ')[0] -in $script:KnownWorkCounters })
+                $redactedNcCount = @($job.work.notCompared).Count - $knownNc.Count
+                $ncParts = @($knownNc)
+                if ($redactedNcCount -gt 0) { $ncParts += "$redactedNcCount unknown counter(s)" }
+                $lines.Add("       not compared: $($ncParts -join ', ')")
+            }
+            else {
+                $lines.Add("       not compared: $((@($job.work.notCompared)) -join ', ')")
+            }
         }
     }
     $lines.Add('')
 
     # 3. Time and peak memory (RSS) THIRD.
-    $lines.Add("3. Time and peak memory (RSS): time=$($Report.time), rss=$($Report.rss)")
+    $rssNote = if ($IsWindows) { 'top-level CLI PeakWorkingSet64' } else { 'largest terminated child ru_maxrss' }
+    $lines.Add("3. Time and peak memory (RSS, $rssNote): time=$($Report.time), rss=$($Report.rss)")
     foreach ($job in @($Report.jobs)) {
         $t = $job.time
         $r = $job.rss
