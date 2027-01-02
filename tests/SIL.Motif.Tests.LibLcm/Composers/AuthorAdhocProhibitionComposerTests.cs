@@ -257,6 +257,72 @@ public sealed class AuthorAdhocProhibitionComposerTests : IDisposable
         Assert.Contains("must name at least one alternative", empty.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void TheDryRunPrintsTheBannedOrderFirstMorphemeToLast()
+    {
+        var (a, b, c) = Seed();
+        string Order(string kind, string adjacency, ILexEntry[] rest)
+        {
+            var ops = kind == "allomorph"
+                ? Build("allomorph", a, rest, adjacency)
+                : AuthorAdhocProhibitionComposer.Build(_cache, new("morpheme", Id(a.MorphoSyntaxAnalysesOC.Single()),
+                    rest.Select(entry => Id(entry.MorphoSyntaxAnalysesOC.Single())).ToArray(), adjacency));
+            var preview = Assert.Single(ScratchDryRun.Of(_cache, Proposal(ops)).ExpectedEffects).Preview!.Value;
+            return preview.TryGetProperty("bannedOrder", out var value) ? value.GetString()! : "";
+        }
+
+        Assert.Equal("aaa bbb", Order("allomorph", "adjacent-to-left", [b]));
+        Assert.Equal("bbb aaa", Order("allomorph", "adjacent-to-right", [b]));
+        Assert.Equal("aaa bbb ccc", Order("morpheme", "adjacent-to-left", [b, c]));
+        Assert.Equal("bbb ccc aaa", Order("morpheme", "adjacent-to-right", [b, c]));
+        Assert.Equal("aaa ... bbb", Order("allomorph", "somewhere-to-left", [b]));
+        Assert.Equal("bbb ... aaa", Order("allomorph", "somewhere-to-right", [b]));
+        Assert.Equal("", Order("allomorph", "anywhere", [b]));
+    }
+
+    [Fact]
+    public void TheDryRunWarnsWhenBannedOrderBlocksNothingAndOppositeOccursInSavedReadings()
+    {
+        var (a, b, _) = Seed();
+        var aForm = Id(a.LexemeFormOA);
+        var bForm = Id(b.LexemeFormOA);
+        var aMsa = Id(a.MorphoSyntaxAnalysesOC.Single());
+        var bMsa = Id(b.MorphoSyntaxAnalysesOC.Single());
+
+        // Saved readings contain only B A (twice), never A B.
+        var readingsWithBA = SIL.Motif.Runner.DryRun.BaselineParseUse.Of([
+            new("ba1", [new([bForm, aForm], [new(bForm, bMsa), new(aForm, aMsa)])]),
+            new("ba2", [new([bForm, aForm], [new(bForm, bMsa), new(aForm, aMsa)])]),
+        ]);
+
+        // adjacent-to-left bans A B (0 hits), opposite B A occurs in 2 readings -> advisory finding.
+        var leftProposal = Proposal(Build("allomorph", a, [b], "adjacent-to-left"));
+        var leftWarnings = ScratchDryRun.Of(_cache, leftProposal, readingsWithBA).ExpectedEffects
+            .Where(effect => effect.Field == SIL.Motif.Model.Effects.ExpectedEffect.WarningField)
+            .Select(effect => effect.Preview!.Value.GetProperty("warning").GetString()!)
+            .ToArray();
+        var leftWarning = Assert.Single(leftWarnings);
+        Assert.Contains("blocks nothing in the saved readings; the opposite order occurs in 2", leftWarning, StringComparison.Ordinal);
+        Assert.Contains("aaa bbb", leftWarning, StringComparison.Ordinal);
+        Assert.Contains("bbb aaa", leftWarning, StringComparison.Ordinal);
+
+        // adjacent-to-right bans B A (2 hits) -> no warning.
+        var rightProposal = Proposal(Build("allomorph", a, [b], "adjacent-to-right"));
+        Assert.DoesNotContain(ScratchDryRun.Of(_cache, rightProposal, readingsWithBA).ExpectedEffects,
+            effect => effect.Field == SIL.Motif.Model.Effects.ExpectedEffect.WarningField);
+
+        // Morpheme prohibition with saved readings containing only A B -> adjacent-to-right warns.
+        var readingsWithAB = SIL.Motif.Runner.DryRun.BaselineParseUse.Of([
+            new("ab1", [new([aForm, bForm], [new(aForm, aMsa), new(bForm, bMsa)])]),
+        ]);
+        var morphRight = Proposal(AuthorAdhocProhibitionComposer.Build(_cache,
+            new("morpheme", aMsa, [bMsa], "adjacent-to-right")));
+        var morphWarning = Assert.Single(ScratchDryRun.Of(_cache, morphRight, readingsWithAB).ExpectedEffects
+            .Where(effect => effect.Field == SIL.Motif.Model.Effects.ExpectedEffect.WarningField)
+            .Select(effect => effect.Preview!.Value.GetProperty("warning").GetString()!));
+        Assert.Contains("blocks nothing in the saved readings; the opposite order occurs in 1", morphWarning, StringComparison.Ordinal);
+    }
+
     private IReadOnlyList<OperationEnvelope> MorphemeRest(ILexEntry first, ILexEntry rest) =>
         AuthorAdhocProhibitionComposer.Build(_cache, new("morpheme", Id(first.MorphoSyntaxAnalysesOC.Single()),
             [Id(rest.MorphoSyntaxAnalysesOC.Single())], "anywhere"));

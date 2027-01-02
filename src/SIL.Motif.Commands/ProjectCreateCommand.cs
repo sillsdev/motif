@@ -118,7 +118,7 @@ public static class ProjectCreateCommand
                 morphology.ParserParameters = ActiveParserParameters.Write(
                     morphology.ParserParameters, ActiveParserParameters.HermitCrab);
             });
-            return Verify(loader, fwDataPath, request.Name);
+            return Verify(loader, fwDataPath, request.Name, wordFormingRequested: wordForming.Count > 0);
         }
         catch (ProjectWritingSystemsUnavailableException)
         {
@@ -154,7 +154,8 @@ public static class ProjectCreateCommand
             if (!main.Characters.Contains(character)) main.Characters.Add(character);
     }
 
-    private static CommandOutcome<ProjectCreatedResponse> Verify(FwDataProjectLoader loader, string fwDataPath, string name)
+    private static CommandOutcome<ProjectCreatedResponse> Verify(FwDataProjectLoader loader, string fwDataPath, string name,
+        bool wordFormingRequested)
     {
         using var cache = loader.LoadCache(fwDataPath);
         var writingSystems = cache.ServiceLocator.WritingSystems;
@@ -163,9 +164,16 @@ public static class ProjectCreateCommand
         var wordForming = vernacular.CharacterSets.TryGet("main", out var main)
             ? main.Characters.ToArray()
             : [];
+        var notice = !wordFormingRequested && wordForming.Length > 0
+            ? $"Word-forming characters {string.Join(" ", wordForming)} were taken from the stored writing system '{vernacular.LanguageTag}'. " +
+              "To start clean, pass --word-forming or set MOTIF_WRITING_SYSTEM_REPOSITORY_PATH to an empty folder."
+            : null;
         return CommandOutcome<ProjectCreatedResponse>.Success(new ProjectCreatedResponse(
             fwDataPath, name, vernacular.LanguageTag, vernacular.Language?.Name ?? vernacular.LanguageTag,
-            wordForming, analysis.LanguageTag, SemanticDomainsNotes.Licence));
+            wordForming, analysis.LanguageTag, SemanticDomainsNotes.Licence)
+        {
+            WordFormingNotice = notice,
+        });
     }
 
     internal static bool IsPortableProjectName(string? name)

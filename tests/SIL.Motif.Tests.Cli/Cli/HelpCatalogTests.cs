@@ -687,6 +687,7 @@ public sealed class HelpCatalogTests
                 "composer-no-match",
                 "composer-no-match-next",
                 "composer-no-match-no-subject",
+                "draft-saved-follow-up-failed",
                 "job-wait-cleanup",
                 "job-wait-ended",
                 "job-wait-ended-cancelled",

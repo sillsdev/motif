@@ -1,0 +1,1 @@
+- Dry Run and compose rationales for `compose-author-adhoc-prohibition` and `compose-edit-adhoc-prohibition` now print the banned order first morpheme to last (for example `pa- bago`), and Dry Run adds an advisory finding when the rule blocks nothing in the saved Baseline readings while the opposite order occurs.

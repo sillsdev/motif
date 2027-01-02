@@ -705,6 +705,14 @@
     "why": "A Trial of this Draft is still running, so it was not discarded and nothing changed. Wait for the Trial to finish, then discard the Draft.",
     "source": "Hand-written for Proposal Difference retention."
   },
+  "draft.out-of-memory": {
+    "why": "Compose needed more managed memory than the budget allows ({budgetMegabytes} MB), and Draft '{draftName}' was not changed. Compose a smaller batch, or set MOTIF_MEMORY_BUDGET to a larger size such as 4G before trying again.",
+    "source": "Hand-written from ProposalCommands.ComposeOutOfMemory."
+  },
+  "draft-saved-follow-up-failed": {
+    "why": "Draft '{draftName}' was saved with {operationCount} operation(s), but preparing the answer failed. Do not repeat the call unchanged; read the Draft with show before composing again.",
+    "source": "Hand-written from ProposalCommands.DraftSavedButFollowUpFailed."
+  },
   "difference.unreadable": {
     "why": "Every saved comparison of the Proposal is damaged, so none can be shown. The refusal names each by Text, reference and time.",
     "source": "Hand-written for Proposal Difference retention."

@@ -148,4 +148,28 @@ public sealed class CliFailureContractTests
         Assert.Contains("`6`", guide.HelpPage, StringComparison.Ordinal);
         Assert.Contains("\"next\"", guide.HelpPage, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void DraftOutOfMemoryGuidanceAgreesBeforeAndAfterSaveOnCli()
+    {
+        var beforeSave = CliNext.Envelope(FailureReason.Refused, "Need more memory.",
+            detail: new Dictionary<string, string> { ["draftName"] = "big", ["budgetMegabytes"] = "1024" },
+            code: RefusalCodes.DraftOutOfMemory);
+        Assert.Contains("MOTIF_MEMORY_BUDGET", beforeSave.Next, StringComparison.Ordinal);
+        Assert.Contains("smaller batch", beforeSave.Next, StringComparison.Ordinal);
+        Assert.DoesNotContain("ask a person", beforeSave.Next, StringComparison.OrdinalIgnoreCase);
+
+        var (why, next) = CliNext.Explain(new Refusal(RefusalCodes.DraftOutOfMemory, FailureReason.Refused,
+            "Need more memory.",
+            new Dictionary<string, string> { ["draftName"] = "big", ["budgetMegabytes"] = "1024" }));
+        Assert.Contains("MOTIF_MEMORY_BUDGET", why, StringComparison.Ordinal);
+        Assert.Contains("MOTIF_MEMORY_BUDGET", next, StringComparison.Ordinal);
+        Assert.DoesNotContain("Do not repeat this request unchanged", next, StringComparison.Ordinal);
+
+        var afterSave = CliNext.Envelope(FailureReason.Refused, "Saved before OOM.",
+            detail: new Dictionary<string, string> { ["draftName"] = "big", ["operationCount"] = "2", ["saved"] = "true" },
+            code: RefusalCodes.DraftOutOfMemory);
+        Assert.Contains("was saved", afterSave.Next, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("motif show", afterSave.Next, StringComparison.Ordinal);
+    }
 }

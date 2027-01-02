@@ -51,6 +51,17 @@ public static partial class RefusalCatalog
         return refusal.Facts.GetValueOrDefault("terminal") == "true" ? "job-wait-ended" : null;
     }
 
+    /// <summary>Selects outcome-specific Help when one refusal code covers different saved/unsaved or job states.</summary>
+    public static string? OutcomeHelp(Refusal refusal)
+    {
+        if (refusal.Code is RefusalCodes.DraftOutOfMemory or RefusalCodes.DraftInvalid &&
+            refusal.Facts.GetValueOrDefault("saved") == "true")
+            return "draft-saved-follow-up-failed";
+        if (refusal.Code == RefusalCodes.DraftOutOfMemory)
+            return "draft.out-of-memory";
+        return WaitOutcomeHelp(refusal);
+    }
+
     /// <summary>The next step for a refusal with its facts; a job-starting wait that timed out leaving the job running advises <c>jobs wait</c> instead of repeating.</summary>
     public static NextStep? NextStepFor(Refusal refusal)
     {
@@ -58,6 +69,10 @@ public static partial class RefusalCatalog
             refusal.Facts.GetValueOrDefault("startsJob") == "true" &&
             refusal.Facts.ContainsKey("jobId"))
             return Command("jobs wait", ("job_id", NextArg.Fact("jobId")), Caller("project"));
+        if (refusal.Code is RefusalCodes.DraftOutOfMemory or RefusalCodes.DraftInvalid &&
+            refusal.Facts.GetValueOrDefault("saved") == "true" &&
+            refusal.Facts.ContainsKey("draftName"))
+            return Command("show", Caller("project"), ("proposal", NextArg.Fact("draftName")));
         return Specs.GetValueOrDefault(refusal.Code)?.StepFor(refusal.Facts);
     }
 

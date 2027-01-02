@@ -114,6 +114,7 @@ internal static class ProposalExecutionPass
         SameEnvironmentSiblingWarnings.Append(cache, proposal.Operations, effects);
         EnvironmentLetterNotes.Append(cache, proposal.Operations, effects);
         MergeDisjunctiveWarnings.Append(cache, proposal.Operations, baselineParse, formOwnersBefore, effects);
+        AdhocProhibitionWarnings.Append(cache, proposal.Operations, baselineParse, effects);
         KeptApartWarnings.Append(effects);
         MsaCategoryChangeWarnings.Append(cache, proposal.Operations, categoryBefore, effects);
         CompoundRuleDeleteWarnings.Append(proposal.Operations, compoundRulesBefore, effects);

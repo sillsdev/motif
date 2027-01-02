@@ -58,7 +58,7 @@ public static partial class ProposalCommands
             {
                 return CommandOutcome<ComposedOperationsResponse>.Refused(ProjectStoreCommand.BusyBeforeSave(request.FwDataPath));
             }
-            catch (Exception exception) when (exception is not ProjectWritingSystemsUnavailableException)
+            catch (Exception exception) when (exception is not (ProjectWritingSystemsUnavailableException or OutOfMemoryException))
             {
                 return CommandOutcome<ComposedOperationsResponse>.Refused(DraftInvalid(exception.Message, ("draftName", draftName)));
             }
@@ -92,7 +92,7 @@ public static partial class ProposalCommands
             {
                 return CommandOutcome<ComposedOperationsResponse>.Refused(ProjectStoreCommand.BusyBeforeSave(request.FwDataPath));
             }
-            catch (Exception exception) when (exception is not ProjectWritingSystemsUnavailableException)
+            catch (Exception exception) when (exception is not (ProjectWritingSystemsUnavailableException or OutOfMemoryException))
             {
                 return CommandOutcome<ComposedOperationsResponse>.Refused(DraftInvalid(exception.Message, ("draftName", draftName)));
             }

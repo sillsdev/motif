@@ -24,11 +24,13 @@ internal static class CliNext
         var fallback = RefusalCatalog.ReasonHint(reason);
         if (code is null) return fallback;
         var refusal = new Refusal(code, reason, string.IsNullOrWhiteSpace(message) ? code : message, facts);
-        var outcomeHelp = RefusalCatalog.WaitOutcomeHelp(refusal);
+        var outcomeHelp = RefusalCatalog.OutcomeHelp(refusal);
         var hint = outcomeHelp is not null ? Help.RefusalWhy(outcomeHelp) ?? fallback :
             RefusalCatalog.NextStepFor(refusal) is { } step && Help.RefusalWhy(code) is { } why
                 ? why + RenderStep(step, refusal)
                 : fallback;
+        if (outcomeHelp == "draft-saved-follow-up-failed" && RefusalCatalog.NextStepFor(refusal) is { } savedStep)
+            hint += RenderStep(savedStep, refusal);
         foreach (var (key, value) in refusal.Facts) hint = hint.Replace("{" + key + "}", value, StringComparison.Ordinal);
         return hint;
     }
@@ -37,7 +39,7 @@ internal static class CliNext
     internal static (string Why, string Next) Explain(Refusal refusal)
     {
         var fallbackNext = RefusalCatalog.ReasonHint(refusal.Reason);
-        var outcomeHelp = RefusalCatalog.WaitOutcomeHelp(refusal);
+        var outcomeHelp = RefusalCatalog.OutcomeHelp(refusal);
         var helpKey = outcomeHelp ?? refusal.Code;
         var why = Help.RefusalWhy(helpKey) ?? ReasonWhy(refusal.Reason);
         string next;
@@ -52,6 +54,10 @@ internal static class CliNext
                 : RenderStep(step, refusal).Trim() is { Length: > 0 } rendered
                     ? rendered
                     : fallbackNext;
+        }
+        else if (refusal.Code == RefusalCodes.DraftOutOfMemory)
+        {
+            next = "Compose a smaller batch, or set MOTIF_MEMORY_BUDGET to a larger size such as 4G before trying again.";
         }
         else
         {

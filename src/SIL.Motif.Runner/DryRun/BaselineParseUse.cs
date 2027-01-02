@@ -2,9 +2,15 @@ using SIL.Motif.Contract.Ids;
 
 namespace SIL.Motif.Runner.DryRun;
 
+/// <summary>One morph in a Baseline parse reading: its form (allomorph) and grammatical analysis (MSA) ids.</summary>
+/// <param name="Form">The form id, when recorded.</param>
+/// <param name="Msa">The MSA id, when recorded.</param>
+public sealed record BaselineParsedMorph(CanonicalId? Form, CanonicalId? Msa);
+
 /// <summary>One Baseline parse reading: the ids of the forms (allomorphs) it used, in order.</summary>
 /// <param name="Forms">The form ids of the reading's morphs.</param>
-public sealed record BaselineParsedReading(IReadOnlyList<CanonicalId> Forms);
+/// <param name="Morphs">Optional position-aligned form and MSA ids for morpheme- or adjacency-sensitive checks.</param>
+public sealed record BaselineParsedReading(IReadOnlyList<CanonicalId> Forms, IReadOnlyList<BaselineParsedMorph>? Morphs = null);
 
 /// <summary>One word of the Baseline parse and its readings.</summary>
 /// <param name="Word">The word.</param>

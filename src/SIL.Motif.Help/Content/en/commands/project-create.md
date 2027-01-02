@@ -30,6 +30,8 @@ The project's active parser is `HC` (HermitCrab), so FieldWorks parses the gramm
 
 Ordinary Unicode letters remain word-forming without listing them, so you do not need to pass the whole alphabet. Use `--word-forming` for extra non-letter characters that belong inside words in the orthography, such as an apostrophe or hyphen.
 
+If `--word-forming` is omitted and the writing-system folder (`MOTIF_WRITING_SYSTEM_REPOSITORY_PATH`) already holds a writing system for the same language tag with word-forming characters, the new project reuses them as FieldWorks does. The command reports this in a notice (`wordFormingNotice` in `--json`). To start with an isolated writing system, point `MOTIF_WRITING_SYSTEM_REPOSITORY_PATH` at an empty folder, or pass `--word-forming` explicitly.
+
 ## Next steps
 
 1. Run [Initialize a project](cmd:project%20initialize) if you want Motif's reserved judgment and issue fields in the project. It also adds any FieldWorks list the project lacks altogether, and never changes a list the project has.

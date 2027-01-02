@@ -245,4 +245,46 @@ public sealed class EditAdhocProhibitionComposerTests : IDisposable
     }
 
     private static CanonicalId Id(ICmObject value) => CanonicalId.FromGuid(value.Guid);
+
+    [Fact]
+    public void EditingAdjacencyPreviewsBannedOrderAndWarnsWhenOnlyOppositeOccursInSavedReadings()
+    {
+        var rule = CreateAllomorphRule(disabled: false);
+        ILexEntry first = null!, second = null!;
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var services = _cache.ServiceLocator;
+            var stem = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem);
+            first = services.GetInstance<ILexEntryFactory>().Create(stem,
+                SIL.LCModel.Core.Text.TsStringUtils.MakeString("pa", _cache.DefaultVernWs), "gloss pa",
+                new SIL.LCModel.DomainServices.SandboxGenericMSA { MsaType = SIL.LCModel.MsaType.kStem });
+            second = services.GetInstance<ILexEntryFactory>().Create(stem,
+                SIL.LCModel.Core.Text.TsStringUtils.MakeString("bago", _cache.DefaultVernWs), "gloss bago",
+                new SIL.LCModel.DomainServices.SandboxGenericMSA { MsaType = SIL.LCModel.MsaType.kStem });
+            rule.FirstAllomorphRA = first.LexemeFormOA;
+            rule.RestOfAllosRS.Add(second.LexemeFormOA);
+            rule.Adjacency = 0;
+        });
+
+        var parse = SIL.Motif.Runner.DryRun.BaselineParseUse.Of([
+            new("pabago", [new([Id(first.LexemeFormOA), Id(second.LexemeFormOA)])]),
+        ]);
+        var editRight = Proposal(new EditAdhocProhibitionIntent(Id(rule), ExpectedAdjacency: "anywhere", Adjacency: "adjacent-to-right"));
+        var dry = ScratchDryRun.Of(_cache, editRight, parse);
+        var setEffect = dry.ExpectedEffects.Single(effect => effect.Field == MoAdhocProhibAdjacencyOperationKinds.Field);
+        Assert.Equal("bago pa", setEffect.Preview!.Value.GetProperty("bannedOrder").GetString());
+        var warning = Assert.Single(dry.ExpectedEffects
+            .Where(effect => effect.Field == SIL.Motif.Model.Effects.ExpectedEffect.WarningField)
+            .Select(effect => effect.Preview!.Value.GetProperty("warning").GetString()!));
+        Assert.Contains("blocks nothing in the saved readings; the opposite order occurs in 1", warning, StringComparison.Ordinal);
+        Assert.Contains("bago pa", warning, StringComparison.Ordinal);
+        Assert.Contains("pa bago", warning, StringComparison.Ordinal);
+
+        var editLeft = Proposal(new EditAdhocProhibitionIntent(Id(rule), ExpectedAdjacency: "anywhere", Adjacency: "adjacent-to-left"));
+        var dryLeft = ScratchDryRun.Of(_cache, editLeft, parse);
+        Assert.Equal("pa bago", dryLeft.ExpectedEffects.Single(effect => effect.Field == MoAdhocProhibAdjacencyOperationKinds.Field)
+            .Preview!.Value.GetProperty("bannedOrder").GetString());
+        Assert.DoesNotContain(dryLeft.ExpectedEffects,
+            effect => effect.Field == SIL.Motif.Model.Effects.ExpectedEffect.WarningField);
+    }
 }

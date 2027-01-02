@@ -64,12 +64,24 @@ public static class EditAdhocProhibitionComposer
                         $"'{ConstructName}': target '{intent.Target.Value}' has Adjacency={prohibition.Adjacency}; " +
                         $"the intent expected Adjacency={expectedIndex} ({expectedAdjacency}).");
             }
+            var (kind, first, rest) = prohibition switch
+            {
+                IMoMorphAdhocProhib morph => (AdhocProhibitionPayload.Morpheme,
+                    (ICmObject?)morph.FirstMorphemeRA, morph.RestOfMorphsRS.Cast<ICmObject>().ToArray()),
+                IMoAlloAdhocProhib allo => (AdhocProhibitionPayload.Allomorph,
+                    (ICmObject?)allo.FirstAllomorphRA, allo.RestOfAllosRS.Cast<ICmObject>().ToArray()),
+                _ => ((string?)null, (ICmObject?)null, Array.Empty<ICmObject>()),
+            };
+            var adjacencyRationale = kind is not null && first is not null && rest.Length > 0 &&
+                AdhocProhibition.BannedOrder(adjacency, first, rest) is { } order
+                ? $"{Rationale} Banned order: {order} ({adjacency})."
+                : Rationale;
             operations.Add(new OperationEnvelope(
                 operationId: CanonicalId.Mint(),
                 kind: MoAdhocProhibAdjacencyOperationKinds.SetAdjacency,
                 target: intent.Target,
                 after: JsonSerializer.SerializeToElement(new { value = desiredIndex }),
-                rationale: Rationale));
+                rationale: adjacencyRationale));
         }
 
         if (operations.Count == 0)

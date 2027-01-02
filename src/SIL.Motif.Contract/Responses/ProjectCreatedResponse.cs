@@ -15,4 +15,12 @@ public sealed record ProjectCreatedResponse(
     string VernacularName,
     IReadOnlyList<string> WordFormingCharacters,
     string Analysis,
-    string SemanticDomainsNote);
+    string SemanticDomainsNote)
+{
+    /// <summary>
+    /// Set when <c>--word-forming</c> was omitted and the new project inherited word-forming characters from an
+    /// existing stored writing system for the same language tag.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? WordFormingNotice { get; init; }
+}
