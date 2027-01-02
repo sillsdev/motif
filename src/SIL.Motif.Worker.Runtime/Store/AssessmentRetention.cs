@@ -1129,7 +1129,8 @@ internal static class AssessmentRetention
         int UnresolvedJudgmentCount,
         IReadOnlyList<ParsimonyFindingDispositionRowCitation> Findings,
         IReadOnlyList<ParsimonySuppressionHistoryViewRow> History,
-        IReadOnlyList<ParsimonyUnresolvedJudgmentViewRow> Unresolved);
+        IReadOnlyList<ParsimonyUnresolvedJudgmentViewRow> Unresolved,
+        int AgentSuppressedCount = 0);
 
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     private sealed record ParsimonyFindingDispositionRowCitation(
@@ -1145,7 +1146,8 @@ internal static class AssessmentRetention
         string? PreviousEvidenceDigest,
         string? JudgmentState = null,
         string? Issue = null,
-        IReadOnlyList<ParsimonyDispositionHeadView>? CurrentHeads = null);
+        IReadOnlyList<ParsimonyDispositionHeadView>? CurrentHeads = null,
+        string? ActorKind = null);
 
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     private sealed record ParsimonyFindingCitation(

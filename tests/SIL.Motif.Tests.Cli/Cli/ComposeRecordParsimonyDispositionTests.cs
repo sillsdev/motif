@@ -311,7 +311,8 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         var receipt = ProposalApplier.Apply(live, proposal, dryRun.Anchor, "reviewer", "", ApplyModes.Person);
         Assert.False(receipt.AlreadyApplied);
         var judgment = Assert.Single(HumanJudgmentReader.Read(live).Judgments).Judgment;
-        Assert.Equal(JudgmentActorKind.Agent, judgment.Actor!.Kind);
+        Assert.Equal(JudgmentActorKind.Human, judgment.Actor!.Kind);
+        Assert.StartsWith(Actor.CliPrefix, judgment.Actor.Id, StringComparison.Ordinal);
         Assert.Equal("This choice is intentional.", judgment.Reason);
         var stored = Assert.Single(HumanJudgmentReader.Read(live).Judgments);
         Assert.Empty(stored.Warnings);
@@ -604,6 +605,121 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         Assert.True(laterRecorded.Succeeded, laterRecorded.Refusal?.Message);
         Assert.Equal("already-recorded", laterRecorded.Value!.Outcome);
         Assert.Empty(laterRecorded.Value.Operations);
+    }
+
+    [Fact]
+    public void CliEnforcesAgentRulingRulesAndKeepsPersonRulingsProtected()
+    {
+        _fixture.RestoreBase();
+        var reportId = StageReportAndDraft("agent-ruling-cli");
+
+        // An agent (CLI --autonomous) records an Agent Ruling with its real author identity.
+        var agentDispose = CliInProcess.Run(
+            CliProcess.CreateStartInfo(_workerRoot, null, developerCommands: false,
+                "parsimony", "dispose", "--autonomous", "--project", _projectPath, "--report", reportId,
+                "--finding", "P-allo-duplicate-form:exact-finding", "--disposition", "keep",
+                "--record-type", _recordTypeId.Value, "--draft", "agent-ruling-cli",
+                "--reason", "Agent sets aside.", "--json"),
+            "parsimony", "dispose", "--autonomous", "--project", _projectPath, "--report", reportId,
+            "--finding", "P-allo-duplicate-form:exact-finding", "--disposition", "keep",
+            "--record-type", _recordTypeId.Value, "--draft", "agent-ruling-cli",
+            "--reason", "Agent sets aside.", "--json");
+        Assert.True(agentDispose.ExitCode == 0, agentDispose.Error + Environment.NewLine + agentDispose.Output);
+
+        // Apply the Agent Ruling and verify the real author identity survived into the Notebook.
+        Assert.True(DraftRationale.Write(_projectPath, ProductVersion, "agent-ruling-cli",
+            "Apply Agent Ruling.").Succeeded);
+        var agentFinal = DraftRationale.Finalize(new FinalizeRequest(_projectPath, ProductVersion, "agent-ruling-cli"));
+        Assert.True(agentFinal.Succeeded, agentFinal.Refusal?.Message);
+        Assert.True(DryRunJobRunner.Run(_projectPath, ProductVersion, agentFinal.Value!.ProposalId).Succeeded);
+        Assert.True(ProposalCommands.Apply(new ApplyRequest(_projectPath, ProductVersion,
+            agentFinal.Value.ProposalId, TestActors.Person)).Succeeded);
+        using (var live = new FwDataProjectLoader().LoadPrivateCache(_projectPath))
+        {
+            var agentJudgment = Assert.Single(HumanJudgmentReader.Read(live).Judgments).Judgment;
+            Assert.Equal(JudgmentActorKind.Agent, agentJudgment.Actor!.Kind);
+            Assert.StartsWith(Actor.CliPrefix, agentJudgment.Actor.Id, StringComparison.Ordinal);
+        }
+
+        // A person can still record a Ruling on the same finding, and the person's Ruling wins.
+        var refreshed = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_projectPath), _workerRoot);
+        Assert.True(refreshed.Succeeded, refreshed.Refusal?.Message);
+        var afterAgentReport = SaveReport(refreshed.Value!.Token);
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, "person-ruling-cli",
+            "Person overrides Agent Ruling"), TestActors.Person).Succeeded);
+        var personDispose = ParsimonyCommands.RecordDisposition(
+            DispositionRequest(afterAgentReport, "person-ruling-cli", "defer"), TestActors.Person);
+        Assert.True(personDispose.Succeeded, personDispose.Refusal?.Message);
+        Assert.True(DraftRationale.Write(_projectPath, ProductVersion, "person-ruling-cli",
+            "Apply person Ruling.").Succeeded);
+        var personFinal = DraftRationale.Finalize(new FinalizeRequest(_projectPath, ProductVersion, "person-ruling-cli"));
+        Assert.True(personFinal.Succeeded, personFinal.Refusal?.Message);
+        Assert.True(DryRunJobRunner.Run(_projectPath, ProductVersion, personFinal.Value!.ProposalId).Succeeded);
+        Assert.True(ProposalCommands.Apply(new ApplyRequest(_projectPath, ProductVersion,
+            personFinal.Value.ProposalId, TestActors.Person)).Succeeded);
+
+        // Verify the stored person Ruling, and that Agent dispose/revise/retract all refuse over CLI --autonomous.
+        var secondBaseline = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_projectPath), _workerRoot);
+        Assert.True(secondBaseline.Succeeded, secondBaseline.Refusal?.Message);
+        var afterPersonReport = SaveReport(secondBaseline.Value!.Token);
+        HumanJudgment personStored;
+        JudgmentPredecessor personHead;
+        using (var live = new FwDataProjectLoader().LoadPrivateCache(_projectPath))
+        {
+            var snapshot = HumanJudgmentReader.Read(live);
+            var lineage = JudgmentLineageResolver.Resolve(snapshot);
+            var personRow = Assert.Single(lineage.Revisions,
+                r => r.Judgment.Actor?.Kind == JudgmentActorKind.Human && r.Judgment.Body is DispositionJudgment);
+            personStored = personRow.Judgment;
+            personHead = new JudgmentPredecessor(personRow.RevisionId, personRow.ContentDigest);
+            var finding = new ParsimonyFinding("P-allo-duplicate-form:exact-finding", "P-allo-duplicate-form",
+                ParsimonyAxis.Parsimony, ParsimonyTier.Static,
+                new ParsimonyFindingAttachment(ParsimonyAttachmentKind.Group,
+                    $"entry/{_entryGuid}/duplicate-forms/another-form",
+                    GroupKind: ParsimonyGroupKind.AllomorphDuplicateForms),
+                _entryGuid, new ParsimonyMeasureNumber(1, 2, "allomorphs"),
+                new ParsimonyMeasureThreshold(ParsimonyThresholdOperator.RankedOnly, null, "1"),
+                new string('a', 64),
+                [new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.Allomorph, _memberGuids[0]),
+                 new ParsimonyEvidenceObject(ParsimonyEvidenceKinds.Allomorph, _memberGuids[1])],
+                "guide:parsimony/recipes/p-allo-duplicate-form", [], ParsimonyVerification.NotRun);
+            var projection = ParsimonyDispositionQuery.Project("b", afterPersonReport,
+                secondBaseline.Value.Token.BundleDigest, [finding], lineage);
+            Assert.Equal("suppressed", Assert.Single(projection.Findings).State);
+            Assert.Equal(1, projection.SuppressedCount);
+            Assert.Equal(0, projection.AgentSuppressedCount);
+            Assert.Equal("defer", Assert.Single(projection.Findings).Disposition);
+        }
+
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, "agent-refused-cli",
+            "Agent attempts to touch person Ruling"), TestActors.Agent).Succeeded);
+        var disposeRefused = ParsimonyCommands.RecordDisposition(
+            DispositionRequest(afterPersonReport, "agent-refused-cli", "fix"), TestActors.Agent);
+        Assert.False(disposeRefused.Succeeded);
+        Assert.Equal(ParsimonyRefusalCodes.PersonRulingProtected, disposeRefused.Refusal!.Code);
+
+        var headsJson = JsonSerializer.Serialize(new[] { new { revisionId = personHead.RevisionId, contentDigest = personHead.ContentDigest } });
+        var reviseRefused = CliInProcess.Run(
+            CliProcess.CreateStartInfo(_workerRoot, null, developerCommands: false,
+                "parsimony", "revise", personStored.RevisionId, "--autonomous", "--project", _projectPath,
+                "--draft", "agent-refused-cli", "--expected-heads", headsJson,
+                "--disposition", "fix", "--json"),
+            "parsimony", "revise", personStored.RevisionId, "--autonomous", "--project", _projectPath,
+            "--draft", "agent-refused-cli", "--expected-heads", headsJson,
+            "--disposition", "fix", "--json");
+        Assert.NotEqual(0, reviseRefused.ExitCode);
+        Assert.Contains(ParsimonyRefusalCodes.PersonRulingProtected, reviseRefused.Output + reviseRefused.Error,
+            StringComparison.Ordinal);
+
+        var retractRefused = CliInProcess.Run(
+            CliProcess.CreateStartInfo(_workerRoot, null, developerCommands: false,
+                "parsimony", "retract", personStored.RevisionId, "--autonomous", "--project", _projectPath,
+                "--draft", "agent-refused-cli", "--expected-heads", headsJson, "--json"),
+            "parsimony", "retract", personStored.RevisionId, "--autonomous", "--project", _projectPath,
+            "--draft", "agent-refused-cli", "--expected-heads", headsJson, "--json");
+        Assert.NotEqual(0, retractRefused.ExitCode);
+        Assert.Contains(ParsimonyRefusalCodes.PersonRulingProtected, retractRefused.Output + retractRefused.Error,
+            StringComparison.Ordinal);
     }
 
     private string StageReportAndDraft(string draft)

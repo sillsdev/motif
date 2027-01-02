@@ -92,11 +92,19 @@ public static partial class ProposalCommands
                     CanonicalId.Parse(request.RecordTypeId), request.Disposition,
                     request.Reason, request.Question);
                 var projectId = CanonicalId.FromGuid(cache.LangProject.Guid).Value;
-                var key = ParsimonyDecisionIdentity.KeyOf(created, projectId);
+                if (actor.IsAgent && (ParsimonyDecisionIdentity.HasPersonRuling(cache, created) ||
+                        ParsimonyDecisionIdentity.HasStagedPersonRuling(staged, projectId, created)))
+                    return (created, DecisionState.PersonRulingProtected);
+                var key = ParsimonyDecisionIdentity.KeyOf(created, projectId,
+                    SIL.Motif.Contract.HumanJudgments.JudgmentActor.From(actor));
                 if (ParsimonyDecisionIdentity.IsRecorded(cache, key)) return (created, DecisionState.Recorded);
                 if (ParsimonyDecisionIdentity.IsStaged(staged, projectId, key)) return (created, DecisionState.Staged);
                 return (created, DecisionState.New);
             });
+            if (state == DecisionState.PersonRulingProtected)
+                return CommandOutcome<ComposedOperationsResponse>.Refused(new Refusal(
+                    ParsimonyRefusalCodes.PersonRulingProtected, FailureReason.Refused,
+                    "A person's Ruling already stands for this finding; an agent cannot override, revise, or retract it."));
             if (state == DecisionState.Recorded)
                 return CommandOutcome<ComposedOperationsResponse>.Success(new ComposedOperationsResponse(
                     request.DraftName, "RecordParsimonyDisposition", [], draft.Operations.Count,
@@ -113,7 +121,8 @@ public static partial class ProposalCommands
                 (cache, proposalId) =>
                 {
                     var input = ParsimonyDispositionAuthoring.ToAuthored(intent);
-                    return (input, RecordParsimonyDispositionComposer.Build(cache, intent, proposalId));
+                    return (input, RecordParsimonyDispositionComposer.Build(cache, intent, proposalId,
+                        SIL.Motif.Contract.HumanJudgments.JudgmentActor.From(actor)));
                 });
         }
         catch (Exception exception) when (SqliteConnections.IsBusy(exception))
@@ -126,7 +135,7 @@ public static partial class ProposalCommands
         }
     }
 
-    private enum DecisionState { New, Staged, Recorded }
+    private enum DecisionState { New, Staged, Recorded, PersonRulingProtected }
 
     internal static CommandOutcome<ComposedOperationsResponse> ComposeRecordReviewedNegative(
         MotifDatabase database, ProjectLocator project, string draftName, string intentJson, Actor actor) =>
@@ -144,13 +153,13 @@ public static partial class ProposalCommands
         MotifDatabase database, ProjectLocator project, string draftName, string intentJson, Actor actor) =>
         ComposeJudgment(database, project, draftName, intentJson, "ReviseParsimonyDisposition", actor,
             (cache, input, proposalId) => ParsimonyDispositionRevisionComposer.BuildRevision(cache,
-                ReviseParsimonyDispositionIntentParser.Parse(input), proposalId));
+                ReviseParsimonyDispositionIntentParser.Parse(input), proposalId, actor));
 
     internal static CommandOutcome<ComposedOperationsResponse> ComposeRetractParsimonyDisposition(
         MotifDatabase database, ProjectLocator project, string draftName, string intentJson, Actor actor) =>
         ComposeJudgment(database, project, draftName, intentJson, "RetractParsimonyDisposition", actor,
             (cache, input, proposalId) => ParsimonyDispositionRevisionComposer.BuildRetraction(cache,
-                RetractParsimonyDispositionIntentParser.Parse(input), proposalId));
+                RetractParsimonyDispositionIntentParser.Parse(input), proposalId, actor));
 
     private static CommandOutcome<ComposedOperationsResponse> ComposeJudgment(
         MotifDatabase database, ProjectLocator project, string draftName, string intentJson, string composer, Actor actor,
@@ -162,6 +171,11 @@ public static partial class ProposalCommands
             using var document = JsonDocument.Parse(intentJson);
             return ComposeIntoDraft(database, project, draftName, composer, actor, (cache, proposalId) =>
                 (document.RootElement.Clone(), build(cache, document.RootElement, proposalId)));
+        }
+        catch (PersonRulingProtectedException exception)
+        {
+            return CommandOutcome<ComposedOperationsResponse>.Refused(new Refusal(
+                ParsimonyRefusalCodes.PersonRulingProtected, FailureReason.Refused, exception.Message));
         }
         catch (Exception exception) when (SqliteConnections.IsBusy(exception))
         {
@@ -562,7 +576,8 @@ public static partial class ProposalCommands
                             checkedAgainstDraft[index] = true;
                         }
                         catch (Exception exception) when (exception is not
-                            (ProjectWritingSystemsUnavailableException or OutOfMemoryException))
+                            (ProjectWritingSystemsUnavailableException or OutOfMemoryException or
+                            PersonRulingProtectedException))
                         {
                             if (!describeBatchFailure && step.ExpandedFrom is null)
                                 throw new ComposeStepException(index, exception);
@@ -853,7 +868,8 @@ public static partial class ProposalCommands
                         }
                     }
                     catch (Exception exception) when (exception is not
-                        (ProjectWritingSystemsUnavailableException or OutOfMemoryException))
+                        (ProjectWritingSystemsUnavailableException or OutOfMemoryException or
+                            PersonRulingProtectedException))
                     {
                         // A refused item is reported with the others; later items see the state without it.
                         if (!describeBatchFailure && step.ExpandedFrom is null) throw new ComposeStepException(index, exception);
@@ -1074,7 +1090,8 @@ public static partial class ProposalCommands
         {
             return CommandOutcome<ComposedOperationsResponse[]>.Refused(ProjectStoreCommand.BusyBeforeSave(project.FullFwDataPath));
         }
-        catch (Exception exception) when (exception is not (ProjectWritingSystemsUnavailableException or OutOfMemoryException))
+        catch (Exception exception) when (exception is not (ProjectWritingSystemsUnavailableException or OutOfMemoryException or
+            PersonRulingProtectedException))
         {
             return CommandOutcome<ComposedOperationsResponse[]>.Refused(
                 DraftInvalidFrom(exception, ("draftName", draftName)));

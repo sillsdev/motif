@@ -28,6 +28,7 @@ namespace SIL.Motif.Contract.Parsimony
         public const string MeasureUnavailable = "parsimony.measure-unavailable";
         public const string NegativeConfirmationRequired = "parsimony.negative-confirmation-required";
         public const string NegativeRequestInvalid = "parsimony.negative-request-invalid";
+        public const string PersonRulingProtected = "parsimony.person-ruling-protected";
         public const string RecordTypeIdInvalid = "parsimony.record-type-id-invalid";
         public const string ReportBaselineMismatch = "parsimony.report-baseline-mismatch";
         public const string ReportDamaged = "parsimony.report-damaged";
@@ -62,6 +63,7 @@ namespace SIL.Motif.Contract.Commands
             Spec(ParsimonyRefusalCodes.MeasureUnavailable, FailureReason.Refused),
             Spec(ParsimonyRefusalCodes.NegativeConfirmationRequired, FailureReason.InvalidArgument),
             Spec(ParsimonyRefusalCodes.NegativeRequestInvalid, FailureReason.InvalidArgument),
+            Spec(ParsimonyRefusalCodes.PersonRulingProtected, FailureReason.Refused),
             Spec(ParsimonyRefusalCodes.RecordTypeIdInvalid, FailureReason.InvalidArgument),
             Spec(ParsimonyRefusalCodes.ReportBaselineMismatch, FailureReason.Refused),
             Spec(ParsimonyRefusalCodes.ReportDamaged, FailureReason.StoreInconsistent),

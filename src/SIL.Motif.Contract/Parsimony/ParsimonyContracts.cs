@@ -401,7 +401,8 @@ public sealed record ParsimonyFindingDispositionViewRow(
     string? PreviousEvidenceDigest,
     string? JudgmentState = null,
     string? Issue = null,
-    IReadOnlyList<ParsimonyDispositionHeadView>? CurrentHeads = null);
+    IReadOnlyList<ParsimonyDispositionHeadView>? CurrentHeads = null,
+    string? ActorKind = null);
 
 /// <summary>One current disposition revision and the digest required to name it as an expected head.</summary>
 public sealed record ParsimonyDispositionHeadView(
@@ -466,7 +467,8 @@ public sealed record ParsimonyDispositionProjection(
     int UnresolvedJudgmentCount,
     IReadOnlyList<ParsimonyFindingDispositionViewRow> Findings,
     IReadOnlyList<ParsimonySuppressionHistoryViewRow> History,
-    IReadOnlyList<ParsimonyUnresolvedJudgmentViewRow> Unresolved);
+    IReadOnlyList<ParsimonyUnresolvedJudgmentViewRow> Unresolved,
+    int AgentSuppressedCount = 0);
 
 /// <summary>An allomorph and its captured forms, environments, and approved witnesses.</summary>
 public sealed record ParsimonyAllomorphViewRow(

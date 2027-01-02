@@ -2322,7 +2322,78 @@ public sealed class McpRoundTripTests(
         Assert.Equal(savedDispositions.ToRetract.RecordId, afterRetraction[2].GetProperty("recordId").GetString());
         Assert.Equal(savedDispositions.ToRetract.Head.RevisionId,
             afterRetraction[2].GetProperty("expectedHeads")[0].GetProperty("revisionId").GetString());
+        // Verify MCP stores the real caller identity (not a bare placeholder) on Agent Rulings.
+        string projectGuid;
+        using (var read = new FwDataProjectLoader().LoadPrivateCache(project.FwDataPath))
+            projectGuid = CanonicalId.FromGuid(read.LangProject.Guid).Value;
+        var draftJson = ProjectStoreCommand.Run(project.FwDataPath, MotifProductVersion.CurrentText, (database, _) =>
+            CommandOutcome<string>.Success(new ProposalRepository(database).GetDraft(draftName).ProposalJson!)).Value!;
+        using var draftDoc = JsonDocument.Parse(draftJson);
+        var stagedSets = draftDoc.RootElement.GetProperty("operations").EnumerateArray()
+            .Where(op => op.GetProperty("kind").GetString() == HumanJudgmentCustomFieldOperationKinds.Set)
+            .ToArray();
+        Assert.Equal(3, stagedSets.Length);
+        foreach (var setOp in stagedSets)
+        {
+            var data = setOp.GetProperty("after").GetProperty("text").GetString()!;
+            var recordId = setOp.GetProperty("target").GetString()!;
+            var judgment = HumanJudgmentCodec.ParseData(data, projectGuid, recordId);
+            Assert.Equal(JudgmentActorKind.Agent, judgment.Actor!.Kind);
+            Assert.StartsWith(Actor.McpPrefix, judgment.Actor.Id, StringComparison.Ordinal);
+        }
         AssertProjectUnchanged(project, projectHash, savedDispositions);
+
+        // An agent over MCP cannot override, revise, or retract a person's Ruling.
+        var personRuling = AddPersonDisposition(project.FwDataPath, projectGuid,
+            findingId["P-adhoc-duplicate:".Length..], finding.GetProperty("evidenceDigest").GetString()!);
+        var disposeRefused = await session.Client.CallToolAsync("motif_dispose_parsimony_finding",
+            new Dictionary<string, object?>
+            {
+                ["project"] = project.FwDataPath,
+                ["report_id"] = reportId,
+                ["finding_id"] = findingId,
+                ["disposition"] = "fix",
+                ["record_type_id"] = recordTypeId,
+                ["draft"] = draftName,
+                ["reason"] = "Agent tries to override.",
+            });
+        Assert.True(disposeRefused.IsError == true);
+        Assert.Equal(ParsimonyRefusalCodes.PersonRulingProtected,
+            disposeRefused.StructuredContent!.Value.GetProperty("code").GetString());
+
+        var reviseRefused = await session.Client.CallToolAsync("motif_revise_parsimony_disposition",
+            new Dictionary<string, object?>
+            {
+                ["project"] = project.FwDataPath,
+                ["draft"] = draftName,
+                ["record_id"] = personRuling.RecordId,
+                ["expected_heads"] = new[] { new
+                {
+                    revisionId = personRuling.Head.RevisionId,
+                    contentDigest = personRuling.Head.ContentDigest,
+                } },
+                ["disposition"] = "fix",
+                ["reason"] = "Agent tries to revise person Ruling.",
+            });
+        Assert.True(reviseRefused.IsError == true);
+        Assert.Equal(ParsimonyRefusalCodes.PersonRulingProtected,
+            reviseRefused.StructuredContent!.Value.GetProperty("code").GetString());
+
+        var retractRefused = await session.Client.CallToolAsync("motif_retract_parsimony_disposition",
+            new Dictionary<string, object?>
+            {
+                ["project"] = project.FwDataPath,
+                ["draft"] = draftName,
+                ["record_id"] = personRuling.RecordId,
+                ["expected_heads"] = new[] { new
+                {
+                    revisionId = personRuling.Head.RevisionId,
+                    contentDigest = personRuling.Head.ContentDigest,
+                } },
+            });
+        Assert.True(retractRefused.IsError == true);
+        Assert.Equal(ParsimonyRefusalCodes.PersonRulingProtected,
+            retractRefused.StructuredContent!.Value.GetProperty("code").GetString());
     }
 
     [Fact]
@@ -2838,6 +2909,29 @@ public sealed class McpRoundTripTests(
 
     private static SavedDisposition ToSavedHead(HumanJudgment judgment) => new(judgment.RevisionId,
         new JudgmentPredecessor(judgment.RevisionId, HumanJudgmentCodec.LogicalDigest(judgment)));
+
+    private static SavedDisposition AddPersonDisposition(string fwDataPath, string projectId,
+        string prohibitionGuid, string evidenceDigest)
+    {
+        using var cacheLease = ProjectApplyLease.TryAcquire(fwDataPath)!;
+        using var cache = new FwDataProjectLoader().LoadCacheForWrite(fwDataPath, cacheLease);
+        var fieldId = HumanJudgmentFieldSchema.ResolveRequiredFieldId(cache, HumanJudgmentFieldSchema.DataFieldName);
+        var recordType = cache.LangProject.ResearchNotebookOA.RecTypesOA.PossibilitiesOS.Cast<ICmPossibility>().First();
+        var digest = evidenceDigest.StartsWith("sha256:", StringComparison.Ordinal) ? evidenceDigest : "sha256:" + evidenceDigest;
+        var revisionId = CanonicalId.FromGuid(Guid.NewGuid()).Value;
+        var judgment = new HumanJudgment(projectId, revisionId, revisionId, [],
+            new DispositionJudgment(
+                new ObjectJudgmentSubject(new JudgmentObject("MoAlloAdhocProhib",
+                    CanonicalId.FromGuid(Guid.Parse(prohibitionGuid)).Value)),
+                "P-adhoc-duplicate", ParsimonyDispositionKind.Keep, digest,
+                MeasureCatalog.Find("P-adhoc-duplicate")!.QueryId!, "prohibition", "Duplicate rules"),
+            Reason: "Person keeps this rule.", Actor: new JudgmentActor(JudgmentActorKind.Human, "cli:linguist"));
+        var record = NotebookJudgmentFixture.AddRecord(cache,
+            CanonicalId.Parse(judgment.RevisionId).ToGuid(), fieldId, HumanJudgmentCodec.Format(judgment));
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => record.TypeRA = recordType);
+        new FwDataProjectLoader().Save(cache);
+        return ToSavedHead(judgment);
+    }
 
     private static CanonicalId[] CreateDuplicateAllomorphProhibitions(CopiedWalkthroughProject project)
     {

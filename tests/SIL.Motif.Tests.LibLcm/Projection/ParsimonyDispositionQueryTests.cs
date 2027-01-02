@@ -229,8 +229,147 @@ public sealed class ParsimonyDispositionQueryTests
             MeasureId, disposition, evidence, MeasureCatalog.Find(MeasureId)!.QueryId!, "sample subject", "Sample measure",
             disposition == ParsimonyDispositionKind.Ask ? "Should this remain active?" : null), reason);
 
+    [Fact]
+    public void AgentKeepDeferAndLegacyUnmarkedEntriesGoToSeparateAgentGroup()
+    {
+        var agentKeep = NewJudgment(Id(), [], new DispositionJudgment(
+            new ObjectJudgmentSubject(new JudgmentObject("MoAlloAdhocProhib", SubjectId)),
+            MeasureId, ParsimonyDispositionKind.Keep, FindingDigest, MeasureCatalog.Find(MeasureId)!.QueryId!,
+            "agent subject", "Sample measure"), "agent keep", new JudgmentActor(JudgmentActorKind.Agent, "mcp:lane/a/1"));
+        var legacyUnmarked = NewJudgment(Id(), [], new DispositionJudgment(
+            new ObjectJudgmentSubject(new JudgmentObject("MoAlloAdhocProhib", SubjectId)),
+            MeasureId, ParsimonyDispositionKind.Defer, FindingDigest, MeasureCatalog.Find(MeasureId)!.QueryId!,
+            "legacy subject", "Sample measure"), "legacy defer", actor: null);
+        var unknownActor = NewJudgment(Id(), [], new DispositionJudgment(
+            new ObjectJudgmentSubject(new JudgmentObject("MoAlloAdhocProhib", SubjectId)),
+            MeasureId, ParsimonyDispositionKind.Keep, FindingDigest, MeasureCatalog.Find(MeasureId)!.QueryId!,
+            "unknown subject", "Sample measure"), "unknown keep", new JudgmentActor(JudgmentActorKind.Unknown));
+
+        foreach (var judgment in new[] { agentKeep, legacyUnmarked, unknownActor })
+        {
+            var result = Query([judgment], Finding());
+            var row = Assert.Single(result.Findings);
+            Assert.Equal("agent-suppressed", row.State);
+            Assert.Equal("agent", row.ActorKind);
+            Assert.Equal(0, result.SuppressedCount);
+            Assert.Equal(1, result.AgentSuppressedCount);
+            Assert.Equal("agent-suppressed", Assert.Single(result.History).State);
+        }
+    }
+
+    [Fact]
+    public void PersonRulingAlwaysWinsOverAgentRulingWithoutConflict()
+    {
+        var agentDefer = NewJudgment(Id(), [], new DispositionJudgment(
+            new ObjectJudgmentSubject(new JudgmentObject("MoAlloAdhocProhib", SubjectId)),
+            MeasureId, ParsimonyDispositionKind.Defer, FindingDigest, MeasureCatalog.Find(MeasureId)!.QueryId!,
+            "sample subject", "Sample measure"), "agent defer",
+            new JudgmentActor(JudgmentActorKind.Agent, "mcp:lane/a/1"));
+        var personFix = Disposition([], ParsimonyDispositionKind.Fix, "person fix");
+
+        var result = Query([agentDefer, personFix], Finding());
+
+        var row = Assert.Single(result.Findings);
+        Assert.Equal("active", row.State);
+        Assert.Equal("fix", row.Disposition);
+        Assert.Equal("human", row.ActorKind);
+        Assert.Equal(0, result.SuppressedCount);
+        Assert.Equal(0, result.AgentSuppressedCount);
+        Assert.Equal(0, result.UnresolvedJudgmentCount);
+    }
+
+    [Fact]
+    public void PersonAndAgentSetAsideCountsNeverMerge()
+    {
+        var otherId = Id();
+        var otherFinding = new ParsimonyFinding(
+            MeasureId + ":other", MeasureId, ParsimonyAxis.Parsimony, ParsimonyTier.Static,
+            new ParsimonyFindingAttachment(ParsimonyAttachmentKind.AuthoredObject, otherId,
+                ParsimonyAuthoredObjectKind.AdhocProhibition), null,
+            new ParsimonyMeasureNumber(1, 1, "items"),
+            new ParsimonyMeasureThreshold(ParsimonyThresholdOperator.RankedOnly, null, "1"),
+            FindingDigest, [], "P-test", [], ParsimonyVerification.NotRun);
+        var personKeep = Disposition([], ParsimonyDispositionKind.Keep, "person keep");
+        var agentDefer = NewJudgment(Id(), [], new DispositionJudgment(
+            new ObjectJudgmentSubject(new JudgmentObject("MoAlloAdhocProhib", otherId)),
+            MeasureId, ParsimonyDispositionKind.Defer, FindingDigest, MeasureCatalog.Find(MeasureId)!.QueryId!,
+            "other subject", "Sample measure"), "agent defer",
+            new JudgmentActor(JudgmentActorKind.Agent, "mcp:lane/a/1"));
+
+        var projection = Projection([personKeep, agentDefer]);
+        var result = ParsimonyDispositionQuery.Project("bundle/one", "report/one", "sha256:" + new string('b', 64),
+            [Finding(), otherFinding], projection);
+
+        Assert.Equal(1, result.SuppressedCount);
+        Assert.Equal(1, result.AgentSuppressedCount);
+        Assert.Equal(0, result.ActiveCount);
+        Assert.Contains(result.Findings, item => item.State == "suppressed" && item.ActorKind == "human");
+        Assert.Contains(result.Findings, item => item.State == "agent-suppressed" && item.ActorKind == "agent");
+
+        var rendered = new System.Text.StringBuilder();
+        ParsimonyReportProducer.AppendPresentation(rendered, result, f => f.FindingId, _ => []);
+        var text = rendered.ToString();
+        Assert.Contains("0 Active, 1 set aside by a person, 1 set aside by an agent, 0 resurfaced, 0 unresolved judgment(s).", text);
+        Assert.Contains("Set aside by a person (1):", text);
+        Assert.Contains("Set aside by an agent (1):", text);
+        Assert.Contains("Agent Ruling (defer).", text);
+        Assert.Contains("Reason: person keep", text);
+        Assert.Contains("Reason: agent defer", text);
+    }
+
+    [Fact]
+    public void ConflictingAgentRulingsDoNotOverrideAPersonsRuling()
+    {
+        var root = NewJudgment(Id(), [], new DispositionJudgment(
+            new ObjectJudgmentSubject(new JudgmentObject("MoAlloAdhocProhib", SubjectId)),
+            MeasureId, ParsimonyDispositionKind.Keep, FindingDigest, MeasureCatalog.Find(MeasureId)!.QueryId!,
+            "sample subject", "Sample measure"), "agent root", new JudgmentActor(JudgmentActorKind.Agent, "mcp:a"));
+        var branch1 = NewJudgment(root.JudgmentId, [Predecessor(root)], new DispositionJudgment(
+            new ObjectJudgmentSubject(new JudgmentObject("MoAlloAdhocProhib", SubjectId)),
+            MeasureId, ParsimonyDispositionKind.Keep, FindingDigest, MeasureCatalog.Find(MeasureId)!.QueryId!,
+            "sample subject", "Sample measure"), "branch 1", new JudgmentActor(JudgmentActorKind.Agent, "mcp:a"));
+        var branch2 = NewJudgment(root.JudgmentId, [Predecessor(root)], new DispositionJudgment(
+            new ObjectJudgmentSubject(new JudgmentObject("MoAlloAdhocProhib", SubjectId)),
+            MeasureId, ParsimonyDispositionKind.Defer, FindingDigest, MeasureCatalog.Find(MeasureId)!.QueryId!,
+            "sample subject", "Sample measure"), "branch 2", new JudgmentActor(JudgmentActorKind.Agent, "mcp:b"));
+        var personKeep = Disposition([], ParsimonyDispositionKind.Keep, "person keep");
+
+        var result = Query([root, branch1, branch2, personKeep], Finding());
+
+        var row = Assert.Single(result.Findings);
+        Assert.Equal("suppressed", row.State);
+        Assert.Equal("human", row.ActorKind);
+        Assert.Equal(1, result.SuppressedCount);
+        Assert.Equal(0, result.AgentSuppressedCount);
+    }
+
+    [Fact]
+    public void NewRelevantEvidenceResurfacesAnAgentRuling()
+    {
+        var oldAgent = NewJudgment(Id(), [], new DispositionJudgment(
+            new ObjectJudgmentSubject(new JudgmentObject("MoAlloAdhocProhib", SubjectId)),
+            MeasureId, ParsimonyDispositionKind.Keep, "sha256:" + new string('1', 64),
+            MeasureCatalog.Find(MeasureId)!.QueryId!, "sample subject", "Sample measure"), "agent reviewed",
+            new JudgmentActor(JudgmentActorKind.Agent, "mcp:lane/a/1"));
+        var candidate = Finding("sha256:" + new string('2', 64));
+
+        var result = Query([oldAgent], candidate);
+
+        var row = Assert.Single(result.Findings);
+        Assert.Equal("resurfaced", row.State);
+        Assert.Equal("agent", row.ActorKind);
+        Assert.Equal("agent reviewed", row.Reason);
+        Assert.Equal(1, result.ResurfacedCount);
+        Assert.Equal(0, result.AgentSuppressedCount);
+    }
+
     private static HumanJudgment NewJudgment(string judgmentId, IReadOnlyList<JudgmentPredecessor> replaces,
-        HumanJudgmentBody body, string? reason = null) => new(ProjectId, judgmentId, Id(), replaces, body, reason);
+        HumanJudgmentBody body, string? reason = null) =>
+        NewJudgment(judgmentId, replaces, body, reason, new JudgmentActor(JudgmentActorKind.Human, "cli:person"));
+
+    private static HumanJudgment NewJudgment(string judgmentId, IReadOnlyList<JudgmentPredecessor> replaces,
+        HumanJudgmentBody body, string? reason, JudgmentActor? actor) =>
+        new(ProjectId, judgmentId, Id(), replaces, body, reason, actor);
 
     private static JudgmentPredecessor Predecessor(HumanJudgment judgment) =>
         new(judgment.RevisionId, HumanJudgmentCodec.LogicalDigest(judgment));

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using SIL.Motif.Contract.Parsimony;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Contract.HumanJudgments;
@@ -30,7 +31,18 @@ public sealed record HumanJudgment(
 public sealed record JudgmentPredecessor(string RevisionId, string ContentDigest);
 
 /// <summary>Explicitly supplied provenance, never inferred from a login or a save time.</summary>
-public sealed record JudgmentActor(JudgmentActorKind Kind, string? Id = null, string? Name = null);
+public sealed record JudgmentActor(JudgmentActorKind Kind, string? Id = null, string? Name = null)
+{
+    /// <summary>Converts an acting CLI or MCP <see cref="Actor"/> into stored judgment provenance.</summary>
+    public static JudgmentActor From(Actor actor)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        return new JudgmentActor(actor.IsAgent ? JudgmentActorKind.Agent : JudgmentActorKind.Human, actor.Identity);
+    }
+
+    /// <summary>Whether this judgment belongs to a person; legacy unmarked or unknown entries count as Agent Rulings.</summary>
+    public static bool IsPerson(JudgmentActor? actor) => actor?.Kind == JudgmentActorKind.Human;
+}
 
 /// <summary>The provenance category, independent of authority to confirm a negative.</summary>
 public enum JudgmentActorKind { Human, Agent, Unknown }

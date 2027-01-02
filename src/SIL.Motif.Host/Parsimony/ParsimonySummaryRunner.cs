@@ -46,7 +46,8 @@ public sealed record ParsimonySummaryItem(string FindingId, string EvidenceDiges
 /// </summary>
 public sealed record ParsimonyCheckSummary(string MeasureId, ParsimonyMeasureStatus Status, long? Count,
     long? Checked, long Limit, bool? OverLimit, long Suppressed, IReadOnlyList<ParsimonySummaryItem> First,
-    string? Detail, string Unit, string Tier, IReadOnlyList<ParsimonySummaryFinding> Findings);
+    string? Detail, string Unit, string Tier, IReadOnlyList<ParsimonySummaryFinding> Findings,
+    long AgentSuppressed = 0);
 
 /// <summary>
 /// Every check's answer, or why nothing was checked, and the rulings that conflict or could not be read, so were
@@ -171,11 +172,13 @@ public static class ParsimonySummaryRunner
         // A finding a conflicting ruling names says so rather than passing for an unruled one.
         var states = rulings.Findings.ToDictionary(row => row.Finding.FindingId,
             row => row.JudgmentState == "unresolved" ? "unresolved" : row.State, StringComparer.Ordinal);
-        var unruled = result.Findings.Where(finding => states[finding.FindingId] != "suppressed").ToArray();
+        var unruled = result.Findings.Where(finding =>
+            states[finding.FindingId] is not ("suppressed" or "agent-suppressed")).ToArray();
         var status = run.Status;
         var detail = run.Detail;
         long? count = null;
         long suppressed = 0;
+        long agentSuppressed = 0;
         if (run.Number is { } number)
         {
             var all = Counted(measureId, result, result.Findings);
@@ -187,8 +190,12 @@ public static class ParsimonySummaryRunner
             }
             else
             {
+                var personSuppressed = result.Findings.Where(finding => states[finding.FindingId] == "suppressed").ToArray();
+                var withPerson = unruled.Concat(personSuppressed).ToArray();
                 count = Counted(measureId, result, unruled);
-                suppressed = all - count.Value;
+                var countedWithPerson = Counted(measureId, result, withPerson);
+                suppressed = countedWithPerson - count.Value;
+                agentSuppressed = all - countedWithPerson;
                 // A check that could not finish found at least this many, so finding none says nothing.
                 if (count == 0 && status != ParsimonyMeasureStatus.Computed) count = null;
             }
@@ -204,7 +211,8 @@ public static class ParsimonySummaryRunner
             finding.EvidenceDigest, name(finding), states[finding.FindingId])).ToArray();
         return new ParsimonyCheckSummary(measureId, status, count, run.EligibleItems, allowed, over, suppressed,
             first, detail, run.Unit, Tier(measureId), result.Findings.Select(finding =>
-                new ParsimonySummaryFinding(finding.FindingId, finding.EvidenceDigest)).ToArray());
+                new ParsimonySummaryFinding(finding.FindingId, finding.EvidenceDigest)).ToArray(),
+            agentSuppressed);
     }
 
     private static string Tier(string measureId) => MeasureCatalog.Find(measureId)!.Tier.ToString();
