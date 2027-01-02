@@ -558,6 +558,7 @@ internal static class WordsOutStream
             case "morph-seq": WriteStringList(writer, row.MorphSeq); return;
             case "built": WriteOptionalString(writer, row.Built); return;
             case "parts-gloss": WriteStringList(writer, row.PartsGloss); return;
+            case "stub-only": WriteOptionalString(writer, row.StubOnly); return;
             case "whole-entry": WriteOptionalString(writer, row.WholeEntry); return;
             case "dictionary-meaning": WriteOptionalString(writer, row.DictionaryMeaning); return;
             case WordsRowPipeline.PatternColumn: WriteStringList(writer, GuidePatternRules.Cell(row.Pattern ?? [])); return;
@@ -677,6 +678,7 @@ internal static class WordsOutStream
             case "morph-seq": WriteSanitizedList(buffer, row.MorphSeq, listSep); return;
             case "built": if (row.Built is not null) WriteSanitized(buffer, row.Built); return;
             case "parts-gloss": WriteSanitizedList(buffer, row.PartsGloss, listSep); return;
+            case "stub-only": if (row.StubOnly is not null) WriteSanitized(buffer, row.StubOnly); return;
             case "whole-entry": if (row.WholeEntry is not null) WriteSanitized(buffer, row.WholeEntry); return;
             case "dictionary-meaning": if (row.DictionaryMeaning is not null) WriteSanitized(buffer, row.DictionaryMeaning); return;
             case WordsRowPipeline.PatternColumn: WriteSanitizedList(buffer, GuidePatternRules.Cell(row.Pattern ?? []), listSep); return;

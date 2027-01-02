@@ -98,6 +98,7 @@ internal static class WordsRowPipeline
             if (row.MorphSeq is not null) target["morphSeq"] = JsonSerializer.SerializeToNode(row.MorphSeq);
             if (row.Built is not null) target["built"] = row.Built;
             if (row.PartsGloss is not null) target["partsGloss"] = JsonSerializer.SerializeToNode(row.PartsGloss);
+            if (row.StubOnly is not null) target["stubOnly"] = row.StubOnly;
             if (row.WholeEntry is not null) target["wholeEntry"] = row.WholeEntry;
             if (row.DictionaryMeaning is not null) target["dictionaryMeaning"] = row.DictionaryMeaning;
         }

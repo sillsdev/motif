@@ -766,7 +766,7 @@ public static class CorpusQueryCommand
             // Rows of a narrowed parse would call every other word absent, so they carry no readings.
             var rowReadings = approvedOnly ? null : readings;
             var selected = CorpusFormsQuery.Run(corpus, lowered, phon, rowReadings, seqPlan?.Tests, twins, baseline, request.WithParse, request.WithCause, request.WithMorphSeq, request.WithAmbiguity,
-                request.WithBuilt, request.WithPartsGloss, request.WithWholeEntry, request.WithDictionaryMeaning, isWholeEntry, dictionaryLookup);
+                request.WithBuilt, request.WithPartsGloss, request.WithWholeEntry, request.WithDictionaryMeaning, isWholeEntry, dictionaryLookup, request.WithStubOnly);
             // Rows are built as they are read, so these stay lazy and no list of every row exists.
             if (realizes is not null) selected = selected.Map(row => row with { Realizes = realizes.HitsFor(row.Form) });
             if (request.PatternOf is { } patternOf && readings is not null)
@@ -1050,6 +1050,7 @@ public static class CorpusQueryCommand
             .Concat(request.WithAmbiguity ? [ReadingColumns.Ambiguity] : [])
             .Concat(request.WithBuilt ? [ReadingColumns.Built] : [])
             .Concat(request.WithPartsGloss ? [ReadingColumns.PartsGloss] : [])
+            .Concat(request.WithStubOnly ? [ReadingColumns.StubOnly] : [])
             .Where(ReadingColumns.IsColumn).Distinct(StringComparer.Ordinal),
     ];
 

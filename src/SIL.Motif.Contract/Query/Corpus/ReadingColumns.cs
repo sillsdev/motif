@@ -39,6 +39,9 @@ public static class ReadingColumns
     /// <summary>Span-free gloss sequence for each distinct reading (<c>part + part</c>).</summary>
     public const string PartsGloss = "parts-gloss";
 
+    /// <summary>Whether the word has at least one reading and every reading uses a stub entry.</summary>
+    public const string StubOnly = "stub-only";
+
     /// <summary>A group column only: the morphemes of the query's <c>realizes</c> predicates that the word carries.</summary>
     public const string Realizes = "realizes";
 
@@ -65,6 +68,7 @@ public static class ReadingColumns
             [StemNext] = new(StemNext, RequiresSpans: true),
             [Built] = new(Built, RequiresSpans: false),
             [PartsGloss] = new(PartsGloss, RequiresSpans: false),
+            [StubOnly] = new(StubOnly, RequiresSpans: false),
             [Realizes] = new(Realizes, RequiresSpans: true),
         };
 
@@ -93,6 +97,8 @@ public static class ReadingColumns
             return BuiltReadings.Classify(word) is { } built ? [built] : [];
         if (column == PartsGloss)
             return BuiltReadings.PartsGlosses(word);
+        if (column == StubOnly)
+            return StubReadings.Classify(word) is { } stubOnly ? [stubOnly ? "true" : "false"] : [];
         if (column == MorphSeq)
             return [.. word.Readings.Where(reading => keepReading?.Invoke(reading) ?? true).Select(Once).Distinct(StringComparer.Ordinal)];
         if (column is Stem or StemAllomorph or StemNext or StemPrev)

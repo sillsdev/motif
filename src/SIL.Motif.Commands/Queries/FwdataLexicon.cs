@@ -21,15 +21,17 @@ namespace SIL.Motif.Commands.Queries;
 /// <param name="FromCategory">For a derivational analysis, the part of speech it attaches to.</param>
 /// <param name="ToCategory">For a derivational analysis, the part of speech it makes.</param>
 /// <param name="InflectionClass">The inflection class the analysis names, as <c>From&gt;To</c> for a derivational one; null when it names none.</param>
+/// <param name="IsStub">True when the owning entry is structurally a stub (no variant or complex-form reference, no sense gloss or definition, and no analysis beyond a bare stem MSA).</param>
 internal readonly record struct LexiconAnalysis(string Msa, string Entry, string Kind, string Headword, string? MorphType, IReadOnlyList<LexiconSense> Senses,
-    IReadOnlyList<string>? RootClasses = null, string? Category = null, string? FromCategory = null, string? ToCategory = null, string? InflectionClass = null)
+    IReadOnlyList<string>? RootClasses = null, string? Category = null, string? FromCategory = null, string? ToCategory = null, string? InflectionClass = null,
+    bool IsStub = false)
 {
     /// <summary>The first top-level sense's gloss in one writing system; null when there is none.</summary>
     public string? FirstGlossIn(string? writingSystem) =>
         writingSystem is null ? null : Senses.FirstOrDefault(sense => sense.IsTopLevel)?.GlossIn(writingSystem);
 
     /// <summary>What a reading shows of this analysis.</summary>
-    public MorphLexicon ToMorphLexicon() => new(true, Entry, Headword, Kind, MorphType, Category, FromCategory, ToCategory, RootClasses, Senses);
+    public MorphLexicon ToMorphLexicon() => new(true, Entry, Headword, Kind, MorphType, Category, FromCategory, ToCategory, RootClasses, Senses, IsStub: IsStub);
 }
 
 /// <summary>One part of speech of the project: its name and abbreviation, each null when the project has none in an analysis language.</summary>
@@ -69,6 +71,7 @@ internal sealed class FwdataLexicon
 
     private sealed class RawEntryRef
     {
+        public int RefType;
         public readonly List<string> Components = [];
     }
 
@@ -83,6 +86,7 @@ internal sealed class FwdataLexicon
     {
         public string? Msa;
         public readonly List<(string Ws, string Text)> Gloss = [];
+        public readonly List<(string Ws, string Text)> Definition = [];
         public readonly List<string> Subsenses = [];
     }
 
@@ -222,6 +226,8 @@ internal sealed class FwdataLexicon
         var allomorphs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var categories = new Dictionary<string, RawCategory>(StringComparer.OrdinalIgnoreCase);
         var stemCategory = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var nonBareStemMsas = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var stemMsaFeatures = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var msaCategory = new Dictionary<string, (string? From, string? To)>(StringComparer.OrdinalIgnoreCase);
         var msaClasses = new Dictionary<string, (string? From, string? To)>(StringComparer.OrdinalIgnoreCase);
         var inflClasses = new Dictionary<string, RawCategory>(StringComparer.OrdinalIgnoreCase);
@@ -275,7 +281,8 @@ internal sealed class FwdataLexicon
                     var entryRef = new RawEntryRef();
                     Children(reader, (name, r) =>
                     {
-                        if (name == "ComponentLexemes") Objsurs(r, entryRef.Components);
+                        if (name == "RefType") { if (int.TryParse(r.GetAttribute("val"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var refType)) entryRef.RefType = refType; r.Skip(); }
+                        else if (name == "ComponentLexemes") Objsurs(r, entryRef.Components);
                         else r.Skip();
                     });
                     entryRefs[guid] = entryRef;
@@ -288,6 +295,7 @@ internal sealed class FwdataLexicon
                     {
                         if (name == "MorphoSyntaxAnalysis") { var list = new List<string>(); Objsurs(r, list); sense.Msa = list.FirstOrDefault(); }
                         else if (name == "Gloss") Alternatives(r, sense.Gloss);
+                        else if (name == "Definition") MultiStringAlternatives(r, sense.Definition);
                         else if (name == "Senses") Objsurs(r, sense.Subsenses);
                         else r.Skip();
                     });
@@ -382,12 +390,14 @@ internal sealed class FwdataLexicon
                     string? from = null, to = null, fromClass = null, toClass = null;
                     Children(reader, (name, r) =>
                     {
-                        if (name == "PartOfSpeech") { from = One(r); if (cls == "MoStemMsa" && from is not null) stemCategory[guid] = from; }
+                        if (name == "PartOfSpeech") { from = One(r); if (cls == "MoStemMsa" && from is not null) { stemCategory[guid] = from; nonBareStemMsas.Add(guid); } }
                         else if (name == "FromPartOfSpeech") from = One(r);
                         else if (name == "ToPartOfSpeech") to = One(r);
-                        else if (name == "InflectionClass") fromClass = One(r);
+                        else if (name == "InflectionClass") { fromClass = One(r); if (cls == "MoStemMsa" && fromClass is not null) nonBareStemMsas.Add(guid); }
                         else if (name == "FromInflectionClass") fromClass = One(r);
                         else if (name == "ToInflectionClass") toClass = One(r);
+                        else if (name == "MsFeatures" && cls == "MoStemMsa") { if (One(r) is { } fs) stemMsaFeatures[guid] = fs; }
+                        else if (name == "ProdRestrict" && cls == "MoStemMsa") { var restrictions = new List<string>(); Objsurs(r, restrictions); if (restrictions.Count > 0) nonBareStemMsas.Add(guid); }
                         else r.Skip();
                     });
                     msaCategory[guid] = cls == "MoDerivAffMsa" ? (from, to) : (from, null);
@@ -500,6 +510,7 @@ internal sealed class FwdataLexicon
         foreach (var entry in entries)
         {
             var own = Numbered(entry.Senses, senses, "").ToList();
+            var isStub = IsStubEntry(entry, entryRefs, own, msaClass, nonBareStemMsas, stemMsaFeatures, featStrucs);
             var headword = headwords[entry.Guid] = HeadWordOf(entry, forms, affixMarks, vernacularWss);
             var morphType = morphTypes[entry.Guid] = entry.Lexeme is { } lexemeId && forms.TryGetValue(lexemeId, out var lexemeForm) && lexemeForm.MorphType is { } typeId
                 ? morphTypeNames.GetValueOrDefault(typeId) : null;
@@ -514,7 +525,7 @@ internal sealed class FwdataLexicon
                     stemCategory.TryGetValue(msa, out var category) ? ClassesOf(category, categories, analysisWss) : null,
                     derivational ? null : Described((ends.From, null), categories, analysisWss),
                     derivational ? Described((ends.From, null), categories, analysisWss) : null, derivational ? Described((ends.To, null), categories, analysisWss) : null,
-                    Described(msaClasses.GetValueOrDefault(msa), inflClasses, analysisWss)));
+                    Described(msaClasses.GetValueOrDefault(msa), inflClasses, analysisWss), isStub));
             }
         }
         var allCategories = categories.Values.Select(category => new LexiconCategory(GlossOf(category.Name, analysisWss), GlossOf(category.Abbreviation, analysisWss))).ToList();
@@ -555,6 +566,36 @@ internal sealed class FwdataLexicon
             ListedForms = listedForms, ApprovedAnalyses = approved, WholeEntryForms = wholeEntryForms,
         };
     }
+
+    // Matches LexiconSubjectReaders.IsStubEntry so entries and words agree on stub classification.
+    private static bool IsStubEntry(
+        RawEntry entry,
+        Dictionary<string, RawEntryRef> entryRefs,
+        List<(string Id, RawSense Sense, string Outline)> ownSenses,
+        Dictionary<string, string> msaClass,
+        HashSet<string> nonBareStemMsas,
+        Dictionary<string, string> stemMsaFeatures,
+        Dictionary<string, List<string>> featStrucs)
+    {
+        foreach (var refId in entry.EntryRefs)
+        {
+            if (!entryRefs.TryGetValue(refId, out var entryRef)) continue;
+            if (entryRef.RefType == SIL.LCModel.LexEntryRefTags.krtVariant) return false;
+            if (entryRef.RefType == SIL.LCModel.LexEntryRefTags.krtComplexForm && entryRef.Components.Count > 0) return false;
+        }
+        foreach (var (_, sense, _) in ownSenses)
+            if (HasAnyText(sense.Gloss) || HasAnyText(sense.Definition)) return false;
+        foreach (var msa in entry.Msas)
+        {
+            if (msaClass.GetValueOrDefault(msa) != "MoStemMsa") return false;
+            if (nonBareStemMsas.Contains(msa)) return false;
+            if (stemMsaFeatures.TryGetValue(msa, out var featStrucId) && featStrucs.ContainsKey(featStrucId)) return false;
+        }
+        return true;
+    }
+
+    private static bool HasAnyText(List<(string Ws, string Text)> alternatives) =>
+        alternatives.Any(alternative => !string.IsNullOrWhiteSpace(alternative.Text) && alternative.Text != "***");
 
     // NFD keys of non-affix entries (abstract ones included), without homograph digits or affix forms.
     private static HashSet<string> ReadWholeEntryForms(List<RawEntry> entries, Dictionary<string, RawForm> forms, List<string> vernacularWss)
@@ -781,6 +822,20 @@ internal sealed class FwdataLexicon
         {
             if (name is "AUni") { var ws = r.GetAttribute("ws") ?? ""; into.Add((ws, r.ReadElementContentAsString())); }
             else r.Skip();
+        });
+
+    private static void MultiStringAlternatives(XmlReader reader, List<(string, string)> into) =>
+        Children(reader, (name, r) =>
+        {
+            if (name != "AStr") { r.Skip(); return; }
+            var ws = r.GetAttribute("ws") ?? "";
+            var text = new StringBuilder();
+            Children(r, (child, run) =>
+            {
+                if (child == "Run") text.Append(run.ReadElementContentAsString());
+                else run.Skip();
+            });
+            into.Add((ws, text.ToString()));
         });
 
     private static void Words(XmlReader reader, List<string> into) =>

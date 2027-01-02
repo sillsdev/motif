@@ -401,6 +401,7 @@ internal static class WordsSubject
                 WithAmbiguity = WordsAnswer.Names(plainSelect, ReadingColumns.Ambiguity) || WordsAnswer.Names(plainSelect, ReadingColumns.AmbiguityIds),
                 WithBuilt = WordsAnswer.Names(plainSelect, ReadingColumns.Built),
                 WithPartsGloss = WordsAnswer.Names(plainSelect, ReadingColumns.PartsGloss),
+                WithStubOnly = WordsAnswer.Names(plainSelect, ReadingColumns.StubOnly),
                 WithWholeEntry = WordsAnswer.Names(plainSelect, CorpusFormsQuery.WholeEntryColumn),
                 WithDictionaryMeaning = WordsAnswer.Names(plainSelect, CorpusFormsQuery.DictionaryMeaningColumn),
                 DictionaryLookup = dictionary is null ? null : dictionary.Lookup,
@@ -419,7 +420,7 @@ internal static class WordsSubject
             if (output is not null)
                 return Marked(WordsOutStream.Write(outcome.Value!, request, output, offset, label, needsTexts, examples, textSet, examplesHeader,
                     group, withParse, presets, chosenPresets, plainSelect, declaredChanges, store, actor, cancellationToken), outcome.Value!.PageMark);
-            var includeReadingFields = forms.WithCause || forms.WithMorphSeq || forms.WithAmbiguity || forms.WithBuilt || forms.WithPartsGloss || forms.WithWholeEntry || forms.WithDictionaryMeaning;
+            var includeReadingFields = forms.WithCause || forms.WithMorphSeq || forms.WithAmbiguity || forms.WithBuilt || forms.WithPartsGloss || forms.WithStubOnly || forms.WithWholeEntry || forms.WithDictionaryMeaning;
             var reshaped = WordsRowPipeline.BuildAnswer(outcome.Value!, request, label, needsTexts, examples, textSet, examplesHeader, group, withParse,
                 glossWritingSystems: withParse ? outcome.Value!.ParseInfo?.GlossWritingSystems : null,
                 includeReadingFields: includeReadingFields,

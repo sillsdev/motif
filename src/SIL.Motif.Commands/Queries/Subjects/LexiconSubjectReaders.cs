@@ -127,6 +127,7 @@ public sealed class LexiconSubjectReaders(LcmCache cache, AllomorphAttestation? 
         if (needed.Contains("affix")) values["affix"] = entry.LexemeFormOA is IMoAffixForm;
         if (needed.Contains("component") || needed.Contains("complex-form-type")) AddComplexForm(entry, needed, values, flats);
         if (needed.Contains("abstract")) values["abstract"] = entry.LexemeFormOA?.IsAbstract == true;
+        if (needed.Contains("stub")) values["stub"] = IsStubEntry(entry);
         if (RedundancyColumns.Any(needed.Contains)) AddRedundancy(entry, needed, values, flats);
         var guids = needed.Contains("guid");
         if (needed.Contains("senses")) values["senses"] = new JsonArray([.. senses.Select(sense => (JsonNode)SenseJson(sense, includeEntry: false, guids))]);
@@ -350,6 +351,34 @@ public sealed class LexiconSubjectReaders(LcmCache cache, AllomorphAttestation? 
         IMoAffixAllomorph affix => affix.PhoneEnvRC.Concat(affix.PositionRS),
         _ => [],
     };
+
+    private static bool IsStubEntry(ILexEntry entry)
+    {
+        foreach (var reference in entry.EntryRefsOS)
+        {
+            if (reference.RefType == LexEntryRefTags.krtVariant) return false;
+            if (reference.RefType == LexEntryRefTags.krtComplexForm && reference.ComponentLexemesRS.Count > 0) return false;
+        }
+        foreach (var sense in entry.AllSenses)
+            if (HasText(sense.Gloss) || HasText(sense.Definition)) return false;
+        foreach (var msa in entry.MorphoSyntaxAnalysesOC)
+        {
+            if (msa is not IMoStemMsa stem) return false;
+            if (stem.PartOfSpeechRA is not null || stem.InflectionClassRA is not null) return false;
+            if (stem.MsFeaturesOA is { FeatureSpecsOC.Count: > 0 } || stem.ProdRestrictRC.Count > 0) return false;
+        }
+        return true;
+    }
+
+    private static bool HasText(IMultiAccessorBase field)
+    {
+        foreach (var ws in field.AvailableWritingSystemIds)
+        {
+            var text = field.get_String(ws).Text;
+            if (!string.IsNullOrWhiteSpace(text) && text != "***") return true;
+        }
+        return false;
+    }
 
     private static List<IMoForm> AllForms(ILexEntry entry) => [.. entry.LexemeFormOA is { } lexeme ? entry.AlternateFormsOS.Prepend(lexeme) : entry.AlternateFormsOS];
 
