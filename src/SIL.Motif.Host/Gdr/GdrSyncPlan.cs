@@ -78,7 +78,7 @@ public sealed class GdrSyncPlan
     /// did not parse before either.
     /// </summary>
     public GdrCheckResponse Judge(IGdrExampleEvidence evidence, IGdrExampleEvidence? before = null,
-        string? unmeasuredSubject = null)
+        string? unmeasuredSubject = null, string? unmeasuredReason = null)
     {
         ArgumentNullException.ThrowIfNull(evidence);
         var asked = AskedByWritingSystem();
@@ -140,12 +140,14 @@ public sealed class GdrSyncPlan
                 "example word(s) parse, but no analysis uses the morphemes the example row cites. Update the row or the grammar.");
             Add(GdrSyncCodes.ExampleNowParses, nowParses,
                 "word(s) listed as not parsing now parse. Update the section or the rule that lets them through.");
-            Add(GdrSyncCodes.ExampleUnverified, unverified, before is null
-                ? (unmeasuredSubject is null
-                    ? "example word(s) were not measured: no parse of them by this Baseline's grammar. Run " +
-                      "'assess <project> --words <file>' on them; nothing was parsed."
-                    : $"example word(s) were not measured: no parse of them by {unmeasuredSubject}.")
-                : "example word(s) were not measured by this Trial: not among its words, or the parser stopped before an answer.");
+            Add(GdrSyncCodes.ExampleUnverified, unverified, before is not null
+                ? "example word(s) were not measured by this Trial: not among its words, or the parser stopped before an answer."
+                : unmeasuredReason is not null
+                    ? $"example word(s) were not measured on {unmeasuredSubject ?? "this grammar"}: {unmeasuredReason}"
+                    : unmeasuredSubject is null
+                        ? "example word(s) were not measured: no parse of them by this Baseline's grammar. Run " +
+                          "'assess <project> --words <file>' on them; nothing was parsed."
+                        : $"example word(s) were not measured: no parse of them by {unmeasuredSubject}.");
         }
         var findings = _findings.ToList();
         findings.InsertRange(_examplesAt, found);

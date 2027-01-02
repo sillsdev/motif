@@ -23,6 +23,7 @@ using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Tests.Parser;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Jobs;
@@ -171,6 +172,154 @@ public sealed class GdrExampleCheckEvidenceTests(PristineProjectFixture pristine
         Assert.Equal(["sac"], nowParses.Subjects);
         Assert.DoesNotContain(outcome.Value.Findings, finding => finding.Code == GdrSyncCodes.ExampleUnverified);
         Assert.Equal(1, outcome.Value.Counts.ExamplesChecked);
+    }
+
+    [Fact]
+    public void ScratchExampleInvokerPropagatesProjectListedStemRefusalSetting()
+    {
+        var dir = MachineScope.Scratch("motif-gdr-invoker", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var project = Path.Combine(dir, "Test.fwdata");
+            File.WriteAllText(project, "<languageproject />");
+            using (var off = GdrQuery.CreateScratchExampleInvoker(null, project))
+                Assert.False(off.RefusesListedStemGuesses);
+
+            File.WriteAllText(Path.ChangeExtension(project, ".motif.toml"), "[parser]\nrefuse-listed-stem-guesses = true\n");
+            using (var on = GdrQuery.CreateScratchExampleInvoker(null, project))
+                Assert.True(on.RefusesListedStemGuesses);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public void ParseExamplesOnGrammarReadsBatchOutputAndSurfacesFailures()
+    {
+        var dir = MachineScope.Scratch("motif-gdr-parse-examples", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var project = Path.Combine(dir, "Test.fwdata");
+            File.WriteAllText(project, "<languageproject />");
+            var okInvoker = new FakeInvoker
+            {
+                Respond = req =>
+                {
+                    var batch = Assert.IsType<PanGlossRequest.Batch>(req);
+                    Assert.True(batch.CollectAnalyses);
+                    Assert.True(batch.ScreenFirst);
+                    File.WriteAllText(Path.Combine(batch.WorkDirectory!, "out.tsv"), "0\tsac\t1\tok\tsig\n");
+                    return new PanGlossOutcome.Completed("", "", TimeSpan.Zero);
+                },
+            };
+            var ok = GdrQuery.ParseExamplesOnGrammar(project, project, ["sac"], TimeSpan.FromSeconds(5), null, okInvoker);
+            Assert.Null(ok.FailureReason);
+            Assert.True(ok.Readings["sac"].Parsed);
+
+            var readInPartInvoker = new FakeInvoker
+            {
+                Respond = _ => new PanGlossOutcome.Completed("", "Writing-system data for FieldWorks project could not be read", TimeSpan.Zero),
+            };
+            var partial = GdrQuery.ParseExamplesOnGrammar(project, project, ["sac"], TimeSpan.FromSeconds(5), null, readInPartInvoker);
+            Assert.Empty(partial.Readings);
+            Assert.Contains("writing systems", partial.FailureReason, StringComparison.OrdinalIgnoreCase);
+
+            var unavailableInvoker = new FakeInvoker
+            {
+                Respond = _ => new PanGlossOutcome.Unavailable("pangloss binary missing"),
+            };
+            var unavailable = GdrQuery.ParseExamplesOnGrammar(project, project, ["sac"], TimeSpan.FromSeconds(5), null, unavailableInvoker);
+            Assert.Empty(unavailable.Readings);
+            Assert.Contains("pangloss binary missing", unavailable.FailureReason, StringComparison.Ordinal);
+
+            var timedOutInvoker = new FakeInvoker
+            {
+                Respond = _ => new PanGlossOutcome.TimedOut(TimeSpan.FromSeconds(5), "exceeded 5s limit"),
+            };
+            var timedOut = GdrQuery.ParseExamplesOnGrammar(project, project, ["sac"], TimeSpan.FromSeconds(5), null, timedOutInvoker);
+            Assert.Empty(timedOut.Readings);
+            Assert.Contains("5s", timedOut.FailureReason, StringComparison.Ordinal);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public void GuideCheckAtProposalSurfacesScratchParseFailureInsteadOfHidingIt()
+    {
+        var (path, proposalId, _) = ProjectWithDoesNotParseAndProposal("sac");
+        var missingParser = Path.Combine(Path.GetDirectoryName(path)!, "no-such-pangloss");
+
+        var outcome = GdrQuery.Check(
+            new GdrCheckRequest(path, RunBlocks: true, At: proposalId),
+            TestActors.Person, missingParser, new ProposalAfterGrammar.TrialCopyLookup(null, _ => null));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var unverified = Assert.Single(outcome.Value!.Findings, finding => finding.Code == GdrSyncCodes.ExampleUnverified);
+        Assert.DoesNotContain("no parse of them by this Proposal's grammar.", unverified.Message, StringComparison.Ordinal);
+        Assert.Contains(outcome.Value.NotMeasured, item => item.What.Contains("Scratch parse", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void GuideCheckAtProposalIgnoresTrialRowsFromEarlierIntentDigest()
+    {
+        var (path, proposalId, intentDigest) = ProjectWithDoesNotParseAndProposal("sac");
+        BaselineToken baselineToken = null!;
+        InDatabase(path, (_, current) => baselineToken = current);
+        Record(path, "earlier-trial", CanonicalId.Parse(proposalId), Current, [Row("sac", "analysed")],
+            intentDigest: "sha256:" + new string('9', 64));
+
+        var trialCopy = Path.Combine(Path.GetDirectoryName(path)!, "trial-copy-stale.fwdata");
+        File.Copy(path, trialCopy, overwrite: true);
+        var staleTrial = new TrialRecord("trial-old", proposalId, "sha256:" + new string('9', 64), baselineToken, null,
+            new Dictionary<string, string>(), [], false, null, JobStatus.Completed,
+            DateTimeOffset.UtcNow, TrialFreshness.Current);
+        var outcome = GdrQuery.Check(
+            new GdrCheckRequest(path, RunBlocks: false, At: proposalId),
+            TestActors.Person, null, new ProposalAfterGrammar.TrialCopyLookup(staleTrial, _ => trialCopy));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Single(outcome.Value!.Findings, finding => finding.Code == GdrSyncCodes.ExampleUnverified);
+        Assert.DoesNotContain(outcome.Value.Findings, finding => finding.Code == GdrSyncCodes.ExampleNowParses);
+        InDatabase(path, (database, current) =>
+        {
+            var found = GdrExampleEvidenceRepository.ForProposal(database, current, CanonicalId.Parse(proposalId), intentDigest)
+                .Read(["sac"]);
+            Assert.Empty(found);
+        });
+    }
+
+    [Fact]
+    public void ProposalEvidenceRepositorySkipsCandidateRowsFromStaleParserKey()
+    {
+        var (path, proposalId, intentDigest) = ProjectWithDoesNotParseAndProposal("sac");
+        var currentParser = EffectiveParserKey.FromDigest("sha256:" + new string('1', 64), false);
+        var oldParser = EffectiveParserKey.FromDigest("sha256:" + new string('2', 64), false);
+        Record(path, "stale-parser-trial", CanonicalId.Parse(proposalId), Current, [Row("sac", "analysed")],
+            intentDigest: intentDigest, parserKey: oldParser.Value);
+
+        InDatabase(path, (database, current) =>
+        {
+            var found = GdrExampleEvidenceRepository.ForProposal(
+                database, current, CanonicalId.Parse(proposalId), intentDigest, currentParser).Read(["sac"]);
+            Assert.Empty(found);
+        });
+
+        Record(path, "current-parser-trial", CanonicalId.Parse(proposalId), Current, [Row("sac", "no-analysis")],
+            intentDigest: intentDigest, parserKey: currentParser.Value);
+        InDatabase(path, (database, current) =>
+        {
+            var found = GdrExampleEvidenceRepository.ForProposal(
+                database, current, CanonicalId.Parse(proposalId), intentDigest, currentParser).Read(["sac"]);
+            Assert.False(found["sac"].Parsed);
+            Assert.Equal("current-parser-trial", found["sac"].AssessmentId);
+        });
     }
 
     [Fact]
@@ -323,8 +472,19 @@ public sealed class GdrExampleCheckEvidenceTests(PristineProjectFixture pristine
         params AssessedWord[] rows) => Record(path, id, proposal, measured, rows, intentDigest: "intent");
 
     private static void Record(string path, string id, CanonicalId? proposal, Func<BaselineToken, BaselineToken> measured,
-        AssessedWord[] rows, string intentDigest) => InDatabase(path, (database, current) =>
+        AssessedWord[] rows, string intentDigest, string? parserKey = null) => InDatabase(path, (database, current) =>
     {
+        string? invocationId = null;
+        if (parserKey is not null)
+        {
+            invocationId = "inv-" + id;
+            using var connection = database.OpenConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "INSERT INTO AssessmentInvocations (InvocationId, EvidenceJson) VALUES ($inv, $json);";
+            command.Parameters.AddWithValue("$inv", invocationId);
+            command.Parameters.AddWithValue("$json", JsonSerializer.Serialize(new { ExecutableBytesSha256 = parserKey }));
+            command.ExecuteNonQuery();
+        }
         if (proposal is { } trialled && !new ProposalRepository(database).ListIds().Contains(trialled))
             new ProposalRepository(database).SaveRevision(new ProposalRevisionRecord(trialled, intentDigest, "{}", "proposed",
                 null, null, null), TestActors.Person.Identity);
@@ -333,6 +493,15 @@ public sealed class GdrExampleCheckEvidenceTests(PristineProjectFixture pristine
             new AssessmentSubject.Words(Selection.Create("examples", [.. rows.Select(row => row.Word)]), "t", "1"),
             JsonSerializer.Serialize(measured(current), MotifJson.CreateOptions()), "o", "s", "g", "f", "p", 0,
             new AssessmentRecordMaterial.Words(rows)));
+        if (invocationId is not null)
+        {
+            using var connection = database.OpenConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE Assessments SET InvocationId = $inv WHERE AssessmentId = $id;";
+            command.Parameters.AddWithValue("$inv", invocationId);
+            command.Parameters.AddWithValue("$id", id);
+            Assert.Equal(1, command.ExecuteNonQuery());
+        }
     });
 
     private static IReadOnlyList<GdrSyncFinding> Check(string path)
