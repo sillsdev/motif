@@ -1184,6 +1184,75 @@ public sealed class IssueWriterTests : IDisposable
         Assert.True(after.Value.Proposal.Links.Single(l => l.Kind == "blocked-by").Cleared);
     }
 
+    [Fact]
+    public void ListGroupsByLabelPrefixInOrderWithMultipleNoneAndOpenBlockedTotals()
+    {
+        var project = NewProject();
+        Ok(IssueCommands.Add(new AddIssueRequest(project, V, "phon open", Labels: ["layer:phonology"]), As));
+        Ok(IssueCommands.Add(new AddIssueRequest(project, V, "phon blocked", Labels: ["layer:phonology"], BlockedBy: ["BI-1"]), As));
+        var closedLex = Ok(IssueCommands.Add(new AddIssueRequest(project, V, "lex done", Labels: ["layer:lexicon"]), As));
+        Ok(IssueCommands.Close(new CloseIssueRequest(project, V, closedLex.Id, Done: true), As));
+        Ok(IssueCommands.Add(new AddIssueRequest(project, V, "other layer", Labels: ["layer:other"]), As));
+        Ok(IssueCommands.Add(new AddIssueRequest(project, V, "two layers", Labels: ["layer:rules", "layer:fiddly"]), As));
+        Ok(IssueCommands.Add(new AddIssueRequest(project, V, "no layer", Labels: ["area:noun"]), As));
+
+        var response = Listed(project, new ListIssuesRequest(project, V, Limit: 2, GroupBy: "layer:"));
+
+        Assert.Equal(2, response.Items.Count);
+        Assert.Equal(6, response.Total);
+        Assert.Equal(5, response.OpenTotal);
+        Assert.Equal(1, response.BlockedTotal);
+        Assert.Equal("layer:", response.GroupBy);
+        Assert.NotNull(response.NextCursor);
+        Assert.Equal(
+            [
+                new IssueGroupCount("layer:phonology", 2, 2, 1, 0),
+                new IssueGroupCount("layer:lexicon", 1, 0, 0, 1),
+                new IssueGroupCount("layer:rules", 0, 0, 0, 0),
+                new IssueGroupCount("layer:fiddly", 0, 0, 0, 0),
+                new IssueGroupCount("layer:other", 1, 1, 0, 0),
+                new IssueGroupCount("multiple", 1, 1, 0, 0),
+                new IssueGroupCount("none", 1, 1, 0, 0),
+            ],
+            response.Groups);
+    }
+
+    [Fact]
+    public void ListRejectsBlankGroupByPrefix()
+    {
+        var project = NewProject();
+        Assert.False(IssueCommands.List(new ListIssuesRequest(project, V, GroupBy: "   ")).Succeeded);
+    }
+
+    [Fact]
+    public void ListEmitsZeroOpenAndBlockedTotalsInJsonAndFoldsMixedCaseLayers()
+    {
+        var project = NewProject();
+        var item = Ok(IssueCommands.Add(new AddIssueRequest(project, V, "closed phon", Labels: ["Layer:phonology"]), As));
+        Ok(IssueCommands.Close(new CloseIssueRequest(project, V, item.Id, Done: true), As));
+
+        var closed = Listed(project, new ListIssuesRequest(project, V, Closed: true, GroupBy: "layer:"));
+        var json = JsonSerializer.Serialize(closed, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        using var document = JsonDocument.Parse(json);
+        Assert.Equal(0, document.RootElement.GetProperty("openTotal").GetInt32());
+        Assert.Equal(0, document.RootElement.GetProperty("blockedTotal").GetInt32());
+        Assert.Equal(1, closed.Groups!.Count(group => string.Equals(group.Group, "layer:phonology", StringComparison.OrdinalIgnoreCase)));
+        Assert.Equal(1, closed.Groups!.Single(group => group.Group == "layer:phonology").Closed);
+    }
+
+    [Fact]
+    public void ListBoundsGroupsWithinReadBudget()
+    {
+        var project = NewProject();
+        for (var i = 0; i < 120; i++)
+            Ok(IssueCommands.Add(new AddIssueRequest(project, V, $"item-{i:D3}", Labels: [$"area:group-{i:D3}-with-a-descriptive-suffix"]), As));
+
+        var bounded = Listed(project, new ListIssuesRequest(project, V, Limit: 1, GroupBy: "area:"));
+        Assert.True(ReadBudget.EmittedBytes(bounded) <= ReadBudget.Bytes);
+        Assert.True(bounded.GroupsOmitted > 0);
+        Assert.Equal(122, bounded.Groups!.Count + bounded.GroupsOmitted);
+    }
+
     private static MotifIssueNew New(string title, IReadOnlyDictionary<string, string>? data = null) =>
         new(title, null, null, null, "test", null, data ?? new Dictionary<string, string>());
 }
