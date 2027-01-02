@@ -77,8 +77,9 @@ public sealed class SetAttributionDraftTests(PristineProjectFixture pristine)
         var untagged = Finalize("imported", tagIt: false);
         Assert.Contains("1 new entry cites", Assert.Single(untagged.Warnings!), StringComparison.Ordinal);
         Assert.Null(Finalize("tagged", tagIt: true).Warnings);
+        Assert.Null(Finalize("cc0-imported", tagIt: false, source: "apertium-sme@1b2c3d4 CC0-1.0").Warnings);
 
-        SIL.Motif.Contract.Responses.ProposalFinalizedResponse Finalize(string draft, bool tagIt)
+        SIL.Motif.Contract.Responses.ProposalFinalizedResponse Finalize(string draft, bool tagIt, string source = Tag)
         {
             Assert.True(ProposalCommands.New(new(path, "1.0", draft, "Add " + draft), TestActors.Person).Succeeded);
             var authored = ProposalCommands.ComposeIntent(new(path, "1.0", draft, "compose-author-lexical-entry",
@@ -87,13 +88,13 @@ public sealed class SetAttributionDraftTests(PristineProjectFixture pristine)
                     form = draft + "tu", formWs = vernacular, gloss = draft, analysisWs = analysis,
                     morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
                     msa = new { kind = "stem", category },
-                }), OperationCitation.Create(Tag)), TestActors.Person);
+                }), OperationCitation.Create(source)), TestActors.Person);
             Assert.True(authored.Succeeded, authored.Refusal?.Message);
             if (tagIt)
             {
                 var entry = authored.Value!.Operations.Single(operation => operation.Kind == LexDbEntriesOperationKinds.Create).EntityId;
                 var tagged = ProposalCommands.ComposeIntent(new(path, "1.0", draft, "compose-set-entry-attribution",
-                    JsonSerializer.Serialize(new { tag = Tag, entries = new[] { new { entry } } })), TestActors.Person);
+                    JsonSerializer.Serialize(new { tag = source, entries = new[] { new { entry } } })), TestActors.Person);
                 Assert.True(tagged.Succeeded, tagged.Refusal?.Message);
             }
             var id = ProposalCommands.Show(new(path, "1.0", draft), TestActors.Person).Value!.ProposalId;

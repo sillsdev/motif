@@ -1,0 +1,1 @@
+- Dry Run and `finalize` no longer warn about a missing Attribution tag when a new entry cites a CC0 or public-domain source (such as `CC0`, `CC0-1.0`, `Public Domain`, `PD`, `PDM`, or `Unlicense`) (#2452).
