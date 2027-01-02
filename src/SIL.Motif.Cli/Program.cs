@@ -102,11 +102,12 @@ internal static int? JobWaitExitCode(SIL.Motif.Contract.Jobs.JobStatus status) =
     _ => null,
 };
 
-/// <summary>The exit code a waited Trial's gate maps to: 0 green, <see cref="FailureEnvelope.TrialLossExitCode"/> loss, the refusal code otherwise.</summary>
+/// <summary>The exit code a waited Trial's gate maps to: 0 green, <see cref="FailureEnvelope.TrialLossExitCode"/> loss, <see cref="FailureEnvelope.TrialHeldExitCode"/> when fully measured and held for review, the refusal code otherwise.</summary>
 internal static int TrialGateExitCode(TrialGate gate) => gate.State switch
 {
     TrialGateState.Green => 0,
     TrialGateState.Loss => FailureEnvelope.TrialLossExitCode,
+    TrialGateState.Unmeasured when TrialGateEvaluation.IsHeldForReview(gate) => FailureEnvelope.TrialHeldExitCode,
     _ => FailureEnvelope.ExitCodeFor(FailureReason.Refused),
 };
 

@@ -150,6 +150,47 @@ public sealed class TrialGateReasonTextTests
     }
 
     [Fact]
+    public void IsHeldForReviewSeparatesMeasuredReviewHoldsFromUnmeasuredHolds()
+    {
+        HashSet<TrialHoldKind> reviewKinds =
+        [
+            TrialHoldKind.LostGoldReadings,
+            TrialHoldKind.HeldWords,
+            TrialHoldKind.DoubledWords,
+            TrialHoldKind.SplitListedWords,
+            TrialHoldKind.OpenWords,
+            TrialHoldKind.ParserWork,
+        ];
+
+        foreach (var kind in Enum.GetValues<TrialHoldKind>())
+        {
+            var gate = new TrialGate(
+                kind == TrialHoldKind.LostWords ? TrialGateState.Loss
+                : kind == TrialHoldKind.DroppedGrammar ? TrialGateState.DroppedGrammar
+                : TrialGateState.Unmeasured,
+                "Holds: test.", 0, [], [], [])
+            {
+                Holds = [new TrialHold(kind, 1, [], "remedy", null)],
+            };
+            Assert.Equal(reviewKinds.Contains(kind), TrialGateEvaluation.IsHeldForReview(gate));
+        }
+
+        Assert.False(TrialGateEvaluation.IsHeldForReview(
+            new TrialGate(TrialGateState.Unmeasured, "Holds: legacy.", 0, [], [], [])));
+        Assert.False(TrialGateEvaluation.IsHeldForReview(
+            new TrialGate(TrialGateState.Green, null, 0, [], [], []) { Holds = [] }));
+        Assert.False(TrialGateEvaluation.IsHeldForReview(
+            new TrialGate(TrialGateState.Unmeasured, "Holds: both.", 0, [], [], [])
+            {
+                Holds =
+                [
+                    new TrialHold(TrialHoldKind.HeldWords, 1, [], "remedy", null),
+                    new TrialHold(TrialHoldKind.StoppedWords, 1, [], "remedy", null),
+                ],
+            }));
+    }
+
+    [Fact]
     public void AGateSavedWithoutTypedHoldsReadsAndWritesWithoutThem()
     {
         const string Saved = """{"state":"unmeasured","reason":"Holds: x.","lostWords":0,"expectedLosses":[],"unexpectedLosses":[],"stoppedWords":[]}""";

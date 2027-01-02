@@ -2383,6 +2383,49 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
         Assert.Equal(0, SIL.Motif.Cli.Program.TrialGateExitCode(gate with { State = TrialGateState.Green }));
     }
 
+    [Fact]
+    public void TrialGateExitCodeSeparatesHeldForReviewFromNotMeasured()
+    {
+        TrialGate WithHold(TrialGateState state, params TrialHoldKind[] kinds) =>
+            new(state, state == TrialGateState.Green ? null : "Holds: test.", 0, [], [], [])
+            {
+                Holds = [.. kinds.Select(kind => new TrialHold(kind, 1, [], "remedy", null))],
+            };
+
+        foreach (var kind in new[]
+        {
+            TrialHoldKind.LostGoldReadings,
+            TrialHoldKind.HeldWords,
+            TrialHoldKind.DoubledWords,
+            TrialHoldKind.SplitListedWords,
+            TrialHoldKind.OpenWords,
+            TrialHoldKind.ParserWork,
+        })
+        {
+            Assert.Equal(FailureEnvelope.TrialHeldExitCode,
+                SIL.Motif.Cli.Program.TrialGateExitCode(WithHold(TrialGateState.Unmeasured, kind)));
+        }
+
+        Assert.Equal(FailureEnvelope.TrialHeldExitCode,
+            SIL.Motif.Cli.Program.TrialGateExitCode(WithHold(TrialGateState.Unmeasured,
+                TrialHoldKind.HeldWords, TrialHoldKind.OpenWords)));
+        Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.Refused),
+            SIL.Motif.Cli.Program.TrialGateExitCode(WithHold(TrialGateState.Unmeasured,
+                TrialHoldKind.HeldWords, TrialHoldKind.StoppedWords)));
+        Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.Refused),
+            SIL.Motif.Cli.Program.TrialGateExitCode(WithHold(TrialGateState.Unmeasured, TrialHoldKind.UnidentifiedReading)));
+        Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.Refused),
+            SIL.Motif.Cli.Program.TrialGateExitCode(WithHold(TrialGateState.Unmeasured, TrialHoldKind.UnjudgedOpenWords)));
+        Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.Refused),
+            SIL.Motif.Cli.Program.TrialGateExitCode(WithHold(TrialGateState.Unmeasured, TrialHoldKind.GatePolicy)));
+        Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.Refused),
+            SIL.Motif.Cli.Program.TrialGateExitCode(WithHold(TrialGateState.DroppedGrammar, TrialHoldKind.DroppedGrammar)));
+        Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.Refused),
+            SIL.Motif.Cli.Program.TrialGateExitCode(new TrialGate(TrialGateState.Unmeasured, "Legacy.", 0, [], [], [])));
+        Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.Refused),
+            SIL.Motif.Cli.Program.TrialGateExitCode(WithHold(TrialGateState.Unmeasured)));
+    }
+
     private static ReviewAssertion Approved(string form) => new(form, form,
         new ApprovedMorphology([new ApprovedMorph(form, Msa, null, [])]), ReferenceAuthority.Human,
         "actor", "revision", true, false, true, []);
