@@ -892,20 +892,54 @@ public static partial class ProposalCommands
             if (isAgent && pendingChanges && OverwriteRefusal(
                     project, draftName, draft, earlierProvenance, replacedSet, steps, composed) is { } overwrite)
                 return CommandOutcome<ComposedOperationsResponse[]>.Refused(overwrite);
+            var replacedDraftOps = isAgent && pendingChanges
+                ? draft.Operations.Where(operation => replacedSet.Contains(operation.OperationId))
+                    .ToDictionary(operation => operation.OperationId, StringComparer.Ordinal)
+                : null;
             draft.Operations = draft.Operations.Where(operation => !replacedSet.Contains(operation.OperationId)).ToList();
             var composeCall = draft.ComposerProvenance
                 .Select(recorded => recorded.TryGetProperty("composeCall", out var earlier) && earlier.ValueKind == JsonValueKind.Number ? earlier.GetInt32() + 1 : 0)
                 .DefaultIfEmpty(0).Max();
             foreach (var (step, result, stepPosition) in steps.Zip(composed, (step, result) => (step, result)).Select((pair, at) => (pair.step, pair.result, at)))
             {
+                // An edit an agent makes over a person's pending one stays the person's to remove and keeps its metadata.
+                var overPersons = pendingChanges && (stepReplacedOps[stepPosition].Any(operation =>
+                        !StagedByAgent(earlierProvenance, operation)) ||
+                    recordedIdentities.MayShare(step) && draft.ComposerProvenance.Any(provenance =>
+                        SharesIdentity(provenance, step) && !IsAgentStaged(provenance)));
+                var stepReplacedIds = isAgent && overPersons
+                    ? stepReplacedOps[stepPosition].Select(operation => operation.OperationId.Value)
+                        .ToHashSet(StringComparer.Ordinal)
+                    : null;
+                var reusablePrior = isAgent && overPersons && replacedDraftOps is not null
+                    ? GroupReplacedByWhat(stepReplacedOps[stepPosition]
+                        .Where(operation => !StagedByAgent(earlierProvenance, operation))
+                        .Select(operation => replacedDraftOps.GetValueOrDefault(operation.OperationId.Value))
+                        .OfType<DraftOperation>())
+                    : null;
+                var priorProvenanceDetails = isAgent && overPersons
+                    ? ExtractPreservedProvenance(draft.ComposerProvenance, entry =>
+                        !IsAgentStaged(entry) &&
+                        (recordedIdentities.MayShare(step) && SharesIdentity(entry, step) ||
+                         (ProvenanceOperationIds(entry) ?? []).Any(stepReplacedIds!.Contains)))
+                    : null;
                 // A step that is a row of the pending list tags its operations with the change and its fit check.
-                var changeId = step.PendingRow is null || result.Added.Length == 0 ? null : CanonicalId.Mint().Value;
+                var changeId = result.Added.Length == 0 ? null
+                    : (isAgent && overPersons ? priorProvenanceDetails?.ChangeId : null) ??
+                      (step.PendingRow is null ? null : CanonicalId.Mint().Value);
                 foreach (var declared in result.Added)
                 {
                     var authored = ToDraftOperation(declared);
-                    authored.Cite(step.Citation);
-                    if (stepGuides[stepPosition] is { } guideRefs) authored.CiteGuides(guideRefs);
-                    if (changeId is not null)
+                    var preserved = reusablePrior is not null ? TakeMatchingPrior(reusablePrior, authored) : null;
+                    if (preserved is not null)
+                        MergePendingMetadata(authored, preserved.Provenance, preserved.Extensions,
+                            step.Citation, stepGuides[stepPosition]);
+                    else
+                    {
+                        authored.Cite(step.Citation);
+                        if (stepGuides[stepPosition] is { } guideRefs) authored.CiteGuides(guideRefs);
+                    }
+                    if (authored.Extensions is null && changeId is not null && step.PendingRow is not null)
                         authored.Extensions = JsonSerializer.SerializeToElement(new
                         {
                             changeId,
@@ -917,11 +951,6 @@ public static partial class ProposalCommands
                 if (result.Added.Length > 0 && ComposerVerbNames.Of(step.Composer) is null)
                     throw new InvalidOperationException(
                         $"Composer '{step.Composer}' stages operations but names no verb. Add it to ComposerVerbNames.StagingPathVerbs so Apply can name who made them.");
-                // An edit an agent makes over a person's pending one stays the person's to remove.
-                var overPersons = pendingChanges && (stepReplacedOps[stepPosition].Any(operation =>
-                        !StagedByAgent(earlierProvenance, operation)) ||
-                    recordedIdentities.MayShare(step) && draft.ComposerProvenance.Any(provenance =>
-                        SharesIdentity(provenance, step) && !IsAgentStaged(provenance)));
                 var recordsStager = step.PendingRow is not null || pendingChanges;
                 if (recordedIdentities.MayShare(step))
                     draft.ComposerProvenance.RemoveAll(provenance => SharesIdentity(provenance, step));
@@ -950,22 +979,27 @@ public static partial class ProposalCommands
                 if (result.Added.Length > 0 || EditsCreatedNaturalClass(step, result.Input, createdNaturalClasses))
                 {
                     recordedIdentities.Add(step.Composer, result.Input);
+                    var mergedGuides = isAgent && overPersons
+                        ? MergeGuideIdLists(priorProvenanceDetails?.Guides, stepGuides[stepPosition]?.Sections)
+                        : stepGuides[stepPosition] is { Sections.Count: > 0 } cited
+                            ? cited.Sections.Select(section => section.ToString("D")).ToArray() : null;
                     draft.ComposerProvenance.Add(JsonSerializer.SerializeToElement(new
                         {
                             composer = step.Composer,
                             input = result.Input,
                             operationIds = result.Added.Select(operation => operation.OperationId.Value).ToArray(),
                             changeId,
-                            kind = step.PendingRow?.Kind,
-                            word = step.PendingRow?.Subject,
-                            displayReading = step.PendingRow?.Summary,
-                            stagedBy = recordsStager ? actor.Identity : null,
+                            kind = step.PendingRow?.Kind ?? (isAgent && overPersons ? priorProvenanceDetails?.Kind : null),
+                            word = step.PendingRow?.Subject ?? (isAgent && overPersons ? priorProvenanceDetails?.Word : null),
+                            displayReading = step.PendingRow?.Summary ?? (isAgent && overPersons ? priorProvenanceDetails?.DisplayReading : null),
+                            stagedBy = isAgent && overPersons && priorProvenanceDetails?.StagedBy is not null
+                                ? priorProvenanceDetails.StagedBy
+                                : recordsStager ? actor.Identity : null,
                             stagedByAgent = recordsStager ? isAgent && !overPersons : (bool?)null,
-                            expandedFrom = step.ExpandedFrom,
-                            target = step.Target,
-                            guides = stepGuides[stepPosition] is { Sections.Count: > 0 } cited
-                                ? cited.Sections.Select(section => section.ToString("D")).ToArray() : null,
-                            label = step.Label,
+                            expandedFrom = step.ExpandedFrom ?? (isAgent && overPersons ? priorProvenanceDetails?.ExpandedFrom : null),
+                            target = step.Target ?? (isAgent && overPersons ? priorProvenanceDetails?.Target : null),
+                            guides = mergedGuides,
+                            label = step.Label ?? (isAgent && overPersons ? priorProvenanceDetails?.Label : null),
                             authored = AuthoredWhenChanged(step, result.Input),
                             composeCall,
                             position = stepPosition,

@@ -242,6 +242,216 @@ public sealed class PendingActorCheckTests(PristineProjectFixture pristine)
         Assert.Equal(before, DraftJson(path));
     }
 
+    [Fact]
+    public void AgentRepeatingAPersonsAllomorphOrderWithoutCitationKeepsCitationGuideAndChangeId()
+    {
+        var (path, entry, forms) = ProjectWithAlternates();
+        var citation = SIL.Motif.Contract.Model.OperationCitation.Create("Steere 1870", "p. 142");
+        using (GuideCitation.Enter(["GDR-1"]))
+        {
+            var mine = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, PendingChanges.DraftName,
+                "order-allomorphs", JsonSerializer.Serialize(new
+                {
+                    target = entry,
+                    expectedAlternates = Orders[0].Select(index => forms[index]).ToArray(),
+                    alternates = Orders[2].Select(index => forms[index]).ToArray(),
+                }), Citation: citation), TestActors.Person);
+            Assert.True(mine.Succeeded, mine.Refusal?.Message);
+        }
+        var changeId = CanonicalId.Mint().Value;
+        StampPendingListDetails(path, changeId, "word-kind", "qa", "qa reading");
+        var beforeDraft = ProposalCommands.DeserializeDraft(DraftJson(path));
+        var beforeGuides = beforeDraft.Operations
+            .Select(op => SIL.Motif.Contract.Model.OperationGuideRefs.FromProvenance(op.Provenance)?.Sections ?? [])
+            .First(sections => sections.Count > 0);
+
+        using (GuideCitation.Enter(["GDR-2"]))
+        {
+            var repeated = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, PendingChanges.DraftName,
+                "order-allomorphs", JsonSerializer.Serialize(new
+                {
+                    target = entry,
+                    expectedAlternates = Orders[2].Select(index => forms[index]).ToArray(),
+                    alternates = Orders[2].Select(index => forms[index]).ToArray(),
+                })), TestActors.Agent);
+            Assert.True(repeated.Succeeded, repeated.Refusal?.Message);
+        }
+
+        var afterDraft = ProposalCommands.DeserializeDraft(DraftJson(path));
+        Assert.NotEmpty(afterDraft.Operations);
+        foreach (var operation in afterDraft.Operations)
+        {
+            Assert.Equal(citation, SIL.Motif.Contract.Model.OperationCitation.FromProvenance(operation.Provenance));
+            var guideRefs = SIL.Motif.Contract.Model.OperationGuideRefs.FromProvenance(operation.Provenance);
+            Assert.NotNull(guideRefs);
+            Assert.Equal(SIL.Motif.Contract.Model.OperationGuideRefs.Person, guideRefs.By);
+            Assert.Equal(2, guideRefs.Sections.Count);
+            Assert.Equal(beforeGuides[0], guideRefs.Sections[0]);
+            Assert.Equal(changeId, operation.Extensions?.GetProperty("changeId").GetString());
+        }
+        var provenance = afterDraft.ComposerProvenance.Single(entryItem =>
+            entryItem.TryGetProperty("composer", out var composer) && composer.GetString() == "OrderAllomorphs");
+        Assert.Equal(changeId, provenance.GetProperty("changeId").GetString());
+        Assert.Equal("word-kind", provenance.GetProperty("kind").GetString());
+        Assert.Equal("qa", provenance.GetProperty("word").GetString());
+        Assert.Equal("qa reading", provenance.GetProperty("displayReading").GetString());
+        Assert.Equal(TestActors.Person.Identity, provenance.GetProperty("stagedBy").GetString());
+        Assert.False(provenance.GetProperty("stagedByAgent").GetBoolean());
+        var provenanceGuides = provenance.GetProperty("guides").EnumerateArray().Select(item => item.GetString()).ToArray();
+        Assert.Equal(2, provenanceGuides.Length);
+        Assert.Equal(beforeGuides[0].ToString("D"), provenanceGuides[0]);
+    }
+
+    [Fact]
+    public void AgentRepeatingAPersonsAllomorphOrderWithAdditionalCitationMergesBoth()
+    {
+        var (path, entry, forms) = ProjectWithAlternates();
+        var firstCitation = SIL.Motif.Contract.Model.OperationCitation.Create("Steere 1870", "p. 142");
+        var secondCitation = SIL.Motif.Contract.Model.OperationCitation.Create("Nurse 1983", "s. 4");
+        using (GuideCitation.Enter(["GDR-1"]))
+        {
+            var mine = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, PendingChanges.DraftName,
+                "order-allomorphs", JsonSerializer.Serialize(new
+                {
+                    target = entry,
+                    expectedAlternates = Orders[0].Select(index => forms[index]).ToArray(),
+                    alternates = Orders[2].Select(index => forms[index]).ToArray(),
+                }), Citation: firstCitation), TestActors.Person);
+            Assert.True(mine.Succeeded, mine.Refusal?.Message);
+        }
+        var changeId = CanonicalId.Mint().Value;
+        StampPendingListDetails(path, changeId, "word-kind", "qa", "qa reading");
+        var firstSection = ProposalCommands.DeserializeDraft(DraftJson(path)).Operations
+            .SelectMany(op => SIL.Motif.Contract.Model.OperationGuideRefs.FromProvenance(op.Provenance)?.Sections ?? [])
+            .First();
+
+        using (GuideCitation.Enter(["GDR-1", "GDR-2"]))
+        {
+            var repeated = ProposalCommands.ComposeIntent(new ComposeIntentRequest(path, Version, PendingChanges.DraftName,
+                "order-allomorphs", JsonSerializer.Serialize(new
+                {
+                    target = entry,
+                    expectedAlternates = Orders[2].Select(index => forms[index]).ToArray(),
+                    alternates = Orders[2].Select(index => forms[index]).ToArray(),
+                }), Citation: secondCitation), TestActors.Agent);
+            Assert.True(repeated.Succeeded, repeated.Refusal?.Message);
+        }
+
+        var afterDraft = ProposalCommands.DeserializeDraft(DraftJson(path));
+        foreach (var operation in afterDraft.Operations)
+        {
+            var mergedCitation = SIL.Motif.Contract.Model.OperationCitation.FromProvenance(operation.Provenance);
+            Assert.NotNull(mergedCitation);
+            Assert.Contains("Steere 1870, p. 142", mergedCitation.ToString(), StringComparison.Ordinal);
+            Assert.Contains("Nurse 1983, s. 4", mergedCitation.ToString(), StringComparison.Ordinal);
+            var guideRefs = SIL.Motif.Contract.Model.OperationGuideRefs.FromProvenance(operation.Provenance);
+            Assert.NotNull(guideRefs);
+            Assert.Equal(SIL.Motif.Contract.Model.OperationGuideRefs.Person, guideRefs.By);
+            Assert.Equal(2, guideRefs.Sections.Count);
+            Assert.Equal(firstSection, guideRefs.Sections[0]);
+            Assert.Equal(guideRefs.Sections.Distinct().Count(), guideRefs.Sections.Count);
+            Assert.Equal(changeId, operation.Extensions?.GetProperty("changeId").GetString());
+        }
+        var provenance = afterDraft.ComposerProvenance.Single(entryItem =>
+            entryItem.TryGetProperty("composer", out var composer) && composer.GetString() == "OrderAllomorphs");
+        Assert.Equal(changeId, provenance.GetProperty("changeId").GetString());
+        Assert.False(provenance.GetProperty("stagedByAgent").GetBoolean());
+        var provenanceGuides = provenance.GetProperty("guides").EnumerateArray().Select(item => item.GetString()).ToArray();
+        Assert.Equal(2, provenanceGuides.Length);
+        Assert.Equal(provenanceGuides.Distinct(StringComparer.Ordinal).Count(), provenanceGuides.Length);
+    }
+
+    [Fact]
+    public void AgentRepeatingAPersonsSetGlossKeepsOrMergesCitationAndGuideRefs()
+    {
+        var path = Project();
+        var sense = CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value;
+        var firstCitation = SIL.Motif.Contract.Model.OperationCitation.Create("Steere 1870", "p. 142");
+        var secondCitation = SIL.Motif.Contract.Model.OperationCitation.Create("Nurse 1983", "s. 4");
+        using (GuideCitation.Enter(["GDR-1"]))
+        {
+            Assert.True(ProposalCommands.AddSetGloss(
+                new AddSetGlossRequest(path, Version, PendingChanges.DraftName, sense, "en", "gloss"),
+                TestActors.Person, firstCitation).Succeeded);
+        }
+        var firstSection = ProposalCommands.DeserializeDraft(DraftJson(path)).Operations
+            .SelectMany(op => SIL.Motif.Contract.Model.OperationGuideRefs.FromProvenance(op.Provenance)?.Sections ?? [])
+            .Single();
+
+        using (GuideCitation.Enter(["GDR-2"]))
+        {
+            Assert.True(ProposalCommands.AddSetGloss(
+                new AddSetGlossRequest(path, Version, PendingChanges.DraftName, sense, "en", "gloss"),
+                TestActors.Agent, citation: null).Succeeded);
+        }
+        var afterFirst = Assert.Single(ProposalCommands.DeserializeDraft(DraftJson(path)).Operations);
+        Assert.Equal(firstCitation, SIL.Motif.Contract.Model.OperationCitation.FromProvenance(afterFirst.Provenance));
+        var firstGuides = SIL.Motif.Contract.Model.OperationGuideRefs.FromProvenance(afterFirst.Provenance);
+        Assert.NotNull(firstGuides);
+        Assert.Equal(SIL.Motif.Contract.Model.OperationGuideRefs.Person, firstGuides.By);
+        Assert.Equal(2, firstGuides.Sections.Count);
+        Assert.Equal(firstSection, firstGuides.Sections[0]);
+
+        using (GuideCitation.Enter(["GDR-1"]))
+        {
+            Assert.True(ProposalCommands.AddSetGloss(
+                new AddSetGlossRequest(path, Version, PendingChanges.DraftName, sense, "en", "gloss"),
+                TestActors.Agent, secondCitation).Succeeded);
+        }
+        var afterSecond = Assert.Single(ProposalCommands.DeserializeDraft(DraftJson(path)).Operations);
+        var mergedCitation = SIL.Motif.Contract.Model.OperationCitation.FromProvenance(afterSecond.Provenance);
+        Assert.NotNull(mergedCitation);
+        Assert.Contains("Steere 1870, p. 142", mergedCitation.ToString(), StringComparison.Ordinal);
+        Assert.Contains("Nurse 1983, s. 4", mergedCitation.ToString(), StringComparison.Ordinal);
+        var secondGuides = SIL.Motif.Contract.Model.OperationGuideRefs.FromProvenance(afterSecond.Provenance);
+        Assert.Equal(firstGuides.Sections, secondGuides!.Sections);
+        Assert.Equal(SIL.Motif.Contract.Model.OperationGuideRefs.Person, secondGuides.By);
+    }
+
+    [Fact]
+    public void MergePendingMetadataKeepsPersonsCitationAndGuideRefsWhenIncomingAreNull()
+    {
+        var section = Guid.NewGuid();
+        var citation = SIL.Motif.Contract.Model.OperationCitation.Create("Steere 1870", "p. 142");
+        var guides = new SIL.Motif.Contract.Model.OperationGuideRefs(
+            SIL.Motif.Contract.Model.OperationGuideRefs.Person, [section]);
+        var changeId = CanonicalId.Mint().Value;
+        var prior = new DraftOperation { OperationId = CanonicalId.Mint().Value, Kind = "k" };
+        prior.Cite(citation);
+        prior.CiteGuides(guides);
+        prior.Extensions = JsonSerializer.SerializeToElement(new { changeId });
+
+        var replacement = new DraftOperation { OperationId = CanonicalId.Mint().Value, Kind = "k" };
+        ProposalCommands.MergePendingMetadata(replacement, prior.Provenance, prior.Extensions, null, null);
+
+        Assert.Equal(citation, SIL.Motif.Contract.Model.OperationCitation.FromProvenance(replacement.Provenance));
+        var actualGuides = SIL.Motif.Contract.Model.OperationGuideRefs.FromProvenance(replacement.Provenance);
+        Assert.NotNull(actualGuides);
+        Assert.Equal(guides.By, actualGuides.By);
+        Assert.Equal(guides.Sections, actualGuides.Sections);
+        Assert.Equal(changeId, replacement.Extensions?.GetProperty("changeId").GetString());
+    }
+
+    private static void StampPendingListDetails(string path, string changeId, string kind, string word, string displayReading)
+    {
+        using var database = ProjectMotifDatabase.Open(path);
+        var repository = new ProposalRepository(database);
+        var current = repository.GetDraft(PendingChanges.DraftName).ProposalJson!;
+        var draft = ProposalCommands.DeserializeDraft(current);
+        foreach (var operation in draft.Operations)
+            operation.Extensions = JsonSerializer.SerializeToElement(new { changeId });
+        for (var index = 0; index < draft.ComposerProvenance.Count; index++)
+        {
+            var entry = System.Text.Json.Nodes.JsonNode.Parse(draft.ComposerProvenance[index].GetRawText())!.AsObject();
+            entry["changeId"] = changeId;
+            entry["kind"] = kind;
+            entry["word"] = word;
+            entry["displayReading"] = displayReading;
+            draft.ComposerProvenance[index] = JsonSerializer.SerializeToElement(entry);
+        }
+        Assert.True(repository.TrySaveDraft(PendingChanges.DraftName, current, ProposalCommands.SerializeDraft(draft)));
+    }
+
     private static readonly int[][] Orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
 
     private void AssertAPersonsOrderStands(

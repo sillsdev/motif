@@ -1,0 +1,3 @@
+- Unrelated `lexical/lexDb/createEntries` operations in one `compose-batch` no longer depend on the entry created before them, so removing one entry (and what it owns) leaves later entries untouched (#2825).
+- Repeating a person's pending edit without changing its value keeps the person's source citation, Guide sections, `changeId`, and pending-list details, merging any additional citation or Guide sections without duplicates (#2840).
+- `test.ps1` removes its disk fixture cache under `bin/.cache/test-fixtures/<Configuration>` in its `finally` block (and removes the parent folder when empty), leaving no generated `.fwdata` files behind in the worktree (#2812).
