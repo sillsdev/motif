@@ -38,8 +38,12 @@ public sealed partial class PendingTrialArgvTests
         using var summary = JsonDocument.Parse(read.Output);
         AssertTimes(summary.RootElement);
 
-        var text = CliInProcess.Run(root, parser, true, "trial", "--project", path, draftId);
+        var text = CliInProcess.Run(root, parser, true, "trial", "--project", path, draftId, "--verbose");
         Assert.Contains("Took ", text.Output, StringComparison.Ordinal);
+        var tableLines = text.Error.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Contains(tableLines, line => line == "Trial phases (seconds):");
+        Assert.Contains(tableLines, line => line.TrimStart().StartsWith("cli-report", StringComparison.Ordinal));
+        Assert.Contains(tableLines, line => line.TrimStart().StartsWith("total", StringComparison.Ordinal));
     }
 
     // The phases that are not parts of another one add up to the total, and stay small in the answer.
