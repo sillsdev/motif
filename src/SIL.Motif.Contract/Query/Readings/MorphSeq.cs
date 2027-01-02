@@ -59,8 +59,8 @@ public sealed record MorphItem(string Kind, string Value, string Text)
                 return morph => morph.KindId == MorphKinds.Stem && morph.Lexicon?.RootClasses is { } classes &&
                                 classes.Any(name => string.Equals(name, category, StringComparison.OrdinalIgnoreCase));
             default:
-                // A class token names a label sense's gloss in any writing system, the kind, or the inflection type.
-                return morph => morph.Lexicon is { LabelSenses: var senses } && senses.Any(sense => sense.Glosses.Values.Any(gloss => string.Equals(gloss, Value, StringComparison.OrdinalIgnoreCase))) ||
+                // A class token names any sense's gloss (sub-senses included), the kind, or the inflection type.
+                return morph => morph.Lexicon is { Senses: { } senses } && senses.Any(sense => sense.Glosses.Values.Any(gloss => string.Equals(gloss, Value, StringComparison.OrdinalIgnoreCase))) ||
                                 string.Equals(morph.KindId, Value, StringComparison.OrdinalIgnoreCase) ||
                                 string.Equals(morph.InflType, Value, StringComparison.OrdinalIgnoreCase);
         }
