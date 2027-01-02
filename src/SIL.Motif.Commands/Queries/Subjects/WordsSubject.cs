@@ -192,9 +192,6 @@ internal sealed record WordsStore(
 /// <summary>The <c>words</c> subject: one row per word type of a corpus, a word list or the project's Texts, read by the corpus forms engine.</summary>
 internal static class WordsSubject
 {
-    /// <summary>The column that names the approved ambiguity patterns covering a word (#1467).</summary>
-    internal const string PatternColumn = "pattern";
-
     private static readonly string[] Sources = ["corpus", "corpus:<paths>", "file:<words>", "texts", "texts:<guids>", "examples"];
 
     /// <summary>Reads the pairs of the words' source (<c>--pair</c>), paged as words are.</summary>
@@ -229,7 +226,7 @@ internal static class WordsSubject
                 return Refuse($"{retired} is retired from words; +{WordsAnswer.ParsePreset} lists each reading's morphs with their spans, ids and lexicon: read the readings at one state with --at, and a second state with a second read.", argument, [],
                     "motif query words --in corpus:<words.tsv> --project <fwdata> --at baseline --select form,+" + WordsAnswer.ParsePreset);
         var patternNext = next + " --project <fwdata> --at baseline --select form,pattern";
-        if (new[] { request.Where, request.Sort, request.Group, request.Having }.Any(text => WordsAnswer.Names(text, PatternColumn)))
+        if (new[] { request.Where, request.Sort, request.Group, request.Having }.Any(text => WordsAnswer.Names(text, WordsRowPipeline.PatternColumn)))
             return Refuse("pattern is a column of rows: it names the approved ambiguity patterns that cover the word, so select it; filter with --where 'ambiguity exists' and read the pattern column of those rows.", "select", [], patternNext);
         if (WordsAnswer.Names(request.Group, "guide"))
             return Refuse("guide lists several sections for a word, so a group cannot count by it; group by another column, or read the rows with --where 'guide is <section>'.", "group", [], next + " --project <fwdata> --where 'guide exists'");
@@ -287,7 +284,7 @@ internal static class WordsSubject
         if (wantsDisposition && string.IsNullOrWhiteSpace(request.ProjectPath))
             return Refuse("disposition reads the project's standing word type dispositions: give --project <fwdata>.", "project", [], next + " --project <fwdata> --where 'disposition exists'");
         var wantsGuide = new[] { request.Where, request.Select, request.Sort }.Any(text => WordsAnswer.Names(text, "guide"));
-        var wantsPattern = WordsAnswer.Names(plainSelect, PatternColumn);
+        var wantsPattern = WordsAnswer.Names(plainSelect, WordsRowPipeline.PatternColumn);
         if (wantsPattern && (string.IsNullOrWhiteSpace(request.ProjectPath) || request.At is null))
             return Refuse("pattern reads the project's Guide and the readings of the grammar at a state: give --project <fwdata> and --at (baseline, a Proposal id or trial:<jobId>).", string.IsNullOrWhiteSpace(request.ProjectPath) ? "project" : "at", [], patternNext);
         wantsGuide |= wantsPattern;
@@ -422,61 +419,19 @@ internal static class WordsSubject
             if (output is not null)
                 return Marked(WordsOutStream.Write(outcome.Value!, request, output, offset, label, needsTexts, examples, textSet, examplesHeader,
                     group, withParse, presets, chosenPresets, plainSelect, declaredChanges, store, actor, cancellationToken), outcome.Value!.PageMark);
-            var response = ProjectionJson.ToNode(outcome.Value!)!.AsObject();
-            if (withParse && response["rows"] is JsonArray engineRows && engineRows.Count == outcome.Value!.Rows.Count && outcome.Value.ParseInfo is { } parseInfo)
-                for (var index = 0; index < engineRows.Count; index++)
-                    engineRows[index]![WordsAnswer.ParsePreset] = outcome.Value.Rows[index].Parse is { } parse ? ParseJson.Of(parse, parseInfo.GlossWritingSystems) : null;
-            if ((forms.WithCause || forms.WithMorphSeq || forms.WithAmbiguity || forms.WithBuilt || forms.WithPartsGloss || forms.WithWholeEntry || forms.WithDictionaryMeaning)
-                && response["rows"] is JsonArray readingRows && readingRows.Count == outcome.Value!.Rows.Count)
-                for (var index = 0; index < readingRows.Count; index++)
-                {
-                    var forRow = outcome.Value.Rows[index];
-                    if (forRow.Cause is not null) readingRows[index]!["cause"] = forRow.Cause;
-                    if (forRow.CauseDetail is not null) readingRows[index]!["causeDetail"] = forRow.CauseDetail;
-                    if (forRow.Ambiguity is not null) readingRows[index]!["ambiguity"] = forRow.Ambiguity;
-                    if (forRow.AmbiguityIds is not null) readingRows[index]!["ambiguityIds"] = JsonSerializer.SerializeToNode(forRow.AmbiguityIds);
-                    if (forRow.MorphSeq is not null) readingRows[index]!["morphSeq"] = JsonSerializer.SerializeToNode(forRow.MorphSeq);
-                    if (forRow.Built is not null) readingRows[index]!["built"] = forRow.Built;
-                    if (forRow.PartsGloss is not null) readingRows[index]!["partsGloss"] = JsonSerializer.SerializeToNode(forRow.PartsGloss);
-                    if (forRow.WholeEntry is not null) readingRows[index]!["wholeEntry"] = forRow.WholeEntry;
-                    if (forRow.DictionaryMeaning is not null) readingRows[index]!["dictionaryMeaning"] = forRow.DictionaryMeaning;
-                }
-            if (wantsPattern && response["rows"] is JsonArray patternRows && patternRows.Count == outcome.Value!.Rows.Count)
-                for (var index = 0; index < patternRows.Count; index++)
-                    patternRows[index]![PatternColumn] = new JsonArray([.. SIL.Motif.Host.Gdr.GuidePatternRules.Cell(outcome.Value.Rows[index].Pattern ?? []).Select(id => (JsonNode)id)]);
-            if (needsTexts && response["corpus"] is JsonObject corpus) corpus["source"] = examples ? "examples" : "texts";
-            var header = new JsonObject { ["subject"] = subject.Name, ["in"] = label };
-            if (textSet is not null) header["texts"] = textSet.Header();
-            if (examplesHeader is not null) header["examples"] = examplesHeader;
-            if (request.At is not null) header["at"] = request.At;
-            if (request.Vs is not null) header["vs"] = request.Vs;
-            if (outcome.Value!.VsExport is { } vsExport) header["vsExport"] = JsonSerializer.SerializeToNode(vsExport, new JsonSerializerOptions(JsonSerializerDefaults.Web));
-            if (request.Signature is not null) header["signature"] = request.Signature;
-            if (withParse && outcome.Value!.ParseInfo is { } parseHeader) header["parseInfo"] = parseHeader.ToJson();
-            if (outcome.Value!.ParseLimits is { } parseLimits) header["parseLimits"] = ProjectionJson.ToNode(parseLimits);
-            if (outcome.Value!.MaxWords is { } maxWordsInfo) header["maxWords"] = ProjectionJson.ToNode(maxWordsInfo);
-            var selected = (presets || withParse) && string.IsNullOrWhiteSpace(plainSelect) ? string.Join(',', subject.DefaultSelect) : plainSelect;
-            var reshaped = WordsAnswer.Reshape(response, group, header);
-            if (group.Count == 0 && (WordsAnswer.Names(selected, "shape") || WordsAnswer.Names(selected, "syllables")))
-            {
-                var graphemes = string.IsNullOrWhiteSpace(request.ProjectPath) ? [] : store.Graphemes(request.ProjectPath);
-                var classes = string.IsNullOrWhiteSpace(request.ProjectPath) ? SegmentClasses.Empty : store.SegmentClasses(request.ProjectPath);
-                WordsAnswer.AddShape(reshaped, graphemes, classes);
-                if (graphemes.Count == 0)
-                    AddWarning(reshaped, FormSegmentation.CodePointWarning(["the words"]));
-            }
-            if (MissingAtWarning(request, selected, group, outcome.Value!) is { } missingAt)
-                AddWarning(reshaped, missingAt);
-            if (declaredChanges is not null) reshaped["expectations"] = declaredChanges.Judge(ChangedRows(reshaped), LostReadings(declaredChanges, outcome.Value!.Rows));
-            var arranged = WordsAnswer.Arrange(reshaped, group, selected, request.Sort, request.Having, withParse);
-            if (!arranged.Succeeded) return arranged;
-            var answer = arranged.Value!;
-            if (presets)
-            {
-                var joined = JoinAnalyses(answer, request.ProjectPath!, store, chosenPresets, offset, rowsWanted, paged: true);
-                if (!joined.Succeeded) return joined;
-            }
-            return Marked(CommandOutcome<JsonObject>.Success(WordsAnswer.Page(answer, group.Count > 0, offset, limit)), outcome.Value!.PageMark);
+            var includeReadingFields = forms.WithCause || forms.WithMorphSeq || forms.WithAmbiguity || forms.WithBuilt || forms.WithPartsGloss || forms.WithWholeEntry || forms.WithDictionaryMeaning;
+            var reshaped = WordsRowPipeline.BuildAnswer(outcome.Value!, request, label, needsTexts, examples, textSet, examplesHeader, group, withParse,
+                glossWritingSystems: withParse ? outcome.Value!.ParseInfo?.GlossWritingSystems : null,
+                includeReadingFields: includeReadingFields,
+                includePattern: wantsPattern,
+                includeRows: true);
+            var selected = WordsRowPipeline.SelectedColumns(presets, withParse, plainSelect);
+            var shape = WordsRowPipeline.PrepareShape(reshaped, request, selected, group, store);
+            if (WordsRowPipeline.MissingAtWarning(request, selected, group, outcome.Value!) is { } missingAt)
+                WordsRowPipeline.AddWarning(reshaped, missingAt);
+            var finalized = WordsRowPipeline.FinalizeMaterialized(reshaped, outcome.Value!, request, group, selected, withParse, presets, chosenPresets, declaredChanges, store, shape, offset, rowsWanted, paged: true);
+            if (!finalized.Succeeded) return finalized;
+            return Marked(CommandOutcome<JsonObject>.Success(WordsAnswer.Page(finalized.Value!, group.Count > 0, offset, limit)), outcome.Value!.PageMark);
         }
         finally
         {
@@ -490,26 +445,6 @@ internal static class WordsSubject
         return answered;
     }
 
-    internal static IReadOnlyDictionary<string, IReadOnlyList<string>>? LostReadings(DeclaredReadingChanges declared,
-        IReadOnlyList<CorpusFormRow> rows)
-    {
-        // Reading every row again is only worth it for a file that names ids.
-        if (!declared.NamesIds) return null;
-        var selection = rows as CorpusFormSelection;
-        var lost = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
-        for (var i = 0; i < rows.Count; i++)
-        {
-            var row = selection is not null ? selection.RowWithoutParse(i) : rows[i];
-            if (row.Vs?.LostIdentities is { } ids) lost[row.Form] = ids;
-        }
-        return lost;
-    }
-
-    // Every word of the whole read with its change kind, before --select, --sort and the page cut any of it.
-    internal static IEnumerable<(string Form, long Tokens, string Kind)> ChangedRows(JsonObject answer) =>
-        (answer["rows"] as JsonArray ?? []).OfType<JsonObject>().Where(row => row["changeKind"] is not null && row["form"] is not null)
-            .Select(row => (row["form"]!.GetValue<string>(), row["tokens"]?.GetValue<long>() ?? 0, row["changeKind"]!.GetValue<string>()));
-
     // Presets --select names; plain is the rest; bad is a + token that is none.
     private static List<string> SplitPresets(SubjectDescriptor subject, string? select, out string? plain, out string? bad, out IReadOnlyList<string>? glossWritingSystems)
     {
@@ -521,82 +456,6 @@ internal static class WordsSubject
         glossWritingSystems = named.Count > 0 ? named : null;
         plain = tokens.Count == 0 ? null : string.Join(',', tokens.Where(token => !token.StartsWith('+')));
         return [.. presets.Select(token => token.StartsWith(parseAt, StringComparison.Ordinal) ? WordsAnswer.ParsePreset : token[1..]).Distinct(StringComparer.Ordinal)];
-    }
-
-    // A page lists this many positions per analysis, so one frequent word cannot fill 8 KB; --out lists all.
-    private const int PagePositionCap = 12;
-
-    // Adds stored analyses, and with +positions where Texts use them, to the rows of the page only.
-    internal static CommandOutcome<JsonObject> JoinAnalyses(JsonObject answer, string project, WordsStore store, IReadOnlyList<string> wanted, int offset, int count, bool paged)
-    {
-        var rows = ((JsonArray)answer["rows"]!).Skip(offset).Take(count).Select(row => row!.AsObject()).ToList();
-        var forms = rows.Select(row => row["form"]!.GetValue<string>()).Distinct(StringComparer.Ordinal).ToList();
-        var asksPositions = wanted.Contains(WordsAnswer.PositionsPreset);
-        var read = forms.Count == 0 ? CommandOutcome<WordsStoredAnalyses>.Success(new(new Dictionary<string, JsonArray>(), null))
-            : store.Analyses(project, forms, new WordsAnalysesAsk(asksPositions, paged ? PagePositionCap : int.MaxValue));
-        if (!read.Succeeded) return CommandOutcome<JsonObject>.Refused(read.Refusal!);
-        var value = read.Value!;
-        foreach (var row in rows)
-        {
-            var form = row["form"]!.GetValue<string>();
-            if (wanted.Contains(WordsAnswer.AnalysesPreset))
-            {
-                row[WordsAnswer.AnalysesPreset] = value.ByForm.TryGetValue(form, out var found) ? found.DeepClone() : value.Note is null ? new JsonArray() : null;
-                if (value.Standing.TryGetValue(form, out var standing))
-                {
-                    row["inFieldWorks"] = standing.InFieldWorks;
-                    row["wordLink"] = standing.WordLink;
-                    row["scriptSpelling"] = standing.ScriptSpelling;
-                }
-            }
-            if (asksPositions) row[WordsAnswer.PositionsPreset] = value.Positions.TryGetValue(form, out var spots) ? spots.DeepClone() : value.Note is null ? new JsonArray() : null;
-        }
-        if (value.Note is { } note) answer["analysesNote"] = note;
-        if (value.Source is { } source) answer["baseline"] = source.DeepClone();
-        if (value.IsStale is { } stale) answer["isStale"] = stale;
-        return CommandOutcome<JsonObject>.Success(answer);
-    }
-
-    /// <summary>Appends a warning line to <paramref name="answer"/> without overwriting earlier warnings.</summary>
-    internal static void AddWarning(JsonObject answer, string warning)
-    {
-        if (answer["warnings"] is JsonArray existing) existing.Add(warning);
-        else answer["warnings"] = new JsonArray(warning);
-    }
-
-    /// <summary>Warns when parse columns are requested without <c>--at</c> (skipping <c>parse.state</c> when the source list already carries it).</summary>
-    internal static string? MissingAtWarning(SubjectQueryRequest request, string? selected, IReadOnlyList<string> group, CorpusFormsResponse response)
-    {
-        if (request.At is not null) return null;
-        var sort = request.Sort is null ? null : string.Join(',', SubjectEngine.SplitList(request.Sort)
-            .Select(item => item.Replace(":desc", "", StringComparison.Ordinal).Replace(":asc", "", StringComparison.Ordinal)));
-        var text = string.Join(',', new[] { selected, sort }.Where(part => !string.IsNullOrWhiteSpace(part)));
-        var missing = new List<string>();
-        if (WordsAnswer.Names(text, CorpusFormsQuery.ReadingsColumn))
-            missing.Add(CorpusFormsQuery.ReadingsColumn);
-        var wantsParseState = WordsAnswer.Names(text, CorpusFormsQuery.ParseStateColumn) || group.Contains(CorpusFormsQuery.ParseStateColumn);
-        if (wantsParseState && !HasSourceParseState(response, group))
-            missing.Add(CorpusFormsQuery.ParseStateColumn);
-        foreach (var column in SubjectEngine.SplitList(text).Concat(group))
-            if (TwinSet.NeedsParse(column) && !missing.Contains(column, StringComparer.Ordinal))
-                missing.Add(column);
-        if (missing.Count == 0) return null;
-        var verb = missing.Count == 1 ? "needs" : "need";
-        return $"{string.Join(", ", missing)} {verb} a grammar state: add --at baseline or --at <proposalId> (values are null without --at).";
-    }
-
-    private static bool HasSourceParseState(CorpusFormsResponse response, IReadOnlyList<string> group)
-    {
-        if (group.Count > 0)
-        {
-            var index = -1;
-            for (var i = 0; i < group.Count; i++)
-                if (group[i] == CorpusFormsQuery.ParseStateColumn) { index = i; break; }
-            return index >= 0 && (response.Groups?.Groups.Any(item => item.Values[index] != CorpusFormsQuery.NoValue) ?? false);
-        }
-        return response.Rows is CorpusFormSelection selection
-            ? selection.HasAnyParseState
-            : response.Rows.Any(row => row.ParseState is not null);
     }
 
     // True when a parse column is selected or sorted on.

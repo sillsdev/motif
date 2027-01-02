@@ -13,7 +13,7 @@ using SIL.Motif.Tests.TestFixtures;
 
 namespace SIL.Motif.Tests.Commands;
 
-/// <summary>The words subject's pattern column (#1467): which approved ambiguity pattern covers a word, by the one matcher.</summary>
+/// <summary>The words subject's pattern column: which approved ambiguity pattern covers a word, by the one matcher.</summary>
 public sealed class WordsPatternColumnTests
 {
     private static readonly Guid Root = Guid.Parse(CorpusParityFixture.Root), Sm = Guid.Parse(CorpusParityFixture.Sm), Om = Guid.Parse(CorpusParityFixture.Om),
@@ -45,7 +45,7 @@ public sealed class WordsPatternColumnTests
 
     private static CommandOutcome<JsonObject> Run(CorpusParityFixture f, WordsStore store, string select = "form,pattern", string? where = null, string? at = null,
         string? project = "p.fwdata", string? sort = null) =>
-        WordsSubject.Run(new SubjectQueryRequest(project, "words", at ?? "file:" + f.Grammar("now"), where, select, null, sort, 0, null, 50, null, null, null, false, false, "corpus:" + f.Corpus()),
+        WordsSubject.Run(new SubjectQueryRequest(project, "words", At: at ?? "file:" + f.Grammar("now"), Where: where, Select: select, Sort: sort, Limit: 50, In: "corpus:" + f.Corpus()),
             null, TestActors.Person, default, request => f.Forms(request with { At = null, GrammarPath = QueryState.FilePathOf(request.At), ProjectPath = "p.fwdata" }), store);
 
     private static Dictionary<string, string[]> Covered(JsonObject answer) =>
@@ -136,5 +136,52 @@ public sealed class WordsPatternColumnTests
         var ids = Enumerable.Range(1, 5).Select(n => "p" + n).ToList();
         Assert.Equal(["p1", "p2", "p3"], GuidePatternRules.Cell(ids.Take(3).ToList()));
         Assert.Equal(["p1", "p2", "p3", "+2 more"], GuidePatternRules.Cell(ids));
+    }
+
+    [Theory]
+    [InlineData("tsv")]
+    [InlineData("jsonl")]
+    public void PatternColumnOutMatchesNonOutForCoveredAndUncoveredWords(string format)
+    {
+        using var f = new CorpusParityFixture();
+        var store = Store([Pattern(1, forms: [[Sm], [Om]])]);
+        var expected = Read(f, store, select: "form,pattern", where: "readings > 1", sort: "form");
+        var outPath = Path.Combine(f.Folder, $"pattern.{format}");
+        var request = new SubjectQueryRequest("p.fwdata", "words", At: "file:" + f.Grammar("now"), Where: "readings > 1", Select: "form,pattern", Sort: "form", In: "corpus:" + f.Corpus());
+        var outOutcome = WordsSubject.Run(request, new SubjectOut(outPath, format, true), TestActors.Person, default,
+            req => f.Forms(req with { At = null, GrammarPath = QueryState.FilePathOf(req.At), ProjectPath = "p.fwdata" }), store);
+        Assert.True(outOutcome.Succeeded, outOutcome.Refusal?.Message);
+        var expectedRows = expected["rows"]!.AsArray().Select(row => row!.AsObject()).ToList();
+        var lines = File.ReadAllLines(outPath);
+        if (format == "jsonl")
+        {
+            Assert.Equal(expectedRows.Count + 1, lines.Length);
+            for (var i = 0; i < expectedRows.Count; i++)
+            {
+                var actual = JsonNode.Parse(lines[i + 1])!.AsObject();
+                Assert.Equal(expectedRows[i]["form"]!.ToString(), actual["form"]!.ToString());
+                Assert.Equal(expectedRows[i]["pattern"]!.ToJsonString(), actual["pattern"]!.ToJsonString());
+            }
+        }
+        else
+        {
+            Assert.Equal("form\tpattern", lines[0]);
+            Assert.Equal(expectedRows.Count + 1, lines.Length);
+            for (var i = 0; i < expectedRows.Count; i++)
+            {
+                var parts = lines[i + 1].Split('\t');
+                Assert.Equal(expectedRows[i]["form"]!.ToString(), parts[0]);
+                Assert.Equal(string.Join(';', expectedRows[i]["pattern"]!.AsArray().Select(id => id!.ToString())), parts[1]);
+            }
+        }
+    }
+
+    [Fact]
+    public void BuildReshapedRowEmitsEmptyPatternArrayWhenPatternRequestedAndNull()
+    {
+        var row = new CorpusFormRow("word", 1, Pattern: null);
+        var reshaped = WordsRowPipeline.BuildReshapedRow(row, glossWs: null, shape: null, whatIfByWord: null, includePattern: true);
+        Assert.NotNull(reshaped["pattern"]);
+        Assert.Empty(reshaped["pattern"]!.AsArray());
     }
 }
