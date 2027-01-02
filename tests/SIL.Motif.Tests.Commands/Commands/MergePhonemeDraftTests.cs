@@ -139,7 +139,9 @@ public sealed class MergePhonemeDraftTests(PristineProjectFixture pristine)
         var neitherMatches = AddRule(cache, "Nasal input", input: nasalClass);
         var sourceOnly = AddRule(cache, "Non-high input", input: lowOnlyClass);
         var emptyRule = AddRule(cache, "Empty class", input: emptyClass);
+        var segTargetClass = AddNamedClass(cache, "TargetSeg", target);
         var alphaRule = AddAlphaFeatureRule(cache, "Alpha voice", nasalFeature, highClass);
+        var alphaSegRule = AddAlphaFeatureRule(cache, "Alpha seg", nasalFeature, segTargetClass);
         var negatedRule = AddNegatedFeatureRule(cache, "Negated nasal");
         new FwDataProjectLoader().SavePrivate(cache);
         cache.Dispose();
@@ -160,11 +162,14 @@ public sealed class MergePhonemeDraftTests(PristineProjectFixture pristine)
         Assert.DoesNotContain(met, rule => rule.RuleId == CanonicalId.FromGuid(bothMatch).Value
             || rule.RuleId == CanonicalId.FromGuid(neitherMatches).Value
             || rule.RuleId == CanonicalId.FromGuid(sourceOnly).Value
-            || rule.RuleId == CanonicalId.FromGuid(emptyRule).Value);
+            || rule.RuleId == CanonicalId.FromGuid(emptyRule).Value
+            || rule.RuleId == CanonicalId.FromGuid(alphaSegRule).Value);
 
         var unchecked_ = merged.Value.UncheckedRules!;
-        Assert.Equal(2, unchecked_.Count);
+        Assert.Equal(3, unchecked_.Count);
         Assert.Contains(unchecked_, rule => rule.RuleId == CanonicalId.FromGuid(alphaRule).Value
+            && rule.Reason.Contains("alpha", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(unchecked_, rule => rule.RuleId == CanonicalId.FromGuid(alphaSegRule).Value
             && rule.Reason.Contains("alpha", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(unchecked_, rule => rule.RuleId == CanonicalId.FromGuid(negatedRule).Value
             && rule.Reason.Contains("unsupported", StringComparison.OrdinalIgnoreCase));

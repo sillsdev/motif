@@ -15,8 +15,10 @@ namespace SIL.Motif.Runner.Composers;
 /// names. That is how Machine's synthesis matches a segment against a class, which decides what a word is accepted as (SynthesisRewriteRule
 /// builds its MatcherSettings with the default MatchingMethod.Subsumption; Input.Matches then calls _fs.Subsumes(fs); phonological features
 /// have no default values, so UseDefaults adds none). A phoneme with no value for a feature the class names is not listed. Analysis
-/// (AnalysisRewriteRule, MatchingMethod.Unification) is looser on underspecified shapes, but its candidates are checked by synthesis. Only closed
-/// values are read, because the phonological feature system holds only closed features. The report is read from the project's own data: it
+/// (AnalysisRewriteRule, MatchingMethod.Unification) is looser on underspecified shapes, but its candidates are checked by synthesis.
+/// The report helpers (<see cref="Members"/>/<see cref="Specified"/>) read closed values because the phonological feature system holds
+/// only closed features; <see cref="TrySubsumes"/> also handles nested <see cref="IFsComplexValue"/> feature structures and returns
+/// <see langword="null"/> for unsupported or incomplete specifications. The report is read from the project's own data: it
 /// states which phonemes a class lists and which rules name the class, and says nothing about how a parser then treats the rule. Its output is
 /// bounded: member lists, classes per rule, rules and total text are capped, and a truncation entry names the query that lists the rest.
 /// </summary>

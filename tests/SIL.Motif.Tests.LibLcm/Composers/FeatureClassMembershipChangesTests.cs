@@ -336,7 +336,7 @@ public sealed class FeatureClassMembershipChangesTests(
         AddClosed(f.Cache, extra.FeaturesOA, nasal, nasalPlus);
         Assert.Equal(true, NaturalClassMembershipChanges.MatchesFeatureClass(extra, voicedClass));
 
-        // Class requiring two features rejects phoneme with only one or wrong second value.
+        // Two-feature class: missing a feature or carrying a different value does not match.
         var voicedNasal = NewFeatureClass(f.Cache, "voiced nasal");
         var vnFs = AddFeatureStruct(f.Cache, voicedNasal);
         AddClosed(f.Cache, vnFs, (IFsClosedFeature)f.Cache.ServiceLocator.ObjectRepository.GetObject(f.Voice[0].Feature.ToGuid()),

@@ -191,16 +191,14 @@ public static class MergePhonemeComposer
                     case IPhSimpleContextSeg { FeatureStructureRA: { } phoneme } when phoneme.Guid == target.Guid:
                         where.Add($"{place}: the phoneme itself");
                         break;
+                    case IPhSimpleContextNC { PlusConstrRS.Count: > 0 } or IPhSimpleContextNC { MinusConstrRS.Count: > 0 }:
+                        uncheckedReasons.Add("its input or an environment uses a natural class context with alpha feature variable constraints");
+                        break;
                     case IPhSimpleContextNC { FeatureStructureRA: IPhNCSegments naturalClass }
                         when naturalClass.SegmentsRC.Contains(target) && !naturalClass.SegmentsRC.Contains(source):
                         where.Add($"{place}: natural class '{EditPhonemeComposer.Named(naturalClass.Name.BestAnalysisAlternative.Text, naturalClass.Guid)}'");
                         break;
-                    case IPhSimpleContextNC { FeatureStructureRA: IPhNCFeatures naturalClass } classContext:
-                        if (classContext.PlusConstrRS.Count > 0 || classContext.MinusConstrRS.Count > 0)
-                        {
-                            uncheckedReasons.Add("its input or an environment uses a feature-based natural class with alpha feature variable constraints");
-                            break;
-                        }
+                    case IPhSimpleContextNC { FeatureStructureRA: IPhNCFeatures naturalClass }:
                         var targetMatches = NaturalClassMembershipChanges.MatchesFeatureClass(target, naturalClass);
                         var sourceMatches = NaturalClassMembershipChanges.MatchesFeatureClass(source, naturalClass);
                         if (targetMatches is null || sourceMatches is null)
