@@ -2,6 +2,7 @@ using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Model.Snapshot;
@@ -46,7 +47,11 @@ public sealed class DeleteSenseTests : IDisposable
         });
         var subId = sub.Guid;
 
-        var operations = Compose(root.Senses[1], root.Entry);
+        var refused = Assert.Throws<DeleteSenseCascadeRefusalException>(() => Compose(root.Senses[1], root.Entry));
+        Assert.Equal(RefusalCodes.DeleteSenseCascadeRequired, refused.Code);
+        Assert.Contains("1 sub-sense(s) and 1 example(s)", refused.Message, StringComparison.Ordinal);
+
+        var operations = Compose(root.Senses[1], root.Entry, cascade: true);
         var operation = Assert.Single(operations);
         var payload = LexSenseRemovePayload.Parse(operation.After!.Value);
         Assert.True(payload.TopLevel);
@@ -201,7 +206,7 @@ public sealed class DeleteSenseTests : IDisposable
             translation.Translation.set_String(french, "la charniere fut ouverte");
         });
 
-        var preview = Preview(Compose(root.Senses[1], root.Entry), root.Entry);
+        var preview = Preview(Compose(root.Senses[1], root.Entry, cascade: true), root.Entry);
         foreach (var expected in new[]
                  {
                      "duplicate", "doublon", "a second copy", "une seconde copie", "check with the elder",
@@ -235,7 +240,7 @@ public sealed class DeleteSenseTests : IDisposable
             example.Example.set_String(_cache.DefaultVernWs, "bisan ikaw");
         });
 
-        var preview = Preview(Compose(subs[0], root.Senses[0]), root.Senses[0]);
+        var preview = Preview(Compose(subs[0], root.Senses[0], cascade: true), root.Senses[0]);
         foreach (var expected in new[] { "sub-sense", "even, including", "meme", "y compris", "bisan ikaw" })
             Assert.Contains(expected, preview, StringComparison.Ordinal);
         Assert.DoesNotContain("even so", preview, StringComparison.Ordinal);
@@ -274,7 +279,7 @@ public sealed class DeleteSenseTests : IDisposable
             picture.Caption.set_String(ws, "a brass hinge");
         });
 
-        var preview = Preview(Compose(root.Senses[1], root.Entry), root.Entry);
+        var preview = Preview(Compose(root.Senses[1], root.Entry, cascade: true), root.Entry);
         foreach (var expected in new[]
                  {
                      "Wolff 1972", "Tectona grandis", "Tools", "6.7", "Confirmed",
@@ -375,8 +380,115 @@ public sealed class DeleteSenseTests : IDisposable
         ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "delete-sense-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
     }
 
-    private IReadOnlyList<OperationEnvelope> Compose(Guid target, Guid owner) =>
-        DeleteSenseComposer.Build(_cache, new DeleteSenseIntent(Id(target), Id(owner)));
+    [Fact]
+    public void ALeafSenseWithNoSubsensesOrExamplesSucceedsWithoutCascadeAndReportsZeroCounts()
+    {
+        var root = Root("kapa", sharedAnalysis: true, "cover", "extra");
+        var intent = new DeleteSenseIntent(Id(root.Senses[1]), Id(root.Entry));
+
+        var operations = DeleteSenseComposer.Build(_cache, intent);
+        var related = Assert.Single(DeleteSenseComposer.ReadAffected(_cache, intent));
+
+        Assert.Single(operations);
+        Assert.Equal(DeleteSenseComposer.DescendantsKind, related.Kind);
+        Assert.Equal(Id(root.Senses[1]).Value, related.Id);
+        Assert.Equal("Deleted with 0 sub-sense(s) and 0 example(s)", related.Name);
+    }
+
+    [Fact]
+    public void DirectAndNestedSubsensesAndExamplesRefuseWithoutCascadeAndSucceedWithCascade()
+    {
+        var root = Root("tala", sharedAnalysis: true, "keep", "stub");
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var services = _cache.ServiceLocator;
+            var stub = Sense(root.Senses[1]);
+            stub.ExamplesOS.Add(services.GetInstance<ILexExampleSentenceFactory>().Create());
+            var child1 = services.GetInstance<ILexSenseFactory>().Create();
+            stub.SensesOS.Add(child1);
+            child1.MorphoSyntaxAnalysisRA = stub.MorphoSyntaxAnalysisRA;
+            child1.ExamplesOS.Add(services.GetInstance<ILexExampleSentenceFactory>().Create());
+            child1.ExamplesOS.Add(services.GetInstance<ILexExampleSentenceFactory>().Create());
+            var grandchild = services.GetInstance<ILexSenseFactory>().Create();
+            child1.SensesOS.Add(grandchild);
+            grandchild.MorphoSyntaxAnalysisRA = stub.MorphoSyntaxAnalysisRA;
+            grandchild.ExamplesOS.Add(services.GetInstance<ILexExampleSentenceFactory>().Create());
+            var child2 = services.GetInstance<ILexSenseFactory>().Create();
+            stub.SensesOS.Add(child2);
+            child2.MorphoSyntaxAnalysisRA = stub.MorphoSyntaxAnalysisRA;
+        });
+
+        var withoutFlag = Assert.Throws<DeleteSenseCascadeRefusalException>(() => Compose(root.Senses[1], root.Entry));
+        Assert.Equal(RefusalCodes.DeleteSenseCascadeRequired, withoutFlag.Code);
+        Assert.Equal("3", withoutFlag.Facts["subsenses"]);
+        Assert.Equal("4", withoutFlag.Facts["examples"]);
+        Assert.Contains("3 sub-sense(s) and 4 example(s)", withoutFlag.Message, StringComparison.Ordinal);
+        Assert.Contains("cascade", withoutFlag.Message, StringComparison.Ordinal);
+
+        var explicitFalse = Assert.Throws<DeleteSenseCascadeRefusalException>(() => Compose(root.Senses[1], root.Entry, cascade: false));
+        Assert.Equal(RefusalCodes.DeleteSenseCascadeRequired, explicitFalse.Code);
+
+        var confirmedIntent = new DeleteSenseIntent(Id(root.Senses[1]), Id(root.Entry), Cascade: true);
+        var operations = DeleteSenseComposer.Build(_cache, confirmedIntent);
+        var related = Assert.Single(DeleteSenseComposer.ReadAffected(_cache, confirmedIntent));
+        Assert.Equal("Deleted with 3 sub-sense(s) and 4 example(s)", related.Name);
+        ApplyAll(operations);
+        Assert.False(Repository.IsValidObjectId(root.Senses[1]));
+    }
+
+    [Fact]
+    public void ASenseWithExamplesOnlyRefusesWithoutCascadeAndSucceedsWithCascade()
+    {
+        var root = Root("nolo", sharedAnalysis: true, "keep", "with-examples");
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var services = _cache.ServiceLocator;
+            var target = Sense(root.Senses[1]);
+            target.ExamplesOS.Add(services.GetInstance<ILexExampleSentenceFactory>().Create());
+            target.ExamplesOS.Add(services.GetInstance<ILexExampleSentenceFactory>().Create());
+        });
+
+        var refused = Assert.Throws<DeleteSenseCascadeRefusalException>(() => Compose(root.Senses[1], root.Entry));
+        Assert.Equal("0", refused.Facts["subsenses"]);
+        Assert.Equal("2", refused.Facts["examples"]);
+        Assert.Contains("0 sub-sense(s) and 2 example(s)", refused.Message, StringComparison.Ordinal);
+
+        var confirmed = Compose(root.Senses[1], root.Entry, cascade: true);
+        var related = Assert.Single(DeleteSenseComposer.ReadAffected(_cache, new DeleteSenseIntent(Id(root.Senses[1]), Id(root.Entry), Cascade: true)));
+        Assert.Equal("Deleted with 0 sub-sense(s) and 2 example(s)", related.Name);
+        ApplyAll(confirmed);
+        Assert.False(Repository.IsValidObjectId(root.Senses[1]));
+    }
+
+    [Fact]
+    public void OnlySenseAndReferrerRefusalsRunBeforeCascadeConfirmation()
+    {
+        var solo = Root("solo", sharedAnalysis: true, "only");
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            Sense(solo.Senses[0]).ExamplesOS.Add(_cache.ServiceLocator.GetInstance<ILexExampleSentenceFactory>().Create()));
+        var soloRefusal = Assert.Throws<InvalidOperationException>(() => Compose(solo.Senses[0], solo.Entry));
+        Assert.Contains("only sense", soloRefusal.Message, StringComparison.Ordinal);
+        Assert.IsNotType<DeleteSenseCascadeRefusalException>(soloRefusal);
+    }
+
+    [Fact]
+    public void TheIntentParserAcceptsBooleanCascadeAndRejectsNonBooleanCascade()
+    {
+        var target = Id(Guid.NewGuid()).Value;
+        var owner = Id(Guid.NewGuid()).Value;
+        using var omitted = JsonDocument.Parse($"{{\"target\":\"{target}\",\"owner\":\"{owner}\"}}");
+        using var yes = JsonDocument.Parse($"{{\"target\":\"{target}\",\"owner\":\"{owner}\",\"cascade\":true}}");
+        using var no = JsonDocument.Parse($"{{\"target\":\"{target}\",\"owner\":\"{owner}\",\"cascade\":false}}");
+        using var bad = JsonDocument.Parse($"{{\"target\":\"{target}\",\"owner\":\"{owner}\",\"cascade\":\"yes\"}}");
+
+        Assert.False(DeleteSenseIntentParser.Parse(omitted.RootElement).Cascade);
+        Assert.True(DeleteSenseIntentParser.Parse(yes.RootElement).Cascade);
+        Assert.False(DeleteSenseIntentParser.Parse(no.RootElement).Cascade);
+        Assert.ThrowsAny<Exception>(() => DeleteSenseIntentParser.Parse(bad.RootElement));
+    }
+
+    private IReadOnlyList<OperationEnvelope> Compose(Guid target, Guid owner, bool cascade = false) =>
+        DeleteSenseComposer.Build(_cache, new DeleteSenseIntent(Id(target), Id(owner), cascade));
 
     private sealed record RootSeed(Guid Entry, Guid Msa, Guid? OtherMsa, Guid[] Senses);
 

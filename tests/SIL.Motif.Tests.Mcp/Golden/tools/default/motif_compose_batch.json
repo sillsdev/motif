@@ -5135,6 +5135,10 @@
                     "owner": {
                       "type": "string",
                       "description": "Id of the entry that owns a top-level sense, or of the parent sense of a sub-sense."
+                    },
+                    "cascade": {
+                      "type": "boolean",
+                      "description": "Set true to confirm deleting sub-senses and examples owned by the target sense; required when it has any."
                     }
                   },
                   "additionalProperties": false,

@@ -115,6 +115,101 @@ public sealed class DeleteSenseDraftTests(PristineProjectFixture pristine)
         Assert.False(cache.ServiceLocator.GetInstance<ICmObjectRepository>().IsValidObjectId(senses[2]));
     }
 
+    [Fact]
+    public void DeleteSenseRefusesDescendantsWithoutCascadeAndReportsCountsInSingleAndBatchCompose()
+    {
+        using var cache = pristine.NewScratch();
+        var path = cache.ProjectId.Path;
+        Guid entryId = default, leafId = default, stubId = default, exampleOnlyId = default;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            var entry = services.GetInstance<ILexEntryFactory>().Create();
+            entryId = entry.Guid;
+            var form = services.GetInstance<IMoStemAllomorphFactory>().Create();
+            entry.LexemeFormOA = form;
+            form.MorphTypeRA = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem);
+            form.Form.set_String(cache.DefaultVernWs, "paka");
+            var msa = services.GetInstance<IMoStemMsaFactory>().Create();
+            entry.MorphoSyntaxAnalysesOC.Add(msa);
+            msa.PartOfSpeechRA = services.GetInstance<IPartOfSpeechRepository>().GetObject(pristine.Seed.PartOfSpeechId);
+
+            ILexSense AddSense(ILexEntry owner, string gloss)
+            {
+                var sense = services.GetInstance<ILexSenseFactory>().Create();
+                owner.SensesOS.Add(sense);
+                sense.Gloss.set_String(cache.DefaultAnalWs, gloss);
+                sense.MorphoSyntaxAnalysisRA = msa;
+                return sense;
+            }
+
+            AddSense(entry, "keep");
+            leafId = AddSense(entry, "leaf").Guid;
+
+            var stub = AddSense(entry, "stub");
+            stubId = stub.Guid;
+            stub.ExamplesOS.Add(services.GetInstance<ILexExampleSentenceFactory>().Create());
+            var child = services.GetInstance<ILexSenseFactory>().Create();
+            stub.SensesOS.Add(child);
+            child.Gloss.set_String(cache.DefaultAnalWs, "child");
+            child.MorphoSyntaxAnalysisRA = msa;
+            child.ExamplesOS.Add(services.GetInstance<ILexExampleSentenceFactory>().Create());
+            var grandchild = services.GetInstance<ILexSenseFactory>().Create();
+            child.SensesOS.Add(grandchild);
+            grandchild.Gloss.set_String(cache.DefaultAnalWs, "grandchild");
+            grandchild.MorphoSyntaxAnalysisRA = msa;
+
+            var exampleOnly = AddSense(entry, "example-only");
+            exampleOnlyId = exampleOnly.Guid;
+            exampleOnly.ExamplesOS.Add(services.GetInstance<ILexExampleSentenceFactory>().Create());
+        });
+        new FwDataProjectLoader().SavePrivate(cache);
+
+        const string draft = "cascade-guard";
+        Assert.True(ProposalCommands.New(new(path, Version, draft, "Cascade guard"), TestActors.Person).Succeeded);
+
+        var leaf = ProposalCommands.ComposeIntent(new(path, Version, draft, "compose-delete-sense",
+            Json(new { target = Id(leafId), owner = Id(entryId) })), TestActors.Person);
+        Assert.True(leaf.Succeeded, leaf.Refusal?.Message);
+        var leafInfo = Assert.Single(leaf.Value!.RelatedObjects!, item => item.Kind == SIL.Motif.Runner.Composers.DeleteSenseComposer.DescendantsKind);
+        Assert.Equal("Deleted with 0 sub-sense(s) and 0 example(s)", leafInfo.Name);
+
+        var refusedStub = ProposalCommands.ComposeIntent(new(path, Version, draft, "compose-delete-sense",
+            Json(new { target = Id(stubId), owner = Id(entryId) })), TestActors.Person);
+        Assert.False(refusedStub.Succeeded);
+        Assert.Equal(RefusalCodes.DeleteSenseCascadeRequired, refusedStub.Refusal!.Code);
+        Assert.Equal("2", refusedStub.Refusal.Facts["subsenses"]);
+        Assert.Equal("2", refusedStub.Refusal.Facts["examples"]);
+        Assert.Equal(draft, refusedStub.Refusal.Facts["draftName"]);
+        Assert.NotNull(RefusalCatalog.NextStepFor(refusedStub.Refusal));
+        Assert.Contains("2 sub-sense(s) and 2 example(s)", refusedStub.Refusal.Message, StringComparison.Ordinal);
+
+        var confirmedStub = ProposalCommands.ComposeIntent(new(path, Version, draft, "compose-delete-sense",
+            Json(new { target = Id(stubId), owner = Id(entryId), cascade = true })), TestActors.Person);
+        Assert.True(confirmedStub.Succeeded, confirmedStub.Refusal?.Message);
+        var stubInfo = Assert.Single(confirmedStub.Value!.RelatedObjects!, item => item.Kind == SIL.Motif.Runner.Composers.DeleteSenseComposer.DescendantsKind);
+        Assert.Equal("Deleted with 2 sub-sense(s) and 2 example(s)", stubInfo.Name);
+
+        const string batchDraft = "cascade-batch";
+        Assert.True(ProposalCommands.New(new(path, Version, batchDraft, "Cascade batch"), TestActors.Person).Succeeded);
+        var refusedBatch = ProposalCommands.ComposeBatch(new(path, Version, batchDraft,
+            Json(new { intents = new[] { new { verb = "compose-delete-sense", intent = new { target = Id(exampleOnlyId), owner = Id(entryId) } } } })),
+            TestActors.Person);
+        Assert.False(refusedBatch.Succeeded);
+        Assert.Equal(RefusalCodes.DeleteSenseCascadeRequired, refusedBatch.Refusal!.Code);
+        Assert.Contains("0 sub-sense(s) and 1 example(s)", refusedBatch.Refusal.Message, StringComparison.Ordinal);
+
+        const string batchDraft2 = "cascade-batch-ok";
+        Assert.True(ProposalCommands.New(new(path, Version, batchDraft2, "Cascade batch ok"), TestActors.Person).Succeeded);
+        var confirmedBatch = ProposalCommands.ComposeBatch(new(path, Version, batchDraft2,
+            Json(new { intents = new[] { new { verb = "compose-delete-sense", intent = new { target = Id(exampleOnlyId), owner = Id(entryId), cascade = true } } } })),
+            TestActors.Person);
+        Assert.True(confirmedBatch.Succeeded, confirmedBatch.Refusal?.Message);
+        var batchInfo = Assert.Single(Assert.Single(confirmedBatch.Value!.Intents).RelatedObjects!,
+            item => item.Kind == SIL.Motif.Runner.Composers.DeleteSenseComposer.DescendantsKind);
+        Assert.Equal("Deleted with 0 sub-sense(s) and 1 example(s)", batchInfo.Name);
+    }
+
     private static string Id(Guid guid) => CanonicalId.FromGuid(guid).Value;
 
     private static string Json(object value) => JsonSerializer.Serialize(value);

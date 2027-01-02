@@ -1258,12 +1258,13 @@
   },
   "compose-delete-sense": {
     "title": "Delete a sense",
-    "description": "Deletes one top-level or nested meaning that carries content, with what it owns, because the meaning is kept elsewhere; Motif stages a Draft for a person to review and Apply. It refuses an entry's only meaning and any meaning that a relation, cross-reference or parser analysis refers to.",
+    "description": "Deletes one top-level or nested meaning that carries content, with what it owns, because the meaning is kept elsewhere; Motif stages a Draft for a person to review and Apply. It refuses an entry's only meaning, any meaning that a relation, cross-reference or parser analysis refers to, and any meaning with sub-senses or examples unless cascade is true, and reports the descendant counts.",
     "source": "Hand-written from the closed intent and composer contract.",
     "fields": {
       "draft": "Draft name.",
       "target": "Id of the sense or sub-sense to delete.",
-      "owner": "Id of the entry that owns a top-level sense, or of the parent sense of a sub-sense."
+      "owner": "Id of the entry that owns a top-level sense, or of the parent sense of a sub-sense.",
+      "cascade": "Set true to confirm deleting sub-senses and examples owned by the target sense; required when it has any."
     },
     "goals": [
       "Delete a meaning that now duplicates a separate entry",
