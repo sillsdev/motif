@@ -241,6 +241,8 @@ internal static class StoreAndProjectTextRenderer
         sb.AppendLine($"  Vernacular: {r.Vernacular} ({r.VernacularName})");
         if (r.WordFormingCharacters.Count > 0)
             sb.AppendLine($"  Word-forming beyond letters: {string.Join(" ", r.WordFormingCharacters)}");
+        if (!string.IsNullOrEmpty(r.WordFormingNotice))
+            sb.AppendLine($"  Notice: {r.WordFormingNotice}");
         sb.AppendLine($"  Analysis:   {r.Analysis}");
         sb.AppendLine("  " + r.SemanticDomainsNote);
         sb.AppendLine();

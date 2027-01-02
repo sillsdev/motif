@@ -102,6 +102,62 @@ public sealed class ProjectCreateArgvTests : IDisposable
         Assert.Empty(Directory.GetFileSystemEntries(Projects));
     }
 
+    [Fact]
+    public async Task OmittingWordFormingWarnsWhenStoredWritingSystemSuppliesCharacters()
+    {
+        var sharedWs = Path.Combine(_root, "ws-shared");
+        var freshWs = Path.Combine(_root, "ws-own");
+        Directory.CreateDirectory(sharedWs);
+        Directory.CreateDirectory(freshWs);
+
+        var sharedEnv = new Dictionary<string, string>
+        {
+            [CommandSurfacePolicy.AutonomousEnvironmentVariable] = "1",
+            ["MOTIF_WRITING_SYSTEM_REPOSITORY_PATH"] = sharedWs,
+        };
+        var freshEnv = new Dictionary<string, string>
+        {
+            [CommandSurfacePolicy.AutonomousEnvironmentVariable] = "1",
+            ["MOTIF_WRITING_SYSTEM_REPOSITORY_PATH"] = freshWs,
+        };
+
+        var first = await CliProcess.RunWithEnvironmentAsync(WorkerRoot, sharedEnv,
+            "project", "create", "--into", Projects, "--name", "first", "--vernacular", "qaa",
+            "--word-forming", "'-", "--json");
+        Assert.True(first.ExitCode == 0, first.Error);
+        using (var firstDoc = JsonDocument.Parse(first.Output))
+        {
+            Assert.False(firstDoc.RootElement.TryGetProperty("wordFormingNotice", out _));
+        }
+
+        var second = await CliProcess.RunWithEnvironmentAsync(WorkerRoot, sharedEnv,
+            "project", "create", "--into", Projects, "--name", "second", "--vernacular", "qaa", "--json");
+        Assert.True(second.ExitCode == 0, second.Error);
+        using (var secondDoc = JsonDocument.Parse(second.Output))
+        {
+            var chars = secondDoc.RootElement.GetProperty("wordFormingCharacters").EnumerateArray()
+                .Select(item => item.GetString()).ToArray();
+            Assert.Contains("'", chars);
+            Assert.Contains("-", chars);
+            var notice = secondDoc.RootElement.GetProperty("wordFormingNotice").GetString()!;
+            Assert.Contains("stored writing system", notice, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("qaa", notice, StringComparison.Ordinal);
+            Assert.Contains("'", notice, StringComparison.Ordinal);
+            Assert.Contains("-", notice, StringComparison.Ordinal);
+            Assert.Contains("--word-forming", notice, StringComparison.Ordinal);
+            Assert.Contains("MOTIF_WRITING_SYSTEM_REPOSITORY_PATH", notice, StringComparison.Ordinal);
+        }
+
+        var third = await CliProcess.RunWithEnvironmentAsync(WorkerRoot, freshEnv,
+            "project", "create", "--into", Projects, "--name", "third", "--vernacular", "qaa", "--json");
+        Assert.True(third.ExitCode == 0, third.Error);
+        using (var thirdDoc = JsonDocument.Parse(third.Output))
+        {
+            Assert.Empty(thirdDoc.RootElement.GetProperty("wordFormingCharacters").EnumerateArray());
+            Assert.False(thirdDoc.RootElement.TryGetProperty("wordFormingNotice", out _));
+        }
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(_root, recursive: true); }

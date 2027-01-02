@@ -1,0 +1,1 @@
+- `project create` without `--word-forming` now reports a notice (`wordFormingNotice` in `--json`) when word-forming characters were inherited from an existing stored writing system for the same language tag, and explains how to start clean with `--word-forming` or an empty `MOTIF_WRITING_SYSTEM_REPOSITORY_PATH`.
