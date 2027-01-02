@@ -76,6 +76,8 @@ public static class WarningWordsQuery
                     count = found;
                 else if (rankCounts.TryGetValue(word.Normalize(System.Text.NormalizationForm.FormC), out var foundC))
                     count = foundC;
+                else if (rankCounts.TryGetValue(word.Normalize(System.Text.NormalizationForm.FormD), out var foundD))
+                    count = foundD;
                 if (count is { } value)
                     totalRunning += value;
                 else
@@ -94,9 +96,12 @@ public static class WarningWordsQuery
                         entryIds ??= [];
                         if (!entryIds.Contains(morpheme.EntryId, StringComparer.Ordinal))
                             entryIds.Add(morpheme.EntryId);
-                        if (!parsedByEntry.TryGetValue(morpheme.EntryId, out var set))
-                            parsedByEntry[morpheme.EntryId] = set = new HashSet<string>(StringComparer.Ordinal);
-                        set.Add(word);
+                        if (morpheme.IsStem)
+                        {
+                            if (!parsedByEntry.TryGetValue(morpheme.EntryId, out var set))
+                                parsedByEntry[morpheme.EntryId] = set = new HashSet<string>(StringComparer.Ordinal);
+                            set.Add(word);
+                        }
                     }
                 }
             }

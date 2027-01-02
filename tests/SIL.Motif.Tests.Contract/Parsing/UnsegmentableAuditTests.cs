@@ -72,4 +72,36 @@ public sealed class UnsegmentableAuditTests
         Assert.Null(summary.AfterUses);
         Assert.Null(summary.Causes[0].Uses);
     }
+
+    [Fact]
+    public void IndexesWordAsSentWithoutNfdShiftAndExcludesFixedBeforeFromCauses()
+    {
+        // Precomposed NFC "éx" has scalar index 1 at 'x'; FormD would shift index 1 onto U+0301.
+        var nfcWord = "éx";
+        var summary = UnsegmentableAudit.Summarize(
+            ["e", "\u0301"],
+            [
+                new UnsegmentableWord("old-fixed", new UnsegmentablePosition(3, 3), IsBefore: true, IsAfter: false),
+                new UnsegmentableWord(nfcWord, new UnsegmentablePosition(1, 2), IsBefore: false, IsAfter: true),
+            ],
+            usesByWordFormD: null);
+
+        Assert.NotNull(summary);
+        Assert.Equal(1, summary.BeforeWordTypes);
+        Assert.Equal(1, summary.AfterWordTypes);
+        Assert.Equal(1, summary.FixedWordTypes);
+        Assert.Equal(1, summary.IntroducedWordTypes);
+        var only = Assert.Single(summary.Causes);
+        Assert.Equal("x", only.Label);
+        Assert.Equal(UnsegmentableKind.MissingGrapheme, only.Kind);
+
+        var allFixed = UnsegmentableAudit.Summarize(
+            Graphemes,
+            [new UnsegmentableWord("a-b", new UnsegmentablePosition(1, 1), IsBefore: true, IsAfter: false)],
+            usesByWordFormD: null);
+        Assert.NotNull(allFixed);
+        Assert.Equal(0, allFixed.AfterWordTypes);
+        Assert.Equal(1, allFixed.FixedWordTypes);
+        Assert.Empty(allFixed.Causes);
+    }
 }

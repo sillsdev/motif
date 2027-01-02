@@ -43,8 +43,9 @@ public static class ShortPageLines
         {
             var paren = line.IndexOf(").", StringComparison.Ordinal);
             if (paren >= 0) return line[..(paren + 1)];
-            var period = line.IndexOf('.', StringComparison.Ordinal);
-            return period >= 0 ? line[..period] : line;
+            var sentenceEnd = line.IndexOf(". ", StringComparison.Ordinal);
+            if (sentenceEnd >= 0) return line[..sentenceEnd];
+            return line.EndsWith('.') ? line[..^1] : line;
         }
         var rest = lines.Skip(room - 1).Select(Short);
         return [.. lines.Take(room - 1), string.Join("; ", rest) + "."];
@@ -59,11 +60,20 @@ public static class ShortPageLines
             lines.Add(FormatAuthorityLine("person", person));
         if (summary.Agent is { TotalWords: > 0 } agent)
             lines.Add(FormatAuthorityLine("agent", agent));
-        if (includeTopMismatches && summary.Person is { MismatchedAfterWords: > 0, TopMismatches.Count: > 0 } mismatches)
+        if (includeTopMismatches)
         {
-            var top = string.Join(", ", mismatches.TopMismatches.Take(3)
-                .Select(item => $"\"{Cut(item.Word, 24)}\" ({Used(item.Uses)})"));
-            lines.Add($"Not as approved (top): {top}.");
+            if (summary.Person is { MismatchedAfterWords: > 0, TopMismatches.Count: > 0 } personMismatches)
+            {
+                var top = string.Join(", ", personMismatches.TopMismatches.Take(3)
+                    .Select(item => $"\"{Cut(item.Word, 24)}\" ({Used(item.Uses)})"));
+                lines.Add($"Not as approved (top): {top}.");
+            }
+            else if (summary.Agent is { MismatchedAfterWords: > 0, TopMismatches.Count: > 0 } agentMismatches)
+            {
+                var top = string.Join(", ", agentMismatches.TopMismatches.Take(3)
+                    .Select(item => $"\"{Cut(item.Word, 24)}\" ({Used(item.Uses)})"));
+                lines.Add($"Not as approved (agent, top): {top}.");
+            }
         }
         return lines;
     }

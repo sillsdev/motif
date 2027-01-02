@@ -37,9 +37,11 @@ public static partial class MeasureRunner
     {
         var identity = ParsimonyFindingIdentity.SenseIdentity(candidate.EntryGuid, candidate.SenseGuid);
         var name = context.Describe(candidate.EntryGuid) is { } words ? $"\"{words}\"" : candidate.EntryGuid;
-        var shape = gloss.Length == form.Length
+        var normGloss = gloss.Normalize(System.Text.NormalizationForm.FormD);
+        var normForm = form.Normalize(System.Text.NormalizationForm.FormD);
+        var shape = normGloss.Length == normForm.Length
             ? "the form"
-            : gloss.StartsWith(form + ".", StringComparison.OrdinalIgnoreCase)
+            : normGloss.StartsWith(normForm + ".", StringComparison.OrdinalIgnoreCase)
                 ? "the form plus a dotted suffix"
                 : "an affix label plus the form";
         var references = candidate.LexemeAllomorphGuid is null ? []

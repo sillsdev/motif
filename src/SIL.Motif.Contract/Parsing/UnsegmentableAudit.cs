@@ -111,8 +111,10 @@ public static class UnsegmentableAudit
             if (obs.IsAfter && !obs.IsBefore) introducedTypes++;
             if (obs.IsBefore && !obs.IsAfter) fixedTypes++;
 
-            // Rank causes from the after side when present, otherwise fall back to before-only words.
-            var (label, kind) = Classify(key, obs.Position, codeSet, knownRunes);
+            // Only group active after-side failures in Causes (fixed-before words are counted in FixedWordTypes only).
+            if (!obs.IsAfter)
+                continue;
+            var (label, kind) = Classify(obs.Word, obs.Position, codeSet, knownRunes);
             var groupKey = (label, kind);
             if (!groups.TryGetValue(groupKey, out var bucket))
                 groups[groupKey] = bucket = new CauseBucket(label, kind, usesByWordFormD is not null);
@@ -122,13 +124,16 @@ public static class UnsegmentableAudit
         if (beforeTypes == 0 && afterTypes == 0)
             return null;
 
-        var causes = groups.Values
-            .Select(bucket => bucket.Build())
-            .OrderByDescending(item => item.Uses ?? -1L)
-            .ThenByDescending(item => item.WordTypes)
-            .ThenBy(item => item.Label, StringComparer.Ordinal)
-            .Take(UnsegmentableAuditSummary.CausesKept)
-            .ToArray();
+        // If every before-side failure was fixed (afterTypes == 0), do not report fixed causes as active after causes.
+        var causes = afterTypes == 0
+            ? []
+            : groups.Values
+                .Select(bucket => bucket.Build())
+                .OrderByDescending(item => item.Uses ?? -1L)
+                .ThenByDescending(item => item.WordTypes)
+                .ThenBy(item => item.Label, StringComparer.Ordinal)
+                .Take(UnsegmentableAuditSummary.CausesKept)
+                .ToArray();
 
         return new UnsegmentableAuditSummary(
             beforeTypes,
@@ -141,7 +146,7 @@ public static class UnsegmentableAudit
     }
 
     private static (string Label, UnsegmentableKind Kind) Classify(
-        string nfdWord,
+        string wordAsSent,
         UnsegmentablePosition? at,
         HashSet<string> codeSet,
         HashSet<int> knownRunes)
@@ -149,7 +154,8 @@ public static class UnsegmentableAudit
         if (at is null || at.CharIndex < 0)
             return ("unknown position", UnsegmentableKind.UnknownPosition);
 
-        var runes = nfdWord.EnumerateRunes().ToArray();
+        // Index the word exactly as sent to PanGloss so NFC precomposed characters do not shift charIndex.
+        var runes = wordAsSent.EnumerateRunes().ToArray();
         if (at.CharIndex >= runes.Length)
             return ("unknown position", UnsegmentableKind.UnknownPosition);
 
@@ -185,16 +191,16 @@ public static class UnsegmentableAudit
         }
 
         var span = spanBuilder.ToString();
-        for (var i = start; i < end; i++)
+        var spanNfd = span.IsNormalized(NormalizationForm.FormD) ? span : span.Normalize(NormalizationForm.FormD);
+        foreach (var rune in spanNfd.EnumerateRunes())
         {
-            if (!knownRunes.Contains(runes[i].Value))
-                return (FormatRune(runes[i]), UnsegmentableKind.MissingGrapheme);
+            if (!knownRunes.Contains(rune.Value))
+                return (FormatRune(rune), UnsegmentableKind.MissingGrapheme);
         }
 
-        if (!codeSet.Contains(span))
-            return (ComposeNfc(span), UnsegmentableKind.UnmappedSequence);
-
-        return (ComposeNfc(span), UnsegmentableKind.UnmappedSequence);
+        return codeSet.Contains(spanNfd)
+            ? (ComposeNfc(span), UnsegmentableKind.UnknownPosition)
+            : (ComposeNfc(span), UnsegmentableKind.UnmappedSequence);
     }
 
     private static bool IsModifierOrTie(Rune rune)

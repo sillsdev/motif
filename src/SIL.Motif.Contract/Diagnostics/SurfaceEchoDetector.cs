@@ -246,7 +246,7 @@ public static class SurfaceEchoDetector
                 }
             }
 
-            if (owner.Parsed is not null)
+            if (!isAffix && owner.Parsed is not null)
             {
                 foreach (var parsedWord in owner.Parsed)
                 {
@@ -331,7 +331,8 @@ public static class SurfaceEchoDetector
         long? totalRunningWords,
         bool readingsAvailable,
         long? newlyReadEchoWords = null,
-        long? newlyReadEchoUses = null)
+        long? newlyReadEchoUses = null,
+        bool newlyReadOnly = false)
     {
         ArgumentNullException.ThrowIfNull(index);
 
@@ -385,11 +386,19 @@ public static class SurfaceEchoDetector
                 }
             }
 
-            echoWordTypes = words;
-            if (!seenAnyWord)
-                echoRunningWords = totalRunningWords is null ? null : 0L;
+            if (newlyReadOnly)
+            {
+                echoWordTypes = null;
+                echoRunningWords = null;
+            }
             else
-                echoRunningWords = allUsesKnown && (totalRunningWords is not null || words == 0) ? usesSum : null;
+            {
+                echoWordTypes = words;
+                if (!seenAnyWord)
+                    echoRunningWords = totalRunningWords is null ? null : 0L;
+                else
+                    echoRunningWords = allUsesKnown && (totalRunningWords is not null || words == 0) ? usesSum : null;
+            }
 
             if (newlyReadEchoWords is null)
             {

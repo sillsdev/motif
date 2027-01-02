@@ -329,7 +329,7 @@ public static class CheckCommand
         }
     }
 
-    private static (ApprovedAnalysisSummary? Approved, Contract.Diagnostics.SurfaceEchoSummary? Echoes,
+    internal static (ApprovedAnalysisSummary? Approved, Contract.Diagnostics.SurfaceEchoSummary? Echoes,
         UnsegmentableAuditSummary? Unsegmentable) ComputeCheckDiagnostics(
         LcmCache afterCache,
         IReadOnlyList<string> words,
@@ -339,6 +339,18 @@ public static class CheckCommand
         IReadOnlyDictionary<string, Answer> after,
         IReadOnlyDictionary<string, long>? usesByWord)
     {
+        ParseWordEvidence? EffectiveEvidence(IReadOnlyDictionary<string, Answer> side, string word)
+        {
+            var (read, lowered) = casing.AnswersFor(word, form => side.GetValueOrDefault(form),
+                answer => answer.Readings.Count > 0);
+            var own = read?.Evidence;
+            if (lowered?.Evidence is not { } lowEv) return own;
+            return lowered.Readings.Count > 0 ? lowEv : own ?? lowEv;
+        }
+
+        static bool IsMeasuredNoReading(ParseWordEvidence? ev) =>
+            ev is { Capped: false, TimedOut: false, Refusal: null, Analyses.Count: 0 } && ev.Unavailable.Count == 0;
+
         // Approved-analysis match totals (separated strictly by person vs agent authority).
         ApprovedAnalysisSummary? approved = null;
         if (cases.Any(c => c.Assertions.Any(a => a.Approved && !a.WholeWordNegative && a.Eligible && a.Morphology is not null)))
@@ -348,8 +360,8 @@ public static class CheckCommand
                 resolver, AnalysisMorphologyMatcher.Matches, ApprovedAuthorityTotals.CheckMismatchesKept);
             foreach (var item in cases)
             {
-                var beforeEv = before.GetValueOrDefault(item.Word)?.Evidence;
-                var afterEv = after.GetValueOrDefault(item.Word)?.Evidence;
+                var beforeEv = EffectiveEvidence(before, item.Word);
+                var afterEv = EffectiveEvidence(after, item.Word);
                 accumulator.Add(item.Word, item.Assertions, beforeEv, afterEv);
             }
             approved = accumulator.Build(usesByWord);
@@ -376,23 +388,20 @@ public static class CheckCommand
         var newlyRead = new List<(string Word, ParseWordEvidence Evidence)>();
         foreach (var word in words)
         {
-            var oldEv = before.GetValueOrDefault(word)?.Evidence;
-            var newEv = after.GetValueOrDefault(word)?.Evidence;
-            var parsedBefore = oldEv is { Analyses.Count: > 0 } ||
-                (casing.LowercaseOf(word) is { } lb && before.GetValueOrDefault(lb)?.Evidence is { Analyses.Count: > 0 });
-            var parsedAfter = newEv is { Analyses.Count: > 0 };
-            if (!parsedBefore && parsedAfter && newEv is not null)
+            var oldEv = EffectiveEvidence(before, word);
+            var newEv = EffectiveEvidence(after, word);
+            if (IsMeasuredNoReading(oldEv) && newEv is { Analyses.Count: > 0 })
                 newlyRead.Add((word, newEv));
         }
         if (newlyRead.Count > 0)
         {
-            var guidLookup = SurfaceEchoSweep.BuildGuidToEntryIdLookup(afterCache);
+            var guidLookup = SurfaceEchoSweep.BuildGuidToEntryInfoLookup(afterCache);
             var parsedByEntry = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
             var readingUses = new List<Contract.Diagnostics.SurfaceEchoReadingUse>(newlyRead.Count);
             foreach (var (word, ev) in newlyRead)
             {
-                var entryIds = SurfaceEchoSweep.EntryIdsOf(ev, guidLookup);
-                foreach (var eid in entryIds)
+                var entryIds = SurfaceEchoSweep.EntryIdsOf(ev, guidLookup, out var stemEntryIds);
+                foreach (var eid in stemEntryIds)
                 {
                     if (!parsedByEntry.TryGetValue(eid, out var set))
                         parsedByEntry[eid] = set = new HashSet<string>(StringComparer.Ordinal);
@@ -404,7 +413,8 @@ public static class CheckCommand
             var (entries, senses) = SurfaceEchoSweep.ReadFacts(afterCache,
                 parsedByEntry.ToDictionary(p => p.Key, p => p.Value.ToList(), StringComparer.Ordinal));
             var index = Contract.Diagnostics.SurfaceEchoDetector.BuildIndex(entries, senses);
-            echoes = Contract.Diagnostics.SurfaceEchoDetector.Summarize(index, readingUses, totalRunningWords: null, readingsAvailable: true);
+            echoes = Contract.Diagnostics.SurfaceEchoDetector.Summarize(
+                index, readingUses, totalRunningWords: null, readingsAvailable: true, newlyReadOnly: true);
         }
 
         return (approved, echoes, unsegmentable);

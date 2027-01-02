@@ -119,8 +119,6 @@ public static class ParseMorphEvidence
             {
                 if (value is not WireUnsegmentableAt pos)
                     return;
-                if (!((ParseWordEvidence)target).InvalidShape)
-                    throw new JsonException("unsegmentableAt is only valid when invalidShape is true.");
                 if (pos.CharIndex < 0 || pos.Offset < 0)
                     throw new JsonException("unsegmentableAt indices must be non-negative.");
                 UnsegmentableAtProperty.SetValue(target, new UnsegmentablePosition(pos.CharIndex, pos.Offset));
@@ -186,6 +184,13 @@ public static class ParseMorphEvidence
     {
         if (row.InvalidShape && (row.Capped || row.TimedOut || row.Analyses.Count != 0 || row.Unavailable.Count != 0))
             throw new JsonException("An invalid shape cannot contain search findings or limits.");
+        if (row.UnsegmentableAt is { } unseg)
+        {
+            if (!row.InvalidShape)
+                throw new JsonException("unsegmentableAt is only valid when invalidShape is true.");
+            if (unseg.CharIndex < 0 || unseg.Offset < 0)
+                throw new JsonException("unsegmentableAt indices must be non-negative.");
+        }
         if (row.DepthCapped && !row.Capped)
             throw new JsonException("A word stopped at the compound depth must be capped.");
         if (row.Screened && (row.InvalidShape || row.Capped || row.TimedOut || row.Analyses.Count != 0 || row.Unavailable.Count != 0))

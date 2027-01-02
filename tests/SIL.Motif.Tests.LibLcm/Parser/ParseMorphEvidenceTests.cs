@@ -107,6 +107,12 @@ public sealed class ParseMorphEvidenceTests
         Assert.True(parsed.InvalidShape);
         Assert.Equal(new UnsegmentablePosition(0, 0), parsed.UnsegmentableAt);
         Assert.DoesNotContain("unsegmentableAt", JsonSerializer.Serialize(parsed, ParseMorphEvidence.JsonOptions));
+        Assert.Contains("unsegmentableAt", JsonSerializer.Serialize(parsed, ParseMorphEvidence.StoredJsonOptions));
+
+        // Property order: unsegmentableAt appearing before invalidShape is still accepted.
+        var reordered = wire.Replace("\"invalidShape\":true", "\"unsegmentableAt\":{\"charIndex\":2,\"offset\":2},\"invalidShape\":true");
+        var parsedReordered = Assert.Single(ParseMorphEvidence.Read(reordered, ["word"]));
+        Assert.Equal(new UnsegmentablePosition(2, 2), parsedReordered.UnsegmentableAt);
 
         var validWire = JsonSerializer.Serialize(Row(Analysis(Form, Msa)), ParseMorphEvidence.JsonOptions);
         Assert.Throws<InvalidDataException>(() => ParseMorphEvidence.Read(

@@ -65,6 +65,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
     /// <summary>The caller's own loads of the project, used in place of new ones.</summary>
     internal SharedProjectReads? Reads { get; init; }
 
+    /// <summary>The Trial's candidate (after) project file when still live on disk, used for after-side diagnostics.</summary>
+    internal string? CandidateFile { get; init; }
+
     /// <summary>Classifies the retained observations and atomically publishes their summary and detail.</summary>
     public Task<ReviewReportId> PublishAsync(ReviewPublishRequest request, CancellationToken ct = default) =>
         PublishAsync(request, ledger: null, ct);
@@ -634,7 +637,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                     approvedRows.Add((item.Word, item.Assertions, retired.Before, retired.After));
                     diagnosticWordsNeeded.Add(item.Word.IsNormalized(NormalizationForm.FormD) ? item.Word : item.Word.Normalize(NormalizationForm.FormD));
                 }
-                if (item.Before.Parsed != true && item.After.Parsed == true && retired.After is { Analyses.Count: > 0 } afterEv)
+                if (item.Before.Parsed == false && item.After.Parsed == true && retired.After is { Analyses.Count: > 0 } afterEv)
                 {
                     newlyReadAfter.Add((item.Word, afterEv));
                     diagnosticWordsNeeded.Add(item.Word.IsNormalized(NormalizationForm.FormD) ? item.Word : item.Word.Normalize(NormalizationForm.FormD));
@@ -795,54 +798,63 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                     foundForMeanings.ExpectedEffects, repository, beforeAssessmentIds, inputs, before, after,
                     extraBeforeWords, extraAfterWords, beforeLower, afterLower, artifact.BeforeExpansionForms)
                 : null;
-            if (diagnosticWordsNeeded.Count > 0 && File.Exists(artifact.BaselineFile))
+            var diagCachePath = CandidateFile is { } candidatePath && File.Exists(candidatePath)
+                ? candidatePath : artifact.BaselineFile;
+            if (diagnosticWordsNeeded.Count > 0)
             {
                 var (diagUses, _) = UsesByWord(job.ProjectKey, baseline.SemanticSnapshotDigest, diagnosticWordsNeeded);
-                try
+                if (diagCachePath is not null && File.Exists(diagCachePath))
                 {
-                    using var diagScope = BaselineReadScope.Open(artifact.BaselineFile);
-                    if (approvedRows.Count > 0)
+                    try
                     {
-                        var resolver = SurfaceEchoSweep.BuildEntryResolver(diagScope.Cache);
-                        var approvedAcc = new ApprovedAnalysisAccumulator(
-                            resolver, AnalysisMorphologyMatcher.Matches, ApprovedAuthorityTotals.ReportMismatchesKept);
-                        foreach (var row in approvedRows)
-                            approvedAcc.Add(row.Word, row.Assertions, row.Before, row.After);
-                        approvedMatches = approvedAcc.Build(diagUses);
-                    }
-                    if (unsegObservations.Count > 0)
-                    {
-                        unsegmentableAudit = UnsegmentableAudit.Summarize(
-                            SurfaceEchoSweep.ReadPhCodeGraphemes(diagScope.Cache), unsegObservations, diagUses);
-                    }
-                    if (newlyReadAfter.Count > 0)
-                    {
-                        var guidLookup = SurfaceEchoSweep.BuildGuidToEntryIdLookup(diagScope.Cache);
-                        var parsedByEntry = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-                        var readingUses = new List<Contract.Diagnostics.SurfaceEchoReadingUse>(newlyReadAfter.Count);
-                        foreach (var (word, ev) in newlyReadAfter)
+                        using var diagScope = BaselineReadScope.Open(diagCachePath);
+                        if (approvedRows.Count > 0)
                         {
-                            var entryIds = SurfaceEchoSweep.EntryIdsOf(ev, guidLookup);
-                            foreach (var eid in entryIds)
-                            {
-                                if (!parsedByEntry.TryGetValue(eid, out var set))
-                                    parsedByEntry[eid] = set = new HashSet<string>(StringComparer.Ordinal);
-                                set.Add(word);
-                            }
-                            readingUses.Add(new Contract.Diagnostics.SurfaceEchoReadingUse(
-                                word, entryIds, SurfaceEchoSweep.LookupUses(diagUses, word), IsNewlyRead: true));
+                            var resolver = SurfaceEchoSweep.BuildEntryResolver(diagScope.Cache);
+                            var approvedAcc = new ApprovedAnalysisAccumulator(
+                                resolver, AnalysisMorphologyMatcher.Matches, ApprovedAuthorityTotals.ReportMismatchesKept);
+                            foreach (var row in approvedRows)
+                                approvedAcc.Add(row.Word, row.Assertions, row.Before, row.After);
+                            approvedMatches = approvedAcc.Build(diagUses);
                         }
-                        var (entries, senses) = SurfaceEchoSweep.ReadFacts(diagScope.Cache,
-                            parsedByEntry.ToDictionary(p => p.Key, p => p.Value.ToList(), StringComparer.Ordinal));
-                        var echoIndex = Contract.Diagnostics.SurfaceEchoDetector.BuildIndex(entries, senses);
-                        surfaceEchoes = Contract.Diagnostics.SurfaceEchoDetector.Summarize(
-                            echoIndex, readingUses, totalRunningWords: null, readingsAvailable: true);
+                        if (unsegObservations.Count > 0)
+                        {
+                            unsegmentableAudit = UnsegmentableAudit.Summarize(
+                                SurfaceEchoSweep.ReadPhCodeGraphemes(diagScope.Cache), unsegObservations, diagUses);
+                        }
+                        if (newlyReadAfter.Count > 0)
+                        {
+                            var guidLookup = SurfaceEchoSweep.BuildGuidToEntryInfoLookup(diagScope.Cache);
+                            var parsedByEntry = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+                            var readingUses = new List<Contract.Diagnostics.SurfaceEchoReadingUse>(newlyReadAfter.Count);
+                            foreach (var (word, ev) in newlyReadAfter)
+                            {
+                                var entryIds = SurfaceEchoSweep.EntryIdsOf(ev, guidLookup, out var stemEntryIds);
+                                foreach (var eid in stemEntryIds)
+                                {
+                                    if (!parsedByEntry.TryGetValue(eid, out var set))
+                                        parsedByEntry[eid] = set = new HashSet<string>(StringComparer.Ordinal);
+                                    set.Add(word);
+                                }
+                                readingUses.Add(new Contract.Diagnostics.SurfaceEchoReadingUse(
+                                    word, entryIds, SurfaceEchoSweep.LookupUses(diagUses, word), IsNewlyRead: true));
+                            }
+                            var (entries, senses) = SurfaceEchoSweep.ReadFacts(diagScope.Cache,
+                                parsedByEntry.ToDictionary(p => p.Key, p => p.Value.ToList(), StringComparer.Ordinal));
+                            var echoIndex = Contract.Diagnostics.SurfaceEchoDetector.BuildIndex(entries, senses);
+                            surfaceEchoes = Contract.Diagnostics.SurfaceEchoDetector.Summarize(
+                                echoIndex, readingUses, totalRunningWords: null, readingsAvailable: true, newlyReadOnly: true);
+                        }
+                    }
+                    catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException)
+                    {
+                        if (unsegObservations.Count > 0)
+                            unsegmentableAudit = UnsegmentableAudit.Summarize([], unsegObservations, diagUses);
                     }
                 }
-                catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException)
+                else if (unsegObservations.Count > 0)
                 {
-                    if (unsegObservations.Count > 0)
-                        unsegmentableAudit = UnsegmentableAudit.Summarize([], unsegObservations, diagUses);
+                    unsegmentableAudit = UnsegmentableAudit.Summarize([], unsegObservations, diagUses);
                 }
             }
             pins = new ReportPins(inputs.ProjectKey, inputs.ProposalId, null, IntentDigest.Compute(proposal), input.ReviewRevision,

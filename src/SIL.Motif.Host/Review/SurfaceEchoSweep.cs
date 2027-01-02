@@ -110,47 +110,55 @@ public static class SurfaceEchoSweep
         return morph => ResolveGuid(morph.Form) ?? ResolveGuid(morph.Msa);
     }
 
-    /// <summary>Collects the distinct entry ids referenced by a word's analyses.</summary>
+    /// <summary>Collects the distinct entry ids (and stem-only entry ids) referenced by a word's analyses.</summary>
     public static IReadOnlyList<string> EntryIdsOf(
         ParseWordEvidence? evidence,
-        Func<Guid, string?> resolveObjectToEntryId)
+        Func<Guid, (string EntryId, bool IsAffix)?> resolveObjectToEntry,
+        out IReadOnlyList<string> stemEntryIds)
     {
+        stemEntryIds = [];
         if (evidence is null || evidence.InvalidShape || evidence.Refusal is not null || evidence.Analyses.Count == 0)
             return [];
         List<string>? ids = null;
+        List<string>? stems = null;
         foreach (var analysis in evidence.Analyses)
         {
             if (analysis.Signature is { } sig)
             {
                 foreach (var morpheme in sig.Morphemes)
                 {
-                    if (!string.IsNullOrEmpty(morpheme.EntryId))
-                        AddDistinct(ref ids, morpheme.EntryId);
+                    if (string.IsNullOrEmpty(morpheme.EntryId)) continue;
+                    AddDistinct(ref ids, morpheme.EntryId);
+                    if (morpheme.IsStem)
+                        AddDistinct(ref stems, morpheme.EntryId);
                 }
                 continue;
             }
             foreach (var morph in analysis.Morphs)
             {
-                var entryId = (morph.Form is not null && Guid.TryParse(morph.Form, out var fg) ? resolveObjectToEntryId(fg) : null)
-                    ?? (morph.Msa is not null && Guid.TryParse(morph.Msa, out var mg) ? resolveObjectToEntryId(mg) : null);
-                if (!string.IsNullOrEmpty(entryId))
-                    AddDistinct(ref ids, entryId);
+                var info = (morph.Form is not null && Guid.TryParse(morph.Form, out var fg) ? resolveObjectToEntry(fg) : null)
+                    ?? (morph.Msa is not null && Guid.TryParse(morph.Msa, out var mg) ? resolveObjectToEntry(mg) : null);
+                if (info is not { } resolved || string.IsNullOrEmpty(resolved.EntryId)) continue;
+                AddDistinct(ref ids, resolved.EntryId);
+                if (!resolved.IsAffix)
+                    AddDistinct(ref stems, resolved.EntryId);
             }
         }
+        stemEntryIds = stems ?? (IReadOnlyList<string>)[];
         return ids ?? (IReadOnlyList<string>)[];
     }
 
-    /// <summary>Creates a memoized object-GUID to canonical entry-id lookup over <paramref name="cache"/>.</summary>
-    public static Func<Guid, string?> BuildGuidToEntryIdLookup(LcmCache cache)
+    /// <summary>Creates a memoized object-GUID to canonical entry-id and affix-flag lookup over <paramref name="cache"/>.</summary>
+    public static Func<Guid, (string EntryId, bool IsAffix)?> BuildGuidToEntryInfoLookup(LcmCache cache)
     {
         ArgumentNullException.ThrowIfNull(cache);
         var objects = cache.ServiceLocator.ObjectRepository;
-        var memo = new Dictionary<Guid, string?>(64);
+        var memo = new Dictionary<Guid, (string EntryId, bool IsAffix)?>(64);
         return guid =>
         {
             if (memo.TryGetValue(guid, out var cached))
                 return cached;
-            string? resolved = null;
+            (string EntryId, bool IsAffix)? resolved = null;
             if (objects.TryGetObject(guid, out var found))
             {
                 var owner = found switch
@@ -161,7 +169,7 @@ public static class SurfaceEchoSweep
                     _ => null,
                 };
                 if (owner is not null)
-                    resolved = CanonicalId.FromGuid(owner.Guid).Value;
+                    resolved = (CanonicalId.FromGuid(owner.Guid).Value, owner.LexemeFormOA is IMoAffixForm);
             }
             memo[guid] = resolved;
             return resolved;

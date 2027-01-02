@@ -92,10 +92,10 @@ public sealed record ParseWordEvidence(
     public IReadOnlyList<string> Unavailable { get; init; } = Unavailable;
 
     /// <summary>
-    /// Wire-transient position where segmentation failed on an <see cref="InvalidShape"/> row; never written into
-    /// stored morphology rows so older binaries remain compatible.
+    /// Position where segmentation failed on an <see cref="InvalidShape"/> row; persisted additively when non-null
+    /// so Trial reports and cached checks retain grapheme causes.
     /// </summary>
-    [JsonIgnore]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public UnsegmentablePosition? UnsegmentableAt { get; init; }
 
     /// <summary>

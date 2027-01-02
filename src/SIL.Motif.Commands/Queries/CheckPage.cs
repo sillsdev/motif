@@ -108,14 +108,14 @@ public static class CheckPage
         {
             var example = allo.Rows.Count > 0 ? $" e.g. \"{ShortPageLines.Cut(allo.Rows[0].ExampleWord, 24)}\"" : "";
             var wordCount = allo.Rows.Sum(r => (long)r.Count);
-            changes.Add((wordCount, wordCount,
+            changes.Add((-1L, wordCount,
                 $"{ShortPageLines.Words(wordCount)} changed only an affix allomorph (not a lost reading).{example}"));
         }
         if (check.SenseReduced is { Total: > 0 } senseReduced)
         {
             var example = senseReduced.Rows.Count > 0 ? $" e.g. \"{ShortPageLines.Cut(senseReduced.Rows[0].ExampleWord, 24)}\"" : "";
             var wordCount = senseReduced.Rows.Sum(r => (long)r.Count);
-            changes.Add((wordCount, wordCount,
+            changes.Add((-1L, wordCount,
                 $"{ShortPageLines.Words(wordCount)} narrowed unresolved stem senses (not a lost reading).{example}"));
         }
         AddChange("keep the same reading with another form", check.SameReading.Rows.Select(r => r.Word), check.SameReading.Total);

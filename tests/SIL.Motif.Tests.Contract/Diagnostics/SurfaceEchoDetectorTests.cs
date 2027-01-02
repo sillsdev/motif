@@ -97,4 +97,27 @@ public sealed class SurfaceEchoDetectorTests
         Assert.Equal(1, withUses.NewlyReadEchoWords);
         Assert.Equal(12, withUses.NewlyReadEchoUses);
     }
+
+    [Fact]
+    public void AffixParsedWordsAreIgnoredAndNewlyReadOnlyLeavesTotalsNull()
+    {
+        var index = SurfaceEchoDetector.BuildIndex(
+            [new LexiconFormFact("aff1", IsAffix: true, ["-a"], ParsedWordForms: ["kalo"])],
+            [new SenseGlossFact("aff1", "s1", IsAffix: true, "TAM.kalo")]);
+        Assert.Equal(0, index.AffixEchoSenses);
+
+        var stemIndex = SurfaceEchoDetector.BuildIndex(
+            [new LexiconFormFact("e1", IsAffix: false, ["geavah"])],
+            [new SenseGlossFact("e1", "s1", IsAffix: false, "geavah")]);
+        var newlyOnly = SurfaceEchoDetector.Summarize(
+            stemIndex,
+            [new SurfaceEchoReadingUse("geavah", ["e1"], Uses: 7, IsNewlyRead: true)],
+            totalRunningWords: null,
+            readingsAvailable: true,
+            newlyReadOnly: true);
+        Assert.Null(newlyOnly.EchoWordTypes);
+        Assert.Null(newlyOnly.EchoRunningWords);
+        Assert.Equal(1, newlyOnly.NewlyReadEchoWords);
+        Assert.Equal(7, newlyOnly.NewlyReadEchoUses);
+    }
 }
