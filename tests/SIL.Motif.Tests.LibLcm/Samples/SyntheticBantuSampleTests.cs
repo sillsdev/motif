@@ -4,11 +4,13 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Nodes;
+using SIL.Motif.Commands.Assess;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.Parser;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -44,14 +46,21 @@ public sealed class SyntheticBantuSampleTests(ITestOutputHelper output)
             foreach (var bug in bugs.RootElement.EnumerateArray())
                 Assert.Equal(disclaimer, bug.GetProperty("disclaimer").GetString());
 
-            using var fixedBuild = await BuildVariantAsync(root, specPath, bugsPath, [], "fixed");
-            Reopen(fixedBuild.RootElement.GetProperty("projectPath").GetString()!, disclaimer);
+            using var buildMatrix = await BuildMatrixAsync(root, specPath, bugsPath);
+            var variants = buildMatrix.RootElement.GetProperty("variants").EnumerateArray()
+                .ToDictionary(variant => variant.GetProperty("name").GetString()!,
+                    variant => variant.GetProperty("build"), StringComparer.Ordinal);
+            Assert.Equal(bugs.RootElement.GetArrayLength() + 1, variants.Count);
+
+            Reopen(variants["fixed"].GetProperty("projectPath").GetString()!, disclaimer);
 
             foreach (var bug in bugs.RootElement.EnumerateArray())
             {
                 var bugId = bug.GetProperty("id").GetString()!;
-                using var variant = await BuildVariantAsync(root, specPath, bugsPath, [bugId], bugId);
-                Reopen(variant.RootElement.GetProperty("projectPath").GetString()!, disclaimer);
+                var variant = variants[bugId];
+                Assert.Equal([bugId], variant.GetProperty("appliedBugs").EnumerateArray()
+                    .Select(appliedBug => appliedBug.GetString()!).ToArray());
+                Reopen(variant.GetProperty("projectPath").GetString()!, disclaimer);
             }
         }
         finally
@@ -83,13 +92,55 @@ public sealed class SyntheticBantuSampleTests(ITestOutputHelper output)
                 .Select(word => word.GetString()!)
                 .ToHashSet(StringComparer.Ordinal);
 
-            using var fixedBuild = await BuildVariantAsync(root, specPath, bugsPath, [], "fixed");
-            var fixedResult = await AssessTextsAsync(root, fixedBuild.RootElement, wordOccurrences,
-                traceWords: parserProbeWords);
+            // Build fixed + single-bug variants in one process concurrently with the combined all-bugs build.
+            var matrixTask = BuildMatrixAsync(root, specPath, bugsPath);
+            var brokenBuildTask = BuildVariantAsync(root, specPath, bugsPath, bugIds, "all-bugs");
+            await Task.WhenAll(matrixTask, brokenBuildTask);
+            using var buildMatrix = await matrixTask;
+            using var brokenBuild = await brokenBuildTask;
+            var variants = buildMatrix.RootElement.GetProperty("variants").EnumerateArray()
+                .ToDictionary(variant => variant.GetProperty("name").GetString()!,
+                    variant => variant.GetProperty("build"), StringComparer.Ordinal);
+            Assert.Equal(definitions.Length + 1, variants.Count);
+            var fixedBuild = variants["fixed"];
+
+            using var assessSlots = new SemaphoreSlim(Math.Clamp(Environment.ProcessorCount, 2, 4));
+            async Task<AssessmentSnapshot> AssessBoundedAsync(
+                JsonElement buildResult, IReadOnlySet<string>? assessmentWords = null, IReadOnlySet<string>? traceWords = null)
+            {
+                await assessSlots.WaitAsync();
+                try
+                {
+                    return await AssessTextsAsync(root, buildResult, wordOccurrences, assessmentWords, traceWords);
+                }
+                finally
+                {
+                    assessSlots.Release();
+                }
+            }
+
+            var fixedTask = AssessBoundedAsync(fixedBuild, traceWords: parserProbeWords);
+            var variantTasks = definitions.ToDictionary(
+                bug => bug.GetProperty("id").GetString()!,
+                bug =>
+                {
+                    var bugId = bug.GetProperty("id").GetString()!;
+                    var symptom = bug.GetProperty("symptom");
+                    var expectedWords = symptom.GetProperty("words").EnumerateArray()
+                        .Select(word => word.GetString()!).Order(StringComparer.Ordinal).ToArray();
+                    var assessmentWords = expectedWords.ToHashSet(StringComparer.Ordinal);
+                    var traceWords = symptom.GetProperty("kind").GetString() == "slow" ? assessmentWords : null;
+                    return AssessBoundedAsync(variants[bugId], assessmentWords, traceWords);
+                },
+                StringComparer.Ordinal);
+            var brokenTask = AssessBoundedAsync(brokenBuild.RootElement);
+            await Task.WhenAll(variantTasks.Values.Append(fixedTask).Append(brokenTask));
+
+            var fixedResult = await fixedTask;
             Assert.Equal(textCount, fixedResult.Words);
             Assert.True(fixedResult.Words == fixedResult.Parsed,
                 $"Fixed sample has unparsed words: {string.Join(", ", fixedResult.Outcomes.Where(pair => pair.Value != "analysed").Select(pair => pair.Key))}");
-            var fixedGrammar = ReadGrammarFindings(fixedBuild.RootElement);
+            var fixedGrammar = ReadGrammarFindings(fixedBuild);
             Assert.DoesNotContain(fixedGrammar, finding => finding.Level == "error");
 
             var variantResults = new Dictionary<string, AssessmentSnapshot>(StringComparer.Ordinal)
@@ -108,13 +159,7 @@ public sealed class SyntheticBantuSampleTests(ITestOutputHelper output)
                 var symptom = bug.GetProperty("symptom");
                 var expectedWords = symptom.GetProperty("words").EnumerateArray()
                     .Select(word => word.GetString()!).Order(StringComparer.Ordinal).ToArray();
-                using var variantBuild = await BuildVariantAsync(root, specPath, bugsPath, [bugId], bugId);
-                var traceWords = symptom.GetProperty("kind").GetString() == "slow"
-                    ? expectedWords.ToHashSet(StringComparer.Ordinal)
-                    : null;
-                var assessmentWords = expectedWords.ToHashSet(StringComparer.Ordinal);
-                var result = await AssessTextsAsync(root, variantBuild.RootElement, wordOccurrences,
-                    assessmentWords, traceWords);
+                var result = await variantTasks[bugId];
                 Assert.Equal(expectedWords, result.Outcomes.Keys.Order(StringComparer.Ordinal));
                 variantResults.Add(bugId, result);
                 var actualFailures = result.Outcomes.Where(pair => pair.Value != "analysed")
@@ -145,8 +190,7 @@ public sealed class SyntheticBantuSampleTests(ITestOutputHelper output)
                 }
             }
 
-            using var brokenBuild = await BuildVariantAsync(root, specPath, bugsPath, bugIds, "all-bugs");
-            var brokenResult = await AssessTextsAsync(root, brokenBuild.RootElement, wordOccurrences);
+            var brokenResult = await brokenTask;
             variantResults.Add("all-bugs", brokenResult);
             var combinedFailures = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var word in brokenResult.Outcomes.Where(pair => pair.Value != "analysed")
@@ -185,6 +229,21 @@ public sealed class SyntheticBantuSampleTests(ITestOutputHelper output)
         }
     }
 
+    private static async Task<JsonDocument> BuildMatrixAsync(string root, string specPath, string bugsPath)
+    {
+        var builder = Path.Combine(BuildOutput.ProductDirectory,
+            HostPlatform.IsWindows ? "SIL.Motif.SampleProjects.exe" : "SIL.Motif.SampleProjects");
+        var start = new ProcessStartInfo(builder) { RedirectStandardOutput = true, RedirectStandardError = true };
+        start.ArgumentList.Add("build-matrix");
+        start.ArgumentList.Add(specPath);
+        start.ArgumentList.Add(root);
+        start.ArgumentList.Add("--bugs");
+        start.ArgumentList.Add(bugsPath);
+        var result = await RunAsync(start);
+        Assert.True(result.ExitCode == 0, result.Error);
+        return JsonDocument.Parse(result.Output);
+    }
+
     private static async Task<JsonDocument> BuildVariantAsync(
         string root, string specPath, string bugsPath, string[] bugIds, string variant)
     {
@@ -217,42 +276,31 @@ public sealed class SyntheticBantuSampleTests(ITestOutputHelper output)
         var parsed = 0;
         var work = 0L;
         var assessmentId = Guid.NewGuid().ToString("N")[..8];
-        var assess = CliProcess.NewStart();
-        assess.RedirectStandardOutput = true;
-        assess.RedirectStandardError = true;
-        assess.Environment["MOTIF_WORKER_ROOT"] = Path.Combine(root, "w", assessmentId);
-        assess.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
-        assess.ArgumentList.Add("assess");
-        assess.ArgumentList.Add(buildResult.GetProperty("projectPath").GetString()!);
-        if (assessmentWords is null)
-        {
-            assess.ArgumentList.Add("--texts");
-            assess.ArgumentList.Add(string.Join(',', buildResult.GetProperty("texts").EnumerateArray()
-                .Select(text => text.GetProperty("guid").GetString())));
-        }
-        else
-        {
-            var workerRoot = Path.Combine(root, "w");
-            Directory.CreateDirectory(workerRoot);
-            var wordsPath = Path.Combine(workerRoot, assessmentId + ".words");
-            await File.WriteAllLinesAsync(wordsPath, assessmentWords.Order(StringComparer.Ordinal));
-            assess.ArgumentList.Add("--words");
-            assess.ArgumentList.Add(wordsPath);
-        }
-        assess.ArgumentList.Add("--json");
+        var workerRoot = Path.Combine(root, "w", assessmentId);
+        var projectPath = buildResult.GetProperty("projectPath").GetString()!;
+        var selection = assessmentWords is null
+            ? new SelectionRequest(AllWordforms: false,
+                TextIds: buildResult.GetProperty("texts").EnumerateArray()
+                    .Select(text => Guid.Parse(text.GetProperty("guid").GetString()!)).ToArray(),
+                Words: [], RetryFailed: false, RetryWorkOver: null)
+            : new SelectionRequest(AllWordforms: false, TextIds: [],
+                Words: assessmentWords.Order(StringComparer.Ordinal).ToArray(),
+                RetryFailed: false, RetryWorkOver: null);
+        var request = new AssessRequest(projectPath, selection, NoBackground: true);
         var stopwatch = Stopwatch.StartNew();
-        var assessment = await RunAsync(assess);
+        // Run in-process so each variant avoids spawning and warming a separate CLI host.
+        var assessment = await Task.Run(() =>
+            AssessCommand.Assess(request, workerRoot, onProgress: null, CancellationToken.None));
         stopwatch.Stop();
-        Assert.True(assessment.ExitCode == 0, assessment.Error);
+        Assert.True(assessment.Succeeded, assessment.Refusal?.Message);
 
         using var invoker = traceWords is null ? null : new PanGlossInvoker();
         var tracer = invoker is null ? null : new PanGlossTracer(invoker);
-        using var response = JsonDocument.Parse(assessment.Output);
-        foreach (var word in response.RootElement.GetProperty("words").EnumerateArray())
+        foreach (var item in assessment.Value!.Words)
         {
-            var form = word.GetProperty("word").GetString()!;
+            var form = item.Word;
             var normalized = form.Normalize(NormalizationForm.FormC);
-            var outcome = word.GetProperty("outcome").GetString()!;
+            var outcome = item.Outcome;
             var occurrenceCount = wordOccurrences.GetValueOrDefault(normalized);
             Assert.True(occurrenceCount > 0, $"Assessment returned undeclared sample word '{form}'.");
             words += occurrenceCount;
@@ -263,7 +311,7 @@ public sealed class SyntheticBantuSampleTests(ITestOutputHelper output)
             if (outcome == "analysed") parsed += occurrenceCount;
 
             if (tracer is null || !traceWords!.Contains(form) || !tracedWords!.Add(form)) continue;
-            var trace = await tracer.TraceAsync(buildResult.GetProperty("projectPath").GetString()!, form,
+            var trace = await tracer.TraceAsync(projectPath, form,
                 CancellationToken.None, TimeSpan.FromSeconds(30));
             var completed = Assert.IsType<PanGlossTraceOutcome.Completed>(trace);
             var details = Assert.IsType<PanGlossTraceDetails>(completed.Details);
@@ -384,6 +432,15 @@ public sealed class SyntheticBantuSampleTests(ITestOutputHelper output)
 
     private static void DeleteDirectory(string root)
     {
+        if (Directory.Exists(root))
+        {
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+                foreach (var databasePath in Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories))
+                {
+                    try { StoreFiles.Quiesce(databasePath); }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+                }
+        }
         try { Directory.Delete(root, recursive: true); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }

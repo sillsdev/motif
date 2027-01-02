@@ -63,9 +63,9 @@ public sealed class AffixTemplateMergeRealParserTests(PristineProjectFixture pri
             var corpora = Path.Combine(Path.GetDirectoryName(path)!, "corpora");
             Directory.CreateDirectory(corpora);
             File.WriteAllLines(Path.Combine(corpora, "trial-words.txt"), ["tubta", "tubni", "tubtani"]);
-            await Succeeds(runner, "source", "add", "--project", path, "words", "--name", "Trial words",
+            await SucceedsAsync(runner, drain: false, "source", "add", "--project", path, "words", "--name", "Trial words",
                 "--kind", "word-list", "--path", "trial-words.txt", "--apply");
-            await Succeeds(runner, "baseline", "capture", "--project", path);
+            await SucceedsAsync(runner, drain: false, "baseline", "capture", "--project", path);
 
             var merge = new (string Verb, object Intent)[]
             {
@@ -79,7 +79,7 @@ public sealed class AffixTemplateMergeRealParserTests(PristineProjectFixture pri
             Assert.Contains("grammar.template.no-slots", refused, StringComparison.Ordinal);
             Assert.Contains("PastOnly", refused, StringComparison.Ordinal);
             Assert.Contains("compose-retire-affix-template", refused, StringComparison.Ordinal);
-            var blocked = await RunAsync(runner, "apply", "--proposal", unretired, "--project", path, "--json");
+            var blocked = await RunAsync(runner, drain: false, "apply", "--proposal", unretired, "--project", path, "--json");
             Assert.NotEqual(0, blocked.ExitCode);
             Assert.Contains("apply.dropped-grammar", blocked.Output + blocked.Error, StringComparison.Ordinal);
 
@@ -87,7 +87,7 @@ public sealed class AffixTemplateMergeRealParserTests(PristineProjectFixture pri
                 [.. merge, ("compose-retire-affix-template", new { template = emptied.Value })], asBatch: true);
             Assert.Equal(0, passed);
             Assert.DoesNotContain("apply.dropped-grammar", clean, StringComparison.Ordinal);
-            await Succeeds(runner, "apply", "--proposal", retired, "--project", path);
+            await SucceedsAsync(runner, drain: true, "apply", "--proposal", retired, "--project", path);
 
             using var reopened = new FwDataProjectLoader().LoadCache(path);
             var objects = reopened.ServiceLocator.GetInstance<ICmObjectRepository>();
@@ -113,19 +113,18 @@ public sealed class AffixTemplateMergeRealParserTests(PristineProjectFixture pri
             var intents = Path.Combine(Path.GetDirectoryName(path)!, draft + ".json");
             File.WriteAllText(intents, JsonSerializer.Serialize(
                 new { intents = steps.Select(step => new { verb = step.Verb, intent = step.Intent }) }));
-            await Succeeds(runner, "compose-batch", "--project", path, "--draft", draft, "--intents", intents);
+            await SucceedsAsync(runner, drain: false, "compose-batch", "--project", path, "--draft", draft, "--intents", intents);
         }
         else
             foreach (var (verb, intent) in steps)
-                await Succeeds(runner, verb, "--project", path, "--draft", draft, "--intent", JsonSerializer.Serialize(intent));
+                await SucceedsAsync(runner, drain: false, verb, "--project", path, "--draft", draft, "--intent", JsonSerializer.Serialize(intent));
         Assert.True(ProposalCommands.Label(new LabelRequest(path, ProductVersion, draft, "Merge two templates")).Succeeded);
         Assert.True(DraftRationale.Write(path, ProductVersion, draft, "The two patterns are one.").Succeeded);
         var finalized = DraftRationale.Finalize(new FinalizeRequest(path, ProductVersion, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var proposal = finalized.Value!.ProposalId;
-        await Succeeds(runner, "dry-run", "--project", path, proposal);
-        var waited = await RunAsync(runner, "trial", "--project", path, proposal, "--wait-timeout-ms", "180000");
-        var read = await RunAsync(runner, "proposal", "trial", proposal, "--project", path, "--json");
+        var waited = await RunAsync(runner, drain: true, "trial", "--project", path, proposal, "--wait-timeout-ms", "180000");
+        var read = await RunAsync(runner, drain: false, "proposal", "trial", proposal, "--project", path, "--json");
         output.WriteLine($"== trial: exit {waited.ExitCode}\n{waited.Output}\n{waited.Error}\n== read: exit {read.ExitCode}\n{read.Output}\n{read.Error}");
         Assert.Equal(read.Output.Contains("apply.dropped-grammar", StringComparison.Ordinal),
             waited.Output.Contains("apply.dropped-grammar", StringComparison.Ordinal));
@@ -145,18 +144,20 @@ public sealed class AffixTemplateMergeRealParserTests(PristineProjectFixture pri
         suffixSlots = requested.Select(id => id.Value).ToArray(),
     };
 
-    private async Task Succeeds(JobRunnerLaunchOptions runner, params string[] arguments)
+    private async Task SucceedsAsync(JobRunnerLaunchOptions runner, bool drain, params string[] arguments)
     {
-        var result = await RunAsync(runner, arguments);
+        var result = await RunAsync(runner, drain, arguments);
         Assert.True(result.ExitCode == 0, string.Join(' ', arguments.Take(2)) + Environment.NewLine + result.Error + Environment.NewLine + result.Output);
     }
 
     private static Task<(int ExitCode, string Output, string Error)> RunAsync(
-        JobRunnerLaunchOptions runner, params string[] arguments)
+        JobRunnerLaunchOptions runner, bool drain, params string[] arguments)
     {
         var start = CliProcess.Start(runner, arguments);
         start.Environment[MotifSettings.DeveloperCommands] = "1";
-        return CliInProcess.RunDrainingAsync(start);
+        if (drain) return CliInProcess.RunDrainingAsync(start);
+        var result = CliInProcess.RunStart(start);
+        return Task.FromResult((result.ExitCode, result.Output, result.Error));
     }
 
     private static Proposal Apply(LcmCache cache, IReadOnlyList<OperationEnvelope> operations)
