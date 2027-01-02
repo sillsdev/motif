@@ -62,6 +62,7 @@ public static class BibliographyReplacePayload
     {
         var text = builder.Text ?? string.Empty;
         if (FindSegment(text, oldText) is not { } span) return false;
+        if (string.Equals(oldText, newText, StringComparison.Ordinal)) return true;
         if (newText.Length > 0 && !AttributionAppendPayload.Holds(text, newText))
             builder.ReplaceTsString(span.ContentStart, span.ContentStart + span.ContentLength, TsStringUtils.MakeString(newText, ws));
         else

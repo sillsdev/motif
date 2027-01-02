@@ -1439,6 +1439,16 @@ public sealed class OperationParityTests(
             cache => InUnitOfWork(cache, () => CreateEntry(cache, form: "pa").Guid),
             (cache, entryGuid) => [Op(AttributionOperationKinds.AppendToBibliography, CanonicalId.FromGuid(entryGuid),
                 after: new { ws = AnalWs(cache), text = "Smith 2000", separator = "; " })]));
+        add(AttributionOperationKinds.ReplaceInBibliography, new(AttributionOperationKinds.ReplaceInBibliography,
+            cache => InUnitOfWork(cache, () =>
+            {
+                var entry = CreateEntry(cache, form: "pa");
+                var ws = cache.WritingSystemFactory.GetWsFromStr(AnalWs(cache));
+                entry.Bibliography.set_String(ws, TsStringUtils.MakeString("Smith 2000", ws));
+                return entry.Guid;
+            }),
+            (cache, entryGuid) => [Op(AttributionOperationKinds.ReplaceInBibliography, CanonicalId.FromGuid(entryGuid),
+                after: new { ws = AnalWs(cache), oldText = "Smith 2000", newText = "Jones 2020" })]));
         add(AttributionOperationKinds.AppendToDescription, new(AttributionOperationKinds.AppendToDescription, NoSeed,
             (cache, _) => [Op(AttributionOperationKinds.AppendToDescription, Id(cache.LangProject),
                 after: new { ws = AnalWs(cache), text = "Corpus note", separator = "; " })]));

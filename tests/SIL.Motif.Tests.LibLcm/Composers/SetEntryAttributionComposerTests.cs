@@ -315,4 +315,16 @@ public sealed class SetEntryAttributionComposerTests(PristineProjectFixture pris
             ReplaceTag: AttributionTag.Parse(wrong, "test"))));
         Assert.Equal(right, Bibliography(First));
     }
+
+    [Fact]
+    public void DirectReplaceBibliographyWithIdenticalOldAndNewTextIsANoOp()
+    {
+        Set(First, Tag);
+        var op = new OperationEnvelope(CanonicalId.Mint(), AttributionOperationKinds.ReplaceInBibliography,
+            target: CanonicalId.FromGuid(First.Guid),
+            after: JsonSerializer.SerializeToElement(new { ws = "en", oldText = Tag, newText = Tag }));
+        Run([op]);
+
+        Assert.Equal(Tag, Bibliography(First));
+    }
 }

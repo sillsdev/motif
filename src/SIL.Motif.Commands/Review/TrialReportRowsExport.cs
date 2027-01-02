@@ -318,7 +318,7 @@ public static class TrialReportRowsExport
             foreach (var entry in cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances())
             {
                 var senses = entry.AllSenses;
-                if (senses.Count < 2) continue;
+                if (senses.Count == 0) continue;
                 var entryId = CanonicalId.FromGuid(entry.Guid).Value;
                 var index = 0;
                 foreach (var sense in senses)
