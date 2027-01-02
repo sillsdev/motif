@@ -12,6 +12,20 @@ public static class TrialPhaseTable
     {
         ArgumentNullException.ThrowIfNull(phases);
         var all = phases.Concat(extra).ToArray();
+        var total = all.Where(phase => !TrialPhaseNames.IsPartOfAnother(phase.Name)).Sum(phase => phase.Seconds);
+        return RenderTable(all, total);
+    }
+
+    /// <summary>One line per phase, in the receipt's order, with any unaccounted part of <paramref name="totalSeconds"/> as <c>not named</c>.</summary>
+    public static string Render(IReadOnlyList<TrialPhase> phases, double totalSeconds, params TrialPhase[] extra)
+    {
+        ArgumentNullException.ThrowIfNull(phases);
+        var timing = TrialTimes.Totalled(phases.Concat(extra).ToArray(), totalSeconds, parsedAgain: null);
+        return RenderTable(timing.Phases, timing.TotalSeconds);
+    }
+
+    private static string RenderTable(IReadOnlyList<TrialPhase> all, double total)
+    {
         var width = all.Max(phase => DisplayName(phase.Name).Length);
         var table = new StringBuilder("Trial phases (seconds):\n");
         foreach (var phase in all)
@@ -23,7 +37,6 @@ public static class TrialPhaseTable
                     ? "  {" + string.Join(", ", counts.OrderBy(pair => pair.Key, StringComparer.Ordinal)
                         .Select(pair => pair.Key + "=" + pair.Value.ToString(CultureInfo.InvariantCulture))) + "}"
                     : string.Empty).Append('\n');
-        var total = all.Where(phase => !TrialPhaseNames.IsPartOfAnother(phase.Name)).Sum(phase => phase.Seconds);
         table.Append("  ").Append("total".PadRight(width)).Append(' ')
             .Append(total.ToString("0.000", CultureInfo.InvariantCulture).PadLeft(9)).Append('\n');
         return table.ToString();

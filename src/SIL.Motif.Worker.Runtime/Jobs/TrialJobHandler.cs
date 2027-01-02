@@ -777,6 +777,7 @@ internal sealed class TrialJobHandler
             {
                 prefetchedCandidateFactsLease?.Dispose();
             }
+            var preReuseStarted = Stopwatch.GetTimestamp();
             var limitMs = candidate.Scope.PerWordLimit is { } limit ? (int?)limit.TotalMilliseconds : null;
             var totalWords = progress.Total;
             var initialProgress = new TrialWordProgress(0, totalWords, null)
@@ -786,6 +787,7 @@ internal sealed class TrialJobHandler
                 _grammarHealth is null ? 1 : 2, "assessment");
             var batchWait = claim.ObserveParserWait(batchPhase);
             using var admissions = SIL.Motif.Host.PanGloss.PanGlossSlotWait.Collect();
+            phases.Add(TrialPhaseNames.Report, TrialPhaseLog.Since(preReuseStarted));
             var artifactLeases = new List<AssessmentArtifactLease>();
             var groups = new List<(CandidatePartition Partition, IReadOnlyList<NewAssessmentRecord> Records)>();
             var resumeKeysToRemove = new Dictionary<(string Directory, string Key), HashSet<string>>();
@@ -908,6 +910,7 @@ internal sealed class TrialJobHandler
                             .ToArray();
                     }
                     phases.Add(TrialPhaseNames.ReuseCheck, TrialPhaseLog.Since(reuseCheckStarted));
+                    var batchPrepStarted = Stopwatch.GetTimestamp();
                     var trialBatchLease = (assessor as PanGlossAssessor)?.BeginBatchLeaseScope();
                     try
                     {
@@ -951,6 +954,11 @@ internal sealed class TrialJobHandler
                         }
                         if (skipParseForReuse)
                         {
+                            if (batchPrepStarted != 0)
+                            {
+                                phases.Add(TrialPhaseNames.Report, TrialPhaseLog.Since(batchPrepStarted));
+                                batchPrepStarted = 0;
+                            }
                             var reusedReportStarted = Stopwatch.GetTimestamp();
                             var copied = BuildReusedRecords(partition, partitionBaseRecords!, baselineByKind!,
                                 anyBaselineRow!, reusedKeys!, proposal, candidate.DryRun, scopeConfiguration,
@@ -964,6 +972,7 @@ internal sealed class TrialJobHandler
                             completedEarlier += freshWords;
                             parsedEarlier.UnionWith(partition.Scope.ParsedWords);
                             phases.Add(TrialPhaseNames.Report, TrialPhaseLog.Since(reusedReportStarted));
+                            batchPrepStarted = Stopwatch.GetTimestamp();
                             continue;
                         }
                         void WordProgress(TrialWordProgress wordProgress)
@@ -985,6 +994,11 @@ internal sealed class TrialJobHandler
                             Volatile.Write(ref progress.PastFirstPass, input.Limits?.SecondPass is not null &&
                                 wordProgress.Completed >= freshWords);
                             claim.PublishTrialProgress(wordProgress with { Completed = completed, Total = totalWords, PerWordLimitMs = limitMs });
+                        }
+                        if (batchPrepStarted != 0)
+                        {
+                            phases.Add(TrialPhaseNames.Report, TrialPhaseLog.Since(batchPrepStarted));
+                            batchPrepStarted = 0;
                         }
                         var produceStarted = Stopwatch.GetTimestamp();
                         using var parseAfterCost = CostTally.Start(mergeIntoOuter: true);
@@ -1153,8 +1167,9 @@ internal sealed class TrialJobHandler
                         parsedEarlier.UnionWith(partition.Scope.ParsedWords);
                         phases.Add(TrialPhaseNames.Report,
                             Math.Max(0, TrialPhaseLog.Since(reportStarted) - fallbackParseElapsed.TotalSeconds));
+                        batchPrepStarted = Stopwatch.GetTimestamp();
                     }
-                    postParseStarted = Stopwatch.GetTimestamp();
+                    postParseStarted = batchPrepStarted != 0 ? batchPrepStarted : Stopwatch.GetTimestamp();
                     }
                     finally
                     {

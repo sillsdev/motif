@@ -208,4 +208,30 @@ public sealed class TrialWaitTelemetryTests
         Assert.DoesNotContain(withoutReport.Phases!, p => p.Name == TrialPhaseNames.CliReport);
         Assert.Equal(4.0, withoutReport.Phases!.Single(p => p.Name == TrialPhaseNames.NotNamed).Seconds, precision: 3);
     }
+
+    [Fact]
+    public void TrialPhaseTableWithTotalDisplaysNotNamedAndCommandTotal()
+    {
+        var phases = new[]
+        {
+            new TrialPhase(TrialPhaseNames.CliPrequeue, 1.5),
+            new TrialPhase(TrialPhaseNames.ParseAfter, 10.0),
+            new TrialPhase(TrialPhaseNames.ParserOverlap, 3.0),
+        };
+        var extra = new TrialPhase(TrialPhaseNames.CliReport, 2.0);
+
+        var withResidual = TrialPhaseTable.Render(phases, totalSeconds: 16.25, extra);
+        var lines = withResidual.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal("Trial phases (seconds):", lines[0]);
+        Assert.Contains(lines, line => line.TrimStart().StartsWith("not named", StringComparison.Ordinal) &&
+            line.TrimEnd().EndsWith("2.750", StringComparison.Ordinal));
+        Assert.True(lines[^1].TrimStart().StartsWith("total", StringComparison.Ordinal) &&
+            lines[^1].TrimEnd().EndsWith("16.250", StringComparison.Ordinal), withResidual);
+
+        var withoutResidual = TrialPhaseTable.Render(phases, totalSeconds: 12.0, extra);
+        Assert.DoesNotContain("not named", withoutResidual, StringComparison.Ordinal);
+        var noResidualLines = withoutResidual.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.True(noResidualLines[^1].TrimStart().StartsWith("total", StringComparison.Ordinal) &&
+            noResidualLines[^1].TrimEnd().EndsWith("12.000", StringComparison.Ordinal), withoutResidual);
+    }
 }

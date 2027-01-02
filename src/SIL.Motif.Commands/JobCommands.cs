@@ -345,6 +345,12 @@ public static class JobCommands
                 foreach (var content in prepared) content.Keep();
             }
             KeepContent();
+            var reviewBeforeDispatches = request.ReviewBeforeDispatches?.Select(batch => batch with
+            {
+                WordList = JobWordLists.Store(database, batch.Words!),
+                Words = null,
+            }).ToArray();
+            var build = TrialBuildCheck.Running(parserPath);
             var references = prepared.Select(content => content.Reference).ToArray();
             var input = new TrialJobInput(references[0], null, wordList is null ? words : null, request.AllWords, references[1..],
                 request.Limits ?? ResolveTrialLimits(database, project, null, parserPath)?.Limits,
@@ -372,15 +378,11 @@ public static class JobCommands
                     Sample = request.Affected is not null ? TrialSampleKind.Affected : TrialSampleKind.Stratified,
                     Affected = request.Affected,
                     Canary = request.Canary,
-                    Build = TrialBuildCheck.Running(parserPath),
+                    Build = build,
                     CanaryList = canaryList,
                     AuditSetList = auditSetList,
                     ExportRevision = record.DraftName is null ? record.IntentDigest : DraftRevision.Compute(record.ProposalJson),
-                    ReviewBeforeDispatches = request.ReviewBeforeDispatches?.Select(batch => batch with
-                    {
-                        WordList = JobWordLists.Store(database, batch.Words!),
-                        Words = null,
-                    }).ToArray(),
+                    ReviewBeforeDispatches = reviewBeforeDispatches,
                 };
             var inputJson = JsonSerializer.Serialize(input, MotifJson.CreateOptions());
             var stamped = JobParserPin.Stamp(inputJson, parserPath);
