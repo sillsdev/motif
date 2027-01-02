@@ -1649,6 +1649,19 @@ public static class CommandCatalog
                 "grammar duplication",
                 [CliCommandSyntax.Opt("project", "<fwdata>", required: true), CliCommandSyntax.Opt("limit", "<n>"), CliCommandSyntax.Opt("cursor", "<cursor>")])),
         },
+        new CommandDescriptor("grammar structure-debt", typeof(GrammarStructureDebtRequest), typeof(GrammarStructureDebtResponse), CommandSurface.Released, AgentClass.Read)
+        {
+            Cli = CliCommandMetadata.FromSyntax("Project", "grammar", new CliCommandSyntax(
+                "grammar structure-debt",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Opt("limit", "<n>"),
+                    CliCommandSyntax.Opt("cursor", "<cursor>"),
+                    CliCommandSyntax.Nested(required: false,
+                        new CliOptionSpec("out", CliOptionKind.Value, Placeholder: "<file>"),
+                        new CliOptionSpec("force", CliOptionKind.Flag)),
+                ])),
+        },
         new CommandDescriptor("activity", typeof(ActivityRequest), typeof(ActivitySummary), CommandSurface.Released, AgentClass.Read)
         {
             Cli = CliCommandMetadata.FromSyntax("Project", "activity", new CliCommandSyntax(

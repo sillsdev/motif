@@ -106,6 +106,44 @@ internal static class GrammarProgressText
         return text.ToString().TrimEnd('\n');
     }
 
+    internal static string RenderStructureDebt(GrammarStructureDebtResponse report)
+    {
+        var counts = report.Counts;
+        var text = new StringBuilder();
+        text.Append(CultureInfo.InvariantCulture,
+            $"Structure debt of {report.Project} ({report.Schema}): {counts.Entries:N0} entries, {counts.DistinctGlosses:N0} distinct glosses ({counts.EntriesPerGloss:0.###} entries/gloss), {counts.SharedGlosses:N0} shared glosses, {counts.OneMemberInflectionClasses:N0} one-member inflection classes, {counts.ClasslessEntries:N0} classless entries in class-restricted categories\n");
+        if (report.SharedGlosses.Count > 0)
+        {
+            text.Append("\nShared glosses:\n");
+            foreach (var item in report.SharedGlosses)
+            {
+                var members = string.Join(", ", item.Entries.Select(entry => $"{entry.Headword} ({entry.EntryId})"));
+                var omitted = item.EntriesNotShown is { } left ? $" (+{left:N0} not shown)" : "";
+                text.Append(CultureInfo.InvariantCulture, $"  '{item.Gloss}' ({item.EntryCount:N0} entries): {members}{omitted}\n");
+            }
+        }
+        if (report.OneMemberClasses.Count > 0)
+        {
+            text.Append("\nOne-member inflection classes:\n");
+            foreach (var item in report.OneMemberClasses)
+                text.Append(CultureInfo.InvariantCulture,
+                    $"  {item.ClassName} ({item.ClassId}) [{item.Category}]: {item.Headword} ({item.EntryId})\n");
+        }
+        if (report.ClasslessEntries.Count > 0)
+        {
+            text.Append("\nClassless entries in class-restricted categories:\n");
+            foreach (var item in report.ClasslessEntries)
+                text.Append(CultureInfo.InvariantCulture,
+                    $"  {item.Headword} ({item.EntryId}) [{item.Category}]: {item.RestrictedAffixes:N0} restricted affixes\n");
+        }
+        if (report.Out is { } written)
+            text.Append(CultureInfo.InvariantCulture, $"\nWrote {written.Rows} items to {written.Path} ({written.Sha256}).\n");
+        var shown = report.SharedGlosses.Count + report.OneMemberClasses.Count + report.ClasslessEntries.Count;
+        if (report.ItemsTotal is { } total && report.NextCursor is not null)
+            text.Append(CultureInfo.InvariantCulture, $"\nShowing {shown} of {total} items. Next: {report.NextStep}\n");
+        return text.ToString().TrimEnd('\n');
+    }
+
     private static string Age(long seconds) => seconds >= 86_400 ? $"{seconds / 86_400} days" : seconds >= 3_600 ? $"{seconds / 3_600} hours" : $"{seconds / 60} minutes";
 
     // The value's own statement when it has one, else its first few numbers.

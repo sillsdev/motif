@@ -19,7 +19,7 @@ public sealed class PageCursorFollowCliTests : IDisposable
     private static readonly string[] NotFollowed =
     [
         "activity", "assess", "disposition list", "evidence export", "evidence list", "evidence show", "explain",
-        "grammar check", "grammar duplication", "grammar progress", "guide check", "guide list", "guide show",
+        "grammar check", "grammar duplication", "grammar progress", "grammar structure-debt", "guide check", "guide list", "guide show",
         "guide source list", "import", "import lexicon-document", "issue list", "jobs list", "jobs show", "log",
         "parsimony expectations",
         "progress", "source list", "source passage", "source show", "source where",

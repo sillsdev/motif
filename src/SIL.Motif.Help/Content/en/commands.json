@@ -3236,6 +3236,11 @@
     "description": "Reads one row per progress measure (coverage, per-band coverage, gold and negatives, doubled share, parse cost and structure debt) from the stored parse of the project's corpus Sources or of its default Selection, the review word sets of `[gate] word-sets`, the Receipts of applied Proposals, the Trial records and the lexicon. Each row gives its definition, source and as-of; a missing source is unavailable and names the key to set, never a number. Use only when you want where the grammar stands as measures; otherwise read one thing with `query words`, `trial` or `overview`.",
     "source": "Authored from the typed grammar progress contract."
   },
+  "grammar structure-debt": {
+    "title": "Show structure-debt items",
+    "description": "Counts and lists the entries and classes behind structure debt: shared glosses (entries per gloss), one-member inflection classes, and classless entries in categories with class-restricted affixes and no default class. Output is stably sorted, reads and never writes, and never refuses on debt. It is also the MCP tool `motif_grammar_structure_debt`.",
+    "source": "Authored from the typed grammar structure-debt contract."
+  },
   "guide add": {
     "title": "Add a Guide section",
     "description": "Stages a new Grammar Guide item in a Draft: a title, the part or section it goes under, where it goes, and optionally its body as FieldWorks Markdown in the ADR 0005 template. It takes the next permanent section number, a project with no Grammar Guide list gets the list too, and nothing reaches the FieldWorks project until a person applies the Draft. On a new project the order is baseline capture, guide add, apply, baseline capture, then guide check, because guide add and the Guide reads see only the Baseline.",

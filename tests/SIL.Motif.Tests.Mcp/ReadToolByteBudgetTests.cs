@@ -51,6 +51,7 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
         ["motif_jobs_list"] = "the fixtures hold no jobs; GroupCPagingTests proves the bound",
         ["motif_sources"] = "the fixtures hold one Source; GroupCPagingTests proves the bound",
         ["motif_issue_list"] = "limit 1 and limit 100 return the same bytes on the fixtures",
+        ["motif_grammar_structure_debt"] = "the fixtures hold no shared glosses, one-member classes or classless entries in class-restricted categories, so limit 1 and limit 100 return the same bytes; GrammarStructureDebtCommandTests proves the paging bound",
         ["motif_decision_evidence"] = "the fixtures hold no evidence rows; EvidenceCommandsTests.ListWithNoLimitFillsTheReadBudgetNamesTheTotalAndPagesToEveryRow proves the bound",
         ["motif_disposition_list"] = "the fixtures hold no dispositions; ListReadsFillTheReadBudgetTests proves the bound",
         ["motif_evidence_export"] = "limit 1 and limit 100 return the same bytes on the fixtures",

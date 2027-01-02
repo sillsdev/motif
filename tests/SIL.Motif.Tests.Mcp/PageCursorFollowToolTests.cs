@@ -22,7 +22,7 @@ public sealed class PageCursorFollowToolTests(PristineProjectFixture pristine)
     [
         "motif_activity", "motif_check_grammar", "motif_decision_evidence", "motif_disposition_list",
         "motif_evidence_export", "motif_explain", "motif_findings", "motif_grammar_duplication",
-        "motif_grammar_progress", "motif_guide_check", "motif_guide_show", "motif_guide_source_list",
+        "motif_grammar_progress", "motif_grammar_structure_debt", "motif_guide_check", "motif_guide_show", "motif_guide_source_list",
         "motif_import_lexicon_document", "motif_import_record", "motif_issue_list", "motif_job", "motif_jobs_list",
         "motif_list_requests", "motif_parsimony_expectations", "motif_parsimony_measures",
         "motif_progress", "motif_source_passage",
