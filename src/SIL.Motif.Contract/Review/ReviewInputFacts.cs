@@ -179,6 +179,14 @@ public sealed record FrozenReviewInputs(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? UnlistedWordSets { get; init; }
 
+    /// <summary><c>SharedSettings/*.jsonl</c> files not registered in <c>.motif.toml</c> at capture, sorted ordinally; null when none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? UnregisteredWordSets { get; init; }
+
+    /// <summary>Registered or <c>SharedSettings</c> review word set files that could not be loaded at capture, sorted ordinally; null when none.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<UnreadableWordSet>? UnreadableWordSets { get; init; }
+
     /// <summary>
     /// Lexeme forms, by canonical id suffix, of the entries and senses the Proposal's variant links name, read from the
     /// Baseline at capture so the rule-attempt check needs no project access; null means none were captured.

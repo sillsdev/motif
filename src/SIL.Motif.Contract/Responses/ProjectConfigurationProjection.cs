@@ -15,6 +15,14 @@ public sealed record ProjectConfigurationProjection(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? UnlistedWordSets { get; init; }
 
+    /// <summary><c>SharedSettings/*.jsonl</c> files not registered in <c>.motif.toml</c>, sorted ordinally; omitted when empty.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? UnregisteredWordSets { get; init; }
+
+    /// <summary>Registered or <c>SharedSettings</c> review word set files that could not be loaded, sorted ordinally; omitted when empty.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<SIL.Motif.Contract.Review.UnreadableWordSet>? UnreadableWordSets { get; init; }
+
     /// <summary>Parsimony measure ids the project blocks on (<c>[parsimony] block-on</c>); empty means advisory.</summary>
     public IReadOnlyList<string> ParsimonyBlockOn { get; init; } = [];
 
@@ -47,6 +55,21 @@ public sealed record ProjectConfigurationProjection(
     /// <summary>Whether an agent may remove unknown-author changes (<c>[agents] may-remove-unknown-author</c>); off by default.</summary>
     public bool MayRemoveUnknownAuthor { get; init; }
 }
+
+/// <summary>The <c>config add-word-set</c> result after writing, validating, registering, and optionally activating a review word set.</summary>
+public sealed record AddReviewWordSetResponse(
+    string Id,
+    string Name,
+    string Role,
+    string ManifestPath,
+    string FullManifestPath,
+    string ConfigPath,
+    string WritingSystemId,
+    int WordCount,
+    bool Activated,
+    IReadOnlyList<string>? GateWordSets,
+    string Reason,
+    string ConfirmedBy);
 
 /// <summary>One declared Assessment scope, as reported by <c>config show</c>.</summary>
 public sealed record AssessmentScopeProjection(

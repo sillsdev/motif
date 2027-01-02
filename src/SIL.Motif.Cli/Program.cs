@@ -1779,6 +1779,24 @@ try
                         ConfigCommands.Show(new ShowConfigRequest(configParsed.GetValue("project")!, CliProductVersion())));
                     break;
 
+                case "add-word-set":
+                    var addSetParsed = CliOptionParser.Parse(SyntaxFor("config add-word-set"), rest, commandWordCount: 1);
+                    if (!addSetParsed.Ok)
+                        return Usage(UsageLineFor("config add-word-set"), asJson);
+                    result = RenderCommand(ConfigCommands.AddWordSet(new AddReviewWordSetRequest(
+                        addSetParsed.GetValue("project")!,
+                        CliProductVersion(),
+                        addSetParsed.GetValue("id")!,
+                        addSetParsed.GetValue("name")!,
+                        addSetParsed.GetValue("role")!,
+                        addSetParsed.GetValue("words")!,
+                        addSetParsed.GetValue("reason")!,
+                        addSetParsed.GetValue("confirmed-by")!,
+                        addSetParsed.GetValue("ws"),
+                        addSetParsed.GetValue("out"),
+                        Activate: !addSetParsed.HasOption("no-activate"))));
+                    break;
+
                 default:
                     return Usage(ConfigUsage(), asJson);
             }
@@ -4163,7 +4181,7 @@ int? ParseWaitTimeoutValue(string? raw, string usageLine, bool asJson, out TimeS
     return null;
 }
 
-static string ConfigUsage() => UsageLineFor("config show");
+static string ConfigUsage() => UsageLineFor("config show") + " OR " + UsageLineFor("config add-word-set");
 
 static string ReportUsage() => UsageLineFor("report");
 

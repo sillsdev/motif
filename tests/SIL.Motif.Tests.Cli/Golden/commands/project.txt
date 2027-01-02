@@ -1,3 +1,4 @@
+config add-word-set: motif config add-word-set --project <fwdata> --id <id> --name <name> --role negative|regression|reference --words <file> --reason <text> --confirmed-by <who> [--ws <tag>] [--out <file>] [--no-activate] [--json]
 config show: motif config show --project <fwdata> [--json]
 open: motif open <fwdata> [--delete-saved-results] [--json]
 project copy: motif project copy --project <fwdata> --to <new-fwdata> [--with-store] [--json]

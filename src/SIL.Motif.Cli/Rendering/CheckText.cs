@@ -87,6 +87,8 @@ internal static class CheckText
             Line($"Never-forms: {check.Never.Judged} of {check.Never.Named} judged, {check.Never.Parsing.Count} parse.");
             foreach (var row in check.Never.Parsing) text.AppendLine("  parses " + Readings(row));
             foreach (var row in check.Never.Unknown) Line($"  unknown {row.Word}: {row.Why}");
+            if (check.Never.Unkept is { Count: > 0 } unkept)
+                Line($"  Notice: {unkept.Count} never-form(s) are not in any active negative review word set ([gate] word-sets). To keep them for future Trials (after confirming each word is wrong): {unkept.KeepCommand}");
         }
         Rows("Unknown, in neither list above", check.Unknown, row => $"{row.Word}: {row.Why} ({row.Side})");
         Rows("Words with no reading before (or unsegmentable before) and after", check.NoReading, word => word);
@@ -113,6 +115,9 @@ internal static class CheckText
             Rows("Notices, metadata dropped by a part-of-speech change", drops, row =>
                 $"'{row.Stem}' [{row.AnalysisId}]: dropped {row.ItemKind} {row.Name}" +
                 (row.Value is { Length: > 0 } value ? $"={value}" : "") + ".");
+        if (check.UnmarkedVariants is { Total: > 0 } unmarkedVariants)
+            Rows("Notices, new listed form or variant entry reads as multiple values of one feature", unmarkedVariants, row =>
+                $"{row.Word}: {row.ReadingCount} readings that differ only in {row.Feature} ({string.Join(", ", row.Values)}); the entry names no {row.Feature}.");
         if (check.MeaningLosses is { TotalChanges: > 0 } meaningLosses)
         {
             static string UsesText(long? uses) => uses switch
