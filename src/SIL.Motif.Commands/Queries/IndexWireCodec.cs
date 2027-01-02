@@ -4,6 +4,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using SIL.Motif.Contract.Dispositions;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 
@@ -57,7 +58,7 @@ internal static class Utf8Lines
 
 // One --analyses line without its analyses, which are left where they are to be read one at a time.
 internal readonly record struct BatchRow(string? Schema, int SchemaVersion, string? Word, bool InvalidShape, bool TimedOut, bool Capped,
-    int AnalysesAt, bool NotParsed, int RefusedAt = -1)
+    int AnalysesAt, bool NotParsed, int RefusedAt = -1, UnsegmentablePosition? UnsegmentableAt = null)
 {
     public static BatchRow Read(ReadOnlySpan<byte> line)
     {
@@ -67,6 +68,7 @@ internal readonly record struct BatchRow(string? Schema, int SchemaVersion, stri
         int? version = null;
         bool invalidShape = false, timedOut = false, capped = false, notParsed = false;
         int analysesAt = -1, refusedAt = -1;
+        UnsegmentablePosition? unsegmentableAt = null;
         while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
         {
             var name = reader.GetString();
@@ -80,11 +82,26 @@ internal readonly record struct BatchRow(string? Schema, int SchemaVersion, stri
             else if (name == "notParsed") notParsed = reader.TokenType == JsonTokenType.True;
             else if (name == "analyses" && reader.TokenType == JsonTokenType.StartArray) analysesAt = (int)reader.TokenStartIndex;
             else if (name == "refusedListedStemGuesses" && reader.TokenType == JsonTokenType.StartArray) refusedAt = (int)reader.TokenStartIndex;
+            else if (name == "unsegmentableAt" && reader.TokenType == JsonTokenType.StartObject)
+            {
+                int? charIndex = null, offset = null;
+                while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+                {
+                    var field = reader.GetString();
+                    reader.Read();
+                    if (field == "charIndex") charIndex = reader.GetInt32();
+                    else if (field == "offset") offset = reader.GetInt32();
+                    else reader.Skip();
+                }
+                if (charIndex is >= 0 and var ci && offset is >= 0 and var off)
+                    unsegmentableAt = new UnsegmentablePosition(ci, off);
+                continue;
+            }
             reader.Skip();
         }
         // Anything after the object is refused.
         reader.Read();
-        return new(schema, version ?? throw new KeyNotFoundException("schemaVersion"), word, invalidShape, timedOut, capped, analysesAt, notParsed, refusedAt);
+        return new(schema, version ?? throw new KeyNotFoundException("schemaVersion"), word, invalidShape, timedOut, capped, analysesAt, notParsed, refusedAt, unsegmentableAt);
     }
 }
 

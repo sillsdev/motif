@@ -357,6 +357,20 @@ public sealed class ReviewReportExpandedTests
             {
                 Omitted = 2,
             },
+            ApprovedMatches = new ApprovedAnalysisSummary(
+                new ApprovedAuthorityTotals(10, 4, 8, 9, 10, 10, 10, 1.5, 1.6, 2,
+                    [new ApprovedMatchMismatch("beta", 30, 1, 2, true)]),
+                new ApprovedAuthorityTotals(2, 1, 2, 2, 2, 2, 2, 1.0, 1.0, 0, [])),
+            Unsegmentable = new SIL.Motif.Contract.Parsing.UnsegmentableAuditSummary(0, 2, 0, 5, 2, 0,
+                [new SIL.Motif.Contract.Parsing.UnsegmentableCause("- (U+002D)",
+                    SIL.Motif.Contract.Parsing.UnsegmentableKind.MissingGrapheme, 2, 5, ["a-b"])]),
+            ChangeFacts = new TrialChangeFacts([], [])
+            {
+                SurfaceEchoes = new SIL.Motif.Contract.Diagnostics.SurfaceEchoSummary(
+                    20, 3, 1, 0, 2, 2, 15, 100, 4, 19, true,
+                    [new SIL.Motif.Contract.Diagnostics.SurfaceEchoExample("e1", "s1", "geavah", "geavah", false,
+                        SIL.Motif.Contract.Diagnostics.SurfaceEchoKind.ExactForm, 12)]),
+            },
         };
         var json = JsonSerializer.Serialize(report, ReviewJson.Options);
         AssertSchema(json, "ReportView");
@@ -364,6 +378,9 @@ public sealed class ReviewReportExpandedTests
         Assert.Equal("working-set", back.Sample);
         Assert.Equal(42, back.SampleWords);
         Assert.Equal(GainTargets.Gained, Assert.Single(back.GainTargets!).Status);
+        Assert.Equal(8, back.ApprovedMatches!.Person!.AfterExactMatched);
+        Assert.Equal(2, back.Unsegmentable!.AfterWordTypes);
+        Assert.Equal(4, back.ChangeFacts!.SurfaceEchoes!.NewlyReadEchoWords);
     }
 
     [Fact]
@@ -371,7 +388,7 @@ public sealed class ReviewReportExpandedTests
     {
         var expected = new Dictionary<string, string>
         {
-            ["ReportView"] = "schema schemaVersion reportId reportDigest detail pins freshness summary flagEvidence limitations detailAvailability sections page word trace links stoppedWords stoppedWordsTotal stoppedRefusedWords stoppedDeclarableWords stoppedDepthWords gate losses regressions heldWords declaredGate lossDeclarations laterDeclarations judgedUtc droppedGrammar hermitCrabDrops guideSections reaffirmations sample sampleWords wordListDigest affected canary build heldWaivedWords doubledWords splitListedWords expectedSplitListedReason unusedSplitListedReason patternExcused patternExcusedTotal openWords openWaivedWords declaredOpenButRead expectedCappedWords expectedWorkReason unusedWorkReason declaredCappedButParsed gainTargets changeFacts meaningLosses",
+            ["ReportView"] = "schema schemaVersion reportId reportDigest detail pins freshness summary flagEvidence limitations detailAvailability sections page word trace links stoppedWords stoppedWordsTotal stoppedRefusedWords stoppedDeclarableWords stoppedDepthWords gate losses regressions heldWords declaredGate lossDeclarations laterDeclarations judgedUtc droppedGrammar hermitCrabDrops guideSections reaffirmations sample sampleWords wordListDigest affected canary build heldWaivedWords doubledWords splitListedWords expectedSplitListedReason unusedSplitListedReason patternExcused patternExcusedTotal openWords openWaivedWords declaredOpenButRead expectedCappedWords expectedWorkReason unusedWorkReason declaredCappedButParsed gainTargets changeFacts meaningLosses approvedMatches unsegmentable",
             ["ReviewSummary"] = "notice flags incomplete wordforms approved sampledTokens paradigmCells controls negatives parserWork parseCost parseReuse warnings parsimony effects sectionCounts gains ruleAttempts",
             ["FlagFact"] = "id text wordCount readingCount evidenceState sectionIds sampleEventIds facts",
             ["ParserWorkChange"] = "kind wordsCompared wordsWithIncrease workBefore workAfter ratio limitRatio overLimit leftOut grammarLoadedInPart largestIncreases",

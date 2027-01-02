@@ -71,6 +71,9 @@ public enum ReadingAcceptance
     [JsonStringEnumMemberName("unresolved")] Unresolved,
 }
 
+/// <summary>The scalar-value and byte offset where PanGloss failed to segment an invalid-shape word.</summary>
+public sealed record UnsegmentablePosition(int CharIndex, int Offset);
+
 /// <summary>One batch case's morphology and search termination, including partial findings.</summary>
 public sealed record ParseWordEvidence(
     string Schema, int Index, string Word, int ElapsedMs, bool Capped, bool TimedOut, bool InvalidShape,
@@ -87,6 +90,13 @@ public sealed record ParseWordEvidence(
     }
 
     public IReadOnlyList<string> Unavailable { get; init; } = Unavailable;
+
+    /// <summary>
+    /// Wire-transient position where segmentation failed on an <see cref="InvalidShape"/> row; never written into
+    /// stored morphology rows so older binaries remain compatible.
+    /// </summary>
+    [JsonIgnore]
+    public UnsegmentablePosition? UnsegmentableAt { get; init; }
 
     /// <summary>
     /// Where each of <see cref="Analyses"/> stood among the readings given, when a copy was left out; null otherwise.

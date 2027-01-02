@@ -73,7 +73,9 @@ public sealed partial class ParsimonyQuerySession
                 JOIN facts.allomorph AS a ON a.entry_guid=s.entry_guid
                 JOIN facts.allomorph_form AS f ON f.allomorph_guid=a.guid
                 WHERE t.kind='gloss' AND (
-                    (trim(f.form, {Marks})<>'' AND instr(lower(trim(t.text, {Marks})), lower(trim(f.form, {Marks})))=1)
+                    (trim(f.form, {Marks})<>'' AND (
+                        instr(lower(trim(t.text, {Marks})), lower(trim(f.form, {Marks})))=1
+                        OR instr(lower(trim(t.text, {Marks})), '.' || lower(trim(f.form, {Marks})))>0))
                     OR f.form GLOB '*[^ -~]*' OR t.text GLOB '*[^ -~]*');
                 """;
             using var reader = command.ExecuteReader();

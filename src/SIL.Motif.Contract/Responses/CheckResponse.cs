@@ -1,7 +1,48 @@
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
+using SIL.Motif.Contract.Diagnostics;
+using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Review;
 
 namespace SIL.Motif.Contract.Responses;
+
+/// <summary>One suggested action on a short <c>check</c> summary page.</summary>
+public sealed record CheckPageAnswer(string Say, string Command);
+
+/// <summary>One decision item shown at the top of a short <c>check</c> summary page.</summary>
+public sealed record CheckPageDecision(string Ask, IReadOnlyList<CheckPageAnswer> Answers);
+
+/// <summary>One-screen plain-words summary of a <c>check</c> result.</summary>
+public sealed record CheckPageSummary(
+    string Heading,
+    IReadOnlyList<CheckPageDecision> Decisions,
+    IReadOnlyList<string> Changes,
+    IReadOnlyList<string> Notes,
+    string FullReport)
+{
+    /// <summary>Renders this summary page as lines capped to one screen.</summary>
+    public IReadOnlyList<string> ToLines()
+    {
+        var lines = new List<string> { Heading };
+        var number = 0;
+        foreach (var decision in Decisions)
+        {
+            lines.Add($"{ShortPageLines.Number(++number)}. {decision.Ask}");
+            foreach (var answer in decision.Answers)
+                lines.Add($"   {answer.Say}: {answer.Command}");
+        }
+        if (Changes.Count > 0)
+        {
+            lines.Add("What this Draft does:");
+            foreach (var change in Changes)
+                lines.Add("- " + change);
+        }
+        foreach (var note in Notes)
+            lines.Add(note);
+        lines.Add(FullReport);
+        return lines;
+    }
+}
 
 /// <summary>What one word's readings did; each reading is written as <c>form:gloss + form:gloss</c>.</summary>
 public sealed record CheckReadings(string Word, IReadOnlyList<string> Readings);
@@ -298,4 +339,20 @@ public sealed record CheckResponse(string Draft, string Revision, string Compare
     /// <summary>Why before-side reuse missed or was partial; null when all before-side forms were reused.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? BeforeReuseReason { get; init; }
+
+    /// <summary>One-screen plain-words summary of this check; omitted when not built.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CheckPageSummary? Page { get; init; }
+
+    /// <summary>Informational approved-analysis match totals separated by person and agent authorities.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ApprovedAnalysisSummary? ApprovedMatches { get; init; }
+
+    /// <summary>Informational surface-echo gloss summary including newly read echoing words.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SurfaceEchoSummary? SurfaceEchoes { get; init; }
+
+    /// <summary>Informational summary of <c>invalid_shape</c> words grouped by grapheme cause.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public UnsegmentableAuditSummary? Unsegmentable { get; init; }
 }

@@ -109,6 +109,19 @@ public sealed class PanGlossScreenRowsTests
     }
 
     [Fact]
+    public void ARowRetainsOptionalUnsegmentableAtPosition()
+    {
+        var rows = PanGlossScreenRows.Read(
+        [
+            Row(0, "kaonan", "no", ""","reason":"shape.invalid","unsegmentableAt":{"charIndex":1,"offset":2} """),
+            Row(1, "baha", "no", ""","reason":"shape.invalid" """),
+        ], Words);
+
+        Assert.Equal(new SIL.Motif.Contract.Responses.UnsegmentablePosition(1, 2), rows[0].UnsegmentableAt);
+        Assert.Null(rows[1].UnsegmentableAt);
+    }
+
+    [Fact]
     public void ManyWordsEachNamingManyQueriesHoldOnlyTheirAnswers()
     {
         const int words = 3_000, queries = 1_000;

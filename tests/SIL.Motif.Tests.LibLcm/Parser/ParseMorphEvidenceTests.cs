@@ -105,6 +105,7 @@ public sealed class ParseMorphEvidenceTests
         var withPos = wire.Replace("\"invalidShape\":true", "\"invalidShape\":true,\"unsegmentableAt\":{\"charIndex\":0,\"offset\":0}");
         var parsed = Assert.Single(ParseMorphEvidence.Read(withPos, ["word"]));
         Assert.True(parsed.InvalidShape);
+        Assert.Equal(new UnsegmentablePosition(0, 0), parsed.UnsegmentableAt);
         Assert.DoesNotContain("unsegmentableAt", JsonSerializer.Serialize(parsed, ParseMorphEvidence.JsonOptions));
 
         var validWire = JsonSerializer.Serialize(Row(Analysis(Form, Msa)), ParseMorphEvidence.JsonOptions);

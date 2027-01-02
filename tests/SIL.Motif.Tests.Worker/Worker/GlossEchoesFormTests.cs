@@ -14,7 +14,7 @@ public sealed class GlossEchoesFormTests(PristineProjectFixture pristine, ITestO
 
     public void Dispose() => _harness.Dispose();
 
-    // The one defect: a gloss that is its entry's form in capitals. A proper name or a loan echo is fine.
+    // The defect: a gloss echoing its entry's form (including lowercase); Title-Case proper names are excluded.
     private static void GlossEchoesFormBad(LexiconSeed seed) => seed
         .Entry("e-echo", "prefix", "xyz-").Sense("s-echo", "e-echo", "XYZ")
         .Entry("e-dotted", "suffix", "-abc").Sense("s-dotted", "e-dotted", "ABC.V")
@@ -35,7 +35,7 @@ public sealed class GlossEchoesFormTests(PristineProjectFixture pristine, ITestO
         .ProcessEntry("e-process", "suffix").Sense("s-process", "e-process", "XYZ")
         .Entry("e-fine", "stem", "xo").Sense("s-fine", "e-fine", "go")
         .Entry("e-name", "stem", "Name").Sense("s-name", "e-name", "Name")
-        .Entry("e-loan", "stem", "radar").Sense("s-loan", "e-loan", "radar");
+        .Entry("e-loan", "stem", "radar").Sense("s-loan", "e-loan", "detection");
 
     [Fact]
     public async Task GlossEchoesFormBadFlagsExactlyTheEchoingSenses()
@@ -46,7 +46,7 @@ public sealed class GlossEchoesFormTests(PristineProjectFixture pristine, ITestO
 
         Assert.Equal(ParsimonyMeasureStatus.Computed, result.Run.Status);
         Assert.Equal(9, result.Run.EligibleItems);
-        Assert.Equal(["s-alt", "s-clitic", "s-dotted", "s-echo", "s-nonascii"],
+        Assert.Equal(["s-alt", "s-clitic", "s-dotted", "s-echo", "s-loan", "s-nonascii"],
             result.Findings.Select(finding => finding.AttachesTo.Identity.Split('/')[^1]).Order(StringComparer.Ordinal));
         Assert.All(result.Findings, finding =>
         {
@@ -55,7 +55,7 @@ public sealed class GlossEchoesFormTests(PristineProjectFixture pristine, ITestO
             Assert.Equal(new ParsimonyMeasureNumber(1, 9, "glossed senses"), finding.Number);
             Assert.Single(finding.EvidenceObjects);
         });
-        Assert.Contains("capitals plus a dotted suffix", Assert.Single(result.Findings,
+        Assert.Contains("plus a dotted suffix", Assert.Single(result.Findings,
             finding => finding.AttachesTo.Identity.EndsWith("/s-dotted")).Limitations[0]);
     }
 

@@ -160,6 +160,7 @@ public static class GrammarCheckQuery
             BaselineReadCache? reader = null;
             GrammarCheckResponse response;
             IReadOnlyList<EntryAnalysisCandidate>? entryAnalyses;
+            (IReadOnlyList<Contract.Diagnostics.LexiconFormFact> Entries, IReadOnlyList<Contract.Diagnostics.SenseGlossFact> Senses)? surfaceEchoFacts = null;
             try
             {
                 LcmCache Cache() => (reader ??= BaselineReadCache.Open(baseline.FwDataPath)).Cache;
@@ -173,10 +174,15 @@ public static class GrammarCheckQuery
                     CheckedRuleCount = inventory.RuleCount,
                     Advisories = EmptyLexiconAdvisory(inventory),
                 };
+                surfaceEchoFacts = SIL.Motif.Host.Review.SurfaceEchoSweep.ReadFacts(Cache());
+                var lexiconEchoIndex = Contract.Diagnostics.SurfaceEchoDetector.BuildIndex(
+                    surfaceEchoFacts.Value.Entries, surfaceEchoFacts.Value.Senses);
                 projected = projected with
                 {
                     Advisories = projected.Advisories.Concat(GrammarAdvisorySweep.Run(Cache())).ToArray(),
                     TranslationReadiness = TranslationReadinessSweep.Run(Cache()),
+                    SurfaceEchoes = Contract.Diagnostics.SurfaceEchoDetector.Summarize(
+                        lexiconEchoIndex, readings: null, totalRunningWords: null, readingsAvailable: false),
                 };
                 projected = RequiredSlotWarnings.AddTo(projected, Cache());
                 projected = NegatedFeatureValueWarnings.AddTo(projected, Cache());
@@ -211,7 +217,7 @@ public static class GrammarCheckQuery
                 reader?.Dispose();
             }
             return CommandOutcome<GrammarCheckResponse>.Success(
-                WarningWordsQuery.WithYourWords(database, project, response, baseline.Token, entryAnalyses));
+                WarningWordsQuery.WithYourWords(database, project, response, baseline.Token, entryAnalyses, surfaceEchoFacts));
         });
     }
 

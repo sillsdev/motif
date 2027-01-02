@@ -683,6 +683,8 @@
         "losses": { "$ref": "#/$defs/TrialLosses" },
         "changeFacts": { "$ref": "#/$defs/TrialChangeFacts" },
         "meaningLosses": { "$ref": "#/$defs/MeaningLossSummary" },
+        "approvedMatches": { "$ref": "#/$defs/ApprovedAnalysisSummary" },
+        "unsegmentable": { "$ref": "#/$defs/UnsegmentableAuditSummary" },
         "schema": {
           "const": "motif.proposal-review-report"
         },
@@ -4576,9 +4578,116 @@
       "properties": {
         "kinds": { "type": "array", "items": { "$ref": "#/$defs/TrialKindCount" } },
         "questions": { "type": "array", "items": { "$ref": "#/$defs/TrialQuestionWords" } },
-        "incomplete": { "description": "Some readings could not be compared, so these counts may be short.", "type": "boolean" }
+        "incomplete": { "description": "Some readings could not be compared, so these counts may be short.", "type": "boolean" },
+        "surfaceEchoes": { "$ref": "#/$defs/SurfaceEchoSummary" }
       },
       "required": ["kinds", "questions"],
+      "additionalProperties": false
+    },
+    "ApprovedMatchMismatch": {
+      "type": "object",
+      "properties": {
+        "word": { "type": "string" },
+        "uses": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "beforeReadings": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "afterReadings": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "rootMatchedAfter": { "type": "boolean" }
+      },
+      "required": ["word", "beforeReadings", "afterReadings", "rootMatchedAfter"],
+      "additionalProperties": false
+    },
+    "ApprovedAuthorityTotals": {
+      "type": "object",
+      "properties": {
+        "totalWords": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "beforeExactMatched": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "afterExactMatched": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "beforeRootMatched": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "afterRootMatched": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "beforeParsedWords": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "afterParsedWords": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "beforeMeanReadings": { "type": "number", "minimum": 0 },
+        "afterMeanReadings": { "type": "number", "minimum": 0 },
+        "mismatchedAfterWords": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "topMismatches": { "type": "array", "items": { "$ref": "#/$defs/ApprovedMatchMismatch" } }
+      },
+      "required": ["totalWords", "beforeExactMatched", "afterExactMatched", "beforeRootMatched", "afterRootMatched", "beforeParsedWords", "afterParsedWords", "mismatchedAfterWords", "topMismatches"],
+      "additionalProperties": false
+    },
+    "ApprovedAnalysisSummary": {
+      "description": "Informational before/after match totals for approved analyses, keeping person and agent authorities separate.",
+      "type": "object",
+      "properties": {
+        "person": { "$ref": "#/$defs/ApprovedAuthorityTotals" },
+        "agent": { "$ref": "#/$defs/ApprovedAuthorityTotals" }
+      },
+      "additionalProperties": false
+    },
+    "UnsegmentableKind": {
+      "enum": ["missing-grapheme", "unmapped-sequence", "whitespace", "unknown-position"]
+    },
+    "UnsegmentableCause": {
+      "type": "object",
+      "properties": {
+        "label": { "type": "string" },
+        "kind": { "$ref": "#/$defs/UnsegmentableKind" },
+        "wordTypes": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "uses": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "examples": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["label", "kind", "wordTypes", "examples"],
+      "additionalProperties": false
+    },
+    "UnsegmentableAuditSummary": {
+      "description": "Informational summary of invalid_shape words grouped by grapheme cause.",
+      "type": "object",
+      "properties": {
+        "beforeWordTypes": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "afterWordTypes": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "beforeUses": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "afterUses": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "introducedWordTypes": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "fixedWordTypes": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "causes": { "type": "array", "items": { "$ref": "#/$defs/UnsegmentableCause" } }
+      },
+      "required": ["beforeWordTypes", "afterWordTypes", "introducedWordTypes", "fixedWordTypes", "causes"],
+      "additionalProperties": false
+    },
+    "SurfaceEchoKind": {
+      "enum": ["exact-form", "form-with-suffix", "label-with-form", "other-entry-form", "unrelated-entry-form"]
+    },
+    "SurfaceEchoExample": {
+      "type": "object",
+      "properties": {
+        "entryId": { "type": "string" },
+        "senseId": { "type": "string" },
+        "gloss": { "type": "string" },
+        "matchedForm": { "type": "string" },
+        "isAffix": { "type": "boolean" },
+        "kind": { "$ref": "#/$defs/SurfaceEchoKind" },
+        "uses": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+      },
+      "required": ["entryId", "senseId", "gloss", "matchedForm", "isAffix", "kind"],
+      "additionalProperties": false
+    },
+    "SurfaceEchoSummary": {
+      "description": "Informational summary of glosses repeating a lexical surface form.",
+      "type": "object",
+      "properties": {
+        "glossedSenses": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "stemEchoSenses": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "affixEchoSenses": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "unrelatedEntrySenses": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "excludedCapitalizedStems": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "echoWordTypes": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "echoRunningWords": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "totalRunningWords": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "newlyReadEchoWords": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "newlyReadEchoUses": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "readingsAvailable": { "type": "boolean" },
+        "topExamples": { "type": "array", "items": { "$ref": "#/$defs/SurfaceEchoExample" } }
+      },
+      "required": ["glossedSenses", "stemEchoSenses", "affixEchoSenses", "unrelatedEntrySenses", "excludedCapitalizedStems", "readingsAvailable", "topExamples"],
       "additionalProperties": false
     },
     "MeaningLossKind": {

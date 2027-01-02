@@ -458,7 +458,7 @@ public sealed class TrialGateEvidenceTests
         var report = new ReportView("motif.proposal-review-report", 1, "r1", "d1", DetailLevel.Summary,
             new ReportPins("p", "prop", null, "intent", null, [], "j",
                 new SIL.Motif.Contract.Baselines.BaselineToken("p", "sha256:" + new string('a', 64), "v1", "2026-01-01T00:00:00Z", "sha256:" + new string('b', 64)),
-                new CandidatePin("c", null, null), null, [], 0, null, null, new WarningCheckPins(null, null), [], "m", "review-v12"),
+                new CandidatePin("c", null, null), null, [], 0, null, null, new WarningCheckPins(null, null), [], "m", "review-v13"),
             new Freshness(FreshnessRelation.Current, []),
             new ReviewSummary("notice", [],
                 new IncompleteSummary("Incomplete", 1, 1, new IncompleteSide(0, 1, []), new IncompleteSide(0, 1, []), [], 0),

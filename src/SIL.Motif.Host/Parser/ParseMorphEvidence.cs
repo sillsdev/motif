@@ -64,6 +64,9 @@ public static class ParseMorphEvidence
 
     private sealed record WireUnsegmentableAt(int CharIndex, int Offset);
 
+    private static readonly System.Reflection.PropertyInfo UnsegmentableAtProperty =
+        typeof(ParseWordEvidence).GetProperty(nameof(ParseWordEvidence.UnsegmentableAt))!;
+
     // One list per reading on the wire; its items also name the entry and application, which Motif does not keep.
     private sealed class WireOccurrences : JsonConverter<IReadOnlyList<IReadOnlyList<ParseMorph>>>
     {
@@ -104,6 +107,8 @@ public static class ParseMorphEvidence
         }
         if (info.Type == typeof(ParseWordEvidence))
         {
+            foreach (var existing in info.Properties.Where(item => item.Name == "unsegmentableAt").ToArray())
+                info.Properties.Remove(existing);
             foreach (var property in info.Properties)
                 if (property.Name == "schemaVersion")
                     property.IsRequired = true;
@@ -118,6 +123,7 @@ public static class ParseMorphEvidence
                     throw new JsonException("unsegmentableAt is only valid when invalidShape is true.");
                 if (pos.CharIndex < 0 || pos.Offset < 0)
                     throw new JsonException("unsegmentableAt indices must be non-negative.");
+                UnsegmentableAtProperty.SetValue(target, new UnsegmentablePosition(pos.CharIndex, pos.Offset));
             };
             info.Properties.Add(unsegmentableAt);
         }

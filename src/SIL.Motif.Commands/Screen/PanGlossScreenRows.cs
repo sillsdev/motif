@@ -1,4 +1,5 @@
 using System.Text.Json;
+using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Commands.Screen;
 
@@ -14,8 +15,9 @@ public sealed class ScreenRowException(string message) : Exception(message);
 /// <param name="Uses">The names of the queries that are maybe.</param>
 /// <param name="QueryReason">The first, in ordinal order, of the reason codes of the row's undecided
 /// queries; null when it has none. A merged answer reads no other.</param>
+/// <param name="UnsegmentableAt">The scalar-value and byte offset where shape.invalid segmentation failed, when emitted.</param>
 public sealed record PanGlossScreenRow(int Index, string Word, string Outcome, string? Reason, string Affected,
-    IReadOnlyList<string> Uses, string? QueryReason);
+    IReadOnlyList<string> Uses, string? QueryReason, UnsegmentablePosition? UnsegmentableAt = null);
 
 /// <summary>
 /// Reads the <c>screen-row</c> JSONL <c>pangloss screen --query</c> streams: <c>index</c> (0-based input line), <c>wordform</c> (echoed exactly),
@@ -103,7 +105,16 @@ public static class PanGlossScreenRows
                 if (queryReason is null || string.CompareOrdinal(value, queryReason) < 0) queryReason = value;
             }
         if (queryReason is not null) queryReason = Intern(names, queryReason);
-        return new PanGlossScreenRow(index, word, outcome, reason, affected, uses, queryReason);
+        UnsegmentablePosition? unsegmentableAt = null;
+        if (row.TryGetProperty("unsegmentableAt", out var at) && at.ValueKind == JsonValueKind.Object)
+        {
+            var charIndex = Need(at, "charIndex").GetInt32();
+            var offset = Need(at, "offset").GetInt32();
+            if (charIndex < 0 || offset < 0)
+                throw new ScreenRowException("unsegmentableAt indices must be non-negative");
+            unsegmentableAt = new UnsegmentablePosition(charIndex, offset);
+        }
+        return new PanGlossScreenRow(index, word, outcome, reason, affected, uses, queryReason, unsegmentableAt);
     }
 }
 

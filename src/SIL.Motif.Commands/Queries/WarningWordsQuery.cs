@@ -1,4 +1,5 @@
 using System.IO;
+using SIL.Motif.Contract.Diagnostics;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.PanGloss;
@@ -21,7 +22,8 @@ public static class WarningWordsQuery
     /// </summary>
     internal static GrammarCheckResponse WithYourWords(MotifDatabase database, ProjectLocator project,
         GrammarCheckResponse check, BaselineToken checkedBaseline,
-        IReadOnlyList<EntryAnalysisCandidate>? entryAnalyses = null)
+        IReadOnlyList<EntryAnalysisCandidate>? entryAnalyses = null,
+        (IReadOnlyList<LexiconFormFact> Entries, IReadOnlyList<SenseGlossFact> Senses)? surfaceEchoFacts = null)
     {
         SIL.Motif.Contract.Commands.CommandOutcome<CurrentEvidenceSnapshot> current;
         try
@@ -41,14 +43,75 @@ public static class WarningWordsQuery
         if (!current.Succeeded || current.Value!.Baseline?.Token != checkedBaseline ||
             current.Value.Assessment is not { } assessment)
             return check with { Findings = check.Findings.Select(finding => finding with { YourWords = null }).ToArray() };
+        var surfaceEchoes = surfaceEchoFacts is { } facts
+            ? ComputeSurfaceEchoes(facts, assessment.Words.Select(w => (w.Word, w.Morphology)), current.Value.Selection?.RankCounts)
+            : check.SurfaceEchoes;
         check = StoredParseWarnings.Merge(check, current.Value) with
         {
             MultiReadingTypes = MultiReadingTypesReader.Read(assessment.Words),
             UnreachedMeanings = entryAnalyses is null
                 ? null
                 : UnreachedMeaningsReader.Read(entryAnalyses, assessment.Words, current.Value.Selection?.RankCounts),
+            SurfaceEchoes = surfaceEchoes,
         };
         return WithYourWords(check, assessment.Words, includeResolvedReadings: true);
+    }
+
+    internal static SurfaceEchoSummary ComputeSurfaceEchoes(
+        (IReadOnlyList<LexiconFormFact> Entries, IReadOnlyList<SenseGlossFact> Senses) facts,
+        IEnumerable<(string Word, ParseWordEvidence? Morphology)> words,
+        IReadOnlyDictionary<string, int>? rankCounts)
+    {
+        var parsedByEntry = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        var uses = new List<SurfaceEchoReadingUse>();
+        var hasCounts = rankCounts is { Count: > 0 };
+        var totalRunning = hasCounts ? 0L : (long?)null;
+
+        foreach (var (word, morphology) in words)
+        {
+            long? count = null;
+            if (hasCounts)
+            {
+                if (rankCounts!.TryGetValue(word, out var found))
+                    count = found;
+                else if (rankCounts.TryGetValue(word.Normalize(System.Text.NormalizationForm.FormC), out var foundC))
+                    count = foundC;
+                if (count is { } value)
+                    totalRunning += value;
+                else
+                    totalRunning = null;
+            }
+
+            List<string>? entryIds = null;
+            if (morphology is { InvalidShape: false, Refusal: null, Analyses.Count: > 0 } morph)
+            {
+                foreach (var analysis in morph.Analyses)
+                {
+                    if (analysis.Signature is not { } sig) continue;
+                    foreach (var morpheme in sig.Morphemes)
+                    {
+                        if (string.IsNullOrEmpty(morpheme.EntryId)) continue;
+                        entryIds ??= [];
+                        if (!entryIds.Contains(morpheme.EntryId, StringComparer.Ordinal))
+                            entryIds.Add(morpheme.EntryId);
+                        if (!parsedByEntry.TryGetValue(morpheme.EntryId, out var set))
+                            parsedByEntry[morpheme.EntryId] = set = new HashSet<string>(StringComparer.Ordinal);
+                        set.Add(word);
+                    }
+                }
+            }
+
+            if (entryIds is { Count: > 0 })
+                uses.Add(new SurfaceEchoReadingUse(word, entryIds, count));
+        }
+
+        var enrichedEntries = parsedByEntry.Count == 0
+            ? facts.Entries
+            : facts.Entries.Select(entry => parsedByEntry.TryGetValue(entry.EntryId, out var parsed)
+                ? entry with { ParsedWordForms = [.. parsed] }
+                : entry).ToArray();
+        var index = SurfaceEchoDetector.BuildIndex(enrichedEntries, facts.Senses);
+        return SurfaceEchoDetector.Summarize(index, uses, totalRunning, readingsAvailable: true);
     }
 
     /// <summary><paramref name="check"/> with each finding's words in <paramref name="words"/>.</summary>

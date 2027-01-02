@@ -61,19 +61,22 @@ public sealed class LexiconMeasureDecisionTests
 
     [Theory]
     [InlineData("XYZ", "xyz", true)]
-    [InlineData("xyz.V", "XYZ", false)]
+    [InlineData("xyz.V", "XYZ", true)]
     [InlineData("XYZ.V", "xyz", true)]
     [InlineData("XYZ.PANGA", "xyz", true)]
     [InlineData("Xyz.V", "xyz", false)]
-    [InlineData("xyz", "xyz", false)]
+    [InlineData("xyz", "xyz", true)]
     [InlineData("Name", "Name", false)]
     [InlineData("Xyz", "xyz", false)]
-    [InlineData("XYZ", "XYZ", false)]
+    [InlineData("XYZ", "XYZ", true)]
     [InlineData("XYZ.", "xyz", false)]
     [InlineData("XYZW", "xyz", false)]
     [InlineData("A.XYZ", "xyz", false)]
+    [InlineData("TAM.me", "-me", true)]
+    [InlineData("TAM.PST.me", "me-", true)]
+    [InlineData("see.below", "-below", false)]
     [InlineData("\u00D1U", "\u00F1u", true)]
-    [InlineData("\u00F1u", "\u00F1u", false)]
+    [InlineData("\u00F1u", "\u00F1u", true)]
     public void AGlossEchoesAFormOnlyWhenItIsTheFormOrTheFormAndADottedSuffix(string gloss, string form, bool expected) =>
         Assert.Equal(expected, MeasureRunner.GlossEchoes(gloss, form));
 

@@ -304,7 +304,7 @@ public sealed class TrialFastRefreshTests
         Assert.NotEqual(oldReportId, newReportId);
         var read = ProjectStoreCommand.ReadExisting(fixture.Project, CommandOutcome<string>.Success(""), (database, _) =>
             CommandOutcome<string>.Success(new ReviewReportRepository(database).ReadPins(new ReviewReportId(newReportId))?.AlgorithmVersion ?? ""));
-        Assert.Equal("review-v12", read.Value);
+        Assert.Equal("review-v13", read.Value);
     }
 
     [Fact]
