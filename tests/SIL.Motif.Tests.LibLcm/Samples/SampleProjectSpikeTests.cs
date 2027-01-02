@@ -251,15 +251,62 @@ public sealed class SampleProjectSpikeTests(ITestOutputHelper output)
                 bug => BuildBoundedAsync([bug.GetProperty("id").GetString()!], bug.GetProperty("id").GetString()!),
                 StringComparer.Ordinal);
             var brokenBuildTask = BuildBoundedAsync(bugIds, "all-bugs");
+            using var assessSlots = new SemaphoreSlim(Math.Clamp(Environment.ProcessorCount, 2, 4));
+            async Task<AssessmentSnapshot> AssessBoundedAsync(
+                JsonElement buildResult, IReadOnlySet<string>? assessmentWords = null, IReadOnlySet<string>? traceWords = null)
+            {
+                await assessSlots.WaitAsync();
+                try { return await AssessTextsAsync(root, buildResult, wordOccurrences, assessmentWords, traceWords); }
+                finally { assessSlots.Release(); }
+            }
+
             try
             {
                 using var fixedBuild = await BuildCachedTurkicAsync(root);
-                var fixedGrammar = SampleGrammarHealth.AssertFixedProjectHasNoErrors(
+                var fixedGrammarTask = Task.Run(() => SampleGrammarHealth.AssertFixedProjectHasNoErrors(
                     fixedBuild.RootElement.GetProperty("projectPath").GetString()!,
-                    Path.Combine(root, "grammar-health", "fixed"));
+                    Path.Combine(root, "grammar-health", "fixed")));
+                var fixedAssessTask = Task.Run(async () =>
+                {
+                    await fixedGrammarTask;
+                    return await AssessBoundedAsync(fixedBuild.RootElement, traceWords: parserProbeWords);
+                });
+
+                var variantAssessTasks = definitions.ToDictionary(
+                    bug => bug.GetProperty("id").GetString()!,
+                    bug =>
+                    {
+                        var bugId = bug.GetProperty("id").GetString()!;
+                        var symptom = bug.GetProperty("symptom");
+                        var expectedWords = symptom.GetProperty("words").EnumerateArray()
+                            .Select(word => word.GetString()!).Order(StringComparer.Ordinal).ToArray();
+                        var assessmentWords = expectedWords.ToHashSet(StringComparer.Ordinal);
+                        var traceWords = symptom.GetProperty("kind").GetString() == "slow" ? assessmentWords : null;
+                        return Task.Run(async () =>
+                        {
+                            var variantBuild = await variantBuildTasks[bugId];
+                            return await AssessBoundedAsync(variantBuild.RootElement, assessmentWords, traceWords);
+                        });
+                    },
+                    StringComparer.Ordinal);
+
+                var brokenGrammarTask = Task.Run(async () =>
+                {
+                    var brokenBuild = await brokenBuildTask;
+                    return SampleGrammarHealth.Read(
+                        brokenBuild.RootElement.GetProperty("projectPath").GetString()!,
+                        Path.Combine(root, "grammar-health", "broken"));
+                });
+                var brokenAssessTask = Task.Run(async () =>
+                {
+                    await brokenGrammarTask;
+                    return await AssessBoundedAsync((await brokenBuildTask).RootElement);
+                });
+
+                await Task.WhenAll(variantAssessTasks.Values.Append(fixedAssessTask).Append(brokenAssessTask));
+                var fixedGrammar = await fixedGrammarTask;
                 AssertFixedWarningsDocumented(spec.RootElement, fixedGrammar);
-                var fixedResult = await AssessTextsAsync(root, fixedBuild.RootElement, wordOccurrences,
-                    traceWords: parserProbeWords);
+                var fixedResult = await fixedAssessTask;
                 Assert.Equal(textCount, fixedResult.Words);
                 Assert.True(fixedResult.Words == fixedResult.Parsed,
                     $"Fixed sample has unparsed words: {string.Join("; ", fixedResult.Outcomes.Where(pair => pair.Value != "analysed").Select(pair => pair.Key))}");
@@ -279,13 +326,7 @@ public sealed class SampleProjectSpikeTests(ITestOutputHelper output)
                     var symptom = bug.GetProperty("symptom");
                     var expectedWords = symptom.GetProperty("words").EnumerateArray()
                         .Select(word => word.GetString()!).Order(StringComparer.Ordinal).ToArray();
-                    using var variantBuild = await variantBuildTasks[bugId];
-                    var assessmentWords = expectedWords.ToHashSet(StringComparer.Ordinal);
-                    var traceWords = symptom.GetProperty("kind").GetString() == "slow"
-                        ? assessmentWords
-                        : null;
-                    var result = await AssessTextsAsync(root, variantBuild.RootElement, wordOccurrences,
-                        assessmentWords, traceWords);
+                    var result = await variantAssessTasks[bugId];
                     Assert.Equal(expectedWords, result.Outcomes.Keys.Order(StringComparer.Ordinal));
                     variantResults.Add(bugId, result);
                     var actualFailures = result.Outcomes.Where(pair => pair.Value != "analysed")
@@ -317,11 +358,8 @@ public sealed class SampleProjectSpikeTests(ITestOutputHelper output)
                     }
                 }
 
-                using var brokenBuild = await brokenBuildTask;
-                var brokenGrammar = SampleGrammarHealth.Read(
-                    brokenBuild.RootElement.GetProperty("projectPath").GetString()!,
-                    Path.Combine(root, "grammar-health", "broken"));
-                var brokenResult = await AssessTextsAsync(root, brokenBuild.RootElement, wordOccurrences);
+                var brokenGrammar = await brokenGrammarTask;
+                var brokenResult = await brokenAssessTask;
                 variantResults.Add("all-bugs", brokenResult);
                 variantFailures.Add("all-bugs", declaredFailures);
                 Assert.Equal(declaredFailures.Keys.Order(StringComparer.Ordinal), brokenResult.Outcomes
@@ -427,15 +465,22 @@ public sealed class SampleProjectSpikeTests(ITestOutputHelper output)
                 [new("duplicateOptionalSlot", TemplateId: tokens.NounTemplateId, SlotId: slotId, Count: 64)]);
             await RuntimeSampleProjectFixture.WriteBugsAsync(bugsPath, [bug]);
 
-            using var fixedBuild = await BuildVariantAsync(root, specPath, bugsPath, [], "fixed");
-            using var brokenBuild = await BuildVariantAsync(root, specPath, bugsPath, [tokens.BugId], "broken");
-            var fixedProject = fixedBuild.RootElement.GetProperty("projectPath").GetString()!;
-            var fixedText = fixedBuild.RootElement.GetProperty("texts")[0].GetProperty("guid").GetString()!;
-            var brokenProject = brokenBuild.RootElement.GetProperty("projectPath").GetString()!;
-            var brokenText = brokenBuild.RootElement.GetProperty("texts")[0].GetProperty("guid").GetString()!;
+            using var buildMatrix = await BuildMatrixAsync(root, specPath, bugsPath);
+            var variants = buildMatrix.RootElement.GetProperty("variants").EnumerateArray()
+                .ToDictionary(variant => variant.GetProperty("name").GetString()!,
+                    variant => variant.GetProperty("build"), StringComparer.Ordinal);
+            var fixedBuild = variants["fixed"];
+            var brokenBuild = variants[tokens.BugId];
+            var fixedProject = fixedBuild.GetProperty("projectPath").GetString()!;
+            var fixedText = fixedBuild.GetProperty("texts")[0].GetProperty("guid").GetString()!;
+            var brokenProject = brokenBuild.GetProperty("projectPath").GetString()!;
+            var brokenText = brokenBuild.GetProperty("texts")[0].GetProperty("guid").GetString()!;
 
-            var fixedWork = await AssessWorkAsync(root, fixedProject, fixedText);
-            var brokenWork = await AssessWorkAsync(root, brokenProject, brokenText);
+            var fixedWorkTask = AssessWorkAsync(root, fixedProject, fixedText, "fixed");
+            var brokenWorkTask = AssessWorkAsync(root, brokenProject, brokenText, "broken");
+            await Task.WhenAll(fixedWorkTask, brokenWorkTask);
+            var fixedWork = await fixedWorkTask;
+            var brokenWork = await brokenWorkTask;
             output.WriteLine($"fixed={fixedWork}; broken={brokenWork}; work ratio={(double)brokenWork.Work / fixedWork.Work:F2}x");
             Assert.True(brokenWork.Work >= fixedWork.Work * 10,
                 $"Expected duplicate optional plural slots to multiply parser work tenfold; fixed={fixedWork}, broken={brokenWork}.");
@@ -559,6 +604,21 @@ public sealed class SampleProjectSpikeTests(ITestOutputHelper output)
         return JsonDocument.Parse(result.Output);
     }
 
+    private static async Task<JsonDocument> BuildMatrixAsync(string root, string specPath, string bugsPath)
+    {
+        var builder = Path.Combine(BuildOutput.ProductDirectory,
+            HostPlatform.IsWindows ? "SIL.Motif.SampleProjects.exe" : "SIL.Motif.SampleProjects");
+        var start = new ProcessStartInfo(builder) { RedirectStandardOutput = true, RedirectStandardError = true };
+        start.ArgumentList.Add("build-matrix");
+        start.ArgumentList.Add(specPath);
+        start.ArgumentList.Add(root);
+        start.ArgumentList.Add("--bugs");
+        start.ArgumentList.Add(bugsPath);
+        var result = await RunAsync(start);
+        Assert.True(result.ExitCode == 0, result.Error);
+        return JsonDocument.Parse(result.Output);
+    }
+
     private static async Task<JsonDocument> BuildVariantAsync(
         string root, string specPath, string bugsPath, string[] bugIds, string variant)
     {
@@ -580,32 +640,27 @@ public sealed class SampleProjectSpikeTests(ITestOutputHelper output)
         return JsonDocument.Parse(result.Output);
     }
 
-    private static async Task<WorkSnapshot> AssessWorkAsync(string root, string projectPath, string textGuid)
+    private static async Task<WorkSnapshot> AssessWorkAsync(string root, string projectPath, string textGuid, string variant)
     {
-        var assess = CliProcess.NewStart();
-        assess.RedirectStandardOutput = true;
-        assess.RedirectStandardError = true;
-        assess.Environment["MOTIF_WORKER_ROOT"] = Path.Combine(root, "worker-root");
-        assess.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
-        assess.ArgumentList.Add("assess");
-        assess.ArgumentList.Add(projectPath);
-        assess.ArgumentList.Add("--texts");
-        assess.ArgumentList.Add(textGuid);
-        assess.ArgumentList.Add("--json");
+        var workerRoot = Path.Combine(root, "worker-root", variant);
+        var selection = new SelectionRequest(AllWordforms: false, TextIds: [Guid.Parse(textGuid)],
+            Words: [], RetryFailed: false, RetryWorkOver: null);
+        var request = new AssessRequest(projectPath, selection, NoBackground: true);
         var stopwatch = Stopwatch.StartNew();
-        var assessment = await RunAsync(assess);
+        // Run in-process so each variant avoids spawning and warming a separate CLI host.
+        var assessment = await Task.Run(() =>
+            AssessCommand.Assess(request, workerRoot, onProgress: null, CancellationToken.None));
         stopwatch.Stop();
-        Assert.True(assessment.ExitCode == 0, assessment.Error);
-        using var response = JsonDocument.Parse(assessment.Output);
-        var words = response.RootElement.GetProperty("words").EnumerateArray().ToArray();
-        Assert.All(words, word => Assert.Equal("analysed", word.GetProperty("outcome").GetString()));
+        Assert.True(assessment.Succeeded, assessment.Refusal?.Message);
+        var words = assessment.Value!.Words;
+        Assert.All(words, word => Assert.Equal("analysed", word.Outcome));
         var work = 0L;
         var parserElapsedMs = 0d;
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);
         foreach (var word in words)
         {
-            var trace = await tracer.TraceAsync(projectPath, word.GetProperty("word").GetString()!,
+            var trace = await tracer.TraceAsync(projectPath, word.Word,
                 CancellationToken.None, TimeSpan.FromSeconds(30));
             var completed = Assert.IsType<PanGlossTraceOutcome.Completed>(trace);
             var details = Assert.IsType<PanGlossTraceDetails>(completed.Details);

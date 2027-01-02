@@ -1,7 +1,10 @@
 using SIL.Motif.Host.Platform;
 using System.Diagnostics;
 using System.Text.Json;
+using SIL.Motif.Commands.Assess;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Tests.Parser;
 using SIL.LCModel;
@@ -53,25 +56,20 @@ public sealed class SampleBuilderInfixTests
             var fixture = await WriteInfixSampleAsync(root);
             var tokens = fixture.Tokens;
             using var output = await BuildAsync(root, fixture.SamplePath);
+            var projectPath = output.RootElement.GetProperty("projectPath").GetString()!;
             var text = Assert.Single(output.RootElement.GetProperty("texts").EnumerateArray());
-            var assess = CliProcess.NewStart();
-            assess.RedirectStandardOutput = true;
-            assess.RedirectStandardError = true;
-            assess.Environment["MOTIF_WORKER_ROOT"] = Path.Combine(root, "worker-root");
-            assess.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
-            assess.ArgumentList.Add("assess");
-            assess.ArgumentList.Add(output.RootElement.GetProperty("projectPath").GetString()!);
-            assess.ArgumentList.Add("--texts");
-            assess.ArgumentList.Add(text.GetProperty("guid").GetString()!);
-            assess.ArgumentList.Add("--json");
-            var result = await RunAsync(assess);
+            var workerRoot = Path.Combine(root, "worker-root");
+            var selection = new SelectionRequest(AllWordforms: false,
+                TextIds: [Guid.Parse(text.GetProperty("guid").GetString()!)],
+                Words: [], RetryFailed: false, RetryWorkOver: null);
+            var result = await Task.Run(() =>
+                AssessCommand.Assess(new AssessRequest(projectPath, selection, NoBackground: true),
+                    workerRoot, onProgress: null, CancellationToken.None));
 
-            Assert.True(result.ExitCode == 0,
-                $"Motif Assess exited {result.ExitCode}.\n{result.Output}\n{result.Error}");
-            using var assessment = JsonDocument.Parse(result.Output);
-            var word = Assert.Single(assessment.RootElement.GetProperty("words").EnumerateArray());
-            Assert.Equal(tokens.InfixResult, word.GetProperty("word").GetString());
-            Assert.Equal("analysed", word.GetProperty("outcome").GetString());
+            Assert.True(result.Succeeded, result.Refusal?.Message);
+            var word = Assert.Single(result.Value!.Words);
+            Assert.Equal(tokens.InfixResult, word.Word);
+            Assert.Equal("analysed", word.Outcome);
         }
         finally
         {
@@ -126,6 +124,15 @@ public sealed class SampleBuilderInfixTests
 
     private static void DeleteDirectory(string root)
     {
+        if (Directory.Exists(root))
+        {
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+                foreach (var databasePath in Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories))
+                {
+                    try { StoreFiles.Quiesce(databasePath); }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+                }
+        }
         try { Directory.Delete(root, recursive: true); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }

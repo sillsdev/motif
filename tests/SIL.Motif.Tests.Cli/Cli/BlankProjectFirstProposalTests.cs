@@ -60,11 +60,19 @@ public sealed class BlankProjectFirstProposalTests(ITestOutputHelper output)
             Directory.CreateDirectory(corpora);
             File.Copy(wordsPath, Path.Combine(corpora, "trial-words.txt"), overwrite: true);
             var source = await RunAsync(runner, "source", "add", "--project", projectPath, "words", "--name", "Trial words",
-                "--kind", "word-list", "--path", "trial-words.txt", "--apply", "--json");
+                "--kind", "word-list", "--path", "trial-words.txt", "--json");
             Report("source add", source);
             Assert.True(source.ExitCode == 0, source.Error + Environment.NewLine + source.Output);
+            await using (var inProcess = new InProcessRunnerLauncher(runner, reconcileParkedJobs: true))
+            {
+                var applied = PendingChangesWorkflow.Apply(
+                    new SIL.Motif.Contract.Requests.ApplyPendingRequest(projectPath, DraftId: null, Revision: null, TestActors.Person, NoBackground: true),
+                    runnerLauncher: inProcess);
+                Assert.True(applied.Succeeded, applied.Refusal?.Message);
+                await Wait.Bound(inProcess.WhenIdleAsync(), "source add apply jobs to finish", TimeSpan.FromMinutes(2));
+            }
 
-            var baseline = await RunAsync(runner, "baseline", "capture", "--project", projectPath, "--json");
+            var baseline = await RunAsync(runner, "baseline", "capture", "--project", projectPath, "--no-background", "--json");
             Report("baseline capture", baseline);
             Assert.True(baseline.ExitCode == 0, baseline.Error + Environment.NewLine + baseline.Output);
 
@@ -75,21 +83,22 @@ public sealed class BlankProjectFirstProposalTests(ITestOutputHelper output)
             const string draft = "first-phonemes";
             var newDraft = ProposalCommands.New(new NewDraftRequest(projectPath, ProductVersion, draft, "First phonemes"), TestActors.Person);
             Assert.True(newDraft.Succeeded, newDraft.Refusal?.Message);
-            foreach (var letter in new[] { "k", "w", "a", "h", "e", "r", "i", "t" })
-            {
-                var intent = JsonSerializer.Serialize(new { name = letter, representations = new[] { letter } });
-                string[] arguments = ["compose-author-phoneme", "--project", projectPath,
-                    "--draft", draft, "--intent", intent];
-                var composed = letter == "k"
-                    ? await RunAsync(runner, arguments)
-                    : RunInProcess(runner, arguments);
-                Report("compose " + letter, composed);
-                Assert.True(composed.ExitCode == 0, composed.Error + Environment.NewLine + composed.Output);
-            }
+            var firstIntent = JsonSerializer.Serialize(new { name = "k", representations = new[] { "k" } });
+            var firstComposed = await RunAsync(runner, "compose-author-phoneme", "--project", projectPath,
+                "--draft", draft, "--intent", firstIntent);
+            Report("compose k", firstComposed);
+            Assert.True(firstComposed.ExitCode == 0, firstComposed.Error + Environment.NewLine + firstComposed.Output);
 
             var rootMorph = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphRoot).Value;
             var entry = ProposalCommands.ComposeBatch(new ComposeBatchRequest(projectPath, ProductVersion, draft, $$$$"""
                 {"intents":[
+                  {"verb":"compose-author-phoneme","intent":{"name":"w","representations":["w"]}},
+                  {"verb":"compose-author-phoneme","intent":{"name":"a","representations":["a"]}},
+                  {"verb":"compose-author-phoneme","intent":{"name":"h","representations":["h"]}},
+                  {"verb":"compose-author-phoneme","intent":{"name":"e","representations":["e"]}},
+                  {"verb":"compose-author-phoneme","intent":{"name":"r","representations":["r"]}},
+                  {"verb":"compose-author-phoneme","intent":{"name":"i","representations":["i"]}},
+                  {"verb":"compose-author-phoneme","intent":{"name":"t","representations":["t"]}},
                   {"verb":"compose-author-part-of-speech","as":"noun","intent":{"name":"Noun","abbreviation":"n","ws":"en"}},
                   {"verb":"compose-author-lexical-entry","intent":{"form":"kiti","formWs":"swh","morphType":"{{{{rootMorph}}}}",
                    "gloss":"chair","analysisWs":"en","msa":{"kind":"stem","category":"@noun"}}}
@@ -166,14 +175,5 @@ public sealed class BlankProjectFirstProposalTests(ITestOutputHelper output)
         if (arguments is ["project", "create", ..])
             start.Environment[SIL.Motif.Commands.Catalog.CommandSurfacePolicy.AutonomousEnvironmentVariable] = "1";
         return CliInProcess.RunDrainingAsync(start);
-    }
-
-    private static (int ExitCode, string Output, string Error) RunInProcess(
-        JobRunnerLaunchOptions runner, params string[] arguments)
-    {
-        var start = CliProcess.Start(runner, arguments);
-        start.Environment[MotifSettings.DeveloperCommands] = "1";
-        var result = CliInProcess.Run(start, arguments);
-        return (result.ExitCode, result.Output, result.Error);
     }
 }

@@ -99,6 +99,9 @@ public sealed partial class ApplyProposalTests(
                     TemplateWord, OriginPage: "Texts")), TestActors.Person).Value!;
             await using (var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(root, ParserPath)))
             {
+                // Drain the source-index job queued by Capture above before measuring Trial's own cost.
+                runner.Start(projectPath);
+                await Wait.Bound(runner.WhenIdleAsync(), "the in-process runner to finish Capture's source-index", StepBound);
                 var (_, trialCost) = await CommandCost.OfAsync(async () =>
                 {
                     var jobId = await DraftTrials.RunAsync(projectPath, pending.DraftId!, [TemplateWord], runner);
@@ -984,6 +987,33 @@ public sealed partial class ApplyProposalTests(
             response.RootElement.EnumerateObject().Select(property => property.Name).ToArray());
         Assert.False(response.RootElement.GetProperty("applied").GetBoolean());
         Assert.Equal("Nothing to apply.", response.RootElement.GetProperty("summary").GetString());
+    }
+
+    [Fact]
+    public async Task AssessWithSlotWaitReopensBaselineOnceForIdentityAndJudgments()
+    {
+        var (path, _) = await TriedPendingChange("slot-wait-baseline-reopen");
+        var previous = OpenProjects.WatchedForTests.Value;
+        var watched = new OpenProjects { FindsSlotsBusy = true };
+        OpenProjects.WatchedForTests.Value = watched;
+        try
+        {
+            using var scope = SIL.Motif.Host.Baselines.BaselineReadScope.Begin();
+            var assessed = SIL.Motif.Commands.Assess.AssessCommand.AssessWithLimits(
+                new AssessRequest(path, new SelectionRequest(false, [], ["slot-wait-word"], false, null)),
+                RootFor(path), template.ParserPath, null, CancellationToken.None, limits: null,
+                recordBudgetStop: false, followScopeCollect: true);
+
+            Assert.True(assessed.Succeeded, assessed.Refusal?.Message);
+            Assert.NotEmpty(watched.Waits);
+            Assert.Empty(watched.Held);
+            // Initial Baseline load + 1 reopen shared across PanGlossAssessor and WordJudgments.
+            Assert.Equal(2, watched.Loads);
+        }
+        finally
+        {
+            OpenProjects.WatchedForTests.Value = previous;
+        }
     }
 
     private Task<(string Path, PendingChangesSnapshot Pending)> TriedPendingChange(string _) =>

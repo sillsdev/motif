@@ -198,7 +198,8 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
                 try
                 {
                     var report = await ParsimonyMeasureDispositionAcceptance.RefreshReportAsync(
-                        OwnerProjectPath, _ownerWorkerRoot, "P-allo-alternation-family", null);
+                        OwnerProjectPath, _ownerWorkerRoot, "P-allo-alternation-family", null,
+                        captureBaseline: false);
                     CheckpointDatabase(dbPath);
                     RestoreDirectoryAtomic(_ownerWorkRoot, _ownerReportedSnapshotDir);
                     _ownerAlternationReport = report;

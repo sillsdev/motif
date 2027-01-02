@@ -153,6 +153,7 @@ public sealed class ReadToolByteBudgetTests(ITestOutputHelper output)
                 new Subject("review", trial.Project, trial.Proposal, trial.Report, "job/acceptance", "approved"),
                 new Subject("lexicon", large.FwDataPath, null, null, null, large.Words[0].Form),
             };
+            using var sharedBaseline = SIL.Motif.Host.Baselines.BaselineReadScope.Begin();
             foreach (var subject in subjects)
             {
                 var found = await Call(context, tools, "motif_query", new JsonObject { ["project"] = subject.Project, ["from"] = "entries", ["select"] = "+guid", ["limit"] = 1 });
