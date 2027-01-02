@@ -48,11 +48,13 @@ public sealed class LongerTimeLimitReuseTests(PristineProjectFixture pristine) :
 
         var both = assess(limitMs, [Quick, Slow]);
 
-        Assert.Equal(0, both.ParseReuse!.ReusedWords);
-        Assert.Equal(2, both.ParseReuse.ParsedWords);
+        Assert.Equal(1, both.ParseReuse!.ReusedWords);
+        Assert.Equal(1, both.ParseReuse.ParsedWords);
+        Assert.Equal([Slow], File.ReadAllLines(log));
         using var database = ProjectMotifDatabase.Open(path);
         var assessments = new AssessmentRepository(database);
-        var slow = both.AssessmentIds.Select(assessments.Get).SelectMany(record => record.Words!)
+        var freshIds = both.AssessmentIds.Except(both.ServedAssessmentIds, StringComparer.Ordinal).ToArray();
+        var slow = freshIds.Select(assessments.Get).SelectMany(record => record.Words!)
             .Where(word => word.Word == Slow).ToArray();
         Assert.NotEmpty(slow);
         Assert.All(slow, word => Assert.True(word.IsIncomplete));
@@ -61,7 +63,7 @@ public sealed class LongerTimeLimitReuseTests(PristineProjectFixture pristine) :
     [Fact]
     public void TimesThatJudgeAScreensCostAreNotReusedAsResults()
     {
-        var (assess, path, _) = Seed("complete", 2000);
+        var (assess, path, log) = Seed("complete", 2000);
         using (var database = ProjectMotifDatabase.Open(path))
         {
             var parser = Path.Combine(_root, "parser", Path.GetFileName(FakeParser.ExecutablePath));
@@ -70,7 +72,10 @@ public sealed class LongerTimeLimitReuseTests(PristineProjectFixture pristine) :
                 BatchInvocationEvidence.DigestFile(parser)).Parse);
         }
 
-        Assert.Equal(0, assess(1999, [Quick, Slow]).ParseReuse!.ReusedWords);
+        var reused = assess(1999, [Quick, Slow]);
+        Assert.Equal(1, reused.ParseReuse!.ReusedWords);
+        Assert.Equal(1, reused.ParseReuse.ParsedWords);
+        Assert.Equal([Slow], File.ReadAllLines(log));
     }
 
     // One kept run under 3000 ms; afterwards the slow word times out, and every word parsed is logged.
