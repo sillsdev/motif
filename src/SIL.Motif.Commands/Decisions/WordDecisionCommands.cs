@@ -23,6 +23,13 @@ public static partial class WordDecisionCommands
 {
     private const int RowsShown = 50;
 
+    /// <summary>The registered composer verbs <c>word-decision import</c> runs.</summary>
+    internal static readonly string[] WordDecisionComposers =
+    [
+        "compose-author-wordform",
+        "compose-edit-analysis-decision",
+    ];
+
     private sealed record Composed(IReadOnlyList<(WordDecisionLine Line, MotifDecisionAnswer Answer)> Answers,
         IReadOnlyList<string> Notices, IReadOnlyList<OperationEnvelope> Operations, Refusal? Refusal = null);
 
@@ -36,6 +43,9 @@ public static partial class WordDecisionCommands
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(actor);
+        if (request.Draft is not null &&
+            ProposalCommands.PersonOnlyComposersRefusal(WordDecisionComposers, actor.IsAgent) is { } personOnly)
+            return CommandOutcome<ImportWordDecisionsResponse>.Refused(personOnly);
         if (ReadFileGuard.Check(request.FilePath, request.FwDataPath, actor, argument: "file_path") is { } guarded)
             return CommandOutcome<ImportWordDecisionsResponse>.Refused(guarded);
         var (lines, problem, tooLarge) = WordDecisionFile.Read(request.FilePath);
@@ -258,6 +268,8 @@ public static partial class WordDecisionCommands
     private static CommandOutcome<Composed> Stage(string projectPath, string? draft,
         IReadOnlyList<WordDecisionLine> lines, AppliedParagraphs applied, Actor actor)
     {
+        if (ProposalCommands.PersonOnlyComposersRefusal(WordDecisionComposers, actor.IsAgent) is { } personOnly)
+            return CommandOutcome<Composed>.Refused(personOnly);
         if (draft is not null)
             return ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, Into);
         var noStore = new Composed([], [], []);
@@ -278,7 +290,7 @@ public static partial class WordDecisionCommands
                 {
                     composed = spare.After([], scratch => Compose(cache, scratch, lines, applied));
                     return (authored, composed.Operations);
-                }, Authored: authored),
+                }, Authored: authored, RunsComposers: WordDecisionComposers),
                 // The empty step makes the batch validate the last operation against the scratch project.
                 new(null, "Validate", (_, _) => (JsonSerializer.SerializeToElement(new { }), [])),
             ];

@@ -1,0 +1,3 @@
+- Import commands (`import lexicon-document`, `import`, and `word-decision import`) now declare the composers they run and refuse an agent when any of those composers is marked person-only, before staging or creating a Draft.
+- `PersonOnlyGateArchitectureTests` now also catches multi-line `Compose`/`ComposeReplacing` calls, member-chained calls such as `step.Composer.Compose(`, and direct `Lower`/`LowerReplacing` calls on composer definitions.
+- Built-in MCP profiles now omit any composer tool marked person-only instead of refusing to start.

@@ -368,7 +368,8 @@ public static partial class ProposalCommands
         int? ExpandedFrom = null,
         string? Target = null,
         IReadOnlyList<string>? Guides = null,
-        bool CitesGuide = false)
+        bool CitesGuide = false,
+        IReadOnlyList<string>? RunsComposers = null)
     {
         // Guides replace the call's default sections; CitesGuide marks a grammar change.
         internal static ComposeStep From(IComposerDefinition composer, JsonElement authored,
