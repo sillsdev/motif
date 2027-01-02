@@ -101,6 +101,8 @@ public static class TrialReviewTextRenderer
         }
         if (report.Affected?.MaxWords is { Limited: true } maxWords)
             text.AppendLine($"Limited Trial (max-words {maxWords.Limit}; seed {maxWords.Seed}): {maxWords.Parsed} parsed, {maxWords.NotParsed} not-parsed of {maxWords.Total}.");
+        if (report.Affected?.Audit is { } audit)
+            text.AppendLine(FormatAffectedAudit(audit));
         if (report.GuideSections is { } guideSections) text.AppendLine(guideSections.ToText());
         if (report.Reaffirmations is { } reaffirmations) text.AppendLine(reaffirmations.ToText());
         if (report.DeclaredGate is { } declaredGate) text.AppendLine("Declared sets: " + declaredGate.DeclaredSets.Summary());
@@ -292,6 +294,25 @@ public static class TrialReviewTextRenderer
         var text = new StringBuilder();
         AppendRegressions(text, regressions);
         return text.ToString();
+    }
+
+    private static string FormatAffectedAudit(SIL.Motif.Contract.Responses.TrialAffectedAudit audit)
+    {
+        var screen = audit.NoScreenReason is { } reason
+            ? $"no screen: {reason}"
+            : audit.ScreenSeconds is { } seconds
+                ? $"screen {seconds.ToString(seconds < 10 ? "0.###" : "N1", CultureInfo.InvariantCulture)} s"
+                : "no screen";
+        var prefix = $"Affected Set audit: {Count(audit.SetSize)} of {Count(audit.UniverseWords)} words ({screen}); ";
+        if (audit.MissedCount is not { } missed)
+            return prefix + "not yet compared.";
+        if (missed == 0)
+            return prefix + "0 changed words outside set.";
+        var noun = missed == 1 ? "word" : "words";
+        var names = audit.MissedWords is { Count: > 0 } words
+            ? ": " + string.Join(", ", words) + (missed > words.Count ? $" and {Count(missed - words.Count)} more" : "")
+            : "";
+        return prefix + $"{Count(missed)} changed {noun} outside set (not holding){names}.";
     }
 
     private static string Capped(IReadOnlyList<string> words) => words.Count <= TextListLimit

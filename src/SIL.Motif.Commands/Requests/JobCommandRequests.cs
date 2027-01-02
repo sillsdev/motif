@@ -51,6 +51,9 @@ public sealed record EnqueueTrialRequest(
     /// <summary>The <c>max-words</c> limit for this Trial (positive whole number or <c>all</c>); null reads <c>[parser] max-words</c>, defaulting to unlimited for Trials.</summary>
     public string? MaxWords { get; init; }
 
+    /// <summary>True computes the Affected Set alongside a whole-corpus (<c>--scope all</c>) Trial and reports changed words outside it without holding the Trial.</summary>
+    public bool AuditAffectedSet { get; init; }
+
     /// <summary>Optional seed for the deterministic random half of tier (e) when <see cref="MaxWords"/> limits the Trial.</summary>
     public long? MaxWordsSeed { get; init; }
 
@@ -86,6 +89,9 @@ public sealed record EnqueueTrialRequest(
 
     /// <summary>The canary's words, which the Trial measures beside the set.</summary>
     internal IReadOnlyList<string>? CanaryWords { get; init; }
+
+    /// <summary>The audited Affected Set's words, stored with the job for comparison against changed words on a whole-corpus Trial.</summary>
+    internal IReadOnlyList<string>? AuditSetWords { get; init; }
 
     /// <summary>When the CLI began work toward queueing this Trial, as a <see cref="System.Diagnostics.Stopwatch"/> timestamp; 0 before it began.</summary>
     internal long PrequeueStartedTimestamp { get; init; }

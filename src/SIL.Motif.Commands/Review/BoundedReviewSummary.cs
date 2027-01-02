@@ -271,7 +271,7 @@ internal static class BoundedReviewSummary
         var headerBytes = Bytes(summary, budget);
         if (headerBytes > budget.MaxBytes)
         {
-            // Shrink advisory change lists before refusing the header as over budget.
+            // Shrink advisory change lists before touching audit details or refusing as over budget.
             for (var maxAdvisory = budget.MaxFeatureChanges / 2; headerBytes > budget.MaxBytes;)
             {
                 ApplyAdvisory(maxAdvisory);
@@ -279,6 +279,23 @@ internal static class BoundedReviewSummary
                 headerBytes = Bytes(summary, budget);
                 if (maxAdvisory == 0) break;
                 maxAdvisory = maxAdvisory / 2;
+            }
+        }
+        if (headerBytes > budget.MaxBytes && report["affected"]?["audit"] is JsonObject rawAudit &&
+            summary["affected"] is JsonObject summaryAffected)
+        {
+            var initialMissed = (rawAudit["missedWords"] as JsonArray)?.Count ?? 0;
+            for (var maxMissed = Math.Min(initialMissed / 2, initialMissed); headerBytes > budget.MaxBytes;)
+            {
+                summaryAffected["audit"] = BriefAudit(rawAudit, budget, maxMissed);
+                headerBytes = Bytes(summary, budget);
+                if (maxMissed == 0) break;
+                maxMissed = maxMissed / 2;
+            }
+            if (headerBytes > budget.MaxBytes)
+            {
+                summaryAffected.Remove("audit");
+                headerBytes = Bytes(summary, budget);
             }
         }
         if (headerBytes > budget.MaxBytes)
@@ -426,6 +443,8 @@ internal static class BoundedReviewSummary
             else if (affected.ContainsKey(key))
                 brief[key] = affected[key]?.DeepClone();
         }
+        if (affected["audit"] is JsonObject audit)
+            brief["audit"] = BriefAudit(audit, budget, maxMissedWords: (audit["missedWords"] as JsonArray)?.Count ?? 0);
         if (affected["fallbacks"] is JsonArray fallbacks)
         {
             var counts = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -459,6 +478,35 @@ internal static class BoundedReviewSummary
                 brief["otherFallbackCodes"] = rest.Length;
                 brief["otherFallbackCount"] = rest.Sum(pair => pair.Value);
             }
+        }
+        return brief;
+    }
+
+    private static JsonObject BriefAudit(JsonObject audit, SummaryBudget budget, int maxMissedWords)
+    {
+        var brief = new JsonObject();
+        foreach (var key in new[] { "setSize", "universeWords", "screenSeconds", "missedCount", "class", "backend", "digest" })
+            if (audit.ContainsKey(key)) brief[key] = audit[key]?.DeepClone();
+        if (audit["noScreenReason"] is JsonValue reasonValue && reasonValue.TryGetValue<string>(out var reason))
+            brief["noScreenReason"] = DroppedGrammar.Cut(reason, budget.MaxTextLength);
+        else if (audit.ContainsKey("noScreenReason"))
+            brief["noScreenReason"] = audit["noScreenReason"]?.DeepClone();
+        if (audit["missedWords"] is JsonArray missedWords)
+        {
+            var keptCount = Math.Max(0, Math.Min(maxMissedWords, missedWords.Count));
+            var omitted = missedWords.Count - keptCount;
+            if (keptCount > 0)
+            {
+                brief["missedWords"] = new JsonArray(missedWords.Take(keptCount).Select(item =>
+                    item is JsonValue value && value.TryGetValue<string>(out var word)
+                        ? (JsonNode?)JsonValue.Create(DroppedGrammar.Cut(word, budget.MaxTextLength))
+                        : item?.DeepClone()).ToArray());
+            }
+            if (omitted > 0) brief["missedWordsOmitted"] = omitted;
+        }
+        else if (audit.ContainsKey("missedWords"))
+        {
+            brief["missedWords"] = audit["missedWords"]?.DeepClone();
         }
         return brief;
     }

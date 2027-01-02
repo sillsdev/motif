@@ -406,6 +406,7 @@ internal static class AgentTools
             Schema.Object([("proposal", Schema.String("The full Proposal id, as motif_start_proposal or motif_proposals returned it."), true),
                 ("job", Schema.String("The job id of an earlier Trial, to read its report without running it again; no other input applies."), false),
                 ("scope", Schema.String("What to parse: 'auto' (default) is the words the Proposal can change, which Motif computes and freezes, plus a seeded canary from outside it, only if this project's last screen took under half a full parse, or on a first try of a long parse; otherwise every word; 'affected' always finds them; 'all' is every word of the Texts and the corpus. Not with job.", "auto", "affected", "all"), false),
+                ("audit_affected_set", Schema.Boolean("With scope='all', also compute the Affected Set as 'affected' would and record its size, screen time (or why no screen ran), and any changed words outside it in affected.audit without holding the Trial. Not with job."), false),
                 ("max_words", Schema.String("Cap full parses for this Trial to a positive whole number, or 'all' to parse every selected word. A limited Trial is never green and cannot pass the gate. Not with job."), false),
                 ("negative_words", Schema.StringArray("Attested counterexamples that should not parse."), false),
                 ("expect_loss", Schema.StringArray("Words the change intends to lose, frozen when the Trial is queued. They are reported in the saved gate and do not make it a loss; any other lost word does. Not with job."), false),
@@ -425,7 +426,7 @@ internal static class AgentTools
                 FieldNames = new Dictionary<string, string?>
                 {
                     ["ProposalId"] = "proposal",
-                    ["Scope"] = "scope", ["MaxWords"] = "max_words", ["MaxWordsSeed"] = null, ["NegativeWords"] = "negative_words",
+                    ["Scope"] = "scope", ["AuditAffectedSet"] = "audit_affected_set", ["MaxWords"] = "max_words", ["MaxWordsSeed"] = null, ["NegativeWords"] = "negative_words",
                     ["Words"] = null, ["AllWords"] = null,
                     ["ExpectedDraftRevision"] = null, ["Limits"] = null, ["BaselineAssessmentIds"] = null,
                     ["BudgetSeconds"] = null,
@@ -1081,7 +1082,7 @@ internal static class AgentTools
         string? affectedNote = null;
         string? parserWarning = null;
         string? openWordsNotice = null;
-        if (job is not null && (args.Has("scope") || args.Has("max_words") || args.Has("negative_words") || args.Has("expect_loss") || args.Has("expect_gold_doubled") || args.Has("expect_capped") || args.Has("expect_gain") || args.Has("expect_open") || args.Has("expect_work") || args.Has("expect_split_listed") || args.Has("expect_lost_reading")))
+        if (job is not null && (args.Has("scope") || args.Has("audit_affected_set") || args.Has("max_words") || args.Has("negative_words") || args.Has("expect_loss") || args.Has("expect_gold_doubled") || args.Has("expect_capped") || args.Has("expect_gain") || args.Has("expect_open") || args.Has("expect_work") || args.Has("expect_split_listed") || args.Has("expect_lost_reading")))
             return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, "An earlier Trial's inputs cannot change.");
         long? waitedMs = null;
         if (job is null)
@@ -1104,7 +1105,7 @@ internal static class AgentTools
                 return ToolOutcome.Refused("tool.invalid-argument", FailureReason.InvalidArgument, splitListedProblem);
             var request = new EnqueueTrialRequest(context.ProjectPath, context.ProductVersion, proposal,
                 Scope: args.Optional("scope"), NegativeWords: negatives)
-                { MaxWords = args.Optional("max_words"), ExpectedLosses = args.List("expect_loss"),
+                { AuditAffectedSet = args.Flag("audit_affected_set"), MaxWords = args.Optional("max_words"), ExpectedLosses = args.List("expect_loss"),
                     ExpectedGoldDoubled = goldDoubled.Count == 0 ? null : goldDoubled, ExpectedCapped = args.Has("expect_capped") ? args.List("expect_capped") : null,
                     ExpectedGain = args.Has("expect_gain") ? args.List("expect_gain") : null,
                     ExpectedOpen = stayOpen.Count == 0 ? null : stayOpen, ExpectedWork = meantWork,

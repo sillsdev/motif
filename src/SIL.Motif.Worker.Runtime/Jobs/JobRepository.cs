@@ -266,6 +266,27 @@ public sealed class JobRepository
         return command.ExecuteNonQuery() == 1;
     }
 
+    /// <summary>
+    /// Stores the completed Affected Set audit onto a Completed Trial's result JSON without changing its status,
+    /// version or time. A Trial that is not Completed, or that changed since it was read, is left as it is.
+    /// </summary>
+    internal bool AppendCompletedTrialAffectedAudit(string jobId, TrialAffectedAudit audit)
+    {
+        var current = Get(jobId);
+        if (current is not { Kind: TrialJobHandler.TrialKind, Status: JobStatus.Completed, ResultJson: { } result }) return false;
+        var node = System.Text.Json.Nodes.JsonNode.Parse(result) as System.Text.Json.Nodes.JsonObject;
+        if (node is null) return false;
+        node["affectedAudit"] = System.Text.Json.JsonSerializer.SerializeToNode(audit, MotifJson.CreateOptions());
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE Jobs SET ResultJson = $result WHERE JobId = $id AND Version = $version AND Status = $status;";
+        command.Parameters.AddWithValue("$result", node.ToJsonString());
+        command.Parameters.AddWithValue("$id", jobId);
+        command.Parameters.AddWithValue("$version", current.Version);
+        command.Parameters.AddWithValue("$status", JobStatusJson.ToWire(JobStatus.Completed));
+        return command.ExecuteNonQuery() == 1;
+    }
+
     public IReadOnlyList<JobRecord> ListAttempts(string lineageId)
     {
         if (string.IsNullOrWhiteSpace(lineageId)) throw new ArgumentException("A lineage id is required.", nameof(lineageId));

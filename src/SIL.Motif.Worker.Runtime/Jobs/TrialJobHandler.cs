@@ -178,6 +178,10 @@ public sealed record TrialJobInput(
     [JsonPropertyName("canaryList"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public JobWordList? CanaryList { get; init; }
 
+    /// <summary>The audited Affected Set's words, stored beside the project's store; null when no audit set was bounded.</summary>
+    [JsonPropertyName("auditSetList"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JobWordList? AuditSetList { get; init; }
+
     /// <summary>The exact input references for Baseline batches whose dispatch was observed.</summary>
     [JsonPropertyName("reviewBeforeDispatches"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<TrialBeforeDispatch>? ReviewBeforeDispatches { get; init; }
@@ -2265,5 +2269,7 @@ internal sealed class TrialJobHandler
         public TrialParsimony? Parsimony { get; init; }
         [JsonPropertyName("candidateGuessRootsOff"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public bool? CandidateGuessRootsOff { get; init; }
+        [JsonPropertyName("affectedAudit"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public TrialAffectedAudit? AffectedAudit { get; init; }
     }
 }
