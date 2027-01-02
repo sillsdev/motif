@@ -98,7 +98,7 @@ internal static class SourceTextRenderer
     }
 
     private static string Row(SourceSummary source) =>
-        $"{source.Id}  {source.Name}  [{source.Status}]  {Or(source.Context, "no Context")}" +
+        $"{(source.Id.Length > 0 ? source.Id : source.ItemId is { Length: > 0 } itemId ? $"(no id: {itemId})" : "(no id)")}  {source.Name}  [{source.Status}]  {Or(source.Context, "no Context")}" +
         (source.Error is null ? "" : $"  ERROR: {source.Error}");
 
     private static string Or(string? value, string fallback) => string.IsNullOrEmpty(value) ? fallback : value;

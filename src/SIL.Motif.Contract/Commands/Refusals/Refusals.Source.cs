@@ -24,6 +24,8 @@ public static partial class RefusalCodes
     public const string SourceVersificationUnknown = "source.versification-unknown";
     /// <summary>A Source that is not Paratext names no path to its material.</summary>
     public const string SourcePathMissing = "source.path-missing";
+    /// <summary>A Source path escapes the project's corpora folder or cannot be used on this system.</summary>
+    public const string SourcePathInvalid = "source.path-invalid";
     /// <summary>The filter of a Source is not a query expression.</summary>
     public const string SourceFilterNotApplied = "source.filter-not-applied";
     /// <summary>A Source's file or folder is not on this machine, so no verb can read it. Facts: sourceId, path, machineLocal.</summary>
@@ -73,6 +75,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.SourceKindUnsupported, FailureReason.InvalidArgument),
         Spec(RefusalCodes.SourceBundleOnExisting, FailureReason.Refused),
         Spec(RefusalCodes.SourcePathMissing, FailureReason.InvalidArgument),
+        Spec(RefusalCodes.SourcePathInvalid, FailureReason.InvalidArgument),
         Spec(RefusalCodes.SourceFilterNotApplied, FailureReason.InvalidArgument),
         Spec(RefusalCodes.SourceFileMissing, FailureReason.NotFound, NextStep.PersonStep()),
         Spec(RefusalCodes.CorpusNoSource, FailureReason.InvalidArgument, Command("source add", Caller("project"))),

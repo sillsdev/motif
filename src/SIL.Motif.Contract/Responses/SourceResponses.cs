@@ -29,10 +29,12 @@ public sealed record SourceContextRange(string Book, string Chapters);
 /// <param name="Origin">Where its material came from; empty when not recorded.</param>
 /// <param name="Licence">Its licence; empty when not recorded.</param>
 /// <param name="Filter">Its filter, a query expression; empty for none.</param>
+/// <param name="ItemId">The canonical id of the underlying list item when <paramref name="Id"/> is empty, so a damaged Source can still be addressed and repaired.</param>
 public sealed record SourceSummary(
     string Id, string Name, string Kind, string Status, string Versification, string Context,
     IReadOnlyList<SourceContextRange> ContextRanges, string? Folder, string? Error, string? Place = null,
-    string Path = "", string Origin = "", string Licence = "", string Filter = "")
+    string Path = "", string Origin = "", string Licence = "", string Filter = "",
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ItemId = null)
 {
     /// <summary>This Source with its Context ranges and the long text fields cut by <paramref name="cut"/>.</summary>
     public SourceSummary Cut(RowCut cut) => this with

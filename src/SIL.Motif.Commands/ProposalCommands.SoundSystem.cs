@@ -773,6 +773,8 @@ public static partial class ProposalCommands
                             }
                         }
                         if (isAgent) RefuseAgentApprovals(operations);
+                        CheckStoredSourcePaths(operations, project.FullFwDataPath,
+                            isAgent && !actor.IsAgent ? Actor.Agent(actor.Identity) : actor);
                         if (database is not null && TextDeletionSelections.Refusal(database, operations) is { } selected)
                             throw new AnswerRefusal(selected.Code, selected.Reason, selected.Message, selected.Facts);
                         // A change that needs no citation still records the one it was given.

@@ -765,6 +765,10 @@
     "why": "A corpus, word-list or non-word Source has no path to its material. When adding one, name its folder or file with --path, relative to the project's corpora folder. An Active Source with no path blocks reads and Trials, so finalize refuses a Proposal that would leave one. Give the Source a path with compose-set-source-path, or set it Removed with compose-set-source-status.",
     "source": "Hand-written from SourceComposers."
   },
+  "source.path-invalid": {
+    "why": "The Source path escapes the project's corpora folder with '..', is a Windows path or uses backslashes on a non-Windows system, or is malformed. Use a path inside the project's corpora folder with '/' separators, or a valid absolute path.",
+    "source": "Hand-written from SourcePathCheck."
+  },
   "source.filter-not-applied": {
     "why": "Reads do not apply a Source's filter yet, so a Source that carried one would be read whole. Leave --filter out; narrow a read with --where on the query instead.",
     "source": "Hand-written from SourceComposers."

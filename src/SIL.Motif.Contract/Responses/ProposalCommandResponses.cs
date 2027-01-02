@@ -206,6 +206,12 @@ public static class ComposeAdvisoryCodes
     public const string SourcePathNeeded = "compose.source-path-needed";
 
     /// <summary>
+    /// An intent stores an absolute Source path, making the Source machine-local and not copied with the project.
+    /// Advisory only.
+    /// </summary>
+    public const string SourceMachineLocalPath = "compose.source-machine-local-path";
+
+    /// <summary>
     /// Appending an alternate form at the end of <c>AlternateForms</c> separates an unconditioned <c>AF[-1]</c> from a
     /// lexeme form sharing inflection classes with it, breaking HermitCrab free-variation adjacency so <c>AF[-1]</c>
     /// shadows the lexeme form. Advisory only.

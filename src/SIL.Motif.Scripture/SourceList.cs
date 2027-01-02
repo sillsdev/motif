@@ -45,30 +45,31 @@ public static class SourceList
         var versificationName = Custom(cache, item, versificationField);
         var statusText = Custom(cache, item, statusField);
 
-        var status = SourceStatus.Active;
+        var parsedStatus = SourceStatus.Active;
         var statusKnown = statusText.Length == 0
-            || (Enum.TryParse(statusText, ignoreCase: true, out status) && Enum.IsDefined(status));
+            || (Enum.TryParse(statusText, ignoreCase: true, out parsedStatus) && Enum.IsDefined(parsedStatus));
+        var status = statusKnown && statusText.Length > 0 ? parsedStatus : SourceStatus.Active;
 
         var origin = Custom(cache, item, extras[0]);
         var licence = Custom(cache, item, extras[1]);
         var filter = Custom(cache, item, extras[2]);
         var path = Custom(cache, item, extras[3]);
 
-        SourceListEntry Bad(SourceKind kind, string error) =>
-            new(id, name, kind, contextText, versificationName, null, error, status, origin, licence, filter, path);
-
-        if (!statusKnown)
-            return Bad(SourceKind.Paratext, $"The Source status '{statusText}' is not known. Use Active or Removed.");
+        SourceListEntry Bad(SourceKind kind, string error, string rawKind = "") =>
+            new(id, name, kind, contextText, versificationName, null, error, status, origin, licence, filter, path, rawKind, item.Guid);
 
         SourceKind kind;
         if (kindText.Length == 0) kind = SourceKind.Paratext;
         else if (!SourceListFormat.TryParseKind(kindText, out kind))
-            return Bad(SourceKind.Paratext, $"The Source kind '{kindText}' is not known. Use {string.Join(", ", SourceListFormat.KindTexts)}.");
+            return Bad(SourceKind.Paratext, $"The Source kind '{kindText}' is not known. Use {string.Join(", ", SourceListFormat.KindTexts)}.", kindText);
+
+        if (!statusKnown)
+            return Bad(kind, $"The Source status '{statusText}' is not known. Use Active or Removed.");
 
         if (id.Length == 0) return Bad(kind, "The Source has no id. Write one in its Abbreviation.");
         if (kind != SourceKind.Paratext)
         {
-            SourceListEntry stored = new(id, name, kind, contextText, versificationName, null, null, status, origin, licence, filter, path);
+            SourceListEntry stored = new(id, name, kind, contextText, versificationName, null, null, status, origin, licence, filter, path, "", item.Guid);
             // A removed Source is never read, so a cleared path is its normal state.
             return stored.LacksRequiredPath()
                 ? stored with { Error = $"The Source '{id}' has no path. Give it one with compose-set-source-path, or remove it with compose-set-source-status." }
@@ -80,7 +81,7 @@ public static class SourceList
             return Bad(kind, $"The versification '{versificationName}' is not known. Use one of: {string.Join(", ", SourceListFormat.Versifications.Keys)}.");
         if (!ScriptureContext.TryParse(contextText, versification, out var context, out var error))
             return Bad(kind, $"The Context of '{id}' is not valid. {error}");
-        return new(id, name, kind, contextText, versificationName, context, null, status);
+        return new(id, name, kind, contextText, versificationName, context, null, status, ItemGuid: item.Guid);
     }
 
     private static IEnumerable<string> Texts(IMultiAccessorBase text) =>

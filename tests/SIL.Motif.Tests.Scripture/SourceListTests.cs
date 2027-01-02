@@ -276,4 +276,67 @@ public sealed class SourceListTests(PristineProjectFixture pristine)
         Assert.True(sources[1].IsValid, sources[1].Error);
     }
 
+    [Theory]
+    [InlineData("corpus", SourceKind.Corpus, "stories")]
+    [InlineData("word-list", SourceKind.WordList, "words.tsv")]
+    [InlineData("non-word", SourceKind.NonWord, "")]
+    public void CorpusSourceWithUnknownStatusKeepsItsKindPathAndItemGuid(string kind, SourceKind expected, string sourcePath)
+    {
+        using var cache = pristine.NewScratch();
+        SeededSourceList.AddList(cache, new SeededSourceList.Item("CRP", "Corpus", "", kind, null, "Archived", sourcePath));
+
+        var entry = Assert.Single(SourceList.Read(cache));
+
+        Assert.False(entry.IsValid);
+        Assert.Equal(expected, entry.Kind);
+        Assert.Equal("", entry.RawKind);
+        Assert.Equal(SourceStatus.Active, entry.Status);
+        Assert.Equal(sourcePath, entry.Path);
+        Assert.NotEqual(Guid.Empty, entry.ItemGuid);
+        Assert.Contains("'Archived'", entry.Error);
+    }
+
+    [Fact]
+    public void NumericUnknownStatusKeepsActiveStatusInsteadOfOutOfRangeEnumValue()
+    {
+        using var cache = pristine.NewScratch();
+        SeededSourceList.AddList(cache, new SeededSourceList.Item("CRP", "Corpus", "", "corpus", null, "99", "stories"));
+
+        var entry = Assert.Single(SourceList.Read(cache));
+
+        Assert.False(entry.IsValid);
+        Assert.Equal(SourceKind.Corpus, entry.Kind);
+        Assert.Equal(SourceStatus.Active, entry.Status);
+        Assert.Contains("'99'", entry.Error);
+    }
+
+    [Fact]
+    public void UnknownKindPreservesRawKindPathAndItemGuid()
+    {
+        using var cache = pristine.NewScratch();
+        SeededSourceList.AddList(cache, new SeededSourceList.Item("BAD", "Bad", "", "Alien", null, null, "old.tsv"));
+
+        var entry = Assert.Single(SourceList.Read(cache));
+
+        Assert.False(entry.IsValid);
+        Assert.Equal("Alien", entry.RawKind);
+        Assert.Equal("old.tsv", entry.Path);
+        Assert.NotEqual(Guid.Empty, entry.ItemGuid);
+        Assert.Contains("kind 'Alien'", entry.Error);
+    }
+
+    [Fact]
+    public void MissingIdStillCarriesItemGuid()
+    {
+        using var cache = pristine.NewScratch();
+        SeededSourceList.AddList(cache, new SeededSourceList.Item("", "Nameless", "", "corpus", null, null, "old.tsv"));
+
+        var entry = Assert.Single(SourceList.Read(cache));
+
+        Assert.False(entry.IsValid);
+        Assert.Equal(SourceKind.Corpus, entry.Kind);
+        Assert.NotEqual(Guid.Empty, entry.ItemGuid);
+        Assert.Contains("no id", entry.Error);
+    }
+
 }

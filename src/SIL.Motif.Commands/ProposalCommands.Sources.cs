@@ -26,21 +26,8 @@ public static partial class ProposalCommands
             return CommandOutcome<SourceStageResponse>.Refused(folderRefused);
         if (ReadFileGuard.Check(request.Bundle, request.ProjectPath, actor, argument: "bundle") is { } bundleRefused)
             return CommandOutcome<SourceStageResponse>.Refused(bundleRefused);
-        if (!string.IsNullOrWhiteSpace(request.Path))
-        {
-            var cwd = MachineScope.CurrentDirectory;
-            string candidate;
-            try
-            {
-                candidate = Path.IsPathRooted(request.Path) || string.IsNullOrWhiteSpace(request.ProjectPath)
-                    ? request.Path
-                    : Path.GetFullPath(request.Path, Path.Combine(Path.GetDirectoryName(MachineScope.FullPath(request.ProjectPath, cwd))!, "corpora"));
-            }
-            catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
-            { candidate = request.Path; }
-            if (ReadFileGuard.CheckDirectory(candidate, request.ProjectPath, actor, cwd, argument: "path") is { } pathRefused)
-                return CommandOutcome<SourceStageResponse>.Refused(pathRefused);
-        }
+        if (SourcePathCheck.Check(request.Path, request.ProjectPath, actor) is { } pathRefused)
+            return CommandOutcome<SourceStageResponse>.Refused(pathRefused);
         if (request.Folder is not null && !Directory.Exists(request.Folder))
             return CommandOutcome<SourceStageResponse>.Refused(new Refusal(RefusalCodes.SourceFolderMissing,
                 FailureReason.NotFound, $"The folder '{request.Folder}' does not exist on this machine.",
@@ -67,8 +54,9 @@ public static partial class ProposalCommands
                 licence = request.Licence ?? "", filter = request.Filter ?? "",
             },
             actor, folder);
-        if (staged.Succeeded && Path.IsPathRooted(request.Path ?? ""))
-            staged = CommandOutcome<SourceStageResponse>.Success(staged.Value! with { Diagnostics = [MachineLocalPath(request.Path!)] });
+        var trimmedPath = request.Path?.Trim() ?? "";
+        if (staged.Succeeded && SourcePathCheck.IsMachineLocal(trimmedPath))
+            staged = CommandOutcome<SourceStageResponse>.Success(staged.Value! with { Diagnostics = [MachineLocalPath(trimmedPath)] });
         if (!staged.Succeeded || kind != "corpus") return staged;
         // A corpus of this id already in the store is adopted, not refused.
         var existing = CorpusCommands.ShowCorpus(new SIL.Motif.Commands.Requests.ShowCorpusRequest(request.ProjectPath, MotifProductVersion.CurrentText, id));
@@ -112,9 +100,8 @@ public static partial class ProposalCommands
         }
     }
 
-    private static SourceStageDiagnostic MachineLocalPath(string path) => new(SourceStageDiagnosticCodes.MachineLocalPath,
-        $"The Source path {path} is absolute, so this Source is machine-local: it is not copied with the project, and every other machine needs the same path. " +
-        "To make it travel with the project, copy the file into the project's corpora folder and register it with a relative path.", path);
+    private static SourceStageDiagnostic MachineLocalPath(string path) =>
+        new(SourceStageDiagnosticCodes.MachineLocalPath, SourcePathCheck.MachineLocalMessage(path), path);
 
     // The sidecar is named by the Source id, so the Documents of a corpus Source are found from its item.
     private static AddCorpusRequest CorpusRequest(SourceAddRequest request, string id)

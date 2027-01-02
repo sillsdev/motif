@@ -42,6 +42,8 @@ public enum SourceStatus
 /// <param name="Filter">The query expression that selects the words of a non-scripture Source, stored verbatim; empty for no filter.</param>
 /// <param name="Path">The folder or file of a non-scripture Source, relative to the project's corpora folder or absolute; empty for a Paratext Source.</param>
 /// <param name="Status">Active or Removed; Active when the item does not say. A Removed item is still returned so callers can hide it and never reuse its id.</param>
+/// <param name="RawKind">The stored kind text when it is not one of the known <see cref="SourceKind"/> values; empty otherwise.</param>
+/// <param name="ItemGuid">The underlying list item's GUID when read from a project, so a damaged item without an id can still be addressed.</param>
 public sealed record SourceListEntry(
     string Id,
     string Name,
@@ -54,7 +56,9 @@ public sealed record SourceListEntry(
     string Origin = "",
     string Licence = "",
     string Filter = "",
-    string Path = "")
+    string Path = "",
+    string RawKind = "",
+    Guid ItemGuid = default)
 {
     /// <summary>Whether the item can be used as it is.</summary>
     public bool IsValid => Error is null;
