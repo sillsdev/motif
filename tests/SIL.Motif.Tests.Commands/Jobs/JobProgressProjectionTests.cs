@@ -361,6 +361,8 @@ public sealed class JobProgressProjectionTests(PristineProjectFixture pristine)
     [Fact]
     public async Task AWaitOnAQueuedJobWakesTheRunnerAndTheTimeoutSaysNoRunnerClaimedIt()
     {
+        // Keep the timeout's blocker lookup off the process-wide Known project registry.
+        using var managedRoot = PrivateManagedRoot.UseTemporary("wait-queued-wakes");
         var jobId = CreateRunningTrial(out var fwDataPath, leaveQueued: true);
         var wakes = 0;
 
@@ -377,6 +379,8 @@ public sealed class JobProgressProjectionTests(PristineProjectFixture pristine)
     [Fact]
     public async Task AWaitOnAJobNoRunnerClaimsSaysSoOnceBeforeItsTimeoutEnds()
     {
+        // Keep the stall notice's blocker lookup off the process-wide Known project registry.
+        using var managedRoot = PrivateManagedRoot.UseTemporary("wait-no-runner-stall");
         var jobId = CreateRunningTrial(out var fwDataPath, leaveQueued: true);
         var notices = new List<string>();
 
@@ -384,8 +388,8 @@ public sealed class JobProgressProjectionTests(PristineProjectFixture pristine)
             MotifProductVersion.CurrentText, reportStall: notices.Add, stallNoticeAfter: TimeSpan.FromMilliseconds(300));
 
         var notice = Assert.Single(notices);
-        Assert.Contains(jobId, notice, StringComparison.Ordinal);
-        Assert.Contains("no runner has claimed it", notice, StringComparison.Ordinal);
+        Assert.True(notice.Contains(jobId, StringComparison.Ordinal), notice);
+        Assert.True(notice.Contains("no runner has claimed it", StringComparison.Ordinal), notice);
     }
 
     [Fact]
@@ -405,11 +409,11 @@ public sealed class JobProgressProjectionTests(PristineProjectFixture pristine)
 
         var notice = Assert.Single(notices);
         // A free slot means the other project's job is named but does not hold this one back.
-        Assert.Contains("1 job of other projects is also ahead", notice, StringComparison.Ordinal);
-        Assert.Contains("only while every slot is taken", notice, StringComparison.Ordinal);
-        Assert.DoesNotContain("in this project's queue", notice, StringComparison.Ordinal);
-        Assert.Contains("first: " + ahead, notice, StringComparison.Ordinal);
-        Assert.Contains(aheadProject, notice, StringComparison.Ordinal);
+        Assert.True(notice.Contains("1 job of other projects is also ahead", StringComparison.Ordinal), notice);
+        Assert.True(notice.Contains("only while every slot is taken", StringComparison.Ordinal), notice);
+        Assert.False(notice.Contains("in this project's queue", StringComparison.Ordinal), notice);
+        Assert.True(notice.Contains("first: " + ahead, StringComparison.Ordinal), notice);
+        Assert.True(notice.Contains(aheadProject, StringComparison.Ordinal), notice);
     }
 
     [Fact]
@@ -430,6 +434,8 @@ public sealed class JobProgressProjectionTests(PristineProjectFixture pristine)
     [Fact]
     public async Task WakesAreRateLimitedToOnePerInterval()
     {
+        // Keep the timeout's blocker lookup off the process-wide Known project registry.
+        using var managedRoot = PrivateManagedRoot.UseTemporary("wait-wake-rate-limit");
         var jobId = CreateRunningTrial(out var fwDataPath, leaveQueued: true);
         var wakes = 0;
 
@@ -470,6 +476,8 @@ public sealed class JobProgressProjectionTests(PristineProjectFixture pristine)
     [Fact]
     public async Task ACancelledQueuedJobIsStillReportedAsUnclaimed()
     {
+        // Keep the timeout's blocker lookup off the process-wide Known project registry.
+        using var managedRoot = PrivateManagedRoot.UseTemporary("wait-cancelled-unclaimed");
         var jobId = CreateRunningTrial(out var fwDataPath, leaveQueued: true);
 
         var waited = await JobWait.WaitAsync(fwDataPath, jobId, null, CancellationToken.None,
@@ -705,15 +713,13 @@ public sealed class JobProgressProjectionTests(PristineProjectFixture pristine)
 
     private static void SetQueueOrder(string fwDataPath, string jobId, double queueOrder)
     {
-        var project = ProjectStoreCommand.Locate(fwDataPath);
-        using var connection = new Microsoft.Data.Sqlite.SqliteConnection(
-            "Data Source=" + ProjectDatabaseCatalog.DatabasePathFor(project));
-        connection.Open();
+        using var database = OpenStore(fwDataPath);
+        using var connection = database.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = "UPDATE Jobs SET QueueOrder = $order WHERE JobId = $id;";
         command.Parameters.AddWithValue("$order", queueOrder);
         command.Parameters.AddWithValue("$id", jobId);
-        command.ExecuteNonQuery();
+        Assert.Equal(1, command.ExecuteNonQuery());
     }
 
     private static void WriteProgress(string fwDataPath, string jobId, string progressJson)
