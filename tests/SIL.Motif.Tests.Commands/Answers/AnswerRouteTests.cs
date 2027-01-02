@@ -321,7 +321,7 @@ public sealed class AnswerRouteTests(
     }
 
     [Fact]
-    public void APersonPromotesTheAssistantsAttestationOnAWordTheProjectDoesNotHold()
+    public void APersonPromotesTheAssistantsAgentApprovalOnAWordTheProjectDoesNotHold()
     {
         var (proposal, draft) = Setup();
         var signature = JsonSerializer.Serialize(Sig(2));
@@ -394,7 +394,7 @@ public sealed class AnswerRouteTests(
     [Theory]
     [InlineData("verb")]
     [InlineData("intent")]
-    public void AnAssistantsDisapproveIsAnObjectionTheGateIgnoresUntilApplyAndThenCountsUnlessAPersonApprovedThatReading(string route)
+    public void AnAssistantsDisapproveIsAnAgentDisapprovalTheGateIgnoresUntilApplyAndThenCountsUnlessAPersonApprovedThatReading(string route)
     {
         var (proposal, draft) = Setup();
         Assert.True(Route(route, draft, Intent("disapprove"), autonomous: true).Succeeded);

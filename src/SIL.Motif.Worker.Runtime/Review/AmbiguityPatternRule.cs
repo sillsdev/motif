@@ -22,7 +22,7 @@ namespace SIL.Motif.Worker.Runtime.Review;
 /// <summary>
 /// The one rule for whether an approved ambiguity pattern excuses a double: the readings the word has after the change
 /// each occur once and reduce, by <see cref="GuidePatternMatcher"/>, to a pattern's forms, and no analysis of the word is
-/// disapproved by a person or objected to by the assistant.
+/// disapproved by a person or carries an Agent Disapproval.
 /// </summary>
 internal static class AmbiguityPatternRule
 {
@@ -75,14 +75,14 @@ internal static class AmbiguityPatternRule
         new([.. reading.Morphemes.Select(morpheme => new ReadingMorph(morpheme.AllomorphId ?? "", morpheme.MsaId ?? "", "", MorphPlace.NotRecorded,
             Entry: morpheme.EntryId, Kind: (morpheme.IsStem ? MorphKinds.Stem : MorphKinds.Inflectional)))]);
 
-    /// <summary>Whether the opinions on a word's spellings stop a pattern excusing it: any person's Disapproved, or an Objection on a reading no person approved.</summary>
+    /// <summary>Whether the opinions on a word's spellings stop a pattern excusing it: any person's Disapproved, or an Agent Disapproval on a reading no person approved.</summary>
     internal static bool Disputed(IEnumerable<WordOpinions> spellings)
     {
         var all = spellings.ToArray();
         if (all.Any(opinions => !opinions.HumanDisapproved.IsDefaultOrEmpty)) return true;
         var approved = all.SelectMany(opinions => opinions.HumanApproved.IsDefaultOrEmpty ? [] : opinions.HumanApproved).Select(item => item.SenseFree()).ToHashSet();
         return all.SelectMany(opinions => opinions.AssistantDisapproved.IsDefaultOrEmpty ? [] : opinions.AssistantDisapproved)
-            .Any(objected => !approved.Contains(objected.SenseFree()));
+            .Any(agentDisapproved => !approved.Contains(agentDisapproved.SenseFree()));
     }
 
     // A case-expanded word is also held to a disapproval stored on its lower-case spelling.

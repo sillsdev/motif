@@ -198,7 +198,7 @@ public sealed class AnswerComposerTests : IDisposable
     }
 
     [Fact]
-    public void APersonPromotesTheAssistantsAttestationAsTheirOwn()
+    public void APersonPromotesTheAssistantsAgentApprovalAsTheirOwn()
     {
         Apply(Build(Change("sita"), Intent("approve"), assistant: true).Operations);
         var analysis = _sita.AnalysesOC.Single();

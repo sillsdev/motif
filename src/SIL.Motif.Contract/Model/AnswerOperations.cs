@@ -122,7 +122,7 @@ public static class AnswerAuthors
     public const string Assistant = "assistant";
 }
 
-/// <summary>One Answer: a decision on one change or one signature group, or a Promote of the assistant's Attestations.</summary>
+/// <summary>One Answer: a decision on one change or one signature group, or a Promote of the assistant's Agent Approvals.</summary>
 /// <param name="Word">The word the change belongs to, in NFC.</param>
 /// <param name="Change">The change id, or null for a group Answer expanded to this word without one.</param>
 /// <param name="Group">The signature group id, when the Answer named a group.</param>

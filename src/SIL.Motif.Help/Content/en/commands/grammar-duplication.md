@@ -17,7 +17,7 @@ Each row of `patterns`, most-covering first, gives the pattern's `id`, `name`, `
 - `patternOnly`: words that parse one way and have one of its forms.
 - `oneSided` and `oneSidedShare`: words with one of its forms but not covered by it, and their share of covered plus one-sided words.
 
-The answer stays within 8 KB. A report with more patterns ends with `nextCursor` and `nextStep`; `--limit` is the most rows a page holds, never more than fit. With no stored parse the command refuses with `grammar-duplication.no-parse` and names `assess`. Agent attestations are not counted yet: an attested reading is counted as unapproved until the attestation tier exists.
+The answer stays within 8 KB. A report with more patterns ends with `nextCursor` and `nextStep`; `--limit` is the most rows a page holds, never more than fit. With no stored parse the command refuses with `grammar-duplication.no-parse` and names `assess`. Agent Approvals are not counted yet: a reading with an Agent Approval is counted as unapproved until that tier exists.
 
 ## Related commands
 

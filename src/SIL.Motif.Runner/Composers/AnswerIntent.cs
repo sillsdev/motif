@@ -4,12 +4,12 @@ using SIL.Motif.Contract.Parsing;
 
 namespace SIL.Motif.Runner.Composers;
 
-/// <summary>One Answer asked for: a decision on a change or a signature group, or a Promote of the assistant's Attestations.</summary>
+/// <summary>One Answer asked for: a decision on a change or a signature group, or a Promote of the assistant's Agent Approvals.</summary>
 /// <param name="Decision">One of <see cref="AnswerDecisions"/>, or null for a Promote.</param>
 /// <param name="Change">The change id, or null when a group is named.</param>
 /// <param name="Group">The signature group id, or null when a change is named.</param>
 /// <param name="Rationale">Why; required when the Answer overturns a person's decision.</param>
-/// <param name="Promote">Whether the Answer turns the assistant's Attestations into a person's.</param>
+/// <param name="Promote">Whether the Answer turns the assistant's Agent Approvals into a person's.</param>
 public sealed record AnswerIntent(string? Decision, string? Change, string? Group, string? Rationale, bool Promote);
 
 /// <summary>

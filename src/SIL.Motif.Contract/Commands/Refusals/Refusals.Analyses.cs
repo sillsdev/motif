@@ -19,7 +19,7 @@ public static partial class RefusalCodes
     /// <summary>An agent's compose call would set or clear a wordform's FieldWorks spelling status; marking a spelling is a person's action.</summary>
     public const string ComposeSpellingPersonOnly = "compose.spelling-person-only";
 
-    /// <summary>A Promote named a change on which the assistant holds no Attestation.</summary>
+    /// <summary>A Promote named a change on which the assistant holds no Agent Approval.</summary>
     public const string AnalysisDecisionNothingToPromote = "analysis-decision.nothing-to-promote";
 }
 

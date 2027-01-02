@@ -1,0 +1,1 @@
+- Renamed the assistant's agent-ruling terms **Attestation** and **Objection** to **Agent Approval** and **Agent Disapproval** across refusal messages, help text, ADRs, glossary definitions, comments, and test names; the word **Agent** is always shown. Linguistic "attested" terms, `retirementAttestation`, `ArtifactAttestation`, and corpus provenance terms are unchanged.
