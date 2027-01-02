@@ -66,6 +66,36 @@ internal sealed class ProposedProject : IDisposable
     /// <summary>A folder beside the copy, deleted with it, for the files a parser run exchanges.</summary>
     internal string NewWorkDirectory() => Path.Combine(_folder.Path, "work-" + Guid.NewGuid().ToString("N"));
 
+    /// <summary>
+    /// Saves a private copy of the pre-apply project file and sidecars into a scratch folder that the caller disposes,
+    /// so before-side reads after <see cref="Apply"/> never touch the live project file.
+    /// </summary>
+    internal BeforeSnapshot CopyBefore(CancellationToken cancellationToken)
+    {
+        var source = new FileInfo(FwDataPath);
+        var folder = RamScratch.TryLend("proposed-before", source.Length * 2) ??
+            ScratchCopies.Lend("proposed-before");
+        try
+        {
+            var destination = Path.Combine(folder.Path, Path.GetFileNameWithoutExtension(source.Name));
+            var copy = new SavedProjectFileCopier().CopyAsync(FwDataPath, destination, cancellationToken)
+                .GetAwaiter().GetResult();
+            return new BeforeSnapshot(folder, copy.Copy.FwDataPath);
+        }
+        catch
+        {
+            folder.Dispose();
+            throw;
+        }
+    }
+
+    internal sealed class BeforeSnapshot(ScratchFolder folder, string fwDataPath) : IDisposable
+    {
+        internal string FwDataPath { get; } = fwDataPath;
+
+        public void Dispose() => folder.Dispose();
+    }
+
     /// <summary>Copies <paramref name="sourceFwDataPath"/> and opens the copy.</summary>
     internal static ProposedProject Open(string sourceFwDataPath, CancellationToken cancellationToken)
     {

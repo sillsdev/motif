@@ -344,5 +344,39 @@ public sealed class CheckArgvTests
         Assert.Contains("goldword (lost a reading): a:gloss", text, StringComparison.Ordinal);
         Assert.Contains("cause @entry:e1: 1 word(s) -- @entry:e1\t<reason>", text, StringComparison.Ordinal);
         Assert.Contains("1 unlisted gold/approved word lost a reading", populated.Summary, StringComparison.Ordinal);
+        // Unlisted gold words omit "Most used" even when listed words have counts.
+        var pageWithUses = SIL.Motif.Commands.Queries.CheckPage.Build(
+            populated, new Dictionary<string, long> { ["listed"] = 42 });
+        Assert.Contains(pageWithUses.Decisions, d => d.Ask.Contains("e.g. \"goldword\"", StringComparison.Ordinal));
+        Assert.DoesNotContain(pageWithUses.Decisions, d => d.Ask.Contains("Most used", StringComparison.Ordinal));
+
+        // JSON omits unlistedGold when null and includes it when populated.
+        var webJson = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
+        var bareJson = System.Text.Json.JsonSerializer.Serialize(bare, webJson);
+        Assert.DoesNotContain("unlistedGold", bareJson, StringComparison.Ordinal);
+        var popJson = System.Text.Json.JsonSerializer.Serialize(populated, webJson);
+        Assert.Contains("unlistedGold", popJson, StringComparison.Ordinal);
+
+        // Renders stopped-parsing, lost-approved, >100 losses truncation, and >10 causes truncation.
+        var manyLosses = Enumerable.Range(0, CheckResponse.RowsShown + 3)
+            .Select(i => i switch
+            {
+                0 => new CheckUnlistedGoldLoss($"w{i:D3}", "stopped-parsing", ["a:g"], []),
+                1 => new CheckUnlistedGoldLoss($"w{i:D3}", "lost-approved", ["a:g"], ["b:g"]),
+                _ => new CheckUnlistedGoldLoss($"w{i:D3}", "lost-reading", ["a:g"], ["b:g"]),
+            })
+            .ToArray();
+        var manyCauses = Enumerable.Range(0, SIL.Motif.Contract.Review.TrialGateEvaluation.MaxNamedLostCauses + 2)
+            .Select(i => new SIL.Motif.Contract.Review.TrialLostCause($"@entry:e{i}", 1, [$"w{i:D3}"], i == 0 ? 1 : 0, null))
+            .ToArray();
+        var large = bare with
+        {
+            UnlistedGold = new CheckUnlistedGold(manyLosses.Length, manyLosses.Length, 0, "all-bounded", manyLosses, manyCauses),
+        };
+        var largeText = global::SIL.Motif.Cli.Rendering.CheckText.Render(large);
+        Assert.Contains("w000 (stopped parsing): a:g", largeText, StringComparison.Ordinal);
+        Assert.Contains("w001 (lost an approved reading): a:g", largeText, StringComparison.Ordinal);
+        Assert.Contains("and 3 more; --json lists every one", largeText, StringComparison.Ordinal);
+        Assert.Contains("and 2 more cause(s); --json lists every one", largeText, StringComparison.Ordinal);
     }
 }

@@ -3,6 +3,7 @@ using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Affected;
+using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Contract.Assess;
@@ -20,7 +21,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-/// <summary>Early warnings in <c>check</c> for unlisted gold and approved words (#2569).</summary>
+/// <summary>Early warnings in <c>check</c> for unlisted gold and approved words.</summary>
 [Collection(LcmCacheParallelCollections.Group1)]
 public sealed class UnlistedGoldCheckTests(PristineProjectFixture pristine) : IDisposable
 {
@@ -29,6 +30,8 @@ public sealed class UnlistedGoldCheckTests(PristineProjectFixture pristine) : ID
 
     public void Dispose()
     {
+        foreach (var cache in _tempCaches)
+            cache.Dispose();
         foreach (var folder in _folders)
         {
             try { Directory.Delete(folder, recursive: true); }
@@ -59,7 +62,8 @@ public sealed class UnlistedGoldCheckTests(PristineProjectFixture pristine) : ID
             project,
             word => word == "goldword" ? [readings["r1"], readings["r2"]] : [readings["plain"]],
             word => word == "goldword" ? [readings["r2"]] : [readings["plain"]],
-            parsedBefore, parsedAfter);
+            parsedBefore, parsedAfter,
+            out var batchPaths);
 
         var outcome = CheckCommand.Run(new CheckRequest(project, "break-gold", ["listed"]), "pangloss",
             CancellationToken.None, invoker);
@@ -71,6 +75,8 @@ public sealed class UnlistedGoldCheckTests(PristineProjectFixture pristine) : ID
         Assert.Contains("goldword", parsedAfter);
         Assert.DoesNotContain("othergold", parsedBefore);
         Assert.DoesNotContain("othergold", parsedAfter);
+        // Without a Baseline, the before-batch reads the private snapshot, not the live file.
+        Assert.DoesNotContain(batchPaths, p => string.Equals(Path.GetFullPath(p), Path.GetFullPath(project), StringComparison.Ordinal));
         Assert.Equal(TrialGateState.Green, check.Verdict);
         Assert.Null(check.Hold);
 
@@ -306,6 +312,267 @@ public sealed class UnlistedGoldCheckTests(PristineProjectFixture pristine) : ID
         Assert.Equal("g1", smallCheck.UnlistedGold.Losses[0].Word);
     }
 
+    [Fact]
+    public void UnlistedGoldReusesCheckBeforeCacheOnRepeatRun()
+    {
+        var (project, readings, ws, analWs, cat) = SetupProject();
+        WriteGoldManifest(project, ws, ["goldcached"]);
+        ComposeNewEntryDraft(project, "cached-gold", "tempstem", ws, analWs, cat);
+        var cacheDir = Path.Combine(Path.GetDirectoryName(project)!, "check-before-cache");
+        _folders.Add(cacheDir);
+        using var rootHook = CheckBeforeCache.TestRoot.Set(cacheDir);
+        using var digestHook = CheckBeforeCache.TestGrammarDigest.Set(_ => "sha256:gold-cache-grammar");
+        using var identityHook = CheckBeforeCache.TestParserIdentity.Set((_, _) => ("sha256:parser-gold", "0.50.0"));
+        using var screenHook = AffectedSubject.Source.Set(() => new FakeScreenSource(input =>
+            new MarkedScreenRun(
+                [.. input.Words.Select(w => new MarkedWord(w, "maybe", ["op1"], null))],
+                [], null, "fake-screen", 0.01)));
+
+        var firstBefore = new List<string>();
+        var firstAfter = new List<string>();
+        var first = CheckCommand.Run(new CheckRequest(project, "cached-gold", ["listed"]), "pangloss",
+            CancellationToken.None, MakeBatchInvoker(project,
+                w => w == "goldcached" ? [readings["r1"], readings["r2"]] : [readings["plain"]],
+                w => w == "goldcached" ? [readings["r2"]] : [readings["plain"]],
+                firstBefore, firstAfter));
+        Assert.True(first.Succeeded, first.Refusal?.Message);
+        Assert.Contains("goldcached", firstBefore);
+        Assert.Equal(2, first.Value!.WordsParsedBefore);
+        Assert.Equal(0, first.Value.WordsReusedBefore);
+
+        var secondBatches = new List<IReadOnlyList<string>>();
+        var second = CheckCommand.Run(new CheckRequest(project, "cached-gold", ["listed"]), "pangloss",
+            CancellationToken.None, new FakeInvoker
+            {
+                Respond = request =>
+                {
+                    if (request is PanGlossRequest.GrammarHealth)
+                        return new PanGlossOutcome.Completed(CheckDroppedGrammarTests.Report([]), string.Empty, TimeSpan.Zero);
+                    var batch = Assert.IsType<PanGlossRequest.Batch>(request);
+                    secondBatches.Add([.. batch.Words]);
+                    Directory.CreateDirectory(batch.WorkDirectory!);
+                    File.WriteAllLines(Path.Combine(batch.WorkDirectory!, "out.tsv"),
+                        batch.Words.Select((w, i) => $"{i}\t{w}\t1\tok\t-\t5"));
+                    File.WriteAllLines(Path.Combine(batch.WorkDirectory!, "analyses.jsonl"),
+                        batch.Words.Select((w, i) => JsonSerializer.Serialize(
+                            new ParseWordEvidence(ParseMorphEvidence.Schema, i, w, 1, false, false, false,
+                                [.. (w == "goldcached" ? new[] { readings["r2"] } : [readings["plain"]]).Select(m => new ParseAnalysis(m))], [])
+                            { SchemaVersion = ParseMorphEvidence.SchemaVersion },
+                            ParseMorphEvidence.JsonOptions)));
+                    return new PanGlossOutcome.Completed(string.Empty, string.Empty, TimeSpan.Zero);
+                },
+            });
+        Assert.True(second.Succeeded, second.Refusal?.Message);
+        // Only the after-side batch runs because both "listed" and "goldcached" came from CheckBeforeCache.
+        var afterBatch = Assert.Single(secondBatches);
+        Assert.Contains("listed", afterBatch);
+        Assert.Contains("goldcached", afterBatch);
+        Assert.Equal(0, second.Value!.WordsParsedBefore);
+        Assert.Equal(2, second.Value.WordsReusedBefore);
+        Assert.Single(second.Value.UnlistedGold!.Losses);
+    }
+
+    [Fact]
+    public void UnlistedGoldWithBaselineUsesBaselineAndDoesNotFailOnLock()
+    {
+        var (project, readings, ws, analWs, cat) = SetupProject();
+        var baselineRoot = Directory.CreateTempSubdirectory("motif-gold-baseline-").FullName;
+        _folders.Add(baselineRoot);
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project), baselineRoot).Succeeded);
+        WriteGoldManifest(project, ws, ["goldbase"]);
+        ComposeNewEntryDraft(project, "base-gold", "tempstem", ws, analWs, cat);
+
+        using var screenHook = AffectedSubject.Source.Set(() => new FakeScreenSource(input =>
+            new MarkedScreenRun(
+                [.. input.Words.Select(w => new MarkedWord(w, "maybe", ["op1"], null))],
+                [], null, "fake-screen", 0.01)));
+
+        var before = new List<string>();
+        var after = new List<string>();
+        var outcome = CheckCommand.Run(new CheckRequest(project, "base-gold", ["listed"]), "pangloss",
+            CancellationToken.None, MakeBatchInvoker(project,
+                w => w == "goldbase" ? [readings["r1"], readings["r2"]] : [readings["plain"]],
+                w => w == "goldbase" ? [readings["r2"]] : [readings["plain"]],
+                before, after));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Equal("baseline", outcome.Value!.ComparedWith);
+        Assert.Contains("goldbase", before);
+        Assert.Single(outcome.Value.UnlistedGold!.Losses);
+        Assert.Equal("goldbase", outcome.Value.UnlistedGold.Losses[0].Word);
+    }
+
+    [Fact]
+    public void InertDraftWithGrammarChangingPrerequisiteStillChecksUnlistedGold()
+    {
+        var (project, readings, ws, analWs, cat) = SetupProject();
+        WriteGoldManifest(project, ws, ["goldprereq"]);
+        ComposeNewEntryDraft(project, "prereq-draft", "tempstem", ws, analWs, cat);
+        DraftRationale.Author(project, "prereq-draft", "Temp stem", "Tests prerequisite check.");
+        var finalized = ProposalCommands.Finalize(new(project, Version, "prereq-draft"), TestActors.Person);
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        var prereqId = finalized.Value!.ProposalId;
+
+        Assert.True(ProposalCommands.New(
+            new(project, Version, "empty-with-prereq", "Empty wrapper"), TestActors.Person).Succeeded);
+        using (var database = ProjectMotifDatabase.Open(project))
+        {
+            var repository = new SIL.Motif.Worker.Store.ProposalRepository(database);
+            var draft = ProposalCommands.DeserializeDraft(repository.GetDraft("empty-with-prereq").ProposalJson!);
+            draft.Requires = [prereqId];
+            repository.SaveDraft("empty-with-prereq", ProposalCommands.SerializeDraft(draft));
+        }
+
+        using var screenHook = AffectedSubject.Source.Set(() => new FakeScreenSource(input =>
+            new MarkedScreenRun(
+                [.. input.Words.Select(w => new MarkedWord(w, "maybe", ["op1"], null))],
+                [], null, "fake-screen", 0.01)));
+
+        var outcome = CheckCommand.Run(new CheckRequest(project, "empty-with-prereq", ["listed"]), "pangloss",
+            CancellationToken.None, MakeBatchInvoker(project,
+                w => w == "goldprereq" ? [readings["r1"], readings["r2"]] : [readings["plain"]],
+                w => w == "goldprereq" ? [readings["r2"]] : [readings["plain"]]));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var unlisted = outcome.Value!.UnlistedGold;
+        Assert.NotNull(unlisted);
+        Assert.Single(unlisted.Losses);
+        Assert.Equal("goldprereq", unlisted.Losses[0].Word);
+    }
+
+    [Fact]
+    public void MixedListedAndUnlistedGoldWordsReportEachOnce()
+    {
+        var (project, readings, ws, analWs, cat) = SetupProject();
+        WriteGoldManifest(project, ws, ["goldlisted", "goldunlisted"]);
+        ComposeNewEntryDraft(project, "mixed-gold", "tempstem", ws, analWs, cat);
+
+        var screened = new List<string>();
+        using var screenHook = AffectedSubject.Source.Set(() => new FakeScreenSource(input =>
+        {
+            screened.AddRange(input.Words);
+            return new MarkedScreenRun(
+                [.. input.Words.Select(w => new MarkedWord(w, "maybe", ["op1"], null))],
+                [], null, "fake-screen", 0.01);
+        }));
+
+        var outcome = CheckCommand.Run(new CheckRequest(project, "mixed-gold", ["goldlisted"]), "pangloss",
+            CancellationToken.None, MakeBatchInvoker(project,
+                _ => [readings["r1"], readings["r2"]],
+                _ => [readings["r2"]]));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var check = outcome.Value!;
+        Assert.DoesNotContain("goldlisted", screened);
+        Assert.Contains("goldunlisted", screened);
+        Assert.Contains("1 gold word(s) lost a reading", check.Hold ?? "", StringComparison.Ordinal);
+        Assert.Equal(TrialGateState.Unmeasured, check.Verdict);
+        var loss = Assert.Single(check.UnlistedGold!.Losses);
+        Assert.Equal("goldunlisted", loss.Word);
+        Assert.Equal(1, check.UnlistedGold.TotalUnlisted);
+    }
+
+    [Fact]
+    public void SkippedLimitWhenThousandWordsListedChecksNoUnlistedGold()
+    {
+        var (project, readings, ws, analWs, cat) = SetupProject();
+        WriteGoldManifest(project, ws, ["goldextra"]);
+        ComposeNewEntryDraft(project, "full-limit", "tempstem", ws, analWs, cat);
+        var listedWords = Enumerable.Range(0, CheckCommand.MaxWords).Select(i => $"w{i:D4}").ToArray();
+
+        var screenCalls = 0;
+        using var screenHook = AffectedSubject.Source.Set(() => new FakeScreenSource(_ =>
+        {
+            screenCalls++;
+            throw new InvalidOperationException("Screen must not run when room <= 0.");
+        }));
+
+        var outcome = CheckCommand.Run(new CheckRequest(project, "full-limit", listedWords), "pangloss",
+            CancellationToken.None, MakeBatchInvoker(project,
+                _ => [readings["plain"]],
+                _ => [readings["plain"]]));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Equal(0, screenCalls);
+        var unlisted = outcome.Value!.UnlistedGold;
+        Assert.NotNull(unlisted);
+        Assert.Equal(UnlistedGoldCheck.SelectionSkippedLimit, unlisted.Selection);
+        Assert.Equal(0, unlisted.Checked);
+        Assert.Equal(1, unlisted.Skipped);
+    }
+
+    [Fact]
+    public void DirectWordsSelectionDoesNotRunScreenAndCapToRoomContinuesPastTwoFormWord()
+    {
+        var (project, _, _, _, _) = SetupProject();
+        var casing = SIL.Motif.Host.Parser.LowercasePass.ForTag("en");
+        var allOps = Array.Empty<Contract.Model.OperationEnvelope>();
+        var cache = LoadTempCache(project);
+        var impact = SIL.Motif.Runner.Operations.ParseImpactRegistry.ClassifyBatch(allOps, cache);
+        var selection = UnlistedGoldCheck.Select(
+            unlistedGoldWords: ["Alpha", "beta"],
+            grammarUnchanged: false,
+            preApplyImpact: impact,
+            hasPrerequisites: false,
+            allOperations: allOps,
+            beforeFwDataPath: project,
+            baselineLockPath: null,
+            afterCache: cache,
+            afterFwDataPath: project,
+            project: new ProjectLocator(project, Path.GetFileNameWithoutExtension(project)),
+            invoker: new FakeInvoker(),
+            parserPath: "pangloss",
+            casing: casing,
+            listedForms: new HashSet<string>(StringComparer.Ordinal),
+            room: 1,
+            CancellationToken.None);
+
+        Assert.NotNull(selection);
+        Assert.Equal(UnlistedGoldCheck.SelectionDirectWords, selection.Kind);
+        Assert.Empty(selection.Words);
+        Assert.Equal(0, selection.Skipped);
+
+        // With room == 1, capitalized "Alpha" needs 2 forms and is skipped while 1-form "beta" still fits.
+        var (chosen, skipped) = UnlistedGoldCheck.CapToRoom(
+            ["Alpha", "beta"], casing, new HashSet<string>(StringComparer.Ordinal), room: 1);
+        Assert.Equal(["beta"], chosen);
+        Assert.Equal(1, skipped);
+    }
+
+    [Fact]
+    public void LowercaseFallbackAndWhitespaceTrimmedGoldWordAreCheckedWhenScreenFlagsLowercase()
+    {
+        var (project, readings, ws, analWs, cat) = SetupProject();
+        WriteGoldManifest(project, ws, [" Goldcap "]);
+        ComposeNewEntryDraft(project, "cap-gold", "tempstem", ws, analWs, cat);
+
+        using var screenHook = AffectedSubject.Source.Set(() => new FakeScreenSource(input =>
+            new MarkedScreenRun(
+                [.. input.Words.Select(w => new MarkedWord(w, w == "goldcap" ? "maybe" : "no", w == "goldcap" ? ["op1"] : [], null))],
+                [], null, "fake-screen", 0.01)));
+
+        var outcome = CheckCommand.Run(new CheckRequest(project, "cap-gold", ["listed"]), "pangloss",
+            CancellationToken.None, MakeBatchInvoker(project,
+                w => w.Trim() == "goldcap" ? [readings["r1"], readings["r2"]] : w.Trim() == "Goldcap" ? [] : [readings["plain"]],
+                w => w.Trim() == "goldcap" ? [readings["r2"]] : w.Trim() == "Goldcap" ? [] : [readings["plain"]],
+                invalidShape: w => w.Trim() == "Goldcap"));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var unlisted = outcome.Value!.UnlistedGold;
+        Assert.NotNull(unlisted);
+        Assert.Equal(1, unlisted.Checked);
+        Assert.Single(unlisted.Losses);
+    }
+
+    private LcmCache LoadTempCache(string projectPath)
+    {
+        var cache = new FwDataProjectLoader().LoadScratchCopy(projectPath);
+        _tempCaches.Add(cache);
+        return cache;
+    }
+
+    private readonly List<LcmCache> _tempCaches = [];
+
     private (string ProjectPath, Dictionary<string, ParseMorph[]> Readings, string WsTag, string AnalWsTag, string CategoryId) SetupProject(
         string? approvedWord = null)
     {
@@ -395,10 +662,23 @@ public sealed class UnlistedGoldCheckTests(PristineProjectFixture pristine) : ID
         Func<string, ParseMorph[][]> beforeAnalyses,
         Func<string, ParseMorph[][]> afterAnalyses,
         List<string>? parsedBefore = null,
-        List<string>? parsedAfter = null)
+        List<string>? parsedAfter = null,
+        Func<string, bool>? invalidShape = null) =>
+        MakeBatchInvoker(beforeProjectPath, beforeAnalyses, afterAnalyses, parsedBefore, parsedAfter, out _, invalidShape);
+
+    private static FakeInvoker MakeBatchInvoker(
+        string beforeProjectPath,
+        Func<string, ParseMorph[][]> beforeAnalyses,
+        Func<string, ParseMorph[][]> afterAnalyses,
+        List<string>? parsedBefore,
+        List<string>? parsedAfter,
+        out List<string> batchPaths,
+        Func<string, bool>? invalidShape = null)
     {
-        var fullBefore = Path.GetFullPath(beforeProjectPath);
+        var recordedPaths = new List<string>();
+        batchPaths = recordedPaths;
         var batches = 0;
+        var listedWord = "";
         return new FakeInvoker
         {
             Respond = request =>
@@ -406,19 +686,27 @@ public sealed class UnlistedGoldCheckTests(PristineProjectFixture pristine) : ID
                 if (request is PanGlossRequest.GrammarHealth)
                     return new PanGlossOutcome.Completed(CheckDroppedGrammarTests.Report([]), string.Empty, TimeSpan.Zero);
                 var batch = Assert.IsType<PanGlossRequest.Batch>(request);
-                var isBefore = batches++ == 0 ||
-                    string.Equals(Path.GetFullPath(batch.ProjectFilePath), fullBefore, StringComparison.Ordinal);
+                recordedPaths.Add(batch.ProjectFilePath);
+                var index = batches++;
+                if (index == 0)
+                    listedWord = batch.Words.FirstOrDefault() ?? "";
+                // Listed before is batch 0; unlisted before omits the listed word; after contains it.
+                var isBefore = index == 0 || (listedWord.Length > 0 && !batch.Words.Contains(listedWord, StringComparer.Ordinal));
                 (isBefore ? parsedBefore : parsedAfter)?.AddRange(batch.Words);
                 var side = isBefore ? beforeAnalyses : afterAnalyses;
                 Directory.CreateDirectory(batch.WorkDirectory!);
                 File.WriteAllLines(Path.Combine(batch.WorkDirectory!, "out.tsv"),
                     batch.Words.Select((w, i) => $"{i}\t{w}\t1\tok\t-\t5"));
                 File.WriteAllLines(Path.Combine(batch.WorkDirectory!, "analyses.jsonl"),
-                    batch.Words.Select((w, i) => JsonSerializer.Serialize(
-                        new ParseWordEvidence(ParseMorphEvidence.Schema, i, w, 1, false, false, false,
-                            [.. side(w).Select(morphs => new ParseAnalysis(morphs))], [])
-                        { SchemaVersion = ParseMorphEvidence.SchemaVersion },
-                        ParseMorphEvidence.JsonOptions)));
+                    batch.Words.Select((w, i) =>
+                    {
+                        var bad = invalidShape?.Invoke(w) == true;
+                        return JsonSerializer.Serialize(
+                            new ParseWordEvidence(ParseMorphEvidence.Schema, i, w, 1, false, false, bad,
+                                bad ? [] : [.. side(w).Select(morphs => new ParseAnalysis(morphs))], [])
+                            { SchemaVersion = ParseMorphEvidence.SchemaVersion },
+                            ParseMorphEvidence.JsonOptions);
+                    }));
                 return new PanGlossOutcome.Completed(string.Empty, string.Empty, TimeSpan.Zero);
             },
         };

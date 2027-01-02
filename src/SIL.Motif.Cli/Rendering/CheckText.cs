@@ -67,6 +67,8 @@ internal static class CheckText
                 var approved = cause.ApprovedWordCount > 0 ? $" ({cause.ApprovedWordCount} approved)" : "";
                 Line($"  cause {cause.Cause}: {cause.WordCount} word(s){approved} -- {cause.DeclarationLine(LostReadingCauses.ReasonPlaceholder)}");
             }
+            if (unlistedGold.Causes.Count > TrialGateEvaluation.MaxNamedLostCauses)
+                Line($"  and {unlistedGold.Causes.Count - TrialGateEvaluation.MaxNamedLostCauses} more cause(s); --json lists every one");
         }
         if (check.DroppedGrammar is { } dropped)
         {

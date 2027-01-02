@@ -121,6 +121,7 @@ public static class CheckCommand
         using var owned = given is null ? new PanGlossInvoker(parserPath).ForProject(project.FullFwDataPath) : null;
         var invoker = given ?? owned!;
         ProposedProject? opened = null;
+        ProposedProject.BeforeSnapshot? beforeSnapshot = null;
         // A check starts in the small lane beside a whole-corpus job.
         using var admissions = PanGlossSlotWait.CollectForWords(words.Count + never.Count);
         using var slotWait = PanGlossSlotWait.Begin("check", project.FullFwDataPath);
@@ -143,7 +144,6 @@ public static class CheckCommand
                 .Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal)
                 .ToArray();
-            var beforeFwDataPath = baseline?.FwDataPath ?? project.FullFwDataPath;
             var retargets = ProposalRetargets.Read(proposed.Cache, proposal);
             var loadSeconds = clock.Elapsed.TotalSeconds;
 
@@ -211,6 +211,8 @@ public static class CheckCommand
                     var execPlan = PrerequisiteExecutionPlan.CreateFromFrozen(proposal,
                         prerequisites.Select(item => item.Validate()).ToArray(), appliedPrereqs);
                     allOperations = [.. execPlan.Prerequisites.SelectMany(item => item.Operations), .. execPlan.Requested.Operations];
+                    if (baseline is null)
+                        beforeSnapshot = proposed.CopyBefore(cancellationToken);
                 }
                 var stratumBefore = preApplyImpact.HasStratumGuardedName ? StratumNames.Capture(proposed.Cache) : null;
                 var applied = proposed.Apply(proposal, prerequisites, cancellationToken);
@@ -235,16 +237,24 @@ public static class CheckCommand
             var missingValues = MissingFeatureValues.Read(proposed.Cache, proposal);
             var categoryMoveDrops = ReadCategoryMoveDrops(expectedEffects);
             var roomForGold = Math.Max(0, MaxWords - words.Count - never.Count - added.Count(word => word.NotJudged is null));
-            var selectedGold = UnlistedGoldCheck.Select(
-                unlistedGoldWords, grammarUnchanged, preApplyImpact, prerequisites.Count > 0, allOperations,
-                beforeFwDataPath, proposed.Cache, proposed.FwDataPath, project, invoker, parserPath, casing,
-                roomForGold, cancellationToken);
-            var goldForms = selectedGold is { Words.Count: > 0 }
-                ? casing.Expand(selectedGold.Words).Words.Except(forms, StringComparer.Ordinal).ToArray()
-                : [];
-            var (goldParsedBefore, goldReusedBefore) = FillUnlistedGoldBefore(
-                database, project, baseline, beforeFwDataPath, selectedGold?.Words ?? [], goldForms,
-                casing, limits, parserPath, beforeCacheKey, invoker, proposed, before, cancellationToken);
+            var beforeFwDataPath = baseline?.FwDataPath ?? beforeSnapshot?.FwDataPath ?? project.FullFwDataPath;
+            var listedForms = forms.ToHashSet(StringComparer.Ordinal);
+            UnlistedGoldCheck.Selection? selectedGold;
+            string[] goldForms;
+            int goldParsedBefore, goldReusedBefore;
+            using (BaselineReadScope.Begin())
+            {
+                selectedGold = UnlistedGoldCheck.Select(
+                    unlistedGoldWords, grammarUnchanged, preApplyImpact, prerequisites.Count > 0, allOperations,
+                    beforeFwDataPath, baseline?.FwDataPath, proposed.Cache, proposed.FwDataPath, project, invoker,
+                    parserPath, casing, listedForms, roomForGold, cancellationToken);
+                goldForms = selectedGold is { Words.Count: > 0 }
+                    ? casing.Expand(selectedGold.Words).Words.Except(forms, StringComparer.Ordinal).ToArray()
+                    : [];
+                (goldParsedBefore, goldReusedBefore) = FillUnlistedGoldBefore(
+                    database, project, baseline, beforeFwDataPath, selectedGold?.Words ?? [], goldForms,
+                    casing, limits, parserPath, beforeCacheKey, invoker, proposed, before, cancellationToken);
+            }
             var applyDraftSeconds = clock.Elapsed.TotalSeconds - applyDraftStart;
 
             var parseAfterStart = clock.Elapsed.TotalSeconds;
@@ -342,6 +352,7 @@ public static class CheckCommand
         }
         finally
         {
+            beforeSnapshot?.Dispose();
             opened?.Dispose();
         }
     }
@@ -820,7 +831,12 @@ public static class CheckCommand
         var freshBefore = cacheKey is null
             ? null
             : new Dictionary<string, CheckBeforeCache.Entry>(StringComparer.Ordinal);
-        var parsedRaw = RunBatches(invoker, proposed, stillMissing, limits, cancellationToken, cacheKey, freshBefore, beforeFwDataPath);
+        BaselineReadScope.ReleaseActiveCache();
+        Dictionary<string, (ParseWordEvidence Evidence, long? Work, int? ElapsedMs)> parsedRaw;
+        using (baseline is null ? null : AssessmentRunLock.AcquireForBaseline(baseline.FwDataPath, cancellationToken))
+        {
+            parsedRaw = RunBatches(invoker, proposed, stillMissing, limits, cancellationToken, cacheKey, freshBefore, beforeFwDataPath);
+        }
         if (cacheKey is not null && freshBefore is { Count: > 0 })
             CheckBeforeCache.Write(cacheKey, freshBefore.Values);
 

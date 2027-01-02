@@ -33,7 +33,7 @@ public static class CheckPage
         }
         if (check.UnlistedGold is { Losses.Count: > 0 } unlistedGold)
         {
-            var top = FormatTopWord(unlistedGold.Losses.Select(r => r.Word), usesByWordFormD);
+            var top = FormatTopWord(unlistedGold.Losses.Select(r => r.Word), usesByWordFormD: null);
             decisions.Add(new CheckPageDecision(
                 $"{ShortPageLines.Words(unlistedGold.Losses.Count)} unlisted gold/approved word(s) lost a reading{top}. Fix the Draft or expect a Trial hold.",
                 [new CheckPageAnswer("Inspect", "See 'Unlisted gold/approved words' below.")]));

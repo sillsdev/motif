@@ -11,6 +11,7 @@ using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Runtime.Review;
@@ -58,16 +59,18 @@ internal static class UnlistedGoldCheck
         bool hasPrerequisites,
         IReadOnlyList<OperationEnvelope> allOperations,
         string beforeFwDataPath,
+        string? baselineLockPath,
         LcmCache afterCache,
         string afterFwDataPath,
         ProjectLocator project,
         IPanGlossInvoker invoker,
         string? parserPath,
         LowercasePass casing,
+        IReadOnlySet<string> listedForms,
         int room,
         CancellationToken cancellationToken)
     {
-        if (unlistedGoldWords.Count == 0 || grammarUnchanged || preApplyImpact.AllInert)
+        if (unlistedGoldWords.Count == 0 || grammarUnchanged)
             return null;
 
         if (room <= 0)
@@ -77,13 +80,14 @@ internal static class UnlistedGoldCheck
         Selection Unbounded(string reason)
         {
             var cap = Math.Min(MaxUnboundedWords, room);
-            if (unlistedGoldWords.Count <= cap)
+            var requiredForms = CountNewExpandedForms(unlistedGoldWords, casing, listedForms);
+            if (requiredForms <= cap)
             {
                 return new Selection(unlistedGoldWords, unlistedGoldWords.Count, 0, SelectionAllBounded,
                     $"Affected Set was unbounded ({reason}); checked all {unlistedGoldWords.Count:N0} unlisted gold/approved word(s).");
             }
             return new Selection([], unlistedGoldWords.Count, unlistedGoldWords.Count, SelectionSkippedUnbounded,
-                $"Affected Set was unbounded ({reason}), and {unlistedGoldWords.Count:N0} unlisted gold/approved word(s) exceed the {cap:N0}-word fallback cap; pass --words or run a Trial.");
+                $"Affected Set was unbounded ({reason}), and {unlistedGoldWords.Count:N0} unlisted gold/approved word(s) ({requiredForms:N0} forms) exceed the {cap:N0}-form fallback cap; pass --words or run a Trial.");
         }
 
         if (!hasPrerequisites && preApplyImpact.FirstUnmarkable is { } staticUnmarkable)
@@ -111,7 +115,7 @@ internal static class UnlistedGoldCheck
 
         if (!marks.Queries.Any())
         {
-            var (chosen, skipped) = CapToRoom(direct.Order(StringComparer.Ordinal).ToArray(), casing, room);
+            var (chosen, skipped) = CapToRoom(direct.Order(StringComparer.Ordinal).ToArray(), casing, listedForms, room);
             var note = skipped > 0
                 ? $"Check's {CheckCommand.MaxWords:N0}-word limit left {skipped:N0} affected unlisted gold/approved word(s) unchecked; pass --words or run a Trial."
                 : null;
@@ -127,6 +131,9 @@ internal static class UnlistedGoldCheck
             .Order(StringComparer.Ordinal)
             .ToArray();
 
+        // Release any cached before-project copy before running the screen or waiting on its lock/slot.
+        BaselineReadScope.ReleaseActiveCache();
+
         MarkedScreenRun screen;
         IMarkedScreenSource? source = null;
         try
@@ -135,6 +142,9 @@ internal static class UnlistedGoldCheck
                 ? hook()
                 : new MarkedScreenSource(invoker, ownsInvoker: false, parserPath: parserPath);
             using var budget = new AffectedBudget(ScreenBudget, boundSlotWait: true);
+            using var baselineLease = baselineLockPath is null
+                ? null
+                : AssessmentRunLock.AcquireForBaseline(baselineLockPath, cancellationToken);
             screen = source.Screen(
                 new MarkedScreenInput(beforeFwDataPath, afterFwDataPath, marks, screenWords, project.FullFwDataPath)
                 {
@@ -164,31 +174,49 @@ internal static class UnlistedGoldCheck
         var affected = unlistedGoldWords
             .Where(word =>
                 direct.Contains(word) ||
-                MaybeAffected(word) ||
+                MaybeAffected(AffectedSet.Normalize(word)) ||
                 (casing.LowercaseOf(word) is { } lower && MaybeAffected(AffectedSet.Normalize(lower))))
             .ToArray();
 
-        var (bounded, omitted) = CapToRoom(affected, casing, room);
+        var (bounded, omitted) = CapToRoom(affected, casing, listedForms, room);
         var limitNote = omitted > 0
             ? $"Check's {CheckCommand.MaxWords:N0}-word limit left {omitted:N0} affected unlisted gold/approved word(s) unchecked; pass --words or run a Trial."
             : null;
         return new Selection(bounded, unlistedGoldWords.Count, omitted, SelectionAffectedSet, limitNote);
     }
 
-    private static (IReadOnlyList<string> Chosen, int Skipped) CapToRoom(
-        IReadOnlyList<string> orderedWords, LowercasePass casing, int room)
+    private static int CountNewExpandedForms(
+        IReadOnlyList<string> words, LowercasePass casing, IReadOnlySet<string> listedForms)
+    {
+        var added = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var word in words)
+        {
+            foreach (var form in casing.Expand([word]).Words)
+            {
+                if (!listedForms.Contains(form))
+                    added.Add(form);
+            }
+        }
+        return added.Count;
+    }
+
+    internal static (IReadOnlyList<string> Chosen, int Skipped) CapToRoom(
+        IReadOnlyList<string> orderedWords, LowercasePass casing, IReadOnlySet<string> listedForms, int room)
     {
         var chosen = new List<string>(Math.Min(orderedWords.Count, room));
         var expandedForms = new HashSet<string>(StringComparer.Ordinal);
         foreach (var word in orderedWords)
         {
             var expanded = casing.Expand([word]).Words;
-            var added = expanded.Count(form => !expandedForms.Contains(form));
+            var added = expanded.Count(form => !listedForms.Contains(form) && !expandedForms.Contains(form));
             if (expandedForms.Count + added > room)
-                break;
+                continue;
             chosen.Add(word);
             foreach (var form in expanded)
-                expandedForms.Add(form);
+            {
+                if (!listedForms.Contains(form))
+                    expandedForms.Add(form);
+            }
         }
         return (chosen, orderedWords.Count - chosen.Count);
     }
