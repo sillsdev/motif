@@ -82,7 +82,7 @@ public sealed class ReadingSubSenseTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void SubSensesAreShownButDoNotLabelCompareFilterOrGroup()
+    public void SubSensesAreMatchedByApprovedReadingsAndGlossFiltersWhileLabelsStayTopLevel()
     {
         var built = Build();
         var lexicon = FwdataLexicon.Read(built.Path, withForms: true);
@@ -93,15 +93,20 @@ public sealed class ReadingSubSenseTests(PristineProjectFixture pristine)
 
         Assert.Equal(3, verb.Senses!.Count);
         Assert.Equal("tolu/meet", ReadingColumns.Label(morph));
-        var report = ApprovedReadingsComparison.Compare(
-            new(new Dictionary<string, IReadOnlyList<string>> { ["tolu"] = ["tolu/meet"] }, 0),
-            CorpusWordList.FromCounts([new CorpusEntry("tolu", 1)]), new OneWord(readings), complete: true);
-        var row = Assert.Single(report.Words);
-        Assert.True(row.AllApprovedKept);
-        Assert.Empty(row.Extra);
         Assert.Equal(["tolu/meet"], ReadingColumns.Values(readings, ReadingColumns.MorphSeq));
+        foreach (var gloss in new[] { "tolu/meet", "tolu/see", "tolu/notice", "tolu/see(+1)" })
+        {
+            var report = ApprovedReadingsComparison.Compare(
+                new(new Dictionary<string, IReadOnlyList<string>> { ["tolu"] = [gloss] }, 0),
+                CorpusWordList.FromCounts([new CorpusEntry("tolu", 1)]), new OneWord(readings), complete: true);
+            var row = Assert.Single(report.Words);
+            Assert.True(row.AllApprovedKept, gloss);
+            Assert.Empty(row.Extra);
+        }
         Assert.True(MorphSeq("meet")(morph));
-        Assert.False(MorphSeq("see")(morph));
+        Assert.True(MorphSeq("see")(morph));
+        Assert.True(MorphSeq("notice")(morph));
+        Assert.False(MorphSeq("other")(morph));
         Assert.Null(WhyNot("tolu:meet").Refusal);
         Assert.NotNull(WhyNot("tolu:see").Refusal);
 

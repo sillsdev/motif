@@ -648,4 +648,52 @@ public sealed class GuideClaimCheckTests : IDisposable
             Assert.False(File.Exists(lentFolder + ".owner"));
         }
     }
+
+    [Fact]
+    public void ClaimsWithApprovedFileKeepFitWhenASenseOrSubSenseIsAddedOrKeyed()
+    {
+        var verbMsa = Id(1);
+        var plMsa = Id(2);
+        var stemEntry = Guid.Parse("00000000-0000-0000-0000-0000000000f1").ToString("D");
+        var plEntry = Guid.Parse("00000000-0000-0000-0000-0000000000f2").ToString("D");
+        var catalog = MorphCatalog.From(
+        [
+            new LexiconAnalysis(verbMsa, stemEntry, MorphKinds.Stem, "cat", "stem",
+                [
+                    new LexiconSense("00000000-0000-0000-0000-0000000000s1", new Dictionary<string, string?> { ["en"] = "see" }, "1"),
+                    new LexiconSense("00000000-0000-0000-0000-0000000000s2", new Dictionary<string, string?> { ["en"] = "notice" }, "1.1"),
+                    new LexiconSense("00000000-0000-0000-0000-0000000000s3", new Dictionary<string, string?> { ["en"] = "meet" }, "2"),
+                ], Category: "V"),
+            new LexiconAnalysis(plMsa, plEntry, MorphKinds.Inflectional, "s", "suffix",
+                [new LexiconSense("00000000-0000-0000-0000-0000000000s4", new Dictionary<string, string?> { ["en"] = "PL" }, "1")],
+                Category: "PL"),
+        ], "en");
+        var approvedFile = Path.Combine(_folder, "approved-subsenses.jsonl");
+        File.WriteAllText(approvedFile, string.Join("\n",
+            Oracle("cats", "cat/meet + s/PL"),
+            Oracle("bats", "bat/notice + s/PL"),
+            $$"""{"type": "dogs", "readings": [{"key": "x|{{verbMsa}} + x|{{plMsa}}", "class": "correct"}]}""") + "\n");
+        var wordsFile = Path.Combine(_folder, "words-subsenses.tsv");
+        File.WriteAllText(wordsFile, "cats\t5\nbats\t3\ndogs\t2\n");
+        File.WriteAllText(Path.Combine(_folder, "grammar-subsenses.json"), "grammar");
+        var builder = new Recorded(string.Join("\n",
+            Line("cats", [Root("cat"), Pl()]),
+            Line("bats", [Root("bat"), Pl()]),
+            Line("dogs", [Root("dog"), Pl()])) + "\n");
+        var cache = Path.Combine(_folder, "cache-subsenses");
+        var seams = new GuideClaimCheck.Seams(Catalog: catalog, Forms: (request, token) =>
+            CorpusQueryCommand.Forms(request, TestActors.Person, null, token, builder, cache, catalog: catalog));
+        var source = Source("morph(notice) and morph(PL)", wordsLine:
+            "motif query words --in corpus:words-subsenses.tsv --at file:grammar-subsenses.json --project p.fwdata --where 'form ~ \"(?<stem>.+)s$\"'");
+
+        var (runs, findings) = GuideClaimCheck.Check([source], Path.Combine(_folder, "p.fwdata"), run: true,
+            TimeSpan.FromSeconds(60), TestActors.Person, null, approvedFile, buildIndex: false, seams);
+
+        var claim = Assert.Single(runs);
+        Assert.Equal(GdrQueryBlockStatus.Ok, claim.Status);
+        Assert.Equal(3L, claim.Fits);
+        Assert.Equal(0L, claim.DoesNotFit);
+        Assert.Equal(0L, claim.FitsUnverified);
+        Assert.Empty(findings);
+    }
 }

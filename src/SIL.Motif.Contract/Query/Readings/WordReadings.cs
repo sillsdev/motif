@@ -83,8 +83,8 @@ public sealed record MorphLexicon(bool Found, string? Entry = null, string? Head
     /// <summary>A lexicon that was read and has no analysis with the morph's id.</summary>
     public static MorphLexicon NotFound { get; } = new(false);
 
-    // Saved files and queries match these labels, so sub-senses shown in Senses must not reach them.
-    /// <summary>The top-level senses of <see cref="Senses"/>, which labels, comparisons and filters read.</summary>
+    // Saved one-line labels use only top-level senses so sub-senses shown in Senses do not change them.
+    /// <summary>The top-level senses of <see cref="Senses"/>, which one-line labels read.</summary>
     [JsonIgnore]
     public IReadOnlyList<LexiconSense> LabelSenses => Senses?.Where(sense => sense.IsTopLevel).ToArray() ?? [];
 
