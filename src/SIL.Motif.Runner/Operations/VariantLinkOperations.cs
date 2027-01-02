@@ -120,10 +120,24 @@ public static class VariantLinkSafety
     /// <summary>Requires ancestry under the project's variant types list, including nested types.</summary>
     public static void CheckType(LcmCache cache, ILexEntryType type)
     {
-        ICmObject? owner = type;
-        var list = cache.LangProject.LexDbOA.VariantEntryTypesOA;
-        while (owner is not null && owner.Guid != list?.Guid) owner = owner.Owner;
-        if (owner is null) throw Refuse(RefusalCodes.VariantInvalidType, "The type must belong to the variant types list.");
+        if (IsInList(type, cache.LangProject.LexDbOA.VariantEntryTypesOA)) return;
+        if (IsInList(type, cache.LangProject.LexDbOA.ComplexEntryTypesOA))
+        {
+            var name = type.Name.BestAnalysisAlternative.Text;
+            var label = string.IsNullOrWhiteSpace(name) || name == "***" ? CanonicalId.FromGuid(type.Guid).Value : $"'{name}'";
+            throw Refuse(RefusalCodes.VariantInvalidType,
+                $"The type {label} is a complex-form type, not a variant type. " +
+                "To author a new complex-form entry, use compose-author-lexical-entry with 'components' and 'complexFormType'.");
+        }
+        throw Refuse(RefusalCodes.VariantInvalidType, "The type must belong to the variant types list.");
+    }
+
+    private static bool IsInList(ICmObject item, ICmPossibilityList? list)
+    {
+        if (list is null) return false;
+        for (ICmObject? owner = item; owner is not null; owner = owner.Owner)
+            if (owner.Guid == list.Guid) return true;
+        return false;
     }
 
     /// <summary>Requires an entry or sense component without a self-link or a reachable variant cycle.</summary>
